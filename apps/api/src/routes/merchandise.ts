@@ -112,8 +112,11 @@ const MAX_NAME = 120;
 const MAX_DESCRIPTION = 2000;
 const HEX = /^#[0-9a-f]{6}$/i;
 
-const PRODUCT_TYPES = ['tshirt', 'hoodie', 'sweatshirt', 'pyjama', 'bag'] as const;
+/* Caps, mugs and posters since 0135 (preview36's merchandise studio). */
+const PRODUCT_TYPES = ['tshirt', 'hoodie', 'sweatshirt', 'pyjama', 'bag', 'cap', 'mug', 'poster'] as const;
 type ProductType = (typeof PRODUCT_TYPES)[number];
+/** No sleeve exists to draw a sleeve placement at. */
+const HAS_NO_SLEEVES: ReadonlySet<string> = new Set(['bag', 'cap', 'mug', 'poster']);
 
 const PRINT_SOURCE_KINDS = ['moodboard_image', 'design_request_concept'] as const;
 type PrintSourceKind = (typeof PRINT_SOURCE_KINDS)[number];
@@ -927,14 +930,14 @@ function requireProjectId(request: FastifyRequest): string | null {
  * decorative rather than real.
  */
 function sleevePlacementError(config: MerchandiseConfig, productType: string): string | null {
-  if (productType !== 'bag') return null;
+  if (!HAS_NO_SLEEVES.has(productType)) return null;
   const offenders: string[] = [];
   for (const v of MERCH_VIEWS) {
     if (config.print[v].preset === 'sleeve') offenders.push(`print.${v}`);
     if (config.embroidery[v]?.placement.preset === 'sleeve') offenders.push(`embroidery.${v}`);
   }
   if (offenders.length === 0) return null;
-  return `a 'sleeve' placement is not valid on a bag (no sleeve exists): ${offenders.join(', ')}`;
+  return `a 'sleeve' placement is not valid on a ${productType} (no sleeve exists): ${offenders.join(', ')}`;
 }
 
 /**
@@ -1060,6 +1063,96 @@ export function registerMerchandise(app: FastifyInstance, orgRoute: OrgRouteWrap
         ...toCollectionShape(row),
         productCount: countById.get(row.id) ?? 0,
       })),
+    };
+  }));
+
+  /**
+   * THE STUDIO FRONT PAGE (preview36 17928–17975), from saved records only.
+   *
+   * Per product type, for this production: how many saved designs there are;
+   * the lowest cost per piece recorded on one of them, per currency — the
+   * design's "from" price, which its file invented per template; here it is
+   * a figure somebody typed into a saved design's production details, or
+   * nothing at all; the sizes any of them has pieces planned in; and the
+   * newest three saved designs in the designs list's own shape, for the
+   * version thumbnails, with the character a design was tagged for.
+   *
+   * A product type with no saved design is absent; the screen draws its
+   * template with no versions and no price.
+   */
+  app.get('/v1/projects/:id/merchandise/studio', orgRoute(async ({ tx, request, reply }) => {
+    const projectId = (request.params as { id: string }).id;
+    if (!UUID.test(projectId)) return reply.code(400).send({ error: 'project id must be a uuid' });
+    const project = await tx<{ id: string }[]>`select id from projects where id = ${projectId}::uuid`;
+    if (project[0] === undefined) return reply.code(404).send({ error: 'project not found' });
+
+    const counts = await tx<{ product_type: string; designs: number }[]>`
+      select p.product_type, count(d.id)::int as designs
+      from merchandise_designs d
+      join merchandise_products p on p.id = d.product_id
+      join merchandise_collections c on c.id = p.collection_id
+      where c.project_id = ${projectId}::uuid
+      group by p.product_type`;
+    // bigint arrives as a string; a cost in minor units is a whole number.
+    const costs = await tx<{ product_type: string; currency: string; lowest: string }[]>`
+      select p.product_type, m.currency, min(m.unit_cost_minor)::text as lowest
+      from merch_design_production m
+      join merchandise_designs d on d.id = m.design_id
+      join merchandise_products p on p.id = d.product_id
+      join merchandise_collections c on c.id = p.collection_id
+      where c.project_id = ${projectId}::uuid and m.unit_cost_minor is not null
+      group by p.product_type, m.currency
+      order by m.currency`;
+    const sizes = await tx<{ product_type: string; size: string }[]>`
+      select distinct p.product_type, s.key as size
+      from merch_design_production m
+      join merchandise_designs d on d.id = m.design_id
+      join merchandise_products p on p.id = d.product_id
+      join merchandise_collections c on c.id = p.collection_id
+      cross join lateral jsonb_each(m.sizes) s
+      -- CASE, not AND: SQL does not promise to test the type before the cast, and a
+      -- size somebody stored as a string would otherwise fail the whole page.
+      where c.project_id = ${projectId}::uuid
+        and (case when jsonb_typeof(s.value) = 'number' then (s.value)::text::numeric else 0 end) > 0`;
+    const newest = await tx<{ id: string; product_type: string; product_id: string; product_name: string; collection_id: string; character_name: string | null }[]>`
+      select ranked.id, ranked.product_type, ranked.product_id, ranked.product_name, ranked.collection_id, ranked.character_name
+      from (
+        select d.id, p.product_type, p.id as product_id, p.name as product_name, p.collection_id,
+               ch.canonical_name as character_name, d.updated_at,
+               row_number() over (partition by p.product_type order by d.updated_at desc, d.id desc) as rank
+        from merchandise_designs d
+        join merchandise_products p on p.id = d.product_id
+        join merchandise_collections c on c.id = p.collection_id
+        left join merch_design_production m on m.design_id = d.id
+        left join characters ch on ch.id = m.character_id
+        where c.project_id = ${projectId}::uuid
+      ) ranked
+      where ranked.rank <= 3
+      order by ranked.product_type, ranked.updated_at desc, ranked.id desc`;
+    const ids = newest.map((n) => n.id);
+    const rows = ids.length === 0 ? [] : await tx<DesignRow[]>`
+      select ${tx.unsafe(DESIGN_SELECT)} from merchandise_designs where id = any(${ids}::uuid[])`;
+    const rowById = new Map(rows.map((r) => [r.id, r]));
+
+    const versions: { productType: string; productId: string; productName: string; collectionId: string; characterName: string | null; design: PublicDesignShape }[] = [];
+    for (const n of newest) {
+      const row = rowById.get(n.id);
+      if (row === undefined) throw new Error(`impossible: design ${n.id} was ranked and is not readable`);
+      versions.push({
+        productType: n.product_type, productId: n.product_id, productName: n.product_name,
+        collectionId: n.collection_id, characterName: n.character_name,
+        design: await toDesignShape(tx, storage, row),
+      });
+    }
+    return {
+      projectId,
+      products: counts.map((c) => ({
+        productType: c.product_type,
+        designs: c.designs,
+        from: costs.filter((x) => x.product_type === c.product_type).map((x) => ({ currency: x.currency, amountMinor: Number(x.lowest) })),
+        sizes: sizes.filter((x) => x.product_type === c.product_type).map((x) => x.size),
+      })),
+      versions,
     };
   }));
 

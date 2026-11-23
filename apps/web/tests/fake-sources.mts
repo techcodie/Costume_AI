@@ -31,9 +31,21 @@
  *                                   PINNER_DATA_ACCESS_DENIED, 429 or 500
  *   GET  /display/<id>.png          the picture the browser shows while browsing,
  *                                   so a test never reaches the real Pinterest
+ *
+ * Shiprocket's API, for Courier Partners (no X-Original-Host: the API's
+ * SHIPROCKET_API_BASE points here). Paths and fields from Shiprocket's
+ * documentation; every call but the sign-in needs a token this fake issued:
+ *
+ *   POST /v1/external/auth/login, /auth/logout
+ *   GET  /v1/external/settings/company/pickup
+ *   POST /v1/external/orders/create/adhoc, /courier/assign/awb, /courier/generate/pickup,
+ *        /manifests/generate, /courier/generate/label
+ *   GET  /v1/external/courier/track/awb/<awb>
+ *   POST /__fake/shiprocket/next     {path, status, body}: the next call to that path answers so
+ *   GET  /__fake/shiprocket/docs/<name>.pdf   the label and manifest a booking links to
  */
 import { createServer } from 'node:http';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
 
 const PORT = Number(process.env['FAKE_SOURCES_PORT'] ?? 3102);
@@ -78,6 +90,17 @@ function fakeStock(id: number): Record<string, unknown> {
     url: `https://www.pexels.com/photo/velvet-cape-${id}/`,
     photographer: 'Fake Photographer', photographer_url: 'https://www.pexels.com/@fake-photographer',
     src: { original: `https://images.pexels.com/photos/${id}/pexels-photo-${id}.png`, medium: `${ORIGIN}/display/${id}.png` },
+  };
+}
+
+/** Freepik's Magnific API (Update 5, Prompt 10e): the key in x-magnific-api-key. */
+const FREEPIK_KEY = process.env['FAKE_FREEPIK_KEY'] ?? 'fake-freepik-key';
+function fakeFreepik(id: number): Record<string, unknown> {
+  return {
+    id, title: `Silk saree drape ${id}`, url: `https://www.freepik.com/free-photo/silk-saree-drape_${id}.htm`,
+    licenses: [{ type: 'freemium', url: `https://www.freepik.com/profile/license/pdf/${id}?lang=en` }],
+    image: { type: 'photo', orientation: 'vertical', source: { url: `${ORIGIN}/display/${id}.png`, key: 'large', size: '626x417' } },
+    author: { id: 9, name: 'Fake Frames', slug: 'fake-frames' },
   };
 }
 
@@ -143,6 +166,224 @@ function pinPage(pinId: string): string {
     + '</head><body></body></html>';
 }
 
+/* ── Razorpay (Update 5, Prompt 11): Subscriptions, Checkout and the webhook, faked ──
+ *
+ * The API reaches this as RAZORPAY_API_BASE and the page loads
+ * `/v1/checkout.js` from here as RAZORPAY_CHECKOUT_URL. The fake checkout
+ * "pays" by asking this server to activate the subscription; the server signs
+ * the payment for the handler with the key secret, and delivers a signed
+ * `subscription.charged` to the API's webhook, as Razorpay would.
+ */
+const RZP_KEY_ID = process.env['FAKE_RAZORPAY_KEY_ID'] ?? 'rzp_test_e2e';
+const RZP_KEY_SECRET = process.env['FAKE_RAZORPAY_KEY_SECRET'] ?? 'e2e-razorpay-key-secret';
+const RZP_WEBHOOK_SECRET = process.env['FAKE_RAZORPAY_WEBHOOK_SECRET'] ?? 'e2e-razorpay-webhook-secret';
+const RZP_WEBHOOK_URL = process.env['FAKE_RAZORPAY_WEBHOOK_URL'] ?? '';
+const rzpSubs = new Map<string, { id: string; plan_id: string; status: string; customer_id: string | null; current_start: number | null; current_end: number | null }>();
+let rzpPayments = 0;
+const rzpSign = (secret: string, message: string): string => createHmac('sha256', secret).update(message).digest('hex');
+
+const CHECKOUT_JS = `window.Razorpay = function (options) {
+  var handlers = {};
+  this.on = function (event, fn) { handlers[event] = fn; };
+  this.open = function () {
+    fetch(${JSON.stringify(ORIGIN)} + '/__fake/razorpay/pay', { method: 'POST', body: options.subscription_id })
+      .then(function (r) { return r.json(); })
+      .then(function (paid) {
+        if (paid.error) { if (handlers['payment.failed']) handlers['payment.failed']({ error: { description: paid.error } }); return; }
+        options.handler({ razorpay_payment_id: paid.payment_id, razorpay_subscription_id: options.subscription_id, razorpay_signature: paid.signature });
+      });
+  };
+};`;
+
+async function razorpay(req: import('node:http').IncomingMessage, path: string, json: (status: number, body: unknown, headers?: Record<string, string>) => void, send: (status: number, headers: Record<string, string>, body?: string | Buffer) => void): Promise<boolean> {
+  if (path === '/v1/checkout.js') { send(200, { 'content-type': 'text/javascript' }, CHECKOUT_JS); return true; }
+  const chunks: Buffer[] = [];
+  if (path === '/__fake/razorpay/pay' && req.method === 'POST') {
+    for await (const c of req) chunks.push(c as Buffer);
+    const sub = rzpSubs.get(Buffer.concat(chunks).toString('utf8'));
+    const cors = { 'access-control-allow-origin': '*' };
+    if (sub === undefined) { json(404, { error: 'no such subscription' }, cors); return true; }
+    const now = Math.floor(Date.now() / 1000);
+    Object.assign(sub, { status: 'active', customer_id: 'cust_E2e0001', current_start: now, current_end: now + 30 * 86400 });
+    rzpPayments += 1;
+    const paymentId = `pay_E2e${String(rzpPayments).padStart(5, '0')}`;
+    const amounts: Record<string, number> = { plan_E2ePlus: 117882, plan_E2eGold: 353882, plan_E2ePlatinum: 707882 };
+    if (RZP_WEBHOOK_URL !== '') {
+      const body = JSON.stringify({
+        entity: 'event', account_id: 'acc_E2e', event: 'subscription.charged', contains: ['subscription', 'payment'],
+        payload: { subscription: { entity: { entity: 'subscription', ...sub } }, payment: { entity: { entity: 'payment', id: paymentId, amount: amounts[sub.plan_id] ?? 0, currency: 'INR', status: 'captured' } } },
+        created_at: now,
+      });
+      await fetch(RZP_WEBHOOK_URL, {
+        method: 'POST', body,
+        headers: { 'content-type': 'application/json', 'x-razorpay-signature': rzpSign(RZP_WEBHOOK_SECRET, body), 'x-razorpay-event-id': `evt_e2e_${paymentId}` },
+      }).catch(() => null);
+    }
+    json(200, { payment_id: paymentId, signature: rzpSign(RZP_KEY_SECRET, `${paymentId}|${sub.id}`) }, cors);
+    return true;
+  }
+  if (!path.startsWith('/v1/subscriptions')) return false;
+  if (req.headers.authorization !== `Basic ${Buffer.from(`${RZP_KEY_ID}:${RZP_KEY_SECRET}`).toString('base64')}`) {
+    json(401, { error: { code: 'BAD_REQUEST_ERROR', description: 'Authentication failed' } });
+    return true;
+  }
+  for await (const c of req) chunks.push(c as Buffer);
+  const text = Buffer.concat(chunks).toString('utf8');
+  const body = (text === '' ? {} : JSON.parse(text)) as Record<string, unknown>;
+  if (req.method === 'POST' && path === '/v1/subscriptions') {
+    const id = `sub_E2e${String(rzpSubs.size + 1).padStart(5, '0')}`;
+    const sub = { id, plan_id: String(body['plan_id']), status: 'created', customer_id: null, current_start: null, current_end: null };
+    rzpSubs.set(id, sub);
+    json(200, { entity: 'subscription', ...sub });
+    return true;
+  }
+  const m = /^\/v1\/subscriptions\/(sub_[A-Za-z0-9]+)(\/cancel)?$/.exec(path);
+  const sub = m?.[1] === undefined ? undefined : rzpSubs.get(m[1]);
+  if (sub === undefined) { json(400, { error: { code: 'BAD_REQUEST_ERROR', description: 'The id provided does not exist' } }); return true; }
+  if (req.method === 'PATCH' && body['schedule_change_at'] === 'now') sub.plan_id = String(body['plan_id']);
+  json(200, { entity: 'subscription', ...sub });
+  return true;
+}
+
+/* ── Shiprocket (preview36 completion: Courier Partners' Shiprocket connection), faked ──
+ *
+ * The API's SHIPROCKET_API_BASE points here. The answers are the documented
+ * ones (https://apidocs.shiprocket.in/), the refusals that arrive as HTTP 200
+ * included; courier names and AWBs are plainly test values.
+ */
+const SR_EMAIL = process.env['FAKE_SHIPROCKET_EMAIL'] ?? 'api-user@e2e-studio.test';
+const SR_PASSWORD = process.env['FAKE_SHIPROCKET_PASSWORD'] ?? 'e2e-shiprocket-api-password';
+const sr = {
+  tokens: new Set<string>(),
+  orders: new Map<number, { srOrderId: number }>(),
+  awbs: new Map<number, string>(),
+  pickups: new Set<number>(),
+  next: new Map<string, { status: number; body: unknown }>(),
+  counter: 0,
+};
+
+async function shiprocket(req: import('node:http').IncomingMessage, path: string, json: (status: number, body: unknown) => void, send: (status: number, headers: Record<string, string>, body?: string | Buffer) => void): Promise<boolean> {
+  if (!path.startsWith('/v1/external/') && !path.startsWith('/__fake/shiprocket/')) return false;
+  const chunks: Buffer[] = [];
+  for await (const c of req) chunks.push(c as Buffer);
+  let body: Record<string, unknown> = {};
+  try { body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as Record<string, unknown>; } catch { body = {}; }
+  if (path.startsWith('/__fake/shiprocket/docs/')) { send(200, { 'content-type': 'application/pdf' }, '%PDF-1.4\n% e2e label\n'); return true; }
+  if (path === '/__fake/shiprocket/next' && req.method === 'POST') {
+    sr.next.set(String(body['path']), { status: Number(body['status']), body: body['body'] });
+    json(200, { armed: body['path'] });
+    return true;
+  }
+  const armed = sr.next.get(path);
+  if (armed !== undefined) { sr.next.delete(path); json(armed.status, armed.body); return true; }
+  if (req.method === 'POST' && path === '/v1/external/auth/login') {
+    if (body['email'] !== SR_EMAIL || body['password'] !== SR_PASSWORD) { json(400, { message: 'Invalid email and password combination', status_code: 400 }); return true; }
+    const token = `eyJe2e.${createHash('sha256').update(String(Math.random())).digest('hex').slice(0, 24)}.${(sr.counter += 1)}`;
+    sr.tokens.add(token);
+    json(200, { token });
+    return true;
+  }
+  if (!sr.tokens.has((req.headers.authorization ?? '').replace(/^Bearer /, ''))) { json(401, { message: 'Token has expired', status_code: 401 }); return true; }
+  const first = (v: unknown): number | null => (Array.isArray(v) && typeof v[0] === 'number' ? v[0] : typeof v === 'number' ? v : null);
+  if (req.method === 'POST' && path === '/v1/external/auth/logout') { json(200, {}); return true; }
+  if (req.method === 'GET' && path === '/v1/external/settings/company/pickup') {
+    json(200, { data: { shipping_address: [
+      { id: 101, pickup_location: 'E2E Workshop', address: 'Unit 4, Test Road', city: 'Mumbai', state: 'Maharashtra', country: 'India', pin_code: '400065', status: 2 },
+    ], allow_more: 'true', company_name: 'E2E STUDIO', recent_addresses: [] } });
+    return true;
+  }
+  if (req.method === 'POST' && path === '/v1/external/orders/create/adhoc') {
+    sr.counter += 1;
+    const srShipmentId = 5100 + sr.counter;
+    sr.orders.set(srShipmentId, { srOrderId: 8100 + sr.counter });
+    json(200, { order_id: 8100 + sr.counter, shipment_id: srShipmentId, status: 'NEW', status_code: 1, awb_code: null, courier_company_id: null, courier_name: null });
+    return true;
+  }
+  if (req.method === 'POST' && path === '/v1/external/courier/assign/awb') {
+    const id = first(body['shipment_id']);
+    if (id === null || !sr.orders.has(id)) { json(400, { message: 'Invalid shipment id', status_code: 400 }); return true; }
+    const awb = `E2E${id}`;
+    sr.awbs.set(id, awb);
+    json(200, { awb_assign_status: 1, response: { data: { courier_company_id: 1, awb_code: awb, shipment_id: id, order_id: sr.orders.get(id)?.srOrderId, courier_name: 'E2E Test Courier' } } });
+    return true;
+  }
+  if (req.method === 'POST' && path === '/v1/external/courier/generate/pickup') {
+    const id = first(body['shipment_id']);
+    if (id === null || !sr.awbs.has(id)) { json(400, { message: 'Invalid shipment id', status_code: 400 }); return true; }
+    sr.pickups.add(id);
+    json(200, { pickup_status: 1, response: { pickup_scheduled_date: '2026-11-24 12:00:00', pickup_token_number: `Reference No: E2E_${id}`, status: 3, data: 'Pickup is confirmed' } });
+    return true;
+  }
+  if (req.method === 'POST' && path === '/v1/external/manifests/generate') {
+    const id = first(body['shipment_id']);
+    json(200, id !== null && sr.pickups.has(id) ? { status: 1, manifest_url: `${ORIGIN}/__fake/shiprocket/docs/manifest-${id}.pdf` } : { status: 1, manifest_url: '' });
+    return true;
+  }
+  if (req.method === 'POST' && path === '/v1/external/courier/generate/label') {
+    const id = first(body['shipment_id']);
+    if (id === null || !sr.awbs.has(id)) { json(200, { label_created: 0, not_created: [], response: 'No valid shipment ids to print label' }); return true; }
+    json(200, { label_created: 1, label_url: `${ORIGIN}/__fake/shiprocket/docs/label-${id}.pdf`, response: 'Label has been created and uploaded successfully!', not_created: [] });
+    return true;
+  }
+  const track = /^\/v1\/external\/courier\/track\/awb\/([^/]+)$/.exec(path);
+  if (req.method === 'GET' && track?.[1] !== undefined) {
+    const awb = decodeURIComponent(track[1]);
+    if (![...sr.awbs.values()].includes(awb)) { json(200, { tracking_data: { track_status: 0, error: 'Aahh! There is no activities found in our DB. Please have some patience it will be updated soon.' } }); return true; }
+    json(200, { tracking_data: {
+      track_status: 1, shipment_status: 18,
+      shipment_track: [{ awb_code: awb, current_status: 'In Transit', courier_name: 'E2E Test Courier', delivered_date: null, edd: null }],
+      shipment_track_activities: [
+        { date: '2026-11-24 18:02:00', status: 'IT', activity: 'In Transit - Shipment added in bag', location: 'Mumbai hub', 'sr-status': '18', 'sr-status-label': 'IN TRANSIT' },
+        { date: '2026-11-24 13:50:00', status: 'PUD', activity: 'Picked up', location: 'Workshop', 'sr-status': '42', 'sr-status-label': 'PICKED UP' },
+      ],
+      etd: '2026-11-26 19:28:00',
+    } });
+    return true;
+  }
+  json(404, { message: '404 Not Found', status_code: 404 });
+  return true;
+}
+
+/**
+ * THE BRAND FILES ON OBJECT STORAGE, FAKED (Update 5, Prompt 18.3). The
+ * sign-in's video lives at `brand/hero-<version>.webm` on object storage,
+ * never in the repository, so the suite's web server is pointed here instead
+ * (playwright.config.ts). A spec PUTs the bytes it made (a short WebM recorded
+ * in the browser) and the poster is drawn on request; until a spec has put a
+ * video, the address answers 404 — which is the "video will not load" path,
+ * and the page then draws its canvas reel. Range requests are answered, as a
+ * real object store answers a <video>.
+ */
+const brand = new Map<string, { type: string; body: Buffer }>();
+
+async function brandFile(
+  req: import('node:http').IncomingMessage,
+  path: string,
+  send: (status: number, headers: Record<string, string>, body?: string | Buffer) => void,
+): Promise<boolean> {
+  const name = /^\/brand\/([a-z0-9-]+\.(?:webm|mp4|png))$/.exec(path)?.[1];
+  if (name === undefined) return false;
+  if (req.method === 'PUT') {
+    const chunks: Buffer[] = [];
+    for await (const c of req) chunks.push(c as Buffer);
+    brand.set(name, { type: String(req.headers['content-type'] ?? 'application/octet-stream'), body: Buffer.concat(chunks) });
+    send(201, { 'content-type': 'text/plain' }, 'stored');
+    return true;
+  }
+  if (req.method === 'DELETE') { brand.delete(name); send(204, {}); return true; }
+  if (name.endsWith('-poster.png')) { send(200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=31536000, immutable' }, png(name, 160, 90)); return true; }
+  const file = brand.get(name);
+  if (file === undefined) { send(404, { 'content-type': 'text/plain' }, 'no such brand file'); return true; }
+  const range = /^bytes=(\d+)-(\d*)$/.exec(String(req.headers.range ?? ''));
+  const headers = { 'content-type': file.type, 'accept-ranges': 'bytes', 'cache-control': 'public, max-age=31536000, immutable' };
+  if (range === null) { send(200, { ...headers, 'content-length': String(file.body.length) }, file.body); return true; }
+  const start = Number(range[1]);
+  const end = range[2] === '' ? file.body.length - 1 : Math.min(Number(range[2]), file.body.length - 1);
+  if (start >= file.body.length) { send(416, { 'content-range': `bytes */${file.body.length}` }); return true; }
+  send(206, { ...headers, 'content-range': `bytes ${start}-${end}/${file.body.length}`, 'content-length': String(end - start + 1) }, file.body.subarray(start, end + 1));
+  return true;
+}
+
 const server = createServer((req, res) => { void handle(req, res); });
 
 async function handle(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse): Promise<void> {
@@ -157,6 +398,9 @@ async function handle(req: import('node:http').IncomingMessage, res: import('nod
     send(status, { 'content-type': 'application/json', ...headers }, JSON.stringify(body));
 
   if (host === '') {
+    if (await shiprocket(req, path, json, send)) return;
+    if (await razorpay(req, path, json, send)) return;
+    if (await brandFile(req, path, send)) return;
     if (path === '/oauth/') {
       const back = new URL(query.get('redirect_uri') ?? `${ORIGIN}/`);
       back.searchParams.set('code', 'fake-code');
@@ -180,6 +424,14 @@ async function handle(req: import('node:http').IncomingMessage, res: import('nod
       const presented = form.get('refresh_token') ?? '';
       if (form.get('grant_type') === 'refresh_token' && api.refresh.delete(presented)) return json(200, issueTokens());
       return json(400, { code: 1, message: 'Invalid refresh token' });
+    }
+    if (path.startsWith('/v1/resources')) {
+      if (req.headers['x-magnific-api-key'] !== FREEPIK_KEY) return json(401, { message: 'unauthorized' });
+      const download = /^\/v1\/resources\/(\d+)\/download$/.exec(path);
+      if (download?.[1] !== undefined) return json(200, { data: { filename: `photo-${download[1]}.png`, url: `https://downloadscdn5.freepik.com/d/${download[1]}/photo.png` } });
+      const ids = query.get('filters[ids]');
+      if (ids !== null) return json(200, { data: [fakeFreepik(Number(ids))], meta: { current_page: 1, last_page: 1, total: 1 } });
+      return json(200, { data: [fakeFreepik(7001), fakeFreepik(7002)], meta: { current_page: 1, last_page: 1, total: 2 } });
     }
     if (path.startsWith('/v1/')) {
       // Pexels: the key in Authorization; rate-limit headers on successes only.
@@ -231,6 +483,10 @@ async function handle(req: import('node:http').IncomingMessage, res: import('nod
     const short = /^\/url_shortener\/([A-Za-z0-9]+)\/redirect\/$/.exec(path);
     const pinId = /^P(\d+)$/.exec(short?.[1] ?? '')?.[1];
     return send(302, { location: pinId === undefined ? 'https://www.pinterest.com/' : `https://www.pinterest.com/pin/${pinId}/` });
+  }
+  if (host === 'downloadscdn5.freepik.com') {
+    const photo = /^\/d\/(\d+)\/photo\.png$/.exec(path);
+    if (photo?.[1] !== undefined) return send(200, { 'content-type': 'image/png' }, png(photo[1]));
   }
   if (host === 'images.pexels.com') {
     const stock = /^\/photos\/(\d+)\/pexels-photo-\d+\.png$/.exec(path);

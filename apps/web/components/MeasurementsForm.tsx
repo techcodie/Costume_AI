@@ -17,15 +17,19 @@
 import { useCallback, useMemo, useState } from 'react';
 
 import type { CharacterMeasurements } from '../lib/api';
+import type { BodyNumbers, FigureBuild } from '../lib/body-figure';
 import { utcDateTime } from '../lib/format';
 import {
-  MEASUREMENT_FIELDS, MEASUREMENT_SECTIONS, fromInput, toDisplay, unitLabel,
+  MEASUREMENT_FIELDS, MEASUREMENT_SECTIONS, fieldProblem, fromInput, toDisplay, unitLabel,
   type MeasurementField, type MeasurementSection, type MeasurementStandard, type MeasurementUnit,
 } from '../lib/units';
 import { MeasurementStandardSelect } from './MeasurementStandardSelect';
 
 /** Every numeric field, as the user is currently typing it. */
 type Draft = Record<string, string>;
+
+/** 0131's facts, held in the draft as text like every other field. */
+const FACT_KEYS = ['build', 'shirtSize', 'trouserSize', 'measuredOn', 'measuredBy'] as const;
 
 function draftFrom(
   measurements: CharacterMeasurements | null,
@@ -41,14 +45,44 @@ function draftFrom(
   draft['bodyType'] = measurements?.bodyType ?? '';
   draft['shoeSize'] = measurements?.shoeSize ?? '';
   draft['notes'] = measurements?.notes ?? '';
+  /* 0131: the build (chosen beside the form, on the Body view), the sizes as a
+     person wrote them, and when and by whom the numbers were taken. */
+  for (const key of FACT_KEYS) draft[key] = measurements?.[key] ?? '';
   return draft;
 }
 
+/**
+ * WHAT THE FORM HOLDS RIGHT NOW, for whatever is drawn beside it (the Body
+ * view, Update 5 Prompt 14c): every number as typed, in centimetres, the
+ * build, whether any of it is unsaved, and the one write the Body view may
+ * make — choosing the build.
+ */
+export interface LiveMeasurements {
+  numbers: BodyNumbers;
+  build: FigureBuild | null;
+  measuredOn: string | null;
+  measuredBy: string | null;
+  sizes: { shirt: string | null; trouser: string | null; shoe: string | null };
+  unit: MeasurementUnit;
+  dirty: boolean;
+  saved: CharacterMeasurements | null;
+  /**
+   * Choose the build. With nothing else unsaved it is saved at once — a choice
+   * survives a reload the moment it is made; otherwise it joins the unsaved
+   * changes, and Save stores it with them.
+   */
+  chooseBuild: (build: FigureBuild) => void;
+}
+
+const BUILD_VALUES: readonly string[] = ['man', 'woman', 'child'];
+
 export function MeasurementsForm({
-  characterId, initial,
+  characterId, initial, aside,
 }: {
   characterId: string;
   initial: CharacterMeasurements | null;
+  /** Drawn beside the form from 1280px, below it on narrower screens. */
+  aside?: (live: LiveMeasurements) => React.ReactNode;
 }): React.ReactElement {
   const [unit, setUnit] = useState<MeasurementUnit>(initial?.preferredUnit ?? 'cm');
   /* Opens on Current: the record as it was saved. */
@@ -73,14 +107,15 @@ export function MeasurementsForm({
    */
   const problems = useMemo(() => {
     const found: Record<string, string> = {};
+    const heightCm = fromInput(draft['heightCm'] ?? '', unit, 'length');
+    const height = heightCm === null || Number.isNaN(heightCm) ? null : heightCm;
     for (const field of MEASUREMENT_FIELDS) {
       const raw = draft[field.key] ?? '';
       if (raw.trim() === '') continue;
       const cm = fromInput(raw, unit, field.kind);
       if (cm === null) continue;
-      if (Number.isNaN(cm)) found[field.key] = 'must be a number';
-      else if (cm < 0) found[field.key] = 'cannot be negative';
-      else if (cm > field.max) found[field.key] = 'out of range';
+      const problem = fieldProblem(field, cm, height);
+      if (problem !== null) found[field.key] = problem;
     }
     return found;
   }, [draft, unit]);
@@ -115,17 +150,18 @@ export function MeasurementsForm({
     setState('idle');
   }, []);
 
-  const save = useCallback(async () => {
+  const save = useCallback(async (from: Draft = draft) => {
     setState('saving');
     setError(null);
     const payload: Record<string, unknown> = {
-      bodyType: draft['bodyType'] ?? '',
-      shoeSize: draft['shoeSize'] ?? '',
-      notes: draft['notes'] ?? '',
+      bodyType: from['bodyType'] ?? '',
+      shoeSize: from['shoeSize'] ?? '',
+      notes: from['notes'] ?? '',
       preferredUnit: unit,
     };
+    for (const key of FACT_KEYS) payload[key] = from[key] ?? '';
     for (const field of MEASUREMENT_FIELDS) {
-      const cm = fromInput(draft[field.key] ?? '', unit, field.kind);
+      const cm = fromInput(from[field.key] ?? '', unit, field.kind);
       // NaN never reaches the wire: the button is disabled while any field is
       // unparseable, and this is the second line of that defence.
       payload[field.key] = cm === null || Number.isNaN(cm) ? null : cm;
@@ -157,6 +193,40 @@ export function MeasurementsForm({
     }
   }, [characterId, draft, unit]);
 
+  /* What the Body view draws: the numbers as typed this moment, never the last
+     save — the figure moves with the keystroke, and says "Unsaved" meanwhile. */
+  const live = useMemo((): Omit<LiveMeasurements, 'chooseBuild'> => {
+    const numbers: BodyNumbers = {};
+    for (const field of MEASUREMENT_FIELDS) {
+      const cm = fromInput(draft[field.key] ?? '', unit, field.kind);
+      if (cm !== null && !Number.isNaN(cm) && cm > 0 && problems[field.key] === undefined) {
+        numbers[field.key as keyof BodyNumbers] = cm;
+      }
+    }
+    const build = draft['build'] ?? '';
+    const text = (key: string): string | null => {
+      const v = (draft[key] ?? '').trim();
+      return v === '' ? null : v;
+    };
+    return {
+      numbers,
+      build: BUILD_VALUES.includes(build) ? build as FigureBuild : null,
+      measuredOn: text('measuredOn'),
+      measuredBy: text('measuredBy'),
+      sizes: { shirt: text('shirtSize'), trouser: text('trouserSize'), shoe: text('shoeSize') },
+      unit,
+      dirty,
+      saved,
+    };
+  }, [draft, unit, dirty, saved, problems]);
+
+  const chooseBuild = useCallback((build: FigureBuild) => {
+    const next = { ...draft, build };
+    if (!dirty && !hasProblems) { void save(next); return; }
+    setDraft(next);
+    setState('idle');
+  }, [draft, dirty, hasProblems, save]);
+
   const reset = useCallback(() => {
     setDraft(draftFrom(saved, unit));
     setState('idle');
@@ -179,7 +249,7 @@ export function MeasurementsForm({
     />
   );
 
-  return (
+  const form = (
     <section className="measure" data-testid="measurements-form">
       <header className="measure__head">
         <div>
@@ -241,6 +311,44 @@ export function MeasurementsForm({
             value={draft['shoeSize'] ?? ''}
             onChange={(v) => set('shoeSize', v)}
           />
+          {/* The sizes as a person wrote them — the prototype's "Shirt size"
+              and "Trouser size" — free text, like the shoe size. */}
+          <TextField
+            id="shirtSize"
+            label="Shirt size"
+            placeholder="40, M"
+            value={draft['shirtSize'] ?? ''}
+            onChange={(v) => set('shirtSize', v)}
+          />
+          <TextField
+            id="trouserSize"
+            label="Trouser size"
+            placeholder="32/32"
+            value={draft['trouserSize'] ?? ''}
+            onChange={(v) => set('trouserSize', v)}
+          />
+          {/* When the numbers were TAKEN and by whom — what lets a cutter trust
+              a number. Not when they were typed: that is "Last saved". */}
+          <label className="field" htmlFor="measuredOn">
+            <span className="field__label">Measured on</span>
+            <span className="field__wrap">
+              <input
+                id="measuredOn"
+                type="date"
+                className="field__input"
+                data-testid="field-measuredOn"
+                value={draft['measuredOn'] ?? ''}
+                onChange={(e) => set('measuredOn', e.target.value)}
+              />
+            </span>
+          </label>
+          <TextField
+            id="measuredBy"
+            label="Measured by"
+            placeholder="Wardrobe — fitting 2"
+            value={draft['measuredBy'] ?? ''}
+            onChange={(v) => set('measuredBy', v)}
+          />
           <label className="field measure__notes" htmlFor="measure-notes">
             <span className="field__label">Notes</span>
             <textarea
@@ -260,7 +368,7 @@ export function MeasurementsForm({
         <button
           type="button"
           className="button button--primary"
-          onClick={() => void save()}
+          onClick={() => void save(draft)}
           disabled={!dirty || hasProblems || state === 'saving'}
           data-testid="save-measurements"
         >
@@ -288,6 +396,13 @@ export function MeasurementsForm({
         ) : null}
       </footer>
     </section>
+  );
+  if (aside === undefined) return form;
+  return (
+    <div className="bodyv__pair" data-testid="measurements-and-body">
+      {form}
+      {aside({ ...live, chooseBuild })}
+    </div>
   );
 }
 

@@ -47,6 +47,8 @@ import { readFields, type Field, type FieldValue } from '../library.js';
 import { loadBreakdown } from '../scene-dto.js';
 import { deriveCostumes } from '../budget/costumes.js';
 import { userBoundaries } from '../budget/service.js';
+import { recordActivity } from '../activity.js';
+import { dependentsOf, phrase } from '../dependents.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -346,6 +348,11 @@ export function registerVendors(app: FastifyInstance, orgRoute: OrgRouteWrapper)
     if (created === undefined) {
       throw new Error('impossible: the vendor was inserted and is not readable');
     }
+    // Update 5, Prompt 15e: "added to the network", in this transaction.
+    await recordActivity(tx, {
+      orgId: membership.orgId, projectId: null, actorUserId: membership.userId, verb: 'created',
+      entityKind: 'vendor', entityIdentity: row.id, summary: `Added ${name} to the network`,
+    }, request);
     return reply.code(201).send({ vendor: toVendor(created) });
   }));
 
@@ -462,17 +469,19 @@ export function registerVendors(app: FastifyInstance, orgRoute: OrgRouteWrapper)
     const [existing] = await tx<{ id: string }[]>`select id from vendors where id = ${id}::uuid`;
     if (existing === undefined) return reply.code(404).send({ error: 'vendor not found' });
 
-    const [count] = await tx<{ n: string }[]>`
-      select count(*)::text as n from costume_vendor_assignments where vendor_id = ${id}::uuid`;
-    const assigned = Number(count?.n ?? '0');
-    if (assigned > 0) {
+    /* Update 5, Prompt 15i: every table whose foreign key RESTRICTs this delete
+       is counted, not only the assignments — a request, an order or a quote
+       naming the workshop used to reach the delete and fail as a 500. */
+    const found = await dependentsOf(tx, 'vendor', id);
+    const blocking = found?.blocking ?? [];
+    if (blocking.length > 0) {
+      const assigned = blocking.find((d) => d.kind === 'assignment')?.count ?? 0;
       return reply.code(409).send({
         error: 'this vendor is making something',
-        detail:
-          `${assigned} costume${assigned === 1 ? '' : 's'} name this vendor. Deleting the `
-          + 'row would erase who made them. Retire the vendor instead — it hides them from '
-          + 'the picker and leaves every assignment intact.',
+        detail: `${phrase(blocking)} name this workshop. Deleting it would erase who made them. `
+          + 'Retire the workshop instead — it hides it from the picker and leaves every record intact.',
         assignmentCount: assigned,
+        dependents: blocking.map((d) => ({ kind: d.kind, noun: d.count === 1 ? d.noun[0] : d.noun[1], count: d.count })),
       });
     }
 

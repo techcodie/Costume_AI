@@ -14,15 +14,19 @@
 import Link from 'next/link';
 
 import {
-  PROJECT_STATUS_LABEL, currentScript, loadActors, loadCharacters, loadProject, loadScripts,
+  PROJECT_STATUS_LABEL, currentScript, loadActors, loadCharacters, loadProject, loadResearchCount, loadScripts,
   type CastActor, type Loaded, type ProjectScript, type ProjectSummary, type RosterCharacter,
 } from '../lib/project-profile';
 import { projectTabs } from '../lib/project-tabs';
+import { researchHref } from '../lib/research-tags';
 import { readSession } from '../lib/proxy';
 import { ProjectBannerDetails, SwitchAndOpen } from './ProjectBannerDetails';
 import { PageShell } from './PageShell';
 import { SectionTabs } from './SectionTabs';
 import { ApiUnreachable, NoSession } from './StatePanels';
+import { ConnectedLayout } from './ConnectedPanel';
+import { NextStep } from './NextStep';
+import { hrefFor } from '../lib/entities';
 
 /** The design's title: the last word emphasised, as every page title here is. */
 export function emphasisedTitle(title: string): React.ReactNode {
@@ -60,8 +64,8 @@ export async function ProjectFrame({ projectId, tab, render }: {
     );
   }
   const p = loaded.value;
-  const [scripts, characters, actors] = await Promise.all([
-    loadScripts(session, p.id), loadCharacters(session, p.id), loadActors(session),
+  const [scripts, characters, actors, research] = await Promise.all([
+    loadScripts(session, p.id), loadCharacters(session, p.id), loadActors(session), loadResearchCount(session, p.id),
   ]);
   const script = scripts.ok ? currentScript(scripts.value) : undefined;
   const current = session.projectId === p.id;
@@ -73,21 +77,28 @@ export async function ProjectFrame({ projectId, tab, render }: {
       title={emphasisedTitle(p.title)}
       crumb={[p.contentLabel, p.houseName].filter((x) => x !== null).join(' · ') || 'No type or production house set'}
       item={p.title}
-      action={<Link className="button button--primary" href={`/projects/${p.id}/edit`} data-testid="project-edit">Edit project details</Link>}
+      action={<Link className="button button--primary" href={hrefFor('production', p.id, { view: 'edit' })} data-testid="project-edit">Edit project details</Link>}
     >
-      <ProjectBanner project={p} script={script} scripts={scripts} current={current} />
-      <CastStrip projectId={p.id} characters={characters} actors={actors} />
-      <SectionTabs tabs={projectTabs(p.id)} active={tab} label={`${p.title}: parts`} testid="project-tab" variant="profile" />
-      <div className="prj__body" data-testid={`project-body-${tab}`}>{body}</div>
+      {/* Update 5, Prompt 15b: the production's Connected rail, beside every tab. */}
+      <ConnectedLayout kind="production" id={p.id}>
+        <ProjectBanner project={p} script={script} scripts={scripts} current={current} research={research} />
+        <CastStrip projectId={p.id} characters={characters} actors={actors} />
+        <SectionTabs tabs={projectTabs(p.id)} active={tab} label={`${p.title}: parts`} testid="project-tab" variant="profile" />
+        <div className="prj__body" data-testid={`project-body-${tab}`}>{body}</div>
+        {/* Update 5, Prompt 15f: the production's next step, from the record. */}
+        <NextStep kind="production" id={p.id} />
+      </ConnectedLayout>
     </PageShell>
   );
 }
 
-function ProjectBanner({ project: p, script, scripts, current }: {
+function ProjectBanner({ project: p, script, scripts, current, research }: {
   project: ProjectSummary;
   script: ProjectScript | undefined;
   scripts: Loaded<ProjectScript[]>;
   current: boolean;
+  /** Research saved and tagged to this production (Update 5, Prompt 13a). */
+  research: Loaded<number>;
 }): React.ReactElement {
   const facts: [string, string][] = [];
   if (p.status !== null) facts.push(['Status', PROJECT_STATUS_LABEL[p.status] ?? p.status]);
@@ -109,9 +120,15 @@ function ProjectBanner({ project: p, script, scripts, current }: {
               {!scripts.ok ? 'Its scripts could not be read.' : scripts.value.length === 0 ? 'No script yet.' : 'Its script is still being read.'}
             </span>
           ) : (
-            <Link className="button button--ghost button--sm" href={`/content-studio/${script.id}`} data-testid="project-view-script">View script</Link>
+            <Link className="button button--ghost button--sm" href={hrefFor('script', script.id)} data-testid="project-view-script">View script</Link>
           )}
           <SwitchAndOpen projectId={p.id} current={current} href="/scene" label="Open in Scene Studio" testid="project-open-studio" />
+          {/* Update 5, Prompt 13a: the research saved and tagged to this production, in the knowledge base. */}
+          {research.ok ? (
+            <Link className="button button--ghost button--sm" href={researchHref({ kind: 'project', ref: p.id })} data-testid="project-research" data-count={research.value}>
+              Research · {research.value}
+            </Link>
+          ) : <span className="tprof__muted" role="status" data-testid="project-research-unread">Its research could not be read.</span>}
         </div>
       </ProjectBannerDetails>
     </section>
@@ -138,12 +155,12 @@ function CastStrip({ projectId, characters, actors }: {
     <section className="prj__cast" aria-label="Cast" data-testid="project-cast-strip">
       <div className="prj__strip-head">
         <span className="prj__kicker">Cast · {characters.value.length}</span>
-        <Link className="prj__more" href={`/projects/${projectId}/cast`}>All cast</Link>
+        <Link className="prj__more" href={hrefFor('production', projectId, { view: 'cast' })}>All cast</Link>
       </div>
       <ul className="prj__carousel">
         {characters.value.map((c) => (
           <li key={c.id}>
-            <Link className="prj__cast-card" href={`/characters/${c.id}`} data-testid="project-cast-card" data-character={c.id}>
+            <Link className="prj__cast-card" href={hrefFor('character', c.id)} data-testid="project-cast-card" data-character={c.id}>
               <b>{actorOf.get(c.id) ?? (actors.ok ? 'No actor yet' : 'Actor not read')}</b>
               <small>as {c.canonicalName}</small>
             </Link>

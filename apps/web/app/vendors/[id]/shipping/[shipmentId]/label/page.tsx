@@ -13,6 +13,7 @@ import { PrintButtonClient } from '../../../../../measurements/specs/[id]/print/
 import { ApiUnreachable, NoSessionPrint } from '../../../../../../components/StatePanels';
 import { apiFetch, readSession } from '../../../../../../lib/proxy';
 import { dayText } from '../../../../../../lib/tailor-requests';
+import { hrefFor } from '../../../../../../lib/entities';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Shipping label — print' };
@@ -43,7 +44,7 @@ export default async function ShippingLabel({ params }: { params: Promise<{ id: 
   const box = s.lengthCm === null || s.widthCm === null || s.heightCm === null ? null : `${s.lengthCm} × ${s.widthCm} × ${s.heightCm} cm`;
   return (
     <main className="print-sheet tshp__print" data-testid="label-print">
-      <div className="no-print print-sheet__toolbar"><PrintButtonClient backHref={`/vendors/${id}/shipping`} backLabel="Back to Shipping" /></div>
+      <div className="no-print print-sheet__toolbar"><PrintButtonClient backHref={hrefFor('vendor', id, { view: 'shipping' })} backLabel="Back to Shipping" /></div>
       <article className="tshp__a6">
         <header className="tshp__a6-head">
           <b>{s.courierName ?? 'No courier assigned'}</b>

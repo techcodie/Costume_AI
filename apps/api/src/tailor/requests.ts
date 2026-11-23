@@ -27,6 +27,9 @@
 import type { OrgTx } from '../org-context.js';
 import type { Storage } from '../storage.js';
 import { productionBreakdown, type ProductionBreakdown } from './production.js';
+import { capture } from '../body/snapshots.js';
+import type { FastifyRequest } from 'fastify';
+import { recordActivity } from '../activity.js';
 
 export const REQUEST_KINDS = [
   'manual', 'looks', 'measurement_guide', 'glossary', 'moodboard', 'pattern',
@@ -118,6 +121,8 @@ export async function writeRequest(tx: OrgTx, input: {
   items: readonly NewItem[];
   message: string;
   files?: readonly NewFile[];
+  /** The request being answered, so the activity it records is announced once it commits (Update 5, Prompt 15e). */
+  request?: FastifyRequest;
 }): Promise<string> {
   const body = input.message.trim();
   if (body.length > MAX_BODY) throw new MessageTooLong(body.length);
@@ -142,7 +147,32 @@ export async function writeRequest(tx: OrgTx, input: {
         ${item.caption === undefined || item.caption === null || item.caption.trim() === '' ? null : item.caption.trim().slice(0, 200)},
         ${i})`;
   }
+  /*
+   * THE MEASUREMENTS THE WORKSHOP CUTS FROM (Update 5, Prompt 14f): a snapshot
+   * of every character the items name — a character item, or a costume item,
+   * which carries its character — taken with the request and never later.
+   * Only a member sends a character's numbers; no workshop path names one.
+   */
+  const characters = [...new Set(input.items.map((i) => i.characterId ?? null).filter((c): c is string => c !== null))];
+  if (characters.length > 0) {
+    if (input.author.kind !== 'member') {
+      throw new Error('impossible: a workshop wrote a request naming a character, and only a member can send their measurements');
+    }
+    for (const characterId of characters) {
+      await capture(tx, { orgId: input.orgId, requestId: row.id, characterId, capturedBy: input.author.userId, supersedesId: null });
+    }
+  }
   await writeMessage(tx, { orgId: input.orgId, requestId: row.id, author: input.author, body, files: input.files ?? [] });
+  /* Update 5, Prompt 15e: "request sent", in this transaction. A workshop's own
+     request has no member behind it, and the log records a person. */
+  if (input.author.kind === 'member') {
+    const [names] = await tx<{ vendor: string }[]>`select name as vendor from vendors where id = ${input.vendorId}::uuid`;
+    await recordActivity(tx, {
+      orgId: input.orgId, projectId: input.projectId, actorUserId: input.author.userId, verb: 'sent',
+      entityKind: 'tailor-request', entityIdentity: row.id,
+      summary: `Sent “${subjectOf(input.subject)}” to ${names?.vendor ?? 'a workshop'}`,
+    }, input.request);
+  }
   return row.id;
 }
 

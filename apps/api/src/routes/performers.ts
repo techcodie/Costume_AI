@@ -24,8 +24,11 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import type { DeferredReply, OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
-import { MEASUREMENT_NUMERIC_FIELDS, readNumeric, readText } from './characters.js';
-import type { MeasurementNumericField } from './characters.js';
+import {
+  NUMERIC_COLUMN, SHARED_COLUMNS, SHARED_COLUMN_LIST, profileColumns,
+  readFacts, readNumbers, readText, sharedFieldsOf, toNumber, type MeasurementNumericField, type SharedRow,
+} from '../body/measurement-columns.js';
+import { recordActivity } from '../activity.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -37,40 +40,26 @@ const GROUP_DESCRIPTION_MAX = 500;
 /** Below this, a distribution is a list of people, not a shape. */
 export const MINIMUM_TO_CHART = 3;
 
-type NumericColumn =
-  | 'height_cm' | 'weight_kg' | 'chest_cm' | 'waist_cm' | 'hips_cm' | 'shoulder_width_cm'
-  | 'sleeve_length_cm' | 'inseam_cm' | 'neck_cm' | 'arm_length_cm' | 'thigh_cm';
-
-/** camelCase field → its column, one list for both tables. */
-const COLUMN: Record<MeasurementNumericField, NumericColumn> = {
-  heightCm: 'height_cm',
-  weightKg: 'weight_kg',
-  chestCm: 'chest_cm',
-  waistCm: 'waist_cm',
-  hipsCm: 'hips_cm',
-  shoulderWidthCm: 'shoulder_width_cm',
-  sleeveLengthCm: 'sleeve_length_cm',
-  inseamCm: 'inseam_cm',
-  neckCm: 'neck_cm',
-  armLengthCm: 'arm_length_cm',
-  thighCm: 'thigh_cm',
-};
+/** camelCase field → its column, one list for both tables (`body/measurement-columns.ts`). */
+const COLUMN: Record<MeasurementNumericField, string> = NUMERIC_COLUMN;
 
 /**
- * Every column a copy moves, in one string, for both directions. Numeric
- * fields, body type, shoe size and the display unit — not `notes`, which on a
- * character is about the costume and on a performer is about the person.
+ * Every column a copy moves, in one string, for both directions: every number,
+ * body type, shoe size, the display unit and 0131's build, sizes and
+ * provenance — not `notes`, which on a character is about the costume and on a
+ * performer is about the person. The list is `SHARED_COLUMNS`, so a column
+ * added to both tables and to that list is copied without an edit here.
  */
-const COPIED_COLUMNS = [
-  ...MEASUREMENT_NUMERIC_FIELDS.map((f) => COLUMN[f]), 'body_type', 'shoe_size', 'preferred_unit',
-].join(', ');
+const COPIED_COLUMNS = SHARED_COLUMN_LIST;
 
-const UPDATE_COPIED = [
-  ...MEASUREMENT_NUMERIC_FIELDS.map((f) => COLUMN[f]), 'body_type', 'shoe_size', 'preferred_unit',
-].map((c) => `${c} = excluded.${c}`).join(', ');
+const UPDATE_COPIED = SHARED_COLUMNS.map((c) => `${c} = excluded.${c}`).join(', ');
 
-/** numeric arrives from postgres.js as a string, on purpose; converted once, below. */
-type SizeRow = Record<NumericColumn, string | null> & {
+/** The shared columns as a SELECT list, the `date` read as text (see characters.ts). */
+const readCopied = (prefix: string): string => SHARED_COLUMNS
+  .map((c) => (c === 'measured_on' ? `${prefix}measured_on::text as measured_on` : `${prefix}${c}`)).join(', ');
+
+/** numeric arrives from postgres.js as a string, on purpose; converted once, in `sharedFieldsOf`. */
+type SizeRow = SharedRow & {
   body_type: string | null;
   shoe_size: string | null;
   preferred_unit: string;
@@ -82,22 +71,9 @@ function iso(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : String(value);
 }
 
-function toNumber(value: string | null | undefined): number | null {
-  if (value === null || value === undefined) return null;
-  const n = Number(value);
-  return Number.isFinite(n) ? n : null;
-}
-
 /** Saved sizes on the wire: the same field names the character form uses. */
 function toSizes(row: SizeRow): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const field of MEASUREMENT_NUMERIC_FIELDS) out[field] = toNumber(row[COLUMN[field]]);
-  out['bodyType'] = row.body_type;
-  out['shoeSize'] = row.shoe_size;
-  out['preferredUnit'] = row.preferred_unit;
-  out['notes'] = row.notes;
-  out['updatedAt'] = iso(row.updated_at);
-  return out;
+  return { ...sharedFieldsOf(row), notes: row.notes, updatedAt: iso(row.updated_at) };
 }
 
 /** Trim to null, or `'bad'` when the caller sent something that is not a string. */
@@ -160,7 +136,7 @@ async function readDirectory(tx: OrgTx) {
       select id, name, notes, created_at, updated_at from performers
       order by lower(name) asc, id asc`,
     tx<(SizeRow & { performer_id: string })[]>`
-      select performer_id, ${tx.unsafe(COPIED_COLUMNS)}, notes, updated_at
+      select performer_id, ${tx.unsafe(readCopied(''))}, notes, updated_at
       from performer_measurements`,
     tx<CastRow[]>`
       select cp.performer_id, c.id as character_id, c.canonical_name as character_name,
@@ -379,7 +355,7 @@ function analyticsOf(
   const measured = people.filter((p) => p.sizes !== null);
   const fields = CHARTED.map(({ key, label: fieldLabel }) => {
     const cm = measured
-      .map((p) => toNumber(p.sizes?.[COLUMN[key]]))
+      .map((p) => toNumber(p.sizes?.[COLUMN[key]] as string | null | undefined))
       .filter((v): v is number => v !== null)
       .sort((a, b) => a - b);
     const inUnit = cm.map((v) => (unit === 'in' ? v / 2.54 : v));
@@ -529,41 +505,44 @@ export function registerPerformers(app: FastifyInstance, orgRoute: OrgRouteWrapp
     if (!(await performerExists(tx, id))) return reply.code(404).send({ error: 'actor not found' });
 
     const body = (request.body ?? {}) as Record<string, unknown>;
-    const values = {} as Record<MeasurementNumericField, number | null>;
-    const errors: string[] = [];
-    for (const field of MEASUREMENT_NUMERIC_FIELDS) {
-      const parsed = readNumeric(body[field], field);
-      if (parsed.ok) values[field] = parsed.value;
-      else errors.push(parsed.error);
-    }
+    const numbers = readNumbers(body);
+    const facts = readFacts(body);
+    const errors = [...(numbers.ok ? [] : numbers.errors), ...(facts.ok ? [] : facts.errors)];
     const notes = readText(body['notes']);
     if (notes !== null && notes.length > NOTES_MAX) {
       errors.push(`notes must be ${NOTES_MAX} characters or fewer`);
     }
-    if (errors.length > 0) return reply.code(400).send({ error: 'invalid measurements', detail: errors });
+    if (!numbers.ok || !facts.ok || errors.length > 0) {
+      return reply.code(400).send({ error: 'invalid measurements', detail: errors });
+    }
     const preferredUnit = body['preferredUnit'] === 'in' ? 'in' : 'cm';
 
-    await tx`
-      insert into performer_measurements (
-        performer_id, org_id,
-        height_cm, weight_kg, body_type, chest_cm, waist_cm, hips_cm,
-        shoulder_width_cm, sleeve_length_cm, inseam_cm, neck_cm, arm_length_cm,
-        thigh_cm, shoe_size, preferred_unit, notes, updated_by
-      ) values (
-        ${id}::uuid, ${membership.orgId}::uuid,
-        ${values.heightCm}, ${values.weightKg}, ${readText(body['bodyType'])},
-        ${values.chestCm}, ${values.waistCm}, ${values.hipsCm},
-        ${values.shoulderWidthCm}, ${values.sleeveLengthCm}, ${values.inseamCm},
-        ${values.neckCm}, ${values.armLengthCm}, ${values.thighCm},
-        ${readText(body['shoeSize'])}, ${preferredUnit}, ${notes}, ${membership.userId}::uuid
-      )
-      on conflict (performer_id) do update set
-        ${tx.unsafe(UPDATE_COPIED)}, notes = excluded.notes,
-        updated_by = excluded.updated_by, updated_at = now()`;
+    /* Built from the shared column list, as the character's writer is, so the
+       two tables cannot be written with different columns; an absent 0131
+       field keeps its stored value, on insert and on update alike. */
+    const written: [string, unknown][] = [
+      ...profileColumns(numbers, facts, body, preferredUnit),
+      ['notes', notes],
+      ['updated_by', membership.userId],
+    ];
+    const columns = ['performer_id', 'org_id', ...written.map(([c]) => c)];
+    const values = [id, membership.orgId, ...written.map(([, v]) => v)];
+    await tx.unsafe(
+      `insert into performer_measurements (${columns.join(', ')})
+       values (${values.map((_, i) => `$${i + 1}`).join(', ')})
+       on conflict (performer_id) do update set
+         ${written.map(([c]) => `${c} = excluded.${c}`).join(', ')}, updated_at = now()`,
+      values as never[],
+    );
 
     const { performers } = await readDirectory(tx);
     const updated = performers.find((p) => p.id === id);
     if (updated === undefined) throw new Error('impossible: saved sizes were written and are not readable');
+    // Update 5, Prompt 15e: "saved sizes changed", on the actor, in this transaction.
+    await recordActivity(tx, {
+      orgId: membership.orgId, projectId: null, actorUserId: membership.userId, verb: 'measured',
+      entityKind: 'performer', entityIdentity: id, summary: `Saved ${updated.name}’s sizes`,
+    }, request);
     return { performer: updated };
   }));
 
@@ -772,6 +751,15 @@ export function registerPerformers(app: FastifyInstance, orgRoute: OrgRouteWrapp
       values (${characterId}::uuid, ${performerId}::uuid, ${membership.orgId}::uuid, ${membership.userId}::uuid)
       on conflict (character_id) do update set
         performer_id = excluded.performer_id, linked_by = excluded.linked_by, linked_at = now()`;
+    // Update 5, Prompt 15e: "actor linked", on the character, in this transaction.
+    const [names] = await tx<{ actor: string; character: string }[]>`
+      select (select name from performers where id = ${performerId}::uuid) as actor,
+             (select canonical_name from characters where id = ${characterId}::uuid) as character`;
+    await recordActivity(tx, {
+      orgId: membership.orgId, projectId, actorUserId: membership.userId, verb: 'updated',
+      entityKind: 'character', entityIdentity: characterId,
+      summary: `Cast ${names?.actor ?? 'an actor'} as ${names?.character ?? 'a character'}`,
+    }, request);
     return { characterId, ...(await readCasting(tx, characterId)) };
   }));
 
@@ -816,15 +804,15 @@ export function registerPerformers(app: FastifyInstance, orgRoute: OrgRouteWrapp
       const copied = await tx<{ character_id: string }[]>`
         insert into character_measurements (
           org_id, project_id, character_id, ${tx.unsafe(COPIED_COLUMNS)},
-          copied_from_performer_id, copied_at
+          copied_from_performer_id, copied_at, updated_by
         )
         select ${membership.orgId}::uuid, ${projectId}::uuid, ${characterId}::uuid,
-               ${tx.unsafe(COPIED_COLUMNS)}, performer_id, now()
+               ${tx.unsafe(COPIED_COLUMNS)}, performer_id, now(), ${membership.userId}::uuid
         from performer_measurements where performer_id = ${link.performer_id}::uuid
         on conflict (character_id) do update set
           ${tx.unsafe(UPDATE_COPIED)},
           copied_from_performer_id = excluded.copied_from_performer_id,
-          copied_at = excluded.copied_at, updated_at = now()
+          copied_at = excluded.copied_at, updated_by = excluded.updated_by, updated_at = now()
         returning character_id`;
       if (copied[0] === undefined) {
         return reply.code(409).send({
@@ -858,7 +846,7 @@ export function registerPerformers(app: FastifyInstance, orgRoute: OrgRouteWrapp
         id: string; canonical_name: string; scene_count: number; measured: boolean;
       })[]>`
         select c.id, c.canonical_name, c.scene_count, (m.character_id is not null) as measured,
-               ${tx.unsafe(COPIED_COLUMNS.split(', ').map((col) => `m.${col}`).join(', '))},
+               ${tx.unsafe(readCopied('m.'))},
                m.notes, m.updated_at
         from characters c
         left join character_measurements m on m.character_id = c.id
@@ -872,7 +860,7 @@ export function registerPerformers(app: FastifyInstance, orgRoute: OrgRouteWrapp
 
     const rows = await tx<(SizeRow & { id: string; name: string; measured: boolean })[]>`
       select p.id, p.name, (m.performer_id is not null) as measured,
-             ${tx.unsafe(COPIED_COLUMNS.split(', ').map((col) => `m.${col}`).join(', '))},
+             ${tx.unsafe(readCopied('m.'))},
              m.notes, m.updated_at
       from performers p
       left join performer_measurements m on m.performer_id = p.id

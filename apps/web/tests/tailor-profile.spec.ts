@@ -93,6 +93,8 @@ test.describe('the tailor library', () => {
     const id = await vendor(org, 'Needle Row', { tagline: 'Coats' });
     for (const route of ['/vendors', ...TAB_PATHS.map((path) => `/vendors/${id}${path}`)]) {
       await page.goto(route);
+      // The route's skeleton gone (Prompt 15j): the page is shown, not held back behind it.
+      await expect(page.getByTestId('page-loading')).toHaveCount(0);
       await expect(page.locator('main')).toContainText('Needle Row');
       await expect(page.locator('main')).not.toContainText(/verified/i);
     }
@@ -366,6 +368,8 @@ test('at 390px nothing scrolls sideways', async ({ page, context }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   for (const route of ['/vendors', ...TAB_PATHS.map((path) => `/vendors/${id}${path}`)]) {
     await page.goto(route);
+    // The route's skeleton gone (Prompt 15j): the page is shown, not held back behind it.
+    await expect(page.getByTestId('page-loading')).toHaveCount(0);
     await expect(page.locator('main')).toContainText('Needle Row');
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, `horizontal overflow on ${route}`).toBeLessThanOrEqual(0);

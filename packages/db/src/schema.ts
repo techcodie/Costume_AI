@@ -75,6 +75,10 @@ export const orgs = pgTable('orgs', {
    */
   source: text('source').notNull().default('user'),
   createdAt,
+  /** 0133. The studio's name as printed on sheets, fit cards, proposals and invoices; NULL prints `name`. */
+  printedName: text('printed_name'),
+  /** 0133. The studio's logo, an org_files picture (SET NULL when the file goes). */
+  logoFileId: uuid('logo_file_id'),
 }, (t) => [
   check('orgs_org_id_is_self', sql`${t.orgId} = ${t.id}`),
   // NOT NULL column, so a single `in` predicate is total — no `is null or` arm,
@@ -98,6 +102,9 @@ export const users = pgTable('users', {
   persona: text('persona'),
   isPlatformAdmin: boolean('is_platform_admin').notNull().default(false),
   emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
+  /** 0133. Set by a platform administrator, with the reason; both or neither. A disabled person cannot sign in. */
+  disabledAt: timestamp('disabled_at', { withTimezone: true }),
+  disabledReason: text('disabled_reason'),
 }, (t) => [
   uniqueIndex('users_email_key').on(t.email),
 ]);
@@ -210,6 +217,8 @@ export const projects = pgTable('projects', {
   songsCount: integer('songs_count'),
   /** 0093. The director as the team writes it. Null when nobody said. */
   director: text('director'),
+  /** 0133. Archived: read-only, and out of every list and picker but "Archived". Restore clears it. */
+  archivedAt: timestamp('archived_at', { withTimezone: true }),
   createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
   createdAt,
   updatedAt,
@@ -660,6 +669,10 @@ export const characterMeasurements = pgTable('character_measurements', {
     .references(() => performers.id, { onDelete: 'set null' }),
   copiedAt: timestamp('copied_at', { withTimezone: true }),
 
+  ...bodyColumns(),
+  /** 0131. Who last wrote these numbers. NULL for rows written before 0131. */
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'restrict' }),
+
   createdAt,
   updatedAt,
 }, (t) => [
@@ -668,6 +681,13 @@ export const characterMeasurements = pgTable('character_measurements', {
   check('character_measurements_unit_valid', sql`${t.preferredUnit} in ('cm','in')`),
   check('character_measurements_copy_is_dated',
     sql`${t.copiedFromPerformerId} is null or ${t.copiedAt} is not null`),
+  check('character_measurements_build_valid', sql`${t.build} is null or ${t.build} in ('man','woman','child')`),
+  check('character_measurements_shirt_size_usable',
+    sql`${t.shirtSize} is null or (btrim(${t.shirtSize}) <> '' and length(${t.shirtSize}) <= 40)`),
+  check('character_measurements_trouser_size_usable',
+    sql`${t.trouserSize} is null or (btrim(${t.trouserSize}) <> '' and length(${t.trouserSize}) <= 40)`),
+  check('character_measurements_measured_by_usable',
+    sql`${t.measuredBy} is null or (btrim(${t.measuredBy}) <> '' and length(${t.measuredBy}) <= 120)`),
   check(
     'character_measurements_nonnegative',
     sql`(${t.heightCm} is null or ${t.heightCm} >= 0)
@@ -680,9 +700,52 @@ export const characterMeasurements = pgTable('character_measurements', {
     and (${t.inseamCm} is null or ${t.inseamCm} >= 0)
     and (${t.neckCm} is null or ${t.neckCm} >= 0)
     and (${t.armLengthCm} is null or ${t.armLengthCm} >= 0)
-    and (${t.thighCm} is null or ${t.thighCm} >= 0)`,
+    and (${t.thighCm} is null or ${t.thighCm} >= 0)
+    and (${t.headCm} is null or ${t.headCm} >= 0)
+    and (${t.upperBustCm} is null or ${t.upperBustCm} >= 0)
+    and (${t.underBustCm} is null or ${t.underBustCm} >= 0)
+    and (${t.bicepCm} is null or ${t.bicepCm} >= 0)
+    and (${t.wristCm} is null or ${t.wristCm} >= 0)
+    and (${t.kneeCm} is null or ${t.kneeCm} >= 0)
+    and (${t.calfCm} is null or ${t.calfCm} >= 0)
+    and (${t.ankleCm} is null or ${t.ankleCm} >= 0)
+    and (${t.backLengthCm} is null or ${t.backLengthCm} >= 0)
+    and (${t.outseamCm} is null or ${t.outseamCm} >= 0)`,
   ),
 ]);
+
+/**
+ * THE FIFTEEN COLUMNS BOTH MEASUREMENT TABLES GAINED IN 0131, declared once.
+ *
+ * `character_measurements` and `performer_measurements` copy column for column,
+ * so these are built by one function and spread into both tables: a column
+ * added here is added to both, in the same order and with the same type. The
+ * CHECKs live beside each table, because a constraint name is per table.
+ *
+ *   build            the base body the figure is drawn on; NULL = not chosen
+ *   ten numbers      head to outseam, centimetres at one decimal like the rest
+ *   two sizes        shirt and trouser, as a person wrote them
+ *   measured on, by  when the numbers were taken, and by whom (not a user id)
+ */
+function bodyColumns() {
+  return {
+    build: text('build'),
+    headCm: numeric('head_cm', { precision: 5, scale: 1 }),
+    upperBustCm: numeric('upper_bust_cm', { precision: 5, scale: 1 }),
+    underBustCm: numeric('under_bust_cm', { precision: 5, scale: 1 }),
+    bicepCm: numeric('bicep_cm', { precision: 5, scale: 1 }),
+    wristCm: numeric('wrist_cm', { precision: 5, scale: 1 }),
+    kneeCm: numeric('knee_cm', { precision: 5, scale: 1 }),
+    calfCm: numeric('calf_cm', { precision: 5, scale: 1 }),
+    ankleCm: numeric('ankle_cm', { precision: 5, scale: 1 }),
+    backLengthCm: numeric('back_length_cm', { precision: 5, scale: 1 }),
+    outseamCm: numeric('outseam_cm', { precision: 5, scale: 1 }),
+    shirtSize: text('shirt_size'),
+    trouserSize: text('trouser_size'),
+    measuredOn: date('measured_on'),
+    measuredBy: text('measured_by'),
+  };
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PERFORMERS AND FAMILIES (0091) — sizes that outlive one production.
@@ -713,7 +776,7 @@ export const performers = pgTable('performers', {
 ]);
 
 /**
- * A performer's saved sizes. The same eleven columns and units as
+ * A performer's saved sizes. The same columns and units as
  * `character_measurements`, so a copy in either direction moves column for
  * column and nothing is converted on the way.
  */
@@ -736,10 +799,18 @@ export const performerMeasurements = pgTable('performer_measurements', {
   shoeSize: text('shoe_size'),
   preferredUnit: text('preferred_unit').notNull().default('cm'),
   notes: text('notes'),
+  ...bodyColumns(),
   updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   updatedAt,
 }, (t) => [
   check('performer_measurements_unit_valid', sql`${t.preferredUnit} in ('cm','in')`),
+  check('performer_measurements_build_valid', sql`${t.build} is null or ${t.build} in ('man','woman','child')`),
+  check('performer_measurements_shirt_size_usable',
+    sql`${t.shirtSize} is null or (btrim(${t.shirtSize}) <> '' and length(${t.shirtSize}) <= 40)`),
+  check('performer_measurements_trouser_size_usable',
+    sql`${t.trouserSize} is null or (btrim(${t.trouserSize}) <> '' and length(${t.trouserSize}) <= 40)`),
+  check('performer_measurements_measured_by_usable',
+    sql`${t.measuredBy} is null or (btrim(${t.measuredBy}) <> '' and length(${t.measuredBy}) <= 120)`),
   check(
     'performer_measurements_nonnegative',
     sql`(${t.heightCm} is null or ${t.heightCm} >= 0)
@@ -752,7 +823,17 @@ export const performerMeasurements = pgTable('performer_measurements', {
     and (${t.inseamCm} is null or ${t.inseamCm} >= 0)
     and (${t.neckCm} is null or ${t.neckCm} >= 0)
     and (${t.armLengthCm} is null or ${t.armLengthCm} >= 0)
-    and (${t.thighCm} is null or ${t.thighCm} >= 0)`,
+    and (${t.thighCm} is null or ${t.thighCm} >= 0)
+    and (${t.headCm} is null or ${t.headCm} >= 0)
+    and (${t.upperBustCm} is null or ${t.upperBustCm} >= 0)
+    and (${t.underBustCm} is null or ${t.underBustCm} >= 0)
+    and (${t.bicepCm} is null or ${t.bicepCm} >= 0)
+    and (${t.wristCm} is null or ${t.wristCm} >= 0)
+    and (${t.kneeCm} is null or ${t.kneeCm} >= 0)
+    and (${t.calfCm} is null or ${t.calfCm} >= 0)
+    and (${t.ankleCm} is null or ${t.ankleCm} >= 0)
+    and (${t.backLengthCm} is null or ${t.backLengthCm} >= 0)
+    and (${t.outseamCm} is null or ${t.outseamCm} >= 0)`,
   ),
   check('performer_measurements_notes_short',
     sql`${t.notes} is null or length(${t.notes}) <= 2000`),
@@ -1299,6 +1380,17 @@ export const specificationPoms = pgTable('specification_poms', {
   anchorBx: numeric('anchor_bx', { precision: 7, scale: 6 }),
   anchorBy: numeric('anchor_by', { precision: 7, scale: 6 }),
 
+  /**
+   * WHERE THE NUMBER CAME FROM (0131): `typed`, `sketch` (two points placed on
+   * the grid or a photo), `preset`, `projection` (saved from Live Body) or
+   * `copied` (from a character's or an actor's measurements). NULL means the
+   * row was written before 0131 and prints "source not recorded".
+   */
+  valueSource: text('value_source'),
+  /** Where the tolerance came from (0131): `house`, `block`, `fabric`,
+   * `fitting` or `typed`. NULL prints "source not stated". */
+  toleranceSource: text('tolerance_source'),
+
   createdAt,
   updatedAt,
 }, (t) => [
@@ -1355,6 +1447,15 @@ export const specificationPoms = pgTable('specification_poms', {
         and (${t.anchorAy} is null or (${t.anchorAy} >= 0 and ${t.anchorAy} <= 1))
         and (${t.anchorBx} is null or (${t.anchorBx} >= 0 and ${t.anchorBx} <= 1))
         and (${t.anchorBy} is null or (${t.anchorBy} >= 0 and ${t.anchorBy} <= 1))`,
+  ),
+  /** 0131. NULLABLE — written before 0131 — so the NULL arm comes first. */
+  check(
+    'specification_poms_value_source_valid',
+    sql`${t.valueSource} is null or ${t.valueSource} in ('typed','sketch','preset','projection','copied')`,
+  ),
+  check(
+    'specification_poms_tolerance_source_valid',
+    sql`${t.toleranceSource} is null or ${t.toleranceSource} in ('house','block','fabric','fitting','typed')`,
   ),
 ]);
 
@@ -3035,9 +3136,10 @@ export const merchandiseCollections = pgTable('merchandise_collections', {
     sql`${t.description} is null or length(${t.description}) <= 2000`),
 ]);
 
-/** The five product types the brief named — closed, so a web-layer lookup
- * (icon, template garment) can never miss a case silently. */
-export const MERCHANDISE_PRODUCT_TYPES = ['tshirt', 'hoodie', 'sweatshirt', 'pyjama', 'bag'] as const;
+/** The product types — closed, so a web-layer lookup (icon, template
+ * garment) can never miss a case silently. The brief's five, and since 0135
+ * preview36's caps, mugs and posters. */
+export const MERCHANDISE_PRODUCT_TYPES = ['tshirt', 'hoodie', 'sweatshirt', 'pyjama', 'bag', 'cap', 'mug', 'poster'] as const;
 
 export const merchandiseProducts = pgTable('merchandise_products', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -3053,7 +3155,7 @@ export const merchandiseProducts = pgTable('merchandise_products', {
   index('merchandise_products_org_idx').on(t.orgId),
   index('merchandise_products_collection_idx').on(t.collectionId),
   check('merchandise_products_type_valid',
-    sql`${t.productType} in ('tshirt', 'hoodie', 'sweatshirt', 'pyjama', 'bag')`),
+    sql`${t.productType} is not null and ${t.productType} in ('tshirt', 'hoodie', 'sweatshirt', 'pyjama', 'bag', 'cap', 'mug', 'poster')`),
   check('merchandise_products_name_present',
     sql`length(btrim(${t.name})) > 0 and length(${t.name}) <= 120`),
   check('merchandise_products_pack_size_positive', sql`${t.packSize} > 0 and ${t.packSize} <= 24`),
@@ -3656,10 +3758,15 @@ export const purchaseOrders = pgTable('purchase_orders', {
   id: uuid('id').primaryKey().defaultRandom(),
   orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
   projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
-  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'restrict' }),
+  /** Null when the order is issued to somebody outside the network (0134): `partyName` says who, `issuedTo` what kind. */
+  vendorId: uuid('vendor_id').references(() => vendors.id, { onDelete: 'restrict' }),
   title: text('title').notNull(),
   changeKey: text('change_key'),
   characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  issuedTo: text('issued_to'),
+  issuedCategory: text('issued_category'),
+  partyName: text('party_name'),
+  sceneKey: text('scene_key'),
   status: text('status').notNull().default('draft'),
   orderedOn: date('ordered_on').notNull(),
   dueOn: date('due_on'),
@@ -4435,6 +4542,36 @@ export const tailorRequestFiles = pgTable('tailor_request_files', {
   fileName: text('file_name').notNull(),
   createdAt,
 }, (t) => [index('tailor_request_files_message_idx').on(t.messageId)]);
+
+/**
+ * 0131. One character's measurements AS SENT to a workshop — when the request
+ * was created, or when "Send the update" was pressed. Append-only: a trigger
+ * refuses every UPDATE except the foreign key's own SET NULL when the
+ * character is removed, and a correction is a new row naming the old one in
+ * `supersedes_id`. `numbers` holds 0131's columns in centimetres, at capture.
+ */
+export const tailorRequestMeasurements = pgTable('tailor_request_measurements', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  requestId: uuid('request_id').notNull().references(() => tailorRequests.id, { onDelete: 'cascade' }),
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  characterName: text('character_name').notNull(),
+  numbers: jsonb('numbers').notNull(),
+  build: text('build'),
+  measuredOn: date('measured_on'),
+  measuredBy: text('measured_by'),
+  supersedesId: uuid('supersedes_id').references((): AnyPgColumn => tailorRequestMeasurements.id),
+  capturedBy: uuid('captured_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  capturedAt: timestamp('captured_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('tailor_request_measurements_request').on(t.requestId, t.capturedAt),
+  index('tailor_request_measurements_org').on(t.orgId),
+  check('trm_numbers_object', sql`${t.numbers} is not null and jsonb_typeof(${t.numbers}) = 'object'`),
+  check('trm_build_valid', sql`${t.build} is null or ${t.build} in ('man','woman','child')`),
+  check('trm_name_usable', sql`btrim(${t.characterName}) <> '' and length(${t.characterName}) <= 200`),
+  check('trm_measured_by_usable',
+    sql`${t.measuredBy} is null or (btrim(${t.measuredBy}) <> '' and length(${t.measuredBy}) <= 120)`),
+]);
 
 /** 0112. An org's own garment types; the nine built-in ones are a constant in code. */
 export const garmentMeasureTypes = pgTable('garment_measure_types', {
@@ -5496,6 +5633,9 @@ export const callRequests = pgTable('call_requests', {
   page: text('page'),
   mailId: uuid('mail_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  /** 0133. Marked handled in the platform console; both or neither. */
+  handledAt: timestamp('handled_at', { withTimezone: true }),
+  handledBy: uuid('handled_by'),
 });
 
 export const careMessages = pgTable('care_messages', {
@@ -5508,6 +5648,9 @@ export const careMessages = pgTable('care_messages', {
   page: text('page'),
   mailId: uuid('mail_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  /** 0133. Marked handled in the platform console; both or neither. */
+  handledAt: timestamp('handled_at', { withTimezone: true }),
+  handledBy: uuid('handled_by'),
 });
 
 /* 0125 · Update 5, Prompt 8 — the portals and look reviews (see the migration). */
@@ -5747,3 +5890,499 @@ export const moderationReports = pgTable('moderation_reports', {
   resolvedAt: timestamp('resolved_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/* 0127 · Update 5, Prompt 10 — the AI features (see the migration). */
+
+export const imageGenerations = pgTable('image_generations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  /** NULL once the brief is removed: the picture and the count it made are kept. */
+  briefId: uuid('brief_id'),
+  fileId: uuid('file_id').notNull(),
+  model: text('model').notNull(),
+  size: text('size').notNull(),
+  prompt: text('prompt').notNull(),
+  inputTokens: integer('input_tokens'),
+  outputTokens: integer('output_tokens'),
+  /** NULL is UNKNOWN, never zero. Eight places, matching usage_events. */
+  costUsd: numeric('cost_usd', { precision: 12, scale: 8 }),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** The month's cap; the month's spend is read from usage_events. */
+export const orgAiBudgets = pgTable('org_ai_budgets', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  month: date('month').notNull(),
+  textCapUsd: numeric('text_cap_usd', { precision: 10, scale: 2 }).notNull(),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const stockLicences = pgTable('stock_licences', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  fileId: uuid('file_id').notNull(),
+  source: text('source').notNull(),
+  sourceId: text('source_id').notNull(),
+  pageUrl: text('page_url').notNull(),
+  licenceName: text('licence_name').notNull(),
+  licenceUrl: text('licence_url'),
+  author: text('author'),
+  authorUrl: text('author_url'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const transcriptionJobs = pgTable('transcription_jobs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  transcriptId: uuid('transcript_id').notNull(),
+  provider: text('provider').notNull(),
+  model: text('model').notNull(),
+  status: text('status').notNull().default('queued'),
+  chunksTotal: integer('chunks_total'),
+  chunksDone: integer('chunks_done').notNull().default(0),
+  audioSeconds: numeric('audio_seconds', { precision: 10, scale: 2 }),
+  linesWritten: integer('lines_written'),
+  segmentsSkipped: integer('segments_skipped'),
+  costUsd: numeric('cost_usd', { precision: 12, scale: 8 }),
+  error: text('error'),
+  startedAt: timestamp('started_at', { withTimezone: true }),
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
+  heartbeatAt: timestamp('heartbeat_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* 0128 · Update 5, Prompt 11 — plans, payments and limits (see the migration). */
+
+/** Read by every signed-in member; written only through app.set_platform_setting. */
+export const platformSettings = pgTable('platform_settings', {
+  key: text('key').primaryKey(),
+  /** NULL until the owner sets it (Appendix F). */
+  value: jsonb('value'),
+  updatedBy: uuid('updated_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** One per organisation, made by 0128's trigger; orgs.plan mirrors `plan`. */
+export const subscriptions = pgTable('subscriptions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  plan: text('plan').notNull(),
+  status: text('status').notNull(),
+  trialEndsAt: timestamp('trial_ends_at', { withTimezone: true }),
+  currentPeriodStart: timestamp('current_period_start', { withTimezone: true }),
+  currentPeriodEnd: timestamp('current_period_end', { withTimezone: true }),
+  cancelAtPeriodEnd: boolean('cancel_at_period_end').notNull().default(false),
+  /** A downgrade waiting for the period's end. */
+  scheduledPlan: text('scheduled_plan'),
+  razorpayCustomerId: text('razorpay_customer_id'),
+  razorpaySubscriptionId: text('razorpay_subscription_id'),
+  /** Enterprise only, and Enterprise always: storageGb, generations, scripts, productions. */
+  customLimits: jsonb('custom_limits'),
+  /** 0133. Read-only imposed by the platform team (its reason is in admin_audit); independent of the plan's own state. */
+  readOnlyImposedAt: timestamp('read_only_imposed_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const billingProfiles = pgTable('billing_profiles', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  legalName: text('legal_name').notNull(),
+  gstin: text('gstin'),
+  addressLine1: text('address_line1').notNull(),
+  addressLine2: text('address_line2'),
+  city: text('city').notNull(),
+  /** The GST state code: a GSTIN begins with it. */
+  state: text('state').notNull(),
+  pin: text('pin').notNull(),
+  updatedBy: uuid('updated_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** The company's series, one counter per financial year; reached only through app.next_invoice_number. */
+export const invoiceSequences = pgTable('invoice_sequences', {
+  financialYear: text('financial_year').primaryKey(),
+  lastNumber: integer('last_number').notNull(),
+});
+
+/** One per payment, with the parties and the place of supply copied on when issued. */
+export const invoices = pgTable('invoices', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  number: text('number').notNull(),
+  plan: text('plan').notNull(),
+  periodStart: timestamp('period_start', { withTimezone: true }).notNull(),
+  periodEnd: timestamp('period_end', { withTimezone: true }).notNull(),
+  subtotalMinor: bigint('subtotal_minor', { mode: 'number' }).notNull(),
+  cgstMinor: bigint('cgst_minor', { mode: 'number' }).notNull().default(0),
+  sgstMinor: bigint('sgst_minor', { mode: 'number' }).notNull().default(0),
+  igstMinor: bigint('igst_minor', { mode: 'number' }).notNull().default(0),
+  totalMinor: bigint('total_minor', { mode: 'number' }).notNull(),
+  currency: text('currency').notNull().default('INR'),
+  billToName: text('bill_to_name').notNull(),
+  billToGstin: text('bill_to_gstin'),
+  placeOfSupply: text('place_of_supply').notNull(),
+  supplierName: text('supplier_name').notNull(),
+  supplierGstin: text('supplier_gstin').notNull(),
+  supplierState: text('supplier_state').notNull(),
+  razorpayPaymentId: text('razorpay_payment_id'),
+  pdfFileId: uuid('pdf_file_id'),
+  issuedAt: timestamp('issued_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Every Razorpay delivery, by event id; reached only through the billing functions. */
+export const billingEvents = pgTable('billing_events', {
+  eventId: text('event_id').primaryKey(),
+  event: text('event').notNull(),
+  /** Which organisation the delivery was for; NULL when it named no subscription of ours. */
+  matchedOrgId: uuid('matched_org_id'),
+  razorpaySubscriptionId: text('razorpay_subscription_id'),
+  outcome: text('outcome').notNull().default('received'),
+  receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* 0129 · Update 5, Prompt 12 — customer care, help and training (see the migration). */
+
+/**
+ * The platform's training videos: no organisation. Members read published
+ * ones through the policy; administrators read and write every one through
+ * the app.*training_video* functions. The length is ffprobe's, never typed.
+ */
+export const trainingVideos = pgTable('training_videos', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** An org_files video of the organisation it was uploaded from (RESTRICT). */
+  fileId: uuid('file_id').notNull(),
+  title: text('title').notNull(),
+  description: text('description'),
+  /** Seconds, as ffprobe reports them for the stored file. */
+  durationSeconds: numeric('duration_seconds', { precision: 12, scale: 6 }).notNull(),
+  /** `p` and six digits; rewritten by app.admin_order_training_videos. */
+  positionKey: text('position_key').notNull(),
+  published: boolean('published').notNull().default(false),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid('updated_by').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* 0130 · Update 5, Prompt 13a — where a piece of research is tagged (see the migration). */
+
+export const researchTags = pgTable('research_tags', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  /** The saved knowledge-base article; its tags go with it. */
+  articleId: uuid('article_id').notNull(),
+  /** `menu` (a page of the app, by its nav key) or `project` (a production, by its id). */
+  tagKind: text('tag_kind').notNull(),
+  tagRef: text('tag_ref').notNull(),
+  /** A production tag's foreign key; NULL on a page tag. Agrees with `tagRef` by CHECK. */
+  projectId: uuid('project_id'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * WHAT CHANGED, AND WHO CHANGED IT (0132; Update 5, Prompt 15e).
+ *
+ * Append-only (a trigger refuses UPDATE and DELETE by name), written in the
+ * same transaction as the change it describes. `entityIdentity` is a uuid or a
+ * scene key, CHECKed to those two shapes; no foreign key, so a row outlives
+ * its record and the feed shows "<Noun> removed". `summary` is written at the
+ * time and is deliberately a copy. Cursor-paged by (created_at, id).
+ */
+export const activityEvents = pgTable('activity_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  /** The production it happened in; NULL for a studio-wide record. No foreign key: history outlives a production. */
+  projectId: uuid('project_id'),
+  actorUserId: uuid('actor_user_id').notNull(),
+  /** created · updated · deleted · approved · sent · measured · uploaded · commented */
+  verb: text('verb').notNull(),
+  /** A kind from the registry (apps/api/src/entities.ts). */
+  entityKind: text('entity_kind').notNull(),
+  entityIdentity: text('entity_identity').notNull(),
+  /** At most 200 characters, written at the time. */
+  summary: text('summary').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* 0133 · Update 5, Prompt 16 — the control room, the platform console, and health (see the migration). */
+
+/** Every platform action, with its reason. Append-only; platform data, reached only through the app.admin_* functions. */
+export const adminAudit = pgTable('admin_audit', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  actorUserId: uuid('actor_user_id').notNull(),
+  /** `org.plan.set`, `user.disable`, `lead.hide`, `setting.set`, `feature.set`, … */
+  action: text('action').notNull(),
+  targetKind: text('target_kind').notNull(),
+  targetId: text('target_id').notNull(),
+  /** At least three characters after trimming (admin_audit_reason_given). */
+  reason: text('reason').notNull(),
+  before: jsonb('before'),
+  after: jsonb('after'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** One row per check per run, kept for 14 days. `state` says what `ok` cannot: not set up. */
+export const healthChecks = pgTable('health_checks', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  checkKey: text('check_key').notNull(),
+  ok: boolean('ok').notNull(),
+  state: text('state').notNull(),
+  latencyMs: integer('latency_ms'),
+  detail: text('detail'),
+  checkedAt: timestamp('checked_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** At most one open per check (a partial unique index). */
+export const healthIncidents = pgTable('health_incidents', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  checkKey: text('check_key').notNull(),
+  openedAt: timestamp('opened_at', { withTimezone: true }).notNull(),
+  closedAt: timestamp('closed_at', { withTimezone: true }),
+  lastDetail: text('last_detail'),
+  openedMailedAt: timestamp('opened_mailed_at', { withTimezone: true }),
+  closedMailedAt: timestamp('closed_mailed_at', { withTimezone: true }),
+});
+
+/** Written by Prompt 19's nightly backup; read here. */
+export const backupRuns = pgTable('backup_runs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
+  ok: boolean('ok'),
+  byteSize: bigint('byte_size', { mode: 'number' }),
+  storageKey: text('storage_key'),
+  detail: text('detail'),
+});
+
+/** "Export everything": a zip of every table and file the studio owns, with a 24-hour link. */
+export const orgExports = pgTable('org_exports', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  requestedBy: uuid('requested_by').notNull(),
+  status: text('status').notNull().default('queued'),
+  storageKey: text('storage_key'),
+  byteSize: bigint('byte_size', { mode: 'number' }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+  error: text('error'),
+  manifest: jsonb('manifest'),
+  mailId: uuid('mail_id'),
+  startedAt: timestamp('started_at', { withTimezone: true }),
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** One per studio; kept after the studio is gone (no foreign key to orgs). */
+export const orgClosures = pgTable('org_closures', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  orgName: text('org_name').notNull(),
+  requestedBy: uuid('requested_by').notNull(),
+  reason: text('reason').notNull(),
+  requestedAt: timestamp('requested_at', { withTimezone: true }).notNull().defaultNow(),
+  /** The request plus 14 days, exactly (CHECK). */
+  scheduledFor: timestamp('scheduled_for', { withTimezone: true }).notNull(),
+  cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+  cancelledBy: uuid('cancelled_by'),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+  removed: jsonb('removed'),
+  completionMailId: uuid('completion_mail_id'),
+  purgedAt: timestamp('purged_at', { withTimezone: true }),
+});
+
+/** An owner hands the studio to a member, who accepts from the mail. */
+export const ownershipTransfers = pgTable('ownership_transfers', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  fromUserId: uuid('from_user_id').notNull(),
+  toUserId: uuid('to_user_id').notNull(),
+  tokenHash: text('token_hash').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+  cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Billing's create forms (0134, preview36 completion): a cash expense, a
+ * voucher for a payment with no bill, and every emailing of a sales bill.
+ * Constraints in the migration.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+export const cashExpenses = pgTable('cash_expenses', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  spentOn: date('spent_on').notNull(),
+  place: text('place'),
+  vendorName: text('vendor_name').notNull(),
+  purpose: text('purpose'),
+  category: text('category').notNull(),
+  quantity: numeric('quantity', { precision: 12, scale: 3 }),
+  amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+  currency: text('currency').notNull(),
+  paidBy: text('paid_by').notNull(),
+  description: text('description'),
+  receiptFileId: uuid('receipt_file_id').references(() => orgFiles.id, { onDelete: 'restrict' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'cascade' }),
+  sceneKey: text('scene_key'),
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+});
+
+export const cashVouchers = pgTable('cash_vouchers', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  paidOn: date('paid_on').notNull(),
+  paidTo: text('paid_to').notNull(),
+  amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+  currency: text('currency').notNull(),
+  payMode: text('pay_mode').notNull(),
+  purpose: text('purpose').notNull(),
+  approvedBy: text('approved_by'),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'cascade' }),
+  sceneKey: text('scene_key'),
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+});
+
+export const salesBillSends = pgTable('sales_bill_sends', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  salesBillId: uuid('sales_bill_id').notNull().references(() => salesBills.id, { onDelete: 'cascade' }),
+  mailId: uuid('mail_id').notNull().references(() => mailOutbox.id, { onDelete: 'restrict' }),
+  toEmail: text('to_email').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [index('sales_bill_sends_by_bill').on(t.salesBillId)]);
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Preview36 completion, Design Studio (0135).
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+/**
+ * Made to measure: the order a designer arranged one person's pinned
+ * references in — their ids, in order, never positions. Exactly one person
+ * (`m2m_pin_orders_one_person`); one row each (the three partial unique
+ * indexes). A character's pins are its moodboard images; an actor's or a
+ * client's are their `m2m` library items. See the migration's header.
+ */
+export const m2mPinOrders = pgTable('m2m_pin_orders', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'cascade' }),
+  performerId: uuid('performer_id').references(() => performers.id, { onDelete: 'cascade' }),
+  personalClientId: uuid('personal_client_id').references(() => personalClients.id, { onDelete: 'cascade' }),
+  pinIds: uuid('pin_ids').array().notNull(),
+  updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  updatedAt,
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Preview36 completion, Courier Partners' Shiprocket connection (0138).
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+/**
+ * One studio's own Shiprocket account, by its API user. The email and
+ * password are AES-256-GCM encrypted with SHIPROCKET_CREDENTIALS_KEY
+ * (`v1:<nonce>:<ciphertext>:<tag>`), as is the ten-day token Shiprocket
+ * issues; the tracking-update token is kept only as an HMAC under the same
+ * key. See the migration's header.
+ */
+export const shiprocketConnections = pgTable('shiprocket_connections', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  loginSecretEnc: text('login_secret_enc').notNull(),
+  sessionTokenEnc: text('session_token_enc'),
+  sessionExpiresAt: timestamp('session_expires_at', { withTimezone: true }),
+  updatesTokenHmac: text('updates_token_hmac'),
+  status: text('status').notNull().default('active'),
+  connectedBy: uuid('connected_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  connectedAt: timestamp('connected_at', { withTimezone: true }).notNull().defaultNow(),
+  lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  unique('shiprocket_connections_org_once').on(t.orgId),
+  check('shiprocket_connections_secret_encrypted',
+    sql`${t.loginSecretEnc} is not null and ${t.loginSecretEnc} ~ '^v1:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$'`),
+  check('shiprocket_connections_session_whole', sql`(${t.sessionTokenEnc} is null and ${t.sessionExpiresAt} is null)
+    or (${t.sessionTokenEnc} is not null and ${t.sessionExpiresAt} is not null
+        and ${t.sessionTokenEnc} ~ '^v1:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$')`),
+  check('shiprocket_connections_updates_hmac_shape', sql`${t.updatesTokenHmac} is null or ${t.updatesTokenHmac} ~ '^[0-9a-f]{64}$'`),
+  check('shiprocket_connections_status_valid', sql`${t.status} is not null and ${t.status} in ('active', 'needs_reconnect')`),
+]);
+
+/**
+ * One shipment booked through the studio's Shiprocket account: Shiprocket's
+ * order and shipment ids, the AWB and the courier it assigned, the pickup,
+ * the manifest and label addresses, the latest tracking, and the last
+ * refusal in words with the step it stopped at. One per shipment; matched by
+ * AWB within the studio for tracking updates.
+ */
+export const shiprocketBookings = pgTable('shiprocket_bookings', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  shipmentId: uuid('shipment_id').notNull().references(() => shipments.id, { onDelete: 'cascade' }),
+  srOrderId: bigint('sr_order_id', { mode: 'number' }),
+  srShipmentId: bigint('sr_shipment_id', { mode: 'number' }),
+  awbCode: text('awb_code'),
+  courierName: text('courier_name'),
+  pickupScheduledFor: text('pickup_scheduled_for'),
+  pickupReference: text('pickup_reference'),
+  manifestUrl: text('manifest_url'),
+  labelUrl: text('label_url'),
+  statusCode: integer('status_code'),
+  statusLabel: text('status_label'),
+  etd: text('etd'),
+  activities: jsonb('activities'),
+  trackedAt: timestamp('tracked_at', { withTimezone: true }),
+  lastError: text('last_error'),
+  lastErrorStep: text('last_error_step'),
+  lastErrorAt: timestamp('last_error_at', { withTimezone: true }),
+  bookedBy: uuid('booked_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  unique('shiprocket_bookings_shipment_once').on(t.shipmentId),
+  unique('shiprocket_bookings_awb_once').on(t.orgId, t.awbCode),
+  index('shiprocket_bookings_org_idx').on(t.orgId),
+  check('shiprocket_bookings_ids_whole', sql`(${t.srOrderId} is null and ${t.srShipmentId} is null)
+    or (${t.srOrderId} is not null and ${t.srShipmentId} is not null and ${t.srOrderId} > 0 and ${t.srShipmentId} > 0)`),
+  check('shiprocket_bookings_awb_after_order',
+    sql`${t.awbCode} is null or (${t.srShipmentId} is not null and ${t.awbCode} ~ '^[A-Za-z0-9-]{4,40}$')`),
+  check('shiprocket_bookings_courier_usable',
+    sql`${t.courierName} is null or (${t.awbCode} is not null and btrim(${t.courierName}) <> '' and length(${t.courierName}) <= 120)`),
+  check('shiprocket_bookings_pickup_usable', sql`${t.pickupScheduledFor} is null
+    or (${t.awbCode} is not null and btrim(${t.pickupScheduledFor}) <> '' and length(${t.pickupScheduledFor}) <= 40)`),
+  check('shiprocket_bookings_pickup_reference_usable', sql`${t.pickupReference} is null
+    or (${t.awbCode} is not null and btrim(${t.pickupReference}) <> '' and length(${t.pickupReference}) <= 200)`),
+  check('shiprocket_bookings_manifest_url_shape', sql`${t.manifestUrl} is null
+    or (${t.awbCode} is not null and ${t.manifestUrl} ~ '^https?://[^[:space:]]+$' and length(${t.manifestUrl}) <= 1000)`),
+  check('shiprocket_bookings_label_url_shape', sql`${t.labelUrl} is null
+    or (${t.awbCode} is not null and ${t.labelUrl} ~ '^https?://[^[:space:]]+$' and length(${t.labelUrl}) <= 1000)`),
+  check('shiprocket_bookings_status_code_range',
+    sql`${t.statusCode} is null or (${t.awbCode} is not null and ${t.statusCode} between 0 and 999)`),
+  check('shiprocket_bookings_status_label_usable',
+    sql`${t.statusLabel} is null or (${t.awbCode} is not null and btrim(${t.statusLabel}) <> '' and length(${t.statusLabel}) <= 120)`),
+  check('shiprocket_bookings_etd_usable',
+    sql`${t.etd} is null or (${t.awbCode} is not null and btrim(${t.etd}) <> '' and length(${t.etd}) <= 40)`),
+  check('shiprocket_bookings_activities_array',
+    sql`${t.activities} is null or (${t.awbCode} is not null and jsonb_typeof(${t.activities}) = 'array')`),
+  check('shiprocket_bookings_tracked_after_awb', sql`${t.trackedAt} is null or ${t.awbCode} is not null`),
+  check('shiprocket_bookings_error_whole', sql`(${t.lastError} is null and ${t.lastErrorStep} is null and ${t.lastErrorAt} is null)
+    or (${t.lastError} is not null and ${t.lastErrorStep} is not null and ${t.lastErrorAt} is not null
+        and btrim(${t.lastError}) <> '' and length(${t.lastError}) <= 500
+        and ${t.lastErrorStep} in ('book', 'pickup', 'label', 'track'))`),
+]);

@@ -52,6 +52,26 @@ export const imageCostUsd = (inputTokens: number, outputTokens: number): number 
   (inputTokens * 5 + outputTokens * 30) / 1e6;
 
 /**
+ * A call whose input carries a PICTURE as well as words (an edit, as the Image
+ * workspace sends: Update 5, Prompt 10c). Image input is billed at $8 per
+ * million tokens, text input at $5 and output at $30 — gpt-image-2, read on
+ * 2026-11-22 at developers.openai.com/api/docs/pricing and the image guide.
+ * The response's `usage.input_tokens_details` gives the split.
+ *
+ * WHEN THE SPLIT IS MISSING, every input token is priced as image input. That
+ * over-counts by at most 3/8 of the input, which is visible and safe; pricing
+ * it all as text would under-count, which is the error this file exists to
+ * stop. (`imageCostUsd` above prices an edit's picture as text: see the build
+ * log, Prompt 10, "Found, not fixed".)
+ */
+export const imageSplitCostUsd = (t: { inputTokens: number; textTokens: number | null; imageTokens: number | null; outputTokens: number }): number => {
+  const known = t.textTokens !== null && t.imageTokens !== null;
+  const text = known ? t.textTokens ?? 0 : 0;
+  const image = known ? t.imageTokens ?? 0 : t.inputTokens;
+  return (text * 5 + image * 8 + t.outputTokens * 30) / 1e6;
+};
+
+/**
  * ONE TEMPLATE, EVERY GARMENT.
  *
  * Not tuned per item. A per-garment prompt measures how well somebody can coax

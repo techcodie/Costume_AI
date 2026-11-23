@@ -99,12 +99,6 @@ interface NavItem {
   count?: NavCountKey;
   /** Page keys that are this item's tabs: the item is current on them too. */
   also?: readonly string[];
-  /**
-   * Its page keeps its data in this browser until its tables exist (Update 4's
-   * first rule, docs/prototype-parity-build-log.md): the sidebar tags it
-   * "Preview". The flag goes when the backend lands.
-   */
-  preview?: boolean;
 }
 
 /** The figures `GET /v1/nav-counts` returns. Mirrors `NavCounts` in apps/api. */
@@ -158,6 +152,8 @@ export const GROUPS: NavGroup[] = [
       { key: 'scene', icon: '▧', name: 'Scene Studio', href: '/scene', also: ['costume'] },
       { key: 'characters', icon: '♙', name: 'Characters', href: '/characters', also: ['cast'] },
       { key: 'sizes', icon: '◹', name: 'Sizes & Measurements', href: '/measurements', count: 'characters' },
+      /* preview36's Size Universe, right after Sizes & Measurements for every role (D21; Update 5, Prompt 13f). */
+      { key: 'size-universe', icon: '◎', name: 'Size Universe', href: '/size-universe' },
       /* preview36 layer 29: groups, messages and picture approvals — on the server, reaching people (Update 5, Prompt 7). */
       { key: 'discussion', icon: '✉', name: 'Discussion room', href: '/discussion' },
       { key: 'budget-overview', icon: '₹', name: 'Budgeting', href: '/budget/overview', also: ['budget'] },
@@ -235,6 +231,26 @@ export const PORTAL_GROUP: NavGroup = {
 };
 
 /**
+ * A TAILOR'S WORKSHOP (preview36 `ROLE_NAV.tailor`, design 17045, and the base
+ * markup's Workshop group, 6783–6788) — preview36 completion, D34. Drawn for a
+ * tailor's own account only (lib/role-nav.ts): "Tailor Desk", then the
+ * design's Clientele · My Gallery · Vendors · Proposals · Team. Each opens the
+ * desk the account keeps through /tailor/open, which hands it to the desk's
+ * own frame at /tailor; the desk itself has these same sections in its rail.
+ */
+export const WORKSHOP_GROUP: NavGroup = {
+  label: 'Workshop',
+  items: [
+    { key: 'tailor-desk', icon: '✂', name: 'Tailor Desk', href: '/tailor/open' },
+    { key: 'desk-clientele', icon: '◎', name: 'Clientele', href: '/tailor/open?next=%2Ftailor%2Fclientele' },
+    { key: 'desk-gallery', icon: '▨', name: 'My Gallery', href: '/tailor/open?next=%2Ftailor%2Fgallery' },
+    { key: 'desk-vendors', icon: '▤', name: 'Vendors', href: '/tailor/open?next=%2Ftailor%2Fvendors' },
+    { key: 'desk-proposals', icon: '▥', name: 'Proposals', href: '/tailor/open?next=%2Ftailor%2Fproposals' },
+    { key: 'desk-team', icon: '♙', name: 'Team', href: '/tailor/open?next=%2Ftailor%2Fteam' },
+  ],
+};
+
+/**
  * THE MENU BAR (preview36 markup 6856; layers 31, 33 and 35 reshape it). Two
  * dropdowns, then three links. Each entry's `key` is the page key that page
  * passes to `PageShell`. preview35 removed the People dropdown: Clients and
@@ -260,8 +276,8 @@ export const MENU_DROPDOWNS: MenuDropdown[] = [
     key: 'library', name: 'My Library', icon: '▥',
     entries: [
       /* preview36 layer 36's Library: every folder of what you save, on one page.
-         The design puts it in a strip under the menu; that strip arrives with
-         Customer care and Post a lead (Phases 8 and 6). */
+         The design also puts it in the care strip under the menu (Update 5,
+         Prompt 12), beside Customer care and Post a lead. */
       { key: 'my-library', name: 'All folders', href: '/library', icon: '▥', testid: 'menu-entry-all-folders' },
       { key: 'dh-closet', name: 'Closet', href: '/designer/closet', icon: '◫', testid: 'designer-entry-closet' },
       { key: 'dh-brands', name: 'Brands', href: '/designer/brands', icon: '◇', testid: 'designer-entry-brands' },
@@ -286,21 +302,36 @@ export const MENU_DROPDOWNS: MenuDropdown[] = [
 
 export const MENU_LINKS: MenuLink[] = [
   { key: 'merchandise', name: 'Merchandise', href: '/merchandise', icon: '◫', testid: 'workspace-merchandise', prefix: '/merchandise' },
-  /* preview36 layer 31: Costume AI Research, the button at the centre of the
-     menu. The design opens a panel under the menu; here it is its own page,
-     and it searches what you keep: no AI is connected yet (D13). */
-  { key: 'ai-research', name: 'Costume AI Research', href: '/research', icon: '✦', testid: 'workspace-ai-research', prefix: '/research' },
   /* preview35 renames Freelancers "Community": portfolios, hiring and messages. */
   { key: 'graphic-designers', name: 'Community', href: '/graphic-designers', icon: '✎', testid: 'workspace-graphic-designers', prefix: '/graphic-designers' },
   { key: 'marketplace', name: 'Marketplace', href: '/marketplace', icon: '◇', testid: 'workspace-marketplace', prefix: '/marketplace' },
   /* preview36 layers 29 and 36: the Shop — your workshops' catalogue pieces, ordered as purchase orders. */
   { key: 'shop', name: 'Shop', href: '/shop', icon: '▣', testid: 'workspace-shop', prefix: '/shop' },
-  /* preview36 layers 34–36: Freelance gigs. Kept in this browser until gigs are shared (D15). */
+  /* preview36 layers 34–36: Freelance gigs, shared through the server (`/v1/leads`) since Update 5. */
   { key: 'gigs', name: 'Freelance gigs', href: '/gigs', icon: '✦', testid: 'workspace-gigs', prefix: '/gigs' },
-  /* preview36 layer 31: "Prepare a proposal" at the right of the menu. The
-     design opens a picker over the page; here the picker is its own page. */
-  { key: 'designer-proposal', name: 'Prepare a proposal', href: '/designer/proposal', icon: '✎', testid: 'workspace-proposal', prefix: '/designer/proposal' },
 ];
+
+/**
+ * THE MENU BAR'S CENTRE (preview36 layer 31, `crBtn`): the gradient pill
+ * "✦ Costume AI Research ▾". It opens the research panel UNDER the menu, not a
+ * page (Update 5, Prompt 13a); `/research` is the same panel at full size, for
+ * a link or a reload, so the pill keeps the page's key and address here — the
+ * palette, the breadcrumb and the filesystem check read them. Its test id is
+ * the one the link it replaced had.
+ */
+export const MENU_RESEARCH: MenuLink = {
+  key: 'ai-research', name: 'Costume AI Research', href: '/research', icon: '✦', testid: 'workspace-ai-research', prefix: '/research',
+};
+
+/**
+ * THE MENU BAR'S GOLD PILL (preview36 layer 31, `openProposalPicker`):
+ * "Prepare a proposal", at the right end. It opens the picker as a dialog over
+ * the page (Update 5, Prompt 13b); `/designer/proposal` stays as a deep link to
+ * the same grid, so the pill keeps the page's key and address here.
+ */
+export const MENU_PROPOSAL: MenuLink = {
+  key: 'designer-proposal', name: 'Prepare a proposal', href: '/designer/proposal', icon: '✎', testid: 'workspace-proposal', prefix: '/designer/proposal',
+};
 
 /**
  * Pages that are reached from a parent's tab strip, not from a navigation item
@@ -333,11 +364,31 @@ const TAB_PAGES: NavItem[] = [
      Customer care (from Help on every page, and from Plans' "Talk to us"). */
   { key: 'plans', icon: '₹', name: 'Plans & pricing', href: '/plans' },
   { key: 'care', icon: '☎', name: 'Customer care', href: '/care' },
+  /* Update 5, Prompt 12: the care details and the training videos, for the platform's administrators. */
+  { key: 'admin-settings', icon: '⚙', name: 'Platform settings', href: '/admin/settings' },
+  { key: 'admin-training', icon: '▶', name: 'Training videos', href: '/admin/training' },
   /* preview36 layer 18's eight roles and their homes, reached from Settings.
      Accounts per role are not built (D17). */
   { key: 'roles', icon: '◑', name: 'Who uses Costume AI', href: '/roles' },
   /* Update 5, Prompt 9: reports on published items, for the platform's administrators. */
   { key: 'moderation', icon: '⚑', name: 'Moderation', href: '/admin/moderation' },
+  /* Update 5, Prompt 10: each organisation's monthly AI cap, for the platform's administrators. */
+  { key: 'ai-budgets', icon: '₹', name: 'AI budgets', href: '/admin/ai-budgets' },
+  /* Update 5, Prompt 11: the studio's plan billing — its details and its GST
+     invoices. Not the designer's Billing (`billing`, the productions' bills). */
+  { key: 'account-billing', icon: '₹', name: 'Plan billing and invoices', href: '/account/billing' },
+  /* Update 5, Prompt 11: organisations' plans, for the platform's administrators.
+     Platform settings (Prompt 12's key, above) hold Prompt 11's company and policies too. */
+  { key: 'admin-orgs', icon: '▦', name: 'Organisations', href: '/admin/orgs' },
+  /* Update 5, Prompt 16b (D58): the platform console's own pages, under one menu (components/admin/AdminMenu.tsx). */
+  { key: 'admin', icon: '⚙', name: 'Platform console', href: '/admin' },
+  { key: 'admin-people', icon: '◑', name: 'People (platform)', href: '/admin/people' },
+  { key: 'admin-care', icon: '☎', name: 'Care messages', href: '/admin/care' },
+  { key: 'admin-announcements', icon: '✎', name: 'Announcements', href: '/admin/announcements' },
+  { key: 'admin-features', icon: '⏻', name: 'Feature switches', href: '/admin/features' },
+  { key: 'admin-health', icon: '♥', name: 'Health', href: '/admin/health' },
+  { key: 'admin-backups', icon: '▤', name: 'Backups', href: '/admin/backups' },
+  { key: 'admin-audit', icon: '☰', name: 'Audit log', href: '/admin/audit' },
 ];
 
 /** The sidebar item a page key marks current, or undefined when it marks none. */
@@ -355,7 +406,7 @@ export function menuKeyFor(active: string): string | undefined {
   if (sidebarKeyFor(active) !== undefined) return undefined;
   const dropdown = MENU_DROPDOWNS.find((d) => d.entries.some((e) => e.key === active));
   if (dropdown !== undefined) return dropdown.key;
-  return MENU_LINKS.find((l) => l.key === active)?.key;
+  return [...MENU_LINKS, MENU_RESEARCH, MENU_PROPOSAL].find((l) => l.key === active)?.key;
 }
 
 /** The sidebar's items. The Menu bar is not counted here. */
@@ -365,6 +416,8 @@ export const BUILT_ITEM_KEYS = GROUPS.flatMap((g) => g.items.filter((i) => i.hre
 export const MENU_HREFS: readonly string[] = [
   ...MENU_DROPDOWNS.flatMap((d) => d.entries.map((e) => e.href)),
   ...MENU_LINKS.map((l) => l.href),
+  MENU_RESEARCH.href,
+  MENU_PROPOSAL.href,
 ];
 
 /** Every destination — sidebar, Menu bar and tab pages — flat, for lookups by
@@ -377,6 +430,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   ...PORTAL_GROUP.items,
   ...MENU_DROPDOWNS.flatMap((d) => d.entries.map((e) => ({ key: e.key, icon: e.icon, name: e.name, href: e.href }))),
   ...MENU_LINKS.map((l) => ({ key: l.key, icon: l.icon, name: l.name, href: l.href })),
+  ...[MENU_RESEARCH, MENU_PROPOSAL].map((l) => ({ key: l.key, icon: l.icon, name: l.name, href: l.href })),
   ...TAB_PAGES,
 ].filter((item, i, all) => all.findIndex((other) => other.key === item.key) === i);
 

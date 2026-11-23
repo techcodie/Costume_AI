@@ -15,11 +15,14 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { ISSUED_TO_LABEL, orderParty } from '../lib/billing-forms';
 import { money } from '../lib/money';
 import { CATEGORIES, KIND_LABEL, PO_STATUS_LABEL, addedBy, downloadCsv, dueText, type TailorVendor } from '../lib/tailors';
+import { NewPurchaseOrder, SendBill, type LastSend, type Production } from './BillingForms';
 import { ConfirmAction } from './ConfirmAction';
 import { Monogram } from './Monogram';
 import { TOAST_EVENT } from './Toast';
+import { hrefFor } from '../lib/entities';
 
 const toast = (detail: string): void => { window.dispatchEvent(new CustomEvent(TOAST_EVENT, { detail })); };
 const errorOf = async (r: Response, fallback: string): Promise<string> =>
@@ -161,7 +164,7 @@ export function PurchaseBills(): React.ReactElement {
               {shown.map((b) => (
                 <tr key={b.id} data-testid="purchase-bill" data-bill={b.id} data-status={b.payStatus} data-state={b.state}>
                   <td>
-                    {b.vendorId === null ? (b.payee ?? 'No payee recorded') : <Link href={`/vendors/${b.vendorId}`}>{b.vendorName}</Link>}
+                    {b.vendorId === null ? (b.payee ?? 'No payee recorded') : <Link href={hrefFor('vendor', b.vendorId)}>{b.vendorName}</Link>}
                     {b.reference === null ? null : <span className="tprof__muted"> · {b.reference}</span>}
                     <br /><span className="tprof__muted">{addedBy(b.createdBy, b.createdAt)}</span>
                   </td>
@@ -199,7 +202,7 @@ export function Vouchers(): React.ReactElement {
         {current.map((b) => (
           <li key={b.id} className="dhome__event" data-testid="voucher" data-bill={b.id}>
             <span className="dhome__event-what">{b.vendorName ?? b.payee ?? 'No payee recorded'} — {money(b.amountMinor, b.currency)} · {b.projectTitle}</span>
-            <Link className="button button--ghost button--sm" href={`/budget/voucher/${b.id}?script=${b.scriptId}`} data-testid={`voucher-open-${b.id}`}>Print voucher</Link>
+            <Link className="button button--ghost button--sm" href={hrefFor('voucher', b.id, { parent: b.scriptId })} data-testid={`voucher-open-${b.id}`}>Print voucher</Link>
           </li>
         ))}
       </ul>
@@ -214,13 +217,15 @@ export interface SalesBill {
   issuedOn: string; dueOn: string | null; paidOn: string | null; status: 'draft' | 'sent' | 'paid' | 'void'; dueInDays: number | null;
   currency: string; note: string | null; lines: { id: string; description: string; quantity: number; rateMinor: number; amountMinor: number }[];
   totalMinor: number; createdAt: string; createdBy: string;
+  /** The last time it was emailed (preview36 completion, 0134); null when it never was. */
+  lastSend?: LastSend | null;
 }
 const BILL_STATUS = { draft: 'Draft', sent: 'Sent', paid: 'Paid', void: 'Void' } as const;
 
 export function SalesBills({ projects }: { projects: readonly { id: string; title: string }[] }): React.ReactElement {
   const { rows, failed, reload } = useList<SalesBill>('/api/sales-bills', (b) => b['bills'] as SalesBill[]);
   const [houses, setHouses] = useState<{ id: string; name: string }[]>([]);
-  const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
+  const [people, setPeople] = useState<{ id: string; name: string; email: string | null }[]>([]);
   const today = new Date().toISOString().slice(0, 10);
   const blank = { open: false, client: '', projectId: '', issuedOn: today, dueOn: '', currency: 'INR', description: '', quantity: '1', rate: '' };
   const [form, setForm] = useState(blank);
@@ -230,7 +235,7 @@ export function SalesBills({ projects }: { projects: readonly { id: string; titl
     void (async () => {
       const [h, p] = await Promise.all([fetch('/api/production-houses').catch(() => null), fetch('/api/personal-clients').catch(() => null)]);
       if (h?.ok === true) setHouses((((await h.json()) as { houses?: { id: string; name: string; retired: boolean }[] }).houses ?? []).filter((x) => !x.retired));
-      if (p?.ok === true) setPeople(((await p.json()) as { items?: { id: string; title?: string; name?: string }[] }).items?.map((x) => ({ id: x.id, name: x.name ?? x.title ?? '' })) ?? []);
+      if (p?.ok === true) setPeople(((await p.json()) as { items?: { id: string; title?: string; name?: string; email?: string | null }[] }).items?.map((x) => ({ id: x.id, name: x.name ?? x.title ?? '', email: x.email ?? null })) ?? []);
     })();
   }, []);
 
@@ -313,7 +318,11 @@ export function SalesBills({ projects }: { projects: readonly { id: string; titl
                   <td>{b.status === 'paid' ? `Paid ${day(b.paidOn)}` : dueText(b.dueInDays) ?? day(b.dueOn)}</td>
                   <td data-testid={`sales-bill-status-${b.id}`}>{BILL_STATUS[b.status]}</td>
                   <td className="tlib__actions">
-                    <Link className="button button--ghost button--sm" href={`/designer/billing/sales/${b.id}/print`} data-testid={`sales-bill-print-${b.id}`}>Print</Link>
+                    <Link className="button button--ghost button--sm" href={hrefFor('sales-bill', b.id)} data-testid={`sales-bill-print-${b.id}`}>Print</Link>
+                    {b.status === 'void' ? null : (
+                      <SendBill billId={b.id} lastSend={b.lastSend ?? null} onSent={reload}
+                        suggested={b.client.kind === 'personal' ? people.find((x) => x.id === b.client.id)?.email ?? null : null} />
+                    )}
                     {b.status === 'draft' ? <button type="button" className="button button--ghost button--sm" data-testid={`sales-bill-send-${b.id}`} onClick={() => { void move(b, 'sent'); }}>Mark sent</button> : null}
                     {b.status === 'sent' ? <button type="button" className="button button--ghost button--sm" data-testid={`sales-bill-paid-${b.id}`} onClick={() => { void move(b, 'paid'); }}>Mark paid</button> : null}
                     {b.status === 'sent' ? <button type="button" className="button button--ghost button--sm" data-testid={`sales-bill-void-${b.id}`} onClick={() => { void move(b, 'void'); }}>Void</button> : null}
@@ -335,23 +344,31 @@ export function SalesBills({ projects }: { projects: readonly { id: string; titl
 /* ── purchase orders across productions ─────────────────────────────────── */
 
 interface Order {
-  id: string; reference: string; projectTitle: string; vendorId: string; vendorName: string; title: string; status: string;
+  id: string; reference: string; projectTitle: string; title: string; status: string;
+  /* A workshop of the network, or (0134) a named party with what kind it is. */
+  vendorId: string | null; vendorName: string | null; partyName?: string | null; issuedTo?: string | null; issuedCategory?: string | null;
   orderedOn: string; dueOn: string | null; dueInDays: number | null; currency: string; totalMinor: number; createdBy: string; createdAt: string;
 }
 
-export function PurchaseOrders(): React.ReactElement {
-  const { rows, failed } = useList<Order>('/api/purchase-orders', (b) => b['orders'] as Order[]);
+export function PurchaseOrders({ productions = [] }: { productions?: readonly Production[] }): React.ReactElement {
+  const [categories, setCategories] = useState<string[]>([]);
+  const { rows, failed, reload } = useList<Order>('/api/purchase-orders', (b) => {
+    setCategories((b['categories'] as string[] | undefined) ?? []);
+    return b['orders'] as Order[];
+  });
   return (
     <section className="tprof__panel" data-testid="purchase-orders">
+      {/* The new order's button and form sit above the toolbar, never inside its row: the form's lines would widen the row. */}
+      <NewPurchaseOrder productions={productions} categories={categories} onSaved={reload} />
       <div className="tlib__toolbar">
-        <p className="tprof__muted">Every order to a workshop, across productions. Orders are raised from the workshop&rsquo;s profile.</p>
+        <p className="tprof__muted">Every order, across productions: to a workshop of the network, or to anybody you name.</p>
         <button type="button" className="button button--ghost button--sm" disabled={(rows ?? []).length === 0} data-testid="purchase-orders-export"
           onClick={() => downloadCsv('purchase-orders.csv', ['Reference', 'Vendor', 'Title', 'Production', 'Status', 'Ordered', 'Due', 'Total', 'Currency'],
-            (rows ?? []).map((o) => [o.reference, o.vendorName, o.title, o.projectTitle, PO_STATUS_LABEL[o.status] ?? o.status, o.orderedOn, o.dueOn, o.totalMinor / 100, o.currency]))}>
+            (rows ?? []).map((o) => [o.reference, orderParty(o).name, o.title, o.projectTitle, PO_STATUS_LABEL[o.status] ?? o.status, o.orderedOn, o.dueOn, o.totalMinor / 100, o.currency]))}>
           Export CSV
         </button>
       </div>
-      <State failed={failed} empty={rows !== null && rows.length === 0} testid="purchase-orders">No purchase orders yet. Raise one from a vendor&rsquo;s profile.</State>
+      <State failed={failed} empty={rows !== null && rows.length === 0} testid="purchase-orders">No purchase orders yet. Issue one here, or from a workshop&rsquo;s profile.</State>
       {(rows ?? []).length === 0 ? null : (
         <div className="phx__table-wrap">
           <table className="phx__table">
@@ -360,11 +377,14 @@ export function PurchaseOrders(): React.ReactElement {
               {(rows ?? []).map((o) => (
                 <tr key={o.id} data-testid="purchase-order" data-order={o.id}>
                   <td>{o.reference} · {o.title}<br /><span className="tprof__muted">{addedBy(o.createdBy, o.createdAt)}</span></td>
-                  <td><Link href={`/vendors/${o.vendorId}`}>{o.vendorName}</Link></td>
+                  <td data-testid={`purchase-order-party-${o.id}`}>
+                    {o.vendorId === null ? orderParty(o).name : <Link href={hrefFor('vendor', o.vendorId)}>{o.vendorName}</Link>}
+                    {orderParty(o).kind === null ? null : <span className="tprof__pill">{orderParty(o).kind}</span>}
+                  </td>
                   <td>{o.projectTitle}</td>
                   <td>{money(o.totalMinor, o.currency)}</td>
                   <td>{PO_STATUS_LABEL[o.status] ?? o.status}{dueText(o.dueInDays) === null ? null : <span className="tprof__muted"> · {dueText(o.dueInDays)}</span>}</td>
-                  <td><Link className="button button--ghost button--sm" href={`/designer/billing/orders/${o.id}/print`} data-testid={`purchase-order-print-${o.id}`}>Print</Link></td>
+                  <td><Link className="button button--ghost button--sm" href={hrefFor('purchase-order', o.id)} data-testid={`purchase-order-print-${o.id}`}>Print</Link></td>
                 </tr>
               ))}
             </tbody>
@@ -391,7 +411,7 @@ function Bars({ rows, testid }: { rows: Expenses['invoicesByCategory']; testid: 
     <ul className="dbill__bars" data-testid={testid}>
       {rows.map((r) => (
         <li key={`${r.category}-${r.currency}`} className="dbill__bar" data-category={r.category}>
-          <span>{r.category === 'unassigned' ? 'No vendor linked' : KIND_LABEL[r.category] ?? r.category}</span>
+          <span>{r.category === 'unassigned' ? 'No vendor linked' : KIND_LABEL[r.category] ?? ISSUED_TO_LABEL[r.category] ?? r.category}</span>
           <span className="dbill__track" aria-hidden="true"><span className="dbill__fill" style={{ width: `${(100 * r.totalMinor) / (max.get(r.currency) || 1)}%` }} /></span>
           <span>{money(r.totalMinor, r.currency)}</span>
         </li>
@@ -577,8 +597,8 @@ export function DesignerVendors(): React.ReactElement {
                 {` · ${orders} order${orders === 1 ? '' : 's'}`}
               </span>
               <div className="tlib__actions">
-                <Link className="button button--ghost button--sm" href={`/vendors/${v.id}`} data-testid={`designer-vendor-view-${v.id}`}>View</Link>
-                <Link className="button button--ghost button--sm" href={`/vendors/${v.id}?order=new#orders`} data-testid={`designer-vendor-po-${v.id}`}>+ Create PO</Link>
+                <Link className="button button--ghost button--sm" href={hrefFor('vendor', v.id)} data-testid={`designer-vendor-view-${v.id}`}>View</Link>
+                <Link className="button button--ghost button--sm" href={hrefFor('vendor', v.id, { query: { order: 'new' }, hash: 'orders' })} data-testid={`designer-vendor-po-${v.id}`}>+ Create PO</Link>
               </div>
             </li>
           );

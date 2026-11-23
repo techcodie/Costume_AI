@@ -20,12 +20,13 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { fileUrl, uploadFile } from '../lib/files';
-import { newId, orgKey } from '../lib/preview-store';
+import { orgKey } from '../lib/import-bridge';
+import { newId } from '../lib/new-id';
 import { mailtoLink, telLink } from '../lib/project-preview';
 import { useKeptCollection, type TalentKept } from '../lib/use-kept-collection';
 import { KeptImports } from './KeptImports';
 import { MailState } from './MailState';
-import { toast } from './Preview';
+import { toast } from './Toast';
 import { RecordNote } from './RecordNote';
 
 interface SentMessage { id: string; text: string; at: string; mailId: string | null }

@@ -24,7 +24,8 @@
     "moods": "tsx scripts/moods.mts",
     "label-moods": "tsx scripts/label-moods.mts",
     "test:no-skips": "tsx scripts/no-skips.mts",
-    "test:no-empty-tasks": "tsx scripts/no-empty-tasks.mts"
+    "test:no-empty-tasks": "tsx scripts/no-empty-tasks.mts",
+    "guides:export": "tsx scripts/export-guides.mts"
   },
   "devDependencies": {
     "@costume/api": "workspace:*",
@@ -39,5 +40,10 @@
   },
   "dependencies": {
     "hash-wasm": "4.12.0"
+  },
+  "pnpm": {
+    "patchedDependencies": {
+      "postgres@3.4.9": "patches/postgres@3.4.9.patch"
+    }
   }
 }

@@ -103,16 +103,8 @@ export const DEFAULT_UNIT: Record<Category, string> = {
   material: 'm', tailoring: 'pc', sourcing: 'pc', overhead: 'lot',
 };
 
-/** Minor units as money a person reads: ₹1,20,000 or ₹1,200.50. */
-export function money(minor: number, currency: string): string {
-  try {
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency', currency, minimumFractionDigits: minor % 100 === 0 ? 0 : 2, maximumFractionDigits: 2,
-    }).format(minor / 100);
-  } catch {
-    return `${currency} ${(minor / 100).toFixed(2)}`;
-  }
-}
+/** Minor units as money a person reads: ₹1,20,000 or ₹1,200.50 — lib/money.ts `moneyExact` (Update 5, Prompt 15h). */
+export { moneyExact as money } from './money';
 
 /**
  * What a person typed for an amount, in minor units. Accepts "1200", "1,200.5"

@@ -13,12 +13,15 @@ import { amountInWords } from '../../../../../../lib/amount-words';
 import { money } from '../../../../../../lib/money';
 import { apiFetch, readSession } from '../../../../../../lib/proxy';
 import { PO_STATUS_LABEL } from '../../../../../../lib/tailors';
+import { orderParty } from '../../../../../../lib/billing-forms';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Purchase order — print' };
 
 interface Order {
-  id: string; reference: string; projectTitle: string; vendorName: string; title: string; status: string; orderedOn: string;
+  id: string; reference: string; projectTitle: string; title: string; status: string; orderedOn: string;
+  /* A workshop of the network, or (0134) a named party and what the order was issued to. */
+  vendorName: string | null; partyName?: string | null; issuedTo?: string | null; issuedCategory?: string | null;
   dueOn: string | null; deliveredOn: string | null; currency: string; note: string | null; totalMinor: number; characterName: string | null;
   lines: { id: string; description: string; quantity: number; unit: string; rateMinor: number; amountMinor: number }[];
   createdBy: string;
@@ -56,7 +59,7 @@ export default async function OrderPrint({ params }: { params: Promise<{ id: str
         <p className="print-sheet__org">{orgName}</p>
         <h1 className="print-sheet__title">Purchase order {order.reference} — {order.title}</h1>
         <dl className="print-sheet__meta">
-          <dt>To</dt><dd>{order.vendorName}</dd>
+          <dt>To</dt><dd data-testid="po-print-to">{orderParty(order).name}{orderParty(order).kind === null ? '' : ` (${orderParty(order).kind})`}</dd>
           <dt>Production</dt><dd>{order.projectTitle}</dd>
           {order.characterName === null ? null : <><dt>For</dt><dd>{order.characterName}</dd></>}
           <dt>Ordered</dt><dd>{order.orderedOn}</dd>

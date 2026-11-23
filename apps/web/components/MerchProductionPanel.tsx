@@ -23,16 +23,17 @@ import { useEffect, useState } from 'react';
 import { uploadFile } from '../lib/files';
 import { saveRecord } from '../lib/use-record';
 import { MERCH_CATEGORIES, MERCH_SIZES, PROJECT_COLLECTIONS, type MerchPlanItem } from '../lib/project-preview';
+import { hrefFor } from '../lib/entities';
 
 /** The plan's own category for a product type: its label where the plan has one (`T-Shirt` is `T-shirt`), a bag is a tote bag, anything else is Other. */
 function planCategory(label: string): MerchPlanItem['category'] {
   const l = label.toLowerCase();
   return MERCH_CATEGORIES.find((c) => c.toLowerCase() === l) ?? (l === 'bag' ? 'Tote bag' : 'Other');
 }
-import { newId } from '../lib/preview-store';
+import { newId } from '../lib/new-id';
 import { useKeptCollection } from '../lib/use-kept-collection';
 import { KeptImports } from './KeptImports';
-import { toast } from './Preview';
+import { toast } from './Toast';
 import { RecordNote } from './RecordNote';
 
 const PRINT_TYPES = ['Screen print', 'DTG', 'Puff print'] as const;
@@ -202,7 +203,7 @@ export function MerchProductionPanel({ designId, productName, productTypeLabel, 
       </div>
       {added === null || project === null ? null : (
         <p className="merch-customizer__caption" data-testid="merch-production-added">
-          On the production’s plan. <Link href={`/projects/${project.id}/merch`}>Open the merchandise plan</Link>
+          On the production’s plan. <Link href={hrefFor('production', project.id, { view: 'merch' })}>Open the merchandise plan</Link>
         </p>
       )}
       {sheet ? (

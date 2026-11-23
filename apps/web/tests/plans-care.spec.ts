@@ -1,22 +1,21 @@
 /**
  * preview36 PHASE 8: PLANS & PRICING, AND CUSTOMER CARE.
  *
- * What is asserted: the plans are named and say their prices are not decided,
- * and no rupee figure or design price appears; your use is real — the
- * productions and scripts seeded here, counted by the database in this test,
- * and what this browser keeps, as the browser estimates it; "Talk to us"
- * reaches Customer care, whose three contacts all say they are not set and
- * which prints none of the design's addresses or numbers; writing to the team
- * gives the whole draft and says it was not sent; and Help and Settings reach
- * both pages.
+ * What is asserted: the plans carry preview36's prices (Update 5, Prompt 11
+ * priced them; tests/plans-billing.spec.ts pins the rest); your use is real —
+ * the productions and scripts seeded here, counted by the database in this
+ * test, against the plan's limits; "Talk to us" reaches Customer care, whose
+ * addresses and hours are the platform's settings (Update 5, Prompt 12) and
+ * which prints no phone until one is set — never the design's placeholder
+ * number; writing to the team gives the whole draft and says where it went;
+ * and Help and Settings reach both pages.
  */
 import { expect, test } from '@playwright/test';
 
 import { seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
-import { keep } from './preview-helpers';
 
-test('plans are named, not priced, beside your real use; care drafts to the team and says nothing can reach it yet', async ({ page, context }) => {
+test('plans are priced beside your real use; care shows the platform’s details and drafts to the team', async ({ page, context }) => {
   const org = await seedOrg('plans');
   await useSession(context, org);
   const counted = await withOwner(async (sql) => {
@@ -33,28 +32,27 @@ test('plans are named, not priced, beside your real use; care drafts to the team
   expect(counted).toEqual({ productions: 2, scripts: 3 });
 
   await page.goto('/plans');
-  // Something kept, so the browser has something to estimate.
-  await keep(page, `org:${org.orgId}:gigs`, [{ id: 'g-1', title: 'A kept gig' }]);
-  await page.reload();
-  await expect(page.getByTestId('plans-productions')).toHaveText(`${counted.productions} productions`);
-  await expect(page.getByTestId('plans-scripts')).toHaveText(`${counted.scripts} scripts`);
-  await expect(page.getByTestId('plans-browser')).toHaveText(/^About \d+(\.\d+)? (KB|MB|GB)$/);
+  // The meters are the database's counts, against Plus's limits.
+  await expect(page.getByTestId('plans-meter-productions')).toHaveAttribute('data-used', String(counted.productions));
+  await expect(page.getByTestId('plans-meter-productions')).toHaveAttribute('data-limit', '4');
+  await expect(page.getByTestId('plans-meter-scripts')).toHaveAttribute('data-used', String(counted.scripts));
+  await expect(page.getByTestId('plans-meter-scripts')).toHaveAttribute('data-limit', '20');
 
-  // Named, and not priced: no rupee figure, and none of the design's prices.
+  // Priced, as preview36 prices them (D14); Enterprise is "Customisable".
   await expect(page.getByTestId('plan')).toHaveCount(4);
-  for (const key of ['plus', 'gold', 'platinum']) {
-    await expect(page.locator(`[data-testid="plan"][data-plan="${key}"]`)).toContainText('Price not decided');
+  for (const [key, price] of [['plus', '₹999'], ['gold', '₹2,999'], ['platinum', '₹5,999']] as const) {
+    await expect(page.locator(`[data-testid="plan"][data-plan="${key}"]`)).toContainText(price);
   }
-  await expect(page.getByTestId('plans')).not.toContainText('₹');
-  for (const price of ['999', '2,999', '5,999']) await expect(page.getByTestId('plans')).not.toContainText(price);
+  await expect(page.getByTestId('plans')).not.toContainText('Price not decided');
 
-  // Talk to us: Customer care, whose contacts are not set.
+  // Talk to us: Customer care, with the team's addresses and hours as the platform sets them (Update 5, Prompt 12).
   await page.getByTestId('plans-talk').click();
   await expect(page).toHaveURL(/\/care$/);
   await expect(page.getByTestId('care-contact')).toHaveCount(3);
-  await expect(page.getByTestId('care-contact').filter({ hasText: 'Not set yet' })).toHaveCount(3);
-  await expect(page.getByTestId('care-not-set')).toContainText('does reach them, by email');
-  for (const designs of ['@costume', '98200']) await expect(page.getByTestId('care')).not.toContainText(designs);
+  for (const key of ['software', 'designer']) await expect(page.locator(`[data-testid="care-contact"][data-contact="${key}"] a`)).toHaveAttribute('href', /^mailto:[^@\s]+@[^@\s]+$/);
+  // The design's phone was a placeholder (D19): no phone row until one is set, and never its zeros.
+  await expect(page.locator('[data-testid="care-contact"][data-contact="phone"]')).toHaveCount(0);
+  await expect(page.getByTestId('care')).not.toContainText('98200');
 
   // Writing to the team: the whole message, sent, with where its mail is (Update 5, Prompt 7).
   await page.getByTestId('ask-email-subject').pressSequentially('Invoices in two currencies');
@@ -71,7 +69,7 @@ test('plans are named, not priced, beside your real use; care drafts to the team
   await page.getByTestId('help-button').click();
   await expect(page.getByTestId('help-care')).toHaveAttribute('href', '/care');
   await page.goto('/settings');
-  await expect(page.getByTestId('settings-plan')).toContainText('nothing is charged and nothing is limited');
+  await expect(page.getByTestId('settings-plan-now')).toHaveText('Plus — trial, 14 days left. Plans & pricing · Billing');
   await page.getByTestId('settings-plans-link').click();
   await expect(page).toHaveURL(/\/plans$/);
 });

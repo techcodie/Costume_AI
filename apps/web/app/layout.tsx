@@ -1,10 +1,13 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 
 import './globals.css';
 /* The ease-of-use pass. Its own file, after globals.css — see its header. */
 import './ux.css';
 /* The prototype parity build's screens. Its own file — see its header. */
 import './parity.css';
+/* The new look (Update 5, Prompt 17): the shell and the shared components, restyled once. */
+import './look.css';
 /* preview36's five other themes: token blocks only, last so they win. */
 import './themes.css';
 
@@ -39,13 +42,22 @@ export const metadata: Metadata = {
  * The fonts are the design's: Fraunces (with a true italic, for the emphasised
  * half of a page title), Inter, and JetBrains Mono for values. A theme's own
  * faces load only when that theme is chosen.
+ *
+ * THE NONCE (Update 5, Prompt 19.2). Every page's Content-Security-Policy
+ * (lib/csp.ts, set by middleware.ts) refuses inline scripts that do not carry
+ * this request's nonce, so THEME_BOOT carries it. Reading the request's headers
+ * also makes every page render per request, which a nonce needs: a page built
+ * ahead of time has no request to take a nonce from. The browser hides a
+ * nonce from the DOM once parsed, so the client never sees the value the
+ * server rendered; the script's hydration warning is suppressed for that alone.
  */
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const nonce = (await headers()).get('x-nonce') ?? undefined;
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
         {/* A fixed string from lib/themes.ts; nothing in it comes from a user. */}
-        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
+        <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         <link

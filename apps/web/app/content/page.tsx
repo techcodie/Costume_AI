@@ -20,13 +20,16 @@
  * appears on every production in the organisation. `apps/api` makes the same
  * argument for element categories.
  *
- * NO INVENTED NUMBERS. A type nothing uses renders "no productions yet" rather
- * than a zero, and a type the database has disabled says so rather than being
- * hidden — a term somebody may still see on an older production is not the
- * same as a term that was never offered.
+ * NO INVENTED NUMBERS. A type nothing uses says "none yet" on its tile rather
+ * than a zero, and a type the database has disabled says "No longer offered"
+ * rather than being hidden — a term somebody may still see on an older
+ * production is not the same as a term that was never offered.
+ *
+ * preview36 completion: the vocabulary is drawn as the design's tiles
+ * (components/ContentTypeTiles.tsx), and 0136 adds the design's four formats.
  */
+import { ContentTypeTiles } from '../../components/ContentTypeTiles';
 import { InspirationBoard } from '../../components/InspirationBoard';
-import { Why } from '../../components/Why';
 import { PageShell } from '../../components/PageShell';
 import { SectionTabs } from '../../components/SectionTabs';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
@@ -114,73 +117,21 @@ export default async function ContentTypes({ searchParams }: { searchParams: Pro
       ) : null}
 
       {session !== null && types !== null ? (
-        <section className="cfg" data-testid="content-types">
-          <p className="cfg__note">
-            A content type is a <b>fixed word</b>, not something typed in.
-          </p>
-          <Why>
-            It is chosen on a production and printed on what leaves the building, so the list
-            changes by migration rather than on this screen — the same friction element
-            categories carry, and for the same reason.
-          </Why>
-
-          {/* Every table in this product scrolls inside its own container, or
-              the document goes sideways at a narrow width. Caught by
-              no-page-scrolls-sideways.spec.ts the first time this route was
-              swept at 700px — on a page written an hour earlier, which is the
-              argument for the sweep covering every route rather than the
-              eleven somebody remembered. */}
-          <div className="table-scroll">
-          <table className="cfg__table" data-testid="content-types-table">
-            <thead>
-              <tr>
-                <th scope="col">Type</th>
-                <th scope="col">What it means</th>
-                <th scope="col">Offered</th>
-                <th scope="col">Productions using it</th>
-              </tr>
-            </thead>
-            <tbody>
-              {types.map((t) => {
-                const using = projects === null ? null : projects.filter((p) => p.contentType === t.key);
-                return (
-                  <tr key={t.key} data-testid="content-type-row" data-content-type={t.key}>
-                    <th scope="row">
-                      <b>{t.label}</b>
-                      <div className="cfg__key">{t.key}</div>
-                    </th>
-                    <td>{t.description}</td>
-                    <td>
-                      <span className="cfg__flag" data-enabled={t.enabled ? 'true' : 'false'}>
-                        {t.enabled ? 'yes' : 'no longer'}
-                      </span>
-                    </td>
-                    <td data-testid="content-type-usage">
-                      {using === null ? (
-                        <span className="cfg__none">Could not be read</span>
-                      ) : using.length === 0 ? (
-                        /* NOT A ZERO. "0" reads as a measurement of nothing;
-                           this says which of the two it is. */
-                        <span className="cfg__none">no productions yet</span>
-                      ) : (
-                        <ul className="cfg__using">
-                          {using.map((p) => <li key={p.id}>{p.title}</li>)}
-                        </ul>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          </div>
-
-          <p className="cfg__note" data-testid="content-types-provenance">
-            <b>{types.length}</b> terms, read from the database at page load, beside{' '}
+        <section className="ctype" data-testid="content-types">
+          {/* The design's line here claimed the product tunes its analysis to the
+              format. It does not, so the line says what the page holds. */}
+          <p className="ctype__intro">The formats a production can be set to, and the productions using each.</p>
+          <ContentTypeTiles
+            tiles={types.map((t) => ({
+              key: t.key, label: t.label, description: t.description, enabled: t.enabled,
+              using: projects === null ? null : projects.filter((p) => p.contentType === t.key).map((p) => ({ id: p.id, title: p.title })),
+            }))}
+          />
+          <p className="ctype__note" data-testid="content-types-provenance">
+            <b>{types.length}</b> formats, beside{' '}
             {projects === null
               ? <>this organisation&apos;s productions, which could not be read</>
               : <><b>{projects.length}</b> production{projects.length === 1 ? '' : 's'} in this organisation</>}.
-            Nothing on this page is computed in the browser.
           </p>
         </section>
       ) : null}

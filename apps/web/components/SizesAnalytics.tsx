@@ -27,6 +27,7 @@ import {
   bandLabel, readDisplayUnit, plural,
   type Analytics, type Band, type FieldDistribution,
 } from '../lib/sizes';
+import { hrefFor } from '../lib/entities';
 
 type Phase = 'loading' | 'ready' | 'failed';
 type Scope = 'production' | 'saved';
@@ -187,7 +188,7 @@ function Report({ data }: { data: Analytics }): React.ReactElement {
                     {u.sceneCount !== null ? (
                       <span className="sizes-progress__meta">{plural(u.sceneCount, 'scene')}</span>
                     ) : null}
-                    <a className="link" href={data.scope === 'production' ? `/characters/${u.id}` : '/measurements/families'}>
+                    <a className="link" href={data.scope === 'production' ? hrefFor('character', u.id) : '/measurements/families'}>
                       {data.scope === 'production' ? 'Measure →' : 'Add sizes →'}
                     </a>
                   </li>

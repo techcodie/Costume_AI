@@ -10,8 +10,7 @@
 import { useMemo } from 'react';
 
 import { ROOMS_COLLECTION, type RoomsDoc } from '../lib/discussion';
-import type { BridgeSpec } from '../lib/import-bridge';
-import { projectKey } from '../lib/preview-store';
+import { projectKey, type BridgeSpec } from '../lib/import-bridge';
 import { ImportBanner } from './ImportBanner';
 
 export function KeptRoomsImport({ projectId, onMoved }: { projectId: string; onMoved?: () => void | Promise<void> }): React.ReactElement {

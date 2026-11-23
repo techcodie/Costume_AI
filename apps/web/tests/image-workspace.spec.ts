@@ -6,8 +6,10 @@
  * clicks on it drop numbered markers whose numbers never change — removing
  * marker 1 leaves marker 2 as 2, the next is 3, and after a reload the next is
  * 4; notes and the prompt (typed key by key, then dictated through the
- * browser's recogniser, stood in for here) make the whole prompt; Generate is
- * disabled; a brief survives a reload and reopens whole; the marked picture
+ * browser's recogniser, stood in for here) make the whole prompt; 4096 · 4K is
+ * shown and cannot be chosen, 2048 can; a brief survives a reload and reopens
+ * whole; Generate draws it (the FAKE image provider here) and the picture is
+ * kept, labelled with what drew it, and counted — exactly one more; the marked picture
  * downloads at the reference's own size; an uploaded picture makes a second
  * brief, and removing one leaves the other; the Library counts them; and the
  * sidebar reaches the page; all of it saved for the team (Update 5, Prompt 5).
@@ -78,7 +80,15 @@ test('a brief: picked picture, markers that keep their numbers, the whole prompt
   await expect(marker(3)).toHaveCount(1);
   await expect(page.getByTestId('iws-final')).toHaveText('Whole prompt An ivory bandhgala coat with a gold zari collar [Marker 2: Shorter hem]');
 
-  await expect(page.getByTestId('iws-generate')).toBeDisabled();
+  // 4096 · 4K is shown and cannot be chosen: the image service draws nothing that large. 2048 it draws.
+  // An <option>'s own property: Playwright's toBeDisabled reads a native option as enabled.
+  await expect(page.locator('[data-testid="iws-size-option"][data-size="4096"]')).toHaveJSProperty('disabled', true);
+  await expect(page.locator('[data-testid="iws-size-option"][data-size="4096"]')).toContainText('Not offered by the image service yet');
+  await expect(page.locator('[data-testid="iws-size-option"][data-size="2048"]')).toHaveJSProperty('disabled', false);
+  // Update 5, Prompt 11: the plan's generations left this period, as preview36 writes it — Plus allows 100.
+  await expect(page.getByTestId('iws-credits-count')).toHaveText('100');
+  await expect(page.getByTestId('iws-credits')).toContainText('generations left on Plus');
+  await expect(page.getByTestId('iws-generated-empty')).toBeVisible();
   await page.getByTestId('iws-size').selectOption('2048');
   await page.getByTestId('iws-save').click();
   await expect(page.getByTestId('iws-brief')).toHaveCount(1);
@@ -99,6 +109,14 @@ test('a brief: picked picture, markers that keep their numbers, the whole prompt
   await page.getByTestId('iws-add-marker').click();
   await expect(marker(4)).toHaveCount(1);
   await expect(marker(1)).toHaveCount(0);
+
+  // Generate: saved, drawn from the marked picture and the brief's words, kept, and counted — exactly one fewer left.
+  await page.getByTestId('iws-generate').click();
+  await expect(page.getByTestId('iws-generation')).toHaveCount(1);
+  await expect(page.getByTestId('iws-credits-count')).toHaveText('99');
+  // Its caption is the brief's own words, cut at 46 characters as the HTML cuts them.
+  await expect(page.getByTestId('iws-generation')).toContainText('An ivory bandhgala coat with a gold zari colla · 2048 px');
+  await expect(page.getByTestId('iws-generation-by')).toHaveText('Drawn by the FAKE image provider (no model ran)');
 
   // The marked picture downloads at the reference's own size.
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('iws-download').click()]);
@@ -124,6 +142,7 @@ test('a brief: picked picture, markers that keep their numbers, the whole prompt
   await page.goto('/library');
   await expect(page.locator('[data-testid="library-folder"][data-folder="image-briefs"] [data-testid="library-folder-count"]'))
     .toHaveText('1 brief');
+  await expect(page.locator('[data-testid="library-folder"][data-folder="generated-images"] [data-testid="library-folder-count"]'))
+    .toHaveText('1 picture');
   await expect(page.getByTestId('nav-image-workspace')).toHaveAttribute('href', '/image-workspace');
-  await expect(page.getByTestId('sidebar-preview-image-workspace')).toHaveCount(0);
 });

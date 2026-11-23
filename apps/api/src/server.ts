@@ -5,6 +5,9 @@ import { readTrustedProxyHops, THROTTLE_DEGRADED_MESSAGE } from './auth/throttle
 import { MoodboardConfigError, readMoodboardConfig, type MoodboardConfig } from './moodboards/config.js';
 import { PinterestConfigError, readPinterestConfig } from './moodboards/pinterest.js';
 import { readStockConfig, StockConfigError, type StockConfig } from './moodboards/stock.js';
+import { FreepikConfigError, readFreepikConfig, type FreepikConfig } from './stock/freepik.js';
+import { RazorpayConfigError, readRazorpayConfig, type RazorpayConfig } from './billing/razorpay.js';
+import { ShiprocketConfigError, readShiprocketConfig, type ShiprocketConfig } from './couriers/shiprocket.js';
 import { MailConfigError, readMailConfig, type MailConfig } from './mail/config.js';
 
 const databaseUrl = process.env['DATABASE_URL_APP'] ?? process.env['DATABASE_URL'];
@@ -63,13 +66,20 @@ try {
 let moodboards: MoodboardConfig;
 let pinterest: ReturnType<typeof readPinterestConfig>;
 let stock: StockConfig | null;
+let freepik: FreepikConfig | null;
+let razorpay: RazorpayConfig | null;
+let shiprocket: ShiprocketConfig | null;
 try {
   moodboards = readMoodboardConfig(process.env);
   pinterest = readPinterestConfig(process.env);
   stock = readStockConfig(process.env);
+  freepik = readFreepikConfig(process.env);
+  razorpay = readRazorpayConfig(process.env);
+  shiprocket = readShiprocketConfig(process.env);
 } catch (error) {
   if (!(error instanceof MoodboardConfigError) && !(error instanceof PinterestConfigError)
-    && !(error instanceof StockConfigError)) throw error;
+    && !(error instanceof StockConfigError) && !(error instanceof FreepikConfigError)
+    && !(error instanceof RazorpayConfigError) && !(error instanceof ShiprocketConfigError)) throw error;
   process.stderr.write(`${error.message}\n`);
   process.exit(2);
 }
@@ -149,6 +159,11 @@ try {
   process.exit(2);
 }
 if (mail === null) process.stderr.write('SMTP_HOST is not set — mail is not set up; mails stay queued and say so.\n');
+// Update 5, Prompt 12: care mail goes to a platform setting now. Said once, by name, so a
+// deployment that set CARE_EMAIL does not believe its care mail still goes there.
+if ((process.env['CARE_EMAIL'] ?? '').trim() !== '') {
+  process.stderr.write('CARE_EMAIL is set and is no longer read: care messages and call requests go to the "Costume designer help" address set at /admin/settings (the care.emailDesigner setting). Set it there, then unset CARE_EMAIL.\n');
+}
 
 const app = await buildServer({
   mail,
@@ -158,7 +173,6 @@ const app = await buildServer({
   publicUrl: process.env['PUBLIC_WEB_URL'] ?? 'http://localhost:3000',
   // POST /v1/auth/demo exists only with DEMO_MODE=1 (Update 5, Prompt 6).
   demoMode: process.env['DEMO_MODE'] === '1',
-  careEmail: process.env['CARE_EMAIL'] ?? 'help@costumedesigner.live',
   throttle: { trustedProxyHops: proxy.hops },
   databaseUrl,
   jwtSecret,
@@ -166,6 +180,11 @@ const app = await buildServer({
   moodboards,
   pinterest,
   stock,
+  freepik,
+  razorpay,
+  shiprocket,
+  // Update 5, Prompt 16: exports every 30 s (and at once when asked), closures every 15 minutes, health every 5 minutes.
+  schedules: { exportsMs: 30_000, closuresMs: 15 * 60_000, healthMs: 5 * 60_000 },
   storage: {
     endpoint: storageEndpoint,
     bucket: storageBucket,

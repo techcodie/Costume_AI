@@ -23,6 +23,7 @@ import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
 import { useEditAutosave } from '../lib/use-edit-autosave';
 import { ConfirmAction } from './ConfirmAction';
 import { GlossaryFigure, unsetLabel, type FigureRow } from './GlossaryFigure';
+import { hrefFor } from '../lib/entities';
 
 interface Pom { id: string; name: string; code: string; description: string | null; bodyRegion: BodyRegion | null }
 interface Chart { id: string; url: string; mediaType: string; createdBy: string; createdAt: string }
@@ -259,7 +260,7 @@ export function TailorGlossary({ vendorId, vendorName }: { vendorId: string; ven
             </button>
           </div>
           {done === null ? null : (
-            <p className="tsend__done" role="status" data-testid="glossary-sent">Sent. <Link href={`/tailor-requests/${done}`}>Open the request</Link></p>
+            <p className="tsend__done" role="status" data-testid="glossary-sent">Sent. <Link href={hrefFor('tailor-request', done)}>Open the request</Link></p>
           )}
           {sent.length === 0 ? null : (
             <p className="tsend__hint" data-testid="glossary-sent-dates">

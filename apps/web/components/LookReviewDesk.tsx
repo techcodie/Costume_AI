@@ -21,15 +21,23 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { uploadFile } from '../lib/files';
 import { nextMarkerNumber, percent, type Marker } from '../lib/image-briefs';
+import type { LookSketchFacts } from '../lib/look-sketch';
 import { LOOK_REVIEWS, REVIEW_ROLES, STATUS_LABEL, type LookStatus, type LookReviewsDoc, type ReviewRole } from '../lib/look-reviews';
-import { newId, projectKey, readDoc } from '../lib/preview-store';
+import { projectKey, readKept } from '../lib/import-bridge';
+import { newId } from '../lib/new-id';
 import type { LookSummary } from '../lib/project-profile';
+import { LookSketch } from './LookSketch';
 import { useFileUrl } from './ServerMedia';
+import { hrefFor } from '../lib/entities';
 
 export interface DeskCharacter { id: string; name: string; looks: number; actor: string | null }
 
 interface ServerRound { id: string; kind: 'notes' | 'approved'; byName: string; asRole: string; toRoles: string[]; note: string; at: string; markers: { n: number; x: number; y: number; note: string }[] }
-interface ServerReview { costumeId: string; characterId: string; characterName: string; name: string; pictureFileId: string; highestMarker: number; rounds: ServerRound[]; status: LookStatus }
+interface ServerReview {
+  costumeId: string; characterId: string; characterName: string; name: string; pictureFileId: string; highestMarker: number; rounds: ServerRound[]; status: LookStatus;
+  /** What the look's sketch is drawn from while it has no picture (Update 5, Prompt 13h). */
+  sketch?: LookSketchFacts;
+}
 export interface DeskRead { myRole: string; canApprove: boolean; title: string; director: string | null; reviews: ServerReview[] }
 
 const MAX_DRAFT_MARKERS = 9;
@@ -66,9 +74,9 @@ export function LookReviewDesk({ projectId, director, characters, actorsUnread, 
   const { read, error, reload } = useLookReviews(projectId);
   const [leftBehind, setLeftBehind] = useState(0);
   useEffect(() => {
-    void readDoc<LookReviewsDoc>(projectKey(projectId, LOOK_REVIEWS)).then((r) => setLeftBehind(r.ok ? (r.value?.reviews.filter((x) => x.rounds.length > 0).length ?? 0) : 0));
+    void readKept<LookReviewsDoc>(projectKey(projectId, LOOK_REVIEWS)).then((r) => setLeftBehind(r.ok ? (r.value?.reviews.filter((x) => x.rounds.length > 0).length ?? 0) : 0));
   }, [projectId]);
-  const base = `/projects/${encodeURIComponent(projectId)}/looks`;
+  const base = hrefFor('production', projectId, { view: 'looks' });
   const character = characterId === null || characters === null ? undefined : characters.find((c) => c.id === characterId);
   const look = Array.isArray(looks) ? looks.find((l) => l.id === lookId) : undefined;
   const reviewOf = (costumeId: string): ServerReview | undefined => read?.reviews.find((r) => r.costumeId === costumeId);
@@ -114,7 +122,7 @@ export function LookReviewDesk({ projectId, director, characters, actorsUnread, 
             : looks === 'unread' ? <p className="prj__note" role="alert" data-testid="lrv-looks-unread">{character.name}&rsquo;s looks could not be read.</p>
               : looks === null || looks.length === 0 ? (
                 <p className="know__hint" data-testid="lrv-no-looks">
-                  No looks yet. <Link href={`/characters/${encodeURIComponent(character.id)}`}>Design one on {character.name}&rsquo;s page</Link>.
+                  No looks yet. <Link href={hrefFor('character', character.id)}>Design one on {character.name}&rsquo;s page</Link>.
                 </p>
               ) : (
                 <ul className="lrv__list">
@@ -224,13 +232,17 @@ export function Review({ look, character, director, review, read, reload, projec
 
       <div className="iws__ref lrv__ref" data-testid="lrv-picture">
         {!hasPicture ? (
-          teamMember ? (
-            <label className="iws__upload">
-              <b>+</b>
-              <span>Add a picture of the look: a fitting photo or a render</span>
-              <input type="file" accept="image/*" className="visually-hidden" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) void keepPicture(f); }} data-testid="lrv-upload" />
-            </label>
-          ) : <p className="know__hint" data-testid="lrv-no-picture">The costume team has not added a picture of this look yet.</p>
+          <div className="lrv__sketch-wrap">
+            {/* D43: a look with no picture is drawn as the HTML's sketch, from its own colours, labelled as a sketch. */}
+            {current.sketch === undefined ? null : <LookSketch name={look.name} sketch={current.sketch} />}
+            {teamMember ? (
+              <label className="iws__upload">
+                <b>+</b>
+                <span>Add a picture of the look: a fitting photo or a render</span>
+                <input type="file" accept="image/*" className="visually-hidden" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) void keepPicture(f); }} data-testid="lrv-upload" />
+              </label>
+            ) : <p className="know__hint" data-testid="lrv-no-picture">The costume team has not added a picture of this look yet.</p>}
+          </div>
         ) : url === null ? (
           <p className="know__hint">{pictureError ?? 'Loading the picture…'}</p>
         ) : (

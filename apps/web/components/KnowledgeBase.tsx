@@ -14,7 +14,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { EMPTY_BASE, KNOWLEDGE_COLLECTIONS, letterOf, type KnowledgeArticle, type KnowledgeBaseDoc } from '../lib/knowledge';
-import { newId } from '../lib/preview-store';
+import { newId } from '../lib/new-id';
 import { useKnowledge } from '../lib/use-knowledge';
 import { KnowledgeImports } from './KnowledgeImports';
 import { RecordNote } from './RecordNote';

@@ -7,8 +7,9 @@
  * on its own address (`&term=<key>`), with what it is, what it means on screen
  * and on set, your notes and your reference pictures.
  *
- * The starter terms are the design's reference text (lib/costume-glossary.ts)
- * and are labelled as starter definitions to check. Your terms, notes and
+ * The starter terms are the design's reference text, served by the API since
+ * Update 5, Prompt 10 (`lib/use-starter-terms.ts`), and are labelled as
+ * starter definitions to check. Your terms, notes and
  * pictures are saved for the team (`lib/use-knowledge.ts`). A term's key is
  * `s:<key>` for a starter term and `o:<id>` for one of yours; notes and
  * pictures are held against that key, never the word.
@@ -17,11 +18,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
-import { STARTER_CATEGORIES, STARTER_TERMS } from '../lib/costume-glossary';
 import { EMPTY_GLOSSARY, KNOWLEDGE_COLLECTIONS, letterOf, type GlossaryDoc } from '../lib/knowledge';
 import { uploadFile } from '../lib/files';
-import { newId } from '../lib/preview-store';
+import { newId } from '../lib/new-id';
 import { useKnowledge } from '../lib/use-knowledge';
+import { useStarterTerms, type StarterGlossary } from '../lib/use-starter-terms';
 import { KnowledgeImports } from './KnowledgeImports';
 import { RecordNote } from './RecordNote';
 import { ServerImage } from './ServerMedia';
@@ -32,26 +33,32 @@ const MAX_PICTURE_BYTES = 10 * 1024 * 1024;
 
 interface Entry { key: string; term: string; category: string; definition: string; onSet: string; detail: string; mine: boolean }
 
-function entriesOf(doc: GlossaryDoc): Entry[] {
+function entriesOf(doc: GlossaryDoc, starter: StarterGlossary): Entry[] {
   return [
-    ...STARTER_TERMS.map((t): Entry => ({ key: `s:${t.key}`, term: t.term, category: t.category, definition: t.definition, onSet: t.onSet, detail: t.detail, mine: false })),
+    ...starter.terms.map((t): Entry => ({ key: `s:${t.key}`, term: t.term, category: t.category, definition: t.definition, onSet: t.onSet, detail: t.detail, mine: false })),
     ...doc.own.map((t): Entry => ({ key: `o:${t.id}`, term: t.term, category: t.category || 'No category', definition: t.definition, onSet: t.onSet, detail: '', mine: true })),
   ].sort((a, b) => a.term.localeCompare(b.term));
 }
 
 export function CostumeGlossary({ orgId, termKey }: { orgId: string; termKey: string | null }): React.ReactElement {
   const { state, value: doc, save, error, reload } = useKnowledge<GlossaryDoc>(KNOWLEDGE_COLLECTIONS.glossary, EMPTY_GLOSSARY);
+  const starter = useStarterTerms();
   const write = (next: GlossaryDoc): void => { void save(next); };
-  const all = entriesOf(doc);
+  const all = entriesOf(doc, starter);
   const note = (
     <>
       <RecordNote state={state} what="Your terms, notes and pictures" />
+      {starter.state === 'unavailable'
+        ? <p className="prj__note" role="alert" data-testid="glossary-starter-unread">The starter terms could not be read, so only your own terms are listed. Refresh to try again.</p>
+        : null}
       {error === null ? null : <p className="prj__note" role="alert" data-testid="glossary-save-error">Not saved: {error}</p>}
       <KnowledgeImports orgId={orgId} collection={KNOWLEDGE_COLLECTIONS.glossary} onMoved={reload} />
     </>
   );
+  if (state === 'loading' || starter.state === 'loading') {
+    return <div className="know" data-testid="costume-glossary"><p className="know__hint" aria-live="polite">Reading the glossary…</p></div>;
+  }
   if (termKey !== null) {
-    if (state === 'loading') return <div className="know" data-testid="costume-glossary"><p className="know__hint" aria-live="polite">Reading the glossary…</p></div>;
     const entry = all.find((e) => e.key === termKey);
     return (
       <div className="know" data-testid="costume-glossary">
@@ -63,10 +70,12 @@ export function CostumeGlossary({ orgId, termKey }: { orgId: string; termKey: st
       </div>
     );
   }
-  return <div className="know" data-testid="costume-glossary">{note}<TermList all={all} doc={doc} write={write} ready={state === 'ready'} /></div>;
+  return <div className="know" data-testid="costume-glossary">{note}<TermList all={all} doc={doc} write={write} ready={state === 'ready'} starter={starter} /></div>;
 }
 
-function TermList({ all, doc, write, ready }: { all: Entry[]; doc: GlossaryDoc; write: (next: GlossaryDoc) => void; ready: boolean }): React.ReactElement {
+function TermList({ all, doc, write, ready, starter }: {
+  all: Entry[]; doc: GlossaryDoc; write: (next: GlossaryDoc) => void; ready: boolean; starter: StarterGlossary;
+}): React.ReactElement {
   const [q, setQ] = useState('');
   const [category, setCategory] = useState('All');
   const [letter, setLetter] = useState('');
@@ -74,7 +83,7 @@ function TermList({ all, doc, write, ready }: { all: Entry[]; doc: GlossaryDoc; 
   const [form, setForm] = useState({ term: '', category: '', definition: '', onSet: '' });
   const [error, setError] = useState<string | null>(null);
   const needle = q.trim().toLowerCase();
-  const categories = ['All', ...new Set([...STARTER_CATEGORIES, ...all.map((e) => e.category)])];
+  const categories = ['All', ...new Set([...starter.categories, ...all.map((e) => e.category)])];
   const shown = all
     .filter((e) => category === 'All' || e.category === category)
     .filter((e) => letter === '' || letterOf(e.term) === letter)
@@ -87,7 +96,7 @@ function TermList({ all, doc, write, ready }: { all: Entry[]; doc: GlossaryDoc; 
         <button type="button" className="button button--primary button--sm" onClick={() => setAdding(!adding)} disabled={!ready} data-testid="glossary-add">+ Add term</button>
       </div>
       <p className="know__hint">
-        {STARTER_TERMS.length} starter terms, with definitions to check against your own practice
+        {starter.terms.length} starter terms, with definitions to check against your own practice
         {doc.own.length === 0 ? '' : `, and ${doc.own.length} of your own`}.
       </p>
       {adding ? (
@@ -95,7 +104,7 @@ function TermList({ all, doc, write, ready }: { all: Entry[]; doc: GlossaryDoc; 
           <input className="phx__input" aria-label="Term" placeholder="Term, e.g. Kantha" value={form.term} onChange={(e) => setForm({ ...form, term: e.target.value })} data-testid="glossary-form-term" />
           <select className="phx__input" aria-label="Category" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} data-testid="glossary-form-category">
             <option value="">No category</option>
-            {STARTER_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            {starter.categories.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
           <textarea className="phx__input" aria-label="Definition" placeholder="What it is" value={form.definition} onChange={(e) => setForm({ ...form, definition: e.target.value })} data-testid="glossary-form-definition" />
           <textarea className="phx__input" aria-label="On screen and on set" placeholder="What it means on screen and on set" value={form.onSet} onChange={(e) => setForm({ ...form, onSet: e.target.value })} />

@@ -458,6 +458,8 @@ test.describe('navigation', () => {
   test('unbuilt sections are visible, disabled, and not links', async ({ page, context }) => {
     const org = await seedOrg('nav');
     await useSession(context, org);
+    // The Menu bar's right four links show from 1600px and fold into More below it (Update 5, Prompt 17.5).
+    await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto('/scene');
 
     // All of them visible. Hiding them would make the product look like a
@@ -528,13 +530,17 @@ test.describe('navigation', () => {
     // THIRTY in the same phase: Video transcription joins My Space, last, as
     // preview36 adds it, with its page. 29 + 1 = 30.
     //
+    // THIRTY-ONE since Update 5, Prompt 13f: Size Universe joins My Space
+    // right after Sizes & Measurements, as preview36 places it, with its page
+    // (D21). The review this forced: /size-universe renders. 30 + 1 = 31.
+    //
     // AND THIS COUNT STAYS A LITERAL, deliberately, where the icon test's
     // did not. That one used 18 as incidental non-vacuity and now reads
     // NAV_ITEM_COUNT, because a number nobody needs to review is a number two
     // contributors will edit differently. This one is a TRIPWIRE: its whole
     // job is to go red when the rail changes so somebody looks. Deriving it
     // would make it pass silently, which is the opposite of why it is here.
-    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(30);
+    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(31);
 
     const scene = page.getByTestId('nav-scene');
     await expect(scene).toHaveAttribute('data-built', 'true');

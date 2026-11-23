@@ -22,12 +22,15 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import type { CharacterMeasurements } from '../lib/api';
+import { numbersOf, type RecordedGender } from '../lib/body-view';
 import { MEASUREMENT_FIELDS, SUMMARY_FIELD_KEYS } from '../lib/units';
+import { BodyMini } from './body/BodyMini';
 import {
   bandLabel, downloadCsv, formatLength, inBand, initials, readDisplayUnit, saveDisplayUnit, toCsv,
   type DisplayUnit, type HeightBand,
 } from '../lib/sizes';
 import { SizesHeader, type SizesCounts } from './SizesTabs';
+import { hrefFor } from '../lib/entities';
 
 export interface SizesRow {
   id: string;
@@ -35,6 +38,8 @@ export interface SizesRow {
   sceneCount: number;
   measurements: CharacterMeasurements | null;
   actor: { id: string; name: string } | null;
+  /** The recorded gender, which picks the build until one is chosen (D48). */
+  gender: RecordedGender | null;
 }
 
 type Filter = 'all' | 'unmeasured' | 'measured';
@@ -93,13 +98,20 @@ function saveView(view: View): void {
   try { window.localStorage.setItem(VIEW_KEY, view); } catch { /* the choice is only a convenience */ }
 }
 
-/** A neutral figure: a drawing, not a body. It says nothing about the person. */
-function Figure(): React.ReactElement {
+/**
+ * THE CARD'S FIGURE IS THE PERSON'S OWN BODY (Update 5, Prompt 14c): drawn by
+ * `drawBody` from this character's numbers on their build, 120px tall. It used
+ * to be one stick figure for everybody. An unmeasured character shows the
+ * dashed outline labelled "Not measured", never a figure.
+ */
+function Figure({ row, unit }: { row: SizesRow; unit: 'cm' | 'in' }): React.ReactElement {
   return (
-    <svg className="sizes-card__figure-svg" viewBox="0 0 40 92" aria-hidden="true">
-      <circle cx="20" cy="9" r="6.5" />
-      <path d="M20 17c-6 0-10 2.5-11.5 7L5 45l4 1.5 4.5-17V56l-2 33h6l3.5-28 3.5 28h6l-2-33V29.5l4.5 17L35 45l-3.5-21C30 19.5 26 17 20 17z" />
-    </svg>
+    <BodyMini
+      numbers={numbersOf(row.measurements)}
+      storedBuild={row.measurements?.build ?? null}
+      gender={row.gender}
+      unit={unit}
+    />
   );
 }
 
@@ -324,7 +336,7 @@ export function SizesCharacters({ rows, castingKnown, projectTitle, counts, save
                     <td>{row.measurements?.bodyType ?? <span className="sizes__unset">—</span>}</td>
                     <td>{row.measurements?.shoeSize ?? <span className="sizes__unset">—</span>}</td>
                     <td className="sizes__action">
-                      <a className="link" href={`/characters/${row.id}`}>
+                      <a className="link" href={hrefFor('character', row.id)}>
                         {/* The name is in the visible label, not only in an
                             accessible one: "Measure BENNO" says the same thing
                             to every reader, and a column of bare "Measure"
@@ -366,7 +378,7 @@ export function SizesCharacters({ rows, castingKnown, projectTitle, counts, save
                   /* Nothing to lay out yet: a grid of eleven dashes reads as a
                      form somebody forgot to fill, so the card says what to do. */
                   <div className="sizes-card__body sizes-card__body--empty">
-                    <div className="sizes-card__figure"><Figure /></div>
+                    <div className="sizes-card__figure"><Figure row={row} unit={u} /></div>
                     <p className="sizes-card__todo">
                       No sizes yet. Take them on {row.name}&rsquo;s page
                       {row.actor !== null ? <>, or copy {row.actor.name}&rsquo;s saved sizes there</> : null}.
@@ -376,7 +388,7 @@ export function SizesCharacters({ rows, castingKnown, projectTitle, counts, save
                   <>
                     <div className="sizes-card__body">
                       <div className="sizes-card__figure">
-                        <Figure />
+                        <Figure row={row} unit={u} />
                         <span className="sizes-card__height-label">{formatHeight(valueOf(m, 'heightCm'), u)}</span>
                       </div>
                       <dl className="sizes-card__grid">
@@ -402,7 +414,7 @@ export function SizesCharacters({ rows, castingKnown, projectTitle, counts, save
                   </>
                 )}
 
-                <a className={`button sizes-card__action${m === null ? '' : ' button--ghost'}`} href={`/characters/${row.id}`}>
+                <a className={`button sizes-card__action${m === null ? '' : ' button--ghost'}`} href={hrefFor('character', row.id)}>
                   {m === null ? `Measure ${row.name}` : `Edit ${row.name}’s sizes`}
                 </a>
               </li>

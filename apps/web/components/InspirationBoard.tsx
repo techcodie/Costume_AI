@@ -22,7 +22,7 @@ import {
   type InspirationItem, type Platform,
 } from '../lib/knowledge';
 import { uploadFile } from '../lib/files';
-import { newId } from '../lib/preview-store';
+import { newId } from '../lib/new-id';
 import { useKnowledge } from '../lib/use-knowledge';
 import { KnowledgeImports } from './KnowledgeImports';
 import { YouTubeCard } from './KnowledgeMedia';

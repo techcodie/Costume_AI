@@ -27,12 +27,15 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  ANTHROPIC_LONG_PROMPT_PRICES,
   ANTHROPIC_PRICES,
   ANTHROPIC_PRICES_VERIFIED_AT,
   ANTHROPIC_PRICE_STALE_AFTER_DAYS,
   DEFAULT_MODEL,
+  anthropicCostUsd,
   anthropicProvider,
 } from '../src/providers/anthropic.js';
+import { ASK_REPLY, RESEARCH_ANSWER } from '../src/capabilities.js';
 import { priceFor } from '../src/providers/batch-runner.js';
 import { PRICE_STALE_AFTER_DAYS } from '../src/providers/openai.js';
 
@@ -154,5 +157,29 @@ describe('the Anthropic price table', () => {
      * most expensive: it is multiplied by however often validation fails.
      */
     expect(priceFor(ANTHROPIC_PRICES, 'claude-sonnet-5')).toEqual({ input: 2, output: 10 });
+  });
+
+  it('prices the model each capability sends — a missing row would make every answer cost UNKNOWN', () => {
+    for (const capability of [RESEARCH_ANSWER, ASK_REPLY]) {
+      expect(priceFor(ANTHROPIC_PRICES, capability.model), `${capability.name} sends ${capability.model}`).not.toBeNull();
+    }
+  });
+
+  it('holds the 5.5 rows at the prices read on 2026-11-22', () => {
+    expect(priceFor(ANTHROPIC_PRICES, 'claude-sonnet-5-5')).toEqual({ input: 2, output: 10 });
+    expect(priceFor(ANTHROPIC_PRICES, 'claude-haiku-5-5')).toEqual({ input: 0.10, output: 0.50 });
+    expect(ANTHROPIC_LONG_PROMPT_PRICES['claude-haiku-5-5']).toEqual({ aboveInputTokens: 100_000, input: 0.50, output: 2.50 });
+  });
+
+  it('prices a Haiku 5.5 prompt over 100,000 tokens at the long-prompt rate, and one at the limit at the short', () => {
+    expect(anthropicCostUsd('claude-haiku-5-5', 100_000, 0)).toBeCloseTo(100_000 * 0.10 / 1e6, 12);
+    expect(anthropicCostUsd('claude-haiku-5-5', 100_001, 0)).toBeCloseTo(100_001 * 0.50 / 1e6, 12);
+    expect(anthropicCostUsd('claude-haiku-5-5', 1_000, 2_000)).toBeCloseTo((1_000 * 0.10 + 2_000 * 0.50) / 1e6, 12);
+    // Sonnet 5.5 has no long tier: the same rate at any length.
+    expect(anthropicCostUsd('claude-sonnet-5-5', 200_000, 1_000)).toBeCloseTo((200_000 * 2 + 1_000 * 10) / 1e6, 12);
+  });
+
+  it('REFUSES to price an unknown model in the tiered function too', () => {
+    expect(anthropicCostUsd('claude-haiku-5-5-typo', 10, 10)).toBeNull();
   });
 });

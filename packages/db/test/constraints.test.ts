@@ -1519,9 +1519,13 @@ describe('org scoping is not a CHECK, and that is why it has no hole', () => {
   });
 
   it('every org_id column is NOT NULL, so no policy predicate can go unknown', async () => {
+    // Tables only. A view (0128's org_usage) has no policy of its own — its rows
+    // come through its tables' policies — and Postgres reports every view
+    // column as nullable whatever it holds.
     const nullable = await sql<{ table_name: string }[]>`
-      select table_name from information_schema.columns
-      where table_schema = 'public' and column_name = 'org_id' and is_nullable = 'YES'`;
+      select c.table_name from information_schema.columns c
+      join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name
+      where c.table_schema = 'public' and c.column_name = 'org_id' and c.is_nullable = 'YES' and t.table_type = 'BASE TABLE'`;
     expect(nullable.map((r) => r.table_name)).toEqual([]);
   });
 });
@@ -5045,7 +5049,7 @@ describe('merchandise_collections: named, project-scoped', () => {
   });
 });
 
-describe('merchandise_products: a closed five-type catalogue, a sane pack size', () => {
+describe('merchandise_products: a closed catalogue, a sane pack size', () => {
   let collectionId = '';
   beforeAll(async () => {
     const rows = await sql<{ id: string }[]>`
@@ -5067,8 +5071,16 @@ describe('merchandise_products: a closed five-type catalogue, a sane pack size',
     await expect(insert()()).resolves.toBeDefined();
   });
 
-  it('rejects a product type outside the five-value catalogue', async () => {
-    await expectCheckViolation('merchandise_products_type_valid', insert({ product_type: 'cap' }));
+  // 0135 added preview36's caps, mugs and posters, so the refused type is one no
+  // migration has named — 'cap' was this test's example until it became real.
+  it('rejects a product type outside the catalogue', async () => {
+    await expectCheckViolation('merchandise_products_type_valid', insert({ product_type: 'jacket' }));
+  });
+
+  it('accepts the three types 0135 added: cap, mug, poster', async () => {
+    for (const productType of ['cap', 'mug', 'poster']) {
+      await expect(insert({ product_type: productType, name: `A ${productType}` })()).resolves.toBeDefined();
+    }
   });
 
   it('rejects a blank name', async () => {
@@ -6018,18 +6030,20 @@ describe('production_houses: a house is an entity, and retiring is not deleting'
 
 describe('content_types: a vocabulary, with the same shape rules as element_categories', () => {
   const type = (over: Record<string, unknown> = {}) => (): Promise<unknown> => {
-    const row = { key: 'music_video', label: 'Music Video', description: 'A song film.', sort: 60, ...over };
+    const row = { key: 'web_short', label: 'Web Short', description: 'A short made for a feed.', sort: 60, ...over };
     return sql`
       insert into content_types (key, label, description, sort)
       values (${row['key'] as string}, ${row['label'] as string},
               ${row['description'] as string}, ${row['sort'] as number})`;
   };
 
-  it('ships the five, all enabled, because the picker that reads them ships too', async () => {
+  /* 0074 shipped five; 0136 adds the four more that preview36's Content Types lists, sorted so
+     the design's eight read in its order with Short Film after them. */
+  it('ships the nine, all enabled, because the picker that reads them ships too', async () => {
     const rows = await sql<{ key: string; enabled: boolean }[]>`
       select key, enabled from content_types order by sort`;
     expect(rows.map((r) => r.key))
-      .toEqual(['feature', 'series', 'ad_film', 'documentary', 'short']);
+      .toEqual(['feature', 'series', 'ad_film', 'ott', 'music_video', 'reality_show', 'theatre', 'documentary', 'short']);
     expect(rows.every((r) => r.enabled), 'a seeded type is not selectable').toBe(true);
   });
 
@@ -8222,6 +8236,1027 @@ describe('shared across studios (0126): every CHECK refuses its bad row, by name
   });
 });
 
+describe('the AI features (0127): every CHECK refuses its bad row, by name', () => {
+  const ids = { file: '', brief: '', transcript: '' };
+  const insert = (table: string, row: Record<string, unknown>) => () => sql`insert into ${sql(table)} ${sql(row as Record<string, string>)}`;
+  const one = async (q: Promise<{ id: string }[]>): Promise<string> => (await q)[0]?.id ?? '';
+  let n = 0;
+  /** A fresh org_files row each time: a stock licence is one per file. */
+  const file = async (): Promise<string> => {
+    const sha = `${'a'.repeat(56)}${String((n += 1)).padStart(8, '0')}`;
+    return one(sql`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, 'picture', ${`orgs/${ORG}/org/${sha}`}, ${sha}, 10, 'image/png', 'p.png', ${userId}) returning id`);
+  };
+  beforeAll(async () => {
+    ids.file = await file();
+    ids.brief = await one(sql`insert into image_briefs (org_id, client_id, created_by) values (${ORG}, 'ai-brief', ${userId}) returning id`);
+    ids.transcript = await one(sql`insert into transcripts (org_id, client_id, title, created_by) values (${ORG}, 'ai-transcript', 'Fitting', ${userId}) returning id`);
+  });
+  const base: Record<string, () => Record<string, unknown>> = {
+    image_generations: () => ({ org_id: ORG, brief_id: ids.brief, file_id: ids.file, model: 'gpt-image-2', size: '1024', prompt: 'An ivory coat', created_by: userId }),
+    org_ai_budgets: () => ({ org_id: ORG, month: '2026-11-01', text_cap_usd: 10, created_by: userId }),
+    stock_licences: () => ({ org_id: ORG, file_id: 'FILE', source: 'pexels', source_id: '123', page_url: 'https://www.pexels.com/photo/123/', licence_name: 'Pexels licence', created_by: userId }),
+    transcription_jobs: () => ({ org_id: ORG, transcript_id: ids.transcript, provider: 'openai', model: 'whisper-1', status: 'failed', error: 'stopped', finished_at: new Date(), created_by: userId }),
+  };
+  const CASES: [string, string, Record<string, unknown>][] = [
+    ['image_generations_model_usable', 'image_generations', { model: ' ' }],
+    ['image_generations_size_valid', 'image_generations', { size: '4096' }],
+    ['image_generations_prompt_usable', 'image_generations', { prompt: ' ' }],
+    ['image_generations_tokens_non_negative', 'image_generations', { output_tokens: -1 }],
+    ['image_generations_cost_non_negative', 'image_generations', { cost_usd: -0.01 }],
+    ['org_ai_budgets_month_first_day', 'org_ai_budgets', { month: '2026-11-02' }],
+    ['org_ai_budgets_cap_range', 'org_ai_budgets', { text_cap_usd: -1 }],
+    ['stock_licences_source_valid', 'stock_licences', { source: 'envato' }],
+    ['stock_licences_source_id_usable', 'stock_licences', { source_id: ' ' }],
+    ['stock_licences_page_url_https', 'stock_licences', { page_url: 'http://www.pexels.com/photo/123/' }],
+    ['stock_licences_licence_name_usable', 'stock_licences', { licence_name: '' }],
+    ['stock_licences_licence_url_https', 'stock_licences', { licence_url: 'ftp://licence.example' }],
+    ['stock_licences_author_usable', 'stock_licences', { author: ' ' }],
+    ['stock_licences_author_url_https', 'stock_licences', { author_url: 'not a link' }],
+    ['transcription_jobs_provider_valid', 'transcription_jobs', { provider: 'youtube' }],
+    ['transcription_jobs_model_usable', 'transcription_jobs', { model: ' ' }],
+    ['transcription_jobs_status_valid', 'transcription_jobs', { status: 'paused', finished_at: null, error: null }],
+    ['transcription_jobs_chunks_valid', 'transcription_jobs', { chunks_total: 2, chunks_done: 3 }],
+    ['transcription_jobs_counts_non_negative', 'transcription_jobs', { audio_seconds: -1 }],
+    ['transcription_jobs_cost_non_negative', 'transcription_jobs', { cost_usd: -0.5 }],
+    ['transcription_jobs_error_usable', 'transcription_jobs', { error: ' ' }],
+    // A running job that claims a finish time: the iff is FALSE, not UNKNOWN.
+    ['transcription_jobs_finished_iff', 'transcription_jobs', { status: 'running', error: null }],
+    ['transcription_jobs_failure_says_why', 'transcription_jobs', { error: null }],
+    // Done with a chunk still outstanding.
+    ['transcription_jobs_done_is_whole', 'transcription_jobs', { status: 'done', error: null, chunks_total: 3, chunks_done: 2, lines_written: 10, segments_skipped: 0 }],
+  ];
+
+  it.each(CASES)('%s refuses its bad row', async (name, table, over) => {
+    const make = base[table];
+    if (make === undefined) throw new Error(`no base row for ${table}`);
+    const row = { ...make(), ...over };
+    if (row['file_id'] === 'FILE') row['file_id'] = await file();
+    await expectCheckViolation(name, insert(table, row));
+  });
+
+  it('done with NO chunk count is refused too — FALSE AND UNKNOWN is FALSE', async () => {
+    await expectCheckViolation('transcription_jobs_done_is_whole', insert('transcription_jobs', {
+      ...base['transcription_jobs']?.(), status: 'done', error: null, chunks_total: null, lines_written: 0, segments_skipped: 0,
+    }));
+  });
+
+  it('a valid base row is accepted for every table, so each refusal above is the CHECK and not the base', async () => {
+    for (const [table, make] of Object.entries(base)) {
+      const row = make();
+      if (row['file_id'] === 'FILE') row['file_id'] = await file();
+      await expect(insert(table, row)()).resolves.toBeDefined();
+    }
+  });
+
+  it('one job at a time per transcript: a second active job is refused by the partial unique index', async () => {
+    const active = { org_id: ORG, transcript_id: ids.transcript, provider: 'fake', model: 'fake-transcriber', created_by: userId };
+    await insert('transcription_jobs', { ...active, status: 'queued' })();
+    let caught: unknown;
+    try { await insert('transcription_jobs', { ...active, status: 'running' })(); } catch (error) { caught = error; }
+    const e = caught as { code?: string; constraint_name?: string } | undefined;
+    expect(e?.code, 'a second active job was ACCEPTED').toBe('23505');
+    expect(e?.constraint_name).toBe('transcription_jobs_one_active');
+  });
+});
+
+describe('plans, payments and limits (0128): every CHECK refuses its bad row, by name', () => {
+  const insert = (table: string, row: Record<string, unknown>) => () => sql`insert into ${sql(table)} ${sql(row as Record<string, string>)}`;
+  const setting = (key: string, value: unknown) => () => sql`update platform_settings set value = ${sql.json(value as string)} where key = ${key}`;
+  const subscription = (over: Record<string, unknown>) => () => sql`update subscriptions set ${sql(over as Record<string, string>)} where org_id = ${ORG}`;
+  const GSTIN = '27AAACC1234F1Z5';
+  const base: Record<string, () => Record<string, unknown>> = {
+    billing_profiles: () => ({ org_id: ORG, legal_name: 'Paying Co LLP', address_line1: '7 Linking Road', city: 'Mumbai', state: '27', pin: '400050', updated_by: userId }),
+    invoice_sequences: () => ({ financial_year: '2031-32', last_number: 1 }),
+    invoices: () => ({
+      org_id: ORG, number: 'CAI/2026-27/0001', plan: 'plus', period_start: new Date('2026-11-01T00:00:00Z'), period_end: new Date('2026-12-01T00:00:00Z'),
+      subtotal_minor: 99900, cgst_minor: 8991, sgst_minor: 8991, igst_minor: 0, total_minor: 117882,
+      bill_to_name: 'Paying Co LLP', place_of_supply: '27', supplier_name: 'Costume AI Studio Pvt Ltd', supplier_gstin: GSTIN, supplier_state: '27',
+    }),
+    billing_events: () => ({ event_id: 'evt_constraints', event: 'subscription.charged', matched_org_id: ORG, outcome: 'applied' }),
+  };
+  const ROWS: [string, string, Record<string, unknown>][] = [
+    ['billing_profiles_legal_name_usable', 'billing_profiles', { legal_name: ' ' }],
+    ['billing_profiles_gstin_shape', 'billing_profiles', { gstin: '27-not-a-gstin' }],
+    // A real-shaped GSTIN from Karnataka (29) on a Maharashtra (27) address.
+    ['billing_profiles_gstin_in_state', 'billing_profiles', { gstin: '29AAACC1234F1Z5' }],
+    ['billing_profiles_address_usable', 'billing_profiles', { address_line2: ' ' }],
+    ['billing_profiles_city_usable', 'billing_profiles', { city: '' }],
+    ['billing_profiles_state_valid', 'billing_profiles', { state: '25' }],
+    ['billing_profiles_pin_shape', 'billing_profiles', { pin: '040005' }],
+    ['invoice_sequences_year_shape', 'invoice_sequences', { financial_year: '2026-2027' }],
+    ['invoice_sequences_number_range', 'invoice_sequences', { last_number: 10000 }],
+    // 17 characters: GST allows 16.
+    ['invoices_number_shape', 'invoices', { number: 'CAI/2026-27/10000' }],
+    ['invoices_plan_valid', 'invoices', { plan: 'student' }],
+    ['invoices_period_ordered', 'invoices', { period_end: new Date('2026-11-01T00:00:00Z') }],
+    ['invoices_amounts_non_negative', 'invoices', { subtotal_minor: -1, total_minor: 17981 }],
+    ['invoices_total_adds_up', 'invoices', { total_minor: 117881 }],
+    // Both kinds of GST on one invoice: CGST + SGST and IGST.
+    ['invoices_one_kind_of_gst', 'invoices', { igst_minor: 17982, total_minor: 135864 }],
+    // Outside the company's state: IGST, never CGST + SGST.
+    ['invoices_gst_follows_place', 'invoices', { place_of_supply: '29' }],
+    ['invoices_currency_inr', 'invoices', { currency: 'USD' }],
+    ['invoices_parties_usable', 'invoices', { bill_to_name: ' ' }],
+    ['invoices_gstins_shape', 'invoices', { bill_to_gstin: 'not-a-gstin' }],
+    ['invoices_states_shape', 'invoices', { place_of_supply: 'MH', supplier_state: 'MH' }],
+    ['invoices_payment_shape', 'invoices', { razorpay_payment_id: 'payment-1' }],
+    ['billing_events_event_id_usable', 'billing_events', { event_id: ' ' }],
+    ['billing_events_event_usable', 'billing_events', { event: 'charged' }],
+    ['billing_events_outcome_valid', 'billing_events', { outcome: 'done' }],
+    // A delivery for an organisation is never "unmatched".
+    ['billing_events_unmatched_iff_no_org', 'billing_events', { outcome: 'unmatched' }],
+  ];
+
+  it.each(ROWS)('%s refuses its bad row', async (name, table, over) => {
+    const make = base[table];
+    if (make === undefined) throw new Error(`no base row for ${table}`);
+    await expectCheckViolation(name, insert(table, { ...make(), ...over }));
+  });
+
+  // Lazy: `sql` exists only once beforeAll has run, and a JSON value needs it.
+  const SUBSCRIPTION: [string, () => Record<string, unknown>][] = [
+    ['subscriptions_plan_valid', () => ({ plan: 'free' })],
+    ['subscriptions_status_valid', () => ({ status: 'paused' })],
+    ['subscriptions_trial_has_end', () => ({ status: 'trialing', trial_ends_at: null })],
+    ['subscriptions_period_whole', () => ({ current_period_start: new Date('2026-11-01T00:00:00Z'), current_period_end: null })],
+    ['subscriptions_enterprise_iff_limits', () => ({ plan: 'enterprise', custom_limits: null })],
+    ['subscriptions_custom_limits_valid', () => ({ plan: 'enterprise', status: 'active', custom_limits: sql.json({ storageGb: 'lots', generations: 1, scripts: 1, productions: 1 } as never) })],
+    ['subscriptions_scheduled_plan_valid', () => ({ scheduled_plan: 'plus' })],
+    ['subscriptions_razorpay_ids_shape', () => ({ razorpay_subscription_id: 'subscription-1' })],
+    ['subscriptions_student_free', () => ({ plan: 'student', status: 'trialing' })],
+  ];
+
+  it.each(SUBSCRIPTION)('%s refuses its bad row', async (name, over) => {
+    await expectCheckViolation(name, subscription(over()));
+  });
+
+  it('a period with an end before its start is refused too — the second arm, not only the pairing', async () => {
+    await expectCheckViolation('subscriptions_period_whole', subscription({
+      current_period_start: new Date('2026-12-01T00:00:00Z'), current_period_end: new Date('2026-11-01T00:00:00Z'),
+    }));
+  });
+
+  it('Enterprise limits with a key missing, or a fifth key, are refused — the function decides, never NULL', async () => {
+    for (const limits of [{ storageGb: 1, generations: 1, scripts: 1 }, { storageGb: 1, generations: 1, scripts: 1, productions: 1, seats: 9 }, { storageGb: 1.5, generations: 1, scripts: 1, productions: 1 }]) {
+      await expectCheckViolation('subscriptions_custom_limits_valid', subscription({ plan: 'enterprise', status: 'active', custom_limits: sql.json(limits as never) }));
+    }
+    const [answer] = await sql<{ v: boolean | null }[]>`select app.plan_limits_valid('{"storageGb": null, "generations": 1, "scripts": 1, "productions": 1}'::jsonb) as v`;
+    expect(answer?.v, 'a JSON null limit must be FALSE, not NULL').toBe(false);
+  });
+
+  const SETTINGS: [string, () => () => Promise<unknown>][] = [
+    ['platform_settings_key_shape', () => () => sql`insert into platform_settings (key, value) values ('Not A Key', null)`],
+    ['platform_settings_company_name', () => setting('company.legalName', ' ')],
+    ['platform_settings_company_gstin', () => setting('company.gstin', '27AAACC1234F1Z')],
+    ['platform_settings_company_state', () => setting('company.state', '28')],
+    ['platform_settings_company_address', () => setting('company.address', '')],
+    ['platform_settings_legal_text', () => setting('legal.terms', ' ')],
+  ];
+
+  it.each(SETTINGS)('%s refuses its bad value', async (name, make) => {
+    await expectCheckViolation(name, make());
+  });
+
+  it('a setting of the wrong JSON kind is refused: a number is not a GSTIN', async () => {
+    await expectCheckViolation('platform_settings_company_gstin', () => sql`update platform_settings set value = '27'::jsonb where key = 'company.gstin'`);
+  });
+
+  it('orgs.plan names a plan', async () => {
+    await expectCheckViolation('orgs_plan_valid', () => sql`update orgs set plan = 'free' where id = ${ORG}`);
+  });
+
+  it('a valid base row is accepted for every table, and a valid subscription and setting too, so each refusal above is the CHECK', async () => {
+    for (const [table, make] of Object.entries(base)) await expect(insert(table, make())()).resolves.toBeDefined();
+    await expect(subscription({ plan: 'enterprise', status: 'active', trial_ends_at: null, custom_limits: sql.json({ storageGb: 200, generations: 5000, scripts: 500, productions: 50 } as never) })()).resolves.toBeDefined();
+    await expect(setting('company.gstin', GSTIN)()).resolves.toBeDefined();
+    await expect(setting('company.state', '27')()).resolves.toBeDefined();
+    // Put the organisation back as every other block found it.
+    await subscription({ plan: 'plus', status: 'trialing', trial_ends_at: new Date(Date.now() + 14 * 86_400_000), custom_limits: null })();
+  });
+
+  it('one invoice per payment and one number per series: the unique indexes refuse a second', async () => {
+    const row = { ...base['invoices']?.(), number: 'CAI/2026-27/0002', razorpay_payment_id: 'pay_Constraints01' };
+    await insert('invoices', row)();
+    for (const [over, index] of [[{ number: 'CAI/2026-27/0003' }, 'invoices_payment_once'], [{ razorpay_payment_id: 'pay_Constraints02' }, 'invoices_number_once']] as const) {
+      let caught: unknown;
+      try { await insert('invoices', { ...row, ...over })(); } catch (error) { caught = error; }
+      const e = caught as { code?: string; constraint_name?: string } | undefined;
+      expect(e?.code, `a second invoice was ACCEPTED past ${index}`).toBe('23505');
+      expect(e?.constraint_name).toBe(index);
+    }
+  });
+});
+
+describe('customer care and training videos (0129): every CHECK refuses its bad row, by name', () => {
+  const setting = (key: string, value: unknown) => () => sql`update platform_settings set value = ${sql.json(value as string)} where key = ${key}`;
+  const cleared = (key: string) => () => sql`update platform_settings set value = null where key = ${key}`;
+  const one = async (q: Promise<{ id: string }[]>): Promise<string> => (await q)[0]?.id ?? '';
+  let n = 0;
+  /** A fresh video in org_files each time: one training video per file. */
+  const video = async (): Promise<string> => {
+    const sha = `${'c'.repeat(56)}${String((n += 1)).padStart(8, '0')}`;
+    return one(sql`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, 'video', ${`orgs/${ORG}/projects/org/${sha}`}, ${sha}, 1000, 'video/mp4', 'walkthrough.mp4', ${userId}) returning id`);
+  };
+  const training = (over: Record<string, unknown>) => async () => sql`insert into training_videos ${sql({
+    file_id: await video(), title: 'Getting started', duration_seconds: '260.040000', position_key: 'p000000', created_by: userId, updated_by: userId, ...over,
+  } as Record<string, string>)}`;
+
+  it('seeds the four care keys with the design’s values, and the phone as SQL NULL — not a JSON null', async () => {
+    const rows = await sql<{ key: string; value: unknown; is_sql_null: boolean }[]>`
+      select key, value, value is null as is_sql_null from platform_settings where key like 'care.%' order by key`;
+    expect(rows.map((r) => [r.key, r.value, r.is_sql_null])).toEqual([
+      ['care.emailDesigner', 'help@costumedesigner.live', false],
+      ['care.emailSoftware', 'help@costumeai.studio', false],
+      ['care.hours', 'Mon–Sat · 10 am – 7 pm IST', false],
+      ['care.phone', null, true],
+    ]);
+  });
+
+  const SETTINGS: [string, () => () => Promise<unknown>][] = [
+    // An address has a value always (Appendix F asks to confirm or replace it, never to remove it).
+    ['platform_settings_care_email_software', () => cleared('care.emailSoftware')],
+    ['platform_settings_care_email_designer', () => setting('care.emailDesigner', 'help at costumedesigner.live')],
+    // A local number with no country code: a tel: link from abroad would not dial it.
+    ['platform_settings_care_phone', () => setting('care.phone', '022 4000 1234')],
+    ['platform_settings_care_hours', () => cleared('care.hours')],
+  ];
+
+  it.each(SETTINGS)('%s refuses its bad value', async (name, make) => {
+    await expectCheckViolation(name, make());
+  });
+
+  it('a JSON null is not "absent": it is refused for the phone too, where SQL NULL is allowed', async () => {
+    await expectCheckViolation('platform_settings_care_phone', () => sql`update platform_settings set value = 'null'::jsonb where key = 'care.phone'`);
+    await expectCheckViolation('platform_settings_care_email_designer', () => sql`update platform_settings set value = 'null'::jsonb where key = 'care.emailDesigner'`);
+  });
+
+  it('each care CHECK refuses the other arms too: the wrong JSON kind, too many digits, untrimmed hours', async () => {
+    await expectCheckViolation('platform_settings_care_email_software', () => sql`update platform_settings set value = '42'::jsonb where key = 'care.emailSoftware'`);
+    await expectCheckViolation('platform_settings_care_phone', setting('care.phone', '+91 98200 0000000000'));
+    await expectCheckViolation('platform_settings_care_phone', setting('care.phone', '+91  98200 00000'));
+    await expectCheckViolation('platform_settings_care_hours', setting('care.hours', ' Mon–Fri '));
+  });
+
+  it('valid values are accepted, so each refusal above is the CHECK — then the design’s values are put back', async () => {
+    await expect(setting('care.phone', '+91 22 4000 1234')()).resolves.toBeDefined();
+    await expect(cleared('care.phone')()).resolves.toBeDefined();
+    await expect(setting('care.emailDesigner', 'care@studio.example')()).resolves.toBeDefined();
+    await expect(setting('care.hours', 'Mon–Fri · 9 am – 6 pm IST')()).resolves.toBeDefined();
+    await setting('care.emailDesigner', 'help@costumedesigner.live')();
+    await setting('care.hours', 'Mon–Sat · 10 am – 7 pm IST')();
+  });
+
+  const VIDEOS: [string, Record<string, unknown>][] = [
+    ['training_videos_title_usable', { title: '  ' }],
+    ['training_videos_description_usable', { description: ' ' }],
+    // Measured, so never zero — a length nobody measured is not stored as one.
+    ['training_videos_duration_measured', { duration_seconds: '0' }],
+    ['training_videos_position_key_shape', { position_key: '7' }],
+  ];
+
+  it.each(VIDEOS)('%s refuses its bad row', async (name, over) => {
+    await expectCheckViolation(name, training(over));
+  });
+
+  it('a valid training video is accepted, so each refusal above is the CHECK; and one file is one video', async () => {
+    const file = await video();
+    const row = { file_id: file, title: 'Getting started', duration_seconds: '260.04', position_key: 'p000001', created_by: userId, updated_by: userId };
+    await expect(sql`insert into training_videos ${sql(row as Record<string, string>)}`).resolves.toBeDefined();
+    let caught: unknown;
+    try { await sql`insert into training_videos ${sql({ ...row, position_key: 'p000002' } as Record<string, string>)}`; } catch (error) { caught = error; }
+    const e = caught as { code?: string; constraint_name?: string } | undefined;
+    expect(e?.code, 'a second training video for one file was ACCEPTED').toBe('23505');
+    expect(e?.constraint_name).toBe('training_videos_file_once');
+    // A file in use cannot vanish under its video.
+    let restricted: unknown;
+    try { await sql`delete from org_files where id = ${file}`; } catch (error) { restricted = error; }
+    expect((restricted as { code?: string } | undefined)?.code, 'the video’s file was DELETED from under it').toBe('23503');
+    await sql`delete from training_videos where file_id = ${file}`;
+  });
+});
+
+describe('research tags (0130): every CHECK refuses its bad row, by name', () => {
+  let articleId = '';
+  const one = async (q: Promise<{ id: string }[]>): Promise<string> => (await q)[0]?.id ?? '';
+  const insert = (row: Record<string, unknown>) => () => sql`insert into research_tags ${sql(row as Record<string, string>)}`;
+  const page = (): Record<string, unknown> => ({ org_id: ORG, article_id: articleId, tag_kind: 'menu', tag_ref: 'projects', created_by: userId });
+  const production = (): Record<string, unknown> => ({ org_id: ORG, article_id: articleId, tag_kind: 'project', tag_ref: projectId, project_id: projectId, created_by: userId });
+  beforeAll(async () => {
+    const folder = await one(sql`insert into kb_folders (org_id, client_id, name, created_by) values (${ORG}, 'rt-folder', 'Costume AI Research', ${userId}) returning id`);
+    articleId = await one(sql`insert into kb_articles (org_id, folder_id, client_id, title, created_by) values (${ORG}, ${folder}, 'rt-article', 'Khadi on screen', ${userId}) returning id`);
+  });
+
+  it('research_tags_kind_valid refuses a kind that is neither a page nor a production', async () => {
+    await expectCheckViolation('research_tags_kind_valid', insert({ ...page(), tag_kind: 'person' }));
+  });
+
+  it.each([
+    // NULL first: a production tag with no production id is FALSE AND UNKNOWN = FALSE.
+    ['a production tag with no production id', { project_id: null }],
+    ['a production tag whose ref is not its production', { tag_ref: 'not-the-id' }],
+    ['a page tag that names a production', { tag_kind: 'menu', tag_ref: 'projects' }],
+    ['a page tag whose key is not a nav key', { tag_kind: 'menu', tag_ref: 'Projects page', project_id: null }],
+    ['a page tag with an empty key', { tag_kind: 'menu', tag_ref: '', project_id: null }],
+  ] as const)('research_tags_ref_matches_kind refuses %s', async (_what, over) => {
+    await expectCheckViolation('research_tags_ref_matches_kind', insert({ ...production(), ...over }));
+  });
+
+  it('a page tag and a production tag are accepted, so each refusal above is the CHECK and not the base', async () => {
+    await expect(insert(page())()).resolves.toBeDefined();
+    await expect(insert(production())()).resolves.toBeDefined();
+  });
+
+  it('a tag once per article: the same place twice is refused by the unique index', async () => {
+    let caught: unknown;
+    try { await insert(page())(); } catch (error) { caught = error; }
+    const e = caught as { code?: string; constraint_name?: string } | undefined;
+    expect(e?.code, 'the same tag was ACCEPTED twice').toBe('23505');
+    expect(e?.constraint_name).toBe('research_tags_once_per_article');
+  });
+
+  it('removing the article removes its tags with it', async () => {
+    const before = await sql<{ n: number }[]>`select count(*)::int as n from research_tags where article_id = ${articleId}`;
+    expect(before[0]?.n).toBe(2);
+    await sql`delete from kb_articles where id = ${articleId}`;
+    const after = await sql<{ n: number }[]>`select count(*)::int as n from research_tags where article_id = ${articleId}`;
+    expect(after[0]?.n).toBe(0);
+  });
+});
+
+describe('the body (0131): every CHECK refuses its bad row, by name, and a snapshot never changes', () => {
+  const ids = { character: '', otherCharacter: '', performer: '', spec: '', vendor: '', request: '' };
+  /* `returning *`, not `returning id`: performer_measurements is keyed on its
+     performer and has no id column of its own. */
+  const insert = (table: string, row: Record<string, unknown>) => () => sql`insert into ${sql(table)} ${sql(row as Record<string, string>)} returning *`;
+  const one = async (q: Promise<{ id: string }[]>): Promise<string> => (await q)[0]?.id ?? '';
+  /** A character of its own each time: character_measurements is one row per character. */
+  let n = 0;
+  const character = async (): Promise<string> => one(sql`
+    insert into characters (org_id, project_id, normalized, canonical_name)
+    values (${ORG}, ${projectId}, ${`BODY ${String((n += 1))}`}, ${`Body ${String(n)}`}) returning id`);
+  /** A performer of its own each time: performer_measurements is keyed on the performer. */
+  const performer = async (): Promise<string> => one(sql`
+    insert into performers (org_id, name, created_by) values (${ORG}, ${`Body actor ${String((n += 1))}`}, ${userId}) returning id`);
+
+  beforeAll(async () => {
+    ids.character = await character();
+    ids.otherCharacter = await character();
+    ids.performer = await performer();
+    ids.spec = await one(sql`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Body sources', ${sql.array(['M'])}, 'M') returning id`);
+    ids.vendor = await one(sql`insert into vendors (org_id, name, created_by) values (${ORG}, 'Body Stitch', ${userId}) returning id`);
+    ids.request = await one(sql`
+      insert into tailor_requests (org_id, project_id, vendor_id, kind, subject, status, created_by)
+      values (${ORG}, ${projectId}, ${ids.vendor}, 'manual', 'Blouse for a fitting', 'new', ${userId}) returning id`);
+  });
+
+  const base: Record<string, () => Promise<Record<string, unknown>>> = {
+    character_measurements: async () => ({ org_id: ORG, project_id: projectId, character_id: await character(), chest_cm: 96 }),
+    performer_measurements: async () => ({ org_id: ORG, performer_id: await performer(), chest_cm: 96, updated_by: userId }),
+    specification_poms: async () => ({ org_id: ORG, specification_id: ids.spec, base_value_cm: 42 }),
+    tailor_request_measurements: async () => ({
+      org_id: ORG, request_id: ids.request, character_id: ids.character, character_name: 'Body 1',
+      numbers: sql.json({ chestCm: 96 }), captured_by: userId,
+    }),
+  };
+  const CASES: [string, string, Record<string, unknown>][] = [
+    ['character_measurements_build_valid', 'character_measurements', { build: 'adult' }],
+    ['character_measurements_shirt_size_usable', 'character_measurements', { shirt_size: '  ' }],
+    ['character_measurements_trouser_size_usable', 'character_measurements', { trouser_size: 'x'.repeat(41) }],
+    ['character_measurements_measured_by_usable', 'character_measurements', { measured_by: ' ' }],
+    // A new column, on a row whose other numbers are fine: this leaf is what fires.
+    ['character_measurements_nonnegative', 'character_measurements', { knee_cm: -1 }],
+    ['performer_measurements_build_valid', 'performer_measurements', { build: 'kid' }],
+    ['performer_measurements_shirt_size_usable', 'performer_measurements', { shirt_size: '' }],
+    ['performer_measurements_trouser_size_usable', 'performer_measurements', { trouser_size: ' ' }],
+    ['performer_measurements_measured_by_usable', 'performer_measurements', { measured_by: 'x'.repeat(121) }],
+    ['performer_measurements_nonnegative', 'performer_measurements', { head_cm: -2 }],
+    ['specification_poms_value_source_valid', 'specification_poms', { value_source: 'guessed' }],
+    ['specification_poms_tolerance_source_valid', 'specification_poms', { tolerance_source: 'vibes' }],
+    ['trm_build_valid', 'tailor_request_measurements', { build: 'adult' }],
+    ['trm_name_usable', 'tailor_request_measurements', { character_name: '  ' }],
+    ['trm_measured_by_usable', 'tailor_request_measurements', { measured_by: ' ' }],
+  ];
+
+  it.each(CASES)('%s refuses its bad row', async (name, table, over) => {
+    const make = base[table];
+    if (make === undefined) throw new Error(`no base row for ${table}`);
+    await expectCheckViolation(name, insert(table, { ...(await make()), ...over }));
+  });
+
+  it('a snapshot\'s numbers must be an object: a list and a bare number are both refused', async () => {
+    const make = base['tailor_request_measurements'];
+    if (make === undefined) throw new Error('no base snapshot row');
+    await expectCheckViolation('trm_numbers_object', insert('tailor_request_measurements', { ...(await make()), numbers: sql.json([96]) }));
+    await expectCheckViolation('trm_numbers_object', insert('tailor_request_measurements', { ...(await make()), numbers: sql.json(96) }));
+  });
+
+  it('every NULL the new columns allow is admitted by its own arm, not by an UNKNOWN', async () => {
+    const make = base['character_measurements'];
+    if (make === undefined) throw new Error('no base row');
+    await expect(insert('character_measurements', {
+      ...(await make()), build: null, shirt_size: null, trouser_size: null, measured_on: null, measured_by: null, knee_cm: null,
+    })()).resolves.toBeDefined();
+    await expect(insert('specification_poms', { org_id: ORG, specification_id: ids.spec, base_value_cm: 40, value_source: null, tolerance_source: null })())
+      .resolves.toBeDefined();
+  });
+
+  it('a valid base row is accepted for every table, so each refusal above is the CHECK and not the base', async () => {
+    for (const [table, make] of Object.entries(base)) {
+      await expect(insert(table, {
+        ...(await make()),
+        ...(table.endsWith('_measurements') && table !== 'tailor_request_measurements'
+          ? { build: 'woman', shirt_size: '38', trouser_size: '30/32', measured_on: '2026-11-12', measured_by: 'Wardrobe — fitting 2', knee_cm: 38.5 }
+          : {}),
+        ...(table === 'specification_poms' ? { value_source: 'projection', tolerance_source: 'fitting' } : {}),
+      })()).resolves.toBeDefined();
+    }
+  });
+
+  it('a snapshot is never edited: an UPDATE is refused by tailor_request_measurements_append_only', async () => {
+    const make = base['tailor_request_measurements'];
+    if (make === undefined) throw new Error('no base snapshot row');
+    const [row] = (await insert('tailor_request_measurements', { ...(await make()), character_id: ids.otherCharacter })()) as unknown as { id: string }[];
+    const id = row?.id ?? '';
+    await expectCheckViolation('tailor_request_measurements_append_only',
+      () => sql`update tailor_request_measurements set numbers = ${sql.json({ chestCm: 104 })} where id = ${id}`);
+    // Clearing the character by hand is an edit too: only the foreign key may do it, and only alone.
+    await expectCheckViolation('tailor_request_measurements_append_only',
+      () => sql`update tailor_request_measurements set character_id = null, character_name = 'Someone else' where id = ${id}`);
+  });
+
+  it('removing the character keeps the snapshot, with the character emptied by its foreign key and the name as sent', async () => {
+    const make = base['tailor_request_measurements'];
+    if (make === undefined) throw new Error('no base snapshot row');
+    const doomed = await character();
+    const [row] = (await insert('tailor_request_measurements', { ...(await make()), character_id: doomed, character_name: 'Body doomed' })()) as unknown as { id: string }[];
+    await sql`delete from characters where id = ${doomed}`;
+    const [kept] = await sql<{ character_id: string | null; character_name: string; numbers: { chestCm: number } }[]>`
+      select character_id, character_name, numbers from tailor_request_measurements where id = ${row?.id ?? ''}`;
+    expect(kept, 'the snapshot went with the character').toBeDefined();
+    expect(kept?.character_id).toBeNull();
+    expect(kept?.character_name).toBe('Body doomed');
+    expect(kept?.numbers.chestCm).toBe(96);
+  });
+});
+
+describe('activity (0132): every CHECK refuses its bad row, by name, and the log is append-only', () => {
+  const insert = (row: Record<string, unknown>) => () => sql`insert into activity_events ${sql(row as Record<string, string>)} returning id`;
+  const base = (): Record<string, unknown> => ({
+    org_id: ORG, project_id: projectId, actor_user_id: userId, verb: 'measured',
+    entity_kind: 'character', entity_identity: characterId, summary: 'Measured VESNA: chest 102 cm',
+  });
+
+  it.each([
+    ['activity_events_verb_valid', { verb: 'archived' }],
+    ['activity_events_kind_shape', { entity_kind: 'Character' }],
+    ['activity_events_identity_shape', { entity_identity: 'VESNA' }],
+    ['activity_events_identity_shape', { entity_identity: '3' }],
+    ['activity_events_summary_usable', { summary: '   ' }],
+    ['activity_events_summary_usable', { summary: 'x'.repeat(201) }],
+  ] as const)('%s refuses %j', async (name, over) => {
+    await expectCheckViolation(name, insert({ ...base(), ...over }));
+  });
+
+  it('a uuid and a scene key are both identities, so each refusal above is the CHECK and not the base', async () => {
+    await expect(insert(base())()).resolves.toBeDefined();
+    await expect(insert({ ...base(), entity_kind: 'scene', entity_identity: 'p:0123456789abcdef0123456789abcdef' })()).resolves.toBeDefined();
+  });
+
+  it('an UPDATE and a DELETE are refused by activity_events_append_only', async () => {
+    const [row] = (await insert(base())()) as unknown as { id: string }[];
+    const id = row?.id ?? '';
+    await expectCheckViolation('activity_events_append_only', () => sql`update activity_events set summary = 'rewritten' where id = ${id}`);
+    await expectCheckViolation('activity_events_append_only', () => sql`delete from activity_events where id = ${id}`);
+    const [kept] = await sql<{ summary: string }[]>`select summary from activity_events where id = ${id}`;
+    expect(kept?.summary).toBe('Measured VESNA: chest 102 cm');
+  });
+
+  it('removing the organisation removes its log with it — the one delete that is not refused', async () => {
+    const doomed = '44444444-4444-4444-8444-444444444444';
+    await sql`select set_config('app.current_org', ${doomed}, false)`;
+    try {
+      await sql`insert into orgs (id, org_id, name) values (${doomed}, ${doomed}, 'Closing Co')`;
+      await sql`insert into activity_events (org_id, actor_user_id, verb, entity_kind, entity_identity, summary)
+        values (${doomed}, ${userId}, 'created', 'production', ${projectId}, 'Created a production')`;
+      await sql`delete from orgs where id = ${doomed}`;
+      const [left] = await sql<{ n: number }[]>`select count(*)::int as n from activity_events where org_id = ${doomed}`;
+      expect(left?.n).toBe(0);
+    } finally {
+      await sql`select set_config('app.current_org', ${ORG}, false)`;
+    }
+  });
+});
+
+describe('the operations console (0133): every CHECK refuses its bad row, by name; the audit log never changes', () => {
+  const one = async (q: Promise<{ id: string }[]>): Promise<string> => (await q)[0]?.id ?? '';
+  const insert = (table: string, row: Record<string, unknown>) => () => sql`insert into ${sql(table)} ${sql(row as Record<string, string>)}`;
+  const audit = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+    actor_user_id: userId, action: 'org.plan.set', target_kind: 'org', target_id: ORG, reason: 'Agreed on the phone', ...over,
+  });
+  const check = (over: Record<string, unknown> = {}): Record<string, unknown> => ({ check_key: 'redis', ok: false, state: 'failing', ...over });
+  const incident = (over: Record<string, unknown> = {}): Record<string, unknown> => ({ check_key: 'storage', opened_at: '2026-11-20T10:00:00Z', ...over });
+  const backup = (over: Record<string, unknown> = {}): Record<string, unknown> => ({ started_at: '2026-11-20T01:00:00Z', ...over });
+  const exportRow = (over: Record<string, unknown> = {}): Record<string, unknown> => ({ org_id: ORG, requested_by: userId, ...over });
+  const closure = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+    org_id: '44444444-4444-4444-8444-444444444444', org_name: 'Closing Co', requested_by: userId, reason: 'We are done',
+    requested_at: '2026-11-20T10:00:00Z', scheduled_for: '2026-12-04T10:00:00Z', ...over,
+  });
+  let otherUser = '';
+  beforeAll(async () => {
+    otherUser = await one(sql`insert into users (email) values ('successor@test') returning id`);
+  });
+  const transfer = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+    org_id: ORG, from_user_id: userId, to_user_id: otherUser, token_hash: 'a'.repeat(64),
+    created_at: '2026-11-20T10:00:00Z', expires_at: '2026-11-27T10:00:00Z', ...over,
+  });
+
+  it('users_disabled_whole refuses a time with no reason, a reason with no time, and an empty reason', async () => {
+    await expectCheckViolation('users_disabled_whole', () => sql`update users set disabled_at = now() where id = ${userId}`);
+    await expectCheckViolation('users_disabled_whole', () => sql`update users set disabled_reason = 'Spam' where id = ${userId}`);
+    await expectCheckViolation('users_disabled_whole', () => sql`update users set disabled_at = now(), disabled_reason = '   ' where id = ${userId}`);
+    // Both, or neither: accepted, so each refusal above is the CHECK.
+    await expect(sql`update users set disabled_at = now(), disabled_reason = 'Spam' where id = ${userId}`).resolves.toBeDefined();
+    await expect(sql`update users set disabled_at = null, disabled_reason = null where id = ${userId}`).resolves.toBeDefined();
+  });
+
+  it('orgs_printed_name_usable refuses an empty printed name, and NULL is its own arm', async () => {
+    await expectCheckViolation('orgs_printed_name_usable', () => sql`update orgs set printed_name = '  ' where id = ${ORG}`);
+    await expect(sql`update orgs set printed_name = 'Constraint Costumes' where id = ${ORG}`).resolves.toBeDefined();
+    await expect(sql`update orgs set printed_name = null where id = ${ORG}`).resolves.toBeDefined();
+  });
+
+  it('a handled care message or call request names who handled it, both or neither', async () => {
+    const care = await one(sql`insert into care_messages (org_id, user_id, subject, body) values (${ORG}, ${userId}, 'Help', 'Please') returning id`);
+    await expectCheckViolation('care_messages_handled_whole', () => sql`update care_messages set handled_at = now() where id = ${care}`);
+    await expectCheckViolation('care_messages_handled_whole', () => sql`update care_messages set handled_by = ${userId} where id = ${care}`);
+    await expect(sql`update care_messages set handled_at = now(), handled_by = ${userId} where id = ${care}`).resolves.toBeDefined();
+    const call = await one(sql`insert into call_requests (org_id, user_id, topic, on_date, at_time, minutes, time_zone, name, email)
+      values (${ORG}, ${userId}, 'Support', '2026-12-01', '10:30', 30, 'Asia/Kolkata', 'Asha', 'asha@studio.test') returning id`);
+    await expectCheckViolation('call_requests_handled_whole', () => sql`update call_requests set handled_at = now() where id = ${call}`);
+    await expect(sql`update call_requests set handled_at = now(), handled_by = ${userId} where id = ${call}`).resolves.toBeDefined();
+  });
+
+  const AUDIT: [string, Record<string, unknown>][] = [
+    ['admin_audit_action_shape', { action: 'Set Plan' }],
+    ['admin_audit_target_kind_valid', { target_kind: 'scene' }],
+    ['admin_audit_target_id_usable', { target_id: ' ' }],
+    // Three characters after trimming: "ok" with spaces round it is not a reason.
+    ['admin_audit_reason_given', { reason: '  ok  ' }],
+    ['admin_audit_snapshots_bounded', { before: JSON.stringify({ v: 'x'.repeat(20001) }) }],
+  ];
+  it.each(AUDIT)('%s refuses its bad row', async (name, over) => {
+    const row = { ...audit(), ...over };
+    if ('before' in over) {
+      await expectCheckViolation(name, () => sql`insert into admin_audit (actor_user_id, action, target_kind, target_id, reason, before)
+        values (${userId}, 'org.plan.set', 'org', ${ORG}, 'Agreed on the phone', ${over['before'] as string}::jsonb)`);
+      return;
+    }
+    await expectCheckViolation(name, insert('admin_audit', row));
+  });
+
+  it('admin_audit refuses UPDATE and DELETE, by its trigger’s name — and a valid row is accepted first', async () => {
+    const id = await one(sql`insert into admin_audit ${sql(audit() as Record<string, string>)} returning id`);
+    expect(id).not.toBe('');
+    await expectCheckViolation('admin_audit_append_only', () => sql`update admin_audit set reason = 'Rewritten later' where id = ${id}`);
+    await expectCheckViolation('admin_audit_append_only', () => sql`delete from admin_audit where id = ${id}`);
+    const [kept] = await sql<{ reason: string }[]>`select reason from admin_audit where id = ${id}`;
+    expect(kept?.reason).toBe('Agreed on the phone');
+  });
+
+  const HEALTH: [string, string, Record<string, unknown>][] = [
+    ['health_checks_key_valid', 'health_checks', check({ check_key: 'printer' })],
+    ['health_checks_state_valid', 'health_checks', check({ state: 'unknown', ok: false })],
+    // `ok` is the state, not a second opinion about it.
+    ['health_checks_ok_is_state', 'health_checks', check({ state: 'not_set_up', ok: true })],
+    ['health_checks_latency_range', 'health_checks', check({ latency_ms: -1 })],
+    ['health_checks_detail_usable', 'health_checks', check({ detail: 'x'.repeat(501) })],
+    ['health_incidents_key_valid', 'health_incidents', incident({ check_key: 'printer' })],
+    ['health_incidents_closed_after_opened', 'health_incidents', incident({ closed_at: '2026-11-20T09:00:00Z' })],
+    ['health_incidents_closed_mail_needs_close', 'health_incidents', incident({ closed_mailed_at: '2026-11-20T11:00:00Z' })],
+    ['health_incidents_detail_usable', 'health_incidents', incident({ last_detail: ' ' })],
+    // Finished needs both a time and a result; a result alone is not a finished run.
+    ['backup_runs_finished_whole', 'backup_runs', backup({ ok: true, byte_size: 10, storage_key: 'backups/a.dump' })],
+    ['backup_runs_ok_has_file', 'backup_runs', backup({ finished_at: '2026-11-20T01:30:00Z', ok: true })],
+    ['backup_runs_failure_says_why', 'backup_runs', backup({ finished_at: '2026-11-20T01:30:00Z', ok: false })],
+    ['backup_runs_byte_size_non_negative', 'backup_runs', backup({ byte_size: -1 })],
+    ['backup_runs_storage_key_usable', 'backup_runs', backup({ storage_key: ' ' })],
+    ['backup_runs_detail_usable', 'backup_runs', backup({ detail: '' })],
+  ];
+  it.each(HEALTH)('%s refuses its bad row', async (name, table, row) => {
+    await expectCheckViolation(name, insert(table, row));
+  });
+
+  it('a finished backup that failed before it started is refused; valid rows of each table are accepted', async () => {
+    await expectCheckViolation('backup_runs_finished_whole', insert('backup_runs', backup({ finished_at: '2026-11-20T00:30:00Z', ok: false, detail: 'clock' })));
+    await expect(insert('health_checks', check())()).resolves.toBeDefined();
+    await expect(insert('health_checks', check({ check_key: 'smtp', ok: false, state: 'not_set_up' }))()).resolves.toBeDefined();
+    await expect(insert('backup_runs', backup({ finished_at: '2026-11-20T01:30:00Z', ok: true, byte_size: 2048, storage_key: 'backups/2026-11-20.dump' }))()).resolves.toBeDefined();
+    await expect(insert('backup_runs', backup({ finished_at: '2026-11-20T01:30:00Z', ok: false, detail: 'pg_dump exited 1' }))()).resolves.toBeDefined();
+  });
+
+  it('at most one incident is open per check: a second open one is refused by the partial unique index', async () => {
+    await expect(insert('health_incidents', incident({ check_key: 'jobs' }))()).resolves.toBeDefined();
+    let caught: unknown;
+    try { await insert('health_incidents', incident({ check_key: 'jobs', opened_at: '2026-11-21T10:00:00Z' }))(); } catch (error) { caught = error; }
+    const e = caught as { code?: string; constraint_name?: string } | undefined;
+    expect(e?.code, 'a second open incident for one check was ACCEPTED').toBe('23505');
+    expect(e?.constraint_name).toBe('health_incidents_one_open');
+    // A closed one beside it is history, not a second incident.
+    await expect(insert('health_incidents', incident({ check_key: 'jobs', closed_at: '2026-11-20T12:00:00Z' }))()).resolves.toBeDefined();
+  });
+
+  const EXPORTS: [string, Record<string, unknown>][] = [
+    ['org_exports_status_valid', ({ status: 'done', started_at: '2026-11-20T10:00:00Z' })],
+    ['org_exports_ready_has_file', ({ status: 'ready', started_at: '2026-11-20T10:00:00Z' })],
+    ['org_exports_file_only_when_ready', ({ status: 'building', started_at: '2026-11-20T10:00:00Z', storage_key: `orgs/${ORG}/exports/${ORG}.zip` })],
+    // NULL first: failed with no error is FALSE = FALSE … refused because failed = true and error IS NOT NULL = false.
+    ['org_exports_failed_iff_error', ({ status: 'failed', started_at: '2026-11-20T10:00:00Z' })],
+    ['org_exports_expired_has_end', ({ status: 'expired', started_at: '2026-11-20T10:00:00Z' })],
+    ['org_exports_started_unless_queued', ({ status: 'building' })],
+    ['org_exports_error_usable', ({ status: 'failed', started_at: '2026-11-20T10:00:00Z', error: ' ' })],
+    ['org_exports_byte_size_non_negative', ({ byte_size: -5 })],
+    ['org_exports_storage_key_shape', ({ status: 'ready', started_at: '2026-11-20T10:00:00Z', storage_key: 'somewhere/else.zip', byte_size: 1, expires_at: '2026-11-21T10:00:00Z', manifest: '{}' })],
+  ];
+  it.each(EXPORTS)('%s refuses its bad row', async (name, row) => {
+    await expectCheckViolation(name, insert('org_exports', exportRow(row)));
+  });
+
+  it('an error on an export that has not failed is refused too, and each status’s valid row is accepted', async () => {
+    await expectCheckViolation('org_exports_failed_iff_error', insert('org_exports', exportRow({ error: 'stray' })));
+    await expect(insert('org_exports', exportRow())()).resolves.toBeDefined();
+    await expect(insert('org_exports', exportRow({ status: 'ready', started_at: '2026-11-20T10:00:00Z', storage_key: `orgs/${ORG}/exports/${ORG}.zip`, byte_size: 10, expires_at: '2026-11-21T10:00:00Z', manifest: '{"tables": 1}' }))()).resolves.toBeDefined();
+    await expect(insert('org_exports', exportRow({ status: 'failed', started_at: '2026-11-20T10:00:00Z', error: 'storage refused it' }))()).resolves.toBeDefined();
+    await expect(insert('org_exports', exportRow({ status: 'expired', started_at: '2026-11-20T10:00:00Z', expires_at: '2026-11-21T10:00:00Z', byte_size: 10 }))()).resolves.toBeDefined();
+  });
+
+  const CLOSURES: [string, Record<string, unknown>][] = [
+    ['org_closures_org_name_usable', ({ org_name: ' ' })],
+    ['org_closures_reason_given', ({ reason: 'no' })],
+    // Exactly fourteen days: thirteen is refused.
+    ['org_closures_fourteen_days', ({ scheduled_for: '2026-12-03T10:00:00Z' })],
+    ['org_closures_cancelled_whole', ({ cancelled_at: '2026-11-21T10:00:00Z' })],
+    ['org_closures_cancelled_or_completed', ({ cancelled_at: '2026-11-21T10:00:00Z', cancelled_by: 'requester', completed_at: '2026-12-04T10:00:00Z', removed: '{}' })],
+    ['org_closures_completed_says_what', ({ completed_at: '2026-12-04T10:00:00Z' })],
+    ['org_closures_purged_after_completed', ({ purged_at: '2026-12-05T10:00:00Z' })],
+  ];
+  it.each(CLOSURES)('%s refuses its bad row', async (name, row) => {
+    await expectCheckViolation(name, insert('org_closures', closure(row.cancelled_by === 'requester' ? { ...row, cancelled_by: userId } : row)));
+  });
+
+  it('a valid closure is accepted, and a second one for the same studio is refused by org_closures_org_once', async () => {
+    await expect(insert('org_closures', closure())()).resolves.toBeDefined();
+    let caught: unknown;
+    try { await insert('org_closures', closure({ reason: 'Asked again' }))(); } catch (error) { caught = error; }
+    expect((caught as { constraint_name?: string } | undefined)?.constraint_name).toBe('org_closures_org_once');
+  });
+
+  const TRANSFERS: [string, Record<string, unknown>][] = [
+    ['ownership_transfers_token_hash_shape', ({ token_hash: 'not-a-hash' })],
+    ['ownership_transfers_expiry_after_start', ({ expires_at: '2026-11-20T10:00:00Z' })],
+    ['ownership_transfers_settled_once', ({ accepted_at: '2026-11-21T10:00:00Z', cancelled_at: '2026-11-21T11:00:00Z' })],
+  ];
+  it.each(TRANSFERS)('%s refuses its bad row', async (name, row) => {
+    await expectCheckViolation(name, insert('ownership_transfers', transfer(row)));
+  });
+
+  it('ownership_transfers_not_to_self refuses handing a studio to yourself; a valid hand-over is accepted', async () => {
+    await expectCheckViolation('ownership_transfers_not_to_self', insert('ownership_transfers', transfer({ to_user_id: userId })));
+    await expect(insert('ownership_transfers', transfer())()).resolves.toBeDefined();
+  });
+
+  it('every switch is seeded on, and a switch is a boolean or nothing at all is refused', async () => {
+    const rows = await sql<{ key: string; value: unknown }[]>`select key, value from platform_settings where key like 'feature.%' order by key`;
+    expect(rows.map((r) => [r.key, r.value])).toEqual([
+      ['feature.aiImages', true], ['feature.aiText', true], ['feature.emailSending', true], ['feature.payments', true],
+      ['feature.publicBoards', true], ['feature.signUps', true], ['feature.transcription', true],
+    ]);
+    await expectCheckViolation('platform_settings_feature_switch', () => sql`update platform_settings set value = null where key = 'feature.aiText'`);
+    await expectCheckViolation('platform_settings_feature_switch', () => sql`update platform_settings set value = '"off"'::jsonb where key = 'feature.aiText'`);
+    await expect(sql`update platform_settings set value = 'false'::jsonb where key = 'feature.aiText'`).resolves.toBeDefined();
+    await sql`update platform_settings set value = 'true'::jsonb where key = 'feature.aiText'`;
+  });
+
+  it('platform_settings_announcement refuses a malformed banner; nothing at all is its own arm', async () => {
+    const good = { id: '55555555-5555-4555-8555-555555555555', text: 'Maintenance on Sunday', level: 'info', from: '2026-12-01', until: '2026-12-07' };
+    const set = (v: unknown) => () => sql`update platform_settings set value = ${sql.json(v as string)} where key = 'announcement.banner'`;
+    for (const bad of [
+      { ...good, text: 'x'.repeat(201) },
+      { ...good, text: ' padded ' },
+      { ...good, level: 'urgent' },
+      { ...good, from: '2026-12-08' },
+      { ...good, until: '2026-02-30' },
+      { ...good, extra: true },
+      { text: good.text, level: good.level, from: good.from, until: good.until },
+    ]) {
+      await expectCheckViolation('platform_settings_announcement', set(bad));
+    }
+    await expect(set(good)()).resolves.toBeDefined();
+    await expect(sql`update platform_settings set value = null where key = 'announcement.banner'`).resolves.toBeDefined();
+  });
+
+  it('every table with a project_id refuses a write to an archived production, by one constraint name; restoring lifts it', async () => {
+    const [p] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Shelved') returning id`;
+    const shelved = p?.id ?? '';
+    await sql`update projects set archived_at = now() where id = ${shelved}`;
+    let caught: unknown;
+    try {
+      await sql`insert into characters (org_id, project_id, normalized, canonical_name) values (${ORG}, ${shelved}, 'VESNA', 'Vesna')`;
+    } catch (error) { caught = error; }
+    const e = caught as { code?: string; constraint_name?: string; message?: string } | undefined;
+    expect(e?.code, 'a write to an archived production was ACCEPTED').toBe('55000');
+    expect(e?.constraint_name).toBe('production_archived');
+    expect(e?.message).toBe('This production is archived — restore it to change it.');
+    // The production's own row: a rename is refused, restoring is not.
+    let renamed: unknown;
+    try { await sql`update projects set title = 'Renamed' where id = ${shelved}`; } catch (error) { renamed = error; }
+    expect((renamed as { constraint_name?: string } | undefined)?.constraint_name).toBe('production_archived');
+    await sql`update projects set archived_at = null where id = ${shelved}`;
+    await expect(sql`insert into characters (org_id, project_id, normalized, canonical_name) values (${ORG}, ${shelved}, 'VESNA', 'Vesna')`).resolves.toBeDefined();
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * 0134 — Billing's create forms (preview36 completion, Operations & money)
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe("billing's create forms (0134): every CHECK refuses its bad row, by name", () => {
+  let vendorId = '';
+  let billId = '';
+  let mailId = '';
+  beforeAll(async () => {
+    const [v] = await sql<{ id: string }[]>`insert into vendors (org_id, name, created_by) values (${ORG}, 'Needle Row (0134)', ${userId}) returning id`;
+    vendorId = v?.id ?? '';
+    const [h] = await sql<{ id: string }[]>`insert into production_houses (org_id, name, created_by) values (${ORG}, 'Lantern Pictures (0134)', ${userId}) returning id`;
+    const [b] = await sql<{ id: string }[]>`
+      insert into sales_bills (org_id, production_house_id, issued_on, currency, created_by) values (${ORG}, ${h?.id ?? ''}, '2026-11-01', 'INR', ${userId}) returning id`;
+    billId = b?.id ?? '';
+    const [m] = await sql<{ id: string }[]>`
+      insert into mail_outbox (org_id, to_email, subject, text_body, kind, created_by)
+      values (${ORG}, 'accounts@lantern.test', 'Bill', 'The bill.', 'notify', ${userId}) returning id`;
+    mailId = m?.id ?? '';
+  });
+
+  const expense = (over: Record<string, unknown>) => () => {
+    const r = { place: null, vendor_name: 'Stall 14', purpose: null, category: 'Trims', quantity: null, amount_minor: 34000, currency: 'INR',
+      paid_by: 'Cash', description: null, project_id: projectId, scene_key: null, character_id: null, ...over };
+    return sql`
+      insert into cash_expenses (org_id, spent_on, place, vendor_name, purpose, category, quantity, amount_minor, currency, paid_by,
+        description, project_id, scene_key, character_id, created_by)
+      values (${ORG}, '2026-11-10', ${r.place as string | null}, ${r.vendor_name as string}, ${r.purpose as string | null},
+        ${r.category as string}, ${r.quantity as string | null}, ${r.amount_minor as number}, ${r.currency as string}, ${r.paid_by as string},
+        ${r.description as string | null}, ${r.project_id as string | null}, ${r.scene_key as string | null}, ${r.character_id as string | null}, ${userId})`;
+  };
+
+  it('a cash expense: a whole row goes in, and each bad one is refused by the constraint that owns it', async () => {
+    await expect(expense({ place: 'A market, Mumbai', purpose: 'Trims for the gown', quantity: '2.5', scene_key: 'p:abc123', character_id: characterId })()).resolves.toBeDefined();
+    await expectCheckViolation('cash_expenses_place_usable', expense({ place: ' ' }));
+    await expectCheckViolation('cash_expenses_vendor_name_usable', expense({ vendor_name: '  ' }));
+    await expectCheckViolation('cash_expenses_purpose_usable', expense({ purpose: '' }));
+    await expectCheckViolation('cash_expenses_category_valid', expense({ category: 'Catering' }));
+    await expectCheckViolation('cash_expenses_quantity_positive', expense({ quantity: '0' }));
+    await expectCheckViolation('cash_expenses_amount_non_negative', expense({ amount_minor: -1 }));
+    await expectCheckViolation('cash_expenses_currency_shape', expense({ currency: 'rs' }));
+    // The design's expense form offers Cash, UPI, Card and Company account — not a bank transfer.
+    await expectCheckViolation('cash_expenses_paid_by_valid', expense({ paid_by: 'Bank transfer' }));
+    await expectCheckViolation('cash_expenses_description_usable', expense({ description: ' ' }));
+    // A scenes row id is exactly what a re-parse destroys: refused.
+    await expectCheckViolation('cash_expenses_scene_key_is_derived', expense({ scene_key: sceneId }));
+    await expectCheckViolation('cash_expenses_tag_has_production', expense({ project_id: null, scene_key: 'p:abc123' }));
+    await expectCheckViolation('cash_expenses_tag_has_production', expense({ project_id: null, character_id: characterId }));
+  });
+
+  const voucher = (over: Record<string, unknown>) => () => {
+    const r = { paid_to: 'Auto-rickshaw, fabric run', amount_minor: 6500, currency: 'INR', pay_mode: 'Cash', purpose: 'Auto fare; no bill is given',
+      approved_by: null, project_id: projectId, scene_key: null, character_id: null, ...over };
+    return sql`
+      insert into cash_vouchers (org_id, paid_on, paid_to, amount_minor, currency, pay_mode, purpose, approved_by, project_id, scene_key, character_id, created_by)
+      values (${ORG}, '2026-11-09', ${r.paid_to as string}, ${r.amount_minor as number}, ${r.currency as string}, ${r.pay_mode as string},
+        ${r.purpose as string}, ${r.approved_by as string | null}, ${r.project_id as string | null}, ${r.scene_key as string | null},
+        ${r.character_id as string | null}, ${userId})`;
+  };
+
+  it('a voucher with no bill: a whole row goes in, and each bad one is refused by name', async () => {
+    await expect(voucher({ approved_by: 'Lead Designer', character_id: characterId })()).resolves.toBeDefined();
+    await expectCheckViolation('cash_vouchers_paid_to_usable', voucher({ paid_to: ' ' }));
+    await expectCheckViolation('cash_vouchers_amount_non_negative', voucher({ amount_minor: -5 }));
+    await expectCheckViolation('cash_vouchers_currency_shape', voucher({ currency: 'INRS' }));
+    // The voucher's modes are Cash, UPI, Card and Bank transfer.
+    await expectCheckViolation('cash_vouchers_pay_mode_valid', voucher({ pay_mode: 'Company account' }));
+    await expectCheckViolation('cash_vouchers_purpose_usable', voucher({ purpose: '' }));
+    await expectCheckViolation('cash_vouchers_approved_by_usable', voucher({ approved_by: ' ' }));
+    await expectCheckViolation('cash_vouchers_scene_key_is_derived', voucher({ scene_key: 'scene 4' }));
+    await expectCheckViolation('cash_vouchers_tag_has_production', voucher({ project_id: null, character_id: characterId }));
+  });
+
+  const order = (over: Record<string, unknown>) => () => {
+    const r = { vendor_id: null, party_name: 'R. Iyer', issued_to: 'freelancer', issued_category: null, scene_key: null, ...over };
+    return sql`
+      insert into purchase_orders (org_id, project_id, vendor_id, title, issued_to, issued_category, party_name, scene_key, ordered_on, currency, created_by)
+      values (${ORG}, ${projectId}, ${r.vendor_id as string | null}, 'Hand embroidery', ${r.issued_to as string | null},
+        ${r.issued_category as string | null}, ${r.party_name as string | null}, ${r.scene_key as string | null}, '2026-11-05', 'INR', ${userId})`;
+  };
+
+  it('a purchase order is to a workshop or to a named party — exactly one — and names a category only when issued to one', async () => {
+    await expect(order({})()).resolves.toBeDefined();
+    await expect(order({ vendor_id: vendorId, party_name: null, issued_to: null })()).resolves.toBeDefined();
+    await expect(order({ issued_to: 'category', issued_category: 'Jewellers' })()).resolves.toBeDefined();
+    await expectCheckViolation('purchase_orders_counterparty_is_one', order({ vendor_id: vendorId }));
+    await expectCheckViolation('purchase_orders_counterparty_is_one', order({ party_name: null }));
+    await expectCheckViolation('purchase_orders_counterparty_is_one', order({ issued_to: null }));
+    await expectCheckViolation('purchase_orders_counterparty_is_one', order({ party_name: '  ' }));
+    await expectCheckViolation('purchase_orders_issued_to_valid', order({ issued_to: 'cousin' }));
+    await expectCheckViolation('purchase_orders_category_named', order({ issued_to: 'category' }));
+    await expectCheckViolation('purchase_orders_category_named', order({ issued_category: 'Jewellers' }));
+    await expectCheckViolation('purchase_orders_scene_key_is_derived', order({ scene_key: sceneId }));
+  });
+
+  it('a bill’s send names an address', async () => {
+    const send = (to: string) => () => sql`
+      insert into sales_bill_sends (org_id, sales_bill_id, mail_id, to_email, created_by) values (${ORG}, ${billId}, ${mailId}, ${to}, ${userId})`;
+    await expect(send('accounts@lantern.test')()).resolves.toBeDefined();
+    await expectCheckViolation('sales_bill_sends_to_shape', send('not an address'));
+  });
+});
+
+describe('Design Studio (0135): every CHECK refuses its bad row, by name', () => {
+  let performerId = '';
+  let clientId = '';
+  beforeAll(async () => {
+    const [p] = await sql<{ id: string }[]>`insert into performers (org_id, name, created_by) values (${ORG}, 'Pin Order Actor', ${userId}::uuid) returning id`;
+    performerId = p?.id ?? '';
+    const [c] = await sql<{ id: string }[]>`insert into personal_clients (org_id, name, created_by) values (${ORG}, 'Pin Order Client', ${userId}::uuid) returning id`;
+    clientId = c?.id ?? '';
+  });
+
+  const order = (row: { character?: string | null; performer?: string | null; client?: string | null; pins?: string }) => () => sql`
+    insert into m2m_pin_orders (org_id, character_id, performer_id, personal_client_id, pin_ids, updated_by)
+    values (${ORG}, ${row.character ?? null}, ${row.performer ?? null}, ${row.client ?? null},
+            ${row.pins ?? '{}'}::uuid[], ${userId}::uuid)`;
+  const uuids = (n: number): string => `{${Array.from({ length: n }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`).join(',')}}`;
+
+  it('accepts one person with their pins in order', async () => {
+    await expect(order({ client: clientId, pins: uuids(3) })()).resolves.toBeDefined();
+  });
+
+  it('refuses an order that names no person', async () => {
+    await expectCheckViolation('m2m_pin_orders_one_person', order({}));
+  });
+
+  it('refuses an order that names two people', async () => {
+    await expectCheckViolation('m2m_pin_orders_one_person', order({ character: characterId, performer: performerId }));
+  });
+
+  it('refuses a NULL among the pins — a hole in an order is not an identity', async () => {
+    await expectCheckViolation('m2m_pin_orders_pins_usable', order({ performer: performerId, pins: '{NULL}' }));
+  });
+
+  it('refuses more than 500 pins', async () => {
+    await expectCheckViolation('m2m_pin_orders_pins_usable', order({ performer: performerId, pins: uuids(501) }));
+  });
+
+  it('keeps one order per person (the partial unique index, by name)', async () => {
+    let caught: unknown;
+    try { await order({ client: clientId, pins: uuids(1) })(); } catch (error) { caught = error; }
+    const e = caught as { code?: string; constraint_name?: string } | undefined;
+    expect(e?.code, 'a second order for the same client was ACCEPTED').toBe('23505');
+    expect(e?.constraint_name).toBe('m2m_pin_orders_client_once');
+  });
+});
+
+describe("Courier Partners' Shiprocket connection (0138): every CHECK refuses its bad row, by name", () => {
+  const ENC = 'v1:bm9uY2U=:Y2lwaGVy:dGFn';
+  let shipmentId = '';
+  let otherShipmentId = '';
+  beforeAll(async () => {
+    const [s] = await sql<{ id: string }[]>`insert into shipments (org_id, project_id, title, from_label, to_label, created_by)
+      values (${ORG}, ${projectId}, 'Capes to set', 'Workshop', 'Stage 4', ${userId}::uuid) returning id`;
+    shipmentId = s?.id ?? '';
+    const [o] = await sql<{ id: string }[]>`insert into shipments (org_id, project_id, title, from_label, to_label, created_by)
+      values (${ORG}, ${projectId}, 'Toiles back', 'Stage 4', 'Workshop', ${userId}::uuid) returning id`;
+    otherShipmentId = o?.id ?? '';
+  });
+
+  type ConnectionRow = { secret?: string | null; session?: string | null; expires?: string | null; hmac?: string | null; status?: string | null };
+
+  /* Each refusal runs in its own transaction, so the one row a studio may hold never blocks the next case. */
+  const refusedConnection = (name: string, row: ConnectionRow) =>
+    expectCheckViolation(name, () => sql.begin(async (tx) => {
+      await tx`select set_config('app.current_org', ${ORG}, true)`;
+      await tx`insert into shiprocket_connections (org_id, login_secret_enc, session_token_enc, session_expires_at, updates_token_hmac, status, connected_by)
+        values (${ORG}, ${row.secret === undefined ? ENC : row.secret}, ${row.session ?? null}, ${row.expires ?? null}::timestamptz,
+                ${row.hmac ?? null}, ${row.status === undefined ? 'active' : row.status}, ${userId}::uuid)`;
+      throw new Error('accepted');
+    }));
+
+  it('accepts a connection whose secret and token are in the encrypted shape', async () => {
+    const held = await sql.begin(async (tx) => {
+      await tx`select set_config('app.current_org', ${ORG}, true)`;
+      await tx`insert into shiprocket_connections (org_id, login_secret_enc, session_token_enc, session_expires_at, updates_token_hmac, connected_by)
+        values (${ORG}, ${ENC}, ${ENC}, now() + interval '9 days', ${'a'.repeat(64)}, ${userId}::uuid)`;
+      const [n] = await tx<{ n: number }[]>`select count(*)::int as n from shiprocket_connections where org_id = ${ORG}`;
+      await tx`delete from shiprocket_connections where org_id = ${ORG}`;
+      return n?.n ?? -1;
+    });
+    expect(held).toBe(1);
+  });
+
+  it('refuses a secret in the clear', async () => {
+    await refusedConnection('shiprocket_connections_secret_encrypted', { secret: 'api-user@studio.test:hunter22' });
+  });
+
+  it('refuses a token without its expiry, and a token in the clear', async () => {
+    await refusedConnection('shiprocket_connections_session_whole', { session: ENC, expires: null });
+    await refusedConnection('shiprocket_connections_session_whole', { session: null, expires: '2026-12-01T00:00:00Z' });
+    await refusedConnection('shiprocket_connections_session_whole', { session: 'eyJhbGciOi.plain.jwt', expires: '2026-12-01T00:00:00Z' });
+  });
+
+  it('refuses an update token kept as anything but a 64-hex HMAC', async () => {
+    await refusedConnection('shiprocket_connections_updates_hmac_shape', { hmac: 'the-token-itself' });
+  });
+
+  it('refuses a status outside the two', async () => {
+    await refusedConnection('shiprocket_connections_status_valid', { status: 'connected' });
+  });
+
+  interface Booking {
+    order?: number | null; ship?: number | null; awb?: string | null; courier?: string | null; pickup?: string | null; reference?: string | null;
+    manifest?: string | null; label?: string | null; code?: number | null; status?: string | null; etd?: string | null; activities?: string | null;
+    tracked?: string | null; error?: string | null; step?: string | null; errorAt?: string | null; shipment?: string;
+  }
+  const booking = (row: Booking) => () => sql`
+    insert into shiprocket_bookings (org_id, shipment_id, sr_order_id, sr_shipment_id, awb_code, courier_name, pickup_scheduled_for,
+      pickup_reference, manifest_url, label_url, status_code, status_label, etd, activities, tracked_at, last_error, last_error_step,
+      last_error_at, booked_by)
+    values (${ORG}, ${row.shipment ?? otherShipmentId}, ${row.order ?? null}, ${row.ship ?? null}, ${row.awb ?? null}, ${row.courier ?? null},
+      ${row.pickup ?? null}, ${row.reference ?? null}, ${row.manifest ?? null}, ${row.label ?? null}, ${row.code ?? null},
+      ${row.status ?? null}, ${row.etd ?? null}, (${row.activities ?? null}::text)::jsonb, ${row.tracked ?? null}::timestamptz,
+      ${row.error ?? null}, ${row.step ?? null}, ${row.errorAt ?? null}::timestamptz, ${userId}::uuid)`;
+  const booked = { order: 101, ship: 201, awb: 'AWB1001' };
+
+  it('accepts a whole booking: ids, AWB, courier, pickup, label, tracking', async () => {
+    await expect(booking({
+      ...booked, shipment: shipmentId, courier: 'Test Courier Surface', pickup: '2026-11-24 12:00:00', reference: 'Reference No: 1',
+      manifest: 'https://example.test/manifest.pdf', label: 'https://example.test/label.pdf', code: 18, status: 'IN TRANSIT',
+      etd: '2026-11-27 18:00:00', activities: '[]', tracked: '2026-11-23T10:00:00Z',
+    })()).resolves.toBeDefined();
+  });
+
+  it('refuses one Shiprocket id without the other', async () => {
+    await expectCheckViolation('shiprocket_bookings_ids_whole', booking({ order: 101 }));
+    await expectCheckViolation('shiprocket_bookings_ids_whole', booking({ ship: 201 }));
+    await expectCheckViolation('shiprocket_bookings_ids_whole', booking({ order: 0, ship: 201 }));
+  });
+
+  it('refuses an AWB before there is a Shiprocket shipment, and a malformed one', async () => {
+    await expectCheckViolation('shiprocket_bookings_awb_after_order', booking({ awb: 'AWB1002' }));
+    await expectCheckViolation('shiprocket_bookings_awb_after_order', booking({ order: 102, ship: 202, awb: 'AWB 10 02' }));
+  });
+
+  it('refuses a courier, a pickup, a label or tracking before the AWB', async () => {
+    const ordered = { order: 103, ship: 203 };
+    await expectCheckViolation('shiprocket_bookings_courier_usable', booking({ ...ordered, courier: 'Test Courier' }));
+    await expectCheckViolation('shiprocket_bookings_courier_usable', booking({ order: 104, ship: 204, awb: 'AWB1004', courier: '  ' }));
+    await expectCheckViolation('shiprocket_bookings_pickup_usable', booking({ ...ordered, pickup: '2026-11-24 12:00:00' }));
+    await expectCheckViolation('shiprocket_bookings_pickup_reference_usable', booking({ ...ordered, reference: 'Reference No: 2' }));
+    await expectCheckViolation('shiprocket_bookings_manifest_url_shape', booking({ ...ordered, manifest: 'https://example.test/m.pdf' }));
+    await expectCheckViolation('shiprocket_bookings_manifest_url_shape', booking({ order: 105, ship: 205, awb: 'AWB1005', manifest: 'file:///etc/passwd' }));
+    await expectCheckViolation('shiprocket_bookings_label_url_shape', booking({ ...ordered, label: 'https://example.test/l.pdf' }));
+    await expectCheckViolation('shiprocket_bookings_label_url_shape', booking({ order: 106, ship: 206, awb: 'AWB1006', label: 'javascript:alert(1)' }));
+    await expectCheckViolation('shiprocket_bookings_status_code_range', booking({ ...ordered, code: 7 }));
+    await expectCheckViolation('shiprocket_bookings_status_code_range', booking({ order: 107, ship: 207, awb: 'AWB1007', code: 1000 }));
+    await expectCheckViolation('shiprocket_bookings_status_label_usable', booking({ ...ordered, status: 'DELIVERED' }));
+    await expectCheckViolation('shiprocket_bookings_etd_usable', booking({ ...ordered, etd: '2026-11-27 18:00:00' }));
+    await expectCheckViolation('shiprocket_bookings_activities_array', booking({ ...ordered, activities: '[]' }));
+    await expectCheckViolation('shiprocket_bookings_activities_array', booking({ order: 108, ship: 208, awb: 'AWB1008', activities: '{"date":"x"}' }));
+    await expectCheckViolation('shiprocket_bookings_tracked_after_awb', booking({ ...ordered, tracked: '2026-11-23T10:00:00Z' }));
+  });
+
+  it('refuses a refusal that is not whole: no words, no step, no time, or a step that is not one of the four', async () => {
+    const at = '2026-11-23T10:00:00Z';
+    await expectCheckViolation('shiprocket_bookings_error_whole', booking({ error: 'Oops! Invalid Data.', step: null, errorAt: at }));
+    await expectCheckViolation('shiprocket_bookings_error_whole', booking({ error: 'Oops! Invalid Data.', step: 'book', errorAt: null }));
+    await expectCheckViolation('shiprocket_bookings_error_whole', booking({ error: null, step: 'book', errorAt: at }));
+    await expectCheckViolation('shiprocket_bookings_error_whole', booking({ error: '   ', step: 'book', errorAt: at }));
+    await expectCheckViolation('shiprocket_bookings_error_whole', booking({ error: 'Oops!', step: 'cancel', errorAt: at }));
+  });
+
+  it('keeps one booking per shipment, and one AWB per studio (the unique constraints, by name)', async () => {
+    const unique = async (name: string, run: () => Promise<unknown>) => {
+      let caught: unknown;
+      try { await run(); } catch (error) { caught = error; }
+      const e = caught as { code?: string; constraint_name?: string } | undefined;
+      expect(e?.code, `${name}: the duplicate was ACCEPTED`).toBe('23505');
+      expect(e?.constraint_name).toBe(name);
+    };
+    await unique('shiprocket_bookings_shipment_once', booking({ shipment: shipmentId, order: 109, ship: 209 }));
+    await unique('shiprocket_bookings_awb_once', booking({ ...booked, order: 110, ship: 210 }));
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -8773,6 +9808,101 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['moderation_reports', 'target_kind', 'moderation_reports_kind_valid'],
     ['moderation_reports', 'reason', 'moderation_reports_reason_valid'],
     ['moderation_reports', 'status', 'moderation_reports_status_valid'],
+    // 0127: bare expressions over these columns, sound only while each is NOT NULL.
+    ['image_generations', 'model', 'image_generations_model_usable'],
+    ['image_generations', 'size', 'image_generations_size_valid'],
+    ['image_generations', 'prompt', 'image_generations_prompt_usable'],
+    ['org_ai_budgets', 'month', 'org_ai_budgets_month_first_day'],
+    ['org_ai_budgets', 'text_cap_usd', 'org_ai_budgets_cap_range'],
+    ['stock_licences', 'source', 'stock_licences_source_valid'],
+    ['stock_licences', 'source_id', 'stock_licences_source_id_usable'],
+    ['stock_licences', 'page_url', 'stock_licences_page_url_https'],
+    ['stock_licences', 'licence_name', 'stock_licences_licence_name_usable'],
+    ['transcription_jobs', 'provider', 'transcription_jobs_provider_valid'],
+    ['transcription_jobs', 'model', 'transcription_jobs_model_usable'],
+    ['transcription_jobs', 'status', 'transcription_jobs_status_valid'],
+    ['transcription_jobs', 'status', 'transcription_jobs_finished_iff'],
+    ['transcription_jobs', 'status', 'transcription_jobs_failure_says_why'],
+    ['transcription_jobs', 'status', 'transcription_jobs_done_is_whole'],
+    // 0128: bare expressions over these columns, sound only while each is NOT NULL.
+    ['subscriptions', 'plan', 'subscriptions_plan_valid'],
+    ['subscriptions', 'status', 'subscriptions_status_valid'],
+    ['subscriptions', 'status', 'subscriptions_trial_has_end'],
+    ['subscriptions', 'plan', 'subscriptions_enterprise_iff_limits'],
+    ['subscriptions', 'plan', 'subscriptions_scheduled_plan_valid'],
+    ['subscriptions', 'plan', 'subscriptions_student_free'],
+    ['subscriptions', 'status', 'subscriptions_student_free'],
+    ['platform_settings', 'key', 'platform_settings_company_gstin'],
+    ['billing_profiles', 'legal_name', 'billing_profiles_legal_name_usable'],
+    ['billing_profiles', 'address_line1', 'billing_profiles_address_usable'],
+    ['billing_profiles', 'city', 'billing_profiles_city_usable'],
+    ['billing_profiles', 'state', 'billing_profiles_state_valid'],
+    ['billing_profiles', 'state', 'billing_profiles_gstin_in_state'],
+    ['billing_profiles', 'pin', 'billing_profiles_pin_shape'],
+    ['invoice_sequences', 'last_number', 'invoice_sequences_number_range'],
+    ['invoices', 'number', 'invoices_number_shape'],
+    ['invoices', 'plan', 'invoices_plan_valid'],
+    ['invoices', 'period_start', 'invoices_period_ordered'],
+    ['invoices', 'period_end', 'invoices_period_ordered'],
+    ['invoices', 'subtotal_minor', 'invoices_total_adds_up'],
+    ['invoices', 'cgst_minor', 'invoices_total_adds_up'],
+    ['invoices', 'sgst_minor', 'invoices_total_adds_up'],
+    ['invoices', 'igst_minor', 'invoices_total_adds_up'],
+    ['invoices', 'total_minor', 'invoices_total_adds_up'],
+    ['invoices', 'igst_minor', 'invoices_one_kind_of_gst'],
+    ['invoices', 'place_of_supply', 'invoices_gst_follows_place'],
+    ['invoices', 'supplier_state', 'invoices_gst_follows_place'],
+    ['invoices', 'currency', 'invoices_currency_inr'],
+    ['invoices', 'bill_to_name', 'invoices_parties_usable'],
+    ['invoices', 'supplier_name', 'invoices_parties_usable'],
+    ['invoices', 'supplier_gstin', 'invoices_gstins_shape'],
+    ['billing_events', 'event', 'billing_events_event_usable'],
+    ['billing_events', 'outcome', 'billing_events_outcome_valid'],
+    ['billing_events', 'outcome', 'billing_events_unmatched_iff_no_org'],
+    ['orgs', 'plan', 'orgs_plan_valid'],
+    ['transcription_jobs', 'chunks_done', 'transcription_jobs_chunks_valid'],
+    // 0129: each care CHECK opens with `key <>`, sound only while key (the primary key) cannot be NULL;
+    // the training video CHECKs are bare expressions over NOT NULL columns.
+    ['platform_settings', 'key', 'platform_settings_care_email_software'],
+    ['platform_settings', 'key', 'platform_settings_care_email_designer'],
+    ['platform_settings', 'key', 'platform_settings_care_phone'],
+    ['platform_settings', 'key', 'platform_settings_care_hours'],
+    ['training_videos', 'title', 'training_videos_title_usable'],
+    ['training_videos', 'duration_seconds', 'training_videos_duration_measured'],
+    ['training_videos', 'position_key', 'training_videos_position_key_shape'],
+    // 0130: bare comparisons over these columns, sound only while each is NOT NULL.
+    ['research_tags', 'tag_kind', 'research_tags_kind_valid'],
+    ['research_tags', 'tag_kind', 'research_tags_ref_matches_kind'],
+    ['research_tags', 'tag_ref', 'research_tags_ref_matches_kind'],
+    // 0131: a bare expression over a NOT NULL column.
+    ['tailor_request_measurements', 'character_name', 'trm_name_usable'],
+    // 0133: bare expressions over these columns, sound only while each is NOT NULL.
+    ['admin_audit', 'action', 'admin_audit_action_shape'],
+    ['admin_audit', 'target_kind', 'admin_audit_target_kind_valid'],
+    ['admin_audit', 'target_id', 'admin_audit_target_id_usable'],
+    ['admin_audit', 'reason', 'admin_audit_reason_given'],
+    ['health_checks', 'check_key', 'health_checks_key_valid'],
+    ['health_checks', 'state', 'health_checks_state_valid'],
+    ['health_checks', 'ok', 'health_checks_ok_is_state'],
+    ['health_checks', 'state', 'health_checks_ok_is_state'],
+    ['health_incidents', 'check_key', 'health_incidents_key_valid'],
+    ['health_incidents', 'opened_at', 'health_incidents_closed_after_opened'],
+    ['backup_runs', 'started_at', 'backup_runs_finished_whole'],
+    ['org_exports', 'status', 'org_exports_status_valid'],
+    ['org_exports', 'status', 'org_exports_ready_has_file'],
+    ['org_exports', 'status', 'org_exports_file_only_when_ready'],
+    ['org_exports', 'status', 'org_exports_failed_iff_error'],
+    ['org_exports', 'status', 'org_exports_expired_has_end'],
+    ['org_exports', 'status', 'org_exports_started_unless_queued'],
+    ['org_closures', 'org_name', 'org_closures_org_name_usable'],
+    ['org_closures', 'reason', 'org_closures_reason_given'],
+    ['org_closures', 'requested_at', 'org_closures_fourteen_days'],
+    ['org_closures', 'scheduled_for', 'org_closures_fourteen_days'],
+    ['ownership_transfers', 'token_hash', 'ownership_transfers_token_hash_shape'],
+    ['ownership_transfers', 'created_at', 'ownership_transfers_expiry_after_start'],
+    ['ownership_transfers', 'expires_at', 'ownership_transfers_expiry_after_start'],
+    ['ownership_transfers', 'from_user_id', 'ownership_transfers_not_to_self'],
+    ['ownership_transfers', 'to_user_id', 'ownership_transfers_not_to_self'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -10464,6 +11594,227 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'moderation_reports_status_valid',
       'moderation_reports_resolved_iff',
       /*
+       * 0127 · the AI features. Optional columns say `IS NULL OR` first
+       * (tokens, cost, licence and author links, counts, error); chunks_valid
+       * is `chunks_done` (NOT NULL) AND an `IS NULL OR` arm; finished_iff is an
+       * equality of IN over a NOT NULL status and IS NOT NULL (total);
+       * failure_says_why is `<>` over the NOT NULL status OR IS NOT NULL;
+       * done_is_whole opens with IS NOT NULL, so a missing count makes the arm
+       * FALSE rather than UNKNOWN (its own test). The rest are over NOT NULL
+       * columns, pinned in LOAD_BEARING. One refusal test each.
+       */
+      'image_generations_model_usable',
+      'image_generations_size_valid',
+      'image_generations_prompt_usable',
+      'image_generations_tokens_non_negative',
+      'image_generations_cost_non_negative',
+      'org_ai_budgets_month_first_day',
+      'org_ai_budgets_cap_range',
+      'stock_licences_source_valid',
+      'stock_licences_source_id_usable',
+      'stock_licences_page_url_https',
+      'stock_licences_licence_name_usable',
+      'stock_licences_licence_url_https',
+      'stock_licences_author_usable',
+      'stock_licences_author_url_https',
+      'transcription_jobs_provider_valid',
+      'transcription_jobs_model_usable',
+      'transcription_jobs_status_valid',
+      'transcription_jobs_chunks_valid',
+      'transcription_jobs_counts_non_negative',
+      'transcription_jobs_cost_non_negative',
+      'transcription_jobs_error_usable',
+      'transcription_jobs_finished_iff',
+      'transcription_jobs_failure_says_why',
+      'transcription_jobs_done_is_whole',
+      /*
+       * 0128 · plans, payments and limits. Settings checks open with `key <>`
+       * (key is the primary key) and an explicit `value IS NULL OR` arm;
+       * inside it the value is not NULL, so jsonb_typeof and #>> are total.
+       * subscriptions: trial_has_end and student_free are `<>` over NOT NULL
+       * columns OR IS NOT NULL / IS NULL; period_whole is an equality of two
+       * IS NULLs (total) AND an `IS NULL OR` arm whose comparison only runs
+       * when both ends exist; enterprise_iff_limits is an equality of a NOT
+       * NULL comparison and IS NOT NULL; custom_limits_valid is `IS NULL OR`
+       * a function that returns TRUE or FALSE and never NULL (its own test);
+       * the optional columns (gstin, address_line2, bill_to_gstin, payment
+       * and Razorpay ids, scheduled_plan) say `IS NULL OR` first;
+       * unmatched_iff_no_org is an equality of a NOT NULL comparison and IS
+       * NULL; gst_follows_place begins where one_kind_of_gst stops (both kinds
+       * at once is that one's), so each has a row only it refuses. The rest
+       * are over NOT NULL columns, pinned in LOAD_BEARING.
+       * One refusal test each.
+       */
+      'platform_settings_key_shape',
+      'platform_settings_company_name',
+      'platform_settings_company_gstin',
+      'platform_settings_company_state',
+      'platform_settings_company_address',
+      'platform_settings_legal_text',
+      'subscriptions_plan_valid',
+      'subscriptions_status_valid',
+      'subscriptions_trial_has_end',
+      'subscriptions_period_whole',
+      'subscriptions_enterprise_iff_limits',
+      'subscriptions_custom_limits_valid',
+      'subscriptions_scheduled_plan_valid',
+      'subscriptions_razorpay_ids_shape',
+      'subscriptions_student_free',
+      'billing_profiles_legal_name_usable',
+      'billing_profiles_gstin_shape',
+      'billing_profiles_gstin_in_state',
+      'billing_profiles_address_usable',
+      'billing_profiles_city_usable',
+      'billing_profiles_state_valid',
+      'billing_profiles_pin_shape',
+      'invoice_sequences_year_shape',
+      'invoice_sequences_number_range',
+      'invoices_number_shape',
+      'invoices_plan_valid',
+      'invoices_period_ordered',
+      'invoices_amounts_non_negative',
+      'invoices_total_adds_up',
+      'invoices_one_kind_of_gst',
+      'invoices_gst_follows_place',
+      'invoices_currency_inr',
+      'invoices_parties_usable',
+      'invoices_gstins_shape',
+      'invoices_states_shape',
+      'invoices_payment_shape',
+      'billing_events_event_id_usable',
+      'billing_events_event_usable',
+      'billing_events_outcome_valid',
+      'billing_events_unmatched_iff_no_org',
+      'orgs_plan_valid',
+      /*
+       * 0129 · customer care and training videos. The care checks open with
+       * `key <>` (the primary key); an address and the hours then say
+       * `value IS NOT NULL AND …` (total: NULL is FALSE AND …, refused), and
+       * the phone says `value IS NULL OR …` (absent is allowed, as its own
+       * arm); inside, the value is not NULL, so jsonb_typeof, #>> and
+       * regexp_replace are total. Training videos: the optional description
+       * says `IS NULL OR` first; title, duration and position are NOT NULL,
+       * pinned in LOAD_BEARING. One refusal test each.
+       */
+      'platform_settings_care_email_software',
+      'platform_settings_care_email_designer',
+      'platform_settings_care_phone',
+      'platform_settings_care_hours',
+      'training_videos_title_usable',
+      'training_videos_description_usable',
+      'training_videos_duration_measured',
+      'training_videos_position_key_shape',
+      /*
+       * 0130 · research tags. kind_valid is a bare IN over the NOT NULL kind;
+       * ref_matches_kind compares the NOT NULL kind and ref, and decides the
+       * nullable project_id with IS NOT NULL / IS NULL (total) in each arm, so
+       * a production tag with no project is FALSE, not UNKNOWN (its own test).
+       * kind and ref are pinned in LOAD_BEARING.
+       */
+      'research_tags_kind_valid',
+      'research_tags_ref_matches_kind',
+      /*
+       * 0131 · the body. Every new optional column says `IS NULL OR` first,
+       * so its NULL is admitted by a total arm (the "every NULL … own arm"
+       * test above): build, shirt and trouser sizes and measured_by on both
+       * measurement tables; value_source and tolerance_source on
+       * specification_poms; build and measured_by on the snapshot. The two
+       * `_nonnegative` checks were dropped and re-added with every leaf
+       * `col IS NULL OR col >= 0`, as before. trm_numbers_object opens with
+       * IS NOT NULL over a NOT NULL column; trm_name_usable is a bare
+       * predicate over NOT NULL character_name, pinned in LOAD_BEARING. One
+       * refusal test each, by name.
+       */
+      'character_measurements_build_valid',
+      'character_measurements_shirt_size_usable',
+      'character_measurements_trouser_size_usable',
+      'character_measurements_measured_by_usable',
+      'performer_measurements_build_valid',
+      'performer_measurements_shirt_size_usable',
+      'performer_measurements_trouser_size_usable',
+      'performer_measurements_measured_by_usable',
+      'specification_poms_value_source_valid',
+      'specification_poms_tolerance_source_valid',
+      'trm_numbers_object',
+      'trm_build_valid',
+      'trm_name_usable',
+      'trm_measured_by_usable',
+      /*
+       * 0132 · activity_events (Update 5, Prompt 15e). Every column is NOT NULL,
+       * so each expression is total; one refusal test each, by name.
+       */
+      'activity_events_verb_valid',
+      'activity_events_kind_shape',
+      'activity_events_identity_shape',
+      'activity_events_summary_usable',
+      /*
+       * 0133 · the operations console. users_disabled_whole is two arms
+       * opened by IS NULL / IS NOT NULL, the second trimming a reason it has
+       * just said is not NULL (total); the handled_whole pair, the
+       * closures' cancelled_whole and the transfers' settled_once are
+       * equalities or ORs of IS NULL tests (total). Every optional column
+       * says `IS NULL OR` first (printed name, snapshots, latency, details,
+       * byte sizes, storage keys, error). backup_runs: finished_whole's
+       * comparison runs only inside the arm that has said finished_at IS NOT
+       * NULL, against NOT NULL started_at; ok_has_file and failure_says_why
+       * open with `ok IS NULL OR ok = <constant>`, total once ok is known.
+       * org_exports' status checks are `<>`/`=` over NOT NULL status OR IS
+       * NOT NULL tests, and failed_iff_error is an equality of a NOT NULL
+       * comparison and IS NOT NULL (both its rows tested).
+       * platform_settings_feature_switch opens with `key NOT LIKE` (the
+       * primary key) and then says `value IS NOT NULL AND`, so a NULL switch
+       * is FALSE, not UNKNOWN (its own test); the announcement says `value IS
+       * NULL OR` a function that returns TRUE or FALSE and never NULL (its
+       * own test of seven bad banners). The rest are over NOT NULL columns,
+       * pinned in LOAD_BEARING. One refusal test each, by name.
+       */
+      'users_disabled_whole',
+      'orgs_printed_name_usable',
+      'care_messages_handled_whole',
+      'call_requests_handled_whole',
+      'admin_audit_action_shape',
+      'admin_audit_target_kind_valid',
+      'admin_audit_target_id_usable',
+      'admin_audit_reason_given',
+      'admin_audit_snapshots_bounded',
+      'health_checks_key_valid',
+      'health_checks_state_valid',
+      'health_checks_ok_is_state',
+      'health_checks_latency_range',
+      'health_checks_detail_usable',
+      'health_incidents_key_valid',
+      'health_incidents_closed_after_opened',
+      'health_incidents_closed_mail_needs_close',
+      'health_incidents_detail_usable',
+      'backup_runs_finished_whole',
+      'backup_runs_ok_has_file',
+      'backup_runs_failure_says_why',
+      'backup_runs_byte_size_non_negative',
+      'backup_runs_storage_key_usable',
+      'backup_runs_detail_usable',
+      'org_exports_status_valid',
+      'org_exports_ready_has_file',
+      'org_exports_file_only_when_ready',
+      'org_exports_failed_iff_error',
+      'org_exports_expired_has_end',
+      'org_exports_started_unless_queued',
+      'org_exports_error_usable',
+      'org_exports_byte_size_non_negative',
+      'org_exports_storage_key_shape',
+      'org_closures_org_name_usable',
+      'org_closures_reason_given',
+      'org_closures_fourteen_days',
+      'org_closures_cancelled_whole',
+      'org_closures_cancelled_or_completed',
+      'org_closures_completed_says_what',
+      'org_closures_purged_after_completed',
+      'ownership_transfers_token_hash_shape',
+      'ownership_transfers_expiry_after_start',
+      'ownership_transfers_not_to_self',
+      'ownership_transfers_settled_once',
+      'platform_settings_feature_switch',
+      'platform_settings_announcement',
+      /*
        * 0125 · portals. Optional text says `IS NULL OR` first; project_iff is an
        * equality of IS NOT NULL over a NOT NULL kind (total); approver is
        * `kind <> ... OR ...` over NOT NULL columns; the rest are over NOT NULL
@@ -10642,6 +11993,50 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'video_folders_client_id_usable',
       'video_folders_name_usable',
       'video_folders_position_non_negative',
+      // 0134 — Billing's create forms (preview36 completion).
+      'cash_expenses_place_usable', 'cash_expenses_vendor_name_usable', 'cash_expenses_purpose_usable',
+      'cash_expenses_category_valid', 'cash_expenses_quantity_positive', 'cash_expenses_amount_non_negative',
+      'cash_expenses_currency_shape', 'cash_expenses_paid_by_valid', 'cash_expenses_description_usable',
+      'cash_expenses_scene_key_is_derived', 'cash_expenses_tag_has_production',
+      'cash_vouchers_paid_to_usable', 'cash_vouchers_amount_non_negative', 'cash_vouchers_currency_shape',
+      'cash_vouchers_pay_mode_valid', 'cash_vouchers_purpose_usable', 'cash_vouchers_approved_by_usable',
+      'cash_vouchers_scene_key_is_derived', 'cash_vouchers_tag_has_production',
+      'purchase_orders_issued_to_valid', 'purchase_orders_counterparty_is_one', 'purchase_orders_category_named',
+      'purchase_orders_scene_key_is_derived',
+      'sales_bill_sends_to_shape',
+      /*
+       * 0135 (Design Studio). `m2m_pin_orders_one_person` reads only
+       * `IS [NOT] NULL`, which is total. `m2m_pin_orders_pins_usable` decides
+       * NULL first (`pin_ids IS NOT NULL`), and `cardinality` of a non-null
+       * array and `array_position(…) IS NULL` are both total. Each has a test
+       * above that watches it refuse a row, by name.
+       */
+      'm2m_pin_orders_one_person',
+      'm2m_pin_orders_pins_usable',
+      /*
+       * 0138 (Courier Partners' Shiprocket connection). Every nullable
+       * column's CHECK says `IS NULL OR` first, and the "whole" ones are
+       * built from IS [NOT] NULL, which is total; the secret's and the
+       * status's say `IS NOT NULL` first over NOT NULL columns. Each has a
+       * test above that watches it refuse a row, by name.
+       */
+      'shiprocket_connections_secret_encrypted',
+      'shiprocket_connections_session_whole',
+      'shiprocket_connections_updates_hmac_shape',
+      'shiprocket_connections_status_valid',
+      'shiprocket_bookings_ids_whole',
+      'shiprocket_bookings_awb_after_order',
+      'shiprocket_bookings_courier_usable',
+      'shiprocket_bookings_pickup_usable',
+      'shiprocket_bookings_pickup_reference_usable',
+      'shiprocket_bookings_manifest_url_shape',
+      'shiprocket_bookings_label_url_shape',
+      'shiprocket_bookings_status_code_range',
+      'shiprocket_bookings_status_label_usable',
+      'shiprocket_bookings_etd_usable',
+      'shiprocket_bookings_activities_array',
+      'shiprocket_bookings_tracked_after_awb',
+      'shiprocket_bookings_error_whole',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

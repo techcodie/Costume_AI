@@ -3,6 +3,7 @@
  * requests.ts) and the few words every surface uses for them, so a status or a
  * kind is never spelled two ways between the inbox, a card and a profile tab.
  */
+import type { SnapshotChain } from './fit-card';
 
 export type RequestStatus = 'new' | 'in_progress' | 'quoted' | 'done';
 export const STATUSES: readonly RequestStatus[] = ['new', 'in_progress', 'quoted', 'done'];
@@ -86,6 +87,8 @@ export interface RequestDetail {
   request: RequestCard & { scriptId: string | null };
   items: ResolvedItem[];
   messages: RequestMessage[];
+  /** On the workshop's desk only: the measurement cards it was sent (Update 5, Prompt 14f). */
+  measurements?: SnapshotChain[];
 }
 
 export interface RequestList {

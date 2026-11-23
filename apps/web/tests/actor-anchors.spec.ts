@@ -186,7 +186,8 @@ test.beforeEach(async ({ context }) => { await useSession(context, org); });
 test.describe('actor anchors persist and project', () => {
   test('says plainly that there is no reference yet, rather than showing an empty frame', async ({ page }) => {
     await newSpec(page, 'No reference');
-    await expect(page.getByTestId('actor-empty')).toContainText('No front reference yet');
+    // Update 5, Prompt 14d: the empty box's sentence is the pack's own.
+    await expect(page.getByTestId('actor-empty')).toContainText('No front photo yet — upload one to mark measurements on it.');
     // Nothing to mark on, so the tools that need a photograph are unavailable
     // rather than clickable and inert.
     await expect(page.getByTestId('actor-tool-measure')).toBeDisabled();
@@ -343,7 +344,7 @@ test.describe('actor anchors persist and project', () => {
     await markMeasurement(page, 'shoulder', { x: 0.3, y: 0.3 }, { x: 0.7, y: 0.3 });
 
     await page.getByTestId('actor-view-side').click();
-    await expect(page.getByTestId('actor-empty')).toContainText('No side reference yet');
+    await expect(page.getByTestId('actor-empty')).toContainText('No side photo yet');
     await uploadReference(page, 'side');
     // The front mark is NOT on the side photograph.
     await expect(page.getByTestId('actor-point-AB-a')).toHaveCount(0);
@@ -643,7 +644,7 @@ test.describe('one actor workspace — Photo and Simulation are two views of one
 
   /** G · The same for point B, because "it works for A" is not the claim. */
   test('dragging point B rewrites its actor-space anchor and leaves point A alone', async ({ page }) => {
-    await newSpec(page, 'Drag B');
+    const specUrl = await newSpec(page, 'Drag B');
     await uploadReference(page, 'front');
     await calibrate(page, '120');
     await markMeasurement(page, 'shoulder', { x: 0.3, y: 0.3 }, { x: 0.7, y: 0.3 });
@@ -656,8 +657,32 @@ test.describe('one actor workspace — Photo and Simulation are two views of one
     expect(afterB.x, 'point B did not move').toBeCloseTo(0.9, 2);
     expect(afterA.x, 'point A moved and should not have').toBeCloseTo(beforeA.x, 5);
     await expectRenderedWhereStored(page, 'actor-point-AB-b');
-    // 0.3 -> 0.9 is 0.6 of the image, which is exactly the calibrated 120cm.
-    await expect.poll(() => labelCm(page, 'AB')).toBeCloseTo(120, 0);
+    /*
+     * AND THE VALUE FOLLOWED — computed from where the points are STORED.
+     *
+     * 0.3 -> 0.9 is 0.6 of the image, the calibrated 120cm, only if the pointer
+     * lands on exactly those fractions. It lands on whole pixels: the drag and
+     * both calibration clicks are each up to half a pixel off, and at this
+     * frame's width half a pixel is worth half a centimetre. This asserted
+     * 120 ± 0.5 and went red at 120.5 when the layout changed the frame's width
+     * (reported at PR #48) — a pin on where a mouse lands, not on the
+     * recomputation it was written to prove.
+     *
+     * So the expected value is the stored calibration applied to the stored
+     * anchors, worked out here rather than read off the screen, and the label
+     * must match it to its own precision: the server keeps two decimals and
+     * the label shows one, which is the 0.06 allowed and nothing more. That is
+     * a tighter claim than 120 ± 0.5, and one a pixel cannot break.
+     */
+    const specId = new URL(specUrl).pathname.split('/').pop() ?? '';
+    const read = await page.request.get(`/api/measurement-specs/${specId}`);
+    expect(read.ok(), `the specification could not be read: ${read.status()}`).toBe(true);
+    const spec = await read.json() as { calibrations: { view: string; cmPerUnit: number }[] };
+    const calibration = spec.calibrations.find((c) => c.view === 'front');
+    if (calibration === undefined) throw new Error('the front view is not calibrated, so there is nothing to recompute from');
+    const expected = Math.hypot(afterB.x - afterA.x, afterB.y - afterA.y) * calibration.cmPerUnit;
+    expect(expected, 'the stored geometry is not the drag this test made').toBeGreaterThan(110);
+    await expect.poll(async () => Math.abs((await labelCm(page, 'AB')) - expected)).toBeLessThanOrEqual(0.06);
   });
 
   /**

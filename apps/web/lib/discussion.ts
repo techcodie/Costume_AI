@@ -19,7 +19,7 @@
  *
  * No React here.
  */
-import { newId } from './preview-store';
+import { newId } from './new-id';
 import type { TeamMember } from './project-preview';
 
 export const ROOMS_COLLECTION = 'rooms';

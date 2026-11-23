@@ -24,6 +24,7 @@ import { KeptRoomsImport } from './KeptRoomsImport';
 import { initials } from './Monogram';
 import { RecordNote } from './RecordNote';
 import { ServerImage } from './ServerMedia';
+import { hrefFor } from '../lib/entities';
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
@@ -48,11 +49,13 @@ async function api<T>(method: string, path: string, body?: unknown): Promise<{ o
   }
 }
 
-export function DiscussionRoom({ projectId, projectTitle, me, initialGroup = null }: {
+export function DiscussionRoom({ projectId, projectTitle, me, initialGroup = null, canMakeGroups = true }: {
   projectId: string;
   projectTitle: string;
   me: { userId: string; name: string };
   initialGroup?: string | null;
+  /** False for a guest or a viewer, whom the API refuses a new group: "+ New" is then not offered (preview36 completion). */
+  canMakeGroups?: boolean;
 }): React.ReactElement {
   const [state, setState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const [groups, setGroups] = useState<Group[]>([]);
@@ -87,12 +90,16 @@ export function DiscussionRoom({ projectId, projectTitle, me, initialGroup = nul
         <aside className="room__side" aria-label="Groups">
           <div className="room__side-head">
             <b>Groups</b>
-            <button type="button" className="button button--primary button--sm" onClick={() => setView({ kind: 'new' })} disabled={state !== 'ready'} data-testid="room-new">
-              + New
-            </button>
+            {canMakeGroups ? (
+              <button type="button" className="button button--primary button--sm" onClick={() => setView({ kind: 'new' })} disabled={state !== 'ready'} data-testid="room-new">
+                + New
+              </button>
+            ) : null}
           </div>
           {state === 'loading' ? <p className="room__hint" aria-live="polite">Reading the groups…</p> : state === 'unavailable' ? null : groups.length === 0 ? (
-            <p className="room__hint" data-testid="room-no-groups">No groups yet. Start one for your costume team, the director, the cast or your tailors.</p>
+            <p className="room__hint" data-testid="room-no-groups">{canMakeGroups
+              ? 'No groups yet. Start one for your costume team, the director, the cast or your tailors.'
+              : 'No group includes you yet. The costume team adds you to the groups you are part of.'}</p>
           ) : (
             <ul className="room__groups">
               {groups.map((g) => {
@@ -121,7 +128,7 @@ export function DiscussionRoom({ projectId, projectTitle, me, initialGroup = nul
               setView({ kind: 'group', id: r.value.id });
             }} />
           ) : open === undefined ? (
-            <p className="room__hint room__pick" data-testid="room-pick">{groups.length === 0 ? 'Start a group with + New.' : 'Pick a group on the left.'}</p>
+            <p className="room__hint room__pick" data-testid="room-pick">{groups.length === 0 ? (canMakeGroups ? 'Start a group with + New.' : 'Nothing to show yet.') : 'Pick a group on the left.'}</p>
           ) : (
             <Thread key={open.id} group={open} people={people} meId={me.userId} tick={tick} onProblem={setProblem}
               onAddMember={async (p) => {
@@ -131,7 +138,8 @@ export function DiscussionRoom({ projectId, projectTitle, me, initialGroup = nul
           )}
         </section>
       </div>
-      <p className="room__hint">The team here is the one kept on <Link href={`/projects/${projectId}`}>the production&rsquo;s profile</Link>, with its emails.</p>
+      {/* Who a group can include: for those who make groups — a guest's token cannot open the production's profile. */}
+      {canMakeGroups ? <p className="room__hint">The team here is the one kept on <Link href={hrefFor('production', projectId)}>the production&rsquo;s profile</Link>, with its emails.</p> : null}
     </div>
   );
 }

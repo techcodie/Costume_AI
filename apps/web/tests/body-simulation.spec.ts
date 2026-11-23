@@ -1207,12 +1207,29 @@ test.describe('body simulation — focus ring matches the palette, and only show
     const outline = await page.evaluate(() => {
       const el = document.activeElement;
       const cs = el === null ? null : getComputedStyle(el);
-      return cs === null ? null : { style: cs.outlineStyle, color: cs.outlineColor };
+      if (cs === null) return null;
+      /* The accent as the stylesheet resolves it at this element — the same
+         `var(--accent)` the focus rule paints with — turned into the rgb()
+         form a computed outline colour is reported in. */
+      const raw = cs.getPropertyValue('--accent').trim();
+      const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(raw)?.[1] ?? null;
+      const full = hex === null ? null : (hex.length === 3 ? hex.split('').map((c) => c + c).join('') : hex);
+      const accent = full === null ? `unreadable --accent "${raw}"`
+        : `rgb(${parseInt(full.slice(0, 2), 16)}, ${parseInt(full.slice(2, 4), 16)}, ${parseInt(full.slice(4, 6), 16)})`;
+      return { style: cs.outlineStyle, color: cs.outlineColor, accent };
     });
     expect(outline?.style, 'Tab press produced no visible focus outline').toBe('solid');
-    // rgb(185, 60, 38) is --accent (#b93c26) — the app's own palette, not
-    // the browser's unstyled blue default.
-    expect(outline?.color).toBe('rgb(185, 60, 38)');
+    /*
+     * The ring is the app's own accent — the palette's, not the browser's
+     * unstyled blue default — read from the page rather than pinned.
+     *
+     * This used to assert rgb(185, 60, 38), the accent #b93c26. Update 3's
+     * Prompt 2b moved the accent to Prussian #1b3a5c (a6969b0, PR #48) and the
+     * pin went red on a correct outline: `rgb(27, 58, 92)` against
+     * `rgb(185, 60, 38)`. The claim never was "red"; it was "the accent".
+     */
+    expect(outline?.accent, 'the accent could not be read from the page').toMatch(/^rgb\(\d+, \d+, \d+\)$/);
+    expect(outline?.color).toBe(outline?.accent);
   });
 });
 

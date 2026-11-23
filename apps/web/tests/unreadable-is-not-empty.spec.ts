@@ -207,8 +207,10 @@ test.describe('an unreadable list is not an empty one', () => {
     page, context,
   }) => {
     /* Every route, each in its own page, all while the database is refusing
-       connections. */
-    test.setTimeout(300_000);
+       connections. The time is a budget, not an assertion: on 23 Nov 2026 the
+       walk took 316 s with Prompts 11–14's pages and chrome reads, past the old
+       300 s, while every page passed its checks. */
+    test.setTimeout(600_000);
 
     const org = await seedOrg('unreadable');
     await useSession(context, org);

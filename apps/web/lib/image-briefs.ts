@@ -4,9 +4,8 @@
  * image wanted, and a size — everything an image service or an illustrator
  * would be given.
  *
- * Generating the image is the AI half and is not connected (decision D13): the
- * design drew a stand-in "render" on a canvas and saved it as generated, which
- * is not copied. A brief is kept in this browser until briefs have a table.
+ * Generating draws the brief through the image service (Update 5, Prompt 10c:
+ * `POST /v1/image-briefs/:id/generate`). A brief is saved for the team.
  *
  * A MARKER'S NUMBER IS ITS IDENTITY. It is given when the marker is placed and
  * never changes: removing marker 1 leaves marker 2 as 2, because the number is
@@ -17,12 +16,19 @@
  */
 export const IMAGE_BRIEFS = 'image-briefs';
 export const MAX_MARKERS = 9;
-export const IMAGE_SIZES: readonly { value: string; label: string }[] = [
-  { value: '512', label: '512 px' },
-  { value: '1024', label: '1024 px' },
-  { value: '2048', label: '2048 px' },
-  { value: '4096', label: '4096 px' },
+/**
+ * The HTML's four sizes, as it labels them. A size the image service does not
+ * draw is shown and DISABLED with the reason (Update 5, Prompt 10c): its
+ * largest picture is 3840 × 2160 (read 2026-11-22), and an enlarged picture is
+ * never called 4K. 512 is drawn at 1024 and halved by the server.
+ */
+export const IMAGE_SIZES: readonly { value: string; label: string; offered: boolean }[] = [
+  { value: '512', label: '512 px', offered: true },
+  { value: '1024', label: '1024 px', offered: true },
+  { value: '2048', label: '2048 px · HD', offered: true },
+  { value: '4096', label: '4096 px · 4K', offered: false },
 ];
+export const NOT_OFFERED = 'Not offered by the image service yet';
 
 export interface Marker {
   id: string;

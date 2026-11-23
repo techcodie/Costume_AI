@@ -42,6 +42,7 @@ import {
 } from '../tailor/requests.js';
 import { WORK, cataloguePiece } from './tailor-network.js';
 import { readAttachments } from './tailor-requests.js';
+import { readChains } from '../body/snapshots.js';
 
 const SHA256 = /^[0-9a-f]{64}$/;
 const SCENE_KEY = /^(p|m|a):[0-9a-z]+$/;
@@ -532,7 +533,10 @@ export function registerTailorDesk(app: FastifyInstance, workshopRoute: Workshop
     if ((await myRequest(tx, workshop.vendorId, id)) === undefined) return reply.code(404).send({ error: 'request not found' });
     const detail = await readDetail(tx, storage, id, null);
     if (detail === null) return reply.code(404).send({ error: 'request not found' });
-    return detail;
+    /* The measurements this workshop was sent (Update 5, Prompt 14f): each
+       character's newest card and what it replaced — what was SENT, never the
+       record as it stands now. Additive: the detail's own shape is unchanged. */
+    return { ...detail, measurements: await readChains(tx, id) };
   }));
 
   app.patch('/v1/tailor/requests/:id', workshopRoute(async ({ tx, workshop, request, reply }) => {

@@ -4,17 +4,33 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { apiFetch, readSession } from '../../../../../../lib/proxy';
+import { ConnectedLayout } from '../../../../../../components/ConnectedPanel';
+import { NextStep } from '../../../../../../components/NextStep';
+import { EntityTrail } from '../../../../../../components/EntityTrail';
+import { RecordElsewhere } from '../../../../../../components/RecordElsewhere';
+import { findElsewhere } from '../../../../../../lib/elsewhere';
 import { SamplePrintNote, isDemoOrg, type CurrentOrg } from '../../../../../../components/SamplePrintNote';
 import { productionHouseOf } from '../../../../../../lib/production-house';
 import {
   MEASUREMENT_FIELDS, MEASUREMENT_SECTIONS, toDisplay, unitLabel,
 } from '../../../../../../lib/units';
-import type { CharacterDetail, CharacterMeasurements, Costume, CostumeEmbroidery } from '../../../../../../lib/api';
+import type {
+  CharacterDetail, CharacterMeasurements, Costume, CostumeEmbroidery, MeasurementSpecificationDetail,
+  CostumeConfig,
+} from '../../../../../../lib/api';
+import { FitChecks } from '../../../../../../components/body/BodySizes';
+import { hasGarment, type SpecFit } from '../../../../../../lib/body-sizes';
+import {
+  bodyDrawing, buildLine, chosenBuild, numbersOf, type RecordedGender,
+} from '../../../../../../lib/body-view';
+import { BodyFigure, BodyOutlineEmpty } from '../../../../../../components/body/BodyFigure';
+import { fitCheck } from '../../../../../../lib/fit-check';
 import { describeDesign, placementLabel, styleLabel, threadByKey } from '../../../../../../lib/embroidery';
 import { GARMENT_ASSETS } from '../../../../../../lib/garment-assets';
 import { CostumeDesignPreview } from '../../../../../../components/CostumeDesignPreview';
 import { PrintButtonClient } from '../../../../../measurements/specs/[id]/print/PrintButtonClient';
 import { NoSessionPrint } from '../../../../../../components/StatePanels';
+import { hrefFor } from '../../../../../../lib/entities';
 
 /**
  * ══ THE COSTUME SHEET — "THIS IS THE COSTUME", ON ONE PAGE ══
@@ -57,6 +73,8 @@ interface SpecRow {
 interface SpecFacts {
   id: string;
   referenceSides: ('front' | 'back')[];
+  /** The fit check against the character's saved numbers (Update 5, Prompt 14e); null with no garment, or unread. */
+  fit: SpecFit | null;
 }
 
 const loadSheet = cache(async (characterId: string, costumeId: string): Promise<{
@@ -69,12 +87,14 @@ const loadSheet = cache(async (characterId: string, costumeId: string): Promise<
   projectHouse: string | null;
   specs: SpecRow[] | null;
   facts: SpecFacts[];
+  /** The character's recorded gender (0107), for the figure's build when none is chosen (D48). */
+  gender: RecordedGender | null;
 }> => {
   const session = await readSession();
   if (session === null) {
     return {
       session: null, character: null, costume: null,
-      orgName: null, demoOrg: false, projectHouse: null, specs: null, facts: [],
+      orgName: null, demoOrg: false, projectHouse: null, specs: null, facts: [], gender: null,
     };
   }
   const [character, costume, org] = await Promise.all([
@@ -85,36 +105,44 @@ const loadSheet = cache(async (characterId: string, costumeId: string): Promise<
   const orgName = org.ok && org.body.name.trim() !== '' ? org.body.name : null;
   const demoOrg = isDemoOrg(org);
   if (!character.ok) {
-    return { session, character, costume, orgName, demoOrg, projectHouse: null, specs: null, facts: [] };
+    return { session, character, costume, orgName, demoOrg, projectHouse: null, specs: null, facts: [], gender: null };
   }
-  const [projectHouse, specList] = await Promise.all([
+  const [projectHouse, specList, profile] = await Promise.all([
     productionHouseOf(session, character.body.projectId),
     apiFetch<{ specifications: SpecRow[] }>(
       session, `/v1/projects/${character.body.projectId}/measurement-specifications`,
     ),
+    apiFetch<{ profile: { gender: RecordedGender | null } | null }>(
+      session, `/v1/characters/${encodeURIComponent(characterId)}/profile`,
+    ),
   ]);
+  const gender = profile.ok ? profile.body.profile?.gender ?? null : null;
   const specs = specList.ok ? specList.body.specifications : null;
   /* The character's own specifications, read in full — for the reference
      picture, which only the detail carries. A handful at most. */
   const linked = specs === null ? [] : specs.filter((s) => s.characterId === character.body.id);
   const details = await Promise.all(linked.map((s) =>
-    apiFetch<{ references: { front: { id: string } | null; back: { id: string } | null } }>(
+    apiFetch<MeasurementSpecificationDetail>(
       session, `/v1/measurement-specifications/${s.id}?projectId=${character.body.projectId}`,
     )));
+  const person = numbersOf(character.body.measurements);
   const facts: SpecFacts[] = linked.map((s, i) => {
     const detail = details[i];
     const sides: ('front' | 'back')[] = [];
+    let fit: SpecFit | null = null;
     if (detail?.ok === true) {
       if (detail.body.references.front !== null) sides.push('front');
       if (detail.body.references.back !== null) sides.push('back');
+      if (hasGarment(detail.body)) fit = { id: s.id, name: s.name, ...fitCheck(detail.body, person) };
     }
-    return { id: s.id, referenceSides: sides };
+    return { id: s.id, referenceSides: sides, fit };
   });
   return {
     session, character, costume, orgName, demoOrg, projectHouse,
     /* A failed list is not "no specifications" — it is shown as unreadable. */
     specs,
     facts,
+    gender,
   };
 });
 
@@ -185,14 +213,18 @@ export default async function CostumeSheetPage(
   { params }: { params: Promise<{ id: string; costumeId: string }> },
 ) {
   const { id, costumeId } = await params;
-  const { session, character, costume, orgName, demoOrg, projectHouse, specs, facts } = await loadSheet(id, costumeId);
+  const { session, character, costume, orgName, demoOrg, projectHouse, specs, facts, gender } = await loadSheet(id, costumeId);
   if (session === null || character === null || costume === null) {
     return <NoSessionPrint what="this costume sheet" />;
   }
   /* "Not yours" and "does not exist" read the same, on purpose; so does an id
      that is not one. */
-  if (character.status === 404 || character.status === 400) notFound();
-  if (costume.status === 404 || costume.status === 400) notFound();
+  if (character.status === 404 || character.status === 400 || costume.status === 404 || costume.status === 400) {
+    /* Update 5, Prompt 15b: a costume in another production is one switch away, not "not found". */
+    const where = await findElsewhere(session, 'costume', costumeId);
+    if (where === null) notFound();
+    return <main className="print-sheet"><RecordElsewhere where={where} noun="Costume" href={hrefFor('costume', costumeId, { parent: id })} /></main>;
+  }
   if (!character.ok) return <main className="print-sheet"><p>Could not load this character.</p></main>;
   if (!costume.ok) return <main className="print-sheet"><p>Could not load this costume.</p></main>;
   /* A COSTUME IS ONE CHARACTER'S. The URL names both, and they must agree —
@@ -202,7 +234,10 @@ export default async function CostumeSheetPage(
 
   const who = character.body;
   const look = costume.body;
-  const config = look.config;
+  /* Update 5, Prompt 15: a costume whose stored config is the column's default
+     `{}` (a row written around the API, which normalises) reads as an empty
+     costume rather than throwing — every part the sheet reads has its empty value. */
+  const config = sheetConfig(look.config);
   const design = config.embroidery;
   const house = projectHouse ?? orgName;
   const scene = look.sceneId === null ? null : who.appearances.find((a) => a.sceneId === look.sceneId) ?? null;
@@ -220,7 +255,7 @@ export default async function CostumeSheetPage(
   /* The editor, opened on THIS costume; the specification list, opened on
      THIS character. Links that keep their identity, so a step can be made
      and the sheet come back to. */
-  const editorHref = `/characters/${who.id}?costume=${look.id}`;
+  const editorHref = hrefFor('character', who.id, { query: { costume: look.id } });
   const newSpecHref = `/measurements/specs?character=${who.id}`;
   const described = COMPONENT_SLOTS.some((slot) => config.components[slot.key] !== null) || fabric !== null;
   const measuredCount = measurements === null ? 0
@@ -270,7 +305,7 @@ export default async function CostumeSheetPage(
       says: linked === null ? 'The specification list could not be read'
         : none ? `No garment specification for ${who.canonicalName} yet`
           : linked.map((spec) => `${spec.name} · ${spec.status} · ${String(spec.pomCount)} measurement${spec.pomCount === 1 ? '' : 's'}`).join('; '),
-      href: linked === null ? listHref : none ? newSpecHref : only === null ? listHref : `/measurements/specs/${only.id}`,
+      href: linked === null ? listHref : none ? newSpecHref : only === null ? listHref : hrefFor('specification', only.id),
       action: linked === null ? 'Open the specification list'
         : none ? `Make one for ${who.canonicalName}`
           : only === null ? 'Open the specification list' : 'Open the specification',
@@ -285,7 +320,7 @@ export default async function CostumeSheetPage(
             : only === null
               ? `Reference picture stored on ${withReference.map((f) => `${specNamed(f.id)}: ${f.referenceSides.join(' and ')}`).join('; ')}`
               : `Reference picture stored: ${withReference.map((f) => f.referenceSides.join(' and ')).join('; ')}`,
-      href: linked === null ? listHref : none ? newSpecHref : only === null ? listHref : `/measurements/specs/${only.id}`,
+      href: linked === null ? listHref : none ? newSpecHref : only === null ? listHref : hrefFor('specification', only.id),
       action: linked === null ? 'Open the specification list'
         : none ? `Make a specification for ${who.canonicalName}`
           : only === null ? 'Open the specification list'
@@ -300,9 +335,13 @@ export default async function CostumeSheetPage(
   ];
 
   return (
+    /* Update 5, Prompt 15b: the costume's Connected rail, beside the sheet on screen and never on paper. */
+    <ConnectedLayout kind="costume" id={look.id}>
     <main className="print-sheet" data-testid="costume-sheet" data-status={look.status}>
+      {/* Update 5, Prompt 15g: Production › Character › Costume, from the registry. */}
+      <EntityTrail steps={[{ kind: 'production', id: who.projectId, label: who.projectTitle }, { kind: 'character', id: who.id, label: who.canonicalName }]} here={look.name} />
       <PrintButtonClient
-        backHref={`/characters/${who.id}`}
+        backHref={hrefFor('character', who.id)}
         backLabel="Back to the character"
         /* The design frame is a canvas, which a browser will not wait for.
            While it reads `loading` this selector matches and the print holds. */
@@ -545,10 +584,28 @@ export default async function CostumeSheetPage(
             <span className="print-sheet__sub">{` · ${who.canonicalName}'s own, in ${unit === 'cm' ? 'centimetres' : 'inches'}`}</span>
           ) : null}
         </h2>
+        {/* The body these numbers describe (Update 5, Prompt 14), drawn by the
+            same `drawBody` as the character page — or, with no build and no
+            recorded gender, not drawn at all (D48). */}
+        {(() => {
+          const drawing = bodyDrawing(numbersOf(measurements), chosenBuild(measurements?.build ?? null, gender), 'front');
+          return (
+            <figure className="bodyv__card-figure" data-testid="sheet-body" data-state={drawing.state}>
+              {drawing.state === 'drawn'
+                ? <BodyFigure body={drawing.body} unit="cm" size="full" />
+                : <BodyOutlineEmpty size="full" label={drawing.state === 'no-build' ? 'No build chosen' : 'Not measured'} />}
+              <figcaption>
+                {drawing.state === 'drawn' ? buildLine(drawing.chosen, 'character')
+                  : drawing.state === 'no-build' ? 'No build chosen — no figure is drawn'
+                    : drawing.state === 'unmeasured' ? 'Not measured' : 'This body could not be drawn'}
+              </figcaption>
+            </figure>
+          );
+        })()}
         {measurements === null ? (
           <p className="print-sheet__note" data-testid="sheet-measurements-none">
             No measurements taken for {who.canonicalName} yet. They are entered on{' '}
-            <Link className="link" href={`/characters/${who.id}`}>the character&rsquo;s page</Link>.
+            <Link className="link" href={hrefFor('character', who.id)}>the character&rsquo;s page</Link>.
           </p>
         ) : (
           <>
@@ -608,13 +665,22 @@ export default async function CostumeSheetPage(
                   <td>{spec.name}</td>
                   <td>{spec.status}</td>
                   <td className="print-sheet__value">{String(spec.pomCount)}</td>
-                  <td><Link className="link" href={`/measurements/specs/${spec.id}/print`}>Production sheet</Link></td>
+                  <td><Link className="link" href={hrefFor('specification', spec.id, { view: 'print' })}>Production sheet</Link></td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
       </section>
+
+      {/* ── FIT CHECK (Update 5, Prompt 14e): each garment against the
+          character's saved numbers, every figure a subtraction shown. ── */}
+      {facts.some((f) => f.fit !== null && (f.fit.rows.length > 0 || f.fit.unmeasured.length > 0)) ? (
+        <section className="print-sheet__block" data-testid="sheet-fit-check">
+          <h2 className="print-sheet__section-title">Fit check</h2>
+          <FitChecks fits={facts.flatMap((f) => (f.fit === null ? [] : [f.fit]))} />
+        </section>
+      ) : null}
 
       <section className="print-sheet__block" data-testid="sheet-sign">
         <dl className="print-sheet__sign">
@@ -624,10 +690,28 @@ export default async function CostumeSheetPage(
           <dd />
         </dl>
       </section>
+      {/* Update 5, Prompt 15f: the costume's next step, on screen only. */}
+      <div className="no-print"><NextStep kind="costume" id={look.id} /></div>
       <footer className="print-sheet__footer">
         Printed from Costume AI — the costume, embroidery and measurements as stored for {who.canonicalName}.
         Not a fitting, and not a substitute for one.
       </footer>
     </main>
+    </ConnectedLayout>
   );
+}
+
+/** The config as the sheet reads it, every part present (CostumeConfig in lib/api.ts). */
+function sheetConfig(raw: Partial<CostumeConfig> | null | undefined): CostumeConfig {
+  const c = raw ?? {};
+  return {
+    colors: { primary: c.colors?.primary ?? null, secondary: c.colors?.secondary ?? null, accent: c.colors?.accent ?? null },
+    fabric: { material: c.fabric?.material ?? null, custom: c.fabric?.custom ?? null },
+    components: {
+      top: c.components?.top ?? null, bottom: c.components?.bottom ?? null,
+      outerwear: c.components?.outerwear ?? null, footwear: c.components?.footwear ?? null,
+    },
+    accessories: Array.isArray(c.accessories) ? c.accessories : [],
+    embroidery: c.embroidery ?? null,
+  };
 }

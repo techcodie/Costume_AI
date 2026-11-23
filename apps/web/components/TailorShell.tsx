@@ -48,6 +48,8 @@ export function DeskGate({ closed, member, signedOut = false }: {
       {member ? (
         <p className="desk__gate-member" data-testid="desk-member-browser">
           This browser is signed in as a member of a production, not as a workshop. <Link href="/dashboard">Go to the production’s pages</Link>.
+          {/* A tailor's own account keeps its desk (D34; preview36 completion). */}
+          {' '}Or <Link href="/tailor/open" data-testid="desk-gate-kept">open a desk kept on your account</Link>.
         </p>
       ) : null}
     </main>

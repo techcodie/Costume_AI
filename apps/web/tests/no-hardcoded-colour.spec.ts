@@ -66,8 +66,18 @@ const NOT_A_TOKEN: ReadonlyArray<readonly [string, string]> = [
   /* An SVG drop shadow at 28% opacity: an optical effect, not a colour
      anything is painted in. The gradient stops beside it do use
      var(--surface), so the file is not reaching for a literal where a token
-     exists. */
-  ['components/BodySimulationPanel.tsx', '#20160c'],
+     exists. It moved with the silhouette out of BodySimulationPanel.tsx
+     (Update 5, Prompt 14a); the value did not change. */
+  ['components/body/Silhouette.tsx', '#20160c'],
+  /* The night sky of the sign-in's canvas reel (Update 5, Prompt 18.3): three
+     stops of one radial gradient, copied from the pack's own design
+     (`mockups/reel.js`, the source of its placeholder video). A scene being
+     painted on a canvas, as the embroidery ground above is a material — no
+     surface of the interface is that colour, and a token for it would offer
+     every screen a value only this backdrop should use. */
+  ['components/HeroReel.tsx', '#24406a'],
+  ['components/HeroReel.tsx', '#15294a'],
+  ['components/HeroReel.tsx', '#0b1626'],
 ];
 
 function tsxFiles(dir: string, found: string[] = []): string[] {

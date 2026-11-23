@@ -47,10 +47,12 @@ import { expect, test } from '@playwright/test';
 const APP = path.join(path.dirname(fileURLToPath(import.meta.url)), '../app');
 /* Both stylesheets: app/ux.css carries the navigation pass's two widths. */
 /* And app/parity.css, the prototype parity build's screens, held to the same widths. */
-const CSS = `${readFileSync(path.join(APP, 'globals.css'), 'utf8')}\n${readFileSync(path.join(APP, 'ux.css'), 'utf8')}\n${readFileSync(path.join(APP, 'parity.css'), 'utf8')}`;
+/* And app/look.css, the new look (Update 5, Prompt 17), held to the same set. */
+const CSS = ['globals.css', 'ux.css', 'parity.css', 'look.css']
+  .map((f) => readFileSync(path.join(APP, f), 'utf8')).join('\n');
 
 /** The chosen set. Adding one here is a deliberate act, which is the point. */
-const CHOSEN = ['700px', '900px', '1280px', '1700px', '767px', '1023px'];
+const CHOSEN = ['700px', '900px', '1280px', '1700px', '767px', '1023px', '1440px', '1600px'];
 /*
  * 767 AND 1023 ADDED DELIBERATELY (web/easy-to-use), which is the act this
  * constant asks for. They are the navigation's: BELOW 1024 the full rail
@@ -58,6 +60,13 @@ const CHOSEN = ['700px', '900px', '1280px', '1700px', '767px', '1023px'];
  * keep the wider layout. They live in
  * app/ux.css, and the file title's "four" is now the content breakpoints;
  * these two are the nav's own.
+ *
+ * 1440 AND 1600 ADDED DELIBERATELY TOO (Update 5, Prompt 17.5; decision D41).
+ * They are the Menu bar's measured folds, not content breakpoints: beside the
+ * 260px sidebar its whole set needs 1,257px, which fits from a 1600px window;
+ * from 1440 the right four links fold into "More", and from 1280 (already
+ * chosen) the left icons go too. They live in app/look.css and nothing else
+ * uses them.
  */
 
 /**

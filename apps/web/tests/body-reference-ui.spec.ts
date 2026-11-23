@@ -230,9 +230,10 @@ test.describe('a reference person — the surface', () => {
     await loadReference(page);
     await expect(page.getByTestId('reference-image')).toHaveAttribute('src', /^blob:/);
     await expect(page.getByTestId('reference-image')).toHaveAttribute('alt', /not the body model/);
-    /* The body is still drawn over the stand-in, from the measurements. */
+    /* The body is still drawn over the stand-in, from the measurements — the
+       neutral mannequin since Update 5, Prompt 14d. */
     await expect(page.getByTestId('body-point-frame').locator('img'))
-      .toHaveAttribute('src', '/actor-references/reference-front.svg');
+      .toHaveAttribute('src', '/actor-references/stand-in-mannequin.svg');
     /* Loading a picture changed nothing about the body. */
     expect(await body(page)).toEqual(before);
 

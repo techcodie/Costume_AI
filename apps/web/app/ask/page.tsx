@@ -1,10 +1,11 @@
 /**
- * ASK COSTUME AI (preview36's "Costume AI" helper). The design floats it over
- * every page; here it is a page, reached from Help and from each page's guide,
- * which pass the page you came from as `?from=`.
+ * ASK COSTUME AI (preview36's "Costume AI" helper), full page. The helper also
+ * floats over every page (Update 5, Prompt 10b: components/CostumeAiHelper.tsx);
+ * this is the same conversation with room to read it, reached from Help and
+ * from each page's guide, which pass the page you came from as `?from=`.
  *
  * Your name and email come from your account, to start the email and the call
- * request with; neither is sent anywhere (components/AskDesk.tsx).
+ * request with (components/AskDesk.tsx).
  */
 import { AskDesk } from '../../components/AskDesk';
 import { PageShell } from '../../components/PageShell';

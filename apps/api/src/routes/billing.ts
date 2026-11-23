@@ -42,7 +42,9 @@ async function readSalesBills(tx: OrgTx, where: string, params: unknown[]): Prom
     select b.id, b.production_house_id, h.name as house_name, b.personal_client_id, c.name as client_name,
            b.project_id, p.title as project_title, b.issued_on::text, b.due_on::text, b.paid_on::text, b.status,
            b.currency, b.note, b.created_at, u.display_name as who, u.email,
-           case when b.status in ('paid','void') or b.due_on is null then null else (b.due_on - current_date) end as due_in_days
+           case when b.status in ('paid','void') or b.due_on is null then null else (b.due_on - current_date) end as due_in_days,
+           (select json_build_object('mailId', s.mail_id, 'toEmail', s.to_email, 'at', s.created_at)
+              from sales_bill_sends s where s.sales_bill_id = b.id order by s.created_at desc, s.id desc limit 1) as last_send
     from sales_bills b
     left join production_houses h on h.id = b.production_house_id
     left join personal_clients c on c.id = b.personal_client_id
@@ -68,8 +70,21 @@ async function readSalesBills(tx: OrgTx, where: string, params: unknown[]): Prom
       lines: mine.map((l) => ({ id: l.id, description: l.description, quantity: Number(l.quantity), rateMinor: Number(l.rate_minor), amountMinor: Number(l.amount) })),
       totalMinor: total,
       createdAt: iso(b['created_at'] as Date | string), createdBy: (b['who'] as string | null) ?? b['email'],
+      /** The last time it was emailed, and the mail that carried it (0134); null when it never was. */
+      lastSend: (b['last_send'] as { mailId: string; toEmail: string; at: string } | null) ?? null,
     };
   });
+}
+
+/** One sales bill in the list's shape (the fields billing-forms.ts mails), or undefined. */
+export interface SalesBillRead {
+  id: string; reference: string; client: { kind: 'house' | 'personal'; id: string; name: string }; projectTitle: string | null;
+  issuedOn: string; dueOn: string | null; status: 'draft' | 'sent' | 'paid' | 'void'; currency: string; note: string | null; totalMinor: number;
+  lines: { id: string; description: string; quantity: number; rateMinor: number; amountMinor: number }[];
+}
+export async function readSalesBill(tx: OrgTx, id: string): Promise<SalesBillRead | undefined> {
+  const [bill] = await readSalesBills(tx, 'where b.id = $1::uuid', [id]);
+  return bill as unknown as SalesBillRead | undefined;
 }
 
 function readLine(raw: unknown): { description: string; quantity: number; rateMinor: number } | string {
@@ -155,6 +170,48 @@ export function registerBilling(app: FastifyInstance, orgRoute: OrgRouteWrapper)
   app.get('/v1/sales-bills', orgRoute(async ({ tx }) => {
     const bills = await readSalesBills(tx, '', []);
     return { bills, count: bills.length };
+  }));
+
+  /*
+   * WHAT EACH CLIENT WAS BILLED THIS FINANCIAL YEAR — preview36's Clients
+   * screen (7632) shows a "YTD revenue" figure per client.
+   *
+   * ── THE YEAR IS INDIA'S FINANCIAL YEAR, 1 APRIL TO 31 MARCH ──
+   *
+   * The studio bills in rupees under GST, and GST returns, TDS and the books
+   * its accountant keeps all run April to March, so "this year" for money
+   * billed means that year, not the calendar one. It is worked out from the
+   * database's date, as `due_in_days` is, and returned so the screen can say
+   * which year it is.
+   *
+   * ── WHAT COUNTS ──
+   *
+   * Bills issued in that year that were sent or paid. A draft has been billed
+   * to nobody yet and a void bill was withdrawn, so neither is money billed.
+   * Per currency, never added across; a client with no such bill is absent,
+   * so the screen shows no figure rather than a zero that looks measured.
+   */
+  app.get('/v1/sales-bills/by-client', orgRoute(async ({ tx }) => {
+    const [fy] = await tx<{ first: string; last: string }[]>`
+      select (date_trunc('year', current_date - interval '3 months') + interval '3 months')::date::text as first,
+             (date_trunc('year', current_date - interval '3 months') + interval '15 months' - interval '1 day')::date::text as last`;
+    if (fy === undefined) throw new Error('impossible: the financial year query returned no row');
+    const rows = await tx<{ kind: 'house' | 'personal'; id: string; currency: string; total: string; bills: number }[]>`
+      select case when b.production_house_id is not null then 'house' else 'personal' end as kind,
+             coalesce(b.production_house_id, b.personal_client_id)::text as id, b.currency,
+             coalesce(sum((select coalesce(sum(round(l.quantity * l.rate_minor)), 0) from sales_bill_lines l where l.sales_bill_id = b.id)), 0)::text as total,
+             count(*)::int as bills
+      from sales_bills b
+      where b.status in ('sent', 'paid') and b.issued_on >= ${fy.first}::date and b.issued_on <= ${fy.last}::date
+      group by 1, 2, 3 order by 1, 2, 3`;
+    const clients = new Map<string, { kind: 'house' | 'personal'; id: string; totals: { currency: string; totalMinor: number; bills: number }[] }>();
+    for (const r of rows) {
+      const key = `${r.kind}:${r.id}`;
+      const client = clients.get(key) ?? { kind: r.kind, id: r.id, totals: [] };
+      client.totals.push({ currency: r.currency, totalMinor: Number(r.total), bills: r.bills });
+      clients.set(key, client);
+    }
+    return { financialYear: { from: fy.first, to: fy.last }, counted: ['sent', 'paid'], clients: [...clients.values()] };
   }));
 
   app.post('/v1/sales-bills', orgRoute(async ({ tx, membership, request, reply }) => {
@@ -281,9 +338,12 @@ export function registerBilling(app: FastifyInstance, orgRoute: OrgRouteWrapper)
       where s.superseded_by is null and s.voided_reason is null
         and date_trunc('quarter', s.incurred_on) = date_trunc('quarter', current_date)
       group by 1, 2 order by 1, 2`;
+    // An order issued outside the network (0134) has no workshop: it is grouped by what it was issued to — a
+    // tailor, a freelancer, a vendor, or the category the studio named — rather than dropped from the figure.
     const orders = await tx<{ category: string; currency: string; total: string }[]>`
-      select v.kind as category, po.currency, round(sum(l.quantity * l.rate_minor))::text as total
-      from purchase_orders po join vendors v on v.id = po.vendor_id join purchase_order_lines l on l.purchase_order_id = po.id
+      select coalesce(v.kind, case when po.issued_to = 'category' then po.issued_category else po.issued_to end) as category,
+             po.currency, round(sum(l.quantity * l.rate_minor))::text as total
+      from purchase_orders po left join vendors v on v.id = po.vendor_id join purchase_order_lines l on l.purchase_order_id = po.id
       where po.status <> 'cancelled' and po.status <> 'draft'
         and date_trunc('quarter', po.ordered_on) = date_trunc('quarter', current_date)
       group by 1, 2 order by 1, 2`;
@@ -311,7 +371,12 @@ export function registerBilling(app: FastifyInstance, orgRoute: OrgRouteWrapper)
   /* ── across productions ── */
 
   /** Every purchase order across productions, in the same shape the per-production list uses. */
-  app.get('/v1/purchase-orders', orgRoute(async ({ tx }) => ({ orders: await readPos(tx, 'true', []) })));
+  app.get('/v1/purchase-orders', orgRoute(async ({ tx }) => {
+    // The categories the studio has named on orders (0134), so "Issued to" offers them again. Read from the orders, never kept apart.
+    const named = await tx<{ category: string }[]>`
+      select distinct issued_category as category from purchase_orders where issued_category is not null order by 1`;
+    return { orders: await readPos(tx, 'true', []), categories: named.map((r) => r.category) };
+  }));
 
   app.get('/v1/shipments', orgRoute(async ({ tx }) => {
     const rows = await tx<Record<string, unknown>[]>`

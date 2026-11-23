@@ -152,7 +152,7 @@ export function registerDesignerHome(app: FastifyInstance, orgRoute: OrgRouteWra
            and due_on between current_date and current_date + 7)::text as orders_due_this_week,
         (select count(*) from material_requests where status = 'open')::text as open_requests,
         (select count(*) from shipments where status = 'in_transit')::text as shipments_in_transit,
-        (select count(*) from projects)::text as productions,
+        (select count(*) from projects where archived_at is null)::text as productions,
         (select count(*) from characters)::text as characters,
         (select count(*) from purchase_orders where status in ('sent','accepted','in_progress','ready'))::text as open_orders,
         (select count(*) from purchase_orders where status in ('sent','accepted','in_progress','ready')
@@ -195,8 +195,11 @@ export function registerDesignerHome(app: FastifyInstance, orgRoute: OrgRouteWra
       from (
         select 'breakdown' as kind, o.kind as label, null::text as detail, '/history' as href, o.created_at as at, o.created_by as by, o.id::text as id
           from breakdown_operations o
-        union all select 'order', po.title, v.name, '/vendors/' || po.vendor_id || '#orders', po.created_at, po.created_by, po.id::text
-          from purchase_orders po join vendors v on v.id = po.vendor_id
+        union all select 'order', po.title, coalesce(v.name, po.party_name),
+            case when po.vendor_id is null then '/designer/billing/orders' else '/vendors/' || po.vendor_id || '#orders' end,
+            po.created_at, po.created_by, po.id::text
+          -- An order issued outside the network (0134) has no workshop: it is still activity, named by its party.
+          from purchase_orders po left join vendors v on v.id = po.vendor_id
         union all select 'request', r.title, v.name, '/vendors/' || r.vendor_id || '/requests', r.created_at, r.created_by, r.id::text
           from material_requests r join vendors v on v.id = r.vendor_id
         union all select 'pattern', p.name, p.garment, case when p.vendor_id is null then '/vendors' else '/vendors/' || p.vendor_id || '/patterns' end, p.created_at, p.created_by, p.id::text

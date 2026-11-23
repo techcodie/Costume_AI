@@ -6,16 +6,20 @@ import { utcDate } from '../../../../../lib/format';
 import { apiFetch, readSession, unreadable } from '../../../../../lib/proxy';
 import { SamplePrintNote, isDemoOrg, type CurrentOrg } from '../../../../../components/SamplePrintNote';
 import { productionHouseOf } from '../../../../../lib/production-house';
-import { toDisplay, unitLabel } from '../../../../../lib/units';
-import { BODY_REGIONS_HEAD_TO_TOE, MEASUREMENT_TYPE_LABELS, REGION_LABELS } from '../../../../../lib/api';
-import type { MeasurementSpecificationDetail } from '../../../../../lib/api';
+import { toDisplay, unitLabel, type MeasurementUnit } from '../../../../../lib/units';
+import {
+  BODY_REGIONS_HEAD_TO_TOE, MEASUREMENT_TYPE_LABELS, REGION_LABELS,
+  TOLERANCE_SOURCE_LABELS, TOLERANCE_SOURCE_UNSTATED, VALUE_SOURCE_LABELS, VALUE_SOURCE_UNRECORDED,
+} from '../../../../../lib/api';
+import type { BodyRegion, MeasurementSpecificationDetail, SpecificationPom } from '../../../../../lib/api';
 import { garmentFit, resolveGarments, FIT_LABELS, GARMENT_PATTERNS } from '../../../../../lib/garment';
-import { bodyByRegion, fitForPom, pomBodyCm } from '../../../../../lib/fit';
+import { bodyByRegion, fitForPom, pomBodyCm, regionForPom } from '../../../../../lib/fit';
 import {
   BODY_MEASUREMENTS, KIND_LABEL, bindMeasurements, type Binding,
 } from '../../../../../lib/body-measurements';
 import { PrintButtonClient } from './PrintButtonClient';
 import { ApiUnreachable, NoSessionPrint } from '../../../../../components/StatePanels';
+import { hrefFor } from '../../../../../lib/entities';
 
 export const dynamic = 'force-dynamic';
 
@@ -126,6 +130,26 @@ function MetaRow({ label, id, value }: { label: string; id: string; value: strin
 }
 
 /** What a body measurement's binding means on paper, in one short phrase. */
+/**
+ * WHERE A MEASUREMENT'S NUMBER CAME FROM (Update 5, Prompt 14g; 0131), printed
+ * wherever the number is — every row, every source. Marking only the doubtful
+ * ones would teach a reader that an unmarked number was measured.
+ */
+function valueSourceText(pom: SpecificationPom): string {
+  return pom.valueSource === undefined || pom.valueSource === null
+    ? VALUE_SOURCE_UNRECORDED
+    : VALUE_SOURCE_LABELS[pom.valueSource];
+}
+
+/** "±1cm · house standard", or "· source not stated" where none was recorded. */
+function toleranceText(pom: SpecificationPom, unit: MeasurementUnit): string {
+  if (pom.toleranceCm === null) return '—';
+  const source = pom.toleranceSource === undefined || pom.toleranceSource === null
+    ? TOLERANCE_SOURCE_UNSTATED
+    : TOLERANCE_SOURCE_LABELS[pom.toleranceSource];
+  return `±${toDisplay(pom.toleranceCm, unit, 'length')}${unit} · ${source}`;
+}
+
 function bindingText(b: Binding): string {
   if (b.state === 'bound') return `From “${b.pomName}” in the table above`;
   if (b.state === 'several') return `Mean of ${String(b.count)} measurements in the table above`;
@@ -260,6 +284,11 @@ export default async function PrintableSpecPage(
    * of why it is not on paper.
    */
   const bound = bindMeasurements(spec.poms, spec.baseSizeLabel, {});
+  /* The body model repeats the table's numbers, so it repeats where they came
+     from too — every source behind a region, a mean's included. */
+  const bodySources = (region: BodyRegion): string => [...new Set(
+    spec.poms.filter((p) => regionForPom(p) === region).map(valueSourceText),
+  )].join('; ');
   const unitName = unit === 'cm' ? 'centimetres' : 'inches';
 
   return (
@@ -268,7 +297,7 @@ export default async function PrintableSpecPage(
       data-testid="print-sheet"
       data-sheet-kind={characterTable ? 'character' : 'size-chart'}
     >
-      <PrintButtonClient backHref={`/measurements/specs/${spec.id}`} />
+      <PrintButtonClient backHref={hrefFor('specification', spec.id)} />
 
       <header className="print-sheet__header">
         <div className="print-sheet__org" data-testid="print-production-house" data-source={houseSource}>
@@ -388,6 +417,7 @@ export default async function PrintableSpecPage(
                 </th>
               ))
             )}
+            <th>Value source</th>
             {characterTable ? null : <th>Grade</th>}
             <th>Tolerance (±, as set)</th>
             <th>Notes</th>
@@ -396,7 +426,7 @@ export default async function PrintableSpecPage(
         <tbody>
           {spec.poms.length === 0 ? (
             <tr>
-              <td colSpan={characterTable ? 6 : 6 + spec.sizeLabels.length}>No measurements recorded.</td>
+              <td colSpan={characterTable ? 7 : 7 + spec.sizeLabels.length}>No measurements recorded.</td>
             </tr>
           ) : spec.poms.map((pom) => (
             <tr
@@ -424,6 +454,13 @@ export default async function PrintableSpecPage(
                   </td>
                 ))
               )}
+              <td
+                className="print-sheet__source"
+                data-testid={`print-value-source-${pom.startLabel ?? ''}${pom.endLabel ?? ''}`}
+                data-source={pom.valueSource ?? 'unrecorded'}
+              >
+                {valueSourceText(pom)}
+              </td>
               {characterTable ? null : (
                 <td className="print-sheet__figure" data-testid={`print-grade-${pom.startLabel ?? ''}${pom.endLabel ?? ''}`}>
                   {pom.gradeIncrementCm === null
@@ -437,8 +474,13 @@ export default async function PrintableSpecPage(
                 added to anything — `fitForPom` does not read this field at all,
                 which is why the promise costs nothing to keep.
               */}
-              <td className="print-sheet__figure" data-testid={`print-tolerance-${pom.startLabel ?? ''}${pom.endLabel ?? ''}`} data-source={pom.toleranceCm === null ? 'unset' : 'person'}>
-                {pom.toleranceCm === null ? '—' : `±${toDisplay(pom.toleranceCm, unit, 'length')}${unit}`}
+              <td
+                className="print-sheet__figure"
+                data-testid={`print-tolerance-${pom.startLabel ?? ''}${pom.endLabel ?? ''}`}
+                data-source={pom.toleranceCm === null ? 'unset' : 'person'}
+                data-tolerance-source={pom.toleranceCm === null ? '' : pom.toleranceSource ?? 'unstated'}
+              >
+                {toleranceText(pom, unit)}
               </td>
               <td>{pom.notes ?? '—'}</td>
             </tr>
@@ -462,7 +504,10 @@ export default async function PrintableSpecPage(
       <dl className="print-sheet__provenance" data-testid="print-provenance">
         <dt>Body values</dt>
         <dd>
-          Entered per measurement by whoever built this specification.
+          Entered per measurement by whoever built this specification, and each row says how: typed, from points
+          placed on the grid or a photo, from a body-type preset, from a projection, or copied from a person’s
+          measurements. A preset or a projection was not measured. “Source not recorded” is a value entered before
+          the sheet kept sources — not a guess at one.
           {characterTable
             ? ' One value per measurement: this person’s own.'
             : ` A size other than the base is the base plus the grade per step; a value set by hand in one size is printed as it was set.`}
@@ -475,8 +520,10 @@ export default async function PrintableSpecPage(
         )}
         <dt>Tolerance</dt>
         <dd>
-          Set per measurement by a person, in the unit of this sheet. A dash means none was set — never ±0, and never
-          a product default: this product has no default tolerance to apply.
+          Set per measurement by a person, in the unit of this sheet, with where it came from: the house standard, the
+          pattern block, the fabric’s behaviour, a fitting, or typed with no reason given — “source not stated” where
+          none was recorded. A dash means none was set — never ±0, and never a product default: this product has no
+          default tolerance to apply.
         </dd>
         <dt>Ease</dt>
         <dd>
@@ -527,7 +574,7 @@ export default async function PrintableSpecPage(
                   <td className="print-sheet__value print-sheet__figure">
                     {onPaper ? orDash(toDisplay(b.valueCm, unit, 'length')) : '—'}
                   </td>
-                  <td>{bindingText(b)}</td>
+                  <td>{bindingText(b)}{onPaper && def.region !== null ? ` · ${bodySources(def.region)}` : null}</td>
                 </tr>
               );
             })}
@@ -623,6 +670,7 @@ export default async function PrintableSpecPage(
                   <tr>
                     <th>Point of Measure</th>
                     <th>Body ({unitLabel('length', unit)})</th>
+                    <th>Body from</th>
                     <th>Ease</th>
                     <th>Garment</th>
                   </tr>
@@ -639,6 +687,12 @@ export default async function PrintableSpecPage(
                     >
                       <td>{pom.pomName ?? '—'}</td>
                       <td className="print-sheet__figure">{toDisplay(fit.bodyCm, unit, 'length')}</td>
+                      <td
+                        className="print-sheet__source"
+                        data-testid={`print-fit-source-${garment.config.id}-${pom.startLabel ?? ''}${pom.endLabel ?? ''}`}
+                      >
+                        {valueSourceText(pom)}
+                      </td>
                       <td className="print-sheet__figure">{easeText(fit)}</td>
                       <td className="print-sheet__garment print-sheet__figure">
                         {derived(fit.garmentCm, fit.status === 'applied')}

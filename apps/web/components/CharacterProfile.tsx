@@ -13,7 +13,7 @@
  * measurement record exists, and the parser's counts are shown as they are.
  */
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { Character } from '../lib/api';
@@ -25,6 +25,7 @@ import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
 import { ConfirmAction } from './ConfirmAction';
 import { Monogram } from './Monogram';
 import { TOAST_EVENT } from './Toast';
+import { hrefFor } from '../lib/entities';
 
 const toast = (detail: string): void => { window.dispatchEvent(new CustomEvent(TOAST_EVENT, { detail })); };
 const errorOf = async (r: Response, fallback: string): Promise<string> =>
@@ -36,8 +37,30 @@ const VIEW_KEY = 'characters-view';
 
 export function CharacterLibrary({ characters, profiles }: { characters: Character[]; profiles: Profile[] }): React.ReactElement {
   const byId = useMemo(() => new Map(profiles.map((p) => [p.characterId, p])), [profiles]);
-  const [query, setQuery] = useState('');
-  const [gender, setGender] = useState<Gender | 'none' | 'all'>('all');
+  /* Update 5, Prompt 15g: the search and the gender filter live in the URL
+     (`?q=&gender=`), so Back returns to the same list and a filtered roster can
+     be shared as a link. The field keeps its own state while typing; the URL
+     follows it (replace, never push: a filter refines this place). The
+     browser's own replaceState, which Next's router follows: the list is
+     filtered here, so a router navigation asked the server for the page again
+     on every keystroke, and a reload before it answered restored the filter
+     before last. */
+  const params = useSearchParams();
+  const pathname = usePathname();
+  const startGender = params.get('gender');
+  const [query, setQueryState] = useState(params.get('q') ?? '');
+  const [gender, setGenderState] = useState<Gender | 'none' | 'all'>(
+    startGender === 'none' || (startGender !== null && Object.prototype.hasOwnProperty.call(GENDER_LABEL, startGender))
+      ? startGender as Gender | 'none' : 'all');
+  const writeUrl = (q: string, g: Gender | 'none' | 'all'): void => {
+    const next = new URLSearchParams(window.location.search);
+    if (q === '') next.delete('q'); else next.set('q', q);
+    if (g === 'all') next.delete('gender'); else next.set('gender', g);
+    const qs = next.toString();
+    window.history.replaceState(null, '', qs === '' ? pathname : `${pathname}?${qs}`);
+  };
+  const setQuery = (v: string): void => { setQueryState(v); writeUrl(v, gender); };
+  const setGender = (g: Gender | 'none' | 'all'): void => { setGenderState(g); writeUrl(query, g); };
   const [view, setView] = useState<'cards' | 'roster'>('cards');
   const [dialog, setDialog] = useState(false);
   useEffect(() => {
@@ -95,7 +118,7 @@ export function CharacterLibrary({ characters, profiles }: { characters: Charact
             const p = byId.get(c.id);
             return (
               <li key={c.id}>
-                <Link href={`/characters/${c.id}`} className="cprof__card" data-testid="character-card" data-character={c.id}>
+                <Link href={hrefFor('character', c.id)} className="cprof__card" data-testid="character-card" data-character={c.id}>
                   <div className="cprof__card-photo">
                     {p?.photoUrl == null ? <Monogram name={c.canonicalName} size="fill" /> : <img src={p.photoUrl} alt="" />}
                     <div className="cprof__card-over">
@@ -117,7 +140,7 @@ export function CharacterLibrary({ characters, profiles }: { characters: Charact
       ) : (
         <div className="roster" data-testid="roster">
           {shown.map((c) => (
-            <Link key={c.id} href={`/characters/${c.id}`} className="roster-card" data-testid="character-card" data-character={c.id}>
+            <Link key={c.id} href={hrefFor('character', c.id)} className="roster-card" data-testid="character-card" data-character={c.id}>
               <h3 className="roster-card__name">{c.canonicalName}</h3>
               <dl className="roster-card__facts">
                 <div className="roster-card__fact"><dt>Scenes</dt><dd>{c.sceneCount}</dd></div>
@@ -248,16 +271,66 @@ export function ActorContact({ actor }: { actor: Actor }): React.ReactElement {
 interface HmItem { id: string; title: string; section: string; note: string | null; chosen: boolean; imageUrl: string | null; createdAt: string; createdBy: string }
 const FEATURES = ['eyebrows', 'nose', 'jaw', 'lips', 'eyes', 'beard'] as const;
 const SECTION_LABEL: Record<string, string> = { hair: 'Hairstyle', eyebrows: 'Eyebrows', nose: 'Nose', jaw: 'Jaw', lips: 'Lips', eyes: 'Eyes', beard: 'Beard' };
+/* preview36's five starting points for the hairstyle generator (design 11148–11154), each a label and its words. */
+const HAIR_PRESETS = [
+  ['Low chignon', 'clean low chignon with pearl pins'],
+  ['Braided crown', 'loose braided crown with baby hair'],
+  ['Wet bob', 'wet-look bob with deep side part'],
+  ['90s blowout', '90s blowout with curtain bangs'],
+  ['Half-up regal', 'regal half-up half-down with thin braids'],
+] as const;
 
+/*
+ * THE AI HAIRSTYLE GENERATOR (preview36 cp-hair; preview36 completion): the
+ * image generation the Image workspace uses, within the plan's monthly
+ * allowance (apps/api/src/routes/hairstyles.ts). Each picture is kept as one of
+ * this character's hairstyle references and labelled as generated — by its
+ * bytes, so an uploaded photograph is never labelled so. A refusal (the
+ * allowance used up, no image service set up) is the server's sentence, shown
+ * as it is.
+ */
 export function HairMakeup({ characterId }: { characterId: string }): React.ReactElement {
   const [items, setItems] = useState<HmItem[] | null>(null);
   const [titles, setTitles] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
+  /** Which references were generated, by item id, with who drew them; null until read. */
+  const [generated, setGenerated] = useState<Map<string, string> | null>(null);
+  const [prompt, setPrompt] = useState('');
+  const [generating, setGenerating] = useState(false);
+  const [genProblem, setGenProblem] = useState<string | null>(null);
   const load = useCallback(async () => {
-    const r = await fetch(`/api/character-profile/${characterId}/hair-makeup`).catch(() => null);
+    const [r, g] = await Promise.all([
+      fetch(`/api/character-profile/${characterId}/hair-makeup`).catch(() => null),
+      fetch(`/api/character-profile/${characterId}/hairstyles/generated`).catch(() => null),
+    ]);
     if (r === null || !r.ok) { setError('Could not load references.'); return; }
     setItems(((await r.json()) as { items: HmItem[] }).items);
+    if (g !== null && g.ok) {
+      const body = (await g.json()) as { generated?: { itemId: string; modelLabel: string }[] };
+      setGenerated(new Map((body.generated ?? []).map((x) => [x.itemId, x.modelLabel])));
+    }
   }, [characterId]);
+  const generate = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault();
+    if (generating) return;
+    const words = prompt.trim();
+    if (words.length < 3) { setGenProblem('Describe the hairstyle first.'); return; }
+    setGenerating(true); setGenProblem(null);
+    try {
+      const r = await fetch(`/api/character-profile/${characterId}/hairstyles/generate`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt: words }),
+      });
+      const body = await r.json().catch(() => null) as { message?: string; error?: string } | null;
+      if (!r.ok) { setGenProblem(body?.message ?? body?.error ?? 'The picture was not made. Try again.'); return; }
+      setPrompt('');
+      toast('Hairstyle generated and kept with the references');
+      await load();
+    } catch {
+      setGenProblem('The studio could not be reached. Try again.');
+    } finally {
+      setGenerating(false);
+    }
+  };
   useEffect(() => { void load(); }, [load]);
   const add = async (section: string, file: File): Promise<void> => {
     const title = (titles[section] ?? '').trim();
@@ -291,21 +364,42 @@ export function HairMakeup({ characterId }: { characterId: string }): React.Reac
       <section className="tprof__panel" data-testid="hm-hair">
         <div className="tprof__panel-head">
           <h3 className="tprof__panel-title">Hairstyle references</h3>
-          <button type="button" className="button button--ghost button--sm" disabled aria-label="Generate with AI — not connected yet" data-testid="hm-ai">Generate with AI — not connected yet</button>
         </div>
+        <form className="hmgen" onSubmit={(e) => { void generate(e); }} data-testid="hm-generator" aria-label="AI hairstyle generator">
+          <span className="hmgen__kicker">AI hairstyle generator</span>
+          <div className="hmgen__row">
+            <input className="phx__input" value={prompt} maxLength={400} placeholder="e.g. period military updo with side-swept curls"
+              aria-label="Describe the hairstyle" data-testid="hm-gen-prompt" onChange={(e) => setPrompt(e.target.value)} />
+            <button type="submit" className="button button--primary button--sm" disabled={generating} data-testid="hm-generate">
+              {generating ? 'Generating…' : 'Generate'}
+            </button>
+          </div>
+          <div className="hmgen__presets">
+            {HAIR_PRESETS.map(([label, words]) => (
+              <button key={label} type="button" className="hmgen__preset" data-testid="hm-gen-preset" data-preset={label}
+                onClick={() => setPrompt(words)}>{label}</button>
+            ))}
+          </div>
+          <p className="hmgen__note">Each picture is generated by an image service, uses one of this month&rsquo;s generations, and is kept below.</p>
+          {genProblem === null ? null : <p className="tlib__error" role="alert" data-testid="hm-gen-problem">{genProblem}</p>}
+        </form>
         {adder('hair')}
         {items !== null && of('hair').length === 0 ? <p className="tlib__empty">No hairstyle references yet.</p> : null}
         <ul className="dcreate__refs">
-          {of('hair').map((i) => (
-            <li key={i.id} data-testid="hm-item" data-item={i.id} data-chosen={String(i.chosen)}>
-              {i.imageUrl === null ? <Monogram name={i.title} /> : <img src={i.imageUrl} alt={i.title} />}
-              <span>{i.title}{i.chosen ? <span className="tprof__pill"> Chosen</span> : null}</span>
+          {of('hair').map((i) => {
+            const by = generated?.get(i.id);
+            return (
+            <li key={i.id} data-testid="hm-item" data-item={i.id} data-chosen={String(i.chosen)} data-generated={by === undefined ? 'false' : 'true'}>
+              {i.imageUrl === null ? <Monogram name={i.title} /> : <img src={i.imageUrl} alt={by === undefined ? i.title : `${i.title} (generated image)`} />}
+              <span>{i.title}{i.chosen ? <span className="tprof__pill"> Chosen</span> : null}
+                {by === undefined ? null : <span className="tprof__pill" title={`Generated by ${by}`} data-testid="hm-generated"> Generated</span>}</span>
               <span className="tlib__actions">
                 {i.chosen ? null : <button type="button" className="button button--ghost button--sm" data-testid={`hm-choose-${i.id}`} onClick={() => { void choose(i.id); }}>Choose</button>}
                 <ConfirmAction label="Delete" confirmLabel="Delete reference" consequence="This reference is deleted." testid={`hm-delete-${i.id}`} onConfirm={() => { void remove(i.id); }} />
               </span>
             </li>
-          ))}
+            );
+          })}
         </ul>
       </section>
       <div className="cprof__features">
@@ -460,7 +554,7 @@ export function CoStarCards({ coStars }: { coStars: CoStar[] }): React.ReactElem
           <p className="dhome__label">Shared scenes</p>
           <ul>{open.shared.map((s) => <li key={s.key}>{s.label}</li>)}</ul>
           {actors.map((a) => <p key={a.id} className="tprof__muted">Played by {a.name}{a.agent === null ? '' : ` · agent ${a.agent}`}{a.phone === null ? '' : ` · ${a.phone}`}</p>)}
-          {open.id === null ? null : <Link className="button button--ghost button--sm" href={`/characters/${open.id}/identity`} data-testid="costar-full">Open full profile</Link>}
+          {open.id === null ? null : <Link className="button button--ghost button--sm" href={hrefFor('character', open.id, { view: 'identity' })} data-testid="costar-full">Open full profile</Link>}
         </aside>
       )}
     </div>

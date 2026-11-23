@@ -210,12 +210,19 @@ test.describe('the production measurement sheet', () => {
     await expect(page.getByTestId('print-status')).toHaveText('Draft');
 
     const table = page.getByTestId('print-table');
+    /* Value source (Update 5, Prompt 14g): every row says where its number came
+       from — this one is two points placed on the grid — and the tolerance,
+       typed with no reason chosen, says that too. */
     await expect(table.locator('thead th'))
-      .toHaveText(['Point of Measure', 'Points', 'Type', 'Body (cm)', 'Tolerance (±, as set)', 'Notes']);
+      .toHaveText(['Point of Measure', 'Points', 'Type', 'Body (cm)', 'Value source', 'Tolerance (±, as set)', 'Notes']);
     const row = page.getByTestId('print-pom-AB');
-    await expect(row.locator('td')).toHaveText(['Chest', 'A–B', 'Point-to-point', '100', '±0.5cm', 'Ease over the ribs']);
+    await expect(row.locator('td')).toHaveText([
+      'Chest', 'A–B', 'Point-to-point', '100', 'From points placed on the grid or a photo',
+      '±0.5cm · typed, no reason given', 'Ease over the ribs',
+    ]);
     /* The tolerance a cutter works to says it was a person's: set, not defaulted. */
     await expect(page.getByTestId('print-tolerance-AB')).toHaveAttribute('data-source', 'person');
+    await expect(page.getByTestId('print-tolerance-AB')).toHaveAttribute('data-tolerance-source', 'typed');
     /* One person, one column: no size is printed, no grade, no base. */
     await expect(table.locator('thead')).not.toContainText('XS');
     await expect(page.getByTestId('print-base-size')).toHaveCount(0);

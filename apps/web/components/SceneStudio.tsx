@@ -242,7 +242,7 @@ export function SceneStudio({
 
   /* THE HEADER NAMES WHAT IS ON SCREEN. It was rendered by the server before
      any upload or draft switch, so it is told — see ScriptCrumb.tsx. */
-  useEffect(() => { announceScript(script?.filename ?? null); }, [script]);
+  useEffect(() => { announceScript(script?.filename ?? null, script?.id ?? null); }, [script]);
   const fileInput = useRef<HTMLInputElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
 

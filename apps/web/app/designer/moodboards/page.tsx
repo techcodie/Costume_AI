@@ -2,11 +2,18 @@
  * Designer Home — Moodboards: every board in every production, as the design's
  * board cards. Read through the existing per-production moodboard route; no
  * moodboard file is changed. A board opens in Moodboards, where it is edited.
+ *
+ * EACH CARD OPENS ITS BOARD (preview36 8393–8432: every `.pin-board` is a
+ * click target). The link is the board's own address, by its id —
+ * `hrefFor('moodboard', id)` — so a board of the session's production opens
+ * on Mood board, and a board of another production lands on Mood board's "in
+ * another production" panel with the switch (Update 5, Prompt 15b).
  */
 import Link from 'next/link';
 
 import { DesignerFrame } from '../../../components/DesignerFrame';
 import { LineArt } from '../../../components/LineArt';
+import { hrefFor } from '../../../lib/entities';
 import { apiFetch, readSession } from '../../../lib/proxy';
 import { productionsForPickers } from '../projects';
 
@@ -43,16 +50,18 @@ export default async function Moodboards(): Promise<React.ReactElement> {
             {boards.map((b) => {
               const shown = b.images.filter((i) => i.available && i.url !== null).slice(0, 3);
               return (
-                <li key={b.id} className="dcreate__board" data-testid="designer-moodboard" data-board={b.id}>
-                  <div className="dcreate__board-images">
-                    {shown.length === 0 ? <LineArt name="document" /> : shown.map((i, n) => (
-                      <img key={i.id} src={i.url ?? ''} alt="" className={n === 0 ? 'is-large' : undefined} />
-                    ))}
-                  </div>
-                  <strong>{b.name}</strong>
-                  <span className="tprof__muted" data-testid={`designer-moodboard-count-${b.id}`}>
-                    {b.imagesTotal} image{b.imagesTotal === 1 ? '' : 's'} · {b.projectTitle}{b.characterName == null ? '' : ` · ${b.characterName}`}
-                  </span>
+                <li key={b.id} className="dcreate__board dstudio-board" data-testid="designer-moodboard" data-board={b.id}>
+                  <Link className="dstudio-board__link" href={hrefFor('moodboard', b.id)} data-testid={`designer-moodboard-open-${b.id}`}>
+                    <div className="dcreate__board-images">
+                      {shown.length === 0 ? <LineArt name="document" /> : shown.map((i, n) => (
+                        <img key={i.id} src={i.url ?? ''} alt="" className={n === 0 ? 'is-large' : undefined} />
+                      ))}
+                    </div>
+                    <strong>{b.name}</strong>
+                    <span className="tprof__muted" data-testid={`designer-moodboard-count-${b.id}`}>
+                      {b.imagesTotal} image{b.imagesTotal === 1 ? '' : 's'} · {b.projectTitle}{b.characterName == null ? '' : ` · ${b.characterName}`}
+                    </span>
+                  </Link>
                 </li>
               );
             })}

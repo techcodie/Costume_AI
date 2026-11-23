@@ -24,6 +24,7 @@ import { PageShell } from '../../components/PageShell';
 import { ProjectCards } from '../../components/Sections';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 import { loadProjectRows } from '../../lib/project-profile';
+import { hrefFor } from '../../lib/entities';
 
 export const dynamic = 'force-dynamic';
 
@@ -133,7 +134,7 @@ export default async function Projects(): Promise<React.ReactElement> {
             <tbody>
               {projects.map((project) => (
                 <tr key={project.id} data-testid="project-row" data-project={project.id}>
-                  <td><Link href={`/projects/${project.id}`} data-testid="project-row-open">{project.title}</Link></td>
+                  <td><Link href={hrefFor('production', project.id)} data-testid="project-row-open">{project.title}</Link></td>
                   <td data-testid="project-house" data-source={project.productionHouseSource}>
                     {project.productionHouse ?? (
                       <span className="summary__unset">not set</span>

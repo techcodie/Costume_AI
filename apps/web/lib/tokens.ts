@@ -93,7 +93,7 @@ export const COLOR = {
   /** AA ochre for small text — section kickers, SOON tags, refusals (a
    *  refusal is a stated limit, not a fault and not a link). */
   highlightInk: '#875d1b',
-  /** For the italic half of a 30px page title only: 3.76:1 passes for large
+  /** For the italic half of a 34px page title only: 3.76:1 passes for large
    *  text, and white on it is 4.59:1 (the Students corner button). */
   highlightTitle: '#9c6c1f',
   /** The banner and tag ground. */
@@ -203,12 +203,17 @@ export const FONT = {
 } as const;
 
 /**
- * Kept at the prototype's values, half-pixels and all, except body (14px) and
- * h2 (24px), which are the approved design's.
+ * Kept at the prototype's values, half-pixels and all, except body (14px),
+ * which is the approved design's.
  *
  * `meta` at 12.5px carries 595 of roughly 1,200 sized elements. Rounding it to
  * 12 or 13 would move the entire machine-generated layer, which is most of the
  * screen. A test guards `meta` and `bodyLg` on purpose.
+ *
+ * THE NEW LOOK'S TYPE SCALE (Update 5, Prompt 17.3): three display sizes, the
+ * third being the page title (34px, which was 30px), h2 22px (was 24px) and h3
+ * 18px (was 19px), and 15px for a page's one purpose line. `display` (30px)
+ * went with the old page title: nothing rendered it.
  */
 export const SIZE = {
   micro: '11.5px',
@@ -216,13 +221,19 @@ export const SIZE = {
   body: '14px',
   bodyLg: '13.5px',
   h4: '14px',
+  /** A page's one purpose line under its title. */
+  intro: '15px',
   title: '17px',
   ledger: '18px',
-  h3: '19px',
-  h2: '24px',
-  display: '30px',
-  /** The page title: Fraunces 30px/600. */
-  pageTitle: '30px',
+  h3: '18px',
+  h2: '22px',
+  /** The sign-in's headline. */
+  display1: '48px',
+  /** The sign-in's glass-panel title. */
+  display2: '40px',
+  /** The page title: Fraunces 34px/600. `--size-page-title` points at it. */
+  display3: '34px',
+  pageTitle: '34px',
 } as const;
 
 export const WEIGHT = { normal: 400, medium: 500, semibold: 600, bold: 700 } as const;
@@ -241,6 +252,8 @@ export const TRACKING = { label: '.7px', mono: '.5px', heading: '-.2px' } as con
  */
 export const RADIUS = {
   sharp: '6px', base: '10px', card: '16px', panel: '18px', pill: '999px',
+  /** The sign-in's glass panel (Update 5, Prompt 17.3). */
+  hero: '28px',
 } as const;
 
 /**
@@ -317,6 +330,97 @@ export const OVERLAY = {
   /** The only shadow in the product: floating things alone (dialogs, the Help
    *  panel, the command palette, dropdown menus). Cards and buttons are flat. */
   shadow: '0 18px 48px -18px rgba(15, 39, 67, .35)',
+} as const;
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * THE NEW LOOK — Update 5, Prompt 17.3. ADDED, nothing above changed meaning
+ * (the type scale's three moved sizes are noted on SIZE). Mirrored in the
+ * first `:root` block of `app/globals.css`; Noir's dark variants are in
+ * `app/themes.css`, and every other theme inherits these. Every text/ground
+ * pair was measured before it was written (the pack's Appendix C) and is
+ * measured again, in every theme, by `tests/themes.spec.ts`.
+ * ───────────────────────────────────────────────────────────────────────── */
+
+/**
+ * The eight roles' colours: a pastel tile and an ink that clears AA on it and
+ * on the surface (lowest 5.29:1, the freelancer's ink on its tile). A role's
+ * colour appears only where that role is meant — a role card, a role's home —
+ * never as decoration. `house` is the Production House (role key `production`).
+ */
+export const ROLE_COLOR = {
+  house: { tile: '#fbf0d9', ink: '#80520f' },
+  designer: { tile: '#fbe4ef', ink: '#9c1f5e' },
+  tailor: { tile: '#e2f4e8', ink: '#1f6b3e' },
+  freelancer: { tile: '#fde8dc', ink: '#a2431a' },
+  cast: { tile: '#e1f1fb', ink: '#155e8c' },
+  crew: { tile: '#e3edfb', ink: '#1d4f91' },
+  director: { tile: '#eee6fb', ink: '#5a3aa0' },
+  student: { tile: '#e8f3dc', ink: '#43661d' },
+} as const;
+
+/**
+ * The brand panel: the sign-in's navy, emails, print covers. The same in every
+ * theme — it is the brand, not a surface. Gold is 9.09:1 and ivory 13.55:1 on
+ * the deep navy; the scrim sits over the sign-in's video so text over it
+ * measures as text on navy (6.64:1 for gold at the scrim's lightest point).
+ */
+export const BRAND = {
+  navyDeep: '#0e1a2b',
+  navy: '#13263f',
+  gold: '#e2b45c',
+  ivory: '#e9e2d2',
+  chipInk: '#f3e3bd',
+  scrim: 'linear-gradient(180deg, rgba(14, 26, 43, .70) 0%, rgba(14, 26, 43, .82) 55%, rgba(14, 26, 43, .92) 100%)',
+} as const;
+
+/**
+ * Glass, over a blurred picture. `solid` is the glass's effective colour over
+ * the sign-in's lightened poster, and the panel's own ground where a browser
+ * cannot blur behind it — so the text on the glass is measured against it.
+ */
+export const GLASS = {
+  bg: 'rgba(255, 253, 245, .78)',
+  border: 'rgba(255, 255, 255, .72)',
+  blur: '20px',
+  shadow: '0 30px 80px -30px rgba(14, 26, 43, .45)',
+  solid: '#f4eee2',
+} as const;
+
+/**
+ * The two pills. Gold marks THE one special action — "Prepare a proposal",
+ * "Choose <plan>", the sign-in's primary — and nothing else; navy on it is
+ * 7.24:1. The AI pill is navy into bronze with white text (11.63:1 and 5.91:1
+ * at its two ends): the research pill and the floating helper.
+ */
+export const PILL = {
+  goldBg: '#f2c66d',
+  goldInk: '#1b3a5c',
+  aiFrom: '#1b3a5c',
+  aiTo: '#8a5a12',
+} as const;
+
+/** Elevation: a card's hairline lift, a hover or a menu, a dialog. */
+export const SHADOW = {
+  one: '0 1px 2px rgba(27, 42, 58, .06), 0 1px 1px rgba(27, 42, 58, .04)',
+  two: '0 10px 30px -12px rgba(27, 42, 58, .28)',
+  three: '0 24px 60px -20px rgba(27, 42, 58, .35)',
+} as const;
+
+/**
+ * The focus ring: navy on light (11:1). On the brand panel it is gold on the
+ * deep navy. Never gold on ivory: that fails the 3:1 non-text contrast rule.
+ */
+export const FOCUS = {
+  ring: '0 0 0 2px var(--surface), 0 0 0 4px var(--accent)',
+  ringBrand: '0 0 0 2px var(--brand-navy-deep), 0 0 0 4px var(--brand-gold)',
+} as const;
+
+/** Motion explains — where something came from or went. 1ms each under reduced motion. */
+export const MOTION = {
+  ease: 'cubic-bezier(.2, .7, .2, 1)',
+  dur1: '120ms',
+  dur2: '200ms',
+  dur3: '320ms',
 } as const;
 
 /* ─────────────────────────────────────────────────────────────────────────

@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import postgres from 'postgres';
 
-import { OWNER_URL, seedOrg, signToken, useSession, type Seeded } from './fixtures';
+import { OWNER_URL, pageReady, seedOrg, signToken, useSession, type Seeded } from './fixtures';
 
 async function withSql<T>(run: (sql: postgres.Sql) => Promise<T>): Promise<T> {
   const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
@@ -69,6 +69,7 @@ test.describe('the overview', () => {
   test('the quick-add bar saves a research note, and it appears in the feed and on Research', async ({ page, context }) => {
     await signedIn(page, context, 'dh-quick');
     await page.goto('/designer');
+    await pageReady(page);
     await page.getByTestId('designer-quicknote-input').fill('Check brass button suppliers');
     await page.getByTestId('designer-quicknote-save').click();
     await expect(page.getByText('Note saved to Research')).toBeVisible();
@@ -80,16 +81,33 @@ test.describe('the overview', () => {
 });
 
 test.describe('research notes', () => {
-  test('the AI control is disabled and says so; a note is private to its author', async ({ page, context, browser }) => {
+  /* preview36's "AI Research" tab: the button that was "Ask AI — not connected yet" opens the
+     research the Menu bar opens, which searches what you keep — this note among it. */
+  test('Ask Costume AI Research opens the working research, which finds a saved note; a note is private to its author', async ({ page, context, browser }) => {
     const org = await signedIn(page, context, 'dh-private');
     await page.goto('/designer/research');
-    const ai = page.getByTestId('research-ai');
-    await expect(ai).toBeDisabled();
-    await expect(ai).toHaveAccessibleName('Ask AI — not connected yet');
+    await pageReady(page);
     await page.getByTestId('research-title').fill('Naval insignia, 1812');
     await page.getByTestId('research-tags').fill('period, navy');
     await page.getByTestId('research-save').click();
     await expect(page.getByTestId('research-note')).toHaveCount(1);
+    const noteId = await page.getByTestId('research-note').getAttribute('data-note');
+    expect(noteId).toMatch(/^[0-9a-f-]{36}$/);
+
+    const open = page.getByTestId('research-open');
+    await expect(open).toBeEnabled();
+    await expect(open).toHaveAccessibleName('Ask Costume AI Research');
+    await expect(open).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByTestId('research-panel')).toHaveCount(0);
+    await open.click();
+    await expect(open).toHaveAttribute('aria-expanded', 'true');
+    const panel = page.getByTestId('research-panel');
+    await expect(panel).toBeVisible();
+    await panel.getByTestId('research-question').pressSequentially('naval insignia');
+    await panel.getByTestId('research-search').click();
+    await expect(panel.locator(`[data-testid="research-point"][data-source="note:${noteId}"]`)).toContainText('Naval insignia, 1812');
+    await panel.getByTestId('research-panel-close').click();
+    await expect(page.getByTestId('research-panel')).toHaveCount(0);
 
     const second = randomUUID();
     await withSql(async (sql) => {
@@ -131,6 +149,56 @@ test.describe('the libraries', () => {
     await page.getByTestId(`personal-clients-delete-${id}-confirm`).click();
     await expect(page.getByText('Deleted')).toBeVisible();
     await expect(page.getByTestId('personal-clients-item')).toHaveCount(0);
+  });
+
+  /*
+   * preview36 7632: a money figure per client ("YTD revenue"). Here it is what
+   * the client was billed this financial year (from 1 April): sent and paid
+   * sales bills only, shown only where there are some. And a house's name opens
+   * that house's profile, not the directory.
+   */
+  test('clients: billed this financial year, only where there are bills; a house’s name opens its profile', async ({ page, context }) => {
+    const org = await signedIn(page, context, 'dh-billed');
+    const ids = await withSql(async (sql) => {
+      const [h1] = await sql<{ id: string }[]>`insert into production_houses (org_id, name, created_by) values (${org.orgId}, 'Lantern Pictures', ${org.userId}::uuid) returning id`;
+      const [h2] = await sql<{ id: string }[]>`insert into production_houses (org_id, name, created_by) values (${org.orgId}, 'Quiet Hour Films', ${org.userId}::uuid) returning id`;
+      const [c] = await sql<{ id: string }[]>`insert into personal_clients (org_id, name, created_by) values (${org.orgId}, 'A. Okafor', ${org.userId}::uuid) returning id`;
+      const bill = async (client: { house?: string; personal?: string }, status: string, rate: number, quantity = 1): Promise<void> => {
+        const [b] = await sql<{ id: string }[]>`
+          insert into sales_bills (org_id, production_house_id, personal_client_id, issued_on, status, paid_on, currency, created_by)
+          values (${org.orgId}, ${client.house ?? null}, ${client.personal ?? null}, current_date, ${status},
+                  case when ${status}::text = 'paid' then current_date end, 'INR', ${org.userId}::uuid) returning id`;
+        await sql`insert into sales_bill_lines (org_id, sales_bill_id, description, quantity, rate_minor, created_by)
+          values (${org.orgId}, ${b?.id ?? ''}, 'Costume design', ${quantity}, ${rate}, ${org.userId}::uuid)`;
+      };
+      // Lantern: ₹200 sent and ₹50 paid count; a ₹999 draft does not.
+      await bill({ house: h1?.id ?? '' }, 'sent', 10_000, 2);
+      await bill({ house: h1?.id ?? '' }, 'paid', 5_000);
+      await bill({ house: h1?.id ?? '' }, 'draft', 99_900);
+      // Quiet Hour has only a draft, so no figure. Okafor: one ₹75 bill.
+      await bill({ house: h2?.id ?? '' }, 'draft', 12_300);
+      await bill({ personal: c?.id ?? '' }, 'sent', 7_500);
+      return { lantern: h1?.id ?? '', quiet: h2?.id ?? '', okafor: c?.id ?? '' };
+    });
+    await page.goto('/designer/clients');
+    await pageReady(page);
+    const lantern = page.getByTestId(`clients-billed-${ids.lantern}`);
+    await expect(lantern).toContainText('Billed this financial year');
+    await expect(lantern).toContainText('₹250');
+    await expect(lantern).toContainText(/2 bills since 1 Apr \d{4}/);
+    // The figure for Lantern is drawn, so the read has landed: Quiet Hour's absence is the answer, not a race.
+    await expect(page.locator(`[data-testid="clients-house"][data-house="${ids.quiet}"]`)).toBeVisible();
+    await expect(page.getByTestId(`clients-billed-${ids.quiet}`)).toHaveCount(0);
+
+    await page.getByTestId('clients-sub-personal').click();
+    const okafor = page.getByTestId(`clients-billed-${ids.okafor}`);
+    await expect(okafor).toContainText('₹75');
+    await expect(okafor).toContainText('1 bill since');
+
+    await page.getByTestId('clients-sub-houses').click();
+    await page.getByTestId(`clients-house-open-${ids.lantern}`).click();
+    await expect(page).toHaveURL(new RegExp(`/houses/${ids.lantern}$`));
+    await expect(page.locator(`[data-testid="house-profile"][data-house="${ids.lantern}"]`)).toBeVisible();
   });
 
   test('closet: a piece saved with the category the select showed, and chips counting it', async ({ page, context }) => {

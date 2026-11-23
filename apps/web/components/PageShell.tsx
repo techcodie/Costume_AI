@@ -26,9 +26,10 @@
  *
  * ── WHAT IT DELIBERATELY DOES NOT OWN ──
  *
- *   THE FOUR PRINT SURFACES. `/breakdown/print`,
- *   `/breakdown/print/character`, `/measurements/specs/[id]/print` and the
- *   costume sheet are designed to go on paper. They must never acquire a
+ *   THE PRINT SURFACES. `/breakdown/print`,
+ *   `/breakdown/print/character`, `/measurements/specs/[id]/print`, the
+ *   costume sheet and the fit card (`/characters/[id]/fit-card`, Update 5,
+ *   Prompt 14f) are designed to go on paper. They must never acquire a
  *   sidebar, so they do not use this and must not be moved onto it. They share
  *   `NoSessionPrint` instead, which refuses WITHOUT rendering a password field
  *   — a sheet meant for printing must not put one on paper.
@@ -87,8 +88,12 @@
  * session's project BY ID. A failed read leaves the name off rather than
  * guessing one — the crumb then starts at the section.
  */
+import { CareProvider } from './CareContext';
+import { AnnouncementBanner } from './AnnouncementBanner';
+import { CareStrip } from './CareStrip';
 import { ContextBar, type ContextBarFacts } from './ContextBar';
 import { CornerSwitch } from './CornerSwitch';
+import { CostumeAiHelper } from './CostumeAiHelper';
 import { DemoBanner } from './DemoBanner';
 import { DevBanner } from './DevBanner';
 import { HelpButton } from './HelpPanel';
@@ -96,14 +101,22 @@ import { MenuBar } from './MenuBar';
 import { VerifyBanner } from './VerifyBanner';
 import { NavIcon } from './NavIcon';
 import { PageCrumbs, type CrumbProduction } from './PageCrumbs';
+import { ScriptsTab } from './ScriptsTab';
 import { SectionGuide } from './SectionGuide';
 import { Sidebar, type SidebarMe } from './Sidebar';
+import { PlanBanner } from './PlanBanner';
+import type { UsageAnswer } from '../lib/plans';
 import { StudentNav } from './StudentNav';
 import { ToastHost } from './Toast';
 import { VisitRecorder } from './VisitRecorder';
+import { NextStepBar } from './NextStep';
+import { areaIcon } from '../lib/area-icons';
+import type { CareState } from '../lib/care';
+import { readCareState } from '../lib/care-server';
 import { helpFor } from '../lib/help';
 import { navItem, nextOnPath, sidebarKeyFor, type NavCounts } from '../lib/nav';
 import { studentItemName } from '../lib/student-nav';
+import { PageMain } from './PageMain';
 import { apiFetch, readSession } from '../lib/proxy';
 import { loadProjectRows } from '../lib/project-profile';
 
@@ -130,9 +143,10 @@ async function loadChrome(withContext: boolean): Promise<{
   counts: NavCounts | null;
   me: SidebarMe | null;
   typeLabel: string | null;
+  usage: UsageAnswer | null;
 }> {
   const session = await readSession();
-  if (session === null) return { production: null, current: null, counts: null, me: null, typeLabel: null };
+  if (session === null) return { production: null, current: null, counts: null, me: null, typeLabel: null, usage: null };
   const settle = async <T,>(path: string): Promise<T | null> => {
     try {
       const result = await apiFetch<T>(session, path);
@@ -141,11 +155,13 @@ async function loadChrome(withContext: boolean): Promise<{
       return null;
     }
   };
-  const [projects, counts, me] = await Promise.all([
+  const [projects, counts, me, usage] = await Promise.all([
     // Every page: the switcher offered only the first 200, so a later production could not be switched to.
     loadProjectRows<ProjectFacts>(session),
     settle<{ counts?: NavCounts }>(`/v1/nav-counts?projectId=${encodeURIComponent(session.projectId)}`),
     settle<SidebarMe>('/v1/me'),
+    // Update 5, Prompt 11: the plan, for the banner and the sidebar's chip. A failed read shows neither.
+    settle<UsageAnswer>('/v1/usage'),
   ]);
   const all = projects.ok ? projects.value : [];
   const current = all.find((p) => p.id === session.projectId) ?? null;
@@ -162,6 +178,7 @@ async function loadChrome(withContext: boolean): Promise<{
     counts: counts?.counts ?? null,
     me,
     typeLabel,
+    usage,
   };
 }
 
@@ -188,10 +205,12 @@ export async function PageShell({
   /** Counts beside the Menu bar's entries (Designer House's screens). */
   menuCounts?: Record<string, number | null>;
 }): Promise<React.ReactElement> {
+  /* Update 5, Prompt 12: the care details, read beside the chrome's own reads (never a failed read shown as none). */
+  const careRead: Promise<CareState> = workspace === 'students' ? Promise.resolve({ status: 'off' }) : readCareState();
   const students = workspace === 'students';
   /* The context bar is Scene Studio's, as in the design; nowhere else. */
   const withContext = !students && active === 'scene';
-  const { production, current, counts, me, typeLabel } = await loadChrome(withContext);
+  const { production, current, counts, me, typeLabel, usage } = await loadChrome(withContext);
   const facts: ContextBarFacts | null = !withContext || current === null ? null : {
     house: current.productionHouse,
     typeLabel,
@@ -227,13 +246,20 @@ export async function PageShell({
     ? { title: own?.name ?? litItem?.name ?? '', steps: help.steps }
     : null;
 
+  /* The care strip, its popover and the sidebar's care line, for everyone signed in: a guest's token reaches
+     Customer care through the guest allowlist too (preview36 completion; it was the studio's members only). */
+  const care: CareState = me === null ? { status: 'off' } : await careRead;
+
   return (
-    <div className="shell">
+    /* One read of the care details for the strip and the sidebar (Update 5, Prompt 12). Wrapped without re-indenting the shell. */
+    <CareProvider value={care}>
+    {/* The section's colour icon, for its empty states (Update 5, Prompt 17.4; lib/area-icons.ts). */}
+    <div className="shell" style={{ '--area-icon': `url('/icons/fluent/${areaIcon(lit ?? active)}.svg')` } as React.CSSProperties}>
       <a className="pageshell__skip" href="#main">Skip to content</a>
       {students
         ? <StudentNav active={active} />
-        : <Sidebar active={active} counts={counts} me={me} />}
-      <main className="main" id="main" tabIndex={-1}>
+        : <Sidebar active={active} counts={counts} me={me} plan={usage === null || me?.role === 'guest' ? null : { name: usage.plan.name, colour: usage.plan.colour }} />}
+      <PageMain>
         {/* GLOBAL, AND NOT WEAKENED. The shim announces itself on every page
             or it is a lie on the ones it does not. It renders null unless the
             server says the shim is live, so it costs a production build
@@ -243,7 +269,15 @@ export async function PageShell({
             says so on every page or it is a lie on the ones it does not. Reads
             orgs.source from the server and renders null for every real org. */}
         <DemoBanner />
-        {students ? null : <MenuBar active={active} counts={menuCounts} persona={me?.persona ?? null} />}
+        {students ? null : <MenuBar active={active} counts={menuCounts} persona={me?.persona ?? null} role={me?.role} scripts={me !== null && me.role !== 'guest'} />}
+        {/* Update 5, Prompt 16b: the platform's one announcement, for everyone signed in, under the Menu bar. */}
+        {me === null ? null : <AnnouncementBanner />}
+        {/* One compact row under the Menu bar (Update 5, Prompt 17.5): the plan's line on the left, the care strip on the right. */}
+        <div className="pageshell__notices">
+          {/* Update 5, Prompt 11: the plan's banner — the trial's days, a failed payment, read-only. Not for a guest: it is the studio's plan, not theirs. */}
+          {usage?.banner == null || me === null || me.role === 'guest' ? null : <PlanBanner banner={usage.banner} />}
+          <CareStrip persona={me?.persona ?? null} role={me?.role} />
+        </div>
         {me !== null && me.verified === false && me.persona != null ? <VerifyBanner email={me.email} /> : null}
         <PageCrumbs
           production={production}
@@ -269,19 +303,31 @@ export async function PageShell({
             </div>
           )}
         </header>
-        {guide === null || guide.title === '' ? null : <SectionGuide page={active} title={guide.title} steps={guide.steps} />}
+        {guide === null || guide.title === '' ? null : <SectionGuide page={active} title={guide.title} steps={guide.steps} member={me !== null && me.role !== 'guest'} />}
         {facts === null ? null : <ContextBar facts={facts} />}
         {children}
-        {next === undefined || next.href === undefined ? null : (
-          <a className="pageshell__next" href={next.href} data-testid="next-step">
-            <span className="pageshell__next-label">Next step</span>
-            <span className="pageshell__next-name">{next.name}</span>
-            <NavIcon name="arrow" />
-          </a>
-        )}
-      </main>
+        {/* Update 5, Prompt 15f: the main path's next page, drawn by the one next-step bar. */}
+        {next === undefined || next.href === undefined ? null : <NextStepBar href={next.href} label={next.name} stepKey={`path:${next.key}`} />}
+      </PageMain>
       <VisitRecorder />
       <ToastHost />
+      {/* Update 5, Prompt 13c: the 📜 Scripts tab on the right edge of every
+          Designer page, for the studio's members (a guest reaches no scripts, D32). */}
+      {students || me === null || me.role === 'guest' ? null : <ScriptsTab currentProjectId={production?.currentId ?? null} />}
+      {/* Update 5, Prompt 10b: the floating Costume AI helper, for the studio's
+          members (a guest's token reaches only the guest allowlist, D32), and
+          not on Ask itself, which is the same conversation at full size. */}
+      {me === null || me.role === 'guest' || active === 'ask' ? null : (
+        <CostumeAiHelper
+          page={active}
+          pageName={own?.name ?? litItem?.name ?? studentItem ?? 'this page'}
+          section={lit ?? active}
+          nudgeable={lit !== 'scene' && active !== 'scene'}
+          firstName={me.displayName?.trim().split(/\s+/)[0] || null}
+          me={{ name: me.displayName ?? '', email: me.email }}
+        />
+      )}
     </div>
+    </CareProvider>
   );
 }

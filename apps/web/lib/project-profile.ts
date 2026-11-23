@@ -193,6 +193,16 @@ export async function loadLooks(session: Session, projectId: string, characterId
   return Array.isArray(r.value.costumes) ? { ok: true, value: r.value.costumes } : { ok: false, status: 502 };
 }
 
+/**
+ * How many saved pieces of research are tagged to this production (Update 5,
+ * Prompt 13a: `research_tags`). A failed read is a failed read, never a 0.
+ */
+export async function loadResearchCount(session: Session, projectId: string): Promise<Loaded<number>> {
+  const r = await read<{ articles?: unknown[] }>(session, `/v1/research/tagged?kind=project&ref=${encodeURIComponent(projectId)}`);
+  if (!r.ok) return r;
+  return Array.isArray(r.value.articles) ? { ok: true, value: r.value.articles.length } : { ok: false, status: 502 };
+}
+
 export interface CastActor {
   id: string;
   name: string;

@@ -2252,7 +2252,7 @@ test.describe('the printable production sheet', () => {
        and Grade carries each measurement's increment — a size chart is a
        graded table, and a tailor needs to see how it was graded. */
     await expect(table.locator('thead th')).toHaveText(
-      ['Point of Measure', 'Points', 'Type', 'XS', 'S', 'M (base)', 'L', 'XL', 'Grade', 'Tolerance (±, as set)', 'Notes'],
+      ['Point of Measure', 'Points', 'Type', 'XS', 'S', 'M (base)', 'L', 'XL', 'Value source', 'Grade', 'Tolerance (±, as set)', 'Notes'],
     );
     await expect(printPage.getByTestId('print-grade-AB')).toHaveText('4cm per size');
     await expect(printPage.getByTestId('print-sheet-kind')).toHaveAttribute('data-kind', 'size-chart');
@@ -2476,12 +2476,12 @@ test.describe('the printable production sheet', () => {
     await expect(printPage).toHaveTitle('CostumeAI_Hero-Costume_Hero');
     await expect(printPage.getByTestId('print-character')).toHaveText('Hero');
     const table = printPage.getByTestId('print-table');
-    // Exactly these six columns — no size grid, no grade, proven precisely
+    // Exactly these seven columns — no size grid, no grade, proven precisely
     // rather than by a fragile substring check against the header text.
     // No costume has been chosen on this specification, so there is no
     // allowance to state — with the value column named for what it is: the
     // actor's body, and Type saying what kind of quantity each value is.
-    await expect(table.locator('thead th')).toHaveText(['Point of Measure', 'Points', 'Type', 'Body (cm)', 'Tolerance (±, as set)', 'Notes']);
+    await expect(table.locator('thead th')).toHaveText(['Point of Measure', 'Points', 'Type', 'Body (cm)', 'Value source', 'Tolerance (±, as set)', 'Notes']);
     await expect(printPage.getByTestId('print-sheet-kind')).toHaveAttribute('data-kind', 'character');
     await expect(table).toContainText('A–B');
     await expect(table).toContainText('Chest');

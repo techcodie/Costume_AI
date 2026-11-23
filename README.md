@@ -35,6 +35,13 @@ Every failure names itself. Docker not running, a port already taken, a database
 that will not answer: each has its own message saying what is wrong and what to
 run. None of them is a stack trace.
 
+**Automatic transcription needs ffmpeg.** Install it on your machine
+(`brew install ffmpeg` on macOS, `apt-get install ffmpeg` on Debian or Ubuntu);
+production installs it in the API's image. `FFMPEG_PATH` points at it when it is
+not on the `PATH`. Without it, "Transcribe automatically" says it is not switched
+on, and the transcription tests fail, saying ffmpeg is needed — they are never
+skipped.
+
 ### If a port is already in use
 
 Common, and 5432 especially — another project's Postgres will be on it. The

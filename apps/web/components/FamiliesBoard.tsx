@@ -18,7 +18,10 @@
  */
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { hrefFor } from '../lib/entities';
 
 import { MEASUREMENT_FIELDS, fromInput, toDisplay, type MeasurementUnit } from '../lib/units';
 import {
@@ -557,7 +560,10 @@ function ActorRow({ performer, busy, onRename, onDelete, onSaveSizes }: {
             {initials(performer.name)}
           </span>
           <div className="sizes-actor__who">
-            <h3 className="sizes-actor__name" data-testid="actor-name">{performer.name}</h3>
+            <h3 className="sizes-actor__name" data-testid="actor-name">
+              {/* Update 5, Prompt 15b: the actor's own page. */}
+              <Link href={hrefFor('performer', performer.id)} data-testid="actor-open">{performer.name}</Link>
+            </h3>
             {performer.notes !== null ? <p className="sizes-actor__notes">{performer.notes}</p> : null}
             <p className="sizes-actor__meta">
               {performer.groups.length > 0

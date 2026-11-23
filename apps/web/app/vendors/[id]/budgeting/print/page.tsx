@@ -15,6 +15,7 @@ import { ApiUnreachable, NoSessionPrint } from '../../../../../components/StateP
 import { money } from '../../../../../lib/money';
 import { apiFetch, readSession } from '../../../../../lib/proxy';
 import type { Quote } from '../../../../../components/TailorBudgeting';
+import { hrefFor } from '../../../../../lib/entities';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Quote — print' };
@@ -53,7 +54,7 @@ export default async function QuotePrint({ params, searchParams }: {
   }
   return (
     <main className="print-sheet" data-testid="quote-print">
-      <div className="no-print print-sheet__toolbar"><PrintButtonClient backHref={`/vendors/${id}/budgeting`} backLabel="Back to the quote" /></div>
+      <div className="no-print print-sheet__toolbar"><PrintButtonClient backHref={hrefFor('vendor', id, { view: 'budgeting' })} backLabel="Back to the quote" /></div>
       <SamplePrintNote demo={demo} />
       <header className="print-sheet__header">
         <p className="print-sheet__org">{orgName}</p>

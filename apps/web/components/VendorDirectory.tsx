@@ -356,6 +356,9 @@ export function VendorDirectory(): React.ReactElement {
             {saveError !== null ? (
               <div className="vendir__error" data-testid="vendor-save-error">
                 <b className="vendir__error-head">{saveError.error}</b>
+                {/* Update 5, Prompt 15i: a refused delete says what depends on the workshop, with counts. */}
+                {saveError.error === 'this vendor is making something' && saveError.detail !== undefined
+                  ? <p className="vendir__error-why" data-testid="vendor-dependents">{saveError.detail}</p> : null}
                 <p className="vendir__error-why" data-testid="vendor-save-remedy">
                   {REMEDY[saveError.error] ?? saveError.detail
                     ?? 'The entry was refused and nothing was saved.'}

@@ -1,16 +1,16 @@
 'use client';
 
 /**
- * DESIGNER HOUSE'S BROWSER-KEPT PARTS: the team a hierarchy card draws, and
- * where each production's proposal stands on the "Prepare a proposal" page.
- * Both are read from the production's records on the server (Update 5, Prompt 3).
+ * DESIGNER HOUSE'S KEPT PART: the team a hierarchy card draws, read from the
+ * production's records on the server (Update 5, Prompt 3). Where each
+ * production's proposal stands is the picker's one read now
+ * (components/ProposalPicker.tsx, Prompt 13b).
  */
 import Link from 'next/link';
 
-import {
-  PROJECT_COLLECTIONS, dayLabel, teamTree, type ProposalDoc, type TeamBranch, type TeamMember,
-} from '../lib/project-preview';
+import { PROJECT_COLLECTIONS, teamTree, type TeamBranch, type TeamMember } from '../lib/project-preview';
 import { useRecord } from '../lib/use-record';
+import { hrefFor } from '../lib/entities';
 
 /**
  * preview36's mini tree — house, production, designer, assistants — drawn
@@ -32,7 +32,7 @@ export function KeptTeamTree({ projectId, title, houseName }: {
         : state === 'unavailable' ? <span className="dhp__tree-note" role="alert" data-testid="preview-refused">The production’s team could not be read.</span>
           : team.length === 0 ? (
             <span className="dhp__tree-note" data-testid="designer-hierarchy-empty">
-              No team yet. <Link href={`/projects/${projectId}/edit?tab=team`}>Add the team</Link>
+              No team yet. <Link href={hrefFor('production', projectId, { view: 'edit', query: { tab: 'team' } })}>Add the team</Link>
             </span>
           ) : (
             <ul className="dhp__tree-top">
@@ -58,13 +58,4 @@ export function KeptTeamTree({ projectId, title, houseName }: {
       ) : null}
     </div>
   );
-}
-
-/** Where a production's proposal stands. */
-export function ProposalStanding({ projectId }: { projectId: string }): React.ReactElement {
-  const { state, value: doc } = useRecord<ProposalDoc | null>(projectId, PROJECT_COLLECTIONS.proposal, null);
-  if (state === 'loading') return <small aria-live="polite">Reading…</small>;
-  if (state === 'unavailable') return <small role="alert">Could not be read</small>;
-  if (doc === null) return <small data-testid="proposal-standing">Not started</small>;
-  return <small data-testid="proposal-standing">{doc.sentOn === '' ? 'Draft' : `Sent ${dayLabel(doc.sentOn)}`}</small>;
 }

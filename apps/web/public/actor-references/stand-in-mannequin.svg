@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1200" width="900" height="1200"
+     role="img" aria-label="Stand-in mannequin — the engine's standard body, not this person">
+  <!--
+    THE STAND-IN MANNEQUIN (Update 5, Prompt 14d).
+
+    Shown under the landmarks on Body and under the projection on Live Body
+    when no photograph of the actor has been uploaded. It replaces a drawn
+    woman with long hair that stood in for every character, so a male lead
+    appeared as a woman.
+
+    The same 900x1200 frame, the same outlines and therefore the same
+    proportions and landmark positions as before: the head, neck, arms, torso,
+    legs and feet are the previous figure's own paths, unchanged, so the bands
+    in lib/body-warp.ts (DEFAULT_BANDS) still pass through its edges — shoulder
+    ±108 at y246, chest ±97 at y342, waist ±81 at y474, hip ±99 at y594,
+    thigh ±94 at y744. What changed is that it is nobody: a plain head with no
+    hair and no face, in neutral tones, the torso in a darker cover so the
+    projection's torso stays measurable against the limbs.
+
+    No baked-in labels and no likeness; authored for this repository.
+  -->
+  <defs>
+    <linearGradient id="ground" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#f6f2ec"/>
+      <stop offset="1" stop-color="#e2dad0"/>
+    </linearGradient>
+    <linearGradient id="form" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0" stop-color="#bdb5aa"/>
+      <stop offset="1" stop-color="#a8a095"/>
+    </linearGradient>
+    <linearGradient id="cover" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0" stop-color="#4a4a4a"/>
+      <stop offset="1" stop-color="#3a3a3a"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="900" height="1200" fill="url(#ground)"/>
+  <ellipse cx="450" cy="1136" rx="196" ry="26" fill="#2b2926" opacity=".13"/>
+
+  <!-- head and neck -->
+  <ellipse cx="450" cy="132" rx="60" ry="74" fill="url(#form)"/>
+  <path d="M424 192h52v42c0 14-52 14-52 0Z" fill="#a8a095"/>
+
+  <!--
+    ARMS, drawn before the torso so the torso edge stays clean. They hang clear
+    of the waist, which is what a reference pose is for: an arm resting against
+    the body hides the edge the waist measurement is taken at.
+  -->
+  <path d="M352 250c-32 16-52 48-62 96l-8 226c-2 18 26 22 30 4l30-200 38-62Z" fill="url(#form)"/>
+  <path d="M548 250c32 16 52 48 62 96l8 226c2 18-26 22-30 4l-30-200-38-62Z" fill="url(#form)"/>
+
+  <path d="M450 226
+           C 410 226 374 234 342 246
+           C 337 280 349 312 353 342
+           C 357 380 366 432 369 474
+           C 372 520 362 562 351 594
+           C 383 612 416 620 450 620
+           C 484 620 517 612 549 594
+           C 538 562 528 520 531 474
+           C 534 432 543 380 547 342
+           C 551 312 563 280 558 246
+           C 526 234 490 226 450 226Z"
+        fill="url(#cover)"/>
+
+  <!-- legs, ±94 at the thigh band (y744), tapering to the ankle -->
+  <path d="M444 596h-90c-4 52-4 104 2 156l6 148c2 46 6 92 12 138h74c-4-46-6-92-6-138l5-148c2-52 1-104 0-156Z"
+        fill="url(#form)"/>
+  <path d="M456 596h90c4 52 4 104-2 156l-6 148c-2 46-6 92-12 138h-74c4-46 6-92 6-138l-5-148c-2-52-1-104 0-156Z"
+        fill="url(#form)"/>
+  <path d="M362 1038h74l-2 62h-74Zm102 0h74l2 62h-74Z" fill="#d9d3ca" opacity=".55"/>
+  <path d="M356 1100h84c10 16 6 30-14 38h-90c-8-18-2-30 20-38Zm104 0h84c22 8 28 20 20 38h-90c-20-8-24-22-14-38Z" fill="#333333"/>
+</svg>

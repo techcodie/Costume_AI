@@ -66,3 +66,18 @@ export function money(minor: number, currency: string): string {
     return `${currency} ${major.toLocaleString()}`;
   }
 }
+
+/**
+ * Minor units to the exact amount, paise and cents shown when there are any:
+ * ₹1,20,000 or ₹1,200.50. The budget plan's and the voucher's figure, folded
+ * here from lib/budget-plan.ts (Update 5, Prompt 15h) so money has one module.
+ */
+export function moneyExact(minor: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat('en-IN', {
+      style: 'currency', currency, minimumFractionDigits: minor % 100 === 0 ? 0 : 2, maximumFractionDigits: 2,
+    }).format(minor / 100);
+  } catch {
+    return `${currency} ${(minor / 100).toFixed(2)}`;
+  }
+}

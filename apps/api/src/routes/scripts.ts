@@ -60,6 +60,7 @@ import {
 import {
   estimateImageUsd, estimateProposalUsd, IMAGE_PRICE, PROPOSAL_COST_FIT, quoteFor, TOKEN_MODEL,
 } from '../images/estimate.js';
+import { limitRefusal } from '../billing/state.js';
 import { budgetFor } from '../budget/service.js';
 import { summaryFor } from '../summary/service.js';
 import { propagationCandidates, tagsByScene } from '../breakdown/tags.js';
@@ -68,6 +69,7 @@ import type { Operation, OperationBody, SceneRef } from '../breakdown/types.js';
 import {
   aggregationKey, atomicEntry, defaultProviderName, getProvider, ProviderUnavailableError,
 } from '@costume/llm';
+import { recordActivity } from '../activity.js';
 
 const SHA256 = /^[0-9a-f]{64}$/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -388,6 +390,11 @@ export function registerScripts(
       });
     }
 
+    // Update 5, Prompt 11: a new script counts against the plan's scripts and its storage (D14).
+    // A replay and a duplicate answered above; only a new script reaches here, and nothing is parsed.
+    const overLimit = await limitRefusal(tx, 'scripts', 1) ?? await limitRefusal(tx, 'storage', bytes.length);
+    if (overLimit !== null) return reply.code(402).send(overLimit);
+
     try {
       const { result, persisted } = await parseAndPersist(tx, {
         orgId: membership.orgId,
@@ -410,6 +417,12 @@ export function registerScripts(
         warnings: result.warnings,
       };
       await remember(tx, membership.orgId, key, requestHash, 202, payload);
+      // Update 5, Prompt 15e: "script uploaded", in the transaction that parsed and stored it.
+      await recordActivity(tx, {
+        orgId: membership.orgId, projectId, actorUserId: membership.userId, verb: 'uploaded',
+        entityKind: 'script', entityIdentity: persisted.scriptId,
+        summary: `Uploaded ${body.filename ?? 'a script'}: ${persisted.sceneCount} scenes, ${persisted.characterCount} characters`,
+      }, request);
       return reply.code(202).send(payload);
     } catch (error) {
       if (isParseError(error)) {

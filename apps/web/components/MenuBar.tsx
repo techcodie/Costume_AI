@@ -7,8 +7,22 @@
  * My Library and Design Studio are dropdowns of Designer House's own screens;
  * Merchandise, Community and Marketplace are links (preview36: layers 31, 33
  * and 35 renamed and thinned the bar, and People left it); Search ⌘K and Help
- * sit at the right end. The inventory is `MENU_DROPDOWNS` and
- * `MENU_LINKS` in lib/nav.ts, which a spec can import; this file only draws it.
+ * sit at the right end. The inventory is `MENU_DROPDOWNS`, `MENU_LINKS` and
+ * `MENU_RESEARCH` in lib/nav.ts, which a spec can import; this file only draws it.
+ *
+ * ── THE CENTRE PILL (preview36 `crBtn`; Update 5, Prompt 13a) ──
+ *
+ * "✦ Costume AI Research ▾" sits between the left group (the dropdowns and
+ * Merchandise) and the right. It opens the research panel UNDER the menu, in
+ * the page's flow, as the HTML's final `#crPanel` does — not a new page and
+ * not an overlay — and its caret turns while it is open. On `/research`, the
+ * panel's full-page form, the pill is the item marked current.
+ *
+ * ── THE GOLD PILL (preview36 `openProposalPicker`; Prompt 13b) ──
+ *
+ * "Prepare a proposal", last on the right, opens the picker as a dialog over
+ * the page (components/ProposalPicker.tsx). `/designer/proposal` is the same
+ * grid as a page, for a link.
  *
  * ── CURRENT ──
  *
@@ -25,31 +39,71 @@
  * clips anything absolutely positioned inside it. So an open panel is placed
  * with `position: fixed` at the button's own rectangle: it is never clipped,
  * and the page never scrolls sideways.
+ *
+ * ── ONE ROW, BY MEASURED FOLDS (Update 5, Prompt 17.5; D41) ──
+ *
+ * The left group carries 19px Fluent colour icons; the right four are text at
+ * every width. Measured beside the 260px sidebar, the whole set needs 1,257px
+ * and fits from a 1600px window, so narrower windows fold — by CSS, so the
+ * server draws the same markup and no width is read in script:
+ *
+ *   1600px and up   everything
+ *   1440–1599px     Community, Marketplace, Shop and Freelance gigs → More ▾
+ *   1280–1439px     the left group's icons also go
+ *   1024–1279px     Merchandise also → More; "✦ Research ▾", "Proposal",
+ *                   and Search shows only its icon
+ *   below 1024px    the bar scrolls sideways inside itself
+ *
+ * A folded link stays in the bar's markup (hidden), keeping its test id and its
+ * `aria-current`, so "one item is current" stays one element; its twin in More
+ * carries neither. Below 700px the 📜 Scripts tab leaves the page's edge and
+ * appears in More instead (`scripts`).
  */
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { MENU_DROPDOWNS, MENU_LINKS, menuKeyFor } from '../lib/nav';
+import { MENU_DROPDOWNS, MENU_LINKS, MENU_PROPOSAL, MENU_RESEARCH, menuKeyFor } from '../lib/nav';
 import { visibleNavKeys } from '../lib/role-nav';
 import { NotificationBell } from './NotificationBell';
 import { OPEN_PALETTE_EVENT } from './CommandPalette';
+import { FluentIcon, type FluentName } from './FluentIcon';
 import { HelpButton } from './HelpPanel';
 import { NavIcon } from './NavIcon';
+import { ProposalPickerButton } from './ProposalPicker';
+import { ResearchPanel } from './ResearchPanel';
+import { OPEN_SCRIPTS_EVENT } from './ScriptsTab';
 
 interface Place { top: number; left: number }
 
-export function MenuBar({ active, counts = {}, persona = null }: {
+/** The HTML's left group ends with Merchandise; every other link sits right of the centre pill. */
+const LEFT_LINKS = new Set(['merchandise']);
+
+/** The left group's colour icons (17.4: the HTML's own emoji, drawn as Fluent). */
+const MENU_FLUENT: Record<string, FluentName> = { library: 'books', create: 'sparkles', merchandise: 'shopping-bags' };
+
+/** The window width below which a link folds into More (17.5's measured folds). */
+const FOLD_BELOW: Record<string, 1280 | 1600> = {
+  merchandise: 1280, 'graphic-designers': 1600, marketplace: 1600, shop: 1600, gigs: 1600,
+};
+
+export function MenuBar({ active, counts = {}, persona = null, role, scripts = false }: {
   /** The page key PageShell was given. */
   active: string;
   /** The account's role (Update 5, Prompt 6): entries it does not use are not drawn (lib/role-nav.ts). */
   persona?: string | null;
+  /** The account's role in this studio; a guest is offered only what a guest's token can use (lib/role-nav.ts). */
+  role?: string | null;
   /** Counts beside Menu entries, keyed by entry key; a missing or null count shows nothing. */
   counts?: Record<string, number | null>;
+  /** The page carries the 📜 Scripts tab, which moves into More below 700px. */
+  scripts?: boolean;
 }): React.ReactElement {
   const current = menuKeyFor(active);
-  const visible = visibleNavKeys(persona);
+  const visible = visibleNavKeys(persona, role);
   const [open, setOpen] = useState<string | null>(null);
   const [place, setPlace] = useState<Place | null>(null);
+  const [researching, setResearching] = useState(false);
+  const researchButton = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLElement>(null);
   const buttons = useRef<Record<string, HTMLButtonElement | null>>({});
 
@@ -89,7 +143,32 @@ export function MenuBar({ active, counts = {}, persona = null }: {
     };
   }, [open, close]);
 
+  const link = (l: (typeof MENU_LINKS)[number]): React.ReactElement => {
+    const fold = FOLD_BELOW[l.key];
+    const icon = MENU_FLUENT[l.key];
+    return (
+      <Link
+        key={l.key}
+        href={l.href}
+        className={`menubar__link${fold === undefined ? '' : ` menubar__link--fold-${fold}`}${current === l.key ? ' is-current' : ''}`}
+        aria-current={current === l.key ? 'page' : undefined}
+        data-testid={l.testid}
+      >
+        {icon === undefined ? null : <FluentIcon name={icon} size={19} className="menubar__fluent" />}
+        <span>{l.name}</span>
+      </Link>
+    );
+  };
+  const links = MENU_LINKS.filter((l) => visible === null || visible.has(l.key));
+  const folding = links.filter((l) => FOLD_BELOW[l.key] !== undefined);
+  /* More goes from the width at which its last entry is back in the bar (or off the edge, for Scripts). */
+  const moreTo = Math.max(scripts ? 700 : 0, ...folding.map((l) => FOLD_BELOW[l.key] ?? 0));
+  const moreOpen = open === 'more';
+  const showResearch = visible === null || visible.has(MENU_RESEARCH.key);
+  const showProposal = visible === null || visible.has(MENU_PROPOSAL.key);
+
   return (
+    <>
     <nav className="menubar" aria-label="Menu" data-testid="menubar" ref={bar}>
       <div className="menubar__items">
         {MENU_DROPDOWNS.map((d) => ({ ...d, entries: d.entries.filter((e) => visible === null || visible.has(e.key)) })).filter((d) => d.entries.length > 0).map((d) => {
@@ -107,7 +186,7 @@ export function MenuBar({ active, counts = {}, persona = null }: {
                 data-current={isCurrent ? 'true' : undefined}
                 onClick={() => toggle(d.key)}
               >
-                <NavIcon name={d.key} />
+                {MENU_FLUENT[d.key] === undefined ? <NavIcon name={d.key} /> : <FluentIcon name={MENU_FLUENT[d.key] ?? 'books'} size={19} className="menubar__fluent" />}
                 <span>{d.name}</span>
                 <span className="menubar__caret" aria-hidden="true">▾</span>
               </button>
@@ -143,25 +222,83 @@ export function MenuBar({ active, counts = {}, persona = null }: {
           );
         })}
         <span className="menubar__sep" aria-hidden="true" />
-        {MENU_LINKS.filter((l) => visible === null || visible.has(l.key)).map((l) => (
-          <Link
-            key={l.key}
-            href={l.href}
-            className={`menubar__link${current === l.key ? ' is-current' : ''}`}
-            aria-current={current === l.key ? 'page' : undefined}
-            data-testid={l.testid}
+        {links.filter((l) => LEFT_LINKS.has(l.key)).map(link)}
+        {showResearch ? (
+          <button
+            ref={researchButton}
+            type="button"
+            className={`menubar__research${researching ? ' is-open' : ''}`}
+            aria-expanded={researching}
+            aria-controls="menubar-research-panel"
+            aria-current={current === MENU_RESEARCH.key ? 'page' : undefined}
+            data-current={current === MENU_RESEARCH.key ? 'true' : undefined}
+            data-testid={MENU_RESEARCH.testid}
+            onClick={() => { close(); setResearching(!researching); }}
           >
-            <NavIcon name={l.key} />
-            <span>{l.name}</span>
-          </Link>
-        ))}
+            <span className="menubar__research-icon" aria-hidden="true">✦</span>
+            {/* One label shows at a time (17.5's folds); the hidden one is display:none, so the name is the one you see. */}
+            <span className="menubar__long">{MENU_RESEARCH.name}</span>
+            <span className="menubar__short">Research</span>
+            <i className="menubar__research-caret" aria-hidden="true">▾</i>
+          </button>
+        ) : null}
+        {links.filter((l) => !LEFT_LINKS.has(l.key)).map(link)}
+        {folding.length === 0 && !scripts ? null : (
+          <div className={`menubar__dd menubar__more menubar__more--to-${moreTo}${moreOpen ? ' is-open' : ''}`} data-testid="menu-more-root">
+            <button
+              ref={(el) => { buttons.current.more = el; }}
+              type="button"
+              className="menubar__button"
+              aria-expanded={moreOpen}
+              aria-controls="menubar-panel-more"
+              data-testid="menu-more"
+              onClick={() => toggle('more')}
+            >
+              <span>More</span>
+              <span className="menubar__caret" aria-hidden="true">▾</span>
+            </button>
+            <div
+              id="menubar-panel-more"
+              className="menubar__panel"
+              hidden={!moreOpen}
+              style={moreOpen && place !== null ? { top: place.top, left: place.left } : undefined}
+            >
+              <div className="menubar__panel-head">More</div>
+              {folding.map((l) => (
+                <Link
+                  key={l.key}
+                  href={l.href}
+                  className={`menubar__entry menubar__entry--fold-${FOLD_BELOW[l.key] ?? 1600}`}
+                  data-testid={`menu-more-${l.key}`}
+                  onClick={() => close()}
+                >
+                  <span className="menubar__entry-name">{l.name}</span>
+                </Link>
+              ))}
+              {scripts ? (
+                <button
+                  type="button"
+                  className="menubar__entry menubar__entry--fold-700"
+                  data-testid="menu-more-scripts"
+                  onClick={() => { close(); window.dispatchEvent(new Event(OPEN_SCRIPTS_EVENT)); }}
+                >
+                  <FluentIcon name="scroll" size={19} />
+                  <span className="menubar__entry-name">Scripts</span>
+                </button>
+              ) : null}
+            </div>
+          </div>
+        )}
+        {/* The gold pill (preview36 `openProposalPicker`; Update 5, Prompt 13b): the picker opens over the page. */}
+        {showProposal ? <ProposalPickerButton variant="pill" testid={MENU_PROPOSAL.testid} /> : null}
       </div>
       <div className="menubar__tools">
+        {/* Icon-only below 1280px, so its name is its tooltip, word for word (17.8). */}
         <button
           type="button"
           className="menubar__icon"
           data-testid="sidebar-search"
-          aria-label="Search"
+          aria-label="Search or jump to… (⌘K)"
           title="Search or jump to… (⌘K)"
           onClick={() => window.dispatchEvent(new Event(OPEN_PALETTE_EVENT))}
         >
@@ -172,5 +309,11 @@ export function MenuBar({ active, counts = {}, persona = null }: {
         <HelpButton page={active} compact />
       </div>
     </nav>
+    {researching ? (
+      <div id="menubar-research-panel" className="menubar__research-panel">
+        <ResearchPanel mode="menu" persona={persona} onClose={() => { setResearching(false); researchButton.current?.focus(); }} />
+      </div>
+    ) : null}
+    </>
   );
 }

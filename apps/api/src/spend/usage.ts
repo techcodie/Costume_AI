@@ -52,8 +52,11 @@ import { ORG_SETTING } from '../org-context.js';
  * proposals to look extraction — a cost breakdown that misattributes is a cost
  * breakdown that is wrong exactly when somebody needs it, and it is wrong
  * quietly.
+ *
+ * `research`, `ask` and `transcription` are Update 5's AI features (Prompt
+ * 10). They are the kinds the monthly AI budget counts (`ai-budget.ts`).
  */
-export type UsageKind = 'analysis' | 'look' | 'image' | 'attribute_choice';
+export type UsageKind = 'analysis' | 'look' | 'image' | 'attribute_choice' | 'research' | 'ask' | 'transcription';
 
 export interface UsageRecord {
   orgId: string;
@@ -105,9 +108,10 @@ export interface SpendTotal {
    * WHAT THE DOMAIN ROWS SAY, for comparison.
    *
    * Every table a priced kind saves its work in carries its own `cost_usd`:
-   * `scene_analyses` (analysis), `costume_looks` (look), and for images
-   * `costume_images` (0026), `design_request_concepts` (0081) and
-   * `moodboard_image_edits` (0087). If the charges for those kinds differ from
+   * `scene_analyses` (analysis), `costume_looks` (look), for images
+   * `costume_images` (0026), `design_request_concepts` (0081),
+   * `moodboard_image_edits` (0087) and `image_generations` (0127), and for
+   * transcription `transcription_jobs` (0127). If the charges for those kinds differ from
    * the sum on those rows, money was spent whose work did not land — a real
    * event with a §4 entry behind it, and the only place it can be seen. The two
    * are reported side by side rather than reconciled, because a reconciliation
@@ -142,7 +146,8 @@ export interface SpendTotal {
 export const KIND_HOMES: Readonly<Record<string, readonly string[]>> = {
   analysis: ['scene_analyses'],
   look: ['costume_looks'],
-  image: ['costume_images', 'design_request_concepts', 'moodboard_image_edits'],
+  image: ['costume_images', 'design_request_concepts', 'moodboard_image_edits', 'image_generations'],
+  transcription: ['transcription_jobs'],
 };
 
 export async function spendFor(
@@ -163,7 +168,9 @@ export async function spendFor(
           + coalesce((select sum(cost_usd) from costume_looks), 0)
           + coalesce((select sum(cost_usd) from costume_images), 0)
           + coalesce((select sum(cost_usd) from design_request_concepts), 0)
-          + coalesce((select sum(cost_usd) from moodboard_image_edits), 0))::text as usd`;
+          + coalesce((select sum(cost_usd) from moodboard_image_edits), 0)
+          + coalesce((select sum(cost_usd) from image_generations), 0)
+          + coalesce((select sum(cost_usd) from transcription_jobs), 0))::text as usd`;
 
   const sumOf = (list: readonly { usd: string | null }[]): number | null => list.reduce<number | null>((sum, e) => {
     if (e.usd === null) return sum;

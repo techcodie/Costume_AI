@@ -10,10 +10,13 @@
 import { PrintButtonClient } from '../app/measurements/specs/[id]/print/PrintButtonClient';
 import { EMPTY_TRANSCRIPTION, TRANSCRIPTION, type TranscriptionDoc } from '../lib/transcripts';
 import { useKeptCollection } from '../lib/use-kept-collection';
+import { provenanceLine, useTranscription } from '../lib/use-transcription';
 import { PrintTemplatePicker } from './PrintTemplatePicker';
 
 export function TranscriptSheet({ orgId, orgName, transcriptId }: { orgId: string; orgName: string; transcriptId: string }): React.ReactElement {
   const { state, value: doc } = useKeptCollection<TranscriptionDoc>(TRANSCRIPTION, null, EMPTY_TRANSCRIPTION);
+  // Who wrote the lines (Update 5, Prompt 10d): the team, or a speech service and when.
+  const { status } = useTranscription(transcriptId);
   const back = `/transcription?transcript=${encodeURIComponent(transcriptId)}`;
   if (state === 'loading') return <main className="print-sheet"><p className="no-print">Reading the transcript…</p></main>;
   if (state === 'unavailable') return <main className="print-sheet"><p role="alert">The transcripts could not be read; refresh to try again.</p></main>;
@@ -46,7 +49,7 @@ export function TranscriptSheet({ orgId, orgName, transcriptId }: { orgId: strin
           </tbody>
         </table>
       )}
-      <p className="print-sheet__footer">Typed or pasted by the team. No speech-to-text service or AI wrote it.</p>
+      <p className="print-sheet__footer" data-testid="transcript-print-provenance">{status === null ? 'Reading who wrote these lines…' : provenanceLine(status)}</p>
     </main>
   );
 }

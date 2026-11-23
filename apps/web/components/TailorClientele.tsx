@@ -17,6 +17,7 @@ import { useEffect, useState } from 'react';
 import { money } from '../lib/money';
 import { LibraryGrid } from './LibraryGrid';
 import { Monogram } from './Monogram';
+import { hrefFor } from '../lib/entities';
 
 interface Derived {
   characterId: string; name: string; assignments: number; orders: number;
@@ -66,7 +67,7 @@ export function TailorClientele({ vendorId }: { vendorId: string }): React.React
             {(derived ?? []).map((c) => (
               <li key={c.characterId} className="tprof__client" data-testid="clientele-character" data-character={c.characterId}>
                 <Monogram name={c.name} size="sm" />
-                <Link href={`/characters/${c.characterId}`} className="tprof__client-name">{c.name}</Link>
+                <Link href={hrefFor('character', c.characterId)} className="tprof__client-name">{c.name}</Link>
                 <span className="tprof__client-meta">
                   {c.assignments > 0 ? `${c.assignments} costume${c.assignments === 1 ? '' : 's'}` : null}
                   {c.assignments > 0 && c.orders > 0 ? ' · ' : null}

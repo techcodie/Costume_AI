@@ -648,6 +648,26 @@ export interface CharacterMeasurements {
   neckCm: number | null;
   armLengthCm: number | null;
   thighCm: number | null;
+  /* 0131 (Update 5, Prompt 14b): ten more numbers, in centimetres. */
+  headCm: number | null;
+  upperBustCm: number | null;
+  underBustCm: number | null;
+  bicepCm: number | null;
+  wristCm: number | null;
+  kneeCm: number | null;
+  calfCm: number | null;
+  ankleCm: number | null;
+  backLengthCm: number | null;
+  outseamCm: number | null;
+  /** The build the figure is drawn on; null means nobody has chosen one. */
+  build: 'man' | 'woman' | 'child' | null;
+  /** As a person wrote them ("40", "32/32"). */
+  shirtSize: string | null;
+  trouserSize: string | null;
+  /** When the numbers were taken (YYYY-MM-DD), not when they were typed. */
+  measuredOn: string | null;
+  /** Who took them; may not be a user ("Wardrobe — fitting 2"). */
+  measuredBy: string | null;
   /** Free text: "9 US", "42 EU". Not a linear unit, so not converted. */
   shoeSize: string | null;
   preferredUnit: 'cm' | 'in';
@@ -1045,6 +1065,32 @@ export interface PomCellValue {
  * so a real front/side/back illustration can replace it without a migration. */
 export type SketchView = 'front' | 'side' | 'back';
 
+/** Where a measurement's number came from (0131, `specification_poms.value_source`). */
+export type ValueSource = 'typed' | 'sketch' | 'preset' | 'projection' | 'copied';
+/**
+ * What the printed sheet says about each source — on EVERY row, never only the
+ * doubtful ones: marking a projection and leaving a preset unmarked would teach
+ * a reader that unmarked means measured, which a preset is not either.
+ */
+export const VALUE_SOURCE_LABELS: Record<ValueSource, string> = {
+  typed: 'Typed',
+  sketch: 'From points placed on the grid or a photo',
+  preset: 'From a body-type preset, not measured',
+  projection: 'From a projection, not measured',
+  copied: 'Copied from a person’s measurements',
+};
+/** A value written before 0131 — said, not guessed. */
+export const VALUE_SOURCE_UNRECORDED = 'source not recorded';
+/** Where a tolerance came from (0131, `specification_poms.tolerance_source`). */
+export type ToleranceSource = 'house' | 'block' | 'fabric' | 'fitting' | 'typed';
+export const TOLERANCE_SOURCES: readonly ToleranceSource[] = ['house', 'block', 'fabric', 'fitting', 'typed'];
+export const TOLERANCE_SOURCE_LABELS: Record<ToleranceSource, string> = {
+  house: 'house standard', block: 'pattern block', fabric: 'fabric behaviour',
+  fitting: 'decided at a fitting', typed: 'typed, no reason given',
+};
+/** A tolerance with no recorded source — the demo seed's, and every one before 0131. */
+export const TOLERANCE_SOURCE_UNSTATED = 'source not stated';
+
 /**
  * One measured point within a specification — a table row, AND (when it
  * carries sketch coordinates) a line on the measurement canvas. The same
@@ -1112,6 +1158,17 @@ export interface SpecificationPom {
    * never guessed at.
    */
   bodyRegion: BodyRegion | null;
+  /**
+   * WHERE THE NUMBER CAME FROM (0131): typed, two points placed on the grid or
+   * a photo (`sketch`), a body-type `preset`, saved from Live Body
+   * (`projection`), or `copied` from a person's measurements. Null on rows
+   * written before 0131: "source not recorded", never a guess. Optional only
+   * because pages build some measurements of their own; every one the API
+   * returns carries it.
+   */
+  valueSource?: ValueSource | null;
+  /** Where the tolerance came from (0131); null prints "source not stated". */
+  toleranceSource?: ToleranceSource | null;
   /**
    * WHERE THIS MEASUREMENT SITS ON THE REFERENCE PHOTOGRAPH (0059).
    *

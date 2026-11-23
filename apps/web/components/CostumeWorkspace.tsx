@@ -106,6 +106,15 @@ export function CostumeWorkspace({ scriptId }: {
    */
   const initialParams = useSearchParams();
   const [openCostume, setOpenCostume] = useState<string | null>(initialParams.get('costume'));
+  /*
+   * AND `?change=`: a costume's change key, which is how a costume's next step
+   * "Record what it cost" opens this costume's ledger (Update 5, Appendix J,
+   * J.1 step 9). The change key, not the span hash, because it is the identity
+   * that outlives a split — the one the ledger itself is keyed on. Read once on
+   * arrival and resolved against the budget this page reads; a key that names
+   * no costume here leaves the table showing, as a stale `?costume=` does.
+   */
+  const [pendingChange, setPendingChange] = useState<string | null>(initialParams.get('change'));
 
   /*
    * §5 — the costumes that cross a story day. QUESTIONS, never findings.
@@ -149,6 +158,13 @@ export function CostumeWorkspace({ scriptId }: {
     if (scriptId === null) return;
     void loadBudget(scriptId);
   }, [scriptId, loadBudget]);
+
+  useEffect(() => {
+    if (pendingChange === null || budget === null) return;
+    const found = budget.costumes.find((c) => c.changeKey === pendingChange);
+    setPendingChange(null);
+    if (found !== undefined) setOpenCostume((current) => current ?? found.id);
+  }, [pendingChange, budget]);
 
   /** §5. Re-read after a boundary operation, because answering one changes it. */
   const loadContinuity = useCallback(async (id: string) => {
@@ -347,6 +363,7 @@ export function CostumeWorkspace({ scriptId }: {
               setOpenCostume(null);
               const url = new URL(window.location.href);
               url.searchParams.delete('costume');
+              url.searchParams.delete('change');
               router.replace(`${url.pathname}${url.search}`);
             }}
             onSplit={(costume, sceneKey) => {

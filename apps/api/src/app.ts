@@ -8,7 +8,9 @@
  */
 import process from 'node:process';
 
-import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import Fastify, {
+  type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions,
+} from 'fastify';
 import fastifyJwt from '@fastify/jwt';
 import postgres from 'postgres';
 
@@ -24,6 +26,8 @@ import {
   type OrgTx,
 } from './org-context.js';
 import { recordUsage, type UsageRecord } from './spend/usage.js';
+import { requestForLog } from './log-redact.js';
+import { REQUEST_ID_HEADER, requestIdFor } from './request-id.js';
 import type { AuthConfig } from './auth/boot.js';
 import { LoginThrottle, type ThrottleConfig } from './auth/throttle.js';
 import { GUEST_REFUSED, guestMayReach, MembershipRoles } from './auth/guests.js';
@@ -35,8 +39,11 @@ import { registerCostumes } from './routes/costumes.js';
 import { registerVendors } from './routes/vendors.js';
 // PROPOSAL — actors and families. Migration 0091.
 import { registerPerformers } from './routes/performers.js';
+import { registerBody } from './routes/body.js';
 // PROPOSAL — the budget plan, line items per costume. Migration 0092.
 import { registerBudgetPlan } from './routes/budget-plan.js';
+// PROPOSAL — the Budgeting overview across productions (preview36 completion).
+import { registerBudgetOverview } from './routes/budget-overview.js';
 import { registerMeasurementSpecs } from './routes/measurement-specs.js';
 import { registerDesignRequests } from './routes/design-requests.js';
 import { registerFiles } from './routes/files.js';
@@ -49,9 +56,47 @@ import { registerKnowledge } from './routes/knowledge.js';
 import { registerInvitations } from './routes/invitations.js';
 import { registerDiscussion } from './routes/discussion.js';
 import { registerMessaging } from './routes/messaging.js';
+import { registerCareSettings } from './routes/care-settings.js';
+import { registerTrainingVideos } from './routes/training-videos.js';
 import { registerPortals } from './routes/portals.js';
 import { registerPublicBoards } from './routes/public-boards.js';
 import { registerOperationsPeople } from './routes/operations-people.js';
+import { registerResearch } from './routes/research.js';
+import { registerResearchTags } from './routes/research-tags.js';
+import { registerProposalFigures, registerProposalReads } from './routes/proposal-reads.js';
+import { registerScriptShelf } from './routes/script-shelf.js';
+import { registerSizeUniverse } from './routes/size-universe.js';
+import { registerAsk } from './routes/ask.js';
+import { registerImageGenerations } from './routes/image-generations.js';
+import { registerHairstyles } from './routes/hairstyles.js';
+import { registerTranscription } from './routes/transcription.js';
+import { registerStockPictures } from './routes/stock-pictures.js';
+// PROPOSAL — Courier Partners' Shiprocket connection (preview36 completion). Migration 0138.
+import { registerShiprocket } from './routes/shiprocket.js';
+import { registerPlans } from './routes/plans.js';
+import { registerAdminPlans } from './routes/admin-plans.js';
+import { registerAdminConsole } from './routes/admin-console.js';
+import { registerOrgConsole } from './routes/org-console.js';
+import { registerOrgData } from './routes/org-data.js';
+import { createOrgJobs, type OrgJobs } from './org/jobs.js';
+import { createHealthRunner, healthz, type HealthRunner } from './health/checks.js';
+import { presenceFrom } from './admin/connections.js';
+import { CONSOLE_REFUSED, isConsolePath } from './admin/reason.js';
+import { FEATURE_OFF, featureForRoute } from './admin/features.js';
+// Update 5, Prompt 15: one connected studio — a record by identity.
+import { registerEntities } from './routes/entities.js';
+import { registerConnections } from './connections/index.js';
+import { registerSearch } from './routes/search.js';
+import { registerNeedsMe } from './routes/needs-me.js';
+import { registerActivity } from './activity.js';
+import { registerNextStep } from './routes/next-step.js';
+import { registerDataHealth } from './routes/data-health.js';
+import type { RazorpayConfig } from './billing/razorpay.js';
+import { isWrite, readOnlyRefusal, writeAllowedWhenReadOnly } from './billing/state.js';
+import type { FreepikConfig } from './stock/freepik.js';
+import type { ShiprocketConfig } from './couriers/shiprocket.js';
+import { readTranscribeConfig, type TranscribeConfig } from './transcription/config.js';
+import { createTranscriptionRunner } from './transcription/runner.js';
 import type { MailConfig } from './mail/config.js';
 import { startMailWorker } from './mail/worker.js';
 import { registerMerchandise } from './routes/merchandise.js';
@@ -72,7 +117,12 @@ import { registerTailorNetwork2 } from './routes/tailor-network-2.js';
 import { registerTailorRequests } from './routes/tailor-requests.js';
 import { registerTailorSends } from './routes/tailor-sends.js';
 import { registerDesignerHome } from './routes/designer-home.js';
+import { registerDesignerHouse } from './routes/designer-house.js';
+import { registerPortalProductions } from './routes/portal-productions.js';
+import { registerPortalHouse } from './routes/portal-house.js';
 import { registerBilling } from './routes/billing.js';
+// PROPOSAL — Billing's create forms (preview36 completion). Migration 0134.
+import { registerBillingForms } from './routes/billing-forms.js';
 import { registerDesignerCreate } from './routes/designer-create.js';
 import { registerCharacterProfiles } from './routes/character-profiles.js';
 import { registerStudents } from './routes/students.js';
@@ -86,6 +136,8 @@ import { registerSpend } from './routes/spend.js';
 import { registerStudyBoards } from './routes/study-boards.js';
 import { registerTailorDesk } from './routes/tailor-desk.js';
 import { registerTailorEnter } from './routes/tailor-enter.js';
+import { registerWorkshopAccount } from './routes/workshop-account.js';
+import { claimDesk, desksOf, requestsOf, touchLink } from './tailor/desk-claims.js';
 import { registerVendorAccess } from './routes/vendor-access.js';
 import {
   createS3Storage, StorageObjectMissingError, type Storage, type StorageConfig,
@@ -167,8 +219,37 @@ export interface ServerOptions {
   publicUrl?: string | undefined;
   /** POST /v1/auth/demo exists only when true (DEMO_MODE=1). */
   demoMode?: boolean | undefined;
-  /** Where care messages and call requests go (D19's default until Prompt 12 makes it a setting). */
-  careEmail?: string | undefined;
+  /**
+   * ffprobe, which measures a training video's length (Update 5, Prompt 12).
+   * Absent: FFPROBE_PATH, or `ffprobe` on the PATH. Care messages and call
+   * requests go to the `care.emailDesigner` setting, which replaced CARE_EMAIL.
+   */
+  ffprobePath?: string | undefined;
+  /** Automatic transcription (Update 5, Prompt 10d). Absent: read from the environment. */
+  transcription?: TranscribeConfig | undefined;
+  /** Freepik stock pictures (Update 5, Prompt 10e). Null or absent means not offered. */
+  freepik?: FreepikConfig | null | undefined;
+  /** Razorpay Subscriptions (Update 5, Prompt 11). Null or absent: payments are not set up. */
+  razorpay?: RazorpayConfig | null | undefined;
+  /**
+   * Courier Partners' Shiprocket connection (preview36 completion). Null or
+   * absent: SHIPROCKET_CREDENTIALS_KEY is not set, and the connection is
+   * unavailable — the screen says so, and nothing is stored.
+   */
+  shiprocket?: ShiprocketConfig | null | undefined;
+  /**
+   * Where provider keys are looked for, BY NAME ONLY (Update 5, Prompt 16: the
+   * control room's Connections and the health checks). Absent: process.env.
+   */
+  environment?: Record<string, string | undefined> | undefined;
+  /**
+   * Background cadence for exports and closures (Prompt 16c/d) and for the
+   * health checks (16f). Absent: nothing runs on a timer — tests call
+   * `app.orgJobs` and `app.healthRunner` themselves. server.ts sets both.
+   */
+  schedules?: { exportsMs: number; closuresMs: number; healthMs: number } | undefined;
+  /** Tests only: where the health checks reach the AI providers. */
+  healthEndpoints?: { anthropic?: string; openai?: string } | undefined;
 }
 
 /** What a verified token carries. Deliberately minimal — identity only. */
@@ -200,6 +281,10 @@ declare module 'fastify' {
     rawPoolForFailClosedProofOnly: postgres.Sql;
     /** Every route as registered, method and URL pattern — for the guest-allowlist walk (test/guest-allowlist.test.ts). */
     registeredRoutes: { method: string; url: string }[];
+    /** Exports and closures, run after the request (Prompt 16c/d). */
+    orgJobs: OrgJobs;
+    /** The health checks (Prompt 16f). */
+    healthRunner: HealthRunner;
   }
   interface FastifyRequest {
     /** Set by the auth hook. Absent means the request never got past 401. */
@@ -364,8 +449,27 @@ export interface OrgRouteOptions {
   };
 }
 
+/**
+ * The logger, with the request serializer that keeps URL-borne secrets out of
+ * the log (log-redact.ts) — Update 5, Prompt 19.2. `true` and a test's stream
+ * get the same serializers, so what a test reads is what production writes.
+ */
+function loggerOptions(logger: ServerOptions['logger']): FastifyServerOptions['logger'] {
+  if (logger === undefined || logger === false) return false;
+  const serializers = { req: requestForLog };
+  return logger === true ? { serializers } : { stream: logger.stream, serializers };
+}
+
 export async function buildServer(options: ServerOptions): Promise<FastifyInstance> {
-  const app = Fastify({ logger: options.logger ?? false });
+  const app = Fastify({
+    logger: loggerOptions(options.logger),
+    // The web app's id for this request when it sent a usable one (request-id.ts), so one id names it in both logs.
+    genReqId: (raw) => requestIdFor(raw.headers[REQUEST_ID_HEADER]),
+  });
+  // First of the onRequest hooks, so a refusal (the 401 below) carries the id too.
+  app.addHook('onRequest', async (request, reply) => {
+    reply.header(REQUEST_ID_HEADER, request.id);
+  });
 
   // max defaults to 10. The tests drive this to 1 to force reuse.
   const sql = postgres(options.databaseUrl, {
@@ -439,6 +543,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
      */
     if (request.url === '/health') return;
     if (isPublicAuthPath(request.method, request.url.split('?')[0] ?? '')) return;
+    // Prompt 16: the switches' states (the sign-up page reads them) and /healthz (Prompt 19's monitor) need no session.
+    if (request.method === 'GET' && ['/v1/features', '/healthz'].includes(request.url.split('?')[0] ?? '')) return;
     if (request.method === 'POST' && request.url === '/v1/tailor/enter') return;
     let payload: TokenPayload;
     try {
@@ -501,6 +607,38 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
         await reply.code(403).send({ error: GUEST_REFUSED });
         return;
       }
+    }
+
+    /*
+     * THE PLATFORM CONSOLE IS FOR PLATFORM ADMINISTRATORS (Prompt 16, D58), and
+     * says so before any route reads a body (after the guest rule, whose sentence a guest hears): every /v1/admin route answers
+     * 403 to anyone else, whatever they send. Each route's own function
+     * checks again in the database. test/admin-console.test.ts walks them all.
+     */
+    if (isConsolePath(path)) {
+      const [me] = await sql<{ admin: boolean }[]>`select is_platform_admin as admin from app.auth_me(${payload.sub}::uuid)`;
+      if (me?.admin !== true) {
+        await reply.code(403).send({ error: CONSOLE_REFUSED });
+        return;
+      }
+    }
+
+  });
+
+  /*
+   * requireFeature (Prompt 16e). A route a switch covers (admin/features.ts)
+   * answers 503 with one sentence while the platform team has that switch
+   * off; the screens read GET /v1/features and say the same sentence where
+   * the feature lives. Read on every covered request, so a switch takes
+   * effect at once and on every process.
+   */
+  app.addHook('onRequest', async (request, reply) => {
+    if (reply.sent) return;
+    const key = featureForRoute(request.method, request.routeOptions.url ?? '');
+    if (key === null) return;
+    const [row] = await sql<{ on: boolean }[]>`select app.feature_on(${key}) as on`;
+    if (row?.on === false) {
+      await reply.code(503).send({ error: FEATURE_OFF, feature: key });
     }
   });
 
@@ -609,14 +747,26 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
         }
 
         const { reply: deferred, dispatch } = deferredReply();
-        const returned = await withOrgContext(sql, userId, orgId, (tx, membership) =>
-          handler({
+        const returned = await withOrgContext(sql, userId, orgId, async (tx, membership) => {
+          /*
+           * READ-ONLY (Update 5, Prompt 11; D14). A trial that ended unpaid, or
+           * payments that stopped, refuse every write except billing, the
+           * person's own account, administration and asking for help — here,
+           * once, rather than in each route. Reads and exports are never refused,
+           * and nothing is deleted.
+           */
+          if (isWrite(request.method) && !writeAllowedWhenReadOnly(request.routeOptions.url ?? '')) {
+            const refused = await readOnlyRefusal(tx);
+            if (refused !== null) return deferred.code(402).send(refused);
+          }
+          return handler({
             tx, membership, request, reply: deferred,
             bytes: preloaded, bytesUnreadable: unreadable,
             // Bound to the POOL, not to `tx` — a receipt must survive the
             // rollback of the work it paid for.
             recordUsage: (record) => recordUsage(sql, { ...record, orgId: membership.orgId }),
-          }));
+          });
+        });
 
         // COMMITTED. Only now may the client learn anything, because only now
         // is what it learns readable by its next request.
@@ -628,6 +778,10 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
           // 403 — identity established, no membership in the claimed org. The
           // body says nothing about whether the org exists.
           return reply.code(403).send({ error: 'forbidden' });
+        }
+        if (isArchivedRefusal(error)) {
+          // 0133: a write to an archived production, refused by the database in whichever table it touched.
+          return reply.code(409).send({ error: ARCHIVED_SENTENCE });
         }
         if (error instanceof ParseFailure) {
           // The transaction has already rolled back by the time we get here —
@@ -734,10 +888,30 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
       ...(options.now === undefined ? {} : { now: options.now }),
     });
   }
+  {
+    /*
+     * preview36 completion (D34, migration 0137): a tailor's own account keeps the desk a studio's link opens,
+     * once, and its sign-in opens it afterwards. Keeping one takes a link's secret, so it has its own throttle
+     * with the login's configuration, as the way in above does.
+     */
+    const throttleConfig = options.throttle ?? { trustedProxyHops: undefined };
+    registerWorkshopAccount(app, {
+      claim: (userId, orgId, secret) => claimDesk(sql, userId, orgId, secret),
+      desks: (userId) => desksOf(sql, userId),
+      touch: (desk) => touchLink(sql, desk),
+      requests: (desk) => requestsOf(sql, desk),
+      persona: async (userId) => (await sql<{ persona: string | null }[]>`select persona from app.auth_me(${userId}::uuid)`)[0]?.persona ?? null,
+      jwtSecret: options.jwtSecret,
+      throttle: new LoginThrottle(throttleConfig),
+      throttleConfig,
+      trustProxy: throttleConfig.trustedProxyHops !== undefined && throttleConfig.trustedProxyHops > 0,
+      ...(options.now === undefined ? {} : { now: options.now }),
+    });
+  }
   registerTailorDesk(app, workshopRoute, storage);
   registerDesignerHome(app, orgRoute, storage);
   registerBilling(app, orgRoute);
-  registerDesignerCreate(app, orgRoute, storage);
+  registerBillingForms(app, orgRoute, storage);
   registerCharacterProfiles(app, orgRoute, storage);
   registerStudents(app, orgRoute, storage);
   registerTalentMarket(app, orgRoute, storage);
@@ -751,8 +925,11 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerVendors(app, orgRoute);
   // PROPOSAL — actors and families: sizes that outlive one production. Migration 0091.
   registerPerformers(app, orgRoute);
+  // PROPOSAL — the body, reached from a person: Update 5, Prompt 14, migration 0131.
+  registerBody(app, orgRoute);
   // PROPOSAL — the budget plan: line items per costume, buffers, a lock. Migration 0092.
   registerBudgetPlan(app, orgRoute);
+  registerBudgetOverview(app, orgRoute);
   registerCostumes(app, orgRoute, storage);
   registerMeasurementSpecs(app, orgRoute, storage);
   registerMoodboards(app, orgRoute, storage);
@@ -786,16 +963,118 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     app.addHook('onClose', async () => { await events.close(); });
   }
   registerEvents(app, sql, events);
+  // Update 5, Prompt 15e: the activity feeds, and their live event once a change has committed.
+  registerActivity(app, orgRoute, events);
   // Update 5, Prompt 7: the Discussion room, the bell, care, freelancer messages, proposal send.
   registerDiscussion(app, orgRoute, events, options.publicUrl ?? 'http://localhost:3000');
-  registerMessaging(app, orgRoute, events, { publicUrl: options.publicUrl ?? 'http://localhost:3000', careEmail: options.careEmail ?? 'help@costumedesigner.live' });
+  registerMessaging(app, orgRoute, events, { publicUrl: options.publicUrl ?? 'http://localhost:3000' });
+  // Designer Home's Create section, after the event bus: sending a tech pack tells somebody (preview36 completion).
+  registerDesignerCreate(app, orgRoute, storage, { events, publicUrl: options.publicUrl ?? 'http://localhost:3000' });
+  // Update 5, Prompt 12: the care details (for every page, signed out, and for administrators) and the platform's training videos.
+  registerCareSettings(app, orgRoute, sql);
+  registerTrainingVideos(app, orgRoute, storage, { ffprobePath: options.ffprobePath ?? ((process.env['FFPROBE_PATH'] ?? '').trim() || 'ffprobe') });
   registerPortals(app, orgRoute, events, options.publicUrl ?? 'http://localhost:3000');
+  // preview36 completion: Designer House's team hierarchy counts (studio members only).
+  registerDesignerHouse(app, orgRoute);
+  // preview36 completion: the productions a person is on, so a guest's pages can name theirs.
+  registerPortalProductions(app, orgRoute);
+  // preview36 completion: one production as its production house reads it — team, scenes, characters, script.
+  registerPortalHouse(app, orgRoute);
   registerPublicBoards(app, orgRoute);
   registerImports(app, orgRoute);
   registerProductionRecords(app, orgRoute, storage);
   registerKnowledge(app, orgRoute, storage);
   registerInvitations(app, orgRoute, sql, { publicUrl: options.publicUrl ?? 'http://localhost:3000', jwtSecret: options.jwtSecret, ...(options.now === undefined ? {} : { now: options.now }) });
   registerOperationsPeople(app, orgRoute, storage);
+  // Update 5, Prompt 10: research answers from the team's library, and the monthly AI budget.
+  registerResearch(app, orgRoute);
+  // Update 5, Prompt 13a: research saved into the knowledge base, tagged to pages and productions.
+  registerResearchTags(app, orgRoute);
+  // Update 5, Prompt 13: read-only proposal aggregates (the picker; the proposal's own figures).
+  registerProposalReads(app, orgRoute);
+  registerProposalFigures(app, orgRoute);
+  // Update 5, Prompt 13c: the Scripts tab's shelf — every production with its scripts.
+  registerScriptShelf(app, orgRoute);
+  // Update 5, Prompt 13f: Size Universe — every character's recorded sizes.
+  registerSizeUniverse(app, orgRoute);
+  // Update 5, Prompt 10: the Costume AI helper, answering from the app's guides.
+  registerAsk(app, orgRoute);
+  // Update 5, Prompt 10: a picture drawn from an Image workspace brief.
+  registerImageGenerations(app, orgRoute, storage);
+  // preview36 completion: the AI hairstyle generator, through the same image generation and monthly allowance.
+  registerHairstyles(app, orgRoute, storage);
+  // Update 5, Prompt 10: automatic transcription of uploaded videos, run after the request that queues it.
+  {
+    const config = options.transcription ?? readTranscribeConfig(process.env);
+    const runner = createTranscriptionRunner({ sql, storage, events, config, log: (line) => app.log.warn(line) });
+    app.decorate('transcriptionRunner', runner);
+    app.addHook('onClose', async () => { await runner.stop(); });
+    registerTranscription(app, orgRoute, runner, config);
+  }
+  // Update 5, Prompt 10: stock pictures from Pexels and Freepik for the Image workspace, kept with their licence.
+  registerStockPictures(app, orgRoute, storage, {
+    stock: options.stock ?? null, freepik: options.freepik ?? null, moodboards: options.moodboards ?? readMoodboardConfig({}),
+  });
+  // Preview36 completion: Courier Partners' Shiprocket connection — each studio's own account, its bookings and tracking updates.
+  registerShiprocket(app, orgRoute, sql, { config: options.shiprocket ?? null, publicUrl: options.publicUrl ?? 'http://localhost:3000' });
+  // Update 5, Prompt 11: plans, payments through Razorpay, GST invoices, and the limits a plan holds.
+  {
+    const clock = options.now;
+    registerPlans(app, orgRoute, storage, sql, { razorpay: options.razorpay ?? null, ...(clock === undefined ? {} : { now: () => new Date(clock()) }) });
+  }
+  // Update 5, Prompt 11: organisations' plans and the platform's settings, for its administrators; the public policies.
+  registerAdminPlans(app, orgRoute, sql);
+  // Update 5, Prompt 16: the platform console, the feature switches and the announcement.
+  registerAdminConsole(app, orgRoute, sql, { sessions, ...(options.now === undefined ? {} : { now: () => new Date((options.now as () => number)()) }) });
+  // Update 5, Prompt 16a: the studio's control room.
+  const presence = presenceFrom(options.environment ?? process.env, {
+    mail: options.mail != null, razorpay: options.razorpay != null, stock: (options.stock ?? null) !== null,
+    freepik: (options.freepik ?? null) !== null, redis: options.redisUrl !== undefined && options.redisUrl !== '',
+  });
+  registerOrgConsole(app, orgRoute, {
+    sessions, publicUrl: options.publicUrl ?? 'http://localhost:3000', presence,
+    ...(options.now === undefined ? {} : { now: () => new Date((options.now as () => number)()) }),
+  });
+  // Update 5, Prompt 16c/d: export everything, and closing a studio.
+  {
+    const clock = options.now === undefined ? undefined : () => new Date((options.now as () => number)());
+    const jobs = createOrgJobs({
+      sql, storage, publicUrl: options.publicUrl ?? 'http://localhost:3000', log: (line) => app.log.warn(line),
+      ...(clock === undefined ? {} : { now: clock }),
+      intervals: options.schedules === undefined ? undefined : { exportsMs: options.schedules.exportsMs, closuresMs: options.schedules.closuresMs },
+    });
+    app.decorate('orgJobs', jobs);
+    app.addHook('onClose', async () => { await jobs.stop(); });
+    registerOrgData(app, orgRoute, storage, {
+      jobs, razorpay: options.razorpay ?? null, publicUrl: options.publicUrl ?? 'http://localhost:3000',
+      ...(clock === undefined ? {} : { now: clock }),
+    });
+    // Update 5, Prompt 16f: health, watched; GET /healthz answers from the same rows plus a live ping.
+    const health = createHealthRunner({
+      sql, storage, presence, redisUrl: options.redisUrl ?? null, mail: options.mail ?? null, razorpay: options.razorpay ?? null,
+      env: options.environment ?? process.env, endpoints: options.healthEndpoints, log: (line) => app.log.warn(line),
+      intervalMs: options.schedules?.healthMs, ...(clock === undefined ? {} : { now: clock }),
+    });
+    app.decorate('healthRunner', health);
+    app.addHook('onClose', async () => { await health.stop(); });
+    app.get('/healthz', async (_request, reply) => {
+      const answer = await healthz(sql);
+      return reply.code(answer.status).header('cache-control', 'no-store').send(answer.body);
+    });
+  }
+  // Update 5, Prompt 15a: one read for any record, by kind and identity.
+  registerEntities(app, orgRoute);
+  // Update 5, Prompt 15b: the Connected rails of the eight hub pages.
+  registerConnections(app, orgRoute);
+  // Update 5, Prompt 15c: search everything, and recent items.
+  registerSearch(app, orgRoute);
+  // Update 5, Prompt 15d: what is waiting for you, computed on every read.
+  // Update 5, Prompt 15f: the next step, computed from the record.
+  registerNextStep(app, orgRoute);
+  // Update 5, Prompt 15i: what points at something no longer there.
+  registerDataHealth(app, orgRoute);
+  const needsClock = options.now;
+  registerNeedsMe(app, orgRoute, needsClock === undefined ? undefined : () => new Date(needsClock()));
   if (options.mail != null) {
     const worker = startMailWorker({
       sql, config: options.mail, storage,
@@ -807,6 +1086,18 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   }
 
   return app;
+}
+
+/** The one sentence every write to an archived production gets (0133's trigger raises it). */
+export const ARCHIVED_SENTENCE = 'This production is archived — restore it to change it.';
+
+/** True when the database refused a write because its production is archived (0133, `production_archived`). */
+export function isArchivedRefusal(error: unknown): boolean {
+  for (let e: unknown = error; e instanceof Error; e = (e as { cause?: unknown }).cause) {
+    const pg = e as { code?: string; constraint_name?: string };
+    if (pg.code === '55000' && pg.constraint_name === 'production_archived') return true;
+  }
+  return false;
 }
 
 /** Shape check only. A syntactically valid uuid still has to survive RLS. */

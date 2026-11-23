@@ -352,11 +352,21 @@ describe('the fail-closed rule is enforced, not agreed', () => {
     // source of truth that can disagree with the policy, and it makes a query
     // keep working on the day RLS is misconfigured — which is precisely when it
     // should break.
+    //
+    // THE TENANCY COLUMN ITSELF, not every column whose name ends in it. A
+    // two-party table's policy lets both studios read a row (0126's
+    // `lead_applications_either_party`: poster OR applicant), so
+    // `poster_org_id = app.current_org()` chooses a side — applications TO my
+    // leads — and repeats no policy (Update 5, Prompt 15d's Needs you).
+    const handWritten = /(?<![A-Za-z0-9_])org_id\s*=/;
+    expect(handWritten.test('where org_id = $1'), 'the pattern must still catch the tenancy column').toBe(true);
+    expect(handWritten.test('where a.org_id = app.current_org()'), 'a qualified tenancy column too').toBe(true);
+    expect(handWritten.test('where a.poster_org_id = app.current_org()'), 'a side of a two-party row is not tenancy').toBe(false);
     const dir = path.join(HERE, '..', 'src', 'routes');
     for (const file of (await readdir(dir)).filter((f) => f.endsWith('.ts'))) {
       const source = await readFile(path.join(dir, file), 'utf8');
       const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
-      expect(/org_id\s*=/.test(code), `${file} filters by org_id by hand`).toBe(false);
+      expect(handWritten.test(code), `${file} filters by org_id by hand`).toBe(false);
     }
   });
 

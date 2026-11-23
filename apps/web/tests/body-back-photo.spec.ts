@@ -313,8 +313,14 @@ test.describe('the back photograph of the same actor', () => {
     await expect.poll(async () => page.getByTestId('body-sim-value-waist').getAttribute('data-cm')).toBe('90.00');
     await expect.poll(() => warpRatio(page, 'waist')).toBeGreaterThan(1.05);
 
-    /* And it is ONE measurement: the Body tab's back body reads the same waist,
-       still over the back photograph. */
+    /* And once saved it is ONE measurement: the Body tab's back body reads the
+       same waist, still over the back photograph. Live Body's slider moves the
+       projection only (Update 5, Prompt 14g), so the save is what makes it the
+       measurement. */
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/poms/') && r.request().method() === 'PATCH' && r.status() === 200),
+      page.getByTestId('body-sim-save').click(),
+    ]);
     await page.getByTestId('actor-mode-points').click();
     await expect(page.getByTestId('body-point-frame')).toHaveAttribute('data-view', 'back');
     await expect(page.getByTestId('body-point-frame')).toHaveAttribute('data-photo', 'back');

@@ -19,10 +19,10 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { uploadFile } from '../lib/files';
 import { PROJECT_COLLECTIONS, type TeamMember } from '../lib/project-preview';
-import { newId } from '../lib/preview-store';
+import { newId } from '../lib/new-id';
 import { recordUrl, saveRecord } from '../lib/use-record';
 import { ImportBanner } from './ImportBanner';
-import { toast } from './Preview';
+import { toast } from './Toast';
 
 export const KYC_LABEL: Record<string, string> = { aadhaar: 'Aadhaar', gst: 'GST certificate', other: 'PAN or other ID' };
 

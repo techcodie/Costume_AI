@@ -19,6 +19,8 @@ const PATHS: Record<string, string> = {
   cast: 'M9 10a3 3 0 100-6 3 3 0 000 6zM3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 4.5a3 3 0 010 5.5M18 14.8c1.8.7 3 2.4 3 5.2',
   costume: 'M12 6a2 2 0 112-2M12 6v2L3 15h18l-9-7M5 15v5h14v-5',
   sizes: 'M3 16l13-13 5 5-13 13zM7 12l2 2M10 9l2 2M13 6l2 2',
+  /* Update 5, Prompt 13f: Size Universe — a globe, as the HTML's 🌐. */
+  'size-universe': 'M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c2.5 2.4 3.8 5.4 3.8 9s-1.3 6.6-3.8 9M12 3c-2.5 2.4-3.8 5.4-3.8 9s1.3 6.6 3.8 9',
   moodboard: 'M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z',
   embroidery: 'M20 4L8 16M17 3.5l3.5 3.5M8 16l-3 5-1-1 5-3M6 9c-2 2-2 5 0 7',
   'design-requests': 'M4 20l4-1 11-11-3-3L5 16zM14 7l3 3',
@@ -104,6 +106,17 @@ const PATHS: Record<string, string> = {
   'me-measurements': 'M3 16l13-13 5 5-13 13zM7 12l2 2M10 9l2 2M13 6l2 2',
   'me-moodboards': 'M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z',
   'portal-reviews': 'M20 6L9 17l-5-5',
+  /* Update 5, Prompt 12: customer care — the design's own headset (ensure36), an envelope, a phone, play. */
+  care: 'M4 14v-2a8 8 0 0116 0v2M3 14.5A1.5 1.5 0 014.5 13h1A1.5 1.5 0 017 14.5v3A1.5 1.5 0 015.5 19h-1A1.5 1.5 0 013 17.5zM17 14.5a1.5 1.5 0 011.5-1.5h1a1.5 1.5 0 011.5 1.5v3a1.5 1.5 0 01-1.5 1.5h-1a1.5 1.5 0 01-1.5-1.5zM19 19c0 2-2 3-5 3',
+  mail: 'M3 6h18v12H3zM3 7l9 6 9-6',
+  phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z',
+  play: 'M8 5v14l11-7z',
+};
+
+/** A tailor account's Workshop group draws the desk's own icons (DeskNav) — preview36 completion. */
+const ALIAS: Record<string, string> = {
+  'tailor-desk': 'tailor-requests', 'desk-clientele': 'dh-clients', 'desk-gallery': 'library',
+  'desk-vendors': 'dh-vendors', 'desk-proposals': 'reports', 'desk-team': 'people',
 };
 
 export function NavIcon({ name, size = 16 }: {
@@ -124,7 +137,7 @@ export function NavIcon({ name, size = 16 }: {
       aria-hidden="true"
       focusable="false"
     >
-      <path d={PATHS[name] ?? PATHS['reports']} />
+      <path d={PATHS[name] ?? PATHS[ALIAS[name] ?? ''] ?? PATHS['reports']} />
     </svg>
   );
 }

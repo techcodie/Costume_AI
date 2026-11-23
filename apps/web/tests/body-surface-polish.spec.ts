@@ -19,7 +19,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { seedOrg, useSession } from './fixtures';
+import { expectNotFound, seedOrg, useSession } from './fixtures';
 
 const GRID_WIDTH = 40;
 const GRID_HEIGHT = 56;
@@ -220,7 +220,7 @@ test.describe('a specification that does not exist', () => {
     const org = await seedOrg('spec-deep-link');
     await useSession(context, org);
     const response = await page.goto('/measurements/specs/11111111-1111-4111-8111-111111111111');
-    expect(response?.status()).toBe(404);
+    await expectNotFound(page, response, 'an unknown specification');
     await expect(page.getByTestId('api-unreachable')).toHaveCount(0);
     await expect(page.getByTestId('spec-editor')).toHaveCount(0);
     /* And a specification that does exist still opens, so the 404 above is

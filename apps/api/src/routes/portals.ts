@@ -34,6 +34,8 @@ import type { EventBus } from '../events.js';
 import { notifyUsers } from '../notify.js';
 import type { Membership, OrgTx } from '../org-context.js';
 import { loadBreakdown } from '../scene-dto.js';
+import { sketchOf } from '../look-sketch.js';
+import { recordActivity } from '../activity.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ROLES = ['designer', 'assistant', 'director', 'producer', 'cast', 'crew', 'production_house'] as const;
@@ -57,7 +59,7 @@ export async function projectRole(tx: OrgTx, m: Membership, projectId: string): 
 
 interface Round { id: string; kind: string; by: string; byName: string; asRole: string; toRoles: string[]; note: string; at: string; markers: { n: number; x: number; y: number; note: string }[] }
 
-async function reviewsFor(tx: OrgTx, costumeIds: string[]): Promise<Map<string, { pictureFileId: string; highestMarker: number; rounds: Round[] }>> {
+export async function reviewsFor(tx: OrgTx, costumeIds: string[]): Promise<Map<string, { pictureFileId: string; highestMarker: number; rounds: Round[] }>> {
   const out = new Map<string, { pictureFileId: string; highestMarker: number; rounds: Round[] }>();
   if (costumeIds.length === 0) return out;
   const reviews = await tx<{ id: string; costume_id: string; picture_file_id: string | null; highest_marker: number }[]>`
@@ -81,10 +83,21 @@ async function reviewsFor(tx: OrgTx, costumeIds: string[]): Promise<Map<string, 
 }
 
 /** A look's status, from its newest round by time (Update 4's rule, kept). */
-const statusOf = (rounds: Round[]): 'waiting' | 'changes' | 'approved' => {
+export const statusOf = (rounds: readonly { kind: string }[]): 'waiting' | 'changes' | 'approved' => {
   const latest = rounds.at(-1);
   return latest === undefined ? 'waiting' : latest.kind === 'approved' ? 'approved' : 'changes';
 };
+
+/**
+ * A LOOK AWAITING NOTES: it has a picture to look at, and its newest round is
+ * not an approval. The one rule behind the reviewer's "awaiting your notes",
+ * each look's `awaitingNotes`, and Designer House's "To review" (preview36's
+ * hierarchy cards count looks "In review" or "Changes requested"), so the
+ * three cannot disagree.
+ */
+export function awaitingNotes(r: { pictureFileId: string; rounds: readonly { kind: string }[] } | undefined): boolean {
+  return r !== undefined && r.pictureFileId !== '' && statusOf(r.rounds) !== 'approved';
+}
 
 async function latestScript(tx: OrgTx, projectId: string): Promise<string | null> {
   const [s] = await tx<{ id: string }[]>`select id from scripts where project_id = ${projectId}::uuid and status = 'ready' order by created_at desc limit 1`;
@@ -92,7 +105,7 @@ async function latestScript(tx: OrgTx, projectId: string): Promise<string | null
 }
 
 /** The breakdown's scenes for a production, keyed by their derived identity, with the characters in each (by cue). */
-async function scenesOf(tx: OrgTx, projectId: string): Promise<{ key: string; label: string; heading: string; body: string; cues: string[] }[]> {
+export async function scenesOf(tx: OrgTx, projectId: string): Promise<{ key: string; label: string; heading: string; body: string; cues: string[] }[]> {
   const scriptId = await latestScript(tx, projectId);
   if (scriptId === null) return [];
   const breakdown = await loadBreakdown(tx, scriptId);
@@ -117,8 +130,8 @@ export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper,
     const role = await projectRole(tx, membership, projectId);
     const [p] = await tx`select id from projects where id = ${projectId}::uuid`;
     if (p === undefined || role === null) return reply.code(404).send({ error: 'production not found' });
-    const costumes = await tx<{ id: string; character_id: string; character: string; name: string }[]>`
-      select c.id, c.character_id, ch.canonical_name as character, c.name from costumes c join characters ch on ch.id = c.character_id
+    const costumes = await tx<{ id: string; character_id: string; character: string; name: string; config: unknown }[]>`
+      select c.id, c.character_id, ch.canonical_name as character, c.name, c.config from costumes c join characters ch on ch.id = c.character_id
       where c.project_id = ${projectId}::uuid order by ch.canonical_name, c.created_at, c.id`;
     const reviews = await reviewsFor(tx, costumes.map((c) => c.id));
     const [proj] = await tx<{ title: string; director: string | null }[]>`select title, director from projects where id = ${projectId}::uuid`;
@@ -126,7 +139,8 @@ export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper,
       myRole: role, canApprove: APPROVERS.has(role), title: proj?.title ?? '', director: proj?.director ?? null,
       reviews: costumes.map((c) => {
         const r = reviews.get(c.id) ?? { pictureFileId: '', highestMarker: 0, rounds: [] };
-        return { costumeId: c.id, characterId: c.character_id, characterName: c.character, name: c.name, ...r, status: statusOf(r.rounds) };
+        // `sketch` (Update 5, Prompt 13h): what a look with no picture is drawn from — its colours and its garments.
+        return { costumeId: c.id, characterId: c.character_id, characterName: c.character, name: c.name, ...r, status: statusOf(r.rounds), awaitingNotes: awaitingNotes(r), sketch: sketchOf(c.config) };
       }),
     };
   }));
@@ -201,6 +215,14 @@ export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper,
       link,
     });
     await events?.publish({ org: membership.orgId }, 'look-review', { costumeId: found.c.id });
+    // Update 5, Prompt 15e: an approval (and notes, as a comment) on the costume, in this transaction.
+    await recordActivity(tx, {
+      orgId: membership.orgId, projectId: found.c.project_id, actorUserId: membership.userId,
+      verb: b.kind === 'approved' ? 'approved' : 'commented', entityKind: 'costume', entityIdentity: found.c.id,
+      summary: b.kind === 'approved'
+        ? `Approved ${found.c.name} for ${ch?.name ?? 'a character'}`
+        : `Left notes on ${found.c.name} for ${ch?.name ?? 'a character'}`,
+    }, request);
     return reply.code(201).send({ id: round?.id, asRole: found.role });
   }));
 
@@ -209,6 +231,7 @@ export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper,
     const projects = await tx<{ id: string; title: string; content_type: string | null; house: string | null }[]>`
       select p.id, p.title, p.format as content_type, p.production_house as house from projects p
       where p.id in (select project_id from project_members where user_id = ${membership.userId}::uuid and role = 'production_house')
+        and p.archived_at is null
       order by p.created_at, p.id`;
     const ids = projects.map((p) => p.id);
     const costumes = ids.length === 0 ? [] : await tx<{ id: string; project_id: string }[]>`select id, project_id from costumes where project_id = any(${ids}::uuid[])`;
@@ -232,6 +255,12 @@ export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper,
     const done = await tx`update proposals set status = ${decision}, decided_at = now(), decided_by = ${membership.userId}::uuid, updated_at = now()
       where project_id = ${projectId}::uuid and status = 'sent' returning id`;
     if (done.length === 0) return reply.code(409).send({ error: 'There is no sent proposal waiting for a decision.' });
+    // Update 5, Prompt 15e: "proposal decided", in this transaction.
+    await recordActivity(tx, {
+      orgId: membership.orgId, projectId, actorUserId: membership.userId, verb: decision === 'accepted' ? 'approved' : 'updated',
+      entityKind: 'production', entityIdentity: projectId,
+      summary: decision === 'accepted' ? 'The production house accepted the proposal' : 'The production house declined the proposal',
+    }, request);
     return { status: decision };
   }));
 
@@ -292,13 +321,13 @@ export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper,
     if (scene === undefined) return reply.code(404).send({ error: 'scene not found' });
     const inScene = await tx<{ id: string; name: string; normalized: string }[]>`select id, canonical_name as name, normalized from characters
       where project_id = ${projectId}::uuid and upper(normalized) = any(${scene.cues}::text[])`;
-    const costumes = inScene.length === 0 ? [] : await tx<{ id: string; character_id: string; name: string; scene_key: string | null }[]>`
-      select id, character_id, name, scene_key from costumes where project_id = ${projectId}::uuid and character_id = any(${inScene.map((c) => c.id)}::uuid[]) order by created_at, id`;
+    const costumes = inScene.length === 0 ? [] : await tx<{ id: string; character_id: string; name: string; scene_key: string | null; config: unknown }[]>`
+      select id, character_id, name, scene_key, config from costumes where project_id = ${projectId}::uuid and character_id = any(${inScene.map((c) => c.id)}::uuid[]) order by created_at, id`;
     const reviews = await reviewsFor(tx, costumes.map((c) => c.id));
     const mineIds = new Set(mine.map((r) => r.character_id));
-    const look = (c: { id: string; character_id: string; name: string }) => {
+    const look = (c: { id: string; character_id: string; name: string; config: unknown }) => {
       const r = reviews.get(c.id);
-      return { costumeId: c.id, characterId: c.character_id, name: c.name, pictureFileId: r?.pictureFileId ?? '', status: statusOf(r?.rounds ?? []) };
+      return { costumeId: c.id, characterId: c.character_id, name: c.name, pictureFileId: r?.pictureFileId ?? '', status: statusOf(r?.rounds ?? []), sketch: sketchOf(c.config) };
     };
     return {
       scene: { key: scene.key, label: scene.label, heading: scene.heading, body: scene.body },
@@ -315,7 +344,7 @@ export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper,
     for (const p of projects) {
       const costumes = await tx<{ id: string }[]>`select id from costumes where project_id = ${p.id}::uuid`;
       const reviews = await reviewsFor(tx, costumes.map((c) => c.id));
-      const awaiting = costumes.filter((c) => { const r = reviews.get(c.id); return r !== undefined && r.pictureFileId !== '' && statusOf(r.rounds) !== 'approved'; }).length;
+      const awaiting = costumes.filter((c) => awaitingNotes(reviews.get(c.id))).length;
       out.push({ id: p.id, title: p.title, role: p.role, awaiting, looks: costumes.length });
     }
     return { productions: out };

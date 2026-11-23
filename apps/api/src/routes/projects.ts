@@ -11,6 +11,8 @@ import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import { currentRateCard } from '../budget/service.js';
+import { limitRefusal } from '../billing/state.js';
+import { recordActivity } from '../activity.js';
 
 /**
  * CURSOR, never OFFSET (architecture.md §5.3). An OFFSET scan re-reads every
@@ -618,6 +620,10 @@ export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper
       contentType = rawType;
     }
 
+    // Update 5, Prompt 11: the plan's productions (D14). The limit itself is allowed; the next is refused.
+    const overLimit = await limitRefusal(tx, 'productions', 1);
+    if (overLimit !== null) return reply.code(402).send(overLimit);
+
     const [row] = await tx<{ id: string }[]>`
       insert into projects (org_id, title, production_house_id, content_type, created_by)
       values (${membership.orgId}::uuid, ${title}, ${houseId}, ${contentType},
@@ -638,6 +644,11 @@ export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper
     if (created === undefined) {
       throw new Error('impossible: the project was inserted and is not readable');
     }
+    // Update 5, Prompt 15e: in this transaction, so the production and its record land together.
+    await recordActivity(tx, {
+      orgId: membership.orgId, projectId: row.id, actorUserId: membership.userId, verb: 'created',
+      entityKind: 'production', entityIdentity: row.id, summary: `Created the production ${title}`,
+    }, request);
     return reply.code(201).send({ project: toProject(created) });
   }));
 
@@ -657,6 +668,11 @@ export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper
       if (cursor === null) return reply.code(400).send({ error: 'malformed cursor' });
     }
 
+    // ARCHIVED PRODUCTIONS ARE NOT LISTED (Update 5, Prompt 16): the switcher and
+    // every picker read this list, and an archived production appears only under
+    // the control room's "Archived" (GET /v1/org/productions). It stays readable
+    // by its id.
+    //
     // NO org_id PREDICATE ANYWHERE IN THIS QUERY, deliberately. Filtering is the
     // POLICY's job. Writing it here as well would create a second place that has
     // to be right, and a false sense that the first one is optional — and the
@@ -670,6 +686,7 @@ export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper
                  p.production_house_id, h.name as production_house_name, p.genre, p.director, p.created_at
           from projects p
           left join production_houses h on h.id = p.production_house_id
+          where p.archived_at is null
           order by p.created_at asc, p.id asc
           limit ${limit + 1}`
       : await tx<ProjectRow[]>`
@@ -679,7 +696,7 @@ export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper
           left join production_houses h on h.id = p.production_house_id
           where (p.created_at, p.id) > (
             select created_at, id from projects where id = ${cursor.id}::uuid
-          )
+          ) and p.archived_at is null
           order by p.created_at asc, p.id asc
           limit ${limit + 1}`;
 

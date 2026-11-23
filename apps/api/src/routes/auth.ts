@@ -102,12 +102,23 @@ export function registerAuth(app: FastifyInstance, options: AuthRouteOptions): v
   const { sql } = options;
   let bootstrapSaid = false;
 
-  /** The production a session opens on: the person's first production role, else the organisation's first production. */
+  /**
+   * The production a session opens on: the person's first production role;
+   * else the production they last switched to, remembered per person in
+   * `user_preferences` (`context.project`, Update 5, Prompt 15g) so every
+   * device opens where they left off — when it is still one of this
+   * organisation's; else the organisation's first production.
+   */
   async function firstProject(userId: string, orgId: string): Promise<string> {
     const [role] = await sql<{ project_id: string }[]>`select project_id from app.auth_project_roles(${userId}::uuid, ${orgId}::uuid) limit 1`;
     if (role !== undefined) return role.project_id;
     return withOrgContext(sql, userId, orgId, async (tx) => {
-      const [p] = await tx<{ id: string }[]>`select id from projects order by created_at, id limit 1`;
+      // Prompt 15g: the production this person last worked in — unless it has since been archived (Prompt 16).
+      const [remembered] = await tx<{ id: string }[]>`
+        select p.id from user_preferences up join projects p on p.id::text = up.value->>'projectId'
+        where up.user_id = ${userId}::uuid and up.key = 'context.project' and p.archived_at is null`;
+      if (remembered !== undefined) return remembered.id;
+      const [p] = await tx<{ id: string }[]>`select id from projects where archived_at is null order by created_at, id limit 1`;
       return p?.id ?? '';
     });
   }
@@ -379,7 +390,17 @@ export function registerAuth(app: FastifyInstance, options: AuthRouteOptions): v
 
 /** The paths a request may reach with no token. Everything else is 401 without one. */
 export function isPublicAuthPath(method: string, path: string): boolean {
+  // Update 5, Prompt 12: the care addresses and hours, for someone who cannot sign in (read through app.public_care).
+  if (method === 'GET' && path === '/v1/care/public') return true;
   if (method === 'GET' && (path === '/v1/roles' || /^\/v1\/invitations\/[A-Za-z0-9_-]+$/.test(path))) return true;
+  // Update 5, Prompt 11: Razorpay's webhook has no session — its signature over the raw body is its credential —
+  // and the policies are for anyone (Razorpay asks for them to be public). `:?` lets the route walk match `:doc`.
+  if (method === 'POST' && path === '/v1/billing/webhooks/razorpay') return true;
+  // Preview36 completion: Shiprocket's tracking updates have no session either — the studio's token in x-api-key is
+  // their credential (routes/shiprocket.ts), and the route answers every refusal alike. One path segment, so the
+  // route walk's `:connectionId` matches too.
+  if (method === 'POST' && /^\/v1\/courier-updates\/[^/]+$/.test(path)) return true;
+  if (method === 'GET' && /^\/v1\/legal\/:?[a-z]+$/.test(path)) return true;
   if (method !== 'POST') return false;
   return ['/v1/auth/login', '/v1/auth/signup', '/v1/auth/refresh', '/v1/auth/verify', '/v1/auth/forgot', '/v1/auth/reset', '/v1/auth/demo'].includes(path);
 }

@@ -24,6 +24,7 @@ import { useEffect, useRef, useState } from 'react';
 import { money } from '../lib/money';
 import { KIND_LABEL, type Catalogue, type TailorVendor } from '../lib/tailors';
 import { Monogram } from './Monogram';
+import { hrefFor } from '../lib/entities';
 
 export const COMPARE_MAX = 3;
 
@@ -206,7 +207,7 @@ export function CompareDialog({ vendors, covers, onClose }: {
                 {vendors.map((v) => (
                   <td key={v.id} data-vendor={v.id} data-name={v.name}>
                     <span className="tlib__compare-acts">
-                      <Link className="button button--ghost button--sm" href={`/vendors/${v.id}`}>Open profile</Link>
+                      <Link className="button button--ghost button--sm" href={hrefFor('vendor', v.id)}>Open profile</Link>
                       <Link className="button button--sm" href={`/tailor-requests?vendorId=${v.id}&new=1`}>New request</Link>
                     </span>
                   </td>

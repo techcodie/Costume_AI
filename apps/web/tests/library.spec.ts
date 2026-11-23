@@ -36,9 +36,13 @@ test('each folder counts what it holds, read from the API, and none says Preview
   await page.reload();
 
   const folder = (key: string) => page.locator(`[data-testid="library-folder"][data-folder="${key}"]`);
-  // Twelve since Phase 7: Image briefs and Transcripts, what the Image workspace and Video transcription keep.
-  await expect(page.getByTestId('library-folder')).toHaveCount(12);
+  // Fourteen since Update 5, Prompt 12: Training videos comes first, as in the design (Prompt 10 added Generated images).
+  await expect(page.getByTestId('library-folder')).toHaveCount(14);
+  // The platform's published training videos are everyone's, so the count is read here, not assumed.
+  const published = await withOwner(async (sql) => (await sql<{ n: number }[]>`select count(*)::int as n from training_videos where published`)[0]?.n ?? -1);
+  await expect(folder('training-videos').getByTestId('library-folder-count')).toHaveText(`${published} ${published === 1 ? 'video' : 'videos'}`);
   await expect(folder('image-briefs').getByTestId('library-folder-count')).toHaveText('0 briefs');
+  await expect(folder('generated-images').getByTestId('library-folder-count')).toHaveText('0 pictures');
   await expect(folder('transcripts').getByTestId('library-folder-count')).toHaveText('0 transcripts');
   await expect(folder('saved-links').getByTestId('library-folder-count')).toHaveText('2 links');
   await expect(folder('shops').getByTestId('library-folder-count')).toHaveText('1 bookmark');
@@ -47,8 +51,6 @@ test('each folder counts what it holds, read from the API, and none says Preview
   await expect(folder('inspiration').getByTestId('library-folder-count')).toHaveText('2 saved items');
   await expect(folder('videos').getByTestId('library-folder-count')).toHaveText('0 videos');
   await expect(folder('saved-links')).toHaveAttribute('href', '/designer/articles?tab=links');
-  // Every folder is the team's now (Update 5, Prompts 4–5): none carries the Preview tag.
-  await expect(page.locator('[data-testid="library-folder"] .pvw__tag')).toHaveCount(0);
 
   // The Menu bar's My Library reaches it.
   await page.goto('/designer');

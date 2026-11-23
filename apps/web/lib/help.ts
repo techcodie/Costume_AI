@@ -48,7 +48,7 @@ export const HELP: Record<string, PageHelp> = {
   },
   characters: {
     purpose: 'Everyone who speaks in the script, with their measurements and costumes.',
-    about: 'The roster comes from the parser: every character with at least one line. Open a character to record their measurements and the costumes they wear.',
+    about: 'The roster comes from the parser: every character with at least one line. Open a character to record their measurements and the costumes they wear. On Hair & Makeup a hairstyle can be generated as a picture once image generation is set up; on Co-stars, style pairing sets two characters’ palettes side by side, with the colours they share and whether their main colours stand apart.',
     steps: [
       'Pick a character from the roster.',
       'Enter their measurements, or note who plays them.',
@@ -138,7 +138,7 @@ export const HELP: Record<string, PageHelp> = {
   },
   'tailor-requests': {
     purpose: 'Everything your team has sent to workshops, with their replies.',
-    about: 'Every guide, glossary, moodboard pick, pattern, raw-material list, inventory dispatch, budget and shipment sent from a workshop’s profile is a request here, with its conversation. Counts are of the requests listed; nothing is estimated.',
+    about: 'Every guide, glossary, moodboard pick, pattern, raw-material list, inventory dispatch, budget and shipment sent from a workshop’s profile is a request here, with its conversation. A tailor who keeps their workshop’s desk on their own account sees what designers sent that workshop first. Counts are of the requests listed; nothing is estimated.',
     steps: [
       'Open a workshop in the Tailor Network and send from one of its tabs, or start a new request here.',
       'Open a request to read the conversation and reply, with images or PDFs attached.',
@@ -198,31 +198,31 @@ export const HELP: Record<string, PageHelp> = {
   },
   content: {
     purpose: 'The kinds of production, and an inspiration board of videos and links.',
-    about: 'Content types: a short fixed list — feature, series and so on — with the productions using each one. Inspiration board: YouTube, Instagram, LinkedIn, Facebook or any link, saved with a caption and a category; YouTube plays on the page. The board is kept in this browser until it can be saved for your team.',
+    about: 'Content types: the kinds of production, from feature film and series to OTT originals, music videos, reality and talk shows, and theatre, each a tile with the productions that use it; press one to list them. Inspiration board: YouTube, Instagram, LinkedIn, Facebook or any link, saved for your team with a caption and a category; YouTube plays on the page.',
     steps: [
-      'Read which type each production is.',
+      'Press a type to see the productions that use it.',
       'On the Inspiration board, paste a link with a caption and a category.',
       'Filter by site or category, and play a YouTube video in place.',
     ],
     terms: [],
   },
   settings: {
-    purpose: 'How this organisation is set up.',
-    about: 'Settings that exist today, and nothing more: which model provider writes moods and briefs, and organisation details.',
+    purpose: 'The studio’s control room.',
+    about: 'Owners and admins see the studio’s members and roles, invitations, productions to archive or restore, exporting everything, connected services, the printed name, activity, and closing the studio. Everyone else sees their own preferences.',
     steps: [
-      'Check which provider is active.',
-      'Change organisation details.',
-      'Save.',
+      'Open the tab for what you need.',
+      'Invite people, change a role, or archive a production.',
+      'Export everything before you close a studio.',
     ],
     terms: ['provenance'],
   },
   merchandise: {
     purpose: 'Design merchandise from the production’s own artwork.',
-    about: 'Collections of products printed with designs from this production’s references and garments.',
+    about: 'The studio opens on a template for each product, from T-shirts and hoodies to caps, mugs and posters, with its newest saved designs and the lowest cost per piece recorded on one. Upload artwork to a mood board, place designs from this production’s references on a product, and group products into collections and bundles.',
     steps: [
-      'Create a collection.',
-      'Add products and place designs on them.',
-      'Group products into bundles.',
+      'Pick a category, then start from a template or upload artwork.',
+      'Place designs from your references on a product.',
+      'Group products into collections and bundles.',
     ],
     terms: [],
   },
@@ -270,7 +270,7 @@ export const HELP: Record<string, PageHelp> = {
   /* ── preview36: one production's profile and its setup (Phase 2) ── */
   project: {
     purpose: 'One production: its people, places, plans and the work sent out.',
-    about: 'The banner holds the production’s details. Each tab is one part of it: its team, cast, locations, songs, scenes, budget, proposal, vendors, tailors, brand deals, merchandise, glossary and production house. Cast, scenes, budget, vendors and tailors are your team’s records; the rest, and your own words on the proposal, are kept in this browser until they can be saved for your team.',
+    about: 'The banner holds the production’s details. Each tab is one part of it: its team, cast, look reviews, locations, songs, scenes, budget, proposal, vendors, tailors, brand deals, merchandise, glossary, production house and activity. Everything here is saved for your team.',
     steps: [
       'Read the banner for the production’s details.',
       'Open a tab for its team, cast, places or plans.',
@@ -280,7 +280,7 @@ export const HELP: Record<string, PageHelp> = {
   },
   'project-setup': {
     purpose: 'Set up a production: its details, script, people, places and plans.',
-    about: 'Only the name is needed to start. The name, type, production house, director and poster are saved for your team; the other details, the team, locations, songs, merchandise plan, brand deals and fees are kept in this browser until they can be saved for your team.',
+    about: 'Only the name is needed to start. Everything you fill in — the details, the team, locations, songs, merchandise plan, brand deals and fees — is saved for your team.',
     steps: [
       'Fill in the overview; only the name is needed.',
       'Go through the tabs in order with Next.',
@@ -292,7 +292,7 @@ export const HELP: Record<string, PageHelp> = {
   /* ── preview36: the Shop (Phase 6) ── */
   shop: {
     purpose: 'Order from your workshops’ and suppliers’ catalogues.',
-    about: 'Every piece in the catalogues of your Tailor Network, at the charge its workshop recorded. Save pieces, put them in a cart, and raise the cart as draft purchase orders on a production, one for each vendor. A piece with no price recorded is asked about, not ordered. What you save and the cart are kept in this browser; the orders are saved for your team.',
+    about: 'Every piece in the catalogues of your Tailor Network, at the charge its workshop recorded. Save pieces, put them in a cart, and raise the cart as draft purchase orders on a production, one for each vendor. A piece with no price recorded is asked about, not ordered. Saved pieces, the cart and the orders are all saved for your team.',
     steps: [
       'Search a piece, a vendor or a city.',
       'Add pieces to the cart, and set how many.',
@@ -304,33 +304,43 @@ export const HELP: Record<string, PageHelp> = {
   /* ── preview36: the eight roles (Phase 8) ── */
   roles: {
     purpose: 'The eight kinds of people who use Costume AI, and where each starts.',
-    about: 'Each role has its home: the pages it uses most, one click away, and the five questions the design asks it. Accounts for each role are not built yet, so everyone signs in to the same kind of account and sees every page; choosing your role here keeps it, and your answers, in this browser.',
+    about: 'Each role has its home: the pages it uses most, one click away. Everyone signs up as one of these roles, and their sidebar offers what that role uses.',
     steps: [
       'Choose a role to see where it starts.',
       'Open the pages it uses.',
-      'If it is yours, say so and answer its questions.',
+      'Signed out, create an account for the role that is yours.',
     ],
     terms: [],
   },
 
   /* ── preview36: Plans & pricing and Customer care (Phase 8) ── */
   plans: {
-    purpose: 'The plans Costume AI will offer, and what you use today.',
-    about: 'Costume AI is in preview: nothing is charged and nothing is limited. The plans are named, and their prices and sizes are not decided yet. Your use is real: your productions and scripts, and what this browser keeps for the app.',
+    purpose: 'Your plan, what the studio holds against its limits, and the plans to choose from.',
+    about: 'Every plan includes every feature; they differ in storage, image generations a month, scripts and projects. Prices are a month, plus 18% GST, paid through Razorpay, with a GST invoice for each payment in Account › Billing. A new studio starts with a 14-day Plus trial. The meters count what the studio holds now.',
     steps: [
-      'See what you use today.',
-      'Compare what each plan is to cover.',
-      'Talk to us about a plan sized for you.',
+      'See what the studio holds against your plan.',
+      'Choose a plan and pay through Razorpay; an upgrade applies at once, a downgrade at the end of the period.',
+      'Talk to us about Enterprise, with limits set for you.',
+    ],
+    terms: [],
+  },
+  'account-billing': {
+    purpose: 'The studio’s billing details, its plan, and the GST invoice for each payment.',
+    about: 'Invoices are made out to the billing details here; the state decides the tax (CGST and SGST inside the company’s state, IGST outside it). Each payment through Razorpay gets one invoice, kept here with its PDF and mailed to the studio’s owner. Only the owner or an admin can change billing.',
+    steps: [
+      'Fill in the billing details: a legal name, the address, and a GSTIN if the business has one.',
+      'Download an invoice as a PDF.',
+      'Cancel at the end of this period, if you need to: nothing is deleted.',
     ],
     terms: [],
   },
   care: {
     purpose: 'Help from the team: write to them, book a call, or watch a training video.',
-    about: 'The team’s email, phone and hours are not set yet, so this page cannot reach them. An email or a call request is written out in full for you to copy and send yourself. Training videos come once the team has made them.',
+    about: 'The team’s help addresses and hours, as the platform’s team sets them, and their phone once one is set. A message or a call request goes to the team by email, and the page says when it has gone. The training videos are short walkthroughs of the app; the care button under the menu and the Library open them too.',
     steps: [
       'Write what you need, or choose a day and time for a call.',
-      'Copy the email or the request.',
-      'Send it yourself, until this page can.',
+      'Send it: the page says when the email has gone.',
+      'Or watch a training video.',
     ],
     terms: [],
   },
@@ -338,7 +348,7 @@ export const HELP: Record<string, PageHelp> = {
   /* ── preview36: Video transcription (Phase 7) ── */
   transcription: {
     purpose: 'Turn a video into a transcript, filed in a folder and printed on your letterhead.',
-    about: 'Add a YouTube link or upload a video, then write its transcript in lines, each with when it is said: type beside the player, add a line at an uploaded video’s time, or paste a transcript, times and all. Transcribing automatically is not connected yet. Transcripts are filed in folders, print on your letterhead, and are kept in this browser for now.',
+    about: 'Add a YouTube link or upload a video, then write its transcript in lines, each with when it is said: type beside the player, add a line at an uploaded video’s time, or paste a transcript, times and all. An uploaded video can be transcribed automatically once transcription is set up for the studio; a YouTube video cannot be downloaded, so paste its transcript instead. Transcripts are saved for your team, filed in folders, and print on your letterhead.',
     steps: [
       'Add a YouTube link or upload a video.',
       'Write the transcript: type, stamp the time, or paste one.',
@@ -350,23 +360,35 @@ export const HELP: Record<string, PageHelp> = {
   /* ── preview36: the Image workspace (Phase 7) ── */
   'image-workspace': {
     purpose: 'Brief an image: a reference picture, markers on it, and the words of what you want.',
-    about: 'Pick one of your pictures or upload one, click it to drop numbered markers and say what should change at each, then describe the image, typed or said. The whole prompt is put together for you to copy. Generating the image is not connected yet, so save the brief, or download the marked picture for an illustrator. Briefs are kept in this browser for now.',
+    about: 'Pick one of your pictures, upload one, or find one on Pexels or Freepik once they are set up, with its licence kept beside it. Click it to drop numbered markers and say what should change at each, then describe the image, typed or said; the whole prompt is put together for you. Generate the image within your plan’s monthly allowance once image generation is set up, or download the marked picture for an illustrator. Briefs are saved for your team.',
     steps: [
-      'Pick, upload or drop a reference picture.',
+      'Pick, upload or find a reference picture.',
       'Click it to drop markers, and write what should change at each.',
-      'Describe the image, then save the brief or download the marked picture.',
+      'Describe the image, then generate it, save the brief or download the marked picture.',
+    ],
+    terms: [],
+  },
+
+  /* ── preview36: Size Universe (Update 5, Prompt 13f; D21) ── */
+  'size-universe': {
+    purpose: 'Size guides · Body types · Conversions',
+    about: 'Size systems are conversion tables between India, the UK, the US, the EU and Japan; each is shown with the published standard it comes from, and only once it has been checked against it. Body shapes are the body types and kinds of measurement the fitting tools use. Your cast’s sizes are every character’s recorded measurements, across your productions.',
+    steps: [
+      'Read a size system and the standard named under it.',
+      'See the body types and the kinds of measurement the fitting tools use.',
+      'Filter your cast’s sizes by production, and open a character to measure them.',
     ],
     terms: [],
   },
 
   /* ── preview36: Costume AI Research (Phase 7) ── */
   'ai-research': {
-    purpose: 'Search everything you keep for a question, with a link to each thing found.',
-    about: 'Your question is matched, word by word, against your glossary, knowledge base, saved links, research notes and inspiration board. What it finds is shown with where it lives; nothing is written for you. Writing an answer from those sources is the AI half, and it is not connected yet. Save what you found to the knowledge base, print it, or take it to a web search.',
+    purpose: 'Ask a question of everything you keep, and save what it finds where it belongs.',
+    about: 'Your question is matched, word by word, against your glossary, knowledge base, saved links, research notes and inspiration board, and what it finds is shown with where it lives. An answer can then be written from those sources by Claude Sonnet 5.5, citing each one, and every answer says so. Save & tag puts it in your Costume AI Research folder, tagged to the pages and productions it is about. The same panel opens from the Menu bar on every page.',
     steps: [
       'Ask a question: the words of four letters or more are what it matches.',
-      'Open what was found, or search the web for more.',
-      'Save it to a knowledge base folder with tags, or print it.',
+      'Open what was found, write an answer from it, or search the web for more.',
+      'Tag it to a page or a production, then Save & tag — or output it as a PDF, a web page or a Word file.',
     ],
     terms: [],
   },
@@ -374,7 +396,7 @@ export const HELP: Record<string, PageHelp> = {
   /* ── preview36: Ask Costume AI (Phase 7) ── */
   ask: {
     purpose: 'Ask how to do something, or write to our team.',
-    about: 'A question is answered from these same page guides, by the words it shares with them, with a link to each page. Nothing is written for you: no AI is connected yet. Emailing our team and booking a call are written out in full but not sent yet, so copy them to send them yourself.',
+    about: 'Costume AI answers from these same page guides and the app’s What is new page, and from nothing else: each answer says which model wrote it and links the page it names, and a question the guides do not cover is said to be uncovered rather than guessed. Emailing our team and asking for a call send to the care team, and the screen says where each message is.',
     steps: [
       'Type a question, or tap Speak and say it.',
       'Open the page an answer names.',
@@ -386,11 +408,11 @@ export const HELP: Record<string, PageHelp> = {
   /* ── preview36: Freelance gigs (Phase 6) ── */
   gigs: {
     purpose: 'Post work you need: a poster, a pattern, a stylist for two days.',
-    about: 'A gig says what you need, by when, where, for what budget, and who to contact, with reference pictures. Gigs are not shared across organisations yet: the ones you post are kept in this browser, nobody else sees them, and nobody can apply until they are.',
+    about: 'A gig says what you need, by when, where and for what budget, with reference pictures. Every studio sees the board: a gig you post appears at once under your studio’s name, without your contact details. Others apply with a message and a portfolio link; you see who applied and can shortlist them.',
     steps: [
       'Post a gig with its brief, budget and date.',
-      'Open it to add what you need and who to contact.',
-      'Remove it once it is filled.',
+      'Read who applied, and shortlist the ones you want.',
+      'Withdraw it once it is filled.',
     ],
     terms: [],
   },
@@ -398,7 +420,7 @@ export const HELP: Record<string, PageHelp> = {
   /* ── preview36: the Library (Phase 4) ── */
   'my-library': {
     purpose: 'Everything you save, in folders.',
-    about: 'One folder for each kind of thing you keep: the knowledge base, saved links, the inspiration board, videos, references, your glossary terms, image briefs, transcripts, research notes, bookmarks, brands and the closet. Each opens the page that holds it. Folders tagged Preview are kept in this browser until they can be saved for your team.',
+    about: 'One folder for each kind of thing you keep: the knowledge base, saved links, the inspiration board, videos, references, your glossary terms, image briefs, transcripts, research notes, bookmarks, brands and the closet. Each opens the page that holds it, where it is saved for your team; research notes stay private to you.',
     steps: [
       'Find the folder.',
       'Open it to see and change what is in it.',
@@ -410,7 +432,7 @@ export const HELP: Record<string, PageHelp> = {
   /* ── preview36: the Discussion room (Phase 3) ── */
   discussion: {
     purpose: 'Groups for a production: messages, and pictures to approve or reject.',
-    about: 'Start a group for the costume team, the director, the producer, the cast or your tailors, or name your own. Share a picture and anyone can approve, reject or comment on it; each decision keeps who made it and when. Not connected yet: everything here stays in this browser, and nobody in a group receives it.',
+    about: 'Start a group for the costume team, the director, the producer, the cast or your tailors, or name your own. Share a picture and anyone can approve, reject or comment on it; each decision keeps who made it and when. Members see new messages as they arrive, and people known only by email get them by email. A guest sees the groups of the productions they are on.',
     steps: [
       'Start a group with + New, and pick its people.',
       'Write a message, or attach a picture with a caption.',
@@ -442,11 +464,11 @@ export const HELP: Record<string, PageHelp> = {
   },
   'designer-hierarchy': {
     purpose: 'Each production’s team, by who reports to whom.',
-    about: 'The house, the production, and the team kept for it in this browser: the people at the top and the people who report to each. The scenes and characters beside it are the parser’s counts.',
+    about: 'Each production’s team by who reports to whom, with how many looks wait for review. Open a production’s card for its workspace: team, scenes and characters, looks, review, script and chat in one place.',
     steps: [
       'Find the production.',
-      'Read who leads and who reports to them.',
-      'Open the team to change it.',
+      'Read who leads, who reports to them, and what waits for review.',
+      'Open its card for that production’s workspace.',
     ],
     terms: [],
   },
@@ -456,13 +478,13 @@ export const HELP: Record<string, PageHelp> = {
     steps: [
       'Pick the production.',
       'Choose the sections and add your note, references and timeline.',
-      'Print it or save it as a PDF, then mark it as sent.',
+      'Print it, save it as a PDF or PowerPoint, or send it to the house from the Proposal tab.',
     ],
     terms: [],
   },
   'designer-research': {
     purpose: 'Research notes, private to you.',
-    about: 'Notes on a period, a fabric or a reference, seen only by the person who wrote them.',
+    about: 'Notes on a period, a fabric or a reference, seen only by the person who wrote them. Ask Costume AI Research opens the same research as the Menu bar.',
     steps: [
       'Write the note.',
       'Tag it to a production if it belongs to one.',
@@ -472,21 +494,21 @@ export const HELP: Record<string, PageHelp> = {
   },
   billing: {
     purpose: 'The bills your productions recorded, and what is paid.',
-    about: 'Purchase bills are recorded on each production’s budget and listed here with paid, pending and overdue, beside sales bills, purchase orders, vouchers and expenses. Every amount is one somebody entered. Bills kept from paper and bank statements are kept in this browser for now, and a paper bill counts only once it is recorded on a budget.',
+    about: 'Purchase bills are recorded on each production’s budget and listed here with paid, pending and overdue, beside sales bills, purchase orders, vouchers and expenses. Log a cash expense with its receipt, write a voucher for a payment with no bill, raise a purchase order to a tailor, freelancer, vendor or a category you name, and email a sales bill. Every amount is one somebody entered, and all of it is saved for your team. The summary counts bills recorded on budgets; a paper bill counts once it is recorded on one.',
     steps: [
       'Open the tab for the kind of bill.',
-      'Mark a bill paid when it is settled, or keep a bill from paper and record it on its budget.',
-      'Print a purchase order or a sales bill in the look you want.',
+      'Log an expense or a voucher, or mark a bill paid when it is settled.',
+      'Print or email a bill, or print a purchase order in the look you want.',
     ],
     terms: [],
   },
   couriers: {
     purpose: 'Couriers you use, and the shipments sent with them.',
-    about: 'Courier partners and this production’s shipments, then shipments across productions. No courier service is connected: a tracking reference shows only once the courier gave you one.',
+    about: 'Courier partners and this production’s shipments, then shipments across productions. Once the studio connects its Shiprocket account, a shipment can be booked, its pickup requested, its label opened and its tracking followed from here; until then, a tracking reference shows only once the courier gave you one.',
     steps: [
-      'Add a courier you use.',
-      'Record a shipment against it.',
-      'Update its status as it moves.',
+      'Add a courier you use, or connect the studio’s Shiprocket account.',
+      'Record a shipment, and book it through Shiprocket if connected.',
+      'Follow its tracking, or update its status as it moves.',
     ],
     terms: [],
   },
@@ -522,10 +544,10 @@ export const HELP: Record<string, PageHelp> = {
   },
   'budget-overview': {
     purpose: 'Every production’s budget, projection and spend.',
-    about: 'Read from each script’s own budget plan. Where a plan cannot make a projection, none is shown, and amounts in different currencies are never added together.',
+    about: 'Totals across your productions, what has been paid against the allocated budget, each plan split by category, and a card for each production saying whether it is over budget. Read from each script’s own budget plan: where a plan cannot make a projection, none is shown, and amounts in different currencies are never added together.',
     steps: [
-      'Find the production.',
-      'Compare its budget with what is paid.',
+      'Read the totals and the two charts.',
+      'Find a production marked over budget.',
       'Open its plan to change rates or allocations.',
     ],
     terms: [],
@@ -542,37 +564,37 @@ export const HELP: Record<string, PageHelp> = {
   },
   'dh-moodboards': {
     purpose: 'Every production’s mood boards, side by side.',
-    about: 'The boards of every production you work on. A board opens in Mood board, where it is edited.',
+    about: 'The boards of every production you work on. Each card opens its board in Mood board, where it is edited.',
     steps: [
       'Find the board by its production.',
-      'Open it in Mood board.',
-      'Edit the board there.',
+      'Open it from its card.',
+      'Edit the board in Mood board.',
     ],
     terms: [],
   },
   'dh-made-to-measure': {
     purpose: 'One person’s measurements and reference images.',
-    about: 'Characters of this production, actors and personal clients, each with their stored measurements and reference images.',
+    about: 'Characters of this production, actors and personal clients, each with their stored measurements and reference pictures in the order you arrange them. A character’s pictures come from their mood boards, so they are removed there.',
     steps: [
-      'Pick a person on the left.',
+      'Pick a person on the left, or add a client.',
       'Check or record their measurements.',
-      'Add reference images for the fitting.',
+      'Add, remove or reorder reference pictures for the fitting.',
     ],
     terms: [],
   },
   'dh-styling': {
-    purpose: 'Try a design or a print on a garment, in 2D.',
-    about: 'A flat preview on the merchandise garment shapes, with this production’s references or an image you upload. It is not a 3D render.',
+    purpose: 'Try a design or a print on a garment, on a figure, in 2D.',
+    about: 'The garment, its colour, how see-through it is and a print from this production’s references or an image you upload, drawn on a figure of the build you choose. It is a flat 2D drawing, not a 3D render.',
     steps: [
-      'Pick a reference image, or upload one.',
-      'Choose the garment shape and its colour.',
-      'Check the 2D preview beside them.',
+      'Pick a reference image, upload one, or drag one onto the figure.',
+      'Choose the garment, its colour and the figure’s build.',
+      'Check the try-on, then save it or send it to a tech pack.',
     ],
     terms: [],
   },
   'dh-tech-packs': {
     purpose: 'Specifications to send to a workshop.',
-    about: 'A tech pack gathers the chosen designs and their specification, with who it is for and how urgent it is.',
+    about: 'A tech pack gathers the chosen designs and their specification, with who it is for and how urgent it is. Sending it tells the person it is assigned to, on their bell and under Needs you; with nobody assigned, it tells the studio’s owners and admins.',
     steps: [
       'Choose the designs.',
       'Write the specification and set its priority.',
@@ -592,7 +614,7 @@ export const HELP: Record<string, PageHelp> = {
   },
   'dh-articles': {
     purpose: 'How your team does things, and the links, terms, videos and pictures it relies on.',
-    about: 'Seven tabs: a knowledge base of articles you write, in folders; saved links, tagged by production; e-commerce bookmarks; favourite brands; a costume glossary with your own notes and pictures; videos in folders; and reference pictures. Saved links, bookmarks and brands are saved for your team; the rest is kept in this browser until it can be.',
+    about: 'Seven tabs: a knowledge base of articles you write, in folders; saved links, tagged by production; e-commerce bookmarks; favourite brands; a costume glossary with your own notes and pictures; videos in folders; and reference pictures. All of it is saved for your team.',
     steps: [
       'Make a folder, and write down how a thing is done.',
       'Look a term up in the glossary, and add what you know.',
@@ -602,10 +624,10 @@ export const HELP: Record<string, PageHelp> = {
   },
   'dh-clients': {
     purpose: 'The production houses and private clients you work for.',
-    about: 'Production houses come from the directory; private clients are people you dress outside a production.',
+    about: 'Production houses come from the directory, each with what you billed them this financial year, from 1 April; private clients are people you dress outside a production.',
     steps: [
       'Switch between production houses and personal clients.',
-      'Open a house to see its productions.',
+      'Open a house’s profile to see its productions.',
       'Add a personal client on their tab.',
     ],
     terms: [],

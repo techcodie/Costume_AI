@@ -23,6 +23,7 @@ import {
   recalculatePomValues, relabelSketchPoms,
 } from '../measurement-grading.js';
 import { storageKeyFor, type Storage } from '../storage.js';
+import { recordActivity } from '../activity.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_NAME = 200;
@@ -567,6 +568,10 @@ async function loadCalibration(
   };
 }
 
+/** 0131's vocabularies, as the CHECKs on specification_poms state them. */
+export const VALUE_SOURCES: readonly string[] = ['typed', 'sketch', 'preset', 'projection', 'copied'];
+export const TOLERANCE_SOURCES: readonly string[] = ['house', 'block', 'fabric', 'fitting', 'typed'];
+
 function slugify(name: string): string {
   return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);
 }
@@ -829,6 +834,11 @@ export function registerMeasurementSpecs(
       ) returning id`;
     if (row === undefined) throw new Error('specification insert returned no row');
 
+    // Update 5, Prompt 15e: "created", in this transaction.
+    await recordActivity(tx, {
+      orgId: membership.orgId, projectId, actorUserId: membership.userId, verb: 'created',
+      entityKind: 'specification', entityIdentity: row.id, summary: `Created the specification ${name}`,
+    }, request);
     return reply.code(201).send(await loadSpecDetail(tx, row.id, storage));
   }));
 
@@ -2350,7 +2360,7 @@ export function registerMeasurementSpecs(
         org_id, specification_id, base_value_cm, sort_order,
         view, start_x, start_y, end_x, end_y, start_label, end_label,
         measurement_type, body_region,
-        anchor_ax, anchor_ay, anchor_bx, anchor_by
+        anchor_ax, anchor_ay, anchor_bx, anchor_by, value_source
       ) values (
         ${membership.orgId}::uuid, ${specificationId}::uuid, ${baseValueCm},
         (select coalesce(max(sort_order), -1) + 1 from specification_poms
@@ -2361,7 +2371,8 @@ export function registerMeasurementSpecs(
         ${labels.start}, ${labels.end},
         ${measurementType ?? 'point_to_point'}, ${bodyRegion},
         ${anchored ? anchors.ax : null}, ${anchored ? anchors.ay : null},
-        ${anchored ? anchors.bx : null}, ${anchored ? anchors.by : null}
+        ${anchored ? anchors.bx : null}, ${anchored ? anchors.by : null},
+        'sketch'
       ) returning id`;
     if (row === undefined) throw new Error('specification pom insert returned no row');
 
@@ -2565,6 +2576,43 @@ export function registerMeasurementSpecs(
         bodyRegionUpdate = { set: true, value: parsed };
       }
 
+      /*
+       * WHERE THE NEW NUMBER CAME FROM (0131), decided with the number: points
+       * moved on the grid or the photograph are a `sketch`; a value sent as a
+       * number is what the caller says it is — `typed` unless it names `preset`
+       * (a body type), `projection` (saved from Live Body) or `copied` — and a
+       * request that leaves the value alone leaves its source alone too.
+       */
+      let valueSource: { set: true; value: string } | { set: false } = { set: false };
+      if (coords.present || (anchors.present && !anchors.clear)) {
+        valueSource = { set: true, value: 'sketch' };
+      } else if (body['baseValueCm'] !== undefined) {
+        const named = body['valueSource'];
+        if (named !== undefined && (typeof named !== 'string' || !VALUE_SOURCES.includes(named))) {
+          return reply.code(400).send({ error: `valueSource must be one of: ${VALUE_SOURCES.join(', ')}` });
+        }
+        valueSource = { set: true, value: typeof named === 'string' ? named : 'typed' };
+      }
+      /*
+       * And where the tolerance came from: the source the caller names, or
+       * `typed` for a tolerance typed with no reason given; clearing the
+       * tolerance clears its source. The source may also be set on its own.
+       */
+      let toleranceSource: { set: true; value: string | null } | { set: false } = { set: false };
+      const namedTolerance = body['toleranceSource'];
+      if (namedTolerance !== undefined && namedTolerance !== null
+        && (typeof namedTolerance !== 'string' || !TOLERANCE_SOURCES.includes(namedTolerance))) {
+        return reply.code(400).send({ error: `toleranceSource must be one of: ${TOLERANCE_SOURCES.join(', ')}` });
+      }
+      if (toleranceUpdate.set) {
+        toleranceSource = {
+          set: true,
+          value: toleranceUpdate.value === null ? null : typeof namedTolerance === 'string' ? namedTolerance : 'typed',
+        };
+      } else if (namedTolerance !== undefined) {
+        toleranceSource = { set: true, value: namedTolerance as string | null };
+      }
+
       const recalcNeeded = coords.present || (anchors.present && !anchors.clear)
         || body['baseValueCm'] !== undefined || body['gradeIncrementCm'] !== undefined;
 
@@ -2588,6 +2636,8 @@ export function registerMeasurementSpecs(
             anchor_by = ${anchors.present ? (anchors.clear ? null : anchors.by) : tx`anchor_by`},
             measurement_type = ${measurementType ?? tx`measurement_type`},
             body_region = ${bodyRegionUpdate.set ? bodyRegionUpdate.value : tx`body_region`},
+            value_source = ${valueSource.set ? valueSource.value : tx`value_source`},
+            tolerance_source = ${toleranceSource.set ? toleranceSource.value : tx`tolerance_source`},
             updated_at = now()
           where id = ${pomId}::uuid`;
       } catch (error) {
@@ -2728,7 +2778,7 @@ export function registerMeasurementSpecs(
           Number(pom.anchor_ax), Number(pom.anchor_ay), Number(pom.anchor_bx), Number(pom.anchor_by),
         );
         if (valueCm > 999) continue;
-        await tx`update specification_poms set base_value_cm = ${valueCm}, updated_at = now()
+        await tx`update specification_poms set base_value_cm = ${valueCm}, value_source = 'sketch', updated_at = now()
                  where id = ${pom.id}::uuid`;
         await recalculatePomValues(tx, {
           orgId: membership.orgId,
@@ -2892,6 +2942,7 @@ interface PomRow {
   measurement_type: string; body_region: string | null;
   anchor_ax: string | null; anchor_ay: string | null;
   anchor_bx: string | null; anchor_by: string | null;
+  value_source: string | null; tolerance_source: string | null;
 }
 interface CellRow { size_label: string; value_cm: string; source: string }
 
@@ -2911,7 +2962,8 @@ async function loadPomRow(tx: OrgTx, pomId: string) {
            p.base_value_cm, p.grade_increment_cm, p.tolerance_cm, p.notes, p.sort_order,
            p.view, p.start_x, p.start_y, p.end_x, p.end_y, p.start_label, p.end_label,
            p.measurement_type, p.body_region,
-           p.anchor_ax, p.anchor_ay, p.anchor_bx, p.anchor_by
+           p.anchor_ax, p.anchor_ay, p.anchor_bx, p.anchor_by,
+           p.value_source, p.tolerance_source
     from specification_poms p
     left join pom_definitions d on d.id = p.pom_definition_id
     where p.id = ${pomId}::uuid`;
@@ -2955,6 +3007,13 @@ async function loadPomRow(tx: OrgTx, pomId: string) {
     anchorAy: toNullableNumber(pom.anchor_ay),
     anchorBx: toNullableNumber(pom.anchor_bx),
     anchorBy: toNullableNumber(pom.anchor_by),
+    /**
+     * WHERE THE NUMBER AND ITS TOLERANCE CAME FROM (0131). NULL on rows written
+     * before 0131: the sheet prints "source not recorded" / "source not stated"
+     * rather than guessing one.
+     */
+    valueSource: pom.value_source,
+    toleranceSource: pom.tolerance_source,
     values: Object.fromEntries(cells.map((c) => [c.size_label, { valueCm: Number(c.value_cm), source: c.source }])),
   };
 }

@@ -17,6 +17,7 @@ import { useCallback, useState } from 'react';
 import Link from 'next/link';
 
 import type { MerchandiseCollectionListResponse } from '../lib/api';
+import { hrefFor } from '../lib/entities';
 
 async function readJson(response: Response): Promise<Record<string, unknown>> {
   try { return await response.json(); } catch { return {}; }
@@ -85,7 +86,8 @@ export function MerchandiseWorkspace({ initial, printImageId, printLabel }: {
         </section>
       ) : null}
 
-      <form className="merchandise__create" data-testid="merchandise-create" onSubmit={createCollection}>
+      {/* `id`: the studio front page's "Start" points here when there is no collection yet. */}
+      <form className="merchandise__create" id="merchandise-new-collection" data-testid="merchandise-create" onSubmit={createCollection}>
         <div className="sheet-bar">
           <span className="sheet-bar__label">NEW COLLECTION</span>
           <span className="sheet-bar__rule" />
@@ -156,7 +158,7 @@ export function MerchandiseWorkspace({ initial, printImageId, printLabel }: {
             {collections.map((collection) => (
               <Link
                 key={collection.id}
-                href={withPrintContext(`/merchandise/${collection.id}`, printImageId, printLabel)}
+                href={withPrintContext(hrefFor('merch-collection', collection.id), printImageId, printLabel)}
                 className="merchandise__card"
                 data-testid="merchandise-collection-card"
               >

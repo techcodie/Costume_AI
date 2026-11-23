@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
 import {
-  API_PORT, DIST_DIR, FAKE_SOURCES_ORIGIN, FAKE_SOURCES_PORT, WEB_ORIGIN, WEB_PORT,
+  API_LOG_FILE, API_PORT, DIST_DIR, FAKE_SOURCES_ORIGIN, FAKE_SOURCES_PORT, WEB_ORIGIN, WEB_PORT,
 } from './tests/ports';
 
 /**
@@ -41,6 +41,12 @@ const PINTEREST_TEST_APP = {
   id: 'fake-app-id',
   secret: 'fake-app-secret',
   tokenKey: Buffer.alloc(32, 7).toString('base64'),
+};
+/** The fake Shiprocket API user, and the server key connections are encrypted with. Test values only. */
+export const SHIPROCKET_TEST_USER = {
+  email: 'api-user@e2e-studio.test',
+  password: 'e2e-shiprocket-api-password',
+  serverKey: Buffer.alloc(32, 9).toString('base64'),
 };
 
 function resolveBaseUrl(): string {
@@ -170,6 +176,15 @@ export default defineConfig({
         FAKE_PINTEREST_APP_ID: PINTEREST_TEST_APP.id,
         FAKE_PINTEREST_APP_SECRET: PINTEREST_TEST_APP.secret,
         FAKE_PEXELS_KEY: 'fake-pexels-key',
+        FAKE_FREEPIK_KEY: 'fake-freepik-key',
+        // Razorpay, faked (Update 5, Prompt 11): the same keys on both sides.
+        FAKE_RAZORPAY_KEY_ID: 'rzp_test_e2e',
+        FAKE_RAZORPAY_KEY_SECRET: 'e2e-razorpay-key-secret',
+        FAKE_RAZORPAY_WEBHOOK_SECRET: 'e2e-razorpay-webhook-secret',
+        FAKE_RAZORPAY_WEBHOOK_URL: `http://localhost:${API_PORT}/v1/billing/webhooks/razorpay`,
+        // Shiprocket, faked (preview36 completion, Courier Partners): the API user the specs type in.
+        FAKE_SHIPROCKET_EMAIL: SHIPROCKET_TEST_USER.email,
+        FAKE_SHIPROCKET_PASSWORD: SHIPROCKET_TEST_USER.password,
       },
     },
     {
@@ -178,10 +193,16 @@ export default defineConfig({
        * without the first half the API boots on the previous run's schema —
        * see tests/prepare-db.mts. The `&&` matters: a failed migration must
        * stop the server starting, not be a line above one that started anyway.
+       *
+       * THE API'S LOG GOES TO A FILE (Update 5, Prompt 19.2). Playwright
+       * discards a web server's stdout, so nothing was lost by keeping it:
+       * tests/global-teardown.ts sweeps it for anything key-shaped once the
+       * last test has run. Only stdout moves; a boot failure on stderr still
+       * reaches this console.
        */
       command:
         'pnpm --filter @costume/web exec tsx tests/prepare-db.mts'
-        + ' && pnpm --filter @costume/api exec tsx src/server.ts',
+        + ` && pnpm --filter @costume/api exec tsx src/server.ts > ${JSON.stringify(API_LOG_FILE)}`,
       port: API_PORT,
       reuseExistingServer: false,
       timeout: 60_000,
@@ -222,6 +243,20 @@ export default defineConfig({
          * so this cannot leak into a real deployment by being set.
          */
         IMAGE_PROVIDER: 'fake',
+        /*
+         * THE FAKE TEXT PROVIDER, PINNED (Update 5, Prompt 10). It is already
+         * the default outside production, but the API inherits this shell's
+         * environment, and an exported LLM_PROVIDER would otherwise send the
+         * research and helper specs to a paid model. Its answers say "FAKE".
+         */
+        LLM_PROVIDER: 'fake',
+        /*
+         * And the fake transcriber (Update 5, Prompt 10d), refused under
+         * production like the others, with one-minute parts so a short clip
+         * has several. ffmpeg runs for real.
+         */
+        TRANSCRIBE_PROVIDER: 'fake',
+        TRANSCRIBE_CHUNK_SECONDS: '60',
         /*
          * ── A REAL CREDENTIAL, SO THE REAL SIGN-IN SCREEN CAN BE DRIVEN ──
          *
@@ -265,6 +300,21 @@ export default defineConfig({
         // Stock search against the fake's Pexels endpoints (test key only).
         PEXELS_API_KEY: 'fake-pexels-key',
         PEXELS_API_BASE: FAKE_SOURCES_ORIGIN,
+        // And Freepik's Magnific API, the same way (Update 5, Prompt 10e).
+        FREEPIK_API_KEY: 'fake-freepik-key',
+        FREEPIK_API_BASE: FAKE_SOURCES_ORIGIN,
+        // Razorpay Subscriptions and Checkout, against the fake (Update 5, Prompt 11). Test keys only.
+        RAZORPAY_KEY_ID: 'rzp_test_e2e',
+        RAZORPAY_KEY_SECRET: 'e2e-razorpay-key-secret',
+        RAZORPAY_WEBHOOK_SECRET: 'e2e-razorpay-webhook-secret',
+        RAZORPAY_PLAN_PLUS: 'plan_E2ePlus',
+        RAZORPAY_PLAN_GOLD: 'plan_E2eGold',
+        RAZORPAY_PLAN_PLATINUM: 'plan_E2ePlatinum',
+        RAZORPAY_API_BASE: FAKE_SOURCES_ORIGIN,
+        RAZORPAY_CHECKOUT_URL: `${FAKE_SOURCES_ORIGIN}/v1/checkout.js`,
+        // Courier Partners' Shiprocket connection (preview36 completion), against the fake. The key is a fixed test value.
+        SHIPROCKET_CREDENTIALS_KEY: SHIPROCKET_TEST_USER.serverKey,
+        SHIPROCKET_API_BASE: FAKE_SOURCES_ORIGIN,
         PORT: String(API_PORT),
       },
     },
@@ -291,8 +341,24 @@ export default defineConfig({
       env: {
         NEXT_DIST_DIR: DIST_DIR,
         API_BASE_URL: `http://localhost:${API_PORT}`,
+        /*
+         * THE PAGE POLICY'S TWO CONFIGURED ORIGINS (Update 5, Prompt 19.2;
+         * lib/csp.ts). The storage domain is the API's S3_ENDPOINT, the same
+         * expression as the API's above, because the API signs every file URL
+         * against it. The test origin is the stand-in that serves Razorpay's
+         * checkout script and the stock and pin pictures in this suite.
+         */
+        S3_ENDPOINT: process.env['S3_ENDPOINT'] ?? `http://localhost:${process.env['MINIO_PORT'] ?? '9000'}`,
+        CSP_TEST_ORIGIN: FAKE_SOURCES_ORIGIN,
+        // The sign-in's video (Update 5, Prompt 18.3), on fake object storage: tests/fake-sources.mts
+        // answers 404 until a spec puts a video there, so every other spec sees the canvas reel.
+        NEXT_PUBLIC_HERO_VIDEO_WEBM: `${FAKE_SOURCES_ORIGIN}/brand/hero-e2e.webm`,
+        NEXT_PUBLIC_HERO_POSTER: `${FAKE_SOURCES_ORIGIN}/brand/hero-e2e-poster.png`,
+        NEXT_PUBLIC_HERO_CREDIT: 'test reel',
       },
     },
   ],
   globalSetup: './tests/global-setup.ts',
+  // After the last test, while the servers are still up: the API's log, swept for secrets.
+  globalTeardown: './tests/global-teardown.ts',
 });

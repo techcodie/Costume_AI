@@ -6,6 +6,7 @@ import { PageShell } from '../../../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../../../components/StatePanels';
 import { loadCharacterPage } from '../../../../lib/character-page';
 import { Palettes } from '../../../../components/CharacterProfile';
+import { sceneLabel } from '../../../../lib/entities';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,7 +28,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       <CharacterProfileFrame character={character} profile={profile} tab="palettes">
         <Palettes characterId={character.id} scenes={breakdown.kind !== 'ready' ? [] : breakdown.value.scenes
           .filter((s) => character.appearances.some((a) => a.sceneId === s.id))
-          .map((s) => ({ key: s.key, label: `${s.identifierFrom === 'printed' ? s.identifier : `#${s.identifier}`} ${s.slug}` }))} />
+          .map((s) => ({ key: s.key, label: `${sceneLabel(s)} ${s.slug}` }))} />
       </CharacterProfileFrame>
     </PageShell>
   );

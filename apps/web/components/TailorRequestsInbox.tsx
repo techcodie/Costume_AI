@@ -27,6 +27,7 @@ import { RequestFilterBar } from './RequestFilterBar';
 import { RequestsComingUp } from './RequestsComingUp';
 import { TailorCatalogue } from './TailorCatalogue';
 import { TailorRequestCard } from './TailorRequestCard';
+import { hrefFor } from '../lib/entities';
 
 type Phase = 'loading' | 'ready' | 'failed';
 type Tab = 'requests' | 'gallery' | 'board';
@@ -44,10 +45,17 @@ function likeNote(p: CataloguePiece): string {
 
 type Like = { state: 'reading' } | { state: 'found'; piece: CataloguePiece } | { state: 'gone' } | { state: 'unread' };
 
-function NewRequest({ vendorId, vendors, productionTitle, likePieceId, onClose }: {
+function NewRequest({ vendorId, vendors, productionTitle, likePieceId, carry, onClose }: {
   vendorId: string | null; vendors: readonly { id: string; name: string }[]; productionTitle: string | null;
   /** A piece of this workshop's catalogue the request is "like", by id; the form names it once it is found. */
   likePieceId: string | null;
+  /**
+   * `&change=`: the costume a costume's next step "Send to a workshop" carries
+   * in, by its change key (Appendix J, J.1 step 5). The form starts with it
+   * chosen once the breakdown confirms it; one the breakdown does not have is
+   * said, not sent.
+   */
+  carry: string | null;
   onClose: () => void;
 }): React.ReactElement {
   const router = useRouter();
@@ -58,8 +66,16 @@ function NewRequest({ vendorId, vendors, productionTitle, likePieceId, onClose }
   const [error, setError] = useState<string | null>(null);
   const [like, setLike] = useState<Like | null>(null);
   useEffect(() => {
-    void fetch('/api/tailor-breakdown').then((r) => (r.ok ? r.json() : null)).then((b: TailorBreakdown | null) => setBreakdown(b)).catch(() => undefined);
-  }, []);
+    void fetch('/api/tailor-breakdown').then((r) => (r.ok ? r.json() : null)).then((b: TailorBreakdown | null) => {
+      setBreakdown(b);
+      // Chosen only when the breakdown has it, so the request never names a costume the API would refuse.
+      if (carry !== null && b !== null && b.costumes.some((c) => c.changeKey === carry)) {
+        setKeys((k) => (k.includes(carry) ? k : [...k, carry]));
+      }
+    }).catch(() => undefined);
+  }, [carry]);
+  const carried = carry === null || breakdown === null ? null
+    : breakdown.costumes.some((c) => c.changeKey === carry) ? 'chosen' : 'missing';
   useEffect(() => {
     if (likePieceId === null || vendorId === null) return;
     setLike({ state: 'reading' });
@@ -101,7 +117,7 @@ function NewRequest({ vendorId, vendors, productionTitle, likePieceId, onClose }
       });
       const body = await r.json().catch(() => ({})) as { request?: { id: string }; error?: string };
       if (!r.ok || body.request === undefined) { setError(body.error ?? `Not sent (${r.status}).`); return; }
-      router.push(`/tailor-requests/${body.request.id}`);
+      router.push(hrefFor('tailor-request', body.request.id));
     } finally {
       setBusy(false);
     }
@@ -165,12 +181,18 @@ function NewRequest({ vendorId, vendors, productionTitle, likePieceId, onClose }
         <div className="tsend__chips" role="group" aria-label="Costumes">
           {breakdown.costumes.map((c) => (
             <button key={c.changeKey} type="button" className={`tsend__chip${keys.includes(c.changeKey) ? ' is-on' : ''}`} aria-pressed={keys.includes(c.changeKey)}
-              data-testid="new-request-costume" onClick={() => setKeys((k) => (k.includes(c.changeKey) ? k.filter((x) => x !== c.changeKey) : [...k, c.changeKey]))}>
+              data-testid="new-request-costume" data-change={c.changeKey}
+              onClick={() => setKeys((k) => (k.includes(c.changeKey) ? k.filter((x) => x !== c.changeKey) : [...k, c.changeKey]))}>
               {c.label}{c.garments.length === 0 ? '' : ` · ${c.garments.length} garments`}
             </button>
           ))}
         </div>
       )}
+      {carried === 'missing' ? (
+        <p className="tsend__hint" data-testid="new-request-carried" data-state="missing">
+          The costume you came from does not begin a costume change in this production&rsquo;s breakdown, so it is not chosen here. Choose a costume above.
+        </p>
+      ) : null}
       {error === null ? null : <p className="tsend__error" role="alert" data-testid="new-request-error">{error}</p>}
       <div className="tsend__foot">
         <button type="button" className="button button--ghost" onClick={onClose}>Cancel</button>
@@ -180,7 +202,7 @@ function NewRequest({ vendorId, vendors, productionTitle, likePieceId, onClose }
   );
 }
 
-export function TailorRequestsInbox({ vendorId, vendorName, project, projectTitle, productionTitle, openNew, likePieceId = null }: {
+export function TailorRequestsInbox({ vendorId, vendorName, project, projectTitle, productionTitle, openNew, likePieceId = null, carryChangeKey = null }: {
   vendorId: string | null;
   vendorName: string | null;
   /** The `?project=` filter, or null for every production. */
@@ -191,6 +213,8 @@ export function TailorRequestsInbox({ vendorId, vendorName, project, projectTitl
   openNew: boolean;
   /** `&like=`: the catalogue piece a new request is "like", by id. */
   likePieceId?: string | null;
+  /** `&change=`: the costume a new request starts with, by its change key. */
+  carryChangeKey?: string | null;
 }): React.ReactElement {
   const [phase, setPhase] = useState<Phase>('loading');
   const [data, setData] = useState<RequestList | null>(null);
@@ -267,7 +291,7 @@ export function TailorRequestsInbox({ vendorId, vendorName, project, projectTitl
         <button type="button" className="button trq__new" disabled={!hydrated} aria-expanded={creating} data-testid="new-request-open"
           onClick={() => setCreating((v) => !v)}>+ New request</button>
       </div>
-      {creating ? <NewRequest vendorId={vendorId} vendors={vendors} productionTitle={productionTitle} likePieceId={likePieceId} onClose={() => setCreating(false)} /> : null}
+      {creating ? <NewRequest vendorId={vendorId} vendors={vendors} productionTitle={productionTitle} likePieceId={likePieceId} carry={carryChangeKey} onClose={() => setCreating(false)} /> : null}
       <dl className="trq__kpis" data-testid="trq-kpis">
         {STATUSES.map((s) => {
           const on = filter.status === s;
@@ -286,7 +310,7 @@ export function TailorRequestsInbox({ vendorId, vendorName, project, projectTitl
         })}
       </dl>
       {data === null || tab === 'gallery' ? null : (
-        <RequestsComingUp requests={requests} hrefOf={(c) => `/tailor-requests/${c.id}`} showVendor={vendorId === null}
+        <RequestsComingUp requests={requests} hrefOf={(c) => hrefFor('tailor-request', c.id)} showVendor={vendorId === null}
           partialOf={data.count > requests.length ? requests.length : null} />
       )}
       <div className="tsend__subtabs" role="tablist" aria-label="Views">
@@ -321,12 +345,12 @@ export function TailorRequestsInbox({ vendorId, vendorName, project, projectTitl
           </div>
         ) : (
           <div className="trq__grid">
-            {shown.map((c) => <TailorRequestCard key={c.id} card={c} href={`/tailor-requests/${c.id}`} />)}
+            {shown.map((c) => <TailorRequestCard key={c.id} card={c} href={hrefFor('tailor-request', c.id)} />)}
           </div>
         )
       ) : null}
       {tab === 'board' ? (
-        <RequestBoard requests={requests} ready={phase === 'ready'} prefix="trq" hrefOf={(c) => `/tailor-requests/${c.id}`}
+        <RequestBoard requests={requests} ready={phase === 'ready'} prefix="trq" hrefOf={(c) => hrefFor('tailor-request', c.id)}
           showVendor move={move} />
       ) : null}
     </div>

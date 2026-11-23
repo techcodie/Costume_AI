@@ -18,10 +18,11 @@ import {
   type BrandDeal, type MerchPlanItem, type PinnedLocation, type ProjectDetails, type Song, type TeamMember,
 } from '../lib/project-preview';
 import { uploadFile } from '../lib/files';
-import { newId } from '../lib/preview-store';
-import { toast } from './Preview';
+import { newId } from '../lib/new-id';
+import { toast } from './Toast';
 import { PlannedScenes, TeamKyc } from './ProjectSetupServer';
 import { ServerImage } from './ServerMedia';
+import { hrefFor } from '../lib/entities';
 
 export interface SetupDraft {
   details: ProjectDetails;
@@ -177,7 +178,7 @@ export function ScriptTab({ scripts, mode, draft, setDraft, studio }: {
               <li key={s.id}>
                 <b>{s.filename}</b>
                 <span className="psu__hint">{s.status === 'ready' || s.status === 'analyzing' ? `${s.sceneCount ?? '—'} scenes, as the parser read them` : `still being read (${s.status})`}</span>
-                <Link className="button button--ghost button--sm" href={`/content-studio/${s.id}`}>Read</Link>
+                <Link className="button button--ghost button--sm" href={hrefFor('script', s.id)}>Read</Link>
               </li>
             ))}
           </ul>
@@ -257,7 +258,7 @@ export function CastTab({ characters, mode }: { characters: CharacterOption[]; m
           <li key={c.id}>
             <b>{c.name}</b>
             <span className="psu__hint">{c.actor === null ? 'No actor linked' : `played by ${c.actor}`}</span>
-            <Link className="button button--ghost button--sm" href={`/characters/${c.id}`}>Character page</Link>
+            <Link className="button button--ghost button--sm" href={hrefFor('character', c.id)}>Character page</Link>
           </li>
         ))}
       </ul>

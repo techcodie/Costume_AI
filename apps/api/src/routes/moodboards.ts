@@ -46,6 +46,7 @@ import { loadBreakdown } from '../scene-dto.js';
 import { storageKeyFor, type Storage } from '../storage.js';
 import { MAX_PINS_PER_IMAGE } from '../moodboards/edit-prompt.js';
 import { commentStats } from './moodboard-comments.js';
+import { recordActivity } from '../activity.js';
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SHA256 = /^[0-9a-f]{64}$/i;
@@ -354,6 +355,11 @@ export function registerMoodboards(
         returning id, project_id, subject_kind, character_id, script_id, costume_key, name,
                   created_at, updated_at`;
       if (row === undefined) throw new Error('moodboard insert returned no row');
+      // Update 5, Prompt 15e: "created", in this transaction.
+      await recordActivity(tx, {
+        orgId: membership.orgId, projectId, actorUserId: membership.userId, verb: 'created',
+        entityKind: 'moodboard', entityIdentity: row.id, summary: `Created the moodboard ${name}`,
+      }, request);
       return reply.code(201).send(toBoardShape(row));
     }
 

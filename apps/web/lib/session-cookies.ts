@@ -39,10 +39,13 @@ export function clearSessionCookies(response: NextResponse): void {
   }
 }
 
-/** The headers the API needs to see the real connection (throttle key, `Secure`). It decides whether to believe them. */
+/**
+ * The headers the API needs to see the real connection (throttle key, `Secure`). It decides whether to believe them.
+ * And the request's id (middleware.ts), so the API logs under the same one (Update 5, Prompt 19.3).
+ */
 export function forwardedHeaders(request: Request): Record<string, string> {
   const out: Record<string, string> = { 'content-type': 'application/json' };
-  for (const h of ['x-forwarded-for', 'x-forwarded-proto', 'user-agent']) {
+  for (const h of ['x-forwarded-for', 'x-forwarded-proto', 'user-agent', 'x-request-id']) {
     const v = request.headers.get(h);
     if (v !== null) out[h] = v;
   }

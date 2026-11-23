@@ -1,27 +1,24 @@
 /**
- * preview36 PHASE 7: ASK COSTUME AI — answers from the app's own page guides.
+ * ASK COSTUME AI, FULL PAGE — the same conversation as the floating helper
+ * (Update 5, Prompt 10b), answered by `POST /v1/ask` from the app's guides.
  *
  * What is asserted: Help and the page's guide open Ask with the page you came
- * from; "How do I use this page?" answers with that page's guide; a typed
- * question (key by key) answers with the guides lib/ask.ts finds, in its order,
- * each linking to its page, and says no AI wrote it; a question no guide holds
- * gets no answer and offers the team; the email and the call request are
- * written out in full, start from your account's email, refuse a past day,
- * and say they were not sent; and voice typing (the browser's recogniser,
- * stood in for here) asks what was said.
+ * from; "How do I use this page?" answers from that page's guide with a link to
+ * it, under the line naming the model (the FAKE here); a typed question (key by
+ * key) is answered with a page to go to; a question no guide covers is not
+ * answered and offers the team; the email and the call request are sent to the
+ * care team, start from your account's email, and refuse a past day; and voice
+ * typing (the browser's recogniser, stood in for here) asks what was said.
  */
 import { expect, test } from '@playwright/test';
 
-import { guideAnswers } from '../lib/ask';
+import { GUIDES, PAGES, WHATS_NEW } from '../../api/src/help/guides.generated';
 import { seedOrg, useSession } from './fixtures';
 
-test('Ask answers from the page guides, drafts to the team without sending, and takes a spoken question', async ({ page, context }) => {
+test('Ask answers from the app’s guides, sends to the team, and takes a spoken question', async ({ page, context }) => {
   const QUESTION = 'How do I raise a purchase order?';
-  const expected = guideAnswers(QUESTION).map((a) => a.key);
-  // The fixture's premise: the question finds guides, and the Shop's is one.
-  expect(expected.length).toBeGreaterThan(0);
-  expect(expected).toContain('shop');
-  expect(guideAnswers('where is the inventory').map((a) => a.key)).toContain('inventory');
+  // The premise of the uncovered question: no guide holds its word.
+  expect(JSON.stringify({ GUIDES, PAGES, WHATS_NEW }).toLowerCase()).not.toContain('zyzzogeton');
 
   const org = await seedOrg('ask');
   await useSession(context, org);
@@ -48,32 +45,31 @@ test('Ask answers from the page guides, drafts to the team without sending, and 
   await page.getByTestId('help-ask').click();
   await expect(page).toHaveURL(/\/ask\?from=gigs$/);
   await expect(page.getByTestId('ask-from')).toContainText('Freelance gigs');
-  await expect(page.getByTestId('ask-intro')).toContainText('No AI is connected yet.');
+  await expect(page.getByTestId('ask-intro')).toContainText('Answers come only from the app’s own guides');
 
   const turn = (asked: string) => page.getByTestId('ask-turn').filter({ has: page.locator('.ask__asked', { hasText: asked }) });
 
-  // "How do I use this page?" is the page you came from.
+  // "How do I use this page?" is the page you came from, from its guide, with the model named.
   await page.getByTestId('ask-chip').filter({ hasText: 'How do I use this page?' }).click();
   const here = turn('How do I use this page?');
-  await expect(here.getByTestId('ask-guide')).toHaveCount(1);
-  await expect(here.locator('[data-testid="ask-guide"][data-guide="gigs"]')).toHaveCount(1);
-  await expect(here.getByTestId('ask-guide-go')).toHaveAttribute('href', '/gigs');
-  await expect(here.getByTestId('ask-no-ai')).toContainText('No AI wrote this.');
+  await expect(here.getByTestId('ask-answer')).toHaveAttribute('data-covered', 'yes');
+  await expect(here.getByTestId('ask-answer')).toContainText(GUIDES['gigs']?.purpose ?? 'missing guide');
+  await expect(here.getByTestId('ask-go')).toHaveAttribute('href', '/gigs');
+  await expect(here.getByTestId('ask-by')).toHaveText('Answered by the FAKE provider (no model ran) from the app’s guides');
 
-  // A typed question: the guides lib/ask.ts finds, in its order.
+  // A typed question: answered, with a page to go to.
   await page.getByTestId('ask-question').pressSequentially(QUESTION);
   await page.getByTestId('ask-question').press('Enter');
   const typed = turn(QUESTION);
-  await expect(typed.getByTestId('ask-guide')).toHaveCount(expected.length);
-  const shown = await typed.getByTestId('ask-guide').evaluateAll((els) => els.map((e) => e.getAttribute('data-guide')));
-  expect(shown).toEqual(expected);
-  await expect(typed.locator('[data-testid="ask-guide"][data-guide="shop"] [data-testid="ask-guide-go"]')).toHaveAttribute('href', '/shop');
+  await expect(typed.getByTestId('ask-answer')).toHaveAttribute('data-covered', 'yes');
+  await expect(typed.getByTestId('ask-go')).toHaveAttribute('href', /^\//);
 
-  // A question no guide holds gets no answer, and offers the team.
+  // A question no guide covers: not answered, and the team offered.
   await page.getByTestId('ask-question').pressSequentially('zyzzogeton');
   await page.getByTestId('ask-send').click();
+  await expect(turn('zyzzogeton').getByTestId('ask-answer')).toHaveAttribute('data-covered', 'no');
   await expect(turn('zyzzogeton').getByTestId('ask-none')).toBeVisible();
-  await expect(turn('zyzzogeton').getByTestId('ask-guide')).toHaveCount(0);
+  await expect(turn('zyzzogeton').getByTestId('ask-go')).toHaveCount(0);
 
   // Email our team: written out in full, starting from your account's email, and sent to the care team (Update 5, Prompt 7).
   await page.getByTestId('ask-chip').filter({ hasText: 'Email our team' }).click();
@@ -88,9 +84,9 @@ test('Ask answers from the page guides, drafts to the team without sending, and 
   await expect(email.getByTestId('ask-email-sent')).toContainText('To the care team');
   await expect(email.getByTestId('mail-state')).toHaveAttribute('data-status', /queued|sending|sent/);
 
-  // Book a call: a past day is refused; the request is sent with a calendar invitation.
-  await page.getByTestId('ask-chip').filter({ hasText: 'Book a call' }).click();
-  const call = turn('Book a call');
+  // Schedule a call: a past day is refused; the request is sent with a calendar invitation.
+  await page.getByTestId('ask-chip').filter({ hasText: 'Schedule a call' }).click();
+  const call = turn('Schedule a call');
   await call.getByTestId('ask-call-date').fill('2020-01-01');
   await call.getByTestId('ask-call-name').pressSequentially('Asha');
   await call.getByTestId('ask-call-write').click();
@@ -135,5 +131,6 @@ test('Ask answers from the page guides, drafts to the team without sending, and 
   // Voice: what the browser heard is asked.
   await expect(page.getByTestId('ask-mic')).toBeEnabled();
   await page.getByTestId('ask-mic').click();
-  await expect(turn('where is the inventory').locator('[data-testid="ask-guide"][data-guide="inventory"]')).toHaveCount(1);
+  await expect(turn('where is the inventory').getByTestId('ask-answer')).toHaveAttribute('data-covered', 'yes');
+  await expect(turn('where is the inventory').getByTestId('ask-go')).toHaveAttribute('href', /inventory/);
 });

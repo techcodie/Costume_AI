@@ -1,0 +1,103 @@
+/**
+ * THE COSTUME AI HELPER — Update 5, Prompt 10b.
+ *
+ *   POST /v1/ask {message, page?, history?}
+ *     → {answer, covered, goTo: {href, name} | null, model, modelLabel, provider}
+ *
+ * Runs `ask.reply` on Claude Haiku 5.5 with the app's own guides as the only
+ * thing it may answer from: the page the person is on (its Help), every page
+ * with what it is for, and what is new (`help/guides.generated.ts`, generated
+ * from the web app's help and navigation and `docs/whats-new.md`). When they do
+ * not cover a question, `covered` is false and the page offers email or a call.
+ *
+ * Nothing asked here is kept. Every call is recorded in the spend ledger and
+ * counts against the month's AI budget.
+ */
+import type { FastifyInstance } from 'fastify';
+import { ProviderUnavailableError, modelLabel, runAskReply, type AskGuide, type AskTurn } from '@costume/llm';
+
+import type { OrgRouteWrapper } from '../app.js';
+import { aiBudgetUsed, budgetFor } from '../ai-budget.js';
+import { GUIDES, PAGES, WHATS_NEW } from '../help/guides.generated.js';
+
+const MAX_MESSAGE = 1_000;
+const MAX_HISTORY = 6;
+const PAGE_KEY = /^[a-z0-9-]{1,80}$/;
+
+/** The guide for one page key: its Help, and its name and address when it has a page of its own. */
+export function guideFor(page: string | null): AskGuide {
+  const pages = PAGES.map((p) => ({ name: p.name, href: p.href, purpose: GUIDES[p.key]?.purpose ?? '' }));
+  const own = page === null ? undefined : PAGES.find((p) => p.key === page);
+  const help = page === null ? undefined : GUIDES[page];
+  return {
+    page: help === undefined || own === undefined ? null : { name: own.name, href: own.href, purpose: help.purpose, about: help.about, steps: help.steps },
+    pages,
+    whatsNew: WHATS_NEW,
+  };
+}
+
+function readHistory(raw: unknown): AskTurn[] | null {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw) || raw.length > MAX_HISTORY) return null;
+  const out: AskTurn[] = [];
+  for (const t of raw) {
+    const turn = t as { from?: unknown; text?: unknown };
+    if ((turn.from !== 'person' && turn.from !== 'helper') || typeof turn.text !== 'string' || turn.text.trim() === '' || turn.text.length > MAX_MESSAGE) return null;
+    out.push({ from: turn.from, text: turn.text });
+  }
+  return out;
+}
+
+export function registerAsk(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
+  app.post('/v1/ask', orgRoute(async ({ tx, request, reply, recordUsage }) => {
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const unknown = Object.keys(body).filter((k) => k !== 'message' && k !== 'page' && k !== 'history');
+    if (unknown.length > 0) return reply.code(400).send({ error: `unknown field(s): ${unknown.join(', ')}` });
+    const message = typeof body['message'] === 'string' ? body['message'].trim() : '';
+    if (message === '' || message.length > MAX_MESSAGE) return reply.code(400).send({ error: `Ask in 1 to ${MAX_MESSAGE} characters.` });
+    const rawPage = body['page'];
+    if (rawPage !== undefined && rawPage !== null && (typeof rawPage !== 'string' || !PAGE_KEY.test(rawPage))) {
+      return reply.code(400).send({ error: 'page must be a page key, such as image-workspace.' });
+    }
+    const history = readHistory(body['history']);
+    if (history === null) return reply.code(400).send({ error: `history is at most ${MAX_HISTORY} turns, each from the person or the helper, in 1 to ${MAX_MESSAGE} characters.` });
+
+    const budget = await budgetFor(tx);
+    if (budget.used) return reply.code(429).send({ error: 'ai_budget_used', message: aiBudgetUsed(budget), renewsOn: budget.renewsOn });
+
+    const guide = guideFor(typeof rawPage === 'string' ? rawPage : null);
+    let outcome;
+    try {
+      outcome = await runAskReply(message, history, guide);
+    } catch (error) {
+      if (error instanceof ProviderUnavailableError) {
+        return reply.code(503).send({
+          error: 'ask_unavailable',
+          message: 'The Costume AI helper is not switched on for this studio yet. You can still email our team or ask for a call.',
+          detail: error.message,
+        });
+      }
+      throw error;
+    }
+    const { call } = outcome;
+    if (call.inputTokens + call.outputTokens > 0) {
+      await recordUsage({ kind: 'ask', inputTokens: call.inputTokens, outputTokens: call.outputTokens, costUsd: call.costUsd });
+    }
+    if (outcome.kind === 'refused') {
+      return reply.code(502).send({
+        error: 'reply_refused',
+        message: 'That answer could not be used. Ask again, or email our team.',
+        problems: outcome.problems,
+      });
+    }
+    const goTo = outcome.value.goTo === null ? null : PAGES.find((p) => p.href === outcome.value.goTo) ?? null;
+    return {
+      answer: outcome.value.answer,
+      covered: outcome.value.covered,
+      goTo: goTo === null ? null : { href: goTo.href, name: goTo.name },
+      model: call.model,
+      modelLabel: modelLabel(call.model),
+      provider: call.provider,
+    };
+  }));
+}

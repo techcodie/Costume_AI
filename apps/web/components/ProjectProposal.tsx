@@ -18,6 +18,11 @@
  * says where that mail is, and the proposal reads Sent only once the mail's
  * own row does — the server decides it, never this screen.
  *
+ * ── POWERPOINT (Update 5, Prompt 13d) ──
+ *
+ * "PowerPoint" downloads the proposal as a deck: a title slide and one slide
+ * per section switched on, in the page's words (lib/proposal-deck.ts).
+ *
  * ── IDENTITY ──
  *
  * A picked reference is its image's id; a timeline step has an id minted when
@@ -31,12 +36,18 @@ import {
   EMPTY_PROPOSAL, PROJECT_COLLECTIONS, PROPOSAL_SECTIONS, USUAL_PHASES, dayLabel, feeWithGst,
   type ProjectDetails, type ProposalDoc, type ProposalSection, type TeamMember, type TimelineStep,
 } from '../lib/project-preview';
-import { newId } from '../lib/preview-store';
-import type { Part, ProposalData } from '../lib/proposal';
-import { type PreviewState } from '../lib/use-preview-doc';
+import { newId } from '../lib/new-id';
+import { downloadDeck } from '../lib/pptx';
+import { amounts } from '../lib/amounts';
+import type { Part, ProposalData, ProposalFigures } from '../lib/proposal';
+import { proposalDeck } from '../lib/proposal-deck';
+import type { ReadState } from '../lib/read-state';
 import { useRecord } from '../lib/use-record';
+import { LookSketch } from './LookSketch';
 import { MailState } from './MailState';
 import { RecordNote } from './RecordNote';
+import { ServerImage } from './ServerMedia';
+import { hrefFor } from '../lib/entities';
 
 /* ── dates: read on the client after it mounts, so the server's clock and
       time zone never disagree with the reader's ── */
@@ -71,7 +82,7 @@ function Section({ k, title, children }: { k: ProposalSection; title: string; ch
   );
 }
 
-function KeptWaiting({ state }: { state: PreviewState }): React.ReactElement | null {
+function KeptWaiting({ state }: { state: ReadState }): React.ReactElement | null {
   if (state === 'loading') return <p className="prop__note" aria-live="polite">Reading the proposal…</p>;
   if (state === 'unavailable') return <p className="prop__note" role="alert" data-testid="preview-refused">The proposal could not be read — refresh to try again.</p>;
   return null;
@@ -80,23 +91,27 @@ function KeptWaiting({ state }: { state: PreviewState }): React.ReactElement | n
 /** The proposal's own record, and the team and details it shows. */
 function useKept(projectId: string): {
   doc: ProposalDoc;
-  docState: PreviewState;
+  docState: ReadState;
   save: (next: ProposalDoc) => Promise<boolean>;
   team: TeamMember[];
-  teamState: PreviewState;
+  teamState: ReadState;
   details: ProjectDetails;
   reload: () => Promise<void>;
   sending: { mailId: string; state: string } | null;
+  /** The house's decision on a sent proposal, as the server keeps it (Prompt 8's portal); null while it has made none. */
+  decided: 'accepted' | 'declined' | null;
 } {
   const proposal = useRecord<ProposalDoc | null>(projectId, PROJECT_COLLECTIONS.proposal, null);
   const team = useRecord<TeamMember[]>(projectId, PROJECT_COLLECTIONS.team, []);
   const details = useRecord<ProjectDetails>(projectId, PROJECT_COLLECTIONS.details, {});
+  const status = (proposal.value as (ProposalDoc & { status?: string }) | null)?.status;
   return {
     doc: proposal.value ?? EMPTY_PROPOSAL,
     docState: proposal.state,
     save: proposal.save,
     reload: proposal.reload,
     sending: (proposal.value as (ProposalDoc & { sending?: { mailId: string; state: string } | null }) | null)?.sending ?? null,
+    decided: status === 'accepted' || status === 'declined' ? status : null,
     team: team.value,
     teamState: team.state,
     details: details.value,
@@ -113,6 +128,7 @@ export function ProposalBuilder({ data }: { data: ProposalData }): React.ReactEl
   const [sending, setSending] = useState(false);
   const [sendProblem, setSendProblem] = useState<string | null>(null);
   const [mailId, setMailId] = useState<string | null>(null);
+  const [deckProblem, setDeckProblem] = useState<string | null>(null);
   const ready = docState === 'ready';
   const shownMail = mailId ?? kept.sending?.mailId ?? null;
   const send = async (): Promise<void> => {
@@ -125,7 +141,7 @@ export function ProposalBuilder({ data }: { data: ProposalData }): React.ReactEl
   const change = (next: Partial<ProposalDoc>): void => { void kept.save({ ...doc, ...next }); };
   const isOn = (k: ProposalSection): boolean => !doc.off.includes(k);
   const houseName = data.house.state === 'ok' ? data.house.value.name : null;
-  const printHref = `/projects/${data.project.id}/proposal/print`;
+  const printHref = hrefFor('production', data.project.id, { view: 'proposal/print' });
 
   return (
     <div className="prop" data-testid="proposal">
@@ -150,23 +166,41 @@ export function ProposalBuilder({ data }: { data: ProposalData }): React.ReactEl
         </div>
         <div className="prop__acts">
           {ready ? (
-            <span className={`prop__status${doc.sentOn === '' ? '' : ' is-sent'}`} data-testid="proposal-status">
-              {doc.sentOn === '' ? 'Draft' : `Sent ${dayLabel(doc.sentOn)}`}
+            /* The house accepts or declines in its portal (Appendix J, J.2); its decision reads here, from the server. */
+            <span className={`prop__status${doc.sentOn === '' ? '' : ' is-sent'}`} data-testid="proposal-status" data-status={kept.decided ?? (doc.sentOn === '' ? 'draft' : 'sent')}>
+              {kept.decided === 'accepted' ? `Accepted by ${houseName ?? 'the production house'}`
+                : kept.decided === 'declined' ? `Declined by ${houseName ?? 'the production house'}`
+                  : doc.sentOn === '' ? 'Draft' : `Sent ${dayLabel(doc.sentOn)}`}
             </span>
           ) : null}
           <Link className="button button--ghost button--sm" href={printHref} data-testid="proposal-print">Print or save as PDF</Link>
+          <button
+            type="button"
+            className="button button--ghost button--sm"
+            disabled={!ready}
+            onClick={() => {
+              setDeckProblem(null);
+              const today = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+              downloadDeck(proposalDeck({ data, doc, team: kept.teamState === 'ready' ? kept.team : null, details: kept.details, today }))
+                .catch(() => setDeckProblem('The PowerPoint could not be built. Try again.'));
+            }}
+            data-testid="proposal-ppt"
+          >
+            PowerPoint
+          </button>
           <button type="button" className="button button--primary button--sm" onClick={() => setSending(true)} disabled={!ready} data-testid="proposal-send">
             {houseName === null ? 'Send' : `Send to ${houseName}`}
           </button>
         </div>
       </div>
 
+      {deckProblem === null ? null : <p className="prj__note" role="alert" data-testid="proposal-ppt-problem">{deckProblem}</p>}
       {sending ? (
         <section className="prop__send" aria-label="Sending the proposal" data-testid="proposal-send-panel">
           {houseName === null ? (
             <p>
               This production has no production house to send it to.{' '}
-              <Link href={`/projects/${data.project.id}/edit`}>Choose one in Edit project details</Link>.
+              <Link href={hrefFor('production', data.project.id, { view: 'edit' })}>Choose one in Edit project details</Link>.
             </p>
           ) : doc.sentOn !== '' ? (
             <p data-testid="proposal-sent-note">Sent to {houseName} {dayLabel(doc.sentOn)}.</p>
@@ -205,7 +239,7 @@ export function ProposalSheet({ data }: { data: ProposalData }): React.ReactElem
     <main className="print-sheet pvw__sheet prop__sheet" data-testid="proposal-sheet">
       <div className="pvw__sheet-bar no-print">
         <button type="button" className="button button--primary" onClick={() => window.print()}>Print or save as PDF</button>
-        <a className="button button--ghost" href={`/projects/${data.project.id}/proposal`}>Back to the proposal</a>
+        <a className="button button--ghost" href={hrefFor('production', data.project.id, { view: 'proposal' })}>Back to the proposal</a>
       </div>
       <ProposalDocument data={data} kept={kept} edit={null} />
       <p className="pvw__sheet-foot">
@@ -282,18 +316,33 @@ function ProposalDocument({ data, kept, edit }: {
           <PartView part={data.cast}>
             {(cast) => (
               <ul className="prop__grid">
-                {cast.map((c) => (
-                  <li key={c.id} className="prop__card" data-testid="proposal-character" data-character={c.id}>
-                    <b>{c.name}</b>
-                    <small>{c.actor ?? 'Cast to be confirmed'}</small>
-                    <span className="prop__meta">
-                      {c.scenes} scene{c.scenes === 1 ? '' : 's'} · {c.costumes} costume{c.costumes === 1 ? '' : 's'}
-                    </span>
-                  </li>
-                ))}
+                {cast.map((c) => {
+                  const f = data.figures.state === 'ok' ? data.figures.value.characters[c.id] : undefined;
+                  return (
+                    <li key={c.id} className="prop__card" data-testid="proposal-character" data-character={c.id}>
+                      {/* preview36's character card art: the first look — its picture where one was added, the sketch otherwise (D43). */}
+                      {f?.firstLook == null ? null : f.firstLook.pictureFileId !== null
+                        ? <ServerImage fileId={f.firstLook.pictureFileId} alt={`${f.firstLook.name}, ${c.name}`} className="prop__look-pic" />
+                        : <LookSketch name={f.firstLook.name} sketch={f.firstLook.sketch} size="sm" />}
+                      <b>{c.name}</b>
+                      <small>{c.actor ?? 'Cast to be confirmed'}</small>
+                      <span className="prop__meta" data-testid="proposal-character-counts">
+                        {c.scenes} scene{c.scenes === 1 ? '' : 's'} · {f?.looks ?? c.costumes} look{(f?.looks ?? c.costumes) === 1 ? '' : 's'}
+                        {f === undefined ? '' : ` · ${f.garments} garment${f.garments === 1 ? '' : 's'}`}
+                      </span>
+                      {/* 13e: the budget plan's lines tagged to this character, each currency its own amount. */}
+                      <span className="prop__cost" data-testid="proposal-character-cost">
+                        {data.figures.state === 'unread' ? 'Its garments and cost could not be read'
+                          : f === undefined ? 'Its garments and cost are not known yet'
+                            : f.cost.length === 0 ? `No budget lines tagged to ${c.name}` : `Budget plan: ${amounts(f.cost)}`}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </PartView>
+          <FiguresExtras figures={data.figures} />
         </Section>
       ) : null}
 
@@ -302,7 +351,7 @@ function ProposalDocument({ data, kept, edit }: {
           <KeptWaiting state={kept.teamState} />
           {kept.teamState !== 'ready' ? null : kept.team.length === 0 ? (
             <p className="prop__note" data-testid="proposal-no-team">
-              No team yet.{edit === null ? null : <> <Link href={`/projects/${p.id}/edit?tab=team`}>Add the team</Link>.</>}
+              No team yet.{edit === null ? null : <> <Link href={hrefFor('production', p.id, { view: 'edit', query: { tab: 'team' } })}>Add the team</Link>.</>}
             </p>
           ) : (
             <ul className="prop__grid prop__grid--people">
@@ -343,25 +392,59 @@ function ProposalDocument({ data, kept, edit }: {
       {isOn('scenes') ? (
         <Section k="scenes" title="Scenes & script">
           <PartView part={data.scenes}>
-            {({ scriptName, scenes }) => (
-              <>
-                <p className="prop__meta">
-                  {scenes.length} scene{scenes.length === 1 ? '' : 's'} in {scriptName}, as the parser found them
-                  {data.cast.state === 'ok' ? ` · ${data.cast.value.length} character${data.cast.value.length === 1 ? '' : 's'}` : ''}
-                </p>
-                <ol className="prop__scenes">
-                  {scenes.map((s) => (
-                    <li key={s.key} data-testid="proposal-scene" data-scene={s.key}>
-                      <span className={`prop__scene-n${s.ours ? ' prj__ours' : ''}`}>
-                        {s.label}{s.ours ? <span className="visually-hidden"> (our count; the script prints no number)</span> : null}
-                      </span>
-                      <b>{s.slug}</b>
-                      {s.speaking.length === 0 ? null : <small>Speaking: {s.speaking.join(', ')}</small>}
-                    </li>
-                  ))}
-                </ol>
-              </>
-            )}
+            {({ scriptName, scenes }) => {
+              const figures = data.figures.state === 'ok' ? data.figures.value : null;
+              const names = new Map(data.cast.state === 'ok' ? data.cast.value.map((c) => [c.id, c.name]) : []);
+              const known = new Set(scenes.map((s) => s.key));
+              /* Looks made for a scene this script no longer has: said, not dropped. */
+              const elsewhere = figures === null ? 0 : Object.entries(figures.scenes).filter(([key]) => !known.has(key)).reduce((n, [, v]) => n + v.looks.length, 0);
+              return (
+                <>
+                  <p className="prop__meta">
+                    {scenes.length} scene{scenes.length === 1 ? '' : 's'} in {scriptName}, as the parser found them
+                    {data.cast.state === 'ok' ? ` · ${data.cast.value.length} character${data.cast.value.length === 1 ? '' : 's'}` : ''}
+                  </p>
+                  {figures === null ? (
+                    <p className="prop__note" role={data.figures.state === 'unread' ? 'alert' : undefined} data-testid="proposal-figures-unread">
+                      The looks and garments could not be read. Nothing here is guessed.
+                    </p>
+                  ) : (
+                    <dl className="prop__kpis" data-testid="proposal-scene-kpis">
+                      <div><dt>Scenes</dt><dd>{scenes.length}</dd></div>
+                      <div><dt>Characters</dt><dd>{data.cast.state === 'ok' ? data.cast.value.length : 'Not read'}</dd></div>
+                      <div><dt>Looks</dt><dd data-testid="proposal-kpi-looks">{figures.looks}</dd></div>
+                      <div><dt>Garments</dt><dd data-testid="proposal-kpi-garments">{figures.garments}</dd></div>
+                      <div><dt>To review</dt><dd data-testid="proposal-kpi-review">{figures.toReview.length}</dd></div>
+                    </dl>
+                  )}
+                  <ol className="prop__scenes">
+                    {scenes.map((s) => {
+                      const here = figures?.scenes[s.key];
+                      return (
+                        <li key={s.key} data-testid="proposal-scene" data-scene={s.key}>
+                          <span className={`prop__scene-n${s.ours ? ' prj__ours' : ''}`}>
+                            {s.label}{s.ours ? <span className="visually-hidden"> (our count; the script prints no number)</span> : null}
+                          </span>
+                          <b>{s.slug}</b>
+                          {s.speaking.length === 0 ? null : <small>Speaking: {s.speaking.join(', ')}</small>}
+                          {figures === null ? null : (
+                            <small data-testid="proposal-scene-looks" data-looks={here?.looks.length ?? 0}>
+                              {here === undefined || here.looks.length === 0 ? 'No look made for this scene yet'
+                                : `Looks: ${here.looks.map((l) => `${l.name} (${names.get(l.characterId) ?? 'a character'})`).join(', ')} · ${here.garments} garment${here.garments === 1 ? '' : 's'}`}
+                            </small>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                  {elsewhere === 0 ? null : (
+                    <p className="prop__note" data-testid="proposal-looks-elsewhere">
+                      {elsewhere === 1 ? 'One look names a scene' : `${elsewhere} looks name scenes`} this script no longer has.
+                    </p>
+                  )}
+                </>
+              );
+            }}
           </PartView>
         </Section>
       ) : null}
@@ -394,6 +477,40 @@ function ProposalDocument({ data, kept, edit }: {
         </Section>
       ) : null}
     </article>
+  );
+}
+
+/**
+ * Under the characters (13e): budget lines whose costume change carries a cue
+ * no character on the roster has — counted and shown, never dropped — and the
+ * looks still to review, by their newest round.
+ */
+function FiguresExtras({ figures }: { figures: Part<ProposalFigures> }): React.ReactElement | null {
+  if (figures.state !== 'ok') return null;
+  const f = figures.value;
+  return (
+    <>
+      {f.unmatchedCost.length === 0 ? null : (
+        <p className="prop__note" data-testid="proposal-cost-unmatched">
+          Budget lines on costume changes no character on the roster carries:{' '}
+          {f.unmatchedCost.map((u) => `${u.character} — ${amounts(u.cost)}`).join('; ')}.
+        </p>
+      )}
+      <div className="prop__review" data-testid="proposal-to-review" data-count={f.toReview.length}>
+        <h4 className="prop__kicker">To review</h4>
+        {f.looks === 0 ? <p className="prop__note">No looks yet.</p>
+          : f.toReview.length === 0 ? <p className="prop__note">Every look is approved.</p> : (
+            <ul className="prop__lines">
+              {f.toReview.map((r) => (
+                <li key={r.costumeId} data-testid="proposal-review-look" data-costume={r.costumeId}>
+                  <span>{r.name}{r.characterName === null ? '' : ` — ${r.characterName}`}</span>
+                  <b>{r.status === 'changes' ? 'Changes requested' : 'Waiting for notes'}</b>
+                </li>
+              ))}
+            </ul>
+          )}
+      </div>
+    </>
   );
 }
 

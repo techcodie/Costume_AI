@@ -18,11 +18,13 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
 import { GIG_CATEGORIES, GIGS_COLLECTION, linesOf, postedAgo } from '../lib/gigs';
-import type { BridgeSpec } from '../lib/import-bridge';
-import { orgKey } from '../lib/preview-store';
+import { orgKey, type BridgeSpec } from '../lib/import-bridge';
 import { mailtoLink } from '../lib/project-preview';
 import { ImportBanner } from './ImportBanner';
 import { ReportPublic } from './ReportPublic';
+import { FeatureOff } from './FeatureOff';
+import { isOff, useFeatures } from '../lib/features';
+import { hrefFor } from '../lib/entities';
 
 export interface BoardLead { id: string; title: string; category: string; budget: string; neededBy: string | null; place: string; brief: string; needs: string[]; deliverables: string[]; status: string; poster: string; publishedAt: string; mine: boolean; myApplication: string | null }
 interface Application { id: string; name: string; message: string; portfolioUrl: string; status: string; at: string }
@@ -55,11 +57,18 @@ function useLeads(): { board: BoardLead[] | null; mine: MyLead[] | null; error: 
   return { board, mine, error, reload };
 }
 
-export function GigsBoard({ orgId, me }: { orgId: string; me: { name: string; email: string } }): React.ReactElement {
+export function GigsBoard({ orgId, me, startPosting = false }: {
+  orgId: string; me: { name: string; email: string };
+  /** Arrived from the care strip's "Post a lead" (Update 5, Prompt 12): the form is open. */
+  startPosting?: boolean;
+}): React.ReactElement {
+  /* Prompt 16e: the public boards switched off by the platform team say so, in place of the board. */
+  const features = useFeatures();
   const { board, mine, error, reload } = useLeads();
   const [category, setCategory] = useState('All');
   const [q, setQ] = useState('');
-  const [posting, setPosting] = useState(false);
+  const [posting, setPosting] = useState(startPosting);
+  useEffect(() => { if (startPosting) setPosting(true); }, [startPosting]);
   const needle = q.trim().toLowerCase();
   const shown = (board ?? [])
     .filter((g) => category === 'All' || g.category === category)
@@ -67,6 +76,7 @@ export function GigsBoard({ orgId, me }: { orgId: string; me: { name: string; em
   const unpublished = (mine ?? []).filter((l) => l.publicId === null);
   const importSpec: BridgeSpec<unknown> = { storeKey: orgKey(orgId, GIGS_COLLECTION), collection: 'leads', itemsOf: (d) => (Array.isArray(d) ? d as Record<string, unknown>[] : []) };
   const now = Date.now();
+  if (isOff(features, 'publicBoards')) return <div className="gig" data-testid="gigs"><FeatureOff feature="publicBoards" /></div>;
   return (
     <div className="gig" data-testid="gigs">
       <p className="gig__notice" data-testid="gigs-shared">
@@ -110,7 +120,7 @@ export function GigsBoard({ orgId, me }: { orgId: string; me: { name: string; em
                 {shown.map((g) => (
                   <li key={g.id} className="gig__card" data-testid="gig" data-gig={g.id} data-mine={g.mine ? 'true' : 'false'}>
                     <div className="gig__top"><span className="know__badge">{g.category}</span><small>{postedAgo(g.publishedAt, now)}</small></div>
-                    <h3 className="gig__title"><Link href={`/gigs/${g.id}`} data-testid="gig-open">{g.title}</Link></h3>
+                    <h3 className="gig__title"><Link href={hrefFor('lead', g.id)} data-testid="gig-open">{g.title}</Link></h3>
                     <p className="gig__poster" data-testid="gig-poster">{g.mine ? 'Your studio' : g.poster}{g.status === 'filled' ? ' · filled' : ''}</p>
                     <p className="gig__brief">{g.brief === '' ? 'No brief written.' : g.brief}</p>
                     <p className="gig__meta">
@@ -119,7 +129,7 @@ export function GigsBoard({ orgId, me }: { orgId: string; me: { name: string; em
                       <span>{g.place === '' ? 'Remote' : g.place}</span>
                     </p>
                     <div className="know__acts">
-                      <Link className="button button--ghost button--sm" href={`/gigs/${g.id}`}>{g.mine ? 'Open, with applicants' : g.myApplication === null ? 'Open and apply' : `Applied · ${STATUS_WORD[g.myApplication] ?? g.myApplication}`}</Link>
+                      <Link className="button button--ghost button--sm" href={hrefFor('lead', g.id)}>{g.mine ? 'Open, with applicants' : g.myApplication === null ? 'Open and apply' : `Applied · ${STATUS_WORD[g.myApplication] ?? g.myApplication}`}</Link>
                       {g.mine ? null : <ReportPublic kind="lead" id={g.id} />}
                     </div>
                   </li>
@@ -233,7 +243,7 @@ export function GigPage({ gigId }: { gigId: string }): React.ReactElement {
             <h3 className="know__h">Similar leads</h3>
             {similar.length === 0 ? <p className="know__hint">None in {g.category} yet.</p> : (
               <ul className="gig__list">
-                {similar.map((s) => <li key={s.id}><Link href={`/gigs/${s.id}`} data-testid="gig-similar" data-gig={s.id}>{s.title}</Link> <small>{s.budget}</small></li>)}
+                {similar.map((s) => <li key={s.id}><Link href={hrefFor('lead', s.id)} data-testid="gig-similar" data-gig={s.id}>{s.title}</Link> <small>{s.budget}</small></li>)}
               </ul>
             )}
           </section>

@@ -14,6 +14,7 @@ import { useEffect } from 'react';
 import { MERCH_SIZES, PROJECT_COLLECTIONS, merchPieces, merchTotal, type MerchPlanItem } from '../lib/project-preview';
 import { useRecord } from '../lib/use-record';
 import { ServerImage } from './ServerMedia';
+import { hrefFor } from '../lib/entities';
 
 export function MerchPrintSheet({ projectId, title, houseName, typeLabel }: {
   projectId: string;
@@ -30,7 +31,7 @@ export function MerchPrintSheet({ projectId, title, houseName, typeLabel }: {
     <main className="print-sheet pvw__sheet" data-testid="merch-sheet">
       <div className="pvw__sheet-bar no-print">
         <button type="button" className="button button--primary" onClick={() => window.print()}>Print or save as PDF</button>
-        <a className="button button--ghost" href={`/projects/${projectId}/merch`}>Back to the plan</a>
+        <a className="button button--ghost" href={hrefFor('production', projectId, { view: 'merch' })}>Back to the plan</a>
       </div>
       <header className="pvw__letterhead">
         <div>

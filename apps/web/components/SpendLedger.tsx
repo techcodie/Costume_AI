@@ -29,6 +29,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { hrefFor } from '../lib/entities';
 
 /** Mirrors the API's entry DTO. Amounts are PAISE — integers, never floats. */
 export interface SpendEntry {
@@ -105,6 +106,22 @@ export function SpendLedger({ scriptId, changeKey, character }: {
   const [incurredOn, setIncurredOn] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<{ error: string; detail?: string } | null>(null);
+  /*
+   * WHICH WORKSHOP THE BILL IS FROM, by id (Update 5, Appendix J, J.7 step 3).
+   * The ledger already stores it — a workshop's "What was paid to it" sums
+   * exactly these rows — and this form never sent it, so a paper bill from a
+   * workshop could never appear on the workshop. Optional, as it always was:
+   * not every bill is a workshop's. `null` is a failed read, said as one.
+   */
+  const [vendorId, setVendorId] = useState('');
+  const [vendors, setVendors] = useState<{ id: string; name: string }[] | null>([]);
+  useEffect(() => {
+    void fetch('/api/vendors').then(async (r) => {
+      if (!r.ok) { setVendors(null); return; }
+      const body = await r.json() as { vendors?: { id: string; name: string; retiredAt: string | null }[] };
+      setVendors((body.vendors ?? []).filter((v) => v.retiredAt === null).map((v) => ({ id: v.id, name: v.name })));
+    }).catch(() => setVendors(null));
+  }, []);
 
   const load = useCallback(async (): Promise<void> => {
     setPhase('loading');
@@ -185,6 +202,7 @@ export function SpendLedger({ scriptId, changeKey, character }: {
           incurredOn: incurredOn.trim(),
           payee: payee.trim() === '' ? null : payee.trim(),
           reference: reference.trim() === '' ? null : reference.trim(),
+          ...(vendorId === '' ? {} : { vendorId }),
         }),
       });
       if (!r.ok) {
@@ -195,7 +213,7 @@ export function SpendLedger({ scriptId, changeKey, character }: {
         });
         return;
       }
-      setAmount(''); setPayee(''); setReference(''); setIncurredOn('');
+      setAmount(''); setPayee(''); setReference(''); setIncurredOn(''); setVendorId('');
       await load();
     } catch {
       setSaveError({
@@ -309,7 +327,7 @@ export function SpendLedger({ scriptId, changeKey, character }: {
                         {/* A printable payment voucher for this entry, found by
                             its id. A corrected or withdrawn one prints with
                             that status across it. */}
-                        <a className="link" href={`/budget/voucher/${e.id}?script=${encodeURIComponent(scriptId)}`}
+                        <a className="link" href={hrefFor('voucher', e.id, { parent: scriptId })}
                           data-testid="wardrobe-voucher">
                           Print
                         </a>
@@ -352,6 +370,22 @@ export function SpendLedger({ scriptId, changeKey, character }: {
                   value={reference} onChange={(e) => setReference(e.target.value)}
                 />
               </label>
+              {vendors === null ? (
+                <p className="wspend__note" data-testid="wardrobe-vendors-unread">
+                  The workshops could not be read, so this bill cannot name one. It can still be recorded.
+                </p>
+              ) : vendors.length === 0 ? null : (
+                <label className="wspend__field">
+                  <span>Workshop</span>
+                  <select
+                    className="wspend__input" data-testid="wardrobe-vendor"
+                    value={vendorId} onChange={(e) => setVendorId(e.target.value)}
+                  >
+                    <option value="">Not a workshop’s bill</option>
+                    {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                  </select>
+                </label>
+              )}
             </div>
 
             {saveError !== null ? (

@@ -17,10 +17,12 @@ import { KnowledgeBase } from '../../../components/KnowledgeBase';
 import { KnowledgeReferences, KnowledgeVideos } from '../../../components/KnowledgeMedia';
 import { LibraryGrid } from '../../../components/LibraryGrid';
 import { MeasurementGlossary } from '../../../components/MeasurementGlossary';
+import { ResearchTagged } from '../../../components/ResearchTagged';
 import { SectionTabs } from '../../../components/SectionTabs';
 import { KNOWLEDGE_TABS } from '../../../lib/designer-nav';
 import { GLOSSARY } from '../../../lib/glossary';
 import { readSession } from '../../../lib/proxy';
+import { readPlace } from '../../../lib/research-tags';
 import { productionsForPickers } from '../projects';
 
 export const dynamic = 'force-dynamic';
@@ -30,16 +32,20 @@ type Here = (typeof HERE)[number];
 const isHere = (t: string | undefined): t is Here => HERE.some((h) => h === t);
 
 export default async function Articles({ searchParams }: {
-  searchParams: Promise<{ tab?: string; folder?: string; article?: string; term?: string }>;
+  searchParams: Promise<{ tab?: string; folder?: string; article?: string; term?: string; research?: string }>;
 }): Promise<React.ReactElement> {
-  const { tab, folder, article, term } = await searchParams;
+  const { tab, folder, article, term, research } = await searchParams;
+  /* Update 5, Prompt 13a: `?research=project:<id>` or `menu:<key>` — the research tagged to one place. */
+  const tagged = readPlace(research);
   const session = await readSession();
   const orgId = session?.orgId ?? '';
   const active: Here = isHere(tab) ? tab : 'kb';
   return (
     <DesignerFrame active="articles" title={<>Articles &amp; <em>knowledge</em></>}>
       <SectionTabs tabs={KNOWLEDGE_TABS} active={active} label="Articles & knowledge" testid="articles-tab" />
-      {active === 'kb' ? <KnowledgeBase orgId={orgId} folderId={folder ?? null} articleId={article ?? null} /> : null}
+      {active === 'kb' ? (tagged !== null
+        ? <ResearchTagged place={tagged} />
+        : <KnowledgeBase orgId={orgId} folderId={folder ?? null} articleId={article ?? null} />) : null}
       {active === 'links' ? <SavedLinks /> : null}
       {active === 'glossary' ? (
         <>

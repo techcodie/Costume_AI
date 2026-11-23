@@ -36,7 +36,14 @@ export async function workshopIn(context: BrowserContext, label: string): Promis
 
 /** The workshop's desk in a second browser, its session set directly — see the head of this file. */
 export async function setupDesk(browser: Browser, context: BrowserContext, label: string): Promise<Desk> {
-  const w = await workshopIn(context, label);
+  return deskFor(browser, await workshopIn(context, label));
+}
+
+/**
+ * The desk of a workshop that already exists, in its own browser — for a
+ * journey (tests/journeys/) whose org was made by the journey itself.
+ */
+export async function deskFor(browser: Browser, w: Workshop): Promise<Desk> {
   const linkId = await withSql(async (sql) => {
     const [l] = await sql<{ id: string }[]>`insert into vendor_access_links (org_id, vendor_id, token_sha256, label, created_by)
       values (${w.org.orgId}, ${w.vendorId}, ${createHash('sha256').update(randomUUID()).digest('hex')}, 'Set by the test', ${w.org.userId}::uuid)

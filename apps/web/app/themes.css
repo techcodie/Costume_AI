@@ -9,6 +9,10 @@
  * component knows themes exist. `lib/themes.ts` sets the attribute before the
  * first paint and loads each theme's fonts.
  *
+ * The new look's tokens (Update 5, Prompt 17.3: role colours, glass, shadows,
+ * the brand panel, the pills, focus and motion) are declared once in :root;
+ * Noir redefines the ones a dark ground needs, and every other theme inherits.
+ *
  * ── THE DESIGN'S VALUES, AND WHERE THEY ARE NOT ──
  *
  * Colours are the design's, mapped onto this app's token names, except where a
@@ -185,6 +189,37 @@ html[data-theme="noir"]:not(:has(.print-sheet)) {
   --font-sans: 'Inter', 'Helvetica Neue', Arial, sans-serif;
   --radius-card: 14px;
   --radius-panel: 14px;
+  /*
+   * The new look's dark variants (Update 5, Prompt 17.3). The other themes
+   * inherit :root's: pastel tiles with dark inks clear AA on every light
+   * surface (lowest 5.29:1). Here a role is a dark tile under a light ink
+   * (lowest 8.23:1, on the tile and on the surface), glass is dark, and
+   * shadows deepen so they still read on a dark ground. The brand panel and
+   * the two pills are the same in every theme.
+   */
+  --role-house-tile: #2b2416;
+  --role-house-ink: #f1cf8f;
+  --role-designer-tile: #2d1d27;
+  --role-designer-ink: #f3a6cb;
+  --role-tailor-tile: #16281e;
+  --role-tailor-ink: #8fd8ab;
+  --role-freelancer-tile: #2e1f17;
+  --role-freelancer-ink: #f5b393;
+  --role-cast-tile: #142634;
+  --role-cast-ink: #8fcbf0;
+  --role-crew-tile: #16233a;
+  --role-crew-ink: #9cbdf3;
+  --role-director-tile: #221d36;
+  --role-director-ink: #c7b2f5;
+  --role-student-tile: #1d2817;
+  --role-student-ink: #b6d98f;
+  --glass-bg: rgba(21, 29, 41, .80);
+  --glass-border: rgba(255, 255, 255, .10);
+  --glass-shadow: 0 30px 80px -30px rgba(0, 0, 0, .7);
+  --glass-solid: #1a2331;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, .35), 0 1px 1px rgba(0, 0, 0, .25);
+  --shadow-2: 0 10px 30px -12px rgba(0, 0, 0, .6);
+  --shadow-3: 0 24px 60px -20px rgba(0, 0, 0, .7);
 }
 
 /* Pastel · a soft gradient behind cards in pale lilac. */

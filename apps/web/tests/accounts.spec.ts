@@ -18,20 +18,24 @@
  */
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
-import { GROUPS, PORTAL_GROUP } from '../lib/nav';
-import { ROLE_NAV } from '../lib/role-nav';
+import { GROUPS, PORTAL_GROUP, WORKSHOP_GROUP } from '../lib/nav';
+import { visibleNavKeys } from '../lib/role-nav';
 import { withOwner } from './moodboard-helpers';
 
 const PASSWORD = 'tissue silk organza 2026';
 const MAILPIT = `http://localhost:${process.env['MAILPIT_UI_PORT'] ?? '8025'}`;
 const SIDEBAR_KEYS = new Set(GROUPS.flatMap((g) => g.items.map((i) => i.key)));
-/** A role with a portal also draws PORTAL_GROUP (Update 5, Prompt 8); a designer never does, so its count is still SIDEBAR_KEYS.size. */
-const DRAWN_KEYS = new Set([...SIDEBAR_KEYS, ...PORTAL_GROUP.items.map((i) => i.key)]);
-const EVERYONE = ['my-library', 'plans', 'care'];
+/** A role with a portal also draws PORTAL_GROUP (Update 5, Prompt 8), and a tailor's own account WORKSHOP_GROUP (D34);
+ *  a designer draws neither, so its count is still SIDEBAR_KEYS.size. */
+const DRAWN_KEYS = new Set([...SIDEBAR_KEYS, ...PORTAL_GROUP.items.map((i) => i.key), ...WORKSHOP_GROUP.items.map((i) => i.key)]);
 
-/** What a role's sidebar draws: its own sections and everyone's, as far as the sidebar holds them. */
-const expectedSidebar = (persona: string): string[] =>
-  [...new Set([...(ROLE_NAV[persona] ?? []), ...EVERYONE])].filter((k) => DRAWN_KEYS.has(k)).sort();
+/**
+ * What a role's sidebar draws, as far as the sidebar holds them: read from lib/role-nav.ts, never a copy.
+ * An owner of their own studio sees their role's sections, everyone's and the four every role gets; a
+ * guest sees only what a guest's token can use (preview36 completion).
+ */
+const expectedSidebar = (persona: string, membershipRole: 'owner' | 'guest'): string[] =>
+  [...(visibleNavKeys(persona, membershipRole) ?? [])].filter((k) => DRAWN_KEYS.has(k)).sort();
 
 async function sidebarKeys(page: Page): Promise<string[]> {
   const nav = page.locator('nav.nav__groups [data-testid^="nav-"]');
@@ -54,9 +58,22 @@ async function mailedLink(to: string, path: RegExp): Promise<string> {
   return found;
 }
 
+/**
+ * The account form, once React has hydrated it. Every page streams in behind
+ * the root loading skeleton (Update 5, Prompt 15j): a click before hydration
+ * does nothing, and `pressSequentially` does not wait for a field to be
+ * visible, so keys typed into the streamed page are lost. Waited for before
+ * the first click or key on each page.
+ */
+async function hydratedForm(page: Page, state: 'roles' | 'form'): Promise<void> {
+  await expect(page.locator(`[data-testid="account-form"][data-state="${state}"][data-hydrated="true"]`)).toBeVisible({ timeout: 30_000 });
+}
+
 async function signUp(page: Page, persona: string, email: string, firstAnswer: string): Promise<void> {
   await page.goto('/sign-in?tab=signup');
+  await hydratedForm(page, 'roles');
   await page.locator(`[data-testid="account-role"][data-role="${persona}"]`).click();
+  await hydratedForm(page, 'form');
   await page.getByTestId('account-name').pressSequentially('Asha Rao');
   await page.getByTestId('account-email').pressSequentially(email);
   await page.getByTestId('account-password').pressSequentially(PASSWORD);
@@ -84,7 +101,9 @@ test.describe('accounts for the eight roles', () => {
         // A freelancer's first question is a choice, not text: answer the name field only and choose below.
         if (persona === 'freelancer') {
           await page.goto('/sign-in?tab=signup');
+          await hydratedForm(page, 'roles');
           await page.locator('[data-testid="account-role"][data-role="freelancer"]').click();
+          await hydratedForm(page, 'form');
           await page.getByTestId('account-name').pressSequentially('Asha Rao');
           await page.getByTestId('account-email').pressSequentially(email);
           await page.getByTestId('account-password').pressSequentially(PASSWORD);
@@ -98,7 +117,7 @@ test.describe('accounts for the eight roles', () => {
 
         // What this role sees.
         if (persona === 'designer') expect((await sidebarKeys(page)).length).toBe(SIDEBAR_KEYS.size);
-        else await expect.poll(() => sidebarKeys(page)).toEqual(expectedSidebar(persona));
+        else await expect.poll(() => sidebarKeys(page)).toEqual(expectedSidebar(persona, 'owner'));
 
         // The confirmation mail, and its link.
         await expect(page.getByTestId('verify-banner')).toContainText(email);
@@ -115,6 +134,10 @@ test.describe('accounts for the eight roles', () => {
         await page.goto('/home');
         await expect(page.getByTestId('no-session')).toBeVisible();
         await page.goto('/sign-in?next=%2Fhome');
+        // The roles come first since Prompt 18; the account, not the card, decides where it lands.
+        await hydratedForm(page, 'roles');
+        await page.locator(`[data-testid="account-role"][data-role="${persona}"]`).click();
+        await hydratedForm(page, 'form');
         await page.getByTestId('sign-in-email').pressSequentially(email);
         await page.getByTestId('sign-in-password').pressSequentially(PASSWORD);
         await page.getByTestId('sign-in-submit').click();
@@ -152,6 +175,7 @@ test.describe('accounts for the eight roles', () => {
         const guest = await fresh(browser);
         try {
           await guest.page.goto(link);
+          await hydratedForm(guest.page, 'form');
           await expect(guest.page.getByTestId('account-invitation')).toContainText('invited you');
           await expect(guest.page.getByTestId('account-email')).toHaveValue(email);
           await guest.page.getByTestId('account-name').pressSequentially('Vee Menon');
@@ -161,8 +185,8 @@ test.describe('accounts for the eight roles', () => {
           await expect(guest.page.getByTestId('home')).toHaveAttribute('data-persona', persona);
           // Every guest role has a portal now, so the sidebar is never empty; polled, because it
           // is drawn before the account's role arrives (a one-shot read could see the full list).
-          expect(expectedSidebar(persona).length).toBeGreaterThan(0);
-          await expect.poll(() => sidebarKeys(guest.page)).toEqual(expectedSidebar(persona));
+          expect(expectedSidebar(persona, 'guest').length).toBeGreaterThan(0);
+          await expect.poll(() => sidebarKeys(guest.page)).toEqual(expectedSidebar(persona, 'guest'));
         } finally {
           await guest.close();
         }

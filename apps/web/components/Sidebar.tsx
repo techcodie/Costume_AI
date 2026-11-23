@@ -4,10 +4,11 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
-import { CARRIES_SCRIPT, GROUPS, PORTAL_GROUP, sidebarKeyFor, type NavCounts } from '../lib/nav';
+import { CARRIES_SCRIPT, GROUPS, PORTAL_GROUP, WORKSHOP_GROUP, sidebarKeyFor, type NavCounts } from '../lib/nav';
 import { NAV_FOLDS_STORAGE_KEY, NAV_RAIL_STORAGE_KEY } from '../lib/themes';
 import { CommandPalette, OPEN_PALETTE_EVENT } from './CommandPalette';
 import { NavIcon } from './NavIcon';
+import { SidebarCareButton, SidebarCareLine } from './SidebarCare';
 import { visibleNavKeys } from '../lib/role-nav';
 import { ThemePicker } from './ThemePicker';
 
@@ -106,9 +107,11 @@ export interface SidebarMe {
  * the command palette. Each workspace supplies its own head and groups as
  * children.
  */
-export function NavFrame({ label, children }: {
+export function NavFrame({ label, children, persona = null }: {
   label: string;
   children: React.ReactNode;
+  /** The account's role, so ⌘K offers only the actions it may start (Update 5, Prompt 15c). */
+  persona?: string | null;
 }): React.ReactElement {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
@@ -158,7 +161,7 @@ export function NavFrame({ label, children }: {
       >
         {children}
       </aside>
-      <CommandPalette />
+      <CommandPalette persona={persona} />
     </>
   );
 }
@@ -192,12 +195,21 @@ export function NavBrand({ version }: { version: string }): React.ReactElement {
   );
 }
 
-/** The profile block at the foot of the rail: avatar initial, name, role chip. */
-export function NavProfile({ me }: { me: SidebarMe }): React.ReactElement {
+/** The studio's plan, for preview36's chip under the profile (Update 5, Prompt 11). */
+export interface SidebarPlan { name: string; colour: string }
+
+/**
+ * The profile block at the foot of the rail: avatar initial, name, role chip,
+ * and preview36's `.plan-chip` ("<Plan> plan ›", in the plan's colour) to
+ * Plans & pricing. The chip is its own link beside the profile's: a link
+ * inside a link is not allowed.
+ */
+export function NavProfile({ me, plan = null }: { me: SidebarMe; plan?: SidebarPlan | null }): React.ReactElement {
   const name = me.displayName ?? me.email;
   // A role other than the designer's opens its own home (Update 5, Prompt 6); a designer's profile opens Settings, as before.
   const home = me.persona != null && me.persona !== 'designer';
   return (
+    <>
     <Link href={home ? '/home' : '/settings'} className="sidebar__profile" data-testid="sidebar-profile" data-tip={home ? 'Your home' : 'Settings'}>
       <span className="sidebar__avatar" aria-hidden="true">{name.trim().charAt(0).toUpperCase()}</span>
       <span className="sidebar__profile-info">
@@ -207,11 +219,17 @@ export function NavProfile({ me }: { me: SidebarMe }): React.ReactElement {
         </span>
       </span>
     </Link>
+    {plan === null ? null : (
+      <Link href="/plans" className="plan-chip" style={{ '--pc': plan.colour } as React.CSSProperties} data-testid="plan-chip">{plan.name} plan ›</Link>
+    )}
+    </>
   );
 }
 
-export function Sidebar({ active, counts = null, me = null, extraCounts = {} }: {
+export function Sidebar({ active, counts = null, me = null, extraCounts = {}, plan = null }: {
   active: string;
+  /** The studio's plan, for the chip under the profile; null when it could not be read. */
+  plan?: SidebarPlan | null;
   /** Null when the read failed or there is no production: then no badge at all, never a 0. */
   counts?: NavCounts | null;
   me?: SidebarMe | null;
@@ -252,11 +270,13 @@ export function Sidebar({ active, counts = null, me = null, extraCounts = {} }: 
   );
 
   return (
-    <NavFrame label="Sections">
+    <NavFrame label="Sections" persona={me?.persona ?? null}>
       <style>{FOLD_CSS}</style>
       <div className="nav__head">
         <div className="sidebar__brand-row">
           <NavBrand version="Studio · v2.1" />
+          {/* preview36 `.sb-care` and `.sb-mail` (Update 5, Prompt 12): opens the care strip's popover. */}
+          <SidebarCareButton />
           <button
             type="button"
             className="sidebar__rail"
@@ -270,6 +290,7 @@ export function Sidebar({ active, counts = null, me = null, extraCounts = {} }: 
             <NavIcon name="chevron" />
           </button>
         </div>
+        <SidebarCareLine />
         <ThemePicker />
         {/* preview36 layer 27: + New Project opens the full-page setup. The
             quick dialog stays where a short form is enough (the Students
@@ -286,9 +307,11 @@ export function Sidebar({ active, counts = null, me = null, extraCounts = {} }: 
           list would announce it with no way to tell it apart from any
           other unlabeled navigation region on the page. */}
       <nav className="nav__groups" aria-label="Designer sections">
-        {/* A designer's sidebar is GROUPS; a role with a portal also gets PORTAL_GROUP (Update 5, Prompt 8). */}
-        {[...GROUPS, ...(visibleNavKeys(me?.persona) === null ? [] : [PORTAL_GROUP])].map((group) => {
-          const visible = visibleNavKeys(me?.persona);
+        {/* A designer's sidebar is GROUPS; a role with a portal also gets PORTAL_GROUP (Update 5, Prompt 8).
+            The studio role decides a guest's: only what a guest's token can use (preview36 completion).
+            A tailor's own account also gets WORKSHOP_GROUP (D34), which no other role's list names. */}
+        {[...GROUPS, ...(visibleNavKeys(me?.persona, me?.role) === null ? [] : [PORTAL_GROUP, WORKSHOP_GROUP])].map((group) => {
+          const visible = visibleNavKeys(me?.persona, me?.role);
           const shown = group.items.filter((item) => visible === null || visible.has(item.key));
           if (shown.length === 0) return null;
           const items = shown.map((item) => {
@@ -321,11 +344,10 @@ export function Sidebar({ active, counts = null, me = null, extraCounts = {} }: 
                 aria-current={isActive ? 'page' : undefined}
                 data-testid={`nav-${item.key}`}
                 data-built="true"
-                data-tip={item.preview === true ? `${item.name} · Preview` : item.name}
+                data-tip={item.name}
               >
                 <span className="nav__icon" aria-hidden="true"><NavIcon name={item.key} /></span>
                 <span>{item.name}</span>
-                {item.preview === true ? <span className="sidebar__preview" data-testid={`sidebar-preview-${item.key}`}>Preview</span> : null}
                 {figure === null || figure === undefined ? null : (
                   <span className="sidebar__count" data-testid={`sidebar-count-${item.key}`}>{figure}</span>
                 )}
@@ -370,7 +392,7 @@ export function Sidebar({ active, counts = null, me = null, extraCounts = {} }: 
           );
         })}
       </nav>
-      {me === null ? null : <NavProfile me={me} />}
+      {me === null ? null : <NavProfile me={me} plan={plan} />}
     </NavFrame>
   );
 }

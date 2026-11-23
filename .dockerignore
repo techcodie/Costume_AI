@@ -1,0 +1,47 @@
+# What a production image may be built from — Update 5, Prompt 19.3.
+#
+# AN ALLOWLIST. Everything is excluded unless it is named below, so a file that
+# did not exist when this was written cannot slip into an image. That matters
+# most for what .gitignore keeps out of git: client screenplays under NDA
+# (packages/screenplay-parser/test/real/, packages/llm/test/eval/real*/), .env,
+# and .local/. Build from a clean checkout anyway (Dockerfile, top).
+
+*
+
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!turbo.json
+# pnpm.patchedDependencies (package.json) names files here; the install needs them.
+!patches/
+!apps/
+!packages/
+!scripts/
+
+# And inside those, what never goes into an image.
+**/node_modules
+**/dist
+**/.next
+**/.next-*
+**/.turbo
+**/coverage
+**/test-results
+**/playwright-report
+**/.env
+**/.env.*
+**/.local
+**/*.log
+**/*.tsbuildinfo
+**/.DS_Store
+packages/screenplay-parser/test/real
+packages/screenplay-parser/test/corpus-out
+packages/llm/test/eval/real
+packages/llm/test/eval/real-labels
+apps/web/test-fixtures
+**/*.mp4
+**/*.mov
+**/*.webm
+**/*.mkv
+**/*.avi
+**/*.m4v

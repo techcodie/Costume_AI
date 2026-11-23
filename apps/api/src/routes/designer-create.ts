@@ -9,13 +9,25 @@
  *
  * Moodboards, measurements and the people themselves are read and written
  * through the routes that already own them; nothing here duplicates them.
+ *
+ * ── SENDING A TECH PACK TELLS SOMEBODY ──
+ *
+ * preview36 (8711–8775): "send a Tech Pack request to Admin". Sending — on
+ * create, or a draft's own Send — writes a bell notification for the person
+ * the pack is assigned to; with nobody assigned, for the studio's owners and
+ * admins (the design's "Admin"). The response names exactly the people a row
+ * was written for (`told`), so the screen's confirmation can say who was told,
+ * and says so when that is nobody. "Needs you" lists the pack for the same
+ * people until it is put in review (routes/needs-me.ts, `techpacks`).
  */
 import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
+import type { EventBus } from '../events.js';
 import { UUID, readFields, registerLibrary, unknownFields, type Field, type LibrarySpec } from '../library.js';
 import { paletteFor } from '../images/palette.js';
-import type { OrgTx } from '../org-context.js';
+import { notifyUsers } from '../notify.js';
+import type { Membership, OrgTx } from '../org-context.js';
 import type { Storage } from '../storage.js';
 
 const GARMENTS = ['tshirt', 'hoodie', 'sweatshirt', 'pyjama', 'bag'] as const;
@@ -67,8 +79,13 @@ export const STYLING: LibrarySpec = {
 
 /* ── the measurement sheet ── */
 
+/* 0131's ten numbers ride along (Update 5, Prompt 14b): the designer's sheet
+   saves a whole profile from every field the form lists, so a number it did
+   not read would go back empty and clear what was stored. */
 const SHEET_COLUMNS = `height_cm, weight_kg, body_type, chest_cm, waist_cm, hips_cm, shoulder_width_cm,
-  sleeve_length_cm, inseam_cm, neck_cm, arm_length_cm, thigh_cm, shoe_size, preferred_unit, notes, updated_at`;
+  sleeve_length_cm, inseam_cm, neck_cm, arm_length_cm, thigh_cm, head_cm, upper_bust_cm, under_bust_cm,
+  bicep_cm, wrist_cm, knee_cm, calf_cm, ankle_cm, back_length_cm, outseam_cm,
+  shoe_size, preferred_unit, notes, updated_at`;
 
 interface SheetRow extends Record<string, unknown> { updated_at: Date | string }
 
@@ -78,7 +95,11 @@ function toSheetValues(row: SheetRow | undefined): Record<string, unknown> | nul
   return {
     heightCm: n('height_cm'), weightKg: n('weight_kg'), bodyType: row['body_type'], chestCm: n('chest_cm'), waistCm: n('waist_cm'),
     hipsCm: n('hips_cm'), shoulderWidthCm: n('shoulder_width_cm'), sleeveLengthCm: n('sleeve_length_cm'), inseamCm: n('inseam_cm'),
-    neckCm: n('neck_cm'), armLengthCm: n('arm_length_cm'), thighCm: n('thigh_cm'), shoeSize: row['shoe_size'],
+    neckCm: n('neck_cm'), armLengthCm: n('arm_length_cm'), thighCm: n('thigh_cm'),
+    headCm: n('head_cm'), upperBustCm: n('upper_bust_cm'), underBustCm: n('under_bust_cm'), bicepCm: n('bicep_cm'),
+    wristCm: n('wrist_cm'), kneeCm: n('knee_cm'), calfCm: n('calf_cm'), ankleCm: n('ankle_cm'),
+    backLengthCm: n('back_length_cm'), outseamCm: n('outseam_cm'),
+    shoeSize: row['shoe_size'],
     preferredUnit: row['preferred_unit'], notes: row['notes'],
     updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at),
   };
@@ -183,6 +204,46 @@ async function refsOk(tx: OrgTx, values: ReadonlyMap<string, unknown>, projectId
   return null;
 }
 
+/** Who a send reached: the assignee, or the studio's owners and admins when nobody is assigned. */
+export interface Told { audience: 'assignee' | 'admins'; people: { id: string; name: string }[] }
+
+export interface TellOptions { events: EventBus | null; publicUrl: string }
+
+const PRIORITY_WORD: Record<string, string> = { priority: 'priority', urgent: 'urgent' };
+
+/**
+ * Write the bell notification for a pack that has just been sent, and say who
+ * it reached. The sender is never told about their own send (notifyUsers
+ * leaves them out), so a pack assigned to its sender reaches nobody — and the
+ * answer says so rather than claiming a delivery. A disabled owner or admin is
+ * not told; an assignee was checked to be a member when they were assigned.
+ */
+async function tellSent(
+  tx: OrgTx, m: Membership, options: TellOptions,
+  pack: { id: string; title: string; assignedTo: string | null; priority: string },
+): Promise<Told> {
+  const audience = pack.assignedTo === null ? 'admins' : 'assignee';
+  const people = pack.assignedTo === null
+    ? await tx<{ id: string; name: string }[]>`
+        select u.id, coalesce(nullif(btrim(u.display_name), ''), u.email) as name
+        from memberships ms join users u on u.id = ms.user_id
+        where ms.role in ('owner', 'admin') and ms.user_id <> ${m.userId}::uuid and not app.user_disabled(ms.user_id)
+        order by lower(coalesce(nullif(btrim(u.display_name), ''), u.email)), u.id`
+    : await tx<{ id: string; name: string }[]>`
+        select u.id, coalesce(nullif(btrim(u.display_name), ''), u.email) as name
+        from users u where u.id = ${pack.assignedTo}::uuid and u.id <> ${m.userId}::uuid`;
+  const [me] = await tx<{ name: string }[]>`
+    select coalesce(nullif(btrim(display_name), ''), email) as name from users where id = ${m.userId}::uuid`;
+  const urgency = PRIORITY_WORD[pack.priority];
+  await notifyUsers(tx, m, options.events, options.publicUrl, people.map((p) => p.id), {
+    kind: 'tech-pack',
+    title: audience === 'assignee' ? `Tech pack for you: ${pack.title}` : `Tech pack for the studio: ${pack.title}`,
+    body: `${me?.name ?? 'A teammate'} sent it${urgency === undefined ? '' : ` (${urgency})`}.`,
+    link: `/designer/tech-packs/${pack.id}/print`,
+  });
+  return { audience, people };
+}
+
 type ItemRef = { moodboardImageId: string } | { libraryItemId: string };
 
 function readItemRef(raw: unknown): ItemRef | string {
@@ -217,7 +278,7 @@ async function addItem(tx: OrgTx, orgId: string, userId: string, packId: string,
   return null;
 }
 
-export function registerDesignerCreate(app: FastifyInstance, orgRoute: OrgRouteWrapper, storage: Storage): void {
+export function registerDesignerCreate(app: FastifyInstance, orgRoute: OrgRouteWrapper, storage: Storage, tell: TellOptions): void {
   for (const spec of [ACTOR_REFS, CLIENT_REFS, STYLING]) registerLibrary(app, orgRoute, storage, spec);
 
   /** This production's palette, for the styling preview's swatches. Null when none is set. */
@@ -305,7 +366,12 @@ export function registerDesignerCreate(app: FastifyInstance, orgRoute: OrgRouteW
       if (missing !== null) return reply.code(404).send({ error: missing });
     }
     const [created] = await readPacks(tx, storage, 't.id = $1::uuid', [pack.id]);
-    return reply.code(201).send({ pack: created });
+    if (created === undefined) throw new Error('impossible: the tech pack just inserted could not be read');
+    if (!send) return reply.code(201).send({ pack: created });
+    const told = await tellSent(tx, membership, tell, {
+      id: pack.id, title: created['title'] as string, assignedTo: (created['assignedTo'] as string | null) ?? null, priority: created['priority'] as string,
+    });
+    return reply.code(201).send({ pack: created, told });
   }));
 
   app.get('/v1/tech-packs/:id', orgRoute(async ({ tx, request, reply }) => {
@@ -317,7 +383,7 @@ export function registerDesignerCreate(app: FastifyInstance, orgRoute: OrgRouteW
     return { pack, sheet };
   }));
 
-  app.patch('/v1/tech-packs/:id', orgRoute(async ({ tx, request, reply }) => {
+  app.patch('/v1/tech-packs/:id', orgRoute(async ({ tx, membership, request, reply }) => {
     const id = (request.params as { id: string }).id;
     if (!UUID.test(id)) return reply.code(400).send({ error: 'tech pack id must be a uuid' });
     const body = (request.body ?? {}) as Record<string, unknown>;
@@ -337,13 +403,20 @@ export function registerDesignerCreate(app: FastifyInstance, orgRoute: OrgRouteW
       }
       if (pack.status === 'draft') read.values.set('sent_at', new Date().toISOString());
     }
+    const sending = pack.status === 'draft' && status === 'sent';
     const sets: string[] = [];
     const values: unknown[] = [];
     for (const [c, v] of read.values) { values.push(v); sets.push(`"${c}" = $${values.length}`); }
     values.push(id);
     await tx.unsafe(`update tech_packs set ${sets.join(', ')}, updated_at = now() where id = $${values.length}::uuid`, values as never[]);
     const [updated] = await readPacks(tx, storage, 't.id = $1::uuid', [id]);
-    return { pack: updated };
+    if (updated === undefined) throw new Error('impossible: the tech pack just updated could not be read');
+    if (!sending) return { pack: updated };
+    // A draft's own Send tells the same people a send on create does, after the update so a reassignment in this request counts.
+    const told = await tellSent(tx, membership, tell, {
+      id, title: updated['title'] as string, assignedTo: (updated['assignedTo'] as string | null) ?? null, priority: updated['priority'] as string,
+    });
+    return { pack: updated, told };
   }));
 
   /** Only a draft is deleted. A sent pack is a record that somebody was asked to make something. */
@@ -383,4 +456,109 @@ export function registerDesignerCreate(app: FastifyInstance, orgRoute: OrgRouteW
     return reply.code(204).send(undefined);
   }));
 
+  /* ── Made to measure: the order of a person's pins (0135) ── */
+
+  /**
+   * GET /v1/made-to-measure/:kind/:id/order — the pins' ids in the order a
+   * designer arranged them, for one character, actor or client. Ids of pins
+   * deleted since are dropped (the pin is gone); a pin added since is not in
+   * the list, and the screen shows it first.
+   */
+  app.get('/v1/made-to-measure/:kind/:id/order', orgRoute(async ({ tx, request, reply }) => {
+    const person = pinPersonOf(request.params);
+    if (typeof person === 'string') return reply.code(400).send({ error: person });
+    const pins = await pinsOf(tx, person);
+    if (pins === null) return reply.code(404).send({ error: `${PIN_PERSON[person.kind].noun} not found` });
+    const current = new Set(pins);
+    const saved = await savedPinOrder(tx, person);
+    return { order: saved.filter((pin) => current.has(pin)) };
+  }));
+
+  /**
+   * PUT /v1/made-to-measure/:kind/:id/order `{ pinIds }` — arrange the pins.
+   * Ids, in order: never an index. Every id must be one of this person's own
+   * pins — a 409 names the ones that are not, so a screen that is behind (a pin
+   * deleted elsewhere) reloads instead of writing an order about pins that do
+   * not exist. Pins left out are allowed: they read first, as new ones do.
+   */
+  app.put('/v1/made-to-measure/:kind/:id/order', orgRoute(async ({ tx, membership, request, reply }) => {
+    const person = pinPersonOf(request.params);
+    if (typeof person === 'string') return reply.code(400).send({ error: person });
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const unknown = unknownFields(body, ['pinIds']);
+    if (unknown.length > 0) return reply.code(400).send({ error: `unknown field(s): ${unknown.join(', ')}` });
+    const raw = body['pinIds'];
+    if (!Array.isArray(raw) || raw.some((v) => typeof v !== 'string' || !UUID.test(v))) {
+      return reply.code(400).send({ error: 'pinIds must be a list of pin ids' });
+    }
+    const pinIds = (raw as string[]).map((v) => v.toLowerCase());
+    if (pinIds.length > MAX_PINS) return reply.code(400).send({ error: `at most ${MAX_PINS} pins` });
+    if (new Set(pinIds).size !== pinIds.length) return reply.code(400).send({ error: 'a pin appears twice in the order' });
+    const pins = await pinsOf(tx, person);
+    if (pins === null) return reply.code(404).send({ error: `${PIN_PERSON[person.kind].noun} not found` });
+    const current = new Set(pins);
+    const strangers = pinIds.filter((pin) => !current.has(pin));
+    if (strangers.length > 0) {
+      return reply.code(409).send({ error: `not this ${PIN_PERSON[person.kind].noun}'s pins — reload and arrange again`, pinIds: strangers });
+    }
+    const column = PIN_PERSON[person.kind].column;
+    await tx.unsafe(
+      `insert into m2m_pin_orders (org_id, ${column}, pin_ids, updated_by)
+       values ($1::uuid, $2::uuid, $3::uuid[], $4::uuid)
+       on conflict (${column}) where ${column} is not null
+       do update set pin_ids = excluded.pin_ids, updated_by = excluded.updated_by, updated_at = now()`,
+      [membership.orgId, person.id, pinIds, membership.userId] as never[]);
+    return { order: pinIds };
+  }));
+
+}
+
+/** Whose pins: the URL's kind names the person's table, and the column of their order. Constants only. */
+const PIN_PERSON = {
+  character: { column: 'character_id', noun: 'character' },
+  performer: { column: 'performer_id', noun: 'actor' },
+  client: { column: 'personal_client_id', noun: 'client' },
+} as const;
+type PinPerson = { kind: keyof typeof PIN_PERSON; id: string };
+/** `m2m_pin_orders_pins_usable` holds the same ceiling. */
+const MAX_PINS = 500;
+
+function pinPersonOf(params: unknown): PinPerson | string {
+  const { kind, id } = params as { kind?: string; id?: string };
+  if (kind !== 'character' && kind !== 'performer' && kind !== 'client') return 'kind must be character, performer or client';
+  if (id === undefined || !UUID.test(id)) return `${PIN_PERSON[kind].noun} id must be a uuid`;
+  return { kind, id: id.toLowerCase() };
+}
+
+/**
+ * Every pin of one person, by id — or null when the person is not visible
+ * (another org's id reads exactly like one that does not exist). A character's
+ * pins are the images on its moodboards (0106: a character owns no `m2m`
+ * items); an actor's or a client's are their `m2m` reference images.
+ */
+async function pinsOf(tx: OrgTx, person: PinPerson): Promise<string[] | null> {
+  if (person.kind === 'character') {
+    const [c] = await tx<{ id: string }[]>`select id from characters where id = ${person.id}::uuid`;
+    if (c === undefined) return null;
+    const rows = await tx<{ id: string }[]>`
+      select i.id from moodboard_images i join moodboards b on b.id = i.moodboard_id
+      where b.character_id = ${person.id}::uuid`;
+    return rows.map((r) => r.id);
+  }
+  if (person.kind === 'performer') {
+    const [p] = await tx<{ id: string }[]>`select id from performers where id = ${person.id}::uuid`;
+    if (p === undefined) return null;
+    const rows = await tx<{ id: string }[]>`select id from library_items where library = 'm2m' and performer_id = ${person.id}::uuid`;
+    return rows.map((r) => r.id);
+  }
+  const [k] = await tx<{ id: string }[]>`select id from personal_clients where id = ${person.id}::uuid`;
+  if (k === undefined) return null;
+  const rows = await tx<{ id: string }[]>`select id from library_items where library = 'm2m' and personal_client_id = ${person.id}::uuid`;
+  return rows.map((r) => r.id);
+}
+
+async function savedPinOrder(tx: OrgTx, person: PinPerson): Promise<string[]> {
+  const rows = await tx.unsafe<{ pin_ids: string[] }[]>(
+    `select pin_ids from m2m_pin_orders where ${PIN_PERSON[person.kind].column} = $1::uuid`, [person.id]);
+  return rows[0]?.pin_ids ?? [];
 }

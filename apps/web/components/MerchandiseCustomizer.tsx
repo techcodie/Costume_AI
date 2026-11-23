@@ -45,13 +45,14 @@ import { COLOR_SWATCHES } from '../lib/costume-options';
 import { COLOR } from '../lib/tokens';
 import {
   merchGarmentDataUrl, garmentRegionPath, garmentRegionMaskDataUrl, garmentRegionDefaultPlacement,
-  PRODUCT_TYPE_LABEL, MERCH_FRAME, GARMENT_REGIONS,
+  PRODUCT_TYPE_LABEL, MERCH_FRAME, GARMENT_REGIONS, HAS_NO_SLEEVES,
   type MerchProductType, type MerchView as GarmentView, type RegionColors, type GarmentRegionKey,
 } from '../lib/merch-garments';
 import { sha256 } from '../lib/api';
 import type {
   MerchandiseCollection, MerchandiseDesign, MerchandiseProduct, Moodboard, MerchView, MerchRegionPrintMap,
 } from '../lib/api';
+import { hrefFor } from '../lib/entities';
 
 const SLEEVE_STYLES = ['Short', 'Long', 'Sleeveless', 'Raglan'] as const;
 const VIEWS: readonly MerchView[] = ['front', 'back'];
@@ -555,11 +556,12 @@ function emptyView(view: MerchView): ViewState {
 }
 
 /** `'sleeve'` is a real, geometrically grounded placement on every product
- * EXCEPT a bag, which has none — offering it there would be exactly the
+ * EXCEPT those with no sleeve — a bag, and since 0135 a cap, a mug and a
+ * poster (`HAS_NO_SLEEVES`). Offering it there would be exactly the
  * "silently places sleeve artwork on the torso" failure the brief warns
- * against, since the coordinate would land on the bag's flat body. */
+ * against, since the coordinate would land on the product's flat body. */
 function placementPresetsFor(productType: MerchProductType): typeof PLACEMENT_PRESETS {
-  if (productType !== 'bag') return PLACEMENT_PRESETS;
+  if (!HAS_NO_SLEEVES.has(productType)) return PLACEMENT_PRESETS;
   return PLACEMENT_PRESETS.filter((p) => p.key !== 'sleeve');
 }
 
@@ -2166,7 +2168,7 @@ export function MerchandiseCustomizer({
             ) : null}
             {printSource !== null ? (
               <>
-                {productType === 'bag' ? (
+                {HAS_NO_SLEEVES.has(productType) ? (
                   <p className="merch-customizer__hint" data-testid="merchandise-no-sleeve-note">
                     This product has no sleeves, so a sleeve placement is not offered here.
                   </p>
@@ -2215,7 +2217,7 @@ export function MerchandiseCustomizer({
                   <Link
                     className="merch-customizer__provenance-link"
                     data-testid="merchandise-print-provenance-link"
-                    href={`/design-requests/${printSource.designRequestId}`}
+                    href={hrefFor('design-request', printSource.designRequestId)}
                   >
                     View the Design Request this concept came from
                   </Link>
@@ -2306,7 +2308,7 @@ export function MerchandiseCustomizer({
                   <option value="flat">Flat</option>
                   <option value="puff">Puff</option>
                 </select>
-                {productType === 'bag' ? (
+                {HAS_NO_SLEEVES.has(productType) ? (
                   <p className="merch-customizer__hint" data-testid="merchandise-embroidery-no-sleeve-note">
                     This product has no sleeves, so a sleeve placement is not offered here.
                   </p>

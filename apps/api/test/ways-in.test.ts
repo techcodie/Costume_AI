@@ -187,12 +187,34 @@ describe('the ways in are exactly these', () => {
    *   POST  /v1/projects/:id/invitations    an invitation (not yet a person)
    *   POST  /v1/invitations/:token/accept   a membership, as a guest, for the invited email only
    *   PATCH /v1/me/account                  matched by the word "account"; it renames and re-answers, creates nothing
+   *   PUT   /v1/admin/orgs/:orgId/plan      (Update 5, Prompt 11) matched by "orgs"; a platform administrator
+   *   POST  /v1/admin/orgs/:orgId/trial       changes an existing organisation's plan, trial or limits, through
+   *   PUT   /v1/admin/orgs/:orgId/limits      0128's SECURITY DEFINER functions; none creates a person or a tenant
+   *   POST  /v1/admin/orgs/:orgId/read-only   (Update 5, Prompt 16b) imposes or lifts read-only on an existing organisation
+   *   POST  /v1/org/export                    (Prompt 16, matched by "org": the studio's control room, all on the
+   *   POST  /v1/org/closure                    caller's own organisation) an export, a closure, a member's role,
+   *   PUT   /v1/org/people/:userId/role         a new link for an invitation that already exists, the owner offering
+   *   POST  /v1/org/invitations/:id/resend      the studio to an existing member and that member accepting (a role
+   *   POST  /v1/org/ownership                   change between two people who are already members), and the printed
+   *   POST  /v1/org/ownership/accept            name. None creates a person, a membership or a tenant.
+   *   PUT   /v1/org/branding
    */
   const WAYS_IN = [
     'PATCH /v1/me/account',
+    'POST /v1/admin/orgs/:orgId/read-only',
+    'POST /v1/admin/orgs/:orgId/trial',
     'POST /v1/auth/signup',
     'POST /v1/invitations/:token/accept',
+    'POST /v1/org/closure',
+    'POST /v1/org/export',
+    'POST /v1/org/invitations/:id/resend',
+    'POST /v1/org/ownership',
+    'POST /v1/org/ownership/accept',
     'POST /v1/projects/:id/invitations',
+    'PUT /v1/admin/orgs/:orgId/limits',
+    'PUT /v1/admin/orgs/:orgId/plan',
+    'PUT /v1/org/branding',
+    'PUT /v1/org/people/:userId/role',
   ];
 
   it('registers exactly the intended endpoints that could create a user or an organisation', () => {
@@ -244,7 +266,11 @@ describe('the ways in are exactly these', () => {
     const unauthenticated = routes
       .filter((r) => WRITE_METHODS.has(r.method) && isPublicAuthPath(r.method, r.url))
       .map((r) => r.url).sort();
-    expect(unauthenticated).toEqual(['/v1/auth/demo', '/v1/auth/forgot', '/v1/auth/login', '/v1/auth/refresh', '/v1/auth/reset', '/v1/auth/signup', '/v1/auth/verify']);
+    // Razorpay's webhook (Update 5, Prompt 11) is a write that is not an account's: its signature over
+    // the raw body is its credential, and an unsigned delivery is refused with 400 (payments.test.ts).
+    // Shiprocket's tracking updates (preview36 completion) are the other: the studio's token in x-api-key is
+    // their credential, and every refusal answers alike (shiprocket.test.ts). Neither creates a person or a tenant.
+    expect(unauthenticated).toEqual(['/v1/auth/demo', '/v1/auth/forgot', '/v1/auth/login', '/v1/auth/refresh', '/v1/auth/reset', '/v1/auth/signup', '/v1/auth/verify', '/v1/billing/webhooks/razorpay', '/v1/courier-updates/:connectionId']);
     // And the workshop's link, which is its own credential (Update 3, Prompt 4b), is the only other.
     expect(routes.some((r) => r.method === 'POST' && r.url === '/v1/tailor/enter')).toBe(true);
   });

@@ -1,21 +1,20 @@
 /**
- * ASK COSTUME AI, WITHOUT THE AI (preview36's "Costume AI" helper, `aiReply`):
- * a question answered from the app's own page guides — `lib/help.ts`, the
- * text of every page's Help panel — by the words it shares with them.
+ * ASK COSTUME AI (preview36's "Costume AI" helper, `aiReply`): what the helper
+ * decides without asking anybody, and the words of the email and the call
+ * request.
  *
- * The design answered from thirteen canned sentences, several describing
- * things this app does not do, and called the helper an AI. These answers are
- * the Help panel's own words, so the helper and the panel cannot disagree, and
- * the page says no AI wrote them (decision D13).
+ * The answers themselves come from `POST /v1/ask` (Update 5, Prompt 10b;
+ * `lib/use-ask.ts`): Claude Haiku 5.5, answering only from the app's own
+ * guides. The word matcher that answered here before is gone; the guides it
+ * read are what the model is now given.
  *
- * Emailing the team and booking a call are written out here and sent by the
+ * Emailing the team and asking for a call are written out here and sent by the
  * API to the care team (Update 5, Prompt 7: `/v1/care`).
  *
  * No React here.
  */
 import { HELP, type PageHelp } from './help';
 import { navItem } from './nav';
-import { wordsOf } from './research';
 
 export interface GuideAnswer {
   /** The page key, which is also the Help entry's key. */
@@ -23,30 +22,6 @@ export interface GuideAnswer {
   name: string;
   href: string;
   help: PageHelp;
-}
-
-/**
- * The page guides a question's words are found in, best first: a word in the
- * page's name counts twice. Ties keep the order of lib/help.ts. A guide whose
- * page has no navigation entry is left out: it has no name to show and no way
- * to take you there.
- */
-export function guideAnswers(question: string, limit = 3): GuideAnswer[] {
-  const words = wordsOf(question);
-  if (words.length === 0) return [];
-  return Object.entries(HELP)
-    .map(([key, help], order) => {
-      const item = navItem(key);
-      if (item === undefined || item.href === undefined) return null;
-      const name = item.name.toLowerCase();
-      const rest = `${help.purpose} ${help.about} ${help.steps.join(' ')}`.toLowerCase();
-      const score = words.reduce((n, w) => n + (name.includes(w) ? 2 : rest.includes(w) ? 1 : 0), 0);
-      return { answer: { key, name: item.name, href: item.href, help }, score, order };
-    })
-    .filter((x): x is { answer: GuideAnswer; score: number; order: number } => x !== null && x.score > 0)
-    .sort((a, b) => b.score - a.score || a.order - b.order)
-    .slice(0, limit)
-    .map((x) => x.answer);
 }
 
 /** One page's guide, when the page is one the helper can name and take you to. */

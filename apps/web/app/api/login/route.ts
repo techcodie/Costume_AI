@@ -46,6 +46,9 @@ export async function POST(request: Request): Promise<Response> {
         ? {} : { 'x-forwarded-for': request.headers.get('x-forwarded-for') as string }),
       ...(request.headers.get('x-forwarded-proto') === null
         ? {} : { 'x-forwarded-proto': request.headers.get('x-forwarded-proto') as string }),
+      // This request's id (middleware.ts), so the API logs the sign-in under the same one (Update 5, Prompt 19.3).
+      ...(request.headers.get('x-request-id') === null
+        ? {} : { 'x-request-id': request.headers.get('x-request-id') as string }),
     },
     body: JSON.stringify({ email: input['email'], password: input['password'] }),
   }).catch(() => null);

@@ -370,6 +370,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/students/assignments', '/students/feedback', '/students/budgeting', '/students/patterns', '/students/prints', '/students/styles', '/students/closet', '/students/community', '/students/chat', '/students/laws',
   // Update 3, Prompt 3b: every send to a workshop is a request, read here.
   '/tailor-requests',
+  // preview36 completion (D34): the desk a tailor's own account keeps — a member's page, so the member's sign-in.
+  '/tailor/open',
   // Update 4, Phase 2: a new production's full-page setup.
   '/projects/new',
   // Update 4, Phase 2: Designer House's Projects and Team hierarchy tabs, and "Prepare a proposal".
@@ -386,12 +388,22 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/research', '/ask', '/image-workspace', '/transcription',
   // Update 4, Phase 8: Plans & pricing, Customer care, and the eight roles.
   '/plans', '/care',
+  // Update 5, Prompt 12: the care details and the training videos, for the platform's administrators.
+  '/admin/settings', '/admin/training',
   // Update 5, Prompt 6: your home and your account.
   '/home', '/account', '/account/notifications',
   // Update 5, Prompt 8: the portals and the cast's own space.
   '/portal/house', '/portal/cast', '/portal/reviews', '/me/gallery', '/me/measurements', '/me/moodboards',
   // Update 5, Prompt 9: moderation.
   '/admin/moderation',
+  // Update 5, Prompt 10: AI budgets, for the platform's administrators.
+  '/admin/ai-budgets',
+  // Update 5, Prompt 11: the studio's billing; organisations (platform settings are Prompt 12's, above).
+  '/account/billing', '/admin/orgs',
+  // Update 5, Prompt 13f: Size Universe.
+  '/size-universe',
+  // Update 5, Prompt 16b: the platform console's own pages.
+  '/admin', '/admin/people', '/admin/care', '/admin/announcements', '/admin/features', '/admin/health', '/admin/backups', '/admin/audit',
 ];
 
 /*
@@ -416,6 +428,8 @@ const SIGNED_OUT_REFUSES_IN_PRINT = [
   // A sales bill and a purchase order, printed (Prompt 6).
   `/designer/billing/sales/${NOWHERE_ID}/print`,
   `/designer/billing/orders/${NOWHERE_ID}/print`,
+  // A voucher for a payment with no bill, printed (preview36 completion).
+  `/designer/billing/vouchers/${NOWHERE_ID}/print`,
   // A measurement sheet and a tech pack, printed (Prompt 7).
   `/designer/measurements/sheet?character=${NOWHERE_ID}`,
   `/designer/tech-packs/${NOWHERE_ID}/print`,
@@ -429,6 +443,8 @@ const SIGNED_OUT_REFUSES_IN_PRINT = [
   `/projects/${NOWHERE_ID}/proposal/print`,
   // Update 4, Phase 7: a transcript on letterhead.
   `/transcription/print?transcript=${NOWHERE_ID}`,
+  // Update 5, Prompt 14f: a character's fit card.
+  `/characters/${NOWHERE_ID}/fit-card`,
 ];
 
 /*
@@ -537,7 +553,7 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
     `/vendors/${NOWHERE_ID}/clientele`,
     `/vendors/${NOWHERE_ID}/requests`,
     // Update 4, Phase 2: a production's profile, every tab, and its setup.
-    ...['', '/cast', '/looks', '/locations', '/songs', '/scenes', '/budget', '/proposal', '/vendors', '/tailors', '/brands', '/merch', '/glossary', '/house', '/edit']
+    ...['', '/cast', '/looks', '/locations', '/songs', '/scenes', '/budget', '/proposal', '/vendors', '/tailors', '/brands', '/merch', '/glossary', '/house', '/edit', '/activity']
       .map((tab) => `/projects/${NOWHERE_ID}${tab}`),
     // Update 4, Phase 6: a production house's profile, and one gig.
     `/houses/${NOWHERE_ID}`,
@@ -545,6 +561,12 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
     // Update 5, Prompt 8: a production in each portal, and a scene.
     `/portal/house/${NOWHERE_ID}`, `/portal/cast/${NOWHERE_ID}`, `/portal/looks/${NOWHERE_ID}`,
     `/portal/cast/${NOWHERE_ID}/scenes/p%3Anowhere`,
+    // Update 5, Prompt 15a: a scene by its key, the way other pages link into Scene Studio.
+    '/scenes/p%3Anowhere',
+    // Update 5, Prompt 15b: an actor's own page.
+    `/actors/${NOWHERE_ID}`,
+    // preview36 completion: a production's team-hierarchy workspace.
+    `/designer/hierarchy/${NOWHERE_ID}`,
   ]) {
     test(`${route} offers the real sign-in form`, async ({ page }) => {
       await page.goto(route);
@@ -630,6 +652,8 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       // Prompt 6: the two Designer Home print views, scanned above by id.
       '/designer/billing/sales/[id]/print',
       '/designer/billing/orders/[id]/print',
+      // Preview36 completion: a voucher for a payment with no bill, printed; scanned above with a placeholder id.
+      '/designer/billing/vouchers/[id]/print',
       // Prompt 7: scanned above with a placeholder id.
       '/designer/measurements/sheet',
       '/designer/tech-packs/[id]/print',
@@ -652,8 +676,21 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       /* Update 5, Prompt 6: the signed-out pages themselves — the way in, and what a mailed link opens —
          and the roles' public explanation. Each is driven in accounts.spec.ts or sign-in.spec.ts. */
       '/sign-in', '/sign-up/[persona]', '/verify', '/forgot', '/reset/[token]', '/invite/[token]', '/roles',
+      /* Update 5, Prompt 11: the policies are public — Razorpay asks for them to be reachable by anyone —
+         so they never offer the sign-in form. admin-plans.spec.ts reads one with no session. */
+      '/legal/[doc]',
       // Update 5, Prompt 8: scanned above with a placeholder id.
       '/portal/house/[projectId]', '/portal/cast/[projectId]', '/portal/cast/[projectId]/scenes/[sceneKey]', '/portal/looks/[projectId]',
+      // Update 5, Prompt 14f: a character's fit card, scanned above with a placeholder id.
+      '/characters/[id]/fit-card',
+      // Update 5, Prompt 15a: a scene by its key, scanned above with a placeholder key.
+      '/scenes/[key]',
+      // Update 5, Prompt 15b: an actor's own page, scanned above with a placeholder id.
+      '/actors/[id]',
+      // Update 5, Prompt 15e: a production's Activity tab, scanned above with the other tabs.
+      '/projects/[id]/activity',
+      // preview36 completion: a production's team-hierarchy workspace, scanned above with a placeholder id.
+      '/designer/hierarchy/[id]',
     ];
     const covered = new Set([
       ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...SIGNED_OUT_DESK_GATE, ...SIGNED_OUT_DESK_PRINT, ...EXCEPTIONS,

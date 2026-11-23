@@ -13,7 +13,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { seedOrg, useSession, type Seeded } from './fixtures';
+import { pageReady, seedOrg, useSession, type Seeded } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 
 const TOTAL_SEEDED = 205;
@@ -88,7 +88,9 @@ test('Production 205 of 206 is listed, offered, switchable and named on every pa
 
   // Content Types lists it under its type.
   await page.goto('/content');
-  await expect(page.locator('[data-testid="content-type-row"][data-content-type="feature"] [data-testid="content-type-usage"]'))
+  await pageReady(page);
+  await page.locator('[data-testid="content-type-tile"][data-content-type="feature"]').click();
+  await expect(page.locator('[data-testid="content-type-selected"][data-content-type="feature"] [data-testid="content-type-usage"]'))
     .toContainText('Production 205');
   await expect(page.getByTestId('content-types-provenance')).toContainText(`${TOTAL_SEEDED + 1} productions`);
 

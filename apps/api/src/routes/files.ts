@@ -34,6 +34,7 @@ import type { FastifyInstance } from 'fastify';
 import type { OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
 import { storageKeyFor, type Storage } from '../storage.js';
+import { limitRefusal } from '../billing/state.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SHA256 = /^[0-9a-f]{64}$/;
@@ -186,6 +187,10 @@ export function registerFiles(app: FastifyInstance, orgRoute: OrgRouteWrapper, s
     if (sniffed !== claim.contentType) {
       return reply.code(400).send({ error: `the file was sent as ${claim.contentType}, but its contents are ${sniffed}` });
     }
+    // Update 5, Prompt 11: the plan's storage (D14). The same picture kept again takes no new space.
+    const [kept] = await tx<{ n: number }[]>`select count(*)::int as n from org_files where storage_key = ${key}`;
+    const overLimit = await limitRefusal(tx, 'storage', (kept?.n ?? 0) > 0 ? 0 : head.size);
+    if (overLimit !== null) return reply.code(402).send(overLimit);
     const [row] = await tx<Record<string, unknown>[]>`
       insert into org_files (org_id, project_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
       values (${membership.orgId}, ${claim.projectId}, ${claim.kind}, ${key}, ${claim.sha256}, ${head.size}, ${sniffed}, ${claim.name}, ${membership.userId})

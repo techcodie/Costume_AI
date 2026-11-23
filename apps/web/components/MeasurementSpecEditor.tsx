@@ -71,11 +71,12 @@ import { useRouter } from 'next/navigation';
 
 import {
   sha256, BODY_REGIONS_HEAD_TO_TOE, MEASUREMENT_TYPE_LABELS, REGION_LABELS, proposedTypeFor,
+  TOLERANCE_SOURCES, TOLERANCE_SOURCE_LABELS, TOLERANCE_SOURCE_UNSTATED, type ToleranceSource,
   type BodyRegion, type Character, type FitProfile, type GarmentIdentity, type GarmentType,
   type MeasurementCategory, type MeasurementSpecificationDetail,
   type MeasurementType, type PomCellValue,
   type PomDefinition, type SceneSummary, type ScriptSummary, type SimulationBodyKind,
-  type SketchView, type SpecificationPom, type SpecificationSection,
+  type SketchView, type SpecificationPom, type SpecificationSection, type ValueSource,
 } from '../lib/api';
 import { ActorReferenceWorkspace } from './ActorReferenceWorkspace';
 import { BodySimulationPanel, type AddGarmentRequest } from './BodySimulationPanel';
@@ -94,6 +95,7 @@ import { useAutosave, type SaveState } from '../lib/use-autosave';
 import { json } from '../lib/http';
 import type { BodyView } from '../lib/body-points';
 import type { ReferenceSource } from '../lib/body-reference';
+import { hrefFor } from '../lib/entities';
 
 const VIEWS: readonly SketchView[] = ['front', 'side', 'back'];
 
@@ -150,7 +152,7 @@ function defaultScaleForCategory(categoryName: string | null): number {
  * is a stand-in for the actor's own reference, and the caption on that surface
  * says which of the two is on screen.
  */
-const FALLBACK_ACTOR_IMAGE = '/actor-references/reference-front.svg';
+const FALLBACK_ACTOR_IMAGE = '/actor-references/stand-in-mannequin.svg';
 
 /** Stable, human-readable, and safe as a DOM key even for a POM with no
  * marker labels yet — falls back to its id rather than the nullable code
@@ -1268,7 +1270,10 @@ export function MeasurementSpecEditor({
    * overlay only where the server AGREES with it, so an older answer landing
    * late cannot pull a newer number backwards.
    */
-  const pendingBodyValues = useRef<Map<string, number>>(new Map());
+  /* Each pending write carries where its number came from (0131): typed on
+     the Body tab, a body-type preset, a reference's estimate, or Live Body's
+     "Save these as the measurements". */
+  const pendingBodyValues = useRef<Map<string, { cm: number; source: ValueSource }>>(new Map());
   const bodyValueTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => {
@@ -1352,6 +1357,14 @@ export function MeasurementSpecEditor({
   const extendBodyReference = useCallback((found: WarpReference) => {
     setBodyReference((current) => mergeReference(current, found));
   }, []);
+  /**
+   * WHAT LIVE BODY'S SLIDERS SAY, AND NOTHING ELSE SAYS (14g). The sliders move
+   * this and never a measurement; "Save these as the measurements" is the only
+   * write. Here, beside the reference and for the same reason: switching to
+   * another tab unmounts Live Body, and a projection that silently vanished on
+   * a glance at the Photo tab would be a preview that quietly stops previewing.
+   */
+  const [bodyProjection, setBodyProjection] = useState<WarpReference>({});
   /*
    * ── TAKEN FROM THE SAVED MEASUREMENTS THE PAGE OPENED WITH ──
    *
@@ -1379,18 +1392,18 @@ export function MeasurementSpecEditor({
     extendBodyReference(found);
   }, [extendBodyReference]);
 
-  const setBodyValue = useCallback((pomId: string, valueCm: number) => {
+  const setBodyValue = useCallback((pomId: string, valueCm: number, source: ValueSource = 'typed') => {
     noteLiveEdit(pomId, { baseValueCm: valueCm });
-    pendingBodyValues.current.set(pomId, valueCm);
+    pendingBodyValues.current.set(pomId, { cm: valueCm, source });
     setBodySave('dirty');
     if (bodyValueTimer.current !== null) clearTimeout(bodyValueTimer.current);
     bodyValueTimer.current = setTimeout(() => {
       const batch = [...pendingBodyValues.current.entries()];
       pendingBodyValues.current.clear();
       setBodySave('saving');
-      void Promise.allSettled(batch.map(([id, cm]) => json<SpecificationPom>(
+      void Promise.allSettled(batch.map(([id, write]) => json<SpecificationPom>(
         `/api/measurement-specs/${spec.id}/poms/${id}`,
-        { method: 'PATCH', body: JSON.stringify({ baseValueCm: cm }) },
+        { method: 'PATCH', body: JSON.stringify({ baseValueCm: write.cm, valueSource: write.source }) },
       ).then(replacePom))).then((results) => {
         /* One failure is a failure. The live overlay still holds every value,
            so the screen stays truthful about what the user asked for, and the
@@ -2069,7 +2082,14 @@ export function MeasurementSpecEditor({
               sizeLabel={spec.baseSizeLabel}
               unit={unit}
               readOnly={locked}
-              onSetValue={locked ? undefined : setBodyValue}
+              /* Live Body never writes on its own (14g): its sliders move the
+                 projection only, and "Save these as the measurements" sends
+                 the changed values here, recorded as a projection. */
+              projection={bodyProjection}
+              onProjection={setBodyProjection}
+              onSaveProjection={locked ? undefined : (writes) => {
+                for (const w of writes) setBodyValue(w.pomId, w.valueCm, 'projection');
+              }}
             />
           )}
           simulation={(view) => (
@@ -2643,7 +2663,7 @@ export function MeasurementSpecEditor({
           <a
             className="button button--ghost"
             data-testid="generate-printable"
-            href={`/measurements/specs/${spec.id}/print`}
+            href={hrefFor('specification', spec.id, { view: 'print' })}
             target="_blank"
             rel="noreferrer"
           >
@@ -2769,6 +2789,8 @@ function PomRow({
   const [toleranceText, setToleranceText] = useState(
     pom.toleranceCm === null ? '' : toDisplay(pom.toleranceCm, unit, 'length'),
   );
+  /** Where the tolerance came from (0131); '' is "source not stated". */
+  const [toleranceSource, setToleranceSource] = useState<ToleranceSource | ''>(pom.toleranceSource ?? '');
   const [notesText, setNotesText] = useState(pom.notes ?? '');
 
   /**
@@ -2799,8 +2821,9 @@ function PomRow({
   useEffect(() => {
     if (tolerance.state === 'dirty' || tolerance.state === 'saving') return;
     setToleranceText(pom.toleranceCm === null ? '' : toDisplay(pom.toleranceCm, unit, 'length'));
+    setToleranceSource(pom.toleranceSource ?? '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pom.toleranceCm, unit]);
+  }, [pom.toleranceCm, pom.toleranceSource, unit]);
   useEffect(() => {
     if (notes.state === 'dirty' || notes.state === 'saving') return;
     setNotesText(pom.notes ?? '');
@@ -2811,6 +2834,19 @@ function PomRow({
     json<SpecificationPom>(`/api/measurement-specs/${specId}/poms/${pom.id}`, {
       method: 'PATCH', body: JSON.stringify(body),
     }), [specId, pom.id]);
+
+  /**
+   * The tolerance and its source, as ONE save (0131): a tolerance typed with
+   * no reason chosen is `typed` on the server; a cleared tolerance clears its
+   * source. Null while the typed text is not a number yet.
+   */
+  const tolerancePatch = (text: string, source: ToleranceSource | ''): Record<string, unknown> | null => {
+    const raw = text.trim();
+    const cm = raw === '' ? null : fromInput(raw, unit, 'length');
+    if (cm !== null && Number.isNaN(cm)) return null;
+    if (cm === null) return { toleranceCm: null };
+    return source === '' ? { toleranceCm: cm } : { toleranceCm: cm, toleranceSource: source };
+  };
 
   /**
    * Committed on BLUR, not on every keystroke. Naming find-or-creates a POM
@@ -3079,12 +3115,39 @@ function PomRow({
           onClick={(e) => e.stopPropagation()}
           onChange={(e) => {
             setToleranceText(e.target.value);
-            const raw = e.target.value.trim();
-            const cm = raw === '' ? null : fromInput(raw, unit, 'length');
-            if (cm !== null && Number.isNaN(cm)) return;
-            tolerance.trigger(() => patchPom({ toleranceCm: cm }), onChanged);
+            const patch = tolerancePatch(e.target.value, toleranceSource);
+            if (patch === null) return;
+            tolerance.trigger(() => patchPom(patch), onChanged);
           }}
         />
+        {/* WHERE THE TOLERANCE CAME FROM (14g). One autosave with the number,
+            and every save carries both, so a choice made here and a number
+            typed straight after cannot replace one another. Only beside a
+            tolerance: with none there is no source to state, and a select
+            reading "source not stated" beside an empty field would suggest a
+            tolerance that does not exist. An unstated one says so. */}
+        {toleranceText.trim() === '' ? null : (
+          <select
+            className="field__input spec-table__tolerance-source"
+            data-testid={`tolerance-source-${testId}`}
+            aria-label={`Where the tolerance of ${pom.pomName ?? 'this measurement'} came from`}
+            value={toleranceSource}
+            disabled={locked}
+            onClick={(e) => e.stopPropagation()}
+            onChange={(e) => {
+              const next = e.target.value as ToleranceSource;
+              setToleranceSource(next);
+              const patch = tolerancePatch(toleranceText, next);
+              if (patch === null) return;
+              tolerance.triggerNow(() => patchPom(patch), onChanged);
+            }}
+          >
+            <option value="" disabled>{TOLERANCE_SOURCE_UNSTATED}</option>
+            {TOLERANCE_SOURCES.map((source) => (
+              <option key={source} value={source}>{TOLERANCE_SOURCE_LABELS[source]}</option>
+            ))}
+          </select>
+        )}
         <SaveDot state={tolerance.state} />
       </td>
       {!characterTable ? sizeLabels.map((label) => (
