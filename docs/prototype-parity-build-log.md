@@ -6912,3 +6912,190 @@ apps/web final, on 9880f5dc: help-guides-current, no-page-scrolls-sideways, link
          section-banners, class-prefixes, character-looks-hair-pairing (now with its 320px checks)
                                                 11 passed (2.1m)
 ```
+
+## Preview36 completion — the production house's views and the tailor's own desk (23 November 2026)
+
+Branch `web/pv-portals-and-desk`, from `032e7f5e` — on top of "My Space, Characters and who sees what" (the section
+above), whose roles × pages table and `awaitingNotes` this builds on. Migration `0137` only. Docker project `pvd`
+(5663 / 6609 / 9230–9231 / 1265 / 8265, on its own subnet: the machine's default address pools were full), e2e on
+3462–3464.
+
+### Step 0 — what existed, read from the tree
+
+- **The house's portal**: `/portal/house` (`HousePortal`: four counts, a poster per production) and
+  `/portal/house/<id>` (`HouseProduction`: the proposal to accept or decline, then `PortalLooks`, the review desk). A
+  house is a guest of the designer's studio, linked by `project_members.role = 'production_house'` (D36). Nothing let
+  it read a production's team, scenes, characters or script: those reads are the studio's (`/v1/projects/…`,
+  `/v1/scripts/…`) and the guest allowlist refuses them.
+- **The design**: `renderPH` (15832–15843) opens `renderPW` (15632–15660) for a house — Team · Scenes & Characters ·
+  Looks · Review · Script · Budget · Chat; the Proposal tab is removed for anyone but a designer or a director
+  (16074–16079). `pwTeam` 15667–15679, `pwBreakdown`/`sceneGrid`/`charGrid` 15686–15699, `sceneDetail` 15700–15707,
+  `charDetail` 15708–15718, `pwScript` 15726–15740, `pwReview` 15759–15763, `pwBudget` 15803–15815, `pwChat`
+  15817–15822. `canGrantMenu` includes the house (15959): its team cards carry "+ Top menu".
+- **The workshop desk** opened only from a studio's link: `POST /v1/tailor/enter` gives a workshop token admitted to
+  `/v1/tailor/*`, kept in its own cookie (`costume_tailor`), and `desk-context.ts` checks the link is live on every
+  request. The desk has its own frame (`TailorShell`; `DeskNav`: MY SPACE — Tailor Desk; WORKSHOP — Clientele, My
+  Gallery, Vendors, Proposals, Team). A tailor's own account (persona `tailor`) gets a studio of its own: its sidebar
+  was Tailor Requests and Tailor Network (plus everyone's), no Workshop group, and `/tailor-requests` listed `GET
+  /v1/tailor-requests` — what that studio sent. "Add to network" from a published workshop makes a vendor row by
+  NAME (`public-boards.ts`) and records nothing of the publishing account.
+- **The design for a tailor**: `ROLE_DEFS.tailor` (15052–15057); the final `ROLE_NAV.tailor` (17045) — tailor-desk,
+  t-clientele, t-gallery, t-vendors, t-proposal, t-team, vendors-page, sizes; the base markup's Workshop group
+  (6783–6788); "Tailor Desk" as the label for a tailor (15608); `renderTD`'s tailor branch and `TD_TABS_T`
+  (17058–17080).
+
+### Checklist
+
+- [x] **Production house portal — the read-only views of a production** (design 15832–15843 → 15632–15740):
+  `/portal/house/<id>?tab=` — Team (the hierarchy and the members), Scenes & Characters (with a scene's and a
+  character's own view), Looks (the review desk the house had), Review (looks waiting and the team's notes), Script
+  (raw or formatted, every scene) and Chat; the proposal to decide above the tabs.
+- [x] **Workshop desk — a tailor's own account opens its desk** (D34; design 6783–6788, 15608, 17045, 17058–17080): a
+  tailor signed in keeps the desk once from the studio's link; the Workshop group (Tailor Desk, Clientele, My Gallery,
+  Vendors, Proposals, Team) in the tailor's own sidebar opens it; Tailor Requests starts with what designers sent the
+  workshop. The link works exactly as before.
+
+### Roles × pages — the one row that changed (from `lib/role-nav.ts` with `GROUPS`, `PORTAL_GROUP`, `WORKSHOP_GROUP`)
+
+| Role | Sidebar pages | Discussion · Articles · Transcription · Image workspace | Customer care |
+|---|---|---|---|
+| Tailor, own studio | Tailor Requests, Size Universe, Discussion room, Video transcription, Tailor Network, Articles & knowledge, Image workspace, **Tailor Desk, Clientele, My Gallery, Vendors, Proposals, Team** | yes · yes · yes · yes | yes |
+
+Every other row of the table above is unchanged: `WORKSHOP_GROUP` is drawn from the tailor's own list only, never a
+designer's (whose sidebar is `GROUPS`) and never a guest's (`GUEST_REACHES` names none of it).
+
+### Decisions, and why
+
+- **A house is admitted by the link its production made, never by a name.** The design matches a house to its
+  productions by name (`h.name === SESSION.name`); anybody can type a name. Only `project_members.role =
+  'production_house'` (D36) opens `/v1/portal/house/<id>/…`, and every other caller — a house of another production,
+  the cast and director of this one, the studio's own owner, an archived production, a malformed id — gets the same
+  `404 production not found`, so an answer never confirms an id.
+- **What a house reads is what the design shows a house, and no more.** A team member is a name, a designation, a
+  department and who they report to: no phone, email, city, dates or identity documents (the design's cards show
+  none). Scenes are the parser's, by derived key, labelled with the script's number or our position marked
+  "(position)" — the cast portal's labels. Looks in a scene are the looks tied to it (`costumes.scene_key`, the
+  design's looks-per-scene); garments are the look's own list (its component slots and accessories, as its sketch
+  reads them).
+- **"Who speaks in this scene", not "Characters in this scene".** The parser's scene cast is who speaks; a character
+  present without a line is Parked (`docs/parser-design.md` §7), so the design's title would read as a complete
+  list. The counts say Speaking for the same reason.
+- **No money.** The design shows a house costume costs in a scene and a character, and a Budget tab. A per-scene cost
+  is Parked (10), and what a house may read of a production's money is a decision of its own (the allowlist refuses
+  `/v1/budget*` to guests). So no cost figure and no Budget tab.
+- **Tabs and their counts.** Team · Scenes & Characters · Looks · Review · Script · Chat, opening on Team as
+  `renderPH` does. A count is shown only where one was read: the team, the parser's scenes (none before a script),
+  the looks, the looks awaiting notes (the API's `awaitingNotes`, the rule the previous track made one function).
+- **The proposal decision sits above the tabs**: D36 added it and the design draws none for a house, so every tab
+  shows it. Same words and test ids as before. A draft is not shown to the house any more — only a proposal sent or
+  decided.
+- **Looks and Review reuse the desks that exist.** Looks is `PortalLooks`, the review desk the house already had
+  (`?look=` still opens a look). Review is `HierarchyReview`, opening each look in the house's own desk through a new
+  optional `deskHref` (left out, it opens the team's desk as before). Chat is the Discussion room with "+ New" off.
+- **Not drawn, from the house's `renderPW`:** "Open in Scene Studio" (a guest's token is refused it); a team member's
+  "Message" and "+ Top menu" (a kept team member is a record, not an account, and granting menus is an edit in a
+  read-only view); the assistant per character (nothing records one); "Dialogue cues" (the parser stores dialogue
+  LINES per character per scene, not cues, and a different count under the design's label would be a false figure).
+- **D34's linking step: the tailor keeps the desk once, from the studio's own link, while signed in.** Weighed: (a)
+  the designer invites the tailor's email to the workshop — new designer screens and a mail, and the email would be
+  one more thing to match; (b) the published-workshop search as the join — "Add to network" matches by name and
+  records no account, so a same-named workshop would hand one tailor another's requests; (c) the link. Chosen (c):
+  the link is the studio's own grant, and holding a live one is the only fact that says this desk is this workshop's.
+  Keeping it makes the account's desk token the link's token (same link id), so the desk's live-link check on every
+  request, revoking the link and retiring the workshop all close the account's way in too, with nothing new for the
+  studio to manage. The link keeps working as before for anyone holding it.
+- **One account per link** (0137's unique index): a second account is refused (409, "already kept on another
+  account"), so a leaked link cannot be kept by many; the studio revokes it and sends another.
+- **Only a tailor's account keeps a desk**, decided before the link is read, so no other account can test links
+  there; keeping runs behind the way in's throttle and every wrong link gets the way in's one answer.
+- **Where the desk opens.** The account's desk is the desk's own frame at `/tailor`, with the same cookie the link
+  sets — every desk page works unchanged. `/tailor/open` is where the Workshop links land: one desk kept opens at once
+  on the page the link names; several are listed by the studio they came from; none says how to keep one.
+- **"Tailor Desk" heads the Workshop group in the account's sidebar**, not My Space: My Space is in `GROUPS`, which a
+  designer sees whole, so a tailor-only item there would need a designer exception. Inside the desk, its own rail
+  keeps MY SPACE — Tailor Desk, as the design draws it.
+- **Tailor Requests on a tailor's account** starts with "Sent to your workshop": each kept desk, read as that workshop
+  (`GET /v1/me/workshop-requests`), each request opening in its desk; a desk that could not be read says so. What the
+  account's own studio sent stays below, unchanged.
+
+### Mutation checks
+
+| Rule | Broken on purpose | Result |
+|---|---|---|
+| Only the house a production linked reads it (API) | `pm.role = 'production_house'` dropped from the guard | red: the cast member read all six — `/v1/portal/house/<id> → 200 {"project":{…` |
+| A scene opens as itself, never by its place (web) | every scene card opened the first scene | red: `Expected: "p:adfd54168e98c6a1d7bea7213a918758" Received: "p:389c6f861cce6b91f2722ac12738ef1a"` |
+| A link is kept on ONE account (API) | the "kept on another account" refusal removed | red: `expected 201 to be 409` |
+| Keeping is a claim on the server, not a cookie (web) | "Open and keep on my account" posted to the plain way in | red: `Expected: 1 Received: 0` (no claim row) |
+
+Each was restored and the restore checked. The red runs' `test-results` were copied to the session's scratch folder
+before anything re-ran.
+
+### Not in preview36, not built
+
+- A way back from the desk to the account's own pages in the desk's rail: the design has one sidebar; the desk keeps
+  its own frame, and the browser's Back returns.
+- Showing a studio which account keeps each of its links (its list of links); revoking the link is the control.
+
+Shown by preview36 to a house and deliberately not built: the Budget tab and the costume costs in a scene and a
+character (no money, above); "Open in Scene Studio"; "Message" and "+ Top menu" on team cards; the assistant per
+character; "Dialogue cues".
+
+### Changes to Ritik's areas, for his review
+
+- `packages/db/migrations/0137_workshop_desk_claims.sql` — new: `workshop_desk_claims` (RLS, the studio's policy both
+  ways; one account per link) and `app.workshop_desks_of` (SECURITY DEFINER, the signed-in person's live claims).
+- `apps/api/src/routes/portal-house.ts` — new: six GETs under `/v1/portal/house/:projectId`.
+- `apps/api/src/routes/portals.ts` — `statusOf` and `scenesOf` exported; nothing else changed.
+- `apps/api/src/routes/workshop-account.ts`, `apps/api/src/tailor/desk-claims.ts` — new: `GET/POST
+  /v1/me/workshop-desks`, `POST /v1/me/workshop-desks/:linkId/open`, `GET /v1/me/workshop-requests`.
+- `apps/api/src/routes/tailor-enter.ts` — `mintWorkshopToken` exported (the account's desk token is minted by it).
+- `apps/api/src/app.ts` — the two registrations.
+- `apps/api/src/help/guides.generated.ts` — regenerated by `pnpm guides:export` from `docs/whats-new.md`. **Each
+  track regenerates it; after merging, run `pnpm guides:export` once rather than resolving it by hand.**
+- `apps/api/test/portal-house.test.ts`, `apps/api/test/workshop-account.test.ts` — new;
+  `apps/api/test/guest-allowlist.test.ts` — the six house routes on the walk's list.
+
+Shared web surfaces changed: `app/look.css` (one block at the end, `@prefix phw`), `lib/nav.ts` (`WORKSHOP_GROUP`),
+`lib/role-nav.ts` (the tailor's list), `components/Sidebar.tsx` (draws `WORKSHOP_GROUP` beside `PORTAL_GROUP`),
+`NavIcon.tsx` (six aliases to the desk's icons), `HierarchyLooks.tsx` (optional `deskHref`, default unchanged),
+`Portals.tsx` (`HouseProduction` removed — the workspace replaces it), `TailorShell.tsx` (the gate also offers the
+desk kept on your account), `TailorEnter.tsx` (optional `account`; without one, unchanged), and `docs/whats-new.md`.
+Specs changed: `portals.spec.ts` and `journeys/house-decides.spec.ts` (one click on the Looks tab, where the looks
+now are), `accounts.spec.ts` (its drawn keys include `WORKSHOP_GROUP`), `reachability.spec.ts` (`/tailor/open`). No
+body file was touched; Scene Studio was not touched.
+
+### Found, not fixed
+
+- **`/v1/portal/house` and `/v1/portal/cast` read `projects.format` as the content type**: legacy free text, marked
+  "UNREAD" since 0074. So the house's posters and the cast's say "Production" wherever that legacy text is empty —
+  which is every production made in the app. The format is `projects.content_type`; the new house routes read it.
+- **`/v1/portal/house` returns a draft proposal's status**, so the house's list can show "Proposal: draft" before
+  anything was sent. The new production read shows only a sent or decided proposal.
+- **link-integrity was not run** (a twenty-minute crawl). `/tailor/open` is linked from the desk's gate and a
+  tailor's sidebar; the house's workspace replaced a page the crawl already visits.
+
+### Runner output (this session)
+
+```
+apps/api portal-house, guest-allowlist               Tests  16 passed (16)
+apps/api portal-house (mutation)                     Tests  1 failed | 12 passed (13)
+apps/api workshop-account, guest-allowlist           Tests  12 passed (12)
+apps/api workshop-account (mutation)                 Tests  1 failed | 8 passed (9)
+packages/db test, the whole package (with 0137)      Tests  1800 passed (1800)
+apps/web item 1: house-workspace, portals, journeys/house-decides, class-prefixes,
+         no-hardcoded-colour                         10 passed (1.5m)
+apps/web item 1 (mutation)                           1 failed
+apps/web item 2: workshop-account, tailor-desk, accounts, reachability, class-prefixes,
+         no-hardcoded-colour                         2 failed · 227 passed (5.9m)
+         the two: my spec waited on the desk's landing for the member pages' hydration marker,
+         which that page (not a PageShell page) does not carry; it now waits for the button to
+         be enabled, which it is once hydrated. The page itself was right in both screenshots.
+apps/web workshop-account, after                     3 passed (1.0m)
+apps/web item 2 (mutation)                           1 failed
+apps/api portal-house, workshop-account, guest-allowlist, portals, tailor-desk, ways-in,
+         designer-house                              Tests  75 passed (75)
+pnpm typecheck                                       Tasks:    9 successful, 9 total
+apps/web final, on the committed code plus the house spec's Review and Chat checks: house-workspace,
+         workshop-account, help-guides-current, no-model-claims, guest-pages, class-prefixes,
+         no-hardcoded-colour                         20 passed (1.8m)
+```
