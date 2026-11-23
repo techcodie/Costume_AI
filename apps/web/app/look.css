@@ -1687,3 +1687,16 @@ main.main { view-transition-name: look-page; }
   .cmdk__scrim, .cmdk__dialog { animation: none; }
   .sguide__tile small { transition: none; }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * BEFORE THE DEPLOY — THE LEFTOVER CLUTTER (23 November 2026)
+ *
+ * One block, appended, for the last calm-down before the deploy. No new class
+ * family: every rule below belongs to one already registered.
+ */
+
+/* Designer House's Recent activity: the heading with "See all" at its end, as
+ * the projects strip has; the who-and-when in the regular face, not the
+ * monospaced one other screens' `.tprof__who` keeps. */
+.dhome__activity-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-md); }
+.dhome__event-meta { font-family: var(--font-sans); font-size: var(--size-micro); color: var(--ink-tertiary); }
