@@ -1,0 +1,307 @@
+/**
+ * THE BUDGETING OVERVIEW — preview36's `renderBA` (15868–15880): a row of
+ * headline totals, spend against allocation, spend by production, and a card
+ * per production with an "over budget" badge.
+ *
+ * ── EVERY FIGURE IS THE API'S ──
+ *
+ * `GET /v1/budget/overview` reads each production's plan through the plan
+ * page's own code and adds the totals up; this file formats and draws. Totals
+ * are per currency, and a total made from fewer plans than there are says so.
+ *
+ * ── WHAT THE DESIGN SHOWS THAT IS DRAWN DIFFERENTLY, AND WHY ──
+ *
+ *   - "Committed" has no source: nothing records money committed apart from the
+ *     plan. The tiles show the plan's Projected in its place.
+ *   - "Spend vs allocation by category": invoices carry no category and the
+ *     plan allocates one total, not one per category. So the panel sets what
+ *     was paid against the allocation, and shows the plan's lines by category
+ *     as plain bars — with no track, because a track would claim a per-category
+ *     allocation that does not exist.
+ *
+ * Charts are inline SVG and server-rendered; each mark carries a <title> (its
+ * tooltip and accessible name) and the table under "Every plan" is the twin.
+ */
+import Link from 'next/link';
+import { Fragment } from 'react';
+
+import { CATEGORY_LABEL, money, type Category } from '../lib/budget-plan';
+import { hrefFor } from '../lib/entities';
+import { approx } from '../lib/money';
+import { SwitchAndOpen } from './ProjectBannerDetails';
+
+export type PlanState = 'over' | 'on-track' | 'no-allocation' | 'incomplete' | 'no-plan' | 'unreadable';
+export interface OverviewPlan {
+  scriptId: string; filename: string | null; currency: string | null;
+  allocatedMinor: number | null; projectedMinor: number | null; remainingMinor: number | null;
+  paidMinor: number; invoices: number; byCategory: Record<Category, number> | null; state: PlanState;
+}
+export interface OverviewProduction { id: string; title: string; house: string | null; plans: OverviewPlan[] }
+export interface OverviewTotal {
+  currency: string; plans: number; allocatedMinor: number; allocatedFrom: number; projectedMinor: number; projectedFrom: number;
+  remainingMinor: number; remainingFrom: number; paidMinor: number; paidAgainstAllocationMinor: number; over: number;
+  byCategory: Record<Category, number>;
+}
+export interface Overview { productions: OverviewProduction[]; totals: OverviewTotal[]; unreadable: number }
+
+const CATEGORIES: readonly Category[] = ['material', 'tailoring', 'sourcing', 'overhead'];
+
+const STATE_LABEL: Record<PlanState | 'no-script', string> = {
+  over: 'Over budget', 'on-track': 'On track', 'no-allocation': 'No allocation set', incomplete: 'Projection incomplete',
+  'no-plan': 'No plan yet', unreadable: 'Could not be read', 'no-script': 'No script yet',
+};
+
+/** "from 3 plans", or "from 2 of 3 plans" when the total leaves some out. */
+const fromPlans = (n: number, of: number): string => (n === of ? `from ${of} ${of === 1 ? 'plan' : 'plans'}` : `from ${n} of ${of} plans`);
+
+/* ── the headline totals (the design's KPI row) ─────────────────────────── */
+
+export function OverviewTiles({ o }: { o: Overview }): React.ReactElement {
+  const planned = o.productions.filter((p) => p.plans.some((x) => x.currency !== null)).length;
+  const tag = (c: string): string => (o.totals.length > 1 ? ` · ${c}` : '');
+  return (
+    <dl className="dhome__tiles ledger-tiles" data-testid="budget-tiles">
+      <div className="dhome__tile">
+        <dt>Productions</dt>
+        <dd data-testid="budget-tile-productions">{o.productions.length}</dd>
+        <dd className="dhome__tile-note">{planned} with a budget plan</dd>
+      </div>
+      {o.totals.map((t) => (
+        <Fragment key={t.currency}>
+          <div className="dhome__tile" data-currency={t.currency}>
+            <dt>Allocated{tag(t.currency)}</dt>
+            <dd data-testid={`budget-tile-allocated-${t.currency}`}>{t.allocatedFrom === 0 ? 'Not set' : money(t.allocatedMinor, t.currency)}</dd>
+            <dd className="dhome__tile-note">{t.allocatedFrom === 0 ? 'No plan has an allocated budget' : fromPlans(t.allocatedFrom, t.plans)}</dd>
+          </div>
+          <div className="dhome__tile" data-currency={t.currency}>
+            <dt>Paid so far{tag(t.currency)}</dt>
+            <dd data-testid={`budget-tile-paid-${t.currency}`}>{money(t.paidMinor, t.currency)}</dd>
+            <dd className="dhome__tile-note">invoices recorded on the budgets</dd>
+          </div>
+          <div className="dhome__tile" data-currency={t.currency}>
+            <dt>Projected{tag(t.currency)}</dt>
+            <dd data-testid={`budget-tile-projected-${t.currency}`}>{t.projectedFrom === 0 ? 'Cannot project yet' : money(t.projectedMinor, t.currency)}</dd>
+            <dd className="dhome__tile-note">{t.projectedFrom === 0 ? 'No plan can project yet' : fromPlans(t.projectedFrom, t.plans)}</dd>
+          </div>
+          <div className="dhome__tile" data-currency={t.currency}>
+            <dt>{t.remainingFrom > 0 && t.remainingMinor < 0 ? 'Over budget by' : 'Remaining'}{tag(t.currency)}</dt>
+            <dd data-testid={`budget-tile-remaining-${t.currency}`}>{t.remainingFrom === 0 ? 'Not known yet' : money(Math.abs(t.remainingMinor), t.currency)}</dd>
+            <dd className="dhome__tile-note">{t.remainingFrom === 0 ? 'Needs an allocation and a projection' : fromPlans(t.remainingFrom, t.plans)}</dd>
+          </div>
+        </Fragment>
+      ))}
+    </dl>
+  );
+}
+
+/* ── a bullet: paid against an allocation ───────────────────────────────── */
+
+function Bullet({ label, value, of, currency, testid }: { label: string; value: number; of: number; currency: string; testid: string }): React.ReactElement {
+  const over = value > of;
+  const pct = of > 0 ? Math.min(100, (value / of) * 100) : value > 0 ? 100 : 0;
+  return (
+    <div className="ledger-bullet" data-testid={testid} data-state={over ? 'over' : 'within'}>
+      <p className="ledger-bullet__head">
+        <span>{label}</span>
+        <span><b>{money(value, currency)}</b> of {money(of, currency)} allocated</span>
+      </p>
+      <svg className="ledger-bullet__svg" width="100%" height="10" role="img">
+        <title>{`${label}: ${money(value, currency)} of ${money(of, currency)} allocated`}</title>
+        <rect className="ledger-bullet__track" x="0" y="1" width="100%" height="8" rx="4" />
+        {pct > 0 ? <rect className={`ledger-bullet__bar${over ? ' is-over' : ''}`} x="0" y="1" width={`${pct}%`} height="8" rx="4" /> : null}
+      </svg>
+      <p className={`ledger-bullet__note${over ? ' is-over' : ''}`}>
+        {over ? `⚠ Over by ${money(value - of, currency)}` : `${Math.round(pct)}% of the allocation`}
+      </p>
+    </div>
+  );
+}
+
+/* ── the plan's lines by category: plain bars, no allocation track ──────── */
+
+function CategoryBars({ byCategory, currency, testid }: { byCategory: Record<Category, number>; currency: string; testid: string }): React.ReactElement {
+  const max = Math.max(0, ...CATEGORIES.map((c) => byCategory[c]));
+  if (max === 0) return <p className="tprof__muted" data-testid={`${testid}-empty`}>Nothing planned line by line yet.</p>;
+  return (
+    <ul className="ledger-bars" data-testid={testid}>
+      {CATEGORIES.map((c) => (
+        <li key={c} className="ledger-bars__row" data-category={c}>
+          <span className="ledger-bars__label">{CATEGORY_LABEL[c]}</span>
+          <svg className="ledger-bars__svg" width="100%" height="10" role="img">
+            <title>{`${CATEGORY_LABEL[c]}: ${money(byCategory[c], currency)} planned`}</title>
+            {byCategory[c] > 0 ? <rect className="ledger-bars__bar" x="0" y="1" width={`${(100 * byCategory[c]) / max}%`} height="8" rx="4" /> : null}
+          </svg>
+          <span className="ledger-bars__value" data-testid={`${testid}-${c}`}>{money(byCategory[c], currency)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function AgainstAllocation({ o }: { o: Overview }): React.ReactElement {
+  if (o.totals.length === 0) {
+    return <p className="tprof__muted" data-testid="budget-against-empty">No production has a budget plan with figures yet.</p>;
+  }
+  return (
+    <>
+      {o.totals.map((t) => (
+        <div key={t.currency} className="ledger-against" data-currency={t.currency}>
+          {o.totals.length > 1 ? <p className="dhome__label">{t.currency}</p> : null}
+          {t.allocatedFrom === 0
+            ? <p className="tprof__muted" data-testid={`budget-against-${t.currency}-none`}>No plan has an allocated budget, so there is nothing to set the money against.</p>
+            : <Bullet label={t.allocatedFrom === t.plans ? 'Paid so far' : `Paid so far, on the ${t.allocatedFrom} plans with a budget`}
+                value={t.paidAgainstAllocationMinor} of={t.allocatedMinor} currency={t.currency} testid={`budget-against-${t.currency}`} />}
+          <h4 className="ledger-sub">Planned, by category</h4>
+          <CategoryBars byCategory={t.byCategory} currency={t.currency} testid={`budget-categories-${t.currency}`} />
+        </div>
+      ))}
+      <p className="ledger-note">Invoices are not split by category; the split is of the plans&rsquo; lines.</p>
+    </>
+  );
+}
+
+/* ── paid so far, by production: columns ────────────────────────────────── */
+
+const SLOT = 76;
+const BAR = 24;
+const TOP = 22;
+const PLOT = 120;
+const AXIS = 30;
+
+/** A column with a 4px rounded top and a square foot on the baseline. */
+function column(x: number, top: number, h: number): string {
+  const r = Math.min(4, h);
+  return `M${x},${top + h} V${top + r} Q${x},${top} ${x + r},${top} H${x + BAR - r} Q${x + BAR},${top} ${x + BAR},${top + r} V${top + h} Z`;
+}
+
+/** The design's short label: the title's first two words, cut to fit a column. */
+function shortLabel(title: string): string {
+  const two = title.split(/\s+/).slice(0, 2).join(' ');
+  return two.length <= 12 ? two : `${two.slice(0, 11)}…`;
+}
+
+export function PaidByProduction({ o }: { o: Overview }): React.ReactElement {
+  if (o.totals.length === 0) {
+    return <p className="tprof__muted" data-testid="budget-columns-empty">Nothing to chart until a production has a budget plan.</p>;
+  }
+  return (
+    <>
+      {o.totals.map((t) => {
+        const rows = o.productions.flatMap((p) => p.plans.filter((x) => x.currency === t.currency).map((x) => ({ p, x })));
+        const max = Math.max(0, ...rows.map((r) => r.x.paidMinor));
+        const width = Math.max(rows.length * SLOT, 2 * SLOT);
+        return (
+          <div key={t.currency} className="ledger-cols" data-currency={t.currency}>
+            {o.totals.length > 1 ? <p className="dhome__label">{t.currency}</p> : null}
+            {max === 0 ? <p className="tprof__muted" data-testid={`budget-columns-${t.currency}-none`}>Nothing paid yet against these plans.</p> : (
+              <div className="ledger-cols__scroll">
+                <svg className="ledger-cols__svg" width={width} height={TOP + PLOT + AXIS} data-testid={`budget-columns-${t.currency}`}>
+                  <line className="ledger-cols__base" x1="0" x2={width} y1={TOP + PLOT} y2={TOP + PLOT} />
+                  {rows.map(({ p, x }, i) => {
+                    const h = (x.paidMinor / max) * PLOT;
+                    const left = i * SLOT + (SLOT - BAR) / 2;
+                    return (
+                      <g key={x.scriptId} className="ledger-cols__col" tabIndex={0} role="img" data-plan={x.scriptId}>
+                        <title>{`${p.title}${x.filename === null ? '' : ` (${x.filename})`}: ${money(x.paidMinor, t.currency)} paid${x.allocatedMinor === null ? '' : ` of ${money(x.allocatedMinor, t.currency)} allocated`}`}</title>
+                        {h > 0 ? <path className={`ledger-cols__bar${x.state === 'over' ? ' is-over' : ''}`} d={column(left, TOP + PLOT - h, h)} /> : null}
+                        <text className="ledger-cols__value" x={left + BAR / 2} y={TOP + PLOT - h - 6} textAnchor="middle">{approx(x.paidMinor, t.currency)}</text>
+                        <text className="ledger-cols__label" x={i * SLOT + SLOT / 2} y={TOP + PLOT + 18} textAnchor="middle">{shortLabel(p.title)}</text>
+                      </g>
+                    );
+                  })}
+                </svg>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+/* ── the production cards ───────────────────────────────────────────────── */
+
+function Figures({ plan }: { plan: OverviewPlan }): React.ReactElement | null {
+  const c = plan.currency;
+  if (c === null) return null;
+  const over = plan.remainingMinor !== null && plan.remainingMinor < 0;
+  return (
+    <dl className="ledger-card__figures">
+      <div><dt>Allocated</dt><dd>{plan.allocatedMinor === null ? 'Not set' : money(plan.allocatedMinor, c)}</dd></div>
+      <div><dt>Projected</dt><dd>{plan.projectedMinor === null ? 'Cannot project yet' : money(plan.projectedMinor, c)}</dd></div>
+      <div><dt>{over ? 'Over budget by' : 'Remaining'}</dt><dd>{plan.remainingMinor === null ? 'Not known yet' : money(Math.abs(plan.remainingMinor), c)}</dd></div>
+      <div><dt>Paid so far</dt><dd>{money(plan.paidMinor, c)}</dd></div>
+    </dl>
+  );
+}
+
+function Card({ p, plan, several, current }: { p: OverviewProduction; plan: OverviewPlan | null; several: boolean; current: string | null }): React.ReactElement {
+  const state = plan === null ? 'no-script' : plan.state;
+  const sub = [p.house, several && plan !== null ? plan.filename : null].filter((x): x is string => x !== null && x !== '').join(' · ');
+  return (
+    <li className="ledger-card" data-testid="budget-card" data-project={p.id} data-plan={plan?.scriptId ?? ''} data-state={state}>
+      <span className={`ledger-badge${state === 'over' ? ' is-over' : state === 'on-track' ? ' is-good' : ''}`} data-testid="budget-card-state">
+        {state === 'over' ? '⚠ ' : ''}{STATE_LABEL[state]}
+      </span>
+      <h4 className="ledger-card__title">{p.title}</h4>
+      {sub === '' ? null : <p className="ledger-card__sub">{sub}</p>}
+      {plan !== null && plan.currency !== null && plan.allocatedMinor !== null
+        ? <Bullet label="Paid so far" value={plan.paidMinor} of={plan.allocatedMinor} currency={plan.currency} testid={`budget-card-bullet-${plan.scriptId}`} />
+        : null}
+      {plan === null ? <p className="ledger-card__line">A budget plan starts from a script.</p>
+        : plan.state === 'unreadable' ? <p className="ledger-card__line">Its plan could not be read.</p>
+        : plan.currency === null ? <p className="ledger-card__line">Set up the plan on its Budget page.</p>
+        : <Figures plan={plan} />}
+      <div className="ledger-card__go">
+        {plan === null
+          ? <Link className="button button--ghost button--sm" href={hrefFor('production', p.id)} data-testid={`budget-card-production-${p.id}`}>Open production</Link>
+          : <SwitchAndOpen tone="ghost" projectId={p.id} current={p.id === current} href={`/budget?script=${encodeURIComponent(plan.scriptId)}`}
+              label="Open budget" testid={`budget-card-open-${plan.scriptId}`} />}
+      </div>
+    </li>
+  );
+}
+
+export function ProductionCards({ o, current }: { o: Overview; current: string | null }): React.ReactElement {
+  if (o.productions.length === 0) return <p className="tprof__muted" data-testid="budget-cards-empty">No productions yet.</p>;
+  return (
+    <ul className="ledger-cards" data-testid="budget-cards">
+      {o.productions.flatMap((p) => (p.plans.length === 0
+        ? [<Card key={p.id} p={p} plan={null} several={false} current={current} />]
+        : p.plans.map((plan) => <Card key={plan.scriptId} p={p} plan={plan} several={p.plans.length > 1} current={current} />)))}
+    </ul>
+  );
+}
+
+/* ── the table twin ─────────────────────────────────────────────────────── */
+
+export function PlansTable({ o }: { o: Overview }): React.ReactElement {
+  const fig = (v: number | null, c: string | null): string => (v === null || c === null ? 'Not known' : money(v, c));
+  return (
+    <details className="ledger-table" data-testid="budget-table">
+      <summary>Every plan, as a table</summary>
+      <div className="phx__table-wrap">
+        <table className="phx__table">
+          <thead><tr><th scope="col">Production</th><th scope="col">Allocated</th><th scope="col">Projected</th><th scope="col">Paid so far</th><th scope="col">Remaining</th></tr></thead>
+          <tbody>
+            {o.productions.flatMap((p) => (p.plans.length === 0
+              ? [<tr key={p.id} data-testid="budget-row" data-project={p.id}><td>{p.title}</td><td colSpan={4} className="tprof__muted">No script yet</td></tr>]
+              : p.plans.map((x) => (
+                <tr key={x.scriptId} data-testid="budget-row" data-project={p.id} data-plan={x.scriptId}>
+                  <td>{p.title}{x.filename === null || p.plans.length < 2 ? null : <span className="tprof__muted"> · {x.filename}</span>}</td>
+                  {x.currency === null
+                    ? <td colSpan={4} className="tprof__muted">{x.state === 'unreadable' ? 'Could not be read' : 'No plan yet'}</td>
+                    : <>
+                        <td>{fig(x.allocatedMinor, x.currency)}</td>
+                        <td>{fig(x.projectedMinor, x.currency)}</td>
+                        <td>{money(x.paidMinor, x.currency)}</td>
+                        <td>{fig(x.remainingMinor, x.currency)}</td>
+                      </>}
+                </tr>
+              ))))}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
