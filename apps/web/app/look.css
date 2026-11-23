@@ -2020,6 +2020,12 @@ main.main { view-transition-name: look-page; }
 .suv__hero-title { margin: 8px 0 0; font: 600 28px/1.2 var(--font-serif); color: var(--ink-secondary); }
 .suv__hero-line { max-width: 52ch; margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-body); }
 
+/* ── Budgeting (preview36 `renderBA`: `.u-stats.five` — prussian, ochre, ok, bad, prussian down the left edge) ── */
+.ledger-tiles .dhome__tile:nth-child(5n + 2)::before { background: var(--highlight); }
+.ledger-tiles .dhome__tile:nth-child(5n + 3)::before { background: var(--good-ink); }
+.ledger-tiles .dhome__tile:nth-child(5n + 4)::before { background: var(--warn-ink); }
+.ledger-sub { font: 400 12px var(--font-sans); color: var(--highlight-ink); }
+
 @media (max-width: 1280px) {
   .dhome__jump { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

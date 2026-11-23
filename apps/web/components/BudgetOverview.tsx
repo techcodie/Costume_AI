@@ -80,7 +80,8 @@ export function OverviewTiles({ o }: { o: Overview }): React.ReactElement {
   return (
     <dl className="dhome__tiles ledger-tiles" data-testid="budget-tiles">
       <div className="dhome__tile">
-        <dt>Productions</dt>
+        {/* preview36's label (its `u-stats.five`); the notes under the figures keep saying productions. */}
+        <dt>Projects</dt>
         <dd data-testid="budget-tile-productions"><Tally value={o.productions.length} /></dd>
         <dd className="dhome__tile-note">{planned} with a budget plan</dd>
       </div>
