@@ -137,7 +137,8 @@ export interface SceneRow {
   boundary_rule_id: string;
   location_parts: string[] | null;
   body: string;
-  body_elements: { type: string; text: string; page?: number }[] | null;
+  /** `blankBefore`, `column` and `dual` since 23 Nov 2026 — see persist.ts. */
+  body_elements: { type: string; text: string; page?: number; blankBefore?: number; column?: string; dual?: string }[] | null;
   /** The whole generated row, or null where nothing has been generated. */
   metadata: Record<string, unknown> | null;
   characters: { cue: string; speaking: boolean; physicallyPresent: boolean; extensions: string[] }[];
