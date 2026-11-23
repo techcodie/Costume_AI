@@ -8796,3 +8796,172 @@ cast: preview36 18 sidebar items, the app 5; withheld 13 (…); Menu bar 9 → 0
 crew: preview36 20 sidebar items, the app 3; withheld 17 (…); Menu bar 9 → 0
 director: preview36 20 sidebar items, the app 2; withheld 18 (…); Menu bar 9 → 0
 ```
+
+## Before the deploy — the leftover clutter (23 November 2026)
+
+**Scope (the user, 23 November).** The UI "more more good" before the next deploy: calm, film-industry, no
+clutter. The two passes above landed first (the look, and ten fixes); this one clears what their "Found, not
+fixed" lists left on screen, seven items in the order given. Each was checked in the code and in the running
+app (the dev stack's demo studio) before anything changed; each fix is its own commit with a test and a
+mutation check. No migration, no API route, no token, no new class family.
+
+**The branch.** `web/polish-leftovers`, at `eed89879` (`main` + `web/deploy-fixes-ui` + `web/ui-cinematic`,
+verified with `git rev-parse HEAD` before the first change), in its own worktree. Docker project `pvp`
+(Postgres 5753), the dev stack and Playwright on 3542–3544 (never both at once), every browser run under the
+shared lock. Not pushed. The navigation's structure (sidebar and Menu bar items, the theme swatches, the
+Students Workspace corner button, the landing redirect) is another branch's and was not touched.
+
+### Item by item (each seen in the running app first)
+
+| # | what the app showed (measured on the dev stack before the fix) | the fix | test |
+|---|---|---|---|
+| 1 | Designer House's Recent activity: 30 rows (all `/v1/activity` sends), dates in `"JetBrains Mono", monospace` | The latest eight; "See all" at the heading's end (as the projects strip has one) shows the rest of the same feed, `?activity=all`, kept in the URL; "Show fewer" goes back; no link at eight or fewer. The who-and-when is in the regular face (`.dhome__event-meta`); `.tprof__who` is unchanged on the 8 other components that use it | `designer-activity-latest.spec.ts`: eight notes, no link; twelve, the eight newest by `data-event`, newest first; See all, all twelve in order; Show fewer, eight. The date's face is its kind label's, not monospaced |
+| 2 | A character's Overview: a second header under the hero — "← Roster", the name, Scenes · Speaking · Costumes | Removed. The hero (preview36's `cp-hero`, 10961–10986) is the one header, the breadcrumb goes back to Characters. What only the repeat said — speaking, voice only, the other printed names — heads the Appearances list (the test's VESNA: "Speaking in 2 scenes · voice only in 1 · also printed as VES"). The hero's name carries `character-name` | `character-overview-one-header.spec.ts`: one `character-name`, in the hero; no Roster link; the crumb's Characters; the Appearances line, its counts by test id |
+| 3 | A workshop's page: "‹ Back to Tailor Network" under the breadcrumb (Back · production › Tailor Network › workshop) | Removed, with its rule; the hero keeps the 20px from the guide line a character's page has (measured on both) | `workshop-one-back.spec.ts`: the crumb's Back and Tailor Network (to `/vendors`), no other such link, and the crumb link opens the network |
+| 4 | The studio's AI request tab: "Not set up. Add OPENAI_API_KEY or IMAGE_API_KEY to .env and restart the API." and, under the disabled button, "AI edits are not set up: add OPENAI_API_KEY …" | "Not set up for this studio yet." and "AI edits are not set up for this studio yet, so no picture can be edited.", as the Image workspace says it. A 503 `image_provider_unavailable` on an edit (whose `detail` is the API's operator sentence) shows the same words. The API is unchanged | `studio-ai-plain-words.spec.ts`: the real estimate with only `provider` rewritten to the no-key shape; the edit answered with the API's 503. No operator words on the tab |
+| 5 | Community's Help: nothing about the hire requests listed at its top | One sentence in "What this page is for": "When another studio wants to hire one of your freelancers, the request is listed at the top." `pnpm guides:export` | `community-help-hire.spec.ts`: a received request listed before the talent library, and Help saying so |
+| 6 | Scene Studio at 320px, the story-day line's explanation focused: the tip at 87→367px, the page 367px wide | `Term.tsx` measures the tip as it is about to show (pointer in, or focus) and moves it left just enough to end 8px inside the window, never past the left edge (`--term-shift`); `max-width: min(280px, calc(100vw - 16px))`. Measured after: 32→312px, page 320px; at 390 and 1440 the shift is 0 | `hidden-tooltip-takes-no-room.spec.ts`, extended: on a wide window the tip still hangs from its word; at 320px, shown, it is inside the window and the page does not scroll sideways |
+| 7 | Designer House: "Prepare a proposal" twice — the Menu bar's gold pill and the button at the tab row's end | **Left as it is.** preview36 has both on Designer House: layer 23 draws `✎ Prepare a proposal` at the end of the tab row (16707, still called by the last `renderDH` wrapper, 17308–17309), and layer B adds the top menu's pill (17869), which PREVIEW 33 relabels "Proposal" with the title "Prepare a proposal" (18015–18016). Neither is hidden by a later layer | — |
+
+### Decisions, and why
+
+1. **"See all" shows the rest of the same feed, not the studio's Activity log (item 1).** The task named "the
+   full activity log the app already has". Checked before linking: that log (`activity_events`, shown by the
+   control room's Activity tab and a production's Activity tab) records mostly other things — productions,
+   members, costumes, characters, scripts; a workshop is the one kind both hold — while Designer House's feed
+   is derived from orders, requests, patterns, messages, shipments, reviews, notes and the rest, and the demo studio has **0** rows in the log (queried).
+   A "See all" that opened an empty page beside thirty rows would say nothing happened. So it opens the rest
+   of this feed, which is everything the API sends (its 30 newest).
+2. **Kept in the URL (item 1)**, as the Activity feed keeps its filters: Back returns to it, and the page stays
+   a server component with no client state. `scroll={false}`, so the list grows under the reader.
+3. **The repeat's own facts move, they do not vanish (item 2).** "Speaking", "Voice only" (its comment calls it
+   the most expensive thing a flat scene count hides) and the other printed names were only in the removed
+   header. Putting them in the hero would change every tab and the header preview36 draws; above the
+   Appearances list they summarise, they stay on the Overview, in one quiet line.
+4. **The test id follows the name (item 2).** `character-name` moved to a span inside the hero's heading (the
+   gender pill stays outside it), so the three specs that read it keep reading the page's one name.
+5. **Dead rules go with their markup (items 2 and 3).** `.character-head*` (globals.css) and `.tprof__back`
+   (parity.css) styled nothing afterwards; the `character` family then had no rule and no user, so its
+   `@prefix` token went too (`class-prefixes-are-registered` fails a registry that names what is gone).
+6. **Plain words in the component, the API untouched (item 4).** The API's sentence stays for its log; the
+   studio maps the unavailable state and the 503's code to the person's words, as `hairstyles.ts` and
+   `image-generations.ts` already say them.
+7. **Two responses rewritten in flight (item 4's test).** The suite's API runs `IMAGE_PROVIDER=fake` for every
+   test, so it never answers "unavailable". The test fetches the real estimate and replaces only `provider`
+   with the shape `providerState` sends with no key; the edit request is answered with the API's own 503.
+   The real unavailable state was looked at on the dev stack, which has no key.
+8. **The tooltip is moved, not reflowed (item 6).** Measured as it is about to show, because its width depends
+   on its words; where it fits nothing changes. A layout that changes while a tip is shown without a new
+   pointer-in or focus keeps the last shift until the next one.
+9. **Item 7 is left alone**, as the task said to if preview36 really has both.
+10. **What can be dropped alone** (checked in a throwaway worktree: each commit reverted on the branch, and
+    cherry-picked onto `eed89879`). Items 3, 4, 5 and 6 and the what's-new commit do both cleanly. Items 1
+    and 2 share this pass's block at the end of `look.css` (item 2's lines follow item 1's): item 1
+    cherry-picks alone but reverts alone only with a hand merge of those lines; item 2 cherry-picks only after
+    item 1, and reverts together with `1ba3b95b`, the later correction to its spec's comment.
+
+### Mutation checks
+
+In one Playwright run (`scratchpad/pvp/e2e-2-mutation.log`: `8 failed`, `13 passed (3.9m)`), eight mutants at
+once, each guarded by a different test, applied by a script that refused unless each matched exactly once.
+The controls in the same run (`designer-home.spec.ts`, `class-prefixes-are-registered.spec.ts`) stayed green.
+The six files were then restored with `git checkout --`, and `git status` showed nothing changed. The red
+run's `test-results/` was copied beside its log before anything else ran.
+
+| item | broken on purpose | went red with (quoted from the runner) |
+|---|---|---|
+| 1 | every event shown again (`.slice(0, undefined)`) | `designer-activity-latest.spec.ts:56`, `toHaveCount`: Expected: 8, Received: 12 |
+| 1 | the date back in `.tprof__who` | `designer-activity-latest.spec.ts:87`, "the date is monospaced": Received string: `"\"JetBrains Mono\", monospace"` |
+| 2 | a second name heading under the tabs | `character-overview-one-header.spec.ts:81`, `character-name`: Expected: 1, Received: 2 |
+| 3 | "‹ Back to Tailor Network" put back | `workshop-one-back.spec.ts:37`: Expected: 0, Received: 1 |
+| 4 | the provider line's operator sentence put back | `studio-ai-plain-words.spec.ts:57`: Expected: "Not set up for this studio yet." Received: "Not set up. Add OPENAI_API_KEY or IMAGE_API_KEY to .env and restart the API." |
+| 4 | a refused edit shows the API's `detail` again | `studio-ai-plain-words.spec.ts:85`: Received string: "No image provider key is configured. Set IMAGE_API_KEY (or OPENAI_API_KEY). …" |
+| 5 | Community's sentence removed | `community-help-hire.spec.ts:49`: Expected substring: "When another studio wants to hire one of your freelancers, the request is listed at the top." (the Help panel's text without it) |
+| 6 | the shift never set (`--term-unused`) | `hidden-tooltip-takes-no-room.spec.ts:76`, "the shown tooltip ends at 367px on a 320px window": Expected: <= 320, Received: 367 |
+
+### Shared surfaces touched
+
+- `apps/web/app/look.css` — one block appended ("Before the deploy — the leftover clutter"): the activity
+  head and its regular-face meta; the Appearances facts line. No new family.
+- `apps/web/app/globals.css` — `.character-head*` removed, and `character` from the `@prefix` registry.
+- `apps/web/app/parity.css` — `.tprof__back` removed.
+- `apps/web/app/ux.css` — `.term__tip`: `left` is `var(--term-shift, 0px)`, `max-width` is
+  `min(280px, calc(100vw - 16px))`.
+- `apps/web/components/`:
+  - `Term.tsx` — **a behaviour change**: a shown tooltip moves left to stay inside the window (0 where it fits).
+    Its only user is Scene Studio's story-day line (`StoryDayHeader.tsx`, untouched).
+  - `CharacterProfileFrame.tsx` — the hero's name in a span carrying `character-name`.
+  - `TailorProfileFrame.tsx` — the second back link removed.
+  - `studio/AiApply.tsx` — the not-set-up words.
+- `apps/web/lib/help.ts` — one sentence for Community.
+- `docs/whats-new.md` — six lines.
+
+### Changes to Ritik's areas, for his review
+
+- `apps/api/src/help/guides.generated.ts` — regenerated by `pnpm guides:export`, twice: Community's sentence,
+  then the what's-new lines. No route, no other API file.
+- Scene Studio: no file of it touched. Its story-day explanation now stays inside a phone's window when shown
+  (through `Term.tsx` and `ux.css`).
+
+### Not in preview36, not built
+
+Nothing was added beyond the seven items. "See all" and "Show fewer" on Recent activity are the user's request;
+preview36 draws five rows and no link (7556–7583).
+
+### Found, not fixed
+
+- **The Mood board workspace's Pinterest and stock-photo panels still give operator instructions** when they
+  are not set up: `components/PinterestBrowser.tsx:119`, "To set it up, add {missing} to .env and restart the
+  API.", and `components/StockSearch.tsx:42`, "To set it up, add a PEXELS_API_KEY to .env and restart the
+  API." The same defect as item 4, outside the seven items; no test pins either sentence.
+- **The studio's cost line says "(input tokens estimated; see the docs)"** (`AiApply.tsx`, `studio-cost-total`):
+  "the docs" are nothing a designer can open.
+- **Designer House still reads "Prepare a proposal" twice from 1280px**, because preview36 draws both controls
+  (item 7). preview36's top-menu pill says "Proposal" (PREVIEW 33, 18015–18016; its title keeps "Prepare a
+  proposal"); the app's pill says "Prepare a proposal" from 1280px (`ProposalPicker.tsx`, `menubar__long`) and
+  "Proposal" only from 1024 to 1279px. Matching preview36 would also make the two read differently. The pill
+  is the Menu bar's, which the navigation branch owns.
+- **No page holds all of Designer House's activity.** `/v1/activity` sends the newest 30 and has no paging;
+  "See all" shows those 30. The studio's Activity log (the control room's tab) records other kinds. A full
+  feed needs a decision: page `/v1/activity` (Ritik's API), or record those kinds in the activity log.
+- **The helper's guides embed the navigation** (`helperPages(NAV_ITEMS)`): when the navigation branch merges,
+  `pnpm guides:export` has to run again or `help-guides-current` fails.
+- **Other screens keep monospaced who-and-when lines** (`.tprof__who`: 12 uses in 8 components, among them
+  shipping, inventory, patterns and a workshop's tabs). Only Designer House's feed was asked for.
+
+### Runner output (this session)
+
+Every line copied from its runner in this session; one Playwright run at a time under the shared lock, a red
+run's `test-results/` copied beside its log before anything re-ran. The dev stack was stopped before the
+first one (it shared the ports).
+
+```
+pnpm --filter @costume/web typecheck     (after each fix; tsc --noEmit, no output)
+pnpm typecheck (root, on 0716c88c)
+ Tasks:    9 successful, 9 total
+apps/web playwright, e2e-1 (1ba3b95b; 18 files: designer-activity-latest designer-home
+         character-overview-one-header characters character-profile connected-rails workshop-one-back
+         tailor-profile studio-ai-plain-words moodboards-edits community-help-hire hidden-tooltip-takes-no-room
+         no-page-scrolls-sideways class-prefixes-are-registered no-hardcoded-colour accessibility
+         help-guides-current no-model-claims)
+  82 passed (6.8m)
+apps/web playwright, e2e-2 (the eight mutants over 1ba3b95b; the six item specs, designer-home,
+         class-prefixes-are-registered)
+  8 failed
+  13 passed (3.9m)
+apps/web playwright, e2e-3 (0716c88c, the regenerated guides: help-guides-current, class-prefixes-are-registered)
+  3 passed (1.8m)
+  1 error was not a part of any test, see above for details
+         the error: global-teardown.ts:44, "The API's log (…/costume-e2e-api-3543.log) holds no request, so
+         the sweep for secrets read nothing." Neither spec sends the API a request, and the teardown refuses
+         a run whose sweep read nothing — the spec choice, not a defect. Evidence in
+         scratchpad/pvp/e2e-3-final-results-190833/
+apps/web playwright, e2e-4 (0716c88c: help-guides-current, class-prefixes-are-registered, community-help-hire)
+  4 passed (1.6m)
+```
+
+**Not run on this branch** (the user's build-first decision; the lead runs everything once after
+integrating): the full web suite; the API, db, parser and llm suites (the one API-side change is the
+regenerated guides string, which `help-guides-current` checks); the body suite (no body file changed); the
+visual tour; the route budget (not measured: the client-side additions are `Term.tsx`'s ten-line function and
+one string in `AiApply.tsx`); `pnpm test:no-skips`. CI did not run (the workflow is disabled on GitHub).

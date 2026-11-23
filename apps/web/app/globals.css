@@ -74,7 +74,7 @@
  * @prefix accessory    actorws      add          analyse      analyze      appearances
  * @prefix asource      asprinted    bd           bodyphoto    bodypt       bodyref
  * @prefix bodysim      book         brief        budget       budgeting    button
- * @prefix canvas       cast         cfg          character    chip         continuity
+ * @prefix canvas       cast         cfg          chip         continuity
  * @prefix control      costars      costume      dash         demo         design       dev
  * @prefix drafts
  * @prefix editor       emb          factblock    factrow      field        flag
@@ -1132,31 +1132,8 @@ a.button {
 }
 .roster-card__measure.is-recorded { color: var(--good-ink); font-style: normal; }
 
-/* ── character detail head ──────────────────────────────────────────────── */
-
-.character-head {
-  display: flex; align-items: flex-start; justify-content: space-between;
-  gap: var(--space-3xl); flex-wrap: wrap;
-  background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
-  padding: var(--space-2xl) var(--space-3xl); margin-bottom: var(--space-xl);
-}
-.character-head__name {
-  font-family: var(--font-serif); font-size: var(--size-h2); color: var(--ink);
-  margin: 0; line-height: 1.1;
-}
-.character-head__aliases {
-  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-tertiary);
-  margin-top: var(--space-sm);
-}
-.character-head__facts { display: flex; gap: var(--space-3xl); margin: 0; }
-.character-head__fact dt {
-  font-family: var(--font-sans); font-size: 10.5px; letter-spacing: .08em;
-  color: var(--ink-label); text-transform: uppercase; font-weight: 700;
-}
-.character-head__fact dd {
-  font-family: var(--font-mono); font-size: var(--size-ledger); color: var(--ink);
-  margin: var(--space-sm) 0 0;
-}
+/* ── character detail head: removed (before the deploy, 23 November 2026) — the
+      profile's hero above the tabs is the character's one header ── */
 
 /* ── shared form field ──────────────────────────────────────────────────── */
 

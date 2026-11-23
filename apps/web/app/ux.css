@@ -537,7 +537,10 @@
   text-underline-offset: 3px; cursor: help;
 }
 .term__tip {
-  position: absolute; left: 0; top: calc(100% + var(--space-sm)); z-index: 45; width: max-content; max-width: 280px;
+  /* Shown, it stays inside the window (before the deploy, 23 November 2026): never wider than the window
+     less 8px a side, and moved left by --term-shift, which components/Term.tsx measures as it is about to show. */
+  position: absolute; left: var(--term-shift, 0px); top: calc(100% + var(--space-sm)); z-index: 45; width: max-content;
+  max-width: min(280px, calc(100vw - 16px));
   background: var(--ink); color: var(--on-accent); padding: var(--space-md) var(--space-lg);
   border-radius: var(--radius); font-family: var(--font-sans); font-size: var(--size-meta);
   font-weight: 400; line-height: 1.5; text-transform: none; letter-spacing: 0; white-space: normal;

@@ -7,6 +7,12 @@
  * and `/v1/activity`; a zero says so plainly, and a failed read says it failed.
  * The design's "3 tasks · $12,400 pending · 2 unread" were invented and are not
  * copied.
+ *
+ * The feed shows its latest eight events (before the deploy, 23 November 2026:
+ * it listed all thirty the API sends). "See all" opens the rest of this same
+ * feed, `?activity=all`, kept in the URL so Back returns to it. It does not
+ * link to the studio's Activity log: that log records other things
+ * (productions, members, costumes), so its page would not hold these rows.
  */
 import Link from 'next/link';
 
@@ -30,7 +36,13 @@ interface Event { kind: string; id: string; label: string; detail: string | null
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
-export default async function DesignerOverview(): Promise<React.ReactElement> {
+/** How many of the feed's events the overview shows until "See all" is chosen. */
+const LATEST = 8;
+
+export default async function DesignerOverview(
+  { searchParams }: { searchParams: Promise<{ activity?: string | string[] }> },
+): Promise<React.ReactElement> {
+  const everything = (await searchParams).activity === 'all';
   const session = await readSession();
   let overview: Overview | null = null;
   let events: Event[] | null = null;
@@ -115,18 +127,29 @@ export default async function DesignerOverview(): Promise<React.ReactElement> {
         ))}
       </ul>
 
-      <h3 className="tprof__panel-title">Recent activity</h3>
+      <div className="dhome__activity-head">
+        <h3 className="tprof__panel-title">Recent activity</h3>
+        {events === null || events.length <= LATEST ? null : everything ? (
+          <Link className="dhp__more" href="/designer" scroll={false} data-testid="designer-activity-fewer">Show fewer</Link>
+        ) : (
+          <Link className="dhp__more" href="/designer?activity=all" scroll={false} data-testid="designer-activity-all">
+            See all<span className="visually-hidden"> recent activity</span>
+          </Link>
+        )}
+      </div>
       {events === null ? <p className="tprof__error" role="alert">The activity could not be read.</p> : null}
       {events !== null && events.length === 0 ? <p className="tprof__muted" data-testid="designer-activity-empty">Nothing has happened here yet. Records appear as your team adds them.</p> : null}
       <ol className="dhome__activity" data-testid="designer-activity">
-        {(events ?? []).map((e) => (
-          <li key={`${e.kind}:${e.id}`} className="dhome__event" data-testid="designer-event" data-kind={e.kind}>
+        {(events ?? []).slice(0, everything ? undefined : LATEST).map((e) => (
+          <li key={`${e.kind}:${e.id}`} className="dhome__event" data-testid="designer-event" data-kind={e.kind} data-event={`${e.kind}:${e.id}`}>
             <span className="dhome__event-kind">{e.kind}</span>
             <span className="dhome__event-what">
               {e.href === null ? <b>{e.label}</b> : <Link href={e.href}><b>{e.label}</b></Link>}
               {e.detail === null ? null : <small> · {e.detail}</small>}
             </span>
-            <span className="tprof__who">{e.who ?? 'Someone'} · {new Date(e.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+            <span className="dhome__event-meta">
+              {e.who ?? 'Someone'} · <time dateTime={e.at}>{new Date(e.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</time>
+            </span>
           </li>
         ))}
       </ol>

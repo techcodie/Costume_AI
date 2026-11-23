@@ -70,7 +70,8 @@ export function CharacterProfileFrame({ character, profile, tab, children }: {
         <HeroPhoto characterId={character.id} name={character.canonicalName} photoUrl={profile?.photoUrl ?? null} />
         <div className="cprof__hero-main">
           <h2 className="cprof__name" data-testid="profile-name">
-            {character.canonicalName}
+            {/* The page's one rendering of the name (the Overview no longer repeats it below the tabs). */}
+            <span data-testid="character-name">{character.canonicalName}</span>
             {profile?.gender == null ? null : <span className="tprof__pill" data-testid="profile-gender">{GENDER_LABEL[profile.gender]}</span>}
           </h2>
           {profile?.roleNote == null ? null : <p className="tprof__muted" data-testid="profile-role">{profile.roleNote}</p>}

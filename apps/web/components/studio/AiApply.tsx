@@ -19,6 +19,14 @@ import { versionLabel, versionName } from './Versions';
 
 type Side = 'front' | 'back';
 
+/**
+ * No image provider is configured. Said in a person's words, as the Image
+ * workspace and the hairstyle generator say it (before the deploy, 23 November
+ * 2026): the API's own sentence names settings and a file only an operator
+ * can change, and it stays in the API's log.
+ */
+const NOT_SET_UP = 'AI edits are not set up for this studio yet, so no picture can be edited.';
+
 export function formatUsd(value: number): string {
   return value < 1 ? `$${value.toFixed(4)}` : `$${value.toFixed(2)}`;
 }
@@ -79,7 +87,7 @@ export function AiApply({
   const gifBlocked = selected.some((s) => s.view?.editable === false && startFrom[s.side] === null);
   const overLimit = runUsd !== null && estimate.limit.spentUsd + runUsd > estimate.limit.ceilingUsd;
   const reason = status.kind === 'running' ? 'An edit is running.'
-    : estimate.provider.state === 'unavailable' ? 'AI edits are not set up: add OPENAI_API_KEY or IMAGE_API_KEY to .env and restart the API.'
+    : estimate.provider.state === 'unavailable' ? NOT_SET_UP
       : selected.length === 0 ? 'Place a pin on the picture first; a side with no pins is not sent.'
         : gifBlocked ? 'That picture is a GIF. Convert it to PNG or JPEG and upload it again.'
           : runUsd === null ? `${estimate.model} has no price on file, so the spending limit cannot protect it.`
@@ -115,7 +123,8 @@ export function AiApply({
         return;
       }
       if (response.status === 502) { failed.push(side); break; }
-      const message = typeof body['detail'] === 'string' ? body['detail']
+      const message = body['error'] === 'image_provider_unavailable' ? NOT_SET_UP
+        : typeof body['detail'] === 'string' ? body['detail']
         : body['error'] === 'ceiling_reached' ? `This month's AI edit limit is reached: ${formatUsd(Number(body['spentUsd']))} of ${formatUsd(Number(body['ceilingUsd']))} spent.`
           : typeof body['error'] === 'string' ? body['error'] : `The edit failed (${response.status}).`;
       setStatus({ kind: 'error', message, retry: null });
@@ -136,7 +145,7 @@ export function AiApply({
   const providerLine = estimate.provider.state === 'fake'
     ? 'FAKE PROVIDER — results are placeholders, not made by a model.'
     : estimate.provider.state === 'unavailable'
-      ? 'Not set up. Add OPENAI_API_KEY or IMAGE_API_KEY to .env and restart the API.'
+      ? 'Not set up for this studio yet.'
       : `Model: ${estimate.provider.model} (${estimate.size}, quality ${estimate.quality})`;
 
   return (
@@ -182,7 +191,7 @@ export function AiApply({
         );
       })}
       <p className="studio__panel-note" data-testid="studio-cost-total">
-        {selected.length} call{selected.length === 1 ? '' : 's'} · total {runUsd === null ? 'unknown' : formatUsd(runUsd)} estimated (input tokens estimated; see the docs)
+        {selected.length} call{selected.length === 1 ? '' : 's'} · total {runUsd === null ? 'unknown' : formatUsd(runUsd)} estimated (input tokens estimated)
       </p>
       <p className="studio__panel-note" data-testid="studio-spend">
         {estimate.limit.includesFakeSpend ? 'Includes FAKE PROVIDER spend - no real money. ' : ''}

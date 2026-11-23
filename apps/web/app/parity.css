@@ -172,7 +172,6 @@
 .tlib__error { margin: 0; color: var(--warn-ink); font-size: var(--size-meta); }
 
 /* ── Tailor profile ───────────────────────────────────────────────────── */
-.tprof__back { display: inline-block; margin-bottom: var(--space-lg); color: var(--ink-body); font-size: var(--size-meta); }
 .tprof__hero {
   display: grid; grid-template-columns: 280px minmax(0, 1fr) auto; gap: var(--space-2xl);
   padding: var(--space-xl); background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);

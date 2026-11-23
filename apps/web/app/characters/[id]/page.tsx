@@ -4,9 +4,9 @@
  * The context header is the point of the top half. A costume editor with no
  * character, project and scene context around it is a form; what makes it
  * usable is knowing that this look is for VIKTORIA, in this film, in the nine
- * scenes listed underneath.
+ * scenes listed underneath. That header is the profile's hero, drawn above the
+ * tabs by CharacterProfileFrame; this tab adds no second one.
  */
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { CastingPanel } from '../../../components/CastingPanel';
@@ -122,47 +122,16 @@ export default async function CharacterPage(
 
   const speaking = character.appearances.filter((a) => a.speaking).length;
   const voiceOnly = character.appearances.filter((a) => !a.physicallyPresent).length;
+  const printedAs = character.aliases.filter((a) => a !== character.canonicalName);
 
+  /* No header of its own (before the deploy, 23 November 2026): the profile's
+     hero above the tabs already names the character and counts its scenes and
+     costumes, and the breadcrumb goes back to the roster. What only this tab
+     said — speaking, voice only, the other printed names — heads the
+     Appearances list it summarises. */
   return (
     <Shell crumb={character.projectTitle} item={character.canonicalName}>
       <CharacterProfileFrame character={character} profile={profile} tab="overview">
-      <header className="character-head">
-        <div className="character-head__main">
-          <Link className="link link--back" href="/characters">← Roster</Link>
-          <h2 className="character-head__name" data-testid="character-name">
-            {character.canonicalName}
-          </h2>
-          {character.aliases.length > 1 ? (
-            <div className="character-head__aliases">
-              also printed as {character.aliases.filter((a) => a !== character.canonicalName).join(', ')}
-            </div>
-          ) : null}
-        </div>
-
-        <dl className="character-head__facts">
-          <div className="character-head__fact">
-            <dt>Scenes</dt>
-            <dd>{character.sceneCount}</dd>
-          </div>
-          <div className="character-head__fact">
-            <dt>Speaking</dt>
-            <dd>{speaking}</dd>
-          </div>
-          {/* Heard, not seen — needs no costume. The single most expensive
-              thing a flat scene count hides from a costume supervisor. */}
-          {voiceOnly > 0 ? (
-            <div className="character-head__fact">
-              <dt>Voice only</dt>
-              <dd data-testid="voice-only-count">{voiceOnly}</dd>
-            </div>
-          ) : null}
-          <div className="character-head__fact">
-            <dt>Costumes</dt>
-            <dd>{character.costumeCount}</dd>
-          </div>
-        </dl>
-      </header>
-
       <CastingPanel
         characterId={character.id}
         characterName={character.canonicalName}
@@ -194,6 +163,13 @@ export default async function CharacterPage(
         <p className="section__detail">
           Every scene this character is in, in script order. A voice-only appearance is marked:
           heard, not seen, and needing no costume.
+        </p>
+        <p className="appearances__facts" data-testid="appearances-facts">
+          Speaking in <span data-testid="speaking-count">{speaking}</span> {speaking === 1 ? 'scene' : 'scenes'}
+          {/* Heard, not seen — needs no costume. The single most expensive
+              thing a flat scene count hides from a costume supervisor. */}
+          {voiceOnly > 0 ? <> · voice only in <span data-testid="voice-only-count">{voiceOnly}</span></> : null}
+          {printedAs.length > 0 ? <> · also printed as {printedAs.join(', ')}</> : null}
         </p>
         <ul className="appearances__list" data-testid="appearances">
           {character.appearances.map((a) => (

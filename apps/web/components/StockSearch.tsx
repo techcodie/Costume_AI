@@ -38,8 +38,8 @@ export function StockSearch({ available, boards, onAdded }: {
     return (
       <section className="panel panel--empty" data-testid="stock-not-set-up">
         <div className="panel__eyebrow">STOCK PHOTOS</div>
-        <h2 className="panel__headline">Stock photo search isn&apos;t set up on this server</h2>
-        <p className="panel__detail">To set it up, add a PEXELS_API_KEY to .env and restart the API.</p>
+        <h2 className="panel__headline">Stock photo search isn&apos;t set up for this studio yet</h2>
+        <p className="panel__detail">Stock photos can be searched here once it is connected.</p>
       </section>
     );
   }
