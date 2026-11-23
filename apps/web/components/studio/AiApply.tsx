@@ -191,7 +191,7 @@ export function AiApply({
         );
       })}
       <p className="studio__panel-note" data-testid="studio-cost-total">
-        {selected.length} call{selected.length === 1 ? '' : 's'} · total {runUsd === null ? 'unknown' : formatUsd(runUsd)} estimated (input tokens estimated; see the docs)
+        {selected.length} call{selected.length === 1 ? '' : 's'} · total {runUsd === null ? 'unknown' : formatUsd(runUsd)} estimated (input tokens estimated)
       </p>
       <p className="studio__panel-note" data-testid="studio-spend">
         {estimate.limit.includesFakeSpend ? 'Includes FAKE PROVIDER spend - no real money. ' : ''}
