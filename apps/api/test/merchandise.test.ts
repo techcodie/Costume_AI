@@ -211,7 +211,7 @@ describe('collections', () => {
   });
 });
 
-describe('products: the five-type catalogue, pack size', () => {
+describe('products: the catalogue, pack size', () => {
   let collectionId = '';
   beforeAll(async () => {
     const created = await app.inject({
@@ -241,10 +241,11 @@ describe('products: the five-type catalogue, pack size', () => {
     expect((created.json() as { packSize: number }).packSize).toBe(3);
   });
 
-  it('refuses a product type outside the five-value catalogue', async () => {
+  // 'cap' was this test's refused example until 0135 made caps real.
+  it('refuses a product type outside the catalogue', async () => {
     const created = await app.inject({
       method: 'POST', url: `/v1/merchandise/collections/${collectionId}/products?projectId=${projectId}`, headers: auth(),
-      payload: { productType: 'cap', name: 'Cap' },
+      payload: { productType: 'jacket', name: 'Jacket' },
     });
     expect(created.statusCode).toBe(400);
   });
