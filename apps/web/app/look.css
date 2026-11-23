@@ -3121,11 +3121,11 @@ button.stucomm__action { cursor: pointer; }
 .pvr-kn .pv-head__icon { width: 48px; height: 48px; border-radius: 14px; background: var(--count-bg); border: 0; }
 .pvr-kn .pv-head__line { margin-top: 3px; color: var(--ink-body); }
 /* `.kn-tabs`: a row of text tabs on one rule; the current one underlined. preview36's ochre is #c48a2c, about 2.5:1 on
-   the page — the deeper ochre keeps it legible. 10px a side (preview36's 14) keeps all seven on one row at 1440, where
-   preview36's own row runs off the page's edge. */
-.pvr-kn__tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--rule-soft); }
+   the page — the deeper ochre keeps it legible. 9px a side and a 6px gap (preview36's 14 and 7) keep all seven on one
+   row at 1440; like preview36's own row, a narrower window scrolls the row inside itself rather than the page. */
+.pvr-kn__tabs { display: flex; flex-wrap: nowrap; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--rule-soft); }
 .pvr-kn__tab {
-  display: inline-flex; align-items: center; gap: 7px; padding: 10px; margin-bottom: -1px; white-space: nowrap; text-decoration: none;
+  display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; padding: 10px 9px; margin-bottom: -1px; white-space: nowrap; text-decoration: none;
   font: 600 13px var(--font-serif); color: var(--ink-body); border-bottom: 2px solid transparent;
   transition: color var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease);
 }
