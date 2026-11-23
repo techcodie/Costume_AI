@@ -14,12 +14,11 @@
 import { CostumeGlossary } from '../../../components/CostumeGlossary';
 import { DesignerFrame } from '../../../components/DesignerFrame';
 import { KnowledgeBase } from '../../../components/KnowledgeBase';
+import { KnowledgeTabs } from '../../../components/KnowledgeTabs';
 import { KnowledgeReferences, KnowledgeVideos } from '../../../components/KnowledgeMedia';
 import { LibraryGrid } from '../../../components/LibraryGrid';
 import { MeasurementGlossary } from '../../../components/MeasurementGlossary';
 import { ResearchTagged } from '../../../components/ResearchTagged';
-import { SectionTabs } from '../../../components/SectionTabs';
-import { KNOWLEDGE_TABS } from '../../../lib/designer-nav';
 import { GLOSSARY } from '../../../lib/glossary';
 import { readSession } from '../../../lib/proxy';
 import { readPlace } from '../../../lib/research-tags';
@@ -42,7 +41,8 @@ export default async function Articles({ searchParams }: {
   const active: Here = isHere(tab) ? tab : 'kb';
   return (
     <DesignerFrame active="articles" title={<>Articles &amp; <em>knowledge</em></>}>
-      <SectionTabs tabs={KNOWLEDGE_TABS} active={active} label="Articles & knowledge" testid="articles-tab" />
+      {/* preview36's kn-head and kn-tabs: the open book, the title and line, the seven tabs with their counts. */}
+      <KnowledgeTabs active={active} />
       {active === 'kb' ? (tagged !== null
         ? <ResearchTagged place={tagged} />
         : <KnowledgeBase orgId={orgId} folderId={folder ?? null} articleId={article ?? null} />) : null}

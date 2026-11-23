@@ -8,6 +8,10 @@
  * Saved for the team (`lib/use-knowledge.ts`). Where you are is in the
  * address — `?folder=<id>` and `&article=<id>` — so a reload or a sent link
  * opens the same folder or article, by its id.
+ *
+ * The folder list reads as preview36's `knKB`: the search bar, "Your
+ * collection" with its counts and "＋ New folder", the letters, then a card
+ * per folder with the folder's sign, its name, category and articles.
  */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -103,13 +107,17 @@ function FolderList({ doc, write }: { doc: KnowledgeBaseDoc; write: (next: Knowl
   const have = new Set(doc.folders.map((f) => letterOf(f.name)));
   return (
     <>
-      <div className="know__bar">
-        <input className="phx__input know__search" aria-label="Search the knowledge base" placeholder="Search the knowledge base: a pattern, a print, a technique…" value={q} onChange={(e) => setQ(e.target.value)} data-testid="kb-search" />
-        <button type="button" className="button button--primary button--sm" onClick={() => setAdding(!adding)} data-testid="kb-new-folder">+ New folder</button>
+      <label className="pvr-kn__search">
+        <span aria-hidden="true">🔍</span>
+        <input aria-label="Search the knowledge base" placeholder="Search the knowledge base: shirt pattern, DTF, chikankari, AQL…" value={q} onChange={(e) => setQ(e.target.value)} data-testid="kb-search" />
+      </label>
+      <div className="pvr-kn__sub">
+        <div>
+          <h3>Your collection</h3>
+          <small data-testid="kb-counts">{doc.folders.length} folder{doc.folders.length === 1 ? '' : 's'} · {doc.articles.length} article{doc.articles.length === 1 ? '' : 's'}</small>
+        </div>
+        <button type="button" className="button button--primary button--sm" onClick={() => setAdding(!adding)} data-testid="kb-new-folder">＋ New folder</button>
       </div>
-      <p className="know__hint">
-        {doc.folders.length} folder{doc.folders.length === 1 ? '' : 's'} · {doc.articles.length} article{doc.articles.length === 1 ? '' : 's'}
-      </p>
       {adding ? (
         <div className="know__form" data-testid="kb-folder-form">
           <input className="phx__input" aria-label="Folder name" placeholder="Folder name, e.g. Period costume" value={name} onChange={(e) => setName(e.target.value)} data-testid="kb-folder-name" />
@@ -129,7 +137,7 @@ function FolderList({ doc, write }: { doc: KnowledgeBaseDoc; write: (next: Knowl
           {error === null ? null : <p className="prj__note" role="alert">{error}</p>}
         </div>
       ) : null}
-      <div className="know__letters" role="group" aria-label="Filter by first letter">
+      <div className="know__letters pvr-kn__az" role="group" aria-label="Filter by first letter">
         <button type="button" className={`know__letter${letter === '' ? ' is-on' : ''}`} aria-pressed={letter === ''} onClick={() => setLetter('')}>All</button>
         {LETTERS.map((l) => (
           <button key={l} type="button" className={`know__letter${letter === l ? ' is-on' : ''}`} aria-pressed={letter === l} disabled={!have.has(l)} onClick={() => setLetter(l)}>{l}</button>
@@ -138,12 +146,13 @@ function FolderList({ doc, write }: { doc: KnowledgeBaseDoc; write: (next: Knowl
       {doc.folders.length === 0 ? (
         <p className="prj__empty" data-testid="kb-empty">No folders yet. Start one for a craft, a process or a kind of production, and write down how things are done.</p>
       ) : shown.length === 0 ? <p className="know__hint">No folder matches.</p> : (
-        <ul className="know__grid">
+        <ul className="know__grid pvr-kn__grid">
           {shown.map((f) => {
             const n = doc.articles.filter((a) => a.folderId === f.id).length;
             return (
               <li key={f.id}>
-                <Link className="know__card" href={`${BASE}?folder=${f.id}`} data-testid="kb-folder" data-folder={f.id}>
+                <Link className="know__card pvr-kn__fold" href={`${BASE}?folder=${f.id}`} data-testid="kb-folder" data-folder={f.id}>
+                  <span className="pvr-kn__fi" aria-hidden="true">🗂</span>
                   <b>{f.name}</b>
                   {f.category === '' ? null : <small>{f.category}</small>}
                   <small>{n} article{n === 1 ? '' : 's'} · updated {dayOf(f.updatedAt)}</small>

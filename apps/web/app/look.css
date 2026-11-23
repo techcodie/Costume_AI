@@ -3113,6 +3113,49 @@ button.stucomm__action { cursor: pointer; }
 .pvr-tlib .tlib__tags span:nth-child(3)::before { background: var(--warn-ink); }
 .pvr-tlib .tlib__tags span:nth-child(4)::before { background: var(--highlight); }
 
+/* ── Articles & knowledge (preview36 layer 29: `.kn-head`, `.kn-tabs`, `.kn-bar`, `.kn-sub`, `.kn-az`, `.kn-fold`) ── */
+.pvr-kn { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+/* `.kn-head`: the sign on the soft ochre ground, the 26px title, one line. */
+.pvr-kn .pv-head__icon { width: 48px; height: 48px; border-radius: 14px; background: var(--count-bg); border: 0; }
+.pvr-kn .pv-head__line { margin-top: 3px; color: var(--ink-body); }
+/* `.kn-tabs`: a row of text tabs on one rule; the current one underlined. preview36's ochre is #c48a2c, about 2.5:1 on
+   the page — the deeper ochre keeps it legible. */
+.pvr-kn__tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--rule-soft); }
+.pvr-kn__tab {
+  display: inline-flex; align-items: center; gap: 7px; padding: 10px 14px; margin-bottom: -1px; white-space: nowrap; text-decoration: none;
+  font: 600 13px var(--font-serif); color: var(--ink-body); border-bottom: 2px solid transparent;
+  transition: color var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease);
+}
+.pvr-kn__tab i { font-style: normal; }
+.pvr-kn__tab b { padding: 0 7px; border-radius: var(--radius-pill); font: 900 11px var(--font-serif); color: var(--highlight-ink); background: var(--count-bg); font-variant-numeric: tabular-nums; }
+.pvr-kn__tab:is(:hover, :focus-visible) { color: var(--highlight-ink); }
+.pvr-kn__tab.is-on { color: var(--highlight-ink); border-bottom-color: var(--highlight); }
+/* `.kn-search`: one white pill across the page. */
+.pvr-kn__search { display: flex; align-items: center; gap: 8px; min-height: 43px; padding: 0 16px; background: var(--card); border: 1px solid var(--rule-soft); border-radius: var(--radius-pill); }
+.pvr-kn__search input { flex: 1 1 auto; min-width: 0; padding: 12px 0; border: 0; background: transparent; font: 500 14px var(--font-sans); color: var(--ink-secondary); }
+.pvr-kn__search input:focus { outline: none; }
+.pvr-kn__search:focus-within { border-color: var(--accent); box-shadow: var(--focus-ring); }
+/* `.kn-sub`: "Your collection", its counts, and the one action. */
+.pvr-kn__sub { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px; margin: 16px 0 0; }
+.pvr-kn__sub h3 { margin: 0; font: 700 19px var(--font-sans); color: var(--ink); }
+.pvr-kn__sub small { font-size: 11.5px; color: var(--ink-body); }
+/* `.kn-az`: round letters; a letter with no folder is dimmed (and not pressable). */
+.pvr-kn__az { gap: 6px; margin: 6px 0 4px; }
+.pvr-kn__az .know__letter { min-width: 30px; height: 30px; padding: 1px 6px; border: 0; border-radius: var(--radius-pill); font: 600 12px var(--font-serif); color: var(--ink); background: var(--count-bg); }
+.pvr-kn__az .know__letter.is-on { color: var(--on-accent); background: var(--accent); }
+/* `.kn-fold`: a folder as a `.g-card` — white, the sign on the soft ochre, the serif name. */
+.pvr-kn__fold { gap: 0; padding: 14px; background: var(--card); border-color: var(--rule-soft); border-radius: 14px; transition: transform var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease); }
+.pvr-kn__fold:is(:hover, :focus-visible) { transform: translateY(-2px); }
+.pvr-kn__fi { display: grid; place-items: center; width: 46px; height: 46px; margin-bottom: 10px; border-radius: 12px; font-size: 21px; background: var(--count-bg); }
+.know__card.pvr-kn__fold b { font: 600 15px/1.25 var(--font-serif); color: var(--ink-secondary); }
+.know__card.pvr-kn__fold small { margin-top: 2px; font-size: 12px; color: var(--ink-tertiary); }
+.know__card.pvr-kn__fold small:last-child { font-size: 11.5px; line-height: 1.55; color: var(--ink-label); }
+
+/* ── Articles & knowledge · the folders, four to a row (`.g-grid`) ── */
+.pvr-kn__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 1100px) { .pvr-kn__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .pvr-kn__grid { grid-template-columns: minmax(0, 1fr); } }
+
 /* ── the block's last rule: nothing of it moves under reduced motion ── */
 @media (prefers-reduced-motion: reduce) {
   .pvo-new__menu { animation: none; }
@@ -3126,4 +3169,6 @@ button.stucomm__action { cursor: pointer; }
   .pvo-card:is(:hover, :focus-visible) { transform: none; }
   .pvr-house, .pvr-house__add { transition: none; }
   .pvr-house:hover, .pvr-house__add:is(:hover, :focus-visible) { transform: none; }
+  .pvr-kn__tab, .pvr-kn__fold { transition: none; }
+  .pvr-kn__fold:is(:hover, :focus-visible) { transform: none; }
 }

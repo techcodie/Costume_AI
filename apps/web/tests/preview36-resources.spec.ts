@@ -98,3 +98,32 @@ test('Tailor Network: each tile carries its kind, the team\'s rating as a figure
   // No star glyphs: Update 3 took star ratings out everywhere.
   await expect(page.getByTestId('tailor-library')).not.toContainText('★');
 });
+
+test('Articles & knowledge: the open book, and the seven tabs with what each holds', async ({ page, context }) => {
+  await signedIn(page, context, 'p36-know');
+  await page.goto('/designer/articles');
+  await pageReady(page);
+  await expect(page.getByTestId('articles-head').getByRole('heading', { level: 2 })).toHaveText('Articles & knowledge');
+  await expect(page.getByTestId('articles-tab-kb')).toHaveAttribute('aria-current', 'page');
+  // A fresh org: nothing kept yet, each read as 0. The glossary counts the product's own terms.
+  for (const k of ['kb', 'links', 'ecom', 'brands', 'videos', 'refs']) {
+    await expect(page.getByTestId(`articles-tab-${k}-count`), k).toHaveText('0');
+  }
+  const starter = ((await (await page.request.get('/api/knowledge/starter-terms')).json()) as { terms: unknown[] }).terms.length;
+  expect(starter, 'the product ships its own glossary terms').toBeGreaterThan(0);
+  await expect(page.getByTestId('articles-tab-glossary-count')).toHaveText(String(starter));
+
+  // A folder written here is counted in its tab, from what was saved.
+  await page.getByTestId('kb-new-folder').click();
+  await page.getByTestId('kb-folder-name').pressSequentially('Fitting days');
+  await page.getByTestId('kb-folder-category').pressSequentially('Process');
+  await page.getByTestId('kb-folder-create').click();
+  await expect(page.getByTestId('kb-folder')).toHaveCount(1);
+  await expect(page.getByTestId('kb-counts')).toHaveText('1 folder · 0 articles');
+  await page.reload();
+  await expect(page.getByTestId('articles-tab-kb-count')).toHaveText('1');
+  // The same head and tabs on the tabs that are their own pages.
+  await page.getByTestId('articles-tab-brands').click();
+  await expect(page.getByTestId('articles-tab-brands')).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByTestId('articles-head')).toBeVisible();
+});
