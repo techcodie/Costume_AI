@@ -2121,6 +2121,9 @@ main.main { view-transition-name: look-page; }
 .dstudio-pack__acts { display: grid; gap: 8px; }
 .dstudio-pack__acts .button { justify-content: center; width: 100%; }
 .dstudio-pack__past { margin-top: 10px; }
+/* preview36's library tiles: four to a row, taller than wide. */
+.dstudio-pack__designs .dcreate__picks { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.dstudio-pack__designs .dcreate__picks img { aspect-ratio: 3 / 4; }
 
 /* ── Measurements library (preview36 `dw-mlib`: the "Measurement Profiles" card with its navy head) ── */
 .dstudio-mlib__profiles { align-self: start; min-width: 0; overflow: hidden; background: var(--surface); border: 1px solid var(--rule-soft); border-radius: 14px; }
@@ -2140,6 +2143,7 @@ main.main { view-transition-name: look-page; }
   .dhome__ask { grid-template-columns: minmax(0, 1fr); }
   .dhome__activity--feed .dhome__event, .dhr__row { grid-template-columns: 28px minmax(0, 1fr); }
   .dhome__activity--feed .dhome__event-meta, .dhr__row-side { grid-column: 2; align-items: flex-start; }
+  .dstudio-pack__designs .dcreate__picks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .dhome__jump-tile, .trq__soon.is-folded > summary::before, .prj__manage-open::before { transition: none; }
