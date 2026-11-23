@@ -962,3 +962,78 @@ input.phx__input, select.phx__input { max-height: 48px; }
   .dstudio-pin, .dstudio-pin.is-dragging { transition: none; transform: none; }
   .dstudio-merch__card, .dstudio-merch__card:hover { transition: none; transform: none; }
 }
+
+/* ══ Preview36 completion — Courier Partners' Shiprocket connection (23 November 2026) ══
+ * The integration banner (preview36 7842–7850) across both columns of the
+ * courier board, and on each shipment the booking, pickup, label and tracking.
+ * Tokens only; the forms rise in with transform and opacity, and nothing moves
+ * under reduced motion (the block's last rule).
+ *
+ * @prefix shiprocket
+ */
+.shiprocket {
+  grid-column: 1 / -1; display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: var(--space-lg) 13px; align-items: center;
+  padding: 14px; background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius-card); box-shadow: var(--shadow-1);
+  min-width: 0;
+}
+.shiprocket__logo {
+  width: 46px; height: 46px; display: grid; place-items: center; border-radius: 11px;
+  background: var(--accent); color: var(--on-accent); font: 800 14px var(--font-sans); letter-spacing: .02em;
+}
+.shiprocket__body { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.shiprocket__title { font: 600 15px var(--font-serif); color: var(--ink); }
+.shiprocket__line { font-size: var(--size-micro); color: var(--ink-tertiary); line-height: 1.4; overflow-wrap: anywhere; }
+.shiprocket__status {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: var(--radius-pill);
+  font: 700 var(--size-micro) var(--font-sans);
+}
+.shiprocket__status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.shiprocket__status.is-on { background: var(--good-bg); color: var(--good-ink); }
+.shiprocket__status.is-off { background: var(--inset); color: var(--ink-tertiary); }
+.shiprocket__status.is-warn { background: var(--warn-bg); color: var(--warn-ink); }
+.shiprocket__actions { display: flex; flex-wrap: wrap; gap: var(--space-md); justify-content: flex-end; }
+.shiprocket__form, .shiprocket__updates {
+  grid-column: 1 / -1; min-width: 0; animation: shiprocket-rise var(--dur-2) var(--ease) both;
+}
+.shiprocket__form, .shiprocket-ship__form {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); gap: var(--space-md) var(--space-lg); align-items: end;
+}
+.shiprocket__hint { grid-column: 1 / -1; margin: 0; font-size: var(--size-meta); color: var(--ink-body); }
+.shiprocket__form-actions { display: flex; flex-wrap: wrap; gap: var(--space-md); align-items: center; }
+.shiprocket__updates { font-size: var(--size-meta); color: var(--ink-body); }
+.shiprocket__updates summary { cursor: pointer; font-weight: 600; color: var(--ink-secondary); }
+.shiprocket__updates p { margin: var(--space-md) 0 0; }
+.shiprocket__address {
+  display: block; margin-top: var(--space-md); padding: var(--space-md) var(--space-lg); background: var(--inset); border-radius: var(--radius);
+  font: 400 12px var(--font-mono); overflow-wrap: anywhere; word-break: break-all;
+}
+
+/* One shipment: what Shiprocket holds for it, and what can be asked. */
+.shiprocket-ship { display: flex; flex-direction: column; gap: var(--space-md); min-width: 0; }
+.shiprocket-ship:empty { display: none; }
+.shiprocket-ship__line {
+  display: flex; flex-wrap: wrap; gap: 4px var(--space-md); align-items: center; margin: 0;
+  font-size: var(--size-meta); color: var(--ink-body); overflow-wrap: anywhere;
+}
+.shiprocket-ship__line > span:first-child { font-weight: 700; color: var(--ink-secondary); }
+.shiprocket-ship__state {
+  padding: 1px 8px; border: 1px solid var(--rule-soft); border-radius: var(--radius-pill); background: var(--panel);
+  font: 600 var(--size-micro) var(--font-sans); color: var(--ink-secondary);
+}
+.shiprocket-ship__actions { display: flex; flex-wrap: wrap; gap: var(--space-md); }
+.shiprocket-ship__actions:empty { display: none; }
+.shiprocket-ship__form { padding: var(--space-lg); background: var(--panel); border: 1px solid var(--rule-faint); border-radius: var(--radius); animation: shiprocket-rise var(--dur-2) var(--ease) both; }
+.shiprocket-ship__tracking { font-size: var(--size-meta); color: var(--ink-body); }
+.shiprocket-ship__tracking summary { cursor: pointer; font-weight: 600; color: var(--ink-secondary); }
+.shiprocket-ship__scans { margin: var(--space-md) 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+
+@keyframes shiprocket-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+@media (max-width: 767px) {
+  .shiprocket { grid-template-columns: 46px minmax(0, 1fr); }
+  .shiprocket__actions { grid-column: 1 / -1; justify-content: flex-start; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shiprocket__form, .shiprocket__updates, .shiprocket-ship__form { animation: none; }
+}

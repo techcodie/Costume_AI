@@ -9127,6 +9127,136 @@ describe('Design Studio (0135): every CHECK refuses its bad row, by name', () =>
   });
 });
 
+describe("Courier Partners' Shiprocket connection (0138): every CHECK refuses its bad row, by name", () => {
+  const ENC = 'v1:bm9uY2U=:Y2lwaGVy:dGFn';
+  let shipmentId = '';
+  let otherShipmentId = '';
+  beforeAll(async () => {
+    const [s] = await sql<{ id: string }[]>`insert into shipments (org_id, project_id, title, from_label, to_label, created_by)
+      values (${ORG}, ${projectId}, 'Capes to set', 'Workshop', 'Stage 4', ${userId}::uuid) returning id`;
+    shipmentId = s?.id ?? '';
+    const [o] = await sql<{ id: string }[]>`insert into shipments (org_id, project_id, title, from_label, to_label, created_by)
+      values (${ORG}, ${projectId}, 'Toiles back', 'Stage 4', 'Workshop', ${userId}::uuid) returning id`;
+    otherShipmentId = o?.id ?? '';
+  });
+
+  type ConnectionRow = { secret?: string | null; session?: string | null; expires?: string | null; hmac?: string | null; status?: string | null };
+
+  /* Each refusal runs in its own transaction, so the one row a studio may hold never blocks the next case. */
+  const refusedConnection = (name: string, row: ConnectionRow) =>
+    expectCheckViolation(name, () => sql.begin(async (tx) => {
+      await tx`select set_config('app.current_org', ${ORG}, true)`;
+      await tx`insert into shiprocket_connections (org_id, login_secret_enc, session_token_enc, session_expires_at, updates_token_hmac, status, connected_by)
+        values (${ORG}, ${row.secret === undefined ? ENC : row.secret}, ${row.session ?? null}, ${row.expires ?? null}::timestamptz,
+                ${row.hmac ?? null}, ${row.status === undefined ? 'active' : row.status}, ${userId}::uuid)`;
+      throw new Error('accepted');
+    }));
+
+  it('accepts a connection whose secret and token are in the encrypted shape', async () => {
+    const held = await sql.begin(async (tx) => {
+      await tx`select set_config('app.current_org', ${ORG}, true)`;
+      await tx`insert into shiprocket_connections (org_id, login_secret_enc, session_token_enc, session_expires_at, updates_token_hmac, connected_by)
+        values (${ORG}, ${ENC}, ${ENC}, now() + interval '9 days', ${'a'.repeat(64)}, ${userId}::uuid)`;
+      const [n] = await tx<{ n: number }[]>`select count(*)::int as n from shiprocket_connections where org_id = ${ORG}`;
+      await tx`delete from shiprocket_connections where org_id = ${ORG}`;
+      return n?.n ?? -1;
+    });
+    expect(held).toBe(1);
+  });
+
+  it('refuses a secret in the clear', async () => {
+    await refusedConnection('shiprocket_connections_secret_encrypted', { secret: 'api-user@studio.test:hunter22' });
+  });
+
+  it('refuses a token without its expiry, and a token in the clear', async () => {
+    await refusedConnection('shiprocket_connections_session_whole', { session: ENC, expires: null });
+    await refusedConnection('shiprocket_connections_session_whole', { session: null, expires: '2026-12-01T00:00:00Z' });
+    await refusedConnection('shiprocket_connections_session_whole', { session: 'eyJhbGciOi.plain.jwt', expires: '2026-12-01T00:00:00Z' });
+  });
+
+  it('refuses an update token kept as anything but a 64-hex HMAC', async () => {
+    await refusedConnection('shiprocket_connections_updates_hmac_shape', { hmac: 'the-token-itself' });
+  });
+
+  it('refuses a status outside the two', async () => {
+    await refusedConnection('shiprocket_connections_status_valid', { status: 'connected' });
+  });
+
+  interface Booking {
+    order?: number | null; ship?: number | null; awb?: string | null; courier?: string | null; pickup?: string | null; reference?: string | null;
+    manifest?: string | null; label?: string | null; code?: number | null; status?: string | null; etd?: string | null; activities?: string | null;
+    tracked?: string | null; error?: string | null; step?: string | null; errorAt?: string | null; shipment?: string;
+  }
+  const booking = (row: Booking) => () => sql`
+    insert into shiprocket_bookings (org_id, shipment_id, sr_order_id, sr_shipment_id, awb_code, courier_name, pickup_scheduled_for,
+      pickup_reference, manifest_url, label_url, status_code, status_label, etd, activities, tracked_at, last_error, last_error_step,
+      last_error_at, booked_by)
+    values (${ORG}, ${row.shipment ?? otherShipmentId}, ${row.order ?? null}, ${row.ship ?? null}, ${row.awb ?? null}, ${row.courier ?? null},
+      ${row.pickup ?? null}, ${row.reference ?? null}, ${row.manifest ?? null}, ${row.label ?? null}, ${row.code ?? null},
+      ${row.status ?? null}, ${row.etd ?? null}, (${row.activities ?? null}::text)::jsonb, ${row.tracked ?? null}::timestamptz,
+      ${row.error ?? null}, ${row.step ?? null}, ${row.errorAt ?? null}::timestamptz, ${userId}::uuid)`;
+  const booked = { order: 101, ship: 201, awb: 'AWB1001' };
+
+  it('accepts a whole booking: ids, AWB, courier, pickup, label, tracking', async () => {
+    await expect(booking({
+      ...booked, shipment: shipmentId, courier: 'Test Courier Surface', pickup: '2026-11-24 12:00:00', reference: 'Reference No: 1',
+      manifest: 'https://example.test/manifest.pdf', label: 'https://example.test/label.pdf', code: 18, status: 'IN TRANSIT',
+      etd: '2026-11-27 18:00:00', activities: '[]', tracked: '2026-11-23T10:00:00Z',
+    })()).resolves.toBeDefined();
+  });
+
+  it('refuses one Shiprocket id without the other', async () => {
+    await expectCheckViolation('shiprocket_bookings_ids_whole', booking({ order: 101 }));
+    await expectCheckViolation('shiprocket_bookings_ids_whole', booking({ ship: 201 }));
+    await expectCheckViolation('shiprocket_bookings_ids_whole', booking({ order: 0, ship: 201 }));
+  });
+
+  it('refuses an AWB before there is a Shiprocket shipment, and a malformed one', async () => {
+    await expectCheckViolation('shiprocket_bookings_awb_after_order', booking({ awb: 'AWB1002' }));
+    await expectCheckViolation('shiprocket_bookings_awb_after_order', booking({ order: 102, ship: 202, awb: 'AWB 10 02' }));
+  });
+
+  it('refuses a courier, a pickup, a label or tracking before the AWB', async () => {
+    const ordered = { order: 103, ship: 203 };
+    await expectCheckViolation('shiprocket_bookings_courier_usable', booking({ ...ordered, courier: 'Test Courier' }));
+    await expectCheckViolation('shiprocket_bookings_courier_usable', booking({ order: 104, ship: 204, awb: 'AWB1004', courier: '  ' }));
+    await expectCheckViolation('shiprocket_bookings_pickup_usable', booking({ ...ordered, pickup: '2026-11-24 12:00:00' }));
+    await expectCheckViolation('shiprocket_bookings_pickup_reference_usable', booking({ ...ordered, reference: 'Reference No: 2' }));
+    await expectCheckViolation('shiprocket_bookings_manifest_url_shape', booking({ ...ordered, manifest: 'https://example.test/m.pdf' }));
+    await expectCheckViolation('shiprocket_bookings_manifest_url_shape', booking({ order: 105, ship: 205, awb: 'AWB1005', manifest: 'file:///etc/passwd' }));
+    await expectCheckViolation('shiprocket_bookings_label_url_shape', booking({ ...ordered, label: 'https://example.test/l.pdf' }));
+    await expectCheckViolation('shiprocket_bookings_label_url_shape', booking({ order: 106, ship: 206, awb: 'AWB1006', label: 'javascript:alert(1)' }));
+    await expectCheckViolation('shiprocket_bookings_status_code_range', booking({ ...ordered, code: 7 }));
+    await expectCheckViolation('shiprocket_bookings_status_code_range', booking({ order: 107, ship: 207, awb: 'AWB1007', code: 1000 }));
+    await expectCheckViolation('shiprocket_bookings_status_label_usable', booking({ ...ordered, status: 'DELIVERED' }));
+    await expectCheckViolation('shiprocket_bookings_etd_usable', booking({ ...ordered, etd: '2026-11-27 18:00:00' }));
+    await expectCheckViolation('shiprocket_bookings_activities_array', booking({ ...ordered, activities: '[]' }));
+    await expectCheckViolation('shiprocket_bookings_activities_array', booking({ order: 108, ship: 208, awb: 'AWB1008', activities: '{"date":"x"}' }));
+    await expectCheckViolation('shiprocket_bookings_tracked_after_awb', booking({ ...ordered, tracked: '2026-11-23T10:00:00Z' }));
+  });
+
+  it('refuses a refusal that is not whole: no words, no step, no time, or a step that is not one of the four', async () => {
+    const at = '2026-11-23T10:00:00Z';
+    await expectCheckViolation('shiprocket_bookings_error_whole', booking({ error: 'Oops! Invalid Data.', step: null, errorAt: at }));
+    await expectCheckViolation('shiprocket_bookings_error_whole', booking({ error: 'Oops! Invalid Data.', step: 'book', errorAt: null }));
+    await expectCheckViolation('shiprocket_bookings_error_whole', booking({ error: null, step: 'book', errorAt: at }));
+    await expectCheckViolation('shiprocket_bookings_error_whole', booking({ error: '   ', step: 'book', errorAt: at }));
+    await expectCheckViolation('shiprocket_bookings_error_whole', booking({ error: 'Oops!', step: 'cancel', errorAt: at }));
+  });
+
+  it('keeps one booking per shipment, and one AWB per studio (the unique constraints, by name)', async () => {
+    const unique = async (name: string, run: () => Promise<unknown>) => {
+      let caught: unknown;
+      try { await run(); } catch (error) { caught = error; }
+      const e = caught as { code?: string; constraint_name?: string } | undefined;
+      expect(e?.code, `${name}: the duplicate was ACCEPTED`).toBe('23505');
+      expect(e?.constraint_name).toBe(name);
+    };
+    await unique('shiprocket_bookings_shipment_once', booking({ shipment: shipmentId, order: 109, ship: 209 }));
+    await unique('shiprocket_bookings_awb_once', booking({ ...booked, order: 110, ship: 210 }));
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -11883,6 +12013,30 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        */
       'm2m_pin_orders_one_person',
       'm2m_pin_orders_pins_usable',
+      /*
+       * 0138 (Courier Partners' Shiprocket connection). Every nullable
+       * column's CHECK says `IS NULL OR` first, and the "whole" ones are
+       * built from IS [NOT] NULL, which is total; the secret's and the
+       * status's say `IS NOT NULL` first over NOT NULL columns. Each has a
+       * test above that watches it refuse a row, by name.
+       */
+      'shiprocket_connections_secret_encrypted',
+      'shiprocket_connections_session_whole',
+      'shiprocket_connections_updates_hmac_shape',
+      'shiprocket_connections_status_valid',
+      'shiprocket_bookings_ids_whole',
+      'shiprocket_bookings_awb_after_order',
+      'shiprocket_bookings_courier_usable',
+      'shiprocket_bookings_pickup_usable',
+      'shiprocket_bookings_pickup_reference_usable',
+      'shiprocket_bookings_manifest_url_shape',
+      'shiprocket_bookings_label_url_shape',
+      'shiprocket_bookings_status_code_range',
+      'shiprocket_bookings_status_label_usable',
+      'shiprocket_bookings_etd_usable',
+      'shiprocket_bookings_activities_array',
+      'shiprocket_bookings_tracked_after_awb',
+      'shiprocket_bookings_error_whole',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

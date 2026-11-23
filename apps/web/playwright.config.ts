@@ -42,6 +42,12 @@ const PINTEREST_TEST_APP = {
   secret: 'fake-app-secret',
   tokenKey: Buffer.alloc(32, 7).toString('base64'),
 };
+/** The fake Shiprocket API user, and the server key connections are encrypted with. Test values only. */
+export const SHIPROCKET_TEST_USER = {
+  email: 'api-user@e2e-studio.test',
+  password: 'e2e-shiprocket-api-password',
+  serverKey: Buffer.alloc(32, 9).toString('base64'),
+};
 
 function resolveBaseUrl(): string {
   const override = process.env['WEB_BASE_URL'];
@@ -176,6 +182,9 @@ export default defineConfig({
         FAKE_RAZORPAY_KEY_SECRET: 'e2e-razorpay-key-secret',
         FAKE_RAZORPAY_WEBHOOK_SECRET: 'e2e-razorpay-webhook-secret',
         FAKE_RAZORPAY_WEBHOOK_URL: `http://localhost:${API_PORT}/v1/billing/webhooks/razorpay`,
+        // Shiprocket, faked (preview36 completion, Courier Partners): the API user the specs type in.
+        FAKE_SHIPROCKET_EMAIL: SHIPROCKET_TEST_USER.email,
+        FAKE_SHIPROCKET_PASSWORD: SHIPROCKET_TEST_USER.password,
       },
     },
     {
@@ -303,6 +312,9 @@ export default defineConfig({
         RAZORPAY_PLAN_PLATINUM: 'plan_E2ePlatinum',
         RAZORPAY_API_BASE: FAKE_SOURCES_ORIGIN,
         RAZORPAY_CHECKOUT_URL: `${FAKE_SOURCES_ORIGIN}/v1/checkout.js`,
+        // Courier Partners' Shiprocket connection (preview36 completion), against the fake. The key is a fixed test value.
+        SHIPROCKET_CREDENTIALS_KEY: SHIPROCKET_TEST_USER.serverKey,
+        SHIPROCKET_API_BASE: FAKE_SOURCES_ORIGIN,
         PORT: String(API_PORT),
       },
     },

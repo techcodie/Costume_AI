@@ -9,14 +9,17 @@
  * pattern the team entered) or Copy reference, and this month's courier spend
  * and average per shipment, computed by the API.
  *
- * The design's Shiprocket integration does not exist. Its card says "Not
- * connected — shipments are recorded by hand", with a disabled Connect button.
+ * Above both, the design's Shiprocket integration (preview36 7834–7857):
+ * Connected or Not connected, the studio's own account connected by an owner
+ * or admin, and on each shipment booking, pickup, label and tracking through
+ * it (components/Shiprocket.tsx). Recording by hand stays as it was.
  */
 import { useCallback, useEffect, useState } from 'react';
 
 import { money } from '../lib/money';
 import { addedBy, dueText } from '../lib/tailors';
 import { ConfirmAction } from './ConfirmAction';
+import { ShiprocketBanner, ShiprocketShipment, useShiprocket } from './Shiprocket';
 import { TOAST_EVENT } from './Toast';
 
 interface Courier {
@@ -27,6 +30,8 @@ interface Shipment {
   id: string; title: string; fromLabel: string; toLabel: string; vendorName: string | null; courierId: string | null; courierName: string | null;
   trackingRef: string | null; trackingUrl: string | null; costMinor: number | null; currency: string | null; status: string;
   shippedOn: string | null; dueOn: string | null; deliveredOn: string | null; dueInDays: number | null; createdBy: string; createdAt: string;
+  /** The box and the destination (0113), which a Shiprocket booking starts from. */
+  lengthCm?: number | null; widthCm?: number | null; heightCm?: number | null; weightKg?: number | null; deliverAddress?: string | null;
 }
 
 const STATUS_LABEL: Record<string, string> = { pickup_pending: 'Pickup pending', in_transit: 'In transit', delivered: 'Delivered', cancelled: 'Cancelled' };
@@ -42,6 +47,7 @@ export function ShippingBoard({ vendorId = null, vendorName = null, testid = 'sh
     { open: false, name: '', service: '', usualDays: '', cost: '', pattern: '' });
   const [ship, setShip] = useState({ open: false, title: '', fromLabel: vendorName ?? '', toLabel: '', courierId: '', trackingRef: '', cost: '', dueOn: '' });
   const [error, setError] = useState<string | null>(null);
+  const sr = useShiprocket();
 
   const load = useCallback(async () => {
     const [c, s] = await Promise.all([
@@ -108,16 +114,12 @@ export function ShippingBoard({ vendorId = null, vendorName = null, testid = 'sh
 
   return (
     <div className="tship" data-testid={testid}>
+      <ShiprocketBanner sr={sr} testid={testid} />
       <section className="tprof__panel" data-testid={`${testid}-couriers`}>
         <div className="tprof__panel-head">
           <h3 className="tprof__panel-title">Couriers {couriers === null ? null : <span className="tprof__pill">{couriers.length}</span>}</h3>
           <button type="button" className="button button--sm" data-testid={`${testid}-courier-add`}
             onClick={() => setCourierForm((f) => ({ ...f, open: !f.open }))}>{courierForm.open ? 'Close' : '+ Add courier'}</button>
-        </div>
-        <div className="tship__shiprocket" data-testid={`${testid}-shiprocket`}>
-          <b>Shiprocket</b>
-          <span>Not connected — shipments are recorded by hand.</span>
-          <button type="button" className="button button--ghost button--sm" disabled aria-label="Connect Shiprocket — not connected yet">Connect — not connected yet</button>
         </div>
         {courierForm.open ? (
           <form className="libgrid__form" onSubmit={(e) => { void addCourier(e); }} data-testid={`${testid}-courier-form`}>
@@ -220,6 +222,7 @@ export function ShippingBoard({ vendorId = null, vendorName = null, testid = 'sh
                     onConfirm={() => { void fetch(`/api/shipments/${s.id}`, { method: 'DELETE' }).then(load); }}
                     testid={`${testid}-delete-${s.id}`} className="button button--ghost button--small" />
                 </div>
+                <ShiprocketShipment shipment={s} sr={sr} testid={testid} onShipmentChanged={load} />
               </li>
             );
           })}
