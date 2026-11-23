@@ -1960,6 +1960,18 @@ main.main { view-transition-name: look-page; }
 .prj__manage > .panel { margin: 0; border: 0; border-top: 1px solid var(--rule-soft); border-radius: 0 0 14px 14px; box-shadow: none; }
 .prj__controls { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 
+/* ── One production's profile (preview36 `projectProfile`: the navy banner — the type in gold, the house,
+ *    the facts and its actions on the banner, light pills) ── */
+.prj__banner { color: var(--on-accent); background: linear-gradient(135deg, var(--accent), var(--accent-hover)); border: 0; border-radius: 20px; }
+.prj__banner .prj__tag { color: var(--pill-gold-ink); background: var(--pill-gold-bg); border-color: transparent; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.prj__banner .prj__tag.is-quiet { color: var(--on-accent); background: color-mix(in srgb, var(--on-accent) 14%, transparent); text-transform: none; letter-spacing: normal; }
+.prj__banner .prj__logline, .prj__banner .prj__facts dd { color: var(--on-accent); }
+.prj__banner .prj__facts dt, .prj__banner .tprof__muted { color: color-mix(in srgb, var(--on-accent) 78%, transparent); }
+.prj__banner .prj__kept { border-color: color-mix(in srgb, var(--on-accent) 22%, transparent); }
+.prj__banner .prj__acts .button { color: var(--ink-secondary); background: color-mix(in srgb, var(--surface) 94%, transparent); border-color: transparent; }
+.prj__banner .prj__acts .button:is(:hover, :focus-visible) { background: var(--surface); }
+.prj__banner .prj__poster { box-shadow: 0 10px 30px -12px rgba(0, 0, 0, .5); }
+
 /* ── Characters library (preview36 `renderCharLib`: `.gender-filter`, `.char-tile`, `.char-tile-add`) ── */
 .cprof__bar { align-items: center; }
 .cprof__count {
