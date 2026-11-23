@@ -366,19 +366,20 @@ test.describe('the book paginates from the parser', () => {
   });
 
   /**
-   * TYPE MUST BE READABLE, AND "THE BOOK RENDERED" DOES NOT SAY THAT.
+   * TYPE MUST BE THE PAGE'S OWN 12 POINT, AND "THE BOOK RENDERED" DOES NOT SAY THAT.
    *
-   * The font size here is arithmetic, not style: the column carries 60
-   * characters of Courier, so it is the leaf width / 36. A two-page spread at
-   * a 1280 laptop put that at 9.35px — measured, and unreadable. Below
-   * SPREAD_NEEDS_PX the book shows ONE page, which doubles the leaf and so
-   * doubles the type.
+   * The font size here is arithmetic, not style: 12pt on an 8.5in page is the
+   * page width / 51. A two-page spread at a 1280 laptop once put that at
+   * 9.35px — measured, and unreadable — and a single page as wide as the
+   * window put it at 22px, which the teacher read as "very large" and not as a
+   * page. So a page is at most 680px (preview36's e-book page) and the book
+   * shows one at that size where two do not fit (23 November 2026).
    *
-   * A test that asserted the book appeared would pass at 9px, which is the
-   * whole reason this asserts the computed pixel size at three real laptop
-   * widths instead.
+   * A test that asserted the book appeared would pass at 9px and at 22px,
+   * which is the whole reason this asserts the computed pixel size at three
+   * real laptop widths instead.
    */
-  test('type is readable at laptop widths, because the book drops to one page', async ({
+  test('type is the page\'s own 12 point at laptop widths, on one page-sized page', async ({
     page, context,
   }) => {
     const org = await seedOrg('book-single-page');
@@ -395,9 +396,14 @@ test.describe('the book paginates from the parser', () => {
     await expect(page.getByTestId('costume-detail')).toBeVisible();
     await expect(page.getByTestId('book-stage')).toBeVisible({ timeout: 15_000 });
 
-    /** The floor. 12px is true screenplay size; 9.35px was the rejected case. */
-    const READABLE_PX = 16;
-    const measured: { width: number; fontPx: number; leaves: string | null }[] = [];
+    /**
+     * The floor and the ceiling. 11px was measured as the least that reads
+     * comfortably and 9.35px was the rejected spread; 16px is 12pt at 96dpi,
+     * true size, and the full-width page's 22px the rejected opposite.
+     */
+    const MIN_PX = 12;
+    const MAX_PX = 16;
+    const measured: { width: number; fontPx: number; leafPx: number; leaves: string | null }[] = [];
 
     for (const width of [1280, 1366, 1440]) {
       await page.setViewportSize({ width, height: 900 });
@@ -409,9 +415,11 @@ test.describe('the book paginates from the parser', () => {
 
       const seen = await page.evaluate(() => {
         const col = document.querySelector('.book__leaf .book__column');
+        const leaf = document.querySelector('.book__leaf');
         const stage = document.querySelector('[data-testid="book-stage"]');
         return {
           fontPx: col === null ? 0 : Number.parseFloat(getComputedStyle(col).fontSize),
+          leafPx: leaf === null ? 0 : leaf.getBoundingClientRect().width,
           leaves: stage === null ? null : stage.getAttribute('data-leaves'),
         };
       });
@@ -421,14 +429,16 @@ test.describe('the book paginates from the parser', () => {
     for (const m of measured) {
       expect(
         m.leaves,
-        `${m.width}px: a spread cannot carry readable type at this width — `
-        + 'the book must drop to one page. See SPREAD_NEEDS_PX.',
+        `${m.width}px: two full-size pages do not fit at this width — `
+        + 'the book must show one. See SPREAD_NEEDS_PX.',
       ).toBe('1');
+      expect(m.leafPx, `${m.width}px: a page is ${m.leafPx}px wide; at most 680px`).toBeLessThanOrEqual(680.5);
       expect(
-        m.fontPx,
-        `${m.width}px: type is ${m.fontPx}px. A spread measured 9.35px here, `
-        + `which is unreadable; one page must put it above ${READABLE_PX}px.`,
-      ).toBeGreaterThan(READABLE_PX);
+        Math.abs(m.fontPx - m.leafPx / 51),
+        `${m.width}px: type ${m.fontPx}px is not 12pt on a ${m.leafPx}px page`,
+      ).toBeLessThan(0.1);
+      expect(m.fontPx, `${m.width}px: type is ${m.fontPx}px, under the ${MIN_PX}px floor`).toBeGreaterThan(MIN_PX);
+      expect(m.fontPx, `${m.width}px: type is ${m.fontPx}px, over true size`).toBeLessThanOrEqual(MAX_PX);
     }
 
     // Printed, because the assertion above passes anywhere above the floor and
@@ -566,9 +576,10 @@ test.describe('the book paginates from the parser', () => {
      * the book correctly shows one page, so at a default viewport this test
      * would be asserting two leaves against a build that is right to render
      * one — a test failing on correct behaviour, which is the shape CLAUDE.md
-     * now has a rule about.
+     * now has a rule about. Two 680px pages need 1360px of book: the costume
+     * sheet's book measured 1336px at 1700 and 1556px at 1920 (23 Nov 2026).
      */
-    await page.setViewportSize({ width: 1700, height: 1000 });
+    await page.setViewportSize({ width: 1920, height: 1080 });
 
     await page.goto('/scene');
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
@@ -588,25 +599,30 @@ test.describe('the book paginates from the parser', () => {
      * screenshot review.
      */
     /*
-     * MEASURED ON THE TYPE, NOT ON THE COLUMN BOX. The column carries a
-     * padding gutter so the span marker has somewhere to sit outside the text,
-     * which means its border box starts left of the margin by design. The
-     * CONVENTION is about where the words land, so an action line — which is
-     * flush to the 1.5in margin and runs the full 6in — is the thing to
-     * measure.
+     * WHERE THE WORDS LAND, AND HOW WIDE THE BLOCK IS. The column's box spans
+     * the page and holds the margins as padding (so the scene numbers and the
+     * span marker sit inside it), so its border box is the page, by design.
+     * The start is measured on an action line, flush to the 1.5in margin; the
+     * width on the text block itself — the column less its padding — because
+     * a printed line may run half a character past the margin rather than
+     * wrap (Courier's advance is a hair over 0.6em).
      */
     const geometry = await page.evaluate(() => {
       const face = document.querySelector('.book__leaf [data-testid="book-face"]');
       const action = face?.querySelector('.book__action');
-      if (face === null || action === null || action === undefined) return null;
+      const column = face?.querySelector('.book__column');
+      if (face === null || face === undefined || action === null || action === undefined
+        || column === null || column === undefined) return null;
       const f = face.getBoundingClientRect();
       const a = action.getBoundingClientRect();
+      const c = getComputedStyle(column);
+      const block = column.clientWidth - Number.parseFloat(c.paddingLeft) - Number.parseFloat(c.paddingRight);
       const cue = face.querySelector('.book__cue');
       return {
         columnLeftPct: ((a.left - f.left) / f.width) * 100,
-        columnWidthPct: (a.width / f.width) * 100,
+        columnWidthPct: (block / f.width) * 100,
         cueLeftPct: cue === null ? null
-          : ((cue.getBoundingClientRect().left - a.left) / a.width) * 100,
+          : ((cue.getBoundingClientRect().left - a.left) / block) * 100,
       };
     });
     expect(geometry, 'no page face rendered').not.toBeNull();
