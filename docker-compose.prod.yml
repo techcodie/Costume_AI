@@ -174,6 +174,12 @@ services:
       API_BASE_URL: http://api:3001
       # The Content-Security-Policy's storage domain (apps/web/lib/csp.ts): the same value as the API's.
       S3_ENDPOINT: ${S3_ENDPOINT:?set S3_ENDPOINT}
+      # The sign-in's film clip (Appendix G), read on the server at each request (apps/web/lib/sign-in.ts).
+      # Empty, the navy panel draws its canvas reel instead. URLs on the storage domain above.
+      NEXT_PUBLIC_HERO_VIDEO_WEBM: ${NEXT_PUBLIC_HERO_VIDEO_WEBM:-}
+      NEXT_PUBLIC_HERO_VIDEO_MP4: ${NEXT_PUBLIC_HERO_VIDEO_MP4:-}
+      NEXT_PUBLIC_HERO_POSTER: ${NEXT_PUBLIC_HERO_POSTER:-}
+      NEXT_PUBLIC_HERO_CREDIT: ${NEXT_PUBLIC_HERO_CREDIT:-}
     healthcheck:
       test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/sign-in').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 10s
