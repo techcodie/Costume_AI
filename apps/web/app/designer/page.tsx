@@ -265,7 +265,7 @@ export default async function DesignerOverview(
       </div>
       {events === null ? <p className="tprof__error" role="alert">The activity could not be read.</p> : null}
       {events !== null && events.length === 0 ? <p className="tprof__muted" data-testid="designer-activity-empty">Nothing has happened here yet. Records appear as your team adds them.</p> : null}
-      <ol className="dhome__activity" data-testid="designer-activity">
+      <ol className="dhome__activity dhome__activity--feed" data-testid="designer-activity">
         {(events ?? []).slice(0, everything ? undefined : LATEST).map((e) => {
           const kind = EVENT[e.kind] ?? { icon: 'file-folder' as const, word: e.kind };
           return (

@@ -134,7 +134,7 @@ export async function HouseProjectCards(): Promise<React.ReactElement> {
         </li>
       ))}
       <li>
-        <Link className="dhp__card dhp__card--add" href="/projects/new" data-testid="designer-project-new">
+        <Link className="dhp__card dhp__card--add dhp__card--p36-add" href="/projects/new" data-testid="designer-project-new">
           <b>+ New project</b>
           <small>Production house → project → characters → team</small>
         </Link>
@@ -190,10 +190,10 @@ export function ProjectCard({ p, looks, testid = 'designer-project-card', action
     </>
   );
   if (actions === undefined) {
-    return <Link className="dhp__card" href={hrefFor('production', p.id)} data-testid={testid} data-project={p.id}>{inner}</Link>;
+    return <Link className="dhp__card dhp__card--p36" href={hrefFor('production', p.id)} data-testid={testid} data-project={p.id}>{inner}</Link>;
   }
   return (
-    <article className="dhp__card dhp__card--acts" data-testid={testid} data-project={p.id}>
+    <article className="dhp__card dhp__card--p36 dhp__card--acts" data-testid={testid} data-project={p.id}>
       <Link className="dhp__card-link" href={hrefFor('production', p.id)} data-testid={`${testid}-open`}>{inner}</Link>
       <span className="dhp__card-acts">{actions}</span>
     </article>

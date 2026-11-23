@@ -1752,7 +1752,7 @@ main.main { view-transition-name: look-page; }
 /* The four KPI tiles: preview36's `.dw-stat`, a 3px bar down the left edge in the tile's colour. */
 .dhome__tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .dhome__tile {
-  position: relative; overflow: hidden; display: block; padding: 13px; background: var(--surface);
+  position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 0; padding: 13px; background: var(--surface);
   border: 1px solid var(--rule); border-radius: 14px; box-shadow: none;
 }
 .dhome__tile:nth-child(2) { border-color: var(--rule); }
@@ -1784,18 +1784,19 @@ main.main { view-transition-name: look-page; }
 .dhome__jump-tile[data-tone="gold"] .dhome__jump-icon { background: color-mix(in srgb, var(--brand-gold) 16%, transparent); }
 .dhome__jump-tile b { display: block; font: 600 14px var(--font-serif); }
 .dhome__jump-tile small { display: block; margin-top: 3px; font: 400 11px/1.4 var(--font-serif); color: var(--ink-label); }
-/* Recent Activity: preview36's `.dw-act` rows — an icon in a circle, what and who, and when. */
-.dhome__activity { gap: 6px; }
-.dhome__event {
+/* Recent Activity: preview36's `.dw-act` rows — an icon in a circle, what and who, and when. Scoped to
+   Designer House's feed: other screens' lists share `.dhome__activity` and keep their own rows. */
+.dhome__activity--feed { gap: 6px; }
+.dhome__activity--feed .dhome__event {
   display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 11px; padding: 9px 12px;
   font-size: 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px;
 }
 .dhome__event-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 10%, transparent); }
-.dhome__event-what b { display: block; font-size: 12px; font-weight: 600; color: var(--ink-secondary); }
-.dhome__event-what a { color: inherit; text-decoration: none; }
-.dhome__event-what a:is(:hover, :focus-visible) b { text-decoration: underline; text-underline-offset: 2px; }
-.dhome__event .dhome__event-kind { display: block; font: 400 11px var(--font-sans); letter-spacing: normal; text-transform: none; color: var(--ink-label); }
-.dhome__event-meta { font: 400 10.5px var(--font-mono); color: var(--ink-label); white-space: nowrap; }
+.dhome__activity--feed .dhome__event-what b { display: block; font-size: 12px; font-weight: 600; color: var(--ink-secondary); }
+.dhome__activity--feed .dhome__event-what a { color: inherit; text-decoration: none; }
+.dhome__activity--feed .dhome__event-what a:is(:hover, :focus-visible) b { text-decoration: underline; text-underline-offset: 2px; }
+.dhome__activity--feed .dhome__event .dhome__event-kind { display: block; font: 400 11px var(--font-sans); letter-spacing: normal; text-transform: none; color: var(--ink-label); }
+.dhome__activity--feed .dhome__event-meta { font: 400 10.5px var(--font-mono); color: var(--ink-label); white-space: nowrap; }
 
 /* ── Designer House · the projects strip (preview36 `.proj-strip`, `.ps-card`) ── */
 .dhp__strip-links { display: inline-flex; gap: 14px; }
@@ -1806,7 +1807,7 @@ main.main { view-transition-name: look-page; }
 
 /* ── Designer House · Projects (preview36 `projectCard`: `.u-card`, `.poster`, `.row`) ── */
 .dhp__cards { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
-.dhp__card { gap: 0; padding: 0; border-radius: var(--radius-card); border-color: var(--rule-soft); background: var(--surface); }
+.dhp__card--p36 { gap: 0; padding: 0; border-radius: var(--radius-card); border-color: var(--rule-soft); background: var(--surface); }
 /* The poster takes `.dhp__poster`'s ground for its content type (preview36's posterBG, above); laid out as preview36's `.poster`. */
 .dhp__poster.dhp__card-poster {
   position: relative; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start;
@@ -1819,14 +1820,14 @@ main.main { view-transition-name: look-page; }
   position: relative; z-index: 1; padding: 3px 9px; border-radius: var(--radius-pill);
   font: 700 10.5px var(--font-sans); letter-spacing: .04em; color: var(--ink-secondary); background: color-mix(in srgb, var(--surface) 92%, transparent);
 }
-.dhp__card .dhp__card-title { position: relative; z-index: 1; margin-top: auto; font: 600 19px/1.25 var(--font-serif); color: var(--on-accent); overflow-wrap: anywhere; }
-.dhp__card-body { display: flex; flex-direction: column; gap: 0; padding: 12px 14px 14px; }
+.dhp__card--p36 .dhp__card-title { position: relative; z-index: 1; margin-top: auto; font: 600 19px/1.25 var(--font-serif); color: var(--on-accent); overflow-wrap: anywhere; }
+.dhp__card--p36 .dhp__card-body { display: flex; flex-direction: column; gap: 0; padding: 12px 14px 14px; }
 .dhp__card-meta { margin: 0 0 8px; font-size: 12.5px; color: var(--ink-body); }
 .dhp__card-row { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; font-size: 12px; color: var(--ink-tertiary); border-top: 1px dashed var(--rule-faint); }
 .dhp__card-row b { font-weight: 700; color: var(--ink-secondary); text-align: right; }
 .dhp__card-body .dhp__card-script { margin-top: 6px; font-size: 11.5px; color: var(--ink-tertiary); }
-.dhp__card--add { min-height: 150px; padding: 14px; gap: 6px; font: 600 14px var(--font-serif); color: var(--accent); border: 1px dashed var(--rule); border-radius: 14px; background: none; }
-.dhp__card--add small { font: 400 11.5px var(--font-serif); color: var(--ink-label); }
+.dhp__card--p36-add { min-height: 150px; padding: 14px; gap: 6px; font: 600 14px var(--font-serif); color: var(--accent); border: 1px dashed var(--rule); border-radius: 14px; background: none; }
+.dhp__card--p36-add small { font: 400 11.5px var(--font-serif); color: var(--ink-label); }
 
 /* The Projects page's card (preview36 `projectCard` with its `.acts`): the poster and body are the link, the two buttons under them. */
 .dhp__card--acts { display: flex; flex-direction: column; }
@@ -2103,8 +2104,8 @@ main.main { view-transition-name: look-page; }
 }
 @media (max-width: 700px) {
   .dhome__ask { grid-template-columns: minmax(0, 1fr); }
-  .dhome__event, .dhr__row { grid-template-columns: 28px minmax(0, 1fr); }
-  .dhome__event-meta, .dhr__row-side { grid-column: 2; align-items: flex-start; }
+  .dhome__activity--feed .dhome__event, .dhr__row { grid-template-columns: 28px minmax(0, 1fr); }
+  .dhome__activity--feed .dhome__event-meta, .dhr__row-side { grid-column: 2; align-items: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) {
   .dhome__jump-tile, .trq__soon.is-folded > summary::before, .prj__manage-open::before { transition: none; }
