@@ -106,6 +106,12 @@ test.describe('the AI hairstyle generator', () => {
     expect(list.generations).toHaveLength(1);
     expect(list.generations[0]?.briefId).toBeNull();
     expect(list.generations[0]?.caption).toContain('period military updo');
+
+    // At 320px wide the generator pushes nothing sideways.
+    await page.setViewportSize({ width: 320, height: 800 });
+    await expect(page.getByTestId('hm-generate')).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, `Hair & Makeup scrolls sideways by ${overflow}px at 320px`).toBeLessThanOrEqual(1);
   });
 
   test('a refusal is the server’s sentence, shown as it is, and nothing is added', async ({ page }) => {
@@ -180,6 +186,12 @@ test.describe('co-stars’ style pairing', () => {
     await expect(panel.getByTestId('pairing-shared')).toHaveAttribute('data-count', '0');
     // Arithmetic over saved colours, never presented as a model's recommendation.
     await expect(panel).not.toContainText(/\bAI\b|recommend/i);
+
+    // At 320px wide the pairing pushes nothing sideways.
+    await page.setViewportSize({ width: 320, height: 800 });
+    await expect(panel.getByTestId('pairing-title')).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, `Co-stars scrolls sideways by ${overflow}px at 320px`).toBeLessThanOrEqual(1);
   });
 });
 
