@@ -656,3 +656,97 @@ table td, table th, .sidebar__count, .menubar__count { font-variant-numeric: tab
 input.phx__input, select.phx__input { max-height: 48px; }
 .iws__size { min-width: 0; max-width: 100%; }
 .iws__size > select { width: 100%; max-width: 100%; }
+
+/* ══ Preview36 completion — Operations & money (23 November 2026) ══════════
+ * Clients' billed figure, the Budgeting overview (tiles, two charts, the
+ * production cards) and Billing's create forms. Colours are tokens; motion is
+ * transform and opacity only, and stops under reduced motion.
+ *
+ * @prefix ledger
+ */
+/* Clients: what a client was billed this financial year (preview36 7632). */
+.ledger-figure {
+  display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px;
+  margin-left: auto; max-width: 100%; text-align: right; overflow-wrap: anywhere;
+}
+.ledger-figure__label { font-size: var(--size-micro); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-label); font-weight: 700; }
+.ledger-figure__value { font-family: var(--font-serif); font-size: var(--size-ledger); color: var(--ink); font-variant-numeric: tabular-nums; }
+.ledger-figure__sub { font-size: var(--size-micro); color: var(--ink-tertiary); }
+
+/* Budgeting overview (preview36 renderBA 15868–15880): tiles, two charts, cards. */
+.ledger-overview { display: flex; flex-direction: column; gap: var(--space-lg); }
+.ledger-tiles { grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); }
+.ledger-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--space-lg); }
+/* A panel never takes the width of a chart that scrolls inside it. */
+.ledger-two > * { min-width: 0; }
+.ledger-bullet { display: flex; flex-direction: column; gap: 6px; margin: 0 0 var(--space-md); }
+.ledger-bullet__head {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin: 0;
+  font-size: var(--size-meta); color: var(--ink-body); overflow-wrap: anywhere;
+}
+.ledger-bullet__head b { color: var(--ink); }
+.ledger-bullet__svg, .ledger-bars__svg { display: block; overflow: visible; }
+/* The track is a lighter step of the bar's own colour; over is the warning ink, and always says so in words. */
+.ledger-bullet__track { fill: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+.ledger-bullet__bar, .ledger-bars__bar { fill: var(--accent); }
+.ledger-bullet__bar.is-over { fill: var(--warn-ink); }
+.ledger-bullet__note { margin: 0; font-size: var(--size-micro); color: var(--ink-tertiary); }
+.ledger-bullet__note.is-over { color: var(--warn-ink); font-weight: 600; }
+.ledger-sub { margin: var(--space-md) 0 var(--space-sm); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-label); }
+.ledger-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-md); }
+.ledger-bars__row {
+  display: grid; grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  font-size: var(--size-meta); color: var(--ink-body);
+}
+.ledger-bars__value { font-variant-numeric: tabular-nums; color: var(--ink); }
+.ledger-note { margin: var(--space-md) 0 0; font-size: var(--size-micro); color: var(--ink-tertiary); }
+/* Columns: a chart wider than its panel scrolls inside itself, never the page. */
+.ledger-cols__scroll { max-width: 100%; overflow-x: auto; }
+.ledger-cols__svg { display: block; }
+.ledger-cols__base { stroke: var(--rule); stroke-width: 1; }
+.ledger-cols__bar {
+  fill: var(--accent); transform-box: fill-box; transform-origin: bottom;
+  animation: ledger-rise var(--dur-3) var(--ease) both; transition: opacity var(--dur-1) var(--ease);
+}
+.ledger-cols__bar.is-over { fill: var(--warn-ink); }
+.ledger-cols__col { outline: none; }
+.ledger-cols__col:hover .ledger-cols__bar, .ledger-cols__col:focus-visible .ledger-cols__bar { opacity: .8; }
+.ledger-cols__col:focus-visible .ledger-cols__label { fill: var(--ink); text-decoration: underline; }
+.ledger-cols__value { font-size: 11px; fill: var(--ink-body); font-variant-numeric: tabular-nums; }
+.ledger-cols__label { font-size: 11px; fill: var(--ink-tertiary); }
+@keyframes ledger-rise { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.ledger-cards {
+  list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-md);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+}
+.ledger-card {
+  display: flex; flex-direction: column; gap: var(--space-md); padding: 14px 16px; min-width: 0;
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius-card); box-shadow: var(--shadow-1);
+  transition: transform var(--dur-2) var(--ease);
+}
+.ledger-card:hover { transform: translateY(-2px); }
+.ledger-card__title { margin: 0; font-family: var(--font-serif); font-size: var(--size-title); color: var(--ink-secondary); overflow-wrap: anywhere; }
+.ledger-card__sub, .ledger-card__line { margin: 0; font-size: var(--size-meta); color: var(--ink-tertiary); overflow-wrap: anywhere; }
+.ledger-card__figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; margin: 0; }
+.ledger-card__figures dt { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-label); }
+.ledger-card__figures dd { margin: 0; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.ledger-card__go { margin-top: auto; }
+.ledger-badge {
+  align-self: flex-start; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--rule-soft);
+  font-size: var(--size-micro); font-weight: 700; background: var(--inset); color: var(--ink-body);
+}
+.ledger-badge.is-over { background: var(--warn-bg); border-color: var(--warn-bg); color: var(--warn-ink); }
+.ledger-badge.is-good { background: var(--good-bg); border-color: var(--good-bg); color: var(--good-ink); }
+.ledger-table summary { cursor: pointer; font-size: var(--size-meta); color: var(--ink-secondary); }
+.ledger-onward { margin: 0; text-align: right; }
+@media (prefers-reduced-motion: reduce) {
+  .ledger-card, .ledger-card:hover { transition: none; transform: none; }
+  .ledger-cols__bar { animation: none; transition: none; }
+}
+
+/* Billing's create forms (preview36 billDoc 17171–17235): expense, voucher, order, send. */
+.ledger-form { margin: var(--space-md) 0; min-width: 0; max-width: 100%; }
+.ledger-inline, .ledger-send { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); max-width: 100%; }
+.ledger-inline .phx__input { flex: 1 1 10rem; min-width: 0; }
+.ledger-lines .phx__input { min-width: 4.5rem; }
+.ledger-lines td:first-child .phx__input { min-width: 10rem; }
