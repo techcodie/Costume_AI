@@ -1932,3 +1932,61 @@ main.main { view-transition-name: look-page; }
 }
 .care-strip__pill--lib { background: var(--lib); }
 .care-strip__pill:hover { border-color: var(--accent); }
+
+/* ── the page head (`.topbar`, `.crumb`, `.nav-back`, `.page-title`; design 6475–6477, 5255) ──
+ * Back, the crumbs in the muted ochre, and the title: the name upright in the
+ * serif at 30px, then " · " and the descriptor in the gold italic. */
+.pageshell__crumbs { gap: 8px; margin: 4px 0 8px; font: 400 12px/1 var(--font-sans); color: var(--crumb-ink); }
+.pageshell__crumbs ol, .pageshell__crumbs li { gap: 8px; }
+.pageshell__crumbs li + li::before { color: currentColor; opacity: .45; }
+.pageshell__crumbs a, .pageshell__crumbs [aria-current='page'], .pageshell__production-select { color: var(--crumb-ink); font-size: 12px; }
+.pageshell__back {
+  height: 26px; margin-right: 10px; padding: 0 11px; gap: 5px;
+  border: 1px solid var(--soft-edge); border-radius: var(--radius-pill); background: var(--soft); color: var(--accent);
+  font: 700 11.5px 'Manrope', var(--font-sans);
+}
+.pageshell__back:hover { border-color: var(--accent); background: var(--card); }
+.pageshell__head { align-items: flex-start; gap: 18px; margin: 0 0 18px; }
+.page-head__title { font: 600 var(--size-page-title)/1.1 var(--font-serif); letter-spacing: -.02em; color: var(--ink-secondary); }
+.page-head__title em { font-weight: 500; color: var(--highlight-title); }
+
+/* ── the page guide (`#secBanner`, design 6388–6391, 6589) ──
+ * One row: the section's name, its sentence cut to the row, Ask and Hide as
+ * soft buttons, then the three tiles — each a tinted pill with its icon in a
+ * white disc — at the right, from 1280px. */
+.sguide, .sguide--banner {
+  grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "title line acts";
+  gap: 12px; margin: 0 0 14px; padding: 8px 14px; min-height: 0;
+  background: linear-gradient(100deg, var(--card), var(--count-bg)); border: 1px solid var(--rule-soft); border-radius: 14px;
+}
+.sguide__title { font: 600 15px/1.25 var(--font-serif); color: var(--ink-secondary); }
+.sguide__line { font: 400 12px/1.45 var(--font-sans); color: var(--ink-body); }
+.sguide__acts { gap: 6px; }
+.sguide__hide, .sguide__ask {
+  height: 29px; padding: 6px 12px; border: 1px solid var(--soft-edge); border-radius: 9px; background: var(--soft);
+  color: var(--accent); font: 700 12px/15px var(--font-serif); letter-spacing: .005em;
+}
+.sguide__hide:hover:not(:disabled), .sguide__ask:hover { border-color: var(--accent); background: var(--card); color: var(--accent); }
+.sguide__tiles { grid-area: tiles; display: none; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.sguide__tile {
+  position: static; display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px 3px 4px;
+  border: 0; border-radius: var(--radius-pill); background: var(--tile-3); transition: transform 150ms var(--ease);
+}
+.sguide__tile:nth-child(2) { background: var(--tile-4); }
+.sguide__tile:nth-child(3) { background: var(--tile-5); }
+.sguide__tile:hover { transform: translateY(-1px); box-shadow: 0 4px 10px rgba(0, 0, 0, .12); }
+.sguide__tile-icon { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: rgba(255, 255, 255, .7); }
+.sguide__tile small {
+  position: static; z-index: auto; width: auto; max-width: none; padding: 0; border-radius: 0; background: none;
+  font: 700 11px/1.2 var(--font-sans); color: var(--tile-ink); white-space: nowrap; transform: none; opacity: 1; transition: none;
+}
+@media (min-width: 1280px) {
+  .sguide, .sguide--banner { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "title line acts tiles"; }
+  .sguide__tiles { display: flex; }
+}
+@media (max-width: 767px) {
+  .sguide, .sguide--banner {
+    grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title acts" "line line";
+    row-gap: 2px; padding: 8px 8px 10px 14px; border-radius: var(--radius-card);
+  }
+}

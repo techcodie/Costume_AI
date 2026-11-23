@@ -103,6 +103,7 @@ import { MenuBar, MenuTools } from './MenuBar';
 import { VerifyBanner } from './VerifyBanner';
 import { NavIcon } from './NavIcon';
 import { PageCrumbs, type CrumbProduction } from './PageCrumbs';
+import { PageTitles } from './PageTitles';
 import { ScriptsTab } from './ScriptsTab';
 import { SectionGuide } from './SectionGuide';
 import { Sidebar, type SidebarMe } from './Sidebar';
@@ -297,10 +298,8 @@ export async function PageShell({
         />
         <header className="page-head pageshell__head">
           <div className="pageshell__titles">
-            <h1 className="page-head__title">{title}</h1>
-            {help === undefined ? null : (
-              <p className="pageshell__purpose" data-testid="page-purpose">{help.purpose}</p>
-            )}
+            {/* preview36's "<name> · <descriptor>" where lib/page-titles.ts lists the route; the page's own title elsewhere. */}
+            <PageTitles title={title} purpose={help?.purpose} persona={me?.persona ?? null} />
             <div className="page-head__crumb">{crumb}</div>
           </div>
           {action === undefined && !students ? null : (
