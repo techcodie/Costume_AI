@@ -137,6 +137,21 @@ test.describe('Billing, as preview36 draws it', () => {
     await expect(page.locator('#bank-statement-form')).toBeVisible();
   });
 
+  test('a list that could not be read says so on its tile, rather than waiting forever or reading as none', async ({ page, context }) => {
+    await signedIn(page, context, 'p36-bill-unread');
+    await page.route('**/api/cash-vouchers', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'down' }) }));
+    await page.goto('/designer/billing');
+    await pageReady(page);
+    // Money out needs the vouchers; it cannot be summed without them.
+    await expect(page.getByTestId('billing-tile-money-out')).toHaveText('Money outCould not be read');
+    // Sales did not need them, and reads as it is.
+    await expect(page.getByTestId('billing-tile-sales')).toHaveText('SalesNone yet');
+    // The Vouchers tab's count is left off, never a 0 that was not read.
+    await expect(page.getByTestId('billing-tab-vouchers')).toBeVisible();
+    await expect(page.getByTestId('billing-tab-vouchers-count')).toHaveCount(0);
+    await expect(page.getByTestId('billing-tab-sales-count')).toHaveText('0');
+  });
+
   test('a fresh org: a money tile says nothing is recorded; a count read as nothing is a 0', async ({ page, context }) => {
     await signedIn(page, context, 'p36-bill-fresh');
     await page.goto('/designer/billing');

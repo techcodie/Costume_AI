@@ -109,6 +109,8 @@ export function BillingHead({ current, action }: {
   action?: React.ReactNode;
 }): React.ReactElement {
   const [o, setO] = useState<Overview>(UNREAD);
+  /** The first read has come back (each list in it read, or not). */
+  const [settled, setSettled] = useState(false);
   const statements = useKeptCollection<BankStatement[]>(BILLING_COLLECTIONS.statements, null, []);
   const reloadStatements = statements.reload;
   const load = useCallback(async () => {
@@ -118,6 +120,7 @@ export function BillingHead({ current, action }: {
       readRows<Amount>('/api/cash-expenses', 'expenses'),
     ]);
     setO({ purchase, sales, orders, vouchers, expenses });
+    setSettled(true);
   }, []);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
@@ -142,8 +145,9 @@ export function BillingHead({ current, action }: {
     expenses: o.expenses?.length ?? null,
     statements: statements.state === 'ready' ? statements.value.length : null,
   };
-  const tiles: [string, string | null | undefined, string][] = [
-    ['Money out', out, 'money-out'], ['Sales', sales, 'sales'], ['Open POs', openPos, 'open-pos'], ['Statements', kept, 'statements'],
+  const tiles: [string, string | null | undefined, string, boolean][] = [
+    ['Money out', out, 'money-out', settled], ['Sales', sales, 'sales', settled], ['Open POs', openPos, 'open-pos', settled],
+    ['Statements', kept, 'statements', statements.state !== 'loading'],
   ];
   return (
     <>
@@ -154,11 +158,12 @@ export function BillingHead({ current, action }: {
         testid="billing-head"
       />
       <dl className="pvo-stats" data-testid="billing-tiles">
-        {tiles.map(([label, value, key]) => (
+        {tiles.map(([label, value, key, done]) => (
           <div key={key} className="pvo-stats__tile" data-testid={`billing-tile-${key}`}>
             <dt>{label}</dt>
-            {/* undefined: not read (yet); null: read, and nothing is recorded — said, not printed as a zero. */}
-            {value === undefined ? <dd className="is-quiet" aria-busy="true">…</dd>
+            {/* undefined: not read yet — or, once the reads are back, a read that failed, which says so; null: read, and
+                nothing is recorded — said, not printed as a zero. */}
+            {value === undefined ? (done ? <dd className="is-quiet" role="note">Could not be read</dd> : <dd className="is-quiet" aria-busy="true">…</dd>)
               : value === null ? <dd className="is-quiet">None yet</dd>
                 : <dd>{value}</dd>}
           </div>
