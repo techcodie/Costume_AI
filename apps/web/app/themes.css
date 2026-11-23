@@ -400,7 +400,7 @@ html[data-theme="noir"]:not(:has(.print-sheet)) {
   --nav-label: #ff8a96; --count-bg: #1d2838; --count-ink: #ff8a96;
   --muted: #94a1b5; --crumb-ink: #94a1b5; --ask-ink: #ff8a96;
   --delta-up: #6fd4a4; --delta-down: #ff9a9a;
-  --profile: #1d2838;
+  --profile: #1d2838; --role-chip: #263246; --role-chip-edge: #32415a;
 }
 html[data-theme="pastel"]:not(:has(.print-sheet)) {
   --card: #fffbfe;

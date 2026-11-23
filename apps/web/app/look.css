@@ -1705,3 +1705,107 @@ main.main { view-transition-name: look-page; }
  * printed names), one quiet line heading its Appearances list. The hero above
  * the tabs is the character's one header. */
 .appearances__facts { margin: 0 0 var(--space-md); font-size: var(--size-meta); color: var(--ink-secondary); }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * THE LOOK, AS PREVIEW36 DRAWS IT — THE SHARED CHROME (23–24 November 2026)
+ *
+ * The look track's block. preview36 (design/uploads/preview36.html, after all
+ * of its script layers run, `enterDemo('designer')`, 1440×900) is the
+ * specification; every value below is its computed style, through the CHROME
+ * tokens (lib/tokens.ts) wherever it is a colour, so each theme takes it from
+ * themes.css. Where preview36's own text colour falls below AA, the token is
+ * that hue darkened and says so. Motion is transform and opacity only, and
+ * stops under reduced motion (this block's last rules).
+ *
+ * No new class family: every rule belongs to one already registered.
+ */
+
+/* ── the sidebar (`.sidebar`, design 6318–6324, 6415, 6496) ──────────────── */
+.nav__logo span { font: 800 22px/1 var(--font-serif); font-style: normal; color: var(--on-accent); }
+.nav__wordmark { font: 800 17px/1.2 var(--font-sans); letter-spacing: -.02em; color: var(--nav-text); }
+.nav__version { margin-top: 2px; font: 600 11px var(--font-sans); letter-spacing: .02em; color: var(--nav-meta); }
+/* The care button: a white circle with its headphone (`.sb-care`). */
+.sidebar__care { width: 30px; height: 30px; margin-top: 6px; border: 0; background: var(--card); box-shadow: var(--shadow-1); }
+.sidebar__care:hover { box-shadow: var(--shadow-2); }
+.sidebar__care-mail { padding-left: 60px; }
+/* The swatches: one row in a soft box (`#themePill`); seven, where preview36 has six, so each is 27px rather than 30. */
+.ntheme { flex-wrap: nowrap; justify-content: space-between; gap: 4px; padding: 6px 8px; border-color: var(--rule-soft); border-radius: 14px; }
+.ntheme__swatch { width: 27px; height: 27px; }
+/* + New Project: preview36's slim navy pill, the serif at 800. */
+.sidebar__new-project {
+  height: 20px; min-height: 20px; margin: 14px 0 4px; padding: 0 12px; gap: 6px; border: 0;
+  border-radius: var(--radius-pill); background: var(--accent); color: var(--on-accent);
+  font: 800 13px/16px var(--font-serif); letter-spacing: .005em; box-shadow: none;
+}
+.sidebar__new-project:hover:not(:disabled) { background: var(--accent); box-shadow: none; filter: brightness(1.1); }
+.sidebar__new-project .navicon { width: 12px; height: 12px; }
+/* A group's label: 800 10.5px, .14em, the rail's ochre; a hairline runs from it to the fold button. */
+.nav__group-label {
+  position: relative; margin: 14px 0 4px; padding: 4px 4px 4px 10px; gap: 8px;
+  font: 800 10.5px var(--font-sans); letter-spacing: .14em; color: var(--nav-label);
+}
+.nav__group-label::after { content: ''; order: 1; flex: 1; height: 1px; background: var(--rule-soft); }
+.nav__group-label > .navfold__btn { order: 2; }
+.navfold__btn {
+  width: 20px; height: 20px; border: 0; background: var(--post); color: var(--nav-text);
+  font: 800 15px/1 var(--font-sans);
+}
+.navfold__btn:hover:not(:disabled) { color: var(--nav-text); filter: brightness(.96); }
+/* An item: its icon in a 32px tinted tile, 600 13px, a 12px corner and a clear edge that the hover fills. */
+.nav__item {
+  min-height: 0; margin: 3px 0; padding: 6px 8px; gap: 11px; border: 1px solid transparent; border-radius: 12px;
+  font: 600 13px var(--font-sans); color: var(--nav-item);
+}
+.nav__item:hover:not(.is-disabled) { background: var(--count-bg); border-color: var(--rule-soft); color: var(--nav-item); }
+.nav__tile {
+  flex: 0 0 32px; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center;
+  background: var(--tile-1); transition: transform 150ms var(--ease);
+}
+.nav__tile[data-tint="2"] { background: var(--tile-2); }
+.nav__tile[data-tint="3"] { background: var(--tile-3); }
+.nav__tile[data-tint="4"] { background: var(--tile-4); }
+.nav__tile[data-tint="5"] { background: var(--tile-5); }
+.nav__tile[data-tint="6"] { background: var(--tile-6); }
+.nav__tile > .navicon { color: var(--tile-ink); }
+.nav__glyph { font: 600 16px/1 var(--font-sans); color: var(--tile-ink); }
+.nav__item:hover:not(.is-disabled) .nav__tile { transform: scale(1.08) rotate(-4deg); }
+/* The current item: a solid navy pill, white words, its tile white, its count white on navy, and the ochre bar at the rail's edge. */
+.nav__item.is-active {
+  background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; box-shadow: none;
+}
+.nav__item.is-active:hover { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.nav__item.is-active .nav__tile { background: rgba(255, 255, 255, .92); transform: none; }
+.nav__item.is-active::before { left: -12px; top: 8px; bottom: 8px; width: 4px; border-radius: 0 4px 4px 0; background: var(--highlight); }
+/* A count: a small pill at the item's end. */
+.sidebar__count {
+  margin-left: auto; padding: 1px 8px; border-radius: var(--radius-pill);
+  background: var(--count-bg); color: var(--count-ink); font: 600 13px/16px var(--font-sans);
+}
+.nav__item.is-active .sidebar__count { background: rgba(255, 255, 255, .2); color: var(--on-accent); }
+/* The profile block (`.profile`): avatar, name, role chip and plan chip, Sign out at the right. */
+.sidebar__me {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px;
+  padding: 14px 0 0; border-top: 1px solid var(--rule); background: var(--profile);
+}
+.sidebar__me > .sidebar__profile { padding: 0; border-top: 0; }
+.sidebar__me > .plan-chip { grid-column: 1; justify-self: start; margin: 4px 0 0 50px; }
+.sidebar__avatar { width: 40px; height: 40px; }
+.sidebar__role { background: var(--role-chip); border: 1px solid var(--role-chip-edge); color: var(--nav-text); }
+.sidebar__signout {
+  padding: 6px 9px; border: 1px solid var(--rule); border-radius: 9px; background: var(--surface); color: var(--nav-text);
+  font: 600 11px var(--font-serif); white-space: nowrap; cursor: pointer;
+}
+.sidebar__signout:hover:not(:disabled) { border-color: var(--accent); }
+.sidebar__signout:disabled { opacity: .55; cursor: default; }
+.plan-chip { padding: 1px 9px; font: 400 14px/18px var(--font-serif); }
+/* In a rail of icons the profile is its avatar alone (ux.css); Sign out goes with the words. */
+@media (max-width: 1023px) { .shell > .nav .sidebar__signout { display: none; } }
+:where(html[data-nav="rail"]) .shell > .nav .sidebar__signout { display: none; }
+@media (max-width: 767px) { .shell > .nav .sidebar__signout { display: inline-flex; } }
+/* The rail of icons has no room for a label's hairline; the drawer is the full sidebar again, at preview36's spacing. */
+@media (max-width: 1023px) { .shell > .nav .nav__group-label::after { display: none; } }
+:where(html[data-nav="rail"]) .shell > .nav .nav__group-label::after { display: none; }
+@media (max-width: 767px) {
+  .shell > .nav .nav__group-label::after { display: block; }
+  .shell > .nav .nav__item { padding: 6px 8px; }
+}

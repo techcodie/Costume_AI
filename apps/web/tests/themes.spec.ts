@@ -62,7 +62,7 @@ const PAIRS: readonly (readonly [string, string])[] = [
   ...['--tile-1', '--tile-2', '--tile-3', '--tile-4', '--tile-5', '--tile-6'].map((t) => ['--tile-ink', t] as const),
   ['--muted', '--card'], ['--ask-ink', '--card'], ['--delta-up', '--card'], ['--delta-down', '--card'], ['--ink', '--card'],
   ['--crumb-ink', '--ground'],
-  ['--nav-text', '--profile'],
+  ['--nav-text', '--profile'], ['--nav-text', '--role-chip'],
 ];
 
 /**

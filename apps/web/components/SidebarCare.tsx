@@ -7,8 +7,9 @@
  * A round button at the end of the brand row that opens the care strip's
  * popover (`openCare`), and under the brand the line "✉ <Costume designer
  * help>", read from the same platform settings as the popover (`useCare`), so
- * the two cannot disagree. The button is a line icon, as the rail's are; the
- * line's envelope is the design's text glyph.
+ * the two cannot disagree. The button is preview36's white circle with its
+ * headphone, drawn as the Fluent colour icon (the look as preview36 draws it,
+ * 23–24 November 2026); the line's envelope is the design's text glyph.
  *
  * Nothing is drawn where the strip is not (signed out, the Students
  * workspace); a guest has it too, since their token reaches Customer care
@@ -17,14 +18,14 @@
  */
 import { openCare } from '../lib/care';
 import { useCare } from './CareContext';
-import { NavIcon } from './NavIcon';
+import { FluentIcon } from './FluentIcon';
 
 export function SidebarCareButton(): React.ReactElement | null {
   const care = useCare();
   if (care.status === 'off') return null;
   return (
     <button type="button" className="sidebar__care" aria-label="Customer care" title="Customer care" data-testid="sidebar-care" onClick={openCare}>
-      <NavIcon name="care" />
+      <FluentIcon name="headphone" size={16} />
     </button>
   );
 }
