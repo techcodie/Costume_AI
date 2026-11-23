@@ -229,10 +229,15 @@ test.describe('the sign-in (Prompt 18)', () => {
       await expect(card).toHaveAccessibleName(r.label);
       await expect(card).toHaveAccessibleDescription(r.description);
     }
-    // Inside the studio: choosing Scene Studio lights the roles that use it, by identity.
+    // Inside the studio: choosing Scene Studio lights the roles that use it, by identity —
+    // read from what each role's sidebar offers (lib/sign-in.ts, `rolesUsing`). Only a
+    // designer is lit: crew and directors are guests of a production, offered their portal,
+    // the Discussion room and Customer care, never Scene Studio, which the API refuses them
+    // (the preview36 completion's "who sees what"; its roles × pages table is in the build log).
     await page.locator('[data-testid="signin-area"][data-area="scene"]').click();
-    const lit = await page.locator('[data-testid="account-role"][data-lit="true"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-role')));
-    expect(new Set(lit)).toEqual(new Set(['designer', 'director', 'crew']));
+    const lit = page.locator('[data-testid="account-role"][data-lit="true"]');
+    await expect(lit).toHaveCount(1);
+    await expect(lit).toHaveAttribute('data-role', 'designer');
   });
 
   test('the roles are one tab stop; the arrow keys move between them and Enter opens the form', async ({ page }) => {
