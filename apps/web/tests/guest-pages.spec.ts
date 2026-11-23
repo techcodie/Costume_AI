@@ -143,3 +143,27 @@ test('a role with a studio of its own has the four every role gets, and each ope
     await eachOpens(page, tools);
   } finally { await close(); }
 });
+
+/*
+ * A REFUSAL IS NOT AN OUTAGE (before the deploy, 23 November 2026). A production's own pages are the
+ * costume team's, and the API refuses a guest there (403). Drawn as "Cannot reach the breakdown service",
+ * that told a production house to start an API that was running; it is now said as what it is, with the
+ * way to the production that is theirs — the house's portal.
+ */
+test('a production house that opens a production’s own pages is told they are not open to it, and led to its portal', async ({ browser }) => {
+  const org = await seedOrg('guest-project-page');
+  const who = await guestOf(org, { name: 'Guest House', persona: 'production', role: 'production_house' });
+  const { page, close } = await browserFor(browser, who);
+  try {
+    for (const path of [`/projects/${org.projectId}`, `/projects/${org.projectId}/cast`]) {
+      await page.goto(path);
+      await pageReady(page);
+      await expect(page.getByTestId('project-no-access'), `${path} does not say it is not open`).toBeVisible();
+      await expect(page.getByTestId('api-unreachable'), `${path} draws the refusal as an outage`).toHaveCount(0);
+      await expect(page.getByTestId('project-no-access-way')).toHaveAttribute('href', `/portal/house/${org.projectId}`);
+    }
+    await page.getByTestId('project-no-access-way').click();
+    await expect(page).toHaveURL(new RegExp(`/portal/house/${org.projectId}$`));
+    await expect(page.getByTestId('house-tab-looks')).toBeVisible();
+  } finally { await close(); }
+});

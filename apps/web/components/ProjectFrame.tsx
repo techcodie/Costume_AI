@@ -8,8 +8,9 @@
  * rest) are `ProjectBannerDetails`, read from this browser. The cast strip is
  * the parser's characters with the actors your team linked to them.
  *
- * A production that is not in this organisation is a 404 panel, and one that
- * could not be read says so; neither renders the tab underneath.
+ * A production that is not in this organisation is a 404 panel, one the API
+ * refuses this person (a guest of the studio) says it is not open to their
+ * role, and one that could not be read says so; none renders the tab underneath.
  */
 import Link from 'next/link';
 
@@ -17,9 +18,10 @@ import {
   PROJECT_STATUS_LABEL, currentScript, loadActors, loadCharacters, loadProject, loadResearchCount, loadScripts,
   type CastActor, type Loaded, type ProjectScript, type ProjectSummary, type RosterCharacter,
 } from '../lib/project-profile';
+import type { Session } from '../lib/api';
 import { projectTabs } from '../lib/project-tabs';
 import { researchHref } from '../lib/research-tags';
-import { readSession } from '../lib/proxy';
+import { apiFetch, readSession } from '../lib/proxy';
 import { ProjectBannerDetails, SwitchAndOpen } from './ProjectBannerDetails';
 import { PageShell } from './PageShell';
 import { SectionTabs } from './SectionTabs';
@@ -51,15 +53,16 @@ export async function ProjectFrame({ projectId, tab, render }: {
   }
   const loaded = await loadProject(session, projectId);
   if (!loaded.ok) {
+    const refused = loaded.status === 403;
     return (
-      <PageShell active="project" title={<>Pro<em>ject</em></>} crumb={loaded.status === 404 ? 'Not found' : 'Could not be read'}>
+      <PageShell active="project" title={<>Pro<em>ject</em></>} crumb={loaded.status === 404 ? 'Not found' : refused ? 'Not open to you' : 'Could not be read'}>
         {loaded.status === 404 ? (
           <section className="panel panel--empty" data-testid="project-not-found">
             <div className="panel__eyebrow">NOT FOUND</div>
             <h2 className="panel__headline">No production here has that address</h2>
             <p><Link href="/projects">See every production</Link></p>
           </section>
-        ) : <ApiUnreachable what="This production" />}
+        ) : refused ? <NoAccess session={session} projectId={projectId} /> : <ApiUnreachable what="This production" />}
       </PageShell>
     );
   }
@@ -89,6 +92,37 @@ export async function ProjectFrame({ projectId, tab, render }: {
         <NextStep kind="production" id={p.id} />
       </ConnectedLayout>
     </PageShell>
+  );
+}
+
+/**
+ * A REFUSAL, SAID AS ONE (before the deploy, 23 November 2026).
+ *
+ * A production house, an actor, a director or crew invited to a production is
+ * a guest of its studio, and a production's own pages are the costume team's:
+ * the API refuses a guest here (403, apps/api/src/auth/guests.ts). That answer
+ * used to be drawn as "Cannot reach the breakdown service" — an outage that
+ * was not one, sending them to start an API that was running. The way to this
+ * production that IS theirs is their portal, by the account's role; anyone
+ * else is sent Home.
+ */
+const PORTAL_FOR: Readonly<Record<string, (id: string) => { href: string; label: string }>> = {
+  production: (id) => ({ href: `/portal/house/${encodeURIComponent(id)}`, label: 'Open it in your production house portal' }),
+  cast: (id) => ({ href: `/portal/cast/${encodeURIComponent(id)}`, label: 'Open it in your projects' }),
+  director: () => ({ href: '/portal/reviews', label: 'See the looks awaiting your notes' }),
+  crew: () => ({ href: '/portal/reviews', label: 'See the looks awaiting your notes' }),
+};
+
+async function NoAccess({ session, projectId }: { session: Session; projectId: string }): Promise<React.ReactElement> {
+  const me = await apiFetch<{ persona?: string | null }>(session, '/v1/me').catch(() => null);
+  const persona = me !== null && me.ok ? me.body.persona ?? null : null;
+  const way = (persona === null ? undefined : PORTAL_FOR[persona])?.(projectId) ?? { href: '/home', label: 'Back to Home' };
+  return (
+    <section className="panel panel--empty" data-testid="project-no-access">
+      <div className="panel__eyebrow">NOT OPEN TO YOUR ROLE</div>
+      <h2 className="panel__headline">This production&rsquo;s own pages are for its costume team</h2>
+      <p><Link href={way.href} data-testid="project-no-access-way">{way.label}</Link></p>
+    </section>
   );
 }
 
