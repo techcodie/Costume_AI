@@ -426,6 +426,8 @@ const SIGNED_OUT_REFUSES_IN_PRINT = [
   // A sales bill and a purchase order, printed (Prompt 6).
   `/designer/billing/sales/${NOWHERE_ID}/print`,
   `/designer/billing/orders/${NOWHERE_ID}/print`,
+  // A voucher for a payment with no bill, printed (preview36 completion).
+  `/designer/billing/vouchers/${NOWHERE_ID}/print`,
   // A measurement sheet and a tech pack, printed (Prompt 7).
   `/designer/measurements/sheet?character=${NOWHERE_ID}`,
   `/designer/tech-packs/${NOWHERE_ID}/print`,
@@ -646,6 +648,8 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       // Prompt 6: the two Designer Home print views, scanned above by id.
       '/designer/billing/sales/[id]/print',
       '/designer/billing/orders/[id]/print',
+      // Preview36 completion: a voucher for a payment with no bill, printed; scanned above with a placeholder id.
+      '/designer/billing/vouchers/[id]/print',
       // Prompt 7: scanned above with a placeholder id.
       '/designer/measurements/sheet',
       '/designer/tech-packs/[id]/print',
