@@ -10,6 +10,7 @@
  * A law card's number is its position in the filtered view and is never stored.
  */
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { addedBy } from '../lib/tailors';
@@ -17,6 +18,7 @@ import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
 import { AssignmentBoard } from './AssignmentBoard';
 import { LibraryGrid, type GridField } from './LibraryGrid';
 import { Monogram } from './Monogram';
+import { AssignmentWork, ScenePlan, sceneLabel, type DraftRead } from './StudentAssignmentWork';
 import { TOAST_EVENT } from './Toast';
 import { hrefFor } from '../lib/entities';
 
@@ -61,12 +63,55 @@ export interface Assignment {
   id: string; title: string; instructions: string | null; subject: string | null; marks: number | null; dueOn: string | null;
   publishedAt: string | null; projectTitle: string | null; dueSoon: boolean; overdue: boolean; author: string; isAuthor: boolean;
   createdAt: string; mySubmission: Submission | null;
+  /** The caller's own work on it (0139): scenes in the last parse — null before one — and how many carry a plan. */
+  myWork?: { scenes: number | null; notes: number };
 }
 type Chip = 'all' | 'due' | 'progress' | 'done';
 const CHIP_LABEL: Record<Chip, string> = { all: 'All', due: 'Due soon', progress: 'In progress', done: 'Done' };
-const stateOf = (a: Assignment): 'draft' | 'done' | 'progress' | 'todo' => a.publishedAt === null ? 'draft'
-  : a.mySubmission === null ? 'todo' : a.mySubmission.status === 'in_progress' ? 'progress' : 'done';
-const STATE_LABEL = { draft: 'Draft — only you can see it', done: 'Done', progress: 'In progress', todo: 'Not started' } as const;
+type State = 'draft' | 'todo' | 'progress' | 'submitted' | 'graded';
+const stateOf = (a: Assignment): State => a.publishedAt === null ? 'draft'
+  : a.mySubmission === null ? 'todo' : a.mySubmission.status === 'in_progress' ? 'progress' : a.mySubmission.status === 'graded' ? 'graded' : 'submitted';
+/* preview36's three states — Not started, In progress, Submitted — and the two the app also keeps: graded work and a teacher's own draft. */
+const STATE_LABEL: Record<State, string> = { draft: 'Draft — only you can see it', todo: 'Not started', progress: 'In progress', submitted: 'Submitted', graded: 'Graded' };
+const STATE_TONE: Record<State, string> = { draft: 'quiet', todo: 'plain', progress: 'ochre', submitted: 'ok', graded: 'ok' };
+const isDone = (s: State): boolean => s === 'submitted' || s === 'graded';
+
+/** "21 May", as preview36 writes a due date; with the year only when it is not this year's. */
+function dayMonth(iso: string): string {
+  const d = new Date(`${iso}T00:00:00`);
+  const thisYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleDateString('en-GB', thisYear ? { day: '2-digit', month: 'short' } : { day: '2-digit', month: 'short', year: 'numeric' });
+}
+/** A card's corner: when it is due and what it is worth, both read from the saved assignment — never a literal. */
+function dueLine(a: Assignment): string {
+  const due = a.dueOn === null ? 'No due date' : `${a.overdue ? 'Was due' : 'Due'} ${dayMonth(a.dueOn)}`;
+  return a.marks === null ? due : `${due} · ${a.marks} marks`;
+}
+const byLine = (a: Assignment): string => (a.isAuthor ? 'Set by you' : a.author);
+
+/** One assignment as preview36's card draws it (design 16493): status, due and marks, title, who and which course, the brief, Scenes and Notes, Open. */
+function AssignmentCard({ a }: { a: Assignment }): React.ReactElement {
+  const st = stateOf(a);
+  const who = [byLine(a), a.subject].filter((x): x is string => x !== null && x !== '').join(' · ');
+  return (
+    <Link href={hrefFor('assignment', a.id)} className={`stu__card stu__card--${st}`} data-testid="assignment" data-assignment={a.id} data-state={st}>
+      <span className="stu__card-top">
+        <span className={`stu__badge stu__badge--${STATE_TONE[st]}`} data-testid="assignment-status">
+          {STATE_LABEL[st]}{st === 'graded' && a.mySubmission?.grade != null ? ` · ${a.mySubmission.grade}` : ''}
+        </span>
+        <span className="stu__due" data-testid="assignment-due">{dueLine(a)}</span>
+      </span>
+      <strong className="stu__card-title">{a.title}</strong>
+      <span className="stu__card-who">{who}</span>
+      {a.instructions === null ? null : <span className="stu__card-brief">{a.instructions}</span>}
+      <span className="stu__metrics">
+        <span>Scenes<b data-testid="assignment-scenes">{a.myWork?.scenes ?? '—'}</b></span>
+        <span>Notes<b data-testid="assignment-notes">{a.myWork?.notes ?? 0}</b></span>
+      </span>
+      <span className="stu__go" aria-hidden="true">Open →</span>
+    </Link>
+  );
+}
 
 export function AssignmentsBoard({ projects }: { projects: readonly { id: string; title: string }[] }): React.ReactElement {
   const [rows, setRows] = useState<Assignment[] | null>(null);
@@ -80,7 +125,8 @@ export function AssignmentsBoard({ projects }: { projects: readonly { id: string
     setRows(b.assignments);
   }, []);
   useEffect(() => { void load(); }, [load]);
-  const match = (a: Assignment, c: Chip): boolean => c === 'all' || (c === 'due' ? a.dueSoon && stateOf(a) !== 'done' : c === 'progress' ? stateOf(a) === 'progress' : stateOf(a) === 'done');
+  const match = (a: Assignment, c: Chip): boolean => c === 'all'
+    || (c === 'due' ? a.dueSoon && !isDone(stateOf(a)) : c === 'progress' ? stateOf(a) === 'progress' : isDone(stateOf(a)));
   const shown = (rows ?? []).filter((a) => match(a, chip));
   const create = async (publish: boolean): Promise<void> => {
     if (form.title.trim() === '') { setError('Give the assignment a title.'); return; }
@@ -93,23 +139,30 @@ export function AssignmentsBoard({ projects }: { projects: readonly { id: string
     setForm(blank); setError(null); toast(publish ? 'Assignment published' : 'Saved as a draft'); await load();
   };
   return (
-    <div className="dhome__stack" data-testid="assignments">
-      <div className="tlib__toolbar">
-        <div className="tlib__chips" role="group" aria-label="Filter assignments">
-          {(Object.keys(CHIP_LABEL) as Chip[]).map((c) => (
-            <button key={c} type="button" className={`tlib__chip${chip === c ? ' is-current' : ''}`} aria-pressed={chip === c} data-testid={`assignments-chip-${c}`} onClick={() => setChip(c)}>
-              {CHIP_LABEL[c]} <span className="tlib__chip-count">{(rows ?? []).filter((a) => match(a, c)).length}</span>
-            </button>
-          ))}
+    <div className="stu" data-testid="assignments">
+      <header className="stu__head">
+        <div>
+          <h2 className="stu__title">Assignments</h2>
+          <p className="stu__lede">Open an assignment to draft, parse the script into scenes and plan every character’s costume — by hand.</p>
         </div>
-        <button type="button" className="button button--primary button--sm" data-testid="assignments-new" onClick={() => setForm((f) => ({ ...f, open: !f.open }))}>+ New assignment</button>
+        <div className="stu__actions">
+          <Link className="button button--ghost button--sm" href="/students/feedback" data-testid="assignments-feedback">Instructor feedback</Link>
+          <button type="button" className="button button--primary button--sm" data-testid="assignments-new" onClick={() => setForm((f) => ({ ...f, open: !f.open }))}>+ New assignment</button>
+        </div>
+      </header>
+      <div className="tlib__chips" role="group" aria-label="Filter assignments">
+        {(Object.keys(CHIP_LABEL) as Chip[]).map((c) => (
+          <button key={c} type="button" className={`tlib__chip${chip === c ? ' is-current' : ''}`} aria-pressed={chip === c} data-testid={`assignments-chip-${c}`} onClick={() => setChip(c)}>
+            {CHIP_LABEL[c]} <span className="tlib__chip-count">{(rows ?? []).filter((a) => match(a, c)).length}</span>
+          </button>
+        ))}
       </div>
       {form.open ? (
         <section className="tprof__panel" data-testid="assignments-form">
           <p className="tprof__muted">Anyone in your organisation can set an assignment; you see and grade the submissions to yours.</p>
           <div className="dcreate__fields">
             <label className="dcreate__field"><span>Title</span><input className="phx__input" value={form.title} maxLength={200} data-testid="assignments-title" onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} /></label>
-            <label className="dcreate__field"><span>Subject</span><input className="phx__input" value={form.subject} maxLength={80} data-testid="assignments-subject" onChange={(e) => setForm((f) => ({ ...f, subject: e.target.value }))} /></label>
+            <label className="dcreate__field"><span>Course</span><input className="phx__input" value={form.subject} maxLength={80} placeholder="e.g. Semester 5 · Costume history" data-testid="assignments-subject" onChange={(e) => setForm((f) => ({ ...f, subject: e.target.value }))} /></label>
             <label className="dcreate__field"><span>Marks</span><input className="phx__input" type="number" min={1} value={form.marks} data-testid="assignments-marks" onChange={(e) => setForm((f) => ({ ...f, marks: e.target.value }))} /></label>
             <label className="dcreate__field"><span>Due</span><input className="phx__input" type="date" value={form.dueOn} data-testid="assignments-due" onChange={(e) => setForm((f) => ({ ...f, dueOn: e.target.value }))} /></label>
             <label className="dcreate__field"><span>Production</span>
@@ -118,7 +171,7 @@ export function AssignmentsBoard({ projects }: { projects: readonly { id: string
               </select>
             </label>
           </div>
-          <label className="dcreate__field"><span>Instructions</span><textarea className="phx__input" rows={4} maxLength={8000} value={form.instructions} data-testid="assignments-instructions" onChange={(e) => setForm((f) => ({ ...f, instructions: e.target.value }))} /></label>
+          <label className="dcreate__field"><span>Brief</span><textarea className="phx__input" rows={4} maxLength={8000} value={form.instructions} data-testid="assignments-instructions" onChange={(e) => setForm((f) => ({ ...f, instructions: e.target.value }))} /></label>
           {error === null ? null : <p className="tlib__error" role="alert">{error}</p>}
           <div className="tlib__dialog-actions">
             <button type="button" className="button button--ghost button--sm" data-testid="assignments-draft" onClick={() => { void create(false); }}>Save draft</button>
@@ -127,30 +180,30 @@ export function AssignmentsBoard({ projects }: { projects: readonly { id: string
         </section>
       ) : null}
       {rows === null ? <p className="tprof__muted" aria-busy="true">Loading…</p>
-        : shown.length === 0 ? <p className="tlib__empty" data-testid="assignments-empty">{rows.length === 0 ? 'No assignments yet.' : `None ${CHIP_LABEL[chip].toLowerCase()}.`}</p> : (
-          <ul className="sasg__list">
-            {shown.map((a) => {
-              const st = stateOf(a);
-              return (
-                <li key={a.id}>
-                  <Link href={hrefFor('assignment', a.id)} className={`sasg__card is-${st}`} data-testid="assignment" data-assignment={a.id} data-state={st}>
-                    <strong>{a.title}</strong>
-                    <span className="tprof__muted">{[a.subject, a.marks === null ? null : `${a.marks} marks`, a.projectTitle].filter((x) => x !== null).join(' · ')}</span>
-                    <span>{STATE_LABEL[st]}{a.mySubmission?.grade == null ? '' : ` · ${a.mySubmission.grade}`}</span>
-                    <span className="tprof__muted">{a.dueOn === null ? 'No due date' : `${a.overdue ? 'Was due' : 'Due'} ${a.dueOn}`} · set by {a.isAuthor ? 'you' : a.author}</span>
-                  </Link>
-                </li>
-              );
-            })}
+        : shown.length === 0 ? <p className="stu__empty" data-testid="assignments-empty">{rows.length === 0 ? 'No assignments yet.' : `None ${CHIP_LABEL[chip].toLowerCase()}.`}</p> : (
+          <ul className="stu__grid" data-testid="assignments-grid">
+            {shown.map((a) => <li key={a.id}><AssignmentCard a={a} /></li>)}
           </ul>
         )}
     </div>
   );
 }
 
+/**
+ * One assignment as preview36 draws it: the title, who set it and when it is
+ * due, the status; then the draft and its scenes side by side, or one scene
+ * opened to plan (`?scene=<key>`). The app's own parts of it follow underneath:
+ * handing in a file or a production, a study board for it, the feedback, and —
+ * for whoever set it — every submission to grade, each draft one click away
+ * (`?student=<id>`, read-only).
+ */
 export function AssignmentDetail({ id, projects }: { id: string; projects: readonly { id: string; title: string }[] }): React.ReactElement {
+  const params = useSearchParams();
+  const sceneKey = params.get('scene');
+  const studentParam = params.get('student');
   const [a, setA] = useState<Assignment | null | undefined>(undefined);
   const [subs, setSubs] = useState<Submission[] | null>(null);
+  const [read, setRead] = useState<DraftRead | null | undefined>(undefined);
   const [projectId, setProjectId] = useState('');
   const [grades, setGrades] = useState<Record<string, { grade: string; feedback: string }>>({});
   const [error, setError] = useState<string | null>(null);
@@ -161,7 +214,13 @@ export function AssignmentDetail({ id, projects }: { id: string; projects: reado
     const b = (await r.json()) as { assignment: Assignment; submissions: Submission[] | null };
     setA(b.assignment); setSubs(b.submissions);
   }, [id]);
+  const loadDraft = useCallback(async () => {
+    const q = studentParam === null ? '' : `?student=${encodeURIComponent(studentParam)}`;
+    const r = await fetch(`/api/assignments/${id}/draft${q}`).catch(() => null);
+    setRead(r === null || !r.ok ? null : (await r.json()) as DraftRead);
+  }, [id, studentParam]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void loadDraft(); }, [loadDraft]);
   const submit = async (status: 'in_progress' | 'submitted', file: File | null): Promise<void> => {
     setBusy(true);
     try {
@@ -191,73 +250,128 @@ export function AssignmentDetail({ id, projects }: { id: string; projects: reado
   if (a === undefined) return <p className="tprof__muted" aria-busy="true">Loading…</p>;
   if (a === null) return <p className="tlib__empty" data-testid="assignment-missing">No such assignment — or it is a draft only its author can see.</p>;
   const mine = a.mySubmission;
+  const reviewing = studentParam !== null && a.isAuthor;
+  const reviewed = reviewing ? subs?.find((s) => s.studentId === studentParam) ?? null : null;
+  const base = `/students/assignments/${id}${reviewing ? `?student=${encodeURIComponent(studentParam ?? '')}` : ''}`;
+  const sceneHref = (key: string): string => `${base}${reviewing ? '&' : '?'}scene=${encodeURIComponent(key)}`;
+  const scenes = read?.draft?.scenes ?? [];
+  const openAt = sceneKey === null ? -1 : scenes.findIndex((s) => s.key === sceneKey);
+  const openScene = scenes[openAt];
+  const working = a.publishedAt !== null && (!a.isAuthor || reviewing);
+  const status = mine === null ? 'todo' : mine.status;
+  const lede = [byLine(a), a.subject, a.dueOn === null ? 'no due date' : `due ${dayMonth(a.dueOn)}`, a.marks === null ? null : `${a.marks} marks`]
+    .filter((x): x is string => x !== null && x !== '').join(' · ');
   return (
-    <div className="dhome__stack" data-testid="assignment-detail">
-      <section className="tprof__panel">
-        <h2 className="tprof__panel-title">{a.title}</h2>
-        <p className="tprof__muted">{[a.subject, a.marks === null ? null : `${a.marks} marks`, a.dueOn === null ? 'No due date' : `Due ${a.dueOn}`, `set by ${a.isAuthor ? 'you' : a.author}`].filter((x) => x !== null).join(' · ')}</p>
-        {a.publishedAt === null ? <p data-testid="assignment-draft">Draft — only you can see it. <button type="button" className="button button--ghost button--sm" data-testid="assignment-publish" onClick={() => { void publish(); }}>Publish</button></p> : null}
-        {a.instructions === null ? <p className="tprof__muted">No instructions.</p> : <p className="sasg__instructions">{a.instructions}</p>}
-      </section>
-      {a.publishedAt === null ? null : (
-        <section className="tprof__panel" data-testid="assignment-mine">
-          <h3 className="tprof__panel-title">Your submission</h3>
-          <p data-testid="assignment-mine-status">{mine === null ? 'Not started' : mine.status === 'in_progress' ? 'In progress' : mine.status === 'submitted' ? `Submitted ${mine.submittedAt?.slice(0, 10) ?? ''}` : `Graded: ${mine.grade ?? ''}`}</p>
-          {mine?.file == null ? null : <p><a href={mine.file.url} target="_blank" rel="noopener noreferrer">{mine.file.name}</a></p>}
-          {mine?.projectTitle == null ? null : <p>Production: {mine.projectTitle}</p>}
-          {mine?.status === 'graded' ? (
-            <div className="tprof__panel" data-testid="assignment-feedback">
-              <p><strong>{mine.grade}</strong> · by {mine.gradedBy}</p>
-              <p>{mine.feedback ?? 'No written feedback.'}</p>
+    <div className="stu" data-testid="assignment-detail">
+      <nav className="stu__crumbs" aria-label="Assignment">
+        <Link href="/students/assignments">Assignments</Link>
+        <span aria-hidden="true">›</span>
+        {sceneKey === null ? <b>{a.title}</b> : (
+          <>
+            <Link href={base}>{a.title}</Link>
+            <span aria-hidden="true">›</span>
+            <b>{openScene === undefined ? 'Scene' : sceneLabel(openScene, openAt)}</b>
+          </>
+        )}
+        {reviewing ? <span className="stu__crumbs-note" data-testid="assignment-reviewing">· {reviewed?.student ?? 'A student'}’s draft, read only</span> : null}
+      </nav>
+      {sceneKey !== null && working && read !== null && read !== undefined ? (
+        <ScenePlan key={sceneKey} assignmentId={id} read={read} setRead={setRead} sceneKey={sceneKey} readOnly={reviewing || read.locked} sceneHref={sceneHref} />
+      ) : (
+        <>
+          <header className="stu__head">
+            <div>
+              <h2 className="stu__title" data-testid="assignment-title">{a.title}</h2>
+              <p className="stu__lede">{lede}</p>
             </div>
-          ) : (
-            <>
-              {/* Appendix J, J.6: a study board started from this assignment. */}
-              <AssignmentBoard title={a.title} instructions={a.instructions} />
-              <label className="dcreate__field"><span>Submit a production</span>
-                <select className="pid__select" value={projectId} data-testid="assignment-project" onChange={(e) => setProjectId(e.target.value)}>
-                  <option value="">None</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
+            {a.publishedAt !== null && !a.isAuthor ? (
+              <label className="stu__status">
+                <span className="studoc__sr">Status</span>
+                <select className="pid__select" data-testid="assignment-status-select" value={status} disabled={busy || status === 'graded'}
+                  onChange={(e) => { const v = e.target.value; if (v === 'in_progress' || v === 'submitted') void submit(v, null); }}>
+                  <option value="todo" disabled={mine !== null}>Not started</option>
+                  <option value="in_progress">In progress</option>
+                  <option value="submitted">Submitted</option>
+                  {status === 'graded' ? <option value="graded">Graded</option> : null}
                 </select>
               </label>
-              <label className="dcreate__field"><span>…or a file (PDF or image)</span>
-                <input type="file" accept="application/pdf,image/png,image/jpeg,image/webp" disabled={busy} data-testid="assignment-file"
-                  onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) void submit('in_progress', f); }} />
-              </label>
-              <div className="tlib__dialog-actions">
-                <button type="button" className="button button--primary button--sm" disabled={busy} data-testid="assignment-submit" onClick={() => { void submit('submitted', null); }}>Submit</button>
-              </div>
-            </>
+            ) : null}
+          </header>
+          {a.publishedAt === null ? <p data-testid="assignment-draft">Draft — only you can see it. <button type="button" className="button button--ghost button--sm" data-testid="assignment-publish" onClick={() => { void publish(); }}>Publish</button></p> : null}
+          {working ? (
+            read === undefined ? <p className="tprof__muted" aria-busy="true">Loading…</p>
+              : read === null ? <p className="tlib__error" role="alert" data-testid="assignment-work-unreadable">The draft could not be read just now.</p>
+                : <AssignmentWork key={reviewing ? `review-${studentParam ?? ''}` : 'mine'} assignmentId={id} title={a.title} brief={a.instructions}
+                    read={read} setRead={setRead} readOnly={reviewing} sceneHref={sceneHref} onStarted={() => { void load(); }} />
+          ) : (
+            <section className="stu__panel" data-testid="assignment-brief">
+              <h3 className="stu__panel-title">Brief</h3>
+              {a.instructions === null ? <p className="tprof__muted">No instructions.</p> : <p className="sasg__instructions">{a.instructions}</p>}
+            </section>
           )}
-        </section>
-      )}
-      {subs === null ? null : (
-        <section className="tprof__panel" data-testid="assignment-submissions">
-          <h3 className="tprof__panel-title">Submissions <span className="tprof__pill">{subs.length}</span></h3>
-          {subs.length === 0 ? <p className="tlib__empty">Nobody has submitted yet.</p> : (
-            <ul className="dhome__activity">
-              {subs.map((s) => (
-                <li key={s.id} className="dhome__event" data-testid="submission" data-submission={s.id} data-status={s.status}>
-                  <span className="dhome__event-what">
-                    {s.student} — {s.status === 'graded' ? `graded ${s.grade ?? ''}` : s.status === 'submitted' ? 'submitted' : 'in progress'}
-                    {s.file === null ? null : <> · <a href={s.file.url} target="_blank" rel="noopener noreferrer">{s.file.name}</a></>}
-                    {s.projectTitle === null ? null : ` · ${s.projectTitle}`}
-                  </span>
-                  {s.status !== 'submitted' ? null : (
-                    <span className="tlib__form-row">
-                      <input className="phx__input" placeholder="Grade" maxLength={20} aria-label={`Grade for ${s.student}`} value={grades[s.id]?.grade ?? ''} data-testid={`grade-${s.id}`}
-                        onChange={(e) => setGrades((g) => ({ ...g, [s.id]: { grade: e.target.value, feedback: g[s.id]?.feedback ?? '' } }))} />
-                      <input className="phx__input" placeholder="Feedback" maxLength={4000} aria-label={`Feedback for ${s.student}`} value={grades[s.id]?.feedback ?? ''} data-testid={`feedback-${s.id}`}
-                        onChange={(e) => setGrades((g) => ({ ...g, [s.id]: { grade: g[s.id]?.grade ?? '', feedback: e.target.value } }))} />
-                      <button type="button" className="button button--ghost button--sm" data-testid={`grade-save-${s.id}`} onClick={() => { void grade(s); }}>Grade</button>
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
+          {a.publishedAt === null || a.isAuthor ? null : (
+            <section className="stu__panel" data-testid="assignment-mine">
+              <h3 className="stu__panel-title">Your submission</h3>
+              <p data-testid="assignment-mine-status">{mine === null ? 'Not started' : mine.status === 'in_progress' ? 'In progress' : mine.status === 'submitted' ? `Submitted ${mine.submittedAt?.slice(0, 10) ?? ''}` : `Graded: ${mine.grade ?? ''}`}</p>
+              {mine?.file == null ? null : <p><a href={mine.file.url} target="_blank" rel="noopener noreferrer">{mine.file.name}</a></p>}
+              {mine?.projectTitle == null ? null : <p>Production: {mine.projectTitle}</p>}
+              {mine?.status === 'graded' ? (
+                <div className="tprof__panel" data-testid="assignment-feedback">
+                  <p><strong>{mine.grade}</strong> · by {mine.gradedBy}</p>
+                  <p>{mine.feedback ?? 'No written feedback.'}</p>
+                </div>
+              ) : (
+                <>
+                  <p className="stu__mini">Your draft above is handed in with it; add a production or a file if the brief asks for one.</p>
+                  {/* Appendix J, J.6: a study board started from this assignment. */}
+                  <AssignmentBoard title={a.title} instructions={a.instructions} />
+                  <label className="dcreate__field"><span>Submit a production</span>
+                    <select className="pid__select" value={projectId} data-testid="assignment-project" onChange={(e) => setProjectId(e.target.value)}>
+                      <option value="">None</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
+                    </select>
+                  </label>
+                  <label className="dcreate__field"><span>…or a file (PDF or image)</span>
+                    <input type="file" accept="application/pdf,image/png,image/jpeg,image/webp" disabled={busy} data-testid="assignment-file"
+                      onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) void submit('in_progress', f); }} />
+                  </label>
+                  <div className="tlib__dialog-actions">
+                    <button type="button" className="button button--primary button--sm" disabled={busy} data-testid="assignment-submit" onClick={() => { void submit('submitted', null); }}>Submit</button>
+                  </div>
+                </>
+              )}
+            </section>
           )}
-        </section>
+          {subs === null || reviewing ? null : (
+            <section className="stu__panel" data-testid="assignment-submissions">
+              <h3 className="stu__panel-title">Submissions <span className="tprof__pill">{subs.length}</span></h3>
+              {subs.length === 0 ? <p className="tlib__empty">Nobody has submitted yet.</p> : (
+                <ul className="dhome__activity">
+                  {subs.map((s) => (
+                    <li key={s.id} className="dhome__event" data-testid="submission" data-submission={s.id} data-status={s.status}>
+                      <span className="dhome__event-what">
+                        {s.student} — {s.status === 'graded' ? `graded ${s.grade ?? ''}` : s.status === 'submitted' ? 'submitted' : 'in progress'}
+                        {s.file === null ? null : <> · <a href={s.file.url} target="_blank" rel="noopener noreferrer">{s.file.name}</a></>}
+                        {s.projectTitle === null ? null : ` · ${s.projectTitle}`}
+                        {' · '}<Link href={`/students/assignments/${id}?student=${encodeURIComponent(s.studentId)}`} data-testid={`submission-draft-${s.id}`}>Open the draft</Link>
+                      </span>
+                      {s.status !== 'submitted' ? null : (
+                        <span className="tlib__form-row">
+                          <input className="phx__input" placeholder="Grade" maxLength={20} aria-label={`Grade for ${s.student}`} value={grades[s.id]?.grade ?? ''} data-testid={`grade-${s.id}`}
+                            onChange={(e) => setGrades((g) => ({ ...g, [s.id]: { grade: e.target.value, feedback: g[s.id]?.feedback ?? '' } }))} />
+                          <input className="phx__input" placeholder="Feedback" maxLength={4000} aria-label={`Feedback for ${s.student}`} value={grades[s.id]?.feedback ?? ''} data-testid={`feedback-${s.id}`}
+                            onChange={(e) => setGrades((g) => ({ ...g, [s.id]: { grade: g[s.id]?.grade ?? '', feedback: e.target.value } }))} />
+                          <button type="button" className="button button--ghost button--sm" data-testid={`grade-save-${s.id}`} onClick={() => { void grade(s); }}>Grade</button>
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+          {error === null ? null : <p className="tlib__error" role="alert">{error}</p>}
+        </>
       )}
-      {error === null ? null : <p className="tlib__error" role="alert">{error}</p>}
     </div>
   );
 }
