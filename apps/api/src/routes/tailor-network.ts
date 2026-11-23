@@ -136,7 +136,10 @@ export const CAPABILITIES: LibrarySpec = {
 /* ── purchase orders ─────────────────────────────────────────────────────── */
 
 interface PoRow {
-  id: string; project_id: string; project_title: string; vendor_id: string; vendor_name: string;
+  id: string; project_id: string; project_title: string;
+  /* Null on an order issued to somebody outside the network (0134): party_name says who, issued_to what kind. */
+  vendor_id: string | null; vendor_name: string | null;
+  issued_to: string | null; issued_category: string | null; party_name: string | null; scene_key: string | null;
   title: string; change_key: string | null; character_id: string | null; character_name: string | null;
   status: string; ordered_on: string; due_on: string | null; delivered_on: string | null;
   currency: string; note: string | null; total_minor: string; line_count: string;
@@ -154,6 +157,7 @@ export function poReference(id: string): string {
 
 const PO_SELECT = `
   select po.id, po.project_id, p.title as project_title, po.vendor_id, v.name as vendor_name,
+         po.issued_to, po.issued_category, po.party_name, po.scene_key,
          po.title, po.change_key, po.character_id, c.canonical_name as character_name,
          po.status, po.ordered_on::text, po.due_on::text, po.delivered_on::text, po.currency, po.note,
          coalesce((select round(sum(l.quantity * l.rate_minor)) from purchase_order_lines l
@@ -164,7 +168,7 @@ const PO_SELECT = `
          po.created_at, u.display_name as created_by_name, u.email as created_by_email
   from purchase_orders po
   join projects p on p.id = po.project_id
-  join vendors v on v.id = po.vendor_id
+  left join vendors v on v.id = po.vendor_id
   left join characters c on c.id = po.character_id
   left join users u on u.id = po.created_by`;
 
@@ -192,6 +196,11 @@ function toPo(r: PoRow, lines: LineRow[]): Record<string, unknown> {
     projectTitle: r.project_title,
     vendorId: r.vendor_id,
     vendorName: r.vendor_name,
+    /** Who an order outside the network is for, and what kind of party (0134). Null on an order to a workshop. */
+    issuedTo: r.issued_to,
+    issuedCategory: r.issued_category,
+    partyName: r.party_name,
+    sceneKey: r.scene_key,
     title: r.title,
     changeKey: r.change_key,
     characterId: r.character_id,
@@ -221,8 +230,8 @@ export async function readPos(tx: OrgTx, where: string, params: unknown[]): Prom
   return rows.map((r) => toPo(r, lines.get(r.id) ?? []));
 }
 
-/** One order line from a request, or a sentence saying what is wrong with it. */
-function readLine(raw: unknown, index: number): { description: string; quantity: number; unit: string; rateMinor: number } | string {
+/** One order line from a request, or a sentence saying what is wrong with it. Billing's own order form reads lines through this too. */
+export function readLine(raw: unknown, index: number): { description: string; quantity: number; unit: string; rateMinor: number } | string {
   if (raw === null || typeof raw !== 'object') return `line ${index + 1} must be an object`;
   const l = raw as Record<string, unknown>;
   const extra = unknownFields(l, ['description', 'quantity', 'unit', 'rateMinor']);

@@ -114,6 +114,8 @@ import { registerTailorRequests } from './routes/tailor-requests.js';
 import { registerTailorSends } from './routes/tailor-sends.js';
 import { registerDesignerHome } from './routes/designer-home.js';
 import { registerBilling } from './routes/billing.js';
+// PROPOSAL — Billing's create forms (preview36 completion). Migration 0134.
+import { registerBillingForms } from './routes/billing-forms.js';
 import { registerDesignerCreate } from './routes/designer-create.js';
 import { registerCharacterProfiles } from './routes/character-profiles.js';
 import { registerStudents } from './routes/students.js';
@@ -874,6 +876,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerTailorDesk(app, workshopRoute, storage);
   registerDesignerHome(app, orgRoute, storage);
   registerBilling(app, orgRoute);
+  registerBillingForms(app, orgRoute, storage);
   registerCharacterProfiles(app, orgRoute, storage);
   registerStudents(app, orgRoute, storage);
   registerTalentMarket(app, orgRoute, storage);
