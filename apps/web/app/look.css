@@ -213,31 +213,37 @@
 
 /* ══ THE COMPONENTS (17.6): restyled once, so every screen inherits ══ */
 
-/* ── buttons ───────────────────────────────────────────────────────────────
- * Primary: 40px (36px compact), radius 12, navy, Inter 600 14px; hover lifts
- * with --shadow-2. No navy hard-coded edge (the old #0f2743 border is gone). */
+/* ── buttons, as preview36 draws them (the look as preview36 draws it, 23–24 November 2026) ──
+ * Primary: preview36's steel pill (`.btn-primary`, design 6613): 27px, the
+ * serif at 700 12px, steel top to bottom with navy-black words (9.76:1).
+ * Ghost and secondary: its soft button (`.btn-ghost`, `.btn-secondary`): 29px,
+ * a 9px corner, prussian 7% into the card, the navy words. preview36 has one
+ * size, so compact buttons only tighten their sides. */
 .button {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  height: 40px; padding: 0 16px; border: 1px solid transparent; border-radius: 12px;
-  font: 600 14px var(--font-sans); white-space: nowrap;
-  transition: background var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease);
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 27px; padding: 0 14px; border: 1px solid var(--chrome-edge); border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, var(--chrome-from), var(--chrome-to)); color: var(--chrome-ink);
+  box-shadow: 0 1px 3px rgba(20, 35, 59, .18);
+  font: 700 12px/15px var(--font-serif); letter-spacing: .005em; white-space: nowrap;
+  transition: box-shadow var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease);
 }
-.button:hover:not(:disabled) { box-shadow: var(--shadow-2); }
-.button--sm, .button--small { height: 36px; padding: 0 12px; font-size: 13px; border-radius: 10px; }
-/* Ghost: the card ground, one rule, secondary ink; the edge turns navy on hover. */
-.button--ghost {
-  background: var(--surface); color: var(--ink-secondary); border: 1px solid var(--rule); box-shadow: none;
+.button:hover:not(:disabled) { background: linear-gradient(180deg, var(--chrome-hover-from), var(--chrome-hover-to)); box-shadow: 0 1px 3px rgba(20, 35, 59, .18); }
+.button--sm, .button--small { padding: 0 12px; font-size: 12px; }
+.button--ghost, .button--secondary {
+  height: 29px; padding: 0 12px; border: 1px solid var(--soft-edge); border-radius: 9px;
+  background: var(--soft); color: var(--accent); box-shadow: none;
 }
-.button--ghost:hover:not(:disabled) { border-color: var(--accent); box-shadow: none; }
-.button--danger:hover:not(:disabled) { box-shadow: none; }
-/* THE one special action: the gold pill. Only "Prepare a proposal",
-   "Choose <plan>" and the sign-in's primary wear it (17.6). */
+.button--ghost:hover:not(:disabled), .button--secondary:hover:not(:disabled) { border-color: var(--accent); background: var(--card); box-shadow: none; }
+/* A destructive action: the soft button's shape in the warning's colours. */
+.button--danger { height: 29px; border-radius: 9px; background: var(--surface); color: var(--warn-ink); border: 1px solid rgba(155, 59, 34, .35); box-shadow: none; }
+.button--danger:hover:not(:disabled) { background: var(--warn-bg); border-color: var(--warn-ink); box-shadow: none; }
+/* THE one special action: preview36's honey pill (the Menu bar's Proposal). "Choose <plan>" wears it; the sign-in's primary keeps its own gold (see THE SIGN-IN). */
 .button--gold {
-  background: var(--pill-gold-bg); color: var(--pill-gold-ink); border: 0; border-radius: var(--radius-pill);
-  font-weight: 700; font-size: 13px; padding: 0 18px;
-  box-shadow: 0 6px 16px -8px rgba(196, 138, 44, .8);
+  height: 34px; padding: 0 16px; border: 1px solid var(--honey-edge); border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, var(--honey-from), var(--honey-to)); color: var(--honey-ink);
+  box-shadow: 0 2px 5px rgba(20, 35, 59, .18), inset 0 1px 0 rgba(255, 255, 255, .7);
 }
-.button--gold:hover:not(:disabled) { background: var(--pill-gold-bg); filter: brightness(1.03); box-shadow: 0 10px 24px -10px rgba(196, 138, 44, .9); }
+.button--gold:hover:not(:disabled) { background: linear-gradient(180deg, var(--honey-from), var(--honey-to)); filter: brightness(1.04); }
 
 /* ── a button on a phone (before the deploy, 23 November 2026) ─────────────
  * Below 700px a label longer than its row wraps inside the button, which grows
@@ -249,8 +255,8 @@
  * places that meant one line or a size: the file chooser's ellipsis, and the
  * families' 40px actions (whose own 30px minimum predates the fixed height). */
 @media (max-width: 700px) {
-  .button { max-width: 100%; height: auto; min-height: 40px; padding-block: 8px; white-space: normal; }
-  .button--sm, .button--small { min-height: 36px; padding-block: 6px; }
+  .button { max-width: 100%; height: auto; min-height: 27px; padding-block: 5px; white-space: normal; }
+  .button--ghost, .button--secondary, .button--danger { min-height: 29px; padding-block: 6px; }
   .psu__file-btn { max-width: 160px; white-space: nowrap; }
   .sizes-family__actions .button { min-height: 40px; }
   /* Scene Studio's stale-parse banner: the words keep the first row, the two buttons wrap beneath them. */
@@ -263,40 +269,42 @@
   .button { min-height: var(--tap-target); }
 }
 
-/* ── chips and pills: 28px, a pill's corners, 12.5px Inter 600 ──────────── */
+/* ── chips: preview36's filter chips (`.kn-chips button`): 30px, borderless,
+ * the serif at 600 12px on the soft ochre ground; the chosen one navy. ── */
 .chip {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 11px;
-  border-radius: var(--radius-pill); background: var(--surface); border: 1px solid var(--rule-soft);
-  font: 600 12.5px var(--font-sans); color: var(--ink-secondary);
+  display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px;
+  border-radius: var(--radius-pill); background: var(--count-bg); border: 1px solid transparent;
+  font: 600 12px var(--font-serif); color: var(--ink);
 }
-.chip:hover { border-color: var(--accent); color: var(--ink-secondary); }
-/* Selected: navy text on the panel ground with a navy edge — not a filled block. */
-.chip.is-active { background: var(--panel); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.chip:hover { border-color: var(--rule-soft); color: var(--ink); }
+.chip.is-active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 
-/* ── tabs: text tabs, a 2px gold underline on the current one ───────────── */
+/* ── tabs: preview36's tab bar (`.pw-tabs`, design 5586–5591, 6512): a green
+ * tray with a 4px green rule on its left, each tab the serif at 600 13px, the
+ * current one a solid navy pill, counts in small mono pills. (The bar is
+ * sticky, parity.css.) ── */
 .ptabs {
-  gap: 24px; padding: 8px 0 0; margin: 0 0 18px; border: 0;
-  border-bottom: 1px solid var(--rule-soft); border-radius: 0;
-  /* The bar is sticky (parity.css), so it keeps the page's ground behind it. */
-  background: var(--ground);
+  gap: 4px; padding: 5px; margin: 0 0 16px; border: 1px solid var(--tabs-edge); border-left: 4px solid var(--tabs-rule);
+  border-radius: 14px; background: var(--tabs);
 }
 .ptabs__tab {
-  padding: 0 0 11px; border-radius: 0; background: none; color: var(--ink-tertiary);
-  font: 600 13.5px var(--font-sans);
+  gap: 7px; padding: 9px 14px; border-radius: 10px; background: transparent; color: var(--ink-body); box-shadow: none;
+  font: 600 13px var(--font-serif); letter-spacing: .005em;
 }
-.ptabs__tab:hover { background: none; color: var(--ink-secondary); }
-.ptabs__tab.is-current { background: none; color: var(--accent); box-shadow: inset 0 -2px 0 var(--highlight); }
+.ptabs__tab:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); color: var(--accent); }
+.ptabs__tab.is-current { background: var(--accent); color: var(--on-accent); box-shadow: none; }
 .ptabs__count {
-  font-family: var(--font-sans); font-variant-numeric: tabular-nums; border-radius: var(--radius-pill);
-  background: var(--panel); border: 1px solid var(--rule-faint); color: var(--ink-secondary);
+  padding: 1px 7px; border: 0; border-radius: var(--radius-pill); background: rgba(27, 58, 92, .1); color: inherit;
+  font: 700 10.5px var(--font-mono); font-variant-numeric: tabular-nums;
 }
-.ptabs__tab.is-current .ptabs__count { background: var(--panel); color: var(--accent); }
-.ptabs--profile { gap: 20px; padding: 0; margin-bottom: 14px; background: none; border-radius: 0; }
-.ptabs--profile .ptabs__tab { padding: 0 0 10px; border-radius: 0; color: var(--ink-tertiary); }
-.ptabs--profile .ptabs__tab.is-current { color: var(--accent); }
-.ptabs__tab:focus-visible { box-shadow: var(--focus-ring); border-radius: 6px; }
+.ptabs__tab.is-current .ptabs__count { background: rgba(255, 255, 255, .2); color: var(--on-accent); }
+/* A profile's tabs (preview36 `.tp-tabs`): the smaller bar on the panel ground. */
+.ptabs--profile { gap: 3px; padding: 4px; margin-bottom: 14px; background: var(--panel); border: 1px solid var(--rule); border-radius: 13px; }
+.ptabs--profile .ptabs__tab { padding: 8px 13px; border-radius: 9px; font-size: 12.5px; color: var(--nav-item); }
+.ptabs--profile .ptabs__tab.is-current { color: var(--on-accent); }
+.ptabs__tab:focus-visible { box-shadow: var(--focus-ring); }
 @media (max-width: 767px) {
-  .ptabs { gap: 18px; }
+  .ptabs { gap: 4px; }
 }
 
 /* ── inputs: 40px, radius 10, one rule; the label above in 12px Inter 600 ── */
@@ -315,8 +323,8 @@
 }
 .field__error { color: var(--warn-ink); font-size: 13px; }
 
-/* ── panels and cards ──────────────────────────────────────────────────── */
-.panel { border-color: var(--rule-soft); border-radius: var(--radius-panel); box-shadow: var(--shadow-1); }
+/* ── panels and cards: preview36's are flat — the ivory ground, one soft rule, no shadow ── */
+.panel { border-color: var(--rule-soft); border-radius: var(--radius-panel); box-shadow: none; }
 .panel__headline { font-size: var(--size-h3); }
 /* An empty state: a 48px colour icon, one sentence, one action. The icon is
    the section's own (PageShell sets --area-icon from lib/area-icons.ts). */
@@ -326,19 +334,20 @@
   background: var(--area-icon, url('/icons/fluent/file-folder.svg')) center / contain no-repeat;
 }
 
-/* ── KPI cards: a kicker, a 34px Fraunces figure, one line of context, and a
- * 3px top border in the meaning colour (never decoration) ── */
+/* ── KPI tiles: preview36's `.dw-stat` — white, one rule, a 14px corner, a 3px
+ * strip down the left edge (navy, navy, ochre, green in its order), a small
+ * caps kicker, a 26px serif figure and one monospace line of context in green. ── */
 .dhome__tile {
-  gap: 6px; padding: 14px 16px; border: 1px solid var(--rule-soft); border-top: 3px solid var(--accent);
-  border-radius: var(--radius-card); box-shadow: var(--shadow-1);
+  position: relative; overflow: hidden; gap: 0; padding: 13px; border: 1px solid var(--rule); border-radius: 14px;
+  background: var(--card); box-shadow: none;
 }
-/* The approved design's alternation (Prussian first, ochre second — Update 2,
-   Prompt 2b, C.3), moved from the left edge to the top. No role colour here:
-   a generic tile cannot say which role a figure belongs to. */
-.dhome__tile:nth-child(2) { border-left-color: var(--rule-soft); border-top-color: var(--highlight); }
-.dhome__tile dt { font-size: 11px; letter-spacing: .12em; }
-.dhome__tile dd, .dhome__tile strong { font-size: var(--size-display-3); line-height: 1.05; font-variant-numeric: tabular-nums; }
-.dhome__tile small { font-size: 12.5px; }
+.dhome__tile::before { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 3px; background: var(--accent); }
+.dhome__tile:nth-child(3)::before { background: var(--highlight); }
+.dhome__tile:nth-child(4)::before { background: var(--delta-up); }
+.dhome__tile:nth-child(2) { border-color: var(--rule); }
+.dhome__tile dt, .dhome__tile .dhome__label { font: 700 10.5px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.dhome__tile dd, .dhome__tile strong { margin: 3px 0 0; font: 600 var(--size-figure)/1 var(--font-serif); color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
+.dhome__tile small { display: block; margin-top: 5px; font: 600 11px/1.35 var(--font-mono); color: var(--delta-up); }
 
 /* ── production posters: the HTML's posterBG by content type, with a shade
  * under the title so white text clears AA on the light end of each tone ── */
@@ -596,7 +605,13 @@ table td, table th, .sidebar__count, .menubar__count { font-variant-numeric: tab
 .signin__chip:focus-within { box-shadow: var(--focus-ring); }
 .signin__chip.is-on { color: var(--accent); background: var(--panel); border-color: var(--accent); }
 .signin__actions { display: flex; align-items: center; gap: 22px; margin-top: 26px; }
-.signin__primary { height: 44px; padding: 0 24px; font-size: 14.5px; }
+.signin__primary {
+  height: 44px; padding: 0 24px; border: 0; border-radius: var(--radius-pill);
+  background: var(--pill-gold-bg); color: var(--pill-gold-ink); font: 700 14.5px var(--font-sans);
+  box-shadow: 0 6px 16px -8px rgba(196, 138, 44, .8);
+}
+/* The sign-in keeps its own gold primary, whatever the shared buttons wear (the look as preview36 draws it). */
+.signin__primary:hover:not(:disabled) { background: var(--pill-gold-bg); filter: brightness(1.03); box-shadow: 0 10px 24px -10px rgba(196, 138, 44, .9); }
 .signin__error { margin: 12px 0 0; }
 
 /* 18.6 — under 1024px the navy panel is a 260px banner on top. */
@@ -643,8 +658,8 @@ table td, table th, .sidebar__count, .menubar__count { font-variant-numeric: tab
 .toast__message { animation-name: look-toast-in; }
 /* A link inside a sentence is underlined, so it is not told apart by colour alone. */
 .link { text-decoration: underline; text-underline-offset: 2px; }
-/* A KPI tile's line of context, now its second <dd> so the list is a list. */
-.dhome__tile dd.dhome__tile-note { font: 400 12.5px/1.3 var(--font-sans); color: var(--ink-tertiary); font-variant-numeric: normal; }
+/* A KPI tile's line of context, now its second <dd> so the list is a list — preview36's monospace line in green. */
+.dhome__tile dd.dhome__tile-note { margin-top: 5px; font: 600 11px/1.35 var(--font-mono); color: var(--delta-up); font-variant-numeric: normal; }
 
 /* A role's home: each tile opens with its area's colour icon (17.4). */
 .rol__tile { gap: 4px; padding: 14px; border-radius: var(--radius-card); background: var(--surface); border-color: var(--rule-soft); box-shadow: var(--shadow-1); }
@@ -1990,3 +2005,4 @@ main.main { view-transition-name: look-page; }
     row-gap: 2px; padding: 8px 8px 10px 14px; border-radius: var(--radius-card);
   }
 }
+
