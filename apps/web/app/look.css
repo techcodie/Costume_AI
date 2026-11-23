@@ -2469,6 +2469,8 @@ a.echip:hover, a.echip:focus-visible { border-color: var(--accent); color: var(-
 .dstudio-m2m { display: flex; flex-direction: column; gap: 16px; padding: 18px; background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius-panel); }
 .dstudio-m2m__clients { align-self: start; min-width: 0; padding: 14px; background: var(--surface); border: 1px solid var(--rule-soft); border-radius: 14px; }
 .dstudio-m2m__title { margin: 0 0 8px; font: 600 17px var(--font-serif); color: var(--ink-secondary); }
+/* preview36's "+ Add Client": the card's full-width primary action, under the people. */
+.dstudio-m2m__clients .dstudio-addclient { align-self: stretch; justify-content: center; width: 100%; margin-top: 10px; }
 
 /* ── Tech pack creator (preview36 `dw-techpack`: Request Summary's rows, the two full-width actions) ── */
 .dstudio-pack__summary { display: flex; flex-direction: column; gap: 4px; margin: 0 0 6px; padding: 10px 12px; background: var(--inset); border-radius: 10px; }
@@ -2478,6 +2480,9 @@ a.echip:hover, a.echip:focus-visible { border-color: var(--accent); color: var(-
 .dstudio-pack__acts { display: grid; gap: 8px; }
 .dstudio-pack__acts .button { justify-content: center; width: 100%; }
 .dstudio-pack__past { margin-top: 10px; }
+/* preview36's library tiles: four to a row, taller than wide. */
+.dstudio-pack__designs .dcreate__picks { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.dstudio-pack__designs .dcreate__picks img { aspect-ratio: 3 / 4; }
 
 /* ── Measurements library (preview36 `dw-mlib`: the "Measurement Profiles" card with its navy head) ── */
 .dstudio-mlib__profiles { align-self: start; min-width: 0; overflow: hidden; background: var(--surface); border: 1px solid var(--rule-soft); border-radius: 14px; }
@@ -2497,6 +2502,7 @@ a.echip:hover, a.echip:focus-visible { border-color: var(--accent); color: var(-
   .dhome__ask { grid-template-columns: minmax(0, 1fr); }
   .dhome__activity--feed .dhome__event, .dhr__row { grid-template-columns: 28px minmax(0, 1fr); }
   .dhome__activity--feed .dhome__event-meta, .dhr__row-side { grid-column: 2; align-items: flex-start; }
+  .dstudio-pack__designs .dcreate__picks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .dhome__jump-tile, .trq__soon.is-folded > summary::before, .prj__manage-open::before { transition: none; }

@@ -125,7 +125,7 @@ function AddClient({ onAdded }: { onAdded: (id: string) => Promise<void> }): Rea
   };
   if (!open) {
     return (
-      <button type="button" className="button button--ghost button--sm dstudio-addclient" data-testid="m2m-add-client" onClick={() => setOpen(true)}>
+      <button type="button" className="button button--primary button--sm dstudio-addclient" data-testid="m2m-add-client" onClick={() => setOpen(true)}>
         + Add client
       </button>
     );
@@ -957,10 +957,10 @@ export function TechPacks({ preselect }: { preselect: string | null }): React.Re
         line="Select designs from your library, fill in specs, and send a Tech Pack request — to the person you assign, or to the studio's admins." />
       <div className="dcreate__split dcreate__split--wide">
         <div className="dhome__stack">
-          <section className="tprof__panel" data-testid="tech-designs">
+          <section className="tprof__panel dstudio-pack__designs" data-testid="tech-designs">
             <h3 className="tprof__panel-title">Select Designs from Library <span className="tprof__pill">{picked.length} chosen</span></h3>
             {designs === null ? <p className="tprof__muted" aria-busy="true">Loading…</p>
-              : designs.length === 0 ? <p className="tlib__empty" data-testid="tech-designs-empty">No designs yet — save one in <Link href="/designer/styling">Design &amp; Styling</Link> or add images to a moodboard.</p> : (
+              : designs.length === 0 ? <p className="tlib__empty" data-testid="tech-designs-empty">No designs yet — save one in <Link href="/designer/styling">3D Design &amp; Styling</Link> or add images to a moodboard.</p> : (
                 <ul className="dcreate__picks">
                   {designs.map((d) => (
                     <li key={d.key}>
