@@ -241,7 +241,9 @@ export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper,
     const reviews = await reviewsFor(tx, costumes.map((c) => c.id));
     const [chars] = ids.length === 0 ? [{ n: 0 }] : await tx<{ n: number }[]>`select count(*)::int as n from characters where project_id = any(${ids}::uuid[])`;
     const statuses = costumes.map((c) => statusOf(reviews.get(c.id)?.rounds ?? []));
-    const proposals = ids.length === 0 ? [] : await tx<{ project_id: string; status: string }[]>`select project_id, status from proposals where project_id = any(${ids}::uuid[])`;
+    // A draft is the designer's own until it is sent (as routes/portal-house.ts): the house reads a sent or decided proposal only.
+    const proposals = ids.length === 0 ? [] : await tx<{ project_id: string; status: string }[]>`
+      select project_id, status from proposals where project_id = any(${ids}::uuid[]) and status in ('sent', 'accepted', 'declined')`;
     return {
       kpis: { productions: projects.length, characters: chars?.n ?? 0, looksApproved: statuses.filter((s) => s === 'approved').length, looks: statuses.length, openNotes: statuses.filter((s) => s === 'changes').length },
       productions: projects.map((p) => ({ id: p.id, title: p.title, contentType: p.content_type, contentLabel: p.content_label, house: p.house, proposal: proposals.find((x) => x.project_id === p.id)?.status ?? null })),

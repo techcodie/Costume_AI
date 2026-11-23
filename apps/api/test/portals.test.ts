@@ -173,6 +173,22 @@ describe('the house portal', () => {
     expect(k).toEqual({ productions: 1, characters: db?.chars, looks: db?.looks, looksApproved: 1, openNotes: 0 });
     expect((await call('actor', 'GET', '/v1/portal/house')).json().kpis.productions).toBe(0);
   });
+
+  it('never shows a draft proposal: the house learns of it when it is sent (before the deploy)', async () => {
+    const proposalOf = async (): Promise<(string | null)[]> => {
+      const body = (await call('house', 'GET', '/v1/portal/house')).json() as { productions: { id: string; proposal: string | null }[] };
+      expect(body.productions).toHaveLength(1);
+      return body.productions.filter((p) => p.id === ids.project).map((p) => p.proposal);
+    };
+    await owner`insert into proposals (org_id, project_id, status, created_by) values (${ORG}, ${ids.project}::uuid, 'draft', ${users['designer'] ?? ''}::uuid)`;
+    try {
+      expect(await proposalOf()).toEqual([null]);
+      await owner`update proposals set status = 'sent', sent_at = now() where project_id = ${ids.project}::uuid`;
+      expect(await proposalOf()).toEqual(['sent']);
+    } finally {
+      await owner`delete from proposals where project_id = ${ids.project}::uuid`;
+    }
+  });
 });
 
 describe('a shared chart', () => {
