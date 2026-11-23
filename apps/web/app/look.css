@@ -2005,6 +2005,8 @@ main.main { view-transition-name: look-page; }
     grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title acts" "line line";
     row-gap: 2px; padding: 8px 8px 10px 14px; border-radius: var(--radius-card);
   }
+  /* "✦ Ask" on a phone, so the page's name keeps its room; the link's text is still the whole label. */
+  .sguide__ask-more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 
 /* ── a KPI line that says things went the wrong way: preview36's `.delta.down`, in rust ── */

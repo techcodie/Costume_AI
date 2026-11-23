@@ -125,7 +125,7 @@ export function SectionGuide({ page, title, steps, member = true }: {
         ) : null}
         {/* preview36's banner carried "Ask Costume AI": the helper, as a page, from here. */}
         {page === 'ask' ? null : (
-          <a className="sguide__hide sguide__ask" href={`/ask?from=${encodeURIComponent(page)}`} data-testid="section-guide-ask">✦ Ask Costume AI</a>
+          <a className="sguide__hide sguide__ask" href={`/ask?from=${encodeURIComponent(page)}`} data-testid="section-guide-ask">✦ Ask<span className="sguide__ask-more"> Costume AI</span></a>
         )}
         <button
           type="button"
