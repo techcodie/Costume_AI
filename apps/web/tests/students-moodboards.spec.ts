@@ -164,16 +164,19 @@ async function seedCharacter(org: Seeded, canonicalName: string): Promise<void> 
 /* ── navigation ── */
 
 test.describe('a student’s Moodboards is the student board', () => {
-  test('the Students nav opens study boards inside the Students workspace', async ({ page, context }) => {
-    await signedIn(page, context, 'study-nav');
+  test('a student’s sidebar opens their study boards: My work → Moodboard', async ({ page, context }) => {
+    const org = await signedIn(page, context, 'study-nav');
+    // preview36 draws the students section for the student role; a student's one sidebar holds Moodboard under My work.
+    const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    try { await sql`update users set persona = 'student' where id = ${org.userId}::uuid`; } finally { await sql.end({ timeout: 5 }); }
     await page.goto('/students');
-    await page.getByTestId('student-nav-student-moodboards').click();
+    await page.getByTestId('nav-student-moodboards').click();
     await expect(page).toHaveURL(/\/students\/moodboards/);
     await expect(page.getByTestId('student-moodboards')).toBeVisible();
-    await expect(page.getByTestId('student-nav-student-moodboards')).toHaveClass(/is-active/);
-    // Inside Students, the corner button offers the way back (Prompt 2b).
-    await expect(page.getByTestId('workspace-switch-designer')).toBeVisible();
-    // The Designer's sidebar is not on this page at all.
+    await expect(page.getByTestId('nav-student-moodboards')).toHaveAttribute('aria-current', 'page');
+    // A student is home here: no corner button back to a designer's workspace.
+    await expect(page.getByTestId('workspace-switch-designer')).toHaveCount(0);
+    // The designer's production Mood board is not in a student's sidebar.
     await expect(page.getByTestId('nav-moodboard')).toHaveCount(0);
   });
 

@@ -10,7 +10,19 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { pageReady, seedOrg, useSession } from './fixtures';
+import postgres from 'postgres';
+
+import { OWNER_URL, pageReady, seedOrg, useSession, type Seeded } from './fixtures';
+
+/** The seeded member becomes a student — the role preview36 draws the students section for. */
+async function asStudent(org: Seeded): Promise<void> {
+  const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  try {
+    await sql`update users set persona = 'student' where id = ${org.userId}::uuid`;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
 
 const NARROW_VIEWPORTS = [1440, 768, 390, 320];
 
@@ -142,15 +154,32 @@ test.describe('students workspace', () => {
     await expect(page.getByTestId('students-start-scene')).toHaveCount(0);
   });
 
-  test('every Students nav item is built: Assignments and Instructor Feedback are real links now', async ({ page, context }) => {
+  /*
+   * ONE SIDEBAR (the students section as preview36 draws it, 23–24 November
+   * 2026): a student's Students pages draw the same sidebar as every other
+   * page — preview36's Learn · Library · My work — and its Menu bar, not the
+   * workspace's old separate rail. Instructor Feedback, a page beyond
+   * preview36's lists, is one click from Assignments and lights it.
+   */
+  test('a student’s Students pages draw the one sidebar: every item a real link, Instructor Feedback under Assignments', async ({ page, context }) => {
     const org = await seedOrg('students-nav-soon');
+    await asStudent(org);
     await useSession(context, org);
-    await page.goto('/students');
-    await expect(page.getByTestId('student-nav-student-assignments')).toHaveAttribute('href', '/students/assignments');
-    await expect(page.getByTestId('student-nav-student-feedback')).toHaveAttribute('href', '/students/feedback');
-    await expect(page.locator('[data-testid^="student-nav-"][aria-disabled="true"]')).toHaveCount(0);
-    await page.getByTestId('student-nav-student-moodboards').click();
-    await expect(page).toHaveURL(/\/moodboards/);
+    await page.goto('/students/assignments');
+    await expect(page.getByTestId('nav-student-assignments')).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('nav-student-assignments')).toHaveAttribute('href', '/students/assignments');
+    for (const key of ['student-budgeting', 'student-patterns', 'student-prints', 'student-styles', 'student-closet', 'student-moodboards', 'student-scene']) {
+      await expect(page.getByTestId(`nav-${key}`), key).toHaveAttribute('data-built', 'true');
+    }
+    await expect(page.getByTestId('workspace-chat')).toHaveAttribute('href', '/students/chat');
+    // The old rail is gone, and nothing on the sidebar is a greyed-out promise.
+    await expect(page.locator('[data-testid^="student-nav-"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid^="nav-"][aria-disabled="true"]')).toHaveCount(0);
+    await page.getByTestId('assignments-feedback').click();
+    await expect(page).toHaveURL(/\/students\/feedback$/);
+    await expect(page.getByTestId('nav-student-assignments')).toHaveAttribute('aria-current', 'page');
+    await page.getByTestId('nav-student-moodboards').click();
+    await expect(page).toHaveURL(/\/students\/moodboards$/);
   });
 
   test('does not overflow horizontally at any tested width, including 320px', async ({ page, context }) => {
@@ -234,17 +263,14 @@ test.describe('students workspace', () => {
   });
 
   /**
-   * Phase 46: a real accessibility-tree snapshot (Playwright's own
-   * `ariaSnapshot()`, the strongest deterministic check available without a
-   * real screen reader) found the inner `<nav>` nested inside the already
-   * -labeled `<aside>` had NO accessible name of its own on both workspaces
-   * -- a screen reader's landmark list would show a bare, unlabeled
-   * "navigation" region alongside the labeled "complementary" one. Fixed
-   * with `aria-label` on both `StudentNav.tsx` and `Sidebar.tsx`'s inner
-   * `nav` -- verified here via `getByRole`, which only matches an element
-   * whose COMPUTED accessible name is what is asked for.
+   * Phase 46 found the inner `<nav>` nested in the labelled `<aside>` had no
+   * accessible name. Since the students section follows preview36 a Students
+   * page draws the same sidebar as every other page, so it is the same
+   * labelled landmark — and the old rail's own pair of names is gone. Checked
+   * with `getByRole`, which matches only an element whose COMPUTED accessible
+   * name is the one asked for.
    */
-  test('both workspaces expose a correctly labeled navigation landmark, not just a labeled sidebar', async (
+  test('a Students page exposes the same labelled navigation landmark as every other page', async (
     { page, context },
   ) => {
     const org = await seedOrg('students-nav-landmark-label');
@@ -252,8 +278,9 @@ test.describe('students workspace', () => {
 
     await page.goto('/students');
     await expect(page.getByTestId('students-page')).toBeVisible();
-    await expect(page.getByRole('navigation', { name: 'Students sections' })).toBeVisible();
-    await expect(page.getByRole('complementary', { name: 'Students workspace sections' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Designer sections' })).toBeVisible();
+    await expect(page.getByRole('complementary', { name: 'Sections' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Students sections' })).toHaveCount(0);
 
     await page.goto('/scene');
     await expect(page.getByTestId('nav-sizes')).toBeVisible();

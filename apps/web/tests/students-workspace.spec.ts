@@ -108,9 +108,11 @@ test('chat: a direct message shows as unread for the other member until they ope
     await expect(page.getByTestId('chat-message')).toHaveCount(1);
     const threadId = await page.locator('[data-testid="chat-thread"][aria-pressed="true"]').getAttribute('data-thread');
 
+    // Sol is a student: the unread count sits beside Chat in the student's Menu bar, as it did on the old rail.
+    await withSql((sql) => sql`update users set persona = 'student' where id = ${sol.userId}::uuid`);
     await sol.page.goto('/students/chat');
     await expect(sol.page.getByTestId(`chat-unread-${threadId}`)).toHaveText('1');
-    await expect(sol.page.getByTestId('student-nav-count-student-chat')).toHaveText('1');
+    await expect(sol.page.getByTestId('workspace-chat-count')).toHaveText('1');
     await sol.page.locator(`[data-testid="chat-thread"][data-thread="${threadId}"]`).click();
     await expect(sol.page.getByTestId('chat-message')).toContainText('Fittings moved to Thursday.');
     await expect(sol.page.getByTestId(`chat-unread-${threadId}`)).toHaveCount(0);

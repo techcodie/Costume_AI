@@ -158,6 +158,8 @@ export function MenuBar({ active, counts = {}, persona = null, role, scripts = f
   const link = (l: MenuLink): React.ReactElement => {
     const fold = FOLD_BELOW[l.key];
     const icon = MENU_FLUENT[l.key];
+    /* A count beside a link only when the page passes one (a student's unread Chat); none is ever shown as 0 by default. */
+    const count = counts[l.key];
     return (
       <Link
         key={l.key}
@@ -168,6 +170,7 @@ export function MenuBar({ active, counts = {}, persona = null, role, scripts = f
       >
         {icon === undefined ? null : <FluentIcon name={icon} size={19} className="menubar__fluent" />}
         <span>{l.name}</span>
+        {count === undefined || count === null ? null : <span className="menubar__count" data-testid={`${l.testid}-count`}>{count}</span>}
       </Link>
     );
   };

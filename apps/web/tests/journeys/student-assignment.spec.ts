@@ -84,10 +84,10 @@ test('J.6 a student’s assignment: opened, a moodboard made from it and present
        as PDF, rendering this page's print styles as that would. */
     const sheet = await s.pdf({ format: 'A4', printBackground: true });
     expect(sheet.subarray(0, 5).toString('latin1')).toBe('%PDF-');
-    // …and the assignment submitted with it, back through the workspace's own menu.
+    // …and the assignment submitted with it, back through the student's own sidebar.
     await s.getByTestId('study-sheet-back').click();
     await expect(board).toHaveAttribute('data-board-id', boardId);
-    await s.getByTestId('student-nav-student-assignments').click();
+    await s.getByTestId('nav-student-assignments').click();
     await s.locator(`[data-testid="assignment"][data-assignment="${assignmentId}"]`).click();
     await expect(s).toHaveURL(new RegExp(`/students/assignments/${assignmentId}$`));
     await s.getByTestId('assignment-file').setInputFiles({ name: 'study-board.pdf', mimeType: 'application/pdf', buffer: sheet });
@@ -112,8 +112,8 @@ test('J.6 a student’s assignment: opened, a moodboard made from it and present
     await page.getByTestId(`grade-save-${submissionId}`).click();
     await expect(submission).toHaveAttribute('data-status', 'graded');
 
-    // The feedback appears on the student's assignment, reached through the workspace's menu.
-    await s.getByTestId('student-nav-student-assignments').click();
+    // The feedback appears on the student's assignment, reached through the student's sidebar.
+    await s.getByTestId('nav-student-assignments').click();
     await s.locator(`[data-testid="assignment"][data-assignment="${assignmentId}"]`).click();
     await expect(s).toHaveURL(new RegExp(`/students/assignments/${assignmentId}$`));
     await expect(s.getByTestId('assignment-mine-status')).toHaveText('Graded: A-');

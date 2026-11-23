@@ -29,6 +29,8 @@
  * Server component for the first load, the same shape as /moodboards: read the
  * session, fetch once, hand off to the client for everything after.
  */
+import Link from 'next/link';
+
 import { PageShell } from '../../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../../components/StatePanels';
 import { StudentMoodboards } from '../../../components/StudentMoodboards';
@@ -81,7 +83,22 @@ export default async function StudentMoodboardsPage(): Promise<React.ReactElemen
         <p className="panel__detail">{load.message}</p>
       </section>
     ) : null}
-    {load?.kind === 'ok' ? <StudentMoodboards initial={load.data} /> : null}
+    {load?.kind === 'ok' ? (
+      <>
+        {/* preview36's head for a student's boards (`renderCastMood`, design 16364). The study library — the
+            production's references, a page beyond preview36's lists — sits here, where its pictures are pinned. */}
+        <header className="stu__head stu__head--page" data-testid="student-moodboards-head">
+          <div>
+            <h2 className="stu__title">My moodboards</h2>
+            <p className="stu__lede">Collect references for a role or your own style — from your uploads and the study library.</p>
+          </div>
+          <div className="stu__actions">
+            <Link className="button button--ghost button--sm" href="/students/library" data-testid="student-moodboards-library">Study library</Link>
+          </div>
+        </header>
+        <StudentMoodboards initial={load.data} />
+      </>
+    ) : null}
     </PageShell>
   );
 }

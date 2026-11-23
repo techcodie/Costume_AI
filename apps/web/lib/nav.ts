@@ -289,13 +289,14 @@ export const WORKSHOP_GROUP: NavGroup = {
  * palette (which every role shares) does not offer a second "Community" or
  * "Patterns".
  *
- * Keys are the pages' own: `student-*` are StudentNav's keys, so a page of
- * the workspace and the student's sidebar name it alike.
+ * Keys are the pages' own: a Students page passes its `student-*` key to
+ * PageShell, so the page and the student's sidebar name it alike.
  */
 export const ROLE_ITEMS: readonly NavItem[] = [
   /* `/home` passes the key `roles` (as `/account` does), so Home is current there. */
   { key: 'role-home', icon: '⌂', name: 'Home', href: '/home', also: ['roles'] },
-  { key: 'student-assignments', icon: '▤', name: 'Assignments', href: '/students/assignments' },
+  /* The student's home. The workspace's old landing (Start here) and Instructor Feedback live under it. */
+  { key: 'student-assignments', icon: '▤', name: 'Assignments', href: '/students/assignments', also: ['students', 'student-feedback'] },
   { key: 'student-budgeting', icon: '₹', name: 'Budgeting', href: '/students/budgeting' },
   { key: 'student-patterns', icon: '▦', name: 'Patterns', href: '/students/patterns' },
   { key: 'student-prints', icon: '▦', name: 'Prints', href: '/students/prints' },
@@ -308,6 +309,34 @@ export const ROLE_ITEMS: readonly NavItem[] = [
   /* preview36's "Scene Studio" for a student: the one Scene Studio, in the student's studio. */
   { key: 'student-scene', icon: '▧', name: 'Scene Studio', href: '/scene', also: ['scene', 'costume'] },
 ];
+
+/**
+ * EVERY STUDENTS PAGE BY ITS KEY, with the name it is called by — the
+ * breadcrumb's last step and the helper's page name. A student reaches each
+ * through preview36's one sidebar and Menu bar (the students section as
+ * preview36 draws it, 23–24 November 2026); the pages beyond those lists
+ * light the item they belong to (Instructor Feedback lights Assignments).
+ */
+const STUDENT_PAGE_NAMES: Readonly<Record<string, string>> = {
+  students: 'Start here',
+  'student-assignments': 'Assignments',
+  'student-feedback': 'Instructor Feedback',
+  'student-community': 'Community',
+  'student-chat': 'Chat',
+  'student-laws': 'Fashion Laws',
+  'student-budgeting': 'Budgeting',
+  'student-patterns': 'Patterns',
+  'student-prints': 'Prints',
+  'student-styles': 'Styles',
+  'student-closet': 'Closet',
+  'student-library': 'Library',
+  'student-glossary': 'Glossary',
+  'student-moodboards': 'Moodboard',
+};
+
+export function studentPageName(key: string): string | undefined {
+  return STUDENT_PAGE_NAMES[key];
+}
 
 /**
  * THE MENU BAR (preview36 markup 6856; layers 31, 33, 34 and 35 reshape it),
