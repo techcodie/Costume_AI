@@ -83,7 +83,7 @@ export async function reviewsFor(tx: OrgTx, costumeIds: string[]): Promise<Map<s
 }
 
 /** A look's status, from its newest round by time (Update 4's rule, kept). */
-const statusOf = (rounds: readonly { kind: string }[]): 'waiting' | 'changes' | 'approved' => {
+export const statusOf = (rounds: readonly { kind: string }[]): 'waiting' | 'changes' | 'approved' => {
   const latest = rounds.at(-1);
   return latest === undefined ? 'waiting' : latest.kind === 'approved' ? 'approved' : 'changes';
 };
@@ -105,7 +105,7 @@ async function latestScript(tx: OrgTx, projectId: string): Promise<string | null
 }
 
 /** The breakdown's scenes for a production, keyed by their derived identity, with the characters in each (by cue). */
-async function scenesOf(tx: OrgTx, projectId: string): Promise<{ key: string; label: string; heading: string; body: string; cues: string[] }[]> {
+export async function scenesOf(tx: OrgTx, projectId: string): Promise<{ key: string; label: string; heading: string; body: string; cues: string[] }[]> {
   const scriptId = await latestScript(tx, projectId);
   if (scriptId === null) return [];
   const breakdown = await loadBreakdown(tx, scriptId);
