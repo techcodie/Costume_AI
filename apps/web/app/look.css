@@ -2786,6 +2786,8 @@ button.stucomm__action { cursor: pointer; }
  * LibraryGrid's opt-in head (`libgrid--headed`). The one motion is a card's
  * lift on hover (transform) and a reveal (opacity), both off under reduced
  * motion.
+ *
+ * @prefix mpg
  */
 
 /* ── My Library ▸ Closet (preview36 `dw-closet`: `.closet-grid`, `.closet-item`, `.ci-*`) ── */
@@ -2829,3 +2831,73 @@ button.stucomm__action { cursor: pointer; }
   .libgrid--headed .libgrid__item { transition: none; }
   .libgrid--headed .libgrid__item:hover { transform: none; }
 }
+
+/* preview36's `.btn-go` arrow: a white bubble at the steel button's right end. */
+.mpg__go {
+  display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: -8px; border-radius: 50%;
+  background: var(--card); color: var(--chrome-ink); font: 800 12px/1 var(--font-serif);
+}
+
+/* ── Merchandise (preview36 `renderMerch`: `.ms-head`, `.ms-up`, `.ms-cats`, `.ms-card`) ── */
+.mpg-merch { gap: 0; }
+.mpg-merch__head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 14px; margin: 0 0 12px; }
+.mpg-merch__head > div:first-child { min-width: 0; flex: 1 1 22rem; }
+.mpg-merch__title { margin: 0; font: 700 26px/1.25 var(--font-serif); color: var(--accent); }
+.mpg-merch__line { margin: 4px 0 0; font-size: 13px; color: var(--ink-body); }
+.mpg-merch__up {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 100%; padding: 10px 18px;
+  border: 2px dashed var(--rule); border-radius: 14px; background: var(--panel); color: var(--accent); font-size: 14px; text-align: center;
+}
+.mpg-merch__up-title { font-weight: 600; cursor: pointer; }
+label.mpg-merch__up-title:hover { text-decoration: underline; text-underline-offset: 2px; }
+.mpg-merch__up:focus-within { box-shadow: var(--focus-ring); }
+.mpg-merch__up-note { font-size: 11.5px; font-weight: 500; color: var(--ink-body); }
+.mpg-merch__up-board {
+  max-width: 11rem; padding: 0 2px; border: 0; border-bottom: 1px dotted var(--rule-strong); background: transparent;
+  font: inherit; color: var(--accent); cursor: pointer;
+}
+.mpg-merch__cats { gap: 8px; padding: 0 0 6px; margin: 0 0 14px; }
+.mpg-merch__cat {
+  display: inline-flex; align-items: center; gap: 7px; padding: 8px 16px; border: 1px solid var(--rule-soft); border-radius: var(--radius-pill);
+  background: var(--card); color: var(--ink-body); font: 700 13px var(--font-serif); cursor: pointer;
+  transition: border-color var(--dur-2) var(--ease), background var(--dur-2) var(--ease);
+}
+.mpg-merch__cat:hover { border-color: var(--accent); }
+.mpg-merch__cat.is-on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.mpg-merch__cat .dstudio-merch__count {
+  margin: 0; padding: 0 8px; border-radius: var(--radius-pill); font: 900 11px var(--font-serif);
+  color: var(--count-ink); background: var(--count-bg);
+}
+.mpg-merch__cat.is-on .dstudio-merch__count { color: var(--on-accent); background: color-mix(in srgb, var(--on-accent) 22%, transparent); }
+.mpg-merch__grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 14px; }
+.mpg-merch__card { gap: 8px; padding: 10px; background: var(--card); border-radius: var(--radius-card); box-shadow: none; }
+.mpg-merch__top { min-height: 0; gap: 8px; }
+.mpg-merch__tags { gap: 4px; }
+.mpg-merch__tag { padding: 2px 8px; border-radius: var(--radius-pill); background: var(--count-bg); color: var(--ink); font-size: 13px; overflow-wrap: anywhere; }
+.mpg-merch__edit {
+  display: inline-flex; align-items: center; flex: 0 0 auto; padding: 5px 11px; border: 1px solid var(--tray-edge); border-radius: 9px;
+  background: var(--tray); color: var(--accent); font: 800 11.5px var(--font-serif); text-decoration: none; cursor: pointer; white-space: nowrap;
+}
+.mpg-merch__edit:hover { border-color: var(--accent); background: var(--card); }
+.mpg-merch__img {
+  display: grid; place-items: center; height: 190px; overflow: hidden; border-radius: 12px;
+  background: color-mix(in srgb, var(--count-bg) 45%, transparent);
+}
+.mpg-merch__img .dstudio-merch__thumb { width: auto; height: 100%; max-width: 100%; }
+.mpg-merch__versions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.mpg-merch__version {
+  width: auto; height: 52px; padding: 3px; border: 2px solid transparent; border-radius: 9px; background: var(--count-bg);
+  display: grid; place-items: center; overflow: hidden;
+}
+.mpg-merch__version > * { max-height: 100%; }
+.mpg-merch__version.is-on { border-color: var(--accent); box-shadow: none; }
+.mpg-merch__name { margin: 0; font: 400 14px var(--font-sans); color: var(--ink); }
+.mpg-merch__kind { margin: -6px 0 0; font-size: 11.5px; color: var(--ink-body); }
+.mpg-merch__sizes { gap: 4px; font-size: 14px; color: var(--ink); }
+.mpg-merch__sizes > span { margin-right: 4px; letter-spacing: .08em; text-transform: uppercase; }
+.mpg-merch__sizes b { padding: 1px 7px; border: 1px solid var(--rule); border-radius: 7px; font-weight: 400; color: var(--accent); }
+.mpg-merch__foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; margin-top: auto; }
+.mpg-merch__price { display: flex; flex-direction: column; align-items: flex-start; gap: 0; margin: 0; font: 400 14px var(--font-sans); color: var(--accent); }
+.mpg-merch__price small { font: 400 14px var(--font-sans); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-body); }
+.mpg-merch__plan { flex: 0 0 auto; text-decoration: none; }
+@media (prefers-reduced-motion: reduce) { .mpg-merch__cat { transition: none; } }

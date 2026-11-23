@@ -59,6 +59,12 @@ test('a fresh studio: every template drawn, no versions, no price, every count z
   await expect(page.getByTestId('merch-template-version')).toHaveCount(0);
   await expect(page.locator('[data-testid^="merch-template-from-"]')).toHaveCount(0);
   await expect(page.getByTestId('merch-upload-no-board')).toBeVisible();
+  // preview36's categories, in its order and with its names, then the two the app makes beyond them.
+  await expect(page.locator('[data-testid^="merch-category-"]:not([data-testid^="merch-category-count-"])')).toHaveCount(TYPES.length + 1);
+  await expect(page.getByRole('group', { name: 'Categories' }).getByRole('button'))
+    .toHaveText([/All0/, /T-Shirts0/, /Hoodies0/, /Caps0/, /Tote Bags0/, /Mugs0/, /Posters0/, /Sweatshirts0/, /Pyjamas0/]);
+  // A template with no saved version has nothing to plan: no "Add to planner" until one is saved.
+  await expect(page.locator('[data-testid^="merch-template-plan-"]')).toHaveCount(0);
 
   await pageReady(page);
   await page.getByTestId('merch-category-cap').click();
@@ -97,7 +103,7 @@ test('a template shows its newest saved versions and the lowest recorded cost; o
   // "from" is the LOWEST recorded cost per piece: ₹299, not ₹349.
   await expect(page.getByTestId('merch-template-from-tshirt')).toContainText('₹299');
   await expect(page.getByTestId('merch-template-from-tshirt')).not.toContainText('349');
-  await expect(page.getByTestId('merch-template-sizes-tshirt')).toHaveText('Sizes plannedSMXL');
+  await expect(page.getByTestId('merch-template-sizes-tshirt')).toHaveText('SizesSMXL');
   await expect(page.getByTestId('merch-category-count-tshirt')).toHaveText('4');
   await expect(page.getByTestId('merch-category-count-all')).toHaveText('5');
   // A cap with production details and no cost: a version, and no price.
@@ -110,6 +116,8 @@ test('a template shows its newest saved versions and the lowest recorded cost; o
   await expect(teeCard).toHaveAttribute('data-version', older);
   await expect(page.getByTestId('merch-template-name-tshirt')).toHaveText('Tee older');
   await expect(page.getByTestId('merch-template-edit-tshirt')).toHaveAttribute('href', new RegExp(`/products/${tee.id}\\?design=${older}$`));
+  // preview36's "＋ Add to planner" opens the version on show, where its pieces are planned and it is added.
+  await expect(page.getByTestId('merch-template-plan-tshirt')).toHaveAttribute('href', new RegExp(`/products/${tee.id}\\?design=${older}$`));
 });
 
 /** A 6x6 PNG of one colour, generated here rather than committed. */
