@@ -1700,3 +1700,8 @@ main.main { view-transition-name: look-page; }
  * monospaced one other screens' `.tprof__who` keeps. */
 .dhome__activity-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-md); }
 .dhome__event-meta { font-family: var(--font-sans); font-size: var(--size-micro); color: var(--ink-tertiary); }
+
+/* A character's Overview: what only it says (speaking, voice only, the other
+ * printed names), one quiet line heading its Appearances list. The hero above
+ * the tabs is the character's one header. */
+.appearances__facts { margin: 0 0 var(--space-md); font-size: var(--size-meta); color: var(--ink-secondary); }
