@@ -51,7 +51,7 @@ interface PlanOut {
 interface Overview {
   productions: { id: string; title: string; house: string | null; plans: PlanOut[] }[];
   totals: { currency: string; plans: number; allocatedMinor: number; allocatedFrom: number; projectedMinor: number; projectedFrom: number;
-    remainingMinor: number; remainingFrom: number; paidMinor: number; over: number; byCategory: Record<string, number> }[];
+    remainingMinor: number; remainingFrom: number; paidMinor: number; paidAgainstAllocationMinor: number; over: number; byCategory: Record<string, number> }[];
   unreadable: number;
 }
 
@@ -117,6 +117,7 @@ beforeAll(async () => {
   await project('night', 'Night Market');
   await project('dollar', 'Dollar Doc');
   await project('blank', 'Blank Slate');
+  await project('open', 'Open Tab');
   await project('gone', 'Archived Piece');
   const [h] = await owner<{ id: string }[]>`insert into production_houses (org_id, name, created_by) values (${ORG}, 'Lantern Pictures', ${userId}::uuid) returning id`;
   await owner`update projects set production_house_id = ${h?.id ?? ''} where id = ${ids['harbour'] ?? ''}::uuid`;
@@ -159,6 +160,8 @@ beforeAll(async () => {
   await bareScript('dollar', 4); await setUpPlan('dollar', 'USD');
   // Blank Slate: a script, and no plan or rate card at all. Night Market: no script.
   await bareScript('blank', 5);
+  // Open Tab: a rupee plan with ₹200 paid and no allocation — paid, but against nothing.
+  await bareScript('open', 7); await setUpPlan('open', 'INR'); await invoice('open', 20_000);
   // An archived production's plan is not listed. Archived last: an archived production refuses every change.
   await bareScript('gone', 6); await rateCard('gone', 999_900);
   await owner`update projects set archived_at = now() where id = ${ids['gone'] ?? ''}::uuid`;
@@ -185,7 +188,7 @@ describe('the badge, as a pure rule', () => {
 describe('GET /v1/budget/overview', () => {
   it('lists every live production once, in no particular trust of order, and not the archived one', async () => {
     const o = await overview();
-    expect(o.productions.map((x) => x.id).sort()).toEqual(['harbour', 'second', 'quiet', 'night', 'dollar', 'blank'].map((k) => ids[k]).sort());
+    expect(o.productions.map((x) => x.id).sort()).toEqual(['harbour', 'second', 'quiet', 'night', 'dollar', 'blank', 'open'].map((k) => ids[k]).sort());
     expect(o.productions.some((x) => x.id === ids['gone'])).toBe(false);
     expect(production(o, 'harbour').house).toBe('Lantern Pictures');
     expect(production(o, 'night').plans).toEqual([]);
@@ -210,6 +213,7 @@ describe('GET /v1/budget/overview', () => {
     expect(planOf(o, 'quiet')).toMatchObject({ allocatedMinor: 100_000, projectedMinor: 0, remainingMinor: 100_000, paidMinor: 150_000, state: 'over' });
     expect(planOf(o, 'dollar')).toMatchObject({ currency: 'USD', allocatedMinor: null, state: 'no-allocation' });
     expect(planOf(o, 'blank')).toMatchObject({ currency: null, allocatedMinor: null, state: 'no-plan' });
+    expect(planOf(o, 'open')).toMatchObject({ currency: 'INR', allocatedMinor: null, remainingMinor: null, paidMinor: 20_000, state: 'no-allocation' });
   });
 
   it('totals per currency, each saying how many plans it is from; categories summed from the plans', async () => {
@@ -218,14 +222,15 @@ describe('GET /v1/budget/overview', () => {
     const harbour = planOf(o, 'harbour');
     const inr = o.totals.find((t) => t.currency === 'INR');
     expect(inr).toEqual({
-      currency: 'INR', plans: 3,
+      currency: 'INR', plans: 4,
       allocatedMinor: 100_000 + 500_000 + 100_000, allocatedFrom: 3,
-      projectedMinor: (harbour.projectedMinor ?? Number.NaN) + 0 + 0, projectedFrom: 3,
+      projectedMinor: (harbour.projectedMinor ?? Number.NaN) + 0 + 0 + 0, projectedFrom: 4,
       remainingMinor: (harbour.remainingMinor ?? Number.NaN) + 500_000 + 100_000, remainingFrom: 3,
-      paidMinor: 150_000 + 150_000, over: 2,
+      // Open Tab's ₹200 is paid, but against no allocation, so it is not set against the ₹7,000.
+      paidMinor: 150_000 + 150_000 + 20_000, paidAgainstAllocationMinor: 150_000 + 150_000, over: 2,
       byCategory: { material: 100_000, tailoring: 30_000, sourcing: 0, overhead: 0 },
     });
-    expect(o.totals.find((t) => t.currency === 'USD')).toMatchObject({ plans: 1, allocatedMinor: 0, allocatedFrom: 0, remainingFrom: 0, paidMinor: 0, over: 0 });
+    expect(o.totals.find((t) => t.currency === 'USD')).toMatchObject({ plans: 1, allocatedMinor: 0, allocatedFrom: 0, remainingFrom: 0, paidMinor: 0, paidAgainstAllocationMinor: 0, over: 0 });
   });
 
   it('another org sees no production of this one', async () => {

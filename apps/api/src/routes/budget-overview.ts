@@ -77,6 +77,8 @@ interface CurrencyTotal {
   remainingMinor: number;
   remainingFrom: number;
   paidMinor: number;
+  /** Paid on the plans that HAVE an allocation, so it can be set against `allocatedMinor` like for like. */
+  paidAgainstAllocationMinor: number;
   over: number;
   byCategory: Record<Category, number>;
 }
@@ -121,10 +123,10 @@ export function registerBudgetOverview(app: FastifyInstance, orgRoute: OrgRouteW
         if (plan.currency === null) continue;
         const sum = totals.get(plan.currency) ?? {
           currency: plan.currency, plans: 0, allocatedMinor: 0, allocatedFrom: 0, projectedMinor: 0, projectedFrom: 0,
-          remainingMinor: 0, remainingFrom: 0, paidMinor: 0, over: 0, byCategory: zeroCategories(),
+          remainingMinor: 0, remainingFrom: 0, paidMinor: 0, paidAgainstAllocationMinor: 0, over: 0, byCategory: zeroCategories(),
         };
         sum.plans += 1;
-        if (plan.allocatedMinor !== null) { sum.allocatedMinor += plan.allocatedMinor; sum.allocatedFrom += 1; }
+        if (plan.allocatedMinor !== null) { sum.allocatedMinor += plan.allocatedMinor; sum.allocatedFrom += 1; sum.paidAgainstAllocationMinor += plan.paidMinor; }
         if (plan.projectedMinor !== null) { sum.projectedMinor += plan.projectedMinor; sum.projectedFrom += 1; }
         if (plan.remainingMinor !== null) { sum.remainingMinor += plan.remainingMinor; sum.remainingFrom += 1; }
         sum.paidMinor += plan.paidMinor;
