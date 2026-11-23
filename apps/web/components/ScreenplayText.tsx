@@ -193,6 +193,8 @@ export interface FlowScene {
   body: string;
   /** Added in Scene Studio: on no page of the script, and marked as such. */
   added?: boolean;
+  /** The page the parser says the scene begins on — its heading's page, which can precede its first line's. */
+  pageStart?: number | null;
 }
 
 /**
@@ -228,8 +230,7 @@ export function ScreenplayFlow(
       <div className="book__flow-text">
       {scenes.map((scene) => {
         const out: React.ReactElement[] = [];
-        const breakBefore = (element: BodyElement | undefined): void => {
-          const next = element?.page;
+        const breakAt = (next: number | null | undefined): void => {
           if (pageLabel === undefined || typeof next !== 'number') return;
           if (next !== page) {
             // The first page's number heads the sheet; every later one marks a turn.
@@ -249,8 +250,9 @@ export function ScreenplayFlow(
           }
           page = next;
         };
-        const first = scene.elements[0];
-        breakBefore(first);
+        const breakBefore = (element: BodyElement | undefined): void => { breakAt(element?.page); };
+        // The heading turns the page where the parser says the scene begins.
+        breakAt(typeof scene.pageStart === 'number' ? scene.pageStart : scene.elements[0]?.page);
         const block: PageBlock = {
           sceneId: scene.key, displayNumber: scene.displayNumber, slug: scene.slug,
           moodLabel: null, moodDeclined: false, isSceneStart: true, elements: [],

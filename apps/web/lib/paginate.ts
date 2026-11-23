@@ -66,7 +66,8 @@ export function paginate(scenes: readonly Scene[]): Pagination {
    * first loop, cast in a second — is a cast standing in for a proof made
    * somewhere else, and it survives the day the two loops stop agreeing.
    */
-  const placed: { scene: Scene; element: BodyElement; page: number; first: boolean }[] = [];
+  /** A placed line, or — `element: null` — a scene's heading alone on the page the scene begins. */
+  const placed: { scene: Scene; element: BodyElement | null; page: number; first: boolean }[] = [];
   let total = 0;
   let missing = 0;
   let notInScript = 0;
@@ -82,6 +83,21 @@ export function paginate(scenes: readonly Scene[]): Pagination {
      */
     if (scene.origin === 'added') { notInScript += 1; continue; }
     let first = true;
+    /*
+     * THE HEADING PRINTS ON THE PAGE THE PARSER SAYS THE SCENE BEGINS
+     * (`pageStart`, the slugline's page), which is not always the page of its
+     * first line: a heading set at the foot of one page has its first line at
+     * the top of the next. Placing the heading with the first line moved it to
+     * the next page — onto a page the parser had already filled, which then ran
+     * a heading and a blank line over (pdf-standard's page 2, measured). So
+     * such a heading is placed alone, at the foot of its own page, and the
+     * scene continues overleaf without one, as the printed page does.
+     */
+    const firstPage = scene.bodyElements[0]?.page;
+    if (typeof scene.pageStart === 'number' && typeof firstPage === 'number' && scene.pageStart < firstPage) {
+      placed.push({ scene, element: null, page: scene.pageStart, first: true });
+      first = false;
+    }
     for (const element of scene.bodyElements) {
       total += 1;
       const page = element.page;
@@ -105,7 +121,7 @@ export function paginate(scenes: readonly Scene[]): Pagination {
     for (const { scene, element, page, first } of placed) {
       const blocks = byPage.get(page) ?? [];
       const last = blocks[blocks.length - 1];
-      if (last !== undefined && last.sceneId === scene.id) {
+      if (element !== null && last !== undefined && last.sceneId === scene.id) {
         last.elements.push(element);
       } else {
         blocks.push({
@@ -117,7 +133,7 @@ export function paginate(scenes: readonly Scene[]): Pagination {
           // The heading prints where the scene BEGINS. A continuation carries
           // no heading, exactly as a printed script does not repeat one.
           isSceneStart: first,
-          elements: [element],
+          elements: element === null ? [] : [element],
         });
       }
       byPage.set(page, blocks);

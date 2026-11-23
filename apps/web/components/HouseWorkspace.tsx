@@ -326,7 +326,7 @@ async function ScriptTab({ session, projectId, mode }: { session: Session; proje
         <ScreenplayFlow
           testId="house-script-text"
           pageLabel={(page) => folio(labelOf(page, printed))}
-          scenes={s.scenes.map((x) => ({ key: x.key, displayNumber: x.displayNumber ?? null, slug: x.heading, elements: x.bodyElements ?? [], body: x.body, added: x.key.startsWith('a:') }))}
+          scenes={s.scenes.map((x) => ({ key: x.key, displayNumber: x.displayNumber ?? null, slug: x.heading, elements: x.bodyElements ?? [], body: x.body, added: x.key.startsWith('a:'), pageStart: x.pageStart ?? null }))}
         />
       </div>
     );
