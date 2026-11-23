@@ -246,3 +246,19 @@ test('Patterns: the Master Pattern Library head, the tailor filter, and a card w
   await expect(page.getByTestId(`patterns-download-${id}`)).toHaveText('⇩ SVG');
   await expect(page.getByTestId(`patterns-download-${id}`)).toHaveAttribute('href', `/api/pattern-file/${id}`);
 });
+
+test('Reports: the Reports Library head, and each report a card that opens where it lives, its count in the badge', async ({ page, context }) => {
+  await signedIn(page, context, 'p36-rep');
+  await page.goto('/reports');
+  const head = page.getByTestId('reports-head');
+  await expect(head.getByRole('heading', { level: 2 })).toHaveText('Reports Library');
+  await expect(head).toContainText('Each report opens exactly where it lives.');
+  const cards = page.getByTestId('report');
+  await expect(cards).toHaveCount(12);
+  const summary = page.locator('[data-testid="report"][data-report="summary"] a');
+  await expect(summary).toHaveAttribute('href', '/summary');
+  await expect(summary).toContainText('Production Summary');
+  await expect(summary).toContainText('Open →');
+  // seedOrg makes one production; the summary counts productions, and the count sits in the card's badge.
+  await expect(summary.locator('.pvo-badge')).toHaveText('1 exists');
+});

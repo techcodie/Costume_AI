@@ -2976,6 +2976,26 @@ button.stucomm__action { cursor: pointer; }
 @media (max-width: 1100px) { .pvo-pat__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .pvo-pat__grid { grid-template-columns: minmax(0, 1fr); } }
 
+/* ── Reports (preview36 `sec-report-page`, design 12081, 17767: `.g-grid` of `.g-card`s) — the card family the Resources screens reuse ── */
+.pvo-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.pvo-cards > li { display: flex; min-width: 0; }
+/* `.g-card`: white, one soft rule, a 14px corner; the prussian edge on hover. */
+.pvo-card {
+  display: flex; flex-direction: column; align-items: flex-start; flex: 1 1 auto; min-width: 0; padding: 14px; text-align: left; text-decoration: none;
+  color: var(--ink); background: var(--card); border: 1px solid var(--rule-soft); border-radius: 14px;
+  transition: transform var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease);
+}
+.pvo-card:is(:hover, :focus-visible) { border-color: var(--accent); transform: translateY(-2px); }
+.pvo-card__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; align-self: stretch; margin-bottom: 8px; }
+/* `.g-av.ochre`: the ochre disc with the report's sign. */
+.pvo-card__disc { display: grid; place-items: center; flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%; font: 700 14px var(--font-sans); color: var(--on-accent); background: var(--highlight); }
+.pvo-card__title { font: 600 15px/1.25 var(--font-serif); color: var(--ink-secondary); overflow-wrap: anywhere; }
+.pvo-card__line { margin-top: 2px; font: 400 12px/1.4 var(--font-serif); color: var(--ink-tertiary); overflow-wrap: anywhere; }
+.pvo-card__line--quiet { font-family: var(--font-sans); font-size: 11px; }
+.pvo-card__go { margin-top: auto; padding-top: 10px; font: 700 11.5px var(--font-sans); color: var(--highlight-ink); }
+@media (max-width: 1100px) { .pvo-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .pvo-cards { grid-template-columns: minmax(0, 1fr); } }
+
 /* ── the block's last rule: nothing of it moves under reduced motion ── */
 @media (prefers-reduced-motion: reduce) {
   .pvo-new__menu { animation: none; }
@@ -2985,4 +3005,6 @@ button.stucomm__action { cursor: pointer; }
   .pvo-inv__tab:is(:hover, :focus-visible), .pvo-inv__card:hover { transform: none; }
   .pvo-pat__card { transition: none; }
   .pvo-pat__card:hover { transform: none; }
+  .pvo-card { transition: none; }
+  .pvo-card:is(:hover, :focus-visible) { transform: none; }
 }
