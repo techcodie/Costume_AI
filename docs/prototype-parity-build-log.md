@@ -8965,3 +8965,303 @@ integrating): the full web suite; the API, db, parser and llm suites (the one AP
 regenerated guides string, which `help-guides-current` checks); the body suite (no body file changed); the
 visual tour; the route budget (not measured: the client-side additions are `Term.tsx`'s ten-line function and
 one string in `AiApply.tsx`); `pnpm test:no-skips`. CI did not run (the workflow is disabled on GitHub).
+
+## The students section, as preview36 draws it (23–24 November 2026)
+
+Branch `web/p36-students`, from `714d34a1` (the open PR #55 branch `ops/demo-login`: `main` + `scripts/demo-login.mts` +
+the production web service's hero-video settings). Migration **0139**. Docker project `p36s` (5643 / 6589 / 9210–9211 /
+1245 / 8245, on its own subnet 10.231.171.0/24: the machine's default address pools were full), dev server on 3445/3446,
+e2e on 3442–3444.
+
+**The teacher's words, through the user (23 November):** "we have to work a lot on the students section" — and the user
+could not find it: preview36 draws the students section for the **student** role alone, so a designer's sign-in never
+sees it. This track makes the app's student experience preview36's, and gives the user and the teacher a student sign-in
+to see it with every screen filled.
+
+### Step 0 — what existed, read from the tree and from preview36 rendered
+
+preview36 was rendered as a student (`enterDemo('student')`, after every script layer) and every student screen
+screenshotted at 1440×900 (scratch `p36students/shots/p36-*`). What it draws (the ground truth):
+
+- **One sidebar** (ROLE_NAV 16409, `.nav-section`s 6794–6805): My Space · Design Studio / Create · Resources ·
+  Inspiration · **Learn** (Assignments) · **Library** (Budgeting, Patterns, Prints, Styling AI, Closet) · **My work**
+  (Moodboard, My Gallery, Scene Studio). The old Students Workspace rail (`.sw-rail`, 9350) is **hidden** for a student
+  (`body.role-student #sec-students .sw-rail{display:none}`, 5900).
+- **The top bar** (`.tn-st`, 6877–6884): ✦ Costume AI Research · Assignments · Community · Chat · Fashion Laws ·
+  My Library ▾ (Articles, Glossary, Brands).
+- **The landing: Assignments** (`ROLE_DEFS.student.home='st-assign'`, 16410; `renderAssign`, 16490): "Assignments" and
+  one sentence, then a card per assignment — status chip (Not started / In progress / Submitted), "Due 21 May · 30
+  marks", title, "Prof. … · Semester 5 · Course", the brief, Scenes and Notes, "Open →".
+- **An assignment** (16494–16521, its editor replaced by the paged screenplay document of 16933–16977): crumbs; title;
+  "prof · course · due"; a status select; **Draft · your working script** — a page of screenplay lines with a line-style
+  select, Tab cycling the style and Enter picking the next, upload and download .txt; **Scenes** with "⇢ Parse the scenes"
+  — scene cards with their characters and "Planned x/y"; a scene opened to plan: the scene's text, "Overall costume plan
+  for this scene", and a card per character (a changes stepper, Key garments, Costume idea), "+ Add a character",
+  previous/next scene.
+- **Budgeting, Community, Chat, Fashion Laws** (aliases into `sec-students`, 16405) all open **under the hero**
+  (`.sw-hero`, 9330: "Welcome back, Ananya", one line, badges, a photo, name and programme). Community (9789): Discover
+  Communities (Recommended / Trending / Your Schools) over From Your Communities (Recent / Hot 🔥 / Question / Showcase).
+  Fashion Laws (9604): the library's panel (search, suggested questions), the tabs, a § row per law, "Load more".
+  Budgeting and Chat are "Coming in next batch" placeholders.
+- **Closet** (16546), **Prints marketplace** (16576), **Styling AI** (16593), **Patterns** ("coming soon", 16633),
+  **Moodboard** and **My Gallery** (the cast's renderers with a student's words, 16362 and 16344), **Scene Studio**
+  (its "AI Scene Studio", 16527).
+
+**What the app had:** a separate Students workspace — `StudentNav`, its own rail (LEARN / LIBRARY / CONNECT / STUDY, 20
+items) instead of the sidebar, no Menu bar, the corner button — over pages built in Prompt 9 (assignments with
+submissions and grading, community, chat, laws, prints, styles, closet, budgeting, study boards, glossary, library). A
+student saw preview36's sidebar on every page **except** the Students pages themselves. Assignments were a list of
+plain cards; an assignment was instructions plus a submission (a file or a production); there was no draft, no parse
+and no plan, and nothing to sign in as.
+
+### Checklist
+
+- [x] **One sidebar and the student's Menu bar on every Students page** (6794–6805, 6877–6884, 5900). PageShell draws the
+  account's own `Sidebar` and `MenuBar` on Students pages; `StudentNav.tsx` and `lib/student-nav.ts` are deleted. The
+  care strip, the section guide (where Help has a page), and the 📜 Scripts tab appear there as on every page. A
+  student's active assignments count beside Assignments and their unread chat beside Chat (the rail's two counts).
+- [x] **Landing = Assignments, as cards** (16490–16493): every field from saved rows — the status from the student's own
+  submission, the due date and marks from the assignment, the teacher's name and the course (the form's Subject, now
+  labelled Course), the brief, and the student's own Scenes (null → "—" until a parse) and Notes (scenes of the current
+  parse carrying a plan).
+- [x] **An assignment's split screen** (16494–16505, 16933–16977): the draft as a page of screenplay lines (six styles;
+  Tab/Shift+Tab, Enter, Backspace at a line's start, arrows between lines; upload .txt styled by the parser; download
+  .txt; a word count; Saved/Saving), and Scenes from **Parse the scenes**, which is the screenplay parser on the server.
+  The status select (Not started / In progress / Submitted, and Graded when graded).
+- [x] **A scene's plan** (16508–16521): the scene drawn as a page from its parsed lines, the overall plan, a card per
+  character (stepper, Key garments, Costume idea), + Add a character (marked "Added by you"), ← / → between scenes.
+  Saved for the class (0139) on blur, the stepper at once.
+- [x] **The hero over Budgeting, Community, Chat, Fashion Laws** (9330, 16414–16417).
+- [x] **Community** as preview36's two sections (9789).
+- [x] **Fashion Laws** as preview36's library, tabs and § rows (9604).
+- [x] **Moodboard and My Gallery** (16362–16371, 16344–16359): preview36's heads; the study boards wrap as preview36's
+  grid of board cards; the gallery has preview36's chips with counts and a student's field names.
+- [~] **Closet, Prints, Styles** (16546, 16576, 16593): preview36's title and sentence head each page; the bodies are the
+  app's (see the table).
+- [x] **Budgeting, Chat, Patterns**: preview36 draws placeholders; the app's working pages stay, under the hero where
+  preview36 puts it.
+- [x] **A student demo sign-in** (`scripts/demo-login.mts`, `DEMO_STUDENT_EMAIL`), documented in
+  `docs/launch-checklist.md`.
+- [x] **Tests**: a new spec walks it as a student; every spec pinning the old rail updated; guards and API/db suites run;
+  mutation checks recorded.
+
+### Screen by screen — preview36 beside the app (scratch `p36students/shots/side-*`, 1440×900)
+
+| Screen | Status | What still differs, and why |
+|---|---|---|
+| Sidebar and Menu bar (6794–6805, 6877–6884) | **matches** | The swatch row keeps the app's seventh, Marigold (the navigation track's decision); Chat carries the unread count and Assignments the active count, as the old rail did |
+| Assignments (16490–16493) | **matches** | The filter chips (All · Due soon · In progress · Done), Instructor feedback and + New assignment stay in the head — existing features of this screen; Graded is a fifth state (preview36 has three); no "ID verification pending" badge (nothing verifies students) |
+| An assignment (16494–16505, 16933–16977) | **matches** | One page of lines that grows, counting words — not preview36's A4 pages and page count; its toolbar has the line style, not bold/italic/underline/align/zoom (a screenplay line has a style, not a format); a scene with no printed number is `#n`; only speakers are listed; "Your submission" (a production, a file, the study board, the feedback) and, for the teacher, the submissions follow underneath |
+| A scene's plan (16508–16521) | **matches** | Monogram avatars; the line reads "your own notes" (preview36 adds "no AI", true but not a claim the screen needs) |
+| Budgeting (sw-budget, 9932) | **matches, with more** | The hero as preview36; under it the app's working page (productions and the current one's budget plan) where preview36 says "Coming in next batch" |
+| Community (9789) | **matches** | "Your groups" for "Your Schools"; no flags, member photos, "4.2K" or "ACTIVE"; no Share (no post page to share); the comments and a comment box stay; the composer waits behind one line |
+| Chat (9977) | **matches, with more** | The hero as preview36; under it the app's working chat where preview36 says "Coming in next batch" |
+| Fashion Laws (9604) | **matches** | Topic chips filter (preview36's chips are questions for an ask box this page does not have); every law is loaded, so no "Load more"; a summary only when written; "Official source ↗" where preview36 draws a bare arrow; + Add law stays |
+| Closet (16546–16560) | **head matches; body is the app's** | The app's grid: search, export, seven categories, no tags or "Use in Styling AI" |
+| Prints (16576–16585) | **head matches; body is the app's** | "Prints", not "Prints marketplace": no prices, licences or artists (the app sells no student prints); Mine / Shared with the class |
+| Styles (16593–16630) | **head matches; body is the app's** | The decided label "Styles"; the student's styles library, not the reference canvas and generated look |
+| Moodboard (16362–16371) | **matches, but where a board opens** | preview36's head and its grid of board cards (cover, name, pins, + New board); a board opens below the grid with the app's study tools (brief, keywords, palette, sources, marks, present), where preview36 opens it on its own; the study library one click away |
+| My Gallery (16344–16359) | **matches, but the add form** | preview36's chips (All, My work, Inspiration, with counts) over the pictures, and a student's field names (Project, Character or brief); the add form sits on the page where preview36 opens a modal |
+| Patterns (16633) | **more than preview36** | The app's pattern library, where preview36 says "coming soon" |
+| Scene Studio (16527–16538) | **deliberately different** | The product's one Scene Studio; preview36's "AI Scene Studio" is Parked (audit #2) |
+
+### Decisions, and why
+
+- **A Students page draws the account's own sidebar and Menu bar, for everyone.** For a student that is preview36's
+  list and bar; for anyone else who opens a Students page (a teacher in the class's studio) it is their own, and the
+  corner button home stays (the chrome spec's "workspace keeps its way back"). One rule, no second rail to keep in step.
+- **The rail's pages that preview36's lists do not hold keep their addresses and sit where they belong** (the brief:
+  never remove a feature; never add to a preview36 screen what it does not show): Start here (`/students`) and Instructor
+  Feedback light Assignments, and Instructor Feedback is a quiet link in Assignments' head; the study library is a link
+  in Moodboard's head (its pictures are pinned to study boards); the Students glossary keeps its address, and a
+  student's My Library ▾ → Glossary already lists the same product terms. Sizes & Measurements, Design Requests,
+  Costume Workspace, Embroidery Studio and Movie Merch are reached as preview36 reaches them (Measurements library,
+  Mood board's tab, Scene Studio's tabs, Design & styling's tab, Movie Merchandise).
+- **Parse the scenes is the screenplay parser, not preview36's regular expression.** CLAUDE.md's first rule. The typed
+  lines reach it as Fountain with every element forced (`.` heading, `@` character, `>` transition), so the student's
+  line style is what is parsed; an uploaded .txt is styled line by line by the parser's own classification
+  (`POST …/draft/import`) — no second rule in the browser.
+- **Only speakers are listed.** preview36 also lists names found in the action (its `chars.add` over every capitalised
+  word); that is presence without speech, parked (parser-design.md §7). A student adds a silent character by hand
+  ("+ Add a character"), and the card says "Added by you".
+- **A scene with no printed number is `#n`, never "Sc 01".** The app's mark for "our count"; a draft that prints
+  `#12#` shows "Sc 12". The scene card's accessible name carries the same label.
+- **A plan is keyed by the scene's slug identity** (`s:<slugFingerprint>:<slugOccurrence>`): rewriting the action or the
+  dialogue keeps it; renaming the heading makes a new scene and the old plan is kept unshown, not moved to a stranger
+  (CLAUDE.md: an identity that survives regeneration; key on where the thing begins). Notes on a card count only scenes
+  of the current parse.
+- **The draft is a submission.** preview36's student changes the status to Submitted with nothing attached; the API
+  required a file or a production, so a saved draft now counts too.
+- **A graded submission is final** — its draft and plan refuse changes, as the submission does.
+- **One page of lines, not preview36's paged document.** The editor is a single screenplay page that grows; it counts
+  words, not pages — a page count would be a layout guess, not a fact about the draft.
+- **The hero shows only saved facts.** The school and programme from the student's settings, the active assignments and
+  study boards counted; no GPA (no grade point is stored), no photograph (a monogram), and "AI-powered moodboards" and
+  "a global community" left out of its line.
+- **Community's chips, defined by data.** Recommended lists every group, the ones not joined first; Trending and Hot rank
+  by the last fortnight's posts, likes and comments; preview36's "Your Schools" reads **"Your groups"** — nothing ties
+  a group to a school. No "ACTIVE" pill, member photos, follower counts or Share (there is no post page to share).
+- **Fashion Laws: an ordered list's own count.** A row's § is its place in the list shown (as the old screen's number
+  was), the summary only when a person wrote one, and the topics are filters (preview36's suggested questions belong to
+  an ask box this page does not have: nothing here answers questions). All laws load, so there is no "Load more".
+- **Styles keeps its decided label** (lib/nav.ts): preview36's "Styling AI" generates a look; nothing on the app's page
+  uses image generation, so it claims none.
+- **The demo student's studio is a class:** an invented teacher who set the assignments and two invented classmates, all
+  "(demo)", the org `source = 'demo'`. The student is an admin there, like the designer demo; a draft and a plan are
+  seeded through the same parser path the screen uses.
+- **Migration number 0139** — the task named none; the next free number, alone in one file. If another track of this wave
+  took 0139 too, the lead renumbers one (both are self-contained).
+
+### Mutation checks
+
+| Rule | Broken on purpose | Result |
+|---|---|---|
+| A plan is keyed by the scene's slug identity, so it survives a rewrite of the scene's body (API) | `key` built from the scene's content fingerprint instead (`apps/api/src/students/draft.ts`) | red at its own assertion: `Tests  1 failed \| 6 passed (7)` — "keeps a plan with its scene…", `Expected: "s:d88f389393fbe465a3d9862654cc4f1e:0"` / `Received: "s:5acb7f0bf75d9c72e588d832846a28dc:0"`; restored, `cmp` clean |
+| A Students page draws the student's Menu bar (the one-bar rule) | `PageShell` drops the Menu bar on Students pages again, as the old workspace did | red, the walk only: `workspace-student-community: workspace-student-community is current on its page` — `element(s) not found` |
+| A scene with no printed number is `#n` (never a fabricated number) | `sceneLabel` shows `Sc ${position + 1}` | red, the draft test only: `Expected: "#1"` / `Received: "Sc 1"` |
+| Community's Your groups is the joined ones | `discoverGroups('mine')` returns every group | red, the hero test only: `Expected: 1` / `Received: 2` |
+
+The three web breaks ran together under the lock (`scratchpad/p36students/mutation-run.sh`, which takes the lock first,
+then breaks, runs, restores): `3 failed · 1 passed (2.1m)` — each test red at its own assertion, the axe test (aimed at
+by none) green. Restored by `git checkout` of the three files: `RESTORED: 0 files differ from HEAD`. The red run's
+test-results were copied to the scratch folder first.
+
+### preview36 shows it, deliberately not built
+
+- **AI Scene Studio** ("Generate with AI", 16527–16538): AI that writes or finds scenes is Parked (audit #2). A student's
+  Scene Studio is the product's one Scene Studio, in their studio.
+- **Styling AI's generated look** (16593–16630): no image generation on this page (see Styles above).
+- **The prints marketplace's prices, licences and artists** (16576–16585): invented figures; the app sells no student
+  prints. Prints stay private until shared with the class.
+- **The hero's GPA, photograph and "7 active assignments"**; community counts like "4.2K", "ACTIVE", flags and member
+  photos; preview36's sample assignments, posts and laws (Parked #12).
+- **The student sign-up's ID-card upload and "ID verification pending"** (layer 22, 16419–16426): not a student page;
+  no verification of students exists to be pending.
+- **Load more articles** on Fashion Laws: every law is loaded.
+
+### Not in preview36, not built
+
+- Nothing new beyond preview36. The app's own parts of these screens stay, inside the preview36 screen they belong to:
+  the assignment form for teachers, grading and the submissions list, handing in a file or a production, a study board
+  from an assignment, Instructor Feedback (one click from Assignments), the study library (one click from Moodboard),
+  and the Students glossary (its address; My Library ▾ → Glossary holds the same terms).
+
+### Changes to Ritik's areas, for his review
+
+- `packages/db/migrations/0139_assignment_drafts.sql` (new): `assignment_drafts`, `assignment_scene_plans`,
+  `assignment_character_plans` — RLS and FORCE RLS like the neighbours, every CHECK NULL-first.
+- `packages/db/src/schema.ts`: the three tables declared (names and nullability, for `schema-matches-database`).
+- `packages/db/test/constraints.test.ts`: a refusal test per new CHECK, by name, and ten names in AUDITED.
+- `apps/api/src/routes/assignment-drafts.ts` (new) and `apps/api/src/students/draft.ts` (new): six new routes; no
+  existing route changes shape. Registered in `apps/api/src/app.ts` (two lines).
+- `apps/api/src/routes/students.ts`: GET /v1/assignments adds an optional `myWork { scenes, notes }` per assignment; GET
+  /v1/community/posts adds optional `authorSchool` / `authorProgramme`; PUT …/submission accepts a saved draft as
+  something to submit (its refusal now reads "submit a file, a production or your draft").
+- `apps/api/test/assignment-drafts.test.ts` (new).
+- `apps/api/src/help/guides.generated.ts`: regenerated by `pnpm guides:export` (docs/whats-new.md changed). **After
+  merging, run `pnpm guides:export` once rather than resolving it by hand.**
+- Scene Studio was not touched; no body file was touched.
+
+### Shared surfaces touched
+
+- `components/PageShell.tsx`: a Students page draws `Sidebar` and `MenuBar` (the account's own) instead of `StudentNav`;
+  the care strip, guide and Scripts tab as on every page; the corner button only for a non-student; the breadcrumb's
+  section is the item the page lights in the account's own lists; a student's two counts read once.
+- `components/MenuBar.tsx`: a link shows a count when the page passes one (additive; nothing passes one but a
+  student's Chat).
+- `components/Portals.tsx` (`MyGallery`): preview36's chips with counts, All by default, for the cast as for a student;
+  an optional `student` prop names a student's fields (default: the old names).
+- `components/Monogram.tsx` (`initials`): a word in brackets is skipped — "Kabir Sen (demo)" is KS, not "K(" — every
+  other name keeps its initials.
+- `lib/nav.ts`: Assignments' `also` (Start here, Instructor Feedback) and `studentPageName`. `lib/role-nav.ts`:
+  `litRoleItem`.
+- `components/StudentNav.tsx` and `lib/student-nav.ts`: deleted (the retired rail).
+- `app/look.css`: one block at the end, families `stu studoc stuhero stucomm stulaw` registered there.
+- Specs updated to the new truth: `accounts`, `students`, `students-workspace`, `students-moodboards`, `students-library`,
+  `journeys/student-assignment`, `preview22-look`; new: `students-section`.
+- `components/StudentsWorkspace.tsx`, the student pages under `app/students/`, `app/me/gallery/page.tsx` (a student's
+  head only), `docs/whats-new.md`, `docs/launch-checklist.md`, `scripts/demo-login.mts`, `scripts/seed-demo-student.mts`
+  (new).
+
+### Found, not fixed
+
+- **The section guide band shows on a student page only where `lib/help.ts` has the page** (Start here, Library,
+  Moodboard, Glossary). preview36 draws it on every student screen ("Assignments — Draft · parse scenes · plan
+  costumes"). Help text is the lead's; the entries for `student-assignments`, `student-community`, `student-chat`,
+  `student-laws`, `student-budgeting`, `student-prints`, `student-styles`, `student-closet`, `student-patterns` and
+  `student-feedback` are what is missing.
+- **Page titles are the look's**: a student page's h1 is still the old one-word title ("Assignments"), where preview36's is
+  "Assignments · Draft · parse scenes · plan costumes".
+- **Closet and Prints keep the app's bodies under preview36's heads**: the closet's seven categories without tags or "Use
+  in Styling AI" (its grid is the shared `LibraryGrid`), and prints' Mine / Shared with the class tabs; a study board
+  opens below the boards' grid rather than on its own. Each works and saves; matching those layouts is the next step.
+- **Every role's sidebar landmark is still named "Designer sections"** (carried from the navigation track's list); on a
+  student page that name is now read out too.
+- **`students-moodboards.spec.ts:700` (narrow screens) fails on this branch, for a reason already fixed elsewhere.** At
+  narrow widths the sidebar's menu bar intercepts the study view's close (`<button class="sidebar__menu" …> intercepts
+  pointer events`, `results-b1/students-moodboards-narrow-87765-…`): `main.main` and `.shell > .nav` carry a
+  `view-transition-name` (look.css, from #53), which makes `main` a stacking context, so the study view's `z-index: 30`
+  stays under the sticky menu bar. The old rail drew the same `NavFrame` menu button, so this predates the branch. It is
+  fixed on `web/fix-view-transition` by `e01aee9c` ("no cross-document view transition — the narrow sidebar no longer
+  covers the study view", an active contributor's branch); not touched here. After both merge, it should pass.
+- **`no-model-claims.spec.ts:166` ("every reachable page, scanned") times out under load.** It scans 80 routes and a PDF
+  parse inside the 90 s test limit: here `Test timeout of 90000ms exceeded` in batch 1 (1.8 m), as in another worker's
+  run the same evening (1.7 m), while their next run passed in 24.7 s and another in 18.0 s. A timeout, not a claim
+  found; re-run in batch 2 below.
+- **The machine ran at load averages of 8–17 through this session** (several stacks and other workers' runs): the dev
+  server took 20–35 s a page, and the first screenshots timed out at sign-in.
+
+### Runner output (this session)
+
+```
+pnpm typecheck (at 0d5a39c8)                                Tasks:    9 successful, 9 total
+pnpm --filter @costume/db test (0139 tests, then the suite)  Tests  1832 passed (1832)
+     (its first run had one red — the bounded-lines case sent its JSON as a JSON string; fixed in the test, below)
+     first run:                                              Tests  1 failed | 1831 passed (1832)
+pnpm --filter @costume/api exec vitest run test/assignment-drafts.test.ts test/students.test.ts
+                                                             Tests  16 passed (16)
+API mutation (scene key from the content fingerprint)        Tests  1 failed | 6 passed (7)
+pnpm --filter @costume/web perf:budget -- --dist .next-e2e   largest  /measurements/specs/[id] 257.2 kB · over budget: 1
+     the student routes, measured from the same build: 170.2–195.2 kB (/students 195.2, /students/assignments/[id] 193.0)
+apps/web batch 1, at 125630d6 (students-section, students, students-workspace, students-moodboards, students-library,
+     journeys/student-assignment, accounts, preview36-sidebar, chrome, navigation, class-prefixes-are-registered,
+     no-hardcoded-colour, no-model-claims, no-page-scrolls-sideways, reachability, portals)
+                                                             2 failed
+                                                             303 passed (13.4m)
+     the two: no-model-claims:166 (a 90 s timeout under load) and students-moodboards:700 (fixed on web/fix-view-transition
+     e01aee9c) — both under "Found, not fixed"; test-results copied to the scratch folder before anything re-ran
+apps/web batch 2, at 0d5a39c8 (help-guides-current, link-integrity, preview22-look, every-production-listed, themes,
+     students-moodboards, students-section, no-model-claims) — two earlier attempts never started a test (the web server's
+     build exceeded its 180 s start limit at load 13.9: `Compiled successfully in 4.8min`); a pre-build warmed the cache
+                                                             2 failed
+                                                             46 passed (5.5m)
+     no-model-claims:166 passed here: `every reachable page, scanned (22.1s)`; students-moodboards:700 failed as in batch 1
+     (fixed elsewhere, above); preview22-look:88 failed — "/students marks exactly one navigation item current",
+     `Expected: 1 Received: 0` — the spec signs in as a designer, whose sidebar (as preview36's) holds no Students item:
+     updated to check /students as a student, below
+apps/web batch 3, at b5ce2d38 (preview22-look, after its update)   6 passed (1.1m)
+apps/web mutation run, at b5ce2d38 (students-section, three breaks)
+                                                             3 failed
+                                                             1 passed (2.1m)
+                                                             RESTORED: 0 files differ from HEAD
+```
+
+The student demo, on this stack (the password read from a scratch file, never printed):
+
+```
+student demo studio: "Demo class studio" ready
+  student studio  5 assignments (2 not started · in progress · submitted · graded) · 3 chat threads · 3 groups · 4 posts · 10 laws (no summaries) · 4 prints · 2 styles · 5 closet pieces · 2 study boards · 3 gallery pictures
+  student studio  a draft of 22 lines → 4 scenes (parser 0.6.0) · 2 scene plans · 3 character plans
+demo student sign-in: student.demo@costume.dev signs in to "Demo class studio" as a student (every figure marked as sample data)
+— again:
+  student studio  sample content already present — not re-seeded
+  student studio  draft already present — not re-seeded
+— refusals:
+Refused: DEMO_STUDENT_PASSWORD (or DEMO_PASSWORD, when it is not set) must be at least twelve characters.
+Refused: DEMO_STUDENT_EMAIL already belongs to an account outside its demo studio; choose another address.
+Refused: DEMO_EMAIL and DEMO_STUDENT_EMAIL are the same address; a person is a designer or a student here, so choose two.
+Refused: Set DEMO_EMAIL (the designer demo), DEMO_STUDENT_EMAIL (the student demo), or both.
+```
+
+CI did not run (the workflow is disabled on GitHub). Not run here: the whole e2e suite (the lead's), `accessibility.spec.ts`
+(designer pages only, none changed; the new spec runs axe on the student screens in both themes).
