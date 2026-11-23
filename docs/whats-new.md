@@ -9,6 +9,13 @@ lines.
 
 ## November 2026
 
+- Content Types shows each format as a tile with how many of your productions use it; press one to list those productions. OTT Original, Music Video, Reality / Talk Show and Theatre / Stage are now formats a production can be set to.
+- Designer House's Team hierarchy: each production's card shows how many looks are waiting for review, and opens that production's own workspace — its team, scenes and characters, looks, reviews, script and chat in one place.
+- Designer House's research tab has Ask Costume AI Research, the same research the top menu opens.
+- On a character's page, a look with no picture is drawn as a sketch from its own colours instead of initials.
+- Hair & Makeup has an AI hairstyle generator: describe a hairstyle, or start from Low chignon, Braided crown and others, and the picture is generated and kept with the character's hairstyle references, marked Generated. Each one uses one of the month's image generations; where image generation is not set up, it says so.
+- Co-stars has Style pairing: choose a co-star to see both characters' palettes side by side, the colours they share, whether their main colours stand apart on screen, and the scenes they share.
+- Every role with a studio of its own has Discussion room, Articles & knowledge, Video transcription and Image workspace in its sidebar. Guests — cast, crew, directors and invited production houses — are shown only the pages they can open: their portal, the Discussion room with their groups, and Customer care, where they can now send a message or ask for a call.
 - A guest's Home opens the guest's own pages: an actor's Start here opens their projects, their measurements and their mood boards, and a reviewer's opens the looks awaiting their notes. A tile for a page a guest cannot open is not shown.
 - Nothing is marked "Preview" any more: every screen saves to the server for your whole team.
 - You stay signed in when the server is briefly busy; only a session the server refuses signs you out.

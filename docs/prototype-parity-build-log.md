@@ -6693,3 +6693,222 @@ apps/web test:body, 40 files       477 passed (18.6m)
   43.6) and passed three times in the experiment: the page is still scrolling when the box is read, which its
   own comment already describes.
 - The journeys' own findings are in their sections above.
+
+## Preview36 completion — My Space, Characters and who sees what (23 November 2026)
+
+Branch `web/pv-my-space-and-roles`, from `ac9cdfc0`. Migration `0136` only. Docker project `pvc`
+(5653 / 6599 / 9220–9221 / 1255 / 8255, on its own subnet: the machine's default address pools were full),
+e2e on 3452–3454.
+
+### Step 0 — what existed, read from the tree
+
+- **Content Types** (`app/content/page.tsx`): a table of the five types 0074 seeded, each with the productions
+  using it. `content_types` has no `org_id`: one vocabulary every organisation reads through
+  `content_types_readable_by_all`, so a row added by migration reaches every organisation, new or old, with no
+  seed, backfill or first-use branch to forget.
+- **Designer House** (`components/DesignerHouse.tsx`): hierarchy cards with the kept team, scenes and characters,
+  no "To review", and a link to the production's profile. The research tab had a disabled "Ask AI — not
+  connected yet" (`DesignerScreens.tsx`); the research the Menu bar opens is `components/ResearchPanel.tsx`.
+- **Characters**: the hero's looks were Monograms (`CharacterProfileFrame.tsx`); Hair & Makeup's generator was a
+  disabled "Generate with AI — not connected yet" (`CharacterProfile.tsx`); Co-stars had cards and no pairing.
+  The cast portal's sketch is `components/LookSketch.tsx`, fed by `/v1/look-reviews/projects/:id`'s `sketch`.
+- **Who sees what**: `lib/role-nav.ts` chose the sidebar by persona alone, so a guest was shown pages the guest
+  allowlist (`apps/api/src/auth/guests.ts`) refuses — crew and directors saw Scene Studio, Characters, Sizes and
+  Projects, and every role saw My Library, Plans and Size Universe. Customer care was refused to guests and
+  PageShell switched the care strip off for them. The Discussion room read the studio's productions first
+  (`/v1/projects/overview`, refused to a guest), so it was an outage for every guest although `/v1/discussion` was
+  open to them.
+
+### Checklist
+
+- [x] **Content Types — the design's tiles and its formats** (design 10530–10586): a tile per format with its
+  icon, name, what it is and how many productions are set to it ("none yet", never a zero); pressing one shows it
+  under "Currently selected" with those productions. OTT Original (`ott`), Music Video, Reality / Talk Show and
+  Theatre / Stage added by 0136.
+- [x] **Designer House (a) — "To review" on each hierarchy card** (design 16709–16711).
+- [x] **Designer House (b) — the team-hierarchy workspace** (`HIER_TABS` 16683, `hierPW` 16714–16720, `renderPW`
+  15632–15660): `/designer/hierarchy/<id>?tab=` — poster, type and house, Project profile, Chat, Open in Scene
+  Studio; Team · Scenes & Characters · Looks · Review · Script · Chat, each a page that exists, joined in.
+- [x] **Designer House (c) — the research tab's button** (design 7587–7615): "Ask Costume AI Research" opens the
+  Menu bar's research panel in the tab.
+- [x] **Characters (a) — a look with no picture shows a picture** (`cp-looks`, 10970–10975).
+- [x] **Characters (b) — the AI hairstyle generator** (`cp-hair`, 11138–11165).
+- [x] **Characters (c) — Co-stars style pairing, with no model** (`cp-costars`, 11307–11326).
+- [x] **Every kind of user's sidebar, and guests' Customer care** (17720, 17924, 18154; the audit's "Other users'
+  sidebars").
+
+### Roles × pages (generated from `lib/role-nav.ts` with `GROUPS` and `PORTAL_GROUP`)
+
+| Role | Sidebar pages | Discussion · Articles · Transcription · Image workspace | Customer care |
+|---|---|---|---|
+| Costume designer | all 31 of the designer's sidebar | yes · yes · yes · yes | yes |
+| Production house, own studio | Projects, Characters, Size Universe, Discussion room, Budgeting, Video transcription, Mood board, Reports, Production House Directory, Tailor Network, Articles & knowledge, Image workspace, Production house portal | yes · yes · yes · yes | yes |
+| Tailor, own studio | Tailor Requests, Size Universe, Discussion room, Video transcription, Tailor Network, Articles & knowledge, Image workspace | yes · yes · yes · yes | yes |
+| Freelancer, own studio | Size Universe, Discussion room, Video transcription, Movie Merchandise, Mood board, Articles & knowledge, Image workspace | yes · yes · yes · yes | yes |
+| Student, own studio | Size Universe, Discussion room, Video transcription, Mood board, Articles & knowledge, Image workspace | yes · yes · yes · yes | yes |
+| Production house, invited (guest) | Discussion room, Production house portal | yes · no · no · no | yes |
+| Cast (guest) | Discussion room, Your projects, My gallery, My measurements, My mood boards | yes · no · no · no | yes |
+| Crew (guest) | Discussion room, Awaiting your notes | yes · no · no · no | yes |
+| Director (guest) | Discussion room, Awaiting your notes | yes · no · no · no | yes |
+
+Customer care is the care strip, its popover (addresses, training videos) and `/care`; it is not a sidebar item.
+Where a guest has "no": Articles & knowledge, Video transcription and the Image workspace are the studio's own
+library, its transcripts and its paid image allowance, and a guest's grant is one production, so the API refuses
+them and the sidebar does not offer them. Plans, My Library and Size Universe are the studio's too. A guest's
+Menu bar and care strip follow the same table (the Library pill is not shown to a guest).
+
+### Decisions, and why
+
+- **Content type keys and order.** `ott`, not `ott_original`: the posters already colour `data-type="ott"` with
+  the design's OTT tone. Sorted 32–38, between Ad Film and Documentary, so the design's eight read in its order
+  and nothing existing is re-sorted (the picker's first option is still Feature Film). "Theatre", as the product
+  spells everything. Descriptions say what a format is, never what the product does with it.
+- **The selected panel lists productions.** The design's panel claims the analysis is tuned to the format
+  (Parked 7); the panel is kept and holds the page's one real fact about a format instead.
+- **"To review" is the reviewer portal's rule, made one function.** `awaitingNotes` in `routes/portals.ts`: a
+  look with a picture whose newest round is not an approval. The director's "Awaiting your notes", the cards'
+  count (`GET /v1/designer-house/hierarchy`) and each look's new `awaitingNotes` field all call it. The count
+  route lives outside every guest prefix, so a guest's token is refused it.
+- **The workspace joins, it does not rebuild.** Team is `ProjectTeam`, Scenes & Characters is `ProjectScenes`
+  and `ProjectCast`, Script is My Canvas's `ScriptReader`, Chat is `DiscussionRoom`, and Looks and Review read
+  the saved look reviews and open the existing review desk for notes and approvals. The Script tab reads every
+  scene page by page (`loadScenes`), so it does not inherit My Canvas's 200-scene cut. Budget is left out, as
+  `hierPW` leaves it out.
+- **A tab shows a count only where one was read**: the team kept, the parser's scenes, the looks, the looks
+  waiting. Chat shows none: the design counts messages and no read here returns that number.
+- **The research button opens the same panel.** `ResearchPanel` in its menu form, inside the tab, so the two
+  cannot drift apart. Its test id is new (`research-open`), because the panel reuses `research-ai`,
+  `research-save` and `research-search`.
+- **The hero's looks** read the look reviews the cast portal reads (picture or sketch). A 46px tile cannot hold
+  the sketch's caption, so the strip says once that the drawings are sketches; each drawing's accessible name
+  says it too. Initials remain only when the look reviews could not be read.
+- **The hairstyle generator** is the Image workspace's generation: the plan's monthly allowance first, the same
+  provider and fake, the money recorded, a brief-less `image_generations` receipt. It is stored like the
+  workspace's pictures (`project_id` null): a production-scoped file row would cascade on deleting the
+  production into a receipt that refuses deletion. Only the typed words go to the image service, inside one
+  fixed sentence about framing — never the character's name. **"Generated" is derived from the bytes** (the
+  reference's sha256 is a generated file's), not a field a PATCH could set on an uploaded photograph. With no
+  image service the sentence is a person's: "Image generation is not set up for this studio yet".
+- **Style pairing, no model.** Shared colours are the same hex exactly; no "near" threshold is guessed. The main
+  colour is the first swatch of the earliest film palette, else of the earliest palette. The figure is the WCAG
+  2.x contrast ratio, read against 3 : 1 (WCAG 2.2, 1.4.11), rounded down so 2.96 never reads as a passing 3.0.
+  Titled "Style pairing", never AI.
+- **A guest is decided by the studio role, not the persona alone.** `visibleNavKeys(persona, membershipRole)`;
+  with no role given (the sign-in page's role cards) cast, crew and director, who only join by invitation, are
+  taken as the guests they always are.
+- **Guests' Customer care.** Exact allowlist entries: `/v1/care`, its two requests, the training videos and their
+  URLs, `/v1/mail/:id/status` (a guest reads only a mail they sent; any other answers as a missing mail), and
+  `/v1/orgs/current` (the demo banner asks it on every page; it holds the studio's id, name and whether it is demo
+  data, which a guest already has from their header and `/v1/me`). A guest's care request is kept under the
+  studio it was sent from, with the guest as author; nobody in the studio reads `care_messages`, only the
+  platform console.
+- **The Discussion room for guests** finds the production among the ones they are on (`GET
+  /v1/portal/productions`, new, under the guest prefix, reading only the caller's own memberships): `?project=` if
+  it is theirs, else the session's if it is theirs, else the first of theirs by title; a row of their productions
+  shows when they have more than one. "+ New" is not offered to a guest or a viewer (`canMakeGroups`, default
+  true, so every other screen is unchanged).
+
+### Mutation checks
+
+| Rule | Broken on purpose | Result |
+|---|---|---|
+| A tile counts only the productions set to it | every production counted on every tile | red: `Expected: "none yet" Received: "1 production"` |
+| "To review" is the portal's rule | the picture condition dropped from `awaitingNotes` | red on all three agreeing tests: `"toReview": 2` became `3`; `expected 3 to be 2` |
+| The Review tab shows only what waits | every unapproved look shown | red: `Expected: "1" Received: "2"` |
+| The research button opens the panel | its click did nothing | red: `aria-expanded` stayed `"false"` |
+| "Generated" follows the bytes | every hair reference listed as generated | red: `expected [ …(3) ] to not include '<the uploaded reference>'` |
+| A look with no picture is its sketch | the sketch facts dropped | red: `Expected: "sketch" Received: "unread"` |
+| The contrast figure | the ratio's denominator made the lighter colour | red: `Expected: 21 Received: 1`, and `data-separates` `"false"` for black on white |
+| A guest reads only their own mail | the sender filter dropped | red: `expected 200 to be 404` |
+| A guest is offered only what they can use | Projects and Scene Studio added to `GUEST_REACHES` | red: `scene offered to a crew guest` |
+
+Each was restored and the restore checked. The red runs' `test-results` were copied to the session's scratch
+folder before anything re-ran.
+
+### Not in preview36, not built
+
+- Telling a person before they press Generate that image generation is not set up, and the month's allowance
+  used: the design shows neither; the server's sentence arrives on the attempt.
+- A "close enough" colour match in the pairing: it would need a threshold nobody has chosen.
+- Opening Articles & knowledge, Video transcription or the Image workspace to guests, and read-only portal views of
+  a production's team, scenes, characters and script (the audit's "Production house portal" row, about 2.5 days).
+
+Shown by preview36 and deliberately not built: the Looks tab's "AI look generator" (Parked 4) and its "Send to
+team" dialog (notes reach people from the review desk, which already names who a round is for); "matched to this
+character's face shape" in the hair generator's line; Co-stars' "+ Add Co-star" (co-stars are the parser's cast
+lists); the design's "Currently selected" copy about tuning the analysis (Parked 7).
+
+### Changes to Ritik's areas, for his review
+
+- `packages/db/migrations/0136_content_types_preview36.sql` — new: four `content_types` rows.
+- `packages/db/test/constraints.test.ts` — the shipped vocabulary is nine; the sample "sixth type" moved off
+  `music_video`, which is a real key now.
+- `apps/api/test/production-houses.test.ts` — the vocabulary pin, and a genuinely new key in the no-POST test.
+- `apps/api/src/routes/portals.ts` — `reviewsFor` exported; one `awaitingNotes` rule, used by `/v1/portal/reviews`;
+  an added `awaitingNotes` field on each look of `GET /v1/look-reviews/projects/:projectId` (no field removed).
+- `apps/api/src/routes/designer-house.ts` — new: `GET /v1/designer-house/hierarchy`.
+- `apps/api/src/routes/hairstyles.ts` — new: `POST /v1/characters/:id/hairstyles/generate`, `GET
+  /v1/characters/:id/hairstyles/generated`.
+- `apps/api/src/routes/portal-productions.ts` — new: `GET /v1/portal/productions`.
+- `apps/api/src/app.ts` — the three registrations.
+- `apps/api/src/auth/guests.ts` — seven exact entries (care, its requests, training videos ×2, mail status,
+  current org).
+- `apps/api/src/routes/mail.ts` — a guest reads only a mail they sent; a member's answer is unchanged.
+- `apps/api/test/guest-allowlist.test.ts` — the walk's list gains the eight routes a guest now reaches.
+- `apps/api/test/designer-house.test.ts`, `hairstyles.test.ts`, `guest-care.test.ts` — new.
+- `apps/api/src/help/guides.generated.ts` — regenerated by `pnpm guides:export` from `docs/whats-new.md`. **The
+  three tracks each regenerate it; after merging, run `pnpm guides:export` once rather than resolving it by hand.**
+
+Shared web surfaces changed: `app/look.css` (one block at the end, `@prefix ctype hws hmgen pair`; the `cprof` rules
+there use a registered family), `lib/role-nav.ts`, `components/Sidebar.tsx`, `MenuBar.tsx` (optional `role`),
+`PageShell.tsx` (care read for guests too; `role` passed down), `CareStrip.tsx` (optional `role`; Library pill
+only where My Library is visible), `SidebarCare.tsx` (comment), `DiscussionRoom.tsx` (optional `canMakeGroups`,
+default true), `DesignerHouse.tsx`, `DesignerScreens.tsx` (optional `persona`), `CharacterProfileFrame.tsx`,
+`CharacterProfile.tsx`, and `docs/whats-new.md`. No body file was touched; Scene Studio was not touched.
+
+### Found, not fixed
+
+- **A guest's portal follows the account's persona, not their role on the production.** A designer-persona account
+  invited as crew sees the Discussion room and Customer care but no "Awaiting your notes".
+- **The Discussion room still says "switch production in the bar above"**; a guest cannot, and has the new row of
+  their productions instead when they have more than one.
+- **The Image workspace shows the operator's sentence** when no image key is set ("Set IMAGE_API_KEY …"); the
+  hairstyle generator says it in a person's words.
+- **My Canvas's book still asks for `limit=500`** against the route's 200 (the audit's known fault); the workspace's
+  Script tab reads every page. The Design Studio track owns the page.
+- **A guest's care request is kept under the inviting studio** (they have no studio of their own), so the platform
+  console shows that studio's name beside it, and closing that studio removes it.
+- **Help panels** for Content Types, Team hierarchy and the Discussion room still describe the old screens (the
+  audit's Help text row; `lib/help.ts` is the lead's).
+
+### Runner output (this session)
+
+```
+pnpm typecheck (last, on 9880f5dc)              Tasks:    9 successful, 9 total
+packages/db constraints, -t content_types       Tests  11 passed | 1701 skipped (1712)
+packages/db test, the whole package             Tests  1800 passed (1800)
+apps/api production-houses, -t vocabulary       Tests  2 passed | 16 skipped (18)
+apps/api designer-house, guest-allowlist        Tests  8 passed (8)
+apps/api hairstyles                             Tests  6 passed (6)
+apps/api guest-care, guest-allowlist            Tests  10 passed (10)
+apps/api portals, mail, designer-house, hairstyles, guest-care, guest-allowlist,
+         production-houses, image-generations   Tests  63 passed (63)
+apps/web item 1: content-type-tiles, production-houses, every-production-listed,
+         class-prefixes, no-hardcoded-colour, no-model-claims
+                                                30 passed (2.0m)
+apps/web item 1 mutation                        1 failed · 2 passed (1.3m)
+apps/web item 2: designer-hierarchy-workspace, designer-house-projects, designer-home,
+         content-type-tiles, reachability, class-prefixes, no-hardcoded-colour
+                                                229 passed (3.4m)
+apps/web item 2 mutation                        2 failed
+apps/web items 3 and 4: character-looks-hair-pairing, character-profile, guest-pages,
+         accounts, home-guest-tiles, care, discussion-room, class-prefixes,
+         no-hardcoded-colour, no-model-claims   5 failed · 35 passed (2.8m)
+         the five: guest-pages — every page a guest opened asked GET /api/demo-org (the demo
+         banner, /v1/orgs/current) and was refused; added to the guest allowlist
+apps/web guest-pages, after                     7 passed (1.0m)
+apps/web items 3 and 4 mutation                 4 failed
+apps/web final, on 9880f5dc: help-guides-current, no-page-scrolls-sideways, link-integrity,
+         section-banners, class-prefixes, character-looks-hair-pairing (now with its 320px checks)
+                                                11 passed (2.1m)
+```
