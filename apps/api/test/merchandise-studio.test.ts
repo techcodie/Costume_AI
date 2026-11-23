@@ -60,7 +60,7 @@ async function design(productId: string, name: string, minutesAgo: number): Prom
 }
 
 /** A design's production details, as the production panel saves them. */
-async function details(designId: string, unitCostMinor: number | null, sizes: Record<string, number>, character: string | null = null): Promise<void> {
+async function details(designId: string, unitCostMinor: number | null, sizes: Record<string, number | string>, character: string | null = null): Promise<void> {
   await owner`insert into merch_design_production (org_id, client_id, design_id, unit_cost_minor, sizes, character_id, created_by)
     values (${ORG}, ${designId}, ${designId}, ${unitCostMinor}, ${owner.json(sizes)}, ${character}, ${userId}::uuid)`;
 }
@@ -135,8 +135,10 @@ describe('the studio front page', () => {
     await details(teeDesigns[2] ?? '', 29900, { L: 0, XL: 4 }, characterId);
     const cap = await product('cap', 'Dad cap');
     capDesign = await design(cap, 'Cap navy', 5);
-    // A cap with production details but no cost recorded: no price.
-    await details(capDesign, null, {});
+    // A cap with production details but no cost recorded: no price. Its one size
+    // was stored as a string, which the panel never writes: it must neither count
+    // as planned nor fail the page.
+    await details(capDesign, null, { M: 'three' });
   });
 
   it('a "from" price is the lowest recorded cost per piece; with none, there is no price', async () => {
@@ -149,6 +151,7 @@ describe('the studio front page', () => {
     expect([...(byType.get('tshirt')?.sizes ?? [])].sort()).toEqual(['M', 'S', 'XL']);
     expect(byType.get('cap')?.designs).toBe(1);
     expect(byType.get('cap')?.from).toEqual([]);
+    expect(byType.get('cap')?.sizes).toEqual([]);
     // Products with no saved design are absent, not listed with zeros.
     expect(byType.has('mug')).toBe(false);
     expect(byType.has('poster')).toBe(false);

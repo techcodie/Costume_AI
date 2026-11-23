@@ -1110,7 +1110,10 @@ export function registerMerchandise(app: FastifyInstance, orgRoute: OrgRouteWrap
       join merchandise_products p on p.id = d.product_id
       join merchandise_collections c on c.id = p.collection_id
       cross join lateral jsonb_each(m.sizes) s
-      where c.project_id = ${projectId}::uuid and jsonb_typeof(s.value) = 'number' and (s.value)::text::numeric > 0`;
+      -- CASE, not AND: SQL does not promise to test the type before the cast, and a
+      -- size somebody stored as a string would otherwise fail the whole page.
+      where c.project_id = ${projectId}::uuid
+        and (case when jsonb_typeof(s.value) = 'number' then (s.value)::text::numeric else 0 end) > 0`;
     const newest = await tx<{ id: string; product_type: string; product_id: string; product_name: string; collection_id: string; character_name: string | null }[]>`
       select ranked.id, ranked.product_type, ranked.product_id, ranked.product_name, ranked.collection_id, ranked.character_name
       from (
