@@ -2,7 +2,7 @@
  * THE STUDIO'S FREELANCERS CHANGED, ON THIS PAGE (before the deploy,
  * 23 November 2026).
  *
- * Community draws the studio's freelancers twice — Creative Talent
+ * Community draws the studio's freelancers twice — the Freelancers cards
  * (components/TalentMarket.tsx) and "Shared with every studio"
  * (components/SharedBoards.tsx) — and each reads the list itself, once. So a
  * person added in the first did not appear in the second until the page was
