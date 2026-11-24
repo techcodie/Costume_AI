@@ -25,7 +25,7 @@ a fresh database holds after its migrations.
 | 6 | SMTP credentials; SPF, DKIM and DMARC for the sending domain | Environment: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`; DNS of the sending domain | Not set here. `docker-compose.prod.yml` refuses to start without the five | **Owner:** an SMTP provider's settings; `MAIL_FROM` on a domain whose DNS carries the provider's SPF include, its DKIM record and a DMARC policy. Port 465 is TLS from the first byte, 587 upgrades | |
 | 7 | `ANTHROPIC_API_KEY`; `OPENAI_API_KEY` (images and transcription); monthly AI budget per organisation | Environment; `/admin/ai-budgets` | Keys not set here: the AI features say "not set up yet". Budget: no organisation has its own, so each gets the default US$10 (`DEFAULT_TEXT_CAP_USD`) | **Owner:** the two keys (`IMAGE_API_KEY` and `TRANSCRIBE_API_KEY` may give images and transcription keys of their own; both fall back to `OPENAI_API_KEY`). Budgets per organisation at `/admin/ai-budgets` if US$10 is wrong | |
 | 8 | `PEXELS_API_KEY`, `FREEPIK_API_KEY` | Environment | Not set here: the image workspace offers only "Your pictures" | **Owner:** the two keys (Envato is not listed: it offers other apps no search API) | |
-| 9 | The final sign-in video (WebM, MP4, poster) with its credit and licence | Object storage `brand/` and environment (Appendix G) | Not set here. Environment: `NEXT_PUBLIC_HERO_VIDEO_WEBM`, `NEXT_PUBLIC_HERO_VIDEO_MP4`, `NEXT_PUBLIC_HERO_POSTER`, `NEXT_PUBLIC_HERO_CREDIT`, read by the web on the server at request time (`apps/web/lib/sign-in.ts`). Without them the navy panel draws the canvas reel | **Owner:** the clip, its credit and its licence; then Appendix G's steps, uploading to `brand/hero-<version>.*`. The three URLs must be on the storage domain (`S3_ENDPOINT`'s origin): the Content-Security-Policy allows media and images from there and nowhere else | |
+| 9 | The final sign-in video (WebM, MP4, poster) with its credit and licence | Object storage `brand/` and environment (Appendix G) | Not set here. Environment: `NEXT_PUBLIC_HERO_VIDEO_WEBM`, `NEXT_PUBLIC_HERO_VIDEO_MP4`, `NEXT_PUBLIC_HERO_POSTER`, `NEXT_PUBLIC_HERO_CREDIT`, read by the web on the server at request time (`apps/web/lib/sign-in.ts`). Without them the navy panel draws the canvas reel **v1 made on 23 Nov 2026:** an original 15-second loop (hands stitching gold zardozi on navy velvet, a dress form under a spotlight; no faces, text or logos), generated for this product, encoded by Appendix G: `hero-v1.webm` 2.8 MB, `hero-v1.mp4` 3.6 MB, `hero-v1-poster.jpg` 64 KB. The files are kept outside the repository, never committed | **Owner:** the clip, its credit and its licence; then Appendix G's steps, uploading to `brand/hero-<version>.*`. The three URLs must be on the storage domain (`S3_ENDPOINT`'s origin): the Content-Security-Policy allows media and images from there and nowhere else | |
 | 10 | Training videos and their titles | `/admin/training` | None on a fresh database: "None yet" shows | **Owner:** the files and titles. Each counts in the storage of the studio it is uploaded from (Prompt 12) | |
 | 11 | Logo files (SVG) and favicon, if not the "C" tile | `apps/web/public/brand/` | Not set: the folder does not exist, and there is no favicon at all (a browser's request for one is answered 404) | **Owner:** the SVG logo and a favicon; a developer adds them (a favicon as `apps/web/app/icon.svg` is served by Next without any other change) | |
 | 12 | Terms of service, privacy policy, refund policy, cookie notice; a lawyer's review of the KYC consent wording (D12) | `/admin/settings` → Policies (`legal.terms`, `legal.privacy`, `legal.refunds`, `legal.cookies`) | All four empty: each `/legal/*` page says "This page is being prepared." and checkout stays off (Razorpay asks for the first three) | **Owner, with a lawyer:** the four texts, and the review of the KYC consent wording | |
@@ -49,6 +49,28 @@ All by name in `docker-compose.prod.yml`, set in the env file on the server.
 | Courier Partners' Shiprocket connection | `SHIPROCKET_CREDENTIALS_KEY`, in the API's environment (`docker-compose.prod.yml` passes it) | Not set here: Courier Partners says "Shiprocket is not set up on this server yet" and no studio can connect; recording shipments by hand works as before | **Whoever deploys:** `openssl rand -base64 32`, and keep it — every studio's saved Shiprocket sign-in is encrypted with it, so changing it means each studio connects again. **Each studio's owner or admin** (in the app, not here): a Shiprocket account, and in Shiprocket → Settings → API → Add New API User, an API user with an email different from the account's own login; its email and password go into Courier Partners → Connect. For automatic tracking updates: in Shiprocket → Settings → API → Webhooks, the address Courier Partners shows under "Tracking updates", the same token typed into Connect, and the toggle on |
 | nginx on the VPS | — | Outside the repository | **Whoever deploys:** costumedesigner.live → `127.0.0.1:3000`; `/v1/billing/webhooks/razorpay`, `/v1/courier-updates/` (Shiprocket's tracking updates, one address per studio) and `/healthz` → `127.0.0.1:3001`; send `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Request-Id $request_id`. Access logs keep one-time tokens that travel in page addresses (`/invite/…`, `/reset/…`, `/verify?token=…`, `/tailor/enter?t=…`): keep their retention short |
 | Uptime watch | — | — | **Owner:** point a monitor at `https://costumedesigner.live/healthz` (Prompt 16) once nginx routes it |
+
+## A sign-in for the demo studio (to show the app with every screen filled)
+
+`scripts/demo-login.mts` (`pnpm demo:login`) makes the demo studio — every figure marked as sample data —
+and a demo account that signs in to it with an email and a password. Run it on the server only AFTER the
+bootstrap owner (item 14) has signed in once: while no account has a password, the API is waiting for that
+owner, and the script refuses rather than close that window. It never changes the owner, and refuses an
+email that belongs to anybody outside the demo studio. Run it again with a new password to change it.
+
+```bash
+set -a; . ./.env; set +a     # the server's env file, so the storage settings below are filled in
+docker compose -f docker-compose.prod.yml run --rm \
+  -e DEMO_EMAIL=demo@costumeai.studio -e DEMO_PASSWORD='<twelve or more characters>' \
+  -e S3_ENDPOINT="$S3_ENDPOINT" -e S3_BUCKET="$S3_BUCKET" \
+  -e S3_ACCESS_KEY_ID="$S3_ACCESS_KEY_ID" -e S3_SECRET_ACCESS_KEY="$S3_SECRET_ACCESS_KEY" \
+  -e PUBLIC_WEB_URL="$PUBLIC_WEB_URL" \
+  migrate node_modules/.bin/tsx scripts/demo-login.mts
+```
+
+It prints only what it made (`demo studio: …`, `demo sign-in: <email> signs in to "<studio>"`), never the
+password. The demo account is an admin of the demo studio, so it can use every screen; anything it saves
+lands in the demo studio only.
 
 ## Checking on the server, by name
 
