@@ -140,7 +140,7 @@ export function GigsBoard({ orgId, me, startPosting = false }: {
         : board === null ? <p className="know__hint" aria-busy="true">Reading the board…</p>
           : board.length === 0 ? <p className="prj__empty" data-testid="gigs-empty">No leads on the board yet. Post what you need: a poster, a pattern, a stylist for two days.</p>
             : shown.length === 0 ? <p className="know__hint">No lead matches.</p> : (
-              <ul className="mpg-gig__grid">
+              <ul className="mpg-gig__grid" data-testid="gigs-grid">
                 {shown.map((g) => {
                   /* Your own lead counts its applicants (they are yours to see); another studio's does not show theirs. */
                   const applied = g.mine ? mine?.find((l) => l.publicId === g.id)?.applications.length ?? null : null;

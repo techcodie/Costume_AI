@@ -97,7 +97,7 @@ test('J.5 a freelancer is hired: a profile published, a lead found from the pale
     await useSession(context, poster);
     await page.goto('/gigs');
     // The board's own read has finished — its grid or its empty notice, exactly one — so React is running.
-    await expect(page.locator('[data-testid="gigs"] .gig__grid, [data-testid="gigs-empty"]')).toHaveCount(1, { timeout: 30_000 });
+    await expect(page.locator('[data-testid="gigs-grid"], [data-testid="gigs-empty"]')).toHaveCount(1, { timeout: 30_000 });
     await page.getByTestId('gigs-post').click();
     await page.getByTestId('gig-form-title').pressSequentially(leadTitle);
     await expect(page.getByTestId('gig-form-title')).toHaveValue(leadTitle);
