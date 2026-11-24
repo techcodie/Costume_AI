@@ -8,6 +8,7 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import postgres from 'postgres';
 
 import { OWNER_URL, pageReady, seedOrg, useSession, type Seeded } from './fixtures';
+import { openProjectsManage } from './projects-helpers';
 
 async function withSql<T>(run: (sql: postgres.Sql) => Promise<T>): Promise<T> {
   const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
@@ -55,7 +56,9 @@ test('content studio: the card shows the parser’s pages; a logline is written;
   });
   await page.goto('/content-studio');
   await expect(page.getByTestId('content-studio-count')).toHaveText('1');
-  await expect(page.getByTestId(`studio-figures-${scriptId}`)).toContainText('2 scenes · 3 pages');
+  // preview36's saved-script card: its facts row, each figure on its own.
+  await expect(page.getByTestId('content-studio-head').getByRole('heading', { level: 2 })).toHaveText('Content Studio');
+  await expect(page.getByTestId(`studio-figures-${scriptId}`).locator('span')).toHaveText(['2 scenes', '3 pages']);
   await page.getByTestId(`logline-edit-${scriptId}`).click();
   await page.getByTestId(`logline-input-${scriptId}`).fill('A widow returns to the harbour town.');
   await page.getByTestId(`logline-save-${scriptId}`).click();
@@ -74,8 +77,12 @@ test('projects and houses: a status set from the list, a house given a city; the
   });
   await page.goto('/projects');
   await pageReady(page);
+  // The status moved from the old cards into "Manage productions"; the card shows it as preview36 does, in its meta line.
+  await openProjectsManage(page);
   await page.getByTestId(`project-status-${org.projectId}`).selectOption('shooting');
+  await expect(page.locator(`[data-testid="project-card"][data-project="${org.projectId}"]`)).toContainText('Shooting');
   await page.reload();
+  await openProjectsManage(page);
   await expect(page.getByTestId(`project-status-${org.projectId}`)).toHaveValue('shooting');
   await page.goto('/houses');
   await expect(page.getByTestId(`house-stats-${houseId}`)).toHaveText('1 production · 0 wrapped');

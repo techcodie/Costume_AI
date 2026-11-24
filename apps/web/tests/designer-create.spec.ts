@@ -53,9 +53,22 @@ test('moodboards: every board in every production, with its image count and prod
   });
   await page.goto('/designer/moodboards');
   await expect(page.getByTestId('designer-moodboard')).toHaveCount(1);
-  await expect(page.getByTestId(`designer-moodboard-count-${ids.board}`)).toHaveText('2 images · Second Feature · Dragutin');
+  // preview36's board card: the collage, the name, its pin count (and here the production and character).
+  await expect(page.getByTestId(`designer-moodboard-count-${ids.board}`)).toHaveText('2 pins · Second Feature · Dragutin');
+  // preview36's panel: + Create board and + Save Pin open Mood board, where boards are made and pictures pinned; the New board tile too.
   await expect(page.getByTestId('designer-moodboards-new')).toHaveAttribute('href', '/moodboards');
+  await expect(page.getByTestId('designer-moodboards-save-pin')).toHaveAttribute('href', '/moodboards');
+  await expect(page.getByTestId('pin-board-new-tile')).toHaveAttribute('href', '/moodboards');
+  // Nothing syncs with Pinterest, and the panel does not say it does.
   await expect(page.getByTestId('designer-moodboards')).not.toContainText('Pinterest');
+  // The search is the address's: a board's character finds it, and a word nobody used finds nothing, said so.
+  await page.getByTestId('pin-board-search').pressSequentially('Dragutin');
+  await page.getByTestId('pin-board-search').press('Enter');
+  await expect(page).toHaveURL(/\/designer\/moodboards\?q=Dragutin$/);
+  await expect(page.getByTestId('designer-moodboard')).toHaveCount(1);
+  await page.goto('/designer/moodboards?q=velvet');
+  await expect(page.getByTestId('designer-moodboard')).toHaveCount(0);
+  await expect(page.getByTestId('pin-board-none')).toContainText('velvet');
 });
 
 test.describe('measurements library', () => {
@@ -64,6 +77,9 @@ test.describe('measurements library', () => {
     const { characterId, performerId } = await people(org);
     await page.goto('/designer/measurements');
     await expect(page.getByTestId('mlib')).toHaveAttribute('data-hydrated', 'true');
+    // preview36's "Measurement Profiles" card holds the people.
+    await expect(page.locator('.dstudio-mlib__profiles').getByRole('heading', { level: 3 })).toHaveText('Measurement Profiles');
+    await expect(page.locator(`.dstudio-mlib__profiles [data-testid="mlib-person"][data-person="character:${characterId}"]`)).toHaveCount(1);
 
     await page.locator(`[data-testid="mlib-person"][data-person="character:${characterId}"]`).click();
     await expect(page.getByTestId('mlib-updated')).toContainText('Never measured');
@@ -144,11 +160,12 @@ test('made to measure: an actor’s reference image is added and listed', async 
   await expect(page.getByTestId('reference')).toContainText('Front, relaxed');
 });
 
-test('styling: the 2D preview renders, says it is not 3D, and a try-on saves', async ({ page, context }) => {
+test('styling: the preview renders, says it is drawn from three sides and is not a 3D render, and a try-on saves', async ({ page, context }) => {
   await signedIn(page, context, 'dcr-styling');
   await page.goto('/designer/styling');
   await pageReady(page);
-  await expect(page.getByTestId('styling-preview')).toContainText('2D preview — not a 3D render');
+  await expect(page.getByTestId('styling-preview')).toContainText('Drawn from three sides');
+  await expect(page.getByTestId('styling-preview')).toContainText('not a 3D render');
   await page.getByTestId('styling-upload').setInputFiles({ name: 'look.png', mimeType: 'image/png', buffer: PNG });
   await expect(page.getByTestId('styling-preview-layer')).toBeVisible();
   await page.getByTestId('styling-garment').selectOption('hoodie');
@@ -183,8 +200,11 @@ test('tech packs: a chosen design, assigned and sent; the flow moves forward; th
 
   await expect(page.getByTestId('tech-packs')).toHaveAttribute('data-hydrated', 'true');
   await expect(page.locator('[data-testid="tech-design"][aria-pressed="true"]')).toHaveCount(1);
+  // preview36's head and Request Summary: its rows read what the form holds.
+  await expect(page.getByTestId('tech-head').getByRole('heading', { level: 2 })).toHaveText('Tech Pack Creator');
   await page.getByTestId('tech-title').fill('Lead greatcoat');
   await page.getByTestId('tech-quantity').fill('2');
+  await expect(page.getByTestId('tech-summary-line').locator('dd')).toHaveText(['1', 'Lead greatcoat', '2 pieces', 'Not set']);
   await page.getByTestId('tech-fabric').fill('Wool melton, 600gsm');
   await page.getByTestId('tech-character').selectOption(characterId);
   await page.getByTestId('tech-assign').selectOption({ label: 'Ana Brook' });

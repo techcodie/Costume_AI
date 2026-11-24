@@ -12,7 +12,7 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { seedOrg, useSession } from './fixtures';
+import { pageReady, seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 
 test('catalogue pieces at their recorded charge, saved, carted and raised as a purchase order', async ({ page, context, browser }) => {
@@ -48,6 +48,18 @@ test('catalogue pieces at their recorded charge, saved, carted and raised as a p
   await expect(priced.getByTestId('shop-price')).toHaveText('₹450');
   await expect(unpriced.getByTestId('shop-price')).toHaveText('Price on request');
   await expect(unpriced.getByTestId('shop-add')).toHaveCount(0);
+  // preview36's cart panel before anything is in it: empty, a zero count and total, and nothing to order.
+  await expect(page.getByTestId('shop-cart-empty')).toHaveText('Your cart is empty.');
+  await expect(page.getByTestId('shop-cart-count')).toHaveText('0');
+  await expect(page.getByTestId('shop-cart-total')).toHaveText('₹0');
+  await expect(page.getByTestId('shop-order')).toBeDisabled();
+  // preview36's price sort: by the recorded charge, and a piece "on request" goes last whichever way it runs.
+  await pageReady(page);
+  await page.getByTestId('shop-sort').selectOption('price_desc');
+  await expect(page.getByTestId('shop-piece').first()).toHaveAttribute('data-piece', ids.priced);
+  await page.getByTestId('shop-sort').selectOption('price_asc');
+  await expect(page.getByTestId('shop-piece').first()).toHaveAttribute('data-piece', ids.priced);
+  await expect(page.getByTestId('shop-piece').last()).toHaveAttribute('data-piece', ids.unpriced);
 
   await page.getByTestId('shop-search').pressSequentially('surat');
   await expect(page.getByTestId('shop-piece')).toHaveCount(2);
@@ -63,6 +75,9 @@ test('catalogue pieces at their recorded charge, saved, carted and raised as a p
   await priced.getByTestId('shop-more').click();
   await expect(priced.getByTestId('shop-qty')).toContainText('3 in cart');
   await expect(page.getByTestId('shop-cart-subtotal')).toHaveText('₹1,350');
+  // The cart's count is the pieces in it, and its total the page's own sum of their recorded charges.
+  await expect(page.getByTestId('shop-cart-count')).toHaveText('3');
+  await expect(page.getByTestId('shop-cart-total')).toHaveText('₹1,350');
 
   await page.reload();
   await expect(page.locator(`[data-testid="shop-cart-line"][data-piece="${ids.priced}"]`)).toContainText('× 3');

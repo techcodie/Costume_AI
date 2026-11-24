@@ -21,11 +21,13 @@ test('links saved by site and category, filtered and searched, kept, played in p
   await page.route('https://img.youtube.com/**', (r) => r.abort());
   await page.route('https://www.youtube-nocookie.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>player</title>' }));
 
-  // Content types stays the first view; the board is its second tab.
+  // The board opens first, as preview36 draws Content Types; the formats are its second tab, and back again.
   await page.goto('/content');
-  await expect(page.getByTestId('content-tab-types')).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByTestId('content-tab-inspiration')).toHaveAttribute('aria-current', 'page');
+  await page.getByTestId('content-tab-types').click();
+  await expect(page).toHaveURL(/\/content\?tab=types$/);
   await page.getByTestId('content-tab-inspiration').click();
-  await expect(page).toHaveURL(/\/content\?tab=inspiration$/);
+  await expect(page).toHaveURL(/\/content$/);
   await expect(page.getByTestId('inspiration-empty')).toBeVisible();
 
   // Not a web address: refused, nothing saved.
@@ -79,7 +81,7 @@ test('links saved by site and category, filtered and searched, kept, played in p
     await other.close();
   }
   const instagram = page.locator('[data-testid="inspiration-item"][data-platform="Instagram"]');
-  await expect(instagram.getByRole('link', { name: 'Open the link ↗' })).toHaveAttribute('href', 'https://instagram.com/p/angarkha-cut');
+  await expect(instagram.getByRole('link', { name: 'Open link ↗' })).toHaveAttribute('href', 'https://instagram.com/p/angarkha-cut');
   await instagram.getByTestId('inspiration-remove').click();
   await expect(page.getByTestId('inspiration-item')).toHaveCount(1);
   await page.reload();

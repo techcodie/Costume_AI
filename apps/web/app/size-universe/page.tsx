@@ -12,7 +12,13 @@
  *      adds a drawn figure for each build to this section.
  *   3. Your cast's sizes — every character's recorded sizes, filterable by
  *      production, each linking to the character (components/SizeUniverseCast.tsx).
+ *
+ * The page opens with preview36's own card — the globe, "Size Universe",
+ * "Understanding sizes, for everyone" (the designer's pages as preview36, 24
+ * November 2026) — and the three parts follow it. Its "tell me how you'd like
+ * it laid out" was the designer's note to the teacher and is not copied.
  */
+import { FluentIcon } from '../../components/FluentIcon';
 import { PageShell } from '../../components/PageShell';
 import { SizeUniverseCast } from '../../components/SizeUniverseCast';
 import { NoSession } from '../../components/StatePanels';
@@ -42,6 +48,11 @@ export default async function SizeUniverse(): Promise<React.ReactElement> {
   return (
     <PageShell active="size-universe" title={title} crumb="Size guides · Body types · Conversions">
       <div className="suv" data-testid="size-universe">
+        <section className="suv__hero" aria-labelledby="suv-hero" data-testid="size-universe-hero">
+          <FluentIcon name="globe-with-meridians" size={56} />
+          <h2 className="suv__hero-title" id="suv-hero">Size Universe</h2>
+          <p className="suv__hero-line">Understanding sizes, for everyone — size systems, body shapes and your cast&rsquo;s own sizes.</p>
+        </section>
         <section className="suv__section" aria-labelledby="suv-systems" data-testid="size-systems">
           <h2 className="suv__title" id="suv-systems">Size systems</h2>
           <p className="suv__line">Conversion tables across India, the UK, the US, the EU and Japan, each with the published standard it comes from named under it.</p>

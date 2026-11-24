@@ -14,11 +14,13 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
+import type { BodyElement } from '../lib/api';
 import { uploadFile } from '../lib/files';
 import { STATUS_LABEL, type LookStatus } from '../lib/look-reviews';
 import type { LookSketchFacts } from '../lib/look-sketch';
 import { Review, useLookReviews } from './LookReviewDesk';
 import { LookSketch } from './LookSketch';
+import { ScreenplayFlow } from './ScreenplayText';
 import { ServerImage } from './ServerMedia';
 
 type Read<T> = { data: T | null; error: string | null; reload: () => Promise<void> };
@@ -236,7 +238,12 @@ interface SceneLook {
   /** What the look's sketch is drawn from while it has no picture (Update 5, Prompt 13h). */
   sketch?: LookSketchFacts;
 }
-interface CastSceneRead { scene: { key: string; label: string; heading: string; body: string }; mine: SceneLook[]; coStars: (SceneLook & { character: string })[] }
+interface CastSceneRead {
+  /** `displayNumber` and `bodyElements` since 23 Nov 2026: what the page sets the text from. */
+  scene: { key: string; label: string; heading: string; body: string; displayNumber?: string | null; bodyElements?: BodyElement[] };
+  mine: SceneLook[];
+  coStars: (SceneLook & { character: string })[];
+}
 /** castScene's timeline words: a look waiting is Suggested, one with notes is Reviewed. */
 const TIMELINE: Record<LookStatus, string> = { waiting: 'Suggested', changes: 'Reviewed', approved: 'Approved' };
 
@@ -258,7 +265,12 @@ export function CastScene({ projectId, sceneKey }: { projectId: string; sceneKey
   return (
     <div className="ptl" data-testid="portal-cast-scene" data-scene={data.scene.key}>
       <h3 className="iws__title">{data.scene.label} · {data.scene.heading}</h3>
-      <pre className="ptl__script" data-testid="portal-scene-text">{data.scene.body}</pre>
+      {/* Set as a screenplay from the parser's lines (23 Nov 2026); the stored text where there are none. */}
+      <ScreenplayFlow
+        testId="portal-scene-text"
+        headings={false}
+        scenes={[{ key: data.scene.key, displayNumber: data.scene.displayNumber ?? null, slug: data.scene.heading, elements: data.scene.bodyElements ?? [], body: data.scene.body }]}
+      />
       <h4 className="lrv__rounds-title">Your looks</h4>
       {data.mine.length === 0 ? <p className="know__hint">The costume team has not designed a look for you here yet.</p> : <ul className="ptl__looks">{data.mine.map((l) => look(l))}</ul>}
       <h4 className="lrv__rounds-title">Co-stars&rsquo; looks</h4>
@@ -369,8 +381,18 @@ function MeasureCard({ set, title, master, reload }: { set: MeasureSet; title: s
 
 interface GalleryItem { id: string; fileId: string; kind: string; movie: string; scene: string; role: string; tags: string[]; note: string }
 
-export function MyGallery({ kinds }: { kinds: string[] }): React.ReactElement {
+/* preview36's chip labels for a gallery's kinds (`galLabel`, design 16412). */
+const GALLERY_LABEL: Record<string, string> = { 'My role': 'Roles I played', 'Favourite look': 'Favourite looks', 'My work': 'My work', Inspiration: 'Inspiration' };
+
+/**
+ * A person's own gallery (preview36 `renderCastGallery`, design 16344–16359):
+ * All and each kind as chips with their counts, then the pictures. A
+ * student's fields are named as preview36 names them for a student — the
+ * project and the character or brief — and everyone else's as before.
+ */
+export function MyGallery({ kinds, student = false }: { kinds: string[]; student?: boolean }): React.ReactElement {
   const { data, error, reload } = usePortal<{ items: GalleryItem[] }>('/me/gallery');
+  const [filter, setFilter] = useState('All');
   const [form, setForm] = useState({ kind: kinds[0] ?? 'My role', movie: '', scene: '', role: '', tags: '', note: '' });
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -401,13 +423,21 @@ export function MyGallery({ kinds }: { kinds: string[] }): React.ReactElement {
           <select className="phx__input" value={form.kind} onChange={(e) => setForm((f) => ({ ...f, kind: e.target.value }))} data-testid="gallery-kind">
             {kinds.map((k) => <option key={k} value={k}>{k}</option>)}
           </select></label>
-        {field('movie', 'Movie')}{field('scene', 'Scene')}{field('role', 'Role')}{field('tags', 'Tags, separated by commas')}{field('note', 'Note')}
+        {field('movie', student ? 'Project' : 'Movie')}{field('scene', 'Scene')}{field('role', student ? 'Character or brief' : 'Role')}{field('tags', 'Tags, separated by commas')}{field('note', 'Note')}
         {problem === null ? null : <p className="tlib__error" role="alert">{problem}</p>}
         <button type="button" className="button button--primary button--sm" disabled={busy} onClick={() => { void add(); }} data-testid="gallery-add">Add to my gallery</button>
       </section>
+      <div className="tlib__chips" role="group" aria-label="Show in your gallery">
+        {['All', ...kinds].map((k) => (
+          <button key={k} type="button" className={`tlib__chip${filter === k ? ' is-current' : ''}`} aria-pressed={filter === k}
+            data-testid="gallery-chip" data-kind={k} onClick={() => setFilter(k)}>
+            {GALLERY_LABEL[k] ?? k} <span className="tlib__chip-count">{k === 'All' ? data.items.length : data.items.filter((i) => i.kind === k).length}</span>
+          </button>
+        ))}
+      </div>
       {data.items.length === 0 ? <p className="know__hint" data-testid="gallery-empty">Nothing in your gallery yet.</p> : (
         <ul className="ptl__looks">
-          {data.items.map((i) => (
+          {data.items.filter((i) => filter === 'All' || i.kind === filter).map((i) => (
             <li key={i.id} className="ptl__look" data-testid="gallery-item" data-item={i.id}>
               <ServerImage fileId={i.fileId} alt={[i.kind, i.movie, i.role].filter((x) => x !== '').join(', ')} className="ptl__pic" />
               <b>{i.kind}</b>

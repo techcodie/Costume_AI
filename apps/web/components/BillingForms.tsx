@@ -21,13 +21,14 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { ISSUED_TO_LABEL } from '../lib/billing-forms';
+import { BILLING_ACTION_SLOT, ISSUED_TO_LABEL } from '../lib/billing-forms';
 import { uploadFile } from '../lib/files';
 import { moneyExact } from '../lib/money';
 import { newId } from '../lib/new-id';
 import { addedBy } from '../lib/tailors';
 import { KeptFileView } from './BillingPreview';
 import { ConfirmAction } from './ConfirmAction';
+import { InHeadSlot } from './HeadSlot';
 import { MailState } from './MailState';
 import { useFileUrl } from './ServerMedia';
 import { TOAST_EVENT } from './Toast';
@@ -188,7 +189,9 @@ export function CashExpenses({ productions }: { productions: readonly Production
     <section className="tprof__panel" data-testid="cash-expenses">
       <div className="tlib__toolbar">
         <h3 className="tprof__panel-title">Logged expenses {rows === null ? null : <span className="tprof__pill">{rows.length}</span>}</h3>
-        <button type="button" className="button button--primary button--sm" aria-expanded={open} data-testid="cash-expenses-new" onClick={() => setOpen((o) => !o)}>{open ? 'Close' : '+ New expense'}</button>
+        <InHeadSlot id={BILLING_ACTION_SLOT}>
+          <button type="button" className="button button--primary button--sm" aria-expanded={open} data-testid="cash-expenses-new" onClick={() => setOpen((o) => !o)}>{open ? 'Close' : '＋ New expense'}</button>
+        </InHeadSlot>
       </div>
       {open ? (
         <div className="bpv__form ledger-form" data-testid="cash-expense-form">
@@ -310,7 +313,9 @@ export function NoBillVouchers({ productions }: { productions: readonly Producti
     <section className="tprof__panel" data-testid="no-bill-vouchers">
       <div className="tlib__toolbar">
         <h3 className="tprof__panel-title">Payments with no bill {rows === null ? null : <span className="tprof__pill">{rows.length}</span>}</h3>
-        <button type="button" className="button button--primary button--sm" aria-expanded={open} data-testid="no-bill-new" onClick={() => setOpen((o) => !o)}>{open ? 'Close' : '+ New voucher'}</button>
+        <InHeadSlot id={BILLING_ACTION_SLOT}>
+          <button type="button" className="button button--primary button--sm" aria-expanded={open} data-testid="no-bill-new" onClick={() => setOpen((o) => !o)}>{open ? 'Close' : '＋ New voucher'}</button>
+        </InHeadSlot>
       </div>
       {open ? (
         <div className="bpv__form ledger-form" data-testid="no-bill-form">
@@ -429,7 +434,9 @@ export function NewPurchaseOrder({ productions, categories, onSaved }: {
 
   return (
     <>
-      <button type="button" className="button button--primary button--sm" aria-expanded={open} data-testid="po-new" onClick={() => setOpen((o) => !o)}>{open ? 'Close' : '+ New purchase order'}</button>
+      <InHeadSlot id={BILLING_ACTION_SLOT}>
+        <button type="button" className="button button--primary button--sm" aria-expanded={open} data-testid="po-new" onClick={() => setOpen((o) => !o)}>{open ? 'Close' : '＋ New purchase order'}</button>
+      </InHeadSlot>
       {open ? (
         <div className="bpv__form ledger-form" data-testid="po-form">
           <div className="bpv__grid">

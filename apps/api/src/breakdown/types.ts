@@ -412,7 +412,7 @@ export interface MergeableScene {
    * action and dialogue — and the panel renders THIS, not `body`. An invented
    * scene displayed its neighbour's content.
    */
-  bodyElements: { type: string; text: string; page?: number }[];
+  bodyElements: { type: string; text: string; page?: number; blankBefore?: number; column?: string; dual?: string }[];
   /** Normalised INT/EXT. Null on an added scene: nobody parsed its heading. */
   intExt: string | null;
   /** Authoritative location segments. Must agree with `location`. */

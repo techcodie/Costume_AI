@@ -13,7 +13,7 @@
 import postgres from 'postgres';
 import { expect, test } from '@playwright/test';
 
-import { OWNER_URL, seedOrg, useSession } from './fixtures';
+import { OWNER_URL, pageReady, seedOrg, useSession } from './fixtures';
 
 test('the Activity tab: who changed what, filtered in the URL, live, and a removed record says so', async ({ page, context }) => {
   const org = await seedOrg('activity-tab');
@@ -27,6 +27,7 @@ test('the Activity tab: who changed what, filtered in the URL, live, and a remov
   }
   await useSession(context, org);
   await page.goto(`/projects/${org.projectId}`);
+  await pageReady(page);
   const measured = await page.request.put(`/api/characters/${character}/measurements`, { data: { chestCm: 102 } });
   expect(measured.status(), await measured.text()).toBe(200);
 
@@ -43,9 +44,10 @@ test('the Activity tab: who changed what, filtered in the URL, live, and a remov
   await expect(costumeRow.locator('.actv__summary')).toHaveText('Added the costume Wedding for Vesna');
   await expect(costumeRow.getByTestId('activity-chip')).toHaveAttribute('href', `/characters/${character}/costumes/${costume}/sheet`);
 
-  // The filter is in the URL.
+  // The filter is in the URL, and the select keeps what was chosen (it used to snap back while the URL waited).
   await page.getByTestId('activity-kind').selectOption('costume');
   await expect(page).toHaveURL(/\?kind=costume$/);
+  await expect(page.getByTestId('activity-kind')).toHaveValue('costume');
   await expect(page.getByTestId('activity-row')).toHaveCount(1);
 
   // Removed: the row stays, the summary stays, the link becomes "Costume removed".

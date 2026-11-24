@@ -213,9 +213,17 @@ export async function insertScenes(
   }
 
   // ── scenes ──
+  /*
+   * WHETHER THIS FORMAT MEASURES BLANK LINES AT ALL. A PDF's are recovered from
+   * its baseline gaps, a text or Fountain file's from its blank runs; a Final
+   * Draft file has paragraphs with no blank lines between them, so its lines
+   * all carry `blankBefore: 0` — a constant, which is not a measurement, and
+   * storing it would tell the reader the script prints with no spacing.
+   */
+  const measuresBlankLines = result.sourceFormat !== 'fdx';
   for (const [index, scene] of result.scenes.entries()) {
     const sceneId = await insertScene(
-      tx, input, scriptId, index, scene, args.lines, args.carry.get(index) ?? null,
+      tx, input, scriptId, index, scene, args.lines, args.carry.get(index) ?? null, measuresBlankLines,
     );
     for (const character of scene.characters) {
       const characterId = characterIdByNormalized.get(character.normalized);
@@ -265,6 +273,8 @@ async function insertScene(
   lines: ClassifiedLine[],
   /** Edits carried from the scene this one matched on a re-parse. */
   carried: { status: string } | null,
+  /** False for a format whose lines carry no blank-line measurement (fdx). */
+  measuresBlankLines: boolean,
 ): Promise<string> {
   /**
    * The parser's own classification for this scene's lines, kept.
@@ -294,8 +304,25 @@ async function insertScene(
      * the only alternatives were CSS overflow or recomputing lines-per-page in
      * a second place, and a second page model disagrees with the eighths the
      * first one produced. One field, carried, removes the choice.
+     *
+     * THE SPACING AND THE DUAL COLUMNS TRAVEL TOO (23 November 2026), for the
+     * same reason: a screen that reads the script as pages needs them, and the
+     * only alternative is guessing. `blankBefore` is the parser's own count of
+     * blank lines above the line, from the page's geometry — without it two
+     * action paragraphs read as one. `column` and `dual` are the parser's
+     * dual-dialogue block: stored in reading order, a PDF's two simultaneous
+     * speeches interleave line by line, and only the block id lets a reader set
+     * them side by side again. Both are layout inputs; neither moves a page
+     * break, a scene boundary or a cue. The dual fields are written only on dual
+     * lines; `blankBefore` on every line of a format that measures it.
      */
-    .map((l) => ({ type: l.type, text: l.text, page: l.page }));
+    .map((l) => ({
+      type: l.type,
+      text: l.text,
+      page: l.page,
+      ...(measuresBlankLines ? { blankBefore: l.blankBefore } : {}),
+      ...(l.dualGroupId !== null && l.column !== null ? { column: l.column, dual: l.dualGroupId } : {}),
+    }));
 
   const [row] = await tx<{ id: string }[]>`
     insert into scenes (

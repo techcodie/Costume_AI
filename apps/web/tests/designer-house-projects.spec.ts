@@ -37,6 +37,8 @@ test('the strip and the Projects tab open each production by its id; + New proje
   await expect(card).toHaveAttribute('href', `/projects/${second}`);
   await expect(card).toContainText('Quiet Reel');
   await expect(page.getByTestId('designer-strip-new')).toHaveAttribute('href', '/projects/new');
+  // preview36's tab row has four tabs, so Production Home (the production you are in) opens from the strip.
+  await expect(page.getByTestId('designer-production-home')).toHaveAttribute('href', '/dashboard');
   // The Projects tab carries the count it read.
   await expect(page.getByTestId('designer-entry-projects-count')).toHaveText('2');
 
@@ -45,8 +47,22 @@ test('the strip and the Projects tab open each production by its id; + New proje
   await expect(page.getByTestId('designer-entry-projects')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('nav-designer')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('designer-project-card')).toHaveCount(2);
-  await expect(page.locator(`[data-testid="designer-project-card"][data-project="${org.projectId}"]`)).toContainText('No script yet');
-  await page.locator(`[data-testid="designer-project-card"][data-project="${second}"]`).click();
+  // preview36's project card: the type on the poster, the house, then Designer · Characters · scenes · Looks approved, each read.
+  const mineCard = page.locator(`[data-testid="designer-project-card"][data-project="${org.projectId}"]`);
+  const secondCard = page.locator(`[data-testid="designer-project-card"][data-project="${second}"]`);
+  await expect(mineCard).toContainText('No script yet');
+  await expect(secondCard).toContainText('Quiet Reel');
+  await expect(secondCard.getByTestId('designer-project-counts')).toHaveText('0 · —');
+  await expect(secondCard.getByTestId('designer-project-looks')).toHaveText('0/0');
+  await expect(secondCard.getByTestId('designer-project-designer')).toHaveText('Not set');
+  // The designer is the team member kept for the production whose role says designer — never anyone else.
+  await seedRecord(page, second, 'team', [
+    keptMember('m-prod', 'Arjun Rao', '', 'Producer'),
+    keptMember('m-des', 'Meera Iyer', 'm-prod', 'Costume designer'),
+  ]);
+  await page.reload();
+  await expect(secondCard.getByTestId('designer-project-designer')).toHaveText('Meera Iyer');
+  await secondCard.click();
   await expect(page).toHaveURL(new RegExp(`/projects/${second}$`));
   await expect(page.getByTestId('project-banner')).toHaveAttribute('data-project', second);
 });
@@ -68,7 +84,9 @@ test('Team hierarchy draws the team kept for each production, by who reports to 
   const lead = mine.locator('[data-testid="designer-hierarchy-member"][data-member="m-lead"]');
   await expect(lead).toContainText('Meera Iyer');
   await expect(lead.locator('[data-testid="designer-hierarchy-member"][data-member="m-asst"]')).toContainText('Rhea Sen');
-  await expect(mine).toContainText('Team 2');
+  // Team first among the card's figures, as preview36 orders them.
+  await expect(mine.locator('.dhp__counts dt')).toHaveText(['Team', 'Scenes', 'Characters', 'To review']);
+  await expect(mine.getByTestId('designer-hierarchy-team')).toHaveText('2');
 
   const other = page.locator(`[data-testid="designer-hierarchy-card"][data-project="${second}"]`);
   await expect(other.getByTestId('designer-hierarchy-empty')).toBeVisible();

@@ -2,16 +2,16 @@
 import { PageShell } from '../../../components/PageShell';
 import { NoSession } from '../../../components/StatePanels';
 import { readSession } from '../../../lib/proxy';
-import { Community } from '../../../components/StudentsWorkspace';
+import { Community, StudentHero } from '../../../components/StudentsWorkspace';
 
 export const dynamic = 'force-dynamic';
 
 export default async function Page(): Promise<React.ReactElement> {
   const session = await readSession();
   return (
-    <PageShell active="student-community" workspace="students" title={<><em>Community</em></>} crumb={session === null ? 'Not signed in' : 'Students workspace'}>
+    <PageShell active="student-community" workspace="students" title={<><em>Community</em></>} crumb={session === null ? 'Not signed in' : 'Connect'}>
       {session === null ? <NoSession /> : (
-        <Community />
+        <><StudentHero /><Community /></>
       )}
     </PageShell>
   );

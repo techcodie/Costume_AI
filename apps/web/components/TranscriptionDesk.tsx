@@ -15,6 +15,11 @@
  * transcripts, and the paste keeps their times. Under the lines, the page says
  * who wrote them. Everything here is saved for the team (Update 5, Prompt 5:
  * `lib/use-kept-collection.ts`).
+ *
+ * AS PREVIEW36 DRAWS IT (the designer's pages as preview36, 24 November
+ * 2026): the section head, then one row to add a video — the link, a title,
+ * "Add video", "Upload video", and the folder new transcripts are saved in —
+ * then the tabs, Videos and Transcripts, each with its count.
  */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -35,6 +40,7 @@ import { YouTubeCard } from './KnowledgeMedia';
 import { toast } from './Toast';
 import { RecordNote } from './RecordNote';
 import { ServerVideo } from './ServerMedia';
+import { SectionHead } from './SectionHead';
 import { SectionTabs } from './SectionTabs';
 import { FeatureOff } from './FeatureOff';
 import { isOff, useFeatures } from '../lib/features';
@@ -54,6 +60,8 @@ export function TranscriptionDesk({ orgId, tab, transcriptId }: {
   const { state, value: doc, save, error, reload } = useKeptCollection<TranscriptionDoc>(TRANSCRIPTION, null, EMPTY_TRANSCRIPTION);
   const write = (next: TranscriptionDoc): void => { void save(next); };
   const saveError = error === null ? null : <p className="tlib__error" role="alert" data-testid="vtr-save-error">Not saved: {error}</p>;
+  /* Where a transcript started from here is saved: preview36's "Save transcript in folder". */
+  const [folder, setFolder] = useState(DEFAULT_FOLDER);
 
   if (transcriptId !== null) {
     if (state === 'loading') return <p className="know__hint">Reading the transcripts…</p>;
@@ -69,21 +77,37 @@ export function TranscriptionDesk({ orgId, tab, transcriptId }: {
     return <>{saveError}<TranscriptEditor key={t.id} doc={doc} transcript={t} write={write} state={state} reload={reload} /></>;
   }
 
+  const ready = state === 'ready';
+  const tabs = TABS.map((t) => ({ ...t, count: ready ? (t.key === 'videos' ? doc.videos.length : doc.transcripts.length) : null }));
   return (
     <div className="vtr" data-testid="transcription">
+      <SectionHead title="Video transcription" testid="vtr-head"
+        line="Add a YouTube link or upload a video, then write or transcribe it — the transcript is filed in your folders and prints on your letterhead as a PDF." />
       <RecordNote state={state} what="Videos and transcripts" />
       {saveError}
       <KeptImports orgId={orgId} collection={TRANSCRIPTION} onMoved={reload} />
-      <SectionTabs tabs={TABS} active={tab} label="Video transcription" testid="transcription-tab" />
+      <AddVideo doc={doc} write={write} ready={ready} folder={folder} setFolder={setFolder} />
+      <SectionTabs tabs={tabs} active={tab} label="Video transcription" testid="transcription-tab" />
       {tab === 'videos'
-        ? <Videos doc={doc} write={write} ready={state === 'ready'} />
+        ? <Videos doc={doc} write={write} ready={ready} folder={folder} />
         : <Transcripts doc={doc} />}
     </div>
   );
 }
 
-function Videos({ doc, write, ready }: { doc: TranscriptionDoc; write: (next: TranscriptionDoc) => void; ready: boolean }): React.ReactElement {
-  const router = useRouter();
+/**
+ * preview36's add row: the link, a title, "Add video", "Upload video", and the
+ * folder a transcript started from now on is saved in — free text, as
+ * preview36 has it, suggesting the folders already kept ("Transcripts" when
+ * left blank; a transcript's folder can still be changed as it is written).
+ */
+function AddVideo({ doc, write, ready, folder, setFolder }: {
+  doc: TranscriptionDoc;
+  write: (next: TranscriptionDoc) => void;
+  ready: boolean;
+  folder: string;
+  setFolder: (f: string) => void;
+}): React.ReactElement {
   const [link, setLink] = useState('');
   const [title, setTitle] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
@@ -108,29 +132,44 @@ function Videos({ doc, write, ready }: { doc: TranscriptionDoc; write: (next: Tr
     });
   };
 
+  const folders = [...new Set([DEFAULT_FOLDER, ...foldersOf(doc.transcripts)])];
+  return (
+    <>
+      <section className="vtr__add" aria-label="Add a video">
+        <input className="phx__input" aria-label="YouTube link" placeholder="Paste a YouTube link" value={link} onChange={(e) => setLink(e.target.value)} disabled={!ready} data-testid="vtr-link" />
+        <input className="phx__input" aria-label="Title" placeholder="Title (optional)" value={title} onChange={(e) => setTitle(e.target.value)} disabled={!ready} data-testid="vtr-title" />
+        <button type="button" className="button button--ghost button--sm vtr__go" disabled={!ready || link.trim() === ''} onClick={addLink} data-testid="vtr-add">Add video <span aria-hidden="true">+</span></button>
+        <label className="button button--ghost button--sm know__upload vtr__go">
+          Upload video <span aria-hidden="true">↑</span>
+          <input type="file" accept="video/*" className="visually-hidden" disabled={!ready} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) upload(f); }} data-testid="vtr-upload" />
+        </label>
+        <label className="vtr__folder-pick">
+          <span>Save transcript in folder</span>
+          <input className="phx__input" value={folder} maxLength={80} list="vtr-folders" disabled={!ready} placeholder={DEFAULT_FOLDER}
+            onChange={(e) => setFolder(e.target.value)} data-testid="vtr-folder-pick" />
+          <datalist id="vtr-folders">{folders.map((f) => <option key={f} value={f} />)}</datalist>
+        </label>
+      </section>
+      {problem === null ? null : <p className="tlib__error" role="alert" data-testid="vtr-problem">{problem}</p>}
+    </>
+  );
+}
+
+function Videos({ doc, write, ready, folder }: { doc: TranscriptionDoc; write: (next: TranscriptionDoc) => void; ready: boolean; folder: string }): React.ReactElement {
+  const router = useRouter();
   const start = (v: TranscriptVideo): void => {
     const existing = doc.transcripts.find((t) => t.videoId === v.id);
     if (existing !== undefined) { router.push(`/transcription?transcript=${encodeURIComponent(existing.id)}`); return; }
-    const t: Transcript = { id: newId(), videoId: v.id, title: v.title, folder: DEFAULT_FOLDER, lines: [], updatedAt: new Date().toISOString() };
+    const t: Transcript = { id: newId(), videoId: v.id, title: v.title, folder: folder.trim() === '' ? DEFAULT_FOLDER : folder.trim(), lines: [], updatedAt: new Date().toISOString() };
     write({ ...doc, transcripts: [t, ...doc.transcripts] });
     router.push(`/transcription?transcript=${encodeURIComponent(t.id)}`);
   };
 
   return (
     <>
-      <section className="vtr__add" aria-label="Add a video">
-        <input className="phx__input" aria-label="YouTube link" placeholder="Paste a YouTube link" value={link} onChange={(e) => setLink(e.target.value)} disabled={!ready} data-testid="vtr-link" />
-        <input className="phx__input" aria-label="Title" placeholder="Title (optional)" value={title} onChange={(e) => setTitle(e.target.value)} disabled={!ready} data-testid="vtr-title" />
-        <button type="button" className="button button--primary button--sm" disabled={!ready || link.trim() === ''} onClick={addLink} data-testid="vtr-add">Add the video</button>
-        <label className="button button--ghost button--sm know__upload">
-          Upload a video
-          <input type="file" accept="video/*" className="visually-hidden" disabled={!ready} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) upload(f); }} data-testid="vtr-upload" />
-        </label>
-      </section>
-      {problem === null ? null : <p className="tlib__error" role="alert" data-testid="vtr-problem">{problem}</p>}
       {/* "No videos yet" only once the list has been read: before that it is not known, and
           the fields above are still switched off (unreadable is not empty). */}
-      {doc.videos.length === 0 ? (ready ? <p className="know__hint" data-testid="vtr-no-videos">No videos yet: paste a YouTube link or upload a video above.</p> : null) : (
+      {doc.videos.length === 0 ? (ready ? <p className="vtr__empty" data-testid="vtr-no-videos">No videos yet — paste a YouTube link or upload a video above.</p> : null) : (
         <ul className="vtr__videos">
           {doc.videos.map((v) => {
             const yt = v.url === '' ? null : youTubeId(v.url);
@@ -170,7 +209,7 @@ function Videos({ doc, write, ready }: { doc: TranscriptionDoc; write: (next: Tr
 }
 
 function Transcripts({ doc }: { doc: TranscriptionDoc }): React.ReactElement {
-  if (doc.transcripts.length === 0) return <p className="know__hint" data-testid="vtr-no-transcripts">Transcripts you write appear here and in your Library.</p>;
+  if (doc.transcripts.length === 0) return <p className="vtr__empty" data-testid="vtr-no-transcripts">No transcripts yet — the ones you write appear here, by folder, and in your Library.</p>;
   return (
     <div className="vtr__folders">
       {foldersOf(doc.transcripts).map((folder) => (

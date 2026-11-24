@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 
 export default function Projects(): React.ReactElement {
   return (
-    <DesignerFrame active="projects" title={<>Your <em>projects</em></>}>
+    <DesignerFrame active="projects" title={<>Designer <em>House</em></>}>
       <HouseProjectCards />
     </DesignerFrame>
   );

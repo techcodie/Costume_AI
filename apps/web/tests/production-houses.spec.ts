@@ -8,14 +8,28 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { pageReady, seedOrg, useSession, type Seeded } from './fixtures';
+import { openProjectsManage } from './projects-helpers';
+
 
 /** Match a row by its name attribute, never by position. */
 const houseNamed = (page: Page, name: string) =>
   page.locator(`[data-testid="phx-row"][data-house-name="${name}"]`);
 
+/**
+ * The table folds under preview36's cards ("Manage the directory", closed until
+ * opened); open it once it exists. It stays open across the list's reloads.
+ */
+async function openManage(page: Page): Promise<void> {
+  const fold = page.getByTestId('phx-manage');
+  await expect(fold).toBeVisible();
+  if ((await fold.getAttribute('open')) === null) await fold.locator('summary').click();
+  await expect(fold).toHaveAttribute('open', '');
+}
+
 async function addHouse(page: Page, name: string): Promise<void> {
   await page.getByTestId('phx-new-name').fill(name);
   await page.getByTestId('phx-add').click();
+  await openManage(page);
   await expect(houseNamed(page, name)).toBeVisible();
 }
 
@@ -155,6 +169,7 @@ test.describe('what this production is', () => {
   test('a production that has not said what it is reads as not said, never as a feature',
     async ({ page }) => {
       await page.goto('/projects');
+      await openProjectsManage(page);
       await expect(page.getByTestId('pid-section')).toBeVisible();
       await expect(page.getByTestId('pid-content-type')).toHaveValue('');
       await expect(page.getByTestId('pid-type-unset')).toBeVisible();
@@ -163,6 +178,7 @@ test.describe('what this production is', () => {
 
   test('picking a type records it, and the table reads it back', async ({ page }) => {
     await page.goto('/projects');
+    await openProjectsManage(page);
     await page.getByTestId('pid-content-type').selectOption('ad_film');
     /* THE VOCABULARY'S CONSUMER: the value is written AND displayed. */
     await expect(page.getByTestId('project-content-type')).toContainText('ad_film');
@@ -174,6 +190,7 @@ test.describe('what this production is', () => {
       await page.goto('/houses');
       await addHouse(page, 'Linked Pictures');
       await page.goto('/projects');
+      await openProjectsManage(page);
       await page.getByTestId('pid-house').selectOption({ label: 'Linked Pictures' });
       await expect(page.getByTestId('project-house')).toContainText('Linked Pictures');
       await expect(page.getByTestId('project-house'))
@@ -186,7 +203,8 @@ test.describe('what this production is', () => {
    */
   test('/content lists the vocabulary, and says which productions use each term',
     async ({ page }) => {
-      const response = await page.goto('/content');
+      // The formats tab: the Inspiration board opens first, as preview36 draws Content Types.
+      const response = await page.goto('/content?tab=types');
       expect(response?.status(), '/content should be a route now').toBe(200);
       await expect(page.getByTestId('content-type-tiles')).toBeVisible();
 
@@ -204,10 +222,11 @@ test.describe('what this production is', () => {
 
   test('a production that has said what it is appears against that term', async ({ page }) => {
     await page.goto('/projects');
+    await openProjectsManage(page);
     await page.getByTestId('pid-content-type').selectOption('ad_film');
     await expect(page.getByTestId('project-content-type')).toContainText('ad_film');
 
-    await page.goto('/content');
+    await page.goto('/content?tab=types');
     await pageReady(page);
     const tile = page.locator('[data-testid="content-type-tile"][data-content-type="ad_film"]');
     await expect(tile, 'no tile for the term just chosen').toHaveCount(1);
@@ -237,6 +256,7 @@ test.describe('more than one production', () => {
 
   test('the page no longer claims creating and switching are impossible', async ({ page }) => {
     await page.goto('/projects');
+    await openProjectsManage(page);
     await expect(page.getByTestId('psw')).toBeVisible();
     await expect(page.getByText(/does not exist yet/i)).toHaveCount(0);
     await expect(page.getByTestId('projects-selection-lives-in-the-session'))
@@ -245,6 +265,7 @@ test.describe('more than one production', () => {
 
   test('a second production is created and listed, and the first survives', async ({ page }) => {
     await page.goto('/projects');
+    await openProjectsManage(page);
     const rows = page.getByTestId('psw-row');
     await expect(rows).toHaveCount(1);
     const firstId = await rows.first().getAttribute('data-project-id');
@@ -269,6 +290,7 @@ test.describe('more than one production', () => {
    */
   test('switching is honoured on another route, not just on this page', async ({ page }) => {
     await page.goto('/projects');
+    await openProjectsManage(page);
     await page.getByTestId('psw-new-title').fill('SCRIPT-B');
     await page.getByTestId('psw-create').click();
     await expect(page.getByTestId('psw-row')).toHaveCount(2);
@@ -315,6 +337,7 @@ test.describe('more than one production', () => {
 
   test('a production can be created without a house, and says so', async ({ page }) => {
     await page.goto('/projects');
+    await openProjectsManage(page);
     await expect(page.getByTestId('psw-no-houses')).toBeVisible();
     await page.getByTestId('psw-new-title').fill('No House Production');
     await page.getByTestId('psw-create').click();
@@ -323,6 +346,7 @@ test.describe('more than one production', () => {
 
   test('a blank title is refused with one remedy', async ({ page }) => {
     await page.goto('/projects');
+    await openProjectsManage(page);
     await page.getByTestId('psw-new-title').fill('   ');
     await page.getByTestId('psw-create').click();
     await expect(page.getByTestId('psw-error')).toBeVisible();

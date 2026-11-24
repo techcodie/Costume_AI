@@ -12,6 +12,16 @@
  * what is on screen.
  *
  * Identity, never position: React keys and `data-item` are the row id.
+ *
+ * ── A HEAD, A SELECT AND A BADGE, WHEN A SCREEN ASKS (preview36's Closet) ──
+ *
+ * Three optional props draw preview36's "Personal Closet" screen without
+ * changing any other list: `heading` puts a title with the REAL count (the
+ * items read, said only once read) and one line above the grid, with the
+ * controls on its right; `filter.select` makes the filter a select ("All
+ * categories") in place of the chips; `badge` prints one field's label over
+ * the picture, and moves who added the item and Delete into a foot under it.
+ * Absent, the list draws exactly as before.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
@@ -41,7 +51,8 @@ export interface GridItem {
 
 export function LibraryGrid({
   listUrl, itemBase, noun, fields, image = false, layout = 'grid', empty, testid,
-  metaKeys, limit, exportName, search = false, filter, linkKey, monogram = false, extraBody, itemAction,
+  metaKeys, limit, exportName, search = false, filter, linkKey, monogram = false, extraBody, itemAction, startAdding = false,
+  heading, badge, addLabel,
 }: {
   listUrl: string;
   /** PATCH/DELETE go to `${itemBase}/${id}`. A string, so a server page can render this. */
@@ -60,8 +71,15 @@ export function LibraryGrid({
   exportName?: string;
   /** A search box over every text field shown. */
   search?: boolean;
-  /** Chips over one field's values, each with its real count; `noneLabel` names the items with no value. */
-  filter?: { key: string; options: readonly { value: string; label: string }[]; noneLabel?: string };
+  /**
+   * Chips over one field's values, each with its real count; `noneLabel` names the items with no value.
+   * With `select`, a select in their place: `all` is its first option, `label` its accessible name, and an
+   * option's `icon` is drawn before its label there.
+   */
+  filter?: {
+    key: string; options: readonly { value: string; label: string; icon?: string }[]; noneLabel?: string;
+    select?: { all: string; label: string };
+  };
   /** A field holding an https link, rendered as "Open ↗" in a new tab. */
   linkKey?: string;
   /** With no image, show the title's Monogram rather than a line drawing. */
@@ -70,10 +88,18 @@ export function LibraryGrid({
   extraBody?: Record<string, string | number | boolean | null>;
   /** One more action per item, beside Delete (Students: Share to class). Additive; absent renders nothing. */
   itemAction?: (item: GridItem) => React.ReactNode;
+  /** Open with the add form showing (a page's own "+ Add …" in its head, Clients'). Additive; the default is closed, as before. */
+  startAdding?: boolean;
+  /** A title with the real count and one line above the grid, the controls on its right. Absent: the bar, as before. */
+  heading?: { title: string; line: string };
+  /** One field printed over the picture by its label; who added it and Delete move into a foot. */
+  badge?: { key: string; labels: Readonly<Record<string, string>> };
+  /** The add button's words; absent, "+ Add <noun>". */
+  addLabel?: string;
 }): React.ReactElement {
   const [phase, setPhase] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [items, setItems] = useState<GridItem[]>([]);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(startAdding);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -178,27 +204,64 @@ export function LibraryGrid({
       return Array.isArray(v) ? v.join('; ') : (v as string | number | null) ?? null;
     }), it.createdBy, it.createdAt]));
 
-  return (
-    <div className={`libgrid libgrid--${layout}`} data-testid={testid} data-hydrated={hydrated ? 'true' : 'false'}>
-      <div className="libgrid__bar">
-        {search ? (
-          <input type="search" className="phx__input libgrid__search" placeholder={`Search ${noun}s…`} value={query}
-            aria-label={`Search ${noun}s`} data-testid={`${testid}-search`} onChange={(e) => setQuery(e.target.value)} />
-        ) : null}
-        {phase === 'ready' && items.length > 0 && exportName !== undefined ? (
-          <button type="button" className="button button--ghost button--sm" onClick={exportCsv} data-testid={`${testid}-export`}>
-            Export CSV
-          </button>
-        ) : null}
-        <button
-          type="button" className="button button--sm" data-testid={`${testid}-add`} disabled={!hydrated}
-          onClick={() => { setAdding((v) => !v); setError(null); }}
-        >
-          {adding ? 'Close' : `+ Add ${noun}`}
-        </button>
-      </div>
+  const searchBox = search ? (
+    <input type="search" className="phx__input libgrid__search" placeholder={`Search ${noun}s…`} value={query}
+      aria-label={`Search ${noun}s`} data-testid={`${testid}-search`} onChange={(e) => setQuery(e.target.value)} />
+  ) : null;
+  const exportButton = phase === 'ready' && items.length > 0 && exportName !== undefined ? (
+    <button type="button" className="button button--ghost button--sm" onClick={exportCsv} data-testid={`${testid}-export`}>
+      Export CSV
+    </button>
+  ) : null;
+  const addButton = (
+    <button
+      type="button" className={heading === undefined ? 'button button--sm' : 'button button--primary button--sm'}
+      data-testid={`${testid}-add`} disabled={!hydrated}
+      onClick={() => { setAdding((v) => !v); setError(null); }}
+    >
+      {adding ? 'Close' : addLabel ?? `+ Add ${noun}`}
+    </button>
+  );
+  /* The filter as preview36's select: every option, whatever its count, as the design lists them. */
+  const filterSelect = filter?.select === undefined ? null : (
+    <select className="phx__input libgrid__filter" aria-label={filter.select.label} value={chip}
+      data-testid={`${testid}-filter`} onChange={(e) => setChip(e.target.value)}>
+      <option value="all">{filter.select.all}</option>
+      {filter.options.map((o) => <option key={o.value} value={o.value}>{o.icon === undefined ? o.label : `${o.icon} ${o.label}`}</option>)}
+      {filter.noneLabel === undefined || ((counts['none'] ?? 0) === 0 && chip !== 'none') ? null : <option value="none">{filter.noneLabel}</option>}
+    </select>
+  );
 
-      {filter === undefined || phase !== 'ready' || items.length === 0 ? null : (
+  return (
+    <div className={`libgrid libgrid--${layout}${heading === undefined ? '' : ' libgrid--headed'}`} data-testid={testid} data-hydrated={hydrated ? 'true' : 'false'}>
+      {heading === undefined ? (
+        <div className="libgrid__bar">
+          {searchBox}
+          {filterSelect}
+          {exportButton}
+          {addButton}
+        </div>
+      ) : (
+        <div className="libgrid__head">
+          <div className="libgrid__head-text">
+            <h3 className="libgrid__heading">
+              {heading.title}
+              {phase === 'ready' ? (
+                <span className="libgrid__count" data-testid={`${testid}-count`}>{items.length} {items.length === 1 ? noun : `${noun}s`}</span>
+              ) : null}
+            </h3>
+            <p className="libgrid__line">{heading.line}</p>
+          </div>
+          <div className="libgrid__controls">
+            {searchBox}
+            {filterSelect}
+            {exportButton}
+            {addButton}
+          </div>
+        </div>
+      )}
+
+      {filter === undefined || filter.select !== undefined || phase !== 'ready' || items.length === 0 ? null : (
         <div className="tlib__chips" role="group" aria-label="Filter">
           <button type="button" className="tlib__chip" aria-pressed={chip === 'all'} data-testid={`${testid}-chip-all`} onClick={() => setChip('all')}>
             All <span className="tlib__chip-count">{counts['all']}</span>
@@ -271,6 +334,20 @@ export function LibraryGrid({
           const parts = (metaKeys ?? []).map((k) => (Array.isArray(it[k]) ? (it[k] as string[]).join(', ') : it[k]))
             .filter((v) => v !== null && v !== undefined && v !== '');
           const line = parts.length === 0 ? null : parts.join(' · ');
+          const badgeValue = badge === undefined ? undefined : it[badge.key];
+          const badgeLabel = badge === undefined || typeof badgeValue !== 'string' ? null : badge.labels[badgeValue] ?? null;
+          const actions = (
+            <>
+              {itemAction === undefined ? null : itemAction(it)}
+              <ConfirmAction
+                label="Delete" confirmLabel={`Delete ${noun}`}
+                consequence={`This removes “${title}”. It cannot be undone.`}
+                onConfirm={() => { void remove(it.id); }}
+                testid={`${testid}-delete-${it.id}`}
+                className="button button--ghost button--small"
+              />
+            </>
+          );
           return (
             <li key={it.id} className="libgrid__item" data-testid={`${testid}-item`} data-item={it.id}>
               {image ? (
@@ -278,6 +355,7 @@ export function LibraryGrid({
                   {typeof it.imageUrl === 'string'
                     ? <img src={it.imageUrl} alt={title} />
                     : monogram ? <Monogram name={title} size="fill" /> : <LineArt name={empty.lineArt} label={title} />}
+                  {badgeLabel === null ? null : <span className="libgrid__badge" data-testid={`${testid}-badge`}>{badgeLabel}</span>}
                 </div>
               ) : monogram ? <Monogram name={title} size="md" /> : null}
               <div className="libgrid__text">
@@ -287,16 +365,15 @@ export function LibraryGrid({
                   <a className="libgrid__link" href={it[linkKey] as string} target="_blank" rel="noopener noreferrer"
                     data-testid={`${testid}-open-${it.id}`}>Open ↗</a>
                 ) : null}
-                <span className="libgrid__who">{addedBy(it.createdBy, it.createdAt)}</span>
+                {badge === undefined ? <span className="libgrid__who">{addedBy(it.createdBy, it.createdAt)}</span> : null}
               </div>
-              {itemAction === undefined ? null : itemAction(it)}
-              <ConfirmAction
-                label="Delete" confirmLabel={`Delete ${noun}`}
-                consequence={`This removes “${title}”. It cannot be undone.`}
-                onConfirm={() => { void remove(it.id); }}
-                testid={`${testid}-delete-${it.id}`}
-                className="button button--ghost button--small"
-              />
+              {badge === undefined ? actions : (
+                /* preview36's dashed foot under the words: who added the piece, and its one action. */
+                <div className="libgrid__foot">
+                  <span className="libgrid__who">{addedBy(it.createdBy, it.createdAt)}</span>
+                  {actions}
+                </div>
+              )}
             </li>
           );
         })}

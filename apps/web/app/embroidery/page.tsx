@@ -79,8 +79,8 @@ function Shell({ children }: { children: React.ReactNode }): React.ReactElement 
       title={<>Embroidery <em>Studio</em></>}
       crumb={<>Artwork · thread · placement</>}
     >
-      {/* A tab of Design & styling (navigation as preview36). */}
-      <SectionTabs tabs={STYLING_TABS} active="embroidery" label="Design & styling" testid="styling-tab" />
+      {/* A tab of 3D design & styling (navigation as preview36). */}
+      <SectionTabs tabs={STYLING_TABS} active="embroidery" label="3D design & styling" testid="styling-tab" />
       {children}
     </PageShell>
   );

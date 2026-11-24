@@ -8,8 +8,9 @@
  * the project — the proposal builds itself from its characters, team,
  * references, tailors, scenes and budget." It lists EVERY production — one
  * read of all of them (`GET /v1/proposals/picker`), never a first page — each
- * with its type badge and where its proposal stands, plus "＋ New project
- * first". Choosing one opens its proposal, `/projects/<id>/proposal`.
+ * with its type badge and where its proposal stands, and "＋ New project
+ * first" in the foot beside Cancel (as preview36's picker has it, 24 November
+ * 2026). Choosing one opens its proposal, `/projects/<id>/proposal`.
  * `/designer/proposal` stays as a deep link and shows the same grid.
  *
  * ── A DIALOG THAT BEHAVES AS ONE ──
@@ -71,8 +72,11 @@ function usePickerRows(active: boolean): { read: Read; reload: () => void } {
   return { read, reload: useCallback(() => setN((x) => x + 1), []) };
 }
 
-/** The grid of every production, then "＋ New project first". */
-export function ProposalPickerGrid({ active = true, onPick }: { active?: boolean; onPick?: () => void }): React.ReactElement {
+/**
+ * The grid of every production, then "＋ New project first" — as a last card, or (`newCard={false}`) not at all,
+ * for a caller that puts it in its foot beside Cancel, as preview36's picker does (`NewProjectFirst`).
+ */
+export function ProposalPickerGrid({ active = true, onPick, newCard = true }: { active?: boolean; onPick?: () => void; newCard?: boolean }): React.ReactElement {
   const { read, reload } = usePickerRows(active);
   if (read.state === 'loading') return <p className="know__hint" aria-live="polite" data-testid="proposal-picker-loading">Reading your productions…</p>;
   if (read.state === 'failed') {
@@ -96,13 +100,24 @@ export function ProposalPickerGrid({ active = true, onPick }: { active?: boolean
           </Link>
         </li>
       ))}
-      <li>
-        <Link className="ppk__card ppk__card--new" href="/projects/new" onClick={onPick} data-testid="proposal-new-project">
-          <b className="ppk__title">＋ New project first</b>
-          <small className="ppk__meta">Then prepare its proposal.</small>
-        </Link>
-      </li>
+      {newCard ? (
+        <li>
+          <Link className="ppk__card ppk__card--new" href="/projects/new" onClick={onPick} data-testid="proposal-new-project">
+            <b className="ppk__title">＋ New project first</b>
+            <small className="ppk__meta">Then prepare its proposal.</small>
+          </Link>
+        </li>
+      ) : null}
     </ul>
+  );
+}
+
+/** preview36's "＋ New project first", a soft button in the picker's foot (`.st-foot .btn-secondary`). */
+export function NewProjectFirst({ onPick }: { onPick?: () => void }): React.ReactElement {
+  return (
+    <Link className="button button--secondary button--sm" href="/projects/new" onClick={onPick} data-testid="proposal-new-project">
+      ＋ New project first
+    </Link>
   );
 }
 
@@ -136,10 +151,10 @@ export function ProposalPickerButton({ variant, testid, label = 'Prepare a propo
         data-testid={testid}
       >
         {variant === 'pill' ? (
-          /* The Menu bar's gold pill reads "Proposal" from 1024 to 1279px (Update 5, Prompt 17.5);
-             the other label is display:none, so the button's name is the one on screen. */
+          /* The Menu bar's honey pill, with preview36's writing hand in a white bubble at its right end (the look, 23–24 November 2026).
+             It reads "Proposal" from 1024 to 1279px (Update 5, Prompt 17.5); the other label is display:none, so the button's name is the one on screen. */
           <>
-            <FluentIcon name="page-facing-up" size={16} className="menubar__proposal-icon" />
+            <span className="menubar__bubble" aria-hidden="true"><FluentIcon name="writing-hand" size={13} /></span>
             <span className="menubar__long">{label}</span>
             <span className="menubar__short">Proposal</span>
           </>
@@ -147,7 +162,7 @@ export function ProposalPickerButton({ variant, testid, label = 'Prepare a propo
       </button>
       <dialog
         ref={dialog}
-        className="ppk"
+        className="ppk mpg-prop"
         aria-labelledby={`${testid}-title`}
         data-testid="proposal-picker-dialog"
         onClose={() => { setOpen(false); opener.current?.focus(); }}
@@ -160,9 +175,11 @@ export function ProposalPickerButton({ variant, testid, label = 'Prepare a propo
           <div className="ppk__card-wrap">
             <h3 className="ppk__heading" id={`${testid}-title`}>Prepare a proposal</h3>
             <p className="ppk__line">Pick the project — the proposal builds itself from its characters, team, references, tailors, scenes and budget.</p>
-            <ProposalPickerGrid onPick={hide} />
+            <ProposalPickerGrid onPick={hide} newCard={false} />
+            {/* preview36's foot (`.st-foot`): Cancel, and "＋ New project first". */}
             <div className="ppk__foot">
               <button type="button" className="button button--ghost button--sm" onClick={hide} data-testid="proposal-picker-cancel">Cancel</button>
+              <NewProjectFirst onPick={hide} />
             </div>
           </div>
         ) : null}

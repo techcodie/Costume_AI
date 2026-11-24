@@ -43,7 +43,7 @@
  * same labels, built by `pptxgenjs` from the app's own bundle).
  */
 import Link from 'next/link';
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
 import { newId } from '../lib/new-id';
 import { downloadDeck } from '../lib/pptx';
@@ -108,16 +108,22 @@ const errorOf = (body: unknown, fallback: string): string => {
   return fallback;
 };
 
-export function ResearchPanel({ mode, persona, onClose }: {
+export function ResearchPanel({ mode, persona, onClose, initialQuestion }: {
   /** `menu`: the panel under the Menu bar. `page`: the full-page form, /research. */
   mode: 'menu' | 'page';
   /** The account's role, so the tray offers only the pages this person can open (lib/role-nav.ts). */
   persona: string | null;
   onClose?: () => void;
+  /**
+   * A question to ask as the panel opens: Designer House's "Ask Costume AI"
+   * bar sends one (the designer's pages as preview36, 24 November 2026).
+   * Absent — every other place the panel opens — it opens empty, as before.
+   */
+  initialQuestion?: string;
 }): React.ReactElement {
   const ids = useId();
   const recent = usePreference<string[]>(RESEARCH_RECENT_PREFERENCE, []);
-  const [question, setQuestion] = useState('');
+  const [question, setQuestion] = useState(initialQuestion ?? '');
   /** What was asked and what it found, as it stood when asked. */
   const [result, setResult] = useState<(SearchResult & { asked: string }) | null>(null);
   /** The id a save of what is on screen carries: a new one for each search and each answer, so saving twice is once. */
@@ -183,6 +189,14 @@ export function ResearchPanel({ mode, persona, onClose }: {
       setSearching(false);
     }
   }, [question, searching, recent]);
+
+  /* A question that came with the panel is asked once, as it opens. */
+  const askedFirst = useRef(false);
+  useEffect(() => {
+    if (askedFirst.current || initialQuestion === undefined || initialQuestion.trim() === '') return;
+    askedFirst.current = true;
+    void ask(initialQuestion);
+  }, [initialQuestion, ask]);
 
   const write = async (): Promise<void> => {
     if (asked === null || found.length === 0 || writing.status === 'writing') return;

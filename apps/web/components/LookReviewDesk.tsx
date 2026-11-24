@@ -17,7 +17,8 @@
  * account that wrote it. The panel says how many were left behind.
  */
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { uploadFile } from '../lib/files';
 import { nextMarkerNumber, percent, type Marker } from '../lib/image-briefs';
@@ -61,16 +62,27 @@ export function useLookReviews(projectId: string): { read: DeskRead | null; erro
   return { read, error, reload };
 }
 
-export function LookReviewDesk({ projectId, director, characters, actorsUnread, characterId, looks, lookId }: {
+/** One character's looks in this production, read by the browser: the same API read as ProjectLooks'. */
+async function readLooks(projectId: string, characterId: string): Promise<LookSummary[] | 'unread'> {
+  try {
+    const r = await fetch(`/api/characters/${encodeURIComponent(characterId)}/costumes?projectId=${encodeURIComponent(projectId)}`, { cache: 'no-store' });
+    const b = await r.json().catch(() => ({})) as { costumes?: LookSummary[] };
+    return r.ok && Array.isArray(b.costumes) ? b.costumes : 'unread';
+  } catch {
+    return 'unread';
+  }
+}
+
+export function LookReviewDesk({ projectId, director, characters, actorsUnread, characterId, looks }: {
   projectId: string;
   director: string | null;
   /** Null when they could not be read. */
   characters: DeskCharacter[] | null;
   actorsUnread: boolean;
+  /** The character the server read looks for (the one in the address it was asked for). */
   characterId: string | null;
-  /** The chosen character's looks; 'unread' when they could not be read; null when no character is chosen. */
+  /** That character's looks; 'unread' when they could not be read; null when no character is chosen. */
   looks: LookSummary[] | 'unread' | null;
-  lookId: string | null;
 }): React.ReactElement {
   const { read, error, reload } = useLookReviews(projectId);
   const [leftBehind, setLeftBehind] = useState(0);
@@ -78,8 +90,38 @@ export function LookReviewDesk({ projectId, director, characters, actorsUnread, 
     void readKept<LookReviewsDoc>(projectKey(projectId, LOOK_REVIEWS)).then((r) => setLeftBehind(r.ok ? (r.value?.reviews.filter((x) => x.rounds.length > 0).length ?? 0) : 0));
   }, [projectId]);
   const base = hrefFor('production', projectId, { view: 'looks' });
-  const character = characterId === null || characters === null ? undefined : characters.find((c) => c.id === characterId);
-  const look = Array.isArray(looks) ? looks.find((l) => l.id === lookId) : undefined;
+  /*
+   * A CHOICE IS MADE HERE, NOT ASKED OF THE SERVER (after the merge, 23 November 2026).
+   *
+   * `?character=` and `?look=` stay the address, so a reload or a shared link opens the
+   * same review and Back steps back through the choices. Choosing used to be a router
+   * navigation to that address, and in a production build React could leave it waiting
+   * with nothing left to wake it: the click did nothing until some other update on the
+   * page (looks.spec and house-decides.spec, three runs of three). Now a click writes the
+   * address with the browser's own pushState, which Next's router follows, and the choice
+   * is read back from the address. A character the server did not read looks for has
+   * them read here, and says so while they are read.
+   */
+  const params = useSearchParams();
+  const chosenCharacter = params.get('character');
+  const chosenLook = params.get('look');
+  const character = chosenCharacter === null || characters === null ? undefined : characters.find((c) => c.id === chosenCharacter);
+  const [readHere, setReadHere] = useState<Record<string, LookSummary[] | 'unread'>>({});
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    if (character === undefined || character.id === characterId || asked.current.has(character.id)) return;
+    const id = character.id;
+    asked.current.add(id);
+    void readLooks(projectId, id).then((value) => setReadHere((m) => ({ ...m, [id]: value })));
+  }, [character, characterId, projectId]);
+  /* The server's read for its character, this page's read for any other; undefined while that is still being read. */
+  const shownLooks: LookSummary[] | 'unread' | null | undefined = character === undefined ? null
+    : character.id === characterId ? looks : readHere[character.id];
+  const look = Array.isArray(shownLooks) ? shownLooks.find((l) => l.id === chosenLook) : undefined;
+  const choose = (href: string) => (e: { preventDefault: () => void }): void => {
+    e.preventDefault();
+    window.history.pushState(null, '', href);
+  };
   const reviewOf = (costumeId: string): ServerReview | undefined => read?.reviews.find((r) => r.costumeId === costumeId);
   const statusOf = (costumeId: string): LookStatus | null => (read === null ? null : reviewOf(costumeId)?.status ?? 'waiting');
 
@@ -98,20 +140,25 @@ export function LookReviewDesk({ projectId, director, characters, actorsUnread, 
             : characters.length === 0 ? <p className="know__hint" data-testid="lrv-no-characters">No characters yet: they come from the script, as the parser reads it.</p>
               : (
                 <ul className="lrv__list">
-                  {characters.map((c) => (
-                    <li key={c.id}>
-                      <Link
-                        className={`lrv__item${c.id === characterId ? ' is-on' : ''}`}
-                        aria-current={c.id === characterId ? 'true' : undefined}
-                        href={`${base}?character=${encodeURIComponent(c.id)}`}
-                        data-testid="lrv-character"
-                        data-character={c.id}
-                      >
-                        <b>{c.name}</b>
-                        <small>{c.looks === 1 ? '1 look' : `${c.looks} looks`}{c.actor === null ? '' : ` · played by ${c.actor}`}</small>
-                      </Link>
-                    </li>
-                  ))}
+                  {characters.map((c) => {
+                    const href = `${base}?character=${encodeURIComponent(c.id)}`;
+                    return (
+                      <li key={c.id}>
+                        <Link
+                          className={`lrv__item${c.id === character?.id ? ' is-on' : ''}`}
+                          aria-current={c.id === character?.id ? 'true' : undefined}
+                          href={href}
+                          prefetch={false}
+                          onNavigate={choose(href)}
+                          data-testid="lrv-character"
+                          data-character={c.id}
+                        >
+                          <b>{c.name}</b>
+                          <small>{c.looks === 1 ? '1 look' : `${c.looks} looks`}{c.actor === null ? '' : ` · played by ${c.actor}`}</small>
+                        </Link>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
           {actorsUnread ? <p className="know__hint">Who plays whom could not be read.</p> : null}
@@ -120,21 +167,25 @@ export function LookReviewDesk({ projectId, director, characters, actorsUnread, 
         <section className="iws__panel" aria-label="Looks">
           <h3 className="iws__title">{character === undefined ? 'Looks' : `${character.name}’s looks`}</h3>
           {character === undefined ? <p className="know__hint">Choose a character to see their looks.</p>
-            : looks === 'unread' ? <p className="prj__note" role="alert" data-testid="lrv-looks-unread">{character.name}&rsquo;s looks could not be read.</p>
-              : looks === null || looks.length === 0 ? (
+            : shownLooks === undefined ? <p className="know__hint" aria-busy="true" data-testid="lrv-looks-reading">Reading {character.name}&rsquo;s looks…</p>
+            : shownLooks === 'unread' ? <p className="prj__note" role="alert" data-testid="lrv-looks-unread">{character.name}&rsquo;s looks could not be read.</p>
+              : shownLooks === null || shownLooks.length === 0 ? (
                 <p className="know__hint" data-testid="lrv-no-looks">
                   No looks yet. <Link href={hrefFor('character', character.id)}>Design one on {character.name}&rsquo;s page</Link>.
                 </p>
               ) : (
                 <ul className="lrv__list">
-                  {looks.map((l) => {
+                  {shownLooks.map((l) => {
                     const status = statusOf(l.id);
+                    const href = `${base}?character=${encodeURIComponent(character.id)}&look=${encodeURIComponent(l.id)}`;
                     return (
                       <li key={l.id}>
                         <Link
-                          className={`lrv__item${l.id === lookId ? ' is-on' : ''}`}
-                          aria-current={l.id === lookId ? 'true' : undefined}
-                          href={`${base}?character=${encodeURIComponent(character.id)}&look=${encodeURIComponent(l.id)}`}
+                          className={`lrv__item${l.id === look?.id ? ' is-on' : ''}`}
+                          aria-current={l.id === look?.id ? 'true' : undefined}
+                          href={href}
+                          prefetch={false}
+                          onNavigate={choose(href)}
                           data-testid="lrv-look"
                           data-look={l.id}
                         >

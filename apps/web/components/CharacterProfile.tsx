@@ -35,6 +35,11 @@ const VIEW_KEY = 'characters-view';
 
 /* ── the library ────────────────────────────────────────────────────────── */
 
+/** preview36's gender marks on the library's tiles and filter (♂ ♀ ⚧); "All" and "Not recorded" draw none. */
+const GENDER_SIGN: Record<'all' | 'none' | keyof typeof GENDER_LABEL, string> = {
+  all: '', none: '', male: '♂', female: '♀', non_binary: '⚧', other: '⚧',
+};
+
 export function CharacterLibrary({ characters, profiles }: { characters: Character[]; profiles: Profile[] }): React.ReactElement {
   const byId = useMemo(() => new Map(profiles.map((p) => [p.characterId, p])), [profiles]);
   /* Update 5, Prompt 15g: the search and the gender filter live in the URL
@@ -80,26 +85,31 @@ export function CharacterLibrary({ characters, profiles }: { characters: Charact
 
   return (
     <div className="dhome__stack" data-testid="character-library">
-      <div className="tlib__toolbar">
+      {/* preview36's library bar (`renderCharLib`): the title with its count, one line, the search,
+          the gender filter as one segmented control, and + New Character — one row. */}
+      <div className="tlib__toolbar cprof__bar">
         <div className="tlib__heading">
-          <h2 className="tlib__title">Characters Library</h2>
-          <span className="tlib__count" data-testid="character-count">{characters.length} characters</span>
+          <h2 className="tlib__title">
+            Characters Library <span className="tlib__count cprof__count" data-testid="character-count">{characters.length}<span className="visually-hidden"> characters</span></span>
+          </h2>
+          <p className="cprof__line">Click any card to open the full character profile.</p>
         </div>
-        <input className="phx__input tlib__search" type="search" placeholder="Search name, alias or tag" aria-label="Search characters"
+        <input className="phx__input tlib__search" type="search" placeholder="Search characters, roles, tags…" aria-label="Search characters"
           value={query} data-testid="characters-search" onChange={(e) => setQuery(e.target.value)} />
+        <div className="cprof__seg" role="group" aria-label="Gender">
+          {(['all', 'male', 'female', 'non_binary', 'other', 'none'] as const).map((g) => (
+            <button key={g} type="button" className={`cprof__seg-btn is-${g}${gender === g ? ' is-on' : ''}`} aria-pressed={gender === g}
+              data-testid={`characters-gender-${g}`} onClick={() => setGender(g)}>
+              {GENDER_SIGN[g] === '' ? null : <span aria-hidden="true">{GENDER_SIGN[g]}</span>}
+              {g === 'all' ? 'All' : g === 'none' ? 'Not recorded' : GENDER_LABEL[g]} <span className="cprof__seg-n">{count(g)}</span>
+            </button>
+          ))}
+        </div>
         <div className="tlib__toggle" role="group" aria-label="View">
           <button type="button" aria-pressed={view === 'cards'} className={`tlib__chip${view === 'cards' ? ' is-current' : ''}`} data-testid="characters-view-cards" onClick={() => choose('cards')}>Cards</button>
           <button type="button" aria-pressed={view === 'roster'} className={`tlib__chip${view === 'roster' ? ' is-current' : ''}`} data-testid="characters-view-roster" onClick={() => choose('roster')}>Roster</button>
         </div>
         <button type="button" className="button button--primary button--sm" data-testid="characters-new" onClick={() => setDialog(true)}>+ New Character</button>
-      </div>
-      <div className="tlib__chips" role="group" aria-label="Gender">
-        {(['all', 'female', 'male', 'non_binary', 'other', 'none'] as const).map((g) => (
-          <button key={g} type="button" className={`tlib__chip${gender === g ? ' is-current' : ''}`} aria-pressed={gender === g}
-            data-testid={`characters-gender-${g}`} onClick={() => setGender(g)}>
-            {g === 'all' ? 'All' : g === 'none' ? 'Not recorded' : GENDER_LABEL[g]} <span className="tlib__chip-count">{count(g)}</span>
-          </button>
-        ))}
       </div>
       {dialog ? (
         <div className="tlib__dialog" role="dialog" aria-label="New character" data-testid="characters-new-dialog">
@@ -116,26 +126,40 @@ export function CharacterLibrary({ characters, profiles }: { characters: Charact
         <ul className="cprof__cards" data-testid="roster">
           {shown.map((c) => {
             const p = byId.get(c.id);
+            const g = p?.gender ?? null;
             return (
               <li key={c.id}>
+                {/* preview36's `char-tile`: the picture with the gender mark and the name over it, the facts, the tags. */}
                 <Link href={hrefFor('character', c.id)} className="cprof__card" data-testid="character-card" data-character={c.id}>
                   <div className="cprof__card-photo">
                     {p?.photoUrl == null ? <Monogram name={c.canonicalName} size="fill" /> : <img src={p.photoUrl} alt="" />}
+                    {g === null ? null : (
+                      <span className={`cprof__card-gender is-${g}`} title={GENDER_LABEL[g]}>
+                        <span aria-hidden="true">{GENDER_SIGN[g]}</span><span className="visually-hidden">{GENDER_LABEL[g]}</span>
+                      </span>
+                    )}
                     <div className="cprof__card-over">
                       <strong>{c.canonicalName}</strong>
-                      {p?.gender == null ? null : <span className="tprof__pill">{GENDER_LABEL[p.gender]}</span>}
-                      {p?.roleNote == null ? null : <span>{p.roleNote}</span>}
+                      {p?.roleNote == null ? null : <small>{p.roleNote}</small>}
                     </div>
                   </div>
                   <p className="cprof__card-facts">
-                    Scenes {c.sceneCount} · Costumes {c.costumeCount} · <span aria-hidden="true">{c.hasMeasurements ? '✓' : '—'}</span>{' '}
-                    <span data-testid="measure-state">{c.hasMeasurements ? 'measured' : 'not measured'}</span>
+                    <span>Scenes <b>{c.sceneCount}</b></span>
+                    <span>Costumes <b>{c.costumeCount}</b></span>
+                    <span><span aria-hidden="true">{c.hasMeasurements ? '✓ ' : '— '}</span><span data-testid="measure-state">{c.hasMeasurements ? 'measured' : 'not measured'}</span></span>
                   </p>
-                  {(p?.tags ?? []).length === 0 ? null : <p className="tlib__tags">{(p?.tags ?? []).slice(0, 3).map((t) => <span key={t} className="tprof__chip">{t}</span>)}</p>}
+                  {(p?.tags ?? []).length === 0 ? null : <p className="cprof__card-tags">{(p?.tags ?? []).slice(0, 3).map((t) => <span key={t}>{t}</span>)}</p>}
                 </Link>
               </li>
             );
           })}
+          <li>
+            <button type="button" className="cprof__card-add" data-testid="characters-add-tile" onClick={() => setDialog(true)}>
+              <span className="cprof__card-add-big" aria-hidden="true">+</span>
+              <b>Add New Character</b>
+              <small>Characters come from the script — add one by revising it in Scene Studio.</small>
+            </button>
+          </li>
         </ul>
       ) : (
         <div className="roster" data-testid="roster">

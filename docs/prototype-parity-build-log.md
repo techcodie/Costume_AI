@@ -8965,3 +8965,1433 @@ integrating): the full web suite; the API, db, parser and llm suites (the one AP
 regenerated guides string, which `help-guides-current` checks); the body suite (no body file changed); the
 visual tour; the route budget (not measured: the client-side additions are `Term.tsx`'s ten-line function and
 one string in `AiApply.tsx`); `pnpm test:no-skips`. CI did not run (the workflow is disabled on GitHub).
+
+## After the merge — three specs that raced the page (23 November 2026)
+
+Branch `web/fix-view-transition`, on `e01aee9c` (main `eae3f1ce` and the view-transition fix). On `main` three web
+specs failed on every run: `looks.spec.ts:24` (choosing a look never opened its review), the last step of
+`journeys/house-decides.spec.ts:31` (the designer's Look reviews never listed the approved look) and
+`activity-feed.spec.ts:18` (`?kind=costume` never reached the URL). The assumption handed over was a test acting
+before the production build had hydrated. It was measured, and it is not the cause: the page dropped the click.
+
+### What the evidence said
+
+Every figure is from a diagnostic spec run in this session against the production build (`.next-e2e`) on the `pvl`
+stack, one Playwright run at a time under the shared lock. The diagnostic specs were never committed; they and their
+logs are in the session's scratch folder (`navfix/`).
+
+- **Waiting for the page does not fix it.** The Looks steps with `pageReady(page)` after the reload: the character's
+  looks appeared 6.9 s after the click, and the look's review never opened (10 s). Without the wait, 7.4 s and never.
+- **The answer arrived; nothing dropped it.** For each choice the router's request was answered in full within
+  123–610 ms (CDP), the same 36,122–36,274 bytes the server sends when the request is replayed from Node, where it
+  completed in 51–164 ms. The `net::ERR_ABORTED` on every `_rsc` request in the original trace is the browser closing a
+  finished stream: CDP marks it `canceled` after the last byte, and prefetches that landed carry it too.
+- **Nothing ran while the page waited.** No request, no long task, no animation-frame gap; React's scheduler posted
+  nothing for 6.5 s.
+- **An unrelated update ended the wait.** Costume AI's first-visit tip hides itself on a 7-second timer
+  (`CostumeAiHelper`, `NUDGE_MS`), set as the click landed. It fired 7,001 ms later, and the waiting navigation's
+  `pushState` followed 13 ms after it. With the tip switched off, nothing woke the page.
+- **React and the router during the wait** (a stub DevTools hook kept React's root; the router's `actionQueue` was read
+  from the fiber tree): the router had finished — the navigation reduced, the lazy fetch's server patch reduced,
+  `actionQueue.state` at the new address with the page's data in its cache node — while React held three transition
+  lanes, all suspended, none pinged, no work scheduled and no commit pending.
+- **What those lanes waited on** (every thenable React attached a ping to, recorded through its ping cache): one lane
+  was parked on a thenable nothing ever resolves — Next's `unresolvedThenable`, on which `layout-router` suspends
+  "infinitely" when a segment's data is missing and a server patch is expected to render a different tree. The later
+  attempts, with the patch in them, ended on the same thenable.
+
+**Why a production build, and not `next dev`.** Next 15.5 answers a navigation that changes only the search params from
+the page's own param-less cache entry ("aliased") only when `NODE_ENV !== 'development'`
+(`router-reducer/prefetch-cache-utils.js`), and only when that entry holds a loading boundary — which every production
+tab has, `app/projects/[id]/loading.tsx` (Prompt 15j). The aliased navigation renders the page with no data, fetches it
+lazily, and waits on that thenable for the patch. The person who clicked through the user's dev demo was on the path
+that never aliases. **The deployed site is a production build**: there, a choice on Look reviews or an Activity filter
+can wait until something else on the page happens to update.
+
+**Why the loading boundary was not removed instead.** With `app/projects/[id]/loading.tsx` moved aside (and restored),
+the three specs passed unchanged — but the diagnostic still caught one navigation of three left the same way on the
+plain path: two lanes suspended, none pinged. The boundary makes the hang near-certain; it is not all of it. And it is
+the skeleton every production tab shows.
+
+### The fix
+
+None of the three actions needs the server to render a page: each is a choice or a filter on the page the person is
+already on. The house rule for that exists (Prompt 15g, written into `CharacterProfile` and `StudentMoodboards`): the
+browser's own `history.pushState` / `replaceState`, which Next's router follows — `useSearchParams` updates through an
+`ACTION_RESTORE` with the same tree and the same cache, so there is no fetch and nothing to suspend on.
+
+- **`ActivityFeed`** (`fc067aaf`): person and kind are state; a change writes the address with `replaceState`, built
+  from the live `window.location.search` (the control room keeps its `?tab=` there the same way). Replace, never push,
+  as before.
+- **`LookReviewDesk`** (`748b6db5`): the choice is read back from the address (`useSearchParams`). The character and
+  look links keep their `href` — a new tab, a copied link and a click before hydration open the same review — and
+  `onNavigate` writes the address with `pushState`, so Back still steps through the choices. The server still reads the
+  looks of the address's character (`ProjectLooks`, now without its unused `lookId`); for a character chosen on the
+  page the desk reads them itself, saying "Reading …'s looks…" meanwhile and "could not be read" if the read fails —
+  never an empty list.
+- **`/api/characters/[id]/costumes` GET** (`748b6db5`) takes an optional `?projectId=`: the desk names the production
+  it shows, which need not be the session's current one. Without it the route reads the current production as before;
+  the API still refuses a character outside the named production (`resolveCharacterInProject`).
+
+### The specs
+
+Each waits on a state, never a timeout: `pageReady(page)` after the `goto` or reload that precedes a click or a select,
+and `toHaveURL` after each choice before the next (`house-decides.spec`: `1e516570`). `looks.spec` also asserts the
+reload reopens the same review from the address; `activity-feed.spec` asserts the select keeps the chosen kind
+(`toHaveValue`) — the visible half of the failure was the select snapping back to "Every kind".
+
+### Mutation checks
+
+- **The app fix, reverted** (the two fix commits' app files reverse-applied, the specs' new waits kept; restored
+  after, the tree clean): all three red, each at the wait that names the step. `activity-feed.spec:49`,
+  `toHaveURL(/\?kind=costume$/)`, received `…/activity`. `house-decides.spec:118`, `toHaveURL(/looks?character=…$/)`,
+  received `…/looks`. `looks.spec:64`, `toHaveURL(…&look=…$)`, received `…/looks?character=…` — the first choice
+  landed and the second did not, as on main. Evidence: `navfix/r2-mutant-appfix-reverted-results/`.
+- **One wait, reverted** (`looks.spec`'s `pageReady` after the first reload; restored after): green. The waits do not
+  carry the fix, and the evidence says they never could: before it the same spec with `pageReady` still hung; after
+  it a click made before hydration simply follows the link's `href`. What a wait buys is the failure reported at the
+  step that caused it — which is what the reverted fix showed.
+
+### Found, not fixed
+
+- **`PortalLooks`** (the house, director and cast portals) sets the chosen look in state on click *and* lets the Link
+  navigate to `?look=`. The review shows at once, so its specs pass; the URL is the half that can be left waiting.
+  The same `onNavigate` and `pushState` would close it.
+- **`MoodboardsWorkspace`'s category filter** is a `router.replace` on `/moodboards`, which has a `loading.tsx`: the
+  same shape as the Activity filter. `moodboards.spec` passed in the last full run.
+- **The other routes with a `loading.tsx`** (`home`, `characters/[id]`, `actors/[id]`, `vendors/[id]`,
+  `tailor-requests/[id]`, `measurements/specs/[id]`) were not swept for search-param-only router navigations.
+- **The framework state underneath** — transition lanes suspended with no ping pending — was also seen once without
+  the loading boundary. Next 15.5.29's vendored React is `19.2.0-canary-0bdb9206-20250818`. A Next upgrade is a
+  dependency change for Ritik and the owner to decide; nothing here changes a dependency.
+- **The machine slept during a verification run.** R1 below ran on battery; macOS entered Idle Sleep at 22:42:55 (its
+  power log) and every failure in that run falls inside the sleep (`net::ERR_NETWORK_IO_SUSPENDED`, `Failed to fetch`,
+  a mail send that never completed). Its evidence is kept (`navfix/r1-final-x3-results/`); the runs after it are
+  wrapped in `caffeinate -i`, which lasts only as long as the run.
+
+### Runner output (this session)
+
+Each line copied from its runner in this session; one Playwright run at a time under the shared lock; a red run's
+`test-results/` copied beside its log before anything re-ran.
+
+```
+the original failures (the lead's runs, read, not re-run)
+  cipv2/finalweb.log (main, the full suite)      4 failed  1439 passed (47.2m)
+  cipv2/rerun4.log                               3 failed  24 passed (3.5m)
+  cipv2/vtfix.log (e01aee9c)                     3 failed  36 passed (2.9m)
+apps/web: pnpm run typecheck (tsc --noEmit), on the final code   exit 0
+R1   the three specs, --repeat-each=3 (the machine slept; see above)
+  4 failed
+  5 passed (7.0m)
+R1b  the same                Error: Timed out waiting 180000ms from config.webServer.
+R1c  the same, after a locked pre-build (commits fc067aaf..1e516570, before they were made: identical code)
+  9 passed (3.8m)
+R2   the three specs, the app fix reverted (mutant; restored after)
+  3 failed
+R3+R4  looks.spec with one wait reverted (restored after), and students-moodboards, cinematic, accessibility,
+       keep-my-place, look-sketch, portals, two-surfaces-one-costume, on 1e516570
+  44 passed (3.3m)
+       of which students-moodboards 24 of 24 (its narrow-screens test, fixed by e01aee9c, among them), cinematic 4,
+       accessibility 4, keep-my-place 5, portals 3, two-surfaces-one-costume 2, look-sketch 1, looks 1
+```
+
+**Not run on this branch:** the full web suite; the API, db, parser and llm suites (nothing under `apps/api/` or
+`packages/` changed); the body suite (no body file changed). CI did not run (the workflow is disabled on GitHub).
+
+## Scripts that read like a screenplay (23–24 November 2026)
+
+The teacher's note: "when generating the script, its text is not good or properly aligned". Branch `web/p36-script-pages` in `costume-ai-p36script`, from main `eae3f1ce`; stack `p36c` (5663 / 6609 / 9230–9231 / 1265 / 8265), e2e 3462–3464.
+
+### Step 0 — what was there, read from the tree at `eae3f1ce`
+
+- **One book, four screens.** `components/ScriptBook.tsx` is My Canvas's reader (`/content-studio/<id>`, `ScriptReader` in `Sections.tsx`), the team-hierarchy workspace's Script tab (`HierarchyWorkspace.tsx` renders the same `ScriptReader`), the 📜 Scripts viewer (`ScriptsTab.tsx`) and the costume sheet (`CostumeDetail.tsx`). Its pages are the parser's (`lib/paginate.ts`, one parser page per leaf) and its margins in `globals.css` were already the industry's, as percentages of the text column.
+- **Why it read badly — each traced to a line, not guessed.** (1) Every scene heading was the first child of its own `.book__block`, so `.book__heading:first-child { margin-top: 0 }` removed the space before EVERY heading, not only a page's first: the heading sat directly under the last line of dialogue. (2) The page filled the width it was given: 1115px at 1440, so 21.9px type (the type is the page width / 51). (3) Every heading carried its mood, or "no mood — declined", as a grey italic label. (4) A printed scene number sat inline before the slug with a 4ch minimum width, moving the slug off the 1.5in margin. (5) The face was JetBrains Mono at line-height 1, which is cramped; Courier's small x-height is what line-height 1 is drawn for.
+- **"Download A4 PDF" printed the screen.** `window.print()` on the reader gave 3 landscape Letter sheets (the breakdown sheet's `@page { size: landscape }` in `globals.css` applies to every print that names no page) holding the sidebar, the banners and the one page that was open (`pdfinfo`: `Pages: 3`, `Page size: 792 x 612 pts (letter)`).
+- **The production house's Script tab did not reuse the book** (the brief assumed it did). Raw script was each scene's stored `body` in a `<pre>`: the parser keeps `body` left-trimmed, so every cue, speech and transition sat at the left margin. The scene panel was the same, and so was the cast portal's scene (`Portals.tsx`). Their routes returned no classified lines.
+- **Persist dropped two things the parser knows.** `apps/api/src/persist.ts` stored `type`, `text`, `page` per line. The parser also measures `blankBefore` (PDF: baseline gaps over each page's modal leading; text and Fountain: blank runs; FDX: a constant 0) and marks dual dialogue with `column` and `dualGroupId`. A PDF's dual block is stored in reading order, so the two speakers interleave line by line (census of `pdf-dual-dialogue.pdf`: `left, right, left, right, …`).
+- **One added scene stopped the book.** An added scene's single line has no page, and `paginate()` refuses the whole script for any page-less line.
+- **A heading at the foot of a page moved overleaf.** The book printed a scene's heading with its first line. In `pdf-standard.pdf` the fifth scene's slugline (and the parser's `pageStart`) is on page 1 and its first line on page 2, so the heading was drawn at the top of page 2. The old collapsed spacing hid it; once the spacing was honest, page 2 ran one line past the parser's 55 and scrolled — found by both page-fit assertions in the first run below.
+- **Printed lines were re-wrapped.** The book wrapped every line at the standard 60-character margin, but printed scripts run past it: the corpus's text fixtures to 62 characters of action, its A4 PDF to 70 action and 48 dialogue. Such a line broke a word before the margin — "lines wrap awkwardly".
+- **Scene Studio's own renderers** — Character Scripts (`/scene/character`, `CharacterScript.tsx`), `ScenePanel.tsx`, and the hover quick-look `SceneQuickLook.tsx` (rendered only by `SceneCard`) — set lines their own way. Ritik's area: not touched, listed below.
+
+### preview36, read for the page frame and the controls
+
+- **The e-book** (CSS 2513–2642, markup 12304–12328, `openEbook` / `renderEbookPage` 14209–14255): `.ebook-page` is `min(680px, 100vw − 50px)` wide, cream `#fdfaf2 → #f6efde`, a 3px gold gradient rule along its top, 4px corners, a deep shadow; `.ebook-pager` is a dark pill with 32px round ‹ › buttons and "Page N / M" in JetBrains Mono 12px. **Its text is not screenplay format** — Georgia 14px, cues and parentheticals centred, dialogue at 78% width centred (2593–2611) — so the frame and pager were followed and the text was not.
+- **Both workspaces' Script tab** is `pwScript` (15718–15726): Raw script / Formatted script. Raw is `.raw-script` (5609–5613): a white card, 1px border, 12px corners, at most 760px, Courier New 13.5px. Its `.sh` heading sits directly under the last line of dialogue — the teacher's very fault, in the design.
+
+### Checklist
+
+- [x] Every script view in the industry layout from the parser's own line types — heading, action, cue with its extension as printed, parenthetical, dialogue, transition, super, shot, dual dialogue, page breaks: `lib/screenplay.ts` decides margins and blank lines, `components/ScreenplayText.tsx` renders them (no hooks, so server and client screens share it).
+- [x] A monospaced 12-point-equivalent face on a US Letter page: Courier Prime (Courier's metrics) at the page width / 51; a page at most 680px (preview36's), scaling down below that, never sideways. 13.3px type at 1440, where it was 21.9px.
+- [x] The standard indents, from the inches the parser and its fixtures use: action and headings 1.5in, dialogue 2.5in, parentheticals 3.0in, cues 3.7in, transitions flush to 7.5in; the text block 1.0in down, 55 lines (`extract/text.ts` 7.2pt columns, `parse.ts` 612pt, `scenes.ts` 72pt margins and 55 lines, `test/tools/render-pdf.ts` and `text-standard.txt` columns 0/10/15/22).
+- [x] The standard blank lines: the parser's measured `blankBefore` where it is stored, the format's rule where it is not, two before a scene heading (one after a transition, none at a page's top).
+- [x] Page boundaries with the page number at the top right; "(our count)" kept, quieter (smaller, sans, tertiary ink), in the same words as the line under the book and on the printed sheet.
+- [x] Scene numbers in both margins (0.5in and 7.5in) when the script prints them, and only then; the right copy is hidden from screen readers so the number is heard once.
+- [x] The mood off the heading: "Show moods", off by default, as a note in the blank line above each heading.
+- [x] My Canvas's book and its Download A4 PDF: a cover (the reader's letterhead), then every parser page on its own A4 portrait sheet.
+- [x] The hierarchy's Script tab, the Scripts viewer and the costume sheet: the same book.
+- [x] The production house's Raw script and scene panel, and the cast's scene: the same renderer as one sheet in preview36's raw-script card, with a dashed rule and the page number where the parser's page turns.
+- [x] Print routes checked: no other route prints script text (`/breakdown/print`, `/breakdown/print/scene`, `/breakdown/print/character` are breakdown tables).
+- [x] preview36's page frame and pager.
+- [x] A heading prints on the page the parser says its scene begins, alone at the foot of a page when its first line is overleaf.
+- [x] A script's printed lines are set exactly as printed; unwrapped paragraphs (Final Draft, Fountain) wrap at the standard edges.
+- [x] A super, set at the cue's margin as on paper, says "on screen" quietly beside it, once per card.
+- [x] A scene added in Scene Studio leaves the book standing and is counted, not dropped.
+- [x] Specs by identity and count, guards, and mutation checks (below).
+
+### Decisions, and why
+
+1. **One renderer, in two forms.** A page of the book (`PageText`) and the script as one sheet (`ScreenplayFlow`) share the line rendering and the spacing code, so the house, the cast and My Canvas cannot drift apart again.
+2. **680px pages.** preview36's own page width; a whole Letter page is then about 880px tall — one page, one screen. Below it the page scales (7.2px type at 390, 5.8px at 320).
+3. **Two pages only where two whole pages fit** (1360px of book). The old rule (1120px) shrank both pages; now a spread is never smaller than a single page. The costume sheet's book is a spread from about 1800px wide.
+4. **The parser's spacing first.** A body line's blank lines are the parser's measurement where stored; the format's rule only where no measurement exists. Measured spacing keeps two action paragraphs apart, which a rule cannot (the stored lines are printed lines, and a paragraph break leaves no other trace).
+5. **Two blank lines before a heading.** The corpus's own convention (two before 71 of the text fixtures' 97 headings, one before 22, nearly all straight after a transition); one after a transition.
+6. **A printed line is never re-wrapped; a paragraph wraps at the standard edges.** The test is the paper: if every line fits between its margin and the page's edge (action 70 characters, dialogue 60, parenthetical 55, cue 48), the lines are the page's own and are set as printed — a long one runs on into the margin, as it did on paper. If any line is longer than a page could hold, the script is paragraphs (Final Draft and Fountain: 152 and 123 characters of action in the corpus) and they wrap at action 7.5in, dialogue 2.5–6.0in, parenthetical 3.0–5.5in. One case cannot be told apart: a paragraph-format script whose every paragraph fits the page reads as printed lines.
+7. **The print copy exists only while printing.** Mounted on `beforeprint` with `flushSync` (the browser lays out sheets as soon as the handler returns), removed on `afterprint`. A permanent hidden copy would double every count of pages and headings on the screen (`canvas-reader-long-script.spec.ts` counts every heading).
+8. **An A4 sheet is the Letter page at 97.3%** (11.7pt): the same page as on screen, margins in proportion, rather than true 12pt with Letter's right margin cut to 0.77in. Sheets name their own `@page screenplay { size: A4 portrait; margin: 0 }`, so the breakdown sheet's landscape rule does not reach them.
+9. **The pager sits under the page.** preview36's pill floats at the foot of its overlay, where its page fits the screen; this reader's page starts below the page head, and the floating pill covered lines of script.
+10. **Moods in the line above the heading.** That line is always blank (two before a heading), so the note costs no line of the parser's page; at a page's top the text block's one line of padding holds it. Words: the mood itself in its colour, "no mood — declined", or "mood not analysed".
+11. **An added scene is on no page.** The book leaves it off and says how many are left off; the house's sheet keeps it, marked "Added in Scene Studio — not in the script".
+12. **Persist stores `blankBefore` except for Final Draft,** whose lines are a constant 0: a constant is not a measurement, and storing it would tell the reader the script prints with no spacing.
+13. **The house's sheet keeps a scene's stored text where it has no classified lines** (written before they were stored, or by hand), rather than showing nothing.
+14. **The cast's scene prints no heading inside the sheet:** the screen's title above already names the scene.
+15. **A heading on its scene's own page.** `paginate()` places a heading alone on `pageStart` when the scene's first line is on a later page, and the scene continues overleaf without one, as the printed page does; the house's sheet turns its page there too. This also corrects what "open at this scene" opens.
+16. **"on screen" beside a super, as generated content** (`::before`), so the line's text stays the parser's and a count of lines or a comparison with the parser is unaffected; it is visible, so the screen reader hears what a sighted reader sees.
+17. **The book's stylesheet rewritten in place** in `globals.css` rather than as a new block at the end of `look.css`: the book's rules already lived there as one block, and a second set overriding them would leave two truths for the same classes. All classes stay in the registered `book` family.
+
+### Conventions not in the repo, or that I am unsure of — said, not guessed
+
+- **Dual-dialogue column positions** are not in the repo (the fixture sets both columns flat at columns 8 and 38). Each column is half the block; the cue sits 30% in, a parenthetical 15%, dialogue at the column's edge — proportional to the single-column margins, not an industry figure.
+- **One or two blank lines before a heading:** the corpus says two; templates differ. Followed the corpus.
+- **The left scene number:** `render-pdf-adversarial.ts` sets it at 0.5in in code and says 0.75in in its comment; `layout/lines.ts` agrees with 0.5in. Followed the code.
+- **A page number on page one:** some formats print none on the first page. Kept on every page, as a reading aid and because it is the parser's page.
+- **Bold headings:** the classic format prints them in plain capitals; kept bold, as preview36 and the old book do.
+- **Dialogue's right edge:** 6.0in is the common standard and some templates use 6.5in; a paragraph wraps at 6.5in.
+
+### Mutation checks
+
+Each rule broken on purpose, the test watched going red, the code restored (`grep -c MUTATION` → 0 afterwards).
+
+| | broken | caught by | the red line |
+|---|---|---|---|
+| API | persist stores no `blankBefore` | `body-elements-carry-layout.test.ts` | `scene 0: stored spacing differs from the parser's: expected [ undefined, undefined, …(8) ] to deeply equal [ 1, +0, 1, +0, 1, +0, +0, 1, +0, +0 ]` — `Tests 2 failed \| 3 passed (5)` |
+| M1a | no blank line before a heading (`blankBeforeHeading` → 0) | `script-pages`, the book test | `page 1: a heading after a dialogue claims 0 blank lines` — `Expected: 2 Received: 0` |
+| M1b | an added scene treated as a stale row again | `script-pages`, the added-scene test | `expect(locator).toBeVisible() failed … element(s) not found` (the book never rendered) |
+| M2 | a heading back on its first line's page | `script-pages` and `book-paginates-from-the-parser` | `page 2 is 13px taller than its leaf, so it scrolls` — `Expected: 0 Received: 13` (both specs) |
+| M3 | every script treated as paragraphs | `script-pages`, the printed-lines test | `expect(locator).toHaveAttribute(expected) failed` — `Expected: "printed" Received: "paragraphs"` (the page's claim; the no-line-wraps measurement follows it in the same test) |
+
+### Not in preview36, not built
+
+- preview36 prints its letterhead inside every page; not built — it would take lines from the parser's page. On screen the letterhead stays above the book; in print it is the cover.
+- preview36's ⚙ Letterhead and ↗ Share only show a notice; still not drawn.
+- preview36's e-book overlay is near-black; the app's Scripts viewer keeps its light ground (the page and pager follow preview36). Changing it is the shared chrome's call.
+- "Show moods" is not in preview36, whose pages carry no moods; it is the app's existing mood, moved off the heading into the reader's own control.
+
+### Changes to Ritik's areas, for his review
+
+- `apps/api/src/persist.ts` (commit `44c8748c`): each stored line also carries `blankBefore` (not for fdx) and, on dual lines only, `column` + `dual`. Layout inputs only; no page break, boundary or cue changes. Re-parse an existing script to get them; until then the web uses the format's rule.
+- `apps/api/src/scene-dto.ts`, `apps/api/src/breakdown/types.ts`: the line type names the new optional fields.
+- `apps/api/src/routes/portals.ts` (`915e2a79`, `9036de5f`): `scenesOf` returns each scene's layout (printed number, lines, pages); the cast scene route returns `displayNumber` and `bodyElements`.
+- `apps/api/src/routes/portal-house.ts` (`915e2a79`): the script route returns each scene's layout; the scene route `displayNumber` and `bodyElements`. Additive.
+- `apps/api/test/portal-house.test.ts`: the pinned scene shape gains the two fields; a new assertion that the script route carries the layout fields.
+- `apps/api/test/body-elements-carry-layout.test.ts` (new): what persist stores, compared with `parseScreenplay`'s own lines.
+- `apps/api/src/help/guides.generated.ts`: regenerated by `pnpm guides:export` for the new lines in `docs/whats-new.md`.
+- **For the parser, not changed:** in `pdf-dual-dialogue.pdf` the parser reads the dual block's left-hand cue as `super`, not `character` (census: `left:super:<cue>`, then `right:character:<cue>`). The book sets it at the cue's margin either way, but a `super` is not a speaker, so that speech's speaker may be missing from the scene's speaking cast.
+- **Scene Studio, not changed:** `ScenePanel.tsx`, `SceneQuickLook.tsx` and Character Scripts (`CharacterScript.tsx`, `/scene/character`) still set the script's lines their own way, not as a screenplay page; they could use `ScreenplayText`.
+
+### Found, not fixed
+
+- The breakdown sheet's `@page { size: landscape; margin: 12mm }` in `globals.css` is unnamed, so it governs every print in the app whose page does not name its own — any other screen printed from the browser comes out landscape.
+- preview36's hierarchy Script tab is Raw script / Formatted script (`pwScript`); the app's hierarchy shows My Canvas's book instead. Not changed here: that is the tab's structure, not the script's layout.
+- A Final Draft or Fountain script is one parser page (the parser paginates neither), so its book is one long page that scrolls inside its frame — as before.
+- A mood is coloured with the light-ground mood palette (`MOOD` in `lib/tokens.ts`), on the page's paper; in a dark theme (Noir) the paper is dark and a coloured mood note may read faintly. As before; the moods are now off by default.
+- `body` stays left-trimmed in the database, so any screen still showing it shows a script with no indents.
+
+### Screens, before and after (scratch only, never committed)
+
+Side by side at 1440×900, in this track's scratch folder, `…/scratchpad/p36script/shots/compare/` (not committed):
+
+| screen | file | verdict |
+|---|---|---|
+| My Canvas's reader | `1-my-canvas-reader.png` (before · after · preview36 e-book) | Frame and pager match preview36 (680px paper page, gold rule, 4px corners, round-button pill). The text differs from preview36 on purpose: preview36 sets Georgia with centred cues; the brief asks for the industry screenplay layout. |
+| Hierarchy → Script | `2-hierarchy-script-tab.png` (before · after · preview36 `pwScript` raw) | The book, laid out as above. Differs in structure from preview36, whose tab is Raw/Formatted — not this track's (Found, not fixed). |
+| House → Script → Raw | `3-house-raw-script.png` (after · preview36) | Matches preview36's raw-script card, with the screenplay layout inside and a rule at each page turn. No "before" shot was taken: the House was first shot after the change (before, it was each scene's left-trimmed text in a `<pre>`, per the code). |
+| Download A4 PDF | `4-download-a4-pdf.png` (two "before" sheets · "after" cover and page 1) | Before: landscape Letter, the app's chrome, one page. After: A4 portrait, a cover, then one parser page per sheet (`Pages: 5`, `Page size: 594.96 x 841.92 pts (A4)`). |
+| Scripts viewer | `5-scripts-viewer.png` (after · preview36) | Page and pager as preview36; a two-page spread where it fits. The overlay keeps the app's light ground (Not in preview36, not built). |
+| Moods, phone, printed lines, Final Draft | `6-moods-phone-printed-dual.png` | Moods only when asked; the page scales at 390px; a text script's 62-character lines unwrapped with "on screen" beside a super; a Final Draft file's paragraphs wrapped and its dual dialogue side by side. |
+
+### Runner output (pasted from the runs, this session)
+
+API, one file at a time against this stack's database (`pnpm --filter @costume/api exec vitest run test/<file>`):
+
+```
+ ✓ test/portal-house.test.ts (13 tests) 4641ms
+      Tests  13 passed (13)
+ ✓ test/body-elements-carry-layout.test.ts (5 tests) 6882ms
+      Tests  5 passed (5)
+ ✓ test/portals.test.ts (16 tests) 36018ms
+      Tests  16 passed (16)
+```
+
+(An earlier attempt ran `portals` and `portal-house` together: both reset the same test database, and `portals`' setup failed — `Tests 13 passed | 16 skipped (29)`. My command, not the code; run alone, it passed as above.)
+
+Web, under the e2e lock (`pnpm exec playwright test <specs>`, which builds first):
+
+- Run 1 — `script-pages`, `book-paginates-from-the-parser`, `scripts-tab`, `canvas-reader-long-script`, `sections`, `house-workspace`, `portals`, `costume-detail`, `designer-hierarchy-workspace`, `no-hardcoded-colour`, `class-prefixes-are-registered`, `help-guides-current`, `accessibility`:
+  ```
+    2 failed
+    42 passed (3.1m)
+  ```
+  Both failures were one finding: `page 2 is 13px taller than its leaf, so it scrolls` (`book-paginates-from-the-parser`) and `page 2 is taller than its page and scrolls` (`script-pages`) — the heading moved overleaf (Step 0). Fixed by decision 15.
+- Run 2 — the same minus `accessibility` and `designer-hierarchy-workspace` (unchanged by the fix; both green in run 1):
+  ```
+  [script-pages] 4 pages, 116 lines at their margins, 14 heading gaps, 2 transitions
+  [book] type by viewport: 1280->13.33px (1 leaf), 1366->13.33px (1 leaf), 1440->13.33px (1 leaf)
+    36 passed (2.1m)
+  ```
+  then mutation runs M1 (`2 failed`) and M2 (`2 failed`), as in the table above.
+- Run 3 — after the printed-lines rule, the run 2 list:
+  ```
+    1 failed
+    36 passed (2.6m)
+  ```
+  The one failure was the guard doing its job: `globals.css defines a class family the registry does not name` — `"is"`, from a bare `.is-printed` selector. Fixed by attaching it to its family (`.book__column.is-printed`).
+- Run 4 — after the selector fix: `script-pages`, `book-paginates-from-the-parser`, `house-workspace`, `class-prefixes-are-registered`, `no-hardcoded-colour`:
+  ```
+  [script-pages] 4 pages, 116 lines at their margins, 14 heading gaps, 2 transitions
+    16 passed (2.8m)
+  ```
+  then mutation run M3 (`1 failed`), as in the table above. Its first attempt never reached a test: this stack's Postgres had stalled (`write CONNECT_TIMEOUT localhost:5663`; `pg_isready` inside the container: no response) while 33 containers shared the Docker VM's 2.85GiB. Restarted the container (mine), confirmed `connect ok`, and re-ran.
+
+`pnpm typecheck` (this turn): exit 0, `Tasks:    9 successful, 9 total`.
+
+**Not run on this branch:** the full web suite, the parser, db and llm suites (none changed), the body suite (no body file changed), `no-page-scrolls-sideways` (its 26 routes do not include a reader; the reader and the house's raw script are checked at 390 and 320 in `script-pages` instead), `pnpm test:no-skips`. CI did not run (the workflow is disabled on GitHub).
+
+## The designer's pages, as preview36 draws them — My Space and Design Studio (23–24 November 2026)
+
+Branch `web/p36-pages-a`, from `eae3f1ce` (`main`). No migration. Docker project `p36a` (5653 / 6599 / 9220–9221 /
+1255 / 8255, on its own subnet 10.231.181.0/24: the machine's default pools are full), e2e on 3452–3454, a dev
+stack on 3455/3456 seeded with `pnpm dev --demo` for the screenshots.
+
+**The user's words (23 November, evening).** "It should be EXACTLY the same as preview." "Preview is a must to be
+followed." So preview36 (`design/uploads/preview36.html`, rendered as the designer after every layer has run) is
+the specification for each page body; our extras stay inside the preview page they belong to. The shared chrome
+(tokens, themes, sidebar and Menu bar presentation, page titles, the guide line, buttons, tabs, the floating
+helper) is the look track's and is not changed here; Scene Studio is Ritik's and is not touched.
+
+### Method
+
+Every screen, in the sidebar's order: preview36 rendered at 1440×900 as the designer (`enterDemo('designer')`, then
+`showSection(<data-section>)` or `topOpen(<key>)` for the Design Studio entries), screenshotted and dumped as an
+outline of its sections, headings, tabs, buttons and labels; its computed styles read where they were copied
+(greeting card, research bar, stat tiles, Jump to, activity rows, project card, hierarchy tree, u-head, u-stat,
+character tile, script card, board panel). The app's page was screenshotted signed in as the demo designer, before
+and after. All screenshots are in the scratch folder only (`scratchpad/p36a/shots/`: `p36-*`, `before-*`,
+`after1-*`, `after2-*`, and `final-*` / `final2-*` for the last look at the screens changed late), never
+committed.
+
+### The screens
+
+| # | Screen | Result | What still differs, and why |
+|---|---|---|---|
+| 1 | Designer House — Overview | **matches** | The greeting card with its tasks line (tasks waiting = what Needs you lists; active projects; pending vendor invoices = current unpaid purchase bills; unanswered tailor chats = Needs you's tailor source), its three actions (↗ Scene Studio, ↗ Content Studio, + Start New Project), the "Ask Costume AI" research bar (it asks the working research on the AI Research tab, `?q=`), four tiles with preview36's labels (Active Projects with "+N this month"; Cast & Characters "across N houses"; Open POs "N overdue · N due this week"; This Month Revenue from sales bills sent or paid, "± vs last"), Jump to with preview36's eight titles, icons and real sub-lines, Recent Activity as preview36's rows (icon, label, kind · detail · who, relative time in JetBrains Mono). Differences: every figure is real, so the words beside them differ from preview36's invented ones ("tasks waiting", not "tasks for today"; "in pending vendor invoices", not "to approve" — nothing is approved in the app); the Content Types tile does not say "Tune format" (Parked 7); the Content Studio tile says "preview as e-book", not "Generate scripts" (Parked 3); the tile icons are the app's colour icons, not preview36's glyphs. |
+| 1 | Designer House — tabs | **matches** | preview36's four: Overview · Projects · Team hierarchy · AI Research, with "Prepare a proposal" at the end. Production Home (the fifth tab) opens from the projects strip's "Production Home" link and keeps the strip and tabs on its own page, none current. The strip's posters are preview36's plain colour blocks (no initials). |
+| 1 | Designer House — Projects | **matches** | preview36's project card: the poster (type badge and title on it), house · genre/status, Designer (the kept team member whose role says designer, else "Not set"), Characters · scenes, Looks approved (approved/looks from the hierarchy read); "+ New project". preview36's conditional "Open notes" row is not drawn: no note thread count exists that means the same thing. |
+| 1 | Designer House — Team hierarchy | **matches** | preview36's tree (🏛 house in navy, 🎬 production in ochre, ✂ the lead, the people under them on one line), Team · Scenes · Characters · To review, "Open hierarchy →". |
+| 1 | Designer House — AI Research | **matches** | "Private AI Research", the Costume AI Research box (the working panel: question, Web sources · Citations · Tag, Research, example chips), Recent Research as preview36's rows (sources · saved to · tags, relative time). The quick note that sat on the Overview is the first row of Recent Research ("Add details" opens the rest of a note). |
+| 2 | Tailor Requests | **matches** | preview36's head ("Tailor requests", ochre rule, one line) with + New request in its action slot; the four status tiles with the colour down the left edge; Requests · Gallery · Orders board — the Gallery always there, asking whose catalogue to open when no workshop is chosen; four cards a row. Coming up (our extra) folds into one line at the head of the Requests tab; search and production chips stay in the tab. |
+| 3 | Video transcription | **matches** | The head, preview36's one add row (link, title, Add video, Upload video, "Save transcript in folder" — free text as preview36, suggesting kept folders), then Videos · Transcripts with counts; dashed empty states. The head's line says "write or transcribe", not "press Transcribe": a YouTube link is not transcribed automatically (D16). |
+| 4 | Projects | **matches** | "All Projects", "N projects across N production houses", + New project; preview36's cards with Hierarchy and Open studio (switches to the production and opens Scene Studio); a Current badge on the production you are in. The page's own management (table, switching, renaming, what each is, status and cover — moved from the old cards — and the scripts) is under "Manage productions", one line that opens and remembers being open in the tab. |
+| 4 | One production's profile | **matches, with differences** | preview36's navy banner (type in a gold pill, house, facts and logline in light text, light pill actions with preview36's "Team hierarchy →" among them), cast strip, the tabs. Differences: the facts sit in the banner rather than as tiles under it; the app's cover sits where preview36 draws the house chip (with a light ring, so a dark cover keeps its edge on the navy); "Edit project details" stays in the page head; the tabs carry no counts (several of preview36's counted tabs are records kept in the browser, which the server cannot count); the app keeps its Connected panel and its two extra tabs (Look reviews, Activity). |
+| 5 | Characters | **matches, one difference** | preview36's bar in one row (title with its count, one line, search, gender as one segmented control, Cards/Roster, + New Character), its tile (picture, gender mark, name and role over the picture, facts, tags) and the dashed Add New Character tile (it says characters come from the script). Difference: the facts are Scenes · Costumes · measured, not preview36's Age · Height · projects, which nothing records per character card; the filter keeps the app's Non-binary and Not recorded. |
+| 5 | One character's profile | **matches** | Already preview36's hero and six tabs; the measurements tab now reads "Measurements" as preview36. The app's Overview tab stays first. |
+| 6 | Sizes & Measurements | **matches, one difference** | The titled head with its library pill and line; tiles read Total characters and Saved measurements. Difference: preview36's Avg. height and Most common size tiles have no saved data behind them; Measured and Linked actor stay. "+ Add Character" is not drawn: characters come from the script. |
+| 7 | Size Universe | **matches** | Opens with preview36's own card (globe, "Size Universe", one line); D21's three parts follow. |
+| 8 | Discussion room | **matches** | preview36's head (speech balloon in its square, title, line); the delivery note moved under the room. |
+| 9 | Budgeting | **matches, one difference** | Tiles with preview36's left-edge colours; "Projects" as the first tile and the cards' section title. Difference: "Paid so far" and "Projected" stay where preview36 says Spent and Committed — the app records no commitments, and renaming one of them would make the cards' "Paid so far" and the tile disagree. |
+| 10 | My Canvas | **matches** | preview36's head ("Content Studio"), the box where its Script Generator sits holding the honest "Add a script", Saved Scripts as preview36's cards. The generator itself is Parked 3 (D1). |
+| 11 | Movie Merchandise | **matches** (unchanged) | The earlier Design Studio track already drew preview36's studio: head, Upload artwork, category chips with counts, template cards. preview36's sample products, prices and "Add to planner" figures are invented. |
+| 12 | Mood board | **matches, one difference** | preview36's "Moodboard Studio" head, its line counted from what is kept, + New Board. Difference: the app keeps its Boards · Pinterest · Stock photos views and its new-board form always open above the boards, so the pins start lower than preview36's (eight spec files fill that form, the students' library and moodboards specs among them; folding it is a change for all eight); preview36's Sync is the Pinterest connection, on its tab. |
+| 13 | Pinterest board | **matches** | One panel: search row (`?q=`), + Create board, + Save Pin, collages with pin counts, the New board tile; titled "Pinterest Moodboard"; nothing claims a Pinterest sync. |
+| 14 | Made to measure | **matches, with differences** | The "Made to Measure Board" panel, the Clients card with preview36's full-width "+ Add client" under the people, pinned references first (drag to reorder), then measurements. Differences: no client is open until one is picked (preview36 opens on its first); the people are the production's characters, its actors and the personal clients, each by monogram; "+ Add Pin" is the references' own add, shown once a client is open. |
+| 15 | 3D design & styling | **matches** | preview36's label everywhere it names the page (sidebar, Design Studio dropdown, tab strip, title) — D45's label overruled by the user. The try-on turns its figure: Front · Side · Back, `drawBody`'s own views reused through their exports (no body file edited); front and back hang the template from the drawn shoulders (the back shows its own back), the side shows it edge-on (`sideBox`). The page says "Drawn from three sides — front, side and back: a 2D figure turned to each view, not a 3D render". preview36's head and its tabs Virtual Try-On · Prints & Patterns. |
+| 16 | Tech pack creator | **matches, with differences** | preview36's head, "Select Designs from Library" with its tiles four to a row and taller than wide, Request Summary rows, Send Tech Pack Request and Save as Draft full width. Differences: "Assign to" chooses a person (preview36 shows one fixed admin card; with nobody chosen, the pack goes to the studio's admins); priority is three radios, not a select; the app keeps its Specification form and Past requests. |
+| 17 | Measurements library | **matches, with differences** | The "Measurement Profiles" card with its navy head; the sheet and spec categories on the right. Differences: no person is open until one is picked (preview36 opens on its first); preview36's "+ New" in the card's head is not drawn — a person is added as a personal client on Made to measure. |
+
+### Decisions, and why
+
+- **Production Home** left the tab row (preview36 draws four tabs) and opens from the projects strip, the
+  production you are in; it is still reached on switching production and from the palette.
+- **The Overview's tasks line** is preview36's sentence with real parts, each left out when its read fails.
+- **This Month Revenue** is sales bills sent or paid this month — the Clients screen's "billed" rule — never the
+  spend the old tile showed under that name's place.
+- **The research bar** is a GET form to `/designer/research?q=`: no script needed, Back works, and the question
+  is asked by the same panel the Menu bar opens (`ResearchPanel` gained an optional `initialQuestion`; absent,
+  it behaves as before).
+- **Folds, not removals**, where an extra had no place in preview36's screen: Tailor Requests' Coming up,
+  Projects' Manage productions. Everything they held is one click away.
+- **"3D design & styling"** follows preview36 and is made fair by the turn and the sentence on the page.
+- **Tile style.** preview36 draws stat tiles with the colour down the left edge (`.u-stat`, `.dw-stat`); the
+  tiles of Designer House, Tailor Requests and Budgeting follow it. Scoped to those screens' classes.
+
+### Changes to Ritik's areas, for his review
+
+- `apps/api/src/routes/designer-house.ts` + `apps/api/test/designer-house.test.ts` — `GET
+  /v1/designer-house/hierarchy` returns an optional `approved` (looks whose newest round is an approval,
+  `statusOf`). Commit `42038e5e`.
+- `apps/api/src/routes/sections.ts` + `apps/api/test/sections.test.ts` — `GET /v1/projects/overview` returns an
+  optional `characters` (the rows the roster lists), so the cards need no request per production. Commit
+  `d89e21b4`.
+- `apps/api/src/help/guides.generated.ts` — regenerated with `pnpm guides:export` (two page names and the
+  what's-new lines).
+
+### Shared surfaces touched
+
+`lib/nav.ts` (the "3D design & styling" labels; the AI Research palette name), `lib/designer-nav.ts`,
+`lib/project-profile.ts` (an optional `characters` on a production's summary), `components/ResearchPanel.tsx`
+(an optional `initialQuestion`; the Menu bar and `/research` pass none and behave as before),
+`components/RequestsComingUp.tsx` (an optional `folded`; Tailor Desk's inbox passes none), new
+`components/SectionHead.tsx` and `components/ProjectsManageFold.tsx`, `docs/whats-new.md` (eight lines at the top
+of November), and one block at the end of `app/look.css` (families `dhr`, `pv`, `pinb` registered there). The
+other components changed are the bodies of this track's own screens. No token, theme, sidebar, Menu bar or
+PageShell change.
+
+### Mutation checks
+
+One per screen group, each made on purpose, run, seen red, and restored (`git diff` empty afterwards):
+
+| Group | The mutant | What went red |
+|---|---|---|
+| My Space (API) | the hierarchy read counts a look approved if ANY round approved it, not its newest | `designer-house.test.ts` — the main production's `approved` read 2 where 1 is right |
+| My Space (API) | the projects overview counts every character, not the production's own | `sections.test.ts` — "expected 2 to be +0" for the production with none |
+| My Space (web) | `revenueIn` counts draft sales bills as billed | `designer-home.spec.ts:87` "This Month Revenue…" — expected "₹50,000", received "₹1.5L" |
+| Design Studio (web) | the try-on's side view sizes the template by `garmentBox` over the profile figure, not `sideBox` | `styling-tryon.spec.ts:153` "…turns to front, side and back…" — "edge-on, the same height": expected < 2, received 97.84375 |
+
+The two web mutants were put in by a script only once it held the e2e lock, and taken out by it the moment
+Playwright's build had finished (its "Running 2 tests" line; the web server's command is `next build && next
+start`), so the worktree was never left mutated while waiting.
+
+### Not in preview36, not built
+
+Nothing new beyond preview36 was added. Kept from before, inside their preview36 page: Coming up (Tailor
+Requests), Manage productions (Projects), the Connected panel and the two extra tabs (a production's profile),
+the Overview tab (a character), Cards/Roster and the extra gender filters (Characters), Garment specifications
+(Sizes), Size Universe's three parts, the Boards/Pinterest/Stock photos views (Mood board).
+
+### Found, not fixed
+
+- **Three guard tests ran out of time under load, then passed.** In the first run (294 tests in 23.5 minutes,
+  beside other tracks' stacks), `no-model-claims.spec.ts:166` reached its 90-second limit while visiting every
+  route (the visit to `/designer/measurements` was aborted), `no-model-claims.spec.ts:200` waited its 15 seconds
+  for the FAKE research answer while the button still read "Writing…", and `no-page-scrolls-sideways.spec.ts:80`
+  reached its 10-minute limit. All three passed in the next run (24.7s, 1.9s, 35.2s). Time, not content; the
+  evidence was copied before the re-run to `scratchpad/p36a/e2e-s1-3-failure/`.
+- **`scripts/dev.mts` leaves its children running when it is stopped.** A SIGTERM to the `scripts/dev.mts
+  --demo` process left `next dev` and the API's `tsx watch src/server.ts` holding their ports; after the API
+  process itself was stopped, the surviving `tsx watch` parent started it again on the next file change. Each
+  had to be stopped by its pid. Not this track's file.
+- **The demo production's cover is the banner's own navy.** `scripts/seed-demo.mts` (tier O) stores a flat
+  160 × 90 PNG of `#1b3a5c`, the accent itself, so on the navy banner it read as nothing. The banner now rings
+  the cover (commit `dcd08d18`), but the demo's cover is still a blank card. The seed is not this track's.
+
+### Runner output (this session)
+
+Every line copied from its runner in this session; one Playwright run at a time under the shared lock, a red
+run's `test-results/` copied beside its log before anything re-ran.
+
+```
+apps/web playwright, e2e-s1-3 (the tree after screens 1–3; 23 files: those screens' specs and the guards)
+  3 failed
+  291 passed (23.5m)
+         the three: the guard timeouts under "Found, not fixed"; all three passed in the next run
+apps/web playwright, e2e-s4-9 (the tree after screens 4–9; 22 files)
+  2 failed
+  323 passed (10.5m)
+         the two: production-houses.spec.ts:257 and :282 — "Manage productions" snapping shut on the
+         switcher's reload. Fixed by remembering the fold's state in the tab (3370ceea)
+apps/api vitest, designer-house.test.ts + sections.test.ts (63b2fba2)
+ Test Files  2 passed (2)
+      Tests  9 passed (9)
+apps/api vitest, mutant: any approving round counts (designer-house.test.ts)
+ Test Files  1 failed (1)
+      Tests  1 failed | 4 passed (5)
+apps/api vitest, mutant: every character counts (sections.test.ts)
+ Test Files  1 failed (1)
+      Tests  1 failed | 3 passed (4)
+apps/web playwright, mutation run (the two web mutants over 63b2fba2)
+  2 failed
+apps/web playwright, final run (63b2fba2; 47 files: every spec this track changed, the specs of the
+         components it changed, and the guards)
+  1 failed
+  469 passed (20.7m)
+         the one: chrome.spec.ts:234 — the director is now set under "Manage productions", which the
+         test did not open ("pid-director": hidden). Fixed in 6a797819, with content-type-tiles.spec.ts,
+         which sets a format there the same way
+apps/web playwright, the two fixed specs, first try (6a797819)
+Error: Timed out waiting 180000ms from config.webServer.
+         no test ran: the build and start outlasted the config's 180s while two other tracks were
+         building (load average 9.6); nothing of this track's was left on its ports
+apps/web playwright, the two fixed specs (6a797819: chrome.spec.ts, content-type-tiles.spec.ts)
+  16 passed (1.3m)
+apps/web playwright, after the last look at the screens (2c9ff9d5: Made to measure's + Add client, the
+         tech pack's tiles, its empty state's link — designer-create, made-to-measure-pins,
+         design-studio-at-320, class-prefixes-are-registered, breakpoints-are-the-chosen-four,
+         no-hardcoded-colour)
+  19 passed (1.3m)
+apps/web: pnpm exec tsc --noEmit -p .     (after each change; exit 0, no output)
+```
+
+**Not run on this branch** (the user's build-first decision; the lead runs everything once after
+integrating): the rest of the web suite; the API suite beyond the two files changed; the db, parser and llm
+suites (nothing there changed); the body suite (no body file changed — the try-on reuses `drawBody`'s
+exports); the visual tour; `pnpm test:no-skips`. CI did not run (the workflow is disabled on GitHub). Not
+pushed.
+
+## The students section, as preview36 draws it (23–24 November 2026)
+
+Branch `web/p36-students`, from `714d34a1` (the open PR #55 branch `ops/demo-login`: `main` + `scripts/demo-login.mts` +
+the production web service's hero-video settings). Migration **0139**. Docker project `p36s` (5643 / 6589 / 9210–9211 /
+1245 / 8245, on its own subnet 10.231.171.0/24: the machine's default address pools were full), dev server on 3445/3446,
+e2e on 3442–3444.
+
+**The teacher's words, through the user (23 November):** "we have to work a lot on the students section" — and the user
+could not find it: preview36 draws the students section for the **student** role alone, so a designer's sign-in never
+sees it. This track makes the app's student experience preview36's, and gives the user and the teacher a student sign-in
+to see it with every screen filled.
+
+### Step 0 — what existed, read from the tree and from preview36 rendered
+
+preview36 was rendered as a student (`enterDemo('student')`, after every script layer) and every student screen
+screenshotted at 1440×900 (scratch `p36students/shots/p36-*`). What it draws (the ground truth):
+
+- **One sidebar** (ROLE_NAV 16409, `.nav-section`s 6794–6805): My Space · Design Studio / Create · Resources ·
+  Inspiration · **Learn** (Assignments) · **Library** (Budgeting, Patterns, Prints, Styling AI, Closet) · **My work**
+  (Moodboard, My Gallery, Scene Studio). The old Students Workspace rail (`.sw-rail`, 9350) is **hidden** for a student
+  (`body.role-student #sec-students .sw-rail{display:none}`, 5900).
+- **The top bar** (`.tn-st`, 6877–6884): ✦ Costume AI Research · Assignments · Community · Chat · Fashion Laws ·
+  My Library ▾ (Articles, Glossary, Brands).
+- **The landing: Assignments** (`ROLE_DEFS.student.home='st-assign'`, 16410; `renderAssign`, 16490): "Assignments" and
+  one sentence, then a card per assignment — status chip (Not started / In progress / Submitted), "Due 21 May · 30
+  marks", title, "Prof. … · Semester 5 · Course", the brief, Scenes and Notes, "Open →".
+- **An assignment** (16494–16521, its editor replaced by the paged screenplay document of 16933–16977): crumbs; title;
+  "prof · course · due"; a status select; **Draft · your working script** — a page of screenplay lines with a line-style
+  select, Tab cycling the style and Enter picking the next, upload and download .txt; **Scenes** with "⇢ Parse the scenes"
+  — scene cards with their characters and "Planned x/y"; a scene opened to plan: the scene's text, "Overall costume plan
+  for this scene", and a card per character (a changes stepper, Key garments, Costume idea), "+ Add a character",
+  previous/next scene.
+- **Budgeting, Community, Chat, Fashion Laws** (aliases into `sec-students`, 16405) all open **under the hero**
+  (`.sw-hero`, 9330: "Welcome back, Ananya", one line, badges, a photo, name and programme). Community (9789): Discover
+  Communities (Recommended / Trending / Your Schools) over From Your Communities (Recent / Hot 🔥 / Question / Showcase).
+  Fashion Laws (9604): the library's panel (search, suggested questions), the tabs, a § row per law, "Load more".
+  Budgeting and Chat are "Coming in next batch" placeholders.
+- **Closet** (16546), **Prints marketplace** (16576), **Styling AI** (16593), **Patterns** ("coming soon", 16633),
+  **Moodboard** and **My Gallery** (the cast's renderers with a student's words, 16362 and 16344), **Scene Studio**
+  (its "AI Scene Studio", 16527).
+
+**What the app had:** a separate Students workspace — `StudentNav`, its own rail (LEARN / LIBRARY / CONNECT / STUDY, 20
+items) instead of the sidebar, no Menu bar, the corner button — over pages built in Prompt 9 (assignments with
+submissions and grading, community, chat, laws, prints, styles, closet, budgeting, study boards, glossary, library). A
+student saw preview36's sidebar on every page **except** the Students pages themselves. Assignments were a list of
+plain cards; an assignment was instructions plus a submission (a file or a production); there was no draft, no parse
+and no plan, and nothing to sign in as.
+
+### Checklist
+
+- [x] **One sidebar and the student's Menu bar on every Students page** (6794–6805, 6877–6884, 5900). PageShell draws the
+  account's own `Sidebar` and `MenuBar` on Students pages; `StudentNav.tsx` and `lib/student-nav.ts` are deleted. The
+  care strip, the section guide (where Help has a page), and the 📜 Scripts tab appear there as on every page. A
+  student's active assignments count beside Assignments and their unread chat beside Chat (the rail's two counts).
+- [x] **Landing = Assignments, as cards** (16490–16493): every field from saved rows — the status from the student's own
+  submission, the due date and marks from the assignment, the teacher's name and the course (the form's Subject, now
+  labelled Course), the brief, and the student's own Scenes (null → "—" until a parse) and Notes (scenes of the current
+  parse carrying a plan).
+- [x] **An assignment's split screen** (16494–16505, 16933–16977): the draft as a page of screenplay lines (six styles;
+  Tab/Shift+Tab, Enter, Backspace at a line's start, arrows between lines; upload .txt styled by the parser; download
+  .txt; a word count; Saved/Saving), and Scenes from **Parse the scenes**, which is the screenplay parser on the server.
+  The status select (Not started / In progress / Submitted, and Graded when graded).
+- [x] **A scene's plan** (16508–16521): the scene drawn as a page from its parsed lines, the overall plan, a card per
+  character (stepper, Key garments, Costume idea), + Add a character (marked "Added by you"), ← / → between scenes.
+  Saved for the class (0139) on blur, the stepper at once.
+- [x] **The hero over Budgeting, Community, Chat, Fashion Laws** (9330, 16414–16417).
+- [x] **Community** as preview36's two sections (9789).
+- [x] **Fashion Laws** as preview36's library, tabs and § rows (9604).
+- [x] **Moodboard and My Gallery** (16362–16371, 16344–16359): preview36's heads; the study boards wrap as preview36's
+  grid of board cards; the gallery has preview36's chips with counts and a student's field names.
+- [~] **Closet, Prints, Styles** (16546, 16576, 16593): preview36's title and sentence head each page; the bodies are the
+  app's (see the table).
+- [x] **Budgeting, Chat, Patterns**: preview36 draws placeholders; the app's working pages stay, under the hero where
+  preview36 puts it.
+- [x] **A student demo sign-in** (`scripts/demo-login.mts`, `DEMO_STUDENT_EMAIL`), documented in
+  `docs/launch-checklist.md`.
+- [x] **Tests**: a new spec walks it as a student; every spec pinning the old rail updated; guards and API/db suites run;
+  mutation checks recorded.
+
+### Screen by screen — preview36 beside the app (scratch `p36students/shots/side-*`, 1440×900)
+
+| Screen | Status | What still differs, and why |
+|---|---|---|
+| Sidebar and Menu bar (6794–6805, 6877–6884) | **matches** | The swatch row keeps the app's seventh, Marigold (the navigation track's decision); Chat carries the unread count and Assignments the active count, as the old rail did |
+| Assignments (16490–16493) | **matches** | The filter chips (All · Due soon · In progress · Done), Instructor feedback and + New assignment stay in the head — existing features of this screen; Graded is a fifth state (preview36 has three); no "ID verification pending" badge (nothing verifies students) |
+| An assignment (16494–16505, 16933–16977) | **matches** | One page of lines that grows, counting words — not preview36's A4 pages and page count; its toolbar has the line style, not bold/italic/underline/align/zoom (a screenplay line has a style, not a format); a scene with no printed number is `#n`; only speakers are listed; "Your submission" (a production, a file, the study board, the feedback) and, for the teacher, the submissions follow underneath |
+| A scene's plan (16508–16521) | **matches** | Monogram avatars; the line reads "your own notes" (preview36 adds "no AI", true but not a claim the screen needs) |
+| Budgeting (sw-budget, 9932) | **matches, with more** | The hero as preview36; under it the app's working page (productions and the current one's budget plan) where preview36 says "Coming in next batch" |
+| Community (9789) | **matches** | "Your groups" for "Your Schools"; no flags, member photos, "4.2K" or "ACTIVE"; no Share (no post page to share); the comments and a comment box stay; the composer waits behind one line |
+| Chat (9977) | **matches, with more** | The hero as preview36; under it the app's working chat where preview36 says "Coming in next batch" |
+| Fashion Laws (9604) | **matches** | Topic chips filter (preview36's chips are questions for an ask box this page does not have); every law is loaded, so no "Load more"; a summary only when written; "Official source ↗" where preview36 draws a bare arrow; + Add law stays |
+| Closet (16546–16560) | **head matches; body is the app's** | The app's grid: search, export, seven categories, no tags or "Use in Styling AI" |
+| Prints (16576–16585) | **head matches; body is the app's** | "Prints", not "Prints marketplace": no prices, licences or artists (the app sells no student prints); Mine / Shared with the class |
+| Styles (16593–16630) | **head matches; body is the app's** | The decided label "Styles"; the student's styles library, not the reference canvas and generated look |
+| Moodboard (16362–16371) | **matches, but where a board opens** | preview36's head and its grid of board cards (cover, name, pins, + New board); a board opens below the grid with the app's study tools (brief, keywords, palette, sources, marks, present), where preview36 opens it on its own; the study library one click away |
+| My Gallery (16344–16359) | **matches, but the add form** | preview36's chips (All, My work, Inspiration, with counts) over the pictures, and a student's field names (Project, Character or brief); the add form sits on the page where preview36 opens a modal |
+| Patterns (16633) | **more than preview36** | The app's pattern library, where preview36 says "coming soon" |
+| Scene Studio (16527–16538) | **deliberately different** | The product's one Scene Studio; preview36's "AI Scene Studio" is Parked (audit #2) |
+
+### Decisions, and why
+
+- **A Students page draws the account's own sidebar and Menu bar, for everyone.** For a student that is preview36's
+  list and bar; for anyone else who opens a Students page (a teacher in the class's studio) it is their own, and the
+  corner button home stays (the chrome spec's "workspace keeps its way back"). One rule, no second rail to keep in step.
+- **The rail's pages that preview36's lists do not hold keep their addresses and sit where they belong** (the brief:
+  never remove a feature; never add to a preview36 screen what it does not show): Start here (`/students`) and Instructor
+  Feedback light Assignments, and Instructor Feedback is a quiet link in Assignments' head; the study library is a link
+  in Moodboard's head (its pictures are pinned to study boards); the Students glossary keeps its address, and a
+  student's My Library ▾ → Glossary already lists the same product terms. Sizes & Measurements, Design Requests,
+  Costume Workspace, Embroidery Studio and Movie Merch are reached as preview36 reaches them (Measurements library,
+  Mood board's tab, Scene Studio's tabs, Design & styling's tab, Movie Merchandise).
+- **Parse the scenes is the screenplay parser, not preview36's regular expression.** CLAUDE.md's first rule. The typed
+  lines reach it as Fountain with every element forced (`.` heading, `@` character, `>` transition), so the student's
+  line style is what is parsed; an uploaded .txt is styled line by line by the parser's own classification
+  (`POST …/draft/import`) — no second rule in the browser.
+- **Only speakers are listed.** preview36 also lists names found in the action (its `chars.add` over every capitalised
+  word); that is presence without speech, parked (parser-design.md §7). A student adds a silent character by hand
+  ("+ Add a character"), and the card says "Added by you".
+- **A scene with no printed number is `#n`, never "Sc 01".** The app's mark for "our count"; a draft that prints
+  `#12#` shows "Sc 12". The scene card's accessible name carries the same label.
+- **A plan is keyed by the scene's slug identity** (`s:<slugFingerprint>:<slugOccurrence>`): rewriting the action or the
+  dialogue keeps it; renaming the heading makes a new scene and the old plan is kept unshown, not moved to a stranger
+  (CLAUDE.md: an identity that survives regeneration; key on where the thing begins). Notes on a card count only scenes
+  of the current parse.
+- **The draft is a submission.** preview36's student changes the status to Submitted with nothing attached; the API
+  required a file or a production, so a saved draft now counts too.
+- **A graded submission is final** — its draft and plan refuse changes, as the submission does.
+- **One page of lines, not preview36's paged document.** The editor is a single screenplay page that grows; it counts
+  words, not pages — a page count would be a layout guess, not a fact about the draft.
+- **The hero shows only saved facts.** The school and programme from the student's settings, the active assignments and
+  study boards counted; no GPA (no grade point is stored), no photograph (a monogram), and "AI-powered moodboards" and
+  "a global community" left out of its line.
+- **Community's chips, defined by data.** Recommended lists every group, the ones not joined first; Trending and Hot rank
+  by the last fortnight's posts, likes and comments; preview36's "Your Schools" reads **"Your groups"** — nothing ties
+  a group to a school. No "ACTIVE" pill, member photos, follower counts or Share (there is no post page to share).
+- **Fashion Laws: an ordered list's own count.** A row's § is its place in the list shown (as the old screen's number
+  was), the summary only when a person wrote one, and the topics are filters (preview36's suggested questions belong to
+  an ask box this page does not have: nothing here answers questions). All laws load, so there is no "Load more".
+- **Styles keeps its decided label** (lib/nav.ts): preview36's "Styling AI" generates a look; nothing on the app's page
+  uses image generation, so it claims none.
+- **The demo student's studio is a class:** an invented teacher who set the assignments and two invented classmates, all
+  "(demo)", the org `source = 'demo'`. The student is an admin there, like the designer demo; a draft and a plan are
+  seeded through the same parser path the screen uses.
+- **Migration number 0139** — the task named none; the next free number, alone in one file. If another track of this wave
+  took 0139 too, the lead renumbers one (both are self-contained).
+
+### Mutation checks
+
+| Rule | Broken on purpose | Result |
+|---|---|---|
+| A plan is keyed by the scene's slug identity, so it survives a rewrite of the scene's body (API) | `key` built from the scene's content fingerprint instead (`apps/api/src/students/draft.ts`) | red at its own assertion: `Tests  1 failed \| 6 passed (7)` — "keeps a plan with its scene…", `Expected: "s:d88f389393fbe465a3d9862654cc4f1e:0"` / `Received: "s:5acb7f0bf75d9c72e588d832846a28dc:0"`; restored, `cmp` clean |
+| A Students page draws the student's Menu bar (the one-bar rule) | `PageShell` drops the Menu bar on Students pages again, as the old workspace did | red, the walk only: `workspace-student-community: workspace-student-community is current on its page` — `element(s) not found` |
+| A scene with no printed number is `#n` (never a fabricated number) | `sceneLabel` shows `Sc ${position + 1}` | red, the draft test only: `Expected: "#1"` / `Received: "Sc 1"` |
+| Community's Your groups is the joined ones | `discoverGroups('mine')` returns every group | red, the hero test only: `Expected: 1` / `Received: 2` |
+
+The three web breaks ran together under the lock (`scratchpad/p36students/mutation-run.sh`, which takes the lock first,
+then breaks, runs, restores): `3 failed · 1 passed (2.1m)` — each test red at its own assertion, the axe test (aimed at
+by none) green. Restored by `git checkout` of the three files: `RESTORED: 0 files differ from HEAD`. The red run's
+test-results were copied to the scratch folder first.
+
+### preview36 shows it, deliberately not built
+
+- **AI Scene Studio** ("Generate with AI", 16527–16538): AI that writes or finds scenes is Parked (audit #2). A student's
+  Scene Studio is the product's one Scene Studio, in their studio.
+- **Styling AI's generated look** (16593–16630): no image generation on this page (see Styles above).
+- **The prints marketplace's prices, licences and artists** (16576–16585): invented figures; the app sells no student
+  prints. Prints stay private until shared with the class.
+- **The hero's GPA, photograph and "7 active assignments"**; community counts like "4.2K", "ACTIVE", flags and member
+  photos; preview36's sample assignments, posts and laws (Parked #12).
+- **The student sign-up's ID-card upload and "ID verification pending"** (layer 22, 16419–16426): not a student page;
+  no verification of students exists to be pending.
+- **Load more articles** on Fashion Laws: every law is loaded.
+
+### Not in preview36, not built
+
+- Nothing new beyond preview36. The app's own parts of these screens stay, inside the preview36 screen they belong to:
+  the assignment form for teachers, grading and the submissions list, handing in a file or a production, a study board
+  from an assignment, Instructor Feedback (one click from Assignments), the study library (one click from Moodboard),
+  and the Students glossary (its address; My Library ▾ → Glossary holds the same terms).
+
+### Changes to Ritik's areas, for his review
+
+- `packages/db/migrations/0139_assignment_drafts.sql` (new): `assignment_drafts`, `assignment_scene_plans`,
+  `assignment_character_plans` — RLS and FORCE RLS like the neighbours, every CHECK NULL-first.
+- `packages/db/src/schema.ts`: the three tables declared (names and nullability, for `schema-matches-database`).
+- `packages/db/test/constraints.test.ts`: a refusal test per new CHECK, by name, and ten names in AUDITED.
+- `apps/api/src/routes/assignment-drafts.ts` (new) and `apps/api/src/students/draft.ts` (new): six new routes; no
+  existing route changes shape. Registered in `apps/api/src/app.ts` (two lines).
+- `apps/api/src/routes/students.ts`: GET /v1/assignments adds an optional `myWork { scenes, notes }` per assignment; GET
+  /v1/community/posts adds optional `authorSchool` / `authorProgramme`; PUT …/submission accepts a saved draft as
+  something to submit (its refusal now reads "submit a file, a production or your draft").
+- `apps/api/test/assignment-drafts.test.ts` (new).
+- `apps/api/src/help/guides.generated.ts`: regenerated by `pnpm guides:export` (docs/whats-new.md changed). **After
+  merging, run `pnpm guides:export` once rather than resolving it by hand.**
+- Scene Studio was not touched; no body file was touched.
+
+### Shared surfaces touched
+
+- `components/PageShell.tsx`: a Students page draws `Sidebar` and `MenuBar` (the account's own) instead of `StudentNav`;
+  the care strip, guide and Scripts tab as on every page; the corner button only for a non-student; the breadcrumb's
+  section is the item the page lights in the account's own lists; a student's two counts read once.
+- `components/MenuBar.tsx`: a link shows a count when the page passes one (additive; nothing passes one but a
+  student's Chat).
+- `components/Portals.tsx` (`MyGallery`): preview36's chips with counts, All by default, for the cast as for a student;
+  an optional `student` prop names a student's fields (default: the old names).
+- `components/Monogram.tsx` (`initials`): a word in brackets is skipped — "Kabir Sen (demo)" is KS, not "K(" — every
+  other name keeps its initials.
+- `lib/nav.ts`: Assignments' `also` (Start here, Instructor Feedback) and `studentPageName`. `lib/role-nav.ts`:
+  `litRoleItem`.
+- `components/StudentNav.tsx` and `lib/student-nav.ts`: deleted (the retired rail).
+- `app/look.css`: one block at the end, families `stu studoc stuhero stucomm stulaw` registered there.
+- Specs updated to the new truth: `accounts`, `students`, `students-workspace`, `students-moodboards`, `students-library`,
+  `journeys/student-assignment`, `preview22-look`; new: `students-section`.
+- `components/StudentsWorkspace.tsx`, the student pages under `app/students/`, `app/me/gallery/page.tsx` (a student's
+  head only), `docs/whats-new.md`, `docs/launch-checklist.md`, `scripts/demo-login.mts`, `scripts/seed-demo-student.mts`
+  (new).
+
+### Found, not fixed
+
+- **The section guide band shows on a student page only where `lib/help.ts` has the page** (Start here, Library,
+  Moodboard, Glossary). preview36 draws it on every student screen ("Assignments — Draft · parse scenes · plan
+  costumes"). Help text is the lead's; the entries for `student-assignments`, `student-community`, `student-chat`,
+  `student-laws`, `student-budgeting`, `student-prints`, `student-styles`, `student-closet`, `student-patterns` and
+  `student-feedback` are what is missing.
+- **Page titles are the look's**: a student page's h1 is still the old one-word title ("Assignments"), where preview36's is
+  "Assignments · Draft · parse scenes · plan costumes".
+- **Closet and Prints keep the app's bodies under preview36's heads**: the closet's seven categories without tags or "Use
+  in Styling AI" (its grid is the shared `LibraryGrid`), and prints' Mine / Shared with the class tabs; a study board
+  opens below the boards' grid rather than on its own. Each works and saves; matching those layouts is the next step.
+- **Every role's sidebar landmark is still named "Designer sections"** (carried from the navigation track's list); on a
+  student page that name is now read out too.
+- **`students-moodboards.spec.ts:700` (narrow screens) fails on this branch, for a reason already fixed elsewhere.** At
+  narrow widths the sidebar's menu bar intercepts the study view's close (`<button class="sidebar__menu" …> intercepts
+  pointer events`, `results-b1/students-moodboards-narrow-87765-…`): `main.main` and `.shell > .nav` carry a
+  `view-transition-name` (look.css, from #53), which makes `main` a stacking context, so the study view's `z-index: 30`
+  stays under the sticky menu bar. The old rail drew the same `NavFrame` menu button, so this predates the branch. It is
+  fixed on `web/fix-view-transition` by `e01aee9c` ("no cross-document view transition — the narrow sidebar no longer
+  covers the study view", an active contributor's branch); not touched here. After both merge, it should pass.
+- **`no-model-claims.spec.ts:166` ("every reachable page, scanned") times out under load.** It scans 80 routes and a PDF
+  parse inside the 90 s test limit: here `Test timeout of 90000ms exceeded` in batch 1 (1.8 m), as in another worker's
+  run the same evening (1.7 m), while their next run passed in 24.7 s and another in 18.0 s. A timeout, not a claim
+  found; re-run in batch 2 below.
+- **The machine ran at load averages of 8–17 through this session** (several stacks and other workers' runs): the dev
+  server took 20–35 s a page, and the first screenshots timed out at sign-in.
+
+### Runner output (this session)
+
+```
+pnpm typecheck (at 0d5a39c8)                                Tasks:    9 successful, 9 total
+pnpm --filter @costume/db test (0139 tests, then the suite)  Tests  1832 passed (1832)
+     (its first run had one red — the bounded-lines case sent its JSON as a JSON string; fixed in the test, below)
+     first run:                                              Tests  1 failed | 1831 passed (1832)
+pnpm --filter @costume/api exec vitest run test/assignment-drafts.test.ts test/students.test.ts
+                                                             Tests  16 passed (16)
+API mutation (scene key from the content fingerprint)        Tests  1 failed | 6 passed (7)
+pnpm --filter @costume/web perf:budget -- --dist .next-e2e   largest  /measurements/specs/[id] 257.2 kB · over budget: 1
+     the student routes, measured from the same build: 170.2–195.2 kB (/students 195.2, /students/assignments/[id] 193.0)
+apps/web batch 1, at 125630d6 (students-section, students, students-workspace, students-moodboards, students-library,
+     journeys/student-assignment, accounts, preview36-sidebar, chrome, navigation, class-prefixes-are-registered,
+     no-hardcoded-colour, no-model-claims, no-page-scrolls-sideways, reachability, portals)
+                                                             2 failed
+                                                             303 passed (13.4m)
+     the two: no-model-claims:166 (a 90 s timeout under load) and students-moodboards:700 (fixed on web/fix-view-transition
+     e01aee9c) — both under "Found, not fixed"; test-results copied to the scratch folder before anything re-ran
+apps/web batch 2, at 0d5a39c8 (help-guides-current, link-integrity, preview22-look, every-production-listed, themes,
+     students-moodboards, students-section, no-model-claims) — two earlier attempts never started a test (the web server's
+     build exceeded its 180 s start limit at load 13.9: `Compiled successfully in 4.8min`); a pre-build warmed the cache
+                                                             2 failed
+                                                             46 passed (5.5m)
+     no-model-claims:166 passed here: `every reachable page, scanned (22.1s)`; students-moodboards:700 failed as in batch 1
+     (fixed elsewhere, above); preview22-look:88 failed — "/students marks exactly one navigation item current",
+     `Expected: 1 Received: 0` — the spec signs in as a designer, whose sidebar (as preview36's) holds no Students item:
+     updated to check /students as a student, below
+apps/web batch 3, at b5ce2d38 (preview22-look, after its update)   6 passed (1.1m)
+apps/web mutation run, at b5ce2d38 (students-section, three breaks)
+                                                             3 failed
+                                                             1 passed (2.1m)
+                                                             RESTORED: 0 files differ from HEAD
+```
+
+The student demo, on this stack (the password read from a scratch file, never printed):
+
+```
+student demo studio: "Demo class studio" ready
+  student studio  5 assignments (2 not started · in progress · submitted · graded) · 3 chat threads · 3 groups · 4 posts · 10 laws (no summaries) · 4 prints · 2 styles · 5 closet pieces · 2 study boards · 3 gallery pictures
+  student studio  a draft of 22 lines → 4 scenes (parser 0.6.0) · 2 scene plans · 3 character plans
+demo student sign-in: student.demo@costume.dev signs in to "Demo class studio" as a student (every figure marked as sample data)
+— again:
+  student studio  sample content already present — not re-seeded
+  student studio  draft already present — not re-seeded
+— refusals:
+Refused: DEMO_STUDENT_PASSWORD (or DEMO_PASSWORD, when it is not set) must be at least twelve characters.
+Refused: DEMO_STUDENT_EMAIL already belongs to an account outside its demo studio; choose another address.
+Refused: DEMO_EMAIL and DEMO_STUDENT_EMAIL are the same address; a person is a designer or a student here, so choose two.
+Refused: Set DEMO_EMAIL (the designer demo), DEMO_STUDENT_EMAIL (the student demo), or both.
+```
+
+CI did not run (the workflow is disabled on GitHub). Not run here: the whole e2e suite (the lead's), `accessibility.spec.ts`
+(designer pages only, none changed; the new spec runs axe on the student screens in both themes).
+
+## The look, as preview36 draws it (23–24 November 2026)
+
+Branch `web/p36-look`, from main `eae3f1ce`. The shared chrome and the shared pieces, made to be preview36's —
+`design/uploads/preview36.html` as it renders after all of its script layers run, read by computed style
+(`enterDemo('designer')` and every other role, 1440×900 and 390×844), not by reading its CSS: its last layers
+overwrite the same rules many times over with `!important`, so only the computed value is the design.
+
+### Step 0 — what was there (read from the tree at `eae3f1ce`)
+
+- Tokens (`lib/tokens.ts`, `globals.css` `:root`): preview22's colours, which preview36's default theme shares
+  (ground #efe8d8, ink #1b2a3a, panel #faf5e8, rule #d9c9a3, prussian #1b3a5c, ochre #c48a2c); no values for
+  preview36's chrome (steel pills, tile tints, honey pill, tray, green tabs). Page title 34px; AI pill navy → bronze.
+- Sidebar: line icons (`NavIcon`), the current item a raised white row with a 3px gold bar, counts in grey pills,
+  an italic gold "C", + New Project a 40px navy button, no Sign out.
+- Menu bar: text links with 19px icons on the left group only, the research pill navy → bronze, a flat gold
+  Proposal pill, Search/bell/Help at the bar's right end, folds from 1600px.
+- Page head: title 34px "Designer *House*" style, a purpose line and the crumb under it.
+- Guide band: one line; tiles icon-only from 1440px, words from 1700px, none where the HTML's banner is not kept.
+- Tabs: text tabs with a gold underline. Buttons: navy 40px (36px compact). KPI tiles: a 3px top border, 34px figure.
+- Helper: "✦ Costume AI" navy → bronze; the tip "— Need a hand? … email or schedule a call …".
+
+### Checklist (preview36 line numbers; every value read by computed style)
+
+- [x] **Colours and type** — CHROME and PILL in `lib/tokens.ts` / `:root` (design 11–31, 5235–5242; the
+  theme blocks 6295–6299, 6360): the default theme ("Prussian & Ochre") is preview36's; the other themes are
+  the same recipes written out for their own colours (`themes.css`), Marigold kept as an optional theme.
+- [x] **Sidebar items** (6318–6324, 6415): each icon in a 32px tile, radius 10, of preview36's six tints —
+  the tint per item written in `lib/nav-tiles.ts`, because preview36 picks it by an item's place among
+  hidden items too; the current item a solid navy pill, white words and tile, a white-on-navy count, the
+  4px ochre bar at the rail's edge; counts 13px/600 ochre pills; labels 800 10.5px .14em with a hairline to
+  the "−" fold disc (6592–6595, 6653–6658).
+- [x] **Brand, care, swatches, + New Project, profile** (6290–6315 `#themePill`, 6496, 6653–6654, 5294–5297,
+  6718): an upright ivory C, a white care disc, one row of swatches, + New Project the slim navy pill, the
+  profile block on its own ground with the role chip, the plan chip and **Sign out**.
+- [x] **The top menu** (6539–6625, 6580–6586, 6610–6617): a tray of separate steel pills, icons at the right
+  in white bubbles, the research pill violet → magenta → amber with its ✦ bubble, the Proposal pill honey with
+  the writing hand; a dropdown opens preview36's sub-bar (6328–6334 `#tnSub`).
+- [x] **The second row** (6646–6648, 6700–6716 `#utilBar`): the care gradient disc, "+ Post a lead", "Library".
+- [x] **Titles** (15252 `SECTION_META`, 15585–15590, 5255): "<name> · <descriptor>" in preview36's words on
+  every page it has (`lib/page-titles.ts`, by route), the same form for the app's own pages.
+- [x] **The guide line** (6337–6342, 6388–6391, 6589; `SB` 17756, `SB_FALLBACK` 17781): name, sentence,
+  "✦ Ask Costume AI" and Hide, then three tinted tiles with their words; preview36's fallback tiles where its
+  banner is not kept.
+- [x] **Tabs** (5586–5591, 6512): the green tray, its 4px rule, serif tabs, the current one a navy pill.
+- [x] **The floating helper** (6348–6349, 6666–6668): "Costume AI help", dress and microphone discs, the tip
+  with "Ask ✦".
+- [x] **Buttons, chips, KPI tiles, cards, crumbs, Back, Scripts tab** (6393, 6535, 6610–6615; `.kn-chips`;
+  192/2715–2724 `.dw-stat`; 6475–6477, 6507; 6344 `#scriptTab`).
+
+### Decisions, and why
+
+1. **Computed values, not preview36's CSS.** Its last layers rewrite the same selectors many times with
+   `!important` (between 6539 and 6699 the steel pills' width is declared 10 times and the research pill's
+   17), so each value
+   here is read with `getComputedStyle` from the rendered page, and its own colour mixes (prussian 9% into
+   white, and so on) are written out as the colours they compute to.
+2. **AA, only by darkening (on Noir, by lightening).** preview36's ochre-dk on the rail is 4.21:1 → `#95671e`
+   (4.55); on a count pill 4.00:1 → `#90641d` (4.54); its muted crumbs on the ground 3.94:1 → `#7f6535`
+   (4.51); the tip's "Ask ✦" in ochre on white 2.99:1 → `#9b6d23` (4.56); white on the AI pill's amber end
+   `#f59e0b` 2.15:1 → `#a56a07` (4.50); white on the sub-bar's ochre count 2.99:1 → `#9b6d23`. Noir: the
+   utility row's blue words on their light pills 3.17:1 → `#2762d9`; white on preview36's Noir blue is
+   3.86:1, so the current item and the current tab take Noir's own accent and dark ink. Every pair is in
+   `tests/themes.spec.ts` and measured in all seven themes.
+3. **A tint per item, written down.** preview36 tints a sidebar tile by `a:nth-of-type(6n+k)` counting the
+   hidden items of its full list, so the tint an item shows depends on items nobody sees; by position the app
+   would show other tints. `lib/nav-tiles.ts` holds each item's tint as preview36 renders it for every role
+   (a home item read with another item current); the Students workspace's own items, which preview36 does
+   not have, take preview36's rule (their place in the group).
+4. **Fluent icons for preview36's emoji.** Nineteen more were copied from the same pinned fluentui-emoji
+   commit as the first 43 (MIT, Default skin tone): gear, triangular ruler, ice, factory, clipboard, printer,
+   coat, pencil, handshake, technologist, writing hand, compass, rocket, dress, studio microphone, newspaper,
+   memo, balance scale, star. Where preview36 draws a plain symbol (◐ ⌂ ✦ ▧) the tile carries that symbol.
+5. **Search, the bell and Help move to the row under the menu.** At 1440px preview36's nine fill its tray
+   (each steel pill 107px, Proposal 136px, research 184px, read by computed style); the app's bar is a little
+   narrower, and with its three tools as well the nine could not share one row there. preview36 keeps its
+   utilities (care, Post a lead, Library) in that row, so the app's three join them. The folds move from
+   1600/1440 to 1440/1280.
+6. **The current menu link.** preview36 marks no current pill in its top bar. The app keeps `aria-current` and
+   draws the current page's pill as preview36 draws an open one (`filter: brightness(1.25)`).
+7. **The sub-bar stays `fixed`.** preview36's dropdown opens a sub-bar in the flow under the tray. Drawn
+   `fixed` at the bar's own rectangle it looks the same and keeps what MenuBar.tsx guarantees: a scrolling
+   bar never clips it, and it closes when its button moves (menu-more-opens).
+8. **Fonts.** The root layout now loads Fraunces 800 and Manrope 700, which preview36's chrome renders.
+   preview36 never loads Fraunces' italic, so its italics are synthesized; the app keeps its true italic.
+9. **Titles by route.** `lib/page-titles.ts` keys each title by the route, so a page showing one record keeps
+   its own title and two routes sharing a page key are titled apart; Scene Studio is not listed (Ritik's).
+   Replaced where preview36's words are untrue of the app: "Verified workshops" (nothing verifies a
+   workshop; the badges are parked), "Coming soon" (Patterns is built), "Marketplace of prints" (your own
+   prints), "Styling AI · … generated look" (no model makes anything there), "Per-scene & project budgets"
+   (a per-scene budget is parked). The purpose line under a title shows only where the page keeps its own
+   title: preview36 has none, and Help keeps it.
+10. **Guide tiles.** Shown with their words from 1280px (preview36 draws them at 1440). Where preview36's
+    banner is not kept, its own fallback tiles (💡 Learn, 🧭 Explore, 🚀 Get going), which claim nothing.
+11. **Buttons at preview36's sizes everywhere.** The steel pill is 27px and the soft button 29px on every
+    screen; a phone still wraps a long label, a finger still gets 44px, and the sign-in keeps its own gold
+    primary. A compact button only tightens its sides (preview36 has one size).
+12. **KPI tiles.** The left strip runs navy, navy, ochre, green by position, as preview36's `.dw-stat`,
+    `.b`, `.p`, `.g` do; the line under each figure is preview36's green monospace. A line that went the
+    wrong way can take `dhome__tile-note--down` (rust), which the screens' own markup has to add.
+13. **Motion.** preview36's ✦ turns and its dress sways — kept, transform only, inside controls that do not
+    move, off under reduced motion. Its float of the whole helper pill and its glow pulse (a box-shadow) are
+    not: a moving button makes a click wait on it, and only transform and opacity animate here.
+14. **Small fidelity calls.** + New Project is preview36's 20px-tall pill. The swatches are 27px so the
+    seventh (Marigold, the app's) keeps preview36's single row. preview36's Proposal pill runs past its tray
+    at 1440px (its right edge at 1426px, the tray's at 1414px); the app's fits inside. preview36's Noir hover turns a steel pill light under light
+    words; the app's Noir hover is a lighter slate.
+
+### Not in preview36, not built
+
+- Nothing was added to a screen that preview36 does not show. The app's own pieces stay where preview36 keeps
+  that kind of thing: Search, the bell and Help in the row under the menu (with its care button, Post a lead
+  and Library); the plan's banner at the left of that row; the production switcher as the first crumb; the
+  button that folds the sidebar to a rail; the crumb line of per-page state under a title.
+- Not copied: preview36's "AI Pipeline — six steps, fully automated" box and its "Online" dot (parked,
+  untrue); its invented counts and figures beside items and in tiles (the app shows real counts or none);
+  its helper float and research-pill glow (see decision 13).
+
+### Changes to Ritik's areas, for his review
+
+- `apps/api/src/help/guides.generated.ts` — regenerated by `pnpm guides:export` from `docs/whats-new.md`
+  (six new lines); generated, not hand-edited. Nothing else under `apps/api/` or `packages/`.
+- Scene Studio's files are untouched. It inherits the shared pieces through their classes, as Prompt 17's
+  restyle did: its buttons are now the steel and soft pills and its tabs the green bar. No title or guide is
+  drawn on it from here (`lib/page-titles.ts` does not list it; the guide skips it as before).
+
+### Shared surfaces changed (for the lead's merge)
+
+- Tokens and themes: `lib/tokens.ts` (CHROME, PILL's new stops, SIZE.pageTitle 30px and SIZE.figure),
+  `app/globals.css` (the first `:root` only), `app/themes.css` (one block appended), `lib/themes.ts`
+  (`restoreBootAttributes`).
+- `app/look.css`: the shared component section rewritten in place (buttons, chips, tabs, panels, KPI tiles;
+  the sign-in's primary pinned to its own gold) and one block appended at the end for the chrome.
+- `app/layout.tsx`: the root font link (Fraunces 800, Manrope 700).
+- Components: `Sidebar.tsx` (tiles, Sign out, the restore), `MenuBar.tsx` (bubbles, sub-bar, `MenuTools`),
+  `PageShell.tsx` (titles, the utilities row, the Students workspace's band), `SectionGuide.tsx`,
+  `SidebarCare.tsx`, `CareStrip.tsx`, `ProposalPicker.tsx` (its pill's icon), `CostumeAiHelper.tsx`,
+  `StudentNav.tsx` (two lines: the tiles), `FluentIcon.tsx` (its header); new: `NavTile.tsx`,
+  `PageTitles.tsx`, `lib/nav-tiles.ts`, `lib/page-titles.ts`; `public/icons/fluent/` (19 SVGs, the
+  manifest).
+- `docs/whats-new.md` (six lines at the top of November).
+
+### Found, not fixed
+
+- Designer House's "N overdue" KPI line carries no marker in its markup (`app/designer/page.tsx`, a page
+  body), so it is green like the others; `dhome__tile-note--down` (rust, preview36's `.delta.down`) is ready
+  for the page to add when its count is above zero.
+- The Students workspace's sidebar (`components/StudentNav.tsx`) took the tiles in a two-line change; the
+  students track may be editing the same file — a small merge.
+- preview36's crumbs read "<group> › <section>"; the app's read "<production> › <section>", because its
+  first crumb is the production switcher, a working control. Left as the app's.
+- preview36's student menu wraps its five pills onto two rows; the app keeps every bar to one row (D41,
+  menu-one-row).
+- preview36 synthesizes its italics (it loads no Fraunces italic); the app keeps the true italic.
+- **An intermittent hydration mismatch on `/designer` (React #418) — its effect fixed here, its cause not.**
+  Run R's menu-one-row failed at "noir is applied — received null" on its last load of `/designer` (the
+  25th: Noir, 1600px), and run R3's at "atelier is applied" (the 20th load, Atelier, 1600px). Each trace holds
+  one page error, React #418 (hydration failed, "HTML"), and in each the page after that load differs from the
+  load before it only in `<head>`'s `<link>`s (one more or fewer, and reordered). When hydration fails React
+  rebuilds the document, and the rebuilt `<html>` carried none of the attributes `THEME_BOOT` set before the
+  first paint: the viewer's theme, the folded rail and groups and the hidden guides were gone for that page
+  view. **Fixed in this branch:** `restoreBootAttributes()` (`lib/themes.ts`), called from NavFrame's layout
+  effect, puts back whatever the boot script had set from storage and is missing (nothing, on a normal
+  load); the themes spec makes the rebuild's loss by hand and expects the next page to restore the theme and
+  its faces. **Not found:** which element mismatches. This branch's only change in `<head>` is the root
+  font link's `href`, and its metadata is static, so the mismatch is most likely older than this branch — not
+  verified on main, where the same three-times run of menu-one-row would settle it. Both traces are in the
+  scratch folder, copied before any re-run.
+
+### Side by side (1440×900 and 390×844; app before, app after, preview36 — screenshots in the scratch folder, not committed)
+
+Each screen was captured before (main `eae3f1ce`), after (this branch) and in preview36 (`enterDemo`, the same
+section), at 1440×900 and 390×844, and looked at side by side.
+
+| Screen | The chrome against preview36 |
+|---|---|
+| Designer House `/designer` | **Matches**: sidebar (tiles and tints, the navy current item with its white tile and ochre bar, ochre count pills, labels with hairline and fold disc, + New Project, swatches, profile with Sign out), the tray of steel pills with icons at the right, the research and Proposal pills, the row under the bar, Back and crumbs, the title "Designer House · *Overview · projects · team hierarchy*", the guide band and its tiles, the green tab tray, the KPI tiles, the helper and its tip. **Differs**: the app's Search, bell and Help and its plan banner sit in the row under the bar (decision 5); the crumb line "Your work across productions" under the title is the page's own; the tabs' names, the greeting, the research box and the Jump-to cards are the page's body (the designer pages track); the tab row's "Prepare a proposal" sits outside the tray where preview36 puts it inside — the page's markup. |
+| Projects `/projects` | **Matches** (title "Projects · *All productions*", band with Scenes & looks · Approvals · Budgets). The project cards are the page's body. |
+| Characters, Tailor Network, Reports, Settings | **Matches** for the chrome; "Tailor Network · *Workshops you work with*" replaces preview36's "Verified workshops" (decision 9). |
+| Billing `/designer/billing` | **Matches** for the chrome and the fallback tiles. Billing's own sub-tabs and filters are the page's components, not the shared tab bar, so they keep the page's look (the designer pages track). preview36 orders its Billing tiles' strips navy, ochre, green, rust; the shared tile follows Designer House's order. |
+| Students workspace `/students/assignments` | **Matches** for the sidebar items (tiles), the title "Assignments · *Draft · parse scenes · plan costumes*", the band with Learn · Explore · Get going, the steel "+ New assignment". The workspace's own sidebar (StudentNav) and its filter pills are the students track's. |
+| 390×844 | **Matches**: the navy ☰ square, the tray scrolling inside itself with the research pill, the row of care pills, the title on two lines, the band with Ask and Hide on their own row, the helper as a round button. preview36's ☰ square sits over its tray and covers its first pills; the app's sits above it. |
+
+### Mutation check — the current sidebar item
+
+`look.css`'s current-item rule was put back to the old look (`background: var(--surface)`, `color:
+var(--nav-text)`) and only the spec's sidebar test run: it went red where it should —
+
+```
+Error: expect(locator).toHaveCSS(expected) failed
+Locator:  getByTestId('nav-projects')
+Expected: "rgb(27, 58, 92)"
+Received: "rgb(255, 253, 245)"
+  1 failed
+```
+
+— and the rule was restored by the same script, which checked the file was identical to the commit
+(`git diff --quiet`) before the full run went on.
+
+### Runs (each under the e2e lock; the runner's own lines)
+
+The suite's own config with one change, kept out of the tree: the web server's build was given 20 minutes
+instead of 3, because on this machine at the time (load average 8–14, ~80 MB free) a build did not finish in
+3 — the first attempt timed out before any test ran.
+
+- Run F — the after-screenshots, the new spec, every spec changed, and the guards named in the task
+  (accessibility in both themes, no-hardcoded-colour, class-prefixes, no-page-scrolls-sideways, breakpoints,
+  menu-one-row, narrow-window, sign-in, themes, section-banners, cinematic) with reachability,
+  preview36-sidebar, chrome, preview22-look, tokens-mirror, fluent-icons, help-guides-current, size-universe,
+  ai-helper, buttons-wrap-on-a-phone, students-workspace and students:
+  `3 failed` / `304 passed (10.3m)`. The three were specs still holding the old truth or a proxy: a height
+  read mid-rise (26.99997px), a font check that assumed Fraunces in every theme, a band "with no list".
+- Run M — the mutation check above: `1 failed`.
+- Run R — the same set plus menu-more-opens, on the final code: `3 failed` / `309 passed (8.2m)`.
+  menu-more-opens ×2: its precondition was a number (">200px of scroll") standing in for its premise (the
+  bar can scroll out of view); the shorter page head now scrolls 171px. menu-one-row: see Found, not fixed.
+
+- Run R2 — menu-more-opens and menu-one-row: did not start. Postgres on this track's stack stopped answering
+  (the Docker VM's 2.8 GB is shared by eight stacks; its log shows broken pipes and autovacuum workers that
+  could not start), so the API's database step timed out. The container was restarted and answered again.
+- Run R3 — menu-more-opens and menu-one-row, each three times (`--repeat-each=3`): `1 failed` /
+  `20 passed (2.0m)`. menu-more-opens passed all fifteen with its premise as the precondition; menu-one-row's
+  one-row test passed twice and failed once at "atelier is applied" — the trace again holds React #418 on a
+  1600px load and the page again differs only in `<head>`'s links (Found, not fixed). Its effect is fixed in
+  this branch: see the next run.
+- Run R4 — after `restoreBootAttributes` (Found, not fixed): themes (with the new restore test),
+  look-preview36, accessibility in both themes, narrow-window, chrome and cinematic: `34 passed (7.4m)`;
+  then menu-one-row three times (`--repeat-each=3`): `6 passed (3.7m)`. (Three passes do not show the
+  restore was needed in them; the themes spec's restore test is what shows it works.)
+
+## Preview36 parity — Operations, Resources and Inspiration (24 November 2026)
+
+**Scope.** Wave 2 of the parity work: the designer's last three sidebar groups made to look and work as
+preview36 draws them — Operations (Billing, Courier Partners, Inventory, Patterns, Reports), Resources
+(Production House Directory, Tailor Network, Articles & knowledge, Clients, Vendors, Image workspace) and
+Inspiration (Content Types, Settings). Page bodies only: the shared chrome (the look track's) is untouched.
+
+**The branch.** `web/p36-ops-resources`, from `5c531c40` (wave 1 merged into `web/p36-parity`), in its own
+worktree (`costume-ai-w2ops`). Docker project `w2a` (Postgres 5721), Playwright on 3540–3542, every browser
+run under the shared lock, after the lead's flag. Not pushed, not merged.
+
+### Step 0 — what the tree had, and what preview36 draws
+
+preview36 was rendered as the designer (`enterDemo('designer')`, then a click on each sidebar link) at
+1440×900 after all its script layers, and each screen's outline and computed styles were read from that render
+(scratch: `p36-capture.mjs`, `p36-css.mjs`). Clients and Vendors have no `data-section`: their links (layer 35,
+18146–18148) call `topOpen('dw-clients' | 'dw-vendors')`, the workspace's tabs. Settings (6834) only calls
+`notify('Settings opened')`: preview36 draws no Settings page.
+
+| item (sidebar) | app route, as found | what preview36 draws (its layer) |
+|---|---|---|
+| Billing | `/designer/billing` + 5 tab routes and `upload`: a per-currency year summary, plain tabs, "Keep a bill from paper", tables | `renderBilling` (17223–17227): `u-head` with "＋ New <tab>", `kpis()` Money out · Sales · Open POs · Statements, `.pw-tabs` with counts, a `u-panel` `u-table` (No. · Date · Party · Tagged to · Status · Amount) |
+| Courier Partners | `/designer/couriers`: the Shiprocket banner, couriers beside shipments, shipments across productions | `dw-courier` (7834–7860): `h3.title` + `p.mini`, the integration banner, "Active Shipments" as `.ship-table-row`s |
+| Inventory | `/designer/inventory`: a panel with chips and cards | `dw-inventory` (8252–8290): "Master Inventory" + count pill, nine `.imt` tabs with icons and counts, `.inv-card`s, the restock line after them |
+| Patterns | `/designer/patterns`: a panel with filters and cards | `dw-patterns` (8291–8330): "Master Pattern Library" + count, "All tailors", `.pattern-card`s with `.dlbtn` |
+| Reports | `/reports`: twelve cards in two columns | `sec-report-page` (12081, 17767): `u-head` "Reports Library", `.g-grid` of `.g-card`s |
+| Production House Directory | `/houses`: cards with a count line, then the management table | `sec-houses`, final `houseCard` (18049–18058): `u-head` with search and add, `.hc2` cards with four figures, `.hc-pj`, `.hd-formats`, the add card |
+| Tailor Network | `/vendors`: the library toolbar and tiles | `sec-vendors-page`: `.char-lib-toolbar`, `.tl-tile`s |
+| Articles & knowledge | `/designer/articles` (+ `/designer/shops`, `/designer/brands`): green tabs | layer 29 (17719–17727): `.kn-head` with 📖, `.kn-tabs` with icons and counts, `.kn-bar`, `.kn-sub`, `.kn-az`, `.kn-fold` cards |
+| Clients | `/designer/clients`: a panel with sub-tabs and rows | `dw-clients` (7632): "Clients" + "+ Add Client", `.client-sub-tabs`, `.client-row` cards |
+| Vendors | `/designer/vendors`: chips and cards | `dw-vendors` (8095): "Vendor Network" + count, Import Contacts, + Add Vendor, `.vct` tabs, `.vendor-detailed` cards |
+| Image workspace | `/image-workspace`: three columns | `sec-imgws` (18238–18270): `u-head` with `.iw-cred`, two columns, "Generated" |
+| Content Types | `/content`: format tiles first, the Inspiration board second | layer 36: "Content types · Inspiration board" (`.in-add`, `.kn-chips`, `.in-card`) |
+| Settings | `/settings`: the control room | no page (a toast) |
+
+### The checklist (each screen; see "Per screen" for what still differs)
+
+- [x] Billing (17223–17227)
+- [x] Courier Partners (7834–7860)
+- [x] Inventory (8252–8290)
+- [x] Patterns (8291–8330)
+- [x] Reports (12081, 17767)
+- [x] Production House Directory (18049–18058)
+- [x] Tailor Network (sec-vendors-page)
+- [x] Articles & knowledge (17719–17727)
+- [x] Clients (7632)
+- [x] Vendors (8095)
+- [x] Image workspace (18238–18270)
+- [x] Content Types (layer 36)
+- [x] Settings — nothing to match: preview36 draws no page; the control room is unchanged
+
+### Per screen — matches, or what still differs and why
+
+| screen | matches | what still differs, and why |
+|---|---|---|
+| Billing | the head ("Billing", preview36's line, the tab's one "＋ New …" in it), the four tiles with their colours down the left edge, the green tab bar with counts, the panel and table (No. · Date · Party · Tagged to · Status · Amount, the badges) | the toolbar inside each tab (filter chips, Export CSV) stays, being the app's; preview36's tiles hold sample sums, the app's are the saved rows' (Decisions 1–3) |
+| Courier Partners | "Courier Partners & Tracking" and its line, the banner's green wash, "Active Shipments" as one-line rows (parcel, what and route, courier · reference, cost, status pill, actions) | the banner's logo stays navy — preview36's is a blue gradient no token holds; "+ Record shipment" sits in the row head; the couriers and shipments across productions stay under the rows (the app's) |
+| Inventory | "Master Inventory" + count pill + line, Export and "+ Add Item", nine tabs with icons and counts, cards (picture with the status, name, line, place and quantity under a dashed rule), the restock line after them | the current tab is solid navy (preview36's is about 1.6:1); a card keeps who added it and Delete in a foot (the app's) |
+| Patterns | "Master Pattern Library" + count + line, "All tailors", "+ Upload Pattern", cards (drawing on grid paper, name, line, foot with the green download) | the card body is ivory — preview36's sits on a leaking dark wash (its ochre line near 2:1); preview36's "3 reuses" is not recorded anywhere, so the foot says who updated it and when; the character filter and CSV export stay |
+| Reports | "Reports Library" + its line, cards four to a row (ochre disc, badge, name, line, "Open →"), each card the link | the badge carries the report's real count, not "PDF · XLSX" (most have neither); twelve reports, not preview36's six (the app has twelve) |
+| Production House Directory | the head with search and "＋ Add production house", three cards a row (Details corner, logo, name, city · Est., four figures, up to two productions with format · scenes, formats, Profile / Open project), the dashed add card | no "✓ Verified" (invented); the house's count line ("1 production · 0 wrapped") stays under its productions; rename/retire/remove fold into "Manage the directory" |
+| Tailor Network | the toolbar (22px title, count pill, line, search), tiles (kind badge, name and city over the picture, rating row, line, Active · Done · days, services, categories with dots) | no stars (Decision 6); the kind is printed where preview36 prints "✓ Verified"; Cards/Table, Export CSV and the category chips stay (the app's) |
+| Articles & knowledge | the 📖 head, the seven underlined tabs with signs and counts, the search pill, "Your collection" with counts and "＋ New folder", round letters, folder cards four to a row | the current tab is the deeper ochre (preview36's about 2.5:1); E-commerce and brands keep their own pages, with the same head and tabs |
+| Clients | "Clients" + line + "+ Add Client", the sub-tabs with signs and counts, house cards (initials square, name, productions, "Production House" pill, the billed figure) | the current sub-tab is solid green (preview36's about 1.5:1); the figure says "Billed this financial year", not "YTD revenue" (it is billed, not received); personal clients keep their list |
+| Vendors | "Vendor Network" + count + line, Import Contacts and "+ Add Vendor", signed category tabs with counts, detailed cards (monogram, name, city · since, kind pill, contacts, POs · Spent · Avg Delivery, View History / + Create PO) | the current tab is solid navy; the line says the import is a spreadsheet (there is no Contacts API); Export CSV stays; a monogram where preview36 has a stock photo |
+| Image workspace | the head with the white credits card, two columns (library, the work), the small-caps panel titles, "Generated" across the page | "Your briefs" (the app's) sits after "Generated" instead of a third column; the library keeps your pictures and the licensed stock search in place of preview36's sample tiles |
+| Content Types | opens on "Content types · Inspiration board": preview36's guide band for it ("Inspiration board · Save videos and links by category — watch YouTube here, open the rest in one click", YouTube · Instagram · Upload), the head and line, the add row card, site and category pills with counts, cards (sign on the site's tint, pill, caption, category, "Open link ↗", Remove) | a small tab strip under the head reaches the formats (the app's); the formats tab shows the page's band too, as both share the page's key; the sites' tints come from the app's colours (no brand colours in the design system) |
+| Settings | — | preview36 has no page (a toast); the control room is unchanged |
+
+### Decisions, and why
+
+1. **Money out is what was paid** — purchase bills, vouchers for payments with no bill, cash expenses — and
+   not purchase orders. preview36 adds orders in; here an order becomes a purchase bill when it is invoiced,
+   so adding both would count the same money twice. Open POs are orders sent and not delivered or cancelled.
+2. **Per currency, never across.** A tile with two currencies reads "₹4,700 · $50"; the figure is the app's
+   summary form (`approx`, two significant figures with lakh and crore), close to preview36's "₹2.46 L".
+3. **Nothing recorded reads "None yet"; a count read as nothing reads 0; a list that could not be read says
+   so** ("Could not be read"), and a tab's count is left off rather than shown as 0.
+4. **The tab's one action sits in the head through a slot, not a moved form.** Each Billing tab's own toggle
+   (`sales-bills-new`, `po-new`, `no-bill-new`, `cash-expenses-new`) renders into the head (`HeadSlot`), so
+   its state stays with its form; where no slot is on the page it renders in place, as before. Purchase bills'
+   "＋ New purchase bill" is preview36's chooser: upload a paper bill, or record one on a costume's budget line
+   (where every purchase bill is recorded). The year's billed / expenses / net moved to the Expenses tab.
+5. **Shared boards take preview36's layout as an opt-in** (`layout="p36"` on ShippingBoard, InventoryBoard and
+   PatternsLibrary): a workshop's Shipping, Inventory and Patterns tabs keep their boards unchanged.
+6. **No stars on the Tailor Network.** preview36 draws ★★★★★; Update 3 took star ratings out everywhere and
+   `tailor-profile.spec.ts` holds it. The team's average stays a figure ("5.0 of 5 · 1 review by your team"),
+   laid out as preview36's rating row. For the user to decide if preview36 should win here.
+7. **House figures joined by production id.** The houses overview gives each house's productions; the
+   projects overview gives each one's format, scenes and characters, the budget overview its allocation.
+   No API change. A figure is "—" when a production is missing from a read or its plan was unreadable — a sum
+   missing a production would undercount and still look exact. A house with no productions reads 0 scenes;
+   productions with no script read "—".
+8. **Content Types opens on the Inspiration board** (preview36's final layer 36). D18 recommended keeping both
+   as two tabs; preview36 decides which is first. `?tab=types` holds the formats; `?tab=inspiration` still
+   opens the board. Six specs that opened `/content` for the formats now open `?tab=types`.
+9. **Legibility over a computed value, five times.** preview36's current-tab states compute white on a 12–25%
+   wash (Inventory, Vendors ~1.6:1; Clients ~1.5:1), ochre #c48a2c text on the page (~2.5:1), and a pattern
+   card's ochre line on a leaking dark wash (~2:1). Each took the nearest token that passes AA, said beside the
+   rule in look.css. `p.mini`'s #8a6e3a misses AA on the page ground; `--ink-label` is used, as the pages track did.
+10. **Folding the directory's table** under the cards (as Projects folds its management): the fold's open state
+    is React state in `ProductionHouses`, so the reload after each change does not close it; the failed read,
+    empty state, duplicates prompt and add field stay outside.
+11. **One new optional prop on a shared component**: `LibraryGrid`'s `startAdding` (closed by default), so
+    Clients' "+ Add Client" opens the personal client form.
+
+### Mutation checks
+
+One mutation per screen, each breaking the rule its test guards, applied together in one build (each test reads
+only its own screen, so every red is attributable), run against the two parity specs, then restored with
+`git checkout` (tree clean at `9462f13b` again). The runner: `12 failed`, `3 passed (4.1m)` — the three
+passes are the Billing tests the batch did not target. What each test reported:
+
+| screen | the mutation | the test's own failure |
+|---|---|---|
+| Billing | Money out adds purchase orders | expected "₹4,700 · $50", received "Money out₹30,000 · $50" |
+| Courier Partners | the row drops the shipment's reference | expected "Swift Parcel · SP2851"; the row read "…Swift Parcel₹250…" |
+| Inventory | every tab shows the whole inventory's count | expected "🧵 Fabrics 2", received "🧵 Fabrics 3" |
+| Patterns | the download skips the attachment route | expected `/api/pattern-file/<id>`, received `/api/patterns/<id>` |
+| Reports | the badge prints preview36's formats | expected "1 exists", received "PDF · XLSX" |
+| Production House Directory | Characters joined from the scenes figure | expected "2", received "12" |
+| Tailor Network | preview36's stars come back | expected no "★"; the library contained it |
+| Articles & knowledge | the knowledge base's tab counts articles | expected "1", received "0" |
+| Clients | "+ Add Client" no longer opens the form | expected "Close", received "+ Add client" |
+| Vendors | a vendor with no invoices prints ₹0 | expected "Spent No invoices linked", received "Spent ₹0" |
+| Image workspace | the briefs go back before "Generated" | "the briefs come after what was generated": expected true, received false |
+| Content Types | the formats open first again | "Content types · Inspiration board" not found |
+
+### Shared surfaces touched
+
+- `apps/web/app/look.css`: one block at the end, "PREVIEW36 PARITY — OPERATIONS, RESOURCES AND INSPIRATION",
+  families `pvo`, `pvt`, `pvr`, `pvi` registered in its own `@prefix` line. Nothing above it changed.
+- `apps/web/components/` (shared): `LibraryGrid` (+ optional `startAdding`, default closed); `ShippingBoard`,
+  `InventoryBoard`, `PatternsLibrary` (+ optional `layout`, default the board); `BillingForms` (its three
+  toggles render into the head's slot when one is on the page, in place otherwise; "＋ New …" labels);
+  `BillingPreview` (an id on the statement form). New: `HeadSlot`, `TitleHead`, `KnowledgeTabs`.
+- Screen-only components changed: `DesignerOperations` (Billing head, tables, Vendors), `Sections`
+  (`HouseCards`), `ProductionHouses`, `TailorLibrary`, `KnowledgeBase`, `DesignerScreens` (Clients),
+  `ImageWorkspace`, `InspirationBoard`.
+- `apps/web/lib/billing-forms.ts`: `BILLING_ACTION_SLOT`.
+- `apps/web/lib/section-banners.ts`: Content Types' entry (preview36's final `SB.content`), and its route in
+  `section-banners.spec.ts` — the file's own rule, a banner shown wherever it is now true of the page.
+- Not touched: tokens, `globals.css`, `Sidebar`, `MenuBar`, `PageShell`, `lib/nav.ts`, `lib/role-nav.ts`,
+  `lib/help.ts`.
+
+### Changes to Ritik's areas, for his review
+
+- `apps/api/src/help/guides.generated.ts` — regenerated by `pnpm guides:export` for the what's-new lines
+  (generated; no hand edit). No route, no migration, no `packages/` change.
+
+### Not in preview36, not built
+
+- preview36's sample figures and records: "386 items", "82 patterns", ratings and review counts, "Verified"
+  badges, "YTD revenue $284K", stock photos, "3 reuses", "Last sync 4 min ago".
+- A Contacts API import (the import is a spreadsheet), and preview36's image library's sample tiles.
+- An Envato connection (still "Not available", as before).
+
+### Found, not fixed
+
+- `content-type-tiles.spec.ts:46` fails at this branch's base `5c531c40`, before any change here: it sets a
+  production's format on `/projects` without opening "Manage productions", which wave 1 folded under the
+  cards (`locator.selectOption: Test timeout of 90000ms exceeded`, waiting for `pid-content-type`). The pages
+  track's `6a797819` (on `web/p36-pages-a`, after the merge into `5c531c40`) adds the missing
+  `openProjectsManage(page)`; it reaches the integration with that branch, so it is not repeated here.
+- My Docker stack's MinIO container would not stop at first (`docker compose stop`: "PID … is zombie and can
+  not be killed"); it exited on its own some minutes later, and the stack started cleanly for the runs.
+- The dev server took 145 s to compile `/content` on this machine (swap near full), past the screenshot
+  script's timeout; the before-shots of `/content` and `/settings` were not taken.
+- preview36's stars vs Update 3's "no stars anywhere" (Decision 6) — a choice for the user.
+- The help text for these screens is still true, so `lib/help.ts` is untouched; the lead owns it.
+
+### Runner output (this session)
+
+Every run under the shared lock, after the lead's flag cleared, on this branch's own stack; each Playwright
+run builds first (the config's `next build`), after a pre-build with the config's environment.
+
+- `pnpm typecheck` (the repo's, after the last commit): `Tasks:    9 successful, 9 total`.
+- The production build's first-load JS for these routes, all under the 250 kB budget: the largest is
+  `/designer/couriers` at `216 kB`; Billing's tabs `209 kB`, `/settings` `211 kB`, `/houses` `186 kB`.
+- **Run 1** (`9462f13b`): the two parity specs; the changed and affected specs (`designer-operations`,
+  `billing-preview`, `billing-forms`, `courier-shiprocket`, `tailor-profile-2`, `tailor-profile`,
+  `tailor-compare`, `production-houses`, `house-profile`, `sections`, `reports-unread`, `knowledge`,
+  `designer-home`, `content-type-tiles`, `inspiration`, `every-production-listed`, `unreadable-is-not-empty`,
+  `reachability`); the guards (`class-prefixes-are-registered`, `no-hardcoded-colour`,
+  `no-page-scrolls-sideways`, `accessibility`, `help-guides-current`, `no-model-claims`); and a throwaway
+  screenshot spec (never committed): `1 failed` · `338 passed (12.1m)`. The one failure is
+  `content-type-tiles.spec.ts:46`, present at the base (see "Found, not fixed"); its results were copied to
+  scratch before anything re-ran.
+- **The mutation run** (twelve mutations, then restored): `12 failed` · `3 passed (4.1m)` (see "Mutation checks").
+- **Run 2** (`50715de1`, after the four look fixes found in the screenshots — bill numbers and dates on one
+  line, the vendor's initials, the knowledge tabs, Content Types' band): the two parity specs,
+  `section-banners`, `designer-operations`, `knowledge`, `no-page-scrolls-sideways`,
+  `class-prefixes-are-registered`, screenshots: `35 passed (2.4m)`.
+- **Run 3** (`0823fbc0`, the last commit before this log): the two parity specs, `knowledge`, `section-banners`,
+  `no-page-scrolls-sideways`, `accessibility` (both themes), `class-prefixes-are-registered`,
+  `help-guides-current`, `no-hardcoded-colour`, screenshots: `32 passed (4.2m)`.
+- Not run here: the rest of the suite (the lead runs it once after integrating), and `link-integrity` (no route
+  was added or removed; the paper-bill link moved into the chooser, which is server-rendered while closed).
+
+**Proving parity.** For each screen, preview36 at 1440×900 beside the app before and after, in this track's
+scratch folder only (never committed): `w2a/shots/compare-<screen>.png` for billing, couriers, inventory,
+patterns, reports, houses, tailors, articles, clients, vendors, imgws and content.
+The "before" of Content Types was not captured: the dev server took 145 s to compile `/content` on this machine.
+
+## Preview36 parity — the Menu bar's pages (24 November 2026)
+
+Wave 2. Branch `web/p36-menu-pages` from `5c531c40` (wave 1 merged), worktree
+`costume-ai-w2menu`, Docker project `w2b`. The page bodies a designer reaches from
+preview36's top menu, matched screen by screen to preview36 as it renders after every
+layer for `enterDemo('designer')`, opened the way preview36's own click opens each.
+
+### Step 0 — what exists, read from the tree
+
+- **The bar.** `lib/nav.ts` `DESIGNER_MENU` and `components/MenuBar.tsx`: My Library ▾
+  (Closet, Brands, E-Commerce, Articles, Glossary) · Design Studio ▾ · Merchandise ·
+  Community · ✦ Costume AI Research ▾ · Marketplace · Shop · Freelance gigs · Proposal.
+  Rendered preview36's final `.top-nav` — buttons as well as links — gives the same nine,
+  in the same order.
+- **What each preview36 click opens.** Closet: `topOpen('dw-closet')` (design 7704–7736,
+  15971). Brands, E-Commerce, Articles: layer 28 re-routes them into Articles &
+  knowledge's `brands`, `ecom` and `kb` tabs (17730); Glossary into its `glossary` tab
+  (17729). Merchandise: `renderMerch` (17947–17975). Community: `renderFreelancers` with
+  layer 34's card (17239, 18096–18100). Marketplace: `#sec-marketplace` (10265–). Shop:
+  layer 36's `renderShop` and `cartHTML` (17673, 18290–18298). Freelance gigs:
+  `renderLeads` (18073–18077). Proposal: `openProposalPicker` (16763), whose cards open
+  `openProjectWorkspace(id, 'proposal')`.
+- **The app already had every page, with real features**: the Closet (`LibraryGrid` over
+  `/api/closet`), the studio's front page (`MerchStudio`, real figures from
+  `/merchandise/studio`), Community and the Marketplace (`TalentMarket.tsx`), `ShopBoard`,
+  `GigsBoard` and `ProposalPicker`. Their titles and guide lines were already preview36's
+  (the look track's `lib/page-titles.ts`). Design Studio's five pages were matched in
+  wave 1 (013f8cff, 6f2b37a9, ad901ea9, b7830cab), and Costume AI Research lives in
+  Designer House's AI Research tab (wave 1).
+
+### Checklist
+
+- [x] My Library ▸ **Closet** (design 7704–7736) — 2132205a
+- [x] **Merchandise** (17947–17975) — 10fcc95e
+- [x] **Community** (17239, 18096–18100) — dd96048f
+- [x] **Marketplace** (10265–) — e8e5e00d
+- [x] **Shop** (17673, 18290–18298) — 74e964b1
+- [x] **Freelance gigs** (18073–18077) — 5025c000
+- [x] **Proposal** picker (16763) — a54a8c70
+- [ ] My Library ▸ **Brands, E-Commerce, Articles, Glossary** — in preview36 these open
+  tabs of Articles & knowledge (17730), the sidebar's Resources page, which the other
+  wave-2 builder matched (their aa9cb842). Not restyled here, so the page has one owner;
+  the Menu entries already open the right tab (`KNOWLEDGE_TABS`).
+- Follow-ups on the screens above: f977d72f (the Shop's sort accepts only a known
+  sort), 1ba5ec68 and d0928f36 (the heads' controls hold one row at 1440px), f2fe82ea
+  (small labels at 4.5:1), d026f224 (a comment), e77717b6 (what's new).
+- [ ] A production's **Proposal tab**, which a picked card opens — part of the
+  production's profile (Projects). Not started; see "Found, not fixed".
+
+### Each screen: matches, or what differs and why
+
+- **Closet — matches** preview36's head ("Personal Closet", the real count of pieces,
+  its line), the category select ("All categories", with its icons) and "+ Add Piece",
+  the four-up tall cards, the category on the picture, brand and year under the title,
+  and the dashed foot. **Differs:** the foot holds who added the piece and Delete, since
+  preview36's "Used as ref 3x" is not recorded; search and Export CSV stay, in the head's
+  controls.
+- **Merchandise — matches** the head and line, the dashed "Upload artwork" box, the
+  category pills (preview36's six in its order and names, with real counts), and the
+  card: tag and Edit, the garment, versions three across, name, category, Sizes, the
+  "from" price and "Add to planner". **Differs:** a version's tag is its character (no
+  scene is recorded on a version); "from" is the lowest cost per piece recorded on a saved
+  design; "Upload artwork" names the pictures a mood board takes and the board, not "PNG,
+  SVG or PDF"; Sweatshirts and Pyjamas, which the app makes, follow the six; a template
+  with no saved version shows Start in Edit's place, and no price or "Add to planner";
+  the collections workspace stays under the studio.
+- **Community — matches** the head with its ochre rule and line, the chips, and the
+  card: monogram, name, role and city, rating, headline, skill chips, three figures,
+  four portfolio squares, "View portfolio". **Differs:** preview36's years of experience
+  are not recorded, so the figures are portfolio pieces, jobs your team gave them, and
+  the rate as quoted; the rating reads "No reviews yet" until your team reviews; the
+  roles are the app's six; Hire sits beside "View portfolio"; the Freelancers / Jobs tabs
+  stay.
+- **Marketplace — matches** the navy hero with "Sell Your Pieces", the filter row
+  (search, categories, sort with preview36's three options, Low to High first) and the
+  card: picture, badge, heart, the reveal over the picture, title, maker and material,
+  price in figures, sizes. **Differs:** the hero's words say who lists here and how buying
+  works, not "curated by the CostumeAI team, film-production-tested"; "Customize →" is
+  the app's "Request custom →", revealed on hover or keyboard focus and always shown on
+  touch; the enquiries link sits under "Sell Your Pieces".
+- **Shop — matches** the head panel with search and sort, the chips with an icon in a
+  circle, the three-up grid beside the cart panel, and the card: picture with heart,
+  kind, title, vendor and city, price, "+ Add". **Differs:** the chips are vendor kinds
+  (named as preview36's where they are the same kind); no stock badges or stars, which
+  nothing records; the sort is by workshop or by price, not "Popular" or "Top rated";
+  the cart's button raises draft purchase orders and says so; its note says where they
+  land, not "Vendors and prices are sample data".
+- **Freelance gigs — matches** the head, the four figure tiles, the chips with "★ My
+  leads", and the card: ochre edge, category and age, title, brief, budget, date and
+  place, poster, Apply. **Differs:** the second figure is "Applications to you", because
+  another studio's applicants are not visible to yours; "N applied" shows on your own
+  leads only; a poster's role is not recorded; the board's sharing notice stays as one
+  line.
+- **Proposal — matches** the card, the productions two by two (type badge, title, house)
+  and the foot with Cancel and "＋ New project first". **Differs:** where each proposal
+  stands follows the house ("· Draft"), as preview36 adds a proposal's status there.
+
+### Decisions, and why
+
+1. **Articles & knowledge is left to the Resources builder.** Four of My Library's five
+   entries open its tabs, and it is a sidebar page in their scope; two builders restyling
+   one page would collide at the merge.
+2. **`LibraryGrid` takes opt-in props** (`heading`, `filter.select`, `badge`, `addLabel`)
+   for the Closet; every other list draws as before. **`ProposalPickerGrid` takes
+   `newCard`**, default true, so the grid keeps its last card for any other caller.
+3. **One new class family, `mpg`**, registered in my block at the end of `look.css`.
+4. **"Add to planner" opens the version on show in the design editor**, where its pieces,
+   cost and mockup are entered and it is added; adding from the card would add a design
+   with none of them.
+5. **"Applications to you", not every studio's total.** A cross-studio count needs a
+   column or a security-definer function in Ritik's schema, for a figure about other
+   studios' applicants; not done for a page's look.
+6. **The Shop's empty cart totals ₹0** in the currency its pieces are priced in (INR when
+   none is); a zero for an empty cart is a real figure.
+7. **Noir.** Colours come from tokens Noir redefines; the two reds that sit on constant
+   grounds (the heart pressed, the "Request custom" band) use the constant `--close-ink`.
+8. **Small words on the page's ground or a soft tile take `--ink-label`**, not preview36's
+   computed muted ochre (#8a6e3a), which reads at 3.94:1 on the ground and 4.24:1 on the
+   tiles; the label ink is the same ochre a shade darker and clears 4.5:1 (4.66 and 5.03).
+9. **"Before" screenshots exist for the Closet only.** The dev server was thrashing
+   (swap 11 GB of 12; `/merchandise` took 234 s and its API calls timed out), so it was
+   stopped and the work done from the code and preview36's computed values; the "before"
+   state is the base commit.
+
+### Proving parity
+
+Side by side, preview36's screen at 1440×900 beside the app's (and the app's "before" for
+the Closet), in the scratch folder only:
+`scratchpad/w2b/compare/<screen>-side-by-side.png` for closet, merchandise, community,
+marketplace, shop, gigs and proposal; the app's full pages in `scratchpad/w2b/app/`
+(`*-after*.png`, Noir in `*-noir.png`, 390px in `*-w390.png`). Every page measured no
+sideways scroll at 390px (`overflow=0` from the screenshot script).
+
+### Not in preview36, not built
+
+Nothing new was added to a screen. The app's own extras stay where they were, inside
+their page: the Closet's search and Export CSV; the merchandise collections; Community's
+Freelancers / Jobs tabs, + Add person and + Post a Job; the Marketplace's enquiries
+link; the Shop's Saved filter and "needed by" date; the gigs board's sharing notice and
+its unpublished leads.
+
+### Changes to Ritik's areas, for his review
+
+- `apps/api/src/help/guides.generated.ts` — regenerated by `pnpm guides:export` from the
+  new what's-new lines; no hand edit. Nothing else under `apps/api/` or `packages/`.
+
+### Shared surfaces changed
+
+- `apps/web/app/look.css` — one block at the end, "THE MENU BAR'S PAGES, AS PREVIEW36
+  DRAWS THEM", family `mpg`.
+- `components/LibraryGrid.tsx` — opt-in props only; default unchanged.
+- `components/ProposalPicker.tsx` — the dialog the Menu bar's pill and Designer House
+  open: "＋ New project first" moves to its foot (`NewProjectFirst`); the grid's last card
+  stays unless a caller passes `newCard={false}`.
+- Page components rendered by their own page only: `MerchStudio`, `TalentMarket`
+  (`TalentLibrary`, `Marketplace`), `ShopBoard`, `GigsBoard`.
+
+### Found, not fixed
+
+- `/designer/brands` and `/designer/shops` are titled "Brands · My Library" and
+  "E-Commerce · My Library" (`lib/page-titles.ts`); preview36 titles those tabs
+  "Articles & knowledge · Knowledge base · glossary · videos" under "Resources ›
+  Articles & knowledge". Chrome, the look track's.
+- A production's Proposal tab, which the picker opens, is close to preview36's builder
+  already — the same section toggles, Draft, Print, Send to the house, and a navy cover
+  over the same sections — and was left as it is, being the production profile's. What
+  differs: preview36 draws the document as one white sheet with ruled sections where the
+  app draws a panel per section, and its toggles read "✓ Cover"; the app's also carry
+  PowerPoint.
+
+### Runner output
+
+One lock session at `0cddc820`, after the lead's whole-suite run released the lock
+(03:19–03:27). Eighteen spec files: the specs of these screens (`designer-home`,
+`merch-studio`, `talent-market`, `shop`, `gigs`, `proposal-picker`,
+`designer-house-projects`, `design-studio-at-320`, `shared-boards`, `menu-more-opens`,
+`library`) and the guards (`class-prefixes-are-registered`, `no-hardcoded-colour`,
+`breakpoints-are-the-chosen-four`, `accessibility` in both themes,
+`no-page-scrolls-sideways`, `no-model-claims`, `help-guides-current`):
+
+```
+  3 failed
+    tests/breakpoints-are-the-chosen-four.spec.ts:96:3 › the stylesheet uses four breakpoints › no width query uses a value outside the chosen four
+    tests/menu-more-opens.spec.ts:61:3 › More, at 1280px › from a page scrolled down it opens and stays open, and its entry leads there
+    tests/menu-more-opens.spec.ts:90:3 › More, at 1280px › a scroll already on its way when More is pressed does not close the panel it opened
+  49 passed (4.4m)
+```
+
+The three are the base's, not these screens': the breakpoints guard names `1024px` and
+`640px`, from the students track's block (7cb4b4e0, 0c7de7fb, both in `5c531c40`), and the
+lead's whole-suite run on the integration branch fails the same test; the two More tests
+ask `/home` for more than 200px of scroll and get 171px, which `82db62fd` on
+`web/p36-parity` (after this branch's base) already fixes. Every test of the screens in
+this section, and every other guard, passed — `accessibility` ten pages in both themes,
+`no-page-scrolls-sideways` at its four widths, `no-model-claims` every reachable page.
+
+### Mutation checks
+
+Each screen's most important rule broken on purpose, all seven in one build, then the
+seven tests run — every one red at the assertion it targets — and the six files restored
+(`git status` clean afterwards):
+
+| screen | the break | red at |
+|---|---|---|
+| Closet | the head counts `items.length + 1` | `closet-count` expected "0 pieces", received "1 pieces" |
+| Merchandise | "Add to planner" drops `?design=` | `merch-template-plan-tshirt` href without the version |
+| Community | "Jobs with you" shows the portfolio count | `talent-jobs-…` expected "1", received "0" |
+| Marketplace | the search skips the title | `listing` count expected 1, received 0 |
+| Shop | the cart's total forgets quantities | `shop-cart-total` expected "₹1,350", received "₹450" |
+| Freelance gigs | "Applications to you" is a constant 0 | `gigs-kpi-applications` expected "1", received "0" |
+| Proposal | "＋ New project first" back in the grid | strict mode: two `proposal-new-project`, the grid's card and the foot's button |
+
+```
+  7 failed
+```

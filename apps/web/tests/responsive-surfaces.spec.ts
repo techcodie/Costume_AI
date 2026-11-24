@@ -245,9 +245,9 @@ const SURFACES: readonly Surface[] = [
     critical: [{ id: 'history', label: 'the history' }],
   },
   {
-    name: 'Productions',
+    name: 'Projects',
     path: () => '/projects',
-    critical: [{ id: 'projects-page', label: 'the productions panel' }],
+    critical: [{ id: 'project-cards', label: 'the project cards' }],
   },
   {
     /* With a parsed cast the page is a CARD per character, an unmeasured one

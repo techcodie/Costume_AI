@@ -16,6 +16,13 @@
  *
  * Nothing here is a size or a fit: it places a drawing over a drawing. A size
  * grade would need a size chart, and Size Universe's tables are empty.
+ *
+ * THE FIGURE TURNED (3D design & styling, the designer's pages as preview36,
+ * 24 November 2026): the body is drawn from three sides by `drawBody`'s own
+ * views. Front and back hang the template by the drawn shoulders, as above —
+ * the back is the front's outline, so the same widths. From the side the
+ * template is seen edge-on: `sideBox` keeps the front's height and drop and
+ * narrows only its width to the body's depth there.
  */
 import type { Figure } from './body-figure';
 import { MERCH_FRAME, type WearableType } from './merch-garments';
@@ -53,3 +60,25 @@ export function boxStyle(box: Box, viewBox: string): { left: string; top: string
   const pct = (n: number): string => `${(n * 100).toFixed(3)}%`;
   return { left: pct((box.x - vx) / vw), top: pct((box.y - vy) / vh), width: pct(box.w / vw), height: pct(box.h / vh) };
 }
+
+/**
+ * The garment seen from the side: the front placement's height and drop,
+ * narrowed to the drawn body's depth — the same drawing, edge-on. Only the
+ * width changes, by the ratio of the side figure's shoulder (or hip, for the
+ * bag) to the front's, so the hem falls where the front view puts it. Every
+ * input is the two drawn bodies' own geometry.
+ */
+export function sideBox(garment: WearableType, front: Figure, side: Figure): Box {
+  const f = garmentBox(garment, front);
+  if (garment === 'bag') {
+    const k = side.hipW / front.hipW;
+    const w = f.w * k;
+    const drop = f.h * (BAG.handleY / MERCH_FRAME.h);
+    return { x: side.armWristX - w * (BAG.handleX / MERCH_FRAME.w), y: side.wristY - drop, w, h: f.h };
+  }
+  const k = side.shoulderW / front.shoulderW;
+  const w = f.w * k;
+  const centre = side.cx + (f.x + f.w / 2 - front.cx) * k;
+  return { x: centre - w / 2, y: f.y - front.shoulderY + side.shoulderY, w, h: f.h };
+}
+

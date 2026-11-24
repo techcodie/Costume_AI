@@ -100,10 +100,6 @@ export function SpendLedger({ scriptId, changeKey, character }: {
   const [entries, setEntries] = useState<SpendEntry[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
 
-  const [amount, setAmount] = useState('');
-  const [payee, setPayee] = useState('');
-  const [reference, setReference] = useState('');
-  const [incurredOn, setIncurredOn] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<{ error: string; detail?: string } | null>(null);
   /*
@@ -172,8 +168,26 @@ export function SpendLedger({ scriptId, changeKey, character }: {
   const currency = current[0]?.currency ?? 'INR';
   const invoicedMinor = current.reduce((n, e) => n + e.amountMinor, 0);
 
-  const submit = async (event: React.FormEvent): Promise<void> => {
+  const submit = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
+    /*
+     * THE TYPED VALUES ARE READ FROM THE FORM, NOT FROM STATE. The four fields
+     * are uncontrolled: a controlled input whose update cannot commit before the
+     * next keystroke is put back to its last committed value by React, so typing
+     * while this page is still settling its reads kept only the last character
+     * of each field (J.1 on a production build: ₹0.00, payee "s", ref "1").
+     * The browser owns what was typed; React never rewrites it.
+     */
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const field = (name: string): string => {
+      const value = data.get(name);
+      return typeof value === 'string' ? value : '';
+    };
+    const amount = field('amount');
+    const incurredOn = field('incurredOn');
+    const payee = field('payee');
+    const reference = field('reference');
     setSaveError(null);
 
     /*
@@ -213,7 +227,7 @@ export function SpendLedger({ scriptId, changeKey, character }: {
         });
         return;
       }
-      setAmount(''); setPayee(''); setReference(''); setIncurredOn(''); setVendorId('');
+      form.reset(); setVendorId('');
       await load();
     } catch {
       setSaveError({
@@ -345,7 +359,7 @@ export function SpendLedger({ scriptId, changeKey, character }: {
                 <span>Amount (paise)</span>
                 <input
                   className="wspend__input" data-testid="wardrobe-amount" inputMode="numeric"
-                  value={amount} onChange={(e) => setAmount(e.target.value)}
+                  name="amount" defaultValue=""
                   placeholder="500000"
                 />
               </label>
@@ -353,21 +367,21 @@ export function SpendLedger({ scriptId, changeKey, character }: {
                 <span>Invoice date</span>
                 <input
                   className="wspend__input" data-testid="wardrobe-date" type="date"
-                  value={incurredOn} onChange={(e) => setIncurredOn(e.target.value)}
+                  name="incurredOn" defaultValue=""
                 />
               </label>
               <label className="wspend__field">
                 <span>Payee</span>
                 <input
                   className="wspend__input" data-testid="wardrobe-payee"
-                  value={payee} onChange={(e) => setPayee(e.target.value)}
+                  name="payee" defaultValue=""
                 />
               </label>
               <label className="wspend__field">
                 <span>Invoice no.</span>
                 <input
                   className="wspend__input" data-testid="wardrobe-reference"
-                  value={reference} onChange={(e) => setReference(e.target.value)}
+                  name="reference" defaultValue=""
                 />
               </label>
               {vendors === null ? (

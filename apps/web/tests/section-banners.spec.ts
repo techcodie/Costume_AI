@@ -31,6 +31,7 @@ const ROUTE: Record<string, string> = {
   discussion: '/discussion',
   'graphic-designers': '/graphic-designers',
   marketplace: '/marketplace',
+  content: '/content',
 };
 
 test('each kept banner shows the HTML’s title, sentence and three tiles; the rest keep their steps', async ({ page, context }) => {
@@ -61,8 +62,13 @@ test('each kept banner shows the HTML’s title, sentence and three tiles; the r
   const billing = page.locator('[data-testid="section-guide"][data-sguide="billing"]');
   await expect(billing).toHaveAttribute('data-words', 'help');
   await expect(billing.getByTestId('section-guide-line')).toHaveText(steps?.[0] ?? '(no first step)');
-  await expect(billing.locator('li')).toHaveCount(0);
-  await expect(billing.getByTestId('section-guide-tile')).toHaveCount(0);
+  // Its tiles are preview36's own fallback three (`SB_FALLBACK`), which claim nothing about the page (the look as preview36 draws it).
+  const fallback = billing.getByTestId('section-guide-tile');
+  await expect(fallback).toHaveCount(3);
+  await expect(fallback).toHaveText([/Learn/, /Explore/, /Get going/]);
+  await expect(billing.locator('.sguide__tiles')).toHaveAttribute('data-tiles', 'fallback');
+  await expect(billing.locator('.sguide__tile img[data-fluent]')).toHaveCount(3);
+  await expect(billing.getByTestId('section-guide-ask')).toHaveText('✦ Ask Costume AI');
   await page.getByTestId('help-button').click();
   const helpSteps = page.locator('.help__steps li');
   await expect(helpSteps).toHaveCount(3);

@@ -69,9 +69,10 @@
  * ── WHAT EVERY PAGE NOW GETS FROM HERE ──
  *
  * A skip-to-content link; the design's Menu bar (Designer pages), with Search
- * and Help at its right end; the Designer Workspace corner button inside the
- * Students workspace (preview36 removed the Students one from Designer pages,
- * layer 24); breadcrumbs (Back, then Production › Section › Item); one line under the
+ * and Help at its right end (a student's bar on a student's pages, as
+ * preview36 draws it); the Designer Workspace corner button on a Students page
+ * opened by anyone but a student (preview36 removed the Students one from
+ * Designer pages, layer 24); breadcrumbs (Back, then Production › Section › Item); one line under the
  * title saying what the page is for (`lib/help.ts`, by the same key as
  * `active`); a slot for the page's ONE primary button; on pages along the main
  * path, a "Next step →" link; and the toast that confirms every save
@@ -98,17 +99,15 @@ import { CornerSwitch } from './CornerSwitch';
 import { CostumeAiHelper } from './CostumeAiHelper';
 import { DemoBanner } from './DemoBanner';
 import { DevBanner } from './DevBanner';
-import { HelpButton } from './HelpPanel';
-import { MenuBar } from './MenuBar';
+import { MenuBar, MenuTools } from './MenuBar';
 import { VerifyBanner } from './VerifyBanner';
-import { NavIcon } from './NavIcon';
 import { PageCrumbs, type CrumbProduction } from './PageCrumbs';
+import { PageTitles } from './PageTitles';
 import { ScriptsTab } from './ScriptsTab';
 import { SectionGuide } from './SectionGuide';
 import { Sidebar, type SidebarMe } from './Sidebar';
 import { PlanBanner } from './PlanBanner';
 import type { UsageAnswer } from '../lib/plans';
-import { StudentNav } from './StudentNav';
 import { ToastHost } from './Toast';
 import { VisitRecorder } from './VisitRecorder';
 import { NextStepBar } from './NextStep';
@@ -116,12 +115,13 @@ import { areaIcon } from '../lib/area-icons';
 import type { CareState } from '../lib/care';
 import { readCareState } from '../lib/care-server';
 import { helpFor } from '../lib/help';
-import { navItem, nextOnPath, sidebarKeyFor, type NavCounts } from '../lib/nav';
-import { sidebarFor } from '../lib/role-nav';
-import { studentItemName } from '../lib/student-nav';
+import { navItem, nextOnPath, sidebarKeyFor, studentPageName, type NavCounts } from '../lib/nav';
+import { litRoleItem, sidebarFor } from '../lib/role-nav';
 import { PageMain } from './PageMain';
 import { apiFetch, readSession } from '../lib/proxy';
 import { loadProjectRows } from '../lib/project-profile';
+
+interface StudentCounts { activeAssignments: number; unread: number }
 
 interface ProjectFacts {
   id: string;
@@ -147,9 +147,10 @@ async function loadChrome(withContext: boolean): Promise<{
   me: SidebarMe | null;
   typeLabel: string | null;
   usage: UsageAnswer | null;
+  student: StudentCounts | null;
 }> {
   const session = await readSession();
-  if (session === null) return { production: null, current: null, counts: null, me: null, typeLabel: null, usage: null };
+  if (session === null) return { production: null, current: null, counts: null, me: null, typeLabel: null, usage: null, student: null };
   const settle = async <T,>(path: string): Promise<T | null> => {
     try {
       const result = await apiFetch<T>(session, path);
@@ -173,7 +174,13 @@ async function loadChrome(withContext: boolean): Promise<{
     const types = await settle<{ contentTypes?: { key: string; label: string }[] }>('/v1/content-types');
     typeLabel = types?.contentTypes?.find((t) => t.key === current.contentType)?.label ?? null;
   }
+  /* A student's sidebar counts their active assignments and the Menu bar their unread chat, as the
+     Students workspace's own rail did (the students section as preview36 draws it). A failed read shows neither. */
+  const student = me?.persona === 'student'
+    ? await settle<{ activeAssignments: number; unread: number }>('/v1/students/overview')
+    : null;
   return {
+    student: student === null ? null : { activeAssignments: student.activeAssignments, unread: student.unread },
     production: current === null
       ? null
       : { currentId: current.id, title: current.title, all: all.map((p) => ({ id: p.id, title: p.title })) },
@@ -202,18 +209,26 @@ export async function PageShell({
   /** The page's ONE primary action, rendered at the right of the header. */
   action?: React.ReactNode;
   workspace?: 'designer' | 'students';
-  /** The breadcrumb's middle step when it is not the nav item itself — the
-   *  Students pages, whose items live in StudentNav rather than lib/nav. */
+  /** The breadcrumb's middle step when it is not the nav item the page lights. */
   section?: { name: string; href: string };
   /** Counts beside the Menu bar's entries (Designer House's screens). */
   menuCounts?: Record<string, number | null>;
 }): Promise<React.ReactElement> {
   /* Update 5, Prompt 12: the care details, read beside the chrome's own reads (never a failed read shown as none). */
-  const careRead: Promise<CareState> = workspace === 'students' ? Promise.resolve({ status: 'off' }) : readCareState();
+  const careRead: Promise<CareState> = readCareState();
   const students = workspace === 'students';
   /* The context bar is Scene Studio's, as in the design; nowhere else. */
   const withContext = !students && active === 'scene';
-  const { production, current, counts, me, typeLabel, usage } = await loadChrome(withContext);
+  const { production, current, counts, me, typeLabel, usage, student } = await loadChrome(withContext);
+  /*
+   * THE STUDENTS SECTION AS PREVIEW36 DRAWS IT (23–24 November 2026): one
+   * sidebar. A Students page draws the account's own sidebar and Menu bar like
+   * every other page — for a student, preview36's Learn · Library · My work
+   * sidebar and its Assignments · Community · Chat · Fashion Laws bar — not
+   * the workspace's separate rail. Only someone else who opens a Students
+   * page (a teacher in the class's studio) keeps the corner button home.
+   */
+  const studentAccount = me?.persona === 'student';
   const facts: ContextBarFacts | null = !withContext || current === null ? null : {
     house: current.productionHouse,
     typeLabel,
@@ -234,23 +249,31 @@ export async function PageShell({
     : sidebarFor(me?.persona, me?.role).flatMap((g) => g.items).find((i) => i.key === lit)?.name;
   const litNamed = lit === undefined ? undefined : navItem(lit);
   const litItem = litNamed === undefined || roleName === undefined ? litNamed : { ...litNamed, name: roleName };
-  const parent = litItem ?? own;
-  const sec = section ?? (students
-    ? { name: 'Students', href: '/students' }
-    : parent?.href === undefined ? undefined : { name: parent.name, href: parent.href });
+  /* A Students page is lit in the account's own sidebar or Menu bar (Assignments, Community…), not the designer's. */
+  const roleLit = students ? litRoleItem(me?.persona, me?.role, active) : undefined;
+  const parent = litItem ?? roleLit ?? own;
+  const studentItem = students ? studentPageName(active) : undefined;
+  const sec = section ?? (parent?.href === undefined
+    ? (students ? { name: 'Students', href: '/students' } : undefined)
+    : { name: parent.name, href: parent.href });
   const tabName = !students && litItem !== undefined && own !== undefined && own.key !== litItem.key
     ? own.name : undefined;
-  const studentItem = students && active !== 'students' ? studentItemName(active) : undefined;
-  const last = item ?? tabName ?? studentItem;
+  /* A Students page with a name of its own under the item it lights (Instructor Feedback under Assignments). */
+  const studentLeaf = studentItem !== undefined && studentItem !== sec?.name ? studentItem : undefined;
+  const last = item ?? tabName ?? studentLeaf;
   const next = workspace === 'designer' ? nextOnPath(active) : undefined;
   /*
-   * preview36's section guide, on Designer pages that have help. Not on Scene
-   * Studio or its tabs: those screens are Ritik's, and a band above the
-   * contact sheet would change them from here. The key goes into a CSS
-   * attribute selector, so only a plain key is accepted.
+   * preview36's section guide, on Designer pages that have help, and on every
+   * page of the Students workspace, as preview36 draws one on a student's
+   * Assignments (the look as preview36 draws it, 24 November 2026; a student
+   * page without help takes its title's descriptor as its sentence, as
+   * preview36's `SB_FALLBACK` does). Not on Scene Studio or its tabs: those
+   * screens are Ritik's, and a band above the contact sheet would change them
+   * from here. The key goes into a CSS attribute selector, so only a plain key
+   * is accepted.
    */
-  const guide = !students && help !== undefined && lit !== 'scene' && /^[a-z0-9-]+$/.test(active)
-    ? { title: own?.name ?? litItem?.name ?? '', steps: help.steps }
+  const guide = (students || help !== undefined) && lit !== 'scene' && active !== 'scene' && active !== 'student-scene' && /^[a-z0-9-]+$/.test(active)
+    ? { title: own?.name ?? litItem?.name ?? roleLit?.name ?? studentItem ?? (students ? 'Students Workspace' : ''), steps: help?.steps ?? [] }
     : null;
 
   /* The care strip, its popover and the sidebar's care line, for everyone signed in: a guest's token reaches
@@ -263,9 +286,11 @@ export async function PageShell({
     {/* The section's colour icon, for its empty states (Update 5, Prompt 17.4; lib/area-icons.ts). */}
     <div className="shell" style={{ '--area-icon': `url('/icons/fluent/${areaIcon(lit ?? active)}.svg')` } as React.CSSProperties}>
       <a className="pageshell__skip" href="#main">Skip to content</a>
-      {students
-        ? <StudentNav active={active} />
-        : <Sidebar active={active} counts={counts} me={me} plan={usage === null || me?.role === 'guest' ? null : { name: usage.plan.name, colour: usage.plan.colour }} />}
+      <Sidebar
+        active={active} counts={counts} me={me}
+        extraCounts={student === null ? {} : { 'student-assignments': student.activeAssignments }}
+        plan={usage === null || me?.role === 'guest' ? null : { name: usage.plan.name, colour: usage.plan.colour }}
+      />
       <PageMain>
         {/* GLOBAL, AND NOT WEAKENED. The shim announces itself on every page
             or it is a lie on the ones it does not. It renders null unless the
@@ -276,38 +301,41 @@ export async function PageShell({
             says so on every page or it is a lie on the ones it does not. Reads
             orgs.source from the server and renders null for every real org. */}
         <DemoBanner />
-        {students ? null : <MenuBar active={active} counts={menuCounts} persona={me?.persona ?? null} role={me?.role} scripts={me !== null && me.role !== 'guest'} />}
+        <MenuBar
+          active={active}
+          counts={student === null ? menuCounts : { ...menuCounts, 'student-chat': student.unread === 0 ? null : student.unread }}
+          persona={me?.persona ?? null} role={me?.role} scripts={me !== null && me.role !== 'guest'}
+        />
         {/* Update 5, Prompt 16b: the platform's one announcement, for everyone signed in, under the Menu bar. */}
         {me === null ? null : <AnnouncementBanner />}
         {/* One compact row under the Menu bar (Update 5, Prompt 17.5): the plan's line on the left, the care strip on the right. */}
         <div className="pageshell__notices">
           {/* Update 5, Prompt 11: the plan's banner — the trial's days, a failed payment, read-only. Not for a guest: it is the studio's plan, not theirs. */}
           {usage?.banner == null || me === null || me.role === 'guest' ? null : <PlanBanner banner={usage.banner} />}
-          <CareStrip persona={me?.persona ?? null} role={me?.role} />
+          {/* Search, the bell and Help — the app's own — beside preview36's care button, Post a lead and Library rather than in its bar,
+              one group at the row's right end that wraps as a whole. A Students page draws the account's own Menu bar too, so it
+              keeps the same row: its Help lives here, not in the page's header. */}
+          <div className="pageshell__utils">
+            <MenuTools active={active} />
+            <CareStrip persona={me?.persona ?? null} role={me?.role} />
+          </div>
         </div>
         {me !== null && me.verified === false && me.persona != null ? <VerifyBanner email={me.email} /> : null}
         <PageCrumbs
           production={production}
           section={sec}
           item={last}
-          workspaceRoot={students ? '/students' : '/'}
-          aside={students ? <CornerSwitch workspace={workspace} /> : undefined}
+          workspaceRoot="/"
+          aside={students && !studentAccount ? <CornerSwitch workspace={workspace} /> : undefined}
         />
         <header className="page-head pageshell__head">
           <div className="pageshell__titles">
-            <h1 className="page-head__title">{title}</h1>
-            {help === undefined ? null : (
-              <p className="pageshell__purpose" data-testid="page-purpose">{help.purpose}</p>
-            )}
+            {/* preview36's "<name> · <descriptor>" where lib/page-titles.ts lists the route; the page's own title elsewhere. */}
+            <PageTitles title={title} purpose={help?.purpose} persona={me?.persona ?? null} />
             <div className="page-head__crumb">{crumb}</div>
           </div>
-          {action === undefined && !students ? null : (
-            <div className="pageshell__actions">
-              {action}
-              {/* Designer pages have Help in the Menu bar; the Students
-                  workspace has no Menu bar, so its Help stays here. */}
-              {students ? <HelpButton page={active} /> : null}
-            </div>
+          {action === undefined ? null : (
+            <div className="pageshell__actions">{action}</div>
           )}
         </header>
         {guide === null || guide.title === '' ? null : <SectionGuide page={active} title={guide.title} steps={guide.steps} member={me !== null && me.role !== 'guest'} />}
@@ -320,7 +348,7 @@ export async function PageShell({
       <ToastHost />
       {/* Update 5, Prompt 13c: the 📜 Scripts tab on the right edge of every
           Designer page, for the studio's members (a guest reaches no scripts, D32). */}
-      {students || me === null || me.role === 'guest' ? null : <ScriptsTab currentProjectId={production?.currentId ?? null} />}
+      {me === null || me.role === 'guest' ? null : <ScriptsTab currentProjectId={production?.currentId ?? null} />}
       {/* Update 5, Prompt 10b: the floating Costume AI helper, for the studio's
           members (a guest's token reaches only the guest allowlist, D32), and
           not on Ask itself, which is the same conversation at full size. */}

@@ -13,6 +13,7 @@
 import { expect, test } from '@playwright/test';
 
 import { pageReady, seedOrg, useSession, type Seeded } from './fixtures';
+import { openProjectsManage } from './projects-helpers';
 
 /** preview36's eight, in its order (Web Series and TV Commercial are this product's series and ad_film). */
 const DESIGN_ORDER = ['feature', 'series', 'ad_film', 'ott', 'music_video', 'reality_show', 'theatre', 'documentary'];
@@ -31,7 +32,7 @@ test.describe('Content Types as preview36 draws them', () => {
     const vocabulary = ((await r.json()) as { contentTypes: { key: string }[] }).contentTypes.map((c) => c.key);
     expect(vocabulary.length, 'the vocabulary read back empty').toBeGreaterThan(0);
 
-    await page.goto('/content');
+    await page.goto('/content?tab=types');
     await pageReady(page);
     const tiles = page.getByTestId('content-type-tile');
     await expect(tiles).toHaveCount(vocabulary.length);
@@ -45,10 +46,12 @@ test.describe('Content Types as preview36 draws them', () => {
 
   test('a tile counts the productions set to it, and pressing it lists them', async ({ page }) => {
     await page.goto('/projects');
+    // A production's format is set under "Manage productions", which folds under preview36's project cards.
+    await openProjectsManage(page);
     await page.getByTestId('pid-content-type').selectOption('music_video');
     await expect(page.getByTestId('project-content-type')).toContainText('music_video');
 
-    await page.goto('/content');
+    await page.goto('/content?tab=types');
     await pageReady(page);
     const music = page.locator(tile('music_video'));
     await expect(music.getByTestId('content-type-count')).toHaveText('1 production');
@@ -72,7 +75,7 @@ test.describe('Content Types as preview36 draws them', () => {
 
   test('at 320px wide the tiles do not push the page sideways', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 800 });
-    await page.goto('/content');
+    await page.goto('/content?tab=types');
     await pageReady(page);
     await expect(page.locator(tile('theatre'))).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -80,7 +83,7 @@ test.describe('Content Types as preview36 draws them', () => {
   });
 
   test('the design’s claim that the analysis is tuned to the format is not made', async ({ page }) => {
-    await page.goto('/content');
+    await page.goto('/content?tab=types');
     await pageReady(page);
     const section = page.getByTestId('content-types');
     await expect(section).toBeVisible();

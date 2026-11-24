@@ -226,6 +226,28 @@ export function currentMenuKey(persona: string | null | undefined, membershipRol
   return menuKeyFor(active, menuFor(persona, membershipRole), sidebarFor(persona, membershipRole));
 }
 
+/**
+ * The item of this account's OWN sidebar or Menu bar a page lights, with its
+ * name and address — the breadcrumb's section on a Students page, which the
+ * designer's lists do not hold (a student's Assignments, Community, Chat…).
+ */
+export function litRoleItem(
+  persona: string | null | undefined, membershipRole: string | null | undefined, active: string,
+): { key: string; name: string; href: string } | undefined {
+  const groups = sidebarFor(persona, membershipRole);
+  const key = currentIn(groups, active);
+  const inSidebar = key === undefined ? undefined : groups.flatMap((g) => g.items).find((i) => i.key === key);
+  if (inSidebar?.href !== undefined) return { key: inSidebar.key, name: inSidebar.name, href: inSidebar.href };
+  for (const item of menuFor(persona, membershipRole)) {
+    if (item.kind === 'link' && item.link.key === active) return { key: item.link.key, name: item.link.name, href: item.link.href };
+    if (item.kind === 'dropdown') {
+      const entry = item.dropdown.entries.find((e) => e.key === active);
+      if (entry !== undefined) return { key: entry.key, name: entry.name, href: entry.href };
+    }
+  }
+  return undefined;
+}
+
 /** The keys a Menu bar's items name: dropdowns, their entries and links. */
 function menuKeys(menu: readonly MenuItem[]): string[] {
   return menu.flatMap((item) => (item.kind === 'dropdown' ? [item.dropdown.key, ...item.dropdown.entries.map((e) => e.key)] : [item.link.key]));

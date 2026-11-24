@@ -28,6 +28,8 @@ export interface ProjectSummary {
   coverUrl: string | null;
   /** The most scenes any of its scripts has, as the parser counted. Null when no script. */
   scenes: number | null;
+  /** Its characters, as its roster lists them (the overview counts them); null when not read. */
+  characters: number | null;
   scripts: number;
 }
 
@@ -46,7 +48,7 @@ export function scenesLine(p: Pick<ProjectSummary, 'scenes' | 'scripts'>): strin
 }
 
 interface ListRow { id: string; title: string; productionHouseId?: string | null; contentType?: string | null; genre?: string[] | null; director?: string | null }
-interface OverviewRow { id: string; title: string; status?: string | null; director?: string | null; contentLabel?: string | null; houseName?: string | null; scenes?: number | null; scripts?: number; coverUrl?: string | null }
+interface OverviewRow { id: string; title: string; status?: string | null; director?: string | null; contentLabel?: string | null; houseName?: string | null; scenes?: number | null; characters?: number; scripts?: number; coverUrl?: string | null }
 
 export type Loaded<T> = { ok: true; value: T } | { ok: false; status: number };
 
@@ -72,6 +74,7 @@ function summarise(row: ListRow, more: OverviewRow | undefined): ProjectSummary 
     genre: row.genre ?? [],
     coverUrl: more?.coverUrl ?? null,
     scenes: more?.scenes ?? null,
+    characters: typeof more?.characters === 'number' ? more.characters : null,
     scripts: more?.scripts ?? 0,
   };
 }

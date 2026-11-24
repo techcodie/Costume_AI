@@ -45,7 +45,8 @@ export default async function BudgetOverview(): Promise<React.ReactElement> {
               </section>
             </div>
             <section className="tprof__panel">
-              <h3 className="tprof__panel-title">Productions</h3>
+              {/* preview36's "Projects — open one for its full budget analytics". */}
+              <h3 className="tprof__panel-title">Projects <small className="ledger-sub">— open one for its full budget analytics</small></h3>
               <ProductionCards o={o} current={session.projectId} />
             </section>
             <PlansTable o={o} />

@@ -206,7 +206,7 @@ export function SizesCharacters({ rows, castingKnown, projectTitle, counts, save
 
       <dl className="sizes-tiles">
         <div className="sizes-tiles__tile sizes-tiles__tile--ink">
-          <dt>Characters</dt>
+          <dt>Total characters</dt>
           <dd>
             <span className="sizes-tiles__figure" data-testid="cast-count">{total}</span>
             <span className="sizes-tiles__sub">speaking parts in the script</span>
@@ -235,7 +235,7 @@ export function SizesCharacters({ rows, castingKnown, projectTitle, counts, save
           </dd>
         </div>
         <div className="sizes-tiles__tile sizes-tiles__tile--muted">
-          <dt>Saved sizes</dt>
+          <dt>Saved measurements</dt>
           <dd>
             <span className="sizes-tiles__figure" data-testid="saved-actors">{savedActors ?? 'Unknown'}</span>
             <span className="sizes-tiles__sub">

@@ -179,7 +179,9 @@
   --size-display-1: 48px;
   --size-display-2: 40px;
   --size-display-3: 34px;
-  --size-page-title: var(--size-display-3);
+  /* preview36's `.page-title` (30px) and `.dw-stat b` (26px) — SIZE.pageTitle, SIZE.figure. */
+  --size-page-title: 30px;
+  --size-figure: 26px;
 
   /* geometry — rounded, as the design is; the 4px spacing scale is unchanged */
   --radius: 10px;
@@ -236,8 +238,58 @@
   /* the two pills — PILL */
   --pill-gold-bg: #f2c66d;
   --pill-gold-ink: #1b3a5c;
-  --pill-ai-from: #1b3a5c;
-  --pill-ai-to: #8a5a12;
+  /* the AI pill: preview36's violet, magenta and amber, the amber darkened for white words — see tokens.ts */
+  --pill-ai-deep: #5b21b6;
+  --pill-ai-from: #6d28d9;
+  --pill-ai-mid: #c026d3;
+  --pill-ai-to: #a56a07;
+  /* ── THE CHROME AS PREVIEW36 DRAWS IT (23–24 November 2026) — CHROME in tokens.ts ── */
+  --card: #ffffff;
+  --tray: #eaedf0;
+  --tray-edge: #c6ced6;
+  --chrome-from: #dde1e8;
+  --chrome-to: #c6ccd6;
+  --chrome-edge: #aeb6c4;
+  --chrome-ink: #14233b;
+  --chrome-hover-from: #e6e9ef;
+  --chrome-hover-to: #cfd5de;
+  --soft: #eff1f4;
+  --soft-edge: #c8d0d8;
+  --honey-from: #f3d8a0;
+  --honey-to: #e0b565;
+  --honey-edge: #c99a42;
+  --honey-ink: #4a2f06;
+  --post: #e8ebef;
+  --lib: #f4ead9;
+  --util-edge: #cdd4db;
+  --util-ink: #1b3a5c;
+  --tile-1: #dbe7f7;
+  --tile-2: #fbe3d6;
+  --tile-3: #dff1e3;
+  --tile-4: #ece3f8;
+  --tile-5: #fbeec4;
+  --tile-6: #f9dfe6;
+  --tile-ink: #2b3445;
+  --nav-label: #95671e;
+  --count-bg: #f6efdc;
+  --count-ink: #90641d;
+  --tabs: #e8f1ed;
+  --tabs-edge: #b6d2c6;
+  --tabs-rule: #2e7d5b;
+  --muted: #8a6e3a;
+  --crumb-ink: #7f6535;
+  --ask-ink: #9b6d23;
+  --delta-up: #3a6b3a;
+  --delta-down: #a64426;
+  --profile: #f5f6f8;
+  --role-chip: #e9eef8;
+  --role-chip-edge: #c3d0e8;
+  --bubble: #ffffff;
+  --sub: #f7efe1;
+  --count-strong: #9b6d23;
+  --close-bg: #fde8e8;
+  --close-ink: #9b1c1c;
+  --close-edge: #d98a8a;
   /* elevation — SHADOW */
   --shadow-1: 0 1px 2px rgba(27, 42, 58, .06), 0 1px 1px rgba(27, 42, 58, .04);
   --shadow-2: 0 10px 30px -12px rgba(27, 42, 58, .28);
@@ -4789,69 +4841,116 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .garment__asked-list li::marker { color: var(--ink-tertiary); }
 
 /* ─────────────────────────────────────────────────────────────────────────────
-   THE BOOK — a span read as a two-page spread.
+   THE BOOK — the script on the pages the parser drew, set as a screenplay.
+   (Rewritten 23 November 2026: "Scripts that read like a screenplay".)
 
    ── EVERY NUMBER HERE IS ARITHMETIC, NOT TASTE ──
 
    Screenplay format is a MEASUREMENT, not a style: US Letter, 12pt Courier,
    which is exactly 10 characters per inch and exactly 6 lines per inch. So
-   every margin below is a real industry position divided by the page, and the
-   font size is the size at which 60 characters fill the text column — the same
-   arithmetic a typewriter did. Guessing at these is how a rendering stops
+   every position below is a real industry position on an 8.5in page, written
+   in `cqw` of the page itself (the face is the container: 100cqw = 8.5in), and
+   the type is 12pt on that page. Guessing at these is how a rendering stops
    looking like a screenplay in a way nobody can name.
 
-     page          8.5in x 11in
-     left margin   1.5in   ->  17.647%   (1.5 / 8.5)
-     text column   6.0in   ->  70.588%   (6.0 / 8.5)
-     top/bottom    1.0in   ->   9.091%   (1.0 / 11)
+     1in            = 100 / 8.5   = 11.765cqw
+     12pt type      = 1in / 6     =  1.961cqw   (60 characters fill 6in)
+     line height    = exactly 1   (12pt at 6 lines per inch)
+     page           = 8.5 x 11in  ->  height 129.412cqw
 
-   Within the 6in column, as a fraction of the COLUMN:
+   The parser measures with the same numbers: 7.2pt to a Courier column
+   (extract/text.ts), 612pt to a Letter page (parse.ts), an inch of margin top
+   and bottom and 55 lines to a page (scenes.ts), and its corpus fixtures set
+   action at 1.5in, dialogue at 2.5in, parentheticals at 3.0in and cues at
+   3.7in (test/tools/render-pdf.ts, text-standard.txt). Reading and parsing
+   agree because they are the same inches.
 
-     action          0.0in  ->    0%      full width
-     dialogue        1.0in  -> 16.667%    (2.5in absolute), right 25% (6.0in)
-     parenthetical   1.5in  -> 25%        (3.0in absolute)
-     character cue   2.2in  -> 36.667%    (3.7in absolute)
-     transition                right-aligned
+     text block    1.5in from the left, 6.0in wide, from 1.0in down, 55 lines
+     action        at the text block's left edge, the full 6.0in
+     heading       the same, in capitals
+     cue / super   3.7in   -> 36.667% of the 6in block
+     parenthetical 3.0in   -> 25%
+     dialogue      2.5in   -> 16.667%
+     transition    flush right, to 7.5in
+     scene number  0.5in and 7.5in — outside the block, in both margins, and
+                   only when the script prints one (render-pdf-adversarial.ts
+                   puts them there; its comment says 0.75in, its code and
+                   layout/lines.ts say 0.5in, and this follows the code)
+     page number   top right, 0.5in down, ending at 7.5in
 
-   Font size: the column holds 60 characters at 10/inch. A monospace advance is
-   0.6em, so font-size = column / 60 / 0.6 = column / 36. The column is 70.588%
-   of the page and the page is its own container, so that is 1.961cqw.
+   ── A PRINTED LINE IS NEVER RE-WRAPPED ──
 
-   Line height: 6 lines/inch and 12pt = 1/6 inch, so single-spaced Courier has
-   a line height of EXACTLY 1. Not 1.4, not "readable" — 1.
+   From a PDF or a text file the parser gives one element per PRINTED line,
+   already wrapped by whoever typed the script — not always at the standard
+   60 characters (the corpus runs action to 62 in a text file and to 70 in
+   its A4 PDF). Wrapping it again at a narrower margin breaks a sentence the
+   page did not break, and puts a line on the page the parser did not count.
+   So when every line of a script fits between its margin and the paper's
+   edge (`setAsPrinted` in lib/screenplay.ts), the lines are set exactly as
+   printed (`.book__column.is-printed`: no wrapping; a long one runs on into the margin).
+   A Final Draft or Fountain script arrives as unwrapped paragraphs, and
+   those wrap at the standard right edges: action 7.5in, dialogue 6.0in,
+   parentheticals 5.5in.
 
    ── PAGINATION IS NOT HERE ──
 
-   There is no `column-count`, no fixed height that clips, and no overflow that
-   decides a break. Page breaks come from the parser via lib/paginate.ts. A
-   page whose content is taller than the leaf scrolls rather than clipping,
-   because dropping script silently is the failure this whole feature avoids.
+   No `column-count`, no height that clips, no overflow that decides a break.
+   Page breaks come from the parser via lib/paginate.ts. A page whose lines
+   are taller than its 55 scrolls inside the text block rather than clipping,
+   because dropping script silently is the failure this feature avoids.
    ───────────────────────────────────────────────────────────────────────────*/
 
-.book { display: flex; flex-direction: column; gap: var(--space-md); }
+.book {
+  /* The screenplay face (see ScreenplayText.tsx): Courier's metrics, which the
+     inches above depend on. Local to the script, not a design-system token. */
+  --font-script: 'Courier Prime', 'Courier New', Courier, monospace;
+  display: flex; flex-direction: column; align-items: center; gap: var(--space-lg);
+}
+
+/* The reader's own control, above the page and aligned to its edge: whether
+   to show the moods. */
+.book__tools { display: flex; justify-content: flex-end; gap: var(--space-lg); width: min(100%, calc(var(--book-page, 680px) * 2)); }
+.book--single .book__tools { width: min(100%, var(--book-page, 680px)); }
+.book__moods {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; cursor: pointer;
+  border: 1px solid var(--rule-soft); border-radius: var(--radius-pill); background: var(--surface);
+  font: 600 12px var(--font-sans); color: var(--ink-secondary);
+}
+.book__moods { margin-left: auto; }
+.book__moods input { margin: 0; accent-color: var(--accent); }
+.book__note { margin: 0; align-self: center; font: 12px/1.4 var(--font-sans); color: var(--ink-tertiary); }
+.book__moods:hover { border-color: var(--accent); }
+
+/* ── THE PAGE: preview36's e-book page — paper, a gold rule along the top,
+   4px corners, lifted off the ground — at most `--book-page` wide (680px,
+   set by ScriptBook), US Letter in proportion. ── */
 
 .book__stage {
   position: relative;
   display: flex;
-  width: 100%;
-  /* Two US Letter pages side by side: (8.5 * 2) / 11. */
+  /* Two Letter pages side by side: (8.5 * 2) / 11. */
+  width: min(100%, calc(var(--book-page, 680px) * 2));
   aspect-ratio: 17 / 11;
   perspective: 2200px;
   outline: none;
 }
-.book__stage:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.book__stage:focus-visible { box-shadow: var(--focus-ring); }
 
 .book__leaf {
   position: relative;
   width: 50%;
   height: 100%;
   overflow: hidden;
-  background: var(--surface);
-  box-shadow: 0 0 0 1px var(--rule);
+  background: linear-gradient(180deg, var(--surface) 0%, var(--inset) 100%);
+  box-shadow: var(--shadow-3), 0 0 0 1px var(--rule-faint);
+}
+.book__leaf::before {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; z-index: 1; pointer-events: none;
+  background: linear-gradient(90deg, var(--highlight), var(--highlight-ink), var(--highlight));
 }
 /* The spine side of each page carries the shadow, so the pair reads as bound. */
-.book__leaf--left { box-shadow: 0 0 0 1px var(--rule), inset -14px 0 22px -18px rgba(28, 24, 20, 0.5); }
-.book__leaf--right { box-shadow: 0 0 0 1px var(--rule), inset 14px 0 22px -18px rgba(28, 24, 20, 0.5); }
+.book__leaf--left { border-radius: 4px 0 0 4px; box-shadow: var(--shadow-3), 0 0 0 1px var(--rule-faint), inset -14px 0 22px -18px rgba(28, 24, 20, 0.5); }
+.book__leaf--right { border-radius: 0 4px 4px 0; box-shadow: var(--shadow-3), 0 0 0 1px var(--rule-faint), inset 14px 0 22px -18px rgba(28, 24, 20, 0.5); }
 
 .book__gutter {
   position: absolute;
@@ -4867,119 +4966,113 @@ th.spec-table__base-col { background: var(--rule-strong); }
   position: relative;
   width: 100%;
   height: 100%;
-  /* The page is the container the type scales against. */
+  /* The page is the container the type and the margins measure against. */
   container-type: inline-size;
-  background: var(--surface);
+  color: var(--ink);
 }
-.book__face--blank { background: var(--surface); }
 
 .book__column {
-  position: absolute;
   /*
-    A GUTTER THE MARGIN DOES NOT SEE.
+    THE TEXT BLOCK'S BOX SPANS THE PAGE, AND THE MARGINS ARE ITS PADDING.
 
-    The text column must start at exactly 1.5in and be exactly 6.0in wide, and
-    the span marker must sit OUTSIDE it. A pseudo-element at a negative offset
-    cannot: a box with `overflow-y: auto` computes `overflow-x` to `auto` too,
-    so anything in the left gutter is clipped rather than shown — which is how
-    the marker came to be invisible the first time.
+    The block must start at exactly 1.5in and be exactly 6.0in wide, and two
+    things must sit OUTSIDE it: a scene number in each margin and the span
+    marker. A scrolling box clips whatever lies beyond its padding box — which
+    is how the marker came to be invisible once — so the box takes the whole
+    page width and gives the margins back as padding. Every child's percentage
+    is then of the 6in block, and the margins are inside the box.
 
-    So the box is widened leftwards and the difference given back as padding.
-    Every element is `border-box`, so the CONTENT edge lands back on 1.5in
-    (13.647% + 4% = 17.647%) and the content width back on 6.0in (74.588% - 4%
-    = 70.588%). The type does not move; there is simply room beside it.
+    It also starts ONE LINE above the block (that line is padding), so a mood
+    note set in the line above a page's first heading is inside it too. 56
+    lines tall: the padding line and the parser's 55.
   */
-  left: 13.647%;            /* 1.5in of 8.5in, less the marker gutter */
-  width: 74.588%;           /* 6.0in of 8.5in, plus the marker gutter */
-  padding-left: 4%;         /* the gutter, given back */
-  top: 9.091%;              /* 1.0in of 11in */
-  bottom: 9.091%;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 9.804cqw;            /* 1.0in, less one line */
+  height: 109.804cqw;       /* one line of padding + 55 lines */
+  padding: 1.961cqw 11.765cqw 0 17.647cqw;
+  overflow-x: hidden;       /* a printed line never pushes the page sideways */
   overflow-y: auto;
-  font-family: var(--font-mono);
-  font-size: 1.961cqw;      /* 60 characters fill the column */
-  line-height: 1;           /* 12pt at 6 lines/inch is exactly 1 */
-  color: var(--ink-body);
-  text-transform: none;
+  font-family: var(--font-script);
+  font-size: 1.961cqw;      /* 12pt on an 8.5in page */
+  line-height: 1;           /* 6 lines to the inch */
+  white-space: pre-wrap;
+  color: var(--ink);
 }
 
 .book__folio {
   position: absolute;
-  top: 4.5%;
-  right: 11.765%;           /* 1.0in of 8.5in */
-  font-family: var(--font-mono);
+  top: 5.882cqw;            /* 0.5in */
+  right: 11.765cqw;         /* ends at 7.5in */
+  font-family: var(--font-script);
   font-size: 1.961cqw;
-  color: var(--ink-tertiary);
-}
-
-/* ── THE ELEMENTS, AT THEIR MARGINS ── */
-
-.book__heading { margin: 2em 0 1em; }
-.book__heading:first-child { margin-top: 0; }
-.book__slug {
-  text-transform: uppercase;
-  font-weight: 700;
+  line-height: 1;
   color: var(--ink);
-  margin: 0;
 }
-.book__number { display: inline-block; min-width: 4ch; }
-/* The one thing on the page the MODEL produced, so it sits apart from the
-   text — a note against the scene, never inside it. */
-/*
-  OUT OF FLOW, because it is not script. In flow it consumed a line of the
-  page's 54 on every scene start — our annotation taking space the parser had
-  allocated to the writer. Beside the slug it costs nothing and still reads as
-  a note against the scene rather than part of it.
-*/
-.book__mood {
-  position: absolute;
-  right: 0;
-  top: 0;
-  margin: 0;
-  font-family: var(--font-sans);
-  font-size: 0.85em;
-  font-style: italic;
-  letter-spacing: 0.04em;
-}
+/* Our count, said quietly and in the same words as the line under the book. */
+.book__folio-ours { font-family: var(--font-sans); font-size: .62em; letter-spacing: .02em; color: var(--ink-tertiary); white-space: nowrap; }
+
+/* ── THE ELEMENTS, AT THEIR MARGINS ──
+   Spacing is not here: each line carries its blank lines (`data-blank`, set
+   as margin-top in lines) from lib/screenplay.ts. */
+
+.book__block { position: relative; }
 .book__heading { position: relative; }
-.book__mood.is-declined { color: var(--ink-tertiary); }
-
-/*
-  ── A BLANK LINE GOES BETWEEN BLOCKS, NOT BETWEEN WRAPPED LINES ──
-
-  The parser emits one element per PRINTED LINE, so a three-line action
-  paragraph is three elements. Giving every element a leading blank line
-  doubles the page: page 26 of the 124-page script rendered 64 visual lines
-  into a 54-line page and scrolled, measured before this rule existed.
-
-  A screenplay puts one blank line between BLOCKS — before an action
-  paragraph, before a cue, before a heading — and none inside a block. So the
-  margin is suppressed when a line follows one of its own kind.
-
-  This is leading, not pagination: the page BREAK still comes from the parser
-  and nothing here can move it. It only decides how the lines the parser
-  assigned to a page are spaced within it.
-*/
-.book__action { margin: 1em 0 0; }
-.book__action + .book__action { margin-top: 0; }
-.book__transition + .book__transition { margin-top: 0; }
-.book__cue {
-  margin: 1em 0 0;
-  margin-left: 36.667%;     /* 3.7in, the character-cue margin */
-  text-transform: uppercase;
-}
-.book__paren {
+.book__slug {
   margin: 0;
-  margin-left: 25%;         /* 3.0in */
-  color: var(--ink-muted);
-}
-.book__dialogue {
-  margin: 0 25% 0 16.667%;  /* 2.5in to 6.0in */
-}
-.book__transition {
-  margin: 1em 0 0;
-  text-align: right;
+  font-weight: 700;
   text-transform: uppercase;
+  color: var(--ink);
 }
+/* The script's own scene number, printed in both margins as a shooting script
+   prints it: 1.0in left of the block (0.5in from the edge) and at 7.5in. */
+.book__num { position: absolute; top: 0; font-weight: 700; color: var(--ink); }
+.book__num--left { left: -16.667%; }
+.book__num--right { left: 100%; }
+/* The model's mood, only when asked for: a note in the blank line above the
+   heading, set apart from the script in a different face. */
+.book__mood {
+  position: absolute; right: 0; bottom: 100%;
+  font: italic 500 .72em/1 var(--font-sans); letter-spacing: .02em; white-space: nowrap;
+}
+.book__mood.is-quiet { color: var(--ink-tertiary); }
+
+.book__action, .book__shot { margin: 0; }                               /* 1.5in to 7.5in */
+.book__cue, .book__super { margin: 0 0 0 36.667%; }                      /* 3.7in */
+.book__paren { margin: 0 33.333% 0 25%; color: var(--ink-body); }        /* 3.0in to 5.5in */
+.book__dialogue { margin: 0 25% 0 16.667%; }                             /* 2.5in to 6.0in */
+.book__transition { margin: 0 0 0 50%; text-align: right; }              /* flush to 7.5in */
+/* The page's own printed lines (setAsPrinted): set as they were printed,
+   never wrapped again — a line one character past the standard margin runs
+   on into the margin, as it did on the paper, rather than breaking a
+   sentence the page did not break. The standard right edges above apply to
+   paragraphs, which arrive unwrapped. */
+.book__column.is-printed [data-line], .book__column.is-printed .book__slug,
+.book__flow-text.is-printed [data-line], .book__flow-text.is-printed .book__slug { white-space: pre; }
+.book__raw { white-space: pre-wrap; }
+/* A super is set where paper sets it — at the cue's margin — and it is not a
+   speaker. The page says so quietly, beside it, as the scene panel's ON SCREEN
+   box does: generated content, so the line's own text stays the parser's. */
+.book__super { position: relative; }
+/* Once per super: a two-line card is one piece of on-screen text. */
+.book__super + .book__super::before { content: none; }
+.book__super::before {
+  content: 'on screen';
+  position: absolute; right: 100%; top: 0;
+  padding-right: 1em;
+  font: italic 500 .62em/1.6 var(--font-sans); letter-spacing: .02em;
+  color: var(--ink-tertiary); white-space: nowrap;
+}
+
+/* Dual dialogue: two speeches side by side across the block, each column set
+   like a narrow page — the cue a third of the way in, the speech close to the
+   column's edge. How far in a template sets them varies and is not in the
+   repo; these are proportional to the single-column margins. */
+.book__dual { display: grid; grid-template-columns: 1fr 1fr; column-gap: 4%; }
+.book__dual-col .book__cue, .book__dual-col .book__super { margin: 0 0 0 30%; }
+.book__dual-col .book__paren { margin: 0 0 0 15%; }
+.book__dual-col .book__dialogue { margin: 0; }
 
 /* ── THE TURNING LEAF ──
    Ported geometry: 50% wide, hinged on the spine, both faces backface-hidden,
@@ -5004,7 +5097,7 @@ th.spec-table__base-col { background: var(--rule-strong); }
   inset: 0;
   backface-visibility: hidden;
   overflow: hidden;
-  background: var(--surface);
+  background: linear-gradient(180deg, var(--surface) 0%, var(--inset) 100%);
   box-shadow: 0 0 0 1px var(--rule);
 }
 .book__turning-back {
@@ -5016,30 +5109,42 @@ th.spec-table__base-col { background: var(--rule-strong); }
   .book__turning { transition: none; }
 }
 
-/* ── CONTROLS ── */
+/* ── THE PAGER: preview36's (`.ebook-pager`) — a dark pill, round buttons
+   either side of the page number, in inverted ink so it reads in every theme.
+   Under the page rather than floating over it: preview36's page fits its
+   overlay, but this reader's page starts below the page head, and a pill held
+   at the foot of the view sat on top of lines of script. ── */
 
 .book__controls {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: var(--space-lg);
+  gap: 8px;
+  max-width: 100%;
+  padding: 7px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--highlight) 25%, transparent);
+  box-shadow: 0 10px 28px -6px rgba(28, 24, 20, .5);
 }
 .book__nav {
-  font-family: var(--font-sans);
-  font-size: var(--size-meta);
-  padding: var(--space-xs) var(--space-md);
-  border: 1px solid var(--rule-strong);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--ink-secondary);
+  display: grid; place-items: center; flex: 0 0 auto;
+  width: 32px; height: 32px; padding: 0;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--highlight) 30%, transparent);
+  background: color-mix(in srgb, var(--highlight) 12%, transparent);
+  color: var(--surface);
+  font: 600 16px/1 var(--font-sans);
   cursor: pointer;
+  transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
 }
-.book__nav:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
-.book__nav:disabled { opacity: 0.35; cursor: default; }
+.book__nav:hover:not(:disabled) { background: color-mix(in srgb, var(--highlight) 28%, transparent); border-color: var(--highlight); }
+.book__nav:disabled { opacity: 0.35; cursor: not-allowed; }
 .book__indicator {
-  font-family: var(--font-mono);
-  font-size: var(--size-micro);
-  color: var(--ink-tertiary);
+  min-width: 0;
+  padding: 0 10px;
+  font: 600 12px var(--font-mono);
+  color: var(--surface);
+  text-align: center;
 }
 
 /* WHERE THIS COSTUME IS, marked in the margin rather than over the text.
@@ -5047,9 +5152,8 @@ th.spec-table__base-col { background: var(--rule-strong); }
    A highlight ON the script would be the page asserting something about the
    words; this costume's span is a DERIVED fact about which scenes a character
    appears in, and it belongs beside the script the way a marker tab does. The
-   rule sits in the gutter of the text column, outside the 1.5in margin, so the
-   type stays exactly where the format puts it. */
-.book__block { position: relative; }
+   rule sits in the left margin, outside the 1.5in block, so the type stays
+   exactly where the format puts it. */
 .book__block.is-span::before {
   content: '';
   position: absolute;
@@ -5061,37 +5165,110 @@ th.spec-table__base-col { background: var(--rule-strong); }
   opacity: 0.55;
 }
 
-/* ── ONE PAGE INSTEAD OF TWO, BELOW ~1120px OF BOOK ──
+/* ── ONE PAGE INSTEAD OF TWO ──
 
-   A spread at a 1280 laptop measured 9.35px type, which is unreadable, and
-   nothing can be tuned to fix it: the font is the leaf width / 36 because the
-   column holds 60 Courier characters, and two Letter-ratio leaves side by side
-   simply do not fit. So the book drops to a single page, the leaf becomes the
-   whole stage, and the type doubles.
+   Two leaves are a spread only when both are full-size pages: ScriptBook shows
+   two where the book has room for two `--book-page` pages (SPREAD_NEEDS_PX),
+   and one otherwise, at the same size — never two shrunk until the type is
+   unreadable (9.35px was measured at 1280 under the old rule).
 
-   Everything here is geometry. `.book__column` already sizes itself in `cqw`
-   against the face, so widening the face is the entire fix — there is no
-   separate font rule for this mode, and no opportunity for the two modes to
-   disagree about the margins.
-
-   The folio is unchanged: one leaf still shows one parser page under its own
-   number, so the pagination claim is exactly what it was. See ScriptBook's
-   SPREAD_NEEDS_PX for where the threshold comes from. */
+   Everything is geometry. The column sizes itself in `cqw` against the face,
+   so a narrower face scales the whole page, type and margins together, and
+   there is no second font rule for this mode to disagree with. */
 
 .book--single .book__stage {
   /* One US Letter page. */
-  aspect-ratio: 17 / 22;
+  width: min(100%, var(--book-page, 680px));
+  aspect-ratio: 8.5 / 11;
   margin: 0 auto;
 }
-.book--single .book__leaf { width: 100%; }
+.book--single .book__leaf { width: 100%; border-radius: 4px; }
 /* No spine, so no spine shadow — the inset that reads as binding on a spread
    reads as a smudge on a single page. */
-.book--single .book__leaf--left {
-  box-shadow: 0 0 0 1px var(--rule), 0 2px 18px -12px rgba(28, 24, 20, 0.4);
-}
+.book--single .book__leaf--left { box-shadow: var(--shadow-3), 0 0 0 1px var(--rule-faint); }
 .book--single .book__turning { width: 100%; }
 .book--single .book__turning--fwd { left: 0; transform-origin: left center; }
 .book--single .book__turning--back { left: 0; transform-origin: right center; }
+
+/* ── THE SCRIPT AS ONE SHEET (ScreenplayFlow): the production house's raw
+   script and scene panel. preview36's `.raw-script` card — paper, a border,
+   12px corners, centred, at most 760px — with the same inches inside it as a
+   page of the book, and a dashed rule where the parser's page turns. ── */
+
+.book__flow {
+  --font-script: 'Courier Prime', 'Courier New', Courier, monospace;
+  container-type: inline-size;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 0;
+  border: 1px solid var(--rule-soft);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.book__flow-text {
+  padding: 5.882cqw 11.765cqw 5.882cqw 17.647cqw;   /* 0.5in top and foot, the page's side margins */
+  font-family: var(--font-script);
+  font-size: 1.961cqw;
+  line-height: 1;
+  white-space: pre-wrap;
+  color: var(--ink);
+}
+/* Where the parser's page turns: a dashed rule across the card, the page's
+   number at its top right (7.5in), and the next line from the top. */
+.book__flow-break {
+  display: flex; justify-content: flex-end;
+  margin: 2em -11.765cqw 1em -17.647cqw;
+  padding: .5em 11.765cqw 0 0;
+  border-top: 1px dashed var(--rule);
+  color: var(--ink-tertiary);
+}
+.book__flow-break--first { margin: 0 0 1em; padding: 0; border-top: 0; }
+/* A scene the breakdown added: not the parser's, said so above its heading. */
+.book__added { margin: 0 0 1em; font: italic 500 .8em/1 var(--font-sans); color: var(--ink-tertiary); }
+.book__flow-scene .book__heading { position: relative; }
+
+/* ── PRINTED: every page, one to an A4 sheet (`printable`), after a cover.
+
+   An A4 sheet is 2.7% narrower than Letter, so the Letter page is set at
+   97.3% — 11.7pt type, every margin in proportion — rather than cropping its
+   right margin: the sheet reads exactly as the page on screen does, and the
+   page's 55 lines leave A4's extra length at the foot. Paper is white and the
+   ink is black whatever the theme. The print copy is mounted only while the
+   browser prints, so on screen there is nothing here. ── */
+
+.book__print { display: none; }
+@page screenplay { size: A4 portrait; margin: 0; }
+@media print {
+  body:has(> .book__print) > :not(.book__print) { display: none !important; }
+  html:has(> body > .book__print), html:has(> body > .book__print) body { background: #fff; }
+  .book__print { display: block; --font-script: 'Courier Prime', 'Courier New', Courier, monospace; }
+  .book__sheet {
+    page: screenplay;
+    position: relative;
+    width: 210mm;
+    height: 297mm;
+    overflow: hidden;
+    break-after: page;
+    page-break-after: always;
+    background: #fff;
+    color: #000;
+  }
+  .book__sheet:last-child { break-after: auto; page-break-after: auto; }
+  .book__sheet .book__column { overflow: visible; color: #000; }
+  .book__sheet .book__face,
+  .book__sheet .book__slug,
+  .book__sheet .book__num,
+  .book__sheet .book__folio { color: #000; }
+  .book__sheet .book__paren { color: #000; }
+  .book__sheet .book__folio-ours { color: #444; }
+  .book__sheet--cover {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12pt;
+    font-family: var(--font-script); font-size: 12pt; text-align: center;
+  }
+  .book__cover { display: flex; flex-direction: column; align-items: center; gap: 12pt; }
+  .book__cover-title { font-size: 14pt; text-transform: uppercase; text-decoration: underline; }
+}
 
 /* ── ASSIGNING COLOURS, AND WHICH PATH A GARMENT WILL RENDER THROUGH ──
 
@@ -8225,6 +8402,9 @@ th.spec-table__base-col { background: var(--rule-strong); }
   background: var(--surface); border-left: 1px solid var(--rule-soft);
   padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md);
   overflow-y: auto; z-index: 20; box-shadow: -8px 0 24px rgba(0, 0, 0, .08);
+  /* The floating helper (.caih: 54px tall, 14px up) covers this panel's bottom-right corner. Room at the foot lets
+     the last actions — "Create Design Request →" — scroll clear of it, and scrolling to a control stops above it. */
+  padding-bottom: calc(var(--space-lg) + 80px); scroll-padding-bottom: 80px;
 }
 .moodboards__detail-head { display: flex; align-items: center; justify-content: space-between; }
 .moodboards__detail-eyebrow {

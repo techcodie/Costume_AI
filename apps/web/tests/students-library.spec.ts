@@ -83,13 +83,14 @@ async function openLibrary(page: Page): Promise<void> {
 }
 
 test.describe('students library', () => {
-  test('is reachable from the Students nav and shows every category, honestly empty on a fresh org', async (
+  test('is one click from the student’s Moodboard and shows every category, honestly empty on a fresh org', async (
     { page, context },
   ) => {
+    // The study library is a page beyond preview36's student sidebar; it sits where its pictures are pinned.
     const org = await seedOrg('students-library-nav');
     await useSession(context, org);
-    await page.goto('/students');
-    await page.getByTestId('student-nav-student-library').click();
+    await page.goto('/students/moodboards');
+    await page.getByTestId('student-moodboards-library').click();
     await expect(page).toHaveURL(/\/students\/library/);
     await expect(page.getByTestId('students-library-page')).toBeVisible();
 
@@ -252,11 +253,20 @@ test.describe('students library', () => {
 });
 
 test.describe('students glossary', () => {
-  test('is reachable from the Students nav and shows real, repository-sourced terms', async ({ page, context }) => {
+  test('keeps its address and shows real, repository-sourced terms; a student’s My Library ▾ → Glossary has the same terms', async ({ page, context }) => {
     const org = await seedOrg('students-glossary-nav');
+    const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    try { await sql`update users set persona = 'student' where id = ${org.userId}::uuid`; } finally { await sql.end({ timeout: 5 }); }
     await useSession(context, org);
-    await page.goto('/students');
-    await page.getByTestId('student-nav-student-glossary').click();
+    // preview36's student reaches the glossary from the Menu bar's My Library; the product's own terms are there too.
+    await page.goto('/students/assignments');
+    await expect(page.getByTestId('menu-library')).toBeVisible();
+    await page.getByTestId('menu-library').click();
+    await page.getByTestId('menu-entry-glossary').click();
+    await expect(page).toHaveURL(/\/designer\/articles\?tab=glossary/);
+    await expect(page.locator('[data-testid="glossary-term"][data-term]')).not.toHaveCount(0);
+    // …and the Students glossary page still renders at its address.
+    await page.goto('/students/glossary');
     await expect(page).toHaveURL(/\/students\/glossary/);
     await expect(page.getByTestId('students-glossary-page')).toBeVisible();
 

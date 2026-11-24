@@ -7,7 +7,8 @@
  * ten days, done although its date has passed, and open with no date at all.
  * The cards say how near each is; "Coming up" lists only the three open dated
  * ones, the late one first and then the nearest, and counts the undated one
- * rather than dropping it. A done request is never "overdue".
+ * rather than dropping it. A done request is never "overdue". On Tailor
+ * Requests it is folded to one line that opens; on the desk it is open.
  *
  * Rows are found by `data-request` (an id), never by position; where ORDER is
  * the claim — the strip's own sort — it is read as the sequence of those ids,
@@ -58,6 +59,10 @@ test('a production reads how near each due date is, and Coming up leads with wha
   await page.goto('/tailor-requests');
   await expect(page.getByTestId('tailor-requests')).toHaveAttribute('data-phase', 'ready');
   const strip = page.getByTestId('coming-up');
+  // On Tailor Requests it is one line at the head of the Requests tab (preview36 has the cards straight under the tabs); it opens.
+  await expect(strip).not.toHaveAttribute('open');
+  await page.getByTestId('coming-up-open').click();
+  await expect(strip).toHaveAttribute('open', '');
   await expectCardsAndStrip((id) => page.locator(`[data-testid="request-card"][data-request="${id}"]`), strip, ids);
   // Across every workshop, each row names the workshop it went to.
   await expect(strip.locator(`[data-request="${ids.late}"] small`)).toContainText(w.vendorName);

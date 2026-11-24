@@ -31,6 +31,8 @@ test('a fresh org: one production, nothing to chart yet, and its card says it ha
   await pageReady(page);
   await expect(page.getByTestId('budget-tile-productions')).toHaveText('1');
   await expect(page.getByTestId('budget-tiles')).toContainText('0 with a budget plan');
+  // preview36's first tile label, and its section title for the cards.
+  await expect(page.getByTestId('budget-tiles').locator('dt').first()).toHaveText('Projects');
   await expect(page.getByTestId('budget-against-empty')).toBeVisible();
   await expect(page.getByTestId('budget-columns-empty')).toBeVisible();
   const card = page.locator(`[data-testid="budget-card"][data-project="${org.projectId}"]`);

@@ -9,6 +9,9 @@
  *     is not counted even after notes, and an approved one is not counted;
  *   - each look carries the same verdict (`awaitingNotes`) on the look-review read;
  *   - the director's "Awaiting your notes" says the same number for the same production;
+ *   - `approved` counts the looks whose newest round is an approval, by the
+ *     portal's `statusOf` — so a look approved and then sent back is not
+ *     approved, and a look with no review is not (preview36's "Looks approved");
  *   - a production with no looks is listed with zeros, never left out;
  *   - another organisation's production and looks are not in the answer (RLS);
  *   - a guest's token is refused with the guest sentence.
@@ -101,7 +104,7 @@ afterAll(async () => {
   await owner?.end({ timeout: 5 });
 });
 
-interface Counted { projectId: string; looks: number; toReview: number }
+interface Counted { projectId: string; looks: number; toReview: number; approved: number }
 
 describe('GET /v1/designer-house/hierarchy', () => {
   it('counts the looks waiting for review by the portal’s rule, per production, and lists an empty one as zeros', async () => {
@@ -112,9 +115,10 @@ describe('GET /v1/designer-house/hierarchy', () => {
     const of = (id: string): Counted | undefined => rows.find((p) => p.projectId === id);
     // In review (a picture, no round) and changes requested (newest round notes); not the approved,
     // not the one with no review, and not the one with notes but no picture to look at.
-    expect(of(ids.main)).toEqual({ projectId: ids.main, looks: 5, toReview: 2 });
-    expect(of(ids.second)).toEqual({ projectId: ids.second, looks: 1, toReview: 1 });
-    expect(of(ids.empty)).toEqual({ projectId: ids.empty, looks: 0, toReview: 0 });
+    // Approved: only the look whose newest round is an approval — not "Travel coat", approved and then sent back.
+    expect(of(ids.main)).toEqual({ projectId: ids.main, looks: 5, toReview: 2, approved: 1 });
+    expect(of(ids.second)).toEqual({ projectId: ids.second, looks: 1, toReview: 1, approved: 0 });
+    expect(of(ids.empty)).toEqual({ projectId: ids.empty, looks: 0, toReview: 0, approved: 0 });
   });
 
   it('gives each look the same verdict on the look-review read', async () => {
@@ -137,7 +141,7 @@ describe('GET /v1/designer-house/hierarchy', () => {
     expect((mine.json() as { productions: Counted[] }).productions.some((p) => p.projectId === ids.elsewhere)).toBe(false);
     const theirs = await app.inject({ method: 'GET', url: '/v1/designer-house/hierarchy', headers: h('stranger', OTHER_ORG) });
     expect(theirs.statusCode, theirs.body).toBe(200);
-    expect((theirs.json() as { productions: Counted[] }).productions).toEqual([{ projectId: ids.elsewhere, looks: 1, toReview: 1 }]);
+    expect((theirs.json() as { productions: Counted[] }).productions).toEqual([{ projectId: ids.elsewhere, looks: 1, toReview: 1, approved: 0 }]);
   });
 
   it('refuses a guest with the guest sentence', async () => {

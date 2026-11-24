@@ -47,12 +47,23 @@ test('Size Universe: after Sizes & Measurements for every role; its tables name 
 
   await page.goto('/size-universe');
   await expect(page.getByTestId('size-universe')).toBeVisible();
+  // preview36's own card opens the page, and the three parts follow it.
+  await expect(page.getByTestId('size-universe-hero').getByRole('heading', { level: 2 })).toHaveText('Size Universe');
+  // Both are waited on first: the order read below is one-shot.
+  await expect(page.getByTestId('size-systems')).toBeAttached();
+  expect(await page.evaluate(() => {
+    const hero = document.querySelector('[data-testid="size-universe-hero"]');
+    const systems = document.querySelector('[data-testid="size-systems"]');
+    return hero !== null && systems !== null && (hero.compareDocumentPosition(systems) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  }), 'the card comes before the size systems').toBe(true);
   await expect(page.getByTestId('nav-size-universe')).toHaveAttribute('aria-current', 'page');
   // Right after Sizes & Measurements in the sidebar as drawn.
   const order = await page.locator('[data-testid^="nav-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')));
   expect(order.indexOf('nav-size-universe')).toBe(order.indexOf('nav-sizes') + 1);
   expect(order.indexOf('nav-sizes')).toBeGreaterThanOrEqual(0);
-  await expect(page.getByTestId('page-purpose')).toHaveText('Size guides · Body types · Conversions');
+  // preview36's title for the page, its name and its gold descriptor (the look as preview36 draws it, 24 November 2026).
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Size Universe · Understanding sizes for everyone');
+  await expect(page.getByRole('heading', { level: 1 }).locator('em')).toHaveText('Understanding sizes for everyone');
 
   // Tables and their sources: the same count. None is shipped, and the page says so.
   const shown = page.getByTestId('size-table');

@@ -33,6 +33,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { OPEN_CARE_EVENT, OPEN_TRAINING_EVENT, telHref } from '../lib/care';
 import { visibleNavKeys } from '../lib/role-nav';
 import { useCare } from './CareContext';
+import { FluentIcon } from './FluentIcon';
 import { NavIcon } from './NavIcon';
 import { TrainingVideos } from './TrainingVideos';
 
@@ -116,14 +117,14 @@ export function CareStrip({ persona, role }: {
       {/* Posting a lead is for the roles that see Freelance gigs (lib/role-nav.ts): hidden, not forbidden. */}
       {visible === null || visible.has('gigs') ? (
         <Link href="/gigs?post=1" className="care-strip__pill" data-testid="care-strip-post">
-          <NavIcon name="plus" />
+          <FluentIcon name="plus" size={14} />
           <span>Post a lead</span>
         </Link>
       ) : null}
       {/* The Library is the studio's: hidden where a role does not see it — a guest, whose token cannot read it. */}
       {visible === null || visible.has('my-library') ? (
         <Link href="/library" className="care-strip__pill care-strip__pill--lib" data-testid="care-strip-library">
-          <NavIcon name="library" />
+          <FluentIcon name="file-folder" size={14} />
           <span>Library</span>
         </Link>
       ) : null}

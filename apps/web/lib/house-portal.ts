@@ -12,6 +12,8 @@
  * character opens inside Scenes & Characters or Script, as the design's
  * `sceneDetail` and `charDetail` do. No React here, so a spec can import it.
  */
+import type { BodyElement } from './api';
+
 export const HOUSE_TABS = [
   { key: 'team', label: 'Team' },
   { key: 'breakdown', label: 'Scenes & Characters' },
@@ -58,8 +60,23 @@ export interface HouseBreakdown {
 
 export interface HouseLook { costumeId: string; name: string; garments: string[] }
 
+/**
+ * What the page sets a scene's text from (23 November 2026): the number the
+ * script PRINTS — null on a spec script, never our position — and the
+ * parser's own classified lines with their pages. Optional, so a response
+ * from before the route carried them still reads, as the stored text.
+ */
+export interface HouseSceneLayout {
+  displayNumber?: string | null;
+  bodyElements?: BodyElement[];
+  pageStart?: number | null;
+  pageEnd?: number | null;
+  printedPageStart?: string | null;
+  printedPageEnd?: string | null;
+}
+
 export interface HouseScene {
-  scene: { key: string; label: string; heading: string; body: string };
+  scene: { key: string; label: string; heading: string; body: string } & HouseSceneLayout;
   characters: { id: string | null; name: string; actor: string | null; looks: HouseLook[] }[];
 }
 
@@ -70,7 +87,7 @@ export interface HouseCharacter {
 }
 
 export interface HouseScript {
-  scenes: { key: string; label: string; heading: string; body: string; characters: SpeakingCharacter[]; garments: number }[];
+  scenes: ({ key: string; label: string; heading: string; body: string; characters: SpeakingCharacter[]; garments: number } & HouseSceneLayout)[];
   characters: { id: string; name: string; garments: number }[];
   counts: { scenes: number; characters: number; looks: number; garments: number };
 }

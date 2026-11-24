@@ -1,6 +1,7 @@
 /**
- * DESIGN & STYLING: THE TRY-ON IS ON A PERSON (preview36 8571–8600; D45 —
- * flat 2D, never 3D).
+ * 3D DESIGN & STYLING: THE TRY-ON IS ON A PERSON, DRAWN FROM THREE SIDES
+ * (preview36 8571–8600; a 2D figure turned to front, side and back — not a 3D
+ * render, and the page says so).
  *
  * The garment used to be drawn on no body. It is now laid over the croquis's
  * own figure (`drawBody` / `BodyFigure`, reused, not edited). What is asserted
@@ -36,7 +37,8 @@ test('the garment hangs on the drawn body, follows the build, and keeps its colo
   const preview = page.getByTestId('styling-preview');
   await expect(preview).toHaveAttribute('data-garment', 'tshirt');
   await expect(preview).toHaveAttribute('data-build', 'woman');
-  await expect(preview).toContainText('2D preview — not a 3D render');
+  await expect(preview).toContainText('Drawn from three sides');
+  await expect(preview).toContainText('not a 3D render');
   const figure = preview.getByTestId('body-mini-figure');
   await expect(figure).toHaveCount(1);
   const garment = page.getByTestId('styling-tryon-garment');
@@ -147,3 +149,42 @@ test('a mood board picture dragged onto the figure is laid on the garment', asyn
   await expect(pick).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('styling-preview-layer')).toBeVisible();
 });
+
+test('3D design & styling: the figure turns to front, side and back, and the page says it is drawn from three sides', async ({ page, context }) => {
+  const org = await seedOrg('styling-turn');
+  await useSession(context, org);
+  await page.goto('/designer/styling');
+  await pageReady(page);
+  // preview36's label in the sidebar, and its head and line on the page.
+  await expect(page.getByTestId('nav-dh-styling')).toContainText('3D design & styling');
+  await expect(page.getByTestId('styling-head').getByRole('heading', { level: 2 })).toHaveText('3D Design & Styling Workspace');
+  await expect(page.getByTestId('styling-three-sides')).toContainText('Drawn from three sides — front, side and back');
+  await expect(page.getByTestId('styling-three-sides')).toContainText('not a 3D render');
+
+  const preview = page.getByTestId('styling-preview');
+  const garment = page.getByTestId('styling-tryon-garment');
+  const figure = preview.getByTestId('body-mini-figure');
+  await expect(preview).toHaveAttribute('data-view', 'front');
+  await expect(page.getByTestId('styling-view-front')).toHaveAttribute('aria-checked', 'true');
+  const frontTee = await box(garment);
+  const frontSrc = await garment.locator('img').getAttribute('src');
+  expect(frontSrc, 'the front template is drawn').toMatch(/^data:image\/svg\+xml;base64,/);
+
+  // From the side: the figure in profile, the tee edge-on — narrower, as tall, and still on the body.
+  await page.getByTestId('styling-view-side').click();
+  await expect(preview).toHaveAttribute('data-view', 'side');
+  await expect(page.getByTestId('styling-view-side')).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(async () => (await box(garment)).width).toBeLessThan(frontTee.width * 0.8);
+  const sideTee = await box(garment);
+  expect(Math.abs(sideTee.height - frontTee.height), 'edge-on, the same height').toBeLessThan(2);
+  const sideTorso = await box(figure.locator('[data-part="torso"]'));
+  expect(sideTee.x, 'over the profile torso, on its left').toBeLessThan(sideTorso.x + sideTorso.width);
+  expect(sideTee.x + sideTee.width, 'and on its right').toBeGreaterThan(sideTorso.x);
+
+  // From behind: the template's own back, at the front's width (the back is the front's outline).
+  await page.getByTestId('styling-view-back').click();
+  await expect(preview).toHaveAttribute('data-view', 'back');
+  await expect.poll(async () => garment.locator('img').getAttribute('src')).not.toBe(frontSrc);
+  await expect.poll(async () => Math.round((await box(garment)).width)).toBe(Math.round(frontTee.width));
+});
+

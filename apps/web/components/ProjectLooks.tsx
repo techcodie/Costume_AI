@@ -8,11 +8,11 @@ import { readSession } from '../lib/proxy';
 import { loadActors, loadCharacters, loadLooks, type LookSummary } from '../lib/project-profile';
 import { LookReviewDesk, type DeskCharacter } from './LookReviewDesk';
 
-export async function ProjectLooks({ projectId, director, characterId, lookId }: {
+export async function ProjectLooks({ projectId, director, characterId }: {
   projectId: string;
   director: string | null;
+  /** The address's `?character=`, so the page opens on that character's looks. A choice made on the page is read there. */
   characterId: string | null;
-  lookId: string | null;
 }): Promise<React.ReactElement> {
   const session = await readSession();
   if (session === null) return <p className="prj__note" role="alert">Not signed in.</p>;
@@ -39,7 +39,6 @@ export async function ProjectLooks({ projectId, director, characterId, lookId }:
       actorsUnread={!actors.ok}
       characterId={chosen?.id ?? null}
       looks={looks}
-      lookId={lookId}
     />
   );
 }

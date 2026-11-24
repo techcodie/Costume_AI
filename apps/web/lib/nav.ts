@@ -49,9 +49,10 @@
  * The sidebar is the approved design's, for the costume designer, as
  * `preview36.html` draws it once every layer has run (layers 26, 30, 31 and
  * 34 regroup it): MY SPACE, DESIGN STUDIO / CREATE, OPERATIONS, RESOURCES,
- * INSPIRATION — item for item and in its order, with one deliberate label
- * difference: "Design & styling", not "3D design & styling" (D45: the try-on
- * is flat, and a label must not promise 3D). Dashboard left the designer's
+ * INSPIRATION — item for item, in its order and with its labels, "3D design &
+ * styling" included: the try-on turns its figure to front, side and back, and
+ * the page says it is drawn from three sides (the user overruled D45's label,
+ * 23–24 November 2026: preview36 is the specification). Dashboard left the designer's
  * menu in layer 26; `/dashboard` lights Designer House. Every other role's
  * sidebar is preview36's list for that role, in lib/role-nav.ts.
  *
@@ -193,10 +194,10 @@ export const GROUPS: NavGroup[] = [
          every production's boards side by side; it does not sync with Pinterest. */
       { key: 'dh-moodboards', icon: '⌘', name: 'Pinterest board', href: '/designer/moodboards' },
       { key: 'dh-made-to-measure', icon: '◹', name: 'Made to measure', href: '/designer/made-to-measure' },
-      /* THE ONE DELIBERATE LABEL DIFFERENCE: preview36 says "3D design &
-         styling". The try-on is flat (D45), so the label does not promise 3D.
+      /* preview36's label. The try-on turns its figure to front, side and back,
+         and the page says it is drawn from three sides — not a 3D render.
          Embroidery Studio is its tab: it puts embroidery on a costume. */
-      { key: 'dh-styling', icon: '✎', name: 'Design & styling', href: '/designer/styling', also: ['embroidery'] },
+      { key: 'dh-styling', icon: '✎', name: '3D design & styling', href: '/designer/styling', also: ['embroidery'] },
       { key: 'dh-tech-packs', icon: '▣', name: 'Tech pack creator', href: '/designer/tech-packs' },
       { key: 'dh-measurements', icon: '◹', name: 'Measurements library', href: '/designer/measurements' },
     ],
@@ -289,13 +290,14 @@ export const WORKSHOP_GROUP: NavGroup = {
  * palette (which every role shares) does not offer a second "Community" or
  * "Patterns".
  *
- * Keys are the pages' own: `student-*` are StudentNav's keys, so a page of
- * the workspace and the student's sidebar name it alike.
+ * Keys are the pages' own: a Students page passes its `student-*` key to
+ * PageShell, so the page and the student's sidebar name it alike.
  */
 export const ROLE_ITEMS: readonly NavItem[] = [
   /* `/home` passes the key `roles` (as `/account` does), so Home is current there. */
   { key: 'role-home', icon: '⌂', name: 'Home', href: '/home', also: ['roles'] },
-  { key: 'student-assignments', icon: '▤', name: 'Assignments', href: '/students/assignments' },
+  /* The student's home. The workspace's old landing (Start here) and Instructor Feedback live under it. */
+  { key: 'student-assignments', icon: '▤', name: 'Assignments', href: '/students/assignments', also: ['students', 'student-feedback'] },
   { key: 'student-budgeting', icon: '₹', name: 'Budgeting', href: '/students/budgeting' },
   { key: 'student-patterns', icon: '▦', name: 'Patterns', href: '/students/patterns' },
   { key: 'student-prints', icon: '▦', name: 'Prints', href: '/students/prints' },
@@ -310,6 +312,34 @@ export const ROLE_ITEMS: readonly NavItem[] = [
 ];
 
 /**
+ * EVERY STUDENTS PAGE BY ITS KEY, with the name it is called by — the
+ * breadcrumb's last step and the helper's page name. A student reaches each
+ * through preview36's one sidebar and Menu bar (the students section as
+ * preview36 draws it, 23–24 November 2026); the pages beyond those lists
+ * light the item they belong to (Instructor Feedback lights Assignments).
+ */
+const STUDENT_PAGE_NAMES: Readonly<Record<string, string>> = {
+  students: 'Start here',
+  'student-assignments': 'Assignments',
+  'student-feedback': 'Instructor Feedback',
+  'student-community': 'Community',
+  'student-chat': 'Chat',
+  'student-laws': 'Fashion Laws',
+  'student-budgeting': 'Budgeting',
+  'student-patterns': 'Patterns',
+  'student-prints': 'Prints',
+  'student-styles': 'Styles',
+  'student-closet': 'Closet',
+  'student-library': 'Library',
+  'student-glossary': 'Glossary',
+  'student-moodboards': 'Moodboard',
+};
+
+export function studentPageName(key: string): string | undefined {
+  return STUDENT_PAGE_NAMES[key];
+}
+
+/**
  * THE MENU BAR (preview36 markup 6856; layers 31, 33, 34 and 35 reshape it),
  * as the rendered preview draws it for each role once every layer has run.
  * Each entry's `key` is the page key that page passes to `PageShell`.
@@ -319,8 +349,8 @@ export const ROLE_ITEMS: readonly NavItem[] = [
  * The dropdowns hold exactly preview36's entries (its `#tnSub` row, layer 30):
  * My Library — Closet, Brands, E-Commerce, Articles, Glossary; Design Studio
  * — Pinterest Moodboard, Made to Measure, Measurements Library, Design &
- * Styling, Tech Pack Creator. "Design & Styling" is the one deliberate label
- * difference, as in the sidebar (D45). What the Menu bar carried beyond
+ * Styling, Tech Pack Creator — preview36's labels, "3D Design & Styling" too, as
+ * in the sidebar. What the Menu bar carried beyond
  * preview36 lives inside the page it belongs to: the Library (All folders) is
  * the care strip's 📁 Library pill, Embroidery Studio a tab of Design &
  * styling, Design Requests a tab of Mood board.
@@ -356,8 +386,8 @@ export const MENU_DROPDOWNS: MenuDropdown[] = [
       { key: 'dh-moodboards', name: 'Pinterest Moodboard', href: '/designer/moodboards', icon: '⌘', testid: 'designer-entry-moodboards' },
       { key: 'dh-made-to-measure', name: 'Made to Measure', href: '/designer/made-to-measure', icon: '◹', testid: 'designer-entry-made-to-measure' },
       { key: 'dh-measurements', name: 'Measurements Library', href: '/designer/measurements', icon: '◹', testid: 'designer-entry-measurements' },
-      /* preview36's "3D Design & Styling": the try-on is flat (D45). */
-      { key: 'dh-styling', name: 'Design & Styling', href: '/designer/styling', icon: '✎', testid: 'designer-entry-styling' },
+      /* preview36's "3D Design & Styling": the figure is drawn from three sides. */
+      { key: 'dh-styling', name: '3D Design & Styling', href: '/designer/styling', icon: '✎', testid: 'designer-entry-styling' },
       { key: 'dh-tech-packs', name: 'Tech Pack Creator', href: '/designer/tech-packs', icon: '▣', testid: 'designer-entry-tech-packs' },
     ],
   },
@@ -469,7 +499,7 @@ const TAB_PAGES: NavItem[] = [
   { key: 'dashboard', icon: '▦', name: 'Production Home', href: '/dashboard' },
   /* Left the Menu bar for the page they belong to (navigation as preview36):
      the Library is the care strip's 📁 Library pill and lights Articles &
-     knowledge; Embroidery Studio is Design & styling's tab; Design Requests is
+     knowledge; Embroidery Studio is 3D design & styling's tab; Design Requests is
      Mood board's. */
   { key: 'my-library', icon: '▥', name: 'Library', href: '/library' },
   { key: 'embroidery', icon: '❋', name: 'Embroidery Studio', href: '/embroidery' },
@@ -480,7 +510,8 @@ const TAB_PAGES: NavItem[] = [
   { key: 'breakdown', icon: '▩', name: 'Breakdown Export', href: '/breakdown/print' },
   { key: 'history', icon: '⟲', name: 'Revision History', href: '/history' },
   { key: 'budget', icon: '₹', name: 'Budget plan', href: '/budget' },
-  { key: 'designer-research', icon: '¶', name: 'Research notes', href: '/designer/research' },
+  /* preview36's "AI Research" tab: the working research and your private notes. */
+  { key: 'designer-research', icon: '¶', name: 'Designer House · AI Research', href: '/designer/research' },
   /* preview36 layer 23: Designer House's Projects and Team hierarchy tabs.
      Named for the palette, where "Projects" alone is the sidebar's list. */
   { key: 'designer-projects', icon: '⌂', name: 'Designer House · Projects', href: '/designer/projects' },

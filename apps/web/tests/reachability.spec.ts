@@ -16,6 +16,7 @@ import { expect, test } from '@playwright/test';
 /* From lib/, not components/ — see lib/nav.ts for why the inventory is split. */
 import { BUILT_ITEM_KEYS, NAV_ITEM_COUNT } from '../lib/nav';
 import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
+import { openProjectsManage } from './projects-helpers';
 
 const APP_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '../app');
 
@@ -187,6 +188,9 @@ test.describe('what a person can now reach', () => {
     await useSession(context, org);
 
     await page.goto('/projects');
+    // preview36's cards first; the table and the switcher are under "Manage productions".
+    await expect(page.getByTestId('project-card')).toHaveCount(1);
+    await openProjectsManage(page);
     await expect(page.getByTestId('projects-page')).toBeVisible();
     await expect(page.getByTestId('project-row')).toHaveCount(1);
     await expect(page.getByTestId('project-current')).toBeVisible();

@@ -2,12 +2,13 @@
 
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 
 import { CARRIES_SCRIPT, GROUPS, currentIn, groupSlug, type NavCounts } from '../lib/nav';
-import { NAV_FOLDS_STORAGE_KEY, NAV_RAIL_STORAGE_KEY } from '../lib/themes';
+import { NAV_FOLDS_STORAGE_KEY, NAV_RAIL_STORAGE_KEY, restoreBootAttributes } from '../lib/themes';
 import { CommandPalette, OPEN_PALETTE_EVENT } from './CommandPalette';
 import { NavIcon } from './NavIcon';
+import { NavTile } from './NavTile';
 import { SidebarCareButton, SidebarCareLine } from './SidebarCare';
 import { ROLE_SIDEBARS, sidebarFor } from '../lib/role-nav';
 import { ThemePicker } from './ThemePicker';
@@ -124,6 +125,9 @@ export function NavFrame({ label, children, persona = null }: {
      button is disabled until it can answer, so nothing presses a dead button. */
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => { setHydrated(true); }, []);
+  /* A hydration failure rebuilds <html> without what THEME_BOOT set (the theme, the folds, hidden guides): put it
+     back before any child's effect reads it — a layout effect runs ahead of every passive one (lib/themes.ts). */
+  useLayoutEffect(() => { restoreBootAttributes(); }, []);
 
   // Navigating closes the drawer: a link inside it was the way out.
   useEffect(() => { setOpen(false); }, [pathname]);
@@ -204,17 +208,45 @@ export function NavBrand({ version }: { version: string }): React.ReactElement {
 export interface SidebarPlan { name: string; colour: string }
 
 /**
- * The profile block at the foot of the rail: avatar initial, name, role chip,
- * and preview36's `.plan-chip` ("<Plan> plan ›", in the plan's colour) to
- * Plans & pricing. The chip is its own link beside the profile's: a link
- * inside a link is not allowed.
+ * preview36's "Sign out" (`.signout-btn`), at the right of the profile block.
+ * The same call as Account settings' button: the session ends on the server,
+ * its cookies are cleared, and the sign-in opens. Disabled until React can
+ * answer, so an early click is never swallowed.
+ */
+function SignOutButton(): React.ReactElement {
+  const [hydrated, setHydrated] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setHydrated(true); }, []);
+  return (
+    <button
+      type="button"
+      className="sidebar__signout"
+      data-testid="sidebar-sign-out"
+      disabled={!hydrated || busy}
+      onClick={() => {
+        setBusy(true);
+        void fetch('/api/account/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+          .catch(() => null)
+          .then(() => { window.location.assign('/sign-in'); });
+      }}
+    >
+      Sign out
+    </button>
+  );
+}
+
+/**
+ * The profile block at the foot of the rail, as preview36 draws it: avatar
+ * initial, name, role chip, preview36's `.plan-chip` ("<Plan> plan ›", in the
+ * plan's colour) to Plans & pricing, and Sign out at the right. The chip is
+ * its own link beside the profile's: a link inside a link is not allowed.
  */
 export function NavProfile({ me, plan = null }: { me: SidebarMe; plan?: SidebarPlan | null }): React.ReactElement {
   const name = me.displayName ?? me.email;
   // A role other than the designer's opens its own home (Update 5, Prompt 6); a designer's profile opens Settings, as before.
   const home = me.persona != null && me.persona !== 'designer';
   return (
-    <>
+    <div className="sidebar__me">
     <Link href={home ? '/home' : '/settings'} className="sidebar__profile" data-testid="sidebar-profile" data-tip={home ? 'Your home' : 'Settings'}>
       <span className="sidebar__avatar" aria-hidden="true">{name.trim().charAt(0).toUpperCase()}</span>
       <span className="sidebar__profile-info">
@@ -224,10 +256,11 @@ export function NavProfile({ me, plan = null }: { me: SidebarMe; plan?: SidebarP
         </span>
       </span>
     </Link>
+    <SignOutButton />
     {plan === null ? null : (
       <Link href="/plans" className="plan-chip" style={{ '--pc': plan.colour } as React.CSSProperties} data-testid="plan-chip">{plan.name} plan ›</Link>
     )}
-    </>
+    </div>
   );
 }
 
@@ -318,8 +351,10 @@ export function Sidebar({ active, counts = null, me = null, extraCounts = {}, pl
             that list cut down to what a guest's token can use (lib/role-nav.ts `sidebarFor`). */}
         {groups.map((group) => {
           if (group.items.length === 0) return null;
-          const items = group.items.map((item) => {
+          /* Each icon in its tinted tile, as preview36 draws it (lib/nav-tiles.ts; its place in the group is the tint of an item that file does not list). */
+          const items = group.items.map((item, i) => {
             const built = item.href !== undefined;
+            const tile = <NavTile itemKey={item.key} position={i + 1} persona={me?.persona ?? null} />;
             if (!built) {
               return (
                 <div
@@ -330,7 +365,7 @@ export function Sidebar({ active, counts = null, me = null, extraCounts = {}, pl
                   data-built="false"
                   data-tip={`${item.name} — not built yet`}
                 >
-                  <span className="nav__icon" aria-hidden="true"><NavIcon name={item.key} /></span>
+                  {tile}
                   <span>{item.name}</span>
                   <span className="nav__soon">SOON</span>
                 </div>
@@ -350,7 +385,7 @@ export function Sidebar({ active, counts = null, me = null, extraCounts = {}, pl
                 data-built="true"
                 data-tip={item.name}
               >
-                <span className="nav__icon" aria-hidden="true"><NavIcon name={item.key} /></span>
+                {tile}
                 <span>{item.name}</span>
                 {figure === null || figure === undefined ? null : (
                   <span className="sidebar__count" data-testid={`sidebar-count-${item.key}`}>{figure}</span>

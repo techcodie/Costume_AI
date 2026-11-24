@@ -65,7 +65,9 @@ test('a paper bill: tagged by identity, named back, kept, and not counted in the
 
   await page.goto('/designer/billing');
   // The totals are the recorded bills', and there are none.
-  await expect(page.getByTestId('billing-summary-empty')).toBeVisible();
+  await expect(page.getByTestId('billing-tile-money-out')).toContainText('None yet');
+  // preview36's "＋ New purchase bill": upload a bill you received, or create one.
+  await page.getByTestId('billing-new-purchase').getByText('＋ New purchase bill').click();
   await page.getByTestId('billing-paper').click();
   await expect(page).toHaveURL(/\/designer\/billing\/upload$/);
   await expect(page.getByTestId('paper-empty')).toBeVisible();
@@ -107,7 +109,8 @@ test('a paper bill: tagged by identity, named back, kept, and not counted in the
     await other.close();
   }
   await page.goto('/designer/billing');
-  await expect(page.getByTestId('billing-summary-empty')).toBeVisible();
+  // A bill kept from paper is not a recorded bill: Money out still has nothing in it.
+  await expect(page.getByTestId('billing-tile-money-out')).toContainText('None yet');
 });
 
 test('a sales bill prints in the look chosen, and the choice is remembered', async ({ page, context }) => {

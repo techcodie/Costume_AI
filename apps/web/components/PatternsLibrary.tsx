@@ -12,6 +12,12 @@
  * Download always goes through `/api/pattern-file/<id>`, which serves an
  * attachment with nosniff and a sandboxing policy — an SVG is never rendered
  * inline from here.
+ *
+ * Two layouts. `board` (the default, a workshop's Patterns tab) is the panel.
+ * `p36` is the designer's Patterns as preview36 draws `dw-patterns` (design
+ * 8291–8330): "Master Pattern Library" with its count and line, the tailor
+ * filter and "+ Upload Pattern" at the right, and cards with the drawing on
+ * grid paper, the name and its line, and a foot with the download.
  */
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -20,6 +26,7 @@ import { addedBy, downloadCsv } from '../lib/tailors';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadByExtension, uploadFile } from '../lib/upload';
 import { ConfirmAction } from './ConfirmAction';
 import { LineArt } from './LineArt';
+import { TitleHead } from './TitleHead';
 
 export interface Pattern {
   id: string; name: string; garment: string; versionLabel: string | null; vendorId: string | null;
@@ -31,10 +38,12 @@ export interface Pattern {
 const GARMENTS = ['coat', 'jacket', 'shirt', 'trouser', 'skirt', 'dress', 'vest', 'cape', 'blouse', 'kurta', 'other'] as const;
 const EXTENSIONS = ['pdf', 'dxf', 'svg', 'png', 'jpg', 'jpeg'] as const;
 
-export function PatternsLibrary({ vendorId = null, testid = 'patterns' }: {
+export function PatternsLibrary({ vendorId = null, testid = 'patterns', layout = 'board' }: {
   /** On a tailor's profile: only this workshop's patterns, and new ones are theirs. */
   vendorId?: string | null;
   testid?: string;
+  /** `p36`: the designer's Master Pattern Library as preview36 draws it (see above). The default keeps the board. */
+  layout?: 'board' | 'p36';
 }): React.ReactElement {
   const router = useRouter();
   const [patterns, setPatterns] = useState<Pattern[] | null>(null);
@@ -104,10 +113,8 @@ export function PatternsLibrary({ vendorId = null, testid = 'patterns' }: {
     }
   };
 
-  return (
-    <section className="tprof__panel" data-testid={testid} data-hydrated={hydrated ? 'true' : 'false'}>
-      <div className="tprof__panel-head">
-        <h3 className="tprof__panel-title">Patterns library {patterns === null ? null : <span className="tprof__pill">{shown.length}</span>}</h3>
+  const p36 = layout === 'p36';
+  const controls = (
         <div className="tlib__actions">
           {characters.length === 0 ? null : (
             <select className="pid__select" value={character} aria-label="Filter by character" data-testid={`${testid}-filter-character`}
@@ -119,7 +126,7 @@ export function PatternsLibrary({ vendorId = null, testid = 'patterns' }: {
           {vendorId !== null || vendors.length === 0 ? null : (
             <select className="pid__select" value={tailor} aria-label="Filter by tailor" data-testid={`${testid}-filter-tailor`}
               onChange={(e) => setTailor(e.target.value)}>
-              <option value="">Every workshop</option>
+              <option value="">{p36 ? 'All tailors' : 'Every workshop'}</option>
               {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
             </select>
           )}
@@ -128,10 +135,13 @@ export function PatternsLibrary({ vendorId = null, testid = 'patterns' }: {
               shown.map((p) => [p.name, p.garment, p.versionLabel, p.characterName, p.vendorName, p.fileName, p.updatedAt]))}>
             Export CSV
           </button>
-          <button type="button" className="button button--sm" data-testid={`${testid}-add`} disabled={!hydrated}
+          <button type="button" className={`button button--sm${p36 ? ' button--primary' : ''}`} data-testid={`${testid}-add`} disabled={!hydrated}
             onClick={() => setAdding((v) => !v)}>{adding ? 'Close' : '+ Upload Pattern'}</button>
         </div>
-      </div>
+  );
+
+  const body = (
+    <>
       {adding ? (
         <form className="libgrid__form" onSubmit={(e) => { void upload(e); }} data-testid={`${testid}-form`}>
           <label className="libgrid__field"><span className="phx__label">Name</span>
@@ -173,6 +183,58 @@ export function PatternsLibrary({ vendorId = null, testid = 'patterns' }: {
           <p>Pattern files — blocks, markers and grading — go here, one card each.</p>
         </div>
       ) : null}
+    </>
+  );
+
+  if (p36) {
+    return (
+      <section className="pvo-pat" data-testid={testid} data-hydrated={hydrated ? 'true' : 'false'}>
+        <TitleHead
+          title="Master Pattern Library"
+          count={patterns === null ? null : `${patterns.length} pattern${patterns.length === 1 ? '' : 's'}`}
+          line="Every pattern across all tailors — downloadable and reusable across productions."
+          aside={controls}
+          testid={`${testid}-head`}
+        />
+        {body}
+        <ul className="pvo-pat__grid">
+          {shown.map((p) => (
+            <li key={p.id} className="pvo-pat__card" data-testid={`${testid}-card`} data-pattern={p.id}>
+              <div className="pvo-pat__img">
+                {p.previewUrl === null ? <LineArt name={p.garment} label={p.name} /> : <img src={p.previewUrl} alt={`${p.name} — preview`} />}
+              </div>
+              <div className="pvo-pat__body">
+                <b>{p.name}</b>
+                <small>
+                  {[p.characterName === null ? null : `For ${p.characterName}`, p.vendorName, p.versionLabel === null ? null : `v${p.versionLabel}`]
+                    .filter((x) => x !== null).join(' · ') || p.garment}
+                </small>
+              </div>
+              <div className="pvo-pat__foot">
+                <span>Updated {addedBy(p.createdBy, p.updatedAt)}</span>
+                <span className="pvo-pat__acts">
+                  <a className="pvo-pat__dl" href={`/api/pattern-file/${p.id}`} download data-testid={`${testid}-download-${p.id}`}>
+                    ⇩ {p.fileName.split('.').pop()?.toUpperCase()}
+                  </a>
+                  <ConfirmAction label="Delete" confirmLabel="Delete pattern" consequence={`Remove “${p.name}” and its file? It cannot be undone.`}
+                    onConfirm={() => { void fetch(`/api/patterns/${p.id}`, { method: 'DELETE' }).then(load).then(() => router.refresh()); }}
+                    testid={`${testid}-delete-${p.id}`} className="button button--ghost button--small" />
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
+
+  return (
+    <section className="tprof__panel" data-testid={testid} data-hydrated={hydrated ? 'true' : 'false'}>
+      <div className="tprof__panel-head">
+        <h3 className="tprof__panel-title">Patterns library {patterns === null ? null : <span className="tprof__pill">{shown.length}</span>}</h3>
+        {controls}
+      </div>
+      {body}
       <ul className="tpat__grid">
         {shown.map((p) => (
           <li key={p.id} className="tpat__card" data-testid={`${testid}-card`} data-pattern={p.id}>

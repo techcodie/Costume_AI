@@ -15,12 +15,19 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { ISSUED_TO_LABEL, orderParty } from '../lib/billing-forms';
-import { money } from '../lib/money';
+import { BILLING_ACTION_SLOT, ISSUED_TO_LABEL, orderParty } from '../lib/billing-forms';
+import { BILLING_COLLECTIONS, type BankStatement } from '../lib/billing-preview';
+import { approx, money } from '../lib/money';
 import { CATEGORIES, KIND_LABEL, PO_STATUS_LABEL, addedBy, downloadCsv, dueText, type TailorVendor } from '../lib/tailors';
+import { useKeptCollection } from '../lib/use-kept-collection';
 import { NewPurchaseOrder, SendBill, type LastSend, type Production } from './BillingForms';
 import { ConfirmAction } from './ConfirmAction';
+import { HeadSlot, InHeadSlot } from './HeadSlot';
 import { Monogram } from './Monogram';
+import { SectionHead } from './SectionHead';
+import { SectionTabs } from './SectionTabs';
+import { TitleHead } from './TitleHead';
+import { OnboardTailor } from './OnboardTailor';
 import { TOAST_EVENT } from './Toast';
 import { hrefFor } from '../lib/entities';
 
@@ -57,19 +64,140 @@ export const BILLING_TABS = [
   { key: 'orders', label: 'Purchase orders', href: '/designer/billing/orders' },
   { key: 'vouchers', label: 'Vouchers', href: '/designer/billing/vouchers' },
   { key: 'expenses', label: 'Expenses', href: '/designer/billing/expenses' },
-  /* preview36 layer 26: the sixth tab. Kept in this browser for now (BillingPreview.tsx). */
+  /* preview36 layer 26: the sixth tab, saved for the team (BillingPreview.tsx). */
   { key: 'statements', label: 'Bank statements', href: '/designer/billing/statements' },
 ] as const;
+export type BillingTab = (typeof BILLING_TABS)[number]['key'];
 
-export function BillingTabs({ current }: { current: (typeof BILLING_TABS)[number]['key'] }): React.ReactElement {
+/* ── the head: preview36's renderBilling — its u-head, kpis() and .pw-tabs (design 17223–17227) ──
+ *
+ * The four tiles are preview36's — Money out, Sales, Open POs, Statements —
+ * each from saved rows, and a money figure is summed per currency, never
+ * across them. Money out is what was paid: the purchase bills productions
+ * recorded, the vouchers for payments with no bill, and the cash expenses.
+ * preview36 adds purchase orders in too; here an order is not money out — it
+ * becomes a purchase bill when it is invoiced, so adding both would count the
+ * same money twice. Open POs are orders sent and not yet delivered or cancelled.
+ *
+ * Each tab carries the count of what it lists, read from the same rows; a count
+ * that could not be read is left off rather than shown as 0. The figures are
+ * read again whenever a toast says something was saved or deleted on the page,
+ * so a bill added below is counted in the head without a reload. */
+
+interface Amount { amountMinor: number; currency: string }
+interface Overview { purchase: PurchaseBill[] | null; sales: SalesBill[] | null; orders: Order[] | null; vouchers: Amount[] | null; expenses: Amount[] | null }
+const UNREAD: Overview = { purchase: null, sales: null, orders: null, vouchers: null, expenses: null };
+const OPEN_PO = new Set(['sent', 'accepted', 'in_progress', 'ready']);
+
+/** Summed per currency, in the app's summary figure (two significant figures, lakh and crore). */
+function perCurrency(rows: readonly Amount[]): string | null {
+  const by = new Map<string, number>();
+  for (const r of rows) by.set(r.currency, (by.get(r.currency) ?? 0) + r.amountMinor);
+  if (by.size === 0) return null;
+  return [...by.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([c, m]) => approx(m, c)).join(' · ');
+}
+
+async function readRows<T>(url: string, key: string): Promise<T[] | null> {
+  const r = await fetch(url, { cache: 'no-store' }).catch(() => null);
+  if (r === null || !r.ok) return null;
+  return (((await r.json()) as Record<string, unknown>)[key] as T[] | undefined) ?? [];
+}
+
+export function BillingHead({ current, action }: {
+  current: BillingTab;
+  /** The tab's action when it is not a form below (Purchase bills' chooser); otherwise the form's toggle fills the slot. */
+  action?: React.ReactNode;
+}): React.ReactElement {
+  const [o, setO] = useState<Overview>(UNREAD);
+  /** The first read has come back (each list in it read, or not). */
+  const [settled, setSettled] = useState(false);
+  const statements = useKeptCollection<BankStatement[]>(BILLING_COLLECTIONS.statements, null, []);
+  const reloadStatements = statements.reload;
+  const load = useCallback(async () => {
+    const [purchase, sales, orders, vouchers, expenses] = await Promise.all([
+      readRows<PurchaseBill>('/api/purchase-bills', 'bills'), readRows<SalesBill>('/api/sales-bills', 'bills'),
+      readRows<Order>('/api/purchase-orders', 'orders'), readRows<Amount>('/api/cash-vouchers', 'vouchers'),
+      readRows<Amount>('/api/cash-expenses', 'expenses'),
+    ]);
+    setO({ purchase, sales, orders, vouchers, expenses });
+    setSettled(true);
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const again = (): void => { void load(); void reloadStatements(); };
+    window.addEventListener(TOAST_EVENT, again);
+    return () => window.removeEventListener(TOAST_EVENT, again);
+  }, [load, reloadStatements]);
+
+  const currentBills = o.purchase?.filter((b) => b.state === 'current') ?? null;
+  const out = currentBills === null || o.vouchers === null || o.expenses === null ? undefined
+    : perCurrency([...currentBills, ...o.vouchers, ...o.expenses]);
+  const sales = o.sales === null ? undefined
+    : perCurrency(o.sales.filter((b) => b.status !== 'void').map((b) => ({ amountMinor: b.totalMinor, currency: b.currency })));
+  const openPos = o.orders === null ? undefined : String(o.orders.filter((x) => OPEN_PO.has(x.status)).length);
+  const kept = statements.state === 'ready' ? String(statements.value.length) : undefined;
+  const counts: Record<BillingTab, number | null> = {
+    purchase: o.purchase?.length ?? null,
+    sales: o.sales?.length ?? null,
+    orders: o.orders?.length ?? null,
+    /* The Vouchers tab lists both: a voucher for each payment with no bill, and one for each current invoice. */
+    vouchers: o.vouchers === null || currentBills === null ? null : o.vouchers.length + currentBills.length,
+    expenses: o.expenses?.length ?? null,
+    statements: statements.state === 'ready' ? statements.value.length : null,
+  };
+  const tiles: [string, string | null | undefined, string, boolean][] = [
+    ['Money out', out, 'money-out', settled], ['Sales', sales, 'sales', settled], ['Open POs', openPos, 'open-pos', settled],
+    ['Statements', kept, 'statements', statements.state !== 'loading'],
+  ];
   return (
-    <nav className="dbill__tabs" aria-label="Billing" data-testid="billing-tabs">
-      {BILLING_TABS.map((t) => (
-        <Link key={t.key} href={t.href} className={`dhome__tab${t.key === current ? ' is-current' : ''}`}
-          aria-current={t.key === current ? 'page' : undefined} data-testid={`billing-tab-${t.key}`}>{t.label}</Link>
-      ))}
-    </nav>
+    <>
+      <SectionHead
+        title="Billing"
+        line="Bills, purchase orders, vouchers, expenses and bank statements — each tagged to a project, scene and character."
+        aside={action ?? <HeadSlot id={BILLING_ACTION_SLOT} />}
+        testid="billing-head"
+      />
+      <dl className="pvo-stats" data-testid="billing-tiles">
+        {tiles.map(([label, value, key, done]) => (
+          <div key={key} className="pvo-stats__tile" data-testid={`billing-tile-${key}`}>
+            <dt>{label}</dt>
+            {/* undefined: not read yet — or, once the reads are back, a read that failed, which says so; null: read, and
+                nothing is recorded — said, not printed as a zero. */}
+            {value === undefined ? (done ? <dd className="is-quiet" role="note">Could not be read</dd> : <dd className="is-quiet" aria-busy="true">…</dd>)
+              : value === null ? <dd className="is-quiet">None yet</dd>
+                : <dd>{value}</dd>}
+          </div>
+        ))}
+      </dl>
+      <SectionTabs tabs={BILLING_TABS.map((t) => ({ ...t, count: counts[t.key] }))} active={current} label="Billing" testid="billing-tab" />
+    </>
   );
+}
+
+/**
+ * Purchase bills' "＋ New purchase bill": preview36's chooser — upload a bill you
+ * received, or create one. Here "create" is recording the invoice against a
+ * costume's budget line, where every purchase bill is recorded.
+ */
+export function NewPurchaseBill(): React.ReactElement {
+  return (
+    <details className="pvo-new" data-testid="billing-new-purchase">
+      <summary className="button button--primary button--sm">＋ New purchase bill</summary>
+      <div className="pvo-new__menu">
+        <Link className="pvo-new__choice" href="/designer/billing/upload" data-testid="billing-paper">
+          <b>⇧ Upload</b><small>Image or PDF — preview and tag it</small>
+        </Link>
+        <Link className="pvo-new__choice" href="/budget/actuals" data-testid="billing-create">
+          <b>✎ Create</b><small>Record it on a costume&rsquo;s budget line</small>
+        </Link>
+      </div>
+    </details>
+  );
+}
+
+/** The old bar, kept for any page still rendering it alone: the same tabs, no counts. */
+export function BillingTabs({ current }: { current: BillingTab }): React.ReactElement {
+  return <SectionTabs tabs={BILLING_TABS} active={current} label="Billing" testid="billing-tab" />;
 }
 
 /* ── summary tiles ──────────────────────────────────────────────────────── */
@@ -158,20 +286,26 @@ export function PurchaseBills(): React.ReactElement {
       {rows === null && !failed ? <p className="tprof__muted" aria-busy="true">Loading…</p> : null}
       {shown.length === 0 ? null : (
         <div className="phx__table-wrap">
+          {/* preview36's u-table: No. · Date · Party · Tagged to · Status · Amount, and the row's action. */}
           <table className="phx__table">
-            <thead><tr><th scope="col">Payee</th><th scope="col">Production</th><th scope="col">Amount</th><th scope="col">Due</th><th scope="col">Status</th><th scope="col" aria-label="Actions" /></tr></thead>
+            <thead><tr><th scope="col">No.</th><th scope="col">Date</th><th scope="col">Party</th><th scope="col">Tagged to</th><th scope="col">Status</th><th scope="col" className="pvo-num">Amount</th><th scope="col" aria-label="Actions" /></tr></thead>
             <tbody>
               {shown.map((b) => (
                 <tr key={b.id} data-testid="purchase-bill" data-bill={b.id} data-status={b.payStatus} data-state={b.state}>
+                  <td><b className="pvo-no">{b.reference ?? '—'}</b></td>
+                  <td className="pvo-date">{day(b.incurredOn)}</td>
                   <td>
                     {b.vendorId === null ? (b.payee ?? 'No payee recorded') : <Link href={hrefFor('vendor', b.vendorId)}>{b.vendorName}</Link>}
-                    {b.reference === null ? null : <span className="tprof__muted"> · {b.reference}</span>}
                     <br /><span className="tprof__muted">{addedBy(b.createdBy, b.createdAt)}</span>
                   </td>
-                  <td>{b.projectTitle}</td>
-                  <td>{money(b.amountMinor, b.currency)}</td>
-                  <td>{day(b.dueOn)}</td>
-                  <td>{STATE_LABEL[b.state] ?? (b.payStatus === 'paid' ? `Paid ${day(b.paidOn)}` : PAY_LABEL[b.payStatus])}</td>
+                  <td className="pvo-tag">{b.projectTitle}</td>
+                  <td>
+                    <span className={`pvo-badge${b.state !== 'current' ? '' : b.payStatus === 'paid' ? ' is-ok' : b.payStatus === 'overdue' ? ' is-bad' : ' is-ochre'}`}>
+                      {STATE_LABEL[b.state] ?? (b.payStatus === 'paid' ? `Paid ${day(b.paidOn)}` : PAY_LABEL[b.payStatus])}
+                    </span>
+                    {b.state === 'current' && b.payStatus !== 'paid' && b.dueOn !== null ? <span className="tprof__muted"> · due {day(b.dueOn)}</span> : null}
+                  </td>
+                  <td className="pvo-num">{money(b.amountMinor, b.currency)}</td>
                   <td>
                     {b.state === 'current' && b.payStatus !== 'paid' ? (
                       <button type="button" className="button button--ghost button--sm" data-testid={`purchase-bill-pay-${b.id}`} onClick={() => { void markPaid(b); }}>
@@ -268,8 +402,11 @@ export function SalesBills({ projects }: { projects: readonly { id: string; titl
 
   return (
     <section className="tprof__panel" data-testid="sales-bills">
+      <InHeadSlot id={BILLING_ACTION_SLOT}>
+        <button type="button" className="button button--primary button--sm" aria-expanded={form.open} data-testid="sales-bills-new"
+          onClick={() => setForm((f) => ({ ...f, open: !f.open }))}>{form.open ? 'Close' : '＋ New sales bill'}</button>
+      </InHeadSlot>
       <div className="tlib__toolbar">
-        <button type="button" className="button button--primary button--sm" data-testid="sales-bills-new" onClick={() => setForm((f) => ({ ...f, open: !f.open }))}>+ New bill</button>
         <button type="button" className="button button--ghost button--sm" disabled={(rows ?? []).length === 0} data-testid="sales-bills-export"
           onClick={() => downloadCsv('sales-bills.csv', ['Reference', 'Client', 'Production', 'Issued', 'Due', 'Paid', 'Status', 'Total', 'Currency'],
             (rows ?? []).map((b) => [b.reference, b.client.name, b.projectTitle, b.issuedOn, b.dueOn, b.paidOn, BILL_STATUS[b.status], b.totalMinor / 100, b.currency]))}>
@@ -307,16 +444,24 @@ export function SalesBills({ projects }: { projects: readonly { id: string; titl
       <State failed={failed} empty={rows !== null && rows.length === 0} testid="sales-bills">No bills yet. A bill goes to a production house or a personal client.</State>
       {(rows ?? []).length === 0 ? null : (
         <div className="phx__table-wrap">
+          {/* preview36's u-table: No. · Date · Party · Tagged to · Status · Amount, and the row's actions. */}
           <table className="phx__table">
-            <thead><tr><th scope="col">Bill</th><th scope="col">Client</th><th scope="col">Total</th><th scope="col">Due</th><th scope="col">Status</th><th scope="col" aria-label="Actions" /></tr></thead>
+            <thead><tr><th scope="col">No.</th><th scope="col">Date</th><th scope="col">Party</th><th scope="col">Tagged to</th><th scope="col">Status</th><th scope="col" className="pvo-num">Amount</th><th scope="col" aria-label="Actions" /></tr></thead>
             <tbody>
               {(rows ?? []).map((b) => (
                 <tr key={b.id} data-testid="sales-bill" data-bill={b.id} data-status={b.status}>
-                  <td>{b.reference}<br /><span className="tprof__muted">{addedBy(b.createdBy, b.createdAt)}</span></td>
-                  <td>{b.client.name}{b.projectTitle === null ? null : <span className="tprof__muted"> · {b.projectTitle}</span>}</td>
-                  <td data-testid={`sales-bill-total-${b.id}`}>{money(b.totalMinor, b.currency)}</td>
-                  <td>{b.status === 'paid' ? `Paid ${day(b.paidOn)}` : dueText(b.dueInDays) ?? day(b.dueOn)}</td>
-                  <td data-testid={`sales-bill-status-${b.id}`}>{BILL_STATUS[b.status]}</td>
+                  <td><b className="pvo-no">{b.reference}</b></td>
+                  <td className="pvo-date">{day(b.issuedOn)}</td>
+                  <td>{b.client.name}<br /><span className="tprof__muted">{addedBy(b.createdBy, b.createdAt)}</span></td>
+                  <td className="pvo-tag">{b.projectTitle ?? '—'}</td>
+                  <td>
+                    <span className={`pvo-badge${b.status === 'paid' ? ' is-ok' : b.status === 'void' ? '' : ' is-ochre'}`} data-testid={`sales-bill-status-${b.id}`}>{BILL_STATUS[b.status]}</span>
+                    {(() => {
+                      const when = b.status === 'paid' ? `paid ${day(b.paidOn)}` : dueText(b.dueInDays) ?? (b.dueOn === null ? null : `due ${day(b.dueOn)}`);
+                      return when === null ? null : <span className="tprof__muted"> · {when}</span>;
+                    })()}
+                  </td>
+                  <td className="pvo-num" data-testid={`sales-bill-total-${b.id}`}>{money(b.totalMinor, b.currency)}</td>
                   <td className="tlib__actions">
                     <Link className="button button--ghost button--sm" href={hrefFor('sales-bill', b.id)} data-testid={`sales-bill-print-${b.id}`}>Print</Link>
                     {b.status === 'void' ? null : (
@@ -371,19 +516,25 @@ export function PurchaseOrders({ productions = [] }: { productions?: readonly Pr
       <State failed={failed} empty={rows !== null && rows.length === 0} testid="purchase-orders">No purchase orders yet. Issue one here, or from a workshop&rsquo;s profile.</State>
       {(rows ?? []).length === 0 ? null : (
         <div className="phx__table-wrap">
+          {/* preview36's u-table: No. · Date · Party (with what it was issued to) · Tagged to · Status · Amount, and Print. */}
           <table className="phx__table">
-            <thead><tr><th scope="col">Order</th><th scope="col">Vendor</th><th scope="col">Production</th><th scope="col">Total</th><th scope="col">Status</th><th scope="col" aria-label="Print" /></tr></thead>
+            <thead><tr><th scope="col">No.</th><th scope="col">Date</th><th scope="col">Party</th><th scope="col">Tagged to</th><th scope="col">Status</th><th scope="col" className="pvo-num">Amount</th><th scope="col" aria-label="Print" /></tr></thead>
             <tbody>
               {(rows ?? []).map((o) => (
                 <tr key={o.id} data-testid="purchase-order" data-order={o.id}>
-                  <td>{o.reference} · {o.title}<br /><span className="tprof__muted">{addedBy(o.createdBy, o.createdAt)}</span></td>
+                  <td><b className="pvo-no">{o.reference}</b><br /><span className="tprof__muted">{o.title}</span></td>
+                  <td className="pvo-date">{day(o.orderedOn)}</td>
                   <td data-testid={`purchase-order-party-${o.id}`}>
                     {o.vendorId === null ? orderParty(o).name : <Link href={hrefFor('vendor', o.vendorId)}>{o.vendorName}</Link>}
-                    {orderParty(o).kind === null ? null : <span className="tprof__pill">{orderParty(o).kind}</span>}
+                    {orderParty(o).kind === null ? null : <> <span className="pvo-badge is-ochre">{orderParty(o).kind}</span></>}
+                    <br /><span className="tprof__muted">{addedBy(o.createdBy, o.createdAt)}</span>
                   </td>
-                  <td>{o.projectTitle}</td>
-                  <td>{money(o.totalMinor, o.currency)}</td>
-                  <td>{PO_STATUS_LABEL[o.status] ?? o.status}{dueText(o.dueInDays) === null ? null : <span className="tprof__muted"> · {dueText(o.dueInDays)}</span>}</td>
+                  <td className="pvo-tag">{o.projectTitle}</td>
+                  <td>
+                    <span className={`pvo-badge${o.status === 'delivered' ? ' is-ok' : o.status === 'cancelled' || o.status === 'draft' ? '' : ' is-ochre'}`}>{PO_STATUS_LABEL[o.status] ?? o.status}</span>
+                    {dueText(o.dueInDays) === null ? null : <span className="tprof__muted"> · {dueText(o.dueInDays)}</span>}
+                  </td>
+                  <td className="pvo-num">{money(o.totalMinor, o.currency)}</td>
                   <td><Link className="button button--ghost button--sm" href={hrefFor('purchase-order', o.id)} data-testid={`purchase-order-print-${o.id}`}>Print</Link></td>
                 </tr>
               ))}
@@ -492,6 +643,9 @@ export function parseCsv(text: string): string[][] {
 
 const IMPORT_COLUMNS = ['name', 'kind', 'phone', 'email', 'city', 'website'] as const;
 
+/* preview36's signs on the vendor categories (`.vct`) and on a vendor's kind (`.vd-cat-pill`); a category is named by its kind. */
+const VENDOR_SIGN: Record<string, string> = { tailor: '✂', fabric: '🧵', rental: '👗', embroidery: '✨', raw_material: '🎀', factory: '🏭', dyer: '🎨' };
+
 export function DesignerVendors(): React.ReactElement {
   const { rows, failed, reload } = useList<VendorRow>('/api/vendors', (b) => ((b['vendors'] as VendorRow[] | undefined) ?? []).filter((v) => v.retiredAt === null));
   const [spend, setSpend] = useState<{ spend: Spend[]; orders: { vendorId: string; count: number }[] }>({ spend: [], orders: [] });
@@ -537,26 +691,38 @@ export function DesignerVendors(): React.ReactElement {
   };
   const bad = preview?.results.filter((x) => !x.ok).length ?? 0;
 
+  const count = (c: (typeof CATEGORIES)[number]): number => (rows ?? []).filter((v) => c.kinds.length === 0 || c.kinds.includes(v.kind)).length;
   return (
-    <section className="tprof__panel" data-testid="designer-vendors">
-      <div className="tlib__toolbar">
-        <div className="tlib__chips" role="group" aria-label="Vendor category">
-          {CATEGORIES.map((c) => (
-            <button key={c.key} type="button" className={`tlib__chip${category === c.key ? ' is-current' : ''}`} aria-pressed={category === c.key}
-              data-testid={`designer-vendors-cat-${c.key}`} onClick={() => setCategory(c.key)}>
-              {c.label} <span className="tlib__chip-count">{(rows ?? []).filter((v) => c.kinds.length === 0 || c.kinds.includes(v.kind)).length}</span>
+    <section className="pvr-vend" data-testid="designer-vendors">
+      <TitleHead
+        title="Vendor Network"
+        count={rows === null ? null : `${rows.length} contact${rows.length === 1 ? '' : 's'}`}
+        line="Categorized vendors with full purchase history. Import your contacts from a spreadsheet."
+        aside={(
+          <>
+            <label className="button button--secondary button--sm">
+              <span aria-hidden="true">📱</span> Import Contacts
+              <input type="file" accept=".csv,text/csv" className="visually-hidden" data-testid="designer-vendors-import"
+                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) void choose(f); }} />
+            </label>
+            <button type="button" className="button button--ghost button--sm" disabled={shown.length === 0} data-testid="designer-vendors-export"
+              onClick={() => downloadCsv('vendors.csv', ['Name', 'Kind', 'City', 'Phone', 'Email'], shown.map((v) => [v.name, KIND_LABEL[v.kind] ?? v.kind, v.city, v.phone, v.email]))}>
+              Export CSV
             </button>
-          ))}
-        </div>
-        <label className="button button--ghost button--sm">
-          Import contacts (CSV)
-          <input type="file" accept=".csv,text/csv" className="visually-hidden" data-testid="designer-vendors-import"
-            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) void choose(f); }} />
-        </label>
-        <button type="button" className="button button--ghost button--sm" disabled={shown.length === 0} data-testid="designer-vendors-export"
-          onClick={() => downloadCsv('vendors.csv', ['Name', 'Kind', 'City', 'Phone', 'Email'], shown.map((v) => [v.name, KIND_LABEL[v.kind] ?? v.kind, v.city, v.phone, v.email]))}>
-          Export CSV
-        </button>
+            <OnboardTailor label="+ Add Vendor" onCreated={() => { void reload(); }} />
+          </>
+        )}
+        testid="designer-vendors-head"
+      />
+      {/* preview36's `.vendor-cats-tabs`: every category with its sign and how many it holds. */}
+      <div className="pvr-vend__tabs" role="group" aria-label="Vendor category">
+        {CATEGORIES.map((c) => (
+          <button key={c.key} type="button" className={`pvr-vend__tab${category === c.key ? ' is-on' : ''}`} aria-pressed={category === c.key}
+            data-testid={`designer-vendors-cat-${c.key}`} onClick={() => setCategory(c.key)}>
+            {VENDOR_SIGN[c.key] === undefined ? null : <><i aria-hidden="true">{VENDOR_SIGN[c.key]}</i>{' '}</>}
+            {c.label} <span className="pvr-vend__ct">{count(c)}</span>
+          </button>
+        ))}
       </div>
       {error === null ? null : <p className="tlib__error" role="alert" data-testid="designer-vendors-error">{error}</p>}
       {preview === null ? null : (
@@ -576,29 +742,52 @@ export function DesignerVendors(): React.ReactElement {
           </div>
         </div>
       )}
-      <State failed={failed} empty={rows !== null && rows.length === 0} testid="designer-vendors">No vendors yet. Add one in the Tailor Network or import a CSV.</State>
-      <ul className="dbrand__grid">
+      <State failed={failed} empty={rows !== null && rows.length === 0} testid="designer-vendors">No vendors yet. Add one here or in the Tailor Network, or import a CSV.</State>
+      <ul className="pvr-vend__grid">
         {shown.map((v) => {
           const paid = spend.spend.filter((s) => s.vendorId === v.id);
+          const invoices = paid.reduce((n, s) => n + s.invoices, 0);
           const orders = spend.orders.find((o) => o.vendorId === v.id)?.count ?? 0;
+          const days = v.stats.avgTurnaroundDays === null ? null : Math.round(v.stats.avgTurnaroundDays);
+          const contact: [string, string, string | null][] = [['📞', 'Phone', v.phone], ['✉', 'Email', v.email], ['📍', 'Address', v.address]];
           return (
-            <li key={v.id} className="dbrand__card" data-testid="designer-vendor" data-vendor={v.id}>
-              <div className="tlib__heading"><Monogram name={v.name} /><strong>{v.name}</strong></div>
-              <span className="tprof__muted">{KIND_LABEL[v.kind] ?? v.kind}{v.city === null ? '' : ` · ${v.city}`}{v.foundedYear === null ? '' : ` · founded ${v.foundedYear}`}</span>
-              {v.phone === null && v.email === null ? null : <span>{[v.phone, v.email].filter((x) => x !== null).join(' · ')}</span>}
-              {v.address === null ? null : <span>{v.address}</span>}
-              {v.website === null ? null : <a href={v.website} target="_blank" rel="noopener noreferrer">{v.website.replace(/^https:\/\//, '')}</a>}
-              <span className="tprof__muted" data-testid={`designer-vendor-turnaround-${v.id}`}>
-                {v.stats.avgTurnaroundDays === null ? 'No delivered orders yet'
-                  : `Average ${Math.round(v.stats.avgTurnaroundDays)} day${Math.round(v.stats.avgTurnaroundDays) === 1 ? '' : 's'} to deliver, from ${v.stats.turnaroundFrom} order${v.stats.turnaroundFrom === 1 ? '' : 's'}`}
-              </span>
-              <span data-testid={`designer-vendor-spend-${v.id}`}>
-                {paid.length === 0 ? 'No invoices linked' : paid.map((s) => `${money(s.totalMinor, s.currency)} over ${s.invoices} invoice${s.invoices === 1 ? '' : 's'}`).join(' · ')}
-                {` · ${orders} order${orders === 1 ? '' : 's'}`}
-              </span>
-              <div className="tlib__actions">
-                <Link className="button button--ghost button--sm" href={hrefFor('vendor', v.id)} data-testid={`designer-vendor-view-${v.id}`}>View</Link>
-                <Link className="button button--ghost button--sm" href={hrefFor('vendor', v.id, { query: { order: 'new' }, hash: 'orders' })} data-testid={`designer-vendor-po-${v.id}`}>+ Create PO</Link>
+            <li key={v.id} className="pvr-vend__card" data-testid="designer-vendor" data-vendor={v.id}>
+              <div className="pvr-vend__head">
+                <span className="pvr-vend__av"><Monogram name={v.name} size="fill" /></span>
+                <div className="pvr-vend__who">
+                  <h3 className="pvr-vend__name">{v.name}</h3>
+                  <small>{[v.city, v.foundedYear === null ? null : `since ${v.foundedYear}`].filter((x) => x !== null).join(' · ') || 'City not recorded'}</small>
+                  <span className="pvr-vend__pill">{VENDOR_SIGN[v.kind] === undefined ? null : <span aria-hidden="true">{VENDOR_SIGN[v.kind]} </span>}{KIND_LABEL[v.kind] ?? v.kind}</span>
+                </div>
+              </div>
+              {/* preview36's `.vd-contact`: what was recorded, each on its own line; nothing is drawn for what was not. */}
+              {contact.every(([, , x]) => x === null) && v.website === null ? null : (
+                <div className="pvr-vend__contact">
+                  {contact.map(([sign, what, x]) => (x === null ? null : <span key={what}><span aria-hidden="true">{sign} </span><span className="visually-hidden">{what}: </span>{x}</span>))}
+                  {v.website === null ? null : (
+                    <span><span aria-hidden="true">🌐 </span><a href={v.website} target="_blank" rel="noopener noreferrer">{v.website.replace(/^https:\/\//, '')}</a></span>
+                  )}
+                </div>
+              )}
+              {/* `.vd-history`: purchase orders, what was paid on its invoices, and how long a delivery takes — each read from the rows. */}
+              <div className="pvr-vend__history">
+                <div className="pvr-vend__h"><span>POs</span>{' '}<b>{orders}</b></div>
+                <div className="pvr-vend__h" data-testid={`designer-vendor-spend-${v.id}`}>
+                  <span>Spent</span>{' '}
+                  {paid.length === 0 ? <b className="is-none">No invoices linked</b> : (
+                    <><b className="is-green">{paid.map((s) => money(s.totalMinor, s.currency)).join(' · ')}</b>{' '}<small>over {invoices} invoice{invoices === 1 ? '' : 's'}</small></>
+                  )}
+                </div>
+                <div className="pvr-vend__h" data-testid={`designer-vendor-turnaround-${v.id}`}>
+                  <span>Avg Delivery</span>{' '}
+                  {days === null ? <b className="is-none">No delivered orders yet</b> : (
+                    <><b>{days} day{days === 1 ? '' : 's'}</b>{' '}<small>from {v.stats.turnaroundFrom} order{v.stats.turnaroundFrom === 1 ? '' : 's'}</small></>
+                  )}
+                </div>
+              </div>
+              <div className="pvr-vend__acts">
+                <Link className="pvr-vend__act" href={hrefFor('vendor', v.id)} data-testid={`designer-vendor-view-${v.id}`}>View History</Link>
+                <Link className="pvr-vend__act is-primary" href={hrefFor('vendor', v.id, { query: { order: 'new' }, hash: 'orders' })} data-testid={`designer-vendor-po-${v.id}`}>+ Create PO</Link>
               </div>
             </li>
           );

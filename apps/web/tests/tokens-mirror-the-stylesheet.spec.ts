@@ -41,7 +41,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 
 import {
-  BRAND, COLOR, FOCUS, GLASS, MOTION, PILL, RADIUS, ROLE_COLOR, SHADOW, SIZE, SPACE,
+  BRAND, CHROME, COLOR, FOCUS, GLASS, MOTION, PILL, RADIUS, ROLE_COLOR, SHADOW, SIZE, SPACE,
 } from '../lib/tokens';
 
 const CSS_PATH = path.join(
@@ -106,6 +106,8 @@ const GROUPS: ReadonlyArray<readonly [string, Record<string, string>]> = [
   ['SHADOW', SHADOW],
   ['FOCUS', FOCUS],
   ['MOTION', MOTION],
+  /* The chrome as preview36 draws it (23–24 November 2026): the same mirror, the same check. */
+  ['CHROME', CHROME],
 ];
 
 test.describe('the tokens module and the stylesheet agree', () => {

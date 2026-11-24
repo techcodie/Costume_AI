@@ -42,18 +42,27 @@
  * with `position: fixed` at the button's own rectangle: it is never clipped,
  * and the page never scrolls sideways.
  *
+ * ── AS PREVIEW36 DRAWS IT (the look, 23–24 November 2026) ──
+ *
+ * preview36's `.top-nav`: a tray holding separate steel pills, each with its
+ * colour icon at the RIGHT in a small white bubble (the Fluent icon nearest
+ * preview36's emoji), the research pill violet into amber with its ✦ in a white
+ * bubble at its right end, and the Proposal pill in honey with its writing
+ * hand. Search, the bell and Help are not preview36's: they live in the row
+ * under the bar beside its care button, Post a lead and Library (`MenuTools`,
+ * drawn by PageShell), so the bar holds what preview36's holds and its nine
+ * pills share one row at 1440px, as preview36's do.
+ *
  * ── ONE ROW, BY MEASURED FOLDS (Update 5, Prompt 17.5; D41) ──
  *
- * The left group carries 19px Fluent colour icons; the right four are text at
- * every width. Measured beside the 260px sidebar, the whole set needs 1,257px
- * and fits from a 1600px window, so narrower windows fold — by CSS, so the
- * server draws the same markup and no width is read in script:
+ * Measured beside the 260px sidebar, preview36's nine pills fit from a 1440px
+ * window (each steel pill 107px wide there, shrinking to share the row), so
+ * narrower windows fold — by CSS, so the server draws the same markup and no
+ * width is read in script:
  *
- *   1600px and up   everything
- *   1440–1599px     Community, Marketplace, Shop and Freelance gigs → More ▾
- *   1280–1439px     the left group's icons also go
- *   1024–1279px     Merchandise also → More; "✦ Research ▾", "Proposal",
- *                   and Search shows only its icon
+ *   1440px and up   everything, as preview36 draws it at 1440
+ *   1280–1439px     Community, Marketplace, Shop and Freelance gigs → More ▾
+ *   1024–1279px     Merchandise also → More; the icons go; "Research ▾"
  *   below 1024px    the bar scrolls sideways inside itself
  *
  * A folded link stays in the bar's markup (hidden), keeping its test id and its
@@ -75,14 +84,40 @@ import { ProposalPickerButton } from './ProposalPicker';
 import { ResearchPanel } from './ResearchPanel';
 import { OPEN_SCRIPTS_EVENT } from './ScriptsTab';
 
-interface Place { top: number; left: number }
+interface Place { top: number; left: number; width: number }
 
-/** The left group's colour icons (17.4: the HTML's own emoji, drawn as Fluent). */
-const MENU_FLUENT: Record<string, FluentName> = { library: 'books', create: 'sparkles', merchandise: 'shopping-bags' };
+/** Each entry's colour icon: preview36's emoji, drawn as the nearest Fluent icon (📚 ✏️ 👕 🤝 🏪 🛒 🧑‍💻; the tailor's 📰 📖 📝; the student's 📋 🌐 💬 ⚖️). */
+const MENU_FLUENT: Record<string, FluentName> = {
+  library: 'books', create: 'pencil', merchandise: 't-shirt', 'graphic-designers': 'handshake',
+  marketplace: 'convenience-store', shop: 'shopping-cart', gigs: 'technologist',
+  'dh-articles': 'newspaper', 'dh-glossary': 'open-book', 'desk-notes': 'memo',
+  'student-assignments': 'clipboard', 'student-community': 'globe-with-meridians', 'student-chat': 'speech-balloon', 'student-laws': 'balance-scale',
+};
 
-/** The window width below which a link folds into More (17.5's measured folds). */
-const FOLD_BELOW: Record<string, 1280 | 1600> = {
-  merchandise: 1280, 'graphic-designers': 1600, marketplace: 1600, shop: 1600, gigs: 1600,
+/** A dropdown's entries, as preview36's sub-bar draws them (👗 ⭐ 🛒 📰 📖; 📌 📐 📏 🎨 📦). An entry not here keeps its line icon. */
+const ENTRY_FLUENT: Record<string, FluentName> = {
+  'dh-closet': 'dress', 'dh-brands': 'star', 'dh-shops': 'shopping-cart', 'dh-articles': 'newspaper', 'dh-glossary': 'open-book',
+  'dh-moodboards': 'pushpin', 'dh-made-to-measure': 'triangular-ruler', 'dh-measurements': 'straight-ruler',
+  'dh-styling': 'artist-palette', 'dh-tech-packs': 'package',
+};
+
+/** An entry's icon in the sub-bar's white circle. */
+function entryIcon(key: string): React.ReactElement {
+  const icon = ENTRY_FLUENT[key] ?? MENU_FLUENT[key];
+  return <span className="menubar__entry-icon" aria-hidden="true">{icon === undefined ? <NavIcon name={key} /> : <FluentIcon name={icon} size={18} />}</span>;
+}
+
+/** An entry's icon in preview36's white bubble at the pill's right end; the picture carries the `menubar__fluent` class the folds hide. */
+function bubble(key: string): React.ReactElement | null {
+  const icon = MENU_FLUENT[key];
+  return icon === undefined ? null : (
+    <span className="menubar__bubble" aria-hidden="true"><FluentIcon name={icon} size={13} className="menubar__fluent" /></span>
+  );
+}
+
+/** The window width below which a link folds into More (the measured folds above). */
+const FOLD_BELOW: Record<string, 1280 | 1440> = {
+  merchandise: 1280, 'graphic-designers': 1440, marketplace: 1440, shop: 1440, gigs: 1440,
 };
 
 export function MenuBar({ active, counts = {}, persona = null, role, scripts = false }: {
@@ -112,13 +147,19 @@ export function MenuBar({ active, counts = {}, persona = null, role, scripts = f
     if (focusKey !== undefined) buttons.current[focusKey]?.focus();
   }, []);
 
+  /*
+   * preview36's dropdowns open a sub-bar under the tray, as wide as it
+   * (`#tnSub`), rather than a panel at the button: the panel is still `fixed`
+   * (a scrolling bar cannot clip it), now at the bar's own rectangle, 4px into
+   * its foot as preview36's sits. It still closes when the page moves its
+   * BUTTON (the effect below), so nothing about when it closes changed.
+   */
   const toggle = (key: string): void => {
     if (open === key) { close(); return; }
-    const rect = buttons.current[key]?.getBoundingClientRect();
+    const rect = bar.current?.getBoundingClientRect();
     if (rect !== undefined) {
-      const width = 260;
-      const left = Math.max(16, Math.min(rect.left, window.innerWidth - width - 16));
-      setPlace({ top: rect.bottom + 6, left });
+      const left = Math.max(8, rect.left);
+      setPlace({ top: rect.bottom - 4, left, width: Math.min(rect.width, window.innerWidth - left - 8) });
     }
     setOpen(key);
   };
@@ -157,7 +198,8 @@ export function MenuBar({ active, counts = {}, persona = null, role, scripts = f
 
   const link = (l: MenuLink): React.ReactElement => {
     const fold = FOLD_BELOW[l.key];
-    const icon = MENU_FLUENT[l.key];
+    /* A count beside a link only when the page passes one (a student's unread Chat); none is ever shown as 0 by default. */
+    const count = counts[l.key];
     return (
       <Link
         key={l.key}
@@ -166,8 +208,9 @@ export function MenuBar({ active, counts = {}, persona = null, role, scripts = f
         aria-current={current === l.key ? 'page' : undefined}
         data-testid={l.testid}
       >
-        {icon === undefined ? null : <FluentIcon name={icon} size={19} className="menubar__fluent" />}
         <span>{l.name}</span>
+        {count === undefined || count === null ? null : <span className="menubar__count" data-testid={`${l.testid}-count`}>{count}</span>}
+        {bubble(l.key)}
       </Link>
     );
   };
@@ -187,17 +230,17 @@ export function MenuBar({ active, counts = {}, persona = null, role, scripts = f
           data-current={isCurrent ? 'true' : undefined}
           onClick={() => toggle(d.key)}
         >
-          {MENU_FLUENT[d.key] === undefined ? <NavIcon name={d.key} /> : <FluentIcon name={MENU_FLUENT[d.key] ?? 'books'} size={19} className="menubar__fluent" />}
           <span>{d.name}</span>
           <span className="menubar__caret" aria-hidden="true">▾</span>
+          {bubble(d.key)}
         </button>
         <div
           id={`menubar-panel-${d.key}`}
           className="menubar__panel"
           hidden={!isOpen}
-          style={isOpen && place !== null ? { top: place.top, left: place.left } : undefined}
+          style={isOpen && place !== null ? { top: place.top, left: place.left, width: place.width } : undefined}
         >
-          <div className="menubar__panel-head">{d.name}</div>
+          <div className="menubar__panel-head">{bubble(d.key)}{d.name}</div>
           {d.entries.map((e) => {
             const count = counts[e.key];
             const entryCurrent = isCurrent && active === e.key;
@@ -210,7 +253,7 @@ export function MenuBar({ active, counts = {}, persona = null, role, scripts = f
                 data-testid={e.testid}
                 onClick={() => close()}
               >
-                <NavIcon name={e.key} />
+                {entryIcon(e.key)}
                 <span className="menubar__entry-name">{e.name}</span>
                 {count === undefined || count === null ? null : (
                   <span className="menubar__count" data-testid={e.testid.replace('designer-entry-', 'designer-count-')}>{count}</span>
@@ -218,6 +261,7 @@ export function MenuBar({ active, counts = {}, persona = null, role, scripts = f
               </Link>
             );
           })}
+          <button type="button" className="menubar__close" aria-label={`Close ${d.name}`} title={`Close ${d.name}`} onClick={() => close(d.key)}>✕</button>
         </div>
       </div>
     );
@@ -266,7 +310,7 @@ export function MenuBar({ active, counts = {}, persona = null, role, scripts = f
         id="menubar-panel-more"
         className="menubar__panel"
         hidden={!moreOpen}
-        style={moreOpen && place !== null ? { top: place.top, left: place.left } : undefined}
+        style={moreOpen && place !== null ? { top: place.top, left: place.left, width: place.width } : undefined}
       >
         <div className="menubar__panel-head">More</div>
         {folding.map((l) => (
@@ -277,6 +321,7 @@ export function MenuBar({ active, counts = {}, persona = null, role, scripts = f
             data-testid={`menu-more-${l.key}`}
             onClick={() => close()}
           >
+            {entryIcon(l.key)}
             <span className="menubar__entry-name">{l.name}</span>
           </Link>
         ))}
@@ -287,10 +332,11 @@ export function MenuBar({ active, counts = {}, persona = null, role, scripts = f
             data-testid="menu-more-scripts"
             onClick={() => { close(); window.dispatchEvent(new Event(OPEN_SCRIPTS_EVENT)); }}
           >
-            <FluentIcon name="scroll" size={19} />
+            <span className="menubar__entry-icon" aria-hidden="true"><FluentIcon name="scroll" size={18} /></span>
             <span className="menubar__entry-name">Scripts</span>
           </button>
         ) : null}
+        <button type="button" className="menubar__close" aria-label="Close More" title="Close More" onClick={() => close('more')}>✕</button>
       </div>
     </div>
   );
@@ -325,22 +371,6 @@ export function MenuBar({ active, counts = {}, persona = null, role, scripts = f
       <div className="menubar__items">
         {drawn}
       </div>
-      <div className="menubar__tools">
-        {/* Icon-only below 1280px, so its name is its tooltip, word for word (17.8). */}
-        <button
-          type="button"
-          className="menubar__icon"
-          data-testid="sidebar-search"
-          aria-label="Search or jump to… (⌘K)"
-          title="Search or jump to… (⌘K)"
-          onClick={() => window.dispatchEvent(new Event(OPEN_PALETTE_EVENT))}
-        >
-          <NavIcon name="search" />
-          <kbd className="menubar__kbd" aria-hidden="true">⌘K</kbd>
-        </button>
-        <NotificationBell />
-        <HelpButton page={active} compact />
-      </div>
     </nav>
     {researching ? (
       <div id="menubar-research-panel" className="menubar__research-panel">
@@ -348,5 +378,31 @@ export function MenuBar({ active, counts = {}, persona = null, role, scripts = f
       </div>
     ) : null}
     </>
+  );
+}
+
+/**
+ * Search ⌘K, the bell and Help — the app's own utilities, which preview36's bar
+ * does not hold. They sit in the row under the bar, before its care button,
+ * Post a lead and Library (PageShell's notices row), as round buttons in that
+ * row's style. Icon-only, so each name is its tooltip, word for word (17.8).
+ */
+export function MenuTools({ active }: { active: string }): React.ReactElement {
+  return (
+    <div className="menubar__tools" data-testid="menu-tools">
+      <button
+        type="button"
+        className="menubar__icon"
+        data-testid="sidebar-search"
+        aria-label="Search or jump to… (⌘K)"
+        title="Search or jump to… (⌘K)"
+        onClick={() => window.dispatchEvent(new Event(OPEN_PALETTE_EVENT))}
+      >
+        <NavIcon name="search" />
+        <kbd className="menubar__kbd" aria-hidden="true">⌘K</kbd>
+      </button>
+      <NotificationBell />
+      <HelpButton page={active} compact />
+    </div>
   );
 }
