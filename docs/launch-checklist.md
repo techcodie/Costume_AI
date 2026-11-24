@@ -97,6 +97,32 @@ Locally, against a development stack: `DEMO_FIRST=1 DEMO_STUDENT_EMAIL=student.d
 DEMO_STUDENT_PASSWORD='<twelve or more characters>' pnpm demo:login` (with the stack's `POSTGRES_PORT` and
 `MINIO_PORT` exported). Sign in at `/sign-in`, choose **Student**, and the app opens on Assignments.
 
+### Every other role (to show each role's own screens)
+
+An account sees the screens of its own role, whichever tile is chosen at sign-in, so each role needs an
+account of its own. `scripts/demo-roles.mts` (`pnpm demo:roles`) makes six more, after `demo:login` has
+made the demo studio:
+
+| Email (at `DEMO_ROLES_DOMAIN`, default `costumeai.studio`) | Opens on | Set up as |
+|---|---|---|
+| `production@` | Productions (the house portal) | a guest of the demo studio, the production house on its production |
+| `director@` | Look Reviews | a guest, the production's director |
+| `cast@` | My Projects | a guest, playing the demo script's main speaking character |
+| `crew@` | Home | a guest, crew on the production |
+| `freelancer@` | Home | a small studio of their own (sample data) with their own profile |
+| `tailor@` | the Tailor Desk | a workshop of their own (sample data) that keeps the demo workshop's desk |
+
+All six take `DEMO_ROLES_PASSWORD` (twelve characters or more); run it again to change it. It refuses
+while no account has a password, when the demo studio is missing or not marked as sample data, and for an
+email that belongs to an account outside the demo studios. Nothing is added twice.
+
+```bash
+DEMO_ROLES_PASSWORD='<twelve or more characters>' pnpm demo:roles     # with DATABASE_URL set
+```
+
+A server that sets `OPEN_ACCESS=1` (a local patch some deployments carry, not in this repository) signs every
+visitor in as the owner and ignores sign-ins, so none of the demo accounts takes effect until it is off.
+
 ## Checking on the server, by name
 
 The variables, inside the API's container — each name and whether it is set,
