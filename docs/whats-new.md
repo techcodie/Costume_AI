@@ -9,6 +9,7 @@ lines.
 
 ## November 2026
 
+- The top menu has a Content Studio tab after Design Studio, for working with scripts. Scene Generation opens Scene Studio, where an uploaded script is split into its scenes; Existing Scripts opens every script you have saved. At a 1440px window all ten pills still fit in one row.
 - Billing opens like the approved design: "Billing" with the tab's one button beside it, four tiles — Money out, Sales, Open POs and Statements, from your recorded bills — and the six tabs, each showing how many it holds. "+ New purchase bill" lets you upload a paper bill or record one on a costume's budget line. This year's billed, expenses and net figures are now on the Expenses tab.
 - Courier Partners shows the Shiprocket connection, then your shipments one per line — what, from where to where, courier and reference, cost, status — with your couriers under them.
 - Inventory is the Master Inventory: every category as a tab with its count, the stock status on each picture, and "⚠ Restock needed" under the cards with how much is left. Patterns is the Master Pattern Library, with a green download on each card.
@@ -27,7 +28,7 @@ lines.
 - Freelance gigs shows four figures — open leads, applications to your leads, leads you applied to and leads you posted — the design's categories plus "★ My leads", and each lead as a card with its budget, date and place, who posted it and Apply.
 - The Proposal picker lists your productions two by two, with Cancel and "+ New project first" at its foot.
 - The app's frame — its sidebar, top menu, titles, buttons and tabs — now looks like the approved design. In the sidebar each item's colourful icon sits in a softly tinted square, the page you are on is a solid navy pill with its count in white, and counts are small ochre pills; + New Project is a slim navy pill, and the block at the foot shows your role, your plan and a Sign out button.
-- The top menu is the design's row of separate silver pills, each with its icon at the right; Costume AI Research is a violet-to-amber pill and Proposal a honey one. My Library and Design Studio open a strip under the menu with their pages as pills. At a 1440px window all nine fit in one row, as in the design; Search, notifications and Help now sit in the row under the menu, beside customer care, Post a lead and Library.
+- The top menu is the design's row of separate silver pills, each with its icon at the right; Costume AI Research is a violet-to-amber pill and Proposal a honey one. My Library and Design Studio open a strip under the menu with their pages as pills. At a 1440px window the whole menu fits in one row, as in the design; Search, notifications and Help now sit in the row under the menu, beside customer care, Post a lead and Library.
 - Each page's title reads like the design's: the page's name, then what it holds in gold italics — "Projects · All productions". A page that shows one record, such as a character, keeps that record's name.
 - A page's guide line ends with the design's three small tiles and their words, after "✦ Ask Costume AI" and Hide.
 - Tab bars are the design's green bar with the current tab in navy, buttons are the design's silver pills, filter chips its soft pills, and the figure tiles have a coloured strip down their left edge with a short line under each figure.
