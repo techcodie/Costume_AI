@@ -91,14 +91,16 @@ test.describe('the chrome as preview36 draws it', () => {
     // Not the current item: the rail's own words, no pill.
     await expect(page.getByTestId('nav-characters')).toHaveCSS('color', await tokenRgb(page, '--nav-item'));
 
-    // The Menu bar: preview36's nine pills, one row, steel, each icon in its bubble at the right.
+    // The Menu bar: preview36's nine pills and the teacher's Content Studio (25 November 2026), ten in one row,
+    // steel, each icon in its bubble at the right.
     const bar = page.getByTestId('menubar');
     await expect(page.getByTestId('workspace-shop')).toBeVisible();
+    await expect(page.getByTestId('menu-content')).toBeVisible();
     const shown = await bar.locator('.menubar__items > *').evaluateAll((els) => els
       .filter((e) => e.getBoundingClientRect().width > 0)
       .map((e) => Math.round(e.getBoundingClientRect().top)));
-    expect(shown, 'the Menu bar does not hold nine controls at 1440px').toHaveLength(9);
-    expect(Math.max(...shown) - Math.min(...shown), 'the nine are not one row').toBeLessThanOrEqual(8);
+    expect(shown, 'the Menu bar does not hold ten controls at 1440px').toHaveLength(10);
+    expect(Math.max(...shown) - Math.min(...shown), 'the ten are not one row').toBeLessThanOrEqual(8);
     const merch = page.getByTestId('workspace-merchandise');
     await expect(merch.locator('.menubar__bubble img[data-fluent]')).toHaveAttribute('data-fluent', 't-shirt');
     expect(await merch.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('linear-gradient');

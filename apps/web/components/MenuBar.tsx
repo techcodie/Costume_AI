@@ -88,7 +88,7 @@ interface Place { top: number; left: number; width: number }
 
 /** Each entry's colour icon: preview36's emoji, drawn as the nearest Fluent icon (📚 ✏️ 👕 🤝 🏪 🛒 🧑‍💻; the tailor's 📰 📖 📝; the student's 📋 🌐 💬 ⚖️). */
 const MENU_FLUENT: Record<string, FluentName> = {
-  library: 'books', create: 'pencil', merchandise: 't-shirt', 'graphic-designers': 'handshake',
+  library: 'books', create: 'pencil', content: 'clapper-board', merchandise: 't-shirt', 'graphic-designers': 'handshake',
   marketplace: 'convenience-store', shop: 'shopping-cart', gigs: 'technologist',
   'dh-articles': 'newspaper', 'dh-glossary': 'open-book', 'desk-notes': 'memo',
   'student-assignments': 'clipboard', 'student-community': 'globe-with-meridians', 'student-chat': 'speech-balloon', 'student-laws': 'balance-scale',
@@ -99,6 +99,7 @@ const ENTRY_FLUENT: Record<string, FluentName> = {
   'dh-closet': 'dress', 'dh-brands': 'star', 'dh-shops': 'shopping-cart', 'dh-articles': 'newspaper', 'dh-glossary': 'open-book',
   'dh-moodboards': 'pushpin', 'dh-made-to-measure': 'triangular-ruler', 'dh-measurements': 'straight-ruler',
   'dh-styling': 'artist-palette', 'dh-tech-packs': 'package',
+  'cs-scene-generation': 'film-frames', 'cs-existing-scripts': 'scroll',
 };
 
 /** An entry's icon in the sub-bar's white circle. */

@@ -26,7 +26,11 @@
  *   - a student's "Styling AI" is "Styles": no model makes anything on that
  *     page;
  *   - the swatches end with one more theme than preview36's six: Marigold,
- *     the new look the app was given (Update 4, Phase 9), kept.
+ *     the new look the app was given (Update 4, Phase 9), kept;
+ *   - the Menu bar has one more control than preview36's, after Design
+ *     Studio: Content Studio ▾ (Scene Generation, Existing Scripts), the
+ *     teacher's own main-menu tab, asked for on 25 November 2026. It is
+ *     wherever Design Studio is, so never on a guest's bar (`DECIDED_MENU`).
  *
  * A GUEST — cast, crew, a director, a production house invited to one
  * production — is shown preview36's list cut down to what a guest's token can
@@ -64,6 +68,18 @@ const DECIDED: Readonly<Record<string, string>> = {
 };
 /** The theme the app's swatches add after preview36's (see the header). */
 const DECIDED_THEMES: readonly string[] = ['Marigold'];
+/** The Menu bar control the app adds to preview36's, after the control named, with its entries (see the header). */
+const DECIDED_MENU: readonly (Bar & { after: string })[] = [
+  {
+    after: 'Design Studio', label: 'Content Studio', key: 'content',
+    entries: [{ key: 'cs-scene-generation', label: 'Scene Generation' }, { key: 'cs-existing-scripts', label: 'Existing Scripts' }],
+  },
+];
+
+/** preview36's Menu bar with the decided controls in their places. */
+function withDecided(bar: readonly Bar[]): Bar[] {
+  return bar.flatMap((b) => [b, ...DECIDED_MENU.filter((d) => d.after === b.label).map((d) => ({ label: d.label, key: d.key, entries: d.entries }))]);
+}
 
 /** The pages a guest's token opens, by the app's nav key (apps/api/src/auth/guests.ts): the portals and the
  *  cast's own space (`/v1/portal/`), the Discussion room, and Home (`/v1/me`, `/v1/roles`, `/v1/needs-me`). */
@@ -284,9 +300,9 @@ test.describe('the sidebar and the Menu bar are preview36\'s, role by role', () 
       const sidebar: Group[] = guest
         ? pv.groups.map((g) => ({ ...g, items: g.items.filter((i) => GUEST_CAN_OPEN.has(i.key)) })).filter((g) => g.items.length > 0)
         : pv.groups;
-      const bar: string[] = pv.bar
-        .filter((b) => !guest || GUEST_CAN_OPEN.has(b.key) || b.entries.some((e) => GUEST_CAN_OPEN.has(e.key)))
-        .map((b) => b.label);
+      const shownBar: Bar[] = withDecided(pv.bar
+        .filter((b) => !guest || GUEST_CAN_OPEN.has(b.key) || b.entries.some((e) => GUEST_CAN_OPEN.has(e.key))));
+      const bar: string[] = shownBar.map((b) => b.label);
       const withheld = pv.groups.flatMap((g) => g.items).filter((i) => !sidebar.some((g) => g.items.some((s) => s.key === i.key)));
       console.log(`${role.name}: preview36 ${pv.groups.flatMap((g) => g.items).length} sidebar items, the app ${sidebar.flatMap((g) => g.items).length}; withheld ${withheld.length}${withheld.length === 0 ? '' : ` (${withheld.map((i) => i.label).join(', ')})`}; Menu bar ${pv.bar.length} → ${bar.length}`);
 
@@ -307,7 +323,7 @@ test.describe('the sidebar and the Menu bar are preview36\'s, role by role', () 
 
         await expect(page.getByTestId('menubar')).toBeVisible();
         await expect.poll(() => readAppBar(page), { message: `${role.name}'s Menu bar` }).toEqual(bar);
-        for (const b of pv.bar.filter((x) => x.entries.length > 0 && bar.includes(x.label))) {
+        for (const b of shownBar.filter((x) => x.entries.length > 0)) {
           const button = page.getByTestId(`menu-${b.key}`);
           await button.click();
           const entries = page.locator(`#menubar-panel-${b.key} a`);
