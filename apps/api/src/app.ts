@@ -55,6 +55,7 @@ import { registerProductionRecords } from './routes/production-records.js';
 import { registerKnowledge } from './routes/knowledge.js';
 import { registerInvitations } from './routes/invitations.js';
 import { registerDiscussion } from './routes/discussion.js';
+import { registerMadeToMeasure } from './routes/made-to-measure.js';
 import { registerMessaging } from './routes/messaging.js';
 import { registerCareSettings } from './routes/care-settings.js';
 import { registerTrainingVideos } from './routes/training-videos.js';
@@ -970,6 +971,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerActivity(app, orgRoute, events);
   // Update 5, Prompt 7: the Discussion room, the bell, care, freelancer messages, proposal send.
   registerDiscussion(app, orgRoute, events, options.publicUrl ?? 'http://localhost:3000');
+  // The teacher's Made to Measure design (26 November 2026, 0141): client profiles and references, and reference boards.
+  registerMadeToMeasure(app, orgRoute);
   registerMessaging(app, orgRoute, events, { publicUrl: options.publicUrl ?? 'http://localhost:3000' });
   // Designer Home's Create section, after the event bus: sending a tech pack tells somebody (preview36 completion).
   registerDesignerCreate(app, orgRoute, storage, { events, publicUrl: options.publicUrl ?? 'http://localhost:3000' });
