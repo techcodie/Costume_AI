@@ -74,7 +74,7 @@ export const PAGE_TITLES: Readonly<Record<string, PageTitle>> = {
   '/merchandise': MERCHANDISE,
   '/merchandise/designs': MERCHANDISE,
   '/moodboards': t('Moodboards', 'Reference boards'),
-  '/designer/moodboards': t('Pinterest Moodboard', 'Create'),
+  '/designer/moodboards': t('Moodboards', 'Reference boards'),
   '/designer/made-to-measure': t('Made to Measure', 'Create'),
   /* preview36: "3D Design & Styling". The try-on is flat (D45). */
   '/designer/styling': t('Design & Styling', 'Create'),

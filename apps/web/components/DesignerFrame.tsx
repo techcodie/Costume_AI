@@ -74,11 +74,13 @@ function pageKey(active: string): string {
   return `dh-${active}`;
 }
 
-export async function DesignerFrame({ active, title, children }: {
+export async function DesignerFrame({ active, title, children, crumb }: {
   /** The screen: `overview`, `research`, `billing`, `clients`, … */
   active: string;
   title: React.ReactNode;
   children: React.ReactNode;
+  /** The line under the title; a screen whose design words it differently says so (the teacher's Moodboards, 26 November 2026). */
+  crumb?: string;
 }): Promise<React.ReactElement> {
   const session = await readSession();
   if (session === null) {
@@ -99,7 +101,7 @@ export async function DesignerFrame({ active, title, children }: {
     <PageShell
       active={key}
       title={title}
-      crumb="Your work across productions"
+      crumb={crumb ?? 'Your work across productions'}
       item={active === 'overview' || ownItem ? undefined : label}
       section={house || ownItem ? undefined : { name: 'Designer House', href: '/designer' }}
       menuCounts={n}

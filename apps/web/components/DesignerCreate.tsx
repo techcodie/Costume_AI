@@ -98,51 +98,6 @@ function PeopleList({ people, selected, onSelect, testid, afterClients = null }:
   );
 }
 
-/**
- * "+ Add client" on the Made to measure board (preview36 8470). A personal
- * client is the Clients page's own record (`/api/personal-clients`); this is
- * the shortest way to one — a name — and the new client is opened at once.
- * Everything else about them is edited on Clients.
- */
-function AddClient({ onAdded }: { onAdded: (id: string) => Promise<void> }): React.ReactElement {
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const add = async (e: React.FormEvent): Promise<void> => {
-    e.preventDefault();
-    if (name.trim() === '') { setError('Give the client a name.'); return; }
-    setBusy(true);
-    try {
-      const r = await fetch('/api/personal-clients', {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: name.trim() }),
-      });
-      if (!r.ok) { setError(await errorOf(r, 'Not added.')); return; }
-      const item = ((await r.json()) as { item: { id: string } }).item;
-      setName(''); setError(null); setOpen(false); toast('Client added');
-      await onAdded(item.id);
-    } finally { setBusy(false); }
-  };
-  if (!open) {
-    return (
-      <button type="button" className="button button--primary button--sm dstudio-addclient" data-testid="m2m-add-client" onClick={() => setOpen(true)}>
-        + Add client
-      </button>
-    );
-  }
-  return (
-    <form className="dstudio-addclient__form" data-testid="m2m-add-client-form" onSubmit={(e) => { void add(e); }}>
-      <input className="phx__input" value={name} maxLength={120} aria-label="Client name" placeholder="Client name"
-        data-testid="m2m-add-client-name" onChange={(e) => setName(e.target.value)} />
-      {error === null ? null : <p className="tlib__error" role="alert">{error}</p>}
-      <div className="tlib__actions">
-        <button type="submit" className="button button--primary button--sm" disabled={busy} data-testid="m2m-add-client-save">Add</button>
-        <button type="button" className="button button--ghost button--sm" onClick={() => { setOpen(false); setError(null); }}>Cancel</button>
-      </div>
-    </form>
-  );
-}
-
 /** Whose measurement sheet a person reads: their own, or (a client) the linked actor's. */
 function sheetQuery(p: PersonRow): string | null {
   if (p.kind === 'character') return `character=${p.id}`;
@@ -329,64 +284,6 @@ function References({ person }: { person: PersonRow }): React.ReactElement {
             ))}
           </ul>
         )}
-    </section>
-  );
-}
-
-/* ── the measurement grid ───────────────────────────────────────────────── */
-
-function MeasurementCard({ sheet }: { sheet: Sheet }): React.ReactElement {
-  const m = sheet.measurements;
-  if (m === null) return <p className="tlib__empty" data-testid="sheet-empty">Never measured.</p>;
-  const unit = m.preferredUnit;
-  return (
-    <dl className="dcreate__grid" data-testid="sheet-values">
-      {MEASUREMENT_FIELDS.map((f) => {
-        const v = m[f.key] as number | null;
-        return (
-          <div key={f.key} data-field={f.key}>
-            <dt>{f.label}</dt>
-            <dd>{v === null ? <span className="tprof__muted">—</span> : `${toDisplay(v, unit, f.kind)} ${unitLabel(f.kind, unit)}`}</dd>
-          </div>
-        );
-      })}
-    </dl>
-  );
-}
-
-export function MadeToMeasure(): React.ReactElement {
-  const { people, failed, reload } = usePeople();
-  const [selected, setSelected] = useState<string | null>(null);
-  const person = people?.find((p) => p.key === selected) ?? null;
-  const { sheet } = useSheet(person);
-  if (failed) return <p className="tlib__error" role="alert">Could not load people. Reload to try again.</p>;
-  if (people === null) return <p className="tprof__muted" aria-busy="true">Loading…</p>;
-  /* preview36's board (`dw-m2m`): one panel — its title and line, the Clients card on the left, the pinned references on the right. */
-  return (
-    <section className="dstudio-m2m" data-testid="m2m">
-      <SectionHead title="Made to Measure Board" testid="m2m-head"
-        line="Pin measurement references, inspirations, and silhouettes for each client." />
-      <div className="dcreate__split">
-        <div className="dstudio-m2m__clients">
-          <h3 className="dstudio-m2m__title">Clients</h3>
-          <PeopleList people={people} selected={selected} onSelect={setSelected} testid="m2m"
-            afterClients={<AddClient onAdded={async (id) => { await reload(); setSelected(`client:${id}`); }} />} />
-        </div>
-        <div className="dhome__stack">
-          {person === null ? <p className="tlib__empty" data-testid="m2m-pick">Pick a client to see their pinned references and measurements.</p> : (
-            <>
-              <References person={person} />
-              <section className="tprof__panel" data-testid="m2m-sheet">
-                <h3 className="tprof__panel-title">{person.name} — measurements</h3>
-                {person.kind === 'client' && person.performerId === null
-                  ? <p className="tprof__muted" data-testid="m2m-unlinked">A personal client keeps measurements through an actor record. Link one on the <Link href="/designer/measurements">Measurements Library</Link>.</p>
-                  : sheet === undefined ? <p className="tprof__muted" aria-busy="true">Loading…</p>
-                    : sheet === null ? <p className="tlib__error">Could not read this sheet.</p> : <MeasurementCard sheet={sheet} />}
-              </section>
-            </>
-          )}
-        </div>
-      </div>
     </section>
   );
 }

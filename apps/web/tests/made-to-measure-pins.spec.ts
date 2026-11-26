@@ -1,7 +1,12 @@
 /**
- * MADE TO MEASURE: PINS ARE REMOVED, ARRANGED AND KEPT IN THAT ORDER, AND A
- * CLIENT IS ADDED FROM THE BOARD (preview36 8441–8485: "+ Add Client",
- * "Pinned references for … — drag to reorder"; 0135).
+ * PINNED REFERENCES ARE REMOVED, ARRANGED AND KEPT IN THAT ORDER (preview36
+ * 8441–8485: "Pinned references for … — drag to reorder"; 0135).
+ *
+ * They lived on Made to Measure until the teacher's design of 26 November 2026
+ * made that page a board of clients taken through seven steps
+ * (made-to-measure-board.spec.ts). A character's, an actor's and a client's
+ * pins are arranged on the Measurements Library, which shows the same people
+ * and the same pins.
  *
  * Every pin is addressed by its id (`data-pin`), and the order is read off the
  * list's own `data-order` — the ids in the order shown — with an auto-retrying
@@ -48,9 +53,9 @@ async function savedOrder(column: 'performer_id' | 'character_id', id: string): 
 }
 
 async function openPerson(page: Page, key: string): Promise<void> {
-  await page.goto('/designer/made-to-measure');
+  await page.goto('/designer/measurements');
   await pageReady(page);
-  await page.locator(`[data-testid="m2m-person"][data-person="${key}"]`).click();
+  await page.locator(`[data-testid="mlib-person"][data-person="${key}"]`).click();
 }
 
 test('an actor’s pins move by keyboard and by drag, stay in that order, and one is removed', async ({ page, context }) => {
@@ -144,26 +149,4 @@ test('a character’s pins are its moodboard images: arranged here, never remove
   await page.getByTestId(`pin-earlier-${b ?? 'missing'}`).click();
   await expect(page.getByTestId('pins')).toHaveAttribute('data-order', [b, a].join(' '));
   await expect.poll(() => savedOrder('character_id', characterId)).toEqual([b, a]);
-});
-
-test('+ Add client adds a personal client from the board and opens them', async ({ page, context }) => {
-  const org = await seedOrg('m2m-add-client');
-  await useSession(context, org);
-  await page.goto('/designer/made-to-measure');
-  // preview36's board: its title and line, and the Clients card that holds the people and + Add client.
-  await expect(page.getByTestId('m2m-head').getByRole('heading', { level: 2 })).toHaveText('Made to Measure Board');
-  await expect(page.locator('.dstudio-m2m__clients').getByRole('heading', { level: 3 })).toHaveText('Clients');
-  await pageReady(page);
-  await page.getByTestId('m2m-add-client').click();
-  // Typed key by key: a field that loses focus after one character fails here.
-  await page.getByTestId('m2m-add-client-name').pressSequentially('Lidia Marsh');
-  await expect(page.getByTestId('m2m-add-client-name')).toHaveValue('Lidia Marsh');
-  await page.getByTestId('m2m-add-client-save').click();
-
-  await expect.poll(() => withSql(async (sql) => (await sql<{ id: string }[]>`
-    select id from personal_clients where org_id = ${org.orgId} and name = 'Lidia Marsh'`).length)).toBe(1);
-  const [client] = await withSql((sql) => sql<{ id: string }[]>`select id from personal_clients where org_id = ${org.orgId} and name = 'Lidia Marsh'`);
-  const row = page.locator(`[data-testid="m2m-person"][data-person="client:${client?.id ?? 'missing'}"]`);
-  await expect(row).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByTestId('references')).toContainText('Pinned references for Lidia Marsh');
 });
