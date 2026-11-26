@@ -9,6 +9,7 @@ lines.
 
 ## November 2026
 
+- The Discussion room opens on Create New Group: the group's name, its type — Project / Scene, Department, Star Cast, Costume Team or Other — and its people as cards, with a search, Select All and Quick add. Quick add now picks people by their role: the director, the producer and the cast on this production, and your tailoring workshops by the email kept for them. The groups are listed newest activity first, each with how long since anybody wrote there and how many messages you have not read; opening a group reads it.
 - The top menu has a Content Studio tab after Design Studio, for working with scripts. Scene Generation opens Scene Studio, where an uploaded script is split into its scenes; Existing Scripts opens every script you have saved. At a 1440px window all ten pills still fit in one row.
 - Billing opens like the approved design: "Billing" with the tab's one button beside it, four tiles — Money out, Sales, Open POs and Statements, from your recorded bills — and the six tabs, each showing how many it holds. "+ New purchase bill" lets you upload a paper bill or record one on a costume's budget line. This year's billed, expenses and net figures are now on the Expenses tab.
 - Courier Partners shows the Shiprocket connection, then your shipments one per line — what, from where to where, courier and reference, cost, status — with your couriers under them.

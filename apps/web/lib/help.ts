@@ -432,11 +432,11 @@ export const HELP: Record<string, PageHelp> = {
   /* ── preview36: the Discussion room (Phase 3) ── */
   discussion: {
     purpose: 'Groups for a production: messages, and pictures to approve or reject.',
-    about: 'Start a group for the costume team, the director, the producer, the cast or your tailors, or name your own. Share a picture and anyone can approve, reject or comment on it; each decision keeps who made it and when. Members see new messages as they arrive, and people known only by email get them by email. A guest sees the groups of the productions they are on.',
+    about: 'The room opens on Create New Group: name the group, choose its type — Project / Scene, Department, Star Cast, Costume Team or Other — and pick its people, one by one, with a search, with Select All, or with Quick add for the costume team, the director, the producer, the cast or your tailors. The groups are listed newest activity first, each with how long since anybody wrote there and how many messages you have not read. Share a picture and anyone can approve, reject or comment on it; each decision keeps who made it and when. Members see new messages as they arrive, and people known only by email get them by email. A guest sees the groups of the productions they are on.',
     steps: [
-      'Start a group with + New, and pick its people.',
-      'Write a message, or attach a picture with a caption.',
-      'Approve, reject or comment on a picture.',
+      'Name the group, choose its type and pick its people, then Create Group.',
+      'Open a group on the left; a number beside it is how many messages you have not read.',
+      'Write a message, or attach a picture with a caption; approve, reject or comment on a picture.',
     ],
     terms: [],
   },
