@@ -37,6 +37,7 @@ import {
   numeric,
   pgTable,
   primaryKey,
+  smallint,
   text,
   timestamp,
   unique,
@@ -5642,6 +5643,109 @@ export const discussionReads = pgTable('discussion_reads', {
   groupId: uuid('group_id').notNull(),
   userId: uuid('user_id').notNull(),
   readAt: timestamp('read_at', { withTimezone: true }).notNull(),
+});
+
+/*
+ * 0141 — Made to Measure and reference boards as the teacher drew them (26
+ * November 2026). See the migration: every measurement is in centimetres and
+ * NULL when not taken; no column has a default, because the one writer of each
+ * row writes every column.
+ */
+export const madeToMeasureProfiles = pgTable('made_to_measure_profiles', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: uuid('client_id').notNull(),
+  gender: text('gender'),
+  role: text('role'),
+  photoFileId: uuid('photo_file_id'),
+  unit: text('unit').notNull(),
+  garmentsTop: text('garments_top').array().notNull(),
+  garmentsBottom: text('garments_bottom').array().notNull(),
+  customTop: text('custom_top').array().notNull(),
+  customBottom: text('custom_bottom').array().notNull(),
+  topShoulderCm: numeric('top_shoulder_cm', { precision: 5, scale: 1 }),
+  topChestCm: numeric('top_chest_cm', { precision: 5, scale: 1 }),
+  topWaistCm: numeric('top_waist_cm', { precision: 5, scale: 1 }),
+  topSleeveCm: numeric('top_sleeve_cm', { precision: 5, scale: 1 }),
+  topNeckCm: numeric('top_neck_cm', { precision: 5, scale: 1 }),
+  topLengthCm: numeric('top_length_cm', { precision: 5, scale: 1 }),
+  bottomWaistCm: numeric('bottom_waist_cm', { precision: 5, scale: 1 }),
+  bottomHipCm: numeric('bottom_hip_cm', { precision: 5, scale: 1 }),
+  bottomInseamCm: numeric('bottom_inseam_cm', { precision: 5, scale: 1 }),
+  bottomOutseamCm: numeric('bottom_outseam_cm', { precision: 5, scale: 1 }),
+  bottomThighCm: numeric('bottom_thigh_cm', { precision: 5, scale: 1 }),
+  bottomRiseCm: numeric('bottom_rise_cm', { precision: 5, scale: 1 }),
+  measureOn: date('measure_on'),
+  approveOn: date('approve_on'),
+  fabricOn: date('fabric_on'),
+  fit1On: date('fit1_on'),
+  fit2On: date('fit2_on'),
+  deliverOn: date('deliver_on'),
+  budgetCapInr: numeric('budget_cap_inr', { precision: 12, scale: 2 }),
+  advancePct: smallint('advance_pct').notNull(),
+  fabricInr: numeric('fabric_inr', { precision: 12, scale: 2 }),
+  labourInr: numeric('labour_inr', { precision: 12, scale: 2 }),
+  trimsInr: numeric('trims_inr', { precision: 12, scale: 2 }),
+  fittingsInr: numeric('fittings_inr', { precision: 12, scale: 2 }),
+  otherInr: numeric('other_inr', { precision: 12, scale: 2 }),
+  fit: text('fit'),
+  fabric: text('fabric'),
+  colour: text('colour'),
+  scene: text('scene'),
+  notes: text('notes'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt,
+  updatedAt,
+});
+
+/** 0141 — a client's reference images: each an org_files picture, once per client. */
+export const madeToMeasureRefs = pgTable('made_to_measure_refs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  clientId: uuid('client_id').notNull(),
+  fileId: uuid('file_id').notNull(),
+  caption: text('caption'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt,
+});
+
+/** 0141 — a designer's own reference board, tagged in words to a project, movie and scene, and optionally a client. */
+export const referenceBoards = pgTable('reference_boards', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  name: text('name').notNull(),
+  projectLabel: text('project_label'),
+  movie: text('movie'),
+  scene: text('scene'),
+  clientId: uuid('client_id'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt,
+  updatedAt,
+});
+
+/** 0141 — an uploaded picture or a Pinterest pin on a reference board, with its points and adjusted look. */
+export const referenceBoardItems = pgTable('reference_board_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  boardId: uuid('board_id').notNull(),
+  kind: text('kind').notNull(),
+  fileId: uuid('file_id'),
+  pinUrl: text('pin_url'),
+  pinConsentedAt: timestamp('pin_consented_at', { withTimezone: true }),
+  caption: text('caption'),
+  category: text('category').notNull(),
+  projectLabel: text('project_label'),
+  movie: text('movie'),
+  scene: text('scene'),
+  clientId: uuid('client_id'),
+  points: jsonb('points').notNull(),
+  brightness: smallint('brightness').notNull(),
+  contrast: smallint('contrast').notNull(),
+  saturation: smallint('saturation').notNull(),
+  grayscale: boolean('grayscale').notNull(),
+  createdBy: uuid('created_by').notNull(),
+  createdAt,
+  updatedAt,
 });
 
 export const notifications = pgTable('notifications', {
