@@ -16,7 +16,7 @@ async function overflowOf(page: Page): Promise<number> {
   return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 }
 
-test('All boards, Made to measure, the merchandise studio and the try-on fit 320px', async ({ page, context }) => {
+test('Moodboards, Made to measure, the Measurements Library, the merchandise studio and the try-on fit 320px', async ({ page, context }) => {
   const org = await seedOrg('studio-320');
   await useSession(context, org);
   const ids = await (async () => {
@@ -41,15 +41,29 @@ test('All boards, Made to measure, the merchandise studio and the try-on fit 320
 
   await page.setViewportSize({ width: 320, height: 800 });
 
+  // The teacher's Made to Measure design (26 November 2026): a reference board and a client, each with a long name.
+  const board = (await (await page.request.post('/api/reference-boards', { data: { name: 'A board with a long name for a narrow screen', scene: 'Scene 4 · Market' } })).json()) as { id: string };
+  const client = (await (await page.request.post('/api/personal-clients', { data: { name: 'A client with a long name', note: 'Broad shoulders, tailored blazers throughout.' } })).json()) as { item: { id: string } };
+
   await page.goto('/designer/moodboards');
-  await expect(page.getByTestId(`designer-moodboard-open-${ids.board}`)).toBeVisible();
-  expect(await overflowOf(page), 'All boards').toBeLessThanOrEqual(0);
+  await expect(page.locator(`[data-testid="mtm-mood-card"][data-board="${board.id}"]`)).toBeVisible();
+  expect(await overflowOf(page), 'Moodboards').toBeLessThanOrEqual(0);
+  await page.locator(`[data-testid="mtm-mood-card"][data-board="${board.id}"]`).click();
+  await expect(page.getByTestId('mtm-mood-detail')).toBeVisible();
+  expect(await overflowOf(page), 'a board').toBeLessThanOrEqual(0);
 
   await page.goto('/designer/made-to-measure');
   await pageReady(page);
-  await page.locator(`[data-testid="m2m-person"][data-person="performer:${ids.performer}"]`).click();
-  await expect(page.getByTestId('reference')).toHaveCount(2);
+  await page.locator(`[data-testid="mtm-card"][data-client="${client.item.id}"]`).click();
+  await expect(page.getByTestId('mtm-measure')).toHaveCount(6);
   expect(await overflowOf(page), 'Made to measure').toBeLessThanOrEqual(0);
+
+  // An actor's arranged pins, now on the Measurements Library.
+  await page.goto('/designer/measurements');
+  await pageReady(page);
+  await page.locator(`[data-testid="mlib-person"][data-person="performer:${ids.performer}"]`).click();
+  await expect(page.getByTestId('reference')).toHaveCount(2);
+  expect(await overflowOf(page), 'the Measurements Library').toBeLessThanOrEqual(0);
 
   await page.goto('/merchandise');
   await expect(page.locator('[data-testid="merch-template"][data-type="tshirt"] [data-testid="merch-template-version"]')).toHaveCount(1);

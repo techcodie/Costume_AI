@@ -391,6 +391,22 @@ export const MENU_DROPDOWNS: MenuDropdown[] = [
       { key: 'dh-tech-packs', name: 'Tech Pack Creator', href: '/designer/tech-packs', icon: '▣', testid: 'designer-entry-tech-packs' },
     ],
   },
+  /*
+   * CONTENT STUDIO — the teacher's own main-menu tab (25 November 2026), for
+   * working with scripts, to be built out step by step from his designs. Its
+   * entries open the pages that do the work today: Scene Generation is Scene
+   * Studio, where an uploaded script is split into its scenes by the parser;
+   * Existing Scripts is every saved script (My Canvas). Their keys are their
+   * own, not those pages' keys, so a page stays lit in one place — its sidebar
+   * item — and the tab never claims a page it does not hold.
+   */
+  {
+    key: 'content', name: 'Content Studio', icon: '▤',
+    entries: [
+      { key: 'cs-scene-generation', name: 'Scene Generation', href: '/scene', icon: '▦', testid: 'menu-entry-scene-generation' },
+      { key: 'cs-existing-scripts', name: 'Existing Scripts', href: '/content-studio', icon: '¶', testid: 'menu-entry-existing-scripts' },
+    ],
+  },
 ];
 
 /** A student's My Library (preview36, design 6884 as its layers leave it): Articles, Glossary, Brands. */
@@ -479,6 +495,7 @@ const dropdownOf = (key: string): MenuDropdown => {
 export const DESIGNER_MENU: readonly MenuItem[] = [
   { kind: 'dropdown', dropdown: dropdownOf('library') },
   { kind: 'dropdown', dropdown: dropdownOf('create') },
+  { kind: 'dropdown', dropdown: dropdownOf('content') },
   { kind: 'link', link: linkOf('merchandise') },
   { kind: 'link', link: linkOf('graphic-designers') },
   { kind: 'research', link: MENU_RESEARCH },

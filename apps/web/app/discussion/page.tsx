@@ -10,7 +10,7 @@
  * productions, so the production is found among the ones they are on
  * (`/v1/portal/productions`): the one `?project=` names, else the session's
  * own if it is one of theirs, else the first of theirs by title. They see the
- * groups that include them and are not offered "+ New", which the API
+ * groups that include them and are not offered "+ New Group", which the API
  * refuses them.
  */
 import Link from 'next/link';

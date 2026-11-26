@@ -37,38 +37,21 @@ async function people(org: Seeded): Promise<{ characterId: string; performerId: 
   });
 }
 
-test('moodboards: every board in every production, with its image count and production', async ({ page, context }) => {
+test('moodboards: the teacher’s Moodboard Studio holds the designer’s own boards; a production’s boards stay on Mood board', async ({ page, context }) => {
   const org = await signedIn(page, context, 'dcr-boards');
-  const ids = await withSql(async (sql) => {
+  await withSql(async (sql) => {
     const [p2] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${org.orgId}, 'Second Feature') returning id`;
     const [c] = await sql<{ id: string }[]>`insert into characters (org_id, project_id, normalized, canonical_name) values (${org.orgId}, ${p2?.id ?? ''}, 'DRAGUTIN', 'Dragutin') returning id`;
-    const [a] = await sql<{ id: string }[]>`insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
-      values (${org.orgId}, ${p2?.id ?? ''}, 'character', ${c?.id ?? ''}, 'Dragutin palette', ${org.userId}::uuid) returning id`;
-    for (const n of [1, 2]) {
-      const sha = `${n}`.repeat(64);
-      await sql`insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
-        values (${org.orgId}, ${a?.id ?? ''}, ${`orgs/${org.orgId}/projects/${p2?.id ?? ''}/${sha}`}, ${sha}, 100, 'image/png', ${org.userId}::uuid)`;
-    }
-    return { board: a?.id ?? '' };
+    await sql`insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${org.orgId}, ${p2?.id ?? ''}, 'character', ${c?.id ?? ''}, 'Dragutin palette', ${org.userId}::uuid)`;
   });
+  const made = await page.request.post('/api/reference-boards', { data: { name: 'Lead — palette and texture', projectLabel: 'Second Feature' } });
+  const board = (await made.json()) as { id: string };
   await page.goto('/designer/moodboards');
-  await expect(page.getByTestId('designer-moodboard')).toHaveCount(1);
-  // preview36's board card: the collage, the name, its pin count (and here the production and character).
-  await expect(page.getByTestId(`designer-moodboard-count-${ids.board}`)).toHaveText('2 pins · Second Feature · Dragutin');
-  // preview36's panel: + Create board and + Save Pin open Mood board, where boards are made and pictures pinned; the New board tile too.
-  await expect(page.getByTestId('designer-moodboards-new')).toHaveAttribute('href', '/moodboards');
-  await expect(page.getByTestId('designer-moodboards-save-pin')).toHaveAttribute('href', '/moodboards');
-  await expect(page.getByTestId('pin-board-new-tile')).toHaveAttribute('href', '/moodboards');
-  // Nothing syncs with Pinterest, and the panel does not say it does.
-  await expect(page.getByTestId('designer-moodboards')).not.toContainText('Pinterest');
-  // The search is the address's: a board's character finds it, and a word nobody used finds nothing, said so.
-  await page.getByTestId('pin-board-search').pressSequentially('Dragutin');
-  await page.getByTestId('pin-board-search').press('Enter');
-  await expect(page).toHaveURL(/\/designer\/moodboards\?q=Dragutin$/);
-  await expect(page.getByTestId('designer-moodboard')).toHaveCount(1);
-  await page.goto('/designer/moodboards?q=velvet');
-  await expect(page.getByTestId('designer-moodboard')).toHaveCount(0);
-  await expect(page.getByTestId('pin-board-none')).toContainText('velvet');
+  await expect(page.locator(`[data-testid="mtm-mood-card"][data-board="${board.id}"]`)).toContainText('Lead — palette and texture');
+  await expect(page.getByTestId('mtm-mood-card')).toHaveCount(1);
+  await expect(page.getByTestId('mtm-moods')).not.toContainText('Dragutin palette');
+  await expect(page.getByTestId('mtm-mood-summary')).toHaveText('1 board · 0 images · 0 from Pinterest');
 });
 
 test.describe('measurements library', () => {
@@ -147,12 +130,12 @@ test.describe('measurements library', () => {
   });
 });
 
-test('made to measure: an actor’s reference image is added and listed', async ({ page, context }) => {
+test('the measurements library: an actor’s reference image is added and listed', async ({ page, context }) => {
   const org = await signedIn(page, context, 'dcr-m2m');
   const { performerId } = await people(org);
-  await page.goto('/designer/made-to-measure');
-  await page.locator(`[data-testid="m2m-person"][data-person="performer:${performerId}"]`).click();
-  await expect(page.getByTestId('sheet-empty')).toBeVisible();
+  // An actor's pinned references moved here from Made to Measure, which is the teacher's client board now.
+  await page.goto('/designer/measurements');
+  await page.locator(`[data-testid="mlib-person"][data-person="performer:${performerId}"]`).click();
   await expect(page.getByTestId('references-empty')).toBeVisible();
   await page.getByTestId('references-title').fill('Front, relaxed');
   await page.getByTestId('references-file').setInputFiles({ name: 'front.png', mimeType: 'image/png', buffer: PNG });
@@ -295,7 +278,7 @@ test('at 390px nothing scrolls sideways on the Create screens', async ({ page, c
   const org = await signedIn(page, context, 'dcr-390');
   await people(org);
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const [route, ready] of [['/designer/moodboards', 'designer-moodboards'], ['/designer/made-to-measure', 'm2m'],
+  for (const [route, ready] of [['/designer/moodboards', 'mtm-moods'], ['/designer/made-to-measure', 'mtm-studio'],
     ['/designer/measurements', 'mlib'], ['/designer/styling', 'styling'], ['/designer/tech-packs', 'tech-packs']] as const) {
     await page.goto(route);
     await expect(page.getByTestId(ready)).toBeVisible();

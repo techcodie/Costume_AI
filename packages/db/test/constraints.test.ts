@@ -8084,6 +8084,28 @@ describe('messaging (0124): every CHECK refuses its bad row, by name', () => {
     await sql`delete from discussion_messages where id = ${m}::uuid`;
     expect((await sql`select id from discussion_decisions where id = ${d}::uuid`).length).toBe(0);
   });
+
+  it('0140: a group may be any of the design\'s five types, and 0124\'s older kinds still hold', async () => {
+    for (const kind of ['scene', 'department', 'cast', 'costume', 'custom', 'director', 'producer', 'tailors']) {
+      await expect(insert('discussion_groups', { ...base['discussion_groups']?.(), kind })()).resolves.toBeDefined();
+    }
+    await expectCheckViolation('discussion_groups_kind_valid', insert('discussion_groups', { ...base['discussion_groups']?.(), kind: 'Department' }));
+  });
+
+  it('0140: what a person has read is kept once per group, and goes with the group', async () => {
+    const g = await one(sql`insert into discussion_groups (org_id, project_id, name, created_by) values (${ORG}, ${projectId}, 'Fittings', ${userId}) returning id`);
+    await sql`insert into discussion_reads (org_id, group_id, user_id, read_at) values (${ORG}, ${g}, ${userId}, now())`;
+    let caught: { code?: string; constraint_name?: string } | undefined;
+    try {
+      await sql`insert into discussion_reads (org_id, group_id, user_id, read_at) values (${ORG}, ${g}, ${userId}, now())`;
+    } catch (error) {
+      caught = error as { code?: string; constraint_name?: string };
+    }
+    expect(caught?.code, 'a second read row for one person in one group was ACCEPTED').toBe('23505');
+    expect(caught?.constraint_name).toBe('discussion_reads_once');
+    await sql`delete from discussion_groups where id = ${g}::uuid`;
+    expect((await sql`select id from discussion_reads where group_id = ${g}::uuid`).length).toBe(0);
+  });
 });
 
 describe('portals (0125): every CHECK refuses its bad row, by name', () => {
@@ -9315,6 +9337,98 @@ describe("an assignment's draft and plan (0139): every CHECK refuses its bad row
     await expectCheckViolation('assignment_character_plans_changes_range', row({ changes: 100 }));
     await expectCheckViolation('assignment_character_plans_garments_usable', row({ garments: '' }));
     await expectCheckViolation('assignment_character_plans_idea_usable', row({ idea: ' ' }));
+  });
+});
+
+/*
+ * 0141 — Made to Measure and reference boards as the teacher drew them. Each
+ * CHECK is watched refusing the one row it exists to refuse, by name, from a
+ * base row that is accepted on its own.
+ */
+describe('Made to Measure and reference boards (0141): every CHECK refuses its bad row, by name', () => {
+  const ids = { file: '', board: '' };
+  let n = 0;
+  const J = (value: unknown) => ({ __json: value });
+  const insert = (table: string, row: Record<string, unknown>) => () => {
+    const full: Record<string, unknown> = { org_id: ORG, ...row };
+    for (const [k, v] of Object.entries(full)) {
+      if (v !== null && typeof v === 'object' && '__json' in v) full[k] = sql.json((v as { __json: never }).__json);
+    }
+    return sql`insert into ${sql(table)} ${sql(full as Record<string, string>)}`;
+  };
+  const client = async (): Promise<string> => {
+    n += 1;
+    const [c] = await sql<{ id: string }[]>`insert into personal_clients (org_id, name, created_by) values (${ORG}, ${`Fitting Client ${n}`}, ${userId}) returning id`;
+    return c?.id ?? '';
+  };
+  beforeAll(async () => {
+    const sha = 'ab'.repeat(32);
+    const [f] = await sql<{ id: string }[]>`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, 'picture', ${`orgs/${ORG}/org/${sha}`}, ${sha}, 10, 'image/png', 'swatch.png', ${userId}) returning id`;
+    ids.file = f?.id ?? '';
+    const [b] = await sql<{ id: string }[]>`insert into reference_boards (org_id, name, created_by) values (${ORG}, 'Day wear', ${userId}) returning id`;
+    ids.board = b?.id ?? '';
+  });
+  const profile = async (over: Record<string, unknown>) => insert('made_to_measure_profiles', {
+    client_id: await client(), unit: 'cm', garments_top: [], garments_bottom: [], custom_top: [], custom_bottom: [], advance_pct: 50, created_by: userId, ...over,
+  });
+  const item = (over: Record<string, unknown>) => insert('reference_board_items', {
+    board_id: ids.board, kind: 'image', file_id: ids.file, category: 'costume', points: J([]),
+    brightness: 100, contrast: 100, saturation: 100, grayscale: false, created_by: userId, ...over,
+  });
+  const PIN = { kind: 'pin', file_id: null, pin_url: 'https://pin.it/a1b2', pin_consented_at: new Date() };
+
+  it('a client profile: valid as written, and each CHECK refuses its own bad row', async () => {
+    await expect((await profile({ gender: 'female', role: 'Lead · Film', top_chest_cm: 96, fit: 'relaxed', fabric_inr: 9000 }))()).resolves.toBeDefined();
+    await expectCheckViolation('made_to_measure_profiles_gender_valid', await profile({ gender: 'other' }));
+    await expectCheckViolation('made_to_measure_profiles_role_usable', await profile({ role: ' ' }));
+    await expectCheckViolation('made_to_measure_profiles_unit_valid', await profile({ unit: 'mm' }));
+    await expectCheckViolation('made_to_measure_profiles_garments_bounded', await profile({ garments_top: ['Shirt', null] }));
+    await expectCheckViolation('made_to_measure_profiles_garments_bounded', await profile({ custom_bottom: Array.from({ length: 41 }, (_, i) => `G${i}`) }));
+    await expectCheckViolation('made_to_measure_profiles_measurements_range', await profile({ top_chest_cm: 0 }));
+    await expectCheckViolation('made_to_measure_profiles_measurements_range', await profile({ bottom_rise_cm: 300 }));
+    await expectCheckViolation('made_to_measure_profiles_advance_range', await profile({ advance_pct: 101 }));
+    await expectCheckViolation('made_to_measure_profiles_money_range', await profile({ fabric_inr: -1 }));
+    await expectCheckViolation('made_to_measure_profiles_fit_valid', await profile({ fit: 'Slim' }));
+    await expectCheckViolation('made_to_measure_profiles_brief_usable', await profile({ notes: ' ' }));
+  });
+
+  it('a client reference: a caption is words or nothing, and one picture is a client’s reference once', async () => {
+    const c = await client();
+    await expect(insert('made_to_measure_refs', { client_id: c, file_id: ids.file, caption: null, created_by: userId })()).resolves.toBeDefined();
+    let caught: { code?: string; constraint_name?: string } | undefined;
+    try {
+      await insert('made_to_measure_refs', { client_id: c, file_id: ids.file, caption: 'Again', created_by: userId })();
+    } catch (error) {
+      caught = error as { code?: string; constraint_name?: string };
+    }
+    expect(caught?.code, 'the same picture was ACCEPTED twice for one client').toBe('23505');
+    expect(caught?.constraint_name).toBe('made_to_measure_refs_once');
+    await expectCheckViolation('made_to_measure_refs_caption_usable', insert('made_to_measure_refs', { client_id: await client(), file_id: ids.file, caption: ' ', created_by: userId }));
+  });
+
+  it('a reference board: a name of up to 60 characters, and tags that are words or nothing', async () => {
+    await expect(insert('reference_boards', { name: 'Lead — palette', project_label: 'Feature', movie: null, scene: 'Scene 4', created_by: userId })()).resolves.toBeDefined();
+    await expectCheckViolation('reference_boards_name_usable', insert('reference_boards', { name: ' ', created_by: userId }));
+    await expectCheckViolation('reference_boards_name_usable', insert('reference_boards', { name: 'x'.repeat(61), created_by: userId }));
+    await expectCheckViolation('reference_boards_tags_usable', insert('reference_boards', { name: 'Ok', movie: ' ', created_by: userId }));
+  });
+
+  it('a board item: a picture has its file, a pin its link and consent, and the rest is in range', async () => {
+    await expect(item({})()).resolves.toBeDefined();
+    // A pin may wait for its picture.
+    await expect(item({ ...PIN })()).resolves.toBeDefined();
+    await expectCheckViolation('reference_board_items_kind_valid', item({ kind: 'video' }));
+    await expectCheckViolation('reference_board_items_image_has_file', item({ file_id: null }));
+    await expectCheckViolation('reference_board_items_pin_link_iff', item({ pin_url: 'https://pin.it/a1b2' }));
+    await expectCheckViolation('reference_board_items_pin_consent_iff', item({ ...PIN, pin_consented_at: null }));
+    await expectCheckViolation('reference_board_items_pin_url_shape', item({ ...PIN, pin_url: 'https://elsewhere.example/pin/1' }));
+    await expectCheckViolation('reference_board_items_category_valid', item({ category: 'Costume' }));
+    await expectCheckViolation('reference_board_items_text_usable', item({ caption: '' }));
+    await expectCheckViolation('reference_board_items_points_shape', item({ points: J({ x: 1 }) }));
+    await expectCheckViolation('reference_board_items_points_shape', item({ points: J(Array.from({ length: 31 }, () => ({ x: 1, y: 1, note: '' }))) }));
+    await expectCheckViolation('reference_board_items_look_range', item({ brightness: 151 }));
+    await expectCheckViolation('reference_board_items_look_range', item({ saturation: 201 }));
   });
 });
 
@@ -12116,6 +12230,34 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'assignment_character_plans_changes_range',
       'assignment_character_plans_garments_usable',
       'assignment_character_plans_idea_usable',
+      /*
+       * 0141 (Made to Measure and reference boards). Nullable columns say
+       * `IS NULL OR` first; the NOT NULL ones say `IS NOT NULL AND` first;
+       * the pin iffs compare two total predicates; `points` reads its length
+       * only inside a CASE that has seen an array. Each has a test above
+       * that watches it refuse a row, by name.
+       */
+      'made_to_measure_profiles_gender_valid',
+      'made_to_measure_profiles_role_usable',
+      'made_to_measure_profiles_unit_valid',
+      'made_to_measure_profiles_garments_bounded',
+      'made_to_measure_profiles_measurements_range',
+      'made_to_measure_profiles_advance_range',
+      'made_to_measure_profiles_money_range',
+      'made_to_measure_profiles_fit_valid',
+      'made_to_measure_profiles_brief_usable',
+      'made_to_measure_refs_caption_usable',
+      'reference_boards_name_usable',
+      'reference_boards_tags_usable',
+      'reference_board_items_kind_valid',
+      'reference_board_items_image_has_file',
+      'reference_board_items_pin_link_iff',
+      'reference_board_items_pin_consent_iff',
+      'reference_board_items_pin_url_shape',
+      'reference_board_items_category_valid',
+      'reference_board_items_text_usable',
+      'reference_board_items_points_shape',
+      'reference_board_items_look_range',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

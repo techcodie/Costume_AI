@@ -432,11 +432,11 @@ export const HELP: Record<string, PageHelp> = {
   /* ── preview36: the Discussion room (Phase 3) ── */
   discussion: {
     purpose: 'Groups for a production: messages, and pictures to approve or reject.',
-    about: 'Start a group for the costume team, the director, the producer, the cast or your tailors, or name your own. Share a picture and anyone can approve, reject or comment on it; each decision keeps who made it and when. Members see new messages as they arrive, and people known only by email get them by email. A guest sees the groups of the productions they are on.',
+    about: 'The room opens on Create New Group: name the group, choose its type — Project / Scene, Department, Star Cast, Costume Team or Other — and pick its people, one by one, with a search, with Select All, or with Quick add for the costume team, the director, the producer, the cast or your tailors. The groups are listed newest activity first, each with how long since anybody wrote there and how many messages you have not read. Share a picture and anyone can approve, reject or comment on it; each decision keeps who made it and when. Members see new messages as they arrive, and people known only by email get them by email. A guest sees the groups of the productions they are on.',
     steps: [
-      'Start a group with + New, and pick its people.',
-      'Write a message, or attach a picture with a caption.',
-      'Approve, reject or comment on a picture.',
+      'Name the group, choose its type and pick its people, then Create Group.',
+      'Open a group on the left; a number beside it is how many messages you have not read.',
+      'Write a message, or attach a picture with a caption; approve, reject or comment on a picture.',
     ],
     terms: [],
   },
@@ -563,22 +563,22 @@ export const HELP: Record<string, PageHelp> = {
     terms: ['draft'],
   },
   'dh-moodboards': {
-    purpose: 'Every production’s mood boards, side by side.',
-    about: 'The boards of every production you work on. Each card opens its board in Mood board, where it is edited.',
+    purpose: 'Own boards and Pinterest references, tagged to project, movie and scene.',
+    about: 'Your own reference boards, each tagged to a project, a movie, a scene and a client. Upload pictures or add a Pinterest pin by its link — you add the pin’s picture yourself, by pasting, dropping or choosing it, and say it is its creator’s and kept as an internal reference. Customize a picture to number the details on it, adjust its brightness, contrast and colour, and retag it. A production’s character and costume boards are made on Mood board.',
     steps: [
-      'Find the board by its production.',
-      'Open it from its card.',
-      'Edit the board in Mood board.',
+      'Make a board with + New board: name it and tag it.',
+      'Upload images or add a Pinterest pin.',
+      'Open a picture, or Customize it to point out details.',
     ],
     terms: [],
   },
   'dh-made-to-measure': {
-    purpose: 'One person’s measurements and reference images.',
-    about: 'Characters of this production, actors and personal clients, each with their stored measurements and reference pictures in the order you arrange them. A character’s pictures come from their mood boards, so they are removed there.',
+    purpose: 'Your work across productions.',
+    about: 'The Made to Measure Board: your personal clients, each with a photo, gender, role and a small note. Open a client and take them through seven steps — the top and the bottom (the garments, then the measurements, in centimetres or inches), reference images (uploaded, or picked from your moodboards), a timeline planned back from delivery, a budget in rupees with the advance and the balance, a design brief, and a review you can copy as a measurement sheet. Everything saves as you go. The production’s characters and actors keep their measurement sheets on the Measurements Library.',
     steps: [
-      'Pick a person on the left, or add a client.',
-      'Check or record their measurements.',
-      'Add, remove or reorder reference pictures for the fitting.',
+      'Pick a client, or add one with + Add client.',
+      'Go through the steps: Top, Bottom, References, Timeline, Budget, Design brief.',
+      'Check the Review and copy the measurement sheet for the tailor.',
     ],
     terms: [],
   },
