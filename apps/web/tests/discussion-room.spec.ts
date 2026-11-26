@@ -57,8 +57,9 @@ test('a group reaches its people: live in a second browser, on the bell, and by 
   await page.goto('/discussion');
   await expect(page.getByTestId('nav-discussion')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('room-connected')).toContainText('A message reaches the group');
-  // preview36's head opens the room; how a message reaches people sits under it, after the groups.
-  await expect(page.getByTestId('room-head').getByRole('heading', { level: 2 })).toHaveText('Discussion room');
+  // The teacher's design (26 November 2026): the room opens on Create New Group, beside the groups; how a message
+  // reaches people sits under them.
+  await expect(page.getByTestId('room-new-form').getByRole('heading', { name: 'Create New Group' })).toBeVisible();
   // Both are waited on first: the order read below is one-shot.
   await expect(page.getByTestId('room-new')).toBeAttached();
   expect(await page.evaluate(() => {
@@ -78,7 +79,7 @@ test('a group reaches its people: live in a second browser, on the bell, and by 
   await page.getByTestId('room-quick-costume').click();
   await expect(page.locator('[data-testid="room-new-person"][data-person="team:m-rafiq"]')).toBeChecked();
   await expect(page.locator(`[data-testid="room-new-person"][data-person="user:${second.userId}"]`)).toBeChecked();
-  await expect(page.getByTestId('room-create')).toHaveText('Create group (3)');
+  await expect(page.getByTestId('room-create')).toHaveText('Create Group (3)');
   await page.getByTestId('room-create').click();
 
   const thread = page.getByTestId('room-thread');

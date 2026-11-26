@@ -52,14 +52,46 @@ export interface RoomsDoc { groups: RoomGroup[]; messages: RoomMessage[] }
 
 export const EMPTY_ROOMS: RoomsDoc = { groups: [], messages: [] };
 
-/** preview36's "Quick add" chips: each selects everyone of one kind. */
+/** preview36's "Quick add" chips, worded as the teacher's design (26 November 2026): each selects everyone of one kind. */
 export const QUICK_SETS: readonly { kind: PersonKind; label: string }[] = [
-  { kind: 'costume', label: 'Costume team' },
+  { kind: 'costume', label: 'Costume Team' },
   { kind: 'direction', label: 'Director' },
   { kind: 'production', label: 'Producer' },
-  { kind: 'cast', label: 'Star cast' },
+  { kind: 'cast', label: 'Star Cast' },
   { kind: 'tailors', label: 'Tailors' },
 ];
+
+/** A group's stored kind (0124, and 0140's `scene` and `department`). */
+export type GroupKind = 'scene' | 'department' | 'cast' | 'costume' | 'custom' | 'director' | 'producer' | 'tailors';
+
+/** The teacher's design's five group types, in its order (26 November 2026), each with the kind it is kept as. */
+export const GROUP_TYPES: readonly { kind: GroupKind; label: string }[] = [
+  { kind: 'scene', label: 'Project / Scene' },
+  { kind: 'department', label: 'Department' },
+  { kind: 'cast', label: 'Star Cast' },
+  { kind: 'costume', label: 'Costume Team' },
+  { kind: 'custom', label: 'Other' },
+];
+
+/**
+ * How long since `iso`, as the group list says it: "Just now", "5m ago",
+ * "2h ago" (today), "Yesterday", "3 days ago" (this week), then the date.
+ * Days are the reader's own calendar days, so 23:50 yesterday is "Yesterday"
+ * at 00:10. `now` is passed in, so the same instant always reads the same.
+ */
+export function agoLabel(iso: string, now: number): string {
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return '';
+  const minutes = Math.floor((now - t) / 60_000);
+  if (minutes < 1) return 'Just now';
+  if (minutes < 60) return `${minutes}m ago`;
+  const startOfDay = (ms: number): number => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const days = Math.round((startOfDay(now) - startOfDay(t)) / 86_400_000);
+  if (days <= 0) return `${Math.floor(minutes / 60)}h ago`;
+  if (days === 1) return 'Yesterday';
+  if (days < 7) return `${days} days ago`;
+  return new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+}
 
 /** A team member's kind, from the department the setup records. */
 function teamKind(m: TeamMember): PersonKind {
