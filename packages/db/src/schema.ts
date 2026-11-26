@@ -5631,6 +5631,19 @@ export const discussionComments = pgTable('discussion_comments', {
   body: text('body').notNull(),
 });
 
+/**
+ * 0140 — the newest message each account has seen in a group. A later message
+ * by somebody else is unread; no row means nothing read yet. `read_at` has no
+ * default: it is always the newest message the reader's screen showed.
+ */
+export const discussionReads = pgTable('discussion_reads', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  groupId: uuid('group_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  readAt: timestamp('read_at', { withTimezone: true }).notNull(),
+});
+
 export const notifications = pgTable('notifications', {
   id: uuid('id').primaryKey().defaultRandom(),
   orgId: uuid('org_id').notNull(),

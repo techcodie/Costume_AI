@@ -8084,6 +8084,28 @@ describe('messaging (0124): every CHECK refuses its bad row, by name', () => {
     await sql`delete from discussion_messages where id = ${m}::uuid`;
     expect((await sql`select id from discussion_decisions where id = ${d}::uuid`).length).toBe(0);
   });
+
+  it('0140: a group may be any of the design\'s five types, and 0124\'s older kinds still hold', async () => {
+    for (const kind of ['scene', 'department', 'cast', 'costume', 'custom', 'director', 'producer', 'tailors']) {
+      await expect(insert('discussion_groups', { ...base['discussion_groups']?.(), kind })()).resolves.toBeDefined();
+    }
+    await expectCheckViolation('discussion_groups_kind_valid', insert('discussion_groups', { ...base['discussion_groups']?.(), kind: 'Department' }));
+  });
+
+  it('0140: what a person has read is kept once per group, and goes with the group', async () => {
+    const g = await one(sql`insert into discussion_groups (org_id, project_id, name, created_by) values (${ORG}, ${projectId}, 'Fittings', ${userId}) returning id`);
+    await sql`insert into discussion_reads (org_id, group_id, user_id, read_at) values (${ORG}, ${g}, ${userId}, now())`;
+    let caught: { code?: string; constraint_name?: string } | undefined;
+    try {
+      await sql`insert into discussion_reads (org_id, group_id, user_id, read_at) values (${ORG}, ${g}, ${userId}, now())`;
+    } catch (error) {
+      caught = error as { code?: string; constraint_name?: string };
+    }
+    expect(caught?.code, 'a second read row for one person in one group was ACCEPTED').toBe('23505');
+    expect(caught?.constraint_name).toBe('discussion_reads_once');
+    await sql`delete from discussion_groups where id = ${g}::uuid`;
+    expect((await sql`select id from discussion_reads where group_id = ${g}::uuid`).length).toBe(0);
+  });
 });
 
 describe('portals (0125): every CHECK refuses its bad row, by name', () => {
