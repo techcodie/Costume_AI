@@ -89,6 +89,7 @@ const GUEST_ROUTES = [
   'POST /v1/care/calls',
   'POST /v1/care/messages',
   'POST /v1/discussion/groups/:id/messages',
+  'POST /v1/discussion/groups/:id/read',
   'POST /v1/discussion/messages/:id/comments',
   'POST /v1/discussion/messages/:id/decisions',
   'POST /v1/discussion/projects/:projectId/groups',

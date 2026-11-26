@@ -137,6 +137,120 @@ describe('the Discussion room', () => {
   });
 });
 
+/*
+ * THE ROOM AS THE TEACHER DREW IT (26 November 2026, 0140): a group's type, when
+ * its newest message was written, how many the reader has not read, and the
+ * people offered with the kind the Quick add chips select by.
+ */
+describe('the Discussion room as the teacher drew it (0140)', () => {
+  type Listed = { id: string; kind: string; lastMessageAt: string | null; unread: number };
+  const listed = async (who: string, id: string): Promise<Listed | undefined> =>
+    ((await call(who, 'GET', `/v1/discussion/projects/${project}`)).json().groups as Listed[]).find((g) => g.id === id);
+  let fittings = '';
+
+  it('a group is one of the design’s five types; anything else is Other', async () => {
+    const made: Record<string, string> = {};
+    for (const kind of ['scene', 'department', 'cast', 'costume', 'custom', 'Department']) {
+      const r = await call('designer', 'POST', `/v1/discussion/projects/${project}/groups`, { name: `Type ${kind}`, kind, members: [] });
+      expect(r.statusCode, r.body).toBe(201);
+      made[kind] = r.json().id as string;
+    }
+    for (const kind of ['scene', 'department', 'cast', 'costume', 'custom']) expect((await listed('designer', made[kind] ?? ''))?.kind).toBe(kind);
+    expect((await listed('designer', made['Department'] ?? ''))?.kind).toBe('custom');
+  });
+
+  it('a group says when its newest message was written, and how many by others its member has not read', async () => {
+    fittings = (await call('designer', 'POST', `/v1/discussion/projects/${project}/groups`, {
+      name: 'Fittings', kind: 'scene', members: [{ userId: users['assistant'], displayName: 'Assistant', kind: 'costume' }],
+    })).json().id as string;
+    expect(await listed('assistant', fittings)).toMatchObject({ lastMessageAt: null, unread: 0 });
+    const first = (await call('designer', 'POST', `/v1/discussion/groups/${fittings}/messages`, { body: 'Fitting at ten.' })).json() as { id: string; at: string };
+    const second = (await call('designer', 'POST', `/v1/discussion/groups/${fittings}/messages`, { body: 'Bring the muslin.' })).json() as { id: string; at: string };
+    expect(await listed('assistant', fittings)).toMatchObject({ lastMessageAt: second.at, unread: 2 });
+    // The author has nothing to catch up on in their own words.
+    expect(await listed('designer', fittings)).toMatchObject({ lastMessageAt: second.at, unread: 0 });
+
+    // Read through the first: the second is still unread. Through the second: none.
+    expect((await call('assistant', 'POST', `/v1/discussion/groups/${fittings}/read`, { messageId: first.id })).json()).toEqual({ unread: 1 });
+    expect((await call('assistant', 'POST', `/v1/discussion/groups/${fittings}/read`, { messageId: second.id })).json()).toEqual({ unread: 0 });
+    expect((await listed('assistant', fittings))?.unread).toBe(0);
+    // A screen that loaded earlier and says so later un-reads nothing.
+    expect((await call('assistant', 'POST', `/v1/discussion/groups/${fittings}/read`, { messageId: first.id })).json()).toEqual({ unread: 0 });
+
+    // A new message is unread; reading with no message named reads through the newest there is.
+    await call('designer', 'POST', `/v1/discussion/groups/${fittings}/messages`, { body: 'Moved to eleven.' });
+    expect((await listed('assistant', fittings))?.unread).toBe(1);
+    expect((await call('assistant', 'POST', `/v1/discussion/groups/${fittings}/read`, {})).json()).toEqual({ unread: 0 });
+    // The assistant's own message is never unread to them.
+    await call('assistant', 'POST', `/v1/discussion/groups/${fittings}/messages`, { body: 'On my way.' });
+    expect((await listed('assistant', fittings))?.unread).toBe(0);
+    expect((await listed('designer', fittings))?.unread).toBe(1);
+  });
+
+  it('what has been read survives a change to the group’s members', async () => {
+    await call('designer', 'POST', `/v1/discussion/groups/${fittings}/read`, {});
+    expect((await listed('designer', fittings))?.unread).toBe(0);
+    const r = await call('designer', 'PATCH', `/v1/discussion/groups/${fittings}`, {
+      members: [{ userId: users['designer'], displayName: 'Designer', kind: 'you' }, { userId: users['assistant'], displayName: 'Assistant', kind: 'costume' }, { email: 'dyer@workshop.test', displayName: 'Dyer', kind: 'team' }],
+    });
+    expect(r.statusCode, r.body).toBe(200);
+    expect((await listed('designer', fittings))?.unread).toBe(0);
+    expect((await listed('assistant', fittings))?.unread).toBe(0);
+  });
+
+  it('a studio member outside a group has nothing to catch up on there; a read names a message of that group', async () => {
+    const solo = (await call('designer', 'POST', `/v1/discussion/projects/${project}/groups`, { name: 'Designer only', kind: 'custom', members: [] })).json().id as string;
+    const m = (await call('designer', 'POST', `/v1/discussion/groups/${solo}/messages`, { body: 'Notes to self.' })).json().id as string;
+    const seen = await listed('assistant', solo);
+    expect(seen?.lastMessageAt).not.toBeNull();
+    expect(seen?.unread).toBe(0);
+    expect((await call('assistant', 'POST', `/v1/discussion/groups/${fittings}/read`, { messageId: m })).json()).toEqual({ error: 'That message is not in this group.' });
+    expect((await call('assistant', 'POST', `/v1/discussion/groups/${fittings}/read`, { messageId: 'nope' })).statusCode).toBe(400);
+    // A guest reads only in their own groups.
+    expect((await call('actor', 'POST', `/v1/discussion/groups/${fittings}/read`, {})).statusCode).toBe(404);
+  });
+
+  it('the people offered carry the kind Quick add selects by, and only this production’s guests', async () => {
+    const other = await one(owner<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Paper Kites') returning id`);
+    const person = (name: string, persona: string | null): Promise<string> =>
+      one(owner<{ id: string }[]>`insert into users (email, display_name, persona) values (${`${name.toLowerCase().replace(/\s/g, '.')}@room.test`}, ${name}, ${persona}) returning id`);
+    const director = await person('Guest Director', 'director');
+    const house = await person('Guest House', 'production');
+    const elsewhere = await person('Other Show Director', 'director');
+    const tailorAccount = await person('Studio Tailor', 'tailor');
+    for (const [id, role] of [[director, 'guest'], [house, 'guest'], [elsewhere, 'guest'], [tailorAccount, 'designer']] as const) {
+      await owner`insert into memberships (org_id, user_id, role) values (${ORG}, ${id}::uuid, ${role})`;
+    }
+    await owner`insert into project_members (org_id, project_id, user_id, role) values
+      (${ORG}, ${project}::uuid, ${director}::uuid, 'director'), (${ORG}, ${project}::uuid, ${house}::uuid, 'production_house'), (${ORG}, ${other}::uuid, ${elsewhere}::uuid, 'director')`;
+    const by = users['designer'] ?? '';
+    const workshop = await one(owner<{ id: string }[]>`insert into vendors (org_id, name, kind, email, created_by) values (${ORG}, 'Needle Row', 'tailor', 'needle@row.test', ${by}::uuid) returning id`);
+    const retired = await one(owner<{ id: string }[]>`insert into vendors (org_id, name, kind, email, created_by, retired_at, retired_reason) values (${ORG}, 'Closed Shop', 'tailor', 'closed@row.test', ${by}::uuid, now(), 'closed') returning id`);
+    const fabric = await one(owner<{ id: string }[]>`insert into vendors (org_id, name, kind, email, created_by) values (${ORG}, 'Silk House', 'fabric', 'silk@house.test', ${by}::uuid) returning id`);
+
+    const people = (await call('designer', 'GET', `/v1/discussion/projects/${project}`)).json().people as { key: string; kind: string; email: string | null; role: string }[];
+    const kindOf = (key: string): string | undefined => people.find((p) => p.key === key)?.kind;
+    expect(kindOf(`user:${users['designer']}`)).toBe('you');
+    expect(kindOf(`user:${users['assistant']}`)).toBe('costume');
+    expect(kindOf(`user:${director}`)).toBe('direction');
+    expect(kindOf(`user:${house}`)).toBe('production');
+    expect(kindOf(`user:${tailorAccount}`)).toBe('tailors');
+    expect(people.find((p) => p.key === `vendor:${workshop}`)).toMatchObject({ kind: 'tailors', email: 'needle@row.test', role: 'Tailor' });
+    // Not offered: a guest on another production, a guest on none (the actor), a retired workshop, a fabric supplier.
+    for (const key of [`user:${elsewhere}`, `user:${users['actor']}`, `vendor:${retired}`, `vendor:${fabric}`]) expect(people.map((p) => p.key)).not.toContain(key);
+    // The other production offers its own guest, and not this one's.
+    const there = (await call('designer', 'GET', `/v1/discussion/projects/${other}`)).json().people as { key: string; kind: string }[];
+    expect(there.find((p) => p.key === `user:${elsewhere}`)?.kind).toBe('direction');
+    expect(there.map((p) => p.key)).not.toContain(`user:${director}`);
+
+    // A workshop joins a group by the email kept for it.
+    const r = await call('designer', 'POST', `/v1/discussion/projects/${project}/groups`, {
+      name: 'Tailors', kind: 'costume', members: [{ email: 'needle@row.test', displayName: 'Needle Row', kind: 'tailors' }],
+    });
+    expect(r.statusCode, r.body).toBe(201);
+  });
+});
+
 describe('customer care', () => {
   it('a care message goes to the care address, Reply-To the person', async () => {
     const r = await call('designer', 'POST', '/v1/care/messages', { subject: 'Printing', body: 'The sheet prints blank.', contact: 'me@designer.test', page: '/reports' });

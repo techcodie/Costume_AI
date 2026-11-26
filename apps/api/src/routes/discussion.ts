@@ -1,12 +1,13 @@
 /**
  * THE DISCUSSION ROOM, ON THE SERVER — Update 5, Prompt 7 (tables in 0124).
  *
- *   GET    /v1/discussion/projects/:projectId               groups (with members) and the people who can be added
+ *   GET    /v1/discussion/projects/:projectId               groups (with members, last message, unread) and the people who can be added
  *   POST   /v1/discussion/projects/:projectId/groups        {name, kind, members}
  *   PATCH  /v1/discussion/groups/:id                        {name?, members?}
  *   DELETE /v1/discussion/groups/:id
  *   GET    /v1/discussion/groups/:id/messages?before=<iso>|<id>   newest first, 50 at a time, by (created_at, id)
  *   POST   /v1/discussion/groups/:id/messages               {body?, fileId?}
+ *   POST   /v1/discussion/groups/:id/read                   {through?: <iso of the newest message the screen showed>}
  *   POST   /v1/discussion/messages/:id/decisions            {state: approved | rejected | cleared}
  *   POST   /v1/discussion/messages/:id/comments             {body}
  *
@@ -15,6 +16,18 @@
  * organisation's live channel, so a second browser shows it at once. A guest
  * (D32) sees and writes only in the groups they belong to, and cannot make or
  * change a group.
+ *
+ * THE ROOM AS THE TEACHER DREW IT (26 November 2026, 0140). A group's type is
+ * one of the design's five — Project / Scene (`scene`), Department, Star Cast
+ * (`cast`), Costume Team (`costume`), Other (`custom`) — or one of 0124's older
+ * kinds. Each group says when its newest message was written and how many
+ * messages by somebody else the caller has not read (`discussion_reads`), but
+ * only in a group the caller is in: a studio member sees every group, and one
+ * they are not in is not theirs to catch up on. The people who can be added
+ * carry the kind the Quick add chips select by: an account by its role on this
+ * production, else the role it was made for; the production's team by
+ * department; the studio's tailoring workshops by the email kept for them. A
+ * guest is offered only if they are on this production.
  */
 import type { FastifyInstance } from 'fastify';
 
@@ -26,12 +39,32 @@ import type { Membership, OrgTx } from '../org-context.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-const GROUP_KINDS = ['costume', 'director', 'producer', 'cast', 'tailors', 'custom'] as const;
+const GROUP_KINDS = ['scene', 'department', 'cast', 'costume', 'custom', 'director', 'producer', 'tailors'] as const;
 const PERSON_KINDS = ['you', 'costume', 'direction', 'production', 'team', 'cast', 'tailors'] as const;
 const PAGE = 50;
 
 interface MemberIn { userId?: unknown; email?: unknown; displayName?: unknown; kind?: unknown }
 interface GroupRow { id: string; project_id: string; name: string; kind: string; created_at: Date }
+interface ListedGroupRow extends GroupRow { last_message_at: Date | null; unread: number }
+
+/** The Quick add kind of an account on this production, from its role there (0123's `project_members.role`). */
+function kindOfProductionRole(role: string): string {
+  if (role === 'director') return 'direction';
+  if (role === 'producer' || role === 'production_house') return 'production';
+  if (role === 'cast') return 'cast';
+  if (role === 'designer' || role === 'assistant') return 'costume';
+  return 'team';
+}
+
+/** The Quick add kind of an account with no role on this production, from the role it was made for (`users.persona`). */
+function kindOfPersona(persona: string | null): string {
+  if (persona === 'tailor') return 'tailors';
+  if (persona === 'production') return 'production';
+  if (persona === 'director') return 'direction';
+  if (persona === 'cast') return 'cast';
+  if (persona === 'crew') return 'team';
+  return 'costume';
+}
 
 async function groupFor(tx: OrgTx, m: Membership, id: string): Promise<GroupRow | null> {
   if (!UUID.test(id)) return null;
@@ -196,28 +229,50 @@ export function registerDiscussion(app: FastifyInstance, orgRoute: OrgRouteWrapp
   app.get('/v1/discussion/projects/:projectId', orgRoute(async ({ tx, membership, request, reply }) => {
     const { projectId } = request.params as { projectId: string };
     if (!UUID.test(projectId)) return reply.code(404).send({ error: 'production not found' });
-    const groups = membership.role === 'guest'
-      ? await tx<GroupRow[]>`select g.id, g.project_id, g.name, g.kind, g.created_at from discussion_groups g
-          join discussion_members dm on dm.group_id = g.id and dm.user_id = ${membership.userId}::uuid
-          where g.project_id = ${projectId}::uuid order by g.created_at, g.id`
-      : await tx<GroupRow[]>`select id, project_id, name, kind, created_at from discussion_groups where project_id = ${projectId}::uuid order by created_at, id`;
-    if (membership.role !== 'guest') {
+    const guest = membership.role === 'guest';
+    const groups = await tx<ListedGroupRow[]>`
+      select g.id, g.project_id, g.name, g.kind, g.created_at,
+             (select max(m.created_at) from discussion_messages m where m.group_id = g.id) as last_message_at,
+             case when exists (select 1 from discussion_members dm where dm.group_id = g.id and dm.user_id = ${membership.userId}::uuid)
+               then (select count(*)::int from discussion_messages m
+                     where m.group_id = g.id and m.author_id <> ${membership.userId}::uuid
+                       and m.created_at > coalesce((select r.read_at from discussion_reads r where r.group_id = g.id and r.user_id = ${membership.userId}::uuid), '-infinity'::timestamptz))
+               else 0 end as unread
+      from discussion_groups g
+      where g.project_id = ${projectId}::uuid
+        and (${!guest}::boolean or exists (select 1 from discussion_members dm where dm.group_id = g.id and dm.user_id = ${membership.userId}::uuid))
+      order by g.created_at, g.id`;
+    if (!guest) {
       const [p] = await tx`select id from projects where id = ${projectId}::uuid`;
       if (p === undefined) return reply.code(404).send({ error: 'production not found' });
     }
     const members = await membersOf(tx, groups.map((g) => g.id));
-    // Who can be added: the studio's members (accounts) and the production's team as its setup keeps it (email).
-    const people = membership.role === 'guest' ? [] : [
-      ...(await tx<{ user_id: string; name: string; role: string }[]>`
-        select m.user_id, coalesce(u.display_name, u.email) as name, m.role from memberships m join users u on u.id = m.user_id order by name`)
-        .map((r) => ({ key: `user:${r.user_id}`, userId: r.user_id, email: null, name: r.name, role: r.role, kind: r.user_id === membership.userId ? 'you' : 'costume' })),
+    // Who can be added: the studio's members and this production's guests (accounts), the production's team as its
+    // setup keeps it (email), and the studio's tailoring workshops (email).
+    const people = guest ? [] : [
+      ...(await tx<{ user_id: string; name: string; role: string; persona: string | null; production_role: string | null }[]>`
+        select m.user_id, coalesce(u.display_name, u.email) as name, m.role, u.persona,
+               (select pm.role from project_members pm where pm.user_id = m.user_id and pm.project_id = ${projectId}::uuid
+                order by pm.role limit 1) as production_role
+        from memberships m join users u on u.id = m.user_id
+        where m.role <> 'guest'
+           or exists (select 1 from project_members pm where pm.user_id = m.user_id and pm.project_id = ${projectId}::uuid)
+        order by name, m.user_id`)
+        .map((r) => ({ key: `user:${r.user_id}`, userId: r.user_id, email: null, name: r.name, role: r.role,
+          kind: r.user_id === membership.userId ? 'you' : r.production_role !== null ? kindOfProductionRole(r.production_role) : kindOfPersona(r.persona) })),
       ...(await tx<{ client_id: string; name: string; role: string | null; department: string | null; email: string | null }[]>`
         select client_id, name, role, department, email from project_team_members where project_id = ${projectId}::uuid order by position, created_at`)
         .map((r) => ({ key: `team:${r.client_id}`, userId: null, email: r.email, name: r.name, role: r.role ?? r.department ?? 'Team',
           kind: r.department === 'Costume' ? 'costume' : r.department === 'Direction' ? 'direction' : r.department === 'Production' ? 'production' : 'team' })),
+      ...(await tx<{ id: string; name: string; email: string | null }[]>`
+        select id, name, email from vendors where kind = 'tailor' and retired_at is null order by lower(name), id`)
+        .map((r) => ({ key: `vendor:${r.id}`, userId: null, email: r.email, name: r.name, role: 'Tailor', kind: 'tailors' })),
     ];
     return {
-      groups: groups.map((g) => ({ id: g.id, name: g.name, kind: g.kind, createdAt: new Date(g.created_at).toISOString(), members: members.get(g.id) ?? [] })),
+      groups: groups.map((g) => ({
+        id: g.id, name: g.name, kind: g.kind, createdAt: new Date(g.created_at).toISOString(), members: members.get(g.id) ?? [],
+        lastMessageAt: g.last_message_at === null ? null : new Date(g.last_message_at).toISOString(), unread: g.unread,
+      })),
       people,
     };
   }));
@@ -315,6 +370,41 @@ export function registerDiscussion(app: FastifyInstance, orgRoute: OrgRouteWrapp
     for (const x of members) if (x.userId === null && x.email !== null) await mailNotice(tx, membership, publicUrl, x.email, { ...notice, link: null }, me?.email ?? null);
     await publish(membership, g.id, 'message');
     return reply.code(201).send({ id: msg?.id, at: msg === undefined ? null : new Date(msg.created_at).toISOString() });
+  }));
+
+  /*
+   * WHAT THE READER HAS SEEN (0140). `messageId` names the newest message the
+   * screen showed, and the read is kept at THAT message's own time — never
+   * "now", since a message that arrived after the screen read the thread has
+   * not been seen, and never a time the browser sends, since a browser's clock
+   * keeps milliseconds and the database microseconds, so the newest message
+   * would stay unread. Without `messageId`, the group's newest message now. A
+   * read never moves back: a screen that loaded earlier and says so later
+   * un-reads nothing.
+   */
+  app.post('/v1/discussion/groups/:id/read', orgRoute(async ({ tx, membership, request, reply }) => {
+    const g = await groupFor(tx, membership, (request.params as { id: string }).id);
+    if (g === null) return reply.code(404).send({ error: 'group not found' });
+    const raw = (request.body as { messageId?: unknown } | null)?.messageId;
+    const messageId = raw === undefined || raw === null || raw === '' ? null : raw;
+    if (messageId !== null && (typeof messageId !== 'string' || !UUID.test(messageId))) return reply.code(400).send({ error: 'messageId must name a message in this group' });
+    if (typeof messageId === 'string') {
+      const [m] = await tx`select 1 from discussion_messages where id = ${messageId}::uuid and group_id = ${g.id}::uuid`;
+      if (m === undefined) return reply.code(400).send({ error: 'That message is not in this group.' });
+      await tx`insert into discussion_reads (org_id, group_id, user_id, read_at)
+        select ${membership.orgId}, ${g.id}::uuid, ${membership.userId}::uuid, m.created_at from discussion_messages m where m.id = ${messageId}::uuid
+        on conflict (group_id, user_id) do update set read_at = greatest(discussion_reads.read_at, excluded.read_at)`;
+    } else {
+      await tx`insert into discussion_reads (org_id, group_id, user_id, read_at)
+        select ${membership.orgId}, ${g.id}::uuid, ${membership.userId}::uuid, max(m.created_at) from discussion_messages m where m.group_id = ${g.id}::uuid
+        having max(m.created_at) is not null
+        on conflict (group_id, user_id) do update set read_at = greatest(discussion_reads.read_at, excluded.read_at)`;
+    }
+    const [left] = await tx<{ unread: number }[]>`
+      select count(*)::int as unread from discussion_messages m
+      where m.group_id = ${g.id}::uuid and m.author_id <> ${membership.userId}::uuid
+        and m.created_at > coalesce((select r.read_at from discussion_reads r where r.group_id = ${g.id}::uuid and r.user_id = ${membership.userId}::uuid), '-infinity'::timestamptz)`;
+    return { unread: left?.unread ?? 0 };
   }));
 
   const onMessage = async (tx: OrgTx, membership: Membership, id: string) => {
