@@ -1,9 +1,9 @@
 /**
- * ══ COMMUNITY'S HELP NAMES THE HIRE REQUESTS AT THE TOP ══
+ * ══ COMMUNITY'S HELP SAYS WHERE THE HIRE REQUESTS ARE ══
  * (before the deploy — the leftover clutter, 23 November 2026)
  *
- * Community lists, at its top, the requests other studios send to hire your
- * freelancers ("Before the deploy — the user-visible fixes", item 8), and its
+ * Community lists, above the talent your team keeps, the requests other studios send to hire your
+ * freelancers (at the top of the page until the teacher's Community took that place, 27 November 2026) ("Before the deploy — the user-visible fixes", item 8), and its
  * Help did not mention them. Help's "What this page is for" now says so in
  * one sentence, and the helper's guides carry it (help-guides-current).
  *
@@ -16,9 +16,9 @@ import { expect, test } from '@playwright/test';
 
 import { OWNER_URL, pageReady, seedOrg, useSession } from './fixtures';
 
-const SENTENCE = 'When another studio wants to hire one of your freelancers, the request is listed at the top.';
+const SENTENCE = 'When another studio wants to hire one of your freelancers, the request is listed above the talent your team keeps.';
 
-test('Community’s Help says hire requests are listed at the top, where a received one is', async ({ page, context }) => {
+test('Community’s Help says hire requests are listed above the talent your team keeps, where a received one is', async ({ page, context }) => {
   const org = await seedOrg('community-help-hire');
   const asker = await seedOrg('community-help-asker');
   await useSession(context, org);
@@ -35,7 +35,7 @@ test('Community’s Help says hire requests are listed at the top, where a recei
   const row = page.locator(`[data-testid="hire-request"][data-request="${request}"]`);
   await expect(row).toBeVisible();
   await expect(page.getByTestId('talent')).toBeVisible();
-  // At the top: the hire requests come before the talent library on the page.
+  // Above the talent library: the hire requests come before it on the page.
   const first = await page.getByTestId('hire-requests').evaluate((panel) => {
     const talent = document.querySelector('[data-testid="talent"]');
     return talent === null ? 'no talent library' : (panel.compareDocumentPosition(talent) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 ? 'requests first' : 'talent first';
