@@ -673,12 +673,12 @@ export const HELP: Record<string, PageHelp> = {
     terms: [],
   },
   'graphic-designers': {
-    purpose: 'Freelancers your team works with.',
-    about: 'Graphic designers, stylists, pattern makers and editors your team has worked with, the jobs you post, and the reviews your team wrote. When another studio wants to hire one of your freelancers, the request is listed at the top.',
+    purpose: 'Costume illustrators, tailors, embroiderers and stylists to hire for your next production.',
+    about: 'Freelancers who published a portfolio, as cards: their work, craft, city, rate and reviews. Search, filter by craft, show only those available now or the ones you saved. Open a card for the full portfolio, as a desktop page, a phone, or both; click a picture to see it large. Hire sends a request with the production, dates, budget and scope; Message sends a note; the freelancer reads both by email and here. Once a freelancer accepts your hire request you can review them, and a rating is the average of those reviews. A freelancer’s own account edits, previews, publishes and withdraws its portfolio and answers requests at the top. Below the Community is the talent your team keeps. When another studio wants to hire one of your freelancers, the request is listed above the talent your team keeps.',
     steps: [
-      'Find a freelancer, or add one.',
-      'Open their profile and past work.',
-      'Post a job, or hire them for one.',
+      'Search, or pick a craft.',
+      'Open a portfolio, then Hire or Message.',
+      'Freelancers: Create your portfolio, then Publish to every studio.',
     ],
     terms: [],
   },
