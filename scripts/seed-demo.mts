@@ -65,6 +65,7 @@ import {
   boltShelf, fabricCard, formCard, garmentCard, hex, moodTile, patternSheet, railCover, swatchTile, type Look, type Weave,
 } from './demo-art.mts';
 import { seed, DEV } from './seed.mts';
+import { tierS } from './seed-community.mts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -219,6 +220,7 @@ export async function seedDemo(
     await tierP(sql, storage, core, scriptId, leads, log);
     await tierQ(sql, leads, options.webOrigin ?? null, log);
     await tierR(sql, storage, core, log);
+    await tierS(sql, storage, core, leads, log);
     if (options.analyse) await analyses(sql, orgContext, analyse, scriptId, log);
     else log('  analyses  skipped (--no-analyse) — scene_analyses left empty, which is honest');
     return await counts(sql);

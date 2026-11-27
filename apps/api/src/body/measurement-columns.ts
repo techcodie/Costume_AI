@@ -45,6 +45,9 @@ export const BASE_NUMERIC_FIELDS = [
 export const BODY_NUMERIC_FIELDS = [
   'headCm', 'upperBustCm', 'underBustCm', 'bicepCm', 'wristCm',
   'kneeCm', 'calfCm', 'ankleCm', 'backLengthCm', 'outseamCm',
+  // 0142 — the Measurement Library's eight more. Written only when a request names them, like the ten above.
+  'bodyLengthCm', 'napeToWaistCm', 'frontWaistLengthCm', 'armholeCm',
+  'elbowCm', 'lowerThighCm', 'crotchDepthCm', 'trouserLengthCm',
 ] as const;
 
 /** Every number either table holds, in centimetres (weight in kilograms). */
@@ -76,6 +79,14 @@ export const NUMERIC_COLUMN: Record<MeasurementNumericField, string> = {
   ankleCm: 'ankle_cm',
   backLengthCm: 'back_length_cm',
   outseamCm: 'outseam_cm',
+  bodyLengthCm: 'body_length_cm',
+  napeToWaistCm: 'nape_to_waist_cm',
+  frontWaistLengthCm: 'front_waist_length_cm',
+  armholeCm: 'armhole_cm',
+  elbowCm: 'elbow_cm',
+  lowerThighCm: 'lower_thigh_cm',
+  crotchDepthCm: 'crotch_depth_cm',
+  trouserLengthCm: 'trouser_length_cm',
 };
 
 /** The builds a figure can be drawn on (0131 `build`). */

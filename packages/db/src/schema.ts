@@ -741,6 +741,15 @@ function bodyColumns() {
     ankleCm: numeric('ankle_cm', { precision: 5, scale: 1 }),
     backLengthCm: numeric('back_length_cm', { precision: 5, scale: 1 }),
     outseamCm: numeric('outseam_cm', { precision: 5, scale: 1 }),
+    // 0142 — the Measurement Library's eight more, written only when a request names them.
+    bodyLengthCm: numeric('body_length_cm', { precision: 5, scale: 1 }),
+    napeToWaistCm: numeric('nape_to_waist_cm', { precision: 5, scale: 1 }),
+    frontWaistLengthCm: numeric('front_waist_length_cm', { precision: 5, scale: 1 }),
+    armholeCm: numeric('armhole_cm', { precision: 5, scale: 1 }),
+    elbowCm: numeric('elbow_cm', { precision: 5, scale: 1 }),
+    lowerThighCm: numeric('lower_thigh_cm', { precision: 5, scale: 1 }),
+    crotchDepthCm: numeric('crotch_depth_cm', { precision: 5, scale: 1 }),
+    trouserLengthCm: numeric('trouser_length_cm', { precision: 5, scale: 1 }),
     shirtSize: text('shirt_size'),
     trouserSize: text('trouser_size'),
     measuredOn: date('measured_on'),
@@ -5748,6 +5757,63 @@ export const referenceBoardItems = pgTable('reference_board_items', {
   updatedAt,
 });
 
+/*
+ * 0142 — the Measurement Library as the teacher drew it (27 November 2026). A
+ * size profile and measurement sets belong to exactly one character, actor or
+ * client; the size chart and training video to the studio.
+ */
+export const sizeProfiles = pgTable('size_profiles', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  characterId: uuid('character_id'),
+  performerId: uuid('performer_id'),
+  personalClientId: uuid('personal_client_id'),
+  role: text('role'),
+  gender: text('gender'),
+  groups: text('groups').array().notNull(),
+  phone: text('phone'),
+  city: text('city'),
+  groupNotes: jsonb('group_notes').notNull(),
+  createdBy: uuid('created_by').notNull(),
+  createdAt,
+  updatedAt,
+});
+
+export const measurementSets = pgTable('measurement_sets', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  characterId: uuid('character_id'),
+  performerId: uuid('performer_id'),
+  personalClientId: uuid('personal_client_id'),
+  projectLabel: text('project_label').notNull(),
+  movie: text('movie'),
+  scene: text('scene'),
+  measurements: jsonb('measurements').notNull(),
+  groupNotes: jsonb('group_notes').notNull(),
+  note: text('note'),
+  measuredOn: date('measured_on'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt,
+  updatedAt,
+});
+
+export const sizeCharts = pgTable('size_charts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  gender: text('gender').notNull(),
+  rows: jsonb('rows').notNull(),
+  updatedBy: uuid('updated_by').notNull(),
+  updatedAt,
+});
+
+export const measurementLibrarySettings = pgTable('measurement_library_settings', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  trainingVideoId: text('training_video_id'),
+  updatedBy: uuid('updated_by').notNull(),
+  updatedAt,
+});
+
 export const notifications = pgTable('notifications', {
   id: uuid('id').primaryKey().defaultRandom(),
   orgId: uuid('org_id').notNull(),
@@ -6547,3 +6613,127 @@ export const shiprocketBookings = pgTable('shiprocket_bookings', {
         and btrim(${t.lastError}) <> '' and length(${t.lastError}) <= 500
         and ${t.lastErrorStep} in ('book', 'pickup', 'label', 'track'))`),
 ]);
+
+/* ── 0143 · the Community: freelancers' own portfolios, their published copies, saves, requests, reviews ── */
+
+const portfolioBody = {
+  name: text('name').notNull(),
+  role: text('role').notNull(),
+  category: text('category').notNull(),
+  city: text('city'),
+  caption: text('caption'),
+  bio: text('bio'),
+  years: integer('years'),
+  rateText: text('rate_text'),
+  ratePer: text('rate_per'),
+  instagram: text('instagram'),
+  tags: text('tags').array().notNull().default(sql`'{}'::text[]`),
+  tools: text('tools').array().notNull().default(sql`'{}'::text[]`),
+  skills: jsonb('skills').notNull().default(sql`'[]'::jsonb`),
+  jobs: jsonb('jobs').notNull().default(sql`'[]'::jsonb`),
+  education: jsonb('education').notNull().default(sql`'[]'::jsonb`),
+  awards: jsonb('awards').notNull().default(sql`'[]'::jsonb`),
+  testimonials: jsonb('testimonials').notNull().default(sql`'[]'::jsonb`),
+  services: jsonb('services').notNull().default(sql`'[]'::jsonb`),
+  replyTime: text('reply_time'),
+  nextFree: date('next_free'),
+  languages: text('languages'),
+  showreelId: text('showreel_id'),
+  behindId: text('behind_id'),
+};
+
+export const freelancerPortfolios = pgTable('freelancer_portfolios', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  ...portfolioBody,
+  available: boolean('available').notNull().default(true),
+  phone: text('phone'),
+  email: text('email'),
+  showContact: boolean('show_contact').notNull().default(false),
+  portraitFileId: uuid('portrait_file_id'),
+  isSample: boolean('is_sample').notNull().default(false),
+  updatedBy: uuid('updated_by').notNull(),
+  createdAt,
+  updatedAt,
+});
+
+export const portfolioWorks = pgTable('portfolio_works', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  portfolioId: uuid('portfolio_id').notNull(),
+  fileId: uuid('file_id').notNull(),
+  title: text('title').notNull(),
+  tag: text('tag'),
+  position: integer('position').notNull().default(0),
+  createdBy: uuid('created_by').notNull(),
+  createdAt,
+});
+
+export const publicPortfolios = pgTable('public_portfolios', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  portfolioId: uuid('portfolio_id').notNull(),
+  posterOrgId: uuid('poster_org_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  ...portfolioBody,
+  available: boolean('available').notNull(),
+  contactPhone: text('contact_phone'),
+  contactEmail: text('contact_email'),
+  portraitKey: text('portrait_key'),
+  emailVerified: boolean('email_verified').notNull(),
+  isSample: boolean('is_sample').notNull(),
+  publishedAt: timestamp('published_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt,
+  hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+});
+
+export const publicPortfolioWorks = pgTable('public_portfolio_works', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  publicPortfolioId: uuid('public_portfolio_id').notNull(),
+  posterOrgId: uuid('poster_org_id').notNull(),
+  storageKey: text('storage_key').notNull(),
+  title: text('title').notNull(),
+  tag: text('tag'),
+  position: integer('position').notNull(),
+});
+
+export const portfolioSaves = pgTable('portfolio_saves', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  publicPortfolioId: uuid('public_portfolio_id').notNull(),
+  createdAt,
+});
+
+export const portfolioRequests = pgTable('portfolio_requests', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  publicPortfolioId: uuid('public_portfolio_id'),
+  posterOrgId: uuid('poster_org_id').notNull(),
+  requesterOrgId: uuid('requester_org_id').notNull(),
+  requesterUserId: uuid('requester_user_id').notNull(),
+  requesterName: text('requester_name').notNull(),
+  freelancerName: text('freelancer_name').notNull(),
+  kind: text('kind').notNull(),
+  production: text('production'),
+  scene: text('scene'),
+  neededFrom: date('needed_from'),
+  deadline: date('deadline'),
+  budget: text('budget'),
+  scope: text('scope'),
+  message: text('message'),
+  status: text('status').notNull().default('new'),
+  mailId: uuid('mail_id'),
+  createdAt,
+});
+
+export const portfolioReviews = pgTable('portfolio_reviews', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  publicPortfolioId: uuid('public_portfolio_id').notNull(),
+  posterOrgId: uuid('poster_org_id').notNull(),
+  reviewerOrgId: uuid('reviewer_org_id').notNull(),
+  reviewerUserId: uuid('reviewer_user_id').notNull(),
+  reviewerName: text('reviewer_name').notNull(),
+  stars: integer('stars').notNull(),
+  body: text('body'),
+  createdAt,
+});

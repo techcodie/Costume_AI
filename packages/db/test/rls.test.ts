@@ -208,10 +208,17 @@ describe('the enforcement flags themselves', () => {
      *
      * A write policy on any of them, or a widened read, fails HERE.
      */
-    const PUBLISHED = ['public_leads', 'public_profiles', 'public_listings', 'public_catalogue_items'];
+    const PUBLISHED = ['public_leads', 'public_profiles', 'public_listings', 'public_catalogue_items', 'public_portfolios'];
+    /*
+     * 0143 · the Community's portfolios. A published portfolio's works and its reviews
+     * have no hidden_at of their own: they are read only while their portfolio is
+     * readable, which its own policy decides. SELECT-only, written by 0143's functions.
+     */
+    const UNDER_PUBLISHED = ['public_portfolio_works', 'portfolio_reviews'];
     const TWO_PARTY: Record<string, [string, string]> = {
       lead_applications: ['poster_org_id', 'applicant_org_id'],
       hire_requests: ['poster_org_id', 'requester_org_id'],
+      portfolio_requests: ['poster_org_id', 'requester_org_id'],
       listing_enquiries: ['poster_org_id', 'enquirer_org_id'],
     };
     const quals = await app.db.execute<{ tablename: string; qual: string }>(sql`
@@ -243,6 +250,11 @@ describe('the enforcement flags themselves', () => {
       if (PUBLISHED.includes(row.tablename)) {
         expect(row.cmd, `${row.tablename} (published) has a policy that is not SELECT-only`).toBe('SELECT');
         expect(qualOf(row.tablename), `${row.tablename} must read hidden_at IS NULL`).toContain('hidden_at IS NULL');
+        continue;
+      }
+      if (UNDER_PUBLISHED.includes(row.tablename)) {
+        expect(row.cmd, `${row.tablename} (under a published copy) has a policy that is not SELECT-only`).toBe('SELECT');
+        expect(qualOf(row.tablename), `${row.tablename} must read through public_portfolios`).toContain('FROM public_portfolios');
         continue;
       }
       const parties = TWO_PARTY[row.tablename];

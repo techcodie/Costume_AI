@@ -54,51 +54,69 @@ test('moodboards: the teacher’s Moodboard Studio holds the designer’s own bo
   await expect(page.getByTestId('mtm-mood-summary')).toHaveText('1 board · 0 images · 0 from Pinterest');
 });
 
-test.describe('measurements library', () => {
-  test('a character saves to character_measurements and an actor to performer_measurements', async ({ page, context }) => {
+/* The Measurement Library (the teacher's design, 27 November 2026): a card per person, opening its full page. */
+async function openCard(page: Page, key: string): Promise<void> {
+  await page.goto('/designer/measurements');
+  await pageReady(page);
+  await page.locator(`[data-testid="ml-card"][data-person="${key}"]`).click();
+  await expect(page.getByTestId('ml-page')).toHaveAttribute('data-person', key);
+}
+
+test.describe('measurement library', () => {
+  test('a character saves to character_measurements and an actor to performer_measurements, as they are typed', async ({ page, context }) => {
     const org = await signedIn(page, context, 'dcr-mlib');
     const { characterId, performerId } = await people(org);
     await page.goto('/designer/measurements');
-    await expect(page.getByTestId('mlib')).toHaveAttribute('data-hydrated', 'true');
-    // preview36's "Measurement Profiles" card holds the people.
-    await expect(page.locator('.dstudio-mlib__profiles').getByRole('heading', { level: 3 })).toHaveText('Measurement Profiles');
-    await expect(page.locator(`.dstudio-mlib__profiles [data-testid="mlib-person"][data-person="character:${characterId}"]`)).toHaveCount(1);
+    await pageReady(page);
+    await expect(page.getByTestId('mtm-mod-library')).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator(`[data-testid="ml-card"][data-person="character:${characterId}"] [data-testid="ml-card-measured"]`)).toContainText('0 of 27 measured');
+    await expect(page.locator(`[data-testid="ml-card"][data-person="character:${characterId}"] [data-testid="ml-card-size"]`)).toContainText('to measure');
 
-    await page.locator(`[data-testid="mlib-person"][data-person="character:${characterId}"]`).click();
-    await expect(page.getByTestId('mlib-updated')).toContainText('Never measured');
-    await page.getByTestId('mlib-field-chestCm').fill('92.5');
-    await page.getByTestId('mlib-field-waistCm').fill('74');
-    await page.getByTestId('mlib-save').click();
-    await expect(page.getByTestId('mlib-updated')).toContainText('Last updated');
+    await openCard(page, `character:${characterId}`);
+    // More than one character, one key at a time: a field that lost focus after the first would hold "9".
+    await page.getByTestId('ml-in-chestCm').pressSequentially('92.5');
+    await expect(page.getByTestId('ml-in-chestCm')).toHaveValue('92.5');
+    await page.getByTestId('ml-in-waistCm').fill('74');
+    const character = () => withSql((sql) => sql<{ chest: string; waist: string | null }[]>`select chest_cm::text as chest, waist_cm::text as waist from character_measurements where character_id = ${characterId}`)
+      .then((r) => r.map((x) => [Number(x.chest), x.waist === null ? null : Number(x.waist)]));
+    await expect.poll(character).toEqual([[92.5, 74]]);
+    await expect(page.getByTestId('ml-saved')).toHaveAttribute('data-state', 'saved');
 
-    await page.locator(`[data-testid="mlib-person"][data-person="performer:${performerId}"]`).click();
-    await expect(page.getByTestId('mlib-updated')).toContainText('Never measured');
-    await page.getByTestId('mlib-field-hipsCm').fill('101');
-    await page.getByTestId('mlib-save').click();
-    await expect(page.getByTestId('mlib-updated')).toContainText('Last updated');
+    await page.getByTestId('ml-back').click();
+    await expect(page.locator(`[data-testid="ml-card"][data-person="character:${characterId}"] [data-testid="ml-card-measured"]`)).toContainText('2 of 27 measured');
+    await page.locator(`[data-testid="ml-card"][data-person="performer:${performerId}"]`).click();
+    await expect(page.getByTestId('ml-page')).toHaveAttribute('data-person', `performer:${performerId}`);
+    await page.getByTestId('ml-in-hipsCm').fill('101');
+    const performer = () => withSql((sql) => sql<{ hips: string; chest: string | null }[]>`select hips_cm::text as hips, chest_cm::text as chest from performer_measurements where performer_id = ${performerId}`)
+      .then((r) => r.map((x) => [Number(x.hips), x.chest]));
+    await expect.poll(performer).toEqual([[101, null]]);
+  });
 
-    const rows = await withSql(async (sql) => ({
-      character: await sql<{ chest: string; waist: string }[]>`select chest_cm::text as chest, waist_cm::text as waist from character_measurements where character_id = ${characterId}`,
-      performer: await sql<{ hips: string; chest: string | null }[]>`select hips_cm::text as hips, chest_cm::text as chest from performer_measurements where performer_id = ${performerId}`,
-    }));
-    expect(rows.character).toHaveLength(1);
-    expect(Number(rows.character[0]?.chest)).toBe(92.5);
-    expect(Number(rows.character[0]?.waist)).toBe(74);
-    expect(rows.performer).toHaveLength(1);
-    expect(Number(rows.performer[0]?.hips)).toBe(101);
-    expect(rows.performer[0]?.chest).toBeNull();
+  test('a size is read off the chart only once the person is measured and set to Women or Men', async ({ page, context }) => {
+    const org = await signedIn(page, context, 'dcr-size');
+    const { characterId } = await people(org);
+    await withSql((sql) => sql`insert into character_measurements (character_id, org_id, project_id, chest_cm, waist_cm, hips_cm, preferred_unit) values (${characterId}, ${org.orgId}, ${org.projectId}, 95, 82, 101, 'cm')`);
+    await openCard(page, `character:${characterId}`);
+    await expect(page.getByTestId('ml-size')).toHaveAttribute('data-size', '');
+    await expect(page.getByTestId('ml-size')).toContainText('Choose Women or Men');
+    await expect(page.getByTestId('ml-no-guide')).toBeVisible();
+    await page.locator('[data-testid="ml-gender"][data-gender="male"]').click();
+    // The generic menswear chart: a 95 cm chest is M (94–99), a 82 cm waist M (80–85).
+    await expect(page.getByTestId('ml-size')).toHaveAttribute('data-size', 'M');
+    await expect(page.getByTestId('ml-size')).toContainText('EU48');
+    await expect(page.locator('[data-testid="ml-chart-row"][data-size="M"]')).toHaveClass(/is-on/);
+    await expect(page.getByTestId('ml-chart-note')).toContainText('generic');
+    await expect.poll(() => withSql((sql) => sql<{ gender: string }[]>`select gender from size_profiles where character_id = ${characterId}`).then((r) => r.map((x) => x.gender))).toEqual(['male']);
   });
 
   test('Share with tailor puts the sheet on the workshop’s Measurement Guide; the sheet prints the stored values', async ({ page, context }) => {
     const org = await signedIn(page, context, 'dcr-share');
     const { characterId, vendorId } = await people(org);
     await withSql((sql) => sql`insert into character_measurements (character_id, org_id, project_id, chest_cm, preferred_unit) values (${characterId}, ${org.orgId}, ${org.projectId}, 92, 'cm')`);
-    await page.goto('/designer/measurements');
-    await pageReady(page);
-    await page.locator(`[data-testid="mlib-person"][data-person="character:${characterId}"]`).click();
-    await expect(page.getByTestId('mlib-updated')).toContainText('Last updated');
-    await page.getByTestId('mlib-share-vendor').selectOption(vendorId);
-    await page.getByTestId('mlib-share').click();
+    await openCard(page, `character:${characterId}`);
+    await expect(page.getByTestId('ml-in-chestCm')).toHaveValue('92');
+    await expect(page.locator(`[data-testid="ml-share"] option[value="${vendorId}"]`)).toHaveCount(1);
+    await page.getByTestId('ml-share').selectOption(vendorId);
     await expect(page.getByText('Shared with Needle Row')).toBeVisible();
     const docs = await withSql((sql) => sql<{ app_path: string }[]>`select app_path from vendor_documents where vendor_id = ${vendorId}`);
     expect(docs.map((d) => d.app_path)).toEqual([`/designer/measurements/sheet?character=${characterId}`]);
@@ -113,29 +131,46 @@ test.describe('measurements library', () => {
     await expect(page.getByTestId('sidebar')).toHaveCount(0);
   });
 
-  test('a personal client is linked to an actor record and then measured there', async ({ page, context }) => {
+  test('a personal client is measured on an actor record made for them, and keeps one card', async ({ page, context }) => {
     const org = await signedIn(page, context, 'dcr-client');
-    const { performerId, clientId } = await people(org);
-    await page.goto('/designer/measurements');
-    await pageReady(page);
-    await page.locator(`[data-testid="mlib-person"][data-person="client:${clientId}"]`).click();
-    await page.getByTestId('mlib-link-select').selectOption(performerId);
-    await page.getByTestId('mlib-link-save').click();
-    await expect(page.getByTestId('mlib-save')).toHaveText('Save to the actor record');
-    await page.getByTestId('mlib-field-neckCm').fill('38');
-    await page.getByTestId('mlib-save').click();
-    await expect(page.getByTestId('mlib-updated')).toContainText('Last updated');
-    const [row] = await withSql((sql) => sql<{ neck: string }[]>`select neck_cm::text as neck from performer_measurements where performer_id = ${performerId}`);
-    expect(Number(row?.neck)).toBe(38);
+    const { clientId } = await people(org);
+    await openCard(page, `client:${clientId}`);
+    await page.getByTestId('ml-in-neckCm').fill('38');
+    const neck = () => withSql((sql) => sql<{ neck: string }[]>`
+      select m.neck_cm::text as neck from personal_clients pc join performer_measurements m on m.performer_id = pc.performer_id where pc.id = ${clientId}`)
+      .then((r) => r.map((x) => Number(x.neck)));
+    await expect.poll(neck).toEqual([38]);
+    await page.getByTestId('ml-back').click();
+    await expect(page.locator('[data-testid="ml-card"]').filter({ hasText: 'B. Asante' })).toHaveCount(1);
+  });
+
+  test('a project set keeps its own measurements and leaves the default untouched', async ({ page, context }) => {
+    const org = await signedIn(page, context, 'dcr-sets');
+    const { performerId } = await people(org);
+    await withSql((sql) => sql`insert into performer_measurements (performer_id, org_id, chest_cm, preferred_unit, updated_by) values (${performerId}, ${org.orgId}, 90, 'cm', ${org.userId}::uuid)`);
+    await openCard(page, `performer:${performerId}`);
+    await page.getByTestId('ml-new-set').click();
+    await page.getByTestId('ml-set-project').fill('Ballroom');
+    await page.getByTestId('ml-set-save').click();
+    await expect(page.getByTestId('ml-set-modal')).toHaveCount(0);
+    await expect(page.locator('[data-testid="ml-set"][aria-pressed="true"]')).toHaveText('Ballroom');
+    await expect(page.getByTestId('ml-in-chestCm')).toHaveValue('90');
+    await page.getByTestId('ml-in-chestCm').fill('93');
+    const sets = () => withSql((sql) => sql<{ chest: number | null }[]>`select (measurements->>'chestCm')::float as chest from measurement_sets where performer_id = ${performerId}`)
+      .then((r) => r.map((x) => x.chest));
+    await expect.poll(sets).toEqual([93]);
+    const [own] = await withSql((sql) => sql<{ chest: string }[]>`select chest_cm::text as chest from performer_measurements where performer_id = ${performerId}`);
+    expect(Number(own?.chest)).toBe(90);
+    await page.locator('[data-testid="ml-set"][data-set="base"]').click();
+    await expect(page.getByTestId('ml-in-chestCm')).toHaveValue('90');
   });
 });
 
-test('the measurements library: an actor’s reference image is added and listed', async ({ page, context }) => {
+test('the measurement library: an actor’s reference image is added and listed', async ({ page, context }) => {
   const org = await signedIn(page, context, 'dcr-m2m');
   const { performerId } = await people(org);
-  // An actor's pinned references moved here from Made to Measure, which is the teacher's client board now.
-  await page.goto('/designer/measurements');
-  await page.locator(`[data-testid="mlib-person"][data-person="performer:${performerId}"]`).click();
+  // An actor's pinned references sit on their full page, below the measurements.
+  await openCard(page, `performer:${performerId}`);
   await expect(page.getByTestId('references-empty')).toBeVisible();
   await page.getByTestId('references-title').fill('Front, relaxed');
   await page.getByTestId('references-file').setInputFiles({ name: 'front.png', mimeType: 'image/png', buffer: PNG });
@@ -279,7 +314,7 @@ test('at 390px nothing scrolls sideways on the Create screens', async ({ page, c
   await people(org);
   await page.setViewportSize({ width: 390, height: 844 });
   for (const [route, ready] of [['/designer/moodboards', 'mtm-moods'], ['/designer/made-to-measure', 'mtm-studio'],
-    ['/designer/measurements', 'mlib'], ['/designer/styling', 'styling'], ['/designer/tech-packs', 'tech-packs']] as const) {
+    ['/designer/measurements', 'ml-summary'], ['/designer/styling', 'styling'], ['/designer/tech-packs', 'tech-packs']] as const) {
     await page.goto(route);
     await expect(page.getByTestId(ready)).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

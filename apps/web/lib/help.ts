@@ -574,7 +574,7 @@ export const HELP: Record<string, PageHelp> = {
   },
   'dh-made-to-measure': {
     purpose: 'Your work across productions.',
-    about: 'The Made to Measure Board: your personal clients, each with a photo, gender, role and a small note. Open a client and take them through seven steps — the top and the bottom (the garments, then the measurements, in centimetres or inches), reference images (uploaded, or picked from your moodboards), a timeline planned back from delivery, a budget in rupees with the advance and the balance, a design brief, and a review you can copy as a measurement sheet. Everything saves as you go. The production’s characters and actors keep their measurement sheets on the Measurements Library.',
+    about: 'The Made to Measure Board: your personal clients, each with a photo, gender, role and a small note. Open a client and take them through seven steps — the top and the bottom (the garments, then the measurements, in centimetres or inches), reference images (uploaded, or picked from your moodboards), a timeline planned back from delivery, a budget in rupees with the advance and the balance, a design brief, and a review you can copy as a measurement sheet. Everything saves as you go. The production’s characters and actors keep their measurements on the Measurement Library.',
     steps: [
       'Pick a client, or add one with + Add client.',
       'Go through the steps: Top, Bottom, References, Timeline, Budget, Design brief.',
@@ -603,11 +603,11 @@ export const HELP: Record<string, PageHelp> = {
     terms: [],
   },
   'dh-measurements': {
-    purpose: 'Measurement sheets for characters and actors.',
-    about: 'The stored measurement fields for each person, saved to the character or the actor record.',
+    purpose: 'Every character in one place, with size guidance for the workroom.',
+    about: 'The Measurement Library: a size card for every character of the production, every actor and every personal client. Open a card for the full page: the size in Indian, EU, UK and US terms, read off your size chart once the person is measured and set to Women or Men; guidance by garment; where each measurement sits on the chart; the chart itself, which you can edit to your own tailor’s; a training video; project sets with their own measurements; and twenty-nine measurements in four groups, with notes. Everything saves as you type. The size chart is generic until you save your own.',
     steps: [
-      'Pick the person.',
-      'Fill in or check each field.',
+      'Open a card, or add someone with + Add character.',
+      'Choose Women or Men, then type the measurements; add a project set when a production needs its own sizes.',
       'Export the sheet as a PDF or share it with a tailor.',
     ],
     terms: [],
@@ -673,12 +673,12 @@ export const HELP: Record<string, PageHelp> = {
     terms: [],
   },
   'graphic-designers': {
-    purpose: 'Freelancers your team works with.',
-    about: 'Graphic designers, stylists, pattern makers and editors your team has worked with, the jobs you post, and the reviews your team wrote. When another studio wants to hire one of your freelancers, the request is listed at the top.',
+    purpose: 'Costume illustrators, tailors, embroiderers and stylists to hire for your next production.',
+    about: 'Freelancers who published a portfolio, as cards: their work, craft, city, rate and reviews. Search, filter by craft, show only those available now or the ones you saved. Open a card for the full portfolio, as a desktop page, a phone, or both; click a picture to see it large. Hire sends a request with the production, dates, budget and scope; Message sends a note; the freelancer reads both by email and here. Once a freelancer accepts your hire request you can review them, and a rating is the average of those reviews. A freelancer’s own account edits, previews, publishes and withdraws its portfolio and answers requests at the top. Below the Community is the talent your team keeps. When another studio wants to hire one of your freelancers, the request is listed above the talent your team keeps.',
     steps: [
-      'Find a freelancer, or add one.',
-      'Open their profile and past work.',
-      'Post a job, or hire them for one.',
+      'Search, or pick a craft.',
+      'Open a portfolio, then Hire or Message.',
+      'Freelancers: Create your portfolio, then Publish to every studio.',
     ],
     terms: [],
   },

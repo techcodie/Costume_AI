@@ -1,14 +1,19 @@
 /**
- * Community (preview35's name for Freelancers): creative talent your team
- * works with, and jobs. The route keeps its address.
+ * Community — the teacher's design (27 November 2026): the studio's four tabs,
+ * then freelancers' own published portfolios (components/CommunityStudio.tsx,
+ * on 0143). Below it, as before: hire requests to your studio's freelancers,
+ * the talent your team keeps, and what is shared across studios. The route
+ * keeps its address.
  *
  * `?request=<id>` is a hire request Needs you opened (before the deploy,
  * 23 November 2026): Hire requests marks it and brings it into view.
  */
+import { CommunityStudio } from '../../components/CommunityStudio';
 import { HireRequests } from '../../components/HireRequests';
 import { CommunityShared } from '../../components/SharedBoards';
 import { PageShell } from '../../components/PageShell';
 import { NoSession } from '../../components/StatePanels';
+import { StudioTabs } from '../../components/StudioTabs';
 import { readSession } from '../../lib/proxy';
 import { TalentLibrary } from '../../components/TalentMarket';
 
@@ -21,10 +26,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
   const { request } = await searchParams;
   const asked = typeof request === 'string' && UUID.test(request) ? request : null;
   return (
-    <PageShell active="graphic-designers" title={<>Freelancer <em>Community</em></>} crumb={session === null ? 'Not signed in' : 'Freelancers your team works with'}>
+    <PageShell active="graphic-designers" title={<>Community <em>· Freelancers</em></>}
+      crumb={session === null ? 'Not signed in' : 'Costume illustrators, tailors, embroiderers and stylists to hire for your next production'}>
       {session === null ? <NoSession /> : (
         <>
-          {/* First, where nothing loading above can push it away; it draws nothing when there is no request. */}
+          <StudioTabs current="community" />
+          <CommunityStudio />
+          {/* First of the older surfaces, where nothing loading above can push it away; it draws nothing when there is no request. */}
           <HireRequests asked={asked} />
           <TalentLibrary />
           {/* Shared across studios (Update 5, Prompt 9, D15). */}

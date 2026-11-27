@@ -61,9 +61,9 @@ test('Moodboards, Made to measure, the Measurements Library, the merchandise stu
   // An actor's arranged pins, now on the Measurements Library.
   await page.goto('/designer/measurements');
   await pageReady(page);
-  await page.locator(`[data-testid="mlib-person"][data-person="performer:${ids.performer}"]`).click();
+  await page.locator(`[data-testid="ml-card"][data-person="performer:${ids.performer}"]`).click();
   await expect(page.getByTestId('reference')).toHaveCount(2);
-  expect(await overflowOf(page), 'the Measurements Library').toBeLessThanOrEqual(0);
+  expect(await overflowOf(page), 'the Measurement Library').toBeLessThanOrEqual(0);
 
   await page.goto('/merchandise');
   await expect(page.locator('[data-testid="merch-template"][data-type="tshirt"] [data-testid="merch-template-version"]')).toHaveCount(1);
