@@ -9432,6 +9432,78 @@ describe('Made to Measure and reference boards (0141): every CHECK refuses its b
   });
 });
 
+/*
+ * 0142 — the Measurement Library as the teacher drew it. The eight new
+ * measurements join the nonnegative CHECK on both tables, and each new CHECK
+ * is watched refusing its own bad row, by name.
+ */
+describe('the Measurement Library (0142): every CHECK refuses its bad row, by name', () => {
+  const ids = { character: '', performer: '', client: '' };
+  let n = 0;
+  const J = (value: unknown) => ({ __json: value });
+  const insert = (table: string, row: Record<string, unknown>) => () => {
+    const full: Record<string, unknown> = { org_id: ORG, ...row };
+    for (const [k, v] of Object.entries(full)) {
+      if (v !== null && typeof v === 'object' && '__json' in v) full[k] = sql.json((v as { __json: never }).__json);
+    }
+    return sql`insert into ${sql(table)} ${sql(full as Record<string, string>)}`;
+  };
+  const freshCharacter = async (): Promise<string> => {
+    n += 1;
+    const [c] = await sql<{ id: string }[]>`insert into characters (org_id, project_id, normalized, canonical_name)
+      values (${ORG}, ${projectId}, ${`SIZED ${n}`}, ${`Sized ${n}`}) returning id`;
+    return c?.id ?? '';
+  };
+  beforeAll(async () => {
+    ids.character = await freshCharacter();
+    const [p] = await sql<{ id: string }[]>`insert into performers (org_id, name, created_by) values (${ORG}, 'Sized Performer', ${userId}) returning id`;
+    ids.performer = p?.id ?? '';
+    const [c] = await sql<{ id: string }[]>`insert into personal_clients (org_id, name, created_by) values (${ORG}, 'Sized Client', ${userId}) returning id`;
+    ids.client = c?.id ?? '';
+  });
+  const profile = (over: Record<string, unknown>) => insert('size_profiles', { groups: [], group_notes: J({}), created_by: userId, ...over });
+  const set = (over: Record<string, unknown>) => insert('measurement_sets', {
+    performer_id: ids.performer, project_label: 'Feature', measurements: J({}), group_notes: J({}), created_by: userId, ...over,
+  });
+
+  it('the eight new measurements are kept, and none may be negative, on either table', async () => {
+    const c = await freshCharacter();
+    await expect(insert('character_measurements', { project_id: projectId, character_id: c, body_length_cm: 168, trouser_length_cm: 101.5 })()).resolves.toBeDefined();
+    await expectCheckViolation('character_measurements_nonnegative', insert('character_measurements', { project_id: projectId, character_id: await freshCharacter(), crotch_depth_cm: -1 }));
+    await expect(insert('performer_measurements', { performer_id: ids.performer, preferred_unit: 'cm', elbow_cm: 27, updated_by: userId })()).resolves.toBeDefined();
+    const [p2] = await sql<{ id: string }[]>`insert into performers (org_id, name, created_by) values (${ORG}, 'Second Sized', ${userId}) returning id`;
+    await expectCheckViolation('performer_measurements_nonnegative', insert('performer_measurements', { performer_id: p2?.id ?? '', preferred_unit: 'cm', armhole_cm: -0.5, updated_by: userId }));
+  });
+
+  it('a size profile belongs to exactly one person, and its words, groups and notes are in shape', async () => {
+    await expect(profile({ character_id: ids.character, role: 'Lead', gender: 'female', groups: ['Principal cast'], phone: '+91 98100 00000', city: 'Mumbai', group_notes: J({ Body: 'Stands tall' }) })()).resolves.toBeDefined();
+    await expectCheckViolation('size_profiles_one_subject', profile({}));
+    await expectCheckViolation('size_profiles_one_subject', profile({ performer_id: ids.performer, personal_client_id: ids.client }));
+    await expectCheckViolation('size_profiles_gender_valid', profile({ performer_id: ids.performer, gender: 'Women' }));
+    await expectCheckViolation('size_profiles_text_usable', profile({ performer_id: ids.performer, city: ' ' }));
+    await expectCheckViolation('size_profiles_groups_bounded', profile({ performer_id: ids.performer, groups: ['Coat', null] }));
+    await expectCheckViolation('size_profiles_groups_bounded', profile({ performer_id: ids.performer, groups: Array.from({ length: 13 }, (_, i) => `G${i}`) }));
+    await expectCheckViolation('size_profiles_group_notes_object', profile({ performer_id: ids.performer, group_notes: J(['Body']) }));
+  });
+
+  it('a measurement set belongs to exactly one person, is named by its project, and keeps JSON objects', async () => {
+    await expect(set({ movie: 'Act One', scene: 'Scene 14, ballroom', measurements: J({ chest: 96 }) })()).resolves.toBeDefined();
+    await expectCheckViolation('measurement_sets_one_subject', set({ performer_id: null }));
+    await expectCheckViolation('measurement_sets_labels_usable', set({ project_label: ' ' }));
+    await expectCheckViolation('measurement_sets_labels_usable', set({ scene: '' }));
+    await expectCheckViolation('measurement_sets_json_objects', set({ measurements: J([96]) }));
+  });
+
+  it('a size chart is women’s or men’s and holds one to twelve rows; a training video is a YouTube id', async () => {
+    await expect(insert('size_charts', { gender: 'female', rows: J([['XS', '34', '6', '2', '32']]), updated_by: userId })()).resolves.toBeDefined();
+    await expectCheckViolation('size_charts_gender_valid', insert('size_charts', { gender: 'child', rows: J([['XS']]), updated_by: userId }));
+    await expectCheckViolation('size_charts_rows_shape', insert('size_charts', { gender: 'male', rows: J([]), updated_by: userId }));
+    await expectCheckViolation('size_charts_rows_shape', insert('size_charts', { gender: 'male', rows: J({ XS: 1 }), updated_by: userId }));
+    await expect(insert('measurement_library_settings', { training_video_id: 'dQw4w9WgXcQ', updated_by: userId })()).resolves.toBeDefined();
+    await expectCheckViolation('measurement_library_settings_video_shape', insert('measurement_library_settings', { training_video_id: 'https://youtu.be/x', updated_by: userId }));
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -12258,6 +12330,24 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'reference_board_items_text_usable',
       'reference_board_items_points_shape',
       'reference_board_items_look_range',
+      /*
+       * 0142 (the Measurement Library). Subjects are counted with
+       * num_nonnulls, which is total; nullable words say `IS NULL OR` first;
+       * the NOT NULL arrays and JSON say `IS NOT NULL AND` first, and the
+       * chart's rows read their length only inside a CASE that has seen an
+       * array. Each has a test above that watches it refuse a row, by name.
+       */
+      'size_profiles_one_subject',
+      'size_profiles_gender_valid',
+      'size_profiles_text_usable',
+      'size_profiles_groups_bounded',
+      'size_profiles_group_notes_object',
+      'measurement_sets_one_subject',
+      'measurement_sets_labels_usable',
+      'measurement_sets_json_objects',
+      'size_charts_gender_valid',
+      'size_charts_rows_shape',
+      'measurement_library_settings_video_shape',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
