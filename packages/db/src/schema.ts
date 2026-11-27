@@ -6613,3 +6613,127 @@ export const shiprocketBookings = pgTable('shiprocket_bookings', {
         and btrim(${t.lastError}) <> '' and length(${t.lastError}) <= 500
         and ${t.lastErrorStep} in ('book', 'pickup', 'label', 'track'))`),
 ]);
+
+/* ── 0143 · the Community: freelancers' own portfolios, their published copies, saves, requests, reviews ── */
+
+const portfolioBody = {
+  name: text('name').notNull(),
+  role: text('role').notNull(),
+  category: text('category').notNull(),
+  city: text('city'),
+  caption: text('caption'),
+  bio: text('bio'),
+  years: integer('years'),
+  rateText: text('rate_text'),
+  ratePer: text('rate_per'),
+  instagram: text('instagram'),
+  tags: text('tags').array().notNull().default(sql`'{}'::text[]`),
+  tools: text('tools').array().notNull().default(sql`'{}'::text[]`),
+  skills: jsonb('skills').notNull().default(sql`'[]'::jsonb`),
+  jobs: jsonb('jobs').notNull().default(sql`'[]'::jsonb`),
+  education: jsonb('education').notNull().default(sql`'[]'::jsonb`),
+  awards: jsonb('awards').notNull().default(sql`'[]'::jsonb`),
+  testimonials: jsonb('testimonials').notNull().default(sql`'[]'::jsonb`),
+  services: jsonb('services').notNull().default(sql`'[]'::jsonb`),
+  replyTime: text('reply_time'),
+  nextFree: date('next_free'),
+  languages: text('languages'),
+  showreelId: text('showreel_id'),
+  behindId: text('behind_id'),
+};
+
+export const freelancerPortfolios = pgTable('freelancer_portfolios', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  ...portfolioBody,
+  available: boolean('available').notNull().default(true),
+  phone: text('phone'),
+  email: text('email'),
+  showContact: boolean('show_contact').notNull().default(false),
+  portraitFileId: uuid('portrait_file_id'),
+  isSample: boolean('is_sample').notNull().default(false),
+  updatedBy: uuid('updated_by').notNull(),
+  createdAt,
+  updatedAt,
+});
+
+export const portfolioWorks = pgTable('portfolio_works', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  portfolioId: uuid('portfolio_id').notNull(),
+  fileId: uuid('file_id').notNull(),
+  title: text('title').notNull(),
+  tag: text('tag'),
+  position: integer('position').notNull().default(0),
+  createdBy: uuid('created_by').notNull(),
+  createdAt,
+});
+
+export const publicPortfolios = pgTable('public_portfolios', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  portfolioId: uuid('portfolio_id').notNull(),
+  posterOrgId: uuid('poster_org_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  ...portfolioBody,
+  available: boolean('available').notNull(),
+  contactPhone: text('contact_phone'),
+  contactEmail: text('contact_email'),
+  portraitKey: text('portrait_key'),
+  emailVerified: boolean('email_verified').notNull(),
+  isSample: boolean('is_sample').notNull(),
+  publishedAt: timestamp('published_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt,
+  hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+});
+
+export const publicPortfolioWorks = pgTable('public_portfolio_works', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  publicPortfolioId: uuid('public_portfolio_id').notNull(),
+  posterOrgId: uuid('poster_org_id').notNull(),
+  storageKey: text('storage_key').notNull(),
+  title: text('title').notNull(),
+  tag: text('tag'),
+  position: integer('position').notNull(),
+});
+
+export const portfolioSaves = pgTable('portfolio_saves', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  publicPortfolioId: uuid('public_portfolio_id').notNull(),
+  createdAt,
+});
+
+export const portfolioRequests = pgTable('portfolio_requests', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  publicPortfolioId: uuid('public_portfolio_id'),
+  posterOrgId: uuid('poster_org_id').notNull(),
+  requesterOrgId: uuid('requester_org_id').notNull(),
+  requesterUserId: uuid('requester_user_id').notNull(),
+  requesterName: text('requester_name').notNull(),
+  freelancerName: text('freelancer_name').notNull(),
+  kind: text('kind').notNull(),
+  production: text('production'),
+  scene: text('scene'),
+  neededFrom: date('needed_from'),
+  deadline: date('deadline'),
+  budget: text('budget'),
+  scope: text('scope'),
+  message: text('message'),
+  status: text('status').notNull().default('new'),
+  mailId: uuid('mail_id'),
+  createdAt,
+});
+
+export const portfolioReviews = pgTable('portfolio_reviews', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  publicPortfolioId: uuid('public_portfolio_id').notNull(),
+  posterOrgId: uuid('poster_org_id').notNull(),
+  reviewerOrgId: uuid('reviewer_org_id').notNull(),
+  reviewerUserId: uuid('reviewer_user_id').notNull(),
+  reviewerName: text('reviewer_name').notNull(),
+  stars: integer('stars').notNull(),
+  body: text('body'),
+  createdAt,
+});

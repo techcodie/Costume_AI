@@ -9504,6 +9504,99 @@ describe('the Measurement Library (0142): every CHECK refuses its bad row, by na
   });
 });
 
+/*
+ * 0143 — the teacher's Community: freelancers' own portfolios, the requests and
+ * reviews studios send them. Each CHECK is watched refusing its own bad row, by name.
+ */
+describe('the Community (0143): every CHECK refuses its bad row, by name', () => {
+  const OTHER = 'c9c9c9c9-c9c9-4c9c-8c9c-c9c9c9c9c9c9';
+  const ids = { portfolio: '', file: '', published: '' };
+  const J = (value: unknown) => ({ __json: value });
+  const insert = (table: string, row: Record<string, unknown>) => () => {
+    const full: Record<string, unknown> = { ...row };
+    for (const [k, v] of Object.entries(full)) {
+      if (v !== null && typeof v === 'object' && '__json' in v) full[k] = sql.json((v as { __json: never }).__json);
+    }
+    return sql`insert into ${sql(table)} ${sql(full as Record<string, string>)}`;
+  };
+  const portfolio = (over: Record<string, unknown>) => insert('freelancer_portfolios', {
+    org_id: ORG, user_id: userId, name: 'Vesna Petrovic', role: 'Costume Illustrator', category: 'illustration', updated_by: userId, ...over,
+  });
+  const work = (over: Record<string, unknown>) => insert('portfolio_works', {
+    org_id: ORG, portfolio_id: ids.portfolio, file_id: ids.file, title: 'Ball gown', created_by: userId, ...over,
+  });
+  const request = (over: Record<string, unknown>) => insert('portfolio_requests', {
+    poster_org_id: ORG, requester_org_id: OTHER, requester_user_id: userId, requester_name: 'Asha', freelancer_name: 'Vesna',
+    kind: 'message', message: 'Are you free in March?', ...over,
+  });
+  const review = (over: Record<string, unknown>) => insert('portfolio_reviews', {
+    public_portfolio_id: ids.published, poster_org_id: ORG, reviewer_org_id: OTHER, reviewer_user_id: userId, reviewer_name: 'Asha', stars: 5, ...over,
+  });
+  beforeAll(async () => {
+    await sql`insert into orgs (id, org_id, name) values (${OTHER}, ${OTHER}, 'Other Studio') on conflict do nothing`;
+    const [p] = await sql<{ id: string }[]>`insert into freelancer_portfolios (org_id, user_id, name, role, category, city, caption, years, rate_text, rate_per,
+        instagram, tags, skills, jobs, showreel_id, email, updated_by)
+      values (${ORG}, ${userId}, 'Vesna Petrovic', 'Costume Illustrator', 'illustration', 'Mumbai', 'Period croquis and colour keys.', 9, '₹3,500', '/ design',
+        'vesna.draws', ${['Croquis']}, ${sql.json([{ name: 'Gouache', level: 80 }])}, ${sql.json([{ title: 'A feature', detail: 'Feature · 2025' }])},
+        'dQw4w9WgXcQ', 'vesna@studio.test', ${userId})
+      on conflict (user_id) do update set name = excluded.name returning id`;
+    ids.portfolio = p?.id ?? '';
+    const sha = 'f'.repeat(63) + '3';
+    const [f] = await sql<{ id: string }[]>`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, 'picture', ${`orgs/${ORG}/org/${sha}`}, ${sha}, 10, 'image/png', 'w.png', ${userId}) returning id`;
+    ids.file = f?.id ?? '';
+    const [pub] = await sql<{ id: string }[]>`insert into public_portfolios (portfolio_id, poster_org_id, user_id, name, role, category, available, email_verified, is_sample)
+      values (${ids.portfolio}, ${ORG}, ${userId}, 'Vesna Petrovic', 'Costume Illustrator', 'illustration', true, false, false) returning id`;
+    ids.published = pub?.id ?? '';
+  });
+
+  it('a portfolio is a named freelancer in one of six crafts, with its words, numbers, links and lists in shape', async () => {
+    expect(ids.portfolio).not.toBe('');
+    await expectCheckViolation('freelancer_portfolios_name_usable', portfolio({ name: ' ' }));
+    await expectCheckViolation('freelancer_portfolios_role_usable', portfolio({ role: '' }));
+    await expectCheckViolation('freelancer_portfolios_category_valid', portfolio({ category: 'juggling' }));
+    await expectCheckViolation('freelancer_portfolios_text_usable', portfolio({ city: ' ' }));
+    await expectCheckViolation('freelancer_portfolios_text_usable', portfolio({ caption: 'x'.repeat(161) }));
+    await expectCheckViolation('freelancer_portfolios_years_range', portfolio({ years: -1 }));
+    await expectCheckViolation('freelancer_portfolios_instagram_shape', portfolio({ instagram: '@vesna draws' }));
+    await expectCheckViolation('freelancer_portfolios_email_shape', portfolio({ email: 'not-an-email' }));
+    await expectCheckViolation('freelancer_portfolios_videos_shape', portfolio({ showreel_id: 'https://youtu.be/dQw4w9WgXcQ' }));
+    await expectCheckViolation('freelancer_portfolios_lists_bounded', portfolio({ tags: Array.from({ length: 9 }, (_, i) => `t${i}`) }));
+    await expectCheckViolation('freelancer_portfolios_json_arrays', portfolio({ skills: J({ Gouache: 80 }) }));
+    await expectCheckViolation('freelancer_portfolios_json_arrays', portfolio({ jobs: J(Array.from({ length: 9 }, (_, i) => ({ title: `j${i}` }))) }));
+  });
+
+  it('a work is titled, its tag is words, and its place is 0 to 99', async () => {
+    await expect(work({ tag: 'Croquis', position: 0 })()).resolves.toBeDefined();
+    await expectCheckViolation('portfolio_works_title_usable', work({ title: ' ' }));
+    await expectCheckViolation('portfolio_works_tag_usable', work({ tag: '' }));
+    await expectCheckViolation('portfolio_works_position_range', work({ position: 100 }));
+  });
+
+  it('a request is a hire naming its production or a message saying something, from another studio, in shape', async () => {
+    await expect(request({})()).resolves.toBeDefined();
+    await expect(request({ kind: 'hire', production: 'A feature', message: null, budget: 'Open to quote', scope: 'One character', needed_from: '2026-12-01', deadline: '2026-12-20' })()).resolves.toBeDefined();
+    await expectCheckViolation('portfolio_requests_kind_valid', request({ kind: 'offer' }));
+    await expectCheckViolation('portfolio_requests_status_valid', request({ status: 'maybe' }));
+    await expectCheckViolation('portfolio_requests_not_own', request({ requester_org_id: ORG }));
+    await expectCheckViolation('portfolio_requests_hire_has_production', request({ kind: 'hire', production: null }));
+    await expectCheckViolation('portfolio_requests_hire_has_production', request({ kind: 'hire', production: ' ' }));
+    await expectCheckViolation('portfolio_requests_message_has_words', request({ message: null }));
+    await expectCheckViolation('portfolio_requests_message_has_words', request({ message: '  ' }));
+    await expectCheckViolation('portfolio_requests_text_usable', request({ scene: 'x'.repeat(121) }));
+    await expectCheckViolation('portfolio_requests_budget_valid', request({ budget: 'A lot' }));
+    await expectCheckViolation('portfolio_requests_scope_valid', request({ scope: 'Everything' }));
+    await expectCheckViolation('portfolio_requests_dates_ordered', request({ needed_from: '2026-12-20', deadline: '2026-12-01' }));
+  });
+
+  it('a review is one to five stars, and its words are words', async () => {
+    await expectCheckViolation('portfolio_reviews_stars_range', review({ stars: 6 }));
+    await expectCheckViolation('portfolio_reviews_stars_range', review({ stars: 0 }));
+    await expectCheckViolation('portfolio_reviews_body_usable', review({ body: ' ' }));
+    await expect(review({ body: 'Twelve croquis, on time.' })()).resolves.toBeDefined();
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -10055,6 +10148,26 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['moderation_reports', 'target_kind', 'moderation_reports_kind_valid'],
     ['moderation_reports', 'reason', 'moderation_reports_reason_valid'],
     ['moderation_reports', 'status', 'moderation_reports_status_valid'],
+    // 0143: bare expressions over these columns, sound only while each is NOT NULL.
+    ['freelancer_portfolios', 'name', 'freelancer_portfolios_name_usable'],
+    ['freelancer_portfolios', 'role', 'freelancer_portfolios_role_usable'],
+    ['freelancer_portfolios', 'category', 'freelancer_portfolios_category_valid'],
+    ['freelancer_portfolios', 'tags', 'freelancer_portfolios_lists_bounded'],
+    ['freelancer_portfolios', 'tools', 'freelancer_portfolios_lists_bounded'],
+    ['freelancer_portfolios', 'skills', 'freelancer_portfolios_json_arrays'],
+    ['freelancer_portfolios', 'jobs', 'freelancer_portfolios_json_arrays'],
+    ['freelancer_portfolios', 'education', 'freelancer_portfolios_json_arrays'],
+    ['freelancer_portfolios', 'awards', 'freelancer_portfolios_json_arrays'],
+    ['freelancer_portfolios', 'testimonials', 'freelancer_portfolios_json_arrays'],
+    ['freelancer_portfolios', 'services', 'freelancer_portfolios_json_arrays'],
+    ['portfolio_works', 'title', 'portfolio_works_title_usable'],
+    ['portfolio_works', 'position', 'portfolio_works_position_range'],
+    ['portfolio_requests', 'kind', 'portfolio_requests_kind_valid'],
+    ['portfolio_requests', 'status', 'portfolio_requests_status_valid'],
+    ['portfolio_requests', 'requester_org_id', 'portfolio_requests_not_own'],
+    ['portfolio_requests', 'poster_org_id', 'portfolio_requests_not_own'],
+    ['portfolio_requests', 'requester_name', 'portfolio_requests_text_usable'],
+    ['portfolio_reviews', 'stars', 'portfolio_reviews_stars_range'],
     // 0127: bare expressions over these columns, sound only while each is NOT NULL.
     ['image_generations', 'model', 'image_generations_model_usable'],
     ['image_generations', 'size', 'image_generations_size_valid'],
@@ -12348,6 +12461,36 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'size_charts_gender_valid',
       'size_charts_rows_shape',
       'measurement_library_settings_video_shape',
+      /*
+       * 0143 (the Community). Nullable words, years, links and dates say `IS NULL OR`
+       * first; a hire's production and a message's words say `IS NOT NULL AND`
+       * first inside their arm; the lists and JSON are NOT NULL (listed above as
+       * load-bearing). Each has a test above that watches it refuse a row, by name.
+       */
+      'freelancer_portfolios_name_usable',
+      'freelancer_portfolios_role_usable',
+      'freelancer_portfolios_category_valid',
+      'freelancer_portfolios_text_usable',
+      'freelancer_portfolios_years_range',
+      'freelancer_portfolios_instagram_shape',
+      'freelancer_portfolios_email_shape',
+      'freelancer_portfolios_videos_shape',
+      'freelancer_portfolios_lists_bounded',
+      'freelancer_portfolios_json_arrays',
+      'portfolio_works_title_usable',
+      'portfolio_works_tag_usable',
+      'portfolio_works_position_range',
+      'portfolio_requests_kind_valid',
+      'portfolio_requests_status_valid',
+      'portfolio_requests_not_own',
+      'portfolio_requests_hire_has_production',
+      'portfolio_requests_message_has_words',
+      'portfolio_requests_text_usable',
+      'portfolio_requests_budget_valid',
+      'portfolio_requests_scope_valid',
+      'portfolio_requests_dates_ordered',
+      'portfolio_reviews_stars_range',
+      'portfolio_reviews_body_usable',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
