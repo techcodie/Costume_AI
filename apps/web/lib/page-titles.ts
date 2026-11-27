@@ -115,7 +115,7 @@ export const PAGE_TITLES: Readonly<Record<string, PageTitle>> = {
   '/settings': t('Settings', 'The studio’s control room'),
 
   /* ── The Menu bar ── preview36's words; My Library's screens read "<name> · My Library" */
-  '/graphic-designers': t('Community', 'Freelancers · portfolios · hire · message'),
+  '/graphic-designers': t('Community', 'Freelancers'),
   '/marketplace': MARKETPLACE,
   '/marketplace/inbox': MARKETPLACE,
   '/shop': t('Shop', 'Source materials & rentals'),
