@@ -70,7 +70,7 @@ test.describe('measurement library', () => {
     await pageReady(page);
     await expect(page.getByTestId('mtm-mod-library')).toHaveAttribute('aria-current', 'page');
     await expect(page.locator(`[data-testid="ml-card"][data-person="character:${characterId}"] [data-testid="ml-card-measured"]`)).toContainText('0 of 27 measured');
-    await expect(page.locator(`[data-testid="ml-card"][data-person="character:${characterId}"] [data-testid="ml-card-size"]`)).toContainText('set Women or Men');
+    await expect(page.locator(`[data-testid="ml-card"][data-person="character:${characterId}"] [data-testid="ml-card-size"]`)).toContainText('to measure');
 
     await openCard(page, `character:${characterId}`);
     // More than one character, one key at a time: a field that lost focus after the first would hold "9".

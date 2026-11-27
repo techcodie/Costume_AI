@@ -190,12 +190,9 @@ function LibraryList({ people, projectTitle, chartFor, q, onQ, filter, onFilter,
   onOpen: (p: Person) => void; onAdd: () => void;
 }): React.ReactElement {
   const measured = people.filter((p) => measuredCount(p.measurements ?? {}, p.profile.gender)[0] >= 6).length;
-  const kinds: [string, Kind][] = [['Characters', 'character'], ['Actors', 'performer'], ['Clients', 'client']];
-  const filters = ['All', ...kinds.map(([l]) => l), ...LIBRARY_GROUPS, 'Needs measuring'];
+  const filters = ['All', ...LIBRARY_GROUPS, 'Needs measuring'];
   const needle = q.trim().toLowerCase();
   const shownPeople = people.filter((p) => {
-    const kind = kinds.find(([l]) => l === filter)?.[1];
-    if (kind !== undefined && p.kind !== kind) return false;
     if (filter === 'Needs measuring' && measuredCount(p.measurements ?? {}, p.profile.gender)[0] >= 6) return false;
     if (LIBRARY_GROUPS.includes(filter) && !p.profile.groups.includes(filter)) return false;
     return needle === '' || [p.name, p.profile.role ?? '', p.profile.groups.join(' '), p.profile.city ?? '', kindLabel[p.kind]].join(' ').toLowerCase().includes(needle);
@@ -245,7 +242,7 @@ function LibraryList({ people, projectTitle, chartFor, q, onQ, filter, onFilter,
                 <Figure gender={g} m={m} ink={pal[2]} />
                 <span className="ml-tag">{p.profile.groups[0] ?? kindLabel[p.kind]}</span>
                 {size !== undefined ? <span className="ml-sz" data-testid="ml-card-size"><i>Size</i>{size[0]}<small>IND {size[4]}</small></span>
-                  : <span className="ml-sz is-off" data-testid="ml-card-size"><i>Size</i>—<small>{g === null ? 'set Women or Men' : 'to measure'}</small></span>}
+                  : <span className="ml-sz is-off" data-testid="ml-card-size"><i>Size</i>—<small>{g === null && measuredCount(m, g)[0] > 0 ? 'set Women or Men' : 'to measure'}</small></span>}
               </div>
               <div className="ml-bd">
                 <h3>{p.name}</h3>

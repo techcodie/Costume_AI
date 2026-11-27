@@ -3456,4 +3456,15 @@ textarea.mtm__in { min-height: 100px; resize: vertical; }
 .ml-hint{line-height:1.45}
 .cm-md .sb{color:var(--mut);font-size:13px;margin:3px 0 16px}
 .cm-f>span{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:#4a5870;text-transform:uppercase;letter-spacing:.04em}
+/* The design's later two-column rule sits after its own narrow-window rule, so a phone kept two columns; one column below 1024px. */
+@media (max-width: 1023px){.ml-cols{grid-template-columns:1fr}}
+.ml-mh{flex-wrap:wrap;gap:8px}
+/* `.mtm input` (the studio's own reset) outranks a bare class, so the design's input faces are restated under .mtm. */
+.mtm .ml-in{font-family:var(--ser);font-size:24px;font-weight:500;color:var(--ink)}
+.mtm .ml-hh .ml-in{font-size:26px;color:var(--k)}
+.mtm .ml-gn{font-size:13px}
+.mtm .ml-cin{font-size:12.5px}
+.ml-bd h3,.ml-mh h3,.cm-md h3{margin:0}.ml-sub2 h4{margin-top:0}
+.ml-ch{--a:#ffe3d0;--b:#ffc9ad}
+.ml-pgl{gap:8px}.ml-pgl span{white-space:nowrap}
 @media (max-width: 700px){.cm-f{grid-template-columns:1fr}.ml-hero{padding:18px 16px 0;border-radius:24px}.ml-szbig{font-size:60px}}
