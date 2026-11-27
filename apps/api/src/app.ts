@@ -57,6 +57,7 @@ import { registerInvitations } from './routes/invitations.js';
 import { registerDiscussion } from './routes/discussion.js';
 import { registerMadeToMeasure } from './routes/made-to-measure.js';
 import { registerMeasurementLibrary } from './routes/measurement-library.js';
+import { registerCommunity } from './routes/community.js';
 import { registerMessaging } from './routes/messaging.js';
 import { registerCareSettings } from './routes/care-settings.js';
 import { registerTrainingVideos } from './routes/training-videos.js';
@@ -976,6 +977,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerMadeToMeasure(app, orgRoute);
   // The teacher's Measurement Library (27 November 2026, 0142): size profiles, project sets, the size chart, the training video.
   registerMeasurementLibrary(app, orgRoute);
+  registerCommunity(app, orgRoute, storage);
   registerMessaging(app, orgRoute, events, { publicUrl: options.publicUrl ?? 'http://localhost:3000' });
   // Designer Home's Create section, after the event bus: sending a tech pack tells somebody (preview36 completion).
   registerDesignerCreate(app, orgRoute, storage, { events, publicUrl: options.publicUrl ?? 'http://localhost:3000' });
