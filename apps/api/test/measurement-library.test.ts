@@ -86,6 +86,7 @@ describe('the Measurement Library', () => {
     expect(people.find((p) => p.kind === 'client')?.performerId).toBeNull();
     expect(charts).toEqual({});
     expect(trainingVideoId).toBeNull();
+    expect((await call('designer', 'GET', `/v1/measurement-library?projectId=${ids.project}`)).json().projectTitle).toEqual(expect.any(String));
   });
 
   it('keeps the eight more measurements, and a save that does not name them leaves them alone', async () => {
@@ -168,6 +169,8 @@ describe('the Measurement Library', () => {
     const again = await call('designer', 'POST', `/v1/measurement-library/client/${ids.client}/actor`);
     expect(again.json()).toEqual({ performerId });
     expect((await find('client', ids.client))?.performerId).toBe(performerId);
+    // The record holding the client's measurements is the client's card, never a second card beside it.
+    expect(await find('performer', performerId)).toBeUndefined();
   });
 
   it('a viewer reads the library and writes nothing', async () => {

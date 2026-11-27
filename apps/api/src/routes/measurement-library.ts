@@ -161,6 +161,8 @@ export function registerMeasurementLibrary(app: FastifyInstance, orgRoute: OrgRo
       from performers p
       left join performer_measurements m on m.performer_id = p.id
       left join size_profiles sp on sp.performer_id = p.id
+      -- An actor record that holds a client's measurements is that client's card, not a second one.
+      where not exists (select 1 from personal_clients pc where pc.performer_id = p.id)
       order by p.name, p.id`);
     const clients = await tx.unsafe<PersonRow[]>(`
       select pc.id, pc.name, pc.performer_id, ${SELECT_MEASURED}, ${SELECT_PROFILE}, ${sets('personal_client_id', 'pc')}
@@ -170,7 +172,9 @@ export function registerMeasurementLibrary(app: FastifyInstance, orgRoute: OrgRo
       order by pc.name, pc.id`);
     const charts = await tx<{ gender: string; rows: (string | number)[][] }[]>`select gender, rows from size_charts`;
     const [settings] = await tx<{ training_video_id: string | null }[]>`select training_video_id from measurement_library_settings`;
+    const [project] = await tx<{ title: string }[]>`select title from projects where id = ${projectId}::uuid`;
     return {
+      projectTitle: project?.title ?? null,
       people: [...characters.map((r) => person('character', r)), ...performers.map((r) => person('performer', r)), ...clients.map((r) => person('client', r))],
       charts: Object.fromEntries(charts.map((c) => [c.gender, c.rows])),
       trainingVideoId: settings?.training_video_id ?? null,
