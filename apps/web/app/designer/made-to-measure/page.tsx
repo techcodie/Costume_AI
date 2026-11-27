@@ -3,7 +3,7 @@
  * the design's two tabs (this and Moodboards), then the Made to Measure Board
  * of the studio's personal clients, each taken through seven steps
  * (components/MadeToMeasureStudio.tsx, on 0141). The production's characters
- * and actors keep their measurement sheets on the Measurements Library.
+ * and actors keep their measurements on the Measurement Library.
  */
 import { DesignerFrame } from '../../../components/DesignerFrame';
 import { MadeToMeasureStudio } from '../../../components/MadeToMeasureStudio';

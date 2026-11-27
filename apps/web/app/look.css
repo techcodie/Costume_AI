@@ -2486,11 +2486,6 @@ a.echip:hover, a.echip:focus-visible { border-color: var(--accent); color: var(-
 .dstudio-pack__designs .dcreate__picks { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .dstudio-pack__designs .dcreate__picks img { aspect-ratio: 3 / 4; }
 
-/* ── Measurements library (preview36 `dw-mlib`: the "Measurement Profiles" card with its navy head) ── */
-.dstudio-mlib__profiles { align-self: start; min-width: 0; overflow: hidden; background: var(--surface); border: 1px solid var(--rule-soft); border-radius: 14px; }
-.dstudio-mlib__head { margin: 0; padding: 14px 16px; font: 600 17px var(--font-serif); color: var(--on-accent); background: var(--accent); }
-.dstudio-mlib__profiles .dcreate__people { padding: 10px 12px 14px; }
-
 @media (max-width: 1280px) {
   .dhome__jump { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

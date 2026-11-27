@@ -1,15 +1,14 @@
 'use client';
 
 /**
- * Designer Home's Create section (design 6844–7193): Made to Measure, the
- * Measurements Library, Design & Styling, and the Tech Pack Creator.
+ * Designer Home's Create section (design 6844–7193): a person's pinned
+ * references (shown on the Measurement Library's full page), Design & Styling,
+ * and the Tech Pack Creator.
  *
  * ── PEOPLE ARE THREE KINDS, NAMED BY IDENTITY ──
  *
  * A character of this production, an actor, or a personal client — each
- * addressed as `<kind>:<id>`, never by position in a list. A personal client
- * has measurements only through an actor record they are linked to; the
- * screen says so and offers the link rather than inventing a fourth store.
+ * addressed as `<kind>:<id>`, never by position in a list.
  *
  * ── THE STYLING PREVIEW IS 2D AND SAYS SO ──
  *
@@ -24,7 +23,6 @@ import { BODY_KIND_READING, BUILD_KIND, drawBody, type DrawnView, type FigureBui
 import { boxStyle, garmentBox, sideBox } from '../lib/tryon';
 import { addedBy } from '../lib/tailors';
 import { arrange, moveBy, moveOnto } from '../lib/pin-order';
-import { MEASUREMENT_FIELDS, fromInput, toDisplay, unitLabel, type MeasurementUnit } from '../lib/units';
 import { COLOR } from '../lib/tokens';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
 import { BodyFigure } from './body/BodyFigure';
@@ -48,80 +46,7 @@ async function getJson<T>(url: string): Promise<T | null> {
 /* ── people ─────────────────────────────────────────────────────────────── */
 
 type Kind = 'character' | 'performer' | 'client';
-interface PersonRow { key: string; kind: Kind; id: string; name: string; performerId: string | null }
-
-function usePeople(): { people: PersonRow[] | null; failed: boolean; reload: () => Promise<void> } {
-  const [people, setPeople] = useState<PersonRow[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  const reload = useCallback(async () => {
-    const [c, p, k] = await Promise.all([
-      getJson<{ characters?: { id: string; canonicalName: string }[] }>('/api/characters'),
-      getJson<{ performers?: { id: string; name: string }[] }>('/api/performers'),
-      getJson<{ items?: { id: string; name: string; performerId: string | null }[] }>('/api/personal-clients'),
-    ]);
-    if (c === null || p === null || k === null) { setFailed(true); return; }
-    setPeople([
-      ...(c.characters ?? []).map((x) => ({ key: `character:${x.id}`, kind: 'character' as const, id: x.id, name: x.canonicalName, performerId: null })),
-      ...(p.performers ?? []).map((x) => ({ key: `performer:${x.id}`, kind: 'performer' as const, id: x.id, name: x.name, performerId: null })),
-      ...(k.items ?? []).map((x) => ({ key: `client:${x.id}`, kind: 'client' as const, id: x.id, name: x.name, performerId: x.performerId })),
-    ]);
-  }, []);
-  useEffect(() => { void reload(); }, [reload]);
-  return { people, failed, reload };
-}
-
-const GROUPS: readonly [Kind, string][] = [['character', 'Characters in this production'], ['performer', 'Actors'], ['client', 'Personal clients']];
-
-function PeopleList({ people, selected, onSelect, testid, afterClients = null }: {
-  people: PersonRow[]; selected: string | null; onSelect: (key: string) => void; testid: string;
-  /** Under the personal clients — Made to measure's "+ Add client" (preview36 8470). */
-  afterClients?: React.ReactNode;
-}): React.ReactElement {
-  return (
-    <nav className="dcreate__people" aria-label="People" data-testid={`${testid}-people`}>
-      {GROUPS.map(([kind, label]) => {
-        const rows = people.filter((p) => p.kind === kind);
-        return (
-          <div key={kind} className="dcreate__group">
-            <p className="dhome__label">{label} <span className="tlib__chip-count">{rows.length}</span></p>
-            {rows.length === 0 ? <p className="tprof__muted">None yet.</p> : rows.map((p) => (
-              <button key={p.key} type="button" className={`dcreate__person${selected === p.key ? ' is-current' : ''}`}
-                aria-pressed={selected === p.key} data-testid={`${testid}-person`} data-person={p.key} onClick={() => onSelect(p.key)}>
-                <Monogram name={p.name} size="sm" /> <span>{p.name}</span>
-              </button>
-            ))}
-            {kind === 'client' ? afterClients : null}
-          </div>
-        );
-      })}
-    </nav>
-  );
-}
-
-/** Whose measurement sheet a person reads: their own, or (a client) the linked actor's. */
-function sheetQuery(p: PersonRow): string | null {
-  if (p.kind === 'character') return `character=${p.id}`;
-  if (p.kind === 'performer') return `performer=${p.id}`;
-  return p.performerId === null ? null : `performer=${p.performerId}`;
-}
-
-interface Sheet {
-  kind: 'character' | 'performer'; id: string; name: string; context: string;
-  measurements: (Record<string, number | string | null> & { updatedAt: string; preferredUnit: MeasurementUnit }) | null;
-}
-
-function useSheet(person: PersonRow | null): { sheet: Sheet | null | undefined; reload: () => Promise<void> } {
-  const [sheet, setSheet] = useState<Sheet | null | undefined>(undefined);
-  const q = person === null ? null : sheetQuery(person);
-  const reload = useCallback(async () => {
-    if (q === null) { setSheet(null); return; }
-    setSheet(undefined);
-    const b = await getJson<{ sheet: Sheet }>(`/api/measurement-sheet?${q}`);
-    setSheet(b?.sheet ?? null);
-  }, [q]);
-  useEffect(() => { void reload(); }, [reload]);
-  return { sheet, reload };
-}
+export interface PersonRow { key: string; kind: Kind; id: string; name: string; performerId: string | null }
 
 /* ── reference images ───────────────────────────────────────────────────── */
 
@@ -146,7 +71,7 @@ interface Pin { id: string; url: string | null; title: string; caption: string; 
  * not be read is not an empty one, so arranging waits for a reload rather than
  * writing over it.
  */
-function References({ person }: { person: PersonRow }): React.ReactElement {
+export function References({ person }: { person: PersonRow }): React.ReactElement {
   const [refs, setRefs] = useState<RefItem[] | null>(null);
   const [boards, setBoards] = useState<Board[] | null>(null);
   const [order, setOrder] = useState<string[] | 'unread' | null>(null);
@@ -285,166 +210,6 @@ function References({ person }: { person: PersonRow }): React.ReactElement {
           </ul>
         )}
     </section>
-  );
-}
-
-/* ── Measurements Library ───────────────────────────────────────────────── */
-
-export function MeasurementsLibrary(): React.ReactElement {
-  const { people, failed, reload: reloadPeople } = usePeople();
-  const [selected, setSelected] = useState<string | null>(null);
-  const person = people?.find((p) => p.key === selected) ?? null;
-  const { sheet, reload } = useSheet(person);
-  const [unit, setUnit] = useState<MeasurementUnit>('cm');
-  const [draft, setDraft] = useState<Record<string, string>>({});
-  const [vendors, setVendors] = useState<{ id: string; name: string }[]>([]);
-  const [vendor, setVendor] = useState('');
-  const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
-  const [performers, setPerformers] = useState<{ id: string; name: string }[]>([]);
-  const [link, setLink] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [hydrated, setHydrated] = useState(false);
-  useEffect(() => { setHydrated(true); }, []);
-
-  useEffect(() => {
-    void getJson<{ vendors?: { id: string; name: string; retiredAt: string | null }[] }>('/api/vendors').then((b) => setVendors((b?.vendors ?? []).filter((v) => v.retiredAt === null)));
-    void getJson<{ categories?: { id: string; name: string }[] }>('/api/measurement-categories').then((b) => setCategories(b?.categories ?? []));
-  }, []);
-  useEffect(() => { setPerformers((people ?? []).filter((p) => p.kind === 'performer').map((p) => ({ id: p.id, name: p.name }))); }, [people]);
-
-  // The draft follows the sheet that loaded, in the unit it was saved in.
-  useEffect(() => {
-    if (sheet === undefined) return;
-    const m = sheet?.measurements ?? null;
-    const u = m?.preferredUnit ?? 'cm';
-    setUnit(u);
-    const d: Record<string, string> = {};
-    for (const f of MEASUREMENT_FIELDS) d[f.key] = m === null ? '' : toDisplay((m[f.key] as number | null) ?? null, u, f.kind);
-    setDraft(d);
-  }, [sheet]);
-
-  const target = sheet === null || sheet === undefined ? null : sheet;
-  const save = async (): Promise<void> => {
-    if (target === null) return;
-    const body: Record<string, unknown> = { preferredUnit: unit };
-    for (const f of MEASUREMENT_FIELDS) {
-      const raw = draft[f.key] ?? '';
-      const value = raw.trim() === '' ? null : fromInput(raw, unit, f.kind);
-      // A typed value that is not a number is refused, never saved as blank.
-      if (raw.trim() !== '' && value === null) { setError(`${f.label} is not a number.`); return; }
-      body[f.key] = value;
-    }
-    const m = target.measurements;
-    for (const k of ['bodyType', 'shoeSize', 'notes']) body[k] = m?.[k] ?? null;
-    const url = target.kind === 'character' ? `/api/characters/${target.id}/measurements` : `/api/performers/${target.id}/measurements`;
-    const r = await fetch(url, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-    if (!r.ok) { setError(await errorOf(r, 'Not saved.')); return; }
-    setError(null); toast('Measurements saved');
-    await reload();
-  };
-  const share = async (): Promise<void> => {
-    if (target === null || vendor === '') return;
-    const r = await fetch(`/api/tailors/${vendor}/documents/measurement-sheet`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ [target.kind]: target.id }),
-    });
-    if (!r.ok) { setError(await errorOf(r, 'Not shared.')); return; }
-    const name = vendors.find((v) => v.id === vendor)?.name ?? 'the workshop';
-    toast(((await r.json()) as { alreadyShared: boolean }).alreadyShared ? `Already on ${name}’s Measurement Guide` : `Shared with ${name}`);
-  };
-  const linkClient = async (): Promise<void> => {
-    if (person === null || link === '') return;
-    const r = await fetch(`/api/personal-clients/${person.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ performerId: link }) });
-    if (!r.ok) { setError(await errorOf(r, 'Not linked.')); return; }
-    toast('Linked'); await reloadPeople();
-  };
-
-  if (failed) return <p className="tlib__error" role="alert">Could not load people. Reload to try again.</p>;
-  if (people === null) return <p className="tprof__muted" aria-busy="true">Loading…</p>;
-  return (
-    <div className="dcreate__split" data-testid="mlib" data-hydrated={hydrated ? 'true' : 'false'}>
-      {/* preview36's "Measurement Profiles" card (`dw-mlib`): its navy head over the people. */}
-      <div className="dstudio-mlib__profiles">
-        <h3 className="dstudio-mlib__head">Measurement Profiles</h3>
-        <PeopleList people={people} selected={selected} onSelect={(k) => { setSelected(k); setError(null); }} testid="mlib" />
-      </div>
-      <div className="dhome__stack">
-        {categories.length === 0 ? null : (
-          <div className="tlib__chips" aria-label="Spec categories" data-testid="mlib-categories">
-            {categories.map((c) => <Link key={c.id} className="tlib__chip" href="/measurements/specs">{c.name}</Link>)}
-          </div>
-        )}
-        {person === null ? <p className="tlib__empty" data-testid="mlib-pick">Pick a person to see and edit their measurements.</p> : (
-          <>
-            <section className="tprof__panel" data-testid="mlib-person">
-              <div className="dcreate__head">
-                <Monogram name={person.name} size="lg" />
-                <div>
-                  <h3 className="tprof__panel-title">{person.name}</h3>
-                  <p className="tprof__muted" data-testid="mlib-updated">
-                    {target?.measurements === null || target === null ? 'Never measured' : `Last updated ${day(target.measurements.updatedAt)}`}
-                    {target === null ? '' : ` · ${target.context}`}
-                  </p>
-                </div>
-              </div>
-              {person.kind === 'client' && person.performerId === null ? (
-                <div className="tlib__form-row" data-testid="mlib-link">
-                  <p className="tprof__muted">A personal client keeps measurements through an actor record. Link one:</p>
-                  <select className="pid__select" aria-label="Actor record" value={link} data-testid="mlib-link-select" onChange={(e) => setLink(e.target.value)}>
-                    <option value="">Choose an actor…</option>
-                    {performers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                  </select>
-                  <button type="button" className="button button--ghost button--sm" disabled={link === ''} data-testid="mlib-link-save" onClick={() => { void linkClient(); }}>Link</button>
-                </div>
-              ) : target === null ? null : (
-                <>
-                  <div className="tlib__actions">
-                    <Link className="button button--ghost button--sm" href={`/designer/measurements/sheet?${target.kind}=${target.id}`} data-testid="mlib-export">Export PDF</Link>
-                    <select className="pid__select" aria-label="Workshop to share with" value={vendor} data-testid="mlib-share-vendor" onChange={(e) => setVendor(e.target.value)}>
-                      <option value="">Share with tailor…</option>
-                      {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-                    </select>
-                    <button type="button" className="button button--ghost button--sm" disabled={vendor === ''} data-testid="mlib-share" onClick={() => { void share(); }}>Share</button>
-                    <button type="button" className="button button--ghost button--sm" data-testid="mlib-new-draft"
-                      onClick={() => setDraft(Object.fromEntries(MEASUREMENT_FIELDS.map((f) => [f.key, ''])))}>+ New draft</button>
-                  </div>
-                  <div className="tlib__form-row">
-                    <label>Unit{' '}
-                      <select className="pid__select" value={unit} data-testid="mlib-unit" onChange={(e) => {
-                        const next = e.target.value as MeasurementUnit;
-                        setDraft((d) => Object.fromEntries(MEASUREMENT_FIELDS.map((f) => {
-                          const raw = d[f.key] ?? '';
-                          return [f.key, raw.trim() === '' ? '' : toDisplay(fromInput(raw, unit, f.kind), next, f.kind)];
-                        })));
-                        setUnit(next);
-                      }}>
-                        <option value="cm">Centimetres</option>
-                        <option value="in">Inches</option>
-                      </select>
-                    </label>
-                  </div>
-                  <div className="dcreate__fields">
-                    {MEASUREMENT_FIELDS.map((f) => (
-                      <label key={f.key} className="dcreate__field">
-                        <span>{f.label} ({unitLabel(f.kind, unit)})</span>
-                        <input className="phx__input" inputMode="decimal" value={draft[f.key] ?? ''} data-testid={`mlib-field-${f.key}`}
-                          onChange={(e) => setDraft((d) => ({ ...d, [f.key]: e.target.value }))} />
-                      </label>
-                    ))}
-                  </div>
-                  {error === null ? null : <p className="tlib__error" role="alert">{error}</p>}
-                  <div className="tlib__dialog-actions">
-                    <button type="button" className="button button--primary button--sm" data-testid="mlib-save" onClick={() => { void save(); }}>
-                      Save to {target.kind === 'character' ? 'the character' : 'the actor record'}
-                    </button>
-                  </div>
-                </>
-              )}
-            </section>
-            <References person={person} />
-          </>
-        )}
-      </div>
-    </div>
   );
 }
 

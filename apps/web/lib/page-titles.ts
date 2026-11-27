@@ -79,7 +79,7 @@ export const PAGE_TITLES: Readonly<Record<string, PageTitle>> = {
   /* preview36: "3D Design & Styling". The try-on is flat (D45). */
   '/designer/styling': t('Design & Styling', 'Create'),
   '/designer/tech-packs': t('Tech Pack Creator', 'Create'),
-  '/designer/measurements': t('Measurements Library', 'Create'),
+  '/designer/measurements': t('Measurement Library', 'Sizes and fit'),
   '/embroidery': t('Embroidery Studio', 'Create'),
   '/design-requests': t('Design Requests', 'Every request, in one list'),
   '/costume': t('Costume Workspace', 'Each character’s costumes, scene by scene'),
