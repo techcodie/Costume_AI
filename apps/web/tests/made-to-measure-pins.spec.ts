@@ -55,7 +55,7 @@ async function savedOrder(column: 'performer_id' | 'character_id', id: string): 
 async function openPerson(page: Page, key: string): Promise<void> {
   await page.goto('/designer/measurements');
   await pageReady(page);
-  await page.locator(`[data-testid="mlib-person"][data-person="${key}"]`).click();
+  await page.locator(`[data-testid="ml-card"][data-person="${key}"]`).click();
 }
 
 test('an actor’s pins move by keyboard and by drag, stay in that order, and one is removed', async ({ page, context }) => {
