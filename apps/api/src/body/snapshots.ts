@@ -39,6 +39,8 @@ export const SNAPSHOT_LABEL: Record<SnapshotField | 'build', string> = {
   armLengthCm: 'arm length', thighCm: 'thigh', headCm: 'head', upperBustCm: 'upper bust',
   underBustCm: 'under bust', bicepCm: 'bicep', wristCm: 'wrist', kneeCm: 'knee', calfCm: 'calf',
   ankleCm: 'ankle', backLengthCm: 'back length', outseamCm: 'outseam',
+  bodyLengthCm: 'full body length', napeToWaistCm: 'nape to waist', frontWaistLengthCm: 'front waist length', armholeCm: 'armhole',
+  elbowCm: 'elbow', lowerThighCm: 'lower thigh', crotchDepthCm: 'crotch depth', trouserLengthCm: 'full trouser length',
   shirtSize: 'shirt size', trouserSize: 'trouser size', shoeSize: 'shoe size', notes: 'notes', build: 'build',
 };
 
