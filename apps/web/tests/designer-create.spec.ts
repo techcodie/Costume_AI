@@ -69,7 +69,7 @@ test.describe('measurement library', () => {
     await page.goto('/designer/measurements');
     await pageReady(page);
     await expect(page.getByTestId('mtm-mod-library')).toHaveAttribute('aria-current', 'page');
-    await expect(page.locator(`[data-testid="ml-card"][data-person="character:${characterId}"] [data-testid="ml-card-measured"]`)).toContainText('0 of 27 measured');
+    await expect(page.locator(`[data-testid="ml-card"][data-person="character:${characterId}"] [data-testid="ml-card-measured"]`)).toContainText('0 of 32 measured');
     await expect(page.locator(`[data-testid="ml-card"][data-person="character:${characterId}"] [data-testid="ml-card-size"]`)).toContainText('to measure');
 
     await openCard(page, `character:${characterId}`);
@@ -83,7 +83,7 @@ test.describe('measurement library', () => {
     await expect(page.getByTestId('ml-saved')).toHaveAttribute('data-state', 'saved');
 
     await page.getByTestId('ml-back').click();
-    await expect(page.locator(`[data-testid="ml-card"][data-person="character:${characterId}"] [data-testid="ml-card-measured"]`)).toContainText('2 of 27 measured');
+    await expect(page.locator(`[data-testid="ml-card"][data-person="character:${characterId}"] [data-testid="ml-card-measured"]`)).toContainText('2 of 32 measured');
     await page.locator(`[data-testid="ml-card"][data-person="performer:${performerId}"]`).click();
     await expect(page.getByTestId('ml-page')).toHaveAttribute('data-person', `performer:${performerId}`);
     await page.getByTestId('ml-in-hipsCm').fill('101');
