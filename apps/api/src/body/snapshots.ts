@@ -41,6 +41,7 @@ export const SNAPSHOT_LABEL: Record<SnapshotField | 'build', string> = {
   ankleCm: 'ankle', backLengthCm: 'back length', outseamCm: 'outseam',
   bodyLengthCm: 'full body length', napeToWaistCm: 'nape to waist', frontWaistLengthCm: 'front waist length', armholeCm: 'armhole',
   elbowCm: 'elbow', lowerThighCm: 'lower thigh', crotchDepthCm: 'crotch depth', trouserLengthCm: 'full trouser length',
+  shoulderToAnkleCm: 'high point shoulder to ankle', highWaistCm: 'high waist round', lowWaistCm: 'low waist round', neckDepthCm: 'neck depth', halfCrotchCm: 'half crotch length',
   shirtSize: 'shirt size', trouserSize: 'trouser size', shoeSize: 'shoe size', notes: 'notes', build: 'build',
 };
 

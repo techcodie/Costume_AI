@@ -50,6 +50,7 @@ const FORM = {
   neckCm: 33.5, armLengthCm: 55.5, thighCm: 53, headCm: 55, upperBustCm: 85.5, underBustCm: 78, bicepCm: 25, wristCm: 16.5,
   kneeCm: 37.5, calfCm: 34, ankleCm: 23, backLengthCm: 40.5, outseamCm: 98.5,
   bodyLengthCm: 168, napeToWaistCm: 42, frontWaistLengthCm: 42.5, armholeCm: 45.5, elbowCm: 29, lowerThighCm: 42.5, crotchDepthCm: 25, trouserLengthCm: 101.5,
+  shoulderToAnkleCm: 137, highWaistCm: 66, lowWaistCm: 74.5, neckDepthCm: 7, halfCrotchCm: 33,
   notes: 'Prefers a high armhole.',
 };
 
