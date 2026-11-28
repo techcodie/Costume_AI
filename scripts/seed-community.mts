@@ -163,6 +163,17 @@ export async function tierS(sql: postgres.Sql, storage: Storage, core: Core, lea
         where character_id = ${who.id}::uuid and notes like 'Sample measurements%' and body_length_cm is null returning character_id`;
       library += r.length;
     }
+    // The folder card's five (0144), the same way: sample rows only, and only where nobody has measured them since.
+    const folder: [Lead | undefined, number, number, number, number, number][] = [
+      [alexei, 142, 84, 92, 8, 36], [maria, 134, 70, 80, 9, 33], [dubrov, 138, 90, 98, 8, 37],
+    ];
+    for (const [who, toAnkle, highWaist, lowWaist, neckDepth, halfCrotch] of folder) {
+      if (who === undefined) continue;
+      const r = await tx`update character_measurements set shoulder_to_ankle_cm = ${toAnkle}, high_waist_cm = ${highWaist}, low_waist_cm = ${lowWaist},
+          neck_depth_cm = ${neckDepth}, half_crotch_cm = ${halfCrotch}
+        where character_id = ${who.id}::uuid and notes like 'Sample measurements%' and shoulder_to_ankle_cm is null returning character_id`;
+      library += r.length;
+    }
     if (maria !== undefined) {
       const r = await tx`insert into measurement_sets (org_id, character_id, project_label, movie, scene, measurements, group_notes, note, created_by)
         select ${DEV.orgId}::uuid, ${maria.id}::uuid, 'Winter unit', null, 'Scene 14, the station', ${tx.json({ chestCm: 89, waistCm: 69, hipsCm: 95, heightCm: 168 })},
@@ -215,5 +226,5 @@ export async function tierS(sql: postgres.Sql, storage: Storage, core: Core, lea
   }
 
   if (library + made === 0) { log('  tier S  already in place — nothing changed'); return; }
-  log(`  tier S  ${library} Measurement Library rows (size profiles, the eight more, a project set) · ${made} sample freelancer portfolios published, marked Sample`);
+  log(`  tier S  ${library} Measurement Library rows (size profiles, the eight more, the folder card's five, a project set) · ${made} sample freelancer portfolios published, marked Sample`);
 }
