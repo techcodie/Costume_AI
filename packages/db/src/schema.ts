@@ -750,6 +750,12 @@ function bodyColumns() {
     lowerThighCm: numeric('lower_thigh_cm', { precision: 5, scale: 1 }),
     crotchDepthCm: numeric('crotch_depth_cm', { precision: 5, scale: 1 }),
     trouserLengthCm: numeric('trouser_length_cm', { precision: 5, scale: 1 }),
+    // 0144 — the folder card's five more.
+    shoulderToAnkleCm: numeric('shoulder_to_ankle_cm', { precision: 5, scale: 1 }),
+    highWaistCm: numeric('high_waist_cm', { precision: 5, scale: 1 }),
+    lowWaistCm: numeric('low_waist_cm', { precision: 5, scale: 1 }),
+    neckDepthCm: numeric('neck_depth_cm', { precision: 5, scale: 1 }),
+    halfCrotchCm: numeric('half_crotch_cm', { precision: 5, scale: 1 }),
     shirtSize: text('shirt_size'),
     trouserSize: text('trouser_size'),
     measuredOn: date('measured_on'),
