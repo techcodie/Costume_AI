@@ -604,10 +604,10 @@ export const HELP: Record<string, PageHelp> = {
   },
   'dh-measurements': {
     purpose: 'Every character in one place, with size guidance for the workroom.',
-    about: 'The Measurement Library: a size card for every character of the production, every actor and every personal client. Open a card for the full page: the size in Indian, EU, UK and US terms, read off your size chart once the person is measured and set to Women or Men; guidance by garment; where each measurement sits on the chart; the chart itself, which you can edit to your own tailor’s; a training video; project sets with their own measurements; and twenty-nine measurements in four groups, with notes. Everything saves as you type. The size chart is generic until you save your own.',
+    about: 'The Measurement Library: a size card for every character of the production, every actor and every personal client. Open a card for the full page. Its top is a folder with four tabs: Profile — the size in Indian, EU, UK and US terms, read off your size chart once the person is measured and set to Women or Men, with WhatsApp, city, height, Export PDF, Share with tailor and New measurement set — then Front & back, Tops and Bottoms, each a short list of measurements drawn on guide photographs, every one with its code (FB1, T3, B4…). Below the folder: guidance by garment; where each measurement sits on the chart; the chart itself, which you can edit to your own tailor’s; a training video; project sets with their own measurements; and all thirty-four measurements in four groups, with the same codes and notes. Everything saves as you type. The size chart is generic until you save your own.',
     steps: [
       'Open a card, or add someone with + Add character.',
-      'Choose Women or Men, then type the measurements; add a project set when a production needs its own sizes.',
+      'Choose Women or Men, then measure on the Front & back, Tops and Bottoms tabs; New measurement set names a project on its Profile tab and measures it on the same tabs before you save it.',
       'Export the sheet as a PDF or share it with a tailor.',
     ],
     terms: [],

@@ -9597,6 +9597,26 @@ describe('the Community (0143): every CHECK refuses its bad row, by name', () =>
   });
 });
 
+/*
+ * 0144 — the folder card's five more measurements join the nonnegative CHECK on
+ * both tables, watched refusing a negative one, by name.
+ */
+describe('the Measurement Library folder card (0144): five more measurements, none negative', () => {
+  it('high point shoulder to ankle, high and low waist, neck depth and half crotch are kept, and none may be negative, on either table', async () => {
+    const [c] = await sql<{ id: string }[]>`insert into characters (org_id, project_id, normalized, canonical_name)
+      values (${ORG}, ${projectId}, 'FOLDER ONE', 'Folder One') returning id`;
+    const [c2] = await sql<{ id: string }[]>`insert into characters (org_id, project_id, normalized, canonical_name)
+      values (${ORG}, ${projectId}, 'FOLDER TWO', 'Folder Two') returning id`;
+    await expect(sql`insert into character_measurements (org_id, project_id, character_id, shoulder_to_ankle_cm, high_waist_cm, low_waist_cm, neck_depth_cm, half_crotch_cm)
+      values (${ORG}, ${projectId}, ${c?.id ?? ''}, 137, 66, 74.5, 7, 33)`).resolves.toBeDefined();
+    await expectCheckViolation('character_measurements_nonnegative', () => sql`insert into character_measurements (org_id, project_id, character_id, neck_depth_cm)
+      values (${ORG}, ${projectId}, ${c2?.id ?? ''}, -1)`);
+    const [p] = await sql<{ id: string }[]>`insert into performers (org_id, name, created_by) values (${ORG}, 'Folder Performer', ${userId}) returning id`;
+    await expectCheckViolation('performer_measurements_nonnegative', () => sql`insert into performer_measurements (performer_id, org_id, preferred_unit, half_crotch_cm, updated_by)
+      values (${p?.id ?? ''}, ${ORG}, 'cm', -0.5, ${userId})`);
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.

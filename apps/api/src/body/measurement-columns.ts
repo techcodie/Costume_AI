@@ -48,6 +48,8 @@ export const BODY_NUMERIC_FIELDS = [
   // 0142 — the Measurement Library's eight more. Written only when a request names them, like the ten above.
   'bodyLengthCm', 'napeToWaistCm', 'frontWaistLengthCm', 'armholeCm',
   'elbowCm', 'lowerThighCm', 'crotchDepthCm', 'trouserLengthCm',
+  // 0144 — the folder card's five more, written only when named like the rest.
+  'shoulderToAnkleCm', 'highWaistCm', 'lowWaistCm', 'neckDepthCm', 'halfCrotchCm',
 ] as const;
 
 /** Every number either table holds, in centimetres (weight in kilograms). */
@@ -87,6 +89,11 @@ export const NUMERIC_COLUMN: Record<MeasurementNumericField, string> = {
   lowerThighCm: 'lower_thigh_cm',
   crotchDepthCm: 'crotch_depth_cm',
   trouserLengthCm: 'trouser_length_cm',
+  shoulderToAnkleCm: 'shoulder_to_ankle_cm',
+  highWaistCm: 'high_waist_cm',
+  lowWaistCm: 'low_waist_cm',
+  neckDepthCm: 'neck_depth_cm',
+  halfCrotchCm: 'half_crotch_cm',
 };
 
 /** The builds a figure can be drawn on (0131 `build`). */
