@@ -1,0 +1,36 @@
+/**
+ * COMING SOON — every page the teacher drew on 30 November that the app has
+ * not built (lib/studio.ts, `SOON`). A link to one lands here and says so,
+ * in his own heading, rather than going nowhere or pretending.
+ */
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+
+import { PageShell } from '../../../components/PageShell';
+import { STUDIO_SIDE, STUDIO_TOP, SOON } from '../../../lib/studio';
+
+export const dynamic = 'force-dynamic';
+
+export default async function SoonPage({ params }: { params: Promise<{ slug: string }> }): Promise<React.ReactElement> {
+  const { slug } = await params;
+  const page = SOON[slug];
+  if (page === undefined) notFound();
+  const group = STUDIO_SIDE.find((g) => g.n === page.where);
+  const menu = Object.values(STUDIO_TOP).find((m) => m.n === page.where);
+  const c = group?.c ?? menu?.c ?? '#1a14b8';
+  const back = group === undefined ? '/designer' : `/studio/${group.slug}`;
+  return (
+    <PageShell active={`soon-${slug}`} title={page.title} crumb={page.caption} bare>
+      <div className="sv-own" data-testid="coming-soon" data-soon={slug}>
+        <div className="sv-hh" style={{ '--sv-c': c, '--sv-bgc': group?.bg ?? '#eee' } as React.CSSProperties}>
+          <div>
+            <h3>{page.title}</h3>
+            <p>{page.where} · {page.caption}</p>
+            <span className="sv-soon">Coming soon</span>
+            <div><Link href={back} className="sv-soon-back">Back to {group?.n ?? 'Designer House'}</Link></div>
+          </div>
+        </div>
+      </div>
+    </PageShell>
+  );
+}
