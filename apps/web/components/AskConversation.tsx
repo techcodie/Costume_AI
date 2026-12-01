@@ -13,12 +13,17 @@ import Link from 'next/link';
 import type { AskTurn } from '../lib/use-ask';
 import { CallForm, EmailForm } from './CareForms';
 
-export function AskTurnView({ turn, me, pageName, onAsk }: {
+/** The classes a turn is drawn with: the app's own, or the teacher's chat bubbles (components/studio/StudioChat.tsx). */
+export interface AskTurnClasses { turn: string; asked: string; reply: string }
+const ASK_CLASSES: AskTurnClasses = { turn: 'ask__turn', asked: 'ask__asked', reply: 'ask__reply' };
+
+export function AskTurnView({ turn, me, pageName, onAsk, classes = ASK_CLASSES }: {
   turn: AskTurn;
   me: { name: string; email: string };
   /** The page the question was asked on, for the email and call request; null when none. */
   pageName: string | null;
   onAsk: (text: string) => void;
+  classes?: AskTurnClasses;
 }): React.ReactElement {
   const r = turn.reply;
   const team = (
@@ -28,9 +33,9 @@ export function AskTurnView({ turn, me, pageName, onAsk }: {
     </div>
   );
   return (
-    <li className="ask__turn" data-testid="ask-turn" data-turn={turn.id}>
-      <p className="ask__asked">{turn.asked}</p>
-      <div className="ask__reply">
+    <li className={classes.turn} data-testid="ask-turn" data-turn={turn.id}>
+      <p className={classes.asked}>{turn.asked}</p>
+      <div className={classes.reply}>
         {r.kind === 'thinking' ? <p className="know__hint" data-testid="ask-thinking">Looking in the app&rsquo;s guides…</p> : null}
         {r.kind === 'answer' ? (
           <div className="ask__answer" data-testid="ask-answer" data-covered={r.value.covered ? 'yes' : 'no'}>

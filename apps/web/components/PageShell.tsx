@@ -93,19 +93,19 @@
  */
 import { CareProvider } from './CareContext';
 import { AnnouncementBanner } from './AnnouncementBanner';
-import { CareStrip } from './CareStrip';
 import { ContextBar, type ContextBarFacts } from './ContextBar';
 import { CornerSwitch } from './CornerSwitch';
-import { CostumeAiHelper } from './CostumeAiHelper';
+import { CommandPalette } from './CommandPalette';
 import { DemoBanner } from './DemoBanner';
 import { DevBanner } from './DevBanner';
-import { MenuBar, MenuTools } from './MenuBar';
 import { VerifyBanner } from './VerifyBanner';
 import { PageCrumbs, type CrumbProduction } from './PageCrumbs';
 import { PageTitles } from './PageTitles';
 import { ScriptsTab } from './ScriptsTab';
 import { SectionGuide } from './SectionGuide';
-import { Sidebar, type SidebarMe } from './Sidebar';
+import type { SidebarMe } from './Sidebar';
+import { StudioShell } from './studio/StudioShell';
+import { StudioTraining } from './studio/StudioTraining';
 import { PlanBanner } from './PlanBanner';
 import type { UsageAnswer } from '../lib/plans';
 import { ToastHost } from './Toast';
@@ -116,7 +116,10 @@ import type { CareState } from '../lib/care';
 import { readCareState } from '../lib/care-server';
 import { helpFor } from '../lib/help';
 import { navItem, nextOnPath, sidebarKeyFor, studentPageName, type NavCounts } from '../lib/nav';
-import { litRoleItem, sidebarFor } from '../lib/role-nav';
+import { ROLE_MENUS, ROLE_SIDEBARS, currentSidebarKey, isGuest, litRoleItem, menuFor, sidebarFor, visibleNavKeys } from '../lib/role-nav';
+import { ROLES } from '../lib/roles';
+import { STUDIO_SIDE } from '../lib/studio';
+import { toStudioBar, toStudioGroups } from '../lib/studio-roles';
 import { PageMain } from './PageMain';
 import { apiFetch, readSession } from '../lib/proxy';
 import { loadProjectRows } from '../lib/project-profile';
@@ -193,7 +196,7 @@ async function loadChrome(withContext: boolean): Promise<{
 }
 
 export async function PageShell({
-  active, title, crumb, children, item, action, workspace = 'designer', section, menuCounts,
+  active, title, crumb, children, item, action, workspace = 'designer', section, menuCounts, bare = false,
 }: {
   /** The page key. Matched by `Sidebar` and `MenuBar` against `lib/nav.ts`,
    *  and by `lib/help.ts` for the page's help. */
@@ -213,6 +216,8 @@ export async function PageShell({
   section?: { name: string; href: string };
   /** Counts beside the Menu bar's entries (Designer House's screens). */
   menuCounts?: Record<string, number | null>;
+  /** The teacher's own pages (his group pages, Coming soon) draw their heading themselves: no crumbs, title or guide. */
+  bare?: boolean;
 }): Promise<React.ReactElement> {
   /* Update 5, Prompt 12: the care details, read beside the chrome's own reads (never a failed read shown as none). */
   const careRead: Promise<CareState> = readCareState();
@@ -280,89 +285,93 @@ export async function PageShell({
      Customer care through the guest allowlist too (preview36 completion; it was the studio's members only). */
   const care: CareState = me === null ? { status: 'off' } : await careRead;
 
+  /* THE TEACHER'S FRAME (components/studio/StudioShell.tsx, 30 November): his side menu and bar for a
+     designer; an account with its own items (lib/role-nav.ts) keeps them, drawn in his cards and buttons. */
+  const persona = me?.persona ?? null;
+  const guest = me !== null && isGuest(persona, me.role);
+  const ownSide = guest || (persona !== null && ROLE_SIDEBARS[persona] !== undefined);
+  const groups = ownSide ? toStudioGroups(sidebarFor(persona, me?.role)) : STUDIO_SIDE;
+  const bar = guest || (persona !== null && ROLE_MENUS[persona] !== undefined) ? toStudioBar(menuFor(persona, me?.role)) : null;
+  const visible = visibleNavKeys(persona, me?.role);
+  /* The item a page lights: its own key, or the sidebar key it falls under. His side menu names two pages anew. */
+  const studioLit = ownSide
+    ? currentSidebarKey(persona, me?.role, active) ?? active
+    : ({ 'graphic-designers': 'freelancers', 'ai-research': 'scene-research' } as Record<string, string>)[active] ?? sidebarKeyFor(active) ?? active;
+  const roleDef = ROLES.find((r) => r.key === (persona ?? 'designer'));
+  const roleLabel = roleDef === undefined ? 'Costume designer' : roleDef.label.charAt(0) + roleDef.label.slice(1).toLowerCase();
+  const studioMe = me === null ? null : { name: me.displayName?.trim() || me.email.split('@')[0] || me.email, roleLabel };
+  const contacts = care.status === 'ready' ? care.contacts : null;
+  const member = me !== null && me.role !== 'guest';
+
   return (
-    /* One read of the care details for the strip and the sidebar (Update 5, Prompt 12). Wrapped without re-indenting the shell. */
+    /* One read of the care details for his Support panel and the chat corner (Update 5, Prompt 12). */
     <CareProvider value={care}>
-    {/* The section's colour icon, for its empty states (Update 5, Prompt 17.4; lib/area-icons.ts). */}
-    <div className="shell" style={{ '--area-icon': `url('/icons/fluent/${areaIcon(lit ?? active)}.svg')` } as React.CSSProperties}>
       <a className="pageshell__skip" href="#main">Skip to content</a>
-      <Sidebar
-        active={active} counts={counts} me={me}
-        extraCounts={student === null ? {} : { 'student-assignments': student.activeAssignments }}
-        plan={usage === null || me?.role === 'guest' ? null : { name: usage.plan.name, colour: usage.plan.colour }}
-      />
-      <PageMain>
-        {/* GLOBAL, AND NOT WEAKENED. The shim announces itself on every page
-            or it is a lie on the ones it does not. It renders null unless the
-            server says the shim is live, so it costs a production build
-            nothing. */}
-        <DevBanner />
-        {/* GLOBAL FOR THE SAME REASON. An org filled by scripts/seed-demo.mts
-            says so on every page or it is a lie on the ones it does not. Reads
-            orgs.source from the server and renders null for every real org. */}
-        <DemoBanner />
-        <MenuBar
-          active={active}
-          counts={student === null ? menuCounts : { ...menuCounts, 'student-chat': student.unread === 0 ? null : student.unread }}
-          persona={me?.persona ?? null} role={me?.role} scripts={me !== null && me.role !== 'guest'}
-        />
-        {/* Update 5, Prompt 16b: the platform's one announcement, for everyone signed in, under the Menu bar. */}
-        {me === null ? null : <AnnouncementBanner />}
-        {/* One compact row under the Menu bar (Update 5, Prompt 17.5): the plan's line on the left, the care strip on the right. */}
-        <div className="pageshell__notices">
+      <StudioShell
+        me={studioMe}
+        groups={groups}
+        bar={bar}
+        counts={counts}
+        care={contacts}
+        lit={studioLit}
+        show={{
+          lead: visible === null || visible.has('gigs'),
+          library: visible === null || visible.has('my-library'),
+          proposal: visible === null,
+          support: care.status !== 'off',
+        }}
+        chat={me === null || me.role === 'guest' || active === 'ask' ? null : {
+          page: active,
+          pageName: own?.name ?? litItem?.name ?? studentItem ?? 'this page',
+          me: { name: me.displayName ?? '', email: me.email },
+        }}
+      >
+        <PageMain style={{ '--area-icon': `url('/icons/fluent/${areaIcon(lit ?? active)}.svg')` } as React.CSSProperties}>
+          {/* GLOBAL, AND NOT WEAKENED. The shim announces itself on every page
+              or it is a lie on the ones it does not. It renders null unless the
+              server says the shim is live, so it costs a production build
+              nothing. */}
+          <DevBanner />
+          {/* GLOBAL FOR THE SAME REASON. An org filled by scripts/seed-demo.mts
+              says so on every page or it is a lie on the ones it does not. Reads
+              orgs.source from the server and renders null for every real org. */}
+          <DemoBanner />
+          {/* Update 5, Prompt 16b: the platform's one announcement, for everyone signed in. */}
+          {me === null ? null : <AnnouncementBanner />}
           {/* Update 5, Prompt 11: the plan's banner — the trial's days, a failed payment, read-only. Not for a guest: it is the studio's plan, not theirs. */}
-          {usage?.banner == null || me === null || me.role === 'guest' ? null : <PlanBanner banner={usage.banner} />}
-          {/* Search, the bell and Help — the app's own — beside preview36's care button, Post a lead and Library rather than in its bar,
-              one group at the row's right end that wraps as a whole. A Students page draws the account's own Menu bar too, so it
-              keeps the same row: its Help lives here, not in the page's header. */}
-          <div className="pageshell__utils">
-            <MenuTools active={active} />
-            <CareStrip persona={me?.persona ?? null} role={me?.role} />
-          </div>
-        </div>
-        {me !== null && me.verified === false && me.persona != null ? <VerifyBanner email={me.email} /> : null}
-        <PageCrumbs
-          production={production}
-          section={sec}
-          item={last}
-          workspaceRoot="/"
-          aside={students && !studentAccount ? <CornerSwitch workspace={workspace} /> : undefined}
-        />
-        <header className="page-head pageshell__head">
-          <div className="pageshell__titles">
-            {/* preview36's "<name> · <descriptor>" where lib/page-titles.ts lists the route; the page's own title elsewhere. */}
-            <PageTitles title={title} purpose={help?.purpose} persona={me?.persona ?? null} />
-            <div className="page-head__crumb">{crumb}</div>
-          </div>
-          {action === undefined ? null : (
-            <div className="pageshell__actions">{action}</div>
-          )}
-        </header>
-        {guide === null || guide.title === '' ? null : <SectionGuide page={active} title={guide.title} steps={guide.steps} member={me !== null && me.role !== 'guest'} />}
-        {facts === null ? null : <ContextBar facts={facts} />}
-        {children}
-        {/* Update 5, Prompt 15f: the main path's next page, drawn by the one next-step bar. */}
-        {next === undefined || next.href === undefined ? null : <NextStepBar href={next.href} label={next.name} stepKey={`path:${next.key}`} />}
-      </PageMain>
+          {usage?.banner == null || me === null || me.role === 'guest' ? null : <div className="pageshell__notices"><PlanBanner banner={usage.banner} /></div>}
+          {me !== null && me.verified === false && me.persona != null ? <VerifyBanner email={me.email} /> : null}
+          {bare ? null : <PageCrumbs
+            production={production}
+            section={sec}
+            item={last}
+            workspaceRoot="/"
+            aside={students && !studentAccount ? <CornerSwitch workspace={workspace} /> : undefined}
+          />}
+          {bare ? null : <header className="page-head pageshell__head">
+            <div className="pageshell__titles">
+              {/* preview36's "<name> · <descriptor>" where lib/page-titles.ts lists the route; the page's own title elsewhere. */}
+              <PageTitles title={title} purpose={help?.purpose} persona={me?.persona ?? null} />
+              <div className="page-head__crumb">{crumb}</div>
+            </div>
+            {action === undefined ? null : (
+              <div className="pageshell__actions">{action}</div>
+            )}
+          </header>}
+          {bare || guide === null || guide.title === '' ? null : <SectionGuide page={active} title={guide.title} steps={guide.steps} member={member} />}
+          {bare || facts === null ? null : <ContextBar facts={facts} />}
+          {children}
+          {/* Update 5, Prompt 15f: the main path's next page, drawn by the one next-step bar. */}
+          {next === undefined || next.href === undefined ? null : <NextStepBar href={next.href} label={next.name} stepKey={`path:${next.key}`} />}
+        </PageMain>
+      </StudioShell>
+      <CommandPalette persona={persona} />
+      <StudioTraining />
       <VisitRecorder />
       <ToastHost />
-      {/* Update 5, Prompt 13c: the 📜 Scripts tab on the right edge of every
+      {/* Update 5, Prompt 13c: the Scripts tab on the right edge of every
           Designer page, for the studio's members (a guest reaches no scripts, D32). */}
-      {me === null || me.role === 'guest' ? null : <ScriptsTab currentProjectId={production?.currentId ?? null} />}
-      {/* Update 5, Prompt 10b: the floating Costume AI helper, for the studio's
-          members (a guest's token reaches only the guest allowlist, D32), and
-          not on Ask itself, which is the same conversation at full size. */}
-      {me === null || me.role === 'guest' || active === 'ask' ? null : (
-        <CostumeAiHelper
-          page={active}
-          pageName={own?.name ?? litItem?.name ?? studentItem ?? 'this page'}
-          section={lit ?? active}
-          nudgeable={lit !== 'scene' && active !== 'scene'}
-          firstName={me.displayName?.trim().split(/\s+/)[0] || null}
-          me={{ name: me.displayName ?? '', email: me.email }}
-        />
-      )}
-    </div>
+      {member ? <ScriptsTab currentProjectId={production?.currentId ?? null} /> : null}
     </CareProvider>
   );
 }
