@@ -13,7 +13,7 @@ import { apiFetch, readSession } from '../../lib/proxy';
 
 export const dynamic = 'force-dynamic';
 
-export default async function Research(): Promise<React.ReactElement> {
+export default async function Research({ searchParams }: { searchParams: Promise<{ q?: string }> }): Promise<React.ReactElement> {
   const session = await readSession();
   const title = <>Costume AI <em>research</em></>;
   if (session === null) return <PageShell active="ai-research" title={title} crumb="Not signed in"><NoSession /></PageShell>;
@@ -22,7 +22,8 @@ export default async function Research(): Promise<React.ReactElement> {
   const persona = me !== null && me.ok ? me.body.persona ?? null : null;
   return (
     <PageShell active="ai-research" title={title} crumb="Search everything you keep">
-      <ResearchPanel mode="page" persona={persona} />
+      {/* `?q=` — a question asked in the top bar's Costume AI Research box. */}
+      <ResearchPanel mode="page" persona={persona} initialQuestion={(await searchParams).q?.slice(0, 500)} />
     </PageShell>
   );
 }

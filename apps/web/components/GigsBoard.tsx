@@ -61,10 +61,14 @@ function useLeads(): { board: BoardLead[] | null; mine: MyLead[] | null; error: 
   return { board, mine, error, reload };
 }
 
-export function GigsBoard({ orgId, me, startPosting = false }: {
+/** What the top bar's quick "Post a lead" already said (components/studio/StudioPanels.tsx), to start the full form from. */
+export interface LeadPrefill { title: string; category: string; budget: string; brief: string }
+
+export function GigsBoard({ orgId, me, startPosting = false, prefill }: {
   orgId: string; me: { name: string; email: string };
-  /** Arrived from the care strip's "Post a lead" (Update 5, Prompt 12): the form is open. */
+  /** Arrived from the top bar's "Post a lead" (Update 5, Prompt 12): the form is open. */
   startPosting?: boolean;
+  prefill?: LeadPrefill;
 }): React.ReactElement {
   /* Prompt 16e: the public boards switched off by the platform team say so, in place of the board. */
   const features = useFeatures();
@@ -109,7 +113,7 @@ export function GigsBoard({ orgId, me, startPosting = false }: {
         <b>Every studio sees this board.</b> A lead you post appears here for everyone at once. Your contact details stay with your studio: people reach you by applying.
       </p>
       <ImportBanner spec={importSpec} onMoved={() => { void reload(); }} />
-      {posting ? <PostForm me={me} onCancel={() => setPosting(false)} onPosted={() => { setPosting(false); void reload(); }} /> : null}
+      {posting ? <PostForm me={me} prefill={prefill} onCancel={() => setPosting(false)} onPosted={() => { setPosting(false); void reload(); }} /> : null}
       {unpublished.length === 0 ? null : (
         <section className="know__panel" aria-label="Not published" data-testid="gigs-unpublished">
           <h3 className="know__h">Kept from this browser, not published</h3>
@@ -181,9 +185,10 @@ export function GigsBoard({ orgId, me, startPosting = false }: {
   );
 }
 
-function PostForm({ me, onCancel, onPosted }: { me: { name: string; email: string }; onCancel: () => void; onPosted: () => void }): React.ReactElement {
+function PostForm({ me, prefill, onCancel, onPosted }: { me: { name: string; email: string }; prefill?: LeadPrefill; onCancel: () => void; onPosted: () => void }): React.ReactElement {
   const [f, setF] = useState({
-    title: '', category: GIG_CATEGORIES[0] as string, budget: '', neededBy: '', place: '', brief: '', needs: '', deliverables: '',
+    title: prefill?.title ?? '', category: prefill?.category ?? (GIG_CATEGORIES[0] as string), budget: prefill?.budget ?? '', neededBy: '', place: '',
+    brief: prefill?.brief ?? '', needs: '', deliverables: '',
     contactName: me.name, contactRole: '', contactEmail: me.email, contactPhone: '',
   });
   const [problem, setProblem] = useState<string | null>(null);
