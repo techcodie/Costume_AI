@@ -33,7 +33,8 @@
 
 /* ── focus: one ring, everywhere a keyboard lands (17.2.7) ─────────────────
  * The ring is a shadow, so it follows a pill's or a card's own corners. */
-:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+/* Not inside the teacher's frame (.sv-own): his pieces keep the browser's own ring, as his file draws them. */
+:focus-visible:where(:not(.sv-own, .sv-own *)) { outline: none; box-shadow: var(--focus-ring); }
 .nav :focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 /* ── the sidebar (17.5) ─────────────────────────────────────────────────── */

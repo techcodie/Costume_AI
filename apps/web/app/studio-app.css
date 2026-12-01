@@ -1,0 +1,54 @@
+/*
+ * THE GLUE BETWEEN THE TEACHER'S DESIGN AND THE APP.
+ *
+ * app/studio.css is his stylesheet, copied by scripts/studio-css.mts and never
+ * edited by hand. This file is ours, and every rule in it exists so that a
+ * piece of the APP sits inside his frame the way his own piece would — it
+ * never changes how anything of his looks.
+ *
+ * @prefix sv  — the one class family his copy uses, registered in globals.css.
+ */
+
+/*
+ * A LINK WHERE HE DREW A BUTTON. His menus are <button>s that only show a
+ * toast; ours go somewhere, so they are links. A link does not get a button's
+ * browser defaults, so these give it exactly those — and nothing more — at
+ * zero specificity, so every rule of his still wins over them.
+ */
+:where(.sv-a) {
+  /* A button is inline-block and centres its content in its height, whatever block display it is
+     given; a link does not. align-content does that for a block box and, as for a button, has no
+     effect when his rules make it a single-line flex box. */
+  display: inline-block;
+  align-content: center;
+  padding: 1px 6px;
+  text-align: center;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-transform: none;
+  text-indent: 0;
+  text-shadow: none;
+  font: inherit;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+/* A link where he drew a span (his "Open the page"). */
+:where(.sv-l) { color: inherit; text-decoration: none; cursor: pointer; font: inherit; background: none; border: 0; padding: 0; }
+
+/* The type his file was drawn on: the browser's own 16px and normal leading, under his frame. */
+.sv-root { font-size: 16px; line-height: normal; }
+
+/* THE APP'S PAGE INSIDE HIS FRAME keeps the app's body type and ink; his own pieces set theirs. */
+.sv-main { font-size: var(--size-body); color: var(--ink-body); }
+.sv-main:focus { outline: none; }
+
+/* A conversation turn lays its two bubbles straight into his message column. */
+.sv-turn { display: contents; }
+.sv-cmsgs > :where(ol, ul) { display: contents; }
+.sv-typing { opacity: .75; }
+.sv-cvp { margin: 0 14px 6px; font: 500 11.5px/1.4 var(--sv-fb); color: #b3122f; }
+
+/* COMING SOON, in his hub heading's own classes; only the pill is ours. */
+.sv-soon { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; padding: 6px 12px; border-radius: 999px; font: 600 11px var(--sv-fm); letter-spacing: .12em; text-transform: uppercase; color: var(--sv-c, #1a14b8); background: color-mix(in srgb, var(--sv-c, #1a14b8) 12%, #fff); }
+.sv-soon-back { display: inline-block; margin-top: 18px; font: 600 12.5px var(--sv-fb); color: var(--sv-c, #1a14b8); text-decoration: underline; text-underline-offset: 3px; }

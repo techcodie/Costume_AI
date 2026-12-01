@@ -1,0 +1,168 @@
+/**
+ * Copies the teacher's stylesheet into the app WITHOUT CHANGING ITS LOOK.
+ *
+ *   node_modules/.bin/tsx scripts/studio-css.mts <the teacher's .html> apps/web/app/studio.css
+ *
+ * Every rule, value, colour, font and breakpoint is kept as written. Only
+ * names change, and only so the copy cannot collide with the app's own CSS:
+ *
+ *   .tb            -> .sv-tb            every class
+ *   --c            -> --sv-c            every custom property, declared or read
+ *   @keyframes pop -> @keyframes sv-pop every animation name, and its uses
+ *   :root / body   -> .sv-root          the page's own frame, which is ours
+ *   * / button     -> inside .sv-own    element rules reach only the copied markup,
+ *                                       never a screen of the app's inside it
+ *
+ * Rules for the prototype's own page chrome (its #jump list) are dropped: the
+ * prototype stacks design options on one page, and that frame is not the design.
+ *
+ * No dependency: the file is one flat stylesheet of rules, @media blocks and
+ * @keyframes, and a brace-and-quote scanner is all that reading it needs.
+ */
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { basename } from 'node:path';
+
+const [src, out] = process.argv.slice(2);
+if (src === undefined || out === undefined) {
+  console.error('usage: studio-css.mts <teacher.html> <out.css>');
+  process.exit(2);
+}
+
+const html = readFileSync(src, 'utf8');
+const open = html.indexOf('<style>');
+const close = html.indexOf('</style>', open);
+if (open < 0 || close < 0) throw new Error("no <style> block in the teacher's file");
+const css = html.slice(open + '<style>'.length, close);
+
+/** Index just past the `}` matching the `{` at `from`, skipping strings and comments. */
+function matchBrace(s: string, from: number): number {
+  let depth = 0;
+  for (let i = from; i < s.length; i += 1) {
+    const ch = s[i];
+    if (ch === '"' || ch === "'") { i = s.indexOf(ch, i + 1); if (i < 0) throw new Error('unclosed string'); continue; }
+    if (ch === '/' && s[i + 1] === '*') { i = s.indexOf('*/', i + 2) + 1; continue; }
+    if (ch === '{') depth += 1;
+    if (ch === '}') { depth -= 1; if (depth === 0) return i + 1; }
+  }
+  throw new Error('unbalanced braces');
+}
+
+/** Index of the next `{` or `;` at the top level of a prelude. */
+function preludeEnd(s: string, from: number): number {
+  let paren = 0;
+  for (let i = from; i < s.length; i += 1) {
+    const ch = s[i];
+    if (ch === '"' || ch === "'") { i = s.indexOf(ch, i + 1); continue; }
+    if (ch === '(') paren += 1;
+    if (ch === ')') paren -= 1;
+    if (paren === 0 && (ch === '{' || ch === ';')) return i;
+  }
+  return s.length;
+}
+
+const keyframes = new Set<string>();
+for (const m of css.matchAll(/@keyframes\s+([\w-]+)/g)) keyframes.add(m[1] ?? '');
+
+const prefixClasses = (sel: string): string => {
+  let o = '';
+  let quote: string | null = null;
+  for (let i = 0; i < sel.length; i += 1) {
+    const ch = sel[i] ?? '';
+    if (quote !== null) { o += ch; if (ch === quote) quote = null; continue; }
+    if (ch === '"' || ch === "'") { quote = ch; o += ch; continue; }
+    if (ch === '.' && /[a-zA-Z_]/.test(sel[i + 1] ?? '')) { o += '.sv-'; continue; }
+    o += ch;
+  }
+  return o;
+};
+
+/** Split a selector list on top-level commas (not inside :is(), :not(), or strings). */
+function splitSelectors(list: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < list.length; i += 1) {
+    const ch = list[i];
+    if (ch === '"' || ch === "'") { i = list.indexOf(ch, i + 1); continue; }
+    if (ch === '(') depth += 1;
+    if (ch === ')') depth -= 1;
+    if (ch === ',' && depth === 0) { parts.push(list.slice(start, i)); start = i + 1; }
+  }
+  parts.push(list.slice(start));
+  return parts;
+}
+
+const ELEMENT_ONLY = /^(\*|button|input|textarea|select|a|img|svg)$/;
+
+/*
+ * HIS FRAME WRAPS THE APP'S PAGES, so a rule of his that reaches a bare element
+ * through the frame alone (`.main h3`) would restyle every page of the app.
+ * Such a rule is fenced to his own markup: `.sv-main :where(.sv-own) h3`, the
+ * same specificity, matching only inside what he drew.
+ */
+const WRAPPER = /^\.sv-(root|stage|var|body|rt|main|v3|n|sk-[a-z]+|dk-[a-z]+|tone-[a-z]|sb-off|th-[a-z]+|ns-[a-z]+|nonum|glass)$/;
+function fenceBareSubject(sel: string): string {
+  const parts = sel.split(/(\s*[>+~]\s*|\s+)/);
+  const subject = parts[parts.length - 1] ?? '';
+  if (subject === '' || /\.sv-|\[|#/.test(subject)) return sel;
+  const ancestors = parts.slice(0, -1).filter((p) => p.trim() !== '' && !/^\s*[>+~]\s*$/.test(p));
+  if (ancestors.length === 0) return sel;
+  const allWrappers = ancestors.every((a) => (a.match(/\.sv-[\w-]+/g) ?? []).every((c) => WRAPPER.test(c)) && /\.sv-/.test(a));
+  if (!allWrappers) return sel;
+  return `${parts.slice(0, -1).join('')}:where(.sv-own) ${subject}`;
+}
+
+function scopeSelector(raw: string): string | null {
+  const s = raw.trim();
+  if (s === '#jump' || s.startsWith('#jump ')) return null;
+  if (s === ':root' || s === 'body' || s === 'html') return '.sv-root';
+  if (s === '*') return ':where(.sv-own), :where(.sv-own) *';
+  if (ELEMENT_ONLY.test(s)) return `:where(.sv-own) ${s}`;
+  return fenceBareSubject(prefixClasses(s));
+}
+
+const renameVars = (v: string): string => v.replace(/--([a-zA-Z_][\w-]*)/g, (_m, n: string) => `--sv-${n}`);
+const renameAnimations = (body: string): string =>
+  body.replace(/(animation(?:-name)?\s*:)([^;}]*)/g, (_m, p: string, v: string) =>
+    p + v.replace(/[a-zA-Z_][\w-]*/g, (w) => (keyframes.has(w) ? `sv-${w}` : w)));
+
+let rules = 0;
+let dropped = 0;
+
+function convert(s: string): string {
+  let o = '';
+  let i = 0;
+  while (i < s.length) {
+    const ws = /^\s*/.exec(s.slice(i))?.[0] ?? '';
+    i += ws.length;
+    if (i >= s.length) break;
+    if (s.startsWith('/*', i)) { const e = s.indexOf('*/', i + 2) + 2; o += s.slice(i, e) + '\n'; i = e; continue; }
+    const end = preludeEnd(s, i);
+    const prelude = s.slice(i, end).trim();
+    if (end >= s.length) break;
+    if (s[end] === ';') { o += `${prelude};\n`; i = end + 1; continue; }
+    const after = matchBrace(s, end);
+    const inner = s.slice(end + 1, after - 1);
+    if (prelude.startsWith('@keyframes')) {
+      const name = prelude.replace(/^@keyframes\s+/, '').trim();
+      o += `@keyframes sv-${name}{${renameVars(inner)}}\n`;
+    } else if (prelude.startsWith('@')) {
+      o += `${prelude}{\n${convert(inner)}}\n`;
+    } else {
+      rules += 1;
+      const kept = splitSelectors(prelude).map(scopeSelector).filter((x): x is string => x !== null);
+      if (kept.length === 0) dropped += 1;
+      else o += `${kept.join(',')}{${renameAnimations(renameVars(inner))}}\n`;
+    }
+    i = after;
+  }
+  return o;
+}
+
+const body = convert(css);
+const md5 = createHash('md5').update(readFileSync(src)).digest('hex');
+const header = `/* The teacher's design, copied by scripts/studio-css.mts from ${basename(src)} (md5 ${md5}).
+   DO NOT EDIT BY HAND: re-run the script. Only names are changed (sv- prefix); every value is his. */\n`;
+writeFileSync(out, header + body);
+console.log(`wrote ${out}: ${rules} rules, ${dropped} dropped (prototype chrome), ${keyframes.size} keyframes renamed`);
