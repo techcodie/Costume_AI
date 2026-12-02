@@ -197,7 +197,7 @@ async function loadChrome(withContext: boolean): Promise<{
 }
 
 export async function PageShell({
-  active, title, crumb, children, item, action, workspace = 'designer', section, menuCounts, bare = false,
+  active, title, crumb, children, item, action, workspace = 'designer', section, menuCounts, bare = false, keepCrumbs = false,
 }: {
   /** The page key. Matched by `Sidebar` and `MenuBar` against `lib/nav.ts`,
    *  and by `lib/help.ts` for the page's help. */
@@ -219,6 +219,8 @@ export async function PageShell({
   menuCounts?: Record<string, number | null>;
   /** The teacher's own pages (his group pages, Coming soon) draw their heading themselves: no crumbs, title or guide. */
   bare?: boolean;
+  /** With `bare`: keep the crumbs (and the production switcher in them) above a design that draws its own head. */
+  keepCrumbs?: boolean;
 }): Promise<React.ReactElement> {
   /* Update 5, Prompt 12: the care details, read beside the chrome's own reads (never a failed read shown as none). */
   const careRead: Promise<CareState> = readCareState();
@@ -350,7 +352,7 @@ export async function PageShell({
           {/* Update 5, Prompt 11: the plan's banner — the trial's days, a failed payment, read-only. Not for a guest: it is the studio's plan, not theirs. */}
           {usage?.banner == null || me === null || me.role === 'guest' ? null : <div className="pageshell__notices"><PlanBanner banner={usage.banner} /></div>}
           {me !== null && me.verified === false && me.persona != null ? <VerifyBanner email={me.email} /> : null}
-          {bare ? null : <PageCrumbs
+          {bare && !keepCrumbs ? null : <PageCrumbs
             production={production}
             section={sec}
             item={last}

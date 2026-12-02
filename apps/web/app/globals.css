@@ -312,9 +312,9 @@
 * { box-sizing: border-box; }
 
 /* An unclassed link is Prussian, never the browser's default blue. */
-/* Not the teacher's links (.sv-a, .sv-l, .hb-a): his designs draw their own, and his rules must win. :where keeps this at (0,0,1). */
-a:where(:not(.sv-a, .sv-l, .hb-a)) { color: var(--ink-secondary); text-underline-offset: 2px; }
-a:where(:not(.sv-a, .sv-l, .hb-a)):hover { color: var(--accent-hover); }
+/* Not the teacher's links (.sv-a, .sv-l, .hb-a, .pc-a): his designs draw their own, and his rules must win. :where keeps this at (0,0,1). */
+a:where(:not(.sv-a, .sv-l, .hb-a, .pc-a, .ss-a)) { color: var(--ink-secondary); text-underline-offset: 2px; }
+a:where(:not(.sv-a, .sv-l, .hb-a, .pc-a, .ss-a)):hover { color: var(--accent-hover); }
 
 html, body {
   margin: 0;

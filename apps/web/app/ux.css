@@ -40,7 +40,7 @@
  * already draw their own `:focus-visible` keep theirs — those are more
  * specific than this element-level rule. */
 /* Not inside the teacher's frame (.sv-own): his pieces keep the browser's own ring, as his file draws them. */
-:focus-visible:where(:not(.sv-own, .sv-own *, .hb-own, .hb-own *)) { outline: 2px solid var(--accent); outline-offset: 2px; }
+:focus-visible:where(:not(.sv-own, .sv-own *, .hb-own, .hb-own *, .pc-own, .pc-own *, .ss-own, .ss-own *)) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .nav :focus-visible { outline-color: var(--nav-text); }
 
 @media (prefers-reduced-motion: reduce) {

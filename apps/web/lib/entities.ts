@@ -73,9 +73,9 @@ const e = encodeURIComponent;
 /** The production profile's tabs and pages (lib/project-tabs.ts lists the tabs). */
 const PRODUCTION_VIEWS = [
   'team', 'cast', 'looks', 'locations', 'songs', 'scenes', 'budget', 'proposal', 'proposal/print',
-  'vendors', 'tailors', 'brands', 'merch', 'merch/print', 'glossary', 'house', 'edit', 'activity',
+  'vendors', 'tailors', 'brands', 'merch', 'merch/print', 'glossary', 'house', 'edit', 'activity', 'brief',
 ] as const;
-const CHARACTER_VIEWS = ['identity', 'measurements', 'moodboard', 'hair-makeup', 'palettes', 'co-stars', 'fit-card'] as const;
+const CHARACTER_VIEWS = ['identity', 'gallery', 'spec', 'measurements', 'moodboard', 'hair-makeup', 'palettes', 'co-stars', 'fit-card'] as const;
 const VENDOR_VIEWS = [
   'clientele', 'guide', 'moodboard', 'patterns', 'requests', 'inventory', 'budgeting', 'budgeting/print',
   'shipping', 'glossary', 'raw-material', 'catalogue/print',

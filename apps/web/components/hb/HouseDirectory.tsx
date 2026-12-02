@@ -25,6 +25,7 @@ import {
   type DirectoryHouse, type HouseStats, type ProductionFigures,
 } from '../../lib/hb';
 import { HbTop } from './HbTop';
+import { hrefFor } from '../../lib/entities';
 
 type Load = { state: 'loading' } | { state: 'failed' } | { state: 'ready'; houses: DirectoryHouse[]; figures: Map<string, ProductionFigures>; retired: number };
 type View = 'grid' | 'cat' | 'table';
@@ -157,7 +158,7 @@ export function HouseDirectory(): React.ReactElement {
           </>
         ) : <div className="hb-empty" style={{ padding: '2px 0' }}>No projects with you yet — add one to start a budget.</div>}
         <div className="hb-row" style={{ marginTop: 'auto' }}>
-          <Link href={`/houses/${h.id}`} className="hb-btn hb-sp hb-a" data-testid="hb-house-profile">Profile →</Link>
+          <Link href={hrefFor('house', h.id)} className="hb-btn hb-sp hb-a" data-testid="hb-house-profile">Profile →</Link>
           {has
             ? <Link href={`/budget?project=${h.projects[0]?.id ?? ''}`} className="hb-btn hb-p hb-sp hb-a" data-testid="hb-house-budget">Open budget →</Link>
             : <Link href={`/projects/new?house=${h.id}`} className="hb-btn hb-p hb-sp hb-a" data-testid="hb-house-add-project">Add project</Link>}
@@ -204,7 +205,7 @@ export function HouseDirectory(): React.ReactElement {
                   <td className="hb-r">{s.plan > 0 && !s.mixed && s.unreadable === 0 ? `${pc(s.paid, s.plan)}%` : '—'}</td>
                   <td className="hb-r">{h.payDays !== null ? `${h.payDays} d` : '—'}</td>
                   <td className="hb-r">{h.rating !== null ? h.rating.toFixed(1) : '—'}</td>
-                  <td><Link href={`/houses/${h.id}`} className="hb-btn hb-s hb-a">Profile</Link></td>
+                  <td><Link href={hrefFor('house', h.id)} className="hb-btn hb-s hb-a">Profile</Link></td>
                 </tr>
               );
             })}</tbody>

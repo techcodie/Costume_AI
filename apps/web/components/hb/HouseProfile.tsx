@@ -18,6 +18,7 @@ import {
   type DirectoryHouse, type HouseStats, type ProductionFigures, type ProfileTab,
 } from '../../lib/hb';
 import { HbTop } from './HbTop';
+import { hrefFor } from '../../lib/entities';
 import { HousePeople } from '../HouseProfileKept';
 import { BarRow, HouseForm } from './HouseDirectory';
 
@@ -90,7 +91,7 @@ export function HouseProfile({ houseId, tab, workshops }: { houseId: string; tab
   const { house: h, stats: s, figures } = load;
   const cur = s.mixed || s.unreadable > 0 ? null : s.currency;
   const m = (minor: number): string => (cur === null ? '—' : short(minor, cur));
-  const base = `/houses/${h.id}`;
+  const base = hrefFor('house', h.id);
 
   let body: React.ReactNode;
   if (tab === 'about') {

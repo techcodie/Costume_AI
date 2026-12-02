@@ -15,6 +15,10 @@ import './studio.css';
 import './studio-app.css';
 import './studio-hb.css';
 import './studio-hb-app.css';
+import './studio-pc.css';
+import './studio-pc-app.css';
+import './studio-ss.css';
+import './studio-ss-app.css';
 
 import { THEME_BOOT } from '../lib/themes';
 
