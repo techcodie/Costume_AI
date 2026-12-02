@@ -318,6 +318,30 @@ export async function seedWarnedScript(
  * Call this after a `goto` or `reload` and before the first of those.
  * `PageMain` sets `data-page-hydrated`; a page without the shared shell has its own.
  */
+/**
+ * CLICKS AN ITEM IN THE TEACHER'S SIDE MENU (30 November 2026). His cards show
+ * their first three items and fold the rest behind "+N more", so an item may be
+ * drawn but hidden: the card holding it is opened first. Found by its key.
+ */
+export async function clickSideItem(page: Page, key: string): Promise<void> {
+  const item = page.getByTestId(`nav-${key}`);
+  await expect(item).toHaveCount(1);
+  if (!(await item.isVisible())) {
+    await page.locator('[data-testid^="sidebar-group-"]').filter({ has: item }).locator('[data-testid^="sidebar-fold-"]').click();
+  }
+  await item.click();
+}
+
+/**
+ * OPENS THE PAGE'S HELP. The teacher's frame (30 November 2026) has no Help button of its own: his Support
+ * panel's "Help centre" opens it, on a page that has a guide.
+ */
+export async function openHelp(page: Page): Promise<void> {
+  await page.getByTestId('care-strip-care').click();
+  await page.getByTestId('support-help-centre').click();
+  await expect(page.getByTestId('help-panel')).toBeVisible();
+}
+
 export async function pageReady(page: Page): Promise<void> {
   await expect(page.getByTestId('page-loading')).toHaveCount(0, { timeout: 30_000 });
   await expect(page.locator('main#main[data-page-hydrated="true"]')).toBeVisible({ timeout: 30_000 });

@@ -36,9 +36,10 @@ test('catalogue pieces at their recorded charge, saved, carted and raised as a p
     return { vendor: v?.id ?? '', priced: priced?.id ?? '', unpriced: unpriced?.id ?? '' };
   });
 
-  // The Menu bar shows its right four links from 1600px; narrower, they fold into More (Update 5, Prompt 17.5).
+  // The teacher's Shop (30 November 2026): its menu, then "Open the page".
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto('/designer');
+  await page.getByTestId('menu-shop').click();
   await page.getByTestId('workspace-shop').click();
   await expect(page).toHaveURL(/\/shop$/);
   await expect(page.getByTestId('shop-piece')).toHaveCount(2);

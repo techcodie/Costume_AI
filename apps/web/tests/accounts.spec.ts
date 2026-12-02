@@ -6,7 +6,7 @@
  *   - each of the five roles that get their own studio signs up from
  *     /sign-in — the role chosen, every field typed key by key — lands on its
  *     preview36 home (HOMES below), and its sidebar draws exactly that role's
- *     list, in its order (lib/role-nav.ts; preview36-sidebar.spec holds that
+ *     list, in its order (lib/role-nav.ts; studio-roles.spec holds that
  *     list to the rendered preview);
  *   - the confirmation mail arrives in Mailpit and its link confirms the email
  *     (the banner goes);
@@ -21,13 +21,13 @@
  */
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
-import { GROUPS } from '../lib/nav';
-import { sidebarFor } from '../lib/role-nav';
+import { ROLE_SIDEBARS, sidebarFor } from '../lib/role-nav';
+import { STUDIO_SIDE } from '../lib/studio';
+import { toStudioGroups } from '../lib/studio-roles';
 import { withOwner } from './moodboard-helpers';
 
 const PASSWORD = 'tissue silk organza 2026';
 const MAILPIT = `http://localhost:${process.env['MAILPIT_UI_PORT'] ?? '8025'}`;
-const SIDEBAR_KEYS = new Set(GROUPS.flatMap((g) => g.items.map((i) => i.key)));
 
 /**
  * WHERE EACH ROLE LANDS — preview36's `ROLE_DEFS[role].home` as its last layers leave it (design
@@ -58,11 +58,13 @@ async function landsHome(page: Page, persona: string): Promise<void> {
  * own studio sees their role's whole list; a guest sees only what a guest's token can use.
  */
 const expectedSidebar = (persona: string, membershipRole: 'owner' | 'guest'): string[] =>
-  sidebarFor(persona, membershipRole).flatMap((g) => g.items.map((i) => i.key));
+  (membershipRole === 'guest' || ROLE_SIDEBARS[persona] !== undefined ? toStudioGroups(sidebarFor(persona, membershipRole)) : STUDIO_SIDE)
+    .flatMap((g) => g.items.map((i) => i.key));
 
+/** The side menu's items, in order; Settings, at its foot for whoever may open it, is not one of the groups'. */
 async function sidebarKeys(page: Page): Promise<string[]> {
-  const nav = page.locator('nav.nav__groups [data-testid^="nav-"]');
-  await expect(nav.first()).toBeVisible();
+  const nav = page.locator('[data-testid="sidebar"] [data-testid^="nav-"]:not([data-testid="nav-settings"])');
+  await expect(page.getByTestId('sidebar')).toBeVisible();
   const ids = await nav.evaluateAll((els) => els.map((e) => e.getAttribute('data-testid') ?? ''));
   return ids.map((id) => id.replace(/^nav-/, ''));
 }
@@ -142,8 +144,7 @@ test.describe('accounts for the eight roles', () => {
 
         // What this role sees, read where every role has the shared sidebar (a student lands in the Students workspace).
         await page.goto('/home');
-        if (persona === 'designer') expect((await sidebarKeys(page)).length).toBe(SIDEBAR_KEYS.size);
-        else await expect.poll(() => sidebarKeys(page)).toEqual(expectedSidebar(persona, 'owner'));
+        await expect.poll(() => sidebarKeys(page)).toEqual(expectedSidebar(persona, 'owner'));
 
         // The confirmation mail, and its link.
         await expect(page.getByTestId('verify-banner')).toContainText(email);

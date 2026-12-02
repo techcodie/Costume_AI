@@ -68,47 +68,15 @@ test.describe('the chrome as preview36 draws it', () => {
     expect(untiled, 'a sidebar item has no tile in lib/nav-tiles.ts, so it takes a tint by position').toEqual([]);
   });
 
-  test('the sidebar, the Menu bar, the title, the guide and the helper, at 1440px', async ({ page, context }) => {
+  test('inside the teacher\'s frame, the title, the guide and the helper, at 1440px', async ({ page, context }) => {
     const org = await seedOrg('look-p36');
     await useSession(context, org);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/projects');
     await pageReady(page);
 
-    // The current item: a solid navy pill, ivory words, a white tile, a navy edge.
-    const current = page.getByTestId('nav-projects');
-    await expect(current).toHaveAttribute('aria-current', 'page');
-    const accent = await tokenRgb(page, '--accent');
-    const onAccent = await tokenRgb(page, '--on-accent');
-    await expect(current).toHaveCSS('background-color', accent);
-    await expect(current).toHaveCSS('color', onAccent);
-    await expect(current).toHaveCSS('border-top-color', accent);
-    await expect(current.locator('.nav__tile')).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.92)');
-    // Another item's tile: the tint preview36 gives it (Characters: the first; Sizes: the second), with its colour icon.
-    await expect(page.getByTestId('nav-characters').locator('.nav__tile')).toHaveCSS('background-color', await tokenRgb(page, '--tile-1'));
-    await expect(page.getByTestId('nav-sizes').locator('.nav__tile')).toHaveCSS('background-color', await tokenRgb(page, '--tile-2'));
-    await expect(page.getByTestId('nav-characters').locator('img[data-fluent]')).toHaveAttribute('data-fluent', 'performing-arts');
-    // Not the current item: the rail's own words, no pill.
-    await expect(page.getByTestId('nav-characters')).toHaveCSS('color', await tokenRgb(page, '--nav-item'));
-
-    // The Menu bar: preview36's nine pills and the teacher's Content Studio (25 November 2026), ten in one row,
-    // steel, each icon in its bubble at the right.
-    const bar = page.getByTestId('menubar');
-    await expect(page.getByTestId('workspace-shop')).toBeVisible();
-    await expect(page.getByTestId('menu-content')).toBeVisible();
-    const shown = await bar.locator('.menubar__items > *').evaluateAll((els) => els
-      .filter((e) => e.getBoundingClientRect().width > 0)
-      .map((e) => Math.round(e.getBoundingClientRect().top)));
-    expect(shown, 'the Menu bar does not hold ten controls at 1440px').toHaveLength(10);
-    expect(Math.max(...shown) - Math.min(...shown), 'the ten are not one row').toBeLessThanOrEqual(8);
-    const merch = page.getByTestId('workspace-merchandise');
-    await expect(merch.locator('.menubar__bubble img[data-fluent]')).toHaveAttribute('data-fluent', 't-shirt');
-    expect(await merch.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('linear-gradient');
-    const [pillBox, bubbleBox] = await Promise.all([merch.boundingBox(), merch.locator('.menubar__bubble').boundingBox()]);
-    expect((bubbleBox?.x ?? -1) + (bubbleBox?.width ?? 0), 'the icon is not at the pill\'s right end').toBeGreaterThan((pillBox?.x ?? 0) + (pillBox?.width ?? 0) - 12);
-    // Search, the bell and Help: in the row under the bar.
-    await expect(page.getByTestId('menu-tools')).toBeVisible();
-    await expect(bar.getByTestId('sidebar-search')).toHaveCount(0);
+    // The frame is the teacher's since 30 November (tests/studio-frame.spec.ts): the page is lit in his side menu.
+    await expect(page.getByTestId('nav-projects')).toHaveAttribute('aria-current', 'page');
 
     // The title: preview36's name and its gold italic descriptor.
     const h1 = page.getByRole('heading', { level: 1 });
@@ -123,7 +91,7 @@ test.describe('the chrome as preview36 draws it', () => {
     await expect(tiles.first().locator('small')).toBeVisible();
 
     // The helper.
-    await expect(page.getByTestId('ai-helper-toggle')).toHaveText(/Costume AI help/);
+    await expect(page.getByTestId('ai-helper-toggle')).toContainText('Ask Costume AI');
 
     // A page that shows one record keeps its own title.
     await page.goto(`/projects/${org.projectId}`);
@@ -140,7 +108,7 @@ test.describe('the chrome as preview36 draws it', () => {
     await expect(band.getByTestId('section-guide-tile')).toHaveText([/Learn/, /Explore/, /Get going/]);
   });
 
-  test('Sign out, in the profile block, ends the session', async ({ page, context }) => {
+  test('Sign out, in the side menu\'s head, ends the session', async ({ page, context }) => {
     const org = await seedOrg('look-signout');
     await useSession(context, org);
     await page.goto('/projects');
@@ -151,6 +119,6 @@ test.describe('the chrome as preview36 draws it', () => {
     await expect(page).toHaveURL(/\/sign-in/);
     // The session is gone on the server as well: a signed-in page now says so.
     await page.goto('/projects');
-    await expect(page.getByTestId('sidebar-profile')).toHaveCount(0);
+    await expect(page.getByTestId('no-session')).toBeVisible();
   });
 });

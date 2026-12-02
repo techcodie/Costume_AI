@@ -31,7 +31,7 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { seedOrg, useSession } from '../fixtures';
+import { clickSideItem, seedOrg, useSession } from '../fixtures';
 import { browserFor, memberOf } from './people';
 
 test('J.6 a student’s assignment: opened, a moodboard made from it and presented, submitted, and graded with feedback, by clicking', async ({ page, context, browser }) => {
@@ -87,7 +87,7 @@ test('J.6 a student’s assignment: opened, a moodboard made from it and present
     // …and the assignment submitted with it, back through the student's own sidebar.
     await s.getByTestId('study-sheet-back').click();
     await expect(board).toHaveAttribute('data-board-id', boardId);
-    await s.getByTestId('nav-student-assignments').click();
+    await clickSideItem(s, 'student-assignments');
     await s.locator(`[data-testid="assignment"][data-assignment="${assignmentId}"]`).click();
     await expect(s).toHaveURL(new RegExp(`/students/assignments/${assignmentId}$`));
     await s.getByTestId('assignment-file').setInputFiles({ name: 'study-board.pdf', mimeType: 'application/pdf', buffer: sheet });
@@ -113,7 +113,7 @@ test('J.6 a student’s assignment: opened, a moodboard made from it and present
     await expect(submission).toHaveAttribute('data-status', 'graded');
 
     // The feedback appears on the student's assignment, reached through the student's sidebar.
-    await s.getByTestId('nav-student-assignments').click();
+    await clickSideItem(s, 'student-assignments');
     await s.locator(`[data-testid="assignment"][data-assignment="${assignmentId}"]`).click();
     await expect(s).toHaveURL(new RegExp(`/students/assignments/${assignmentId}$`));
     await expect(s.getByTestId('assignment-mine-status')).toHaveText('Graded: A-');

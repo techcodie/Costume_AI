@@ -24,7 +24,7 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { pageReady, seedOrg, useSession } from '../fixtures';
+import { clickSideItem, pageReady, seedOrg, useSession } from '../fixtures';
 import { withOwner } from '../moodboard-helpers';
 import { browserFor, guestOf } from './people';
 
@@ -103,7 +103,7 @@ test('J.2 a production house decides: the proposal sent, accepted from Needs you
     await expect(house.page.getByTestId('lrv-status')).toHaveText('Approved');
     await expect(look.getByTestId('lrv-look-status')).toHaveText('Approved');
     // The house's own count, from its portal's front page.
-    await house.page.getByTestId('nav-portal-house').click();
+    await clickSideItem(house.page, 'portal-house');
     await expect(house.page).toHaveURL(/\/portal\/house$/);
     await expect(house.page.getByTestId('portal-kpi')).toHaveCount(4);
     await expect(house.page.locator('[data-testid="portal-kpi"][data-kpi="approved"] b')).toHaveText('1 of 1');

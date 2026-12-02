@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 
 /* From lib/, not components/ — see lib/nav.ts for why the inventory is split. */
-import { BUILT_ITEM_KEYS, NAV_ITEM_COUNT } from '../lib/nav';
+import { SOON, STUDIO_SIDE } from '../lib/studio';
 import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
 import { openProjectsManage } from './projects-helpers';
 
@@ -53,8 +53,12 @@ test.describe('what a person can now reach', () => {
      * care strip's pill, where preview36 draws it. Each is asserted where it
      * now lives, so a page cannot fall out of reach without this going red.
      */
+    await page.getByTestId('menu-mer').click();
     await expect(page.getByTestId('workspace-merchandise')).toHaveAttribute('href', '/merchandise');
-    await expect(page.getByTestId('care-strip-library')).toHaveAttribute('href', '/library');
+    await page.keyboard.press('Escape');
+    await page.getByTestId('menu-library').click();
+    await expect(page.getByTestId('menu-lib-open')).toHaveAttribute('href', '/library');
+    await page.keyboard.press('Escape');
     await page.goto('/designer/styling');
     await expect(page.getByTestId('styling-tab-embroidery')).toHaveAttribute('href', '/embroidery');
     await page.goto('/moodboards');
@@ -89,10 +93,12 @@ test.describe('what a person can now reach', () => {
       await expect(item, `nav-${key} should be built`).toHaveAttribute('data-built', 'true');
       await expect(item).toHaveAttribute('href', href);
     }
-    await expect(page.locator('[data-testid^="nav-"][data-built="false"]'))
-      .toHaveCount(NAV_ITEM_COUNT - BUILT_ITEM_KEYS.length);
-    await expect(page.locator('[data-testid^="nav-"][data-built="false"]:not([href])'))
-      .toHaveCount(NAV_ITEM_COUNT - BUILT_ITEM_KEYS.length);
+    /* The teacher's side menu names pages not built yet; each goes to its Coming soon page, never nowhere. */
+    const soon = STUDIO_SIDE.flatMap((g) => g.items).filter((i) => i.href.startsWith('/soon/'));
+    const unbuilt = page.locator('[data-testid="sidebar"] [data-testid^="nav-"][data-built="false"]');
+    await expect(unbuilt).toHaveCount(soon.length);
+    expect(await unbuilt.evaluateAll((els) => els.map((e) => e.getAttribute('href')))).toEqual(soon.map((i) => i.href));
+    await expect(page.locator('[data-testid="sidebar"] [data-testid^="nav-"]:not([href])')).toHaveCount(0);
   });
 
   /**
@@ -113,7 +119,8 @@ test.describe('what a person can now reach', () => {
     await useSession(context, org);
     await page.goto('/scene');
 
-    const icons = page.locator('.nav__icon');
+    /* The teacher's side menu draws its subjects as words with his arrow; the words carry no emoji. */
+    const icons = page.locator('[data-testid="sidebar"] a.sv-it');
     /*
      * Non-vacuity: an empty rail would satisfy every assertion below.
      *
@@ -125,7 +132,7 @@ test.describe('what a person can now reach', () => {
      * wrote, and git merges it without a conflict. `NAV_ITEM_COUNT` is derived
      * from GROUPS and is already imported here for exactly this.
      */
-    await expect(icons).toHaveCount(NAV_ITEM_COUNT);
+    await expect(icons).toHaveCount(STUDIO_SIDE.flatMap((g) => g.items).length);
 
     const emoji = await icons.evaluateAll((nodes) => nodes
       .map((n) => n.textContent ?? '')
@@ -269,19 +276,20 @@ test.describe('what a person can now reach', () => {
  * whether this test is still correct.
  */
 test.describe('the nav count is asserted, never carried as a tally', () => {
-  test('NAV_ITEM_COUNT and BUILT_ITEM_KEYS agree with the rendered nav and the filesystem', async (
+  test('the teacher\'s side menu agrees with the rendered nav and the filesystem', async (
     { page, context },
   ) => {
     const org = await seedOrg('reach-nav-count');
     await useSession(context, org);
     await page.goto('/scene');
 
-    const items = page.locator('[data-testid^="nav-"]');
+    const items = page.locator('[data-testid="sidebar"] [data-testid^="nav-"]');
     // An auto-retrying assertion FIRST. A one-shot `count()` here would race the
     // sidebar's first render and could pass having looked at zero items.
-    await expect(items, 'the rendered nav should have NAV_ITEM_COUNT items').toHaveCount(NAV_ITEM_COUNT);
+    const all = [...STUDIO_SIDE.flatMap((g) => g.items), { key: 'settings', href: '/settings' }];
+    await expect(items, 'the rendered side menu should have every item of the teacher\'s').toHaveCount(all.length);
 
-    const builtKeys = new Set(BUILT_ITEM_KEYS);
+    const builtKeys = new Set(all.filter((i) => !i.href.startsWith('/soon/')).map((i) => i.key));
     const seenBuilt = new Set<string>();
     const total = await items.count();
     for (let i = 0; i < total; i += 1) {
@@ -311,8 +319,10 @@ test.describe('the nav count is asserted, never carried as a tally', () => {
             + 'a visible nav item must never be a dead link.',
         ).toBe(true);
       } else {
-        await expect(item, `nav-${key} is unbuilt and must carry no href`)
-          .not.toHaveAttribute('href', /./);
+        // Not built yet: the teacher's item still goes somewhere, to the page that says Coming soon.
+        const href = (await item.getAttribute('href')) ?? '';
+        expect(href, `nav-${key} is unbuilt and must go to its Coming soon page`).toMatch(/^\/soon\//);
+        expect(SOON[href.slice('/soon/'.length)], `${href} is not in SOON`).toBeDefined();
       }
     }
 
@@ -321,7 +331,7 @@ test.describe('the nav count is asserted, never carried as a tally', () => {
     // since the loop above only visits what the DOM actually produced.
     expect(
       [...builtKeys].filter((k) => !seenBuilt.has(k)),
-      'BUILT_ITEM_KEYS names a key that did not render in the nav',
+      'the teacher\'s side menu names a built key that did not render',
     ).toEqual([]);
   });
 });
@@ -356,6 +366,8 @@ test.describe('the nav count is asserted, never carried as a tally', () => {
  * a password field, or it ends up on paper.
  */
 const SIGNED_OUT_OFFERS_FORM = [
+  /* The teacher's group pages and Coming soon (30 November 2026), by one real slug each. */
+  '/studio/my-space', '/soon/schedules',
   '/scene', '/costume', '/cast', '/characters', '/measurements',
   '/measurements/specs', '/measurements/families', '/measurements/analytics',
   '/summary', '/history', '/dashboard', '/budget', '/budget/actuals',
@@ -696,6 +708,8 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       /* Update 5, Prompt 11: the policies are public — Razorpay asks for them to be reachable by anyone —
          so they never offer the sign-in form. admin-plans.spec.ts reads one with no session. */
       '/legal/[doc]',
+      /* The teacher's group pages and Coming soon: scanned above as /studio/my-space and /soon/schedules. */
+      '/studio/[group]', '/soon/[slug]',
       // Update 5, Prompt 8: scanned above with a placeholder id.
       '/portal/house/[projectId]', '/portal/cast/[projectId]', '/portal/cast/[projectId]/scenes/[sceneKey]', '/portal/looks/[projectId]',
       // Update 5, Prompt 14f: a character's fit card, scanned above with a placeholder id.

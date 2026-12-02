@@ -35,10 +35,13 @@ async function secondMember(browser: Browser, org: Seeded): Promise<{ page: Page
 
 test('both workspace items are enabled and lead to their pages', async ({ page, context }) => {
   await signedIn(page, context, 'tm-bar');
-  // The Menu bar shows its right four links from 1600px; narrower, they fold into More (Update 5, Prompt 17.5).
+  // The teacher's Community and Marketplace (30 November 2026): each menu's "Open the page".
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto('/scene');
+  await page.getByTestId('menu-com').click();
   await expect(page.getByTestId('workspace-graphic-designers')).toHaveAttribute('href', '/graphic-designers');
+  await page.keyboard.press('Escape');
+  await page.getByTestId('menu-mkt').click();
   await page.getByTestId('workspace-marketplace').click();
   await expect(page).toHaveURL(/\/marketplace$/);
   await expect(page.getByTestId('marketplace')).toContainText('no online payment');

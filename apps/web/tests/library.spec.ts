@@ -59,7 +59,9 @@ test('each folder counts what it holds, read from the API, and none says Preview
   await expect(page.getByTestId('designer-entry-closet')).toBeVisible();
   await expect(page.getByTestId('menu-entry-all-folders')).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await page.getByTestId('care-strip-library').click();
+  // The teacher's My Library (30 November 2026): its "Open the page" is the Library.
+  await page.getByTestId('menu-library').click();
+  await page.getByTestId('menu-lib-open').click();
   await expect(page).toHaveURL(/\/library$/);
   await expect(page.getByTestId('library')).toBeVisible();
   // Inside Articles & knowledge: the sidebar lights it while the Library is open.

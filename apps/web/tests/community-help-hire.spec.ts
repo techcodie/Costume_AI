@@ -14,7 +14,7 @@
 import postgres from 'postgres';
 import { expect, test } from '@playwright/test';
 
-import { OWNER_URL, pageReady, seedOrg, useSession } from './fixtures';
+import { openHelp, OWNER_URL, pageReady, seedOrg, useSession } from './fixtures';
 
 const SENTENCE = 'When another studio wants to hire one of your freelancers, the request is listed above the talent your team keeps.';
 
@@ -43,7 +43,7 @@ test('Community’s Help says hire requests are listed above the talent your tea
   expect(first).toBe('requests first');
 
   await pageReady(page);
-  await page.getByTestId('help-button').click();
+  await openHelp(page);
   const help = page.getByTestId('help-panel');
   await expect(help).toBeVisible();
   await expect(help).toContainText(SENTENCE);

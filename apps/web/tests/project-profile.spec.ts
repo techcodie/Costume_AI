@@ -64,7 +64,7 @@ test.describe("a production's profile", () => {
       await page.goto(`/projects/${org.projectId}${t.path}`);
       await expect(page.getByTestId(`project-tab-${t.key}`), t.key).toHaveAttribute('aria-current', 'page');
       await expect(page.getByTestId(`project-body-${t.key}`), t.key).toBeVisible();
-      await expect(page.locator('.nav [aria-current="page"]'), t.key).toHaveAttribute('data-testid', 'nav-projects');
+      await expect(page.locator('[data-testid="sidebar"] [aria-current="page"]'), t.key).toHaveAttribute('data-testid', 'nav-projects');
     }
   });
 

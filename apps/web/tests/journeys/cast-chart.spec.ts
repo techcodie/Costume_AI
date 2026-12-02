@@ -39,7 +39,7 @@ import { randomBytes } from 'node:crypto';
 
 import { expect, test } from '@playwright/test';
 
-import { seedOrg, useSession } from '../fixtures';
+import { clickSideItem, seedOrg, useSession } from '../fixtures';
 import { withOwner } from '../moodboard-helpers';
 import { PASSWORD, browserFor, confirmEmail, mailedLink } from './people';
 
@@ -84,14 +84,14 @@ test('J.3 an actor’s own chart: invited, signed up, shared, copied into the te
     await expect(actor.page.getByTestId('nav-portal-cast')).toHaveAttribute('aria-current', 'page');
 
     // Their cast portal, from the sidebar: the production, and the character they play.
-    await actor.page.getByTestId('nav-portal-cast').click();
+    await clickSideItem(actor.page, 'portal-cast');
     await expect(actor.page).toHaveURL(/\/portal\/cast$/);
     const production = actor.page.locator(`[data-testid="portal-production"][data-project="${org.projectId}"]`);
     await expect(actor.page.getByTestId('portal-production')).toHaveCount(1);
     await expect(production).toContainText('You play Vesna');
 
     // 3 · My measurements, from the sidebar: a chart for this production, a number typed key by key, shared.
-    await actor.page.getByTestId('nav-me-measurements').click();
+    await clickSideItem(actor.page, 'me-measurements');
     await expect(actor.page).toHaveURL(/\/me\/measurements$/);
     await actor.page.locator(`[data-testid="me-make-project"][data-project="${org.projectId}"]`).click();
     const chart = actor.page.locator('[data-testid="me-set"][data-kind="project"]');

@@ -58,7 +58,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
+import { clickSideItem, expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
 
 /** Measured from the corpus, not assumed. See the header. */
 const TIMED = 'pdf-standard.pdf';
@@ -326,7 +326,7 @@ test.describe('the dashboard', () => {
     await useSession(context, org);
     await page.goto('/scene');
 
-    await page.getByTestId('nav-designer').click();
+    await clickSideItem(page, 'designer');
     await expect(page).toHaveURL(/\/designer$/);
     const link = page.getByTestId('designer-production-home');
     await expect(link).toHaveAttribute('href', '/dashboard');

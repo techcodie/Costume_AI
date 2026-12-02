@@ -1,43 +1,42 @@
 /**
- * CONTENT STUDIO, THE TEACHER'S MAIN-MENU TAB (25 November 2026).
+ * CONTENT STUDIO, A CARD IN THE TEACHER'S SIDE MENU (30 November 2026).
  *
- * The designer's Menu bar carries "Content Studio ▾" after Design Studio. It
- * holds Scene Generation (Scene Studio, where an uploaded script is split into
- * its scenes) and Existing Scripts (every saved script). Each entry opens its
- * page, and that page stays lit in the sidebar alone: the tab never claims a
- * page the sidebar holds. A guest, who cannot use either page, is not offered it.
+ * On 25 November it was a tab of the Menu bar holding Scene Generation and
+ * Existing Scripts. His 30 November design moves it into the side menu as its
+ * own card — Content types, Scene Analysis, Scene Research, Write Your Own
+ * Scenes, Audio transcriptions — with its own group page. Scene Analysis opens
+ * Scene Studio, where an uploaded script is split into its scenes; the two his
+ * file names that are not built yet say Coming soon. A guest, who cannot use
+ * these pages, is not offered the card.
  */
 import { expect, test } from '@playwright/test';
 
 import { guestOf } from './journeys/people';
-import { pageReady, seedOrg, useSession } from './fixtures';
+import { clickSideItem, pageReady, seedOrg, useSession } from './fixtures';
 
-test('Content Studio opens Scene Generation and Existing Scripts, and lights neither in the Menu bar', async ({ page, context }) => {
+test('Content Studio is a side-menu card: Scene Analysis opens Scene Studio, and its two unbuilt pages say Coming soon', async ({ page, context }) => {
   const org = await seedOrg('content-studio-menu');
   await useSession(context, org);
   await page.goto('/designer');
   await pageReady(page);
 
-  const tab = page.getByTestId('menu-content');
-  await expect(tab).toHaveText(/Content Studio/);
-  await tab.click();
-  await expect(page.getByTestId('menu-entry-scene-generation')).toHaveText(/Scene Generation/);
-  await expect(page.getByTestId('menu-entry-existing-scripts')).toHaveText(/Existing Scripts/);
+  await expect(page.getByTestId('menubar').getByText('Content Studio')).toHaveCount(0);
+  const card = page.getByTestId('sidebar-group-content-studio');
+  await expect(card.locator('.sv-bn b')).toHaveText('Content Studio');
+  await expect(card.locator('a.sv-it')).toHaveText(['Content types', 'Scene Analysis', 'Scene Research', 'Write Your Own Scenes', 'Audio transcriptions']);
 
-  await page.getByTestId('menu-entry-scene-generation').click();
+  await clickSideItem(page, 'scene-analysis');
   await expect(page).toHaveURL(/\/scene$/);
   await pageReady(page);
-  // Scene Studio is the sidebar's: it alone is lit, and nothing in the Menu bar is.
-  await expect(page.getByTestId('nav-scene')).toHaveAttribute('aria-current', 'page');
-  await expect(page.locator('[data-testid="menubar"] [aria-current="page"]')).toHaveCount(0);
 
-  await page.getByTestId('menu-content').click();
-  await page.getByTestId('menu-entry-existing-scripts').click();
-  await expect(page).toHaveURL(/\/content-studio$/);
+  await page.goto('/studio/content-studio');
   await pageReady(page);
-  await expect(page.getByTestId('content-studio')).toBeVisible();
-  await expect(page.getByTestId('nav-content-studio')).toHaveAttribute('aria-current', 'page');
-  await expect(page.locator('[data-testid="menubar"] [aria-current="page"]')).toHaveCount(0);
+  await expect(page.getByTestId('studio-hub-content-studio')).toBeVisible();
+  for (const key of ['write-scenes', 'audio-transcriptions']) {
+    await expect(page.getByTestId(`studio-card-${key}`).getByTestId('studio-card-soon')).toHaveText('Coming soon');
+  }
+  await page.getByTestId('studio-card-write-scenes').click();
+  await expect(page.getByTestId('coming-soon')).toHaveAttribute('data-soon', 'write-scenes');
 });
 
 test('a guest on a production is not offered Content Studio', async ({ page, context }) => {
@@ -46,7 +45,7 @@ test('a guest on a production is not offered Content Studio', async ({ page, con
   await useSession(context, guest);
   await page.goto('/portal/reviews');
   await pageReady(page);
-  // The bar is drawn for the guest (its research pill is), and Content Studio is not in it.
-  await expect(page.getByTestId('menubar')).toBeVisible();
-  await expect(page.getByTestId('menu-content')).toHaveCount(0);
+  // The frame is drawn for the guest (its side menu is), and Content Studio is not in it.
+  await expect(page.getByTestId('sidebar')).toBeVisible();
+  await expect(page.getByTestId('sidebar-group-content-studio')).toHaveCount(0);
 });

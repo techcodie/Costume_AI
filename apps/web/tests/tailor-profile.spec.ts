@@ -20,7 +20,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import postgres from 'postgres';
 
-import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
+import { OWNER_URL, pageReady, seedOrg, useSession, type Seeded } from './fixtures';
 
 async function withSql<T>(run: (sql: postgres.Sql) => Promise<T>): Promise<T> {
   const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
@@ -355,10 +355,12 @@ test('the command palette finds a workshop', async ({ page, context }) => {
   const org = await signedIn(page, context, 'tl-palette');
   const id = await vendor(org, 'Lantern Garment Works');
   await page.goto('/vendors');
-  await page.getByTestId('sidebar-search').click(); // the Menu bar's Search (Prompt 2b)
-  await page.getByRole('dialog').getByRole('combobox').fill('lantern');
-  await expect(page.getByRole('dialog').getByText('Lantern Garment Works')).toBeVisible();
-  await page.getByRole('dialog').getByText('Lantern Garment Works').click();
+  await pageReady(page);
+  await page.getByTestId('studio-search').click(); // his top bar's Search (30 November)
+  await page.getByTestId('studio-search-input').pressSequentially('lantern');
+  const hit = page.locator(`[data-testid="studio-search-record"][data-record="vendor:${id}"]`);
+  await expect(hit).toHaveText(/Lantern Garment Works/);
+  await hit.click();
   await expect(page).toHaveURL(new RegExp(`/vendors/${id}$`));
 });
 

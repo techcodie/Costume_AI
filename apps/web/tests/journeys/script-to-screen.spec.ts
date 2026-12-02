@@ -37,7 +37,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { deskFor, withSql } from '../desk-session';
-import { expectBreakdown, fixturePath, seedOrg, signToken, useSession, type Seeded } from '../fixtures';
+import { clickSideItem, expectBreakdown, fixturePath, type Seeded, seedOrg, signToken, useSession } from '../fixtures';
 import { png } from '../moodboard-helpers';
 
 /** A guest of the studio on `projectId` in `role` (Prompt 8), with their own session on it. */
@@ -94,7 +94,7 @@ test('J.1 script to screen: from a new production to the actual cost, by clickin
   await expectBreakdown(page);
 
   // Back to the production by the sidebar and its list — clicks, not a URL.
-  await page.getByTestId('nav-projects').click();
+  await clickSideItem(page, 'projects');
   await page.locator(`a[href="/projects/${production}"]`).first().click();
   await expect(page).toHaveURL(new RegExp(`/projects/${production}$`));
   const rail = page.getByTestId('connected');
@@ -283,7 +283,7 @@ test('J.1 script to screen: from a new production to the actual cost, by clickin
   expect(spent?.n, 'the invoice was not recorded against this costume’s change').toBe(1);
 
   // The production's Budget section shows the actual.
-  await page.getByTestId('nav-projects').click();
+  await clickSideItem(page, 'projects');
   await page.locator(`a[href="/projects/${production}"]`).first().click();
   await expect(page).toHaveURL(new RegExp(`/projects/${production}$`));
   await expect(page.getByTestId('connected').locator('[data-section="budget"]').getByTestId('conn-budget-actual-INR')).toContainText('18,500');

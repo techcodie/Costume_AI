@@ -20,7 +20,7 @@ import { createHash, randomBytes } from 'node:crypto';
 
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
-import { pageReady, seedOrg, useSession, type Seeded } from './fixtures';
+import { clickSideItem, pageReady, type Seeded, seedOrg, useSession } from './fixtures';
 /* The desk's landing is not a PageShell page, so it has no hydration marker: its buttons are disabled until it
    hydrates, and an enabled button is the first touch there (pageReady is for the member's pages). */
 import { withOwner } from './moodboard-helpers';
@@ -85,7 +85,7 @@ test('a tailor keeps the desk once; afterwards the account’s sidebar and Tailo
     await pageReady(page);
     const workshop = ['tailor-desk', 'desk-clientele', 'desk-gallery', 'desk-vendors', 'desk-proposals', 'desk-team'];
     await expect(page.locator(workshop.map((k) => `[data-testid="nav-${k}"]`).join(', '))).toHaveCount(workshop.length);
-    await page.getByTestId('nav-desk-clientele').click();
+    await clickSideItem(page, 'desk-clientele');
     await expect(page).toHaveURL(/\/tailor\/clientele$/);
     await expect(page.getByTestId('desk-hero')).toHaveAttribute('data-vendor', s.vendor);
     await expect(page.getByTestId('desk-screen-clientele')).toBeVisible();

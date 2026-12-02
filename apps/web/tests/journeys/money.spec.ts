@@ -22,7 +22,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 
 import { withSql } from '../desk-session';
-import { seedOrg, setRates, useSession } from '../fixtures';
+import { clickSideItem, seedOrg, setRates, useSession } from '../fixtures';
 
 /** ⌘K, type, and open the result with this identity. */
 async function palette(page: Page, query: string, result: string): Promise<void> {
@@ -154,7 +154,7 @@ test('J.7 money in and out: plan, quote, order, a paper bill, the actual everywh
   expect([bill?.vendor_id, bill?.currency], 'the bill was not recorded against this change, from this workshop').toEqual([vendorId, 'INR']);
 
   // The actual, on the production, the costume, the character and the workshop — each in one currency.
-  await page.getByTestId('nav-projects').click();
+  await clickSideItem(page, 'projects');
   await page.locator(`a[href="/projects/${org.projectId}"]`).first().click();
   await expect(page).toHaveURL(new RegExp(`/projects/${org.projectId}$`));
   await paidInRupees(page, 'budget', '18,500');

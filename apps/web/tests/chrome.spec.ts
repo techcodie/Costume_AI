@@ -20,8 +20,8 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
 
-import { BUILT_ITEM_KEYS, GROUPS, MENU_DROPDOWNS, MENU_LINKS, NAV_ITEM_COUNT } from '../lib/nav';
-import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
+import { SOON, STUDIO_ORDER, STUDIO_SIDE, STUDIO_TOP } from '../lib/studio';
+import { clickSideItem, OWNER_URL, pageReady, type Seeded, seedOrg, useSession } from './fixtures';
 import { openProjectsManage } from './projects-helpers';
 
 const APP_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'app');
@@ -55,76 +55,72 @@ async function seedCounted(org: Seeded): Promise<void> {
 }
 
 test.describe('the sidebar', () => {
+  /* The teacher's side menu, 30 November 2026: his six cards in his order, then Settings at its foot. */
   test('renders every group and item in the design order', async ({ page, context }) => {
     const org = await seedOrg('chrome-order');
     await useSession(context, org);
     await page.goto('/scene');
 
-    const items = page.locator('[data-testid^="nav-"]');
-    await expect(items).toHaveCount(NAV_ITEM_COUNT);
-    const rendered = await items.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-testid')));
-    expect(rendered).toEqual(GROUPS.flatMap((g) => g.items.map((i) => `nav-${i.key}`)));
+    const items = page.locator('[data-testid="sidebar"] [data-testid^="nav-"]');
+    const keys = [...STUDIO_SIDE.flatMap((g) => g.items.map((i) => `nav-${i.key}`)), 'nav-settings'];
+    await expect(items).toHaveCount(keys.length);
+    expect(await items.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-testid')))).toEqual(keys);
 
-    // preview36's designer groups (layers 26, 30, 31 and 34), with its labels. They are
-    // written in sentence case and drawn as uppercase kickers by CSS.
-    const labels = page.locator('.nav__groups .nav__group-label > span:first-child');
-    await expect(labels).toHaveCount(GROUPS.length);
-    await expect(labels).toHaveText(['My Space', 'Design Studio / Create', 'Operations', 'Resources', 'Inspiration']);
-    // preview36's rendered sidebar keeps its theme swatches above + New Project, and so does this one.
-    await expect(page.getByTestId('sidebar').getByTestId('theme-picker')).toBeVisible();
+    await expect(page.locator('[data-testid="sidebar"] .sv-bg .sv-bn b'))
+      .toHaveText(['My Space', 'Design Studio', 'Content Studio', 'Operations', 'Components', 'Resources']);
+    await expect(page.getByTestId('theme-picker')).toBeVisible();
   });
 
-  test('only an unbuilt item is disabled; Operations and the rest link to their routes', async ({ page, context }) => {
-    // Prompt 11 built Content Studio, the Budgeting overview and Reports. Prompt
-    // 2b (Update 3, amendment d) moved Operations into the sidebar; disabled is
-    // exactly the items lib/nav.ts gives no href.
+  test('nothing is disabled: an item goes to its route, or to a Coming soon page that says so', async ({ page, context }) => {
     const org = await seedOrg('chrome-disabled');
     await useSession(context, org);
-    await seedCounted(org);
     await page.goto('/scene');
     await expect(page.getByTestId('sidebar')).toBeVisible();
-    await expect(page.locator('[data-testid^="nav-"][aria-disabled="true"]'))
-      .toHaveCount(NAV_ITEM_COUNT - BUILT_ITEM_KEYS.length);
+    await expect(page.getByTestId('nav-designer')).toContainText('Designer House');
+    await expect(page.locator('[data-testid="sidebar"] [aria-disabled="true"]')).toHaveCount(0);
     for (const [key, href] of [
       ['designer', '/designer'], ['billing', '/designer/billing'], ['couriers', '/designer/couriers'],
       ['inventory', '/designer/inventory'], ['patterns', '/designer/patterns'],
       ['content-studio', '/content-studio'], ['budget-overview', '/budget/overview'], ['report-library', '/reports'],
+      ['schedules', '/soon/schedules'], ['components', '/soon/components'],
     ] as const) {
       await expect(page.getByTestId(`nav-${key}`)).toHaveAttribute('href', href);
-      expect(existsSync(path.join(APP_DIR, href, 'page.tsx')), `${href} has no page.tsx`).toBe(true);
+      if (href.startsWith('/soon/')) expect(SOON[href.slice('/soon/'.length)], `${href} is not in SOON`).toBeDefined();
+      else expect(existsSync(path.join(APP_DIR, href, 'page.tsx')), `${href} has no page.tsx`).toBe(true);
     }
-    await expect(page.getByTestId('nav-designer')).toContainText('Designer House');
   });
 
+  /* His side cards carry no figures; a subject's one real figure is on its card in his group page. */
   test('the counts equal the stored rows', async ({ page, context }) => {
     const org = await seedOrg('chrome-counts');
     await useSession(context, org);
     await seedCounted(org);
-    await page.goto('/scene');
-    await expect(page.getByTestId('sidebar-count-projects')).toHaveText('2');
-    await expect(page.getByTestId('sidebar-count-houses')).toHaveText('1'); // one retired
-    await expect(page.getByTestId('sidebar-count-vendors')).toHaveText('2'); // one retired
-    await expect(page.getByTestId('sidebar-count-sizes')).toHaveText('2'); // characters here
-    await expect(page.getByTestId('sidebar-count-moodboard')).toHaveText('0');
+    await page.goto('/studio/my-space');
+    await expect(page.getByTestId('studio-count-projects')).toHaveText(/^2\s*projects$/);
+    await expect(page.getByTestId('studio-count-characters')).toHaveText(/^2\s*characters$/);
+    await page.goto('/studio/resources');
+    await expect(page.getByTestId('studio-count-houses')).toHaveText(/^1\s*houses$/); // one retired
+    await expect(page.getByTestId('studio-count-vendors')).toHaveText(/^2\s*tailors$/); // one retired
+    await page.goto('/studio/design-studio');
+    await expect(page.getByTestId('studio-count-moodboard')).toHaveText(/^0\s*boards$/);
   });
 
-  test('a failed counts read shows no badges at all, never a 0', async ({ page, context }) => {
+  test('a failed counts read shows no figures at all, never a 0', async ({ page, context }) => {
     const org = await seedOrg('chrome-counts-fail');
-    // A production id the API cannot see: /v1/nav-counts answers 404.
     await useSession(context, { ...org, projectId: randomUUID() });
-    await page.goto('/scene');
-    await expect(page.getByTestId('nav-scene')).toBeVisible();
-    await expect(page.locator('.sidebar__count')).toHaveCount(0);
+    await page.goto('/studio/my-space');
+    await expect(page.getByTestId('studio-card-projects')).toBeVisible();
+    await expect(page.locator('[data-testid^="studio-count-"]')).toHaveCount(0);
   });
 
-  test("the profile names the signed-in user and opens Settings", async ({ page, context }) => {
+  test('the head names the signed-in user, and Settings is at the foot', async ({ page, context }) => {
     const org = await seedOrg('chrome-profile');
     await withSql((sql) => sql`update users set display_name = 'Ines Calloway' where id = ${org.userId}::uuid`);
     await useSession(context, org);
     await page.goto('/scene');
-    await expect(page.getByTestId('sidebar-profile-name')).toHaveText('Ines Calloway');
-    await expect(page.getByTestId('sidebar-profile-meta')).toHaveText('designer · chrome-profile');
-    await page.getByTestId('sidebar-profile').click();
+    await expect(page.getByTestId('sidebar-profile-name')).toHaveText("Ines Calloway's workspace");
+    await expect(page.locator('[data-testid="sidebar"] .sv-bw-r')).toHaveText('Costume designer');
+    await clickSideItem(page, 'settings');
     await expect(page).toHaveURL(/\/settings$/);
   });
 
@@ -150,54 +146,32 @@ test.describe('the sidebar', () => {
 
 
 test.describe('the Menu bar and the corner button', () => {
-  test("lists the design's dropdowns and links, every destination a real route", async ({ page, context }) => {
+  /* His ten menus — the bar's eight, then My Library and Send proposal in the top bar. Every entry is a real route or Coming soon. */
+  test("lists the design's dropdowns, every destination a real route or Coming soon", async ({ page, context }) => {
     const org = await seedOrg('chrome-menu-list');
     await useSession(context, org);
     await page.goto('/scene');
+    await pageReady(page);
     await expect(page.getByTestId('menubar')).toBeVisible();
-    expect(MENU_DROPDOWNS.length, 'the dropdown inventory was not imported').toBeGreaterThan(0);
-    for (const d of MENU_DROPDOWNS) {
-      const button = page.getByTestId(`menu-${d.key}`);
-      await expect(button).toContainText(d.name);
+    for (const k of STUDIO_ORDER) {
+      const m = STUDIO_TOP[k];
+      expect(m, `no menu ${k}`).toBeDefined();
+      if (m === undefined) continue;
+      const button = page.getByTestId(k === 'lib' ? 'menu-library' : `menu-${k}`);
+      await expect(button).toContainText(m.n);
       await button.click();
-      for (const e of d.entries) {
-        const entry = page.getByTestId(e.testid);
-        await expect(entry).toBeVisible();
-        await expect(entry).toHaveAttribute('href', e.href);
-        const route = e.href.split('?')[0] ?? e.href;
-        expect(existsSync(path.join(APP_DIR, route, 'page.tsx')), `${route} has no page.tsx`).toBe(true);
+      const panel = page.getByTestId('studio-panel');
+      await expect(panel.locator('.sv-mxi')).toHaveCount(m.items.length);
+      const hrefs = await panel.locator('.sv-mxi').evaluateAll((els) => els.map((e) => e.getAttribute('href') ?? ''));
+      expect(hrefs).toEqual(m.items.map((i) => i.href));
+      for (const href of [...hrefs, m.home]) {
+        const route = href.split('?')[0] ?? href;
+        if (route.startsWith('/soon/')) expect(SOON[route.slice('/soon/'.length)], `${route} is not in SOON`).toBeDefined();
+        else if (route.startsWith('/studio/')) expect(STUDIO_SIDE.some((g) => `/studio/${g.slug}` === route), `${route} is no group page`).toBe(true);
+        else expect(existsSync(path.join(APP_DIR, route, 'page.tsx')), `${route} has no page.tsx`).toBe(true);
       }
       await page.keyboard.press('Escape');
-      await expect(page.getByTestId(d.entries[0]?.testid ?? 'missing-entry')).toBeHidden();
-    }
-    for (const l of MENU_LINKS) {
-      await expect(page.getByTestId(l.testid)).toHaveAttribute('href', l.href);
-      expect(existsSync(path.join(APP_DIR, l.href, 'page.tsx')), `${l.href} has no page.tsx`).toBe(true);
-    }
-  });
-
-  test('a Menu page lights its dropdown or link, and no sidebar item', async ({ page, context }) => {
-    const org = await seedOrg('chrome-menu-lit');
-    await useSession(context, org);
-    /* Menu-only pages. Clients, Design & styling and Merchandise are in the
-       sidebar too since preview36, so the sidebar lights them
-       (navigation.spec's LIT list), not this bar; so do Embroidery Studio and
-       Design Requests, tabs of Design & styling and Mood board since
-       navigation followed preview36. */
-    for (const [route, testid] of [
-      ['/designer/closet', 'menu-library'], ['/designer/shops', 'menu-library'],
-      ['/marketplace', 'workspace-marketplace'],
-      ['/graphic-designers', 'workspace-graphic-designers'],
-    ] as const) {
-      await page.goto(route);
-      await expect(page.getByTestId('menubar'), route).toBeVisible();
-      await expect(page.locator('[data-testid="menubar"] [aria-current="page"]'), route).toHaveCount(1);
-      if (testid.startsWith('menu-')) {
-        await expect(page.getByTestId(testid), route).toHaveAttribute('data-current', 'true');
-      } else {
-        await expect(page.getByTestId(testid), route).toHaveAttribute('aria-current', 'page');
-      }
-      await expect(page.locator('.nav [aria-current="page"]'), `${route} lights no sidebar item`).toHaveCount(0);
+      await expect(panel).not.toHaveClass(/sv-show/);
     }
   });
 
@@ -224,11 +198,20 @@ test.describe('the Menu bar and the corner button', () => {
 });
 
 test.describe("the Menu bar's search, the breadcrumb and the context bar", () => {
-  test('Search in the Menu bar opens the command palette', async ({ page, context }) => {
+  /* His search finds his menus' subjects; the app's command palette is still on ⌘K. */
+  test('his Search finds a subject and opens it; ⌘K opens the command palette', async ({ page, context }) => {
     const org = await seedOrg('chrome-search');
     await useSession(context, org);
     await page.goto('/characters');
-    await page.getByTestId('sidebar-search').click();
+    await pageReady(page);
+    await page.getByTestId('studio-search').click();
+    await page.getByTestId('studio-search-input').pressSequentially('Tailor Req');
+    const hits = page.getByTestId('studio-search-hit');
+    await expect(hits).toHaveCount(1);
+    await hits.click();
+    await expect(page).toHaveURL(/\/tailor-requests$/);
+    await pageReady(page);
+    await page.keyboard.press('ControlOrMeta+k');
     await expect(page.getByRole('dialog')).toBeVisible();
   });
 

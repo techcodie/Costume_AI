@@ -16,7 +16,7 @@ import { expect, test } from '@playwright/test';
 
 import { HELP } from '../lib/help';
 import { SECTION_BANNERS } from '../lib/section-banners';
-import { seedOrg, useSession } from './fixtures';
+import { openHelp, seedOrg, useSession } from './fixtures';
 
 /** Where each kept banner's page is, by its page key. */
 const ROUTE: Record<string, string> = {
@@ -69,7 +69,7 @@ test('each kept banner shows the HTML’s title, sentence and three tiles; the r
   await expect(billing.locator('.sguide__tiles')).toHaveAttribute('data-tiles', 'fallback');
   await expect(billing.locator('.sguide__tile img[data-fluent]')).toHaveCount(3);
   await expect(billing.getByTestId('section-guide-ask')).toHaveText('✦ Ask Costume AI');
-  await page.getByTestId('help-button').click();
+  await openHelp(page);
   const helpSteps = page.locator('.help__steps li');
   await expect(helpSteps).toHaveCount(3);
   await expect(helpSteps).toHaveText([...(steps ?? [])]);

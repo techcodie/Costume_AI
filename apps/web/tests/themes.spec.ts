@@ -13,7 +13,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { HELP } from '../lib/help';
-import { THEMES, THEME_STORAGE_KEY } from '../lib/themes';
+import { THEME_STORAGE_KEY } from '../lib/themes';
 import { pageReady, seedOrg, useSession } from './fixtures';
 
 /** Text token on ground token: every pair a screen paints body-size text with (4.5:1). */
@@ -121,152 +121,54 @@ const NAMES = [...new Set([...PAIRS.flat(), ...GRADIENT_PAIRS.flat(), ...LARGE_P
 const valueOf = (t: Record<string, string>, n: string): string => (n.startsWith('#') ? n : t[n] ?? '');
 
 test.describe('the themes', () => {
-  test('every theme takes, and its text meets AA on every ground it is painted on', async ({ page, context }) => {
+  /* The one theme left (the default, under the teacher's frame): its text meets AA on every ground it is painted on. */
+  test('the default theme\'s text meets AA on every ground it is painted on', async ({ page, context }) => {
     const org = await seedOrg('themes-contrast');
     await useSession(context, org);
-    // Storage belongs to the app's origin, so a page of it is loaded before the first write.
     await page.goto('/settings');
-    const grounds = new Set<string>();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'the default is applied').toBeNull();
+    const t = await tokens(page, NAMES);
+    for (const name of NAMES) expect(t[name], `${name} is a six-digit colour`).toMatch(/^#[0-9a-f]{6}$/i);
     const failures: string[] = [];
-    for (const theme of THEMES) {
-      await page.evaluate(([key, value]) => {
-        if (value === 'prussian') window.localStorage.removeItem(key);
-        else window.localStorage.setItem(key, value);
-      }, [THEME_STORAGE_KEY, theme.key] as const);
-      await page.reload();
-      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-      const attr = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
-      expect(attr, `${theme.key} is applied before the page is read`).toBe(theme.key === 'prussian' ? null : theme.key);
-      const t = await tokens(page, NAMES);
-      for (const name of NAMES) {
-        expect(t[name], `${theme.key} ${name} is a six-digit colour`).toMatch(/^#[0-9a-f]{6}$/i);
-      }
-      grounds.add(t['--ground'] ?? '');
-      for (const [fg, bg] of [...PAIRS, ...GRADIENT_PAIRS]) {
-        const ratio = contrast(valueOf(t, fg), valueOf(t, bg));
-        if (ratio < 4.5) failures.push(`${theme.key}: ${fg} ${valueOf(t, fg)} on ${bg} ${valueOf(t, bg)} = ${ratio.toFixed(2)}`);
-      }
-      for (const [fg, bg] of LARGE_PAIRS) {
-        const ratio = contrast(t[fg] ?? '', t[bg] ?? '');
-        if (ratio < 3) failures.push(`${theme.key} (large text): ${fg} ${t[fg]} on ${bg} ${t[bg]} = ${ratio.toFixed(2)}`);
-      }
+    for (const [fg, bg] of [...PAIRS, ...GRADIENT_PAIRS]) {
+      const ratio = contrast(valueOf(t, fg), valueOf(t, bg));
+      if (ratio < 4.5) failures.push(`${fg} ${valueOf(t, fg)} on ${bg} ${valueOf(t, bg)} = ${ratio.toFixed(2)}`);
     }
-    // Every theme its own ground: had a theme not taken, two would match.
-    expect(grounds.size).toBe(THEMES.length);
+    for (const [fg, bg] of LARGE_PAIRS) {
+      const ratio = contrast(t[fg] ?? '', t[bg] ?? '');
+      if (ratio < 3) failures.push(`(large text) ${fg} ${t[fg]} on ${bg} ${t[bg]} = ${ratio.toFixed(2)}`);
+    }
     expect(failures).toEqual([]);
   });
 
   /*
-   * A hydration failure makes React rebuild the document, and the rebuilt <html> has none of the attributes the
-   * boot script set before the first paint (menu-one-row's traces caught it: React #418, the theme gone). The
-   * sidebar's frame puts them back from storage when it mounts (lib/themes.ts `restoreBootAttributes`), so the
-   * stored theme is lost for one page view at most. Here the rebuild's loss is made by hand, and the next page
-   * React draws must bring the theme and its faces back.
+   * The teacher's frame (30 November 2026) has no theme picker: his three colour dots set the frame
+   * (tests/studio-frame.spec.ts). A theme chosen in the old sidebar would put its light text or its own
+   * faces inside his white frame, so it gives way to the default the moment the frame mounts, and the
+   * stored choice goes with it.
    */
-  test('a stored theme comes back when the page is drawn again without it', async ({ page, context }) => {
-    const org = await seedOrg('themes-restore');
+  test('a theme stored before gives way to the default in his frame', async ({ page, context }) => {
+    const org = await seedOrg('themes-retired');
     await useSession(context, org);
     await page.goto('/settings');
     await page.evaluate(([key]) => { window.localStorage.setItem(key, 'noir'); }, [THEME_STORAGE_KEY] as const);
     await page.goto('/designer');
     await pageReady(page);
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'noir');
-    await page.evaluate(() => { document.documentElement.removeAttribute('data-theme'); document.getElementById('theme-fonts')?.remove(); });
     await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.+/);
-    await page.getByTestId('nav-projects').click();
-    await expect(page).toHaveURL(/\/projects$/);
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'noir');
-    await expect(page.locator('#theme-fonts')).toHaveCount(1);
+    await expect.poll(() => page.evaluate((key) => window.localStorage.getItem(key), THEME_STORAGE_KEY)).toBeNull();
   });
 
-  test('a swatch applies its theme at once, and the choice survives a reload', async ({ page, context }) => {
-    const org = await seedOrg('themes-pick');
-    await useSession(context, org);
-    await page.goto('/designer');
-    const noir = page.getByTestId('theme-noir');
-    await expect(noir).toBeEnabled();
-    await expect(page.getByTestId('theme-prussian')).toHaveAttribute('aria-pressed', 'true');
-    await noir.click();
-    await expect(noir).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'noir');
-    await page.reload();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'noir');
-    await expect(page.getByTestId('theme-noir')).toHaveAttribute('aria-pressed', 'true');
-    // The swatch says what it is, in the same words as its tooltip.
-    await expect(noir).toHaveAttribute('aria-label', 'Noir: Dark');
-    await expect(noir).toHaveAttribute('title', 'Noir: Dark');
-    // Back to the default: the attribute goes, and so does the stored choice.
-    await page.getByTestId('theme-prussian').click();
-    await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.+/);
-    const stored = await page.evaluate((key) => window.localStorage.getItem(key), THEME_STORAGE_KEY);
-    expect(stored).toBeNull();
-  });
-
-  test('a page holding a print sheet keeps the default colours whatever the theme', async ({ page, context }) => {
-    const org = await seedOrg('themes-print');
-    await useSession(context, org);
-    await page.goto('/settings');
-    await page.evaluate((key) => window.localStorage.setItem(key, 'noir'), THEME_STORAGE_KEY);
-    await page.reload();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'noir');
-    const before = (await tokens(page, ['--ground']))['--ground'];
-    expect(before).toBe('#0e141d');
-    await page.evaluate(() => {
-      const sheet = document.createElement('div');
-      sheet.className = 'print-sheet';
-      document.body.appendChild(sheet);
-    });
-    await expect.poll(async () => (await tokens(page, ['--ground']))['--ground']).toBe('#efe8d8');
-  });
 });
 
-test.describe('the sidebar folds', () => {
-  test('to a rail of icons on a wide screen, and stays folded after a reload', async ({ page, context }) => {
-    const org = await seedOrg('nav-rail');
-    await useSession(context, org);
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/designer');
-    const rail = page.getByTestId('sidebar-rail');
-    await expect(rail).toBeEnabled();
-    await expect(rail).toHaveAttribute('aria-label', 'Collapse the sidebar');
-    await rail.click();
-    await expect(page.locator('html')).toHaveAttribute('data-nav', 'rail');
-    await expect(rail).toHaveAttribute('aria-label', 'Expand the sidebar');
-    await expect.poll(async () => (await page.getByTestId('sidebar').boundingBox())?.width ?? 0).toBeLessThan(80);
-    // Names are gone from sight, not from the page: each item keeps its name.
-    await expect(page.getByTestId('nav-billing')).toHaveAttribute('data-tip', 'Billing');
-    await page.reload();
-    await expect(page.locator('html')).toHaveAttribute('data-nav', 'rail');
-    await page.getByTestId('sidebar-rail').click();
-    await expect(page.locator('html')).not.toHaveAttribute('data-nav', /.+/);
-    await expect.poll(async () => (await page.getByTestId('sidebar').boundingBox())?.width ?? 0).toBeGreaterThan(200);
-  });
-
-  test('a folded group hides its items, except the page you are on', async ({ page, context }) => {
-    const org = await seedOrg('nav-folds');
-    await useSession(context, org);
-    await page.goto('/designer');
-    const fold = page.getByTestId('sidebar-fold-operations');
-    await expect(fold).toBeEnabled();
-    await expect(fold).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.getByTestId('nav-billing')).toBeVisible();
-    await fold.click();
-    await expect(fold).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.getByTestId('nav-billing')).toBeHidden();
-    await expect(page.getByTestId('nav-couriers')).toBeHidden();
-    // Folded before the first paint on the next page, not after hydration.
-    await page.reload();
-    await expect(page.getByTestId('nav-couriers')).toBeHidden();
-    // On one of its pages the group shows itself: a fold never hides where you are.
-    await page.goto('/designer/billing');
-    await expect(page.getByTestId('nav-billing')).toBeVisible();
-    await expect(page.getByTestId('nav-billing')).toHaveAttribute('aria-current', 'page');
-    await expect(page.getByTestId('sidebar-fold-operations')).toHaveAttribute('aria-expanded', 'true');
-  });
-});
+/*
+ * The swatches and the sidebar's folds were the old frame's. The teacher's frame (30 November 2026) has his
+ * three colour dots instead (tests/studio-frame.spec.ts) and folds each side-menu card behind "+N more"
+ * (tests/fixtures.ts clickSideItem). A theme stored before keeps working, as the test above holds.
+ */
 
 test.describe("a page's guide", () => {
-  test('shows the page\'s one line, hides, stays hidden, and comes back from Help', async ({ page, context }) => {
+  test('shows the page\'s one line, hides, stays hidden, and comes back from Help, under Support', async ({ page, context }) => {
     const org = await seedOrg('guide-hide');
     await useSession(context, org);
     await page.goto('/designer/billing');
@@ -286,8 +188,11 @@ test.describe("a page's guide", () => {
     // Another page's guide is its own: hiding one hides only that one.
     await page.goto('/designer/inventory');
     await expect(page.getByTestId('section-guide')).toBeVisible();
+    // It comes back from the page's Help, which the teacher's Support panel opens ("Help centre").
     await page.goto('/designer/billing');
-    await page.getByTestId('help-button').click();
+    await pageReady(page);
+    await page.getByTestId('care-strip-care').click();
+    await page.getByTestId('support-help-centre').click();
     await page.getByTestId('help-show-guide').click();
     await expect(page.getByTestId('section-guide')).toBeVisible();
   });

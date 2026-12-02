@@ -25,8 +25,8 @@ async function insert(q: (sql: postgres.Sql) => Promise<{ id: string }[]>): Prom
 }
 
 async function openPalette(page: Page): Promise<void> {
-  /* ⌘K is answered by a listener React attaches on hydration; the sidebar's
-     menu button is disabled until then (README rule 7), so it is the signal. */
+  /* ⌘K is answered by a listener React attaches on hydration; the side menu's
+     toggle is disabled until then (README rule 7), so it is the signal. */
   await expect(page.getByTestId('sidebar-menu')).toBeEnabled();
   await page.keyboard.press('ControlOrMeta+k');
   await expect(page.getByTestId('cmdk-input')).toBeFocused();
@@ -43,7 +43,7 @@ test('⌘K finds a production, an actor, a moodboard and a lead', async ({ page,
   const production = await insert((sql) => sql`insert into projects (org_id, title) values (${org.orgId}, 'Velvet Monsoon') returning id`);
   await useSession(context, org);
   await page.goto('/characters');
-  await expect(page.getByTestId('sidebar-search')).toBeVisible();
+  await expect(page.getByTestId('studio-search')).toBeVisible();
 
   await openPalette(page);
   await page.getByTestId('cmdk-input').pressSequentially('Velvet', { delay: 20 });

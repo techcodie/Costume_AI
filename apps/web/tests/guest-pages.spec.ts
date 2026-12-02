@@ -36,7 +36,7 @@ async function character(org: Seeded): Promise<string> {
 
 /** The sidebar's links, by nav key, once all of them are drawn. */
 async function sidebarLinks(page: Page, expected: number): Promise<{ key: string; href: string }[]> {
-  const links = page.locator('nav.nav__groups a[data-testid^="nav-"]');
+  const links = page.locator('[data-testid="sidebar"] a[data-testid^="nav-"]');
   await expect(links).toHaveCount(expected);
   return links.evaluateAll((els) => els.map((e) => ({ key: (e.getAttribute('data-testid') ?? '').replace(/^nav-/, ''), href: e.getAttribute('href') ?? '' })));
 }
@@ -134,7 +134,7 @@ test.describe('a guest is offered only what a guest can use', () => {
     } finally { await member.close(); }
   });
 
-  test('a guest sends Customer care both ways, from the strip and the page', async ({ browser }) => {
+  test('a guest sends Customer care both ways, from Support and the page', async ({ browser }) => {
     const org = await seedOrg('guest-care');
     const who = await guestOf(org, { name: 'Guest Care', persona: 'director', role: 'director' });
     const { page, close } = await browserFor(browser, who);
@@ -143,9 +143,9 @@ test.describe('a guest is offered only what a guest can use', () => {
     try {
       await page.goto('/care');
       await pageReady(page);
-      // The strip is theirs too now; its Library pill is the studio's and is not offered.
+      // Support is theirs too; My Library is the studio's and is not offered.
       await expect(page.getByTestId('care-strip-care')).toBeVisible();
-      await expect(page.getByTestId('care-strip-library')).toHaveCount(0);
+      await expect(page.getByTestId('menu-library')).toHaveCount(0);
       await page.getByTestId('ask-email-subject').pressSequentially('Fitting day');
       await page.getByTestId('ask-email-message').pressSequentially('Which day is the fitting?');
       await page.getByTestId('ask-email-write').click();
@@ -155,10 +155,10 @@ test.describe('a guest is offered only what a guest can use', () => {
       expect(kept).toBe(1);
 
       await page.getByTestId('care-strip-care').click();
-      await expect(page.getByTestId('care-pop')).toBeVisible();
-      await page.getByTestId('care-pop-training').click();
-      await expect(page.getByTestId('care-train')).toBeVisible();
-      await expect(page.getByTestId('care-train')).not.toContainText(GUEST_REFUSED);
+      await expect(page.getByTestId('support-panel')).toBeVisible();
+      await expect(page.getByTestId('support-panel')).not.toContainText(GUEST_REFUSED);
+      await expect(page.getByTestId('care-training')).toBeVisible();
+      await expect(page.getByTestId('care-training')).not.toContainText(GUEST_REFUSED);
       // The mail's state and the training videos were read, not refused.
       await expect(page.getByTestId('ask-email-sent')).toContainText(/Sent|Sending|not set up/);
       expect(refused, 'Customer care asked the API for something it refused a guest').toEqual([]);

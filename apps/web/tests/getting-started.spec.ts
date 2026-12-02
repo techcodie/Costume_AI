@@ -17,7 +17,7 @@
 import { expect, test } from '@playwright/test';
 
 import { SAMPLE_SCRIPT } from '../lib/sample';
-import { expectBreakdown, seedOrg, useSession } from './fixtures';
+import { expectBreakdown, openHelp, seedOrg, useSession } from './fixtures';
 
 test.describe('first run', () => {
   test('a brand-new org sees what the app does, the three steps and the checklist', async ({ page, context }) => {
@@ -96,7 +96,7 @@ test.describe('first run', () => {
     await page.reload();
     await expect(page.getByTestId('checklist-hidden')).toBeVisible();
 
-    await page.getByTestId('help-button').click();
+    await openHelp(page);
     await expect(page.getByTestId('help-panel')).toBeVisible();
     await page.getByTestId('help-show-checklist').click();
     await expect(page.getByTestId('checklist')).toBeVisible();
@@ -113,7 +113,7 @@ test.describe('first run', () => {
     await expect(page.getByTestId('home-upload')).toBeVisible();
     await expect(page.getByTestId('tour-offer')).toHaveCount(0);
     await expect(page.getByTestId('tour-step')).toHaveCount(0);
-    await page.getByTestId('help-button').click();
+    await openHelp(page);
     await page.getByTestId('help-start-tour').click();
     await expect(page.getByTestId('tour-step')).toBeVisible();
     // Not modal: the page under it still takes clicks.

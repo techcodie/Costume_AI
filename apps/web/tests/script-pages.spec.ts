@@ -301,8 +301,8 @@ test.describe('scripts read like a screenplay', () => {
     }
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    // ACCESSIBILITY, in the default theme and in Noir, on the reader itself.
-    for (const theme of ['prussian', 'noir'] as const) {
+    // ACCESSIBILITY, in the default theme, on the reader itself (Noir went with the old frame's picker).
+    for (const theme of ['prussian'] as const) {
       await setTheme(page, theme);
       await openReader(page, scriptId);
       await page.getByTestId('book-moods-toggle').check();

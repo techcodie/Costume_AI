@@ -379,8 +379,9 @@ test.describe('the inbox', () => {
     await page.getByTestId('trq-tab-board').click();
     await expect(page.getByTestId('trq-col-quoted').getByTestId('request-card')).toHaveCount(1);
     await expect(page.getByTestId('trq-col-new').getByTestId('request-card')).toHaveCount(0);
-    // The sidebar badge counts what is not done: one quoted request.
-    await expect(page.getByTestId('sidebar-count-tailor-requests')).toHaveText('1');
+    // My Space's card counts what is not done: one quoted request (his side menu's chips carry no figure).
+    await page.goto('/studio/my-space');
+    await expect(page.getByTestId('studio-count-tailor-requests')).toHaveText('1open');
   });
 
   test('another organisation never sees a request', async ({ page, context, browser }) => {

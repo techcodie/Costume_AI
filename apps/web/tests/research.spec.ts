@@ -179,40 +179,41 @@ test('a question finds what you keep; an answer is written from it; Save & tag n
   await expect(page.getByTestId('research-no-words')).toBeVisible();
 });
 
-test('the Menu bar’s centre pill opens the panel under the menu; a production tag reads "Research · 1" on its profile', async ({ page, context }) => {
+test('the bar’s Costume AI Research opens his box under the menu and asks the Research page; a production tag reads "Research · 1" on its profile', async ({ page, context }) => {
   const org = await seedOrg('research-panel');
   await useSession(context, org);
   await withOwner((sql) => sql`insert into saved_articles (org_id, title, url, created_by)
     values (${org.orgId}, 'Selvedge denim for mill workers', 'https://notes.example/selvedge', ${org.userId}::uuid)`);
-  await page.goto('/designer');
-
-  const pill = page.getByTestId('workspace-ai-research');
-  await expect(pill).toHaveText(/Costume AI Research/);
-  await expect(pill).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.getByTestId('research-panel')).toHaveCount(0);
-  await pill.click();
-  const panel = page.getByTestId('research-panel');
-  await expect(panel).toHaveAttribute('data-mode', 'menu');
-  await expect(pill).toHaveAttribute('aria-expanded', 'true');
-  // Under the menu, on the same page — not a new page.
-  await expect(page).toHaveURL(/\/designer$/);
-  const bar = await page.getByTestId('menubar').boundingBox();
-  const box = await panel.boundingBox();
-  expect(bar, 'the Menu bar has no box').not.toBeNull();
-  expect(box, 'the panel has no box').not.toBeNull();
-  expect((box?.y ?? -1) + 1).toBeGreaterThanOrEqual((bar?.y ?? 0) + (bar?.height ?? 0));
-  await expect(panel.getByRole('heading', { name: '✦ Costume AI Research' })).toBeVisible();
-  await expect(panel).toContainText('Period accuracy, fabric science, fashion history, cultural sensitivity — from your knowledge base and glossary. Private to you.');
 
   // D30: nothing asked yet, so the HTML's four examples, labelled Examples.
+  await page.goto('/research');
   const chips = page.getByTestId('research-chip');
   await expect(page.getByTestId('research-chips')).toHaveAttribute('data-chips', 'examples');
   await expect(page.getByTestId('research-chips')).toContainText('Examples');
   await expect(chips).toHaveCount(RESEARCH_EXAMPLES.length);
 
-  // Enter runs it.
-  await page.getByTestId('research-question').pressSequentially('selvedge denim');
-  await page.getByTestId('research-question').press('Enter');
+  // The teacher's box (30 November 2026): under the menu, on the same page — not a new page.
+  await page.goto('/designer');
+  await pageReady(page);
+  const pill = page.getByTestId('workspace-ai-research');
+  await expect(pill).toHaveText(/Costume AI Research/);
+  await expect(pill).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('research-composer')).toHaveCount(0);
+  await pill.click();
+  const box = page.getByTestId('research-composer');
+  await expect(box).toBeVisible();
+  await expect(pill).toHaveAttribute('aria-expanded', 'true');
+  await expect(page).toHaveURL(/\/designer$/);
+  const bar = await page.getByTestId('menubar').boundingBox();
+  const under = await box.boundingBox();
+  expect(bar, 'the Menu bar has no box').not.toBeNull();
+  expect(under, 'the box has no box').not.toBeNull();
+  expect((under?.y ?? -1) + 1).toBeGreaterThanOrEqual((bar?.y ?? 0) + (bar?.height ?? 0));
+
+  // Its Research asks the Research page, which answers from the knowledge base.
+  await box.locator('textarea').pressSequentially('selvedge denim');
+  await page.getByTestId('research-composer-run').click();
+  await expect(page).toHaveURL(/\/research\?q=selvedge(\+|%20)denim$/);
   await expect(page.getByTestId('research-point')).toHaveCount(1);
   // Now the chips are your own question.
   await expect(page.getByTestId('research-chips')).toHaveAttribute('data-chips', 'recent');
@@ -244,12 +245,10 @@ test('the Menu bar’s centre pill opens the panel under the menu; a production 
   await expect(page.getByTestId('section-guide')).toHaveAttribute('data-research', 'none');
   await expect(page.getByTestId('section-guide-research')).toHaveCount(0);
 
-  // The chips remember across pages: the panel opens with your question.
-  await page.getByTestId('workspace-ai-research').click();
+  // The chips remember across pages: Research opens with your question.
+  await page.goto('/research');
   await expect(page.getByTestId('research-chips')).toHaveAttribute('data-chips', 'recent');
   await expect(page.getByTestId('research-chip')).toHaveText('selvedge denim');
-  await page.getByTestId('research-panel-close').click();
-  await expect(page.getByTestId('research-panel')).toHaveCount(0);
 });
 
 test('a month whose AI budget is used stops an answer, and says when it renews', async ({ page, context }) => {

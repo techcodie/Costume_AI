@@ -1,0 +1,140 @@
+/**
+ * THE TEACHER'S FRAME, 30 NOVEMBER 2026 (components/studio/StudioShell.tsx).
+ *
+ * His top bar, side menu and menu row around every page, from his file
+ * "CostumeAI Studio 30th november.html". What these tests hold:
+ *
+ *  - his order and his words, so a later edit cannot drift from his design;
+ *  - every item goes somewhere real: a page that answers, or Coming soon;
+ *  - none of his example figures is drawn ("253 sheets", "Closet 28");
+ *  - the two hand-offs (Research's question, the quick lead) arrive.
+ *
+ * Items are found by their names and keys, never by their place in a list.
+ */
+import { expect, test } from '@playwright/test';
+
+import { pageReady, seedOrg, useSession } from './fixtures';
+
+const BAR = ['About us', 'Design Studio', 'Merchandise', 'Freelance gigs', 'Costume AI Research', 'Shop', 'Marketplace', 'Community', 'Consult us'];
+const GROUPS = ['my-space', 'design-studio', 'content-studio', 'operations', 'components', 'resources'];
+
+test('his bar: eight menus around Costume AI Research, in his order', async ({ page, context }) => {
+  const org = await seedOrg('studio-bar');
+  await useSession(context, org);
+  await page.goto('/designer');
+  await pageReady(page);
+  await expect(page.locator('[data-testid="menubar"] .sv-nb .sv-tx')).toHaveText(BAR);
+  await expect(page.getByTestId('studio-frame')).toHaveAttribute('data-tone', 'B');
+});
+
+test('his side menu: six cards, and every item opens a page or says Coming soon', async ({ page, context }) => {
+  const org = await seedOrg('studio-side');
+  await useSession(context, org);
+  await page.goto('/designer');
+  await pageReady(page);
+  for (const slug of GROUPS) await expect(page.getByTestId(`sidebar-group-${slug}`)).toBeVisible();
+  const links = page.locator('[data-testid="sidebar"] a.sv-it');
+  await expect(links).toHaveCount(49);
+  const hrefs = [...new Set(await links.evaluateAll((els) => els.map((e) => e.getAttribute('href') ?? '')))];
+  expect(hrefs.length).toBeGreaterThan(20);
+  for (const href of hrefs) {
+    const r = await page.request.get(href);
+    expect(r.status(), href).toBeLessThan(400);
+    if (href.startsWith('/soon/')) expect(await r.text(), href).toContain('Coming soon');
+  }
+});
+
+test('none of his example figures is drawn', async ({ page, context }) => {
+  const org = await seedOrg('studio-figures');
+  await useSession(context, org);
+  await page.goto('/designer');
+  await pageReady(page);
+  // The cards' totals keep their box and draw nothing.
+  const totals = page.locator('[data-testid="sidebar"] .sv-bg .sv-bgt .sv-cnt');
+  await expect(totals).toHaveCount(6);
+  for (const v of await totals.evaluateAll((els) => els.map((e) => getComputedStyle(e).visibility))) expect(v).toBe('hidden');
+  // About us has no figure the app keeps: every row says his own "—".
+  await page.getByTestId('menu-abt').hover();
+  const counts = page.locator('[data-testid="studio-panel"] .sv-mxc');
+  await expect(counts).toHaveCount(8);
+  await expect(counts).toHaveText(Array.from({ length: 8 }, () => '—'));
+});
+
+test('a dropdown opens on hover, and its item opens its page', async ({ page, context }) => {
+  const org = await seedOrg('studio-dropdown');
+  await useSession(context, org);
+  await page.goto('/designer');
+  await pageReady(page);
+  await page.getByTestId('menu-des').hover();
+  await expect(page.getByTestId('studio-panel')).toHaveClass(/sv-show/);
+  await page.getByTestId('designer-entry-measurements').click();
+  await expect(page).toHaveURL(/\/designer\/measurements$/);
+});
+
+test('his colour dots switch the frame, and the choice is kept', async ({ page, context }) => {
+  const org = await seedOrg('studio-tone');
+  await useSession(context, org);
+  await page.goto('/designer');
+  await pageReady(page);
+  await page.getByTestId('studio-tone-C').click();
+  await expect(page.getByTestId('studio-frame')).toHaveClass(/sv-tone-g/);
+  await page.reload();
+  await pageReady(page);
+  await expect(page.getByTestId('studio-frame')).toHaveClass(/sv-tone-g/);
+  await expect(page.getByTestId('studio-tone-C')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a page not built says Coming soon, and an unknown one is not found', async ({ page, context }) => {
+  const org = await seedOrg('studio-soon');
+  await useSession(context, org);
+  await page.goto('/soon/schedules');
+  await pageReady(page);
+  await expect(page.getByTestId('coming-soon')).toHaveAttribute('data-soon', 'schedules');
+  await expect(page.getByTestId('coming-soon')).toContainText('Schedules');
+  await expect(page.getByTestId('coming-soon')).toContainText('Coming soon');
+  const r = await page.request.get('/soon/no-such-page');
+  expect(r.status()).toBe(404);
+});
+
+test('a group page shows its subjects, and My Space his content types with his four not built', async ({ page, context }) => {
+  const org = await seedOrg('studio-hub');
+  await useSession(context, org);
+  await page.goto('/studio/operations');
+  await pageReady(page);
+  for (const key of ['billing', 'couriers', 'inventory-ops', 'patterns', 'report-library']) {
+    await expect(page.getByTestId(`studio-card-${key}`)).toBeVisible();
+  }
+  await page.goto('/studio/my-space');
+  await pageReady(page);
+  const soon = page.locator('[data-testid="studio-content-type"][data-soon="yes"]');
+  await expect(soon).toHaveCount(4);
+  await expect(soon.locator('b')).toHaveText(['Concert Show', 'Events', 'Wedding Project', 'YouTube / Instagram Film']);
+});
+
+test('the quick Post a lead opens the full form holding what was typed', async ({ page, context }) => {
+  const org = await seedOrg('studio-lead');
+  await useSession(context, org);
+  await page.goto('/designer');
+  await pageReady(page);
+  await page.getByTestId('studio-post-lead').click();
+  const panel = page.getByTestId('lead-panel');
+  await panel.locator('select').selectOption('Stylist');
+  // More than one character: a field that loses focus after one keystroke must fail here.
+  await panel.locator('#sv-lq-budget').pressSequentially('25,000');
+  await panel.locator('#sv-lq-note').pressSequentially('Two sherwanis by Friday');
+  await page.getByTestId('care-strip-post').click();
+  await expect(page).toHaveURL(/\/gigs\?post=1/);
+  await expect(page.getByTestId('gig-form-title')).toHaveValue('Stylist needed');
+  await expect(page.getByTestId('gig-form-budget')).toHaveValue('₹25,000');
+});
+
+test('the Research box asks the Research page', async ({ page, context }) => {
+  const org = await seedOrg('studio-research');
+  await useSession(context, org);
+  await page.goto('/designer');
+  await pageReady(page);
+  await page.getByTestId('workspace-ai-research').click();
+  await page.getByTestId('research-composer').locator('textarea').pressSequentially('Mughal court dress');
+  await page.getByTestId('research-composer-run').click();
+  await expect(page).toHaveURL(/\/research\?q=Mughal\+court\+dress|\/research\?q=Mughal%20court%20dress/);
+});

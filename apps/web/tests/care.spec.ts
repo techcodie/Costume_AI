@@ -1,20 +1,18 @@
 /**
- * UPDATE 5 · PROMPT 12 — customer care, help and training, where preview36
- * draws them (D19). Each test in a fresh org, as a member.
+ * UPDATE 5 · PROMPT 12 — customer care, help and training, where the
+ * teacher's 30 November design draws them (D19). Each test in a fresh org,
+ * as a member.
  *
  * What is asserted:
- *   - the care strip sits under the Menu bar: the care button, Post a lead,
- *     the Library;
- *   - the care popover gives the two help addresses as mail links and NO
- *     phone row while the phone is not set — never the design's placeholder
- *     number; the sidebar's line gives the Costume designer help address, and
- *     the sidebar's button opens the same popover;
- *   - a value changed in the platform's settings is what the popover, the
- *     sidebar and /care show after a reload, and a phone, once set, brings
- *     its row, labelled with the hours;
- *   - the training videos — from the Library's folder, the popover's button
- *     and /care — are the published ones, with their lengths, and an
- *     unpublished one is nowhere;
+ *   - his top bar carries Support, Post a lead and My Library;
+ *   - his Support panel gives the help address as a mail link and the hours,
+ *     and NO WhatsApp row while the phone is not set — never a placeholder
+ *     number; Escape closes it and gives focus back to Support;
+ *   - a value changed in the platform's settings is what the panel, the chat
+ *     corner and /care show after a reload, and a phone, once set, brings the
+ *     WhatsApp row and the corner's phone;
+ *   - the training videos — from the Library's folder and /care — are the
+ *     published ones, with their lengths, and an unpublished one is nowhere;
  *   - Post a lead opens Prompt 9's form;
  *   - signed out, /care still gives the addresses and hours.
  *
@@ -37,53 +35,47 @@ async function setCare(key: string, value: string | null): Promise<void> {
   });
 }
 
-test('the strip, the popover and the sidebar give the care details, with no phone row until one is set', async ({ page, context }) => {
+test('his Support panel gives the help address and hours, with no WhatsApp row until a phone is set', async ({ page, context }) => {
   const org = await seedOrg('care-strip');
   await useSession(context, org);
   await page.goto('/dashboard');
 
-  await expect(page.getByTestId('care-strip')).toBeVisible();
-  await expect(page.getByTestId('care-strip-care')).toHaveAccessibleName('Customer care');
-  await expect(page.getByTestId('care-strip-post')).toHaveAttribute('href', '/gigs?post=1');
-  await expect(page.getByTestId('care-strip-library')).toHaveAttribute('href', '/library');
-  await expect(page.getByTestId('sidebar-care-mail')).toHaveText(`✉ ${DESIGN.designer}`);
+  const support = page.getByTestId('care-strip-care');
+  await expect(support).toHaveAccessibleName('Support');
+  await expect(page.getByTestId('studio-post-lead')).toBeVisible();
+  await expect(page.getByTestId('menu-library')).toBeVisible();
 
-  await page.getByTestId('care-strip-care').click();
-  const pop = page.getByTestId('care-pop');
-  await expect(pop).toBeVisible();
-  await expect(pop.getByRole('heading')).toHaveText('We’re here to help');
-  await expect(page.getByTestId('care-pop-row')).toHaveCount(2);
-  await expect(page.getByTestId('care-pop-software')).toHaveAttribute('href', `mailto:${DESIGN.software}`);
-  await expect(page.getByTestId('care-pop-designer')).toHaveAttribute('href', `mailto:${DESIGN.designer}`);
-  await expect(page.locator('[data-testid="care-pop-row"][data-row="phone"]')).toHaveCount(0);
-  await expect(pop).not.toContainText('98200');
-  await expect(page.getByTestId('care-strip-care')).toHaveAttribute('aria-expanded', 'true');
+  await support.click();
+  const panel = page.getByTestId('support-panel');
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('h5')).toHaveText('How can we help?');
+  await expect(panel).toContainText(DESIGN.hours);
+  await expect(page.getByTestId('support-email')).toHaveAttribute('href', `mailto:${DESIGN.software}`);
+  await expect(page.getByTestId('support-whatsapp')).toHaveCount(0);
+  await expect(panel).not.toContainText('98200');
+  await expect(support).toHaveAttribute('aria-expanded', 'true');
 
   // Escape closes it and gives focus back to the button that opened it.
   await page.keyboard.press('Escape');
-  await expect(pop).toHaveCount(0);
-  await expect(page.getByTestId('care-strip-care')).toBeFocused();
-
-  // The sidebar's care button opens the same popover.
-  await page.getByTestId('sidebar-care').click();
-  await expect(page.getByTestId('care-pop')).toBeVisible();
-  await expect(page.getByTestId('care-pop-designer')).toHaveText(DESIGN.designer);
+  await expect(page.getByTestId('support-panel')).toHaveCount(0);
+  await expect(support).toBeFocused();
 });
 
-test('a changed setting is what the popover, the sidebar and /care show after a reload; a phone brings its row', async ({ page, context }) => {
+test('a changed setting is what the panel, the chat corner and /care show after a reload; a phone brings its rows', async ({ page, context }) => {
   const org = await seedOrg('care-change');
   await useSession(context, org);
   try {
+    await setCare('care.emailSoftware', 'software@studio.example');
     await setCare('care.emailDesigner', 'designers@studio.example');
     await setCare('care.phone', PHONE);
     await page.goto('/library');
-    await expect(page.getByTestId('sidebar-care-mail')).toHaveText('✉ designers@studio.example');
     await page.getByTestId('care-strip-care').click();
-    await expect(page.getByTestId('care-pop-designer')).toHaveText('designers@studio.example');
-    const phone = page.locator('[data-testid="care-pop-row"][data-row="phone"]');
-    await expect(phone).toHaveCount(1);
-    await expect(phone).toContainText(`Customer care · ${DESIGN.hours}`);
-    await expect(page.getByTestId('care-pop-phone')).toHaveAttribute('href', 'tel:+442079460018');
+    await expect(page.getByTestId('support-email')).toHaveAttribute('href', 'mailto:software@studio.example');
+    await expect(page.getByTestId('support-whatsapp')).toContainText(PHONE);
+    await expect(page.getByTestId('support-whatsapp')).toHaveAttribute('href', 'https://wa.me/442079460018');
+    await page.keyboard.press('Escape');
+    await page.getByTestId('ai-helper-toggle').click();
+    await expect(page.locator('[data-testid="ai-helper"] .sv-cph')).toHaveAttribute('href', 'tel:+442079460018');
 
     await page.goto('/care');
     await expect(page.getByTestId('care-contact')).toHaveCount(4);
@@ -91,12 +83,13 @@ test('a changed setting is what the popover, the sidebar and /care show after a 
     await expect(page.locator('[data-testid="care-contact"][data-contact="phone"] a')).toHaveAttribute('href', 'tel:+442079460018');
     await expect(page.locator('[data-testid="care-contact"][data-contact="hours"]')).toContainText(DESIGN.hours);
   } finally {
+    await setCare('care.emailSoftware', DESIGN.software);
     await setCare('care.emailDesigner', DESIGN.designer);
     await setCare('care.phone', null);
   }
 });
 
-test('the training videos are the published ones, with their lengths: from the Library, the popover and /care', async ({ page, context }) => {
+test('the training videos are the published ones, with their lengths: from the Library and /care', async ({ page, context }) => {
   const org = await seedOrg('care-training');
   await useSession(context, org);
   // A fixture for the READ path: the measuring is asserted with a real upload in admin-care.spec.ts.
@@ -129,13 +122,6 @@ test('the training videos are the published ones, with their lengths: from the L
     await page.keyboard.press('Escape');
     await expect(pane).toBeHidden();
 
-    await page.getByTestId('care-strip-care').click();
-    await page.getByTestId('care-pop-training').click();
-    await expect(page.getByTestId('care-train')).toBeVisible();
-    await expect(page.getByTestId('care-train').getByTestId('training-video')).toHaveCount(published);
-    await page.getByTestId('care-train-close').click();
-    await expect(page.getByTestId('care-train')).toBeHidden();
-
     await page.goto('/care');
     await expect(page.getByTestId('care-training').getByTestId('training-video')).toHaveCount(published);
     await expect(page.getByTestId('care-training').locator(`[data-video="${hidden?.video ?? ''}"]`)).toHaveCount(0);
@@ -147,12 +133,13 @@ test('the training videos are the published ones, with their lengths: from the L
   }
 });
 
-test('Post a lead, on the strip, opens the leads form', async ({ page, context }) => {
+test('Post a lead, in the top bar, opens the leads form', async ({ page, context }) => {
   const org = await seedOrg('care-post');
   await useSession(context, org);
   await page.goto('/dashboard');
+  await page.getByTestId('studio-post-lead').click();
   await page.getByTestId('care-strip-post').click();
-  await expect(page).toHaveURL(/\/gigs\?post=1$/);
+  await expect(page).toHaveURL(/\/gigs\?post=1&/);
   await expect(page.getByTestId('gig-form')).toBeVisible();
 });
 
@@ -162,5 +149,5 @@ test('signed out, /care gives the addresses and hours above the sign-in panel, a
   await expect(page.getByTestId('care-contact')).toHaveCount(3);
   await expect(page.locator('[data-testid="care-contact"][data-contact="software"] a')).toHaveAttribute('href', `mailto:${DESIGN.software}`);
   await expect(page.locator('[data-testid="care-contact"][data-contact="hours"]')).toContainText(DESIGN.hours);
-  await expect(page.getByTestId('care-strip')).toHaveCount(0);
+  await expect(page.getByTestId('care-strip-care')).toHaveCount(0);
 });

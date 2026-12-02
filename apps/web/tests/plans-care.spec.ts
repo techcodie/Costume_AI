@@ -12,7 +12,7 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { seedOrg, useSession } from './fixtures';
+import { openHelp, seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 
 test('plans are priced beside your real use; care shows the platform’s details and drafts to the team', async ({ page, context }) => {
@@ -66,7 +66,7 @@ test('plans are priced beside your real use; care shows the platform’s details
 
   // Help reaches Customer care from any page; Settings reaches Plans.
   await page.goto('/gigs');
-  await page.getByTestId('help-button').click();
+  await openHelp(page);
   await expect(page.getByTestId('help-care')).toHaveAttribute('href', '/care');
   await page.goto('/settings');
   await expect(page.getByTestId('settings-plan-now')).toHaveText('Plus — trial, 14 days left. Plans & pricing · Billing');
