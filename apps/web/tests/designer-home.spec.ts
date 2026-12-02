@@ -243,7 +243,7 @@ test.describe('the libraries', () => {
     await page.getByTestId('clients-sub-houses').click();
     await page.getByTestId(`clients-house-open-${ids.lantern}`).click();
     await expect(page).toHaveURL(new RegExp(`/houses/${ids.lantern}$`));
-    await expect(page.locator(`[data-testid="house-profile"][data-house="${ids.lantern}"]`)).toBeVisible();
+    await expect(page.locator(`[data-testid="hb-house-profile"][data-house="${ids.lantern}"]`)).toHaveAttribute("data-state", "ready");
   });
 
   test('closet: a piece saved with the category the select showed, badged, counted and found by preview36\'s select', async ({ page, context }) => {

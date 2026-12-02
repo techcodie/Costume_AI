@@ -428,3 +428,15 @@ export const STUDIO_ENTRY_IDS: Readonly<Record<string, string>> = {
   'dh-moodboards': 'designer-entry-moodboards', 'dh-made-to-measure': 'designer-entry-made-to-measure',
   'dh-measurements': 'designer-entry-measurements', 'dh-styling': 'designer-entry-styling', 'dh-tech-packs': 'designer-entry-tech-packs',
 };
+
+/**
+ * His colours that his 30 November stylesheet writes inline in his templates
+ * rather than as a variable: the Research mark's violet, the panels' tile tints,
+ * WhatsApp's green. Kept here, once, so no component carries a copy
+ * (tests/no-hardcoded-colour).
+ */
+export const SV_COLOUR = {
+  research: '#7a3cff', researchDeep: '#1e1b4b', researchPaper: '#ece4ff', researchInk: '#2a2350',
+  researchBand: 'linear-gradient(120deg,#ffe4ec,#ece4ff,#d9f4ea)',
+  ink: '#1a1a1a', soonFallback: '#1a14b8', readNote: '#6b6a85', unreadNote: '#5b3fd0', settings: '#0b7285', whatsapp: '#0f8f57',
+} as const;

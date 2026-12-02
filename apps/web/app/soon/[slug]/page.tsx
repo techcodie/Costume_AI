@@ -9,7 +9,7 @@ import { notFound } from 'next/navigation';
 import { PageShell } from '../../../components/PageShell';
 import { NoSession } from '../../../components/StatePanels';
 import { readSession } from '../../../lib/proxy';
-import { STUDIO_SIDE, STUDIO_TOP, SOON } from '../../../lib/studio';
+import { STUDIO_SIDE, STUDIO_TOP, SOON, SV_COLOUR } from '../../../lib/studio';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,14 +20,14 @@ export default async function SoonPage({ params }: { params: Promise<{ slug: str
   if ((await readSession()) === null) return <PageShell active={`soon-${slug}`} title={page.title} crumb="Not signed in"><NoSession /></PageShell>;
   const group = STUDIO_SIDE.find((g) => g.n === page.where);
   const menu = Object.values(STUDIO_TOP).find((m) => m.n === page.where);
-  const c = group?.c ?? menu?.c ?? '#1a14b8';
+  const c = group?.c ?? menu?.c ?? SV_COLOUR.soonFallback;
   const back = group === undefined ? '/designer' : `/studio/${group.slug}`;
   return (
     <PageShell active={`soon-${slug}`} title={page.title} crumb={page.caption} bare>
       <div className="sv-own" data-testid="coming-soon" data-soon={slug}>
         <div className="sv-hh" style={{ '--sv-c': c, '--sv-bgc': group?.bg ?? '#eee' } as React.CSSProperties}>
           <div>
-            <h3>{page.title}</h3>
+            <h1 className="sv-hh-t">{page.title}</h1>
             <p>{page.where} · {page.caption}</p>
             <span className="sv-soon">Coming soon</span>
             <div><Link href={back} className="sv-soon-back">Back to {group?.n ?? 'Designer House'}</Link></div>

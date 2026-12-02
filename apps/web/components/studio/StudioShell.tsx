@@ -18,13 +18,13 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { OPEN_CARE_EVENT, type CareContacts } from '../../lib/care';
 import { applyTheme, currentTheme, DEFAULT_THEME, restoreBootAttributes } from '../../lib/themes';
 import type { NavCounts } from '../../lib/nav';
-import { STUDIO_LEFT, STUDIO_ORDER, STUDIO_PATTERN, STUDIO_RIGHT, STUDIO_TOP, type StudioGroup, type StudioMenu } from '../../lib/studio';
+import { STUDIO_LEFT, STUDIO_ORDER, STUDIO_PATTERN, STUDIO_RIGHT, STUDIO_TOP, SV_COLOUR, type StudioGroup, type StudioMenu } from '../../lib/studio';
 import { useEvents } from '../../lib/use-events';
 import { Arr, BellPanel, LeadPanel, MixPanel, RegisterPanel, ResearchComposer, SearchPanel, SupportPanel } from './StudioPanels';
 import { ResearchIcon, StudioIcon } from './StudioIcon';
 import { STUDIO_CHAT_EVENT, StudioChat } from './StudioChat';
 
-export interface StudioMe { name: string; roleLabel: string }
+export interface StudioMe { name: string; roleLabel: string; plan: { name: string } | null }
 
 /** A role's own bar (a tailor's, a student's): his buttons, holding that role's links. */
 export type StudioBarItem =
@@ -121,26 +121,38 @@ export function StudioShell({
   useEffect(() => { if (me !== null) void readUnread(); }, [me, readUnread]);
   useEvents(['notification'], () => { void readUnread(); });
 
+  /*
+   * What is open, mirrored for the handlers below. AN UPDATER FUNCTION MUST BE PURE: React calls it
+   * again whenever it rebases a queued update — during a navigation's render, for one — and a timer,
+   * a nested setState or a focus() inside it then runs mid-render. Closing a menu by Escape or a
+   * click in the same event as a page's own router.replace (the moodboard studio's Customize and
+   * Escape) left that navigation never committing. So the decisions read these refs, and every
+   * setState below is a plain value.
+   */
+  const curRef = useRef<string | null>(null);
+  const upRef = useRef<Up | null>(null);
+  const pinnedRef = useRef(false);
+  /* Every write goes through these, so a handler in the same event reads what was just set. */
+  const putCur = useCallback((v: string | null) => { curRef.current = v; setCur(v); }, []);
+  const putUp = useCallback((v: Up | null) => { upRef.current = v; setUp(v); }, []);
+
   /* His close(): the panel plays its closing animation for 170 ms, then hides. */
   const close = useCallback(() => {
     /* A hover that was about to open a dropdown does not, once it has been closed (a click, then Escape at once). */
     clearTimeout(ht.current);
-    setPinned(false);
-    setCur((was) => {
-      if (was !== null) {
-        setClosing(true);
-        clearTimeout(ct.current);
-        ct.current = setTimeout(() => { setClosing(false); setPnPos({}); }, 170);
-      }
-      return null;
-    });
-  }, []);
-  const closeUp = useCallback(() => setUp(null), []);
+    if (pinnedRef.current) { pinnedRef.current = false; setPinned(false); }
+    if (curRef.current === null) return;
+    putCur(null);
+    setClosing(true);
+    clearTimeout(ct.current);
+    ct.current = setTimeout(() => { setClosing(false); setPnPos({}); }, 170);
+  }, [putCur]);
+  const closeUp = useCallback(() => putUp(null), [putUp]);
 
   /* His open(k, b): the dropdown spans the menu row's width, just below it — held to the window, as the row is. */
   const openMenu = useCallback((k: string) => {
     clearTimeout(ht.current);
-    setUp(null);
+    putUp(null);
     clearTimeout(ct.current);
     setClosing(false);
     const mr = mrow.current;
@@ -148,19 +160,19 @@ export function StudioShell({
       const m = mr.getBoundingClientRect();
       setPnPos({ top: `${m.bottom}px`, left: `${m.left}px`, right: `${document.documentElement.clientWidth - m.right}px` });
     }
-    setCur(k);
-  }, []);
+    putCur(k);
+  }, [putCur, putUp]);
 
   /* His openUp(u, b): a small panel under its button, kept inside the frame. */
   const openUp = useCallback((u: Up, b: HTMLElement) => {
     close();
-    if (up === u) { setUp(null); return; }
+    if (upRef.current === u) { putUp(null); return; }
     upOpener.current = b;
     const br = b.getBoundingClientRect();
     const l = Math.max(14, Math.min(br.right - 320, document.documentElement.clientWidth - 334));
     setUpPos({ left: `${l}px`, top: `${br.bottom + 8}px` });
-    setUp(u);
-  }, [close, up]);
+    putUp(u);
+  }, [close, putUp]);
 
   const sched = useCallback(() => {
     clearTimeout(lt.current);
@@ -177,7 +189,7 @@ export function StudioShell({
 
   const hoverOpen = (k: string): void => {
     clearTimeout(ht.current);
-    ht.current = setTimeout(() => { if (cur !== k) openMenu(k); }, 70);
+    ht.current = setTimeout(() => { if (curRef.current !== k) openMenu(k); }, 70);
   };
 
   /* `openCare()` from anywhere in the app opens his Support panel, under its button. */
@@ -194,11 +206,13 @@ export function StudioShell({
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape') return;
       close();
-      setUp((was) => { if (was !== null) upOpener.current?.focus(); return null; });
+      if (upRef.current === null) return;
+      putUp(null);
+      upOpener.current?.focus();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [close]);
+  }, [close, putUp]);
 
   const chooseTone = (t: Tone): void => {
     setTone(t);
@@ -227,6 +241,7 @@ export function StudioShell({
 
   const pin = (e: React.MouseEvent): void => {
     if (cur !== 'rs' || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    pinnedRef.current = true;
     setPinned(true);
     say('Pinned. It stays open until you press Close');
   };
@@ -249,7 +264,7 @@ export function StudioShell({
     );
   };
   const rs = (
-    <button key="rs" type="button" className={`sv-nb sv-rs${cur === 'rs' ? ' sv-on' : ''}`} data-k="rs" style={{ '--sv-c': '#7a3cff' } as React.CSSProperties}
+    <button key="rs" type="button" className={`sv-nb sv-rs${cur === 'rs' ? ' sv-on' : ''}`} data-k="rs" style={{ '--sv-c': SV_COLOUR.research } as React.CSSProperties}
       aria-expanded={cur === 'rs'} data-testid="workspace-ai-research"
       onClick={() => { if (cur !== 'rs') openMenu('rs'); }} onDoubleClick={pin}>
       <span className="sv-rsi"><ResearchIcon s={20} /></span>
@@ -298,7 +313,7 @@ export function StudioShell({
               aria-pressed={!sbOff} disabled={!hydrated} data-testid="sidebar-menu"
               onClick={() => {
                 /* Shown now: opened by hand, or not folded on a window wide enough to show it unasked. */
-                const shown = !sbOff && (sbOn || window.matchMedia('(min-width: 901px)').matches);
+                const shown = !sbOff && (sbOn || window.matchMedia('(min-width: 768px)').matches);
                 side(shown);
               }}>
               <StudioIcon n="menu" s={17} sw={2} />
@@ -367,7 +382,8 @@ export function StudioShell({
                     {me === null
                       ? <><span className="sv-bw-r">Not signed in</span><Link href="/sign-in" className="sv-l"><u data-auth="login">Login</u></Link></>
                       : <><span className="sv-bw-r">{me.roleLabel}</span><u data-signout="" role="button" tabIndex={0} onClick={signOut}
-                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') signOut(); }} data-testid="sidebar-sign-out">Sign out</u></>}
+                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') signOut(); }} data-testid="sidebar-sign-out">Sign out</u>
+                          {me.plan === null ? null : <Link href="/plans" className="sv-l" data-testid="plan-chip"><u>{me.plan.name} plan ›</u></Link>}</>}
                   </small>
                 </div>
                 <button type="button" disabled={!hydrated} className="sv-x" data-sbclose="" title="Collapse" aria-label="Collapse" onClick={() => side(true)}><StudioIcon n="close" s={14} /></button>

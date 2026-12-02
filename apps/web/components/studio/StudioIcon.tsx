@@ -1,3 +1,4 @@
+import { SV_COLOUR } from '../../lib/studio';
 import { STUDIO_ICONS, type StudioIconName } from '../../lib/studio-icons';
 
 /** The teacher's `ic(name, size, stroke)`: one stroke icon from his set, drawn exactly as his file draws it. */
@@ -14,7 +15,7 @@ export function ResearchIcon({ s = 20 }: { s?: number }): React.ReactElement {
   return (
     <svg className="sv-rsflip" width={s} height={s} viewBox="0 0 26 26" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <defs>
-        <linearGradient id="rsg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#7a3cff" /><stop offset="1" stopColor="#1e1b4b" /></linearGradient>
+        <linearGradient id="rsg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={SV_COLOUR.research} /><stop offset="1" stopColor={SV_COLOUR.researchDeep} /></linearGradient>
       </defs>
       <g transform="translate(-.4 0) scale(.95)">
         <g className="sv-rfa">
@@ -23,14 +24,14 @@ export function ResearchIcon({ s = 20 }: { s?: number }): React.ReactElement {
           <path d="M7.4 17c3 1.3 6.2 1.3 9.2 0" stroke="#fff" strokeOpacity=".35" strokeWidth="1.1" />
         </g>
         <g className="sv-rfb">
-          <path d="M6.4 2.8h7.8l4.6 4.6v13.4a1.2 1.2 0 0 1-1.2 1.2H6.4a1.2 1.2 0 0 1-1.2-1.2V4a1.2 1.2 0 0 1 1.2-1.2z" fill="#ece4ff" stroke="#2a2350" strokeWidth="1.6" />
-          <path d="M14.2 2.8v4.8h4.6" stroke="#2a2350" strokeWidth="1.4" />
-          <path d="M8.6 12h7M8.6 15.2h7M8.6 18.2h4" stroke="#7a3cff" strokeWidth="1.5" />
+          <path d="M6.4 2.8h7.8l4.6 4.6v13.4a1.2 1.2 0 0 1-1.2 1.2H6.4a1.2 1.2 0 0 1-1.2-1.2V4a1.2 1.2 0 0 1 1.2-1.2z" fill={SV_COLOUR.researchPaper} stroke={SV_COLOUR.researchInk} strokeWidth="1.6" />
+          <path d="M14.2 2.8v4.8h4.6" stroke={SV_COLOUR.researchInk} strokeWidth="1.4" />
+          <path d="M8.6 12h7M8.6 15.2h7M8.6 18.2h4" stroke={SV_COLOUR.research} strokeWidth="1.5" />
         </g>
       </g>
       <g transform="translate(5.2 4.6) scale(.82)">
-        <path className="sv-inkl" d="M9.4 22.6h5.4" stroke="#7a3cff" strokeWidth="1.7" />
-        <g className="sv-pen" stroke="#7a3cff" strokeWidth="1.9" fill="#ece4ff">
+        <path className="sv-inkl" d="M9.4 22.6h5.4" stroke={SV_COLOUR.research} strokeWidth="1.7" />
+        <g className="sv-pen" stroke={SV_COLOUR.research} strokeWidth="1.9" fill={SV_COLOUR.researchPaper}>
           <path d="M20.4 11.4a1.7 1.7 0 0 1 0 2.4l-6.3 6.3-3.2.7.7-3.2 6.3-6.2a1.7 1.7 0 0 1 2.5 0z" />
         </g>
       </g>

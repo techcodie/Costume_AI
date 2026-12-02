@@ -93,13 +93,26 @@
 }
 
 /*
- * ON A PHONE OR A NARROW TABLET his side menu would take the whole window and
- * leave the page a sliver. There it starts folded, exactly as his own close
- * button folds it (his .sb-off rules), and his menu button opens it; once
- * opened (.sv-sb-on) it stays as he draws it.
+ * A TABLET (768–900px): beside the page his side menu would leave it too narrow
+ * to hold its tables, so it stands ABOVE the page instead, full width — the
+ * app's shell has stacked here since it was first measured (responsive-surfaces).
+ * It is still there to navigate by, and his close button still folds it.
  */
-@media (max-width: 900px) {
-  .sv-stage:not(.sv-sb-on) .sv-sb { width: 0; padding: 0; overflow: hidden; }
+@media (min-width: 768px) and (max-width: 900px) {
+  .sv-root .sv-body { flex-direction: column; align-items: stretch; }
+  .sv-root .sv-stage:not(.sv-sb-off) .sv-sb { position: static; width: auto; height: auto; overflow: visible; }
+}
+
+/*
+ * ON A PHONE his side menu would take the whole window and leave the page a
+ * sliver. There it starts folded, exactly as his own close button folds it
+ * (his .sb-off rules), and his menu button opens it; once opened (.sv-sb-on)
+ * it stays as he draws it.
+ */
+@media (max-width: 767px) {
+  /* No animation for a fold the WINDOW caused: a page measuring itself mid-fold would read a layout
+     that is still moving (actor-anchors caught it). His own buttons still animate it (.sv-sb-on). */
+  .sv-stage:not(.sv-sb-on) .sv-sb { width: 0; padding: 0; overflow: hidden; transition: none; }
   .sv-stage:not(.sv-sb-on) .sv-opn { display: grid; }
   .sv-stage:not(.sv-sb-on) .sv-tb .sv-ub { width: auto; }
 }
@@ -120,3 +133,20 @@
 /* COMING SOON, in his hub heading's own classes; only the pill is ours. */
 .sv-soon { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; padding: 6px 12px; border-radius: 999px; font: 600 11px var(--sv-fm); letter-spacing: .12em; text-transform: uppercase; color: var(--sv-c, #1a14b8); background: color-mix(in srgb, var(--sv-c, #1a14b8) 12%, #fff); }
 .sv-soon-back { display: inline-block; margin-top: 18px; font: 600 12.5px var(--sv-fb); color: var(--sv-c, #1a14b8); text-decoration: underline; text-underline-offset: 3px; }
+
+/*
+ * HIS GROUP PAGES' TITLE IS THE PAGE'S HEADING. He draws it as an h3; a page
+ * needs one h1 to be navigable by its headings, so it is one — with exactly
+ * his h3's values (his last .hh h3 rule), so it looks as he drew it.
+ */
+.sv-hh h1.sv-hh-t { font: 700 34px/1 var(--sv-fd); margin: 0; color: var(--sv-ink); letter-spacing: .03em; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.sv-hh h1.sv-hh-t .sv-chosen { flex-basis: auto !important; justify-content: flex-start !important; font: 500 11px var(--sv-fb); letter-spacing: 0; text-transform: none; gap: 6px; align-items: center; }
+
+/*
+ * HIS ROOT MUST NOT BE A SCROLL CONTAINER. His `html, body` rule sets
+ * overflow-x:auto, which makes overflow-y auto too: the root then holds every
+ * sticky piece inside a box that never scrolls, and the side menu travels away
+ * with the page (scene-studio.spec caught it). Clip stops sideways overflow the
+ * same way and makes no scroll container.
+ */
+.sv-root { overflow: visible; overflow-x: clip; height: auto; }

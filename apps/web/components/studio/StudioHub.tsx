@@ -66,7 +66,7 @@ export function StudioHub({ group, number, counts, types }: { group: StudioGroup
       <div className="sv-hh" style={tint}>
         <span className="sv-hn">{String(number).padStart(2, '0')}</span>
         <div>
-          <h3>{group.n}<span className="sv-chosen" data-ch="" /></h3>
+          <h1 className="sv-hh-t">{group.n}<span className="sv-chosen" data-ch="" /></h1>
           <p>{group.cap}</p>
         </div>
         <div className="sv-hr">

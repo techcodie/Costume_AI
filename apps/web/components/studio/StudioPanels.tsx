@@ -15,7 +15,7 @@ import { OPEN_HELP_EVENT } from '../HelpPanel';
 import { NeedsYou } from '../NeedsYou';
 import type { NavCounts } from '../../lib/nav';
 import { ENTITY_KINDS, hrefFor, isEntityKey, nounFor, type EntityKey } from '../../lib/entities';
-import { STUDIO_ENTRY_IDS, STUDIO_ORDER, STUDIO_ROLES, studioSearchable, type StudioMenu } from '../../lib/studio';
+import { STUDIO_ENTRY_IDS, STUDIO_ORDER, STUDIO_ROLES, SV_COLOUR, studioSearchable, type StudioMenu } from '../../lib/studio';
 import { ResearchIcon, StudioIcon, WhatsAppIcon } from './StudioIcon';
 
 const letter = (x: number): string => String.fromCharCode(65 + x);
@@ -82,7 +82,7 @@ export function RegisterPanel({ me, onClose, onSignOut }: {
 }): React.ReactElement {
   return (
     <>
-      <div className="sv-mxl" style={{ '--sv-c': '#1a1a1a' } as React.CSSProperties}>
+      <div className="sv-mxl" style={{ '--sv-c': SV_COLOUR.ink } as React.CSSProperties}>
         {me === null ? (
           <>
             <span className="sv-rav sv-g"><StudioIcon n="user" s={26} sw={1.8} /></span>
@@ -169,7 +169,7 @@ export function ResearchComposer({ onClose, onSoon, onRun }: {
     <div className="sv-cmp sv-cmp2" data-testid="research-composer">
       <div className="sv-prow">
         <div className="sv-pbar">
-          <span className="sv-rsi" style={{ background: 'linear-gradient(120deg,#ffe4ec,#ece4ff,#d9f4ea)' }}><ResearchIcon s={20} /></span>
+          <span className="sv-rsi" style={{ background: SV_COLOUR.researchBand }}><ResearchIcon s={20} /></span>
           <textarea ref={ta} className="sv-ta" rows={1} data-typing="" placeholder={ph} value={q} aria-label="Ask Costume AI Research"
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onRun(q); } }} />
@@ -319,7 +319,7 @@ export function BellPanel({ unread, onClose, onRead }: { unread: number | null; 
         : items.length === 0 ? <p data-testid="bell-empty">Nothing yet.</p> : items.slice(0, 8).map((n) => {
           const inner = (
             <>
-              <span className="sv-tile" style={{ '--sv-c': n.read ? '#6b6a85' : '#5b3fd0' } as React.CSSProperties}><StudioIcon n="bell" s={16} /></span>
+              <span className="sv-tile" style={{ '--sv-c': n.read ? SV_COLOUR.readNote : SV_COLOUR.unreadNote } as React.CSSProperties}><StudioIcon n="bell" s={16} /></span>
               <span><b>{n.title}</b>{n.body === '' ? null : <small>{n.body}</small>}</span>
               <span className="sv-cnt">{ago(n.at)}</span>
             </>
@@ -329,7 +329,7 @@ export function BellPanel({ unread, onClose, onRead }: { unread: number | null; 
             : <Link key={n.id} href={n.link} className="sv-ur sv-a" onClick={onClose} data-testid="bell-item" data-notification={n.id}>{inner}</Link>;
         })}
       <Link href="/account/notifications" className="sv-ur sv-a" onClick={onClose} data-testid="bell-settings">
-        <span className="sv-tile" style={{ '--sv-c': '#0b7285' } as React.CSSProperties}><StudioIcon n="cog" s={16} /></span>
+        <span className="sv-tile" style={{ '--sv-c': SV_COLOUR.settings } as React.CSSProperties}><StudioIcon n="cog" s={16} /></span>
         <span><b>Which ones are emailed to you</b><small>Notification settings</small></span>
       </Link>
     </div>
@@ -353,34 +353,34 @@ export function SupportPanel({ care, hasHelp, onClose, onChat, onSoon }: {
       <h5>How can we help?</h5>
       <p>{care === null ? 'The help addresses could not be read.' : care.hours}</p>
       <button type="button" className="sv-ur" data-uact="Chat with us" onClick={onChat}>
-        <span className="sv-tile" style={{ '--sv-c': '#0f8f57' } as React.CSSProperties}><StudioIcon n="chat" s={16} /></span>
+        <span className="sv-tile" style={{ '--sv-c': SV_COLOUR.whatsapp } as React.CSSProperties}><StudioIcon n="chat" s={16} /></span>
         <span><b>Chat with us</b><small>Start a live chat</small></span>
       </button>
       {care?.phone == null ? null : (
         <a className="sv-ur sv-a" href={waHref(care.phone)} target="_blank" rel="noopener noreferrer" data-uact="WhatsApp" data-testid="support-whatsapp">
-          <span className="sv-tile" style={{ '--sv-c': '#0f8f57' } as React.CSSProperties}><WhatsAppIcon s={17} /></span>
+          <span className="sv-tile" style={{ '--sv-c': SV_COLOUR.whatsapp } as React.CSSProperties}><WhatsAppIcon s={17} /></span>
           <span><b>WhatsApp · {care.phone}</b><small>Message or call us</small></span>
         </a>
       )}
       {care === null ? null : (
         <a className="sv-ur sv-a" href={`mailto:${care.emailSoftware}`} data-uact="Email" data-testid="support-email">
-          <span className="sv-tile" style={{ '--sv-c': '#0f8f57' } as React.CSSProperties}><StudioIcon n="send" s={16} /></span>
+          <span className="sv-tile" style={{ '--sv-c': SV_COLOUR.whatsapp } as React.CSSProperties}><StudioIcon n="send" s={16} /></span>
           <span><b>Email</b><small>{care.emailSoftware}</small></span>
         </a>
       )}
       <button type="button" className="sv-ur" data-uact="Schedule a call" onClick={() => onSoon('Schedule a call')}>
-        <span className="sv-tile" style={{ '--sv-c': '#0f8f57' } as React.CSSProperties}><StudioIcon n="cal" s={16} /></span>
+        <span className="sv-tile" style={{ '--sv-c': SV_COLOUR.whatsapp } as React.CSSProperties}><StudioIcon n="cal" s={16} /></span>
         <span><b>Schedule a call</b><small>Pick a 15-minute slot</small></span>
       </button>
       {hasHelp ? (
         <button type="button" className="sv-ur" data-uact="Help centre" data-testid="support-help-centre"
           onClick={() => { onClose(); window.dispatchEvent(new Event(OPEN_HELP_EVENT)); }}>
-          <span className="sv-tile" style={{ '--sv-c': '#0f8f57' } as React.CSSProperties}><StudioIcon n="book" s={16} /></span>
+          <span className="sv-tile" style={{ '--sv-c': SV_COLOUR.whatsapp } as React.CSSProperties}><StudioIcon n="book" s={16} /></span>
           <span><b>Help centre</b><small>Guides and videos</small></span>
         </button>
       ) : (
         <Link href="/care" className="sv-ur sv-a" data-uact="Help centre" onClick={onClose} data-testid="support-help-centre">
-          <span className="sv-tile" style={{ '--sv-c': '#0f8f57' } as React.CSSProperties}><StudioIcon n="book" s={16} /></span>
+          <span className="sv-tile" style={{ '--sv-c': SV_COLOUR.whatsapp } as React.CSSProperties}><StudioIcon n="book" s={16} /></span>
           <span><b>Help centre</b><small>Guides and videos</small></span>
         </Link>
       )}
