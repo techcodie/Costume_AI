@@ -2969,6 +2969,59 @@ export const budgetLevers = pgTable('budget_levers', {
 ]);
 
 /**
+ * THE SIZE UNIVERSE'S CHARTS — the teacher's design (2 December 2026). Migration 0147.
+ *
+ * PROPOSAL; `packages/**` is Ritik's area. A chart per country, gender and
+ * category that a studio keeps; a cell records whether a person typed it or
+ * started from his template's values (`source`), and is empty until one did.
+ */
+export const sizeUniverseCharts = pgTable('size_universe_charts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  country: text('country').notNull(),
+  gender: text('gender').notNull(),
+  category: text('category').notNull(),
+  title: text('title'),
+  brand: text('brand'),
+  theme: text('theme'),
+  measures: text('measures').array(),
+  sizeFrom: integer('size_from').notNull().default(0),
+  sizeTo: integer('size_to').notNull().default(7),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  uniqueIndex('size_universe_charts_one_per_kind').on(t.orgId, t.country, t.gender, t.category),
+  check('size_universe_charts_country_valid', sql`${t.country} in ('US','UK','EU','IN','JP','KR','CN','ID','AF')`),
+  check('size_universe_charts_gender_valid', sql`${t.gender} in ('women','men','kids')`),
+  check('size_universe_charts_category_usable', sql`btrim(${t.category}) <> '' and length(${t.category}) <= 60`),
+  check('size_universe_charts_text_usable', sql`(${t.title} is null or (btrim(${t.title}) <> '' and length(${t.title}) <= 200))
+    and (${t.brand} is null or (btrim(${t.brand}) <> '' and length(${t.brand}) <= 120))`),
+  check('size_universe_charts_theme_shape', sql`${t.theme} is null or ${t.theme} ~ '^#[0-9a-f]{6}$'`),
+  check('size_universe_charts_measures_known', sql`${t.measures} is null or (cardinality(${t.measures}) <= 30
+    and array_position(${t.measures}, null) is null
+    and (cardinality(${t.measures}) = 0 or array_to_string(${t.measures}, chr(10)) !~ '(?n)^(?!(chest|bust|waist|hip|shoulder|sleeve|toplen|neck|underbust|thigh|rise|inseam|outseam|dresslen|kurtalen|skirtlen|lehlen|jacketlen|shortlen|height)$)'))`),
+  check('size_universe_charts_range_ordered', sql`${t.sizeFrom} between 0 and 7 and ${t.sizeTo} between ${t.sizeFrom} and 7`),
+]);
+
+export const sizeUniverseValues = pgTable('size_universe_values', {
+  chartId: uuid('chart_id').notNull().references(() => sizeUniverseCharts.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  measure: text('measure').notNull(),
+  sizeIndex: integer('size_index').notNull(),
+  valueCm: numeric('value_cm', { precision: 6, scale: 1 }).notNull(),
+  source: text('source').notNull(),
+  updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  updatedAt,
+}, (t) => [
+  primaryKey({ name: 'size_universe_values_pk', columns: [t.chartId, t.measure, t.sizeIndex] }),
+  check('size_universe_values_measure_known', sql`${t.measure} in ('chest', 'bust', 'waist', 'hip', 'shoulder', 'sleeve', 'toplen', 'neck', 'underbust', 'thigh', 'rise', 'inseam', 'outseam', 'dresslen', 'kurtalen', 'skirtlen', 'lehlen', 'jacketlen', 'shortlen', 'height')`),
+  check('size_universe_values_size_in_range', sql`${t.sizeIndex} between 0 and 7`),
+  check('size_universe_values_cm_plausible', sql`${t.valueCm} > 0 and ${t.valueCm} < 300`),
+  check('size_universe_values_source_valid', sql`${t.source} in ('start','typed')`),
+]);
+
+/**
  * THE TAILOR NETWORK — who a production works with. Migration 0072.
  *
  * PROPOSAL; `packages/**` is Ritik's area.

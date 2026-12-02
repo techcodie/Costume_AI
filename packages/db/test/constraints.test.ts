@@ -9875,6 +9875,55 @@ describe('the production house directory (0146)', () => {
   });
 });
 
+/*
+ * 0147 — THE SIZE CHARTS. A chart per country, gender and category; each cell
+ * a body measurement in centimetres, typed or started from the template.
+ */
+describe('the size charts (0147)', () => {
+  const chart = (over: Record<string, unknown> = {}) => () => {
+    const r = { country: 'IN', gender: 'women', category: `Tops ${Math.random()}`, title: null, brand: null, theme: null,
+      measures: null as string[] | null, size_from: 0, size_to: 7, ...over };
+    return sql`insert into size_universe_charts (org_id, country, gender, category, title, brand, theme, measures, size_from, size_to, created_by)
+      values (${ORG}, ${r.country as string}, ${r.gender as string}, ${r.category as string}, ${r.title as string | null}, ${r.brand as string | null},
+        ${r.theme as string | null}, ${r.measures === null ? null : sql.array(r.measures)}::text[], ${r.size_from as number}, ${r.size_to as number}, ${userId}) returning id`;
+  };
+  it('keeps a chart with nothing chosen, and one with all of it', async () => {
+    await expect(chart()()).resolves.toBeDefined();
+    await expect(chart({ title: 'Lead cast tops', brand: 'House', theme: '#4a3a8a', measures: ['bust', 'waist'], size_from: 1, size_to: 5 })()).resolves.toBeDefined();
+  });
+  it('refuses a country, a gender and a blank category it does not know', async () => {
+    await expectCheckViolation('size_universe_charts_country_valid', chart({ country: 'FR' }));
+    await expectCheckViolation('size_universe_charts_gender_valid', chart({ gender: 'unisex' }));
+    await expectCheckViolation('size_universe_charts_category_usable', chart({ category: '  ' }));
+  });
+  it('refuses a blank title or brand, and a colour that is not a hex', async () => {
+    await expectCheckViolation('size_universe_charts_text_usable', chart({ title: ' ' }));
+    await expectCheckViolation('size_universe_charts_text_usable', chart({ brand: '' }));
+    await expectCheckViolation('size_universe_charts_theme_shape', chart({ theme: 'purple' }));
+  });
+  it('refuses a measurement that is not one of his, and a NULL one', async () => {
+    await expectCheckViolation('size_universe_charts_measures_known', chart({ measures: ['bust', 'wingspan'] }));
+    await expectCheckViolation('size_universe_charts_measures_known', () => sql`insert into size_universe_charts (org_id, country, gender, category, measures, created_by)
+      values (${ORG}, 'IN', 'men', 'Null Measure', array['chest', null]::text[], ${userId})`);
+  });
+  it('refuses a size range that runs backwards or off the end', async () => {
+    await expectCheckViolation('size_universe_charts_range_ordered', chart({ size_from: 5, size_to: 2 }));
+    await expectCheckViolation('size_universe_charts_range_ordered', chart({ size_to: 8 }));
+  });
+  it('keeps a typed cell and a started one, and refuses what is not a body measurement', async () => {
+    const [c] = await chart()();
+    const cell = (measure: string, size: number, cm: number, source: string) => () => sql`insert into size_universe_values
+      (chart_id, org_id, measure, size_index, value_cm, source, updated_by) values (${c?.id ?? ''}, ${ORG}, ${measure}, ${size}, ${cm}, ${source}, ${userId})`;
+    await expect(cell('bust', 2, 90, 'typed')()).resolves.toBeDefined();
+    await expect(cell('waist', 2, 72, 'start')()).resolves.toBeDefined();
+    await expectCheckViolation('size_universe_values_measure_known', cell('wingspan', 2, 90, 'typed'));
+    await expectCheckViolation('size_universe_values_size_in_range', cell('bust', 8, 90, 'typed'));
+    await expectCheckViolation('size_universe_values_cm_plausible', cell('hip', 2, 0, 'typed'));
+    await expectCheckViolation('size_universe_values_cm_plausible', cell('hip', 3, 900, 'typed'));
+    await expectCheckViolation('size_universe_values_source_valid', cell('neck', 2, 35, 'model'));
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -12828,6 +12877,23 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'production_houses_rating_in_halves',
       'production_houses_pay_days_in_range',
       'production_houses_tags_usable',
+      /*
+       * 0147 · the size charts. title, brand, theme and measures are nullable
+       * and each CHECK decides NULL first; measures also refuses a NULL
+       * element apart (array_to_string skips one). Every other column read is
+       * NOT NULL.
+       */
+      'size_universe_charts_country_valid',
+      'size_universe_charts_gender_valid',
+      'size_universe_charts_category_usable',
+      'size_universe_charts_text_usable',
+      'size_universe_charts_theme_shape',
+      'size_universe_charts_measures_known',
+      'size_universe_charts_range_ordered',
+      'size_universe_values_measure_known',
+      'size_universe_values_size_in_range',
+      'size_universe_values_cm_plausible',
+      'size_universe_values_source_valid',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
