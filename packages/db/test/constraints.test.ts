@@ -6039,11 +6039,13 @@ describe('content_types: a vocabulary, with the same shape rules as element_cate
 
   /* 0074 shipped five; 0136 adds the four more that preview36's Content Types lists, sorted so
      the design's eight read in its order with Short Film after them. */
-  it('ships the nine, all enabled, because the picker that reads them ships too', async () => {
+  it('ships the sixteen, all enabled, because the picker that reads them ships too', async () => {
     const rows = await sql<{ key: string; enabled: boolean }[]>`
       select key, enabled from content_types order by sort`;
+    // 0074 and 0136's nine, then 0148's seven from the teacher's "What are you working on today?", after them.
     expect(rows.map((r) => r.key))
-      .toEqual(['feature', 'series', 'ad_film', 'ott', 'music_video', 'reality_show', 'theatre', 'documentary', 'short']);
+      .toEqual(['feature', 'series', 'ad_film', 'ott', 'music_video', 'reality_show', 'theatre', 'documentary', 'short',
+        'web_series', 'tv_commercial', 'fashion_shoot', 'social_film', 'live_concert', 'events', 'wedding']);
     expect(rows.every((r) => r.enabled), 'a seeded type is not selectable').toBe(true);
   });
 
@@ -9943,6 +9945,81 @@ describe('the size charts (0147)', () => {
   });
 });
 
+/*
+ * 0148 — A PRODUCTION'S BRIEF, as the teacher's new-project wizard asks it, and
+ * the star cast as planned (never merged into the parsed roster).
+ */
+describe('a production\'s brief and its planned star cast (0148)', () => {
+  const project = async (): Promise<string> => {
+    const [p] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Brief') returning id`;
+    return p?.id ?? '';
+  };
+  const brief = (over: Record<string, unknown> = {}) => async () => {
+    const id = await project();
+    const r: Record<string, unknown> = { genre: null, category: null, contact_email: null, contact_phone: null, contact_whatsapp: null,
+      costume_lead: null, team_size: null, cast_size: null, script_count: null, planned_scenes: null, shoot_days: null,
+      location_count: null, remarks: null, wardrobe_percent: null,
+      mix_rent: null, mix_buy: null, mix_mtm: null, mix_inhouse: null, mix_upcycle: null, ...over };
+    const v = (k: string): string | number | null => r[k] as string | number | null;
+    return sql`insert into project_details (org_id, project_id, created_by, genre, category, contact_email, contact_phone, contact_whatsapp,
+        costume_lead, team_size, cast_size, script_count, planned_scenes, shoot_days, location_count, remarks, wardrobe_percent,
+        mix_rent, mix_buy, mix_mtm, mix_inhouse, mix_upcycle)
+      values (${ORG}, ${id}, ${userId}, ${v('genre')}, ${v('category')}, ${v('contact_email')}, ${v('contact_phone')}, ${v('contact_whatsapp')},
+        ${v('costume_lead')}, ${v('team_size')}, ${v('cast_size')}, ${v('script_count')}, ${v('planned_scenes')}, ${v('shoot_days')},
+        ${v('location_count')}, ${v('remarks')}, ${v('wardrobe_percent')},
+        ${v('mix_rent')}, ${v('mix_buy')}, ${v('mix_mtm')}, ${v('mix_inhouse')}, ${v('mix_upcycle')})`;
+  };
+  const mix = { mix_rent: 30, mix_buy: 25, mix_mtm: 30, mix_inhouse: 10, mix_upcycle: 5 };
+  it('keeps a brief with nothing answered, and one with every answer', async () => {
+    await expect(brief()()).resolves.toBeDefined();
+    await expect(brief({ genre: 'Period drama', category: 'Sangeet', contact_email: 'desk@studio.example', contact_phone: '+91 98200 00000',
+      contact_whatsapp: '+91 98200 00001', costume_lead: 'A. Rao', team_size: 11, cast_size: 4, script_count: 2, planned_scenes: 96,
+      shoot_days: 40, location_count: 6, remarks: 'Period accuracy first.', wardrobe_percent: 12.5, ...mix })()).resolves.toBeDefined();
+  });
+  it('refuses blank text and an email that is not one', async () => {
+    await expectCheckViolation('project_details_genre_usable', brief({ genre: '  ' }));
+    await expectCheckViolation('project_details_category_usable', brief({ category: '' }));
+    await expectCheckViolation('project_details_contact_email_shape', brief({ contact_email: 'studio at example' }));
+    await expectCheckViolation('project_details_contact_phone_usable', brief({ contact_phone: ' ' }));
+    await expectCheckViolation('project_details_contact_whatsapp_usable', brief({ contact_whatsapp: '' }));
+    await expectCheckViolation('project_details_costume_lead_usable', brief({ costume_lead: ' ' }));
+    await expectCheckViolation('project_details_remarks_usable', brief({ remarks: '   ' }));
+  });
+  it('refuses a negative size or count, and a share outside 0 to 100', async () => {
+    await expectCheckViolation('project_details_team_size_range', brief({ team_size: -1 }));
+    await expectCheckViolation('project_details_cast_size_range', brief({ cast_size: -2 }));
+    await expectCheckViolation('project_details_script_count_range', brief({ script_count: 1001 }));
+    await expectCheckViolation('project_details_planned_scenes_range', brief({ planned_scenes: -5 }));
+    await expectCheckViolation('project_details_shoot_days_range', brief({ shoot_days: -1 }));
+    await expectCheckViolation('project_details_location_count_range', brief({ location_count: -1 }));
+    await expectCheckViolation('project_details_wardrobe_percent_range', brief({ wardrobe_percent: 101 }));
+  });
+  it('refuses a sourcing mix with a weight missing — the NULL is decided, not let through — or out of range', async () => {
+    await expectCheckViolation('project_details_mix_all_or_none', brief({ ...mix, mix_upcycle: null }));
+    await expectCheckViolation('project_details_mix_all_or_none', brief({ mix_rent: 30 }));
+    await expectCheckViolation('project_details_mix_all_or_none', brief({ ...mix, mix_buy: 120 }));
+    await expectCheckViolation('project_details_mix_all_or_none', brief({ ...mix, mix_mtm: -1 }));
+  });
+  const cast = (over: Record<string, unknown> = {}) => async () => {
+    const id = await project();
+    const r: Record<string, unknown> = { client_id: `c-${Math.random()}`, position: 0, actor: 'Rohan Mehta', character_name: 'ALEXEI', billing: 'Lead', ...over };
+    return sql`insert into project_star_cast (org_id, project_id, client_id, position, actor, character_name, billing, created_by)
+      values (${ORG}, ${id}, ${r['client_id'] as string}, ${r['position'] as number}, ${r['actor'] as string}, ${r['character_name'] as string},
+        ${r['billing'] as string | null}, ${userId})`;
+  };
+  it('keeps a planned star, with or without a billing', async () => {
+    await expect(cast()()).resolves.toBeDefined();
+    await expect(cast({ billing: null })()).resolves.toBeDefined();
+  });
+  it('refuses a planned star with no actor, no character, a billing it does not know, or a blank client id', async () => {
+    await expectCheckViolation('project_star_cast_actor_usable', cast({ actor: ' ' }));
+    await expectCheckViolation('project_star_cast_character_name_usable', cast({ character_name: '' }));
+    await expectCheckViolation('project_star_cast_billing_valid', cast({ billing: 'Extra' }));
+    await expectCheckViolation('project_star_cast_client_id_usable', cast({ client_id: '  ' }));
+    await expectCheckViolation('project_star_cast_position_non_negative', cast({ position: -1 }));
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -12917,6 +12994,14 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'size_universe_values_size_in_range',
       'size_universe_values_cm_plausible',
       'size_universe_values_source_valid',
+      // 0148: a production's brief and its planned star cast.
+      'project_details_genre_usable', 'project_details_category_usable', 'project_details_contact_email_shape',
+      'project_details_contact_phone_usable', 'project_details_contact_whatsapp_usable', 'project_details_costume_lead_usable',
+      'project_details_team_size_range', 'project_details_cast_size_range', 'project_details_script_count_range',
+      'project_details_planned_scenes_range', 'project_details_shoot_days_range', 'project_details_location_count_range',
+      'project_details_remarks_usable', 'project_details_wardrobe_percent_range', 'project_details_mix_all_or_none',
+      'project_star_cast_client_id_usable', 'project_star_cast_position_non_negative', 'project_star_cast_actor_usable',
+      'project_star_cast_character_name_usable', 'project_star_cast_billing_valid',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
