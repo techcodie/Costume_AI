@@ -5,7 +5,7 @@
  *   PUT /v1/projects/:id/records/:collection
  *
  * Collections and their kept shapes (`apps/web/lib/project-preview.ts`):
- *   lists  team · locations · songs · merch-plan · brand-deals · glossary · planned-scenes
+ *   lists  team · locations · songs · merch-plan · brand-deals · glossary · planned-scenes · star-cast
  *          PUT { items: Kept[], removed: clientId[] }  →  { items: Kept[] }
  *   docs   details · proposal
  *          PUT Kept  →  Kept
@@ -100,12 +100,26 @@ const LISTS: Record<string, ListSpec> = {
     ],
   },
   glossary: { table: 'project_terms', fields: [t('word', 'word', 120, true), t('meaning', 'meaning', 2000)] },
+  /* 0148 — the star cast as the team plans it (the teacher's step four). Never a parsed character. */
+  'star-cast': {
+    table: 'project_star_cast',
+    fields: [
+      t('actor', 'actor', 120, true), t('character', 'character_name', 120, true),
+      { key: 'billing', column: 'billing', spec: { kind: 'enum', options: ['Lead', 'Supporting', 'Cameo'] } },
+    ],
+  },
   'planned-scenes': {
     table: 'planned_scenes',
     plannedOnly: true,
     fields: [t('number', 'number_label', 20), t('title', 'title', 200, true), { key: 'characters', column: 'characters', spec: { kind: 'textlist', max: 120, items: 50 } }],
   },
 };
+
+/** His five sourcing sliders, in his order. */
+const MIX = [
+  { key: 'mixRent', column: 'mix_rent' }, { key: 'mixBuy', column: 'mix_buy' }, { key: 'mixMtm', column: 'mix_mtm' },
+  { key: 'mixInhouse', column: 'mix_inhouse' }, { key: 'mixUpcycle', column: 'mix_upcycle' },
+] as const;
 
 const DETAILS: Field[] = [
   t('season', 'season', 40), { key: 'episodes', column: 'episodes', spec: { kind: 'int', min: 1, max: 10000 } },
@@ -122,6 +136,21 @@ const DETAILS: Field[] = [
   { key: 'teamFeeExclGst', column: 'team_fee_excl_gst', spec: { kind: 'bool' } },
   { key: 'gstPercent', column: 'gst_percent', spec: { kind: 'percent' } },
   t('draft', 'draft', 4000),
+  /* 0148 — the rest of the teacher's new-project brief. `plannedScenes` is the estimate typed before a
+     script, never a count of the parser's scenes; the mix is five weights or none (checked below). */
+  t('genre', 'genre', 80), t('category', 'category', 80),
+  { key: 'contactEmail', column: 'contact_email', spec: { kind: 'email' } },
+  t('contactPhone', 'contact_phone', 40), t('contactWhatsapp', 'contact_whatsapp', 40), t('costumeLead', 'costume_lead', 120),
+  { key: 'teamSize', column: 'team_size', spec: { kind: 'int', min: 0, max: 10000 } },
+  { key: 'castSize', column: 'cast_size', spec: { kind: 'int', min: 0, max: 10000 } },
+  { key: 'scriptCount', column: 'script_count', spec: { kind: 'int', min: 0, max: 1000 } },
+  { key: 'plannedScenes', column: 'planned_scenes', spec: { kind: 'int', min: 0, max: 100000 } },
+  { key: 'shootDays', column: 'shoot_days', spec: { kind: 'int', min: 0, max: 10000 } },
+  { key: 'locationCount', column: 'location_count', spec: { kind: 'int', min: 0, max: 10000 } },
+  { key: 'firstFitting', column: 'first_fitting_on', spec: { kind: 'date' } },
+  t('remarks', 'remarks', 4000),
+  { key: 'wardrobePercent', column: 'wardrobe_percent', spec: { kind: 'num', min: 0, max: 100 } },
+  ...MIX.map((m): Field => ({ key: m.key, column: m.column, spec: { kind: 'int', min: 0, max: 100 } })),
 ];
 
 async function readProject(tx: OrgTx, id: string): Promise<boolean> {
@@ -265,7 +294,7 @@ async function readDetails(tx: OrgTx, projectId: string): Promise<Record<string,
   if (row === undefined) return out;
   for (const f of DETAILS) {
     const v = toKept(f, row[f.column]);
-    if (v !== '' && v !== false) out[f.key] = v;
+    if (v !== '' && v !== false && v !== null) out[f.key] = v;
   }
   return out;
 }
@@ -276,6 +305,11 @@ async function saveDetails(tx: OrgTx, m: Membership, projectId: string, body: un
   for (const f of DETAILS) values[f.column] = await toColumn(tx, projectId, f, b[f.key]);
   if (values['shoot_start'] !== null && values['shoot_end'] !== null && String(values['shoot_end']) < String(values['shoot_start'])) {
     throw new Refused('shootEnd cannot be before shootStart');
+  }
+  // A mix with a weight missing has no meaning: say which, rather than let the CHECK answer with its name.
+  const weights = MIX.filter((m) => values[m.column] !== null);
+  if (weights.length > 0 && weights.length < MIX.length) {
+    throw new Refused(`the sourcing mix needs all five weights or none: ${MIX.filter((m) => values[m.column] === null).map((m) => m.key).join(', ')} missing`);
   }
   const row = { ...values, org_id: m.orgId, project_id: projectId, created_by: m.userId };
   const cols = Object.keys(row);

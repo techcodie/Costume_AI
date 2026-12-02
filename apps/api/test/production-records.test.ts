@@ -197,6 +197,62 @@ describe('details and the proposal', () => {
   });
 });
 
+describe('the teacher\'s new-project brief (0148)', () => {
+  it('keeps every answer of his seven steps, the estimate as an estimate, and the mix as five weights', async () => {
+    const brief = {
+      language: 'Hindi', setting: '1962, a border town', logline: 'A family losing its land.', shootStart: '2027-01-12', movieBudget: '45000000',
+      genre: 'Period drama', category: '', contactEmail: 'desk@pravah.example', contactPhone: '+91 98200 00000', contactWhatsapp: '+91 98200 00001',
+      costumeLead: 'A. Rao', teamSize: '11', castSize: '4', scriptCount: '2', plannedScenes: '96', shootDays: '40', locationCount: '6',
+      firstFitting: '2026-12-18', remarks: 'Period accuracy matters more than budget.', wardrobePercent: '10',
+      mixRent: 30, mixBuy: 25, mixMtm: 30, mixInhouse: 10, mixUpcycle: 5,
+    };
+    const r = await put('designer', rec(second, 'details'), brief);
+    expect(r.statusCode, r.body).toBe(200);
+    const { category: _blank, ...kept } = brief;
+    void _blank;
+    expect(r.json()).toEqual({
+      ...kept, teamSize: '11', castSize: '4', scriptCount: '2', plannedScenes: '96', shootDays: '40', locationCount: '6',
+      wardrobePercent: 10, mixRent: '30', mixBuy: '25', mixMtm: '30', mixInhouse: '10', mixUpcycle: '5',
+    });
+    // Read back by another request, not only the PUT's answer.
+    expect((await get('designer', rec(second, 'details'))).json()).toMatchObject({ plannedScenes: '96', mixUpcycle: '5', remarks: 'Period accuracy matters more than budget.' });
+  });
+
+  it('refuses a mix with a weight missing, naming the missing one, and writes nothing', async () => {
+    const before = (await get('designer', rec(second, 'details'))).json();
+    const r = await put('designer', rec(second, 'details'), { ...before, mixUpcycle: '' });
+    expect(r.statusCode).toBe(400);
+    expect(r.json().error).toBe('the sourcing mix needs all five weights or none: mixUpcycle missing');
+    expect((await get('designer', rec(second, 'details'))).json()).toEqual(before);
+  });
+
+  it('refuses a share over 100, a negative count and a bad email, each by name', async () => {
+    const say = async (body: Record<string, unknown>) => (await put('designer', rec(second, 'details'), body)).json().error as string;
+    expect(await say({ wardrobePercent: '120' })).toBe('wardrobePercent must be at least 0 and at most 100');
+    expect(await say({ teamSize: '-2' })).toBe('teamSize must be between 0 and 10000');
+    expect(await say({ contactEmail: 'desk at pravah' })).toMatch(/^contactEmail /);
+  });
+
+  it('the star cast as planned: actor, character and billing round-trip; a billing it does not know is refused', async () => {
+    const r = await put('designer', rec(second, 'star-cast'), { items: [
+      { id: 'sc-1', actor: 'Rohan Mehta', character: 'ALEXEI', billing: 'Lead' },
+      { id: 'sc-2', actor: 'Anika Rao', character: 'VIKTORIA', billing: 'Supporting' },
+    ], removed: [] });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json().items).toHaveLength(2);
+    expect(r.json().items).toMatchObject([
+      { id: 'sc-1', actor: 'Rohan Mehta', character: 'ALEXEI', billing: 'Lead' },
+      { id: 'sc-2', actor: 'Anika Rao', character: 'VIKTORIA', billing: 'Supporting' },
+    ]);
+    const bad = await put('designer', rec(second, 'star-cast'), { items: [{ id: 'sc-3', actor: 'X', character: 'Y', billing: 'Extra' }], removed: [] });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json().error).toBe('sc-3: billing must be one of Lead, Supporting, Cameo');
+    // A planned star never becomes a parsed character.
+    const [n] = await owner<{ n: number }[]>`select count(*)::int as n from characters where project_id = ${second}::uuid`;
+    expect(n?.n).toBe(0);
+  });
+});
+
 describe('planned scenes (D10)', () => {
   it('can be listed before a script; new ones are refused once a script is parsed; existing ones can still be removed', async () => {
     const path = rec(second, 'planned-scenes');

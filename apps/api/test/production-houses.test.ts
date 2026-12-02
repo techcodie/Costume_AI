@@ -292,9 +292,10 @@ describe('the content-type vocabulary', () => {
     });
     expect(r.statusCode, r.body).toBe(200);
     const body = r.json() as { contentTypes: { key: string; enabled: boolean }[] };
-    // 0074's five and 0136's four (preview36's Content Types), in the vocabulary's own order.
+    // 0074's five, 0136's four (preview36's Content Types) and 0148's seven (the teacher's wizard), in the vocabulary's own order.
     expect(body.contentTypes.map((c) => c.key))
-      .toEqual(['feature', 'series', 'ad_film', 'ott', 'music_video', 'reality_show', 'theatre', 'documentary', 'short']);
+      .toEqual(['feature', 'series', 'ad_film', 'ott', 'music_video', 'reality_show', 'theatre', 'documentary', 'short',
+        'web_series', 'tv_commercial', 'fashion_shoot', 'social_film', 'live_concert', 'events', 'wedding']);
     expect(body.contentTypes.every((c) => c.enabled)).toBe(true);
   });
 
