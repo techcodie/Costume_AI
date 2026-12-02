@@ -387,6 +387,13 @@ export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper
     const [project] = await tx<{ id: string }[]>`
       select id from projects where id = ${projectId}::uuid`;
     if (project === undefined) return reply.code(404).send({ error: 'project not found' });
+    // A locked budget (the budget workspace's lock, 0145) is priced from this card: a new version would move it.
+    const [lock] = await tx<{ email: string | null }[]>`
+      select u.email from budget_settings s left join users u on u.id = s.locked_by
+      where s.project_id = ${projectId}::uuid and s.locked_at is not null`;
+    if (lock !== undefined) {
+      return reply.code(409).send({ error: 'the budget is locked', detail: `Locked by ${lock.email ?? 'someone'}. Unlock it to change the rate card.` });
+    }
 
     const body = request.body as Record<string, unknown> | null;
     if (body === null || typeof body !== 'object') {

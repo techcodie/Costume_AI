@@ -19,7 +19,7 @@ import postgres from 'postgres';
 import { migrate, resetSchema } from '@costume/db';
 
 import { buildServer } from '../src/app.js';
-import { computeWorkspace, monthAfter, teamCost, type WsInputs } from '../src/budget/workspace.js';
+import { computeWorkspace, groupCut, monthAfter, teamCost, type WsInputs } from '../src/budget/workspace.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import { TEST_STORAGE } from './s3-url.js';
 
@@ -107,12 +107,15 @@ describe('the arithmetic, as his file does it, in paise', () => {
     expect(t.miscMinor).toBe(1_820_000);
     expect(t.otherCurrency.misc).toBe(1);
     expect(t.baseMinor).toBe(228_660_000);
-    // Wastage on materials only; contingency on base + wastage; no tax.
+    // Wastage on materials only; contingency on the buffered base (all but D's standing figure, which carries its
+    // rate card's own buffer, as the plan page reads it) plus wastage; no tax. D's 500,000 is added after.
     expect(t.wastageMinor).toBe(4_036_500);
-    expect(t.contingencyMinor).toBe(23_269_650);
+    expect(t.contingencyMinor).toBe(23_219_650);
     expect(t.taxMinor).toBe(0);
-    expect(t.totalMinor).toBe(255_966_150);
-    expect(t.headroomMinor).toBe(400_000_000 - 255_966_150);
+    expect(t.totalMinor).toBe(228_160_000 + 4_036_500 + 23_219_650 + 500_000);
+    // E is unpriced and the total is under the target: a floor, so no headroom is claimed.
+    expect(t.projectionComplete).toBe(false);
+    expect(t.headroomMinor).toBeNull();
     expect(t.paidMinor).toBe(2_450_000);
   });
 
@@ -121,6 +124,9 @@ describe('the arithmetic, as his file does it, in paise', () => {
     expect(split + t.unsplitMinor).toBe(t.costumesMinor);
     expect(t.costumesMinor + t.teamMinor + t.miscMinor).toBe(t.baseMinor);
     expect(t.baseMinor + t.wastageMinor + t.contingencyMinor + t.taxMinor).toBe(t.totalMinor);
+    // The months and what they could not place are the total, to the paisa.
+    const last = w.months?.[w.months.length - 1]?.cumulativeMinor ?? Number.NaN;
+    expect(last + (w.unplaced?.minor ?? Number.NaN)).toBe(t.totalMinor);
     // What the rule cannot produce: an unpriced costume with a price, a split standing figure.
     for (const [id, p] of Object.entries(w.prices)) {
       if (p.source === 'unpriced' && p.totalMinor !== 0) throw new Error(`impossible: ${id} is unpriced and costs ${p.totalMinor}`);
@@ -162,9 +168,19 @@ describe('the arithmetic, as his file does it, in paise', () => {
     expect(m2?.teamMinor).toBe(8_500_000);
     // Month 5's courier is clamped into the last month of the plan.
     expect(m2?.miscMinor).toBe(320_000);
-    expect(m1?.totalMinor).toBe(116_888_090);
+    // Grossed up: costumes 95,961,900 + team 8,500,000 + misc 1,500,000, × 1.10, then D's 300,000 (60% of its standing figure).
+    expect(m1?.totalMinor).toBe(116_558_090 + 300_000);
     expect(m2?.month).toBe('2027-02');
-    expect(m2?.cumulativeMinor).toBe(116_888_090 + 80_294_060);
+    expect(m2?.cumulativeMinor).toBe(116_858_090 + 80_274_060);
+    // The dressers work months 4–6, past a two-month plan: their 19,440,000 and the designer's months 3–6
+    // (34,000,000) are not in any month — said, never dropped. × 1.10 contingency.
+    expect(w.unplaced).toEqual({ minor: 58_784_000, unphasedCostumes: false, teamOutsideMinor: 53_440_000 });
+  });
+
+  it('says when costumes are in no month because nothing is phased yet', () => {
+    const w2 = computeWorkspace({ ...base(), settings: { ...base().settings, phaseBps: [] } });
+    expect(w2.unplaced?.unphasedCostumes).toBe(true);
+    expect(w2.months?.every((m) => m.costumesMinor === 0)).toBe(true);
   });
 
   it('has no months without a start and a length, rather than inventing them', () => {
@@ -172,12 +188,21 @@ describe('the arithmetic, as his file does it, in paise', () => {
     expect(w2.months).toBeNull();
   });
 
-  it('a standing figure of zero is a rate nobody entered, not a free costume', () => {
+  it('over the target is said even on a floor: an unpriced costume cannot make it less over', () => {
+    const w3 = computeWorkspace({ ...base(), targetMinor: 100_000_000 });
+    expect(w3.totals.projectionComplete).toBe(false);
+    expect(w3.totals.headroomMinor).toBe(100_000_000 - w3.totals.totalMinor);
+  });
+
+  it('cuts a group by what Apply will write: a tenth rounded, at least one set, never all', () => {
     const inputs = base();
-    const zeroed = inputs.costumes.map((c) => (c.id === 'k:D' ? { ...c, tierEstimateMinor: 0 } : c));
-    const w3 = computeWorkspace({ ...inputs, costumes: zeroed });
-    expect(w3.prices['k:D']?.source).toBe('unpriced');
-    expect(w3.totals.costumesUnpriced).toBe(2);
+    const w4 = computeWorkspace(inputs);
+    const cut = groupCut(inputs, w4.prices);
+    // SOLDIERS: forty sets lose four; each set is 3,780,000 at Premium.
+    expect(cut).toEqual([{ id: 'b:C', budgetCostumeId: 'C', from: 40, to: 36, savingMinor: 4 * 3_780_000 }]);
+    const two = computeWorkspace({ ...inputs, costumes: inputs.costumes.map((c) => (c.id === 'b:C' ? { ...c, quantity: 2 } : c)) });
+    expect(groupCut({ ...inputs, costumes: inputs.costumes.map((c) => (c.id === 'b:C' ? { ...c, quantity: 2 } : c)) }, two.prices)[0]?.to).toBe(1);
+    expect(w4.suggestions.find((s) => s.key === 'groups')?.savingMinor).toBe(Math.round(4 * 3_780_000 * 1.1));
   });
 
   it('month and team helpers', () => {
@@ -287,19 +312,22 @@ describe('the workspace routes', () => {
     expect(r.json().error).toBe('this production has no currency yet');
   });
 
-  it('sets the first target with its currency, then supersedes it keeping the currency fixed', async () => {
+  it('sets the first target with its currency as the production\'s own — no rate card is made to hold it', async () => {
     const first = await send('PUT', `/v1/projects/${projectId}/budget-target`, { targetMinor: 400_000_000, currency: 'INR' });
     expect(first.statusCode, first.body).toBe(200);
-    expect((first.json() as Ws).target).toEqual({ minor: 400_000_000, rateCardVersion: 1 });
+    expect((first.json() as Ws).target).toEqual({ minor: 400_000_000, rateCardVersion: null });
     expect((first.json() as Ws).currency).toBe('INR');
     const second = await send('PUT', `/v1/projects/${projectId}/budget-target`, { targetMinor: 380_000_000 });
-    expect((second.json() as Ws).target).toEqual({ minor: 380_000_000, rateCardVersion: 2 });
+    expect((second.json() as Ws).target).toEqual({ minor: 380_000_000, rateCardVersion: null });
     const usd = await send('PUT', `/v1/projects/${projectId}/budget-target`, { targetMinor: 1, currency: 'USD' });
     expect(usd.statusCode).toBe(409);
-    // The zero standing rates of a card made for a target price nothing.
+    // A zero-rate card would have priced every costume at nothing on the plan page; none exists.
+    const cards = await owner<{ n: number }[]>`select count(*)::int as n from rate_cards where project_id = ${projectId}::uuid`;
+    expect(cards[0]?.n).toBe(0);
+    const plan = await app.inject({ method: 'GET', url: `/v1/scripts/${scriptId}/budget-plan?projectId=${projectId}`, headers: auth() });
+    expect((plan.json() as { totals: { costumesUnpriced: number; projectedMinor: number | null } }).totals.projectedMinor).toBeNull();
     const w = await ws();
     expect(w.costumes.every((c) => c.price.source === 'unpriced')).toBe(true);
-    expect(w.computed.totals.costumesUnpriced).toBe(w.costumes.length);
   });
 
   let coatId = '';
@@ -391,6 +419,15 @@ describe('the workspace routes', () => {
       expect(r.statusCode, `${method} ${url}`).toBe(409);
       expect(r.json().error).toBe('the budget is locked');
     }
+    // The studio's rate card cannot move a locked total: a price is refused, a rename is not.
+    const price = await send('PATCH', `/v1/budget-garments/${coatId}?projectId=${projectId}`, { materialMinor: 1 });
+    expect(price.statusCode).toBe(409);
+    expect(price.json().error).toBe('a locked budget is priced from this garment');
+    const rename = await send('PATCH', `/v1/budget-garments/${coatId}?projectId=${projectId}`, { name: 'Greatcoat (wool)' });
+    expect(rename.statusCode, rename.body).toBe(200);
+    // The lock is the production's: it is held on budget_settings, not only on the draft.
+    const held = await owner<{ locked: boolean }[]>`select locked_at is not null as locked from budget_settings where project_id = ${projectId}::uuid`;
+    expect(held[0]?.locked).toBe(true);
     const overrun = await send('PUT', `/v1/projects/${projectId}/budget-settings`, { overrun: { status: 'review', reason: 'Two more coats in the second act' } });
     expect(overrun.statusCode, overrun.body).toBe(200);
     expect((overrun.json() as Ws).settings.overrun).toEqual(expect.objectContaining({ status: 'review', reason: 'Two more coats in the second act' }));
@@ -405,6 +442,23 @@ describe('the workspace routes', () => {
     const row = (r.json() as { productions: { projectId: string; totalMinor: number; costumes: number }[] }).productions.find((p) => p.projectId === projectId);
     expect(row?.totalMinor).toBe(w.computed.totals.totalMinor);
     expect(row?.costumes).toBe(w.costumes.length);
+  });
+
+  it('an archived production is read-only here too, in the one sentence the app uses for it', async () => {
+    await owner`update projects set archived_at = now() where id = ${projectId}::uuid`;
+    try {
+      for (const [method, url, payload] of [
+        ['PUT', `/v1/projects/${projectId}/budget-buffers`, { wastageBps: 100 }],
+        ['POST', `/v1/projects/${projectId}/budget-lock`, { locked: true }],
+        ['PUT', `/v1/projects/${projectId}/budget-settings`, { savingsGoalBps: 500 }],
+      ] as const) {
+        const r = await send(method, url, payload);
+        expect(r.statusCode, `${method} ${url}`).toBe(409);
+        expect(r.json().error).toBe('This production is archived — restore it to change it.');
+      }
+    } finally {
+      await owner`update projects set archived_at = null where id = ${projectId}::uuid`;
+    }
   });
 
   it('another studio cannot read it, or write to it', async () => {

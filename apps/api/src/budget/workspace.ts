@@ -139,6 +139,9 @@ export interface WsSettings {
   overrun: { status: OverrunStatus | null; approvedMinor: number | null; approver: string | null; reason: string | null };
 }
 
+/** What budget_settings holds besides his settings: read only while there is no rate card, and the production's lock. */
+export interface WsOwn { currency: string | null; targetMinor: number | null; lock: { lockedAt: string; lockedBy: string | null } | null }
+
 export interface WsBuffers { wastageBps: number; contingencyBps: number; taxBps: number }
 
 export interface WsCharacter {
@@ -218,8 +221,10 @@ export interface WsTotals {
   taxMinor: number;
   totalMinor: number;
   paidMinor: number;
-  /** Target − total; null with no target. */
+  /** Target − total; null with no target, and null while a costume is unpriced unless the total is already over. */
   headroomMinor: number | null;
+  /** False while any costume is unpriced: the total is then a floor. */
+  projectionComplete: boolean;
   /** What the enabled levers would save, buffers included (his `sav`). */
   savingsMinor: number;
   costumesPlanned: number;
@@ -232,11 +237,15 @@ export interface WsTotals {
 
 export interface WsHead { head: Head; allocBps: number | null; allocatedMinor: number | null; projectedMinor: number }
 
+/** What the months do not hold: total − the last month's cumulative, and why. */
+export interface WsMonthsGap { minor: number; unphasedCostumes: boolean; teamOutsideMinor: number }
+
 export interface WsComputed {
   prices: Record<string, WsCostumePrice>;
   totals: WsTotals;
   heads: WsHead[];
   months: WsMonth[] | null;
+  unplaced: WsMonthsGap | null;
   suggestions: Suggestion[];
 }
 
@@ -287,9 +296,8 @@ export function priceCostume(c: WsCostumeInput, garments: ReadonlyMap<string, Ws
     };
     return { source: 'garment', byCategory, totalMinor: sum(CATEGORIES, (k) => byCategory[k]), pieces };
   }
-  // A standing figure of zero is a rate nobody entered (a rate card made only to hold a target has
-  // zero rates), not a costume that costs nothing: it is unpriced, and counted as such.
-  if (c.tierEstimateMinor !== null && c.tierEstimateMinor > 0) return { source: 'tier', byCategory: null, totalMinor: c.tierEstimateMinor, pieces };
+  // The standing figure as the estimator states it (budget/estimate.ts): one rule, in one place.
+  if (c.tierEstimateMinor !== null) return { source: 'tier', byCategory: null, totalMinor: c.tierEstimateMinor, pieces };
   return { source: 'unpriced', byCategory: null, totalMinor: 0, pieces };
 }
 
@@ -317,24 +325,39 @@ export function computeWorkspace(w: WsInputs): WsComputed {
   }
   const team = w.team.filter((t) => t.currency === cur);
   const misc = w.misc.filter((m) => m.currency === cur);
-  const costumes = sum(CATEGORIES, (k) => byCategory[k]) + unsplit;
+  const split = sum(CATEGORIES, (k) => byCategory[k]);
+  const costumes = split + unsplit;
   const teamMinor = sum(team, teamCost);
   const miscMinor = sum(misc, (m) => m.amountMinor);
-  const base = costumes + teamMinor + miscMinor;
-  // His buffers, as budget_plans already applies them: wastage on materials, contingency on everything, tax on all above.
+  /*
+   * His buffers, as budget_plans already applies them: wastage on materials, contingency on everything,
+   * tax on all above. A standing-tier figure is NOT buffered here: it already carries its rate card's own
+   * buffer (budget/estimate.ts), and the plan page adds it after its buffers too — buffering it again
+   * would make this page and that one disagree about the same draft.
+   */
+  const buffered = split + teamMinor + miscMinor;
+  const base = buffered + unsplit;
   const wastage = Math.floor((byCategory.material * w.buffers.wastageBps) / 10000);
-  const contingency = Math.floor(((base + wastage) * w.buffers.contingencyBps) / 10000);
-  const tax = Math.floor(((base + wastage + contingency) * w.buffers.taxBps) / 10000);
-  const total = base + wastage + contingency + tax;
+  const contingency = Math.floor(((buffered + wastage) * w.buffers.contingencyBps) / 10000);
+  const tax = Math.floor(((buffered + wastage + contingency) * w.buffers.taxBps) / 10000);
+  const total = buffered + wastage + contingency + tax + unsplit;
   const grossUp = (minor: number): number =>
     Math.round((minor * (10000 + w.buffers.contingencyBps) * (10000 + w.buffers.taxBps)) / 1e8);
   const leverBase = (v: WsLever): number => (v.appliesTo === 'team' ? teamMinor : v.appliesTo === 'misc' ? miscMinor : byCategory[v.appliesTo]);
   const savings = grossUp(sum(w.levers.filter((v) => v.enabled), (v) => bps(leverBase(v), v.savingBps)));
 
+  /*
+   * HEADROOM ONLY FROM A COMPLETE PROJECTION. With a costume unpriced the total is a floor, not a
+   * projection: "₹X before the target" would be a claim the plan cannot make. Over the target is
+   * still true of a floor, so a negative headroom is kept and the page says "at least".
+   */
+  const headroom = w.targetMinor === null ? null
+    : unpriced > 0 && total <= w.targetMinor ? null : w.targetMinor - total;
+
   const totals: WsTotals = {
     byCategory, unsplitMinor: unsplit, costumesMinor: costumes, teamMinor, miscMinor, baseMinor: base,
     wastageMinor: wastage, contingencyMinor: contingency, taxMinor: tax, totalMinor: total, paidMinor: w.paidMinor,
-    headroomMinor: w.targetMinor === null ? null : w.targetMinor - total,
+    headroomMinor: headroom, projectionComplete: unpriced === 0,
     savingsMinor: savings, costumesPlanned: planned, costumesUnpriced: unpriced, pieces, sets,
     otherCurrency: {
       team: w.team.length - team.length, misc: w.misc.length - misc.length,
@@ -352,29 +375,60 @@ export function computeWorkspace(w: WsInputs): WsComputed {
     };
   });
 
-  // His monthly plan: costumes (with wastage) phased by his percentages, team by the months each role works,
-  // misc by its month (clamped into the plan), and contingency and tax on each month's subtotal.
+  /*
+   * His monthly plan: costumes (with wastage) phased by his percentages, team by the months each role
+   * works, misc by its month (clamped into the plan), contingency and tax on each month's subtotal; a
+   * standing figure, already buffered, is phased with the costumes and not grossed up again.
+   * WHAT THE MONTHS DO NOT HOLD IS SAID, NOT DROPPED: a role working past the plan's last month, and
+   * every costume while no phasing is set, are `unplacedMinor` — so the months plus it are the total.
+   */
   let months: WsMonth[] | null = null;
+  let unplaced: WsMonthsGap | null = null;
   if (w.settings.months !== null && w.settings.startMonth !== null) {
     const n = w.settings.months;
     const phase = Array.from({ length: n }, (_, i) => w.settings.phaseBps[i] ?? 0);
     const phaseSum = sum(phase, (x) => x);
     let cumulative = 0;
     months = phase.map((ph, i) => {
-      const costumesMinor = phaseSum === 0 ? 0 : Math.round(((costumes + wastage) * ph) / phaseSum);
+      const costumesMinor = phaseSum === 0 ? 0 : Math.round(((split + wastage) * ph) / phaseSum);
+      const standing = phaseSum === 0 ? 0 : Math.round((unsplit * ph) / phaseSum);
       const teamM = sum(team, (t) => teamAt(t, i + 1));
       const miscM = sum(misc.filter((m) => Math.min(Math.max(m.month, 1), n) === i + 1), (m) => m.amountMinor);
       const sub = costumesMinor + teamM + miscM;
-      const totalM = grossUp(sub);
+      const grossed = grossUp(sub);
+      const totalM = grossed + standing;
       cumulative += totalM;
       return {
-        index: i, month: monthAfter(w.settings.startMonth as string, i), phaseBps: ph, costumesMinor, teamMinor: teamM,
-        miscMinor: miscM, buffersMinor: totalM - sub, totalMinor: totalM, cumulativeMinor: cumulative,
+        index: i, month: monthAfter(w.settings.startMonth as string, i), phaseBps: ph, costumesMinor: costumesMinor + standing, teamMinor: teamM,
+        miscMinor: miscM, buffersMinor: grossed - sub, totalMinor: totalM, cumulativeMinor: cumulative,
       };
     });
+    const teamOutside = sum(team, teamCost) - sum(months, (m) => m.teamMinor);
+    unplaced = {
+      minor: total - cumulative,
+      unphasedCostumes: phaseSum === 0 && costumes > 0,
+      teamOutsideMinor: teamOutside,
+    };
   }
 
-  return { prices, totals, heads, months, suggestions: suggest(w, prices, totals, leverBase, grossUp) };
+  return { prices, totals, heads, months, unplaced, suggestions: suggest(w, prices, totals, leverBase, grossUp) };
+}
+
+/**
+ * His "cut group / background sets by 10%", as Apply will write it: each group costume priced from the
+ * rate card, with more than one set, loses a tenth of its sets rounded, and at least one, never all —
+ * so the saving offered is exactly the saving applied (a 2-set group loses one, a 15-set group two).
+ */
+export function groupCut(w: Pick<WsInputs, 'characters' | 'costumes'>, prices: Record<string, WsCostumePrice>):
+  { id: string; budgetCostumeId: string | null; from: number; to: number; savingMinor: number }[] {
+  const groups = new Set(w.characters.filter((c) => c.standing === 'group').map((c) => c.name));
+  return w.costumes
+    .filter((c) => groups.has(c.character) && c.quantity > 1 && prices[c.id]?.source === 'garment')
+    .map((c) => {
+      const to = c.quantity - Math.max(1, Math.round(c.quantity * 0.1));
+      const each = (prices[c.id]?.totalMinor ?? 0) / c.quantity;
+      return { id: c.id, budgetCostumeId: c.budgetCostumeId, from: c.quantity, to, savingMinor: Math.round(each * (c.quantity - to)) };
+    });
 }
 
 /**
@@ -401,14 +455,15 @@ function suggest(
   if (w.buffers.contingencyBps > 500) {
     out.push({ key: 'contingency', apply: { kind: 'contingency', toBps: w.buffers.contingencyBps - 300 }, title: 'Trim contingency by 3 points',
       detail: `${w.buffers.contingencyBps / 100}% to ${(w.buffers.contingencyBps - 300) / 100}%`,
-      savingMinor: Math.round(((t.baseMinor + t.wastageMinor) * 300 * (10000 + w.buffers.taxBps)) / 1e8) });
+      // On what contingency is charged on: the buffered base (a standing figure carries its own buffer) and wastage.
+      savingMinor: Math.round(((t.baseMinor - t.unsplitMinor + t.wastageMinor) * 300 * (10000 + w.buffers.taxBps)) / 1e8) });
   }
-  const groups = new Set(w.characters.filter((c) => c.standing === 'group').map((c) => c.name));
-  const groupSets = w.costumes.filter((c) => groups.has(c.character) && c.quantity > 1 && prices[c.id]?.source === 'garment');
-  if (groupSets.length > 0) {
+  const cut = groupCut(w, prices);
+  if (cut.length > 0) {
+    const fewer = sum(cut, (c) => c.from - c.to);
     out.push({ key: 'groups', apply: { kind: 'groups' }, title: 'Cut group / background sets by 10%',
-      detail: `${groupSets.length} group costume${groupSets.length > 1 ? 's' : ''}`,
-      savingMinor: grossUp(Math.round(sum(groupSets, (c) => prices[c.id]?.totalMinor ?? 0) * 0.1)) });
+      detail: `${cut.length} group costume${cut.length > 1 ? 's' : ''}, ${fewer} set${fewer === 1 ? '' : 's'} fewer`,
+      savingMinor: grossUp(sum(cut, (c) => c.savingMinor)) });
   }
   const tailored = w.costumes
     .map((c) => ({ c, tailoring: prices[c.id]?.byCategory?.tailoring ?? 0 }))
@@ -431,6 +486,7 @@ interface SettingsRow {
   price_tier: PriceTier | null; savings_goal_bps: number | null; start_month: string | null; months: number | null; phase_bps: number[];
   alloc_costumes_bps: number | null; alloc_team_bps: number | null; alloc_misc_bps: number | null; alloc_buffers_bps: number | null;
   overrun_status: OverrunStatus | null; overrun_approved_minor: string | null; overrun_approver: string | null; overrun_reason: string | null;
+  currency: string | null; target_minor: string | null; locked_at: string | null; locked_by_email: string | null;
 }
 
 const EMPTY_SETTINGS: WsSettings = {
@@ -439,14 +495,19 @@ const EMPTY_SETTINGS: WsSettings = {
   overrun: { status: null, approvedMinor: null, approver: null, reason: null },
 };
 
-export async function readSettings(tx: OrgTx, projectId: string): Promise<WsSettings> {
+export async function readSettings(tx: OrgTx, projectId: string): Promise<WsSettings & { own: WsOwn }> {
   const [r] = await tx<SettingsRow[]>`
-    select price_tier, savings_goal_bps, to_char(start_month, 'YYYY-MM') as start_month, months, phase_bps,
-           alloc_costumes_bps, alloc_team_bps, alloc_misc_bps, alloc_buffers_bps,
-           overrun_status, overrun_approved_minor::text, overrun_approver, overrun_reason
-    from budget_settings where project_id = ${projectId}::uuid`;
-  if (r === undefined) return EMPTY_SETTINGS;
+    select s.price_tier, s.savings_goal_bps, to_char(s.start_month, 'YYYY-MM') as start_month, s.months, s.phase_bps,
+           s.alloc_costumes_bps, s.alloc_team_bps, s.alloc_misc_bps, s.alloc_buffers_bps,
+           s.overrun_status, s.overrun_approved_minor::text, s.overrun_approver, s.overrun_reason,
+           s.currency, s.target_minor::text, s.locked_at::text, u.email as locked_by_email
+    from budget_settings s left join users u on u.id = s.locked_by where s.project_id = ${projectId}::uuid`;
+  if (r === undefined) return { ...EMPTY_SETTINGS, own: { currency: null, targetMinor: null, lock: null } };
   return {
+    own: {
+      currency: r.currency, targetMinor: r.target_minor === null ? null : Number(r.target_minor),
+      lock: r.locked_at === null ? null : { lockedAt: r.locked_at, lockedBy: r.locked_by_email },
+    },
     priceTier: r.price_tier, savingsGoalBps: r.savings_goal_bps, startMonth: r.start_month, months: r.months, phaseBps: r.phase_bps,
     alloc: { costumes: r.alloc_costumes_bps, team: r.alloc_team_bps, misc: r.alloc_misc_bps, buffers: r.alloc_buffers_bps },
     overrun: {
@@ -511,6 +572,8 @@ export interface Workspace {
   computed: Omit<WsComputed, 'prices'>;
   /** Lines whose costume no longer begins anywhere: in no total, named so a person can move or delete them. */
   orphanLines: number;
+  /** Garment and set choices on costumes the script no longer derives: kept, in no total, counted. */
+  staleCostumes: number;
 }
 
 interface LineRow {
@@ -529,7 +592,7 @@ const toLine = (r: LineRow): WsLine => {
 export async function readWorkspace(tx: OrgTx, projectId: string): Promise<Workspace | null> {
   const prod = await productionOf(tx, projectId);
   if (prod === null) return null;
-  const [settings, garments] = await Promise.all([readSettings(tx, projectId), readGarments(tx)]);
+  const [{ own, ...settings }, garments] = await Promise.all([readSettings(tx, projectId), readGarments(tx)]);
   const [teamRows, miscRows, leverRows] = await Promise.all([
     tx<{ id: string; role: string; head_count: number; pay: 'month' | 'day'; rate_minor: string; days: string | null; allocation_bps: number;
       from_month: number; to_month: number; currency: string; position: number }[]>`
@@ -551,11 +614,14 @@ export async function readWorkspace(tx: OrgTx, projectId: string): Promise<Works
   const levers: WsLever[] = leverRows.map((r) => ({ id: r.id, name: r.name, appliesTo: r.applies_to, savingBps: r.saving_bps,
     enabled: r.enabled, position: r.position }));
 
-  let currency: string | null = null;
-  let targetMinor: number | null = null;
+  // While there is no script, and no rate card, the production's own currency and target (0145) are all there is.
+  let currency: string | null = own.currency;
+  let targetMinor: number | null = own.targetMinor;
   let rateCardVersion: number | null = null;
   let buffers: WsBuffers = { wastageBps: 0, contingencyBps: 0, taxBps: 0 };
-  let lock: Workspace['lock'] = null;
+  // His lock is the production's; a lock the per-draft plan page set on the current draft is honoured too.
+  let lock: Workspace['lock'] = own.lock;
+  let staleCostumes = 0;
   let costumes: WsCostumeInput[] = [];
   let characters: WsCharacter[] = [];
   let scenes: WsScene[] = [];
@@ -566,12 +632,16 @@ export async function readWorkspace(tx: OrgTx, projectId: string): Promise<Works
   if (prod.current !== null) {
     const scriptId = prod.current.id;
     const { view, scenes: breakdown, cast, costumes: spans } = await planViewWithBreakdown(tx, scriptId, projectId);
-    currency = view.totals.currency;
-    targetMinor = view.totals.allocatedMinor;
-    rateCardVersion = view.rateCard?.version ?? null;
+    // The plan's currency, else the rate card's (planView's own rule), else the production's own.
+    currency = view.totals.currency ?? own.currency;
+    // A rate card, once there, IS the target; the production's own target is read only while there is none.
+    if (view.rateCard !== null) {
+      targetMinor = view.totals.allocatedMinor;
+      rateCardVersion = view.rateCard.version;
+    }
     if (view.plan !== null) {
       buffers = { wastageBps: view.plan.wastageBps, contingencyBps: view.plan.contingencyBps, taxBps: view.plan.taxBps };
-      lock = view.plan.lockedAt === null ? null : { lockedAt: view.plan.lockedAt, lockedBy: view.plan.lockedBy };
+      if (lock === null && view.plan.lockedAt !== null) lock = { lockedAt: view.plan.lockedAt, lockedBy: view.plan.lockedBy };
     }
     orphanLines = view.orphanLines.length;
     scenes = breakdown.map((s) => ({ key: breakdownKeyOf(s), displayNumber: s.displayNumber, index: s.index, slug: s.slug, location: s.location }));
@@ -582,6 +652,9 @@ export async function readWorkspace(tx: OrgTx, projectId: string): Promise<Works
       select id, change_key, character_name, label, garment_id, quantity, scene_keys
       from budget_costumes where script_id = ${scriptId}::uuid order by created_at asc, id asc`;
     const specByKey = new Map(specRows.filter((r) => r.change_key !== null).map((r) => [r.change_key as string, r]));
+    // A spec whose costume the script no longer derives (a span re-cut) is counted, never dropped silently.
+    const liveKeys = new Set(view.costumes.map((c) => c.changeKey));
+    staleCostumes = specRows.filter((r) => r.change_key !== null && !liveKeys.has(r.change_key)).length;
     const added = specRows.filter((r) => r.change_key === null);
     const addedLines = added.length === 0 ? [] : await tx<LineRow[]>`
       select id, change_key, budget_costume_id, category, description, supplier, quantity::text, unit, unit_rate_minor::text, currency, note
@@ -643,6 +716,6 @@ export async function readWorkspace(tx: OrgTx, projectId: string): Promise<Works
       const head = v.appliesTo === 'team' ? t.teamMinor : v.appliesTo === 'misc' ? t.miscMinor : t.byCategory[v.appliesTo];
       return { ...v, savingMinor: bps(head, v.savingBps) };
     }),
-    invoices, computed, orphanLines,
+    invoices, computed, orphanLines, staleCostumes,
   };
 }

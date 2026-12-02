@@ -118,11 +118,13 @@ export function registerSizeUniverseCharts(app: FastifyInstance, orgRoute: OrgRo
     const from = range('sizeFrom');
     const to = range('sizeTo');
     if (errors.length > 0) return reply.code(400).send({ error: errors.join('; '), errors });
-    const id = await ensureChart(tx, membership.orgId, membership.userId, k);
-    const [cur] = await tx<{ size_from: number; size_to: number }[]>`select size_from, size_to from size_universe_charts where id = ${id}::uuid`;
+    // Checked against the chart as saved BEFORE anything is made: a refused range leaves no empty chart behind.
+    const [cur] = await tx<{ size_from: number; size_to: number }[]>`
+      select size_from, size_to from size_universe_charts where country = ${k.country} and gender = ${k.gender} and category = ${k.category}`;
     const nextFrom = from ?? cur?.size_from ?? 0;
     const nextTo = to ?? cur?.size_to ?? 7;
     if (nextTo < nextFrom) return reply.code(400).send({ error: 'the size range must not run backwards', errors: ['sizeTo must not come before sizeFrom'] });
+    const id = await ensureChart(tx, membership.orgId, membership.userId, k);
     if (from !== undefined) cols['size_from'] = from;
     if (to !== undefined) cols['size_to'] = to;
     const plain = Object.fromEntries(Object.entries(cols).filter(([key]) => key !== 'measures'));

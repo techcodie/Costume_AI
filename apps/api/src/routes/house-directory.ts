@@ -48,8 +48,13 @@ export async function readDirectory(tx: OrgTx) {
     from production_houses h left join house_profiles p on p.house_id = h.id
     where h.retired_at is null
     order by lower(btrim(h.name)) asc, h.id asc`;
-  const projects = await tx<{ id: string; title: string; status: string | null; content_label: string | null; house_id: string; year: number }[]>`
-    select p.id, p.title, p.status, ct.label as content_label, p.production_house_id as house_id,
+  // Characters and scenes as the Projects page counts them (GET /v1/projects/overview): the roster, and the
+  // script's parsed scene count — null with no script, which is "no scenes to count", never 0.
+  const projects = await tx<{ id: string; title: string; status: string | null; content_label: string | null; house_id: string; year: number;
+    director: string | null; characters: number; scenes: number | null }[]>`
+    select p.id, p.title, p.status, ct.label as content_label, p.production_house_id as house_id, p.director,
+           (select count(*)::int from characters c where c.project_id = p.id) as characters,
+           (select max(s.scene_count) from scripts s where s.project_id = p.id) as scenes,
            extract(year from p.created_at)::int as year
     from projects p left join content_types ct on ct.key = p.content_type
     where p.production_house_id is not null and p.archived_at is null
@@ -66,7 +71,8 @@ export async function readDirectory(tx: OrgTx) {
         contact: { person: h.contact_name, role: h.contact_role, email: h.email, phone: h.phone, website: h.website },
         status: own.length > 0 ? 'active' as const : 'prospect' as const,
         since: own.length === 0 ? null : Math.min(...own.map((p) => p.year)),
-        projects: own.map((p) => ({ id: p.id, title: p.title, status: p.status, contentLabel: p.content_label })),
+        projects: own.map((p) => ({ id: p.id, title: p.title, status: p.status, contentLabel: p.content_label, director: p.director,
+          characters: p.characters, scenes: p.scenes })),
       };
     }),
   };
@@ -150,9 +156,10 @@ function readDraft(b: Record<string, unknown>, creating: boolean): { ok: true; d
       if (phone !== undefined) d.contact.phone = phone;
       const web = str(co, 'website', 500);
       if (typeof web === 'string') {
-        // A bare domain is what a person types; a link has to be https (0122's CHECK).
-        const url = /^https:\/\//i.test(web) ? web : /^http:\/\//i.test(web) ? null : `https://${web}`;
+        // A bare domain is what a person types; a link has to be https, lower-case, as 0122's CHECK reads it.
+        const url = /^https:\/\//i.test(web) ? `https://${web.slice(8)}` : /^http:\/\//i.test(web) ? null : `https://${web}`;
         if (url === null || /\s/.test(url)) errors.push('contact.website must be a web address (https)');
+        else if (url.length > 500) errors.push('contact.website must be 500 characters or fewer');
         else d.contact.website = url;
       } else if (web !== undefined) d.contact.website = web;
     }
@@ -178,9 +185,10 @@ async function save(tx: OrgTx, orgId: string, userId: string, houseId: string, d
   if (d.contact?.phone !== undefined) profile['phone'] = d.contact.phone;
   if (d.contact?.website !== undefined) profile['website'] = d.contact.website;
   if (Object.keys(profile).length === 0 && d.formats === undefined) return;
-  // The profile row the existing house page keeps (0122): one per house, upserted by its house.
+  // The profile row the existing house page keeps (0122): one per house, under the house's own id — the
+  // id the kept-collection writer gives it (lib/use-kept-collection.ts), so both write the same row.
   await tx`insert into house_profiles (org_id, client_id, house_id, created_by)
-    values (${orgId}::uuid, ${`house:${houseId}`}, ${houseId}::uuid, ${userId}::uuid)
+    values (${orgId}::uuid, ${houseId}, ${houseId}::uuid, ${userId}::uuid)
     on conflict (house_id) do nothing`;
   if (Object.keys(profile).length > 0) await tx`update house_profiles set ${tx(profile as Record<string, string>)}, updated_at = now() where house_id = ${houseId}::uuid`;
   if (d.formats !== undefined) await tx`update house_profiles set formats = ${tx.array(d.formats)}::text[], updated_at = now() where house_id = ${houseId}::uuid`;
@@ -231,9 +239,14 @@ export function registerHouseDirectory(app: FastifyInstance, orgRoute: OrgRouteW
     const name = read.d.name ?? '';
     const taken = await nameTaken(tx, name, null);
     if (taken !== null) return reply.code(409).send({ error: 'that house is already on this list', detail: `“${taken.name}” is already in the directory.`, id: taken.id });
+    // Two people adding one house at once: the second is the same 409, not a 500 (production_houses_name_unique).
     const [row] = await tx<{ id: string }[]>`
-      insert into production_houses (org_id, name, created_by) values (${membership.orgId}::uuid, ${name}, ${membership.userId}::uuid) returning id`;
-    if (row === undefined) throw new Error('impossible: the house insert returned no row');
+      insert into production_houses (org_id, name, created_by) values (${membership.orgId}::uuid, ${name}, ${membership.userId}::uuid)
+      on conflict do nothing returning id`;
+    if (row === undefined) {
+      const again = await nameTaken(tx, name, null);
+      return reply.code(409).send({ error: 'that house is already on this list', detail: `“${again?.name ?? name}” is already in the directory.`, id: again?.id ?? null });
+    }
     await save(tx, membership.orgId, membership.userId, row.id, read.d);
     return reply.code(201).send({ id: row.id, ...(await readDirectory(tx)) });
   }));
@@ -251,7 +264,13 @@ export function registerHouseDirectory(app: FastifyInstance, orgRoute: OrgRouteW
       const taken = await nameTaken(tx, read.d.name, id);
       if (taken !== null) return reply.code(409).send({ error: 'that house is already on this list', detail: `“${taken.name}” is already in the directory.`, id: taken.id });
     }
-    await save(tx, membership.orgId, membership.userId, id, read.d);
+    try {
+      await tx.savepoint(async (sp) => save(sp as unknown as OrgTx, membership.orgId, membership.userId, id, read.d));
+    } catch (error) {
+      // A rename racing another to the same name: production_houses_name_unique. A 409, not a 500.
+      if ((error as { code?: string }).code !== '23505') throw error;
+      return reply.code(409).send({ error: 'that house is already on this list', detail: 'Another house took that name at the same moment.' });
+    }
     return readDirectory(tx);
   }));
 }

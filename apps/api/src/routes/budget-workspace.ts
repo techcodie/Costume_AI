@@ -19,12 +19,13 @@
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
-import type { DeferredReply, OrgRouteWrapper } from '../app.js';
+import { ARCHIVED_SENTENCE, type DeferredReply, type OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
 import {
   HEADS, LEVER_HEADS, MISC_CATEGORIES, OVERRUN_STATUSES, PRICE_TIERS, TIER_FACTOR_BPS,
-  productionOf, readWorkspace, type Workspace,
+  groupCut, productionOf, readGarments, readSettings, readWorkspace, type Workspace,
 } from '../budget/workspace.js';
+import { budgetFor } from '../budget/service.js';
 import { readLine } from './budget-plan.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -83,15 +84,26 @@ const projectIdOf = (request: FastifyRequest): string | null => {
   return typeof id === 'string' && UUID.test(id) ? id : null;
 };
 
-/** The production's current draft and its plan's lock, or a reply already sent. */
-async function draftOf(tx: OrgTx, projectId: string): Promise<{ scriptId: string | null; locked: { by: string | null } | null } | null> {
+/**
+ * The production's current draft and its lock — the production's own (0145), or one the per-draft plan
+ * page set on this draft. Null when the production is not this studio's. An ARCHIVED production is
+ * read-only everywhere (0133); budget_lines and budget_plans carry no project_id for its trigger to
+ * see, so it is refused here, for every write, in the one sentence the app uses for it.
+ */
+async function draftOf(tx: OrgTx, projectId: string): Promise<{ scriptId: string | null; locked: { by: string | null } | null; archived: boolean } | null> {
   const prod = await productionOf(tx, projectId);
   if (prod === null) return null;
-  if (prod.current === null) return { scriptId: null, locked: null };
-  const [plan] = await tx<{ locked_at: string | null; email: string | null }[]>`
-    select p.locked_at::text, u.email from budget_plans p left join users u on u.id = p.locked_by where p.script_id = ${prod.current.id}::uuid`;
-  return { scriptId: prod.current.id, locked: plan === undefined || plan.locked_at === null ? null : { by: plan.email } };
+  const [own] = await tx<{ locked_at: string | null; email: string | null }[]>`
+    select s.locked_at::text, u.email from budget_settings s left join users u on u.id = s.locked_by where s.project_id = ${projectId}::uuid`;
+  let locked = own === undefined || own.locked_at === null ? null : { by: own.email };
+  if (prod.current !== null && locked === null) {
+    const [plan] = await tx<{ locked_at: string | null; email: string | null }[]>`
+      select p.locked_at::text, u.email from budget_plans p left join users u on u.id = p.locked_by where p.script_id = ${prod.current.id}::uuid`;
+    if (plan !== undefined && plan.locked_at !== null) locked = { by: plan.email };
+  }
+  return { scriptId: prod.current?.id ?? null, locked, archived: prod.project.archived };
 }
+
 
 const refuseLocked = (reply: DeferredReply, by: string | null): DeferredReply =>
   reply.code(409).send({ error: 'the budget is locked', detail: `Locked by ${by ?? 'someone'}. Unlock it to change the plan.` });
@@ -103,7 +115,7 @@ async function answer(tx: OrgTx, projectId: string): Promise<Workspace> {
   return ws;
 }
 
-/** The currency every money row of this production is written in: the plan's, else the rate card's. */
+/** The currency every money row of this production is written in: the plan's, else the rate card's, else its own (0145). */
 async function currencyOf(tx: OrgTx, projectId: string, scriptId: string | null): Promise<string | null> {
   if (scriptId !== null) {
     const [p] = await tx<{ currency: string }[]>`select currency from budget_plans where script_id = ${scriptId}::uuid`;
@@ -111,7 +123,28 @@ async function currencyOf(tx: OrgTx, projectId: string, scriptId: string | null)
   }
   const [r] = await tx<{ currency: string }[]>`
     select currency from rate_cards where project_id = ${projectId}::uuid order by version desc limit 1`;
-  return r?.currency ?? null;
+  if (r !== undefined) return r.currency;
+  const [own] = await tx<{ currency: string | null }[]>`select currency from budget_settings where project_id = ${projectId}::uuid`;
+  return own?.currency ?? null;
+}
+
+/**
+ * The draft's plan row, made in the production's currency before the first money is written to it — so
+ * the per-draft plan page can never be set up in another currency over lines already written.
+ */
+async function ensurePlan(tx: OrgTx, orgId: string, userId: string, scriptId: string, currency: string): Promise<void> {
+  await tx`insert into budget_plans (script_id, org_id, currency, updated_by)
+    values (${scriptId}::uuid, ${orgId}::uuid, ${currency}, ${userId}::uuid) on conflict (script_id) do nothing`;
+}
+
+/** The titles of the locked productions priced from a garment: locked on the production, or on the draft holding the costume. */
+async function lockedUsers(tx: OrgTx, garmentId: string): Promise<string[]> {
+  const rows = await tx<{ title: string }[]>`
+    select distinct p.title from budget_costumes c join projects p on p.id = c.project_id
+      left join budget_settings s on s.project_id = c.project_id left join budget_plans bp on bp.script_id = c.script_id
+    where c.garment_id = ${garmentId}::uuid and (s.locked_at is not null or bp.locked_at is not null)
+    order by p.title`;
+  return rows.map((r) => r.title);
 }
 
 const NO_CURRENCY = { error: 'this production has no currency yet', detail: 'Set the target budget, with its currency, first.' };
@@ -170,6 +203,7 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
     if (projectId === null) return reply.code(400).send({ error: 'project id must be a uuid' });
     const d = await draftOf(tx, projectId);
     if (d === null) return reply.code(404).send({ error: 'production not found' });
+    if (d.archived) return reply.code(409).send({ error: ARCHIVED_SENTENCE });
     if (d.locked !== null) return refuseLocked(reply, d.locked.by);
     const b = body(request);
     const errors: string[] = [];
@@ -182,23 +216,39 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
     if (errors.length > 0) return reply.code(400).send({ error: errors.join('; '), errors });
     const [last] = await tx<{ currency: string }[]>`
       select currency from rate_cards where project_id = ${projectId}::uuid order by version desc limit 1`;
+    const fixed = await currencyOf(tx, projectId, d.scriptId);
+    if (typeof wanted === 'string' && fixed !== null && wanted !== fixed) {
+      return reply.code(409).send({ error: 'the currency is fixed', detail: `This production budgets in ${fixed}; nothing here converts currencies.` });
+    }
     if (last === undefined) {
-      if (typeof wanted !== 'string') return reply.code(400).send({ error: 'currency is required to set the first target', errors: ['currency is required'] });
-      // The first card holds only the target: its standing rates are zero, which the workspace reads as
-      // "no rate entered" and never as a price (budget/workspace.ts priceCostume).
-      await tx`
-        insert into rate_cards (org_id, project_id, version, currency, buffer_bps, total_budget, created_by)
-        values (${membership.orgId}::uuid, ${projectId}::uuid, 1, ${wanted}, 0, ${target as number | null}, ${membership.userId}::uuid)`;
+      /*
+       * NO RATE CARD: the target is the production's own (0145). A rate card is never made just to hold
+       * one — its standing rates would be zero, and the estimator prices a costume at zero on a zero rate.
+       */
+      const currency = fixed ?? (typeof wanted === 'string' ? wanted : null);
+      if (currency === null) return reply.code(400).send({ error: 'currency is required to set the first target', errors: ['currency is required'] });
+      await tx`insert into budget_settings (project_id, org_id, updated_by) values (${projectId}::uuid, ${membership.orgId}::uuid, ${membership.userId}::uuid)
+        on conflict (project_id) do nothing`;
+      await tx`update budget_settings set currency = ${currency}, target_minor = ${target as number | null},
+          updated_by = ${membership.userId}::uuid, updated_at = now()
+        where project_id = ${projectId}::uuid`;
     } else {
-      if (typeof wanted === 'string' && wanted !== last.currency) {
-        return reply.code(409).send({ error: 'the currency is fixed', detail: `This production budgets in ${last.currency}; nothing here converts currencies.` });
+      // A rate card IS the target: a new version supersedes the last, every figure carried, typed by a person.
+      try {
+        await tx.savepoint(async (sp) => {
+          await sp`
+            insert into rate_cards (org_id, project_id, version, currency, costume_principal, costume_supporting, costume_incidental,
+              principal_count, buffer_bps, total_budget, shoot_eighths_per_day, source, created_by)
+            select org_id, project_id, version + 1, currency, costume_principal, costume_supporting, costume_incidental,
+              principal_count, buffer_bps, ${target as number | null}, shoot_eighths_per_day, 'user', ${membership.userId}::uuid
+            from rate_cards where project_id = ${projectId}::uuid order by version desc limit 1`;
+        });
+      } catch (error) {
+        if ((error as { code?: string }).code === '23505') {
+          return reply.code(409).send({ error: 'the rate card changed at the same moment', detail: 'Someone else saved it just now. Try again.' });
+        }
+        throw error;
       }
-      await tx`
-        insert into rate_cards (org_id, project_id, version, currency, costume_principal, costume_supporting, costume_incidental,
-          principal_count, buffer_bps, total_budget, shoot_eighths_per_day, source, created_by)
-        select org_id, project_id, version + 1, currency, costume_principal, costume_supporting, costume_incidental,
-          principal_count, buffer_bps, ${target as number | null}, shoot_eighths_per_day, source, ${membership.userId}::uuid
-        from rate_cards where project_id = ${projectId}::uuid order by version desc limit 1`;
     }
     return answer(tx, projectId);
   }));
@@ -209,6 +259,7 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
     if (projectId === null) return reply.code(400).send({ error: 'project id must be a uuid' });
     const d = await draftOf(tx, projectId);
     if (d === null) return reply.code(404).send({ error: 'production not found' });
+    if (d.archived) return reply.code(409).send({ error: ARCHIVED_SENTENCE });
     const b = body(request);
     const errors: string[] = [];
     const tier = oneOf(b, 'priceTier', PRICE_TIERS, errors, true);
@@ -297,6 +348,7 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
     if (projectId === null) return reply.code(400).send({ error: 'project id must be a uuid' });
     const d = await draftOf(tx, projectId);
     if (d === null) return reply.code(404).send({ error: 'production not found' });
+    if (d.archived) return reply.code(409).send({ error: ARCHIVED_SENTENCE });
     if (d.scriptId === null) return reply.code(409).send({ error: 'there is no script yet', detail: 'Upload a script to plan its costumes.' });
     if (d.locked !== null) return refuseLocked(reply, d.locked.by);
     const b = body(request);
@@ -307,8 +359,7 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
     if (errors.length > 0) return reply.code(400).send({ error: errors.join('; '), errors });
     const currency = await currencyOf(tx, projectId, d.scriptId);
     if (currency === null) return reply.code(409).send(NO_CURRENCY);
-    await tx`insert into budget_plans (script_id, org_id, currency, updated_by)
-      values (${d.scriptId}::uuid, ${membership.orgId}::uuid, ${currency}, ${membership.userId}::uuid) on conflict (script_id) do nothing`;
+    await ensurePlan(tx, membership.orgId, membership.userId, d.scriptId, currency);
     await tx`update budget_plans set
         wastage_bps = coalesce(${w ?? null}::int, wastage_bps), contingency_bps = coalesce(${c ?? null}::int, contingency_bps),
         tax_bps = coalesce(${t ?? null}::int, tax_bps), updated_by = ${membership.userId}::uuid, updated_at = now()
@@ -316,25 +367,38 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
     return answer(tx, projectId);
   }));
 
-  /** POST /v1/projects/:id/budget-lock { locked } — his Lock budget / Unlock, on the current draft's plan. */
+  /**
+   * POST /v1/projects/:id/budget-lock { locked } — his Lock budget / Unlock. The lock is the production's
+   * (a new draft does not unlock it), mirrored onto the current draft's plan, which the per-draft plan
+   * page reads; unlocking clears both.
+   */
   app.post('/v1/projects/:id/budget-lock', orgRoute(async ({ tx, membership, request, reply }) => {
     const projectId = projectIdOf(request);
     if (projectId === null) return reply.code(400).send({ error: 'project id must be a uuid' });
     const d = await draftOf(tx, projectId);
     if (d === null) return reply.code(404).send({ error: 'production not found' });
-    if (d.scriptId === null) return reply.code(409).send({ error: 'there is no script yet', detail: 'Upload a script to plan its costumes.' });
+    if (d.archived) return reply.code(409).send({ error: ARCHIVED_SENTENCE });
     const want = body(request)['locked'];
     if (typeof want !== 'boolean') return reply.code(400).send({ error: 'locked must be true or false' });
-    const currency = await currencyOf(tx, projectId, d.scriptId);
-    if (currency === null) return reply.code(409).send(NO_CURRENCY);
-    await tx`insert into budget_plans (script_id, org_id, currency, updated_by)
-      values (${d.scriptId}::uuid, ${membership.orgId}::uuid, ${currency}, ${membership.userId}::uuid) on conflict (script_id) do nothing`;
+    await tx`insert into budget_settings (project_id, org_id, updated_by) values (${projectId}::uuid, ${membership.orgId}::uuid, ${membership.userId}::uuid)
+      on conflict (project_id) do nothing`;
     if (want) {
-      await tx`update budget_plans set locked_at = now(), locked_by = ${membership.userId}::uuid, updated_by = ${membership.userId}::uuid, updated_at = now()
-        where script_id = ${d.scriptId}::uuid and locked_at is null`;
+      await tx`update budget_settings set locked_at = now(), locked_by = ${membership.userId}::uuid, updated_by = ${membership.userId}::uuid, updated_at = now()
+        where project_id = ${projectId}::uuid and locked_at is null`;
     } else {
-      await tx`update budget_plans set locked_at = null, locked_by = null, updated_by = ${membership.userId}::uuid, updated_at = now()
-        where script_id = ${d.scriptId}::uuid`;
+      await tx`update budget_settings set locked_at = null, locked_by = null, updated_by = ${membership.userId}::uuid, updated_at = now()
+        where project_id = ${projectId}::uuid`;
+    }
+    if (d.scriptId !== null) {
+      const currency = await currencyOf(tx, projectId, d.scriptId);
+      if (currency !== null) await ensurePlan(tx, membership.orgId, membership.userId, d.scriptId, currency);
+      if (want) {
+        await tx`update budget_plans set locked_at = now(), locked_by = ${membership.userId}::uuid, updated_by = ${membership.userId}::uuid, updated_at = now()
+          where script_id = ${d.scriptId}::uuid and locked_at is null`;
+      } else {
+        await tx`update budget_plans set locked_at = null, locked_by = null, updated_by = ${membership.userId}::uuid, updated_at = now()
+          where script_id = ${d.scriptId}::uuid`;
+      }
     }
     return answer(tx, projectId);
   }));
@@ -348,8 +412,9 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
     if (id.startsWith('k:')) {
       const changeKey = id.slice(2);
       if (!CHANGE_KEY.test(changeKey)) return null;
-      const ws = await readWorkspace(tx, projectId);
-      if (ws === null || !ws.costumes.some((c) => c.changeKey === changeKey)) return null;
+      // Alive in the script now: the costumes the plan derives (one derivation, not a whole workspace).
+      const { costumes } = await budgetFor(tx, { scriptId, projectId });
+      if (!costumes.some((c) => c.changeKey === changeKey)) return null;
       const [row] = await tx<{ id: string }[]>`select id from budget_costumes where script_id = ${scriptId}::uuid and change_key = ${changeKey}`;
       return { kind: 'script', changeKey, rowId: row?.id ?? null };
     }
@@ -402,6 +467,7 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
     if (projectId === null) return reply.code(400).send({ error: 'project id must be a uuid' });
     const d = await draftOf(tx, projectId);
     if (d === null) return reply.code(404).send({ error: 'production not found' });
+    if (d.archived) return reply.code(409).send({ error: ARCHIVED_SENTENCE });
     if (d.scriptId === null) return reply.code(409).send({ error: 'there is no script yet', detail: 'Upload a script to plan its costumes.' });
     if (d.locked !== null) return refuseLocked(reply, d.locked.by);
     const read = await readCostume(tx, body(request), true, true);
@@ -419,6 +485,7 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
     if (projectId === null) return reply.code(400).send({ error: 'project id must be a uuid' });
     const d = await draftOf(tx, projectId);
     if (d === null || d.scriptId === null) return reply.code(404).send({ error: 'costume not found' });
+    if (d.archived) return reply.code(409).send({ error: ARCHIVED_SENTENCE });
     const c = await costumeOf(tx, projectId, d.scriptId, (request.params as { costume: string }).costume);
     if (c === null) return reply.code(404).send({ error: 'costume not found' });
     if (d.locked !== null) return refuseLocked(reply, d.locked.by);
@@ -427,8 +494,11 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
     const v = read.v;
     let rowId = c.rowId;
     if (rowId === null && c.kind === 'script') {
-      const [row] = await tx<{ id: string }[]>`insert into budget_costumes (org_id, project_id, script_id, change_key, created_by)
-        values (${membership.orgId}::uuid, ${projectId}::uuid, ${d.scriptId}::uuid, ${c.changeKey}, ${membership.userId}::uuid) returning id`;
+      // Two first edits at once make one row, not a unique violation (budget_costumes_change_once).
+      await tx`insert into budget_costumes (org_id, project_id, script_id, change_key, created_by)
+        values (${membership.orgId}::uuid, ${projectId}::uuid, ${d.scriptId}::uuid, ${c.changeKey}, ${membership.userId}::uuid)
+        on conflict (script_id, change_key) where change_key is not null do nothing`;
+      const [row] = await tx<{ id: string }[]>`select id from budget_costumes where script_id = ${d.scriptId}::uuid and change_key = ${c.changeKey}`;
       rowId = row?.id ?? null;
     }
     if (rowId === null) throw new Error('impossible: a costume row was just written and has no id');
@@ -452,6 +522,7 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
     if (projectId === null) return reply.code(400).send({ error: 'project id must be a uuid' });
     const d = await draftOf(tx, projectId);
     if (d === null || d.scriptId === null) return reply.code(404).send({ error: 'costume not found' });
+    if (d.archived) return reply.code(409).send({ error: ARCHIVED_SENTENCE });
     const c = await costumeOf(tx, projectId, d.scriptId, (request.params as { costume: string }).costume);
     if (c === null) return reply.code(404).send({ error: 'costume not found' });
     if (d.locked !== null) return refuseLocked(reply, d.locked.by);
@@ -471,6 +542,7 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
     if (projectId === null) return reply.code(400).send({ error: 'project id must be a uuid' });
     const d = await draftOf(tx, projectId);
     if (d === null || d.scriptId === null) return reply.code(404).send({ error: 'costume not found' });
+    if (d.archived) return reply.code(409).send({ error: ARCHIVED_SENTENCE });
     const b = body(request);
     const c = await costumeOf(tx, projectId, d.scriptId, b['costume']);
     if (c === null) return reply.code(404).send({ error: 'costume not found' });
@@ -479,6 +551,7 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
     if (!read.ok) return reply.code(400).send({ error: read.errors.join('; '), errors: read.errors });
     const currency = await currencyOf(tx, projectId, d.scriptId);
     if (currency === null) return reply.code(409).send(NO_CURRENCY);
+    await ensurePlan(tx, membership.orgId, membership.userId, d.scriptId, currency);
     const l = read.value;
     await tx`insert into budget_lines (org_id, script_id, change_key, budget_costume_id, category, description, supplier, quantity, unit,
         unit_rate_minor, currency, note, created_by)
@@ -496,6 +569,7 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
     if (!UUID.test(lineId)) return reply.code(400).send({ error: 'line id must be a uuid' });
     const d = await draftOf(tx, projectId);
     if (d === null || d.scriptId === null) return reply.code(404).send({ error: 'line not found' });
+    if (d.archived) return reply.code(409).send({ error: ARCHIVED_SENTENCE });
     const [line] = await tx<{ id: string }[]>`select id from budget_lines where id = ${lineId}::uuid and script_id = ${d.scriptId}::uuid`;
     if (line === undefined) return reply.code(404).send({ error: 'line not found' });
     if (d.locked !== null) return refuseLocked(reply, d.locked.by);
@@ -523,6 +597,7 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
     if (!UUID.test(lineId)) return reply.code(400).send({ error: 'line id must be a uuid' });
     const d = await draftOf(tx, projectId);
     if (d === null || d.scriptId === null) return reply.code(404).send({ error: 'line not found' });
+    if (d.archived) return reply.code(409).send({ error: ARCHIVED_SENTENCE });
     const [line] = await tx<{ id: string }[]>`select id from budget_lines where id = ${lineId}::uuid and script_id = ${d.scriptId}::uuid`;
     if (line === undefined) return reply.code(404).send({ error: 'line not found' });
     if (d.locked !== null) return refuseLocked(reply, d.locked.by);
@@ -542,20 +617,26 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
       if (projectId === null) return reply.code(400).send({ error: 'project id must be a uuid' });
       const d = await draftOf(tx, projectId);
       if (d === null || d.scriptId === null) return reply.code(404).send({ error: 'costume not found' });
+      if (d.archived) return reply.code(409).send({ error: ARCHIVED_SENTENCE });
       const c = await costumeOf(tx, projectId, d.scriptId, body(request)['costume']);
       if (c === null) return reply.code(404).send({ error: 'costume not found' });
       if (d.locked !== null) return refuseLocked(reply, d.locked.by);
-      const ws = await answer(tx, projectId);
-      const costume = ws.costumes.find((x) => (c.kind === 'script' ? x.changeKey === c.changeKey : x.budgetCostumeId === c.rowId));
-      if (costume === undefined) throw new Error('impossible: a costume found above is not in its workspace');
-      const garment = ws.garments.find((g) => g.id === costume.garmentId);
-      if (action === 'fill' && (garment === undefined || garment.currency !== ws.currency)) {
+      // The costume's own garment and sets, read directly: one recomputation, at the end, not three.
+      const [spec] = c.rowId === null ? [] : await tx<{ garment_id: string | null; quantity: number }[]>`
+        select garment_id, quantity from budget_costumes where id = ${c.rowId}::uuid`;
+      const quantity = spec?.quantity ?? 1;
+      const garments = await readGarments(tx);
+      const garment = garments.find((g) => g.id === (spec?.garment_id ?? null));
+      const currency = await currencyOf(tx, projectId, d.scriptId);
+      if (action === 'fill' && (garment === undefined || currency === null || garment.currency !== currency)) {
         return reply.code(409).send({ error: 'no garment to fill from', detail: 'Choose a garment from the rate card, in this production\'s currency, first.' });
       }
       const anchor = c.kind === 'script' ? tx`change_key = ${c.changeKey}` : tx`budget_costume_id = ${c.rowId}::uuid`;
       await tx`delete from budget_lines where script_id = ${d.scriptId}::uuid and ${anchor}`;
-      if (action === 'fill' && garment !== undefined) {
-        const factor = TIER_FACTOR_BPS[ws.settings.priceTier ?? 'standard'];
+      if (action === 'fill' && garment !== undefined && currency !== null) {
+        await ensurePlan(tx, membership.orgId, membership.userId, d.scriptId, currency);
+        const settings = await readSettings(tx, projectId);
+        const factor = TIER_FACTOR_BPS[settings.priceTier ?? 'standard'];
         const rows: [string, number, string][] = [
           ['material', garment.materialMinor, 'Fabric & materials'], ['tailoring', garment.tailoringMinor, 'Cutting & stitching'],
           ['sourcing', garment.sourcingMinor, 'Rental / purchase'], ['overhead', garment.overheadMinor, 'Fittings & handling'],
@@ -564,8 +645,8 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
           await tx`insert into budget_lines (org_id, script_id, change_key, budget_costume_id, category, description, quantity, unit,
               unit_rate_minor, currency, created_by)
             values (${membership.orgId}::uuid, ${d.scriptId}::uuid, ${c.kind === 'script' ? c.changeKey : null},
-              ${c.kind === 'added' ? c.rowId : null}, ${category}, ${`${garment.name} — ${what}`.slice(0, 200)}, ${costume.quantity}, 'set',
-              ${Math.round((rate * factor) / 10000)}, ${ws.currency}, ${membership.userId}::uuid)`;
+              ${c.kind === 'added' ? c.rowId : null}, ${category}, ${`${garment.name} — ${what}`.slice(0, 200)}, ${quantity}, 'set',
+              ${Math.round((rate * factor) / 10000)}, ${currency}, ${membership.userId}::uuid)`;
         }
       }
       return answer(tx, projectId);
@@ -609,13 +690,18 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
     const currency = await currencyOf(tx, projectId, d?.scriptId ?? null);
     if (currency === null) return reply.code(409).send(NO_CURRENCY);
     const v = read.v;
-    const [dupe] = await tx<{ id: string }[]>`select id from budget_garments where lower(btrim(name)) = lower(${v['name'] as string})`;
-    if (dupe !== undefined) return reply.code(409).send({ error: 'that garment is on the rate card already', id: dupe.id });
     const [next] = await tx<{ n: number }[]>`select coalesce(max(position) + 1, 0)::int as n from budget_garments`;
-    await tx`insert into budget_garments (org_id, name, kind, currency, material_minor, tailoring_minor, sourcing_minor, overhead_minor, pieces, position, created_by)
+    // The name is unique per studio, case and spacing aside (budget_garments_name_once): a second, or a
+    // simultaneous, one is a 409 naming the garment already there — never a 500.
+    const [made] = await tx<{ id: string }[]>`insert into budget_garments (org_id, name, kind, currency, material_minor, tailoring_minor, sourcing_minor, overhead_minor, pieces, position, created_by)
       values (${membership.orgId}::uuid, ${v['name'] as string}, ${v['kind'] as string}, ${currency}, ${v['material_minor'] as number},
         ${v['tailoring_minor'] as number}, ${v['sourcing_minor'] as number}, ${v['overhead_minor'] as number}, ${(v['pieces'] as number | undefined) ?? 1},
-        ${next?.n ?? 0}, ${membership.userId}::uuid)`;
+        ${next?.n ?? 0}, ${membership.userId}::uuid)
+      on conflict (org_id, lower(btrim(name))) do nothing returning id`;
+    if (made === undefined) {
+      const [dupe] = await tx<{ id: string }[]>`select id from budget_garments where lower(btrim(name)) = lower(btrim(${v['name'] as string}))`;
+      return reply.code(409).send({ error: 'that garment is on the rate card already', id: dupe?.id ?? null });
+    }
     return reply.code(201).send(await answer(tx, projectId));
   }));
 
@@ -628,30 +714,67 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
     if (g === undefined) return reply.code(404).send({ error: 'garment not found' });
     const read = readGarment(body(request), false);
     if (!read.ok) return reply.code(400).send({ error: read.errors.join('; '), errors: read.errors });
-    if (typeof read.v['name'] === 'string') {
-      const [dupe] = await tx<{ id: string }[]>`select id from budget_garments where lower(btrim(name)) = lower(${read.v['name']}) and id <> ${id}::uuid`;
-      if (dupe !== undefined) return reply.code(409).send({ error: 'that garment is on the rate card already', id: dupe.id });
+    /*
+     * A LOCKED BUDGET PRICED FROM THIS GARMENT MUST NOT MOVE. The rate card is the studio's and is edited
+     * in place, so changing a price here would change a locked production's total under its lock.
+     */
+    const prices = ['material_minor', 'tailoring_minor', 'sourcing_minor', 'overhead_minor', 'pieces'].some((k) => k in read.v);
+    if (prices) {
+      const locked = await lockedUsers(tx, id);
+      if (locked.length > 0) {
+        return reply.code(409).send({ error: 'a locked budget is priced from this garment',
+          detail: `${locked.join(', ')} ${locked.length === 1 ? 'is' : 'are'} locked. Unlock ${locked.length === 1 ? 'it' : 'them'} to change this garment's prices.` });
+      }
     }
     if (Object.keys(read.v).length > 0) {
-      await tx`update budget_garments set ${tx(read.v as Record<string, string>)}, updated_at = now() where id = ${id}::uuid`;
+      try {
+        await tx.savepoint(async (sp) => { await sp`update budget_garments set ${sp(read.v as Record<string, string>)}, updated_at = now() where id = ${id}::uuid`; });
+      } catch (error) {
+        if ((error as { code?: string }).code !== '23505') throw error;
+        const [dupe] = await tx<{ id: string }[]>`select id from budget_garments where lower(btrim(name)) = lower(btrim(${read.v['name'] as string})) and id <> ${id}::uuid`;
+        return reply.code(409).send({ error: 'that garment is on the rate card already', id: dupe?.id ?? null });
+      }
     }
     return answer(tx, projectId);
   }));
 
-  /** DELETE /v1/budget-garments/:garment?projectId= — refused while any costume, of any production, is priced by it. */
+  /**
+   * DELETE /v1/budget-garments/:garment?projectId= — refused while a costume a person can reach is priced
+   * by it: one of a production's current draft that the script still has, or one a person added there.
+   * Choices left on an older draft, or on a costume the script no longer derives, cannot be reached to
+   * be changed, so they do not keep the garment: their garment is cleared, and the answer counts them.
+   */
   app.delete('/v1/budget-garments/:garment', orgRoute(async ({ tx, request, reply }) => {
     const projectId = await viaProject(tx, request);
     if (projectId === null) return reply.code(400).send({ error: 'projectId must name a production of this studio' });
     const id = (request.params as { garment: string }).garment;
     if (!UUID.test(id)) return reply.code(400).send({ error: 'garment id must be a uuid' });
-    const [g] = await tx<{ id: string; used: number }[]>`
-      select g.id, (select count(*)::int from budget_costumes c where c.garment_id = g.id) as used from budget_garments g where g.id = ${id}::uuid`;
+    const [g] = await tx<{ id: string }[]>`select id from budget_garments where id = ${id}::uuid`;
     if (g === undefined) return reply.code(404).send({ error: 'garment not found' });
-    if (g.used > 0) {
-      return reply.code(409).send({ error: 'the garment is in use', detail: `${g.used} costume${g.used === 1 ? '' : 's'} use it. Choose another garment for them first.`, used: g.used });
+    const rows = await tx<{ id: string; project_id: string; script_id: string; change_key: string | null; current: boolean }[]>`
+      select c.id, c.project_id, c.script_id, c.change_key,
+             c.script_id = (select s.id from scripts s where s.project_id = c.project_id order by s.created_at desc, s.id desc limit 1) as current
+      from budget_costumes c where c.garment_id = ${id}::uuid`;
+    const reachable: string[] = [];
+    const unreachable: string[] = [];
+    const liveByScript = new Map<string, Set<string>>();
+    for (const r of rows) {
+      if (!r.current) { unreachable.push(r.id); continue; }
+      if (r.change_key === null) { reachable.push(r.id); continue; }
+      let live = liveByScript.get(r.script_id);
+      if (live === undefined) {
+        live = new Set((await budgetFor(tx, { scriptId: r.script_id, projectId: r.project_id })).costumes.map((c) => c.changeKey));
+        liveByScript.set(r.script_id, live);
+      }
+      (live.has(r.change_key) ? reachable : unreachable).push(r.id);
     }
+    if (reachable.length > 0) {
+      return reply.code(409).send({ error: 'the garment is in use',
+        detail: `${reachable.length} costume${reachable.length === 1 ? '' : 's'} use it. Choose another garment for them first.`, used: reachable.length });
+    }
+    if (unreachable.length > 0) await tx`update budget_costumes set garment_id = null, updated_at = now() where id = any(${unreachable}::uuid[])`;
     await tx`delete from budget_garments where id = ${id}::uuid`;
-    return answer(tx, projectId);
+    return { ...(await answer(tx, projectId)), clearedStale: unreachable.length };
   }));
 
   // ── team, misc and levers (per production) ────────────────────────────────
@@ -732,6 +855,7 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
       if (projectId === null) return reply.code(400).send({ error: 'project id must be a uuid' });
       const d = await draftOf(tx, projectId);
       if (d === null) return reply.code(404).send({ error: 'production not found' });
+      if (d.archived) return reply.code(409).send({ error: ARCHIVED_SENTENCE });
       if (d.locked !== null) return refuseLocked(reply, d.locked.by);
       const read = spec.read(body(request), true);
       if (!read.ok) return reply.code(400).send({ error: read.errors.join('; '), errors: read.errors });
@@ -760,6 +884,7 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
       if (!UUID.test(rowId)) return reply.code(400).send({ error: 'row id must be a uuid' });
       const d = await draftOf(tx, projectId);
       if (d === null) return reply.code(404).send({ error: 'production not found' });
+      if (d.archived) return reply.code(409).send({ error: ARCHIVED_SENTENCE });
       const [row] = await tx<Record<string, unknown>[]>`select * from ${tx(spec.table)} where id = ${rowId}::uuid and project_id = ${projectId}::uuid`;
       if (row === undefined) return reply.code(404).send({ error: 'row not found' });
       if (d.locked !== null) return refuseLocked(reply, d.locked.by);
@@ -786,6 +911,7 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
       if (!UUID.test(rowId)) return reply.code(400).send({ error: 'row id must be a uuid' });
       const d = await draftOf(tx, projectId);
       if (d === null) return reply.code(404).send({ error: 'production not found' });
+      if (d.archived) return reply.code(409).send({ error: ARCHIVED_SENTENCE });
       const [row] = await tx<{ id: string }[]>`select id from ${tx(spec.table)} where id = ${rowId}::uuid and project_id = ${projectId}::uuid`;
       if (row === undefined) return reply.code(404).send({ error: 'row not found' });
       if (d.locked !== null) return refuseLocked(reply, d.locked.by);
@@ -804,6 +930,7 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
     if (projectId === null) return reply.code(400).send({ error: 'project id must be a uuid' });
     const d = await draftOf(tx, projectId);
     if (d === null) return reply.code(404).send({ error: 'production not found' });
+    if (d.archived) return reply.code(409).send({ error: ARCHIVED_SENTENCE });
     if (d.locked !== null) return refuseLocked(reply, d.locked.by);
     const key = body(request)['key'];
     const ws = await answer(tx, projectId);
@@ -820,9 +947,11 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
       if (d.scriptId === null) throw new Error('impossible: a contingency suggestion with no draft');
       await tx`update budget_plans set contingency_bps = ${a.toBps}, updated_by = ${membership.userId}::uuid, updated_at = now() where script_id = ${d.scriptId}::uuid`;
     } else {
-      const groups = new Set(ws.characters.filter((c) => c.standing === 'group').map((c) => c.name));
-      for (const c of ws.costumes.filter((x) => groups.has(x.character) && x.quantity > 1 && x.price.source === 'garment' && x.budgetCostumeId !== null)) {
-        await tx`update budget_costumes set quantity = ${Math.max(1, Math.round(c.quantity * 0.9))}, updated_at = now() where id = ${c.budgetCostumeId as string}::uuid`;
+      // Exactly what the suggestion offered: groupCut is the one place both read it from.
+      const prices = Object.fromEntries(ws.costumes.map((c) => [c.id, c.price]));
+      for (const cut of groupCut(ws, prices)) {
+        if (cut.budgetCostumeId === null) throw new Error(`impossible: group costume ${cut.id} has sets but no row holding them`);
+        await tx`update budget_costumes set quantity = ${cut.to}, updated_at = now() where id = ${cut.budgetCostumeId}::uuid`;
       }
     }
     return answer(tx, projectId);
