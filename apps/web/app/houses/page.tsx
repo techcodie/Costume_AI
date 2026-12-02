@@ -19,17 +19,29 @@ import { HouseDirectory } from '../../components/hb/HouseDirectory';
 import { ProductionHouses } from '../../components/ProductionHouses';
 import { PageShell } from '../../components/PageShell';
 import { NoSession } from '../../components/StatePanels';
-import { readSession } from '../../lib/proxy';
+import { apiFetch, readSession } from '../../lib/proxy';
+import type { DirectoryRead } from '../../components/hb/HouseDirectory';
+import type { DirectoryHouse, ProductionFigures } from '../../lib/hb';
 
 export const dynamic = 'force-dynamic';
 
 export default async function Houses(): Promise<React.ReactElement> {
   const session = await readSession();
+  /* Read here, not after the page has hydrated: an unreadable directory is said in the first paint, as every other
+     list page says it, rather than after the browser has loaded, hydrated and asked again. */
+  let directory: DirectoryRead = 'failed';
+  if (session !== null) {
+    const [d, w] = await Promise.all([
+      apiFetch<{ houses: DirectoryHouse[]; retired: number }>(session, '/v1/production-houses/directory').catch(() => null),
+      apiFetch<{ productions: ProductionFigures[] }>(session, '/v1/budget/workspaces').catch(() => null),
+    ]);
+    if (d !== null && d.ok && w !== null && w.ok) directory = { houses: d.body.houses, productions: w.body.productions, retired: d.body.retired };
+  }
   return (
     <PageShell active="houses" title={<>Production <em>Houses</em></>} crumb={session === null ? 'Not signed in' : 'Who this production works for'} bare={session !== null}>
       {session === null ? <NoSession /> : (
         <>
-          <HouseDirectory />
+          <HouseDirectory initial={directory} />
           <div style={{ padding: '0 28px' }}><ProductionHouses /></div>
         </>
       )}

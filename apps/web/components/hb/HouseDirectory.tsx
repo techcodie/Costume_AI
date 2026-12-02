@@ -55,8 +55,17 @@ export function BarRow({ label, value, max, colour, right, testid }: {
 /** A money figure for a house, or "—" when it is not one number in one currency. */
 const money = (s: HouseStats, minor: number): string => (s.mixed || s.unreadable > 0 || s.currency === null ? '—' : short(minor, s.currency));
 
-export function HouseDirectory(): React.ReactElement {
-  const [load, setLoad] = useState<Load>({ state: 'loading' });
+/** The directory as the page's server component read it: the first paint says what is there, or that it could not be read. */
+export type DirectoryRead = { houses: DirectoryHouse[]; productions: ProductionFigures[]; retired: number } | 'failed';
+
+function loadFrom(initial: DirectoryRead | undefined): Load {
+  if (initial === undefined) return { state: 'loading' };
+  if (initial === 'failed') return { state: 'failed' };
+  return { state: 'ready', houses: initial.houses, figures: new Map(initial.productions.map((p) => [p.projectId, p])), retired: initial.retired };
+}
+
+export function HouseDirectory({ initial }: { initial?: DirectoryRead }): React.ReactElement {
+  const [load, setLoad] = useState<Load>(() => loadFrom(initial));
   const [view, setView] = useState<View>('grid');
   const [cat, setCat] = useState('All');
   const [q, setQ] = useState('');
@@ -83,7 +92,9 @@ export function HouseDirectory(): React.ReactElement {
       setLoad({ state: 'failed' });
     }
   }, []);
-  useEffect(() => { void read(); }, [read]);
+  /* Read here only when the page did not: a read handed over is the first paint, and read() refreshes after an edit. */
+  const handed = initial !== undefined;
+  useEffect(() => { if (!handed) void read(); }, [read, handed]);
 
   const houses = load.state === 'ready' ? load.houses : [];
   const stats = useMemo(() => new Map(load.state === 'ready' ? load.houses.map((h) => [h.id, houseStats(h, load.figures)]) : []), [load]);
