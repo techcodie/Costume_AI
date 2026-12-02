@@ -402,6 +402,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/tailor/open',
   // Update 4, Phase 2: a new production's full-page setup.
   '/projects/new',
+  // The full-page setup, beside the teacher's step-by-step wizard at /projects/new.
+  '/projects/new/setup',
   // Update 4, Phase 2: Designer House's Projects and Team hierarchy tabs, and "Prepare a proposal".
   '/designer/projects', '/designer/hierarchy', '/designer/proposal',
   // Update 4, Phase 3: the Discussion room.
@@ -473,6 +475,8 @@ const SIGNED_OUT_REFUSES_IN_PRINT = [
   `/transcription/print?transcript=${NOWHERE_ID}`,
   // Update 5, Prompt 14f: a character's fit card.
   `/characters/${NOWHERE_ID}/fit-card`,
+  // The teacher's costume spec for a character, for paper (2 December 2026).
+  `/characters/${NOWHERE_ID}/spec`,
   // The teacher's budget report and size chart, for paper (2 December 2026).
   `/budget/report?project=${NOWHERE_ID}`,
   '/size-universe/print',
@@ -563,6 +567,8 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
     `/characters/${NOWHERE_ID}/hair-makeup`,
     `/characters/${NOWHERE_ID}/palettes`,
     `/characters/${NOWHERE_ID}/co-stars`,
+    // The teacher's Gallery tab (2 December 2026).
+    `/characters/${NOWHERE_ID}/gallery`,
     `/measurements/specs/${NOWHERE_ID}`,
     `/design-requests/${NOWHERE_ID}`,
     `/merchandise/${NOWHERE_ID}`,
@@ -586,7 +592,9 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
     `/vendors/${NOWHERE_ID}/clientele`,
     `/vendors/${NOWHERE_ID}/requests`,
     // Update 4, Phase 2: a production's profile, every tab, and its setup.
-    ...['', '/cast', '/looks', '/locations', '/songs', '/scenes', '/budget', '/proposal', '/vendors', '/tailors', '/brands', '/merch', '/glossary', '/house', '/edit', '/activity']
+    ...['', '/cast', '/looks', '/locations', '/songs', '/scenes', '/budget', '/proposal', '/vendors', '/tailors', '/brands', '/merch', '/glossary', '/house', '/edit', '/activity',
+      // The teacher's project view is the first page now; the team moved to its own tab, and his brief opens to edit.
+      '/team', '/brief']
       .map((tab) => `/projects/${NOWHERE_ID}${tab}`),
     // Update 4, Phase 6: a production house's profile, and one gig.
     `/houses/${NOWHERE_ID}`,
@@ -727,6 +735,8 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/actors/[id]',
       // Update 5, Prompt 15e: a production's Activity tab, scanned above with the other tabs.
       '/projects/[id]/activity',
+      // The teacher's pages (2 December 2026), scanned above with a placeholder id.
+      '/projects/[id]/team', '/projects/[id]/brief', '/characters/[id]/gallery', '/characters/[id]/spec',
       // preview36 completion: a production's team-hierarchy workspace, scanned above with a placeholder id.
       '/designer/hierarchy/[id]',
     ];

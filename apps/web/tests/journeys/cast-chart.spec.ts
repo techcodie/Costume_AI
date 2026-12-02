@@ -39,7 +39,7 @@ import { randomBytes } from 'node:crypto';
 
 import { expect, test } from '@playwright/test';
 
-import { clickSideItem, seedOrg, useSession } from '../fixtures';
+import { clickSideItem, pageReady, seedOrg, useSession } from '../fixtures';
 import { withOwner } from '../moodboard-helpers';
 import { PASSWORD, browserFor, confirmEmail, mailedLink } from './people';
 
@@ -55,17 +55,13 @@ test('J.3 an actor’s own chart: invited, signed up, shared, copied into the te
   // 1 · The designer invites a cast member for the character, from the character's page.
   await useSession(context, org);
   await page.goto(`/characters/${vesna}`);
-  // The casting panel's own read has finished, so React is running and the field keeps its keys.
-  await expect(page.getByTestId('casting-panel')).toHaveAttribute('data-phase', 'ready');
-  const invite = page.getByTestId('cast-invite');
-  // Asserted before typing, so a page without the invitation fails here, named, rather than at the test's timeout.
-  await expect(invite).toBeVisible();
-  await invite.getByTestId('cast-invite-email').pressSequentially(actorEmail);
-  await expect(invite.getByTestId('cast-invite-email')).toHaveValue(actorEmail);
-  await invite.getByTestId('cast-invite-send').click();
-  await expect(invite.getByTestId('cast-invite-sent')).toHaveAttribute('data-email', actorEmail);
-  // "Sent" only once the mail's own row says so.
-  await expect(invite.getByTestId('mail-state')).toHaveAttribute('data-status', 'sent', { timeout: 30_000 });
+  await pageReady(page);
+  // The teacher's "Who plays VESNA?": the actor and their email, then "Invite to cast portal".
+  await page.getByTestId('pc-actor').pressSequentially('Ana Marsh');
+  await page.getByTestId('pc-actor-email').pressSequentially(actorEmail);
+  await expect(page.getByTestId('pc-actor-email')).toHaveValue(actorEmail);
+  await page.getByTestId('pc-invite').click();
+  await expect(page.getByTestId('pc-actor-note')).toHaveText(`Invitation mailed to ${actorEmail}. They sign up from the link as Vesna’s actor.`);
 
   // 2 · As the cast member: sign up from the mailed link.
   const link = await mailedLink(actorEmail, /https?:\/\/\S+\/invite\/[A-Za-z0-9_%-]+/);
@@ -109,7 +105,7 @@ test('J.3 an actor’s own chart: invited, signed up, shared, copied into the te
   }
 
   // 4 · As the designer: the actor's own chart, beside the team's, on the Measurements & body tab.
-  await page.getByTestId('profile-tab-measurements').click();
+  await page.getByTestId('pc-profile-tab-measurements').click();
   await expect(page).toHaveURL(new RegExp(`/characters/${vesna}/measurements$`));
   const shared = page.getByTestId('shared-chart');
   await expect(shared).toHaveCount(1);

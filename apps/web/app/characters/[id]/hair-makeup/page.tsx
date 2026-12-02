@@ -1,32 +1,15 @@
-/** A character's profile — Hair & Makeup: hairstyle references with one chosen, and the six facial-feature cards. */
-import { notFound } from 'next/navigation';
-
-import { CharacterProfileFrame } from '../../../../components/CharacterProfileFrame';
-import { PageShell } from '../../../../components/PageShell';
-import { ApiUnreachable, NoSession } from '../../../../components/StatePanels';
-import { loadCharacterPage } from '../../../../lib/character-page';
-import { HairMakeup } from '../../../../components/CharacterProfile';
+/** A character's profile — the teacher's Hair & Makeup: looks on gallery photos, in his four sections, and what to know about the person. */
+import { CharacterPage } from '../../../../components/pc/CharacterPage';
+import { KeptHairMakeup } from '../../../../components/pc/KeptSections';
+import { HairMakeupTab } from '../../../../components/pc/CharacterTabs';
 
 export const dynamic = 'force-dynamic';
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }): Promise<React.ReactElement> {
   const { id } = await params;
-  const page = await loadCharacterPage(id);
-  if (page.state === 'not-found') notFound();
-  if (page.state !== 'ready') {
-    return (
-      <PageShell active="characters" title={<>Characters <em>Costume File</em></>} crumb={page.state === 'no-session' ? 'not signed in' : 'unreachable'}>
-        {page.state === 'no-session' ? <NoSession /> : <ApiUnreachable what="this character's profile." />}
-      </PageShell>
-    );
-  }
-  const { character, profile, actors, breakdown } = page;
-  void actors; void breakdown;
   return (
-    <PageShell active="characters" title={<>Characters <em>Costume File</em></>} crumb={character.projectTitle} item={character.canonicalName}>
-      <CharacterProfileFrame character={character} profile={profile} tab="hair-makeup">
-        <HairMakeup characterId={character.id} />
-      </CharacterProfileFrame>
-    </PageShell>
+    <CharacterPage id={id} tab="hair-makeup" render={(page) => page.looks === null || page.identity === null
+      ? <p className="pc-mut" data-testid="pc-looks-unread">The looks could not be read just now.</p>
+      : <><HairMakeupTab characterId={page.card.id} looks={page.looks} gallery={page.gallery ?? []} identity={page.identity} archived={page.card.archived} /><KeptHairMakeup id={page.card.id} /></>} />
   );
 }

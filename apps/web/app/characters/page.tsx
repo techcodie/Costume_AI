@@ -1,97 +1,60 @@
 /**
- * The cast roster.
+ * CHARACTERS — the teacher's Characters tab ("CostumeAI · Projects,
+ * Characters & Scene Studio", 2 December 2026; components/pc/CharactersList.tsx):
+ * every production's characters, each the parser's, with the budget plan's
+ * money for them and how much of them is measured.
  *
- * Server component, reading the real API. No fixture and no fallback list — an
- * empty roster here means the project has no parsed script yet, and that state
- * says so explicitly rather than rendering an empty grid that looks like a
- * loading failure.
+ * A 500 is not an empty roster: a failed read says so, and never shows the
+ * "no characters yet" panel, which would read as a fact about the scripts.
  */
 import Link from 'next/link';
 
 import { PageShell } from '../../components/PageShell';
-import { SectionTabs } from '../../components/SectionTabs';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
-import { apiFetch, readSession, unreadable } from '../../lib/proxy';
-import type { Character } from '../../lib/api';
-import type { Profile } from '../../lib/character-page';
-import { CharacterLibrary } from '../../components/CharacterProfile';
+import { CharactersList } from '../../components/pc/CharactersList';
+import type { PcCharacter, PcPlan, WorkspacesAnswer } from '../../components/pc/CharacterCard';
+import { apiFetch, readSession } from '../../lib/proxy';
 
 export const dynamic = 'force-dynamic';
 
-interface Roster {
-  projectId: string;
-  projectTitle: string;
-  characters: Character[];
-}
-
-/** The team's profiles for the cards. A failed read leaves the cards without them — the roster is still the parser's. */
-async function loadProfiles(): Promise<Profile[]> {
+export default async function CharactersPage(): Promise<React.ReactElement> {
   const session = await readSession();
-  if (session === null) return [];
-  try {
-    const r = await apiFetch<{ profiles?: Profile[] }>(session, `/v1/projects/${session.projectId}/character-profiles`);
-    return r.ok ? r.body.profiles ?? [] : [];
-  } catch {
-    return [];
+  if (session === null) {
+    return <PageShell active="characters" title={<>Characters <em>Cast Roster</em></>} crumb="not signed in"><NoSession /></PageShell>;
   }
-}
-
-async function loadRoster(): Promise<{ roster: Roster | null; unreachable: boolean }> {
-  const session = await readSession();
-  if (session === null) return { roster: null, unreachable: false };
-  try {
-    const result = await apiFetch<Roster>(session, `/v1/projects/${session.projectId}/characters`);
-    // A 500 IS NOT AN EMPTY ROSTER — see lib/proxy.ts `unreadable`.
-    return { roster: result.ok ? result.body : null, unreachable: unreadable(result) };
-  } catch {
-    // Reachability is a STATE. An empty grid would be indistinguishable from a
-    // project whose script has not been uploaded yet.
-    return { roster: null, unreachable: true };
+  const [chars, ws] = await Promise.all([
+    apiFetch<{ characters?: PcCharacter[]; measureTotal?: number }>(session, '/v1/studio/characters').catch(() => null),
+    apiFetch<WorkspacesAnswer>(session, '/v1/budget/workspaces').catch(() => null),
+  ]);
+  if (chars === null || !chars.ok) {
+    return (
+      <PageShell active="characters" title={<>Characters <em>Cast Roster</em></>} crumb="unreachable">
+        <ApiUnreachable what="an empty roster looks exactly like a production whose script has not been uploaded." />
+      </PageShell>
+    );
   }
-}
-
-/* Cast & Mood left the sidebar for this tab strip (Update 2, Prompt 2b). */
-const CHARACTER_TABS = [
-  { key: 'characters', label: 'Characters', href: '/characters' },
-  { key: 'cast', label: 'Cast & Mood', href: '/cast' },
-] as const;
-
-export default async function CharactersPage() {
-  const session = await readSession();
-  const [{ roster, unreachable }, profiles] = await Promise.all([loadRoster(), loadProfiles()]);
-
+  /* The plan's figures, by production and character name; a production whose budget could not be read has none. */
+  let plans: Record<string, Record<string, PcPlan>> | null = null;
+  if (ws !== null && ws.ok) {
+    plans = {};
+    for (const p of ws.body.productions ?? []) {
+      if (!p.readable) continue;
+      plans[p.projectId] = Object.fromEntries((p.byCharacter ?? []).map((x) => [x.name.toUpperCase(), { plannedMinor: x.plannedMinor, costumes: x.costumes, unpriced: x.unpriced, standing: x.standing }]));
+    }
+  }
   return (
-    <PageShell
-      active="characters"
-      title={<>Characters <em>Cast Roster</em></>}
-      crumb={roster?.projectTitle ?? 'no project loaded'}
-      action={roster !== null && roster.characters.length > 0 ? (
-        <Link className="button" href="/measurements" data-testid="characters-measure-cast">
-          Measure the cast
-        </Link>
-      ) : undefined}
-    >
-      <SectionTabs tabs={CHARACTER_TABS} active="characters" label="Characters" testid="characters-tab" />
-      {session === null ? (
-        <NoSession />
-      ) : unreachable ? (
-        <ApiUnreachable what="an empty roster looks exactly like a project whose script has not been uploaded." />
-      ) : roster === null || roster.characters.length === 0 ? (
-        <section className="panel panel--empty" data-testid="empty-roster">
-          <div className="panel__eyebrow">NO CAST YET</div>
-          <h2 className="panel__headline">Upload a script to build the roster</h2>
-          <p className="panel__detail">
-            The cast is read from the script by the parser — every character cue at the
-            character margin, deterministically. Nothing here is typed in by hand, which is
-            why it cannot disagree with the screenplay.
-          </p>
-          <p className="panel__detail panel__detail--soft">
-            <Link className="link" href="/scene">Go to Scene Studio</Link> to attach one.
-          </p>
-        </section>
-      ) : (
-        <CharacterLibrary characters={roster.characters} profiles={profiles} />
-      )}
+    <PageShell active="characters" title={<>Characters <em>Cast Roster</em></>} crumb="Every production" bare>
+      <div className="pc-root pc-own">
+        <div className="pc-wrap">
+          <div className="pc-row" style={{ marginBottom: 6 }}>
+            <h1 className="visually-hidden">Characters</h1>
+            <span className="pc-sp" />
+            <Link className="pc-btn pc-a" href="/cast" data-testid="characters-tab-cast">Cast &amp; Mood →</Link>
+            <Link className="pc-btn pc-a" href="/measurements" data-testid="characters-measure-cast">Measure the cast →</Link>
+          </div>
+          <CharactersList characters={chars.body.characters ?? []} plans={plans} measureTotal={chars.body.measureTotal ?? 21} currentProjectId={session.projectId} />
+        </div>
+      </div>
     </PageShell>
   );
 }

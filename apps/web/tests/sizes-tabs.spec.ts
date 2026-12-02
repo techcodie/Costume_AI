@@ -181,7 +181,8 @@ test.describe('Sizes & Measurements', () => {
     await actor.getByTestId('actor-sizes-save').click();
     await expect(actor.getByTestId('actor-sizes')).toContainText('181');
 
-    await page.goto(`/characters/${characterId}`);
+    // The actor's saved sizes are on the profile's Measurements tab (the teacher's design, 2 December 2026).
+    await page.goto(`/characters/${characterId}/measurements`);
     await expect(page.locator('[data-testid="casting-panel"][data-phase="ready"]')).toBeVisible();
     await expect(page.getByTestId('casting-nobody')).toBeVisible();
     await page.getByTestId('casting-choose').click();

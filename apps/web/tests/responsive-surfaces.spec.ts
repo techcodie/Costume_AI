@@ -212,10 +212,11 @@ const SURFACES: readonly Surface[] = [
   {
     name: 'Characters',
     path: () => '/characters',
+    // The teacher's Characters list (2 December 2026): his cards and his count line.
     critical: [
-      { id: 'roster', label: 'the roster' },
-      { id: 'character-card', label: 'a character card' },
-      { id: 'character-count', label: 'the character count' },
+      { id: 'pc-characters', label: 'the roster' },
+      { id: 'pc-character', label: 'a character card' },
+      { id: 'pc-characters-count', label: 'the character count' },
     ],
   },
   {

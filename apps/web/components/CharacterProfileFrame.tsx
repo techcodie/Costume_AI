@@ -40,7 +40,7 @@ export const CHARACTER_TABS = [
  * the look reviews the cast portal reads (`/v1/look-reviews/projects/:id`). A
  * failed read leaves each look's picture unknown, said by its initials as before.
  */
-async function CharacterLooks({ character }: { character: CharacterDetail }): Promise<React.ReactElement | null> {
+export async function CharacterLooks({ character }: { character: CharacterDetail }): Promise<React.ReactElement | null> {
   const known = new Map<string, { pictureFileId: string; sketch: LookSketchFacts | null }>();
   const session = await readSession();
   if (session !== null) {
