@@ -47,6 +47,39 @@
 .sv-root .sv-stage { min-width: 0; }
 
 /*
+ * THE WINDOW SCROLLS, NOT A BOX INSIDE IT. His stage is one screen tall and
+ * scrolls its page inside .main. The app's pages scroll the window — Back
+ * returns to your place in a list, a new page starts at its top, a sticky
+ * header in a page sticks — so here the page scrolls the window, and his top
+ * bar, menu row and side menu are held where he draws them (sticky). With
+ * nothing scrolled it is his frame exactly; scrolled, the bar and the row
+ * keep his own background under their glass so the page does not show
+ * through. His dropdowns, small panels and chat corner are held to the
+ * window the same way (components/studio/StudioShell.tsx places them).
+ */
+.sv-root .sv-stage { height: auto !important; min-height: 100dvh; overflow: visible; }
+.sv-root .sv-tb { position: sticky; top: 0; z-index: 40; background-color: var(--sv-bg); }
+.sv-root .sv-body { align-items: flex-start; }
+.sv-root .sv-sb { position: sticky; top: 66px; height: calc(100dvh - 66px); }
+.sv-root .sv-rt { min-height: calc(100dvh - 66px); }
+.sv-root .sv-mrow { position: sticky; top: 66px; z-index: 35; background-color: var(--sv-bg); }
+.sv-root .sv-main { overflow: visible; }
+.sv-root .sv-pn { position: fixed; z-index: 45; }
+.sv-root .sv-up { position: fixed; z-index: 50; }
+.sv-root .sv-chat { position: fixed; }
+
+/*
+ * HIS CHAT CORNER FLOATS OVER THE PAGE'S FOOT. Closed, its launcher sits on
+ * the bottom-right of every page, so the page keeps room under its last row
+ * (his own figure for a docked frame, .rm-dock .main, 100px) and can always
+ * be scrolled clear of it; and the corner's wrapper lets a click through to
+ * the page wherever it draws nothing.
+ */
+.sv-root .sv-main { padding-bottom: 100px; }
+.sv-root .sv-chat { pointer-events: none; }
+.sv-root .sv-chat > * { pointer-events: auto; }
+
+/*
  * HIS MENU ROW, NARROWER THAN ITS BUTTONS. Below about 1500px his nine
  * buttons are wider than the row, and centred they spill off both ends: About
  * us and Consult us cannot be reached. Here the row scrolls sideways instead,

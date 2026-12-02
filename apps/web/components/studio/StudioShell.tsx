@@ -123,6 +123,8 @@ export function StudioShell({
 
   /* His close(): the panel plays its closing animation for 170 ms, then hides. */
   const close = useCallback(() => {
+    /* A hover that was about to open a dropdown does not, once it has been closed (a click, then Escape at once). */
+    clearTimeout(ht.current);
     setPinned(false);
     setCur((was) => {
       if (was !== null) {
@@ -135,17 +137,16 @@ export function StudioShell({
   }, []);
   const closeUp = useCallback(() => setUp(null), []);
 
-  /* His open(k, b): the dropdown spans the menu row's width, just below it. */
+  /* His open(k, b): the dropdown spans the menu row's width, just below it — held to the window, as the row is. */
   const openMenu = useCallback((k: string) => {
+    clearTimeout(ht.current);
     setUp(null);
     clearTimeout(ct.current);
     setClosing(false);
-    const st = stage.current;
     const mr = mrow.current;
-    if (st !== null && mr !== null) {
-      const sr = st.getBoundingClientRect();
+    if (mr !== null) {
       const m = mr.getBoundingClientRect();
-      setPnPos({ top: `${m.bottom - sr.top}px`, left: `${m.left - sr.left}px`, right: `${sr.right - m.right}px` });
+      setPnPos({ top: `${m.bottom}px`, left: `${m.left}px`, right: `${document.documentElement.clientWidth - m.right}px` });
     }
     setCur(k);
   }, []);
@@ -155,13 +156,9 @@ export function StudioShell({
     close();
     if (up === u) { setUp(null); return; }
     upOpener.current = b;
-    const st = stage.current;
-    if (st !== null) {
-      const sr = st.getBoundingClientRect();
-      const br = b.getBoundingClientRect();
-      const l = Math.max(14, Math.min(br.right - sr.left - 320, st.offsetWidth - 334));
-      setUpPos({ left: `${l}px`, top: `${br.bottom - sr.top + 8}px` });
-    }
+    const br = b.getBoundingClientRect();
+    const l = Math.max(14, Math.min(br.right - 320, document.documentElement.clientWidth - 334));
+    setUpPos({ left: `${l}px`, top: `${br.bottom + 8}px` });
     setUp(u);
   }, [close, up]);
 
@@ -292,12 +289,12 @@ export function StudioShell({
 
   return (
     <div className="sv-root">
-      <div ref={stage} className={stageClass} data-dk="mix" data-hf="mix" data-testid="studio" data-tone={tone} onMouseMove={glow}>
+      <div ref={stage} className={stageClass} data-dk="mix" data-hf="mix" data-testid="studio-frame" data-tone={tone} onMouseMove={glow}>
         <div ref={tbE} className="sv-tb sv-own" onMouseEnter={() => clearTimeout(lt.current)} onMouseLeave={() => { clearTimeout(ht.current); sched(); }}>
           <div className="sv-ub">
             <span className="sv-lg"><StudioIcon n="spark" s={19} sw={1.8} /></span>
             <span className="sv-ubt"><b>CostumeAI Studio</b><small>Designer House</small></span>
-            <button type="button" className="sv-sbtog" data-sbtoggle="" title="Show or hide the side menu" aria-label="Toggle side menu"
+            <button type="button" className="sv-sbtog" data-sbtoggle="" title="Show or hide the side menu" aria-label="Show or hide the side menu"
               aria-pressed={!sbOff} disabled={!hydrated} data-testid="sidebar-menu"
               onClick={() => {
                 /* Shown now: opened by hand, or not folded on a window wide enough to show it unasked. */
@@ -309,8 +306,8 @@ export function StudioShell({
           </div>
           <div className="sv-tbr">
             <span className="sv-thm" role="group" aria-label="Colour theme" data-testid="theme-picker">
-              {([['B', 'w', 'White (default)', 'White theme'], ['A', 'a', 'Cream (original colours)', 'Cream theme'], ['C', 'g', 'Light grey', 'Light grey theme']] as const).map(([t, c, title, label]) => (
-                <button key={t} type="button" className={`sv-td sv-${c}${tone === t ? ' sv-on' : ''}`} data-tone={t} title={title} aria-label={label}
+              {([['B', 'w', 'White (default)'], ['A', 'a', 'Cream (original colours)'], ['C', 'g', 'Light grey']] as const).map(([t, c, title]) => (
+                <button key={t} type="button" disabled={!hydrated} className={`sv-td sv-${c}${tone === t ? ' sv-on' : ''}`} data-tone={t} title={title} aria-label={title}
                   aria-pressed={tone === t} onClick={() => chooseTone(t)} data-testid={`studio-tone-${t}`} />
               ))}
             </span>
@@ -349,7 +346,7 @@ export function StudioShell({
               </button>
             </div>
             {me === null ? null : (
-              <button type="button" disabled={!hydrated} className="sv-tbi" data-u="bell" title="Notifications" onClick={(e) => openUp('bell', e.currentTarget)}
+              <button type="button" disabled={!hydrated} className="sv-tbi" data-u="bell" title={unread === null ? 'Notifications' : `Notifications, ${unread} unread`} onClick={(e) => openUp('bell', e.currentTarget)}
                 aria-label={unread === null ? 'Notifications' : `Notifications, ${unread} unread`} data-testid="bell-button">
                 <StudioIcon n="bell" s={17} />
                 {unread !== null && unread > 0 ? <span className="sv-bb" data-testid="bell-count">{unread}</span> : null}
@@ -359,61 +356,65 @@ export function StudioShell({
         </div>
         <div className="sv-body">
           <button type="button" disabled={!hydrated} className="sv-opn sv-own" data-sbopen="" aria-label="Show the side menu" onClick={() => side(false)}><StudioIcon n="menu" s={16} /></button>
-          <aside className="sv-sb sv-own" data-sb="" data-testid="sidebar" aria-label="Side menu">
-            <div className="sv-top">
-              <div className="sv-brand">
-                <span className="sv-bn" data-bn="" data-testid="sidebar-profile-name">{me === null ? 'Guest workspace' : `${me.name}'s workspace`}</span>
-                <small className="sv-bwho" data-bwho="">
-                  {me === null
-                    ? <><span className="sv-bw-r">Not signed in</span><Link href="/sign-in" className="sv-l"><u data-auth="login">Login</u></Link></>
-                    : <><span className="sv-bw-r">{me.roleLabel}</span><u data-signout="" role="button" tabIndex={0} onClick={signOut}
-                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') signOut(); }} data-testid="sidebar-sign-out">Sign out</u></>}
-                </small>
-              </div>
-              <button type="button" disabled={!hydrated} className="sv-x" data-sbclose="" title="Collapse" aria-label="Collapse the side menu" onClick={() => side(true)}><StudioIcon n="close" s={14} /></button>
-            </div>
-            <Link href="/projects/new" className="sv-newp sv-a" data-testid="sidebar-new-project">+ New Project</Link>
-            {groups.map((g, gi) => {
-              const hasLit = g.items.findIndex((i) => i.key === lit);
-              const expanded = open[g.slug] ?? hasLit > 2;
-              return (
-                <div key={g.slug} className={`sv-bg${expanded ? '' : ' sv-shut'}`} style={{ '--sv-c': g.c, '--sv-bgc': g.bg } as React.CSSProperties}
-                  data-testid={`sidebar-group-${g.slug}`}>
-                  <div className="sv-bgt">
-                    <span className="sv-tile"><StudioIcon n={g.i} s={17} /></span>
-                    <Link href={`/studio/${g.slug}`} className="sv-bn sv-a" data-hub={gi} title={`Open ${g.n}`} data-testid={`sidebar-hub-${g.slug}`}><b>{g.n}</b></Link>
-                    {/* His card's total ("253 sheets") is a prototype's example, so it is not drawn; its box is kept, empty
-                        and invisible, so the card keeps his exact height. */}
-                    <span className="sv-cnt" aria-hidden="true" style={{ visibility: 'hidden' }}><b>0</b><small>sheets</small></span>
-                  </div>
-                  {g.cap === '' ? null : <p>{g.cap}</p>}
-                  <span className="sv-inside"><i>{g.items.length}</i> subjects inside</span>
-                  <div className="sv-tg3">
-                    {g.items.map((i, x) => (
-                      <Link key={i.key} href={i.href} className={`sv-it sv-a${x > 2 ? ' sv-xt' : ''}${i.key === lit ? ' sv-act' : ''}`}
-                        data-side={`${g.n}|${i.label}`} data-testid={`nav-${i.key}`} aria-current={i.key === lit ? 'page' : undefined}
-                        data-built={i.href.startsWith('/soon/') ? 'false' : 'true'}>
-                        {i.label}<Arr s={11} />
-                      </Link>
-                    ))}
-                    {g.items.length > 3 ? (
-                      <button type="button" disabled={!hydrated} className="sv-more" data-tgl="" aria-expanded={expanded} data-testid={`sidebar-fold-${g.slug}`}
-                        onClick={() => setOpen((o) => ({ ...o, [g.slug]: !expanded }))}>
-                        <span className="sv-pl">+{g.items.length - 3} more</span><span className="sv-m">− Show less</span>
-                      </button>
-                    ) : null}
-                  </div>
+          <aside className="sv-sb sv-own" data-sb="" data-testid="sidebar" aria-label="Sections">
+            {/* The app's navigation landmark, around everything of his inside the side menu: an unstyled block, and
+                his cards stay the side menu's 3rd to 8th children, which his grey tone colours by. */}
+            <nav aria-label="Designer sections">
+              <div className="sv-top">
+                <div className="sv-brand">
+                  <span className="sv-bn" data-bn="" data-testid="sidebar-profile-name">{me === null ? 'Guest workspace' : `${me.name}'s workspace`}</span>
+                  <small className="sv-bwho" data-bwho="">
+                    {me === null
+                      ? <><span className="sv-bw-r">Not signed in</span><Link href="/sign-in" className="sv-l"><u data-auth="login">Login</u></Link></>
+                      : <><span className="sv-bw-r">{me.roleLabel}</span><u data-signout="" role="button" tabIndex={0} onClick={signOut}
+                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') signOut(); }} data-testid="sidebar-sign-out">Sign out</u></>}
+                  </small>
                 </div>
-              );
-            })}
-            {show.settings ? <div className="sv-sbf">
-              <Link href="/settings" className={`sv-sbs sv-a${lit === 'settings' ? ' sv-act' : ''}`} data-side="Footer|Settings" data-testid="nav-settings" data-built="true"
-                aria-current={lit === 'settings' ? 'page' : undefined}>
-                <span className="sv-sbi"><StudioIcon n="cog" s={18} sw={1.7} /></span>
-                <span className="sv-sbt"><b>Settings</b><small>Account, team, billing, preferences</small></span>
-                <StudioIcon n="chev" s={14} sw={2} />
-              </Link>
-            </div> : null}
+                <button type="button" disabled={!hydrated} className="sv-x" data-sbclose="" title="Collapse" aria-label="Collapse" onClick={() => side(true)}><StudioIcon n="close" s={14} /></button>
+              </div>
+              <Link href="/projects/new" className="sv-newp sv-a" data-testid="sidebar-new-project">+ New Project</Link>
+              {groups.map((g, gi) => {
+                const hasLit = g.items.findIndex((i) => i.key === lit);
+                const expanded = open[g.slug] ?? hasLit > 2;
+                return (
+                  <div key={g.slug} className={`sv-bg${expanded ? '' : ' sv-shut'}`} style={{ '--sv-c': g.c, '--sv-bgc': g.bg } as React.CSSProperties}
+                    data-testid={`sidebar-group-${g.slug}`}>
+                    <div className="sv-bgt">
+                      <span className="sv-tile"><StudioIcon n={g.i} s={17} /></span>
+                      <Link href={`/studio/${g.slug}`} className="sv-bn sv-a" data-hub={gi} title={`Open ${g.n}`} data-testid={`sidebar-hub-${g.slug}`}><b>{g.n}</b></Link>
+                      {/* His card's total ("253 sheets") is a prototype's example, so it is not drawn; its box is kept, empty
+                          and invisible, so the card keeps his exact height. */}
+                      <span className="sv-cnt" aria-hidden="true" style={{ visibility: 'hidden' }}><b>0</b><small>sheets</small></span>
+                    </div>
+                    {g.cap === '' ? null : <p>{g.cap}</p>}
+                    <span className="sv-inside"><i>{g.items.length}</i> subjects inside</span>
+                    <div className="sv-tg3">
+                      {g.items.map((i, x) => (
+                        <Link key={i.key} href={i.href} className={`sv-it sv-a${x > 2 ? ' sv-xt' : ''}${i.key === lit ? ' sv-act' : ''}`}
+                          data-side={`${g.n}|${i.label}`} data-testid={`nav-${i.key}`} aria-current={i.key === lit ? 'page' : undefined}
+                          data-built={i.href.startsWith('/soon/') ? 'false' : 'true'}>
+                          {i.label}<Arr s={11} />
+                        </Link>
+                      ))}
+                      {g.items.length > 3 ? (
+                        <button type="button" disabled={!hydrated} className="sv-more" data-tgl="" aria-expanded={expanded} data-testid={`sidebar-fold-${g.slug}`}
+                          onClick={() => setOpen((o) => ({ ...o, [g.slug]: !expanded }))}>
+                          <span className="sv-pl">+{g.items.length - 3} more</span><span className="sv-m">− Show less</span>
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })}
+              {show.settings ? <div className="sv-sbf">
+                <Link href="/settings" className={`sv-sbs sv-a${lit === 'settings' ? ' sv-act' : ''}`} data-side="Footer|Settings" data-testid="nav-settings" data-built="true"
+                  aria-current={lit === 'settings' ? 'page' : undefined}>
+                  <span className="sv-sbi"><StudioIcon n="cog" s={18} sw={1.7} /></span>
+                  <span className="sv-sbt"><b>Settings</b><small>Account, team, billing, preferences</small></span>
+                  <StudioIcon n="chev" s={14} sw={2} />
+                </Link>
+              </div> : null}
+            </nav>
           </aside>
           <div className="sv-rt">
             <nav ref={mrow} className="sv-nav sv-mrow sv-own" aria-label="Main menu" data-testid="menubar"
