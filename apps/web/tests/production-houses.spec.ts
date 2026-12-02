@@ -9,6 +9,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { pageReady, seedOrg, useSession, type Seeded } from './fixtures';
 import { openProjectsManage } from './projects-helpers';
+import { withSql } from './desk-session';
 
 
 /** Match a row by its name attribute, never by position. */
@@ -289,6 +290,12 @@ test.describe('more than one production', () => {
    * rather than changing a label where it was clicked.
    */
   test('switching is honoured on another route, not just on this page', async ({ page }) => {
+    /* A character in the production we start in, so the other route has something whose standing the switch changes. */
+    const vesna = await withSql(async (sql) => (await sql<{ id: string }[]>`
+      insert into characters (org_id, project_id, canonical_name, normalized)
+      values (${org.orgId}::uuid, ${org.projectId}::uuid, 'VESNA', 'VESNA') returning id`)[0]?.id ?? '');
+    expect(vesna).not.toBe('');
+
     await page.goto('/projects');
     await openProjectsManage(page);
     await page.getByTestId('psw-new-title').fill('SCRIPT-B');
@@ -309,30 +316,19 @@ test.describe('more than one production', () => {
     ).toBeVisible();
 
     /*
-     * AND ANOTHER ROUTE AGREES. /characters derives its roster from
-     * session.projectId, so a new production shows an empty roster rather than
-     * the seeded one's characters. That is the switch being real.
+     * AND ANOTHER ROUTE AGREES. The teacher's Characters list (2 December
+     * 2026) shows every production's characters, and marks a card whose
+     * production is not the one you are in — read server-side from
+     * session.projectId. VESNA's production is no longer the current one, so
+     * her card must say so. (The earlier form of this check asserted an empty
+     * roster; seedOrg creates no characters, so it held before the switch too
+     * and measured nothing.)
      */
     await page.goto('/characters');
     await expect(page.getByTestId('no-session')).toHaveCount(0);
-    /*
-     * A NEW PRODUCTION HAS NO CHARACTERS, so the roster is the EMPTY state —
-     * and that is the switch being real rather than cosmetic: the seeded
-     * production has characters, this one cannot.
-     *
-     * The testids are the page's own (`empty-roster`, `roster`), read out of
-     * app/characters/page.tsx. An earlier version of this assertion invented
-     * `characters-empty` and failed against a correct page, which is the
-     * matching-on-something-never-verified trap.
-     */
-    await expect(
-      page.getByTestId('empty-roster'),
-      'the switched-to production should have an empty roster of its own',
-    ).toBeVisible();
-    await expect(
-      page.getByTestId('roster'),
-      'the previous production\u2019s roster is still being shown',
-    ).toHaveCount(0);
+    const card = page.locator(`[data-testid="pc-character"][data-character="${vesna}"]`);
+    await expect(card, 'the earlier production\u2019s character is not listed').toHaveCount(1);
+    await expect(card, 'the card still treats VESNA\u2019s production as the current one').toHaveAttribute('data-elsewhere', 'true');
   });
 
   test('a production can be created without a house, and says so', async ({ page }) => {

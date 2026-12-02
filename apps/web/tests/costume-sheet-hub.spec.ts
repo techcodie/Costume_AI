@@ -84,7 +84,8 @@ async function embroider(page: Page, characterId: string, costumeId: string): Pr
 }
 
 async function measure(page: Page, characterId: string): Promise<void> {
-  await page.goto(`/characters/${characterId}`);
+  // The measurements form is on the profile's Measurements tab (the teacher's profile, 2 December 2026).
+  await page.goto(`/characters/${characterId}/measurements`);
   await page.getByTestId('field-heightCm').fill('170');
   await page.getByTestId('save-measurements').click();
   await expect(page.getByTestId('saved')).toBeVisible({ timeout: 15_000 });

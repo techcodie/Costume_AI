@@ -21,8 +21,6 @@ import { openHelp, seedOrg, useSession } from './fixtures';
 /** Where each kept banner's page is, by its page key. */
 const ROUTE: Record<string, string> = {
   designer: '/designer',
-  projects: '/projects',
-  characters: '/characters',
   vendors: '/vendors',
   patterns: '/designer/patterns',
   'dh-articles': '/designer/articles',
@@ -35,9 +33,9 @@ const ROUTE: Record<string, string> = {
 
 test('each kept banner shows the HTML’s title, sentence and three tiles; the rest keep their steps', async ({ page, context }) => {
   // Every kept banner has a page to be checked on: none is listed and never looked at — except a page the
-  // teacher's design now heads itself (2 December 2026: the Production House Directory), whose banner
-  // sentence still serves the sign-in (lib/sign-in.ts) and is drawn on no page.
-  const HEADED_BY_HIS_DESIGN = new Set(['houses']);
+  // teacher's design now heads itself (2 December 2026: the Production House Directory, Projects and
+  // Characters), whose banner sentence still serves the sign-in (lib/sign-in.ts) and is drawn on no page.
+  const HEADED_BY_HIS_DESIGN = new Set(['houses', 'projects', 'characters']);
   expect(Object.keys(SECTION_BANNERS).filter((k) => !HEADED_BY_HIS_DESIGN.has(k)).sort()).toEqual(Object.keys(ROUTE).sort());
   const org = await seedOrg('section-banners');
   await useSession(context, org);

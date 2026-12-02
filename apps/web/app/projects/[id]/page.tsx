@@ -54,7 +54,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   }
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   return (
-    <PageShell active="projects" title={<>Pro<em>ject</em></>} crumb={p.title} bare>
+    <PageShell active="projects" title={<>Pro<em>ject</em></>} crumb={p.title} bare keepCrumbs>
       <div className="pc-root pc-own">
         <div className="pc-wrap">
           <ProjectView

@@ -62,7 +62,8 @@ test.describe('first run', () => {
     await expect(page.getByTestId('profile-strip')).toHaveAttribute('data-folded', 'true');
 
     await page.goto('/characters');
-    await expect(page.getByTestId('character-card')).toHaveCount(SAMPLE_SCRIPT.speakingCharacters);
+    // The teacher's Characters list (2 December 2026): one card per character; this org has the one production.
+    await expect(page.getByTestId('pc-character')).toHaveCount(SAMPLE_SCRIPT.speakingCharacters);
 
     await page.goto('/dashboard');
     // The sample button is gone once the production has a script.

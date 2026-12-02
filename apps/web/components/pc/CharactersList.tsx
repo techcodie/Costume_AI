@@ -9,24 +9,34 @@
  * characters, never merged by its spelling), so the second figure would always
  * be 0; the line says how many productions the shown characters come from.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { CharacterCard, type PcCharacter, type PcPlan } from './CharacterCard';
 
-export function CharactersList({ characters, plans, measureTotal, currentProjectId }: {
+export function CharactersList({ characters, plans, measureTotal, currentProjectId, initialQ = '', initialProduction = '' }: {
   characters: PcCharacter[];
   /** production id → character name (upper-cased) → the budget plan's figures; null when the budgets could not be read. */
   plans: Record<string, Record<string, PcPlan>> | null;
   measureTotal: number;
   currentProjectId: string;
+  /** `?q=` and `?production=` from the address: the place a person was in, kept through opening a character and Back. */
+  initialQ?: string;
+  initialProduction?: string;
 }): React.ReactElement {
-  const [q, setQ] = useState('');
-  const [pf, setPf] = useState<string>('ALL');
   const productions = useMemo(() => {
     const seen = new Map<string, string>();
     for (const c of characters) if (!seen.has(c.projectId)) seen.set(c.projectId, c.projectTitle);
     return [...seen.entries()];
   }, [characters]);
+  const [q, setQ] = useState(initialQ);
+  /* A production filter from the address counts only if it is one of the productions listed; anything else is All. */
+  const [pf, setPf] = useState<string>(productions.some(([id]) => id === initialProduction) ? initialProduction : 'ALL');
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (q === '') url.searchParams.delete('q'); else url.searchParams.set('q', q);
+    if (pf === 'ALL') url.searchParams.delete('production'); else url.searchParams.set('production', pf);
+    if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url.href);
+  }, [q, pf]);
   const planOf = (c: PcCharacter): PcPlan | null => {
     if (plans === null) return null;
     const mine = plans[c.projectId];

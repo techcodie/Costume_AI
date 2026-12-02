@@ -82,7 +82,8 @@ test.describe('the sidebar', () => {
       ['designer', '/designer'], ['billing', '/designer/billing'], ['couriers', '/designer/couriers'],
       ['inventory', '/designer/inventory'], ['patterns', '/designer/patterns'],
       ['content-studio', '/content-studio'], ['budget-overview', '/budget/overview'], ['report-library', '/reports'],
-      ['schedules', '/soon/schedules'], ['components', '/soon/components'],
+      // Components is built since 2 December 2026 (the teacher's encyclopedia); Schedules is still Coming soon.
+      ['schedules', '/soon/schedules'], ['components', '/components'],
     ] as const) {
       await expect(page.getByTestId(`nav-${key}`)).toHaveAttribute('href', href);
       if (href.startsWith('/soon/')) expect(SOON[href.slice('/soon/'.length)], `${href} is not in SOON`).toBeDefined();
@@ -124,18 +125,25 @@ test.describe('the sidebar', () => {
     await expect(page).toHaveURL(/\/settings$/);
   });
 
-  /* preview36 layer 27: + New Project opens the full-page setup rather than a
-     dialog. What it must still do is the same: create the production, and make
-     it the one you are in. */
+  /* preview36 layer 27 made + New Project a page rather than a dialog; the
+     teacher's design (2 December 2026) makes that page his step-by-step
+     wizard. What it must still do is the same: create the production, and
+     make it the one you are in. */
   test('+ New Project creates a production and switches to it', async ({ page, context }) => {
     const org = await seedOrg('chrome-new-project');
     await useSession(context, org);
     await page.goto('/scene');
     await page.getByTestId('sidebar-new-project').click();
     await expect(page).toHaveURL(/\/projects\/new$/);
-    await expect(page.getByTestId('setup-save')).toBeEnabled();
-    await page.getByTestId('setup-title').fill('Harbour Lights');
-    await page.getByTestId('setup-save').click();
+    const wiz = page.getByTestId('pc-wizard');
+    await wiz.locator('[data-testid="pcw-type"][data-type="feature"]').click();
+    await wiz.getByTestId('pcw-title').pressSequentially('Harbour Lights');
+    // Every step after the first is optional: Continue through to the review, then create.
+    for (let step = 1; step <= 6; step += 1) {
+      await wiz.getByTestId('pcw-next').click();
+      await expect(wiz).toHaveAttribute('data-step', String(step));
+    }
+    await wiz.getByTestId('pcw-create').click();
     await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
     await expect(page.getByTestId('sidebar-production')).toContainText('Harbour Lights');
     const created = await withSql((sql) => sql<{ n: string }[]>`

@@ -17,7 +17,10 @@ import { apiFetch, readSession } from '../../lib/proxy';
 
 export const dynamic = 'force-dynamic';
 
-export default async function CharactersPage(): Promise<React.ReactElement> {
+export default async function CharactersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }): Promise<React.ReactElement> {
+  /* The search and the production filter live in the address, so opening a character and pressing Back keeps your place. */
+  const params = await searchParams;
+  const one = (v: string | string[] | undefined): string => (typeof v === 'string' ? v : '');
   const session = await readSession();
   if (session === null) {
     return <PageShell active="characters" title={<>Characters <em>Cast Roster</em></>} crumb="not signed in"><NoSession /></PageShell>;
@@ -43,7 +46,7 @@ export default async function CharactersPage(): Promise<React.ReactElement> {
     }
   }
   return (
-    <PageShell active="characters" title={<>Characters <em>Cast Roster</em></>} crumb="Every production" bare>
+    <PageShell active="characters" title={<>Characters <em>Cast Roster</em></>} crumb="Every production" bare keepCrumbs>
       <div className="pc-root pc-own">
         <div className="pc-wrap">
           <div className="pc-row" style={{ marginBottom: 6 }}>
@@ -52,7 +55,8 @@ export default async function CharactersPage(): Promise<React.ReactElement> {
             <Link className="pc-btn pc-a" href="/cast" data-testid="characters-tab-cast">Cast &amp; Mood →</Link>
             <Link className="pc-btn pc-a" href="/measurements" data-testid="characters-measure-cast">Measure the cast →</Link>
           </div>
-          <CharactersList characters={chars.body.characters ?? []} plans={plans} measureTotal={chars.body.measureTotal ?? 21} currentProjectId={session.projectId} />
+          <CharactersList characters={chars.body.characters ?? []} plans={plans} measureTotal={chars.body.measureTotal ?? 21} currentProjectId={session.projectId}
+            initialQ={one(params['q'])} initialProduction={one(params['production'])} />
         </div>
       </div>
     </PageShell>

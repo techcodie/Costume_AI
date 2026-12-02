@@ -25,7 +25,7 @@ export default async function NewProject({ searchParams }: { searchParams: Promi
   const today = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
   const setupHref = house === undefined ? '/projects/new/setup' : `/projects/new/setup?house=${encodeURIComponent(house)}`;
   return (
-    <PageShell active="projects" title={<>New <em>project</em></>} crumb="Step by step" bare={session !== null}>
+    <PageShell active="projects" title={<>New <em>project</em></>} crumb="Step by step" bare={session !== null} keepCrumbs>
       {session === null ? <NoSession /> : (
         <div className="pc-root pc-own" data-testid="pc-new-project">
           <div className="pc-wrap">

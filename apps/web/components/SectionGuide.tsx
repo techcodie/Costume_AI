@@ -83,6 +83,30 @@ function useTagged(page: string, ask: boolean): Tagged {
   return tagged;
 }
 
+/**
+ * The same "🏷 Research · N" for a page that draws its own head and so has no
+ * band — the teacher's pages (2 December 2026). Research tagged to Characters
+ * or Budgeting would otherwise be saved and shown nowhere. Draws nothing while
+ * nothing is tagged, so his page is unchanged until there is something to say.
+ */
+export function PageResearchTag({ page, member = true }: { page: string; member?: boolean }): React.ReactElement | null {
+  const at = navItem(page);
+  const tagged = useTagged(page, member && at !== undefined && at.href !== undefined && !at.href.startsWith('/admin'));
+  const state = tagged.state === 'ok' ? (tagged.count > 0 ? 'tagged' : 'none') : tagged.state;
+  return (
+    <div className="pageshell__research" data-testid="page-research" data-research={state}
+      style={state === 'tagged' || state === 'unread' ? { margin: '6px 0 0' } : { display: 'contents' }}>
+      {tagged.state === 'ok' && tagged.count > 0 ? (
+        <a className="sguide__research" href={researchHref({ kind: 'menu', ref: page })} data-testid="section-guide-research" data-count={tagged.count}>
+          🏷 Research · {tagged.count}
+        </a>
+      ) : tagged.state === 'unread' ? (
+        <span className="sguide__research" role="status" data-testid="section-guide-research-unread">Research tagged here could not be read</span>
+      ) : null}
+    </div>
+  );
+}
+
 export function SectionGuide({ page, title, steps, member = true }: {
   /** The page key; also the token in `data-guides-hidden`. */
   page: string;

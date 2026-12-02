@@ -227,8 +227,9 @@ test('the bar’s Costume AI Research opens his box under the menu and asks the 
   await page.getByTestId('research-save').click();
   await expect(page.getByTestId('research-saved')).toContainText('tagged to 2 places.');
 
-  // The production's profile reads Research · 1, and it leads to the article.
-  await page.goto(`/projects/${org.projectId}`);
+  // The production's profile reads Research · 1, and it leads to the article. The tag heads the production's
+  // tabs (Team here); its first page is the teacher's project view since 2 December 2026.
+  await page.goto(`/projects/${org.projectId}/team`);
   const research = page.getByTestId('project-research');
   await expect(research).toHaveText('Research · 1');
   await research.click();
@@ -239,8 +240,10 @@ test('the bar’s Costume AI Research opens his box under the menu and asks the 
   // The page tag shows on that page's guide band.
   await page.goto('/characters');
   await expect(page.getByTestId('section-guide-research')).toHaveText('🏷 Research · 1');
+  // (Characters draws the teacher's own head, so the tag sits under its crumbs rather than on a band.)
+  await expect(page.getByTestId('page-research')).toHaveAttribute('data-research', 'tagged');
   // And a page with nothing tagged shows nothing there, once the band has asked.
-  await page.goto('/projects');
+  await page.goto('/vendors');
   await expect(page.getByTestId('section-guide')).toBeVisible();
   await expect(page.getByTestId('section-guide')).toHaveAttribute('data-research', 'none');
   await expect(page.getByTestId('section-guide-research')).toHaveCount(0);

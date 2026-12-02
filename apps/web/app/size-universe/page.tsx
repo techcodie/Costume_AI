@@ -51,7 +51,7 @@ export default async function SizeUniverse(): Promise<React.ReactElement> {
   if (session === null) return <PageShell active="size-universe" title={title} crumb="Not signed in"><NoSession /></PageShell>;
   const tables = SIZE_TABLES.filter(hasSource);
   return (
-    <PageShell active="size-universe" title={title} crumb="Size guides · Body types · Conversions" bare>
+    <PageShell active="size-universe" title={title} crumb="Size guides · Body types · Conversions" bare keepCrumbs>
       <TeacherSizeUniverse />
       <div className="suv" data-testid="size-universe" style={{ padding: '0 28px' }}>
         <section className="suv__section" aria-labelledby="suv-systems" data-testid="size-systems">

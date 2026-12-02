@@ -45,7 +45,8 @@ test('opening a production raises no toast for the writes the page makes by itse
   // replaced it on 30 November, greets nobody, so that write is gone; the recent-items write remains.)
   await poster.click();
   expect((await recent).status()).toBe(200);
-  await expect(page.getByTestId('project-banner')).toHaveAttribute('data-project', org.projectId);
+  // The teacher's project view (2 December 2026) is the production's first page.
+  await expect(page.getByTestId('pc-project')).toHaveAttribute('data-project', org.projectId);
   // The host announces a write as its answer arrives; two frames later it would be on screen.
   await page.evaluate(() => new Promise<void>((done) => { requestAnimationFrame(() => { requestAnimationFrame(() => done()); }); }));
   expect(await page.evaluate(() => (window as unknown as { toasts: string[] }).toasts)).toEqual([]);

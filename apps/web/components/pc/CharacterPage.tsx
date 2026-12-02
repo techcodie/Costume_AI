@@ -40,7 +40,7 @@ export async function CharacterPage({ id, tab, render }: { id: string; tab: stri
       );
     }
     return (
-      <PageShell active="characters" title={<>Characters <em>Profile</em></>} crumb={page.card.projectTitle} item={page.card.name} bare>
+      <PageShell active="characters" title={<>Characters <em>Profile</em></>} crumb={page.card.projectTitle} item={page.card.name} bare keepCrumbs>
         <div className="pc-root pc-own"><div className="pc-wrap">
           <div className="pc-card" data-testid="pc-character-elsewhere" style={{ maxWidth: 640 }}>
             <div className="pc-lab">{page.card.projectTitle}</div>
@@ -56,7 +56,7 @@ export async function CharacterPage({ id, tab, render }: { id: string; tab: stri
     );
   }
   return (
-    <PageShell active="characters" title={<>Characters <em>Profile</em></>} crumb={page.card.projectTitle} item={page.card.name} bare>
+    <PageShell active="characters" title={<>Characters <em>Profile</em></>} crumb={page.card.projectTitle} item={page.card.name} bare keepCrumbs>
       <CharacterFrame page={page} tab={tab}>{render(page)}</CharacterFrame>
     </PageShell>
   );

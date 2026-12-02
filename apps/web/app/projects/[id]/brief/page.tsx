@@ -50,7 +50,7 @@ export default async function EditBrief({ params }: { params: Promise<{ id: stri
   });
   const today = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
   return (
-    <PageShell active="projects" title={<>Edit <em>the brief</em></>} crumb={p.title} bare>
+    <PageShell active="projects" title={<>Edit <em>the brief</em></>} crumb={p.title} bare keepCrumbs>
       <div className="pc-root pc-own" data-testid="pc-edit-brief-page">
         <div className="pc-wrap">
           <div className="pc-row" style={{ marginBottom: 16 }}>

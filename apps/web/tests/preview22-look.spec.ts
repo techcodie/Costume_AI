@@ -31,11 +31,18 @@ const PAGES: readonly (readonly [string, string])[] = [
 
 interface Offender { rule: string; text: string; cls: string }
 
-/** Visible elements breaking a label rule. Words come from each element's OWN text nodes. */
-async function labelOffenders(page: Page): Promise<{ scanned: number; offenders: Offender[] }> {
+/**
+ * Visible elements breaking a label rule. Words come from each element's OWN text nodes.
+ *
+ * The teacher's 2 December designs (Projects, Characters, Scene Studio, Houses, Budgeting, Size Universe)
+ * set their own labels — monospace capitals — and his file is the final word on those screens, so markup
+ * inside his design roots is counted as `teacher` and not held to this rule. Everything around it still is.
+ */
+async function labelOffenders(page: Page): Promise<{ scanned: number; teacher: number; offenders: Offender[] }> {
   return page.evaluate(() => {
     const out: Offender[] = [];
     let scanned = 0;
+    let teacher = 0;
     const own = (el: Element): string => [...el.childNodes]
       .filter((n) => n.nodeType === Node.TEXT_NODE)
       .map((n) => n.textContent ?? '').join(' ').replace(/\s+/g, ' ').trim();
@@ -45,6 +52,7 @@ async function labelOffenders(page: Page): Promise<{ scanned: number; offenders:
       const box = el.getBoundingClientRect();
       const cs = getComputedStyle(el);
       if (box.width === 0 || box.height === 0 || cs.visibility === 'hidden' || cs.display === 'none') continue;
+      if (el.closest('.ss-own, .pc-own, .hb-own') !== null) { teacher += 1; continue; }
       scanned += 1;
       const mono = /mono/i.test(cs.fontFamily);
       const upper = cs.textTransform === 'uppercase';
@@ -54,7 +62,7 @@ async function labelOffenders(page: Page): Promise<{ scanned: number; offenders:
       else if (upper && words > 3) out.push({ rule: 'uppercase over three words', text, cls });
       else if (mono && words > 6) out.push({ rule: 'monospace over six words', text, cls });
     }
-    return { scanned, offenders: out };
+    return { scanned, teacher, offenders: out };
   });
 }
 
@@ -72,7 +80,8 @@ test.describe("the approved design's look", () => {
   test('colours and type: cream ground, his frame in his colours, Fraunces titles', async ({ page, context }) => {
     const org = await seedOrg('look-colours');
     await useSession(context, org);
-    await page.goto('/characters');
+    // A page the frame titles: Characters draws the teacher's own head (in his display face) since 2 December 2026.
+    await page.goto('/vendors');
     await expect(page.locator('h1')).toBeVisible();
     const style = await page.evaluate(() => {
       const stage = document.querySelector('[data-testid="studio-frame"]') as Element;
@@ -132,8 +141,10 @@ test.describe("the approved design's look", () => {
     for (const [name, route] of PAGES) {
       await page.goto(route);
       await expect(page.locator('h1'), `${name} rendered its title`).toBeVisible();
-      const { scanned, offenders } = await labelOffenders(page);
-      expect(scanned, `${name}: nothing was scanned, so nothing was checked`).toBeGreaterThan(10);
+      const { scanned, teacher, offenders } = await labelOffenders(page);
+      // Non-vacuity: the page rendered its text. What sits in the teacher's design is counted, not checked.
+      expect(scanned + teacher, `${name}: nothing was scanned, so nothing was checked`).toBeGreaterThan(10);
+      if (teacher > 0) console.log(`${name}: ${scanned} labels checked, ${teacher} in the teacher's design not held to this rule`);
       expect(offenders, `${name} breaks a label rule`).toEqual([]);
     }
   });

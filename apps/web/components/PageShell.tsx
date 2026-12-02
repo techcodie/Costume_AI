@@ -103,7 +103,7 @@ import { VerifyBanner } from './VerifyBanner';
 import { PageCrumbs, type CrumbProduction } from './PageCrumbs';
 import { PageTitles } from './PageTitles';
 import { ScriptsTab } from './ScriptsTab';
-import { SectionGuide } from './SectionGuide';
+import { PageResearchTag, SectionGuide } from './SectionGuide';
 import type { SidebarMe } from './Sidebar';
 import { StudioShell } from './studio/StudioShell';
 import { StudioTraining } from './studio/StudioTraining';
@@ -219,7 +219,7 @@ export async function PageShell({
   menuCounts?: Record<string, number | null>;
   /** The teacher's own pages (his group pages, Coming soon) draw their heading themselves: no crumbs, title or guide. */
   bare?: boolean;
-  /** With `bare`: keep the crumbs (and the production switcher in them) above a design that draws its own head. */
+  /** With `bare`: keep the crumbs (and the production switcher in them), and Scene Studio's context bar, above a design that draws its own head. */
   keepCrumbs?: boolean;
 }): Promise<React.ReactElement> {
   /* Update 5, Prompt 12: the care details, read beside the chrome's own reads (never a failed read shown as none). */
@@ -370,7 +370,9 @@ export async function PageShell({
             )}
           </header>}
           {bare || guide === null || guide.title === '' ? null : <SectionGuide page={active} title={guide.title} steps={guide.steps} member={member} />}
-          {bare || facts === null ? null : <ContextBar facts={facts} />}
+          {/* A page that draws its own head keeps the band's research tag, under its crumbs. */}
+          {bare && keepCrumbs && guide !== null ? <PageResearchTag page={active} member={member} /> : null}
+          {(bare && !keepCrumbs) || facts === null ? null : <ContextBar facts={facts} />}
           {children}
           {/* Update 5, Prompt 15f: the main path's next page, drawn by the one next-step bar. */}
           {next === undefined || next.href === undefined ? null : <NextStepBar href={next.href} label={next.name} stepKey={`path:${next.key}`} />}
