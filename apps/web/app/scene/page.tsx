@@ -9,6 +9,7 @@ import { NoSession } from '../../components/StatePanels';
 import { PageShell } from '../../components/PageShell';
 import { SceneStudio } from '../../components/SceneStudio';
 import { SceneStudioFrame } from '../../components/SceneStudioFrame';
+import { SceneHero } from '../../components/ss/SceneHero';
 import { ScriptCrumb } from '../../components/ScriptCrumb';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 import { SceneListingFailed } from '../../lib/scene-listing';
@@ -124,6 +125,8 @@ export default async function ScenePage(
       /* Follows the studio: an upload or a draft switch happens after this
          page rendered, and the header must name what is on screen. */
       crumb={<ScriptCrumb initial={script?.filename ?? null} none="no script loaded" />}
+      bare={session !== null && !unreachable}
+      keepCrumbs
     >
       {/*
         THE SHARED PANEL, not a copy. This page had its own inline version —
@@ -149,17 +152,23 @@ export default async function ScenePage(
           </p>
         </section>
       ) : (
-        /* preview36's tab row and right column, around the studio (a proposal — SceneStudioFrame.tsx). */
-        <SceneStudioFrame projectId={session.projectId} shown={script === null ? null : { id: script.id, filename: script.filename }}>
-          <SceneStudio
-            initialScript={script}
-            initialScenes={scenes}
-            initialDrafts={drafts}
-            initialCharacter={character}
-            initialSceneId={sceneId}
-            initialSample={sample}
-          />
-        </SceneStudioFrame>
+        /* The teacher's head and figures (2 December 2026, components/ss/SceneHero.tsx), then preview36's tab
+           row and right column around the studio — both proposals for Ritik; the studio inside is unchanged. */
+        <div className="ss-root ss-own ss-scene">
+          <SceneHero scriptId={script?.id ?? null} filename={script?.filename ?? null} />
+          <div className="ss-wrap" style={{ paddingTop: 0 }}>
+            <SceneStudioFrame projectId={session.projectId} shown={script === null ? null : { id: script.id, filename: script.filename }}>
+              <SceneStudio
+                initialScript={script}
+                initialScenes={scenes}
+                initialDrafts={drafts}
+                initialCharacter={character}
+                initialSceneId={sceneId}
+                initialSample={sample}
+              />
+            </SceneStudioFrame>
+          </div>
+        </div>
       )}
     </PageShell>
   );
