@@ -64,7 +64,7 @@ test('the strip and the Projects tab open each production by its id; + New proje
   await expect(secondCard.getByTestId('designer-project-designer')).toHaveText('Meera Iyer');
   await secondCard.click();
   await expect(page).toHaveURL(new RegExp(`/projects/${second}$`));
-  await expect(page.getByTestId('project-banner')).toHaveAttribute('data-project', second);
+  await expect(page.getByTestId('pc-project')).toHaveAttribute('data-project', second);
 });
 
 test('Team hierarchy draws the team kept for each production, by who reports to whom', async ({ page, context }) => {

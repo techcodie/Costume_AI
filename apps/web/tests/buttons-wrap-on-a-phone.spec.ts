@@ -54,7 +54,8 @@ test.describe('the shared button', () => {
     const org = await seedOrg('buttons-phone');
     await useSession(context, org);
     await page.setViewportSize({ width: 320, height: 800 });
-    await page.goto(`/projects/${org.projectId}`);
+    // The production's team tab: its frame keeps the shared buttons (its first page is now the teacher's project view).
+    await page.goto(`/projects/${org.projectId}/team`);
     await pageReady(page);
     const edit = page.getByTestId('project-edit');
     await expect(edit).toBeVisible();
@@ -79,7 +80,8 @@ test.describe('the shared button', () => {
     const org = await seedOrg('buttons-desktop');
     await useSession(context, org);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`/projects/${org.projectId}`);
+    // The production's team tab: its frame keeps the shared buttons (its first page is now the teacher's project view).
+    await page.goto(`/projects/${org.projectId}/team`);
     await pageReady(page);
     const edit = page.getByTestId('project-edit');
     const compact = page.getByTestId('project-research');
