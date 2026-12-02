@@ -7096,3 +7096,67 @@ export const portfolioReviews = pgTable('portfolio_reviews', {
   body: text('body'),
   createdAt,
 });
+
+/**
+ * 0150 — the teacher's Components encyclopedia: a picture the studio uploaded
+ * for one of his types (apps/api/src/component-taxonomy.ts holds the types),
+ * and the saves people make of a picture, or of a type with no picture yet.
+ * The CHECKs live in the migration; a scene is its derived key, never a row id.
+ */
+export const componentPictures = pgTable('component_pictures', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  subject: text('subject').notNull(),
+  category: text('category').notNull(),
+  tab: text('tab').notNull(),
+  type: text('type').notNull(),
+  caption: text('caption'),
+  tags: text('tags').array().notNull().default(sql`'{}'::text[]`),
+  storageKey: text('storage_key').notNull(),
+  sha256: text('sha256').notNull(),
+  mediaType: text('media_type').notNull(),
+  byteSize: integer('byte_size').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  unique('component_pictures_id_path_unique').on(t.id, t.subject, t.category, t.tab, t.type),
+  uniqueIndex('component_pictures_one_per_type').on(t.orgId, t.subject, t.category, t.tab, t.type, t.sha256),
+  index('component_pictures_subject_idx').on(t.orgId, t.subject),
+]);
+
+export const componentSaves = pgTable('component_saves', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  /** NULL when a type is saved before anyone uploaded a picture of it. */
+  pictureId: uuid('picture_id'),
+  subject: text('subject').notNull(),
+  category: text('category').notNull(),
+  tab: text('tab').notNull(),
+  type: text('type').notNull(),
+  /** His "Save for": project, scene, character, starcast, personal, reference. */
+  destinations: text('destinations').array().notNull(),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'cascade' }),
+  /** DERIVED (p:/m:/a:), never a scenes row id: rows are rebuilt on every re-parse. */
+  sceneKey: text('scene_key'),
+  sceneLabel: text('scene_label'),
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'cascade' }),
+  billing: text('billing'),
+  moodboardId: uuid('moodboard_id').references(() => moodboards.id, { onDelete: 'set null' }),
+  moodboardImageId: uuid('moodboard_image_id').references(() => moodboardImages.id, { onDelete: 'set null' }),
+  note: text('note'),
+  visibility: text('visibility').notNull().default('me'),
+  members: uuid('members').array().notNull().default(sql`'{}'::uuid[]`),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  foreignKey({
+    name: 'component_saves_picture_fk',
+    columns: [t.pictureId, t.subject, t.category, t.tab, t.type],
+    foreignColumns: [componentPictures.id, componentPictures.subject, componentPictures.category, componentPictures.tab, componentPictures.type],
+  }).onDelete('cascade'),
+  uniqueIndex('component_saves_one_per_picture').on(t.userId, t.pictureId).where(sql`${t.pictureId} is not null`),
+  uniqueIndex('component_saves_one_per_type').on(t.userId, t.subject, t.category, t.tab, t.type).where(sql`${t.pictureId} is null`),
+  index('component_saves_org_subject_idx').on(t.orgId, t.subject),
+]);

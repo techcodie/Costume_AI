@@ -10112,6 +10112,121 @@ describe('a character\'s profile tabs (0149)', () => {
   });
 });
 
+/*
+ * 0150 — THE TEACHER'S COMPONENTS ENCYCLOPEDIA: a picture of one of his types,
+ * and the saves of a picture or of a type with no picture yet. Each refusal is
+ * an INSERT of the offending row, named by the constraint that refused it.
+ */
+describe('the components encyclopedia (0150)', () => {
+  const HASH = (c: string) => c.repeat(64);
+  const picture = (over: Record<string, unknown> = {}) => async () => {
+    const r: Record<string, unknown> = {
+      subject: 'garments', category: 'Fashion Ethnic', tab: 'Women ethnic', type: 'Anarkali',
+      caption: null, tags: [], sha: HASH('a'), media: 'image/png', size: 10, key: null, ...over,
+    };
+    const sha = r['sha'] as string;
+    return sql<{ id: string }[]>`insert into component_pictures (org_id, subject, category, tab, type, caption, tags, storage_key, sha256, media_type, byte_size, created_by)
+      values (${ORG}, ${r['subject'] as string}, ${r['category'] as string}, ${r['tab'] as string}, ${r['type'] as string}, ${r['caption'] as string | null},
+              ${r['tags'] as string[]}, ${(r['key'] as string | null) ?? `orgs/${ORG}/projects/x/${sha}`}, ${sha}, ${r['media'] as string}, ${r['size'] as number}, ${userId})
+      returning id`;
+  };
+  it('keeps a picture of a type, with a caption and tags', async () => {
+    await expect(picture({ sha: HASH('1'), caption: 'Mirror-work yoke', tags: ['festive', 'cotton'] })()).resolves.toBeDefined();
+  });
+  it('refuses a picture outside his subjects, with a blank path, caption or tag, not a whole image, or a key that is not its hash', async () => {
+    await expectCheckViolation('component_pictures_subject_valid', picture({ subject: 'hats', sha: HASH('2') }));
+    await expectCheckViolation('component_pictures_path_usable', picture({ type: '  ', sha: HASH('3') }));
+    await expectCheckViolation('component_pictures_caption_usable', picture({ caption: ' ', sha: HASH('4') }));
+    await expectCheckViolation('component_pictures_tags_usable', picture({ tags: ['silk', null], sha: HASH('5') }));
+    await expectCheckViolation('component_pictures_tags_usable', picture({ tags: ['silk', ''], sha: HASH('6') }));
+    await expectCheckViolation('component_pictures_image_whole', picture({ sha: 'not-a-digest', key: 'orgs/x/not-a-digest' }));
+    await expectCheckViolation('component_pictures_image_whole', picture({ media: 'application/pdf', sha: HASH('7') }));
+    await expectCheckViolation('component_pictures_image_whole', picture({ size: 0, sha: HASH('8') }));
+    await expectCheckViolation('component_pictures_key_ends_with_hash', picture({ sha: HASH('9'), key: `orgs/${ORG}/projects/x/${HASH('0')}` }));
+  });
+  it('keeps the same picture under one type once', async () => {
+    await expect(picture({ sha: HASH('b') })()).resolves.toBeDefined();
+    await expect(picture({ sha: HASH('b') })()).rejects.toMatchObject({ code: '23505', constraint_name: 'component_pictures_one_per_type' });
+    await expect(picture({ sha: HASH('b'), type: 'Kurti' })()).resolves.toBeDefined();
+  });
+
+  const context = async (): Promise<{ project: string; character: string; pic: string }> => {
+    const [p] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Components') returning id`;
+    const [c] = await sql<{ id: string }[]>`insert into characters (org_id, project_id, canonical_name, normalized)
+      values (${ORG}, ${p?.id ?? ''}, 'VESNA', ${`VESNA ${Math.random()}`}) returning id`;
+    const [pic] = await picture({ sha: Math.random().toString(16).slice(2, 10).padEnd(64, 'c') })();
+    return { project: p?.id ?? '', character: c?.id ?? '', pic: pic?.id ?? '' };
+  };
+  const save = (over: Record<string, unknown> = {}) => async () => {
+    const ctx = await context();
+    const r: Record<string, unknown> = {
+      picture: ctx.pic, subject: 'garments', category: 'Fashion Ethnic', tab: 'Women ethnic', type: 'Anarkali',
+      destinations: ['personal'], project: null, sceneKey: null, sceneLabel: null, character: null, billing: null,
+      note: null, visibility: 'me', members: [], ...over,
+    };
+    const v = (k: string): string | null => {
+      const x = r[k];
+      return x === 'CTX_PROJECT' ? ctx.project : x === 'CTX_CHARACTER' ? ctx.character : (x as string | null);
+    };
+    return sql`insert into component_saves (org_id, user_id, picture_id, subject, category, tab, type, destinations, project_id, scene_key, scene_label,
+        character_id, billing, note, visibility, members)
+      values (${ORG}, ${userId}, ${v('picture')}, ${r['subject'] as string}, ${r['category'] as string}, ${r['tab'] as string}, ${r['type'] as string},
+              ${r['destinations'] as string[]}, ${v('project')}, ${v('sceneKey')}, ${v('sceneLabel')}, ${v('character')}, ${v('billing')},
+              ${v('note')}, ${r['visibility'] as string}, ${r['members'] as string[]}::uuid[])`;
+  };
+  const SCENE = `p:${'d'.repeat(32)}`;
+  it('keeps a save for personal use, and one for a production, a scene, a character and a billing, shared with the team', async () => {
+    await expect(save()()).resolves.toBeDefined();
+    await expect(save({
+      destinations: ['project', 'scene', 'character', 'starcast'], project: 'CTX_PROJECT', sceneKey: SCENE, sceneLabel: 'INT. WAR ROOM - NIGHT',
+      character: 'CTX_CHARACTER', billing: 'Lead', visibility: 'team', note: 'Mirror-work border for the night scenes',
+    })()).resolves.toBeDefined();
+    // A type saved before any picture of it exists.
+    await expect(save({ picture: null, type: 'Kurti', destinations: ['reference'] })()).resolves.toBeDefined();
+  });
+  it('refuses a save with no destination, one he does not offer, or a NULL one', async () => {
+    await expectCheckViolation('component_saves_destinations_valid', save({ destinations: [] }));
+    await expectCheckViolation('component_saves_destinations_valid', save({ destinations: ['wardrobe'] }));
+    await expectCheckViolation('component_saves_destinations_valid', save({ destinations: ['personal', null] }));
+  });
+  it('refuses "for the production" with no production, and a scene, character or billing that is half there', async () => {
+    await expectCheckViolation('component_saves_project_named', save({ destinations: ['project'] }));
+    await expectCheckViolation('component_saves_scene_iff', save({ destinations: ['scene'], project: 'CTX_PROJECT' }));
+    await expectCheckViolation('component_saves_scene_iff', save({ destinations: ['personal'], project: 'CTX_PROJECT', sceneKey: SCENE, sceneLabel: 'X' }));
+    await expectCheckViolation('component_saves_scene_iff', save({ destinations: ['scene'], project: 'CTX_PROJECT', sceneKey: SCENE }));
+    await expectCheckViolation('component_saves_scene_iff', save({ destinations: ['scene'], sceneKey: SCENE, sceneLabel: 'X' }));
+    await expectCheckViolation('component_saves_character_iff', save({ destinations: ['character'], project: 'CTX_PROJECT' }));
+    await expectCheckViolation('component_saves_character_iff', save({ destinations: ['personal'], project: 'CTX_PROJECT', character: 'CTX_CHARACTER' }));
+    await expectCheckViolation('component_saves_billing_iff', save({ destinations: ['starcast'], project: 'CTX_PROJECT' }));
+    await expectCheckViolation('component_saves_billing_iff', save({ destinations: ['starcast'], project: 'CTX_PROJECT', billing: 'Hero' }));
+    await expectCheckViolation('component_saves_billing_iff', save({ destinations: ['starcast'], billing: 'Lead' }));
+  });
+  it('refuses a scene that is a row id rather than its derived key, and a blank scene label', async () => {
+    await expectCheckViolation('component_saves_scene_key_shape', save({
+      destinations: ['scene'], project: 'CTX_PROJECT', sceneKey: 'f1f1f1f1-f1f1-4f1f-8f1f-f1f1f1f1f1f1', sceneLabel: 'X' }));
+    await expectCheckViolation('component_saves_scene_key_shape', save({ destinations: ['scene'], project: 'CTX_PROJECT', sceneKey: 'p:abc', sceneLabel: 'X' }));
+    await expectCheckViolation('component_saves_scene_label_usable', save({ destinations: ['scene'], project: 'CTX_PROJECT', sceneKey: 'a:3', sceneLabel: ' ' }));
+  });
+  it('refuses a blank note, a visibility he does not offer, and members that do not match "Selected members"', async () => {
+    await expectCheckViolation('component_saves_note_usable', save({ note: '  ' }));
+    await expectCheckViolation('component_saves_visibility_valid', save({ visibility: 'public' }));
+    await expectCheckViolation('component_saves_members_match', save({ visibility: 'selected' }));
+    await expectCheckViolation('component_saves_members_match', save({ visibility: 'team', members: [userId] }));
+    await expectCheckViolation('component_saves_members_match', save({ visibility: 'selected', members: [null] }));
+    await expect(save({ visibility: 'selected', members: [userId] })()).resolves.toBeDefined();
+  });
+  it('refuses a save of a picture under another type than the picture\'s own', async () => {
+    await expect(save({ type: 'Kurti' })()).rejects.toMatchObject({ code: '23503', constraint_name: 'component_saves_picture_fk' });
+  });
+  it('keeps one save per person per picture', async () => {
+    const ctx = await context();
+    const one = () => sql`insert into component_saves (org_id, user_id, picture_id, subject, category, tab, type, destinations)
+      values (${ORG}, ${userId}, ${ctx.pic}, 'garments', 'Fashion Ethnic', 'Women ethnic', 'Anarkali', ${['personal']})`;
+    await expect(one()).resolves.toBeDefined();
+    await expect(one()).rejects.toMatchObject({ code: '23505', constraint_name: 'component_saves_one_per_picture' });
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -10126,6 +10241,23 @@ describe('the NOT NULLs these constraints silently depend on', () => {
   const LOAD_BEARING: readonly (readonly [string, string, string])[] = [
     // 0064: the CHECK is a bare regex, sound only while this cannot be NULL.
     ['garment_choices', 'change_key', 'garment_choices_change_key_is_anchored'],
+    // 0150: bare predicates over the type path, the tags, the image and the save's arrays and visibility.
+    ['component_pictures', 'subject', 'component_pictures_subject_valid'],
+    ['component_pictures', 'category', 'component_pictures_path_usable'],
+    ['component_pictures', 'tab', 'component_pictures_path_usable'],
+    ['component_pictures', 'type', 'component_pictures_path_usable'],
+    ['component_pictures', 'tags', 'component_pictures_tags_usable'],
+    ['component_pictures', 'sha256', 'component_pictures_image_whole'],
+    ['component_pictures', 'byte_size', 'component_pictures_image_whole'],
+    ['component_pictures', 'media_type', 'component_pictures_image_whole'],
+    ['component_pictures', 'storage_key', 'component_pictures_key_ends_with_hash'],
+    ['component_saves', 'subject', 'component_saves_subject_valid'],
+    ['component_saves', 'category', 'component_saves_path_usable'],
+    ['component_saves', 'tab', 'component_saves_path_usable'],
+    ['component_saves', 'type', 'component_saves_path_usable'],
+    ['component_saves', 'destinations', 'component_saves_destinations_valid'],
+    ['component_saves', 'visibility', 'component_saves_members_match'],
+    ['component_saves', 'members', 'component_saves_members_match'],
     // 0149: cardinality and array_position over the tags, sound only while the array itself cannot be NULL.
     ['moodboard_images', 'tags', 'moodboard_images_tags_usable'],
     // 0073: bare comparisons, sound only while the column they read is NOT
@@ -13105,6 +13237,22 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'moodboard_images_change_note_usable', 'moodboard_images_edited_whole',
       'moodboard_image_annotations_scene_label_usable', 'moodboard_image_annotations_location_usable',
       'moodboard_image_annotations_cost_non_negative',
+      /*
+       * 0150 · the components encyclopedia. Pictures: every column read is NOT
+       * NULL (pinned in LOAD_BEARING) except caption, which opens on IS NULL;
+       * the tags refuse a NULL element on their own arm. Saves: the nullable
+       * columns (project, scene key and label, character, billing, note) each
+       * appear only under IS NULL / IS NOT NULL, which are total, or behind an
+       * `IS NULL OR`; destinations, visibility and members are NOT NULL
+       * (pinned), and `<@` is backed by array_position(…, NULL) for a NULL
+       * element. One refusal test each above, by name.
+       */
+      'component_pictures_subject_valid', 'component_pictures_path_usable', 'component_pictures_caption_usable',
+      'component_pictures_tags_usable', 'component_pictures_image_whole', 'component_pictures_key_ends_with_hash',
+      'component_saves_subject_valid', 'component_saves_path_usable', 'component_saves_destinations_valid',
+      'component_saves_project_named', 'component_saves_scene_iff', 'component_saves_scene_key_shape',
+      'component_saves_scene_label_usable', 'component_saves_character_iff', 'component_saves_billing_iff',
+      'component_saves_note_usable', 'component_saves_visibility_valid', 'component_saves_members_match',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
