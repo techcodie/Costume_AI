@@ -374,17 +374,18 @@ export const STUDIO_TAGS: Readonly<Record<string, readonly string[]>> = {
  */
 export const STUDIO_CONTENT_TYPES: readonly { label: string; emoji: string; text: string; also?: readonly string[] }[] = [
   { label: 'Feature Film', emoji: '🎬', text: '90–180 min, theatrical. Hero garments + 8–20 scenes per character.' },
-  { label: 'Web Series', emoji: '📺', text: 'Episodic, 30–60 min. Wardrobe arcs across 6–12 episodes.', also: ['Series'] },
-  { label: 'TV Commercial', emoji: '📣', text: '15s–60s. Brand-aligned looks, fast turnaround, single look per talent.', also: ['Ad Film'] },
+  { label: 'Web Series', emoji: '📺', text: 'Episodic, 30–60 min. Wardrobe arcs across 6–12 episodes.', also: ['Series', 'Web series'] },
+  { label: 'TV Commercial', emoji: '📣', text: '15s–60s. Brand-aligned looks, fast turnaround, single look per talent.', also: ['Ad Film', 'TV commercial'] },
   { label: 'OTT Original', emoji: '🍿', text: 'Limited series. Big-budget continuity, prestige look-dev.' },
   { label: 'Music Video', emoji: '🎵', text: '3–5 min, stylized. Multiple looks per artist, fashion-forward.' },
   { label: 'Reality / Talk Show', emoji: '🎤', text: 'Recurring host wardrobe, episodic guests.' },
   { label: 'Theater / Stage', emoji: '🎭', text: 'Quick-change builds, durable construction for live runs.', also: ['Theatre / Stage'] },
   { label: 'Documentary', emoji: '🎞️', text: 'Period reconstructions, archival accuracy.' },
-  { label: 'Concert Show', emoji: '🎸', text: 'Live-performance wardrobe. Stage-ready looks and quick changes per artist.' },
-  { label: 'Events', emoji: '🎉', text: 'Fashion shows, launches and award nights. One-off looks on tight timelines.' },
-  { label: 'Wedding Project', emoji: '💍', text: 'Bridal and family wardrobes. Multi-ceremony outfits, fittings, trousseau.' },
-  { label: 'YouTube / Instagram Film', emoji: '📱', text: 'Short-form and creator films. Quick looks, social-first styling.' },
+  /* His last four exist since 0148 (2 December 2026), under the names his 2 December wizard gives them. */
+  { label: 'Concert Show', emoji: '🎸', text: 'Live-performance wardrobe. Stage-ready looks and quick changes per artist.', also: ['Live concert'] },
+  { label: 'Events', emoji: '🎉', text: 'Fashion shows, launches and award nights. One-off looks on tight timelines.', also: ['Events & exhibitions'] },
+  { label: 'Wedding Project', emoji: '💍', text: 'Bridal and family wardrobes. Multi-ceremony outfits, fittings, trousseau.', also: ['Wedding'] },
+  { label: 'YouTube / Instagram Film', emoji: '📱', text: 'Short-form and creator films. Quick looks, social-first styling.', also: ['YouTube / Instagram film'] },
 ];
 
 export interface StudioTypeCard { key: string | null; label: string; emoji: string; text: string; projects: number | null }

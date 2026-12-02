@@ -96,7 +96,7 @@ test('a page not built says Coming soon, and an unknown one is not found', async
   expect(r.status()).toBe(404);
 });
 
-test('a group page shows its subjects, and My Space his content types with his four not built', async ({ page, context }) => {
+test('a group page shows its subjects, and My Space every one of his content types, all built', async ({ page, context }) => {
   const org = await seedOrg('studio-hub');
   await useSession(context, org);
   await page.goto('/studio/operations');
@@ -106,9 +106,12 @@ test('a group page shows its subjects, and My Space his content types with his f
   }
   await page.goto('/studio/my-space');
   await pageReady(page);
-  const soon = page.locator('[data-testid="studio-content-type"][data-soon="yes"]');
-  await expect(soon).toHaveCount(4);
-  await expect(soon.locator('b')).toHaveText(['Concert Show', 'Events', 'Wedding Project', 'YouTube / Instagram Film']);
+  // His four that were Coming soon on 30 November exist since 0148 (2 December 2026): each is a card of its own type.
+  for (const key of ['live_concert', 'events', 'wedding', 'social_film']) {
+    await expect(page.locator(`[data-testid="studio-content-type"][data-key="${key}"]`), `${key} has no card`).toHaveCount(1);
+  }
+  // Asked after the cards above are on the page, so it cannot pass on a strip that has not rendered.
+  await expect(page.locator('[data-testid="studio-content-type"][data-soon="yes"]')).toHaveCount(0);
 });
 
 test('the quick Post a lead opens the full form holding what was typed', async ({ page, context }) => {

@@ -44,7 +44,7 @@ function TypeStrip({ cards }: { cards: readonly StudioTypeCard[] }): React.React
         <div className="sv-ctt">
           {cards.map((c) => (
             <Link key={c.label} href="/content" className="sv-ctc sv-a" data-ctype={c.label}
-              data-testid="studio-content-type" data-soon={c.key === null ? 'yes' : 'no'}>
+              data-testid="studio-content-type" data-soon={c.key === null ? 'yes' : 'no'} data-key={c.key ?? undefined}>
               <span className="sv-cti">{c.emoji}</span>
               <span className="sv-ctk">{c.key === null ? 'Coming soon' : `${c.projects ?? '—'} ${c.projects === 1 ? 'project' : 'projects'}`}</span>
               <b>{c.label}</b>
