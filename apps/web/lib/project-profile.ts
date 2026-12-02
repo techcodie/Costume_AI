@@ -33,10 +33,8 @@ export interface ProjectSummary {
   scripts: number;
 }
 
-/** `projects.status` as the screens name it (`STATUSES` in apps/api/src/routes/sections.ts). */
-export const PROJECT_STATUS_LABEL: Record<string, string> = {
-  development: 'Development', pre_production: 'Pre-production', shooting: 'Shooting', post: 'Post', wrapped: 'Wrapped',
-};
+/** `projects.status` as the screens name it — lib/project-status.ts, where a browser component can read it too. */
+export { PROJECT_STATUS_LABEL } from './project-status';
 
 /** What a card says of its scenes: the parser's count, or why there is none. */
 export function scenesLine(p: Pick<ProjectSummary, 'scenes' | 'scripts'>): string {

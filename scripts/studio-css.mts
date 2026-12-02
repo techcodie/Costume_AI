@@ -149,7 +149,11 @@ function scopeSelector(raw: string): string | null {
   if (s === ':root' || s === 'body' || s === 'html') return `.${PREFIX}-root`;
   if (s === '*') return `:where(.${OWN}), :where(.${OWN}) *`;
   if (ELEMENT_ONLY.test(s)) return `:where(.${OWN}) ${s}`;
-  return fenceBareSubject(prefixClasses(s));
+  const prefixed = prefixClasses(s);
+  /* A selector that names no class of his at all (`td input`, `[data-tip]:hover::after`) would reach every
+     table and every tooltip in the app: it reaches only inside his markup. */
+  if (!prefixed.includes(`.${PREFIX}-`)) return `:where(.${OWN}) ${prefixed}`;
+  return fenceBareSubject(prefixed);
 }
 
 const renameVars = (v: string): string => v.replace(/--([a-zA-Z_][\w-]*)/g, (_m, n: string) => `--${PREFIX}-${n}`);

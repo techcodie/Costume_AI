@@ -27,9 +27,9 @@ async function openManage(page: Page): Promise<void> {
 }
 
 async function addHouse(page: Page, name: string): Promise<void> {
+  await openManage(page);
   await page.getByTestId('phx-new-name').fill(name);
   await page.getByTestId('phx-add').click();
-  await openManage(page);
   await expect(houseNamed(page, name)).toBeVisible();
 }
 

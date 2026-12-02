@@ -272,9 +272,10 @@ export function ProductionHouses(): React.ReactElement {
         </div>
       ) : null}
 
-      {live.length > 0 || retired.length > 0 ? (
+      {/* Always here, and the quick add is inside it: the teacher's directory above has its own
+          "+ Add production house", so a second add line under it read as a duplicate (2 December 2026). */}
       <details className="prj__manage pvr-phx" open={manage} onToggle={(e) => setManage(e.currentTarget.open)} data-testid="phx-manage">
-        <summary className="prj__manage-open">Manage the directory <small>rename, retire or remove a house</small></summary>
+        <summary className="prj__manage-open">Manage the directory <small>rename, retire or remove a house · add one by name</small></summary>
         <div className="pvr-phx__body">
       {live.length > 0 ? (
         /* Wide content scrolls inside its own container, never the page. */
@@ -349,10 +350,6 @@ export function ProductionHouses(): React.ReactElement {
           </ul>
         </div>
       ) : null}
-        </div>
-      </details>
-      ) : null}
-
       <form className="phx__add" onSubmit={(e) => { void add(e); }}>
         <label className="phx__label phx__label--phrase" htmlFor="phx-new">Add a production house</label>
         <input
@@ -367,6 +364,8 @@ export function ProductionHouses(): React.ReactElement {
           {busy ? 'Saving…' : 'Add'}
         </button>
       </form>
+        </div>
+      </details>
 
       {actionError !== null ? (
         <div className="phx__error" data-testid="phx-error">
