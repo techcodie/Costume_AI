@@ -9657,6 +9657,24 @@ describe('the budget workspace (0145): what the teacher\'s Budgeting holds', () 
   it('refuses an allocation over 100%', async () => {
     await expectCheckViolation('budget_settings_alloc_in_range', settings({ alloc_costumes_bps: 12000 }));
   });
+  const overrun = (status: string | null, approved: number | null, approver: string | null, reason: string | null) => async () => {
+    const [p] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Overrun') returning id`;
+    return sql`insert into budget_settings (project_id, org_id, overrun_status, overrun_approved_minor, overrun_approver, overrun_reason, updated_by)
+      values (${p?.id ?? ''}, ${ORG}, ${status}, ${approved}, ${approver}, ${reason}, ${userId})`;
+  };
+  it('keeps an approved overrun with who approved it and why', async () => {
+    await expect(overrun('approved', 50000000, 'Line producer', 'Two more period coats in Sc 12')()).resolves.toBeDefined();
+  });
+  it('refuses an overrun status that is not one of his four', async () => {
+    await expectCheckViolation('budget_settings_overrun_status_valid', overrun('waived', null, null, null));
+  });
+  it('refuses a negative approved extra', async () => {
+    await expectCheckViolation('budget_settings_overrun_approved_non_negative', overrun('approved', -1, null, null));
+  });
+  it('refuses a blank approver and a blank reason', async () => {
+    await expectCheckViolation('budget_settings_overrun_text_usable', overrun('open', null, '  ', null));
+    await expectCheckViolation('budget_settings_overrun_text_usable', overrun('open', null, null, ''));
+  });
 
   const garment = (over: Record<string, unknown> = {}) => () => {
     const r = { name: `Coat ${Math.random()}`, kind: 'Outer', currency: 'INR', material_minor: 1400000, pieces: 1, position: 0, ...over };
@@ -12768,6 +12786,9 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'budget_settings_months_in_range',
       'budget_settings_phase_usable',
       'budget_settings_alloc_in_range',
+      'budget_settings_overrun_status_valid',
+      'budget_settings_overrun_approved_non_negative',
+      'budget_settings_overrun_text_usable',
       'budget_garments_name_usable',
       'budget_garments_kind_usable',
       'budget_garments_currency_shape',

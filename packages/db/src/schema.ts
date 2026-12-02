@@ -2809,6 +2809,10 @@ export const budgetSettings = pgTable('budget_settings', {
   allocTeamBps: integer('alloc_team_bps'),
   allocMiscBps: integer('alloc_misc_bps'),
   allocBuffersBps: integer('alloc_buffers_bps'),
+  overrunStatus: text('overrun_status'),
+  overrunApprovedMinor: bigint('overrun_approved_minor', { mode: 'number' }),
+  overrunApprover: text('overrun_approver'),
+  overrunReason: text('overrun_reason'),
   updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   updatedAt,
 }, (t) => [
@@ -2822,6 +2826,10 @@ export const budgetSettings = pgTable('budget_settings', {
     and (${t.allocTeamBps} is null or ${t.allocTeamBps} between 0 and 10000)
     and (${t.allocMiscBps} is null or ${t.allocMiscBps} between 0 and 10000)
     and (${t.allocBuffersBps} is null or ${t.allocBuffersBps} between 0 and 10000)`),
+  check('budget_settings_overrun_status_valid', sql`${t.overrunStatus} is null or ${t.overrunStatus} in ('open','review','approved','revise')`),
+  check('budget_settings_overrun_approved_non_negative', sql`${t.overrunApprovedMinor} is null or ${t.overrunApprovedMinor} >= 0`),
+  check('budget_settings_overrun_text_usable', sql`(${t.overrunApprover} is null or (btrim(${t.overrunApprover}) <> '' and length(${t.overrunApprover}) <= 120))
+    and (${t.overrunReason} is null or (btrim(${t.overrunReason}) <> '' and length(${t.overrunReason}) <= 2000))`),
 ]);
 
 /** His rate card: per garment, per unit, at the Standard tier. One per studio. */

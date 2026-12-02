@@ -16,8 +16,9 @@
 -- What is new:
 --
 --   budget_settings   per production: his price tier, savings goal, months,
---                     phasing and allocation by head. Every one NULL until a
---                     person sets it — none of his sample figures is a default.
+--                     phasing, allocation by head and overrun record. Every one
+--                     NULL until a person sets it — none of his sample figures
+--                     is a default.
 --   budget_garments   his rate card, one per studio: a garment's materials,
 --                     tailoring, sourcing and overhead per unit. EMPTY until a
 --                     person adds a garment; his twelve are sample prices.
@@ -45,6 +46,11 @@ CREATE TABLE "budget_settings" (
 	"alloc_team_bps" integer,
 	"alloc_misc_bps" integer,
 	"alloc_buffers_bps" integer,
+	-- His overrun record, for a projection over the target: who approved how much more, and why.
+	"overrun_status" text,
+	"overrun_approved_minor" bigint,
+	"overrun_approver" text,
+	"overrun_reason" text,
 	"updated_by" uuid NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "budget_settings_price_tier_valid"
@@ -63,7 +69,14 @@ CREATE TABLE "budget_settings" (
 	  CHECK (("alloc_costumes_bps" IS NULL OR "alloc_costumes_bps" BETWEEN 0 AND 10000)
 	    AND ("alloc_team_bps" IS NULL OR "alloc_team_bps" BETWEEN 0 AND 10000)
 	    AND ("alloc_misc_bps" IS NULL OR "alloc_misc_bps" BETWEEN 0 AND 10000)
-	    AND ("alloc_buffers_bps" IS NULL OR "alloc_buffers_bps" BETWEEN 0 AND 10000))
+	    AND ("alloc_buffers_bps" IS NULL OR "alloc_buffers_bps" BETWEEN 0 AND 10000)),
+	CONSTRAINT "budget_settings_overrun_status_valid"
+	  CHECK ("overrun_status" IS NULL OR "overrun_status" IN ('open','review','approved','revise')),
+	CONSTRAINT "budget_settings_overrun_approved_non_negative"
+	  CHECK ("overrun_approved_minor" IS NULL OR "overrun_approved_minor" >= 0),
+	CONSTRAINT "budget_settings_overrun_text_usable"
+	  CHECK (("overrun_approver" IS NULL OR (btrim("overrun_approver") <> '' AND length("overrun_approver") <= 120))
+	    AND ("overrun_reason" IS NULL OR (btrim("overrun_reason") <> '' AND length("overrun_reason") <= 2000)))
 );--> statement-breakpoint
 CREATE TABLE "budget_garments" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
