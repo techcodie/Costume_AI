@@ -16,6 +16,7 @@ import { hrefFor } from '../../lib/entities';
 import type { PcCharacterPage } from '../../lib/pc-character';
 import { standingLabel } from './CharacterCard';
 import { ConnectedPanel } from '../ConnectedPanel';
+import { NextStep } from '../NextStep';
 import { RecordVisit } from '../RecordVisit';
 import { AvatarEdit, CopySpec, IdCard, PdfButton, ShareLink } from './CharacterActions';
 
@@ -84,9 +85,15 @@ export function CharacterFrame({ page, tab, children }: { page: Ready; tab: stri
             </Link>
           ))}
         </nav>
+        {/* The guided path's next step for this character (Update 5): measure them, then plan their costumes. */}
+        <div style={{ margin: '12px 0' }}><NextStep kind="character" id={c.id} /></div>
         <RecordVisit kind="character" id={c.id} />
         <div className="pc-two" style={WIDE.has(tab) ? { gridTemplateColumns: '1fr' } : undefined}>
-          <div>{children}</div>
+          <div>
+            {children}
+            {/* His wide tabs draw no rail; what this character is connected to (scenes, co-stars, tailor requests) moves under the tab rather than going. */}
+            {WIDE.has(tab) ? <div style={{ marginTop: 14 }}><ConnectedPanel kind="character" id={c.id} /></div> : null}
+          </div>
           {WIDE.has(tab) ? null : (<div>
             <div className="pc-card pc-rail" data-testid="pc-rail">
               <div className="pc-lab" style={{ fontSize: 12, marginBottom: 10 }}>Connected</div>

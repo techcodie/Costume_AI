@@ -23,6 +23,7 @@ import { PROJECT_STATUS_LABEL } from '../../lib/project-status';
 import { projectTabs } from '../../lib/project-tabs';
 import { hrefFor } from '../../lib/entities';
 import { ConnectedPanel } from '../ConnectedPanel';
+import { NextStep } from '../NextStep';
 import { RecordVisit } from '../RecordVisit';
 import { CharacterCard, type PcCharacter, type PcPlan } from './CharacterCard';
 import { OpenSceneStudio } from './PcActions';
@@ -110,6 +111,8 @@ export function ProjectView({ p, details, stars, members, characters, measureTot
             data-testid={`project-tab-${t.key}`} data-tab={t.key}>{t.label}</Link>
         ))}
       </nav>
+      {/* The guided path's next step for this production (Update 5), as the production's other tabs show it. */}
+      <div style={{ margin: '12px 0' }}><NextStep kind="production" id={p.id} /></div>
       <div data-testid="project-body-overview">
       <div className="pc-card pc-ph" data-testid="pc-project-head">
         <div className="pc-lab">{typeLabel(p.contentType, p.contentLabel) ?? 'Type not chosen'}</div>
