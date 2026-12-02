@@ -10020,6 +10020,98 @@ describe('a production\'s brief and its planned star cast (0148)', () => {
   });
 });
 
+/*
+ * 0149 — A CHARACTER'S PROFILE AS THE TEACHER DRAWS IT: identity and costume
+ * questions, the gallery, hair and makeup looks, suit and avoid colours, and
+ * the moodboard reference details and markers.
+ */
+describe('a character\'s profile tabs (0149)', () => {
+  const character = async (): Promise<string> => {
+    const [p] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Profile tabs') returning id`;
+    const [c] = await sql<{ id: string }[]>`insert into characters (org_id, project_id, canonical_name, normalized)
+      values (${ORG}, ${p?.id ?? ''}, 'VESNA', ${`VESNA ${Math.random()}`}) returning id`;
+    return c?.id ?? '';
+  };
+  const identity = (over: Record<string, unknown> = {}) => async () => {
+    const id = await character();
+    const r: Record<string, unknown> = { full_name: null, email: null, q_layers: null, q_action: null, q_own_pieces: null, q_skin: null, phone: null, ...over };
+    const v = (k: string): string | null => r[k] as string | null;
+    return sql`insert into character_identity (character_id, org_id, full_name, email, q_layers, q_action, q_own_pieces, q_skin, phone, updated_by)
+      values (${id}, ${ORG}, ${v('full_name')}, ${v('email')}, ${v('q_layers')}, ${v('q_action')}, ${v('q_own_pieces')}, ${v('q_skin')}, ${v('phone')}, ${userId})`;
+  };
+  it('keeps an identity with nothing answered, and one with his answers', async () => {
+    await expect(identity()()).resolves.toBeDefined();
+    await expect(identity({ full_name: 'Anika Rao', email: 'anika@agency.example', q_layers: 'With breaks', q_action: 'Maybe', q_own_pieces: 'No', q_skin: 'Wool scratches' })()).resolves.toBeDefined();
+  });
+  it('refuses an answer that is not one of his, blank text and a bad email', async () => {
+    await expectCheckViolation('character_identity_q_layers_valid', identity({ q_layers: 'Sometimes' }));
+    await expectCheckViolation('character_identity_q_action_valid', identity({ q_action: 'Yes please' }));
+    await expectCheckViolation('character_identity_q_own_pieces_valid', identity({ q_own_pieces: 'Maybe' }));
+    await expectCheckViolation('character_identity_short_text_usable', identity({ full_name: '  ' }));
+    await expectCheckViolation('character_identity_short_text_usable', identity({ phone: '' }));
+    await expectCheckViolation('character_identity_long_text_usable', identity({ q_skin: ' ' }));
+    await expectCheckViolation('character_identity_email_shape', identity({ email: 'anika at agency' }));
+  });
+  const photo = (over: Record<string, unknown> = {}) => async () => {
+    const id = await character();
+    const r: Record<string, unknown> = { caption: null, sha: 'a'.repeat(64), media: 'image/png', size: 10, position: 0, ...over };
+    return sql`insert into character_gallery (org_id, character_id, caption, storage_key, sha256, media_type, byte_size, position, created_by)
+      values (${ORG}, ${id}, ${r['caption'] as string | null}, 'k', ${r['sha'] as string}, ${r['media'] as string}, ${r['size'] as number}, ${r['position'] as number}, ${userId}) returning id`;
+  };
+  it('keeps a gallery photo, and refuses one that is not a whole image, a blank caption or a negative position', async () => {
+    await expect(photo()()).resolves.toBeDefined();
+    await expectCheckViolation('character_gallery_image_whole', photo({ sha: 'not-a-digest' }));
+    await expectCheckViolation('character_gallery_image_whole', photo({ media: 'application/pdf' }));
+    await expectCheckViolation('character_gallery_image_whole', photo({ size: 0 }));
+    await expectCheckViolation('character_gallery_caption_usable', photo({ caption: ' ' }));
+    await expectCheckViolation('character_gallery_position_non_negative', photo({ position: -1 }));
+  });
+  it('keeps a look with its notes, and refuses a blank name or blank notes', async () => {
+    const id = await character();
+    const look = (name: string | null, wig: string | null) => () => sql`insert into character_looks (org_id, character_id, name, wig, created_by)
+      values (${ORG}, ${id}, ${name}, ${wig}, ${userId})`;
+    await expect(look('Day office', 'No')()).resolves.toBeDefined();
+    await expect(look(null, null)()).resolves.toBeDefined();
+    await expectCheckViolation('character_looks_name_usable', look('  ', null));
+    await expectCheckViolation('character_looks_notes_usable', look('Night', ' '));
+  });
+  it('keeps one suit and one avoid palette per character, and refuses a second', async () => {
+    const id = await character();
+    const pal = (kind: string) => () => sql`insert into character_palettes (org_id, character_id, name, kind, created_by) values (${ORG}, ${id}, ${kind}, ${kind}, ${userId})`;
+    await expect(pal('suit')()).resolves.toBeDefined();
+    await expect(pal('avoid')()).resolves.toBeDefined();
+    await expect(pal('personal')()).resolves.toBeDefined();
+    await expect(pal('personal')()).resolves.toBeDefined();
+    await expect(pal('suit')()).rejects.toMatchObject({ code: '23505', constraint_name: 'character_palettes_one_suit_one_avoid' });
+    await expectCheckViolation('character_palettes_kind_valid', pal('maybe'));
+  });
+  it('refuses reference details that are not his: negative money, unusable tags, blank notes, half an edited image', async () => {
+    const id = await character();
+    const [board] = await sql<{ id: string }[]>`insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      select ${ORG}, project_id, 'character', id, 'Refs', ${userId} from characters where id = ${id} returning id`;
+    const [pj] = await sql<{ project_id: string }[]>`select project_id from characters where id = ${id}`;
+    const hash = 'b'.repeat(64);
+    const [img] = await sql<{ id: string }[]>`insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
+      values (${ORG}, ${board?.id ?? ''}, ${`orgs/${ORG}/projects/${pj?.project_id ?? ''}/${hash}`}, ${hash}, 10, 'image/png', ${userId}) returning id`;
+    const set = (frag: ReturnType<typeof sql>) => () => sql`update moodboard_images set ${frag} where id = ${img?.id ?? ''}`;
+    await expect(set(sql`price_minor = 450000, tags = array['coat','wool'], scene_label = '3, 5', change_note = 'Shorten the hem'`)()).resolves.toBeDefined();
+    await expectCheckViolation('moodboard_images_price_non_negative', set(sql`price_minor = -1`));
+    await expectCheckViolation('moodboard_images_tags_usable', set(sql`tags = array['coat', null]`));
+    await expectCheckViolation('moodboard_images_tags_usable', set(sql`tags = array['coat', '']`));
+    await expectCheckViolation('moodboard_images_scene_label_usable', set(sql`scene_label = ' '`));
+    await expectCheckViolation('moodboard_images_change_note_usable', set(sql`change_note = ''`));
+    await expectCheckViolation('moodboard_images_edited_whole', set(sql`edited_storage_key = 'k2'`));
+    await expect(set(sql`edited_storage_key = 'k2', edited_sha256 = ${'c'.repeat(64)}, edited_media_type = 'image/jpeg', edited_byte_size = 5`)()).resolves.toBeDefined();
+    const [pin] = await sql<{ id: string }[]>`insert into moodboard_image_annotations (org_id, moodboard_image_id, type, label, comment, x, y, created_by)
+      values (${ORG}, ${img?.id ?? ''}, 'garment', 'Coat', 'Shorten', 0.5, 0.5, ${userId}) returning id`;
+    const mark = (frag: ReturnType<typeof sql>) => () => sql`update moodboard_image_annotations set ${frag} where id = ${pin?.id ?? ''}`;
+    await expect(mark(sql`scene_label = '5', location = 'War room', cost_minor = 120000`)()).resolves.toBeDefined();
+    await expectCheckViolation('moodboard_image_annotations_scene_label_usable', mark(sql`scene_label = ''`));
+    await expectCheckViolation('moodboard_image_annotations_location_usable', mark(sql`location = ' '`));
+    await expectCheckViolation('moodboard_image_annotations_cost_non_negative', mark(sql`cost_minor = -5`));
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -10034,6 +10126,8 @@ describe('the NOT NULLs these constraints silently depend on', () => {
   const LOAD_BEARING: readonly (readonly [string, string, string])[] = [
     // 0064: the CHECK is a bare regex, sound only while this cannot be NULL.
     ['garment_choices', 'change_key', 'garment_choices_change_key_is_anchored'],
+    // 0149: cardinality and array_position over the tags, sound only while the array itself cannot be NULL.
+    ['moodboard_images', 'tags', 'moodboard_images_tags_usable'],
     // 0073: bare comparisons, sound only while the column they read is NOT
     // NULL. `moodboards_costume_key_shape` is deliberately absent — it is
     // written `is null or ...` because costume_key IS nullable on a character
@@ -13002,6 +13096,15 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'project_details_remarks_usable', 'project_details_wardrobe_percent_range', 'project_details_mix_all_or_none',
       'project_star_cast_client_id_usable', 'project_star_cast_position_non_negative', 'project_star_cast_actor_usable',
       'project_star_cast_character_name_usable', 'project_star_cast_billing_valid',
+      // 0149: a character's profile tabs.
+      'character_identity_short_text_usable', 'character_identity_long_text_usable', 'character_identity_email_shape',
+      'character_identity_q_layers_valid', 'character_identity_q_action_valid', 'character_identity_q_own_pieces_valid',
+      'character_gallery_caption_usable', 'character_gallery_image_whole', 'character_gallery_position_non_negative',
+      'character_looks_name_usable', 'character_looks_notes_usable', 'character_looks_position_non_negative',
+      'moodboard_images_price_non_negative', 'moodboard_images_tags_usable', 'moodboard_images_scene_label_usable',
+      'moodboard_images_change_note_usable', 'moodboard_images_edited_whole',
+      'moodboard_image_annotations_scene_label_usable', 'moodboard_image_annotations_location_usable',
+      'moodboard_image_annotations_cost_non_negative',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

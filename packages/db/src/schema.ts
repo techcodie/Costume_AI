@@ -3328,6 +3328,16 @@ export const moodboardImages = pgTable('moodboard_images', {
   backOfImageId: uuid('back_of_image_id'),
   /** 0090. A stock photo's photographer profile (Pexels); null otherwise. */
   sourceAuthorUrl: text('source_author_url'),
+  /* 0149: the teacher's reference details — an approximate price, tags, the scenes it is for, what needs to
+     change, and the edited look uploaded beside the raw one (whole or absent). */
+  priceMinor: bigint('price_minor', { mode: 'number' }),
+  tags: text('tags').array().notNull().default(sql`'{}'::text[]`),
+  sceneLabel: text('scene_label'),
+  changeNote: text('change_note'),
+  editedStorageKey: text('edited_storage_key'),
+  editedSha256: text('edited_sha256'),
+  editedMediaType: text('edited_media_type'),
+  editedByteSize: integer('edited_byte_size'),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
 }, (t) => [
@@ -3622,6 +3632,10 @@ export const moodboardImageAnnotations = pgTable('moodboard_image_annotations', 
   comment: text('comment').notNull(),
   x: numeric('x', { precision: 7, scale: 6 }).notNull(),
   y: numeric('y', { precision: 7, scale: 6 }).notNull(),
+  /* 0149: the teacher's marker — the scene, the location and the average cost. */
+  sceneLabel: text('scene_label'),
+  location: text('location'),
+  costMinor: bigint('cost_minor', { mode: 'number' }),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
   updatedAt,
@@ -4509,6 +4523,49 @@ export const techPackItems = pgTable('tech_pack_items', {
 /* ────────────────────────────────────────────────────────────────────────────
  * Character profiles and palettes (0107). Constraints in the migration.
  * ──────────────────────────────────────────────────────────────────────────*/
+
+/* 0149 — the teacher's profile tabs: identity and costume questions, the gallery, hair and makeup looks. */
+export const characterIdentity = pgTable('character_identity', {
+  characterId: uuid('character_id').primaryKey().references(() => characters.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  fullName: text('full_name'), phone: text('phone'), whatsapp: text('whatsapp'), email: text('email'), agent: text('agent'),
+  city: text('city'), emergencyContact: text('emergency_contact'), shippingAddress: text('shipping_address'),
+  qSkin: text('q_skin'), qLayers: text('q_layers'), qAction: text('q_action'), qColours: text('q_colours'),
+  qOwnPieces: text('q_own_pieces'), qHand: text('q_hand'),
+  hairNatural: text('hair_natural'), skinShade: text('skin_shade'), productAllergies: text('product_allergies'), hairChanges: text('hair_changes'),
+  updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  updatedAt,
+});
+
+export const characterGallery = pgTable('character_gallery', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  caption: text('caption'),
+  storageKey: text('storage_key').notNull(),
+  sha256: text('sha256').notNull(),
+  mediaType: text('media_type').notNull(),
+  byteSize: integer('byte_size').notNull(),
+  position: integer('position').notNull().default(0),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [index('character_gallery_character_idx').on(t.characterId)]);
+
+export const characterLooks = pgTable('character_looks', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  name: text('name'),
+  galleryId: uuid('gallery_id').references(() => characterGallery.id, { onDelete: 'set null' }),
+  scenesNote: text('scenes_note'), storyWhen: text('story_when'), wornWith: text('worn_with'),
+  hairStyle: text('hair_style'), hairColour: text('hair_colour'), hairLength: text('hair_length'), wig: text('wig'), products: text('products'),
+  makeupBase: text('makeup_base'), makeupEyes: text('makeup_eyes'), makeupLips: text('makeup_lips'), prosthetics: text('prosthetics'),
+  makeupNotes: text('makeup_notes'), continuity: text('continuity'),
+  position: integer('position').notNull().default(0),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [index('character_looks_character_idx').on(t.characterId)]);
 
 export const characterProfiles = pgTable('character_profiles', {
   characterId: uuid('character_id').primaryKey().references(() => characters.id, { onDelete: 'cascade' }),
