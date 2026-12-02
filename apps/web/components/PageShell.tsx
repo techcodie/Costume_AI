@@ -96,6 +96,7 @@ import { AnnouncementBanner } from './AnnouncementBanner';
 import { ContextBar, type ContextBarFacts } from './ContextBar';
 import { CornerSwitch } from './CornerSwitch';
 import { CommandPalette } from './CommandPalette';
+import { HelpButton } from './HelpPanel';
 import { DemoBanner } from './DemoBanner';
 import { DevBanner } from './DevBanner';
 import { VerifyBanner } from './VerifyBanner';
@@ -312,13 +313,17 @@ export async function PageShell({
         groups={groups}
         bar={bar}
         counts={counts}
+        menuCounts={student === null ? menuCounts : { ...menuCounts, 'student-chat': student.unread === 0 ? null : student.unread }}
         care={contacts}
         lit={studioLit}
+        active={active}
         show={{
           lead: visible === null || visible.has('gigs'),
           library: visible === null || visible.has('my-library'),
           proposal: visible === null,
           support: care.status !== 'off',
+          settings: visible === null || visible.has('settings'),
+          help: help !== undefined,
         }}
         chat={me === null || me.role === 'guest' || active === 'ask' ? null : {
           page: active,
@@ -366,6 +371,8 @@ export async function PageShell({
         </PageMain>
       </StudioShell>
       <CommandPalette persona={persona} />
+      {/* The page's Help, opened from his Support panel's "Help centre" (his bar has no Help button of its own). */}
+      <HelpButton page={active} trigger="event" />
       <StudioTraining />
       <VisitRecorder />
       <ToastHost />

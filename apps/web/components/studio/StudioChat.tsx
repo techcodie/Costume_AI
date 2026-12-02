@@ -33,12 +33,14 @@ export function StudioChat({ page, pageName, me, care }: {
   const [question, setQuestion] = useState('');
   const [listening, setListening] = useState(false);
   const [voiceProblem, setVoiceProblem] = useState<string | null>(null);
+  /* README rule 7: the corner's button waits for React, so an early click is never swallowed. */
+  const [hydrated, setHydrated] = useState(false);
   const rec = useRef<Recognition | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const msgs = useRef<HTMLDivElement>(null);
   const { turns, ask } = useAskTurns(page);
 
-  useEffect(() => () => { rec.current?.stop(); }, []);
+  useEffect(() => { setHydrated(true); return () => { rec.current?.stop(); }; }, []);
   useEffect(() => { if (open) { const t = setTimeout(() => input.current?.focus({ preventScroll: true }), 50); return () => clearTimeout(t); } return undefined; }, [open]);
   useEffect(() => { const m = msgs.current; if (m !== null) m.scrollTop = m.scrollHeight; }, [turns]);
   useEffect(() => {
@@ -127,7 +129,7 @@ export function StudioChat({ page, pageName, me, care }: {
           )}
         </form>
       </div>
-      <button type="button" className="sv-clau" data-copen="" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="ai-helper-toggle">
+      <button type="button" className="sv-clau" data-copen="" aria-expanded={open} disabled={!hydrated} onClick={() => setOpen(!open)} data-testid="ai-helper-toggle">
         <span className="sv-pulse" />
         <span className="sv-av"><StudioIcon n="spark" s={18} sw={1.8} /></span>
         <span><b>Ask Costume AI</b><small>Online · replies instantly</small></span>

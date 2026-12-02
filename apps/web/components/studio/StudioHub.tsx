@@ -91,7 +91,7 @@ export function StudioHub({ group, number, counts, types }: { group: StudioGroup
               <p>{i.caption}</p>
               <span className="sv-htg">{(STUDIO_TAGS[i.label] ?? []).map((t) => <em key={t}>{t}</em>)}</span>
               {real === undefined || i.count === undefined ? null : (
-                <span className="sv-gs"><b>{real}<small>{COUNT_WORD[i.count]}</small></b></span>
+                <span className="sv-gs"><b data-testid={`studio-count-${i.key}`}>{real}<small>{COUNT_WORD[i.count]}</small></b></span>
               )}
               <span className="sv-gb"><span className="sv-cta">Open</span><span className="sv-rd"><StudioIcon n="arrowr" s={15} sw={2} /></span></span>
             </Link>

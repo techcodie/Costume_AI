@@ -7,6 +7,7 @@ import { notFound } from 'next/navigation';
 
 import { PageShell } from '../../../components/PageShell';
 import { StudioHub } from '../../../components/studio/StudioHub';
+import { NoSession } from '../../../components/StatePanels';
 import type { NavCounts } from '../../../lib/nav';
 import { apiFetch, readSession } from '../../../lib/proxy';
 import { STUDIO_SIDE, studioTypeCards, type StudioTypeCard } from '../../../lib/studio';
@@ -19,10 +20,11 @@ export default async function StudioGroupPage({ params }: { params: Promise<{ gr
   const g = STUDIO_SIDE[at];
   if (g === undefined) notFound();
   const session = await readSession();
+  if (session === null) return <PageShell active={`studio-${g.slug}`} title={g.n} crumb="Not signed in"><NoSession /></PageShell>;
   let counts: NavCounts | null = null;
   /* His content-type strip, on My Space and Content Studio as his file draws it. */
   let types: StudioTypeCard[] | null = null;
-  if (session !== null) {
+  {
     const strip = g.slug === 'my-space' || g.slug === 'content-studio';
     const [r, ct, cc] = await Promise.all([
       apiFetch<{ counts?: NavCounts }>(session, `/v1/nav-counts?projectId=${encodeURIComponent(session.projectId)}`).catch(() => null),

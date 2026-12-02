@@ -17,7 +17,11 @@ const ICONS: Readonly<Record<string, StudioIconName>> = {
 const slugOf = (g: NavGroup): string => g.slug ?? g.label.toLowerCase().replace(/[^a-z]+/g, '-');
 
 export function toStudioGroups(groups: readonly NavGroup[]): StudioGroup[] {
-  return groups.map((g, gi) => {
+  /* Settings is his side menu's footer, for everyone: a group's own Settings item would draw it twice. */
+  const kept = groups
+    .map((g) => ({ ...g, items: g.items.filter((i) => i.key !== 'settings') }))
+    .filter((g) => g.items.length > 0);
+  return kept.map((g, gi) => {
     const slug = slugOf(g);
     const his = STUDIO_SIDE.find((s) => s.slug === slug);
     const pastel = STUDIO_PASTELS[gi % STUDIO_PASTELS.length] ?? { c: '#5f8a00', bg: '#e6f1ab', i: 'home' as const };

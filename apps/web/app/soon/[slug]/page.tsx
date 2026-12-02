@@ -7,6 +7,8 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { PageShell } from '../../../components/PageShell';
+import { NoSession } from '../../../components/StatePanels';
+import { readSession } from '../../../lib/proxy';
 import { STUDIO_SIDE, STUDIO_TOP, SOON } from '../../../lib/studio';
 
 export const dynamic = 'force-dynamic';
@@ -15,6 +17,7 @@ export default async function SoonPage({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const page = SOON[slug];
   if (page === undefined) notFound();
+  if ((await readSession()) === null) return <PageShell active={`soon-${slug}`} title={page.title} crumb="Not signed in"><NoSession /></PageShell>;
   const group = STUDIO_SIDE.find((g) => g.n === page.where);
   const menu = Object.values(STUDIO_TOP).find((m) => m.n === page.where);
   const c = group?.c ?? menu?.c ?? '#1a14b8';

@@ -11,12 +11,15 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 
 import type { CareContacts } from '../../lib/care';
+import { OPEN_HELP_EVENT } from '../HelpPanel';
 import type { NavCounts } from '../../lib/nav';
-import { STUDIO_ORDER, STUDIO_ROLES, studioSearchable, type StudioMenu } from '../../lib/studio';
+import { STUDIO_ENTRY_IDS, STUDIO_ORDER, STUDIO_ROLES, studioSearchable, type StudioMenu } from '../../lib/studio';
 import { ResearchIcon, StudioIcon, WhatsAppIcon } from './StudioIcon';
 
 const letter = (x: number): string => String.fromCharCode(65 + x);
 const two = (n: number): string => String(n).padStart(2, '0');
+/** An item's identity in its test id: its own name, never its place in the list. */
+const slug = (label: string): string => label.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 export function Arr({ s = 12 }: { s?: number }): React.ReactElement {
   return <span className="sv-arr"><StudioIcon n="arrow" s={s} sw={2} /></span>;
@@ -27,9 +30,11 @@ export function CloseX({ onClose, label = 'Close' }: { onClose: () => void; labe
 }
 
 /** His "mix" dropdown: the coloured intro block on the left, the numbered sub-menus on the right. */
-export function MixPanel({ menu, counts, onClose, onPick }: {
+export function MixPanel({ menu, counts, pageCounts, onClose, onPick }: {
   menu: StudioMenu;
   counts: NavCounts | null;
+  /** Figures a page passes for its own menu entries (the Library's folders), by entry key. */
+  pageCounts: Readonly<Record<string, number | null>>;
   onClose: () => void;
   onPick: () => void;
 }): React.ReactElement {
@@ -42,21 +47,22 @@ export function MixPanel({ menu, counts, onClose, onPick }: {
         <h4>{menu.n}</h4>
         <p>{menu.cap}</p>
         <span className="sv-mcnt">{L.length} sections</span>
-        <Link href={menu.home} className="sv-cta sv-l" data-pick={`${menu.k}|${menu.n} all`} onClick={onPick} data-testid={`menu-${menu.k}-open`}>
+        <Link href={menu.home} className="sv-cta sv-l" data-pick={`${menu.k}|${menu.n} all`} onClick={onPick} data-testid={menu.openId ?? `menu-${menu.k}-open`}>
           Open the page <StudioIcon n="arrowr" s={13} sw={2} />
         </Link>
         <CloseX onClose={onClose} />
       </div>
       <div className="sv-mxg">
         {L.map((i, x) => {
-          const real = i.count === undefined || counts === null ? undefined : counts[i.count];
+          const passed = pageCounts[i.key];
+          const real = typeof passed === 'number' ? passed : i.count === undefined || counts === null ? undefined : counts[i.count];
           return [
             <Link key={`${i.label}-a`} href={i.href} className="sv-mxi sv-a" style={{ '--sv-c': menu.c } as React.CSSProperties}
-              data-pick={`${menu.k}|${i.label}`} onClick={onPick} data-testid={`menu-entry-${menu.k}-${x}`} data-key={i.key}>
+              data-pick={`${menu.k}|${i.label}`} onClick={onPick} data-testid={STUDIO_ENTRY_IDS[i.key] ?? `menu-entry-${menu.k}-${slug(i.label)}`} data-key={i.key}>
               <span className="sv-mxn">{idx}{letter(x)}</span>
               <span className="sv-mxic"><StudioIcon n={i.icon} s={18} /></span>
               <span className="sv-mxt"><b>{i.label}</b><small>{i.caption}</small></span>
-              <span className="sv-mxc">{real === undefined ? '—' : real}</span>
+              <span className="sv-mxc" data-testid={real === undefined ? undefined : `designer-count-${i.key.replace(/^dh-/, '')}`}>{real === undefined ? '—' : real}</span>
             </Link>,
             x % 2 === 1 && x < L.length - 1 ? <i key={`${i.label}-dv`} className="sv-dv" /> : null,
           ];
@@ -280,8 +286,10 @@ export function BellPanel({ unread, onClose, onRead }: { unread: number | null; 
 const waHref = (phone: string): string => `https://wa.me/${phone.replace(/[^0-9]/g, '')}`;
 
 /** His "How can we help?", with the help addresses the studio has set (Platform settings → Customer care). */
-export function SupportPanel({ care, onClose, onChat, onSoon }: {
+export function SupportPanel({ care, hasHelp, onClose, onChat, onSoon }: {
   care: CareContacts | null;
+  /** This page has a guide: "Help centre" opens its Help, where a hidden guide comes back. */
+  hasHelp: boolean;
   onClose: () => void;
   onChat: () => void;
   onSoon: (what: string) => void;
@@ -311,10 +319,18 @@ export function SupportPanel({ care, onClose, onChat, onSoon }: {
         <span className="sv-tile" style={{ '--sv-c': '#0f8f57' } as React.CSSProperties}><StudioIcon n="cal" s={16} /></span>
         <span><b>Schedule a call</b><small>Pick a 15-minute slot</small></span>
       </button>
-      <Link href="/care" className="sv-ur sv-a" data-uact="Help centre" onClick={onClose} data-testid="support-help-centre">
-        <span className="sv-tile" style={{ '--sv-c': '#0f8f57' } as React.CSSProperties}><StudioIcon n="book" s={16} /></span>
-        <span><b>Help centre</b><small>Guides and videos</small></span>
-      </Link>
+      {hasHelp ? (
+        <button type="button" className="sv-ur" data-uact="Help centre" data-testid="support-help-centre"
+          onClick={() => { onClose(); window.dispatchEvent(new Event(OPEN_HELP_EVENT)); }}>
+          <span className="sv-tile" style={{ '--sv-c': '#0f8f57' } as React.CSSProperties}><StudioIcon n="book" s={16} /></span>
+          <span><b>Help centre</b><small>Guides and videos</small></span>
+        </button>
+      ) : (
+        <Link href="/care" className="sv-ur sv-a" data-uact="Help centre" onClick={onClose} data-testid="support-help-centre">
+          <span className="sv-tile" style={{ '--sv-c': '#0f8f57' } as React.CSSProperties}><StudioIcon n="book" s={16} /></span>
+          <span><b>Help centre</b><small>Guides and videos</small></span>
+        </Link>
+      )}
     </div>
   );
 }

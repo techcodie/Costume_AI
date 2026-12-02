@@ -36,6 +36,41 @@
 /* A link where he drew a span (his "Open the page"). */
 :where(.sv-l) { color: inherit; text-decoration: none; cursor: pointer; font: inherit; background: none; border: 0; padding: 0; }
 
+/*
+ * HIS FRAME FITS THE WINDOW. His file shows the design inside a mock-up
+ * stage of at least 1500px, and below that width it simply cuts the right
+ * edge off (Consult us, Register, the bell). That minimum is the mock-up's
+ * showcase, like its jump list and its rounded preview box, not the design:
+ * his own stylesheet carries the narrower layouts (its 1500, 1400, 1250 and
+ * 1100px rules), and they take over here.
+ */
+.sv-root .sv-stage { min-width: 0; }
+
+/*
+ * HIS MENU ROW, NARROWER THAN ITS BUTTONS. Below about 1500px his nine
+ * buttons are wider than the row, and centred they spill off both ends: About
+ * us and Consult us cannot be reached. Here the row scrolls sideways instead,
+ * from his first button; wherever it fits it is centred, as he draws it.
+ */
+.sv-mrow .sv-cl { overflow-x: auto; scrollbar-width: thin; }
+.sv-mrow .sv-cluster { width: max-content; min-width: 100%; justify-content: safe center; }
+/* His top bar's row of utilities, the same way, where the window is narrower than it. */
+@media (max-width: 1280px) {
+  .sv-tb .sv-tbr { min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+}
+
+/*
+ * ON A PHONE OR A NARROW TABLET his side menu would take the whole window and
+ * leave the page a sliver. There it starts folded, exactly as his own close
+ * button folds it (his .sb-off rules), and his menu button opens it; once
+ * opened (.sv-sb-on) it stays as he draws it.
+ */
+@media (max-width: 900px) {
+  .sv-stage:not(.sv-sb-on) .sv-sb { width: 0; padding: 0; overflow: hidden; }
+  .sv-stage:not(.sv-sb-on) .sv-opn { display: grid; }
+  .sv-stage:not(.sv-sb-on) .sv-tb .sv-ub { width: auto; }
+}
+
 /* The type his file was drawn on: the browser's own 16px and normal leading, under his frame. */
 .sv-root { font-size: 16px; line-height: normal; }
 

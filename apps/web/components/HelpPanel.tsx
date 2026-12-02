@@ -31,15 +31,29 @@ import { NavIcon } from './NavIcon';
 
 export const SHOW_CHECKLIST_EVENT = 'home:show-checklist';
 export const START_TOUR_EVENT = 'tour:start';
+/** Opens a page's Help without its own button: the teacher's Support panel, "Help centre" (components/studio/StudioPanels.tsx). */
+export const OPEN_HELP_EVENT = 'help:open';
 export const CHECKLIST_HIDDEN_KEY = 'costumeai.checklist.hidden';
 
-export function HelpButton({ page, compact = false }: {
+export function HelpButton({ page, compact = false, trigger = 'button' }: {
   page: string;
   /** The Menu bar draws Help as an icon button; its name stays "Help". */
   compact?: boolean;
+  /** 'event': no button of its own; OPEN_HELP_EVENT opens it, and focus goes back to whatever opened it. */
+  trigger?: 'button' | 'event';
 }): React.ReactElement | null {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (trigger !== 'event') return undefined;
+    const onOpen = (): void => {
+      opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setOpen(true);
+    };
+    window.addEventListener(OPEN_HELP_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_HELP_EVENT, onOpen);
+  }, [trigger]);
   const panel = useRef<HTMLDivElement>(null);
   const help = helpFor(page);
 
@@ -47,7 +61,7 @@ export function HelpButton({ page, compact = false }: {
     if (!open) return undefined;
     panel.current?.focus();
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') { setOpen(false); button.current?.focus(); }
+      if (e.key === 'Escape') { setOpen(false); (button.current ?? opener.current)?.focus(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -56,10 +70,11 @@ export function HelpButton({ page, compact = false }: {
   if (help === undefined) return null;
   const terms = help.terms.map((k) => term(k)).filter((t) => t !== undefined);
 
-  const close = (): void => { setOpen(false); button.current?.focus(); };
+  const close = (): void => { setOpen(false); (button.current ?? opener.current)?.focus(); };
 
   return (
     <>
+{trigger === 'event' ? null : (
       <button
         ref={button}
         type="button"
@@ -75,6 +90,7 @@ export function HelpButton({ page, compact = false }: {
         <NavIcon name="help" />
         {compact ? null : <span>Help</span>}
       </button>
+      )}
       {open ? (
         <div
           ref={panel}

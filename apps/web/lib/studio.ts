@@ -33,6 +33,8 @@ export interface StudioMenu {
   cap: string;
   /** His "Open the page". */
   home: string;
+  /** The "Open the page" link's test id: the id the page's link had in the menu bar before his. */
+  openId?: string;
   items: StudioItem[];
 }
 
@@ -133,7 +135,7 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
     ],
   },
   mer: {
-    k: 'mer', n: 'Merchandise', i: 'shirt', c: '#0a6b4a', cap: 'Movie merchandise, planned and printed.', home: '/merchandise',
+    k: 'mer', n: 'Merchandise', i: 'shirt', c: '#0a6b4a', cap: 'Movie merchandise, planned and printed.', home: '/merchandise', openId: 'workspace-merchandise',
     items: [
       item('Plan items', 'list', 'Choose products for the film', '/merchandise', 'merchandise'),
       item('Sizes & pieces', 'ruler', 'Size runs and quantities', '/merchandise', 'merchandise'),
@@ -142,7 +144,7 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
     ],
   },
   gig: {
-    k: 'gig', n: 'Freelance gigs', i: 'brief', c: '#b3123f', cap: 'Post work, or pick it up.', home: '/gigs',
+    k: 'gig', n: 'Freelance gigs', i: 'brief', c: '#b3123f', cap: 'Post work, or pick it up.', home: '/gigs', openId: 'workspace-gigs',
     items: [
       item('Find work', 'search', 'Open requirements for costume crew', '/gigs', 'gigs'),
       item('Post a requirement', 'plus', 'Hire crew by role', '/gigs?post=1', 'gigs'),
@@ -153,7 +155,7 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
     ],
   },
   mkt: {
-    k: 'mkt', n: 'Marketplace', i: 'store', c: '#9a4a0c', cap: 'Buy, sell and rent costumes and materials.', home: '/marketplace',
+    k: 'mkt', n: 'Marketplace', i: 'store', c: '#9a4a0c', cap: 'Buy, sell and rent costumes and materials.', home: '/marketplace', openId: 'workspace-marketplace',
     items: [
       item('Browse', 'bag', 'Costumes and materials', '/marketplace', 'marketplace'),
       item('Sell', 'tag', 'List a costume or fabric', '/marketplace', 'marketplace'),
@@ -161,7 +163,7 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
     ],
   },
   com: {
-    k: 'com', n: 'Community', i: 'users', c: '#0b7285', cap: 'Designers, tailors and studios together.', home: '/graphic-designers',
+    k: 'com', n: 'Community', i: 'users', c: '#0b7285', cap: 'Designers, tailors and studios together.', home: '/graphic-designers', openId: 'workspace-graphic-designers',
     items: [
       item('Discussion room', 'chat', 'Ask and answer', '/discussion', 'discussion'),
       item('Moodboards', 'image', 'Boards shared by others', '/graphic-designers', 'graphic-designers'),
@@ -170,7 +172,7 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
     ],
   },
   shop: {
-    k: 'shop', n: 'Shop', i: 'cart', c: '#c2410c', cap: 'From verified vendors, straight to a purchase order.', home: '/shop',
+    k: 'shop', n: 'Shop', i: 'cart', c: '#c2410c', cap: 'From verified vendors, straight to a purchase order.', home: '/shop', openId: 'workspace-shop',
     items: [
       item('Fabrics', 'layers', 'Cotton, silk, brocade', '/shop', 'shop'),
       item('Trims & laces', 'tag', 'Borders, buttons, ribbons', '/shop', 'shop'),
@@ -182,7 +184,7 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
     ],
   },
   prop: {
-    k: 'prop', n: 'Send proposal', i: 'send', c: '#475569', cap: 'Pitch your costume plan to a producer.', home: '/designer/proposal',
+    k: 'prop', n: 'Send proposal', i: 'send', c: '#475569', cap: 'Pitch your costume plan to a producer.', home: '/designer/proposal', openId: 'workspace-proposal',
     items: [
       item('Prepare a proposal', 'pen', 'Start from a template', '/designer/proposal', 'designer-proposal'),
       item('Templates', 'file', 'Film, series, ad', '/designer/proposal', 'designer-proposal'),
@@ -418,3 +420,11 @@ export function studioTypeCards(types: readonly { key: string; label: string; de
   const soon = STUDIO_CONTENT_TYPES.filter((c) => !used.has(c.label)).map((c): StudioTypeCard => ({ key: null, label: c.label, emoji: c.emoji, text: c.text, projects: null }));
   return [...ours, ...soon];
 }
+
+/** The test ids the menu bar before his gave these entries, kept on his dropdown's rows so a page's tests still find them. */
+export const STUDIO_ENTRY_IDS: Readonly<Record<string, string>> = {
+  'dh-closet': 'designer-entry-closet', 'dh-brands': 'designer-entry-brands', 'dh-shops': 'designer-entry-shops',
+  'dh-articles': 'designer-entry-articles', 'dh-glossary': 'menu-entry-glossary',
+  'dh-moodboards': 'designer-entry-moodboards', 'dh-made-to-measure': 'designer-entry-made-to-measure',
+  'dh-measurements': 'designer-entry-measurements', 'dh-styling': 'designer-entry-styling', 'dh-tech-packs': 'designer-entry-tech-packs',
+};
