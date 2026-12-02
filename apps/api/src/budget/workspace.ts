@@ -500,10 +500,13 @@ export interface Workspace {
   characters: WsCharacter[];
   scenes: WsScene[];
   costumes: (WsCostumeInput & { price: WsCostumePrice })[];
-  garments: WsGarment[];
-  team: WsTeam[];
+  /** Each with its price per unit at the production's tier, so the page multiplies nothing. */
+  garments: (WsGarment & { tierUnitMinor: number })[];
+  /** Each with what the role costs over the plan (his teamCost). */
+  team: (WsTeam & { costMinor: number })[];
   misc: WsMisc[];
-  levers: WsLever[];
+  /** Each with what it saves on its head, before buffers, as his planner shows it. */
+  levers: (WsLever & { savingMinor: number })[];
   invoices: number;
   computed: Omit<WsComputed, 'prices'>;
   /** Lines whose costume no longer begins anywhere: in no total, named so a person can move or delete them. */
@@ -632,6 +635,14 @@ export async function readWorkspace(tx: OrgTx, projectId: string): Promise<Works
     project: prod.project, script: prod.current, drafts: prod.drafts.length, currency,
     target: { minor: targetMinor, rateCardVersion }, buffers, lock, settings, characters, scenes,
     costumes: costumes.map((c) => ({ ...c, price: prices[c.id] ?? { source: 'unpriced', byCategory: null, totalMinor: 0, pieces: c.quantity } })),
-    garments, team, misc, levers, invoices, computed, orphanLines,
+    garments: garments.map((g) => ({ ...g, tierUnitMinor: bps(g.materialMinor + g.tailoringMinor + g.sourcingMinor + g.overheadMinor, TIER_FACTOR_BPS[settings.priceTier ?? 'standard']) })),
+    team: team.map((t) => ({ ...t, costMinor: teamCost(t) })),
+    misc,
+    levers: levers.map((v) => {
+      const t = computed.totals;
+      const head = v.appliesTo === 'team' ? t.teamMinor : v.appliesTo === 'misc' ? t.miscMinor : t.byCategory[v.appliesTo];
+      return { ...v, savingMinor: bps(head, v.savingBps) };
+    }),
+    invoices, computed, orphanLines,
   };
 }

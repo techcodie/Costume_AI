@@ -197,6 +197,33 @@ export function registerHouseDirectory(app: FastifyInstance, orgRoute: OrgRouteW
   /** GET /v1/production-houses/directory — every live house with what his cards, table and profile draw. */
   app.get('/v1/production-houses/directory', orgRoute(async ({ tx }) => readDirectory(tx)));
 
+  /**
+   * GET /v1/production-houses/:id/payments — his Payments tab: every standing
+   * invoice (not superseded, not voided) recorded on any draft of the house's
+   * live productions, newest first. "Paid" when a paid date is recorded, "Due"
+   * with its date when one is set, otherwise "Recorded" — never assumed paid.
+   */
+  app.get('/v1/production-houses/:id/payments', orgRoute(async ({ tx, request, reply }) => {
+    const id = (request.params as { id: string }).id;
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'house id must be a uuid' });
+    const [house] = await tx<{ id: string }[]>`select id from production_houses where id = ${id}::uuid`;
+    if (house === undefined) return reply.code(404).send({ error: 'house not found' });
+    const rows = await tx<{ id: string; incurred_on: string; project_id: string; title: string; payee: string | null; reference: string | null;
+      note: string | null; amount_minor: string; currency: string; paid_on: string | null; due_on: string | null }[]>`
+      select w.id, w.incurred_on::text, p.id as project_id, p.title, w.payee, w.reference, w.note, w.amount_minor::text, w.currency,
+             w.paid_on::text, w.due_on::text
+      from wardrobe_spend w join scripts s on s.id = w.script_id join projects p on p.id = s.project_id
+      where p.production_house_id = ${id}::uuid and p.archived_at is null and w.superseded_by is null and w.voided_reason is null
+      order by w.incurred_on desc, w.created_at desc, w.id desc`;
+    return {
+      payments: rows.map((r) => ({
+        id: r.id, date: r.incurred_on, projectId: r.project_id, project: r.title,
+        description: r.payee ?? r.reference ?? r.note, amountMinor: Number(r.amount_minor), currency: r.currency,
+        status: r.paid_on !== null ? { kind: 'paid' as const, on: r.paid_on } : r.due_on !== null ? { kind: 'due' as const, on: r.due_on } : { kind: 'recorded' as const, on: null },
+      })),
+    };
+  }));
+
   /** POST /v1/production-houses/directory — his "+ Add production house", saved whole. */
   app.post('/v1/production-houses/directory', orgRoute(async ({ tx, membership, request, reply }) => {
     const read = readDraft((request.body ?? {}) as Record<string, unknown>, true);
