@@ -47,6 +47,7 @@ import { registerBudgetOverview } from './routes/budget-overview.js';
 import { registerBudgetWorkspace } from './routes/budget-workspace.js';
 import { registerHouseDirectory } from './routes/house-directory.js';
 import { registerSizeUniverseCharts } from './routes/size-universe-charts.js';
+import { registerStudioCharacters } from './routes/studio-characters.js';
 import { registerMeasurementSpecs } from './routes/measurement-specs.js';
 import { registerDesignRequests } from './routes/design-requests.js';
 import { registerFiles } from './routes/files.js';
@@ -942,6 +943,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerBudgetWorkspace(app, orgRoute);
   registerHouseDirectory(app, orgRoute);
   registerSizeUniverseCharts(app, orgRoute);
+  registerStudioCharacters(app, orgRoute, storage);
   registerCostumes(app, orgRoute, storage);
   registerMeasurementSpecs(app, orgRoute, storage);
   registerMoodboards(app, orgRoute, storage);
