@@ -100,6 +100,14 @@ describe('GET /v1/studio/characters', () => {
     expect(bad.statusCode).toBe(400);
   });
 
+  it('one card by its id, archived production included; another organisation’s is not found', async () => {
+    const r = await app.inject({ method: 'GET', url: `/v1/studio/characters/${ids['ghost'] ?? ''}`, headers: headers() });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json()).toMatchObject({ measureTotal: 21, character: { name: 'GHOST', projectTitle: 'Archived Reel', archived: true } });
+    const theirs = await app.inject({ method: 'GET', url: `/v1/studio/characters/${ids['theirs'] ?? ''}`, headers: headers() });
+    expect(theirs.statusCode).toBe(404);
+  });
+
   it('another organisation sees only its own', async () => {
     const r = await app.inject({ method: 'GET', url: '/v1/studio/characters', headers: headers('other') });
     expect((r.json() as { characters: Card[] }).characters.map((c) => c.name)).toEqual(['THEIRS']);

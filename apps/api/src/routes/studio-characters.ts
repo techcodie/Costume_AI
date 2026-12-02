@@ -21,6 +21,7 @@
 import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
+import type { OrgTx } from '../org-context.js';
 import type { Storage } from '../storage.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -36,13 +37,26 @@ export const MEASURED_COLUMNS = [
 interface Row {
   id: string; canonical_name: string; normalized: string; project_id: string; project_title: string; content_label: string | null;
   scene_count: number; speaking_scene_count: number; costume_count: number; measured: number | null;
-  actors: string[] | null; photo_storage_key: string | null; role_note: string | null;
+  actors: string[] | null; photo_storage_key: string | null; role_note: string | null; archived: boolean;
 }
 
 export function registerStudioCharacters(app: FastifyInstance, orgRoute: OrgRouteWrapper, storage: Storage): void {
+  app.get('/v1/studio/characters/:id', orgRoute(async ({ tx, request, reply }) => {
+    // One card, by the character's id — which production it is in, for a profile opened from any of them.
+    const id = (request.params as { id: string }).id;
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'character id must be a uuid' });
+    const card = (await readCards(tx, { characterId: id }))[0];
+    return card === undefined ? reply.code(404).send({ error: 'character not found' }) : { measureTotal: MEASURED_COLUMNS.length, character: card };
+  }));
+
   app.get('/v1/studio/characters', orgRoute(async ({ tx, request, reply }) => {
     const projectId = (request.query as { projectId?: string }).projectId;
     if (projectId !== undefined && !UUID.test(projectId)) return reply.code(400).send({ error: 'projectId must be a uuid' });
+    return { measureTotal: MEASURED_COLUMNS.length, characters: await readCards(tx, { projectId }) };
+  }));
+
+  async function readCards(tx: OrgTx, by: { projectId?: string; characterId?: string }) {
+    const { projectId, characterId } = by;
     // The count of filled measurements, column by column: `num_nonnulls` over the twenty-one.
     const measured = tx.unsafe(`num_nonnulls(${MEASURED_COLUMNS.map((c) => `m.${c}`).join(', ')})`);
     const rows = await tx<Row[]>`
@@ -52,21 +66,20 @@ export function registerStudioCharacters(app: FastifyInstance, orgRoute: OrgRout
              (select ${measured} from character_measurements m where m.character_id = c.id) as measured,
              (select array_agg(pf.name order by pf.name) from character_performers cp join performers pf on pf.id = cp.performer_id
                where cp.character_id = c.id) as actors,
-             cp2.photo_storage_key, cp2.role_note
+             cp2.photo_storage_key, cp2.role_note, p.archived_at is not null as archived
       from characters c
       join projects p on p.id = c.project_id
       left join content_types ct on ct.key = p.content_type
       left join character_profiles cp2 on cp2.character_id = c.id
-      where p.archived_at is null ${projectId === undefined ? tx`` : tx`and c.project_id = ${projectId}::uuid`}
+      where ${characterId === undefined ? tx`p.archived_at is null` : tx`c.id = ${characterId}::uuid`}
+        ${projectId === undefined ? tx`` : tx`and c.project_id = ${projectId}::uuid`}
       order by lower(p.title), p.id, c.scene_count desc, c.canonical_name, c.id`;
-    return {
-      measureTotal: MEASURED_COLUMNS.length,
-      characters: rows.map((r) => ({
+    return rows.map((r) => ({
         id: r.id, name: r.canonical_name, normalized: r.normalized, projectId: r.project_id, projectTitle: r.project_title, contentLabel: r.content_label,
         sceneCount: r.scene_count, speakingSceneCount: r.speaking_scene_count, costumeCount: r.costume_count,
         measured: r.measured ?? 0, actors: r.actors ?? [], roleNote: r.role_note,
         photoUrl: r.photo_storage_key === null ? null : storage.presignDownload(r.photo_storage_key).url,
-      })),
-    };
-  }));
+        archived: r.archived,
+      }));
+  }
 }
