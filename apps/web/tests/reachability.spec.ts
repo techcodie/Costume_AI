@@ -8,7 +8,7 @@
  * Each test asserts the thing the surface exists to say, not that a page loads.
  * A page that renders and states nothing is the failure the audit found.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
@@ -19,6 +19,22 @@ import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
 import { openProjectsManage } from './projects-helpers';
 
 const APP_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '../app');
+
+/**
+ * Whether a route has a page.tsx, resolved as the router resolves it: a literal folder first, else the one
+ * `[param]` folder at that level (so /components/garments is /components/[subject]). Catch-alls are not followed.
+ */
+function pageOnDisk(route: string): boolean {
+  let dir = APP_DIR;
+  for (const seg of route.split('/').filter((x) => x !== '')) {
+    if (existsSync(path.join(dir, seg))) { dir = path.join(dir, seg); continue; }
+    const param = readdirSync(dir, { withFileTypes: true })
+      .find((e) => e.isDirectory() && /^\[[^.\]]+\]$/.test(e.name));
+    if (param === undefined) return false;
+    dir = path.join(dir, param.name);
+  }
+  return existsSync(path.join(dir, 'page.tsx'));
+}
 
 test.describe('what a person can now reach', () => {
   test('the nav reaches every built page, and unbuilt ones stay disabled', async ({ page, context }) => {
@@ -308,11 +324,11 @@ test.describe('the nav count is asserted, never carried as a tally', () => {
       if (shouldBeBuilt) {
         const href = await item.getAttribute('href');
         expect(href, `nav-${key} is built but rendered no href`).not.toBeNull();
-        // Strips a `?script=` query — see Sidebar's `withScript`. This suite
+        // Strips a `?script=` query — see Sidebar's `withScript` — and a `#section`. This suite
         // never navigates with one, but a route check should not depend on that
         // staying true.
-        const route = (href as string).split('?')[0] ?? '';
-        const onDisk = existsSync(path.join(APP_DIR, route, 'page.tsx'));
+        const route = (href as string).split(/[?#]/)[0] ?? '';
+        const onDisk = pageOnDisk(route);
         expect(
           onDisk,
           `nav-${key} points at "${route}", which has no page.tsx under apps/web/app — `

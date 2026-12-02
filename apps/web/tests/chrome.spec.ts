@@ -173,7 +173,8 @@ test.describe('the Menu bar and the corner button', () => {
       const hrefs = await panel.locator('.sv-mxi').evaluateAll((els) => els.map((e) => e.getAttribute('href') ?? ''));
       expect(hrefs).toEqual(m.items.map((i) => i.href));
       for (const href of [...hrefs, m.home]) {
-        const route = href.split('?')[0] ?? href;
+        // The page, without its query or its section (#who on About us is a place on /about/us).
+        const route = href.split(/[?#]/)[0] ?? href;
         if (route.startsWith('/soon/')) expect(SOON[route.slice('/soon/'.length)], `${route} is not in SOON`).toBeDefined();
         else if (route.startsWith('/studio/')) expect(STUDIO_SIDE.some((g) => `/studio/${g.slug}` === route), `${route} is no group page`).toBe(true);
         else expect(existsSync(path.join(APP_DIR, route, 'page.tsx')), `${route} has no page.tsx`).toBe(true);
