@@ -190,13 +190,14 @@ export function ResearchPanel({ mode, persona, onClose, initialQuestion }: {
     }
   }, [question, searching, recent]);
 
-  /* A question that came with the panel is asked once, as it opens. */
+  /* A question that came with the panel is asked once, as it opens — once your recent questions are read, so it
+     joins them (asked while they load, it was answered and never remembered). */
   const askedFirst = useRef(false);
   useEffect(() => {
-    if (askedFirst.current || initialQuestion === undefined || initialQuestion.trim() === '') return;
+    if (askedFirst.current || initialQuestion === undefined || initialQuestion.trim() === '' || recent.state === 'loading') return;
     askedFirst.current = true;
     void ask(initialQuestion);
-  }, [initialQuestion, ask]);
+  }, [initialQuestion, ask, recent.state]);
 
   const write = async (): Promise<void> => {
     if (asked === null || found.length === 0 || writing.status === 'writing') return;
