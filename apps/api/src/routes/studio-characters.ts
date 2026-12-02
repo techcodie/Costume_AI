@@ -34,7 +34,7 @@ export const MEASURED_COLUMNS = [
 ] as const;
 
 interface Row {
-  id: string; canonical_name: string; project_id: string; project_title: string; content_label: string | null;
+  id: string; canonical_name: string; normalized: string; project_id: string; project_title: string; content_label: string | null;
   scene_count: number; speaking_scene_count: number; costume_count: number; measured: number | null;
   actors: string[] | null; photo_storage_key: string | null; role_note: string | null;
 }
@@ -46,7 +46,7 @@ export function registerStudioCharacters(app: FastifyInstance, orgRoute: OrgRout
     // The count of filled measurements, column by column: `num_nonnulls` over the twenty-one.
     const measured = tx.unsafe(`num_nonnulls(${MEASURED_COLUMNS.map((c) => `m.${c}`).join(', ')})`);
     const rows = await tx<Row[]>`
-      select c.id, c.canonical_name, c.project_id, p.title as project_title, ct.label as content_label,
+      select c.id, c.canonical_name, c.normalized, c.project_id, p.title as project_title, ct.label as content_label,
              c.scene_count, c.speaking_scene_count,
              (select count(*)::int from costumes co where co.character_id = c.id) as costume_count,
              (select ${measured} from character_measurements m where m.character_id = c.id) as measured,
@@ -62,7 +62,7 @@ export function registerStudioCharacters(app: FastifyInstance, orgRoute: OrgRout
     return {
       measureTotal: MEASURED_COLUMNS.length,
       characters: rows.map((r) => ({
-        id: r.id, name: r.canonical_name, projectId: r.project_id, projectTitle: r.project_title, contentLabel: r.content_label,
+        id: r.id, name: r.canonical_name, normalized: r.normalized, projectId: r.project_id, projectTitle: r.project_title, contentLabel: r.content_label,
         sceneCount: r.scene_count, speakingSceneCount: r.speaking_scene_count, costumeCount: r.costume_count,
         measured: r.measured ?? 0, actors: r.actors ?? [], roleNote: r.role_note,
         photoUrl: r.photo_storage_key === null ? null : storage.presignDownload(r.photo_storage_key).url,

@@ -442,6 +442,17 @@ describe('the workspace routes', () => {
     const row = (r.json() as { productions: { projectId: string; totalMinor: number; costumes: number }[] }).productions.find((p) => p.projectId === projectId);
     expect(row?.totalMinor).toBe(w.computed.totals.totalMinor);
     expect(row?.costumes).toBe(w.costumes.length);
+    // Each character's planned money is its priced costumes, summed; the unpriced are counted, never priced at 0.
+    const by = (r.json() as { productions: { projectId: string; byCharacter: { name: string; plannedMinor: number; costumes: number; unpriced: number }[] }[] })
+      .productions.find((p) => p.projectId === projectId)?.byCharacter ?? [];
+    expect(by.length).toBeGreaterThan(0);
+    for (const ch of by) {
+      const mine = w.costumes.filter((c) => c.character === ch.name);
+      expect(ch.costumes).toBe(mine.length);
+      expect(ch.unpriced).toBe(mine.filter((c) => c.price.source === 'unpriced').length);
+      expect(ch.plannedMinor).toBe(mine.filter((c) => c.price.source !== 'unpriced').reduce((a, c) => a + c.price.totalMinor, 0));
+    }
+    expect(by.reduce((a, c) => a + c.costumes, 0)).toBe(w.costumes.length);
   });
 
   it('an archived production is read-only here too, in the one sentence the app uses for it', async () => {

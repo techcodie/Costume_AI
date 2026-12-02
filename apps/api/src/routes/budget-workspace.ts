@@ -178,6 +178,16 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
           costumesMinor: t.costumesMinor + t.wastageMinor, teamMinor: t.teamMinor, miscMinor: t.miscMinor,
           costumes: ws.costumes.length, costumesUnpriced: t.costumesUnpriced, characters: ws.characters.length, scenes: ws.scenes.length,
           invoices: ws.invoices, hasScript: ws.script !== null,
+          // The teacher's character cards and "Wardrobe budget by character": each character's priced costumes
+          // summed, the unpriced ones counted rather than guessed, and the cast standing the plan prices by.
+          byCharacter: ws.characters.map((ch) => {
+            const mine = ws.costumes.filter((c) => c.character === ch.name);
+            return {
+              name: ch.name, standing: ch.standing,
+              plannedMinor: mine.filter((c) => c.price.source !== 'unpriced').reduce((a, c) => a + c.price.totalMinor, 0),
+              costumes: mine.length, unpriced: mine.filter((c) => c.price.source === 'unpriced').length,
+            };
+          }),
           byGarmentKind: Object.entries(ws.costumes.reduce<Record<string, number>>((m, c) => {
             const kind = ws.garments.find((g) => g.id === c.garmentId)?.kind ?? null;
             if (kind !== null) m[kind] = (m[kind] ?? 0) + c.price.totalMinor;
