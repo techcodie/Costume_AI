@@ -727,6 +727,9 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       /* Update 5, Prompt 11: the policies are public — Razorpay asks for them to be reachable by anyone —
          so they never offer the sign-in form. admin-plans.spec.ts reads one with no session. */
       '/legal/[doc]',
+      /* The teacher's About us pages (30 November file, built 2 December 2026) are public, like the policies:
+         they never offer the sign-in form. teacher-about.spec.ts opens all three with no session. */
+      '/about', '/about/innovations', '/about/us',
       /* The teacher's group pages and Coming soon: scanned above as /studio/my-space and /soon/schedules. */
       '/studio/[group]', '/soon/[slug]',
       // Update 5, Prompt 8: scanned above with a placeholder id.

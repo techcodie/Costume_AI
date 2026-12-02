@@ -52,15 +52,6 @@ export interface SoonPage { title: string; where: string; caption: string }
 
 /** Every page the teacher drew that the app has not built. Each link to one says "Coming soon" rather than going nowhere. */
 export const SOON: Readonly<Record<string, SoonPage>> = {
-  'about-us': { title: 'About us', where: 'About us', caption: 'Who we are, and why we build for costume designers.' },
-  'about-home': { title: 'Home', where: 'About us', caption: 'One global platform, in one page' },
-  'about-innovations': { title: 'Innovations', where: 'About us', caption: 'What makes CostumeAI Studio different' },
-  'about-who-we-are': { title: 'Who are we', where: 'About us', caption: 'Our story and studio' },
-  'about-team': { title: 'Team', where: 'About us', caption: 'The people behind CostumeAI' },
-  'about-vision': { title: 'Vision', where: 'About us', caption: 'Where we are taking this' },
-  'about-services': { title: 'Services', where: 'About us', caption: 'What we do for you' },
-  'about-faq': { title: 'FAQ', where: 'About us', caption: 'Quick answers' },
-  'about-contact': { title: 'Contact us', where: 'About us', caption: 'Call, WhatsApp or email' },
   'consult-us': { title: 'Consult us', where: 'Consult us', caption: 'Talk to our team about your film or series.' },
   'consult-design': { title: 'Design a movie project', where: 'Consult us', caption: 'Consult on costume design' },
   'consult-merchandise': { title: 'Manufacture movie merchandise', where: 'Consult us', caption: 'From idea to made product' },
@@ -81,16 +72,16 @@ const item = (label: string, icon: StudioIconName, caption: string, href: string
 /** His top menu, `TOP` — the eight in the bar plus My Library and Send proposal, which open from the top bar's utilities. */
 export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
   abt: {
-    k: 'abt', n: 'About us', i: 'users', c: '#334155', cap: 'Who we are, and why we build for costume designers.', home: soon('about-us'),
+    k: 'abt', n: 'About us', i: 'users', c: '#334155', cap: 'Who we are, and why we build for costume designers.', home: '/about',
     items: [
-      item('Home', 'globe', 'One global platform, in one page', soon('about-home'), 'about-home'),
-      item('Innovations', 'spark', 'What makes CostumeAI Studio different', soon('about-innovations'), 'about-innovations'),
-      item('Who are we', 'user', 'Our story and studio', soon('about-who-we-are'), 'about-who-we-are'),
-      item('Team', 'users', 'The people behind CostumeAI', soon('about-team'), 'about-team'),
-      item('Vision', 'eye', 'Where we are taking this', soon('about-vision'), 'about-vision'),
-      item('Services', 'spark', 'What we do for you', soon('about-services'), 'about-services'),
-      item('FAQ', 'chat', 'Quick answers', soon('about-faq'), 'about-faq'),
-      item('Contact us', 'chat', 'Call, WhatsApp or email', soon('about-contact'), 'about-contact'),
+      item('Home', 'globe', 'One global platform, in one page', '/about', 'about-home'),
+      item('Innovations', 'spark', 'What makes CostumeAI Studio different', '/about/innovations', 'about-innovations'),
+      item('Who are we', 'user', 'Our story and studio', '/about/us#who', 'about-who-we-are'),
+      item('Team', 'users', 'The people behind CostumeAI', '/about/us#team', 'about-team'),
+      item('Vision', 'eye', 'Where we are taking this', '/about/us#vision', 'about-vision'),
+      item('Services', 'spark', 'What we do for you', '/about/us#services', 'about-services'),
+      item('FAQ', 'chat', 'Quick answers', '/about/us#faq', 'about-faq'),
+      item('Contact us', 'chat', 'Call, WhatsApp or email', '/about/us#contact', 'about-contact'),
     ],
   },
   con: {
