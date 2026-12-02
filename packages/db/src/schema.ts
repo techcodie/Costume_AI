@@ -149,6 +149,12 @@ export const productionHouses = pgTable('production_houses', {
   /** 0110. Optional. */
   city: text('city'),
   foundedYear: integer('founded_year'),
+  /** 0146, the teacher's directory: what a person typed, NULL or empty until then. */
+  tier: text('tier'),
+  /** Payment reliability, one to five stars in halves. */
+  rating: numeric('rating', { precision: 2, scale: 1 }),
+  payDays: integer('pay_days'),
+  tags: text('tags').array().notNull().default(sql`'{}'::text[]`),
   /**
    * RETIRED, NEVER DELETED. The name is printed on costume sheets already out
    * in the world, and ON DELETE SET NULL would silently empty the link — the
@@ -161,6 +167,11 @@ export const productionHouses = pgTable('production_houses', {
   updatedAt,
 }, (t) => [
   index('production_houses_org_idx').on(t.orgId),
+  check('production_houses_tier_valid', sql`${t.tier} is null or ${t.tier} in ('studio','agency','boutique','indie')`),
+  check('production_houses_rating_in_halves', sql`${t.rating} is null or (${t.rating} between 1 and 5 and ${t.rating} * 2 = floor(${t.rating} * 2))`),
+  check('production_houses_pay_days_in_range', sql`${t.payDays} is null or ${t.payDays} between 1 and 365`),
+  check('production_houses_tags_usable', sql`cardinality(${t.tags}) <= 20 and array_position(${t.tags}, null) is null
+    and (cardinality(${t.tags}) = 0 or array_to_string(${t.tags}, chr(10)) !~ '(?n)^\\s*$|^[^\\n]{61,}$')`),
 ]);
 
 /**
@@ -2744,7 +2755,9 @@ export const budgetLines = pgTable('budget_lines', {
   id: uuid('id').primaryKey().defaultRandom(),
   orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
   scriptId: uuid('script_id').notNull().references(() => scripts.id, { onDelete: 'cascade' }),
-  changeKey: text('change_key').notNull(),
+  /** A costume the script derived, by its change key; or (0145) one a person added, by its row. Exactly one. */
+  changeKey: text('change_key'),
+  budgetCostumeId: uuid('budget_costume_id').references((): AnyPgColumn => budgetCostumes.id, { onDelete: 'cascade' }),
   category: text('category').notNull(),
   description: text('description').notNull(),
   supplier: text('supplier'),
@@ -2758,7 +2771,9 @@ export const budgetLines = pgTable('budget_lines', {
   updatedAt,
 }, (t) => [
   index('budget_lines_script_change_idx').on(t.scriptId, t.changeKey),
-  check('budget_lines_change_key_is_anchored', sql`${t.changeKey} ~ '^c:[^:]+:(p|m|a):[0-9a-z]+$'`),
+  index('budget_lines_budget_costume_idx').on(t.budgetCostumeId),
+  check('budget_lines_change_key_is_anchored', sql`(${t.changeKey} is not null and ${t.budgetCostumeId} is null
+    and ${t.changeKey} ~ '^c:[^:]+:(p|m|a):[0-9a-z]+$') or (${t.changeKey} is null and ${t.budgetCostumeId} is not null)`),
   check('budget_lines_category_valid',
     sql`${t.category} in ('material','tailoring','sourcing','overhead')`),
   check('budget_lines_description_usable',
@@ -2771,6 +2786,178 @@ export const budgetLines = pgTable('budget_lines', {
   check('budget_lines_currency_shape', sql`${t.currency} ~ '^[A-Z]{3}$'`),
   check('budget_lines_note_usable',
     sql`${t.note} is null or (btrim(${t.note}) <> '' and length(${t.note}) <= 500)`),
+]);
+
+/**
+ * THE BUDGET WORKSPACE — the teacher's Budgeting (2 December 2026). Migration 0145.
+ *
+ * PROPOSAL; `packages/**` is Ritik's area. What the app already held (target on
+ * the rate card, buffers and lock on budget_plans, lines, invoices) is read, not
+ * copied; these hold what his design adds. Nothing here is defaulted from his
+ * sample figures: a setting is NULL until a person sets it, and the garment
+ * rate card is empty until a person adds a garment.
+ */
+export const budgetSettings = pgTable('budget_settings', {
+  projectId: uuid('project_id').primaryKey().references(() => projects.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  priceTier: text('price_tier'),
+  savingsGoalBps: integer('savings_goal_bps'),
+  startMonth: date('start_month'),
+  months: integer('months'),
+  phaseBps: integer('phase_bps').array().notNull().default(sql`'{}'::integer[]`),
+  allocCostumesBps: integer('alloc_costumes_bps'),
+  allocTeamBps: integer('alloc_team_bps'),
+  allocMiscBps: integer('alloc_misc_bps'),
+  allocBuffersBps: integer('alloc_buffers_bps'),
+  updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  updatedAt,
+}, (t) => [
+  check('budget_settings_price_tier_valid', sql`${t.priceTier} is null or ${t.priceTier} in ('economy','standard','premium')`),
+  check('budget_settings_savings_goal_in_range', sql`${t.savingsGoalBps} is null or ${t.savingsGoalBps} between 0 and 10000`),
+  check('budget_settings_start_is_a_month', sql`${t.startMonth} is null or extract(day from ${t.startMonth}) = 1`),
+  check('budget_settings_months_in_range', sql`${t.months} is null or ${t.months} between 1 and 36`),
+  check('budget_settings_phase_usable', sql`cardinality(${t.phaseBps}) <= 36 and array_position(${t.phaseBps}, null) is null
+    and 0 <= all(${t.phaseBps}) and 10000 >= all(${t.phaseBps})`),
+  check('budget_settings_alloc_in_range', sql`(${t.allocCostumesBps} is null or ${t.allocCostumesBps} between 0 and 10000)
+    and (${t.allocTeamBps} is null or ${t.allocTeamBps} between 0 and 10000)
+    and (${t.allocMiscBps} is null or ${t.allocMiscBps} between 0 and 10000)
+    and (${t.allocBuffersBps} is null or ${t.allocBuffersBps} between 0 and 10000)`),
+]);
+
+/** His rate card: per garment, per unit, at the Standard tier. One per studio. */
+export const budgetGarments = pgTable('budget_garments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  kind: text('kind').notNull(),
+  currency: text('currency').notNull(),
+  materialMinor: bigint('material_minor', { mode: 'number' }).notNull(),
+  tailoringMinor: bigint('tailoring_minor', { mode: 'number' }).notNull(),
+  sourcingMinor: bigint('sourcing_minor', { mode: 'number' }).notNull(),
+  overheadMinor: bigint('overhead_minor', { mode: 'number' }).notNull(),
+  pieces: integer('pieces').notNull().default(1),
+  position: integer('position').notNull().default(0),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  uniqueIndex('budget_garments_name_once').on(t.orgId, sql`lower(btrim(${t.name}))`),
+  check('budget_garments_name_usable', sql`btrim(${t.name}) <> '' and length(${t.name}) <= 120`),
+  check('budget_garments_kind_usable', sql`btrim(${t.kind}) <> '' and length(${t.kind}) <= 60`),
+  check('budget_garments_currency_shape', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+  check('budget_garments_rates_non_negative', sql`${t.materialMinor} >= 0 and ${t.tailoringMinor} >= 0
+    and ${t.sourcingMinor} >= 0 and ${t.overheadMinor} >= 0`),
+  check('budget_garments_pieces_in_range', sql`${t.pieces} between 1 and 100`),
+  check('budget_garments_position_non_negative', sql`${t.position} >= 0`),
+]);
+
+/**
+ * A costume in the budget: one the script derived (its change key), given a
+ * garment and a quantity; or one a person added (a group's sets), with its own
+ * character or group name and scenes by derived key.
+ */
+export const budgetCostumes = pgTable('budget_costumes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  scriptId: uuid('script_id').notNull().references(() => scripts.id, { onDelete: 'cascade' }),
+  changeKey: text('change_key'),
+  characterName: text('character_name'),
+  label: text('label'),
+  garmentId: uuid('garment_id').references(() => budgetGarments.id, { onDelete: 'restrict' }),
+  quantity: integer('quantity').notNull().default(1),
+  sceneKeys: text('scene_keys').array().notNull().default(sql`'{}'::text[]`),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  uniqueIndex('budget_costumes_change_once').on(t.scriptId, t.changeKey).where(sql`${t.changeKey} is not null`),
+  index('budget_costumes_project_idx').on(t.projectId),
+  check('budget_costumes_one_shape', sql`(${t.changeKey} is not null and ${t.characterName} is null and cardinality(${t.sceneKeys}) = 0)
+    or (${t.changeKey} is null and ${t.characterName} is not null)`),
+  check('budget_costumes_change_key_is_anchored', sql`${t.changeKey} is null or ${t.changeKey} ~ '^c:[^:]+:(p|m|a):[0-9a-z]+$'`),
+  check('budget_costumes_character_usable', sql`${t.characterName} is null or (btrim(${t.characterName}) <> '' and length(${t.characterName}) <= 120)`),
+  check('budget_costumes_label_usable', sql`${t.label} is null or (btrim(${t.label}) <> '' and length(${t.label}) <= 200)`),
+  check('budget_costumes_quantity_in_range', sql`${t.quantity} between 1 and 10000`),
+  check('budget_costumes_scene_keys_derived', sql`cardinality(${t.sceneKeys}) <= 2000
+    and (cardinality(${t.sceneKeys}) = 0 or array_to_string(${t.sceneKeys}, chr(10)) !~ '(?n)^(?![pmau]:)')
+    and array_position(${t.sceneKeys}, null) is null`),
+]);
+
+/** The costume team: paid by the month, or by the day for a number of days. */
+export const budgetTeam = pgTable('budget_team', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  role: text('role').notNull(),
+  headCount: integer('head_count').notNull().default(1),
+  pay: text('pay').notNull(),
+  rateMinor: bigint('rate_minor', { mode: 'number' }).notNull(),
+  days: numeric('days', { precision: 6, scale: 1 }),
+  allocationBps: integer('allocation_bps').notNull().default(10000),
+  fromMonth: integer('from_month').notNull(),
+  toMonth: integer('to_month').notNull(),
+  currency: text('currency').notNull(),
+  position: integer('position').notNull().default(0),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('budget_team_project_idx').on(t.projectId),
+  check('budget_team_role_usable', sql`btrim(${t.role}) <> '' and length(${t.role}) <= 120`),
+  check('budget_team_head_count_in_range', sql`${t.headCount} between 1 and 1000`),
+  check('budget_team_pay_shape', sql`(${t.pay} = 'month' and ${t.days} is null)
+    or (${t.pay} = 'day' and ${t.days} is not null and ${t.days} >= 0 and ${t.days} <= 3650)`),
+  check('budget_team_rate_non_negative', sql`${t.rateMinor} >= 0`),
+  check('budget_team_allocation_in_range', sql`${t.allocationBps} between 0 and 10000`),
+  check('budget_team_months_ordered', sql`${t.fromMonth} between 1 and 36 and ${t.toMonth} between ${t.fromMonth} and 36`),
+  check('budget_team_currency_shape', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+  check('budget_team_position_non_negative', sql`${t.position} >= 0`),
+]);
+
+/** Miscellaneous spend, by month of the plan. */
+export const budgetMisc = pgTable('budget_misc', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  month: integer('month').notNull(),
+  category: text('category').notNull(),
+  description: text('description').notNull(),
+  vendor: text('vendor'),
+  amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+  currency: text('currency').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('budget_misc_project_idx').on(t.projectId),
+  check('budget_misc_month_in_range', sql`${t.month} between 1 and 36`),
+  check('budget_misc_category_valid', sql`${t.category} in ('transport','courier','fittings','laundry','packaging','permits','crew','other')`),
+  check('budget_misc_description_usable', sql`btrim(${t.description}) <> '' and length(${t.description}) <= 200`),
+  check('budget_misc_vendor_usable', sql`${t.vendor} is null or (btrim(${t.vendor}) <> '' and length(${t.vendor}) <= 200)`),
+  check('budget_misc_amount_non_negative', sql`${t.amountMinor} >= 0`),
+  check('budget_misc_currency_shape', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+]);
+
+/** His savings planner: a saving of some percent on one head, on or off. */
+export const budgetLevers = pgTable('budget_levers', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  appliesTo: text('applies_to').notNull(),
+  savingBps: integer('saving_bps').notNull(),
+  enabled: boolean('enabled').notNull().default(false),
+  position: integer('position').notNull().default(0),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('budget_levers_project_idx').on(t.projectId),
+  check('budget_levers_name_usable', sql`btrim(${t.name}) <> '' and length(${t.name}) <= 120`),
+  check('budget_levers_applies_to_valid', sql`${t.appliesTo} in ('material','tailoring','sourcing','overhead','team','misc')`),
+  check('budget_levers_saving_in_range', sql`${t.savingBps} between 0 and 10000`),
+  check('budget_levers_position_non_negative', sql`${t.position} >= 0`),
 ]);
 
 /**

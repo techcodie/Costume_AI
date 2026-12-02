@@ -9617,6 +9617,246 @@ describe('the Measurement Library folder card (0144): five more measurements, no
   });
 });
 
+/*
+ * 0145 — THE BUDGET WORKSPACE. Each CHECK watched refusing the row it exists to
+ * refuse, by name; each NULL hole a careless form would open, tested directly.
+ */
+describe('the budget workspace (0145): what the teacher\'s Budgeting holds', () => {
+  const CHANGE = 'c:THE CAPTAIN:p:0123456789abcdef0123456789abcdef';
+  const settings = (over: Record<string, unknown> = {}) => async () => {
+    const [p] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Budget settings') returning id`;
+    const r = { price_tier: null, savings_goal_bps: null, start_month: null, months: null, phase_bps: [] as number[],
+      alloc_costumes_bps: null, ...over };
+    return sql`insert into budget_settings (project_id, org_id, price_tier, savings_goal_bps, start_month, months, phase_bps, alloc_costumes_bps, updated_by)
+      values (${p?.id ?? ''}, ${ORG}, ${r.price_tier as string | null}, ${r.savings_goal_bps as number | null},
+        ${r.start_month as string | null}, ${r.months as number | null}, ${sql.array(r.phase_bps as number[])}::integer[],
+        ${r.alloc_costumes_bps as number | null}, ${userId})`;
+  };
+  it('keeps a production with nothing set: every setting NULL until a person sets it', async () => {
+    await expect(settings()()).resolves.toBeDefined();
+  });
+  it('refuses a tier that is not Economy, Standard or Premium', async () => {
+    await expectCheckViolation('budget_settings_price_tier_valid', settings({ price_tier: 'luxury' }));
+  });
+  it('refuses a savings goal over 100%', async () => {
+    await expectCheckViolation('budget_settings_savings_goal_in_range', settings({ savings_goal_bps: 10001 }));
+  });
+  it('refuses a start that is not the first of a month', async () => {
+    await expectCheckViolation('budget_settings_start_is_a_month', settings({ start_month: '2027-01-15' }));
+  });
+  it('refuses a plan of no months', async () => {
+    await expectCheckViolation('budget_settings_months_in_range', settings({ months: 0 }));
+  });
+  it('refuses a phasing with a NULL month, which ALL() would let through', async () => {
+    await expectCheckViolation('budget_settings_phase_usable', () => sql`insert into budget_settings (project_id, org_id, phase_bps, updated_by)
+      select id, ${ORG}, array[1000, null, 2000]::integer[], ${userId} from projects where org_id = ${ORG} and title = 'Checks'`);
+  });
+  it('refuses a negative month in the phasing', async () => {
+    await expectCheckViolation('budget_settings_phase_usable', settings({ phase_bps: [5000, -1] }));
+  });
+  it('refuses an allocation over 100%', async () => {
+    await expectCheckViolation('budget_settings_alloc_in_range', settings({ alloc_costumes_bps: 12000 }));
+  });
+
+  const garment = (over: Record<string, unknown> = {}) => () => {
+    const r = { name: `Coat ${Math.random()}`, kind: 'Outer', currency: 'INR', material_minor: 1400000, pieces: 1, position: 0, ...over };
+    return sql`insert into budget_garments (org_id, name, kind, currency, material_minor, tailoring_minor, sourcing_minor, overhead_minor, pieces, position, created_by)
+      values (${ORG}, ${r.name as string}, ${r.kind as string}, ${r.currency as string}, ${r.material_minor as number}, 900000, 300000, 100000,
+        ${r.pieces as number}, ${r.position as number}, ${userId}) returning id`;
+  };
+  it('keeps a garment a person priced', async () => {
+    await expect(garment()()).resolves.toBeDefined();
+  });
+  it('refuses a blank garment name', async () => {
+    await expectCheckViolation('budget_garments_name_usable', garment({ name: '   ' }));
+  });
+  it('refuses a blank kind', async () => {
+    await expectCheckViolation('budget_garments_kind_usable', garment({ kind: '' }));
+  });
+  it('refuses a currency that is not a code', async () => {
+    await expectCheckViolation('budget_garments_currency_shape', garment({ currency: 'Rs' }));
+  });
+  it('refuses a negative rate', async () => {
+    await expectCheckViolation('budget_garments_rates_non_negative', garment({ material_minor: -1 }));
+  });
+  it('refuses a garment of no pieces', async () => {
+    await expectCheckViolation('budget_garments_pieces_in_range', garment({ pieces: 0 }));
+  });
+  it('refuses a negative position', async () => {
+    await expectCheckViolation('budget_garments_position_non_negative', garment({ position: -1 }));
+  });
+
+  const costume = (over: Record<string, unknown> = {}) => () => {
+    const r = { change_key: null, character_name: 'SOLDIERS', label: 'Soldier kit (sets)', quantity: 40, scene_keys: ['p:abc123'], ...over };
+    return sql`insert into budget_costumes (org_id, project_id, script_id, change_key, character_name, label, quantity, scene_keys, created_by)
+      values (${ORG}, ${projectId}, ${scriptId}, ${r.change_key as string | null}, ${r.character_name as string | null},
+        ${r.label as string | null}, ${r.quantity as number}, ${sql.array(r.scene_keys as string[])}::text[], ${userId}) returning id`;
+  };
+  it('keeps a costume a person added for a group, and a garment on one the script derived', async () => {
+    await expect(costume()()).resolves.toBeDefined();
+    await expect(costume({ change_key: CHANGE, character_name: null, label: null, quantity: 1, scene_keys: [] })()).resolves.toBeDefined();
+  });
+  it('refuses a costume with neither shape: no change key and no character', async () => {
+    await expectCheckViolation('budget_costumes_one_shape', costume({ character_name: null }));
+  });
+  it('refuses a derived costume that also names its own scenes', async () => {
+    await expectCheckViolation('budget_costumes_one_shape', costume({ change_key: CHANGE, character_name: null, scene_keys: ['p:abc'] }));
+  });
+  it('refuses a change key that is a row id', async () => {
+    await expectCheckViolation('budget_costumes_change_key_is_anchored',
+      costume({ change_key: '8f14e45f-ceea-467f-a0e6-0123456789ab', character_name: null, scene_keys: [] }));
+  });
+  it('refuses a blank character or group name', async () => {
+    await expectCheckViolation('budget_costumes_character_usable', costume({ character_name: '  ' }));
+  });
+  it('refuses a blank label', async () => {
+    await expectCheckViolation('budget_costumes_label_usable', costume({ label: ' ' }));
+  });
+  it('refuses a costume of no sets', async () => {
+    await expectCheckViolation('budget_costumes_quantity_in_range', costume({ quantity: 0 }));
+  });
+  it('refuses a scene stored by row id', async () => {
+    await expectCheckViolation('budget_costumes_scene_keys_derived', costume({ scene_keys: ['p:abc', '8f14e45f-ceea-467f-a0e6-0123456789ab'] }));
+  });
+  it('refuses a NULL scene, which array_to_string would skip', async () => {
+    await expectCheckViolation('budget_costumes_scene_keys_derived', () => sql`insert into budget_costumes
+      (org_id, project_id, script_id, character_name, scene_keys, created_by)
+      values (${ORG}, ${projectId}, ${scriptId}, 'CROWD', array['p:abc', null]::text[], ${userId})`);
+  });
+
+  it('a line belongs to exactly one costume: the script\'s, or one a person added', async () => {
+    const [added] = await costume({ label: 'Crowd sets' })();
+    const line = (changeKey: string | null, costumeId: string | null) => () => sql`insert into budget_lines
+      (org_id, script_id, change_key, budget_costume_id, category, description, quantity, unit, unit_rate_minor, currency, created_by)
+      values (${ORG}, ${scriptId}, ${changeKey}, ${costumeId}, 'material', 'Khaki drill', 40, 'm', 18000, 'INR', ${userId})`;
+    await expect(line(null, added?.id ?? '')()).resolves.toBeDefined();
+    await expectCheckViolation('budget_lines_change_key_is_anchored', line(null, null));
+    await expectCheckViolation('budget_lines_change_key_is_anchored', line(CHANGE, added?.id ?? ''));
+  });
+
+  const team = (over: Record<string, unknown> = {}) => () => {
+    const r = { role: 'Tailors', head_count: 4, pay: 'month', rate_minor: 2800000, days: null, allocation_bps: 10000, from_month: 2, to_month: 5,
+      currency: 'INR', position: 0, ...over };
+    return sql`insert into budget_team (org_id, project_id, role, head_count, pay, rate_minor, days, allocation_bps, from_month, to_month, currency, position, created_by)
+      values (${ORG}, ${projectId}, ${r.role as string}, ${r.head_count as number}, ${r.pay as string}, ${r.rate_minor as number},
+        ${r.days as number | null}, ${r.allocation_bps as number}, ${r.from_month as number}, ${r.to_month as number},
+        ${r.currency as string}, ${r.position as number}, ${userId})`;
+  };
+  it('keeps a monthly role and a day-rate role', async () => {
+    await expect(team()()).resolves.toBeDefined();
+    await expect(team({ role: 'On-set dressers', pay: 'day', rate_minor: 180000, days: 36 })()).resolves.toBeDefined();
+  });
+  it('refuses a blank role', async () => {
+    await expectCheckViolation('budget_team_role_usable', team({ role: '' }));
+  });
+  it('refuses a role of nobody', async () => {
+    await expectCheckViolation('budget_team_head_count_in_range', team({ head_count: 0 }));
+  });
+  it('refuses a day rate with no days, which would cost nothing and look complete', async () => {
+    await expectCheckViolation('budget_team_pay_shape', team({ pay: 'day', days: null }));
+  });
+  it('refuses days on a monthly role', async () => {
+    await expectCheckViolation('budget_team_pay_shape', team({ days: 10 }));
+  });
+  it('refuses a negative rate', async () => {
+    await expectCheckViolation('budget_team_rate_non_negative', team({ rate_minor: -1 }));
+  });
+  it('refuses an allocation over 100%', async () => {
+    await expectCheckViolation('budget_team_allocation_in_range', team({ allocation_bps: 10001 }));
+  });
+  it('refuses months that end before they start', async () => {
+    await expectCheckViolation('budget_team_months_ordered', team({ from_month: 4, to_month: 2 }));
+  });
+  it('refuses a currency that is not a code', async () => {
+    await expectCheckViolation('budget_team_currency_shape', team({ currency: 'rupees' }));
+  });
+  it('refuses a negative position', async () => {
+    await expectCheckViolation('budget_team_position_non_negative', team({ position: -1 }));
+  });
+
+  const misc = (over: Record<string, unknown> = {}) => () => {
+    const r = { month: 2, category: 'courier', description: 'Period boots by courier', vendor: null, amount_minor: 480000, currency: 'INR', ...over };
+    return sql`insert into budget_misc (org_id, project_id, month, category, description, vendor, amount_minor, currency, created_by)
+      values (${ORG}, ${projectId}, ${r.month as number}, ${r.category as string}, ${r.description as string}, ${r.vendor as string | null},
+        ${r.amount_minor as number}, ${r.currency as string}, ${userId})`;
+  };
+  it('keeps a month\'s courier', async () => {
+    await expect(misc()()).resolves.toBeDefined();
+  });
+  it('refuses month zero', async () => {
+    await expectCheckViolation('budget_misc_month_in_range', misc({ month: 0 }));
+  });
+  it('refuses a category that is not one of his eight', async () => {
+    await expectCheckViolation('budget_misc_category_valid', misc({ category: 'catering' }));
+  });
+  it('refuses a blank description', async () => {
+    await expectCheckViolation('budget_misc_description_usable', misc({ description: ' ' }));
+  });
+  it('refuses a blank vendor', async () => {
+    await expectCheckViolation('budget_misc_vendor_usable', misc({ vendor: '  ' }));
+  });
+  it('refuses a negative amount', async () => {
+    await expectCheckViolation('budget_misc_amount_non_negative', misc({ amount_minor: -5 }));
+  });
+  it('refuses a currency that is not a code', async () => {
+    await expectCheckViolation('budget_misc_currency_shape', misc({ currency: 'inr' }));
+  });
+
+  const lever = (over: Record<string, unknown> = {}) => () => {
+    const r = { name: 'Bulk fabric purchase', applies_to: 'material', saving_bps: 800, position: 0, ...over };
+    return sql`insert into budget_levers (org_id, project_id, name, applies_to, saving_bps, position, created_by)
+      values (${ORG}, ${projectId}, ${r.name as string}, ${r.applies_to as string}, ${r.saving_bps as number}, ${r.position as number}, ${userId})`;
+  };
+  it('keeps a lever, off until a person turns it on', async () => {
+    await expect(lever()()).resolves.toBeDefined();
+  });
+  it('refuses a blank lever', async () => {
+    await expectCheckViolation('budget_levers_name_usable', lever({ name: '' }));
+  });
+  it('refuses a head that does not exist', async () => {
+    await expectCheckViolation('budget_levers_applies_to_valid', lever({ applies_to: 'catering' }));
+  });
+  it('refuses a saving over 100%', async () => {
+    await expectCheckViolation('budget_levers_saving_in_range', lever({ saving_bps: 10001 }));
+  });
+  it('refuses a negative position', async () => {
+    await expectCheckViolation('budget_levers_position_non_negative', lever({ position: -2 }));
+  });
+});
+
+/*
+ * 0146 — THE HOUSE DIRECTORY. Tier, reliability, payment days and tags: each
+ * what a person typed, each watched refusing a value that is not one.
+ */
+describe('the production house directory (0146)', () => {
+  const house = (over: Record<string, unknown> = {}) => () => {
+    const r = { tier: null, rating: null, pay_days: null, tags: [] as string[], ...over };
+    return sql`insert into production_houses (org_id, name, tier, rating, pay_days, tags, created_by)
+      values (${ORG}, ${`House ${Math.random()}`}, ${r.tier as string | null}, ${r.rating as number | null}, ${r.pay_days as number | null},
+        ${sql.array(r.tags as string[])}::text[], ${userId})`;
+  };
+  it('keeps a house with nothing typed, and one with all four', async () => {
+    await expect(house()()).resolves.toBeDefined();
+    await expect(house({ tier: 'studio', rating: 4.5, pay_days: 28, tags: ['Period drama', 'Repeat client'] })()).resolves.toBeDefined();
+  });
+  it('refuses a tier that is not one of his four', async () => {
+    await expectCheckViolation('production_houses_tier_valid', house({ tier: 'major' }));
+  });
+  it('refuses a rating that is not in halves, and one over five', async () => {
+    await expectCheckViolation('production_houses_rating_in_halves', house({ rating: 3.7 }));
+    await expectCheckViolation('production_houses_rating_in_halves', house({ rating: 5.5 }));
+  });
+  it('refuses a payment time of no days', async () => {
+    await expectCheckViolation('production_houses_pay_days_in_range', house({ pay_days: 0 }));
+  });
+  it('refuses a blank tag, a tag over 60 characters, and a NULL one', async () => {
+    await expectCheckViolation('production_houses_tags_usable', house({ tags: ['OTT', '  '] }));
+    await expectCheckViolation('production_houses_tags_usable', house({ tags: ['x'.repeat(61)] }));
+    await expectCheckViolation('production_houses_tags_usable', () => sql`insert into production_houses (org_id, name, tags, created_by)
+      values (${ORG}, 'Null Tag House', array['OTT', null]::text[], ${userId})`);
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -9781,7 +10021,9 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['budget_plans', 'wastage_bps', 'budget_plans_buffers_in_range'],
     ['budget_plans', 'contingency_bps', 'budget_plans_buffers_in_range'],
     ['budget_plans', 'tax_bps', 'budget_plans_buffers_in_range'],
-    ['budget_lines', 'change_key', 'budget_lines_change_key_is_anchored'],
+    // budget_lines.change_key left this list in 0145: a line may now belong to a costume a person
+    // added (budget_costume_id) instead, and the CHECK decides the NULL case in its own arms —
+    // watched refusing a line with neither anchor, and one with both, in the 0145 tests.
     ['budget_lines', 'category', 'budget_lines_category_valid'],
     ['budget_lines', 'description', 'budget_lines_description_usable'],
     ['budget_lines', 'quantity', 'budget_lines_quantity_positive'],
@@ -12511,6 +12753,60 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'portfolio_requests_dates_ordered',
       'portfolio_reviews_stars_range',
       'portfolio_reviews_body_usable',
+      /*
+       * 0145 · the budget workspace (the teacher's Budgeting). Every column a
+       * nullable CHECK reads is decided NULL-first (`x IS NULL OR ...`), and
+       * every array CHECK refuses a NULL element apart: `0 <= ALL(arr)` and
+       * array_to_string are both blind to one. `budget_lines_change_key_is_anchored`
+       * is REPLACED under its old name: its two arms say which anchor a line
+       * has, so neither-anchor and both-anchors are FALSE, never UNKNOWN.
+       * Each has a test above watching it refuse a row, by name.
+       */
+      'budget_settings_price_tier_valid',
+      'budget_settings_savings_goal_in_range',
+      'budget_settings_start_is_a_month',
+      'budget_settings_months_in_range',
+      'budget_settings_phase_usable',
+      'budget_settings_alloc_in_range',
+      'budget_garments_name_usable',
+      'budget_garments_kind_usable',
+      'budget_garments_currency_shape',
+      'budget_garments_rates_non_negative',
+      'budget_garments_pieces_in_range',
+      'budget_garments_position_non_negative',
+      'budget_costumes_one_shape',
+      'budget_costumes_change_key_is_anchored',
+      'budget_costumes_character_usable',
+      'budget_costumes_label_usable',
+      'budget_costumes_quantity_in_range',
+      'budget_costumes_scene_keys_derived',
+      'budget_team_role_usable',
+      'budget_team_head_count_in_range',
+      'budget_team_pay_shape',
+      'budget_team_rate_non_negative',
+      'budget_team_allocation_in_range',
+      'budget_team_months_ordered',
+      'budget_team_currency_shape',
+      'budget_team_position_non_negative',
+      'budget_misc_month_in_range',
+      'budget_misc_category_valid',
+      'budget_misc_description_usable',
+      'budget_misc_vendor_usable',
+      'budget_misc_amount_non_negative',
+      'budget_misc_currency_shape',
+      'budget_levers_name_usable',
+      'budget_levers_applies_to_valid',
+      'budget_levers_saving_in_range',
+      'budget_levers_position_non_negative',
+      /*
+       * 0146 · the house directory. `tier`, `rating` and `pay_days` are
+       * nullable and each CHECK says `IS NULL OR` first; `tags` is NOT NULL
+       * and its CHECK refuses a NULL element apart (array_to_string skips one).
+       */
+      'production_houses_tier_valid',
+      'production_houses_rating_in_halves',
+      'production_houses_pay_days_in_range',
+      'production_houses_tags_usable',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

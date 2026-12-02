@@ -23,17 +23,43 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
 
-const [src, out] = process.argv.slice(2);
-if (src === undefined || out === undefined) {
-  console.error('usage: studio-css.mts <teacher.html> <out.css>');
+/*
+ * OPTIONS, for his later files (each gets its own class family so two of his
+ * designs can sit on one page without touching each other):
+ *   --prefix hb          the class family (default sv, the 30 November frame)
+ *   --wrappers a|b|c     his page-level classes a bare-element rule may pass
+ *                        through and still be fenced (default: the frame's)
+ *   --fence-elements     every rule whose subject is a bare element (h1, td,
+ *                        label…) reaches only his markup, not only *, button,
+ *                        input… — for a file whose stylesheet styles headings
+ *                        and tables directly
+ * The page's stylesheet is the file's FIRST <style> block: a later one can sit
+ * inside a script's string (the 30 November file's Word export carries one),
+ * and is not the page's. A file whose styles are injected by its script is
+ * read from a capture of the rendered page's styles, one block.
+ */
+const args = process.argv.slice(2);
+const flag = (name: string): string | undefined => {
+  const i = args.indexOf(name);
+  if (i < 0) return undefined;
+  const v = args[i + 1];
+  args.splice(i, 2);
+  return v;
+};
+const PREFIX = flag('--prefix') ?? 'sv';
+const WRAPPERS = flag('--wrappers');
+const fenceAll = args.includes('--fence-elements');
+if (fenceAll) args.splice(args.indexOf('--fence-elements'), 1);
+const [src, out] = args;
+if (src === undefined || out === undefined || !/^[a-z]{2,4}$/.test(PREFIX)) {
+  console.error('usage: studio-css.mts [--prefix xx] [--wrappers a|b] [--fence-elements] <teacher.html> <out.css>');
   process.exit(2);
 }
 
 const html = readFileSync(src, 'utf8');
-const open = html.indexOf('<style>');
-const close = html.indexOf('</style>', open);
-if (open < 0 || close < 0) throw new Error("no <style> block in the teacher's file");
-const css = html.slice(open + '<style>'.length, close);
+const first = /<style[^>]*>([\s\S]*?)<\/style>/.exec(html);
+if (first === null) throw new Error("no <style> block in the teacher's file");
+const css = first[1] ?? '';
 
 /** Index just past the `}` matching the `{` at `from`, skipping strings and comments. */
 function matchBrace(s: string, from: number): number {
@@ -71,7 +97,7 @@ const prefixClasses = (sel: string): string => {
     const ch = sel[i] ?? '';
     if (quote !== null) { o += ch; if (ch === quote) quote = null; continue; }
     if (ch === '"' || ch === "'") { quote = ch; o += ch; continue; }
-    if (ch === '.' && /[a-zA-Z_]/.test(sel[i + 1] ?? '')) { o += '.sv-'; continue; }
+    if (ch === '.' && /[a-zA-Z_]/.test(sel[i + 1] ?? '')) { o += `.${PREFIX}-`; continue; }
     o += ch;
   }
   return o;
@@ -93,7 +119,9 @@ function splitSelectors(list: string): string[] {
   return parts;
 }
 
-const ELEMENT_ONLY = /^(\*|button|input|textarea|select|a|img|svg)$/;
+const ELEMENT_ONLY = fenceAll
+  ? /^(\*|[a-z][a-z0-9]*)(::?[a-z-]+(\([^)]*\))?)*$/
+  : /^(\*|button|input|textarea|select|a|img|svg)$/;
 
 /*
  * HIS FRAME WRAPS THE APP'S PAGES, so a rule of his that reaches a bare element
@@ -101,31 +129,33 @@ const ELEMENT_ONLY = /^(\*|button|input|textarea|select|a|img|svg)$/;
  * Such a rule is fenced to his own markup: `.sv-main :where(.sv-own) h3`, the
  * same specificity, matching only inside what he drew.
  */
-const WRAPPER = /^\.sv-(root|stage|var|body|rt|main|v3|n|sk-[a-z]+|dk-[a-z]+|tone-[a-z]|sb-off|th-[a-z]+|ns-[a-z]+|nonum|glass)$/;
+const WRAPPER = new RegExp(`^\\.${PREFIX}-(${WRAPPERS ?? 'root|stage|var|body|rt|main|v3|n|sk-[a-z]+|dk-[a-z]+|tone-[a-z]|sb-off|th-[a-z]+|ns-[a-z]+|nonum|glass'})$`);
+const OWN = `${PREFIX}-own`;
 function fenceBareSubject(sel: string): string {
   const parts = sel.split(/(\s*[>+~]\s*|\s+)/);
   const subject = parts[parts.length - 1] ?? '';
-  if (subject === '' || /\.sv-|\[|#/.test(subject)) return sel;
+  if (subject === '' || new RegExp(`\\.${PREFIX}-|\\[|#`).test(subject)) return sel;
   const ancestors = parts.slice(0, -1).filter((p) => p.trim() !== '' && !/^\s*[>+~]\s*$/.test(p));
   if (ancestors.length === 0) return sel;
-  const allWrappers = ancestors.every((a) => (a.match(/\.sv-[\w-]+/g) ?? []).every((c) => WRAPPER.test(c)) && /\.sv-/.test(a));
+  const own = new RegExp(`\\.${PREFIX}-[\\w-]+`, 'g');
+  const allWrappers = ancestors.every((a) => (a.match(own) ?? []).every((c) => WRAPPER.test(c)) && a.includes(`.${PREFIX}-`));
   if (!allWrappers) return sel;
-  return `${parts.slice(0, -1).join('')}:where(.sv-own) ${subject}`;
+  return `${parts.slice(0, -1).join('')}:where(.${OWN}) ${subject}`;
 }
 
 function scopeSelector(raw: string): string | null {
   const s = raw.trim();
   if (s === '#jump' || s.startsWith('#jump ')) return null;
-  if (s === ':root' || s === 'body' || s === 'html') return '.sv-root';
-  if (s === '*') return ':where(.sv-own), :where(.sv-own) *';
-  if (ELEMENT_ONLY.test(s)) return `:where(.sv-own) ${s}`;
+  if (s === ':root' || s === 'body' || s === 'html') return `.${PREFIX}-root`;
+  if (s === '*') return `:where(.${OWN}), :where(.${OWN}) *`;
+  if (ELEMENT_ONLY.test(s)) return `:where(.${OWN}) ${s}`;
   return fenceBareSubject(prefixClasses(s));
 }
 
-const renameVars = (v: string): string => v.replace(/--([a-zA-Z_][\w-]*)/g, (_m, n: string) => `--sv-${n}`);
+const renameVars = (v: string): string => v.replace(/--([a-zA-Z_][\w-]*)/g, (_m, n: string) => `--${PREFIX}-${n}`);
 const renameAnimations = (body: string): string =>
   body.replace(/(animation(?:-name)?\s*:)([^;}]*)/g, (_m, p: string, v: string) =>
-    p + v.replace(/[a-zA-Z_][\w-]*/g, (w) => (keyframes.has(w) ? `sv-${w}` : w)));
+    p + v.replace(/[a-zA-Z_][\w-]*/g, (w) => (keyframes.has(w) ? `${PREFIX}-${w}` : w)));
 
 let rules = 0;
 let dropped = 0;
@@ -146,7 +176,7 @@ function convert(s: string): string {
     const inner = s.slice(end + 1, after - 1);
     if (prelude.startsWith('@keyframes')) {
       const name = prelude.replace(/^@keyframes\s+/, '').trim();
-      o += `@keyframes sv-${name}{${renameVars(inner)}}\n`;
+      o += `@keyframes ${PREFIX}-${name}{${renameVars(inner)}}\n`;
     } else if (prelude.startsWith('@')) {
       o += `${prelude}{\n${convert(inner)}}\n`;
     } else {
@@ -163,6 +193,6 @@ function convert(s: string): string {
 const body = convert(css);
 const md5 = createHash('md5').update(readFileSync(src)).digest('hex');
 const header = `/* The teacher's design, copied by scripts/studio-css.mts from ${basename(src)} (md5 ${md5}).
-   DO NOT EDIT BY HAND: re-run the script. Only names are changed (sv- prefix); every value is his. */\n`;
+   DO NOT EDIT BY HAND: re-run the script. Only names are changed (${PREFIX}- prefix); every value is his. */\n`;
 writeFileSync(out, header + body);
 console.log(`wrote ${out}: ${rules} rules, ${dropped} dropped (prototype chrome), ${keyframes.size} keyframes renamed`);
