@@ -143,6 +143,9 @@ describe('colours that suit and to avoid', () => {
     expect((await call('POST', `/v1/characters/${character}/colours`, { list: 'suit', hex: 'navy' })).statusCode).toBe(400);
     const [n] = await owner<{ n: number }[]>`select count(*)::int as n from character_palettes where character_id = ${character}::uuid and kind in ('suit','avoid')`;
     expect(n?.n).toBe(2);
+    // The earlier palette list leaves his two lists to their own tab, so they are never drawn twice.
+    const listed = await call('GET', `/v1/characters/${character}/palettes`);
+    expect((listed.json() as { palettes: { kind: string }[] }).palettes.filter((p) => p.kind === 'suit' || p.kind === 'avoid')).toEqual([]);
   });
 });
 
