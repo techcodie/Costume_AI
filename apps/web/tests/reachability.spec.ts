@@ -368,6 +368,8 @@ test.describe('the nav count is asserted, never carried as a tally', () => {
 const SIGNED_OUT_OFFERS_FORM = [
   /* The teacher's group pages and Coming soon (30 November 2026), by one real slug each. */
   '/studio/my-space', '/soon/schedules',
+  /* His Components encyclopedia (30 November file, built 2 December 2026), and one subject. */
+  '/components', '/components/garments',
   '/scene', '/costume', '/cast', '/characters', '/measurements',
   '/measurements/specs', '/measurements/families', '/measurements/analytics',
   '/summary', '/history', '/dashboard', '/budget', '/budget/actuals',
@@ -652,6 +654,8 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
     const EXCEPTIONS = [
       /* `/` redirects to the sign-in signed out, and to the role's own home signed in (lib/role-nav.ts `homeFor`). */
       '/',
+      /* One page per Components subject; '/components/garments' stands for them in the list above. */
+      '/components/[subject]',
       /* Parameterised, and covered above with a placeholder id — the walk
          yields the literal bracket form, which no `page.goto` ever uses. */
       '/characters/[id]',

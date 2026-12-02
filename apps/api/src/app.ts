@@ -49,6 +49,7 @@ import { registerHouseDirectory } from './routes/house-directory.js';
 import { registerSizeUniverseCharts } from './routes/size-universe-charts.js';
 import { registerStudioCharacters } from './routes/studio-characters.js';
 import { registerCharacterTabs } from './routes/character-tabs.js';
+import { registerComponentReferences } from './routes/component-references.js';
 import { registerMeasurementSpecs } from './routes/measurement-specs.js';
 import { registerDesignRequests } from './routes/design-requests.js';
 import { registerFiles } from './routes/files.js';
@@ -946,6 +947,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerSizeUniverseCharts(app, orgRoute);
   registerStudioCharacters(app, orgRoute, storage);
   registerCharacterTabs(app, orgRoute, storage);
+  registerComponentReferences(app, orgRoute, storage);
   registerCostumes(app, orgRoute, storage);
   registerMeasurementSpecs(app, orgRoute, storage);
   registerMoodboards(app, orgRoute, storage);

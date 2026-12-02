@@ -1,0 +1,75 @@
+/**
+ * THE TEACHER'S COMPONENTS ENCYCLOPEDIA ("CostumeAI Studio", 30 November
+ * 2026), one subject at a time: his head ("Components · Encyclopedia", the
+ * subject's name, Close), then the encyclopedia itself (Encyclopedia.tsx).
+ *
+ * His page opens as a layer over his stage; here it is the page at
+ * /components/<subject>, inside his frame, and Close goes back to his
+ * Components group page.
+ *
+ * Read from the API: his subjects with the studio's picture counts, and the
+ * one subject — its vocabulary, its pictures, my saves of it, and the saves
+ * others shared with me. A failed read says so; it never renders as an empty
+ * encyclopedia, which would look exactly like a studio with no pictures.
+ */
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+
+import { PageShell } from '../PageShell';
+import { ApiUnreachable, NoSession } from '../StatePanels';
+import { StudioIcon } from '../studio/StudioIcon';
+import { apiFetch, readSession } from '../../lib/proxy';
+import type { CmPicture, CmSave, CmShared, CmSubject, CmSubjectSummary } from '../../lib/components-taxonomy';
+import { Encyclopedia } from './Encyclopedia';
+
+interface SubjectRead { subject: CmSubject; pictures: CmPicture[]; mine: CmSave[]; shared: CmShared[]; savedTotal: number }
+
+const one = (v: string | string[] | undefined): string | null => (typeof v === 'string' && v !== '' ? v : null);
+
+export async function ComponentsPage({ slug, active, search }: {
+  slug: string;
+  /** The side-menu item this page lights: his "Components" item, or one subject's. */
+  active: string;
+  search: Record<string, string | string[] | undefined>;
+}): Promise<React.ReactElement> {
+  const session = await readSession();
+  if (session === null) return <PageShell active={active} title="Components" crumb="Not signed in"><NoSession /></PageShell>;
+  const [list, sub] = await Promise.all([
+    apiFetch<{ subjects: CmSubjectSummary[]; savedTotal: number }>(session, '/v1/components').catch(() => null),
+    apiFetch<SubjectRead>(session, `/v1/components/${encodeURIComponent(slug)}`).catch(() => null),
+  ]);
+  if (sub !== null && sub.status === 404) notFound();
+  if (list === null || sub === null || !list.ok || !sub.ok) {
+    return (
+      <PageShell active={active} title="Components" crumb="Encyclopedia">
+        <ApiUnreachable what="an empty encyclopedia looks exactly like a studio that has added no pictures." />
+      </PageShell>
+    );
+  }
+  const s = sub.body;
+  return (
+    <PageShell active={active} title={s.subject.name} crumb={`Components · ${s.subject.caption}`} bare>
+      <div className="sv-abp sv-sup sv-cmp sv-own sv-cm-page" data-testid="cm-page" data-subject={s.subject.slug}>
+        <div className="sv-sp-head">
+          <span className="sv-sp-logo"><StudioIcon n="gem" s={26} sw={1.6} /></span>
+          <div>
+            <div className="sv-cm-bc">Components · Encyclopedia</div>
+            <h1 className="sv-sp-title" data-testid="cm-title">{s.subject.name}</h1>
+          </div>
+          <Link className="sv-x sv-sp-x sv-a" href="/studio/components" data-testid="cm-close">✕ Close</Link>
+        </div>
+        <Encyclopedia
+          key={s.subject.slug}
+          subjects={list.body.subjects}
+          subject={s.subject}
+          pictures={s.pictures}
+          mine={s.mine}
+          shared={s.shared}
+          savedTotal={s.savedTotal}
+          currentProjectId={session.projectId}
+          start={{ category: one(search['cat']), tab: one(search['tab']), type: one(search['type']) }}
+        />
+      </div>
+    </PageShell>
+  );
+}
