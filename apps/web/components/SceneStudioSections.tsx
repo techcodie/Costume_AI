@@ -62,7 +62,7 @@ const SECTIONS: readonly {
 }[] = [
   { key: 'characters', label: 'Characters', mark: '♟', href: () => '/characters', count: 'characters' },
   { key: 'cost', label: 'Cost Table', mark: '▦', href: (w) => withScript('/costume', w.scriptId), count: null },
-  { key: 'budget', label: 'Budget Calc', mark: '₹', href: (w) => withScript('/budget', w.scriptId), count: null },
+  { key: 'budget', label: 'Budget Calc', mark: '₹', href: (w) => withScript('/budget/plan', w.scriptId), count: null },
   { key: 'tailors', label: 'Tailors', mark: '✂', href: (w) => hrefFor('production', w.projectId, { view: 'tailors' }), count: null },
   { key: 'sizes', label: 'Sizes', mark: '◹', href: () => '/measurements', count: 'characters' },
   { key: 'moodboard', label: 'Moodboard', mark: '⌘', href: () => '/moodboards', count: null },

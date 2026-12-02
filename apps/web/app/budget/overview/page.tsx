@@ -50,7 +50,7 @@ export default async function BudgetOverview(): Promise<React.ReactElement> {
               <ProductionCards o={o} current={session.projectId} />
             </section>
             <PlansTable o={o} />
-            <p className="ledger-onward"><Link className="button button--ghost button--sm" href="/budget" data-testid="budget-open-calculator">Open the budget calculator →</Link></p>
+            <p className="ledger-onward"><Link className="button button--ghost button--sm" href="/budget/plan" data-testid="budget-open-calculator">Open the budget calculator →</Link></p>
           </>)}
         </section>
       </>)}

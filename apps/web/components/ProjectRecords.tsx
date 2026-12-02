@@ -227,7 +227,7 @@ export async function ProjectBudget({ projectId, current }: { projectId: string;
               <div><dt>Invoiced</dt><dd>{money(plan.value.invoiced.minor, cur)}</dd></div>
             </dl>
           )}
-          <SwitchAndOpen projectId={projectId} current={current} href="/budget" label="Open the plan" testid="project-budget-open" />
+          <SwitchAndOpen projectId={projectId} current={current} href="/budget/plan" label="Open the plan" testid="project-budget-open" />
         </section>
       )}
       <KeptFees projectId={projectId} />

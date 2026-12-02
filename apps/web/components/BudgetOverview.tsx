@@ -280,7 +280,7 @@ function Card({ p, current }: { p: OverviewProduction; current: string | null })
       <div className="ledger-card__go">
         {plan === null
           ? <Link className="button button--ghost button--sm" href={hrefFor('production', p.id)} data-testid={`budget-card-production-${p.id}`}>Open production</Link>
-          : <SwitchAndOpen tone="ghost" projectId={p.id} current={p.id === current} href={`/budget?script=${encodeURIComponent(plan.scriptId)}`}
+          : <SwitchAndOpen tone="ghost" projectId={p.id} current={p.id === current} href={`/budget/plan?script=${encodeURIComponent(plan.scriptId)}`}
               label="Open budget" testid={`budget-card-open-${p.id}`} />}
       </div>
     </li>

@@ -198,7 +198,7 @@ export function PaperBills({ orgId, productions, current }: {
                   {b.note === '' ? null : <small>{b.note}</small>}
                   <div className="know__acts">
                     {b.kind === 'purchase' && b.projectId !== '' && productions.some((p) => p.id === b.projectId) ? (
-                      <SwitchAndOpen projectId={b.projectId} current={b.projectId === current} href="/budget" label="Record it on the budget" testid="paper-record" />
+                      <SwitchAndOpen projectId={b.projectId} current={b.projectId === current} href="/budget/plan" label="Record it on the budget" testid="paper-record" />
                     ) : null}
                     <button type="button" className="button button--ghost button--sm" onClick={() => { void save(bills.filter((x) => x.id !== b.id)); }} data-testid="paper-remove">
                       Remove

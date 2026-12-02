@@ -526,7 +526,8 @@ const TAB_PAGES: NavItem[] = [
   { key: 'reports', icon: '▢', name: 'Summary', href: '/summary' },
   { key: 'breakdown', icon: '▩', name: 'Breakdown Export', href: '/breakdown/print' },
   { key: 'history', icon: '⟲', name: 'Revision History', href: '/history' },
-  { key: 'budget', icon: '₹', name: 'Budget plan', href: '/budget' },
+  /* The plan, line by line, at /budget/plan since the teacher's Budgeting page took /budget (2 December 2026). */
+  { key: 'budget', icon: '₹', name: 'Budget plan', href: '/budget/plan' },
   /* preview36's "AI Research" tab: the working research and your private notes. */
   { key: 'designer-research', icon: '¶', name: 'Designer House · AI Research', href: '/designer/research' },
   /* preview36 layer 23: Designer House's Projects and Team hierarchy tabs.

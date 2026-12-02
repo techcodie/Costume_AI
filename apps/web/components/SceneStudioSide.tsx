@@ -84,7 +84,7 @@ function BudgetBody({ scriptId, read, state }: { scriptId: string | null; read: 
   if (read === null || read.state !== 'ready') {
     return <p className="sstudio-side__line is-error" role="alert" data-testid="sstudio-budget-unreadable">The budget could not be read. Reload to try again.</p>;
   }
-  const plan = `/budget?script=${encodeURIComponent(scriptId)}`;
+  const plan = `/budget/plan?script=${encodeURIComponent(scriptId)}`;
   const { totals, invoiced } = read.plan;
   if (totals.currency === null) {
     return (

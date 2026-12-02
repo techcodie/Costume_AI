@@ -92,8 +92,8 @@ test('a paper bill: tagged by identity, named back, kept, and not counted in the
   await expect(bill).toContainText('No. T-1142');
   await expect(bill).toContainText('₹3,400');
   await expect(bill.getByTestId('paper-tags')).toHaveText('bill-paper Feature · 22 · INT. REVISED ROOM 0 - NIGHT · Vesna');
-  // It points to the budget, where it would count; the session is in this production.
-  await expect(bill.getByTestId('paper-record')).toHaveAttribute('href', '/budget');
+  // It points to the budget plan, where it would count; the session is in this production.
+  await expect(bill.getByTestId('paper-record')).toHaveAttribute('href', '/budget/plan');
 
   await page.reload();
   await expect(page.getByTestId('paper-bill')).toHaveCount(1);
