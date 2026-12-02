@@ -78,9 +78,15 @@ test('J.1 script to screen: from a new production to the actual cost, by clickin
   await expect(page.getByTestId('cmdk-input')).toBeFocused();
   await page.locator('[data-result="action:new-production"]').click();
   await expect(page).toHaveURL(/\/projects\/new$/);
-  await expect(page.getByTestId('setup-save')).toBeEnabled();
-  await page.getByTestId('setup-title').pressSequentially('Harbour Lights');
-  await page.getByTestId('setup-save').click();
+  // The teacher's step-by-step wizard (2 December 2026): what it is and its title, then Continue to the review.
+  const wiz = page.getByTestId('pc-wizard');
+  await wiz.locator('[data-testid="pcw-type"][data-type="feature"]').click();
+  await wiz.getByTestId('pcw-title').pressSequentially('Harbour Lights');
+  for (let step = 1; step <= 6; step += 1) {
+    await wiz.getByTestId('pcw-next').click();
+    await expect(wiz).toHaveAttribute('data-step', String(step));
+  }
+  await wiz.getByTestId('pcw-create').click();
   await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
   const production = new URL(page.url()).pathname.split('/').pop() ?? '';
 
@@ -125,7 +131,7 @@ test('J.1 script to screen: from a new production to the actual cost, by clickin
   await expect(page.getByTestId('body-view')).toHaveAttribute('data-state', 'drawn');
 
   // 4 · The next step turns to "Plan <character>'s costumes", and opens the character's costumes.
-  await page.getByTestId('profile-tab-overview').click();
+  await page.getByTestId('pc-profile-tab-overview').click();
   const plan = page.locator('[data-testid="next-step"][data-step="plan-costumes"]');
   await expect(plan).toHaveText(/Plan .*’s costumes/);
   await plan.click();
@@ -250,7 +256,8 @@ test('J.1 script to screen: from a new production to the actual cost, by clickin
   }
 
   // The look reads Approved on the production, the costume and the character — read again by clicking.
-  await page.getByTestId('project-tab-team').click();
+  // The production's first page (the teacher's project view, 2 December 2026) carries its Connected panel.
+  await page.getByTestId('project-tab-overview').click();
   await expect(page).toHaveURL(new RegExp(`/projects/${production}$`));
   const onProduction = page.getByTestId('connected').locator(`[data-section="costumes"] li[data-item="${costume}"]`);
   await expect(onProduction).toContainText('Approved');
