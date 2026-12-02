@@ -14,15 +14,15 @@
  * Server component: read the session, ask the REAL API, hand the result to a
  * client component. What was actually invoiced is the second tab, unchanged.
  */
-import { BudgetPlan } from '../../components/BudgetPlan';
-import { BudgetTabs } from '../../components/BudgetTabs';
-import { DraftNav } from '../../components/DraftNav';
-import { NoBreakdown, type BreakdownGap } from '../../components/NoBreakdown';
-import { PageShell } from '../../components/PageShell';
-import { NoSession } from '../../components/StatePanels';
-import type { Draft } from '../../components/DraftPicker';
-import type { PlanView } from '../../lib/budget-plan';
-import { apiFetch, readSession } from '../../lib/proxy';
+import { BudgetPlan } from '../../../components/BudgetPlan';
+import { BudgetTabs } from '../../../components/BudgetTabs';
+import { DraftNav } from '../../../components/DraftNav';
+import { NoBreakdown, type BreakdownGap } from '../../../components/NoBreakdown';
+import { PageShell } from '../../../components/PageShell';
+import { NoSession } from '../../../components/StatePanels';
+import type { Draft } from '../../../components/DraftPicker';
+import type { PlanView } from '../../../lib/budget-plan';
+import { apiFetch, readSession } from '../../../lib/proxy';
 
 export const dynamic = 'force-dynamic';
 

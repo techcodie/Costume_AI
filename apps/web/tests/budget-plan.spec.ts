@@ -18,7 +18,7 @@ async function uploadScript(page: Page): Promise<void> {
 
 /** Set the plan up through the form; buffers as percentages. */
 async function setUp(page: Page, buffers: { wastage: string; contingency: string; tax: string }): Promise<void> {
-  await page.goto('/budget');
+  await page.goto('/budget/plan');
   await expect(page.getByTestId('budget-setup')).toBeVisible({ timeout: 30_000 });
   await page.getByTestId('budget-currency').selectOption('INR');
   for (const [name, value] of Object.entries(buffers)) {
@@ -60,10 +60,11 @@ async function addLine(page: Page, costume: Locator, line: {
 }
 
 test.describe('the budget plan', () => {
-  test('Budgeting opens on the plan, with the overview and the actuals as its other tabs', async ({ page, context }) => {
+  // The per-draft plan moved to /budget/plan when the teacher's Budgeting (2 December 2026) took /budget.
+  test('the plan has the overview and the actuals as its other tabs', async ({ page, context }) => {
     const org = await seedOrg('plan-tabs');
     await useSession(context, org);
-    await page.goto('/budget');
+    await page.goto('/budget/plan');
     // Three since Prompt 2b (preview25): "Across productions" left the sidebar and became a tab here.
     await expect(page.getByTestId('budget-tab')).toHaveCount(3);
     for (const tab of ['overview', 'plan', 'actuals']) {
