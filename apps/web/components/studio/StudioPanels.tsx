@@ -12,7 +12,9 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { CareContacts } from '../../lib/care';
 import { OPEN_HELP_EVENT } from '../HelpPanel';
+import { NeedsYou } from '../NeedsYou';
 import type { NavCounts } from '../../lib/nav';
+import { ENTITY_KINDS, hrefFor, isEntityKey, nounFor, type EntityKey } from '../../lib/entities';
 import { STUDIO_ENTRY_IDS, STUDIO_ORDER, STUDIO_ROLES, studioSearchable, type StudioMenu } from '../../lib/studio';
 import { ResearchIcon, StudioIcon, WhatsAppIcon } from './StudioIcon';
 
@@ -207,12 +209,52 @@ export function ResearchComposer({ onClose, onSoon, onRun }: {
 }
 
 /** His search panel: menus and subjects, filtered as you type. Each result opens its page. */
+interface Found { key: string; label: string; noun: string; href: string }
+interface SearchBody { groups?: { kind: string; items: { kind: string; id: string; label: string; parent: string | null }[] }[] }
+
+/** A record's row, its link built by the entity registry as the ⌘K palette builds it. Null when the registry refuses it. */
+function foundOf(item: { kind: string; id: string; label: string; parent: string | null }): Found | null {
+  if (!isEntityKey(item.kind)) return null;
+  const kind = item.kind as EntityKey;
+  try {
+    const href = hrefFor(kind, item.id, item.parent === null || ENTITY_KINDS[kind].parent === undefined ? {} : { parent: item.parent });
+    return { key: `${kind}:${item.id}`, label: item.label, noun: nounFor(kind), href };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * His search box. His words promise "menus, subjects, projects and people": the menus and subjects are his
+ * own lists, and from two letters on the studio's records come from the server (GET /v1/search, the same
+ * answer the ⌘K palette shows), each a link to its page.
+ */
 export function SearchPanel({ onClose }: { onClose: () => void }): React.ReactElement {
   const [q, setQ] = useState('');
+  const [found, setFound] = useState<Found[] | 'loading' | 'failed'>([]);
+  const asked = useRef(0);
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => { const t = setTimeout(() => box.current?.focus({ preventScroll: true }), 30); return () => clearTimeout(t); }, []);
+  useEffect(() => {
+    const query = q.trim();
+    if (query.length < 2) { setFound([]); return undefined; }
+    const ticket = asked.current + 1;
+    asked.current = ticket;
+    const t = setTimeout(() => {
+      setFound('loading');
+      void fetch(`/api/search?q=${encodeURIComponent(query)}`, { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() as Promise<SearchBody> : Promise.reject(new Error('search'))))
+        .then((body) => {
+          if (asked.current !== ticket) return;
+          setFound((body.groups ?? []).flatMap((g) => g.items).map(foundOf).filter((x): x is Found => x !== null).slice(0, 8));
+        })
+        .catch(() => { if (asked.current === ticket) setFound('failed'); });
+    }, 150);
+    return () => clearTimeout(t);
+  }, [q]);
   const all = studioSearchable();
   const hits = all.filter((x) => q === '' || x.label.toLowerCase().includes(q.toLowerCase())).slice(0, 7);
+  const records = Array.isArray(found) ? found : [];
   return (
     <>
       <button type="button" className="sv-x" data-uclose="" aria-label="Close" onClick={onClose}><StudioIcon n="close" s={14} /></button>
@@ -220,13 +262,22 @@ export function SearchPanel({ onClose }: { onClose: () => void }): React.ReactEl
       <p>Menus, subjects, projects and people.</p>
       <label htmlFor="sv-sq" style={{ marginTop: 0 }}>Type to search</label>
       <input id="sv-sq" ref={box} data-sq="" placeholder="e.g. measurements, tailor, budget…" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} data-testid="studio-search-input" />
-      <div data-sres="" style={{ marginTop: 8 }}>
-        {hits.length === 0 ? <p>No matches</p> : hits.map((x) => (
+      <div data-sres="" style={{ marginTop: 8 }} aria-live="polite">
+        {hits.length === 0 && records.length === 0 && found !== 'loading' ? <p>No matches</p> : null}
+        {hits.map((x) => (
           <Link key={`${x.group}-${x.label}`} href={x.href} className="sv-ur sv-a" data-uact={`Search → ${x.label}`} onClick={onClose} data-testid="studio-search-hit">
             <span className="sv-tile" style={{ '--sv-c': x.c } as React.CSSProperties}><StudioIcon n={x.icon} s={16} /></span>
             <span><b>{x.label}</b><small>{x.group}</small></span>
           </Link>
         ))}
+        {records.map((r) => (
+          <Link key={r.key} href={r.href} className="sv-ur sv-a" data-uact={`Search → ${r.label}`} onClick={onClose} data-testid="studio-search-record" data-record={r.key}>
+            <span className="sv-tile"><StudioIcon n="search" s={16} /></span>
+            <span><b>{r.label}</b><small>{r.noun}</small></span>
+          </Link>
+        ))}
+        {found === 'loading' ? <p data-testid="studio-search-loading">Searching the studio…</p> : null}
+        {found === 'failed' ? <p data-testid="studio-search-failed">The studio&apos;s records could not be searched just now. Menus and subjects are above.</p> : null}
       </div>
     </>
   );
@@ -262,6 +313,8 @@ export function BellPanel({ unread, onClose, onRead }: { unread: number | null; 
             .then(() => { onRead(); setItems((was) => (Array.isArray(was) ? was.map((n) => ({ ...n, read: true })) : was)); });
         }}>Mark all read</button>
       </p>
+      {/* What needs you — sir's "tasks pending" — above the notifications, as the bell before his held it. */}
+      <NeedsYou compact />
       {items === null ? <p>Reading…</p> : items === 'unread' ? <p role="alert">Your notifications could not be read.</p>
         : items.length === 0 ? <p data-testid="bell-empty">Nothing yet.</p> : items.slice(0, 8).map((n) => {
           const inner = (
