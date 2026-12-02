@@ -371,6 +371,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/scene', '/costume', '/cast', '/characters', '/measurements',
   '/measurements/specs', '/measurements/families', '/measurements/analytics',
   '/summary', '/history', '/dashboard', '/budget', '/budget/actuals',
+  // The per-draft plan, at its own address since the teacher's Budgeting (2 December 2026) took /budget.
+  '/budget/plan',
   '/vendors', '/moodboards', '/houses', '/settings', '/projects', '/embroidery',
   '/content',
   // Arrived with the moodboards branch; each renders the shared NoSession panel.
@@ -471,6 +473,9 @@ const SIGNED_OUT_REFUSES_IN_PRINT = [
   `/transcription/print?transcript=${NOWHERE_ID}`,
   // Update 5, Prompt 14f: a character's fit card.
   `/characters/${NOWHERE_ID}/fit-card`,
+  // The teacher's budget report and size chart, for paper (2 December 2026).
+  `/budget/report?project=${NOWHERE_ID}`,
+  '/size-universe/print',
 ];
 
 /*
@@ -702,6 +707,8 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/houses/[id]', '/gigs/[id]',
       // Update 4, Phase 7: a transcript, printed; scanned above with a placeholder id in its query.
       '/transcription/print',
+      // The teacher's budget report (2 December 2026): scanned above with a placeholder production in its query.
+      '/budget/report',
       /* Update 5, Prompt 6: the signed-out pages themselves — the way in, and what a mailed link opens —
          and the roles' public explanation. Each is driven in accounts.spec.ts or sign-in.spec.ts. */
       '/sign-in', '/sign-up/[persona]', '/verify', '/forgot', '/reset/[token]', '/invite/[token]', '/roles',
