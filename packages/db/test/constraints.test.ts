@@ -9671,6 +9671,25 @@ describe('the budget workspace (0145): what the teacher\'s Budgeting holds', () 
   it('refuses a negative approved extra', async () => {
     await expectCheckViolation('budget_settings_overrun_approved_non_negative', overrun('approved', -1, null, null));
   });
+  const money = (currency: string | null, target: number | null, lockedAt: string | null, lockedBy: string | null) => async () => {
+    const [p] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Settings money') returning id`;
+    return sql`insert into budget_settings (project_id, org_id, currency, target_minor, locked_at, locked_by, updated_by)
+      values (${p?.id ?? ''}, ${ORG}, ${currency}, ${target}, ${lockedAt}, ${lockedBy}, ${userId})`;
+  };
+  it('keeps a target in its currency, locked by a person', async () => {
+    await expect(money('INR', 400000000, '2026-12-02T10:00:00Z', userId)()).resolves.toBeDefined();
+  });
+  it('refuses a currency that is not a code, and a negative target', async () => {
+    await expectCheckViolation('budget_settings_currency_shape', money('rupees', null, null, null));
+    await expectCheckViolation('budget_settings_target_non_negative', money('INR', -1, null, null));
+  });
+  it('refuses a target with no currency: money is always in one', async () => {
+    await expectCheckViolation('budget_settings_target_has_currency', money(null, 100, null, null));
+  });
+  it('refuses a lock nobody signed, and a signature on no lock', async () => {
+    await expectCheckViolation('budget_settings_lock_is_attributed', money(null, null, '2026-12-02T10:00:00Z', null));
+    await expectCheckViolation('budget_settings_lock_is_attributed', money(null, null, null, userId));
+  });
   it('refuses a blank approver and a blank reason', async () => {
     await expectCheckViolation('budget_settings_overrun_text_usable', overrun('open', null, '  ', null));
     await expectCheckViolation('budget_settings_overrun_text_usable', overrun('open', null, null, ''));
@@ -12838,6 +12857,10 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'budget_settings_overrun_status_valid',
       'budget_settings_overrun_approved_non_negative',
       'budget_settings_overrun_text_usable',
+      'budget_settings_currency_shape',
+      'budget_settings_target_non_negative',
+      'budget_settings_target_has_currency',
+      'budget_settings_lock_is_attributed',
       'budget_garments_name_usable',
       'budget_garments_kind_usable',
       'budget_garments_currency_shape',

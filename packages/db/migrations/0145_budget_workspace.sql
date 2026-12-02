@@ -51,6 +51,16 @@ CREATE TABLE "budget_settings" (
 	"overrun_approved_minor" bigint,
 	"overrun_approver" text,
 	"overrun_reason" text,
+	-- The production's currency and target when it has no rate card yet. A rate card, once there, is
+	-- the target (rate_cards.total_budget, superseded by a new version); this column is read only
+	-- while there is none — one source at a time, and no rate card is ever made just to hold a target
+	-- (its zero standing rates would price every costume at nothing).
+	"currency" text,
+	"target_minor" bigint,
+	-- His lock, on the PRODUCTION: a new draft does not unlock it. Mirrored onto the current draft's
+	-- budget_plans lock, which the per-draft plan page reads.
+	"locked_at" timestamp with time zone,
+	"locked_by" uuid,
 	"updated_by" uuid NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "budget_settings_price_tier_valid"
@@ -76,7 +86,13 @@ CREATE TABLE "budget_settings" (
 	  CHECK ("overrun_approved_minor" IS NULL OR "overrun_approved_minor" >= 0),
 	CONSTRAINT "budget_settings_overrun_text_usable"
 	  CHECK (("overrun_approver" IS NULL OR (btrim("overrun_approver") <> '' AND length("overrun_approver") <= 120))
-	    AND ("overrun_reason" IS NULL OR (btrim("overrun_reason") <> '' AND length("overrun_reason") <= 2000)))
+	    AND ("overrun_reason" IS NULL OR (btrim("overrun_reason") <> '' AND length("overrun_reason") <= 2000))),
+	CONSTRAINT "budget_settings_currency_shape" CHECK ("currency" IS NULL OR "currency" ~ '^[A-Z]{3}$'),
+	CONSTRAINT "budget_settings_target_non_negative" CHECK ("target_minor" IS NULL OR "target_minor" >= 0),
+	-- A target is money in a currency: no target without one.
+	CONSTRAINT "budget_settings_target_has_currency" CHECK ("target_minor" IS NULL OR "currency" IS NOT NULL),
+	CONSTRAINT "budget_settings_lock_is_attributed" CHECK (
+	  ("locked_at" IS NULL AND "locked_by" IS NULL) OR ("locked_at" IS NOT NULL AND "locked_by" IS NOT NULL))
 );--> statement-breakpoint
 CREATE TABLE "budget_garments" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
@@ -225,6 +241,8 @@ ALTER TABLE "budget_settings" ADD CONSTRAINT "budget_settings_org_id_fk"
   FOREIGN KEY ("org_id") REFERENCES "public"."orgs"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "budget_settings" ADD CONSTRAINT "budget_settings_updated_by_fk"
   FOREIGN KEY ("updated_by") REFERENCES "public"."users"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "budget_settings" ADD CONSTRAINT "budget_settings_locked_by_fk"
+  FOREIGN KEY ("locked_by") REFERENCES "public"."users"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "budget_garments" ADD CONSTRAINT "budget_garments_org_id_fk"
   FOREIGN KEY ("org_id") REFERENCES "public"."orgs"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "budget_garments" ADD CONSTRAINT "budget_garments_created_by_fk"

@@ -2813,6 +2813,12 @@ export const budgetSettings = pgTable('budget_settings', {
   overrunApprovedMinor: bigint('overrun_approved_minor', { mode: 'number' }),
   overrunApprover: text('overrun_approver'),
   overrunReason: text('overrun_reason'),
+  /** Read only while the production has no rate card; a rate card, once there, holds the target. */
+  currency: text('currency'),
+  targetMinor: bigint('target_minor', { mode: 'number' }),
+  /** His lock, on the production: a new draft does not unlock it. */
+  lockedAt: timestamp('locked_at', { withTimezone: true }),
+  lockedBy: uuid('locked_by').references(() => users.id, { onDelete: 'restrict' }),
   updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   updatedAt,
 }, (t) => [
@@ -2830,6 +2836,11 @@ export const budgetSettings = pgTable('budget_settings', {
   check('budget_settings_overrun_approved_non_negative', sql`${t.overrunApprovedMinor} is null or ${t.overrunApprovedMinor} >= 0`),
   check('budget_settings_overrun_text_usable', sql`(${t.overrunApprover} is null or (btrim(${t.overrunApprover}) <> '' and length(${t.overrunApprover}) <= 120))
     and (${t.overrunReason} is null or (btrim(${t.overrunReason}) <> '' and length(${t.overrunReason}) <= 2000))`),
+  check('budget_settings_currency_shape', sql`${t.currency} is null or ${t.currency} ~ '^[A-Z]{3}$'`),
+  check('budget_settings_target_non_negative', sql`${t.targetMinor} is null or ${t.targetMinor} >= 0`),
+  check('budget_settings_target_has_currency', sql`${t.targetMinor} is null or ${t.currency} is not null`),
+  check('budget_settings_lock_is_attributed', sql`(${t.lockedAt} is null and ${t.lockedBy} is null)
+    or (${t.lockedAt} is not null and ${t.lockedBy} is not null)`),
 ]);
 
 /** His rate card: per garment, per unit, at the Standard tier. One per studio. */
