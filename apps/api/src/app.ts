@@ -56,6 +56,7 @@ import { registerDesignRequests } from './routes/design-requests.js';
 import { registerFiles } from './routes/files.js';
 import { registerMail } from './routes/mail.js';
 import { registerSchedules } from './routes/schedules.js';
+import { registerSceneResearch } from './routes/scene-research.js';
 import { registerEvents } from './routes/events.js';
 import { createEventBus } from './events.js';
 import { registerImports } from './imports.js';
@@ -990,6 +991,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerFiles(app, orgRoute, storage);
   registerMail(app, orgRoute, options.mail != null);
   registerSchedules(app, orgRoute, options.mail != null);
+  // The teacher's Scene Research — the brain of Content Studio (3 December 2026).
+  registerSceneResearch(app, orgRoute);
   const events = options.redisUrl === undefined || options.redisUrl === '' ? null : createEventBus(options.redisUrl);
   if (events !== null) {
     app.decorate('events', events);

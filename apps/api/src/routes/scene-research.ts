@@ -1,0 +1,505 @@
+/**
+ * SCENE RESEARCH — the teacher's "brain of Content Studio" (his "Scene Research · Content Studio", 3 December
+ * 2026), on a production's own script. The contract is apps/web/lib/scene-research.ts.
+ *
+ *   GET  /v1/scene-research?script=<id>                                → SceneResearch
+ *   PUT  /v1/scene-research/scenes/:key?script=<id>   Partial<SceneInput>
+ *   PUT  /v1/scene-research/story?script=<id>         Partial<SrStory>
+ *   PUT  /v1/scene-research/costumes/:id?script=<id>  Partial<attrs>      (:id is the costume's change key)
+ *   PUT  /v1/scene-research/characters/:id?script=<id> { skinTone }
+ *   GET  /v1/scene-research/suggest?script=<id>&scene=<key>&character=<id>
+ *
+ * `?projectId=` is the production you are in — the web proxy stamps it on every request — and the script is the
+ * one named, or the production's newest parsed draft.
+ *
+ * NOTHING HERE IS RE-DERIVED. The scenes, their keys and their cast are the breakdown's (`loadBreakdown`, the
+ * parse with the operation log applied); the line counts are the parser's (`scene_characters.line_count`); the
+ * costume each character wears in each scene is `deriveCostumes` over the same boundaries the costume flow and
+ * the costume plot use (`userBoundaries`); the mood is the model's stored analysis. What is stored here is only
+ * what a designer says (0157), and the engine reasons over both (scene-research/engine.ts).
+ *
+ * On screen means PHYSICALLY PRESENT: a (V.O.) character is heard, not seen, wears nothing in the frame, and is
+ * not in a scene's `characters`. Their lines still count toward the scene's dialogue — the audience is listening.
+ *
+ * Every PUT reads and validates the whole body before anything is written, and answers with the fresh
+ * SceneResearch, so the page shows the figures its change produced.
+ */
+import type { FastifyInstance } from 'fastify';
+
+import { ARCHIVED_SENTENCE, type OrgRouteWrapper } from '../app.js';
+import { breakdownKeyOf } from '../breakdown/keys.js';
+import { deriveCostumes, type Costume } from '../budget/costumes.js';
+import { userBoundaries } from '../budget/service.js';
+import { UUID, unknownFields } from '../library.js';
+import type { OrgTx } from '../org-context.js';
+import { loadBreakdown } from '../scene-dto.js';
+import {
+  EMPTY_INPUT, analyseAll, suggest,
+  type EngineFilm, type EngineLook, type EngineScene, type FilmAnalysis, type SceneAnalysis, type SceneInput,
+} from '../scene-research/engine.js';
+import {
+  EMOTION_KEYS, INTENT_KEYS, SHAPE_KEYS, SILHOUETTES, dialogueLevelOf, vocab,
+  type DialogueLevel, type EmotionKey, type IntentKey, type ShapeKey, type Silhouette,
+} from '../scene-research/vocab.js';
+
+const SCENE_KEY = /^(p:[0-9a-f]{32}|m:[0-9a-f]{16}|a:[0-9]+)$/;
+const CHANGE_KEY = /^c:[^:]+:(p:[0-9a-f]{32}|m:[0-9a-f]{16}|a:[0-9]+)$/;
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const DIALOGUE: readonly DialogueLevel[] = ['silent', 'light', 'medium', 'heavy'];
+
+/* ── the response (the contract's shapes) ─────────────────────────────────── */
+
+interface SrScene {
+  key: string; label: string; slug: string; intExt: string | null; timeOfDay: string | null; eighths: number | null;
+  characters: { id: string; name: string; speaking: boolean; lines: number }[];
+  looks: { characterId: string; costumeId: string | null }[];
+  dialogueLines: number;
+  dialogueFromScript: DialogueLevel | null;
+  mood: { label: string | null; declined: boolean } | null;
+  input: SceneInput;
+}
+interface SrCostume { id: string; characterId: string; name: string; attrs: { colour: string | null; accent: string | null; silhouette: Silhouette | null; texture: number | null; motif: string | null; fabric: string | null } }
+interface SrStory {
+  hingeKey: string | null; endingKey: string | null; altEndingKey: string | null; shape: ShapeKey | null;
+  acts: { act2: string | null; act3: string | null };
+  hero: { crisis: string | null; quest: string | null; conquest: string | null };
+  system: { answers: ('yes' | 'no' | null)[]; notes: (string | null)[] };
+  culture: 'global' | 'india';
+}
+export interface SceneResearch {
+  script: { id: string; filename: string } | null;
+  archived: boolean;
+  vocab: ReturnType<typeof vocab>;
+  story: SrStory;
+  characters: { id: string; name: string; skinTone: number | null }[];
+  costumes: SrCostume[];
+  scenes: SrScene[];
+  analysis: { scenes: Record<string, SceneAnalysis>; film: FilmAnalysis };
+}
+
+/* ── reading ──────────────────────────────────────────────────────────────── */
+
+interface Loaded {
+  production: { id: string; archived: boolean };
+  body: SceneResearch;
+  film: EngineFilm;
+  /** On-screen character ids per scene key. */
+  castOf: Map<string, Set<string>>;
+  costumeKeys: Set<string>;
+}
+
+const EMPTY_STORY = (): SrStory => ({
+  hingeKey: null, endingKey: null, altEndingKey: null, shape: null,
+  acts: { act2: null, act3: null }, hero: { crisis: null, quest: null, conquest: null },
+  system: { answers: Array.from({ length: 7 }, () => null), notes: Array.from({ length: 7 }, () => null) },
+  culture: 'global',
+});
+
+type Failure = { code: 400 | 404; error: string };
+
+async function load(tx: OrgTx, query: unknown): Promise<Loaded | Failure> {
+  const q = (query ?? {}) as Record<string, unknown>;
+  const projectId = typeof q['projectId'] === 'string' && UUID.test(q['projectId']) ? q['projectId'] : null;
+  if (projectId === null) return { code: 400, error: 'projectId query parameter is required and must be a uuid' };
+  const [production] = await tx<{ id: string; archived: boolean }[]>`
+    select id, archived_at is not null as archived from projects where id = ${projectId}::uuid`;
+  if (production === undefined) return { code: 404, error: 'production not found' };
+
+  let script: { id: string; filename: string } | undefined;
+  const asked = q['script'];
+  if (asked !== undefined && asked !== '') {
+    if (typeof asked !== 'string' || !UUID.test(asked)) return { code: 400, error: 'script must be a uuid' };
+    [script] = await tx<{ id: string; filename: string }[]>`
+      select id, filename from scripts where id = ${asked}::uuid and project_id = ${projectId}::uuid`;
+    if (script === undefined) return { code: 404, error: 'script not found' };
+  } else {
+    [script] = await tx<{ id: string; filename: string }[]>`
+      select id, filename from scripts where project_id = ${projectId}::uuid and status = 'ready'
+      order by created_at desc, id desc limit 1`;
+  }
+
+  const story = await readStory(tx, projectId);
+  const skinRows = await tx<{ character_id: string; skin_tone: number | null }[]>`
+    select character_id, skin_tone from scene_research_characters where project_id = ${projectId}::uuid`;
+  const skin = new Map(skinRows.map((r) => [r.character_id, r.skin_tone]));
+
+  if (script === undefined) {
+    const film: EngineFilm = { scenes: [], looks: new Map(), skin, story: { ...story, culture: story.culture } };
+    return {
+      production, film, castOf: new Map(), costumeKeys: new Set(),
+      body: { script: null, archived: production.archived, vocab: vocab(), story, characters: [], costumes: [], scenes: [], analysis: analyseAll(film) },
+    };
+  }
+
+  const { scenes, log } = await loadBreakdown(tx, script.id);
+  const boundaries = await userBoundaries(tx, script.id, scenes, log);
+  const spans = deriveCostumes(scenes, boundaries);
+
+  /* The parser's own rows: who, by which cue, present or heard, and how many lines — per parsed scene. */
+  interface ParsedRow { fingerprint: string; character_id: string; cue: string; line_count: number }
+  const rows = await tx<ParsedRow[]>`
+    select s.fingerprint, sc.character_id, upper(btrim(sc.cue)) as cue, sc.line_count
+    from scene_characters sc join scenes s on s.id = sc.scene_id where s.script_id = ${script.id}::uuid`;
+  const byFingerprint = new Map<string, ParsedRow[]>();
+  const cueToId = new Map<string, string>();
+  for (const r of rows) {
+    byFingerprint.set(r.fingerprint, [...(byFingerprint.get(r.fingerprint) ?? []), r]);
+    cueToId.set(r.cue, r.character_id);
+  }
+  const roster = await tx<{ id: string; canonical_name: string; normalized: string }[]>`
+    select id, canonical_name, normalized from characters where project_id = ${projectId}::uuid`;
+  const nameOf = new Map(roster.map((c) => [c.id, c.canonical_name]));
+  const byNormalized = new Map(roster.map((c) => [c.normalized.toUpperCase(), c.id]));
+  const idOfCue = (cue: string): string | null => {
+    const up = cue.trim().toUpperCase();
+    return cueToId.get(up) ?? byNormalized.get(up) ?? byNormalized.get(up.replace(/[^A-Z0-9 ]/g, '').replace(/\s+/g, ' ').trim()) ?? null;
+  };
+
+  /* Which costume each character wears in each scene: the derivation's own spans, by its change key. */
+  const wearing = new Map<string, string>();
+  for (const span of spans) for (const sceneId of span.sceneRowIds) wearing.set(`${sceneId}|${span.character}`, span.changeKey);
+
+  const inputs = await readInputs(tx, projectId);
+  const slugCount = new Map<string, number>();
+  for (const s of scenes) slugCount.set(s.slug, (slugCount.get(s.slug) ?? 0) + 1);
+
+  const outScenes: SrScene[] = [];
+  const engineScenes: EngineScene[] = [];
+  const castOf = new Map<string, Set<string>>();
+  const appearing: string[] = [];
+  for (const s of scenes) {
+    const key = breakdownKeyOf(s);
+    /* A breakdown key outside the vocabulary is a broken invariant, not a scene to leave out: leaving it out
+       would analyse a film with a scene missing and say nothing (CLAUDE.md, throw on a confident falsehood). */
+    if (!SCENE_KEY.test(key)) throw new Error(`impossible: scene key ${key} is outside the p:/m:/a: vocabulary`);
+    const fingerprints = s.origin === 'merged' ? (s.mergedFrom ?? []).map((c) => c.fingerprint) : s.origin === 'parsed' ? [s.fingerprint] : [];
+    const parsedRows = fingerprints.flatMap((f) => byFingerprint.get(f) ?? []);
+    const linesOf = new Map<string, number>();
+    for (const r of parsedRows) linesOf.set(r.character_id, (linesOf.get(r.character_id) ?? 0) + r.line_count);
+    const dialogueLines = parsedRows.reduce((n, r) => n + r.line_count, 0);
+
+    const chars: SrScene['characters'] = [];
+    const looks: SrScene['looks'] = [];
+    const engineLooks = new Map<string, string | null>();
+    for (const c of s.characters) {
+      if (!c.physicallyPresent) continue;
+      const id = idOfCue(c.cue);
+      if (id === null || chars.some((x) => x.id === id)) continue;
+      chars.push({ id, name: nameOf.get(id) ?? c.cue, speaking: c.speaking, lines: linesOf.get(id) ?? 0 });
+      const change = wearing.get(`${s.id}|${c.cue.trim().toUpperCase()}`) ?? null;
+      looks.push({ characterId: id, costumeId: change });
+      engineLooks.set(id, change);
+      if (!appearing.includes(id)) appearing.push(id);
+    }
+    castOf.set(key, new Set(chars.map((c) => c.id)));
+    const meta = s.metadata as { moodLabel?: unknown; moodTag?: unknown; moodDeclined?: unknown } | null;
+    const label = typeof meta?.moodLabel === 'string' ? meta.moodLabel : typeof meta?.moodTag === 'string' ? meta.moodTag : null;
+    const numbered = s.displayNumber !== null && s.displayNumber !== '' ? `Sc ${s.displayNumber} · ` : '';
+    const page = numbered === '' && (slugCount.get(s.slug) ?? 0) > 1 && s.pageStart !== null ? ` · page ${s.pageStart}` : '';
+    const input = inputs.get(key) ?? EMPTY_INPUT;
+    const fromScript = s.origin === 'added' ? null : dialogueLevelOf(dialogueLines);
+    outScenes.push({
+      key, label: `${numbered}${s.slug}${page}`, slug: s.slug, intExt: s.intExt, timeOfDay: s.timeOfDay,
+      eighths: s.eighths ?? null, characters: chars, looks, dialogueLines, dialogueFromScript: fromScript,
+      mood: meta === null ? null : { label, declined: meta.moodDeclined === true },
+      input,
+    });
+    engineScenes.push({ key, timeOfDay: s.timeOfDay, cast: chars.map((c) => ({ id: c.id, name: c.name })), looks: engineLooks, dialogueFromScript: fromScript, input });
+  }
+
+  /* The costumes worn ON SCREEN somewhere in the draft, numbered within their character in document order (the
+     derivation's own numbering, so "costume 2 of 3" agrees with the costume plot), with what the designer said. A
+     span the derivation keeps for a voice-only speaker is worn in no frame, so it is not one of the tool's costumes. */
+  const wornOnScreen = new Set(outScenes.flatMap((s) => s.looks.flatMap((l) => (l.costumeId === null ? [] : [l.costumeId]))));
+  const stored = await tx<{ change_key: string; colour: string | null; accent: string | null; silhouette: Silhouette | null; texture: number | null; motif: string | null; fabric: string | null }[]>`
+    select change_key, colour, accent, silhouette, texture, motif, fabric from scene_research_looks where project_id = ${projectId}::uuid`;
+  const attrsOf = new Map(stored.map((r) => [r.change_key, r]));
+  const totals = new Map<string, number>();
+  for (const sp of spans) totals.set(sp.character, (totals.get(sp.character) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  const costumes: SrCostume[] = [];
+  const engineCostumes = new Map<string, EngineLook>();
+  for (const sp of spans as readonly Costume[]) {
+    const characterId = idOfCue(sp.character);
+    if (characterId === null) continue;
+    const ordinal = (seen.get(sp.character) ?? 0) + 1;
+    seen.set(sp.character, ordinal);
+    if (!wornOnScreen.has(sp.changeKey)) continue;
+    const a = attrsOf.get(sp.changeKey);
+    const attrs = {
+      colour: a?.colour ?? null, accent: a?.accent ?? null, silhouette: a?.silhouette ?? null,
+      texture: a?.texture ?? null, motif: a?.motif ?? null, fabric: a?.fabric ?? null,
+    };
+    const name = `${nameOf.get(characterId) ?? sp.character} · costume ${ordinal} of ${totals.get(sp.character) ?? ordinal}`;
+    costumes.push({ id: sp.changeKey, characterId, name, attrs });
+    engineCostumes.set(sp.changeKey, { characterId, name, ...attrs });
+  }
+
+  const film: EngineFilm = { scenes: engineScenes, looks: engineCostumes, skin, story: { ...story } };
+  return {
+    production, film, castOf, costumeKeys: new Set(costumes.map((c) => c.id)),
+    body: {
+      script, archived: production.archived, vocab: vocab(), story,
+      characters: appearing.map((id) => ({ id, name: nameOf.get(id) ?? '', skinTone: skin.get(id) ?? null })),
+      costumes, scenes: outScenes, analysis: analyseAll(film),
+    },
+  };
+}
+
+async function readInputs(tx: OrgTx, projectId: string): Promise<Map<string, SceneInput>> {
+  const rows = await tx<{
+    scene_key: string; light: string | null; set_colour: string | null; tension: number | null; action: number | null;
+    dialogue: DialogueLevel | null; emotion: EmotionKey | null; intent: IntentKey | null; focal_character_id: string | null;
+    drama: string | null; takeaway: string | null; pixar_stage: number | null;
+    statement_who: string | null; statement_what: string | null; statement_why: string | null;
+  }[]>`select scene_key, light, set_colour, tension, action, dialogue, emotion, intent, focal_character_id, drama, takeaway,
+         pixar_stage, statement_who, statement_what, statement_why
+       from scene_research_scenes where project_id = ${projectId}::uuid`;
+  return new Map(rows.map((r) => [r.scene_key, {
+    light: r.light, setColour: r.set_colour, tension: r.tension, action: r.action, dialogue: r.dialogue, emotion: r.emotion,
+    intent: r.intent, focalCharacterId: r.focal_character_id, drama: r.drama, takeaway: r.takeaway, pixarStage: r.pixar_stage,
+    statement: { who: r.statement_who, what: r.statement_what, why: r.statement_why },
+  }]));
+}
+
+async function readStory(tx: OrgTx, projectId: string): Promise<SrStory> {
+  const story = EMPTY_STORY();
+  const [s] = await tx<{
+    hinge_key: string | null; ending_key: string | null; alt_ending_key: string | null; shape: ShapeKey | null;
+    act2_key: string | null; act3_key: string | null; crisis_key: string | null; quest_key: string | null; conquest_key: string | null;
+    culture: 'global' | 'india';
+  }[]>`select hinge_key, ending_key, alt_ending_key, shape, act2_key, act3_key, crisis_key, quest_key, conquest_key, culture
+       from scene_research_story where project_id = ${projectId}::uuid`;
+  if (s !== undefined) {
+    story.hingeKey = s.hinge_key; story.endingKey = s.ending_key; story.altEndingKey = s.alt_ending_key; story.shape = s.shape;
+    story.acts = { act2: s.act2_key, act3: s.act3_key };
+    story.hero = { crisis: s.crisis_key, quest: s.quest_key, conquest: s.conquest_key };
+    story.culture = s.culture;
+  }
+  const system = await tx<{ step: number; answer: 'yes' | 'no' | null; note: string | null }[]>`
+    select step, answer, note from scene_research_system where project_id = ${projectId}::uuid`;
+  for (const r of system) {
+    story.system.answers[r.step - 1] = r.answer;
+    story.system.notes[r.step - 1] = r.note;
+  }
+  return story;
+}
+
+/* ── validating a body, whole, before anything is written ─────────────────── */
+
+class Refused extends Error {}
+const refuse = (message: string): never => { throw new Refused(message); };
+
+function textOrNull(v: unknown, field: string, max: number): string | null {
+  if (v === null) return null;
+  if (typeof v !== 'string') return refuse(`${field} must be text or null`);
+  const t = v.trim();
+  if (t === '') return null;
+  if (t.length > max) return refuse(`${field} is longer than ${max} characters`);
+  return t;
+}
+function intOrNull(v: unknown, field: string, lo: number, hi: number): number | null {
+  if (v === null) return null;
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < lo || v > hi) return refuse(`${field} must be a whole number from ${lo} to ${hi}, or null`);
+  return v;
+}
+function oneOf<T extends string>(v: unknown, field: string, allowed: readonly T[]): T | null {
+  if (v === null) return null;
+  if (typeof v !== 'string' || !(allowed as readonly string[]).includes(v)) return refuse(`${field} must be one of ${allowed.join(', ')}, or null`);
+  return v as T;
+}
+function hexOrNull(v: unknown, field: string): string | null {
+  if (v === null) return null;
+  if (typeof v !== 'string' || !HEX.test(v)) return refuse(`${field} must be a colour like #1a2b3c, or null`);
+  return v.toLowerCase();
+}
+function sceneKeyOrNull(v: unknown, field: string, keys: ReadonlySet<string>): string | null {
+  if (v === null) return null;
+  if (typeof v !== 'string' || !SCENE_KEY.test(v)) return refuse(`${field} must be a scene key (p:, m: or a:), or null`);
+  if (!keys.has(v)) return refuse(`${field} is not a scene of this draft`);
+  return v;
+}
+function objectBody(body: unknown): Record<string, unknown> {
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) return refuse('send an object');
+  return body as Record<string, unknown>;
+}
+const has = (b: Record<string, unknown>, k: string): boolean => Object.prototype.hasOwnProperty.call(b, k);
+
+/* ── routes ───────────────────────────────────────────────────────────────── */
+
+export function registerSceneResearch(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
+  /** Load, refuse an archived production, validate the body against what was loaded, then write. */
+  const write = (run: (tx: OrgTx, l: Loaded, body: Record<string, unknown>, userId: string, params: Record<string, string>) => Promise<void>) =>
+    orgRoute(async ({ tx, membership, request, reply }) => {
+      const l = await load(tx, request.query);
+      if ('error' in l) return reply.code(l.code).send({ error: l.error });
+      if (l.production.archived) return reply.code(409).send({ error: ARCHIVED_SENTENCE });
+      try {
+        await run(tx, l, objectBody(request.body), membership.userId, request.params as Record<string, string>);
+      } catch (e) {
+        if (e instanceof Refused) return reply.code(400).send({ error: e.message });
+        if (e instanceof NotFound) return reply.code(404).send({ error: e.message });
+        throw e;
+      }
+      const fresh = await load(tx, request.query);
+      if ('error' in fresh) return reply.code(fresh.code).send({ error: fresh.error });
+      return fresh.body;
+    });
+
+  app.get('/v1/scene-research', orgRoute(async ({ tx, request, reply }) => {
+    const l = await load(tx, request.query);
+    if ('error' in l) return reply.code(l.code).send({ error: l.error });
+    return l.body;
+  }));
+
+  app.put('/v1/scene-research/scenes/:key', write(async (tx, l, b, userId, params) => {
+    const key = params['key'] ?? '';
+    if (!SCENE_KEY.test(key)) refuse('the scene must be named by its key (p:, m: or a:)');
+    const cast = l.castOf.get(key);
+    if (cast === undefined) throw new NotFound('That scene is not in this draft.');
+    const bad = unknownFields(b, ['light', 'setColour', 'tension', 'action', 'dialogue', 'emotion', 'intent', 'focalCharacterId', 'drama', 'takeaway', 'pixarStage', 'statement']);
+    if (bad.length > 0) refuse(`unknown field(s): ${bad.join(', ')}`);
+    const set: Record<string, string | number | null> = {};
+    if (has(b, 'light')) set['light'] = textOrNull(b['light'], 'light', 120);
+    if (has(b, 'setColour')) set['set_colour'] = hexOrNull(b['setColour'], 'setColour');
+    if (has(b, 'tension')) set['tension'] = intOrNull(b['tension'], 'tension', 0, 10);
+    if (has(b, 'action')) set['action'] = intOrNull(b['action'], 'action', 0, 10);
+    if (has(b, 'dialogue')) set['dialogue'] = oneOf(b['dialogue'], 'dialogue', DIALOGUE);
+    if (has(b, 'emotion')) set['emotion'] = oneOf(b['emotion'], 'emotion', EMOTION_KEYS);
+    if (has(b, 'intent')) set['intent'] = oneOf(b['intent'], 'intent', INTENT_KEYS);
+    if (has(b, 'focalCharacterId')) {
+      const v = b['focalCharacterId'];
+      if (v !== null && (typeof v !== 'string' || !UUID.test(v))) refuse('focalCharacterId must be a character id, or null');
+      if (typeof v === 'string' && !cast.has(v)) refuse('the focal character must be someone on screen in this scene');
+      set['focal_character_id'] = v as string | null;
+    }
+    if (has(b, 'drama')) set['drama'] = textOrNull(b['drama'], 'drama', 1000);
+    if (has(b, 'takeaway')) set['takeaway'] = textOrNull(b['takeaway'], 'takeaway', 1000);
+    if (has(b, 'pixarStage')) set['pixar_stage'] = intOrNull(b['pixarStage'], 'pixarStage', 1, 6);
+    if (has(b, 'statement')) {
+      const st = objectBody(b['statement']);
+      const extra = unknownFields(st, ['who', 'what', 'why']);
+      if (extra.length > 0) refuse(`unknown field(s) in statement: ${extra.join(', ')}`);
+      if (has(st, 'who')) set['statement_who'] = textOrNull(st['who'], 'statement.who', 300);
+      if (has(st, 'what')) set['statement_what'] = textOrNull(st['what'], 'statement.what', 300);
+      if (has(st, 'why')) set['statement_why'] = textOrNull(st['why'], 'statement.why', 300);
+    }
+    if (Object.keys(set).length === 0) refuse('nothing to change');
+    const row = { org_id: await orgOf(tx, l.production.id), project_id: l.production.id, scene_key: key, ...set, updated_by: userId };
+    await tx`insert into scene_research_scenes ${tx(row)}
+      on conflict (project_id, scene_key) do update set ${tx({ ...set, updated_by: userId })}, updated_at = now()`;
+  }));
+
+  app.put('/v1/scene-research/story', write(async (tx, l, b, userId) => {
+    const bad = unknownFields(b, ['hingeKey', 'endingKey', 'altEndingKey', 'shape', 'acts', 'hero', 'system', 'culture']);
+    if (bad.length > 0) refuse(`unknown field(s): ${bad.join(', ')}`);
+    const keys = new Set(l.castOf.keys());
+    const set: Record<string, string | null> = {};
+    if (has(b, 'hingeKey')) set['hinge_key'] = sceneKeyOrNull(b['hingeKey'], 'hingeKey', keys);
+    if (has(b, 'endingKey')) set['ending_key'] = sceneKeyOrNull(b['endingKey'], 'endingKey', keys);
+    if (has(b, 'altEndingKey')) set['alt_ending_key'] = sceneKeyOrNull(b['altEndingKey'], 'altEndingKey', keys);
+    if (has(b, 'shape')) set['shape'] = oneOf(b['shape'], 'shape', SHAPE_KEYS);
+    if (has(b, 'acts')) {
+      const a = objectBody(b['acts']);
+      const extra = unknownFields(a, ['act2', 'act3']);
+      if (extra.length > 0) refuse(`unknown field(s) in acts: ${extra.join(', ')}`);
+      if (has(a, 'act2')) set['act2_key'] = sceneKeyOrNull(a['act2'], 'acts.act2', keys);
+      if (has(a, 'act3')) set['act3_key'] = sceneKeyOrNull(a['act3'], 'acts.act3', keys);
+    }
+    if (has(b, 'hero')) {
+      const h = objectBody(b['hero']);
+      const extra = unknownFields(h, ['crisis', 'quest', 'conquest']);
+      if (extra.length > 0) refuse(`unknown field(s) in hero: ${extra.join(', ')}`);
+      if (has(h, 'crisis')) set['crisis_key'] = sceneKeyOrNull(h['crisis'], 'hero.crisis', keys);
+      if (has(h, 'quest')) set['quest_key'] = sceneKeyOrNull(h['quest'], 'hero.quest', keys);
+      if (has(h, 'conquest')) set['conquest_key'] = sceneKeyOrNull(h['conquest'], 'hero.conquest', keys);
+    }
+    if (has(b, 'culture')) {
+      const c = b['culture'];
+      if (c !== 'global' && c !== 'india') refuse('culture must be global or india');
+      set['culture'] = c as string;
+    }
+    let answers: ('yes' | 'no' | null)[] | null = null;
+    let notes: (string | null)[] | null = null;
+    if (has(b, 'system')) {
+      const s = objectBody(b['system']);
+      const extra = unknownFields(s, ['answers', 'notes']);
+      if (extra.length > 0) refuse(`unknown field(s) in system: ${extra.join(', ')}`);
+      if (has(s, 'answers')) {
+        const v = s['answers'];
+        if (!Array.isArray(v) || v.length !== 7) refuse('system.answers must list all seven steps');
+        answers = (v as unknown[]).map((x, i) => oneOf(x, `system.answers[${i}]`, ['yes', 'no'] as const));
+      }
+      if (has(s, 'notes')) {
+        const v = s['notes'];
+        if (!Array.isArray(v) || v.length !== 7) refuse('system.notes must list all seven steps');
+        notes = (v as unknown[]).map((x, i) => textOrNull(x, `system.notes[${i}]`, 2000));
+      }
+    }
+    if (Object.keys(set).length === 0 && answers === null && notes === null) refuse('nothing to change');
+    const org = await orgOf(tx, l.production.id);
+    if (Object.keys(set).length > 0) {
+      await tx`insert into scene_research_story ${tx({ project_id: l.production.id, org_id: org, ...set, updated_by: userId })}
+        on conflict (project_id) do update set ${tx({ ...set, updated_by: userId })}, updated_at = now()`;
+    }
+    for (let i = 0; i < 7; i += 1) {
+      const step: Record<string, string | null> = {};
+      if (answers !== null) step['answer'] = answers[i] ?? null;
+      if (notes !== null) step['note'] = notes[i] ?? null;
+      if (Object.keys(step).length === 0) continue;
+      await tx`insert into scene_research_system ${tx({ project_id: l.production.id, org_id: org, step: i + 1, ...step })}
+        on conflict (project_id, step) do update set ${tx(step)}, updated_at = now()`;
+    }
+  }));
+
+  app.put('/v1/scene-research/costumes/:id', write(async (tx, l, b, userId, params) => {
+    const key = params['id'] ?? '';
+    if (!CHANGE_KEY.test(key)) refuse('the costume must be named by its change key');
+    if (!l.costumeKeys.has(key)) throw new NotFound('That costume is not in this draft.');
+    const bad = unknownFields(b, ['colour', 'accent', 'silhouette', 'texture', 'motif', 'fabric']);
+    if (bad.length > 0) refuse(`unknown field(s): ${bad.join(', ')}`);
+    const set: Record<string, string | number | null> = {};
+    if (has(b, 'colour')) set['colour'] = hexOrNull(b['colour'], 'colour');
+    if (has(b, 'accent')) set['accent'] = hexOrNull(b['accent'], 'accent');
+    if (has(b, 'silhouette')) set['silhouette'] = oneOf(b['silhouette'], 'silhouette', SILHOUETTES);
+    if (has(b, 'texture')) set['texture'] = intOrNull(b['texture'], 'texture', 0, 10);
+    if (has(b, 'motif')) set['motif'] = textOrNull(b['motif'], 'motif', 120);
+    if (has(b, 'fabric')) set['fabric'] = textOrNull(b['fabric'], 'fabric', 120);
+    if (Object.keys(set).length === 0) refuse('nothing to change');
+    const org = await orgOf(tx, l.production.id);
+    await tx`insert into scene_research_looks ${tx({ org_id: org, project_id: l.production.id, change_key: key, ...set, updated_by: userId })}
+      on conflict (project_id, change_key) do update set ${tx({ ...set, updated_by: userId })}, updated_at = now()`;
+  }));
+
+  app.put('/v1/scene-research/characters/:id', write(async (tx, l, b, _userId, params) => {
+    const id = params['id'] ?? '';
+    if (!UUID.test(id)) refuse('the character must be named by its id');
+    if (!l.body.characters.some((c) => c.id === id)) throw new NotFound('That character is not in this draft.');
+    const bad = unknownFields(b, ['skinTone']);
+    if (bad.length > 0) refuse(`unknown field(s): ${bad.join(', ')}`);
+    if (!has(b, 'skinTone')) refuse('nothing to change');
+    const tone = intOrNull(b['skinTone'], 'skinTone', 1, 6);
+    const org = await orgOf(tx, l.production.id);
+    await tx`insert into scene_research_characters ${tx({ character_id: id, org_id: org, project_id: l.production.id, skin_tone: tone })}
+      on conflict (character_id) do update set skin_tone = ${tone}, updated_at = now()`;
+  }));
+
+  app.get('/v1/scene-research/suggest', orgRoute(async ({ tx, request, reply }) => {
+    const l = await load(tx, request.query);
+    if ('error' in l) return reply.code(l.code).send({ error: l.error });
+    const q = request.query as Record<string, unknown>;
+    const at = l.film.scenes.findIndex((s) => s.key === q['scene']);
+    if (at < 0) return reply.code(404).send({ error: 'That scene is not in this draft.' });
+    const character = typeof q['character'] === 'string' ? q['character'] : '';
+    return suggest(l.film, at, character);
+  }));
+}
+
+class NotFound extends Error {}
+
+/** The production's org, for a row's org_id: the transaction's org already, read rather than assumed. */
+async function orgOf(tx: OrgTx, projectId: string): Promise<string> {
+  const [p] = await tx<{ org_id: string }[]>`select org_id from projects where id = ${projectId}::uuid`;
+  if (p === undefined) throw new Error(`impossible: production ${projectId} vanished inside its own transaction`);
+  return p.org_id;
+}
