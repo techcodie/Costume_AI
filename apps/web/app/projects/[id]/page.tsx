@@ -13,6 +13,7 @@ import { ProjectView, type PvDetails, type PvMember, type PvStar } from '../../.
 import type { PcCharacter, PcPlan } from '../../../components/pc/CharacterCard';
 import { loadProject } from '../../../lib/project-profile';
 import { apiFetch, readSession } from '../../../lib/proxy';
+import type { ScheduleSummary } from '../../../lib/schedule';
 import type { Workspace } from '../../../lib/budget-workspace';
 
 export const dynamic = 'force-dynamic';
@@ -31,12 +32,13 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   }
   const p = loaded.value;
   const rec = (c: string): string => `/v1/projects/${id}/records/${c}`;
-  const [details, stars, team, chars, ws] = await Promise.all([
+  const [details, stars, team, chars, ws, schedule] = await Promise.all([
     apiFetch<PvDetails>(session, rec('details')).catch(() => null),
     apiFetch<{ items?: PvStar[] }>(session, rec('star-cast')).catch(() => null),
     apiFetch<{ items?: PvMember[] }>(session, rec('team')).catch(() => null),
     apiFetch<{ characters?: PcCharacter[]; measureTotal?: number }>(session, `/v1/studio/characters?projectId=${encodeURIComponent(id)}`).catch(() => null),
     apiFetch<Workspace>(session, `/v1/projects/${id}/budget-workspace`).catch(() => null),
+    apiFetch<ScheduleSummary>(session, `/v1/schedule/summary?projectId=${encodeURIComponent(id)}`).catch(() => null),
   ]);
   /* The plan's priced costumes, summed per character; the unpriced counted. */
   let budget: { targetMinor: number | null; currency: string | null; byCharacter: Map<string, PcPlan> } | null = null;
@@ -68,6 +70,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             current={session.projectId === p.id}
             currentProjectId={session.projectId}
             today={today}
+            schedule={schedule !== null && schedule.ok ? schedule.body : null}
           />
         </div>
       </div>

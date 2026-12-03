@@ -10,6 +10,7 @@ import { CharacterLooks } from '../../../components/CharacterProfileFrame';
 import { CharacterPage } from '../../../components/pc/CharacterPage';
 import { completeness } from '../../../components/pc/CharacterFrame';
 import { OverviewTab } from '../../../components/pc/CharacterTabs';
+import { NextFitting } from '../../../components/schedule/NextFitting';
 import { sceneLabel } from '../../../lib/entities';
 
 export const dynamic = 'force-dynamic';
@@ -30,6 +31,8 @@ export default async function Page({ params, searchParams }: {
         <>
           <OverviewTab characterId={c.id} projectId={c.projectId} name={c.canonicalName} checks={completeness(page)} actors={page.actors}
             plan={page.plan} archived={page.card.archived} />
+          {/* The production's schedule (0151): this character's next fitting. */}
+          <NextFitting characterId={c.id} projectId={c.projectId} name={c.canonicalName} />
           <div className="pc-card" style={{ marginTop: 14 }} data-testid="pc-costumes">
             <h3 style={{ fontSize: 24 }}>Costumes</h3>
             <p className="pc-mut" style={{ margin: '4px 0 10px', fontSize: 13 }}>Each costume, the scenes it is worn in, and its sheet for the tailor.</p>

@@ -1,0 +1,12 @@
+/* Call sheets (0151): the tables, in the teacher's 2 December look, and paper. */
+.cs-table { display: block; overflow-x: auto; width: 100%; border-collapse: collapse; font-size: 13px; }
+.cs-table th { text-align: left; font: 500 10.5px var(--pc-fm); letter-spacing: .08em; text-transform: uppercase; color: var(--pc-mut); padding: 6px 8px; }
+.cs-table td { padding: 7px 8px; border-top: 1px solid var(--pc-soft2); vertical-align: top; }
+.cs-table input { border: 0; border-bottom: 1.5px solid var(--pc-soft2); background: transparent; padding: 3px 2px; font: inherit; max-width: 160px; }
+.cs-paper { background: #fff; color: #111; }
+.cs-paper .cs-table { display: table; }
+.cs-paper .cs-table td { border-top: 1px solid #ccc; }
+@media print {
+  [data-testid="call-sheet-print"] .cs-noprint { display: none; }
+  [data-testid="call-sheet-print"] { padding: 0; }
+}

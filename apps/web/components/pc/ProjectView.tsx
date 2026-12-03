@@ -22,6 +22,7 @@ import { PC_COLOUR, PC_MIX, activeLabel, inrMinor, lakh, typeLabel } from '../..
 import { PROJECT_STATUS_LABEL } from '../../lib/project-status';
 import { projectTabs } from '../../lib/project-tabs';
 import { hrefFor } from '../../lib/entities';
+import { shootDaysText, type ScheduleSummary } from '../../lib/schedule';
 import { ConnectedPanel } from '../ConnectedPanel';
 import { NextStep } from '../NextStep';
 import { RecordVisit } from '../RecordVisit';
@@ -63,9 +64,11 @@ function Donut({ items, center, sub }: { items: [string, number][]; center: stri
   );
 }
 
-export function ProjectView({ p, details, stars, members, characters, measureTotal, budget, current, currentProjectId, today }: {
+export function ProjectView({ p, details, stars, members, characters, measureTotal, budget, current, currentProjectId, today, schedule = null }: {
   p: PvProject; details: PvDetails | null; stars: PvStar[] | null; members: PvMember[] | null; characters: PcCharacter[] | null;
   measureTotal: number; budget: PvBudget | null; current: boolean; currentProjectId: string; today: string;
+  /** The production's schedule (0151): scheduled shoot days against the brief's, and the first scheduled fitting. Null when it could not be read. */
+  schedule?: ScheduleSummary | null;
 }): React.ReactElement {
   const planned = Number(str(details, 'plannedScenes') || NaN);
   const scenes = p.scenes !== null ? String(p.scenes) : Number.isFinite(planned) ? `~${planned}` : '–';
@@ -91,7 +94,10 @@ export function ProjectView({ p, details, stars, members, characters, measureTot
     ['Star cast added', (stars?.length ?? 0) > 0 || chars.some((c) => c.actors.length > 0)],
     ['Script uploaded', p.scripts > 0],
     ['Measurements taken', chars.length > 0 && chars.every((c) => c.measured > 5)],
-    ['First fitting', fitting !== '' && fitting <= today, fitting === '' ? 'date not set' : fitting],
+    /* The first fitting on the schedule when there is one, said to be scheduled; else the brief's date, said to be planned. */
+    schedule?.firstFitting != null
+      ? ['First fitting', schedule.firstFitting.date <= today, `${schedule.firstFitting.date} · scheduled · ${schedule.firstFitting.characterName}`]
+      : ['First fitting', fitting !== '' && fitting <= today, fitting === '' ? 'date not set' : `${fitting} · planned`],
     ['Shoot starts', shoot !== '' && shoot <= today, shoot === '' ? 'date not set' : shoot],
   ];
   const status = p.status === null ? 'No status yet' : PROJECT_STATUS_LABEL[p.status] ?? p.status;
@@ -208,6 +214,11 @@ export function ProjectView({ p, details, stars, members, characters, measureTot
               </div>
             ))}
           </div>
+          {schedule === null ? null : (
+            <p className="pc-mut pc-mono" style={{ fontSize: 12, margin: '8px 0' }} data-testid="pc-project-shoot-days">
+              {current ? <Link href="/schedules" className="pc-a" style={{ textDecoration: 'underline' }}>{shootDaysText(schedule)}</Link> : shootDaysText(schedule)}
+            </p>
+          )}
           <OpenSceneStudio projectId={p.id} current={current} />
           <Link className="pc-btn pc-a" href={hrefFor('production', p.id, { view: 'brief' })} style={{ marginTop: 8, width: '100%', display: 'block' }} data-testid="pc-edit-brief">Edit the brief</Link>
           {/* What this production is connected to (Update 5, Prompt 15b), and it joins your Recent items. */}
