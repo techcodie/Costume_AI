@@ -12,9 +12,9 @@ import { readSession } from '../../lib/proxy';
 export const dynamic = 'force-dynamic';
 
 export default async function Transcription({ searchParams }: {
-  searchParams: Promise<{ tab?: string; transcript?: string }>;
+  searchParams: Promise<{ tab?: string; transcript?: string; link?: string }>;
 }): Promise<React.ReactElement> {
-  const { tab, transcript } = await searchParams;
+  const { tab, transcript, link } = await searchParams;
   const session = await readSession();
   const title = <>Video <em>transcription</em></>;
   if (session === null) return <PageShell active="transcription" title={title} crumb="Not signed in"><NoSession /></PageShell>;
@@ -24,6 +24,7 @@ export default async function Transcription({ searchParams }: {
         orgId={session.orgId}
         tab={tab === 'transcripts' ? 'transcripts' : 'videos'}
         transcriptId={transcript === undefined || transcript === '' ? null : transcript}
+        initialLink={typeof link === 'string' ? link.slice(0, 500) : ''}
       />
     </PageShell>
   );

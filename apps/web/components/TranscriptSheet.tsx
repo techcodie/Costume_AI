@@ -8,7 +8,7 @@
  * and found by id.
  */
 import { PrintButtonClient } from '../app/measurements/specs/[id]/print/PrintButtonClient';
-import { EMPTY_TRANSCRIPTION, TRANSCRIPTION, type TranscriptionDoc } from '../lib/transcripts';
+import { EMPTY_TRANSCRIPTION, TRANSCRIPTION, isAudio, mediaOfTranscript, transcriptionBase, type TranscriptionDoc } from '../lib/transcripts';
 import { useKeptCollection } from '../lib/use-kept-collection';
 import { provenanceLine, useTranscription } from '../lib/use-transcription';
 import { PrintTemplatePicker } from './PrintTemplatePicker';
@@ -17,12 +17,14 @@ export function TranscriptSheet({ orgId, orgName, transcriptId }: { orgId: strin
   const { state, value: doc } = useKeptCollection<TranscriptionDoc>(TRANSCRIPTION, null, EMPTY_TRANSCRIPTION);
   // Who wrote the lines (Update 5, Prompt 10d): the team, or a speech service and when.
   const { status } = useTranscription(transcriptId);
-  const back = `/transcription?transcript=${encodeURIComponent(transcriptId)}`;
   if (state === 'loading') return <main className="print-sheet"><p className="no-print">Reading the transcript…</p></main>;
   if (state === 'unavailable') return <main className="print-sheet"><p role="alert">The transcripts could not be read; refresh to try again.</p></main>;
   const t = doc.transcripts.find((x) => x.id === transcriptId);
   if (t === undefined) return <main className="print-sheet"><p data-testid="transcript-print-missing">No such transcript.</p></main>;
   const video = doc.videos.find((v) => v.id === t.videoId);
+  // A recording's transcript goes back to Audio transcriptions, and says it is of a recording.
+  const audio = video !== undefined && isAudio(video);
+  const back = `${transcriptionBase(mediaOfTranscript(doc, t))}?transcript=${encodeURIComponent(transcriptId)}`;
   return (
     <main className="print-sheet" data-testid="transcript-print">
       <div className="no-print print-sheet__toolbar"><PrintButtonClient backHref={back} backLabel="Back to the transcript" /><PrintTemplatePicker /></div>
@@ -31,7 +33,7 @@ export function TranscriptSheet({ orgId, orgName, transcriptId }: { orgId: strin
         <h1 className="print-sheet__title">Transcript</h1>
         <dl className="print-sheet__meta">
           <dt>Of</dt><dd data-testid="transcript-print-title">{t.title}</dd>
-          <dt>Video</dt><dd>{video === undefined ? 'Removed' : video.url === '' ? 'Uploaded video' : video.url}</dd>
+          <dt>{audio ? 'Recording' : 'Video'}</dt><dd>{video === undefined ? 'Removed' : audio ? 'Uploaded recording' : video.url === '' ? 'Uploaded video' : video.url}</dd>
           <dt>Folder</dt><dd>{t.folder.trim() === '' ? 'Transcripts' : t.folder}</dd>
           <dt>Written</dt><dd>{new Date(t.updatedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}</dd>
         </dl>

@@ -29,8 +29,8 @@ import { asLink, youTubeId } from '../lib/knowledge';
 import { fileUrl, uploadFile } from '../lib/files';
 import { newId } from '../lib/new-id';
 import {
-  DEFAULT_FOLDER, EMPTY_TRANSCRIPTION, TRANSCRIPTION, foldersOf, formatTime, parseTranscript,
-  type Transcript, type TranscriptionDoc, type TranscriptVideo,
+  DEFAULT_FOLDER, EMPTY_TRANSCRIPTION, TRANSCRIPTION, foldersOf, formatTime, isAudio, mediaOfTranscript, parseTranscript, transcriptionBase,
+  type Transcript, type TranscriptionDoc, type TranscriptMedia, type TranscriptVideo,
 } from '../lib/transcripts';
 import { useKeptCollection } from '../lib/use-kept-collection';
 import type { ReadState } from '../lib/read-state';
@@ -39,24 +39,33 @@ import { KeptImports } from './KeptImports';
 import { YouTubeCard } from './KnowledgeMedia';
 import { toast } from './Toast';
 import { RecordNote } from './RecordNote';
-import { ServerVideo } from './ServerMedia';
+import { ServerAudio, ServerVideo } from './ServerMedia';
 import { SectionHead } from './SectionHead';
 import { SectionTabs } from './SectionTabs';
 import { FeatureOff } from './FeatureOff';
 import { isOff, useFeatures } from '../lib/features';
 
 const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
-const TABS = [
-  { key: 'videos', label: 'Videos', href: '/transcription' },
-  { key: 'transcripts', label: 'Transcripts', href: '/transcription?tab=transcripts' },
+/* Audio files are kept up to 100 MB (FILE_RULES.audio in the API's files route). */
+const MAX_AUDIO_BYTES = 100 * 1024 * 1024;
+const tabsFor = (media: TranscriptMedia) => [
+  { key: 'videos', label: media === 'audio' ? 'Recordings' : 'Videos', href: transcriptionBase(media) },
+  { key: 'transcripts', label: 'Transcripts', href: `${transcriptionBase(media)}?tab=transcripts` },
 ] as const;
+/** The items a page lists: Audio transcriptions its recordings, Video transcription its videos and links. */
+const itemsOf = (doc: TranscriptionDoc, media: TranscriptMedia): TranscriptVideo[] => doc.videos.filter((v) => isAudio(v) === (media === 'audio'));
 const dayOf = (iso: string): string => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
-export function TranscriptionDesk({ orgId, tab, transcriptId }: {
+export function TranscriptionDesk({ orgId, tab, transcriptId, media = 'video', initialLink = '' }: {
   orgId: string;
+  /** `?link=` — a YouTube link handed over from Costume AI Research, waiting in the add row to be added. */
+  initialLink?: string;
   tab: 'videos' | 'transcripts';
   transcriptId: string | null;
+  /** Video transcription, or Audio transcriptions (the teacher's Content Studio menu): the same transcripts, each page its own media. */
+  media?: TranscriptMedia;
 }): React.ReactElement {
+  const base = transcriptionBase(media);
   const { state, value: doc, save, error, reload } = useKeptCollection<TranscriptionDoc>(TRANSCRIPTION, null, EMPTY_TRANSCRIPTION);
   const write = (next: TranscriptionDoc): void => { void save(next); };
   const saveError = error === null ? null : <p className="tlib__error" role="alert" data-testid="vtr-save-error">Not saved: {error}</p>;
@@ -70,7 +79,7 @@ export function TranscriptionDesk({ orgId, tab, transcriptId }: {
       return (
         <div className="vtr" data-testid="transcript-missing">
           <RecordNote state={state} what="Videos and transcripts" />
-          {state === 'unavailable' ? null : <p className="know__hint">No such transcript. <Link href="/transcription?tab=transcripts">All transcripts</Link></p>}
+          {state === 'unavailable' ? null : <p className="know__hint">No such transcript. <Link href={`${base}?tab=transcripts`}>All transcripts</Link></p>}
         </div>
       );
     }
@@ -78,19 +87,25 @@ export function TranscriptionDesk({ orgId, tab, transcriptId }: {
   }
 
   const ready = state === 'ready';
-  const tabs = TABS.map((t) => ({ ...t, count: ready ? (t.key === 'videos' ? doc.videos.length : doc.transcripts.length) : null }));
+  const items = itemsOf(doc, media);
+  const transcripts = doc.transcripts.filter((t) => mediaOfTranscript(doc, t) === media);
+  const tabs = tabsFor(media).map((t) => ({ ...t, count: ready ? (t.key === 'videos' ? items.length : transcripts.length) : null }));
+  const what = media === 'audio' ? 'Recordings and transcripts' : 'Videos and transcripts';
   return (
-    <div className="vtr" data-testid="transcription">
-      <SectionHead title="Video transcription" testid="vtr-head"
-        line="Add a YouTube link or upload a video, then write or transcribe it — the transcript is filed in your folders and prints on your letterhead as a PDF." />
-      <RecordNote state={state} what="Videos and transcripts" />
+    <div className="vtr" data-testid="transcription" data-media={media}>
+      {media === 'audio'
+        ? <SectionHead title="Audio transcriptions" testid="vtr-head"
+            line="Upload a recording — a fitting, an interview, a voice note — then write or transcribe it; the transcript is filed in your folders and prints on your letterhead as a PDF." />
+        : <SectionHead title="Video transcription" testid="vtr-head"
+            line="Add a YouTube link or upload a video, then write or transcribe it — the transcript is filed in your folders and prints on your letterhead as a PDF." />}
+      <RecordNote state={state} what={what} />
       {saveError}
       <KeptImports orgId={orgId} collection={TRANSCRIPTION} onMoved={reload} />
-      <AddVideo doc={doc} write={write} ready={ready} folder={folder} setFolder={setFolder} />
-      <SectionTabs tabs={tabs} active={tab} label="Video transcription" testid="transcription-tab" />
+      <AddVideo doc={doc} write={write} ready={ready} folder={folder} setFolder={setFolder} media={media} initialLink={initialLink} />
+      <SectionTabs tabs={tabs} active={tab} label={media === 'audio' ? 'Audio transcriptions' : 'Video transcription'} testid="transcription-tab" />
       {tab === 'videos'
-        ? <Videos doc={doc} write={write} ready={ready} folder={folder} />
-        : <Transcripts doc={doc} />}
+        ? <Videos doc={doc} items={items} write={write} ready={ready} folder={folder} media={media} />
+        : <Transcripts transcripts={transcripts} media={media} />}
     </div>
   );
 }
@@ -101,14 +116,17 @@ export function TranscriptionDesk({ orgId, tab, transcriptId }: {
  * preview36 has it, suggesting the folders already kept ("Transcripts" when
  * left blank; a transcript's folder can still be changed as it is written).
  */
-function AddVideo({ doc, write, ready, folder, setFolder }: {
+function AddVideo({ doc, write, ready, folder, setFolder, media, initialLink }: {
+  initialLink: string;
   doc: TranscriptionDoc;
   write: (next: TranscriptionDoc) => void;
   ready: boolean;
   folder: string;
   setFolder: (f: string) => void;
+  media: TranscriptMedia;
 }): React.ReactElement {
-  const [link, setLink] = useState('');
+  /* Held, not added: the person still presses Add video, so nothing is created by following a link. */
+  const [link, setLink] = useState(media === 'audio' ? '' : initialLink);
   const [title, setTitle] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -121,13 +139,19 @@ function AddVideo({ doc, write, ready, folder, setFolder }: {
     setLink(''); setTitle('');
   };
 
+  const audio = media === 'audio';
   const upload = (f: File): void => {
-    if (!f.type.startsWith('video/')) { setProblem('That is not a video.'); return; }
-    if (f.size > MAX_VIDEO_BYTES) { setProblem('That video is over 200 MB; videos are kept up to 200 MB.'); return; }
+    if (audio) {
+      if (!f.type.startsWith('audio/')) { setProblem('That is not a recording: upload an MP3, M4A, WAV or OGG file.'); return; }
+      if (f.size > MAX_AUDIO_BYTES) { setProblem('That recording is over 100 MB; recordings are kept up to 100 MB.'); return; }
+    } else {
+      if (!f.type.startsWith('video/')) { setProblem('That is not a video.'); return; }
+      if (f.size > MAX_VIDEO_BYTES) { setProblem('That video is over 200 MB; videos are kept up to 200 MB.'); return; }
+    }
     setProblem(null);
-    void uploadFile(f, { kind: 'video' }).then((up) => {
-      if (!up.ok) { setProblem(`The video was not uploaded: ${up.error}`); return; }
-      write({ ...doc, videos: [{ id: newId(), title: title.trim() === '' ? f.name : title.trim(), url: '', fileId: up.file.id, addedAt: new Date().toISOString() }, ...doc.videos] });
+    void uploadFile(f, { kind: audio ? 'audio' : 'video' }).then((up) => {
+      if (!up.ok) { setProblem(`The ${audio ? 'recording' : 'video'} was not uploaded: ${up.error}`); return; }
+      write({ ...doc, videos: [{ id: newId(), title: title.trim() === '' ? f.name : title.trim(), url: '', fileId: up.file.id, fileType: up.file.contentType, addedAt: new Date().toISOString() }, ...doc.videos] });
       setTitle('');
     });
   };
@@ -135,13 +159,14 @@ function AddVideo({ doc, write, ready, folder, setFolder }: {
   const folders = [...new Set([DEFAULT_FOLDER, ...foldersOf(doc.transcripts)])];
   return (
     <>
-      <section className="vtr__add" aria-label="Add a video">
-        <input className="phx__input" aria-label="YouTube link" placeholder="Paste a YouTube link" value={link} onChange={(e) => setLink(e.target.value)} disabled={!ready} data-testid="vtr-link" />
+      <section className="vtr__add" aria-label={audio ? 'Add a recording' : 'Add a video'}>
+        {/* A recording is uploaded; only a video can be a YouTube link. */}
+        {audio ? null : <input className="phx__input" aria-label="YouTube link" placeholder="Paste a YouTube link" value={link} onChange={(e) => setLink(e.target.value)} disabled={!ready} data-testid="vtr-link" />}
         <input className="phx__input" aria-label="Title" placeholder="Title (optional)" value={title} onChange={(e) => setTitle(e.target.value)} disabled={!ready} data-testid="vtr-title" />
-        <button type="button" className="button button--ghost button--sm vtr__go" disabled={!ready || link.trim() === ''} onClick={addLink} data-testid="vtr-add">Add video <span aria-hidden="true">+</span></button>
+        {audio ? null : <button type="button" className="button button--ghost button--sm vtr__go" disabled={!ready || link.trim() === ''} onClick={addLink} data-testid="vtr-add">Add video <span aria-hidden="true">+</span></button>}
         <label className="button button--ghost button--sm know__upload vtr__go">
-          Upload video <span aria-hidden="true">↑</span>
-          <input type="file" accept="video/*" className="visually-hidden" disabled={!ready} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) upload(f); }} data-testid="vtr-upload" />
+          {audio ? 'Upload recording' : 'Upload video'} <span aria-hidden="true">↑</span>
+          <input type="file" accept={audio ? 'audio/*' : 'video/*'} className="visually-hidden" disabled={!ready} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) upload(f); }} data-testid="vtr-upload" />
         </label>
         <label className="vtr__folder-pick">
           <span>Save transcript in folder</span>
@@ -155,29 +180,33 @@ function AddVideo({ doc, write, ready, folder, setFolder }: {
   );
 }
 
-function Videos({ doc, write, ready, folder }: { doc: TranscriptionDoc; write: (next: TranscriptionDoc) => void; ready: boolean; folder: string }): React.ReactElement {
+function Videos({ doc, items, write, ready, folder, media }: {
+  doc: TranscriptionDoc; items: TranscriptVideo[]; write: (next: TranscriptionDoc) => void; ready: boolean; folder: string; media: TranscriptMedia;
+}): React.ReactElement {
   const router = useRouter();
+  const base = transcriptionBase(media);
   const start = (v: TranscriptVideo): void => {
     const existing = doc.transcripts.find((t) => t.videoId === v.id);
-    if (existing !== undefined) { router.push(`/transcription?transcript=${encodeURIComponent(existing.id)}`); return; }
+    if (existing !== undefined) { router.push(`${base}?transcript=${encodeURIComponent(existing.id)}`); return; }
     const t: Transcript = { id: newId(), videoId: v.id, title: v.title, folder: folder.trim() === '' ? DEFAULT_FOLDER : folder.trim(), lines: [], updatedAt: new Date().toISOString() };
     write({ ...doc, transcripts: [t, ...doc.transcripts] });
-    router.push(`/transcription?transcript=${encodeURIComponent(t.id)}`);
+    router.push(`${base}?transcript=${encodeURIComponent(t.id)}`);
   };
 
   return (
     <>
       {/* "No videos yet" only once the list has been read: before that it is not known, and
           the fields above are still switched off (unreadable is not empty). */}
-      {doc.videos.length === 0 ? (ready ? <p className="vtr__empty" data-testid="vtr-no-videos">No videos yet — paste a YouTube link or upload a video above.</p> : null) : (
+      {items.length === 0 ? (ready ? <p className="vtr__empty" data-testid="vtr-no-videos">{media === 'audio' ? 'No recordings yet — upload a recording above.' : 'No videos yet — paste a YouTube link or upload a video above.'}</p> : null) : (
         <ul className="vtr__videos">
-          {doc.videos.map((v) => {
+          {items.map((v) => {
             const yt = v.url === '' ? null : youTubeId(v.url);
             const written = doc.transcripts.find((t) => t.videoId === v.id);
             return (
               <li key={v.id} className="vtr__video" data-testid="vtr-video" data-video={v.id}>
                 <div className="vtr__media">
-                  {v.fileId !== '' ? <ServerVideo fileId={v.fileId} title={v.title} className="know__player" /> : yt !== null ? <YouTubeCard id={yt} title={v.title} /> : null}
+                  {v.fileId !== '' ? (isAudio(v) ? <ServerAudio fileId={v.fileId} name={v.title} className="know__player" /> : <ServerVideo fileId={v.fileId} title={v.title} className="know__player" />)
+                    : yt !== null ? <YouTubeCard id={yt} title={v.title} /> : null}
                 </div>
                 <span className={`vtr__pill${written === undefined ? '' : ' is-done'}`} data-testid="vtr-status">
                   {written === undefined ? 'No transcript yet' : `Transcript: ${written.lines.length} line${written.lines.length === 1 ? '' : 's'}`}
@@ -208,19 +237,20 @@ function Videos({ doc, write, ready, folder }: { doc: TranscriptionDoc; write: (
   );
 }
 
-function Transcripts({ doc }: { doc: TranscriptionDoc }): React.ReactElement {
-  if (doc.transcripts.length === 0) return <p className="vtr__empty" data-testid="vtr-no-transcripts">No transcripts yet — the ones you write appear here, by folder, and in your Library.</p>;
+function Transcripts({ transcripts, media }: { transcripts: Transcript[]; media: TranscriptMedia }): React.ReactElement {
+  if (transcripts.length === 0) return <p className="vtr__empty" data-testid="vtr-no-transcripts">No transcripts yet — the ones you write appear here, by folder, and in your Library.</p>;
+  const base = transcriptionBase(media);
   return (
     <div className="vtr__folders">
-      {foldersOf(doc.transcripts).map((folder) => (
+      {foldersOf(transcripts).map((folder) => (
         <section key={folder} className="vtr__folder" aria-label={folder} data-testid="vtr-folder" data-folder={folder}>
           <h3 className="iws__title">{folder}</h3>
           <ul className="vtr__list">
-            {doc.transcripts
+            {transcripts
               .filter((t) => (t.folder.trim() === '' ? DEFAULT_FOLDER : t.folder.trim()) === folder)
               .map((t) => (
                 <li key={t.id} data-testid="vtr-transcript" data-transcript={t.id}>
-                  <Link href={`/transcription?transcript=${encodeURIComponent(t.id)}`}><b>{t.title}</b></Link>
+                  <Link href={`${base}?transcript=${encodeURIComponent(t.id)}`}><b>{t.title}</b></Link>
                   <small>{t.lines.length} line{t.lines.length === 1 ? '' : 's'} · {dayOf(t.updatedAt)}</small>
                   <Link className="room__link" href={`/transcription/print?transcript=${encodeURIComponent(t.id)}`}>Print</Link>
                 </li>
@@ -241,7 +271,10 @@ function TranscriptEditor({ doc, transcript: t, write, state, reload }: {
 }): React.ReactElement {
   const video = doc.videos.find((v) => v.id === t.videoId);
   const yt = video === undefined || video.url === '' ? null : youTubeId(video.url);
-  const player = useRef<HTMLVideoElement>(null);
+  /* A recording plays in an audio player; "Add a line at the player's time" reads either the same way. */
+  const audio = video !== undefined && isAudio(video);
+  const base = transcriptionBase(audio ? 'audio' : 'video');
+  const player = useRef<HTMLMediaElement>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [videoMissing, setVideoMissing] = useState(false);
   const [paste, setPaste] = useState('');
@@ -274,14 +307,15 @@ function TranscriptEditor({ doc, transcript: t, write, state, reload }: {
   return (
     <div className="vtr" data-testid="transcript" data-transcript={t.id}>
       <RecordNote state={state} what="Videos and transcripts" />
-      <p className="know__hint"><Link href="/transcription?tab=transcripts">← All transcripts</Link></p>
+      <p className="know__hint"><Link href={`${base}?tab=transcripts`}>← All transcripts</Link></p>
       <div className="vtr__editor">
-        <section className="iws__panel" aria-label="The video">
+        <section className="iws__panel" aria-label={audio ? 'The recording' : 'The video'}>
           {video === undefined ? <p className="know__hint" data-testid="transcript-no-video">The video was removed; the transcript is kept.</p>
             : video.fileId !== '' ? (
-              videoMissing ? <p className="know__hint">The video could not be read; refresh to try again.</p>
-                : videoUrl === null ? <p className="know__hint">Reading the video…</p>
-                  : <video ref={player} className="know__player" controls src={videoUrl} title={video.title} data-testid="transcript-player" />
+              videoMissing ? <p className="know__hint">The {audio ? 'recording' : 'video'} could not be read; refresh to try again.</p>
+                : videoUrl === null ? <p className="know__hint">Reading the {audio ? 'recording' : 'video'}…</p>
+                  : audio ? <audio ref={(el) => { player.current = el; }} className="know__player" controls src={videoUrl} title={video.title} data-testid="transcript-player" />
+                    : <video ref={(el) => { player.current = el; }} className="know__player" controls src={videoUrl} title={video.title} data-testid="transcript-player" />
             ) : yt !== null ? <YouTubeCard id={yt} title={video.title} /> : null}
           <div className="iws__tools">
             {isOff(features, 'transcription') ? <FeatureOff feature="transcription" /> : (
