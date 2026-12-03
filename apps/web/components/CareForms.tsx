@@ -13,7 +13,7 @@
  */
 import { useState } from 'react';
 
-import { CALL_LENGTHS, CALL_SLOTS, CALL_TOPICS, callText, emailText, todayInput } from '../lib/ask';
+import { CALL_LENGTHS, CALL_REQUESTED_EVENT, CALL_SLOTS, CALL_TOPICS, callText, emailText, todayInput } from '../lib/ask';
 import { MailState } from './MailState';
 import { toast } from './Toast';
 
@@ -90,7 +90,8 @@ export function EmailForm({ me, page }: { me: { name: string; email: string }; p
 /** A call request — sent to the care team with a calendar invitation, and a copy to you (Update 5, Prompt 7). Also on Customer care. */
 export function CallForm({ me, page }: { me: { name: string; email: string }; page: string | null }): React.ReactElement {
   const [today] = useState(() => todayInput(new Date()));
-  const [c, setC] = useState({ date: today, time: '11:30', minutes: 30, topic: CALL_TOPICS[0] ?? '', name: me.name, email: me.email });
+  // His Support panel offers "Pick a 15-minute slot": fifteen is where the length starts.
+  const [c, setC] = useState({ date: today, time: '11:30', minutes: 15, topic: CALL_TOPICS[0] ?? '', name: me.name, email: me.email });
   const [problem, setProblem] = useState<string | null>(null);
   const [request, setRequest] = useState<string | null>(null);
   const [mailId, setMailId] = useState<string | null>(null);
@@ -124,12 +125,13 @@ export function CallForm({ me, page }: { me: { name: string; email: string }; pa
           setBusy(false);
           if (!r.ok) { setProblem(r.error); return; }
           setMailId(r.mailId);
+          window.dispatchEvent(new Event(CALL_REQUESTED_EVENT));
           setRequest(callText({ topic: c.topic, date: c.date, time: c.time, minutes: c.minutes, timeZone, name: c.name.trim(), email: c.email.trim(), page }));
         });
       }}
     >
       <label className="gig__field"><span>Day</span>
-        <input className="phx__input" type="date" min={today} value={c.date} onChange={(e) => setC({ ...c, date: e.target.value })} data-testid="ask-call-date" /></label>
+        <input id="care-call-day" className="phx__input" type="date" min={today} value={c.date} onChange={(e) => setC({ ...c, date: e.target.value })} data-testid="ask-call-date" /></label>
       <div className="gig__field"><span>Time</span>
         <div className="ask__slots">
           {CALL_SLOTS.map((s) => (

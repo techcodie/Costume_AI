@@ -68,7 +68,7 @@ export function FaqCards({ phone }: { phone: string | null }): React.ReactElemen
               <div className="sv-fq-ft">
                 <span>Still curious?</span>
                 <button type="button" className="sv-fq-b sv-g" onClick={ask}>Ask Costume AI</button>
-                <Link className="sv-fq-b sv-a" href="/care">Schedule a call</Link>
+                <Link className="sv-fq-b sv-a" href="/care?call=1#call">Schedule a call</Link>
               </div>
             </div>
           </article>

@@ -77,7 +77,8 @@ test('signed out, the three pages open with his sub-nav, his counters are the ap
   // The care settings, not his placeholder address and number.
   await expect(page.getByTestId('about-contact-email')).toHaveAttribute('href', `mailto:${CARE.software}`);
   await expect(page.getByTestId('about-contact-hours')).toContainText(CARE.hours);
-  await expect(page.getByTestId('about-contact-schedule')).toHaveAttribute('href', '/care');
+  // Customer care's call form, opened at the form (0152).
+  await expect(page.getByTestId('about-contact-schedule')).toHaveAttribute('href', '/care?call=1#call');
   await expect(page.getByTestId('about-contact-call')).toHaveCount(0);
   await expect(page.getByTestId('about-contact-whatsapp')).toHaveCount(0);
   await expect(page.getByTestId('about-end-phone')).toHaveCount(0);

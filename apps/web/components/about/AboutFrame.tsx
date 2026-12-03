@@ -68,7 +68,7 @@ export function ContactSection({ contacts }: { contacts: CareContacts | null }):
             <a href={`mailto:${contacts.emailSoftware}`} className="sv-a" style={{ '--sv-c': 'var(--about-email)' } as React.CSSProperties} data-testid="about-contact-email">
               <span>✉️</span><small>Email</small><b>{contacts.emailSoftware}</b>
             </a>
-            <Link href="/care" className="sv-a" style={{ '--sv-c': 'var(--about-schedule)' } as React.CSSProperties} data-testid="about-contact-schedule">
+            <Link href="/care?call=1#call" className="sv-a" style={{ '--sv-c': 'var(--about-schedule)' } as React.CSSProperties} data-testid="about-contact-schedule">
               <span>📅</span><small>Schedule a call</small><b>Pick a time</b>
             </Link>
           </div>
