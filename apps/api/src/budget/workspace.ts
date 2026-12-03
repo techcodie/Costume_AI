@@ -252,21 +252,48 @@ export interface WsComputed {
 // ── the arithmetic ──────────────────────────────────────────────────────────
 
 const zero = (): Record<Category, number> => ({ material: 0, tailoring: 0, sourcing: 0, overhead: 0 });
-const bps = (minor: number, basisPoints: number): number => Math.round((minor * basisPoints) / 10000);
+
+/**
+ * round(product ÷ divisor), or floor, EXACTLY. Money here is integer paise times basis points, and that product
+ * passes 2^53 — where a double stops holding every integer — on an ordinary budget: grossing ₹1 crore up by 10%
+ * contingency and 18% tax multiplies 1e9 × 11,000 × 11,800 ≈ 1.3e17. Below 2^53 this returns exactly what
+ * Math.round / Math.floor of the double division did (the quotient's fraction is a multiple of 1/divisor, far
+ * coarser than a double's error there), so no figure that was right moves; above it, the paisa is the right one.
+ * Every factor is a whole number by construction, and a result beyond a safe integer is not money anyone has:
+ * either is a broken invariant, thrown rather than rounded into a figure.
+ */
+export function mulDiv(factors: readonly number[], divisor: number, mode: 'round' | 'floor' = 'round'): number {
+  let product = 1n;
+  for (const f of factors) {
+    if (!Number.isSafeInteger(f)) throw new Error(`impossible: a money factor ${f} is not a whole number`);
+    product *= BigInt(f);
+  }
+  if (!Number.isSafeInteger(divisor) || divisor <= 0) throw new Error(`impossible: a money divisor ${divisor}`);
+  const d = BigInt(divisor);
+  // BigInt division truncates toward zero; Math.floor and Math.round (= floor(x + 1/2)) floor.
+  const floorDiv = (a: bigint, b: bigint): bigint => (a % b !== 0n && a < 0n ? a / b - 1n : a / b);
+  const q = mode === 'floor' ? floorDiv(product, d) : floorDiv(2n * product + d, 2n * d);
+  const n = Number(q);
+  if (!Number.isSafeInteger(n)) throw new Error(`impossible: an amount of ${q} minor units`);
+  return n;
+}
+
+const bps = (minor: number, basisPoints: number): number => mulDiv([minor, basisPoints], 10000);
 const sum = <T>(xs: readonly T[], f: (x: T) => number): number => xs.reduce((n, x) => n + f(x), 0);
 
 /** His teamCost: monthly × head count × allocation × months worked; or day rate × days × head count × allocation. */
 export function teamCost(t: WsTeam): number {
-  const share = t.rateMinor * t.headCount * t.allocationBps;
+  const share = [t.rateMinor, t.headCount, t.allocationBps];
   return t.pay === 'month'
-    ? Math.round((share * Math.max(t.toMonth - t.fromMonth + 1, 0)) / 10000)
-    : Math.round((share * (t.days ?? 0)) / 10000);
+    ? mulDiv([...share, Math.max(t.toMonth - t.fromMonth + 1, 0)], 10000)
+    // Days are kept in tenths (0145: numeric(6,1)), so they are multiplied as whole tenths.
+    : mulDiv([...share, Math.round((t.days ?? 0) * 10)], 100000);
 }
 
 /** His teamAt: what the role costs in month `m` (1-based). A day-rate role spreads evenly over its months. */
 export function teamAt(t: WsTeam, m: number): number {
   if (m < t.fromMonth || m > t.toMonth) return 0;
-  if (t.pay === 'month') return Math.round((t.rateMinor * t.headCount * t.allocationBps) / 10000);
+  if (t.pay === 'month') return mulDiv([t.rateMinor, t.headCount, t.allocationBps], 10000);
   return Math.round(teamCost(t) / Math.max(t.toMonth - t.fromMonth + 1, 1));
 }
 
@@ -287,12 +314,12 @@ export function priceCostume(c: WsCostumeInput, garments: ReadonlyMap<string, Ws
     return { source: 'lines', byCategory, totalMinor: sum(CATEGORIES, (k) => byCategory[k]), pieces };
   }
   if (garment !== undefined && garment.currency === currency) {
-    const factor = TIER_FACTOR_BPS[tier ?? 'standard'] * c.quantity;
+    const at = (minor: number): number => mulDiv([minor, TIER_FACTOR_BPS[tier ?? 'standard'], c.quantity], 10000);
     const byCategory: Record<Category, number> = {
-      material: bps(garment.materialMinor, factor),
-      tailoring: bps(garment.tailoringMinor, factor),
-      sourcing: bps(garment.sourcingMinor, factor),
-      overhead: bps(garment.overheadMinor, factor),
+      material: at(garment.materialMinor),
+      tailoring: at(garment.tailoringMinor),
+      sourcing: at(garment.sourcingMinor),
+      overhead: at(garment.overheadMinor),
     };
     return { source: 'garment', byCategory, totalMinor: sum(CATEGORIES, (k) => byCategory[k]), pieces };
   }
@@ -337,12 +364,12 @@ export function computeWorkspace(w: WsInputs): WsComputed {
    */
   const buffered = split + teamMinor + miscMinor;
   const base = buffered + unsplit;
-  const wastage = Math.floor((byCategory.material * w.buffers.wastageBps) / 10000);
-  const contingency = Math.floor(((buffered + wastage) * w.buffers.contingencyBps) / 10000);
-  const tax = Math.floor(((buffered + wastage + contingency) * w.buffers.taxBps) / 10000);
+  const wastage = mulDiv([byCategory.material, w.buffers.wastageBps], 10000, 'floor');
+  const contingency = mulDiv([buffered + wastage, w.buffers.contingencyBps], 10000, 'floor');
+  const tax = mulDiv([buffered + wastage + contingency, w.buffers.taxBps], 10000, 'floor');
   const total = buffered + wastage + contingency + tax + unsplit;
   const grossUp = (minor: number): number =>
-    Math.round((minor * (10000 + w.buffers.contingencyBps) * (10000 + w.buffers.taxBps)) / 1e8);
+    mulDiv([minor, 10000 + w.buffers.contingencyBps, 10000 + w.buffers.taxBps], 100_000_000);
   const leverBase = (v: WsLever): number => (v.appliesTo === 'team' ? teamMinor : v.appliesTo === 'misc' ? miscMinor : byCategory[v.appliesTo]);
   const savings = grossUp(sum(w.levers.filter((v) => v.enabled), (v) => bps(leverBase(v), v.savingBps)));
 
@@ -390,8 +417,8 @@ export function computeWorkspace(w: WsInputs): WsComputed {
     const phaseSum = sum(phase, (x) => x);
     let cumulative = 0;
     months = phase.map((ph, i) => {
-      const costumesMinor = phaseSum === 0 ? 0 : Math.round(((split + wastage) * ph) / phaseSum);
-      const standing = phaseSum === 0 ? 0 : Math.round((unsplit * ph) / phaseSum);
+      const costumesMinor = phaseSum === 0 ? 0 : mulDiv([split + wastage, ph], phaseSum);
+      const standing = phaseSum === 0 ? 0 : mulDiv([unsplit, ph], phaseSum);
       const teamM = sum(team, (t) => teamAt(t, i + 1));
       const miscM = sum(misc.filter((m) => Math.min(Math.max(m.month, 1), n) === i + 1), (m) => m.amountMinor);
       const sub = costumesMinor + teamM + miscM;
@@ -463,7 +490,7 @@ function suggest(
     out.push({ key: 'contingency', apply: { kind: 'contingency', toBps: w.buffers.contingencyBps - 300 }, title: 'Trim contingency by 3 points',
       detail: `${w.buffers.contingencyBps / 100}% to ${(w.buffers.contingencyBps - 300) / 100}%`,
       // On what contingency is charged on: the buffered base (a standing figure carries its own buffer) and wastage.
-      savingMinor: Math.round(((t.baseMinor - t.unsplitMinor + t.wastageMinor) * 300 * (10000 + w.buffers.taxBps)) / 1e8) });
+      savingMinor: mulDiv([t.baseMinor - t.unsplitMinor + t.wastageMinor, 300, 10000 + w.buffers.taxBps], 100_000_000) });
   }
   const cut = groupCut(w, prices);
   if (cut.length > 0) {
