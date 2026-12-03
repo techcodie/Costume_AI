@@ -79,11 +79,15 @@ export function SelectField<T extends string | number>({ value, options, onSave,
 }): React.ReactElement {
   const { readOnly } = useSr();
   const id = useId();
+  /* A value kept that is no longer among the choices — a hinge scene a re-parse rewrote, a focal character who left
+     the scene. A select whose value matches no option shows its FIRST option, which here is "not set" or another
+     scene: a picture of a choice nobody made. It says what happened instead, until a choice is made. */
+  const stale = value !== null && !options.some(([k]) => String(k) === String(value));
   return (
     <div className="sr-fld">
       <label htmlFor={id}>{label}</label>
       <select id={id} className="sr-in" value={value === null ? '' : String(value)} disabled={readOnly} data-testid={testid}
-        data-set={value === null ? 'false' : 'true'}
+        data-set={value === null ? 'false' : stale ? 'stale' : 'true'}
         onChange={(e) => {
           const raw = e.target.value;
           if (raw === '') { onSave(null); return; }
@@ -91,6 +95,7 @@ export function SelectField<T extends string | number>({ value, options, onSave,
           if (hit !== undefined) onSave(hit[0]);
         }}>
         {allowUnset || value === null ? <option value="">{unsetLabel}</option> : null}
+        {stale ? <option value={String(value)} disabled>chosen before, no longer in this draft</option> : null}
         {options.map(([k, l]) => <option key={String(k)} value={String(k)}>{l}</option>)}
       </select>
     </div>
