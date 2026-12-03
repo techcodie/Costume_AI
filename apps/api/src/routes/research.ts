@@ -28,7 +28,8 @@ import { AI_BUDGET_KINDS, DEFAULT_TEXT_CAP_USD, budgetFor, researchBudgetUsed } 
 import { STARTER_CATEGORIES, STARTER_TERMS } from '../knowledge/starter-terms.js';
 import type { OrgTx } from '../org-context.js';
 import { REASON_REQUIRED, readReason } from '../admin/reason.js';
-import { searchLibrary, type ResearchHit } from '../research/search.js';
+import { searchLibrary, tsQueryFor, type ResearchHit } from '../research/search.js';
+import { gatherSources, readOptions, type Gathered, type ResearchOptions, type SourceDeps } from '../research/sources.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_QUESTION = 500;
@@ -63,19 +64,42 @@ async function viaFunction<T>(tx: OrgTx, reply: DeferredReply, run: (sp: OrgTx) 
   }
 }
 
-export function registerResearch(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
+/** An attached document this studio does not hold, said as a person reads it. */
+const ATTACHMENT_GONE = 'A file attached to this question is not in this studio’s research any more. Attach it again.';
+
+/** The question's own sources (sources.ts), then the library's. */
+async function everything(tx: OrgTx, membership: Parameters<typeof searchLibrary>[1], question: string, options: ResearchOptions, deps: SourceDeps, limit?: number): Promise<{ words: string[]; all: ResearchHit[]; gathered: Gathered }> {
+  const { words, hits } = await searchLibrary(tx, membership, question, limit);
+  const gathered = await gatherSources(tx, question, words, tsQueryFor(words), options, deps);
+  return { words, all: [...gathered.hits, ...hits], gathered };
+}
+
+/**
+ * The research box's routes (sir's 30 November file): a question may carry
+ * attachments, a YouTube link, the books and the web (`sources.ts`), on the
+ * search and on the answer alike, so a source chosen from one is found again
+ * by the other.
+ */
+export function registerResearch(app: FastifyInstance, orgRoute: OrgRouteWrapper, deps: SourceDeps): void {
   app.get('/v1/knowledge/starter-terms', orgRoute(async () => ({ terms: STARTER_TERMS, categories: STARTER_CATEGORIES })));
 
   app.get('/v1/research/search', orgRoute(async ({ tx, membership, request, reply }) => {
-    const question = readQuestion((request.query as { q?: unknown }).q);
+    const query = (request.query ?? {}) as Record<string, unknown>;
+    const question = readQuestion(query['q']);
     if (question === null) return reply.code(400).send({ error: `Ask a question of 1 to ${MAX_QUESTION} characters.` });
-    const { words, hits } = await searchLibrary(tx, membership, question, 100);
-    return { question, words, sources: hits.map(shown) };
+    const options = readOptions(query, 'query');
+    if ('error' in options) return reply.code(400).send({ error: options.error });
+    const { words, all, gathered } = await everything(tx, membership, question, options, deps, 100);
+    if (gathered.attachments.length !== options.attachments.length) return reply.code(404).send({ error: ATTACHMENT_GONE });
+    return {
+      question, words, sources: all.map(shown),
+      web: gathered.web, youtube: gathered.youtube, books: gathered.books, attachments: gathered.attachments,
+    };
   }));
 
   app.post('/v1/research/answer', orgRoute(async ({ tx, membership, request, reply, recordUsage }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
-    const unknown = Object.keys(body).filter((k) => k !== 'question' && k !== 'sourceIds');
+    const unknown = Object.keys(body).filter((k) => !['question', 'sourceIds', 'books', 'web', 'attachments', 'youtube'].includes(k));
     if (unknown.length > 0) return reply.code(400).send({ error: `unknown field(s): ${unknown.join(', ')}` });
     const question = readQuestion(body['question']);
     if (question === null) return reply.code(400).send({ error: `Ask a question of 1 to ${MAX_QUESTION} characters.` });
@@ -84,22 +108,32 @@ export function registerResearch(app: FastifyInstance, orgRoute: OrgRouteWrapper
       || !rawIds.every((id) => typeof id === 'string' && id !== '' && id.length <= 300) || new Set(rawIds).size !== rawIds.length)) {
       return reply.code(400).send({ error: `Choose 1 to ${MAX_RESEARCH_SOURCES} different sources, or none to use the best ${MAX_RESEARCH_SOURCES}.` });
     }
+    const options = readOptions(body, 'body');
+    if ('error' in options) return reply.code(400).send({ error: options.error });
 
     const budget = await budgetFor(tx);
     if (budget.used) {
       return reply.code(429).send({ error: 'ai_budget_used', message: researchBudgetUsed(budget), renewsOn: budget.renewsOn });
     }
 
-    const { words, hits } = await searchLibrary(tx, membership, question);
-    if (words.length === 0) return reply.code(400).send({ error: NO_WORDS });
+    // The web is asked again here, not trusted from the browser: a web result is kept nowhere between the two.
+    const { words, all, gathered } = await everything(tx, membership, question, options, deps);
+    if (gathered.attachments.length !== options.attachments.length) return reply.code(404).send({ error: ATTACHMENT_GONE });
+    // No words to match and nothing attached to read: there is nothing to search with.
+    if (words.length === 0 && gathered.hits.length === 0) return reply.code(400).send({ error: NO_WORDS });
     let chosen: ResearchHit[];
     if (rawIds === undefined) {
-      chosen = hits.slice(0, MAX_RESEARCH_SOURCES);
+      chosen = all.slice(0, MAX_RESEARCH_SOURCES);
     } else {
-      const byId = new Map(hits.map((h) => [h.id, h]));
+      const byId = new Map(all.map((h) => [h.id, h]));
       const missing = (rawIds as string[]).filter((id) => !byId.has(id));
       if (missing.length > 0) {
-        return reply.code(400).send({ error: `Not found in your library for this question: ${missing.join(', ')}. Search again and choose from what it finds.` });
+        const web = missing.some((id) => id.startsWith('web:'));
+        return reply.code(400).send({
+          error: web
+            ? 'A web page you chose is no longer among what the web search finds for this question. Search again and choose from what it finds.'
+            : `Not found in your library for this question: ${missing.join(', ')}. Search again and choose from what it finds.`,
+        });
       }
       chosen = (rawIds as string[]).flatMap((id) => { const h = byId.get(id); return h === undefined ? [] : [h]; });
     }

@@ -168,7 +168,8 @@ export const PAGE_TITLES: Readonly<Record<string, PageTitle>> = {
   '/account': t('Your account', 'Name, password & sessions'),
   '/account/notifications': t('Notifications', 'What is emailed to you'),
   '/account/billing': t('Billing & invoices', 'Your plan · GST invoices'),
-  '/projects/new': t('New project', 'Details · script · people · places'),
+  '/projects/new': t('New project', 'Step by step · the brief'),
+  '/projects/new/setup': t('New project', 'Details · script · people · places'),
 
   /* ── The platform console ── */
   '/admin': CONSOLE('Platform console'),

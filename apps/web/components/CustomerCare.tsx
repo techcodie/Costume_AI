@@ -16,6 +16,7 @@ import Link from 'next/link';
 
 import { telHref, type CareContacts } from '../lib/care';
 import { CallForm, EmailForm } from './CareForms';
+import { MyCalls } from './MyCalls';
 import { TrainingVideos } from './TrainingVideos';
 
 /** The team's details, signed in or not (a signed-out /care shows these above the sign-in panel). */
@@ -63,9 +64,11 @@ export function CustomerCare({ me, contacts }: { me: { name: string; email: stri
         <EmailForm me={me} page={null} />
       </section>
 
-      <section className="care__panel" aria-label="Book a call">
+      {/* "Schedule a call" — the Support panel's and About us's — opens here: /care?call=1#call. */}
+      <section className="care__panel" aria-label="Book a call" id="call" data-testid="care-call">
         <h3 className="iws__title">Book a call</h3>
         <CallForm me={me} page={null} />
+        <MyCalls />
       </section>
 
       <section className="care__panel" aria-label="Training videos" data-testid="care-training">

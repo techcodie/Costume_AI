@@ -64,7 +64,7 @@ test('the strip and the Projects tab open each production by its id; + New proje
   await expect(secondCard.getByTestId('designer-project-designer')).toHaveText('Meera Iyer');
   await secondCard.click();
   await expect(page).toHaveURL(new RegExp(`/projects/${second}$`));
-  await expect(page.getByTestId('project-banner')).toHaveAttribute('data-project', second);
+  await expect(page.getByTestId('pc-project')).toHaveAttribute('data-project', second);
 });
 
 test('Team hierarchy draws the team kept for each production, by who reports to whom', async ({ page, context }) => {
@@ -95,7 +95,7 @@ test('Team hierarchy draws the team kept for each production, by who reports to 
   await expect(other.getByTestId('designer-hierarchy-characters')).toHaveText('0');
 });
 
-test('Prepare a proposal: from the tab row and the Menu bar, pick a production and its proposal opens', async ({ page, context }) => {
+test('Prepare a proposal: from the tab row and Send proposal, pick a production and its proposal opens', async ({ page, context }) => {
   const org = await seedOrg('dh-proposal');
   await useSession(context, org);
 
@@ -121,11 +121,9 @@ test('Prepare a proposal: from the tab row and the Menu bar, pick a production a
   await page.reload();
   await expect(page.getByTestId('proposal-status')).toHaveText(/^Sent \d/);
 
-  // The Menu bar's gold pill is the same picker, which now says where it stands.
+  // The teacher's Send proposal (30 November 2026) opens the same picker as a page, which says where it stands.
+  await page.getByTestId('menu-prop').click();
   await page.getByTestId('workspace-proposal').click();
-  await expect(page.locator('[data-testid="proposal-picker-dialog"][open]')).toBeVisible();
-  await expect(page.locator(`[data-testid="proposal-pick"][data-project="${org.projectId}"]`).getByTestId('proposal-standing')).toHaveText(/^Sent \d/);
-  // And /designer/proposal stays as a deep link to the same grid.
-  await page.goto('/designer/proposal');
+  await expect(page).toHaveURL(/\/designer\/proposal$/);
   await expect(page.locator(`[data-testid="proposal-pick"][data-project="${org.projectId}"]`).getByTestId('proposal-standing')).toHaveText(/^Sent \d/);
 });

@@ -39,6 +39,7 @@ import {
   primaryKey,
   smallint,
   text,
+  time,
   timestamp,
   unique,
   uniqueIndex,
@@ -149,6 +150,12 @@ export const productionHouses = pgTable('production_houses', {
   /** 0110. Optional. */
   city: text('city'),
   foundedYear: integer('founded_year'),
+  /** 0146, the teacher's directory: what a person typed, NULL or empty until then. */
+  tier: text('tier'),
+  /** Payment reliability, one to five stars in halves. */
+  rating: numeric('rating', { precision: 2, scale: 1 }),
+  payDays: integer('pay_days'),
+  tags: text('tags').array().notNull().default(sql`'{}'::text[]`),
   /**
    * RETIRED, NEVER DELETED. The name is printed on costume sheets already out
    * in the world, and ON DELETE SET NULL would silently empty the link — the
@@ -161,6 +168,11 @@ export const productionHouses = pgTable('production_houses', {
   updatedAt,
 }, (t) => [
   index('production_houses_org_idx').on(t.orgId),
+  check('production_houses_tier_valid', sql`${t.tier} is null or ${t.tier} in ('studio','agency','boutique','indie')`),
+  check('production_houses_rating_in_halves', sql`${t.rating} is null or (${t.rating} between 1 and 5 and ${t.rating} * 2 = floor(${t.rating} * 2))`),
+  check('production_houses_pay_days_in_range', sql`${t.payDays} is null or ${t.payDays} between 1 and 365`),
+  check('production_houses_tags_usable', sql`cardinality(${t.tags}) <= 20 and array_position(${t.tags}, null) is null
+    and (cardinality(${t.tags}) = 0 or array_to_string(${t.tags}, chr(10)) !~ '(?n)^\\s*$|^[^\\n]{61,}$')`),
 ]);
 
 /**
@@ -563,6 +575,8 @@ export const characters = pgTable('characters', {
 }, (t) => [
   index('characters_org_idx').on(t.orgId),
   uniqueIndex('characters_project_normalized_key').on(t.projectId, t.normalized),
+  /** 0151: a target for keys that need a character of ONE production (schedules, call sheets). True of every row. */
+  unique('characters_id_project_unique').on(t.id, t.projectId),
 ]);
 
 export const characterAliases = pgTable('character_aliases', {
@@ -957,6 +971,8 @@ export const costumes = pgTable('costumes', {
   index('costumes_org_idx').on(t.orgId),
   index('costumes_character_idx').on(t.characterId),
   check('costumes_status_valid', sql`${t.status} in ('draft','approved')`),
+  /** 0151: a target for "a costume OF this character" (a fitting's costumes). True of every row. */
+  unique('costumes_id_character_unique').on(t.id, t.characterId),
 ]);
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2744,7 +2760,9 @@ export const budgetLines = pgTable('budget_lines', {
   id: uuid('id').primaryKey().defaultRandom(),
   orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
   scriptId: uuid('script_id').notNull().references(() => scripts.id, { onDelete: 'cascade' }),
-  changeKey: text('change_key').notNull(),
+  /** A costume the script derived, by its change key; or (0145) one a person added, by its row. Exactly one. */
+  changeKey: text('change_key'),
+  budgetCostumeId: uuid('budget_costume_id').references((): AnyPgColumn => budgetCostumes.id, { onDelete: 'cascade' }),
   category: text('category').notNull(),
   description: text('description').notNull(),
   supplier: text('supplier'),
@@ -2758,7 +2776,9 @@ export const budgetLines = pgTable('budget_lines', {
   updatedAt,
 }, (t) => [
   index('budget_lines_script_change_idx').on(t.scriptId, t.changeKey),
-  check('budget_lines_change_key_is_anchored', sql`${t.changeKey} ~ '^c:[^:]+:(p|m|a):[0-9a-z]+$'`),
+  index('budget_lines_budget_costume_idx').on(t.budgetCostumeId),
+  check('budget_lines_change_key_is_anchored', sql`(${t.changeKey} is not null and ${t.budgetCostumeId} is null
+    and ${t.changeKey} ~ '^c:[^:]+:(p|m|a):[0-9a-z]+$') or (${t.changeKey} is null and ${t.budgetCostumeId} is not null)`),
   check('budget_lines_category_valid',
     sql`${t.category} in ('material','tailoring','sourcing','overhead')`),
   check('budget_lines_description_usable',
@@ -2771,6 +2791,250 @@ export const budgetLines = pgTable('budget_lines', {
   check('budget_lines_currency_shape', sql`${t.currency} ~ '^[A-Z]{3}$'`),
   check('budget_lines_note_usable',
     sql`${t.note} is null or (btrim(${t.note}) <> '' and length(${t.note}) <= 500)`),
+]);
+
+/**
+ * THE BUDGET WORKSPACE — the teacher's Budgeting (2 December 2026). Migration 0145.
+ *
+ * PROPOSAL; `packages/**` is Ritik's area. What the app already held (target on
+ * the rate card, buffers and lock on budget_plans, lines, invoices) is read, not
+ * copied; these hold what his design adds. Nothing here is defaulted from his
+ * sample figures: a setting is NULL until a person sets it, and the garment
+ * rate card is empty until a person adds a garment.
+ */
+export const budgetSettings = pgTable('budget_settings', {
+  projectId: uuid('project_id').primaryKey().references(() => projects.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  priceTier: text('price_tier'),
+  savingsGoalBps: integer('savings_goal_bps'),
+  startMonth: date('start_month'),
+  months: integer('months'),
+  phaseBps: integer('phase_bps').array().notNull().default(sql`'{}'::integer[]`),
+  allocCostumesBps: integer('alloc_costumes_bps'),
+  allocTeamBps: integer('alloc_team_bps'),
+  allocMiscBps: integer('alloc_misc_bps'),
+  allocBuffersBps: integer('alloc_buffers_bps'),
+  overrunStatus: text('overrun_status'),
+  overrunApprovedMinor: bigint('overrun_approved_minor', { mode: 'number' }),
+  overrunApprover: text('overrun_approver'),
+  overrunReason: text('overrun_reason'),
+  /** Read only while the production has no rate card; a rate card, once there, holds the target. */
+  currency: text('currency'),
+  targetMinor: bigint('target_minor', { mode: 'number' }),
+  /** His lock, on the production: a new draft does not unlock it. */
+  lockedAt: timestamp('locked_at', { withTimezone: true }),
+  lockedBy: uuid('locked_by').references(() => users.id, { onDelete: 'restrict' }),
+  updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  updatedAt,
+}, (t) => [
+  check('budget_settings_price_tier_valid', sql`${t.priceTier} is null or ${t.priceTier} in ('economy','standard','premium')`),
+  check('budget_settings_savings_goal_in_range', sql`${t.savingsGoalBps} is null or ${t.savingsGoalBps} between 0 and 10000`),
+  check('budget_settings_start_is_a_month', sql`${t.startMonth} is null or extract(day from ${t.startMonth}) = 1`),
+  check('budget_settings_months_in_range', sql`${t.months} is null or ${t.months} between 1 and 36`),
+  check('budget_settings_phase_usable', sql`cardinality(${t.phaseBps}) <= 36 and array_position(${t.phaseBps}, null) is null
+    and 0 <= all(${t.phaseBps}) and 10000 >= all(${t.phaseBps})`),
+  check('budget_settings_alloc_in_range', sql`(${t.allocCostumesBps} is null or ${t.allocCostumesBps} between 0 and 10000)
+    and (${t.allocTeamBps} is null or ${t.allocTeamBps} between 0 and 10000)
+    and (${t.allocMiscBps} is null or ${t.allocMiscBps} between 0 and 10000)
+    and (${t.allocBuffersBps} is null or ${t.allocBuffersBps} between 0 and 10000)`),
+  check('budget_settings_overrun_status_valid', sql`${t.overrunStatus} is null or ${t.overrunStatus} in ('open','review','approved','revise')`),
+  check('budget_settings_overrun_approved_non_negative', sql`${t.overrunApprovedMinor} is null or ${t.overrunApprovedMinor} >= 0`),
+  check('budget_settings_overrun_text_usable', sql`(${t.overrunApprover} is null or (btrim(${t.overrunApprover}) <> '' and length(${t.overrunApprover}) <= 120))
+    and (${t.overrunReason} is null or (btrim(${t.overrunReason}) <> '' and length(${t.overrunReason}) <= 2000))`),
+  check('budget_settings_currency_shape', sql`${t.currency} is null or ${t.currency} ~ '^[A-Z]{3}$'`),
+  check('budget_settings_target_non_negative', sql`${t.targetMinor} is null or ${t.targetMinor} >= 0`),
+  check('budget_settings_target_has_currency', sql`${t.targetMinor} is null or ${t.currency} is not null`),
+  check('budget_settings_lock_is_attributed', sql`(${t.lockedAt} is null and ${t.lockedBy} is null)
+    or (${t.lockedAt} is not null and ${t.lockedBy} is not null)`),
+]);
+
+/** His rate card: per garment, per unit, at the Standard tier. One per studio. */
+export const budgetGarments = pgTable('budget_garments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  kind: text('kind').notNull(),
+  currency: text('currency').notNull(),
+  materialMinor: bigint('material_minor', { mode: 'number' }).notNull(),
+  tailoringMinor: bigint('tailoring_minor', { mode: 'number' }).notNull(),
+  sourcingMinor: bigint('sourcing_minor', { mode: 'number' }).notNull(),
+  overheadMinor: bigint('overhead_minor', { mode: 'number' }).notNull(),
+  pieces: integer('pieces').notNull().default(1),
+  position: integer('position').notNull().default(0),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  uniqueIndex('budget_garments_name_once').on(t.orgId, sql`lower(btrim(${t.name}))`),
+  check('budget_garments_name_usable', sql`btrim(${t.name}) <> '' and length(${t.name}) <= 120`),
+  check('budget_garments_kind_usable', sql`btrim(${t.kind}) <> '' and length(${t.kind}) <= 60`),
+  check('budget_garments_currency_shape', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+  check('budget_garments_rates_non_negative', sql`${t.materialMinor} >= 0 and ${t.tailoringMinor} >= 0
+    and ${t.sourcingMinor} >= 0 and ${t.overheadMinor} >= 0`),
+  check('budget_garments_pieces_in_range', sql`${t.pieces} between 1 and 100`),
+  check('budget_garments_position_non_negative', sql`${t.position} >= 0`),
+]);
+
+/**
+ * A costume in the budget: one the script derived (its change key), given a
+ * garment and a quantity; or one a person added (a group's sets), with its own
+ * character or group name and scenes by derived key.
+ */
+export const budgetCostumes = pgTable('budget_costumes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  scriptId: uuid('script_id').notNull().references(() => scripts.id, { onDelete: 'cascade' }),
+  changeKey: text('change_key'),
+  characterName: text('character_name'),
+  label: text('label'),
+  garmentId: uuid('garment_id').references(() => budgetGarments.id, { onDelete: 'restrict' }),
+  quantity: integer('quantity').notNull().default(1),
+  sceneKeys: text('scene_keys').array().notNull().default(sql`'{}'::text[]`),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  uniqueIndex('budget_costumes_change_once').on(t.scriptId, t.changeKey).where(sql`${t.changeKey} is not null`),
+  index('budget_costumes_project_idx').on(t.projectId),
+  check('budget_costumes_one_shape', sql`(${t.changeKey} is not null and ${t.characterName} is null and cardinality(${t.sceneKeys}) = 0)
+    or (${t.changeKey} is null and ${t.characterName} is not null)`),
+  check('budget_costumes_change_key_is_anchored', sql`${t.changeKey} is null or ${t.changeKey} ~ '^c:[^:]+:(p|m|a):[0-9a-z]+$'`),
+  check('budget_costumes_character_usable', sql`${t.characterName} is null or (btrim(${t.characterName}) <> '' and length(${t.characterName}) <= 120)`),
+  check('budget_costumes_label_usable', sql`${t.label} is null or (btrim(${t.label}) <> '' and length(${t.label}) <= 200)`),
+  check('budget_costumes_quantity_in_range', sql`${t.quantity} between 1 and 10000`),
+  check('budget_costumes_scene_keys_derived', sql`cardinality(${t.sceneKeys}) <= 2000
+    and (cardinality(${t.sceneKeys}) = 0 or array_to_string(${t.sceneKeys}, chr(10)) !~ '(?n)^(?![pmau]:)')
+    and array_position(${t.sceneKeys}, null) is null`),
+]);
+
+/** The costume team: paid by the month, or by the day for a number of days. */
+export const budgetTeam = pgTable('budget_team', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  role: text('role').notNull(),
+  headCount: integer('head_count').notNull().default(1),
+  pay: text('pay').notNull(),
+  rateMinor: bigint('rate_minor', { mode: 'number' }).notNull(),
+  days: numeric('days', { precision: 6, scale: 1 }),
+  allocationBps: integer('allocation_bps').notNull().default(10000),
+  fromMonth: integer('from_month').notNull(),
+  toMonth: integer('to_month').notNull(),
+  currency: text('currency').notNull(),
+  position: integer('position').notNull().default(0),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('budget_team_project_idx').on(t.projectId),
+  check('budget_team_role_usable', sql`btrim(${t.role}) <> '' and length(${t.role}) <= 120`),
+  check('budget_team_head_count_in_range', sql`${t.headCount} between 1 and 1000`),
+  check('budget_team_pay_shape', sql`(${t.pay} = 'month' and ${t.days} is null)
+    or (${t.pay} = 'day' and ${t.days} is not null and ${t.days} >= 0 and ${t.days} <= 3650)`),
+  check('budget_team_rate_non_negative', sql`${t.rateMinor} >= 0`),
+  check('budget_team_allocation_in_range', sql`${t.allocationBps} between 0 and 10000`),
+  check('budget_team_months_ordered', sql`${t.fromMonth} between 1 and 36 and ${t.toMonth} between ${t.fromMonth} and 36`),
+  check('budget_team_currency_shape', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+  check('budget_team_position_non_negative', sql`${t.position} >= 0`),
+]);
+
+/** Miscellaneous spend, by month of the plan. */
+export const budgetMisc = pgTable('budget_misc', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  month: integer('month').notNull(),
+  category: text('category').notNull(),
+  description: text('description').notNull(),
+  vendor: text('vendor'),
+  amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+  currency: text('currency').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('budget_misc_project_idx').on(t.projectId),
+  check('budget_misc_month_in_range', sql`${t.month} between 1 and 36`),
+  check('budget_misc_category_valid', sql`${t.category} in ('transport','courier','fittings','laundry','packaging','permits','crew','other')`),
+  check('budget_misc_description_usable', sql`btrim(${t.description}) <> '' and length(${t.description}) <= 200`),
+  check('budget_misc_vendor_usable', sql`${t.vendor} is null or (btrim(${t.vendor}) <> '' and length(${t.vendor}) <= 200)`),
+  check('budget_misc_amount_non_negative', sql`${t.amountMinor} >= 0`),
+  check('budget_misc_currency_shape', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+]);
+
+/** His savings planner: a saving of some percent on one head, on or off. */
+export const budgetLevers = pgTable('budget_levers', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  appliesTo: text('applies_to').notNull(),
+  savingBps: integer('saving_bps').notNull(),
+  enabled: boolean('enabled').notNull().default(false),
+  position: integer('position').notNull().default(0),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('budget_levers_project_idx').on(t.projectId),
+  check('budget_levers_name_usable', sql`btrim(${t.name}) <> '' and length(${t.name}) <= 120`),
+  check('budget_levers_applies_to_valid', sql`${t.appliesTo} in ('material','tailoring','sourcing','overhead','team','misc')`),
+  check('budget_levers_saving_in_range', sql`${t.savingBps} between 0 and 10000`),
+  check('budget_levers_position_non_negative', sql`${t.position} >= 0`),
+]);
+
+/**
+ * THE SIZE UNIVERSE'S CHARTS — the teacher's design (2 December 2026). Migration 0147.
+ *
+ * PROPOSAL; `packages/**` is Ritik's area. A chart per country, gender and
+ * category that a studio keeps; a cell records whether a person typed it or
+ * started from his template's values (`source`), and is empty until one did.
+ */
+export const sizeUniverseCharts = pgTable('size_universe_charts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  country: text('country').notNull(),
+  gender: text('gender').notNull(),
+  category: text('category').notNull(),
+  title: text('title'),
+  brand: text('brand'),
+  theme: text('theme'),
+  measures: text('measures').array(),
+  sizeFrom: integer('size_from').notNull().default(0),
+  sizeTo: integer('size_to').notNull().default(7),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  uniqueIndex('size_universe_charts_one_per_kind').on(t.orgId, t.country, t.gender, t.category),
+  check('size_universe_charts_country_valid', sql`${t.country} in ('US','UK','EU','IN','JP','KR','CN','ID','AF')`),
+  check('size_universe_charts_gender_valid', sql`${t.gender} in ('women','men','kids')`),
+  check('size_universe_charts_category_usable', sql`btrim(${t.category}) <> '' and length(${t.category}) <= 60`),
+  check('size_universe_charts_text_usable', sql`(${t.title} is null or (btrim(${t.title}) <> '' and length(${t.title}) <= 200))
+    and (${t.brand} is null or (btrim(${t.brand}) <> '' and length(${t.brand}) <= 120))`),
+  check('size_universe_charts_theme_shape', sql`${t.theme} is null or ${t.theme} ~ '^#[0-9a-f]{6}$'`),
+  check('size_universe_charts_measures_known', sql`${t.measures} is null or (cardinality(${t.measures}) <= 30
+    and array_position(${t.measures}, null) is null
+    and (cardinality(${t.measures}) = 0 or array_to_string(${t.measures}, chr(10)) !~ '(?n)^(?!(chest|bust|waist|hip|shoulder|sleeve|toplen|neck|underbust|thigh|rise|inseam|outseam|dresslen|kurtalen|skirtlen|lehlen|jacketlen|shortlen|height)$)'))`),
+  check('size_universe_charts_range_ordered', sql`${t.sizeFrom} between 0 and 7 and ${t.sizeTo} between ${t.sizeFrom} and 7`),
+]);
+
+export const sizeUniverseValues = pgTable('size_universe_values', {
+  chartId: uuid('chart_id').notNull().references(() => sizeUniverseCharts.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  measure: text('measure').notNull(),
+  sizeIndex: integer('size_index').notNull(),
+  valueCm: numeric('value_cm', { precision: 6, scale: 1 }).notNull(),
+  source: text('source').notNull(),
+  updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  updatedAt,
+}, (t) => [
+  primaryKey({ name: 'size_universe_values_pk', columns: [t.chartId, t.measure, t.sizeIndex] }),
+  check('size_universe_values_measure_known', sql`${t.measure} in ('chest', 'bust', 'waist', 'hip', 'shoulder', 'sleeve', 'toplen', 'neck', 'underbust', 'thigh', 'rise', 'inseam', 'outseam', 'dresslen', 'kurtalen', 'skirtlen', 'lehlen', 'jacketlen', 'shortlen', 'height')`),
+  check('size_universe_values_size_in_range', sql`${t.sizeIndex} between 0 and 7`),
+  check('size_universe_values_cm_plausible', sql`${t.valueCm} > 0 and ${t.valueCm} < 300`),
+  check('size_universe_values_source_valid', sql`${t.source} in ('start','typed')`),
 ]);
 
 /**
@@ -3069,6 +3333,16 @@ export const moodboardImages = pgTable('moodboard_images', {
   backOfImageId: uuid('back_of_image_id'),
   /** 0090. A stock photo's photographer profile (Pexels); null otherwise. */
   sourceAuthorUrl: text('source_author_url'),
+  /* 0149: the teacher's reference details — an approximate price, tags, the scenes it is for, what needs to
+     change, and the edited look uploaded beside the raw one (whole or absent). */
+  priceMinor: bigint('price_minor', { mode: 'number' }),
+  tags: text('tags').array().notNull().default(sql`'{}'::text[]`),
+  sceneLabel: text('scene_label'),
+  changeNote: text('change_note'),
+  editedStorageKey: text('edited_storage_key'),
+  editedSha256: text('edited_sha256'),
+  editedMediaType: text('edited_media_type'),
+  editedByteSize: integer('edited_byte_size'),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
 }, (t) => [
@@ -3363,6 +3637,10 @@ export const moodboardImageAnnotations = pgTable('moodboard_image_annotations', 
   comment: text('comment').notNull(),
   x: numeric('x', { precision: 7, scale: 6 }).notNull(),
   y: numeric('y', { precision: 7, scale: 6 }).notNull(),
+  /* 0149: the teacher's marker — the scene, the location and the average cost. */
+  sceneLabel: text('scene_label'),
+  location: text('location'),
+  costMinor: bigint('cost_minor', { mode: 'number' }),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
   updatedAt,
@@ -4251,6 +4529,49 @@ export const techPackItems = pgTable('tech_pack_items', {
  * Character profiles and palettes (0107). Constraints in the migration.
  * ──────────────────────────────────────────────────────────────────────────*/
 
+/* 0149 — the teacher's profile tabs: identity and costume questions, the gallery, hair and makeup looks. */
+export const characterIdentity = pgTable('character_identity', {
+  characterId: uuid('character_id').primaryKey().references(() => characters.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  fullName: text('full_name'), phone: text('phone'), whatsapp: text('whatsapp'), email: text('email'), agent: text('agent'),
+  city: text('city'), emergencyContact: text('emergency_contact'), shippingAddress: text('shipping_address'),
+  qSkin: text('q_skin'), qLayers: text('q_layers'), qAction: text('q_action'), qColours: text('q_colours'),
+  qOwnPieces: text('q_own_pieces'), qHand: text('q_hand'),
+  hairNatural: text('hair_natural'), skinShade: text('skin_shade'), productAllergies: text('product_allergies'), hairChanges: text('hair_changes'),
+  updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  updatedAt,
+});
+
+export const characterGallery = pgTable('character_gallery', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  caption: text('caption'),
+  storageKey: text('storage_key').notNull(),
+  sha256: text('sha256').notNull(),
+  mediaType: text('media_type').notNull(),
+  byteSize: integer('byte_size').notNull(),
+  position: integer('position').notNull().default(0),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [index('character_gallery_character_idx').on(t.characterId)]);
+
+export const characterLooks = pgTable('character_looks', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  name: text('name'),
+  galleryId: uuid('gallery_id').references(() => characterGallery.id, { onDelete: 'set null' }),
+  scenesNote: text('scenes_note'), storyWhen: text('story_when'), wornWith: text('worn_with'),
+  hairStyle: text('hair_style'), hairColour: text('hair_colour'), hairLength: text('hair_length'), wig: text('wig'), products: text('products'),
+  makeupBase: text('makeup_base'), makeupEyes: text('makeup_eyes'), makeupLips: text('makeup_lips'), prosthetics: text('prosthetics'),
+  makeupNotes: text('makeup_notes'), continuity: text('continuity'),
+  position: integer('position').notNull().default(0),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [index('character_looks_character_idx').on(t.characterId)]);
+
 export const characterProfiles = pgTable('character_profiles', {
   characterId: uuid('character_id').primaryKey().references(() => characters.id, { onDelete: 'cascade' }),
   orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
@@ -4987,6 +5308,28 @@ export const projectDetails = pgTable('project_details', {
   teamFeeExclGst: boolean('team_fee_excl_gst').notNull(),
   gstPercent: numeric('gst_percent', { precision: 5, scale: 2 }),
   draft: text('draft'),
+  /* 0148: the rest of the teacher's new-project brief. `plannedScenes` is an estimate, never a scene count. */
+  genre: text('genre'),
+  category: text('category'),
+  contactEmail: text('contact_email'),
+  contactPhone: text('contact_phone'),
+  contactWhatsapp: text('contact_whatsapp'),
+  costumeLead: text('costume_lead'),
+  teamSize: integer('team_size'),
+  castSize: integer('cast_size'),
+  scriptCount: integer('script_count'),
+  plannedScenes: integer('planned_scenes'),
+  shootDays: integer('shoot_days'),
+  locationCount: integer('location_count'),
+  firstFittingOn: date('first_fitting_on'),
+  remarks: text('remarks'),
+  wardrobePercent: numeric('wardrobe_percent', { precision: 5, scale: 2 }),
+  /** Five weights or none (project_details_mix_all_or_none). */
+  mixRent: integer('mix_rent'),
+  mixBuy: integer('mix_buy'),
+  mixMtm: integer('mix_mtm'),
+  mixInhouse: integer('mix_inhouse'),
+  mixUpcycle: integer('mix_upcycle'),
   createdBy: uuid('created_by').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -5111,6 +5454,21 @@ export const projectTerms = pgTable('project_terms', {
   position: integer('position').notNull().default(0),
   word: text('word').notNull(),
   meaning: text('meaning'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* 0148: the star cast as the team plans it — never a parsed character. */
+export const projectStarCast = pgTable('project_star_cast', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  projectId: uuid('project_id').notNull(),
+  clientId: text('client_id').notNull(),
+  position: integer('position').notNull().default(0),
+  actor: text('actor').notNull(),
+  characterName: text('character_name').notNull(),
+  billing: text('billing'),
   createdBy: uuid('created_by').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -5869,6 +6227,10 @@ export const callRequests = pgTable('call_requests', {
   /** 0133. Marked handled in the platform console; both or neither. */
   handledAt: timestamp('handled_at', { withTimezone: true }),
   handledBy: uuid('handled_by'),
+  /** 0152. The team's answer — confirmed or declined — with who and when; all three or none, and a decided call is handled. */
+  decision: text('decision'),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+  decidedBy: uuid('decided_by'),
 });
 
 export const careMessages = pgTable('care_messages', {
@@ -6743,3 +7105,409 @@ export const portfolioReviews = pgTable('portfolio_reviews', {
   body: text('body'),
   createdAt,
 });
+
+/**
+ * 0150 — the teacher's Components encyclopedia: a picture the studio uploaded
+ * for one of his types (apps/api/src/component-taxonomy.ts holds the types),
+ * and the saves people make of a picture, or of a type with no picture yet.
+ * The CHECKs live in the migration; a scene is its derived key, never a row id.
+ */
+export const componentPictures = pgTable('component_pictures', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  subject: text('subject').notNull(),
+  category: text('category').notNull(),
+  tab: text('tab').notNull(),
+  type: text('type').notNull(),
+  caption: text('caption'),
+  tags: text('tags').array().notNull().default(sql`'{}'::text[]`),
+  storageKey: text('storage_key').notNull(),
+  sha256: text('sha256').notNull(),
+  mediaType: text('media_type').notNull(),
+  byteSize: integer('byte_size').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  unique('component_pictures_id_path_unique').on(t.id, t.subject, t.category, t.tab, t.type),
+  uniqueIndex('component_pictures_one_per_type').on(t.orgId, t.subject, t.category, t.tab, t.type, t.sha256),
+  index('component_pictures_subject_idx').on(t.orgId, t.subject),
+]);
+
+export const componentSaves = pgTable('component_saves', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  /** NULL when a type is saved before anyone uploaded a picture of it. */
+  pictureId: uuid('picture_id'),
+  subject: text('subject').notNull(),
+  category: text('category').notNull(),
+  tab: text('tab').notNull(),
+  type: text('type').notNull(),
+  /** His "Save for": project, scene, character, starcast, personal, reference. */
+  destinations: text('destinations').array().notNull(),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'cascade' }),
+  /** DERIVED (p:/m:/a:), never a scenes row id: rows are rebuilt on every re-parse. */
+  sceneKey: text('scene_key'),
+  sceneLabel: text('scene_label'),
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'cascade' }),
+  billing: text('billing'),
+  moodboardId: uuid('moodboard_id').references(() => moodboards.id, { onDelete: 'set null' }),
+  moodboardImageId: uuid('moodboard_image_id').references(() => moodboardImages.id, { onDelete: 'set null' }),
+  note: text('note'),
+  visibility: text('visibility').notNull().default('me'),
+  members: uuid('members').array().notNull().default(sql`'{}'::uuid[]`),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  foreignKey({
+    name: 'component_saves_picture_fk',
+    columns: [t.pictureId, t.subject, t.category, t.tab, t.type],
+    foreignColumns: [componentPictures.id, componentPictures.subject, componentPictures.category, componentPictures.tab, componentPictures.type],
+  }).onDelete('cascade'),
+  uniqueIndex('component_saves_one_per_picture').on(t.userId, t.pictureId).where(sql`${t.pictureId} is not null`),
+  uniqueIndex('component_saves_one_per_type').on(t.userId, t.subject, t.category, t.tab, t.type).where(sql`${t.pictureId} is null`),
+  index('component_saves_org_subject_idx').on(t.orgId, t.subject),
+]);
+
+/* 0154 · Write Your Own Scenes — a production's own scenes, written in screenplay form (see the migration). */
+export const writtenScenes = pgTable('written_scenes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  /** Order by this, never by position: a scene keeps its id when it moves. */
+  orderKey: integer('order_key').notNull(),
+  /** The heading, whole or absent: INT / EXT / INT/EXT, the location, and an optional time of day. */
+  intExt: text('int_ext'),
+  location: text('location'),
+  timeOfDay: text('time_of_day'),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  uniqueIndex('written_scenes_id_project_unique').on(t.id, t.projectId),
+  index('written_scenes_project_order').on(t.projectId, t.orderKey),
+]);
+
+export const writtenSceneElements = pgTable('written_scene_elements', {
+  /** Minted by the editor, so a row keeps its identity while it is typed into and moved. */
+  id: uuid('id').primaryKey(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull(),
+  sceneId: uuid('scene_id').notNull(),
+  position: integer('position').notNull(),
+  /** action, character, parenthetical, dialogue, transition. */
+  kind: text('kind').notNull(),
+  text: text('text').notNull(),
+  /** V.O. / O.S. / O.C. / CONT'D, on a character cue only. */
+  extension: text('extension'),
+}, (t) => [
+  foreignKey({
+    name: 'written_scene_elements_scene_fk',
+    columns: [t.sceneId, t.projectId],
+    foreignColumns: [writtenScenes.id, writtenScenes.projectId],
+  }).onDelete('cascade'),
+  uniqueIndex('written_scene_elements_position_once').on(t.sceneId, t.position),
+]);
+
+export const writtenSceneSends = pgTable('written_scene_sends', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  /** The draft the parser made of it; NULL once that draft is deleted. */
+  scriptId: uuid('script_id').references(() => scripts.id, { onDelete: 'set null' }),
+  filename: text('filename').notNull(),
+  sha256: text('sha256').notNull(),
+  /** The written scenes sent, in compiled order. Written scenes are never regenerated, so these ids are identities. */
+  sceneIds: uuid('scene_ids').array().notNull(),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt,
+}, (t) => [
+  index('written_scene_sends_project').on(t.projectId, t.createdAt),
+]);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 0151 — Schedules and call sheets (the teacher's My Space: "Schedules",
+// "Call sheets"). A production's fittings, shoot days and meetings; one call
+// sheet per shoot day, whose scenes, cast, actors and costumes are DERIVED
+// when read. Scenes by derived key only. CHECKs live in the migration.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const scheduleEvents = pgTable('schedule_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  /** fitting | shoot | other */
+  kind: text('kind').notNull(),
+  /** Required for "other"; optional otherwise. */
+  title: text('title'),
+  onDate: date('on_date').notNull(),
+  /** A shoot day's general call; a fitting's start. */
+  startsAt: time('starts_at'),
+  endsAt: time('ends_at'),
+  place: text('place'),
+  /** A fitting's character (of this production, by key); NULL for every other kind. */
+  characterId: uuid('character_id'),
+  notes: text('notes'),
+  status: text('status').notNull().default('planned'),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  unique('schedule_events_id_kind_project_unique').on(t.id, t.kind, t.projectId),
+  unique('schedule_events_id_kind_character_unique').on(t.id, t.kind, t.characterId),
+  foreignKey({ name: 'schedule_events_character_fk', columns: [t.characterId, t.projectId], foreignColumns: [characters.id, characters.projectId] }).onDelete('cascade'),
+  index('schedule_events_project_date_idx').on(t.orgId, t.projectId, t.onDate),
+  index('schedule_events_character_idx').on(t.characterId).where(sql`${t.characterId} is not null`),
+]);
+
+export const scheduleEventCostumes = pgTable('schedule_event_costumes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull(),
+  eventId: uuid('event_id').notNull(),
+  eventKind: text('event_kind').notNull().default('fitting'),
+  characterId: uuid('character_id').notNull(),
+  costumeId: uuid('costume_id').notNull(),
+  createdAt,
+}, (t) => [
+  foreignKey({ name: 'schedule_event_costumes_event_fk', columns: [t.eventId, t.eventKind, t.projectId], foreignColumns: [scheduleEvents.id, scheduleEvents.kind, scheduleEvents.projectId] }).onDelete('cascade'),
+  foreignKey({ name: 'schedule_event_costumes_character_fk', columns: [t.eventId, t.eventKind, t.characterId], foreignColumns: [scheduleEvents.id, scheduleEvents.kind, scheduleEvents.characterId] }).onDelete('cascade'),
+  foreignKey({ name: 'schedule_event_costumes_costume_fk', columns: [t.costumeId, t.characterId], foreignColumns: [costumes.id, costumes.characterId] }).onDelete('cascade'),
+  uniqueIndex('schedule_event_costumes_once').on(t.eventId, t.costumeId),
+]);
+
+export const scheduleEventScenes = pgTable('schedule_event_scenes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull(),
+  eventId: uuid('event_id').notNull(),
+  eventKind: text('event_kind').notNull().default('shoot'),
+  /** DERIVED (p:/m:/a:), never a scenes row id. */
+  sceneKey: text('scene_key').notNull(),
+  /** The scene as it read when picked: shown if a later draft no longer has the key. */
+  sceneLabel: text('scene_label').notNull(),
+  sort: integer('sort').notNull(),
+  createdAt,
+}, (t) => [
+  foreignKey({ name: 'schedule_event_scenes_event_fk', columns: [t.eventId, t.eventKind, t.projectId], foreignColumns: [scheduleEvents.id, scheduleEvents.kind, scheduleEvents.projectId] }).onDelete('cascade'),
+  uniqueIndex('schedule_event_scenes_once').on(t.eventId, t.sceneKey),
+]);
+
+export const callSheets = pgTable('call_sheets', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull(),
+  eventId: uuid('event_id').notNull(),
+  eventKind: text('event_kind').notNull().default('shoot'),
+  notes: text('notes'),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  unique('call_sheets_id_project_unique').on(t.id, t.projectId),
+  foreignKey({ name: 'call_sheets_event_fk', columns: [t.eventId, t.eventKind, t.projectId], foreignColumns: [scheduleEvents.id, scheduleEvents.kind, scheduleEvents.projectId] }).onDelete('cascade'),
+  uniqueIndex('call_sheets_one_per_day').on(t.eventId),
+]);
+
+export const callSheetCalls = pgTable('call_sheet_calls', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull(),
+  sheetId: uuid('sheet_id').notNull(),
+  characterId: uuid('character_id').notNull(),
+  /** This character's own call; NULL: the sheet's general call stands. */
+  callTime: time('call_time'),
+  notes: text('notes'),
+  updatedAt,
+}, (t) => [
+  foreignKey({ name: 'call_sheet_calls_sheet_fk', columns: [t.sheetId, t.projectId], foreignColumns: [callSheets.id, callSheets.projectId] }).onDelete('cascade'),
+  foreignKey({ name: 'call_sheet_calls_character_fk', columns: [t.characterId, t.projectId], foreignColumns: [characters.id, characters.projectId] }).onDelete('cascade'),
+  uniqueIndex('call_sheet_calls_once').on(t.sheetId, t.characterId),
+]);
+
+export const callSheetSends = pgTable('call_sheet_sends', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull(),
+  sheetId: uuid('sheet_id').notNull(),
+  /** One press of "Send to cast". */
+  batchId: uuid('batch_id').notNull(),
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  characterName: text('character_name').notNull(),
+  performerId: uuid('performer_id').references(() => performers.id, { onDelete: 'set null' }),
+  /** NULL exactly when the character had no actor linked. */
+  performerName: text('performer_name'),
+  toEmail: text('to_email'),
+  /** queued | no_actor | no_email */
+  outcome: text('outcome').notNull(),
+  /** mail_outbox's row, read for the mail's own progress. */
+  mailId: uuid('mail_id'),
+  sentBy: uuid('sent_by').references(() => users.id, { onDelete: 'set null' }),
+  sentAt: timestamp('sent_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  foreignKey({ name: 'call_sheet_sends_sheet_fk', columns: [t.sheetId, t.projectId], foreignColumns: [callSheets.id, callSheets.projectId] }).onDelete('cascade'),
+  index('call_sheet_sends_sheet_idx').on(t.sheetId, t.sentAt),
+]);
+
+/* 0152 · the teacher's Consult us: one request for one of his five services (see the migration). */
+
+export const consultRequests = pgTable('consult_requests', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  /** design | merchandise | scripts | ai | ask */
+  service: text('service').notNull(),
+  productionName: text('production_name'),
+  contentType: text('content_type'),
+  startOn: date('start_on'),
+  /** As typed — a band in words, never parsed into a figure. */
+  budget: text('budget'),
+  message: text('message').notNull(),
+  /** The service's own answers, checked whole by app.consult_details_valid. */
+  details: jsonb('details').notNull().default({}),
+  contactName: text('contact_name').notNull(),
+  contactEmail: text('contact_email').notNull(),
+  contactPhone: text('contact_phone'),
+  page: text('page'),
+  /** new | in_progress | answered | closed — moved by the platform team only. */
+  status: text('status').notNull().default('new'),
+  statusChangedAt: timestamp('status_changed_at', { withTimezone: true }),
+  statusChangedBy: uuid('status_changed_by'),
+  mailId: uuid('mail_id'),
+  confirmationMailId: uuid('confirmation_mail_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* 0153 · the teacher's Notepad: a person's own notes, shared with the team only when they say so (see the migration). */
+
+export const notepadNotes = pgTable('notepad_notes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  title: text('title'),
+  body: text('body').notNull().default(''),
+  pinned: boolean('pinned').notNull().default(false),
+  shared: boolean('shared').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* 0156 · the research box's documents: an attachment given with a question, or a book on the
+   studio's shelf, and its text in passages short enough for one source (see the migration). */
+export const researchDocuments = pgTable('research_documents', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  fileId: uuid('file_id').notNull().references(() => orgFiles.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull(),
+  title: text('title').notNull(),
+  contentType: text('content_type').notNull(),
+  pagesKnown: boolean('pages_known').notNull(),
+  passageCount: integer('passage_count').notNull(),
+  textState: text('text_state').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const researchDocumentPassages = pgTable('research_document_passages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  documentId: uuid('document_id').notNull().references(() => researchDocuments.id, { onDelete: 'cascade' }),
+  pageNo: integer('page_no'),
+  seq: integer('seq').notNull(),
+  text: text('text').notNull(),
+});
+
+/* ── 0157 · Scene Research (the teacher's "brain of Content Studio") ─────────
+ * What a designer says about a production's scenes, costumes and characters,
+ * for the tool to reason with. Every column is NULL until set; NULL is NOT SET,
+ * never a default. Scenes by derived key, costumes by change key. */
+
+export const sceneResearchScenes = pgTable('scene_research_scenes', {
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  /** p:/m:/a: — survives a re-parse. */
+  sceneKey: text('scene_key').notNull(),
+  light: text('light'),
+  setColour: text('set_colour'),
+  tension: smallint('tension'),
+  action: smallint('action'),
+  /** silent | light | medium | heavy; NULL = the level the script's dialogue count gives. */
+  dialogue: text('dialogue'),
+  emotion: text('emotion'),
+  intent: text('intent'),
+  focalCharacterId: uuid('focal_character_id'),
+  drama: text('drama'),
+  takeaway: text('takeaway'),
+  pixarStage: smallint('pixar_stage'),
+  statementWho: text('statement_who'),
+  statementWhat: text('statement_what'),
+  statementWhy: text('statement_why'),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt,
+}, (t) => [
+  primaryKey({ name: 'scene_research_scenes_pkey', columns: [t.projectId, t.sceneKey] }),
+  index('scene_research_scenes_org_project_idx').on(t.orgId, t.projectId),
+]);
+
+export const sceneResearchStory = pgTable('scene_research_story', {
+  projectId: uuid('project_id').primaryKey().references(() => projects.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  hingeKey: text('hinge_key'),
+  endingKey: text('ending_key'),
+  altEndingKey: text('alt_ending_key'),
+  shape: text('shape'),
+  act2Key: text('act2_key'),
+  act3Key: text('act3_key'),
+  crisisKey: text('crisis_key'),
+  questKey: text('quest_key'),
+  conquestKey: text('conquest_key'),
+  /** global | india — a reading preference for the colour layer. */
+  culture: text('culture').notNull().default('global'),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt,
+}, (t) => [index('scene_research_story_org_idx').on(t.orgId)]);
+
+export const sceneResearchSystem = pgTable('scene_research_system', {
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  /** 1–7: Concept, Explore, Character, Function, Structure, Style, Organise. */
+  step: smallint('step').notNull(),
+  answer: text('answer'),
+  note: text('note'),
+  updatedAt,
+}, (t) => [
+  primaryKey({ name: 'scene_research_system_pkey', columns: [t.projectId, t.step] }),
+  index('scene_research_system_org_idx').on(t.orgId),
+]);
+
+export const sceneResearchLooks = pgTable('scene_research_looks', {
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  /** `c:<CHARACTER>:<the scene key the costume starts at>` — the costume's anchor. */
+  changeKey: text('change_key').notNull(),
+  colour: text('colour'),
+  accent: text('accent'),
+  silhouette: text('silhouette'),
+  texture: smallint('texture'),
+  motif: text('motif'),
+  fabric: text('fabric'),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt,
+}, (t) => [
+  primaryKey({ name: 'scene_research_looks_pkey', columns: [t.projectId, t.changeKey] }),
+  index('scene_research_looks_org_project_idx').on(t.orgId, t.projectId),
+]);
+
+export const sceneResearchCharacters = pgTable('scene_research_characters', {
+  characterId: uuid('character_id').primaryKey(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull(),
+  /** 1–6 on his scale, lightest first; NULL = not set. */
+  skinTone: smallint('skin_tone'),
+  updatedAt,
+}, (t) => [
+  foreignKey({ name: 'scene_research_characters_character_fk', columns: [t.characterId, t.projectId], foreignColumns: [characters.id, characters.projectId] }).onDelete('cascade'),
+  index('scene_research_characters_org_project_idx').on(t.orgId, t.projectId),
+]);

@@ -1,0 +1,106 @@
+/**
+ * EVERY ROLE, IN THE TEACHER'S FRAME (30 November 2026).
+ *
+ * A costume designer gets his side menu and his bar, item for item. Every other
+ * account keeps its own items — the role lists preview36 gave each role
+ * (lib/role-nav.ts, which `navigation.spec.ts` holds) — drawn in his cards and
+ * buttons, with Settings at the foot of the side menu for whoever may open it.
+ * Each role still lands where it did.
+ *
+ * Read from the libraries, never a copy: a regrouping is reviewed there.
+ * This replaces preview36-sidebar.spec.ts, which compared the old sidebar with
+ * preview36's drawing of it; that sidebar is gone.
+ */
+import { expect, test } from '@playwright/test';
+
+import { ROLE_MENUS, ROLE_SIDEBARS, homeFor, menuFor, sidebarFor, visibleNavKeys } from '../lib/role-nav';
+import { STUDIO_SIDE } from '../lib/studio';
+import { toStudioBar, toStudioGroups } from '../lib/studio-roles';
+import { pageReady, seedOrg, type Seeded } from './fixtures';
+import { browserFor, guestOf, memberOf } from './journeys/people';
+import { withOwner } from './moodboard-helpers';
+
+const HIS_BAR = ['About us', 'Design Studio', 'Merchandise', 'Freelance gigs', 'Costume AI Research', 'Shop', 'Marketplace', 'Community', 'Consult us'];
+
+interface Role { name: string; persona: string; guestAs?: string }
+const ROLES: readonly Role[] = [
+  { name: 'designer', persona: 'designer' },
+  { name: 'production house, own studio', persona: 'production' },
+  { name: 'production house, invited', persona: 'production', guestAs: 'production_house' },
+  { name: 'tailor', persona: 'tailor' },
+  { name: 'freelancer', persona: 'freelancer' },
+  { name: 'student', persona: 'student' },
+  { name: 'cast', persona: 'cast', guestAs: 'cast' },
+  { name: 'crew', persona: 'crew', guestAs: 'crew' },
+  { name: 'director', persona: 'director', guestAs: 'director' },
+];
+
+async function accountFor(role: Role): Promise<Seeded> {
+  const org = await seedOrg(`sv-nav-${role.persona}`);
+  if (role.guestAs === undefined) return memberOf(org, { name: `Own ${role.persona}`, persona: role.persona, role: 'designer' });
+  // A cast member is cast as a character (project_members_cast_has_character); the names are the corpus's.
+  const characterId = role.guestAs !== 'cast' ? null : await withOwner(async (sql) => (await sql<{ id: string }[]>`
+    insert into characters (org_id, project_id, normalized, canonical_name, scene_count, speaking_scene_count)
+    values (${org.orgId}::uuid, ${org.projectId}::uuid, 'VESNA', 'Vesna', 1, 1) returning id`)[0]?.id ?? null);
+  return guestOf(org, { name: `Guest ${role.persona}`, persona: role.persona, role: role.guestAs, characterId });
+}
+
+/** What the frame should draw for this account, from the same libraries the frame draws from. */
+function expected(role: Role): { groups: string[]; keys: string[]; bar: string[] } {
+  // An invited account's membership is `guest`; what it was invited as (cast, crew…) is its guest kind.
+  const guest = role.guestAs !== undefined;
+  const membership = guest ? 'guest' : 'designer';
+  const groups = guest || ROLE_SIDEBARS[role.persona] !== undefined ? toStudioGroups(sidebarFor(role.persona, membership)) : [...STUDIO_SIDE];
+  const visible = visibleNavKeys(role.persona, membership);
+  const settings = visible === null || visible.has('settings');
+  const bar = guest || ROLE_MENUS[role.persona] !== undefined
+    ? toStudioBar(menuFor(role.persona, membership)).map((b) => (b.kind === 'research' ? 'Costume AI Research' : b.kind === 'menu' ? b.menu.n : b.label))
+    : HIS_BAR;
+  return {
+    groups: groups.map((g) => g.n),
+    keys: [...groups.flatMap((g) => g.items.map((i) => `nav-${i.key}`)), ...(settings ? ['nav-settings'] : [])],
+    bar,
+  };
+}
+
+test.describe('every role, in the teacher\'s frame', () => {
+  test.describe.configure({ timeout: 150_000 });
+
+  for (const role of ROLES) {
+    test(`${role.name}: the side menu item for item, the bar, and where it lands`, async ({ browser }) => {
+      const want = expected(role);
+      // Non-vacuity: there is something to compare.
+      expect(want.keys.length, `${role.name} has no side menu items`).toBeGreaterThan(0);
+      const who = await accountFor(role);
+      const { page, close } = await browserFor(browser, who, { width: 1600, height: 900 });
+      try {
+        await page.goto('/home');
+        await pageReady(page);
+        const items = page.locator('[data-testid="sidebar"] [data-testid^="nav-"]');
+        // The count first, so the comparison below cannot pass on an empty side menu.
+        await expect(items).toHaveCount(want.keys.length);
+        expect(await items.evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))).toEqual(want.keys);
+        await expect(page.locator('[data-testid="sidebar"] .sv-bg .sv-bn b')).toHaveText(want.groups);
+        await expect(page.locator('[data-testid="menubar"] .sv-nb .sv-tx')).toHaveText(want.bar);
+        await expect(page.getByTestId('workspace-switch-students')).toHaveCount(0);
+
+        await page.goto('/');
+        await expect(page, `${role.name} lands on its home`).toHaveURL(new RegExp(`${homeFor(role.persona, role.guestAs === undefined ? 'designer' : 'guest').replace(/\//g, '\\/')}$`));
+        await expect(page).not.toHaveURL(/\/dashboard/);
+      } finally {
+        await close();
+      }
+    });
+  }
+
+  test('signed out, / is the sign-in, with nowhere to go back to', async ({ browser }) => {
+    const { page, close } = await browserFor(browser, null);
+    try {
+      await page.goto('/');
+      await expect(page).toHaveURL(/\/sign-in$/);
+      await expect(page.getByTestId('account-form')).toBeVisible();
+    } finally {
+      await close();
+    }
+  });
+});

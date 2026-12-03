@@ -21,7 +21,7 @@ import { deflateSync } from 'node:zlib';
 import postgres from 'postgres';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
+import { clickSideItem, OWNER_URL, type Seeded, seedOrg, useSession } from './fixtures';
 
 /* ── A solid-colour PNG, built here rather than committed ── */
 
@@ -170,7 +170,7 @@ test.describe('a student’s Moodboards is the student board', () => {
     const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
     try { await sql`update users set persona = 'student' where id = ${org.userId}::uuid`; } finally { await sql.end({ timeout: 5 }); }
     await page.goto('/students');
-    await page.getByTestId('nav-student-moodboards').click();
+    await clickSideItem(page, 'student-moodboards');
     await expect(page).toHaveURL(/\/students\/moodboards/);
     await expect(page.getByTestId('student-moodboards')).toBeVisible();
     await expect(page.getByTestId('nav-student-moodboards')).toHaveAttribute('aria-current', 'page');

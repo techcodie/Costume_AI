@@ -1,0 +1,56 @@
+/*
+ * THE GLUE BETWEEN THE TEACHER'S ABOUT US AND THE APP.
+ *
+ * His About pages (.sv-abp, copied into app/studio.css and never edited
+ * here) are an overlay that covers the workspace and scrolls inside itself.
+ * In the app they are pages: the window scrolls, so the overlay becomes a
+ * block in the page, his sticky nav sits under the frame's own sticky bars
+ * (--about-top, measured by AboutNav), and an anchor lands below both.
+ * Nothing here changes how anything of his looks.
+ */
+
+/* An overlay no longer: a block that bleeds to the sides and foot of the frame's main area, as his overlay covered it.
+   Not the top: the plan's banner and the announcement sit above it there. */
+.sv-root .sv-abp {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  overflow: visible;
+  overflow-x: clip;
+  margin: 0 -30px -100px;
+  animation: none;
+}
+
+/* His nav sticks under the frame's bars, not at the very top. */
+.sv-root .sv-abp .sv-ab-nav { top: var(--about-top, 0px); flex-wrap: wrap; }
+
+/* An anchor (#who, #faq …) lands below the bars and the nav. */
+.sv-abp [id] { scroll-margin-top: calc(var(--about-top, 0px) + 56px); }
+
+/* His contact tiles' four colours (his inline --c values). */
+.sv-abp { --about-call: #7a3cff; --about-whatsapp: #0f8f57; --about-email: #c2410c; --about-schedule: #0b7285; }
+
+/* His inline notes, as classes: the hours under Contact us, the story slide's kicker. */
+.sv-abp .sv-about-note { font: 400 11px var(--sv-fm); color: #8a8576; margin-top: 14px; }
+.sv-abp .sv-about-kick { font: 500 10px var(--sv-fm); letter-spacing: .16em; text-transform: uppercase; }
+
+/* The open question's sign-in line sits where his form did. */
+.sv-abp .sv-pf-f a.sv-l { font: 600 12.5px var(--sv-fb); text-decoration: underline; text-underline-offset: 3px; }
+
+/* The cast phone shows only its sign-in: the screen keeps its height without the animated run beneath it. */
+.sv-abp .sv-cpa-vp { min-height: 360px; }
+.sv-abp .sv-cpa-bt { display: block; text-align: center; text-decoration: none; }
+
+/* Less motion asked for: everything is shown at once and nothing drifts in. */
+@media (prefers-reduced-motion: reduce) {
+  .sv-abp .sv-rv { opacity: 1; transform: none; transition: none; }
+  .sv-abp .sv-ab-tr { transition: none; }
+  .sv-abp .sv-ab-float i, .sv-abp .sv-ab-end::after, .sv-abp .sv-ab-mq > div, .sv-abp .sv-ct-m > div { animation: none; }
+}
+
+/* A phone: the nav scrolls sideways rather than wrapping into a wall of links. */
+@media (max-width: 767px) {
+  .sv-root .sv-abp .sv-ab-nav { flex-wrap: nowrap; overflow-x: auto; padding: 10px 16px; scrollbar-width: thin; }
+  .sv-root .sv-abp .sv-ab-nav b { flex: none; }
+  .sv-root .sv-abp .sv-ab-nav a { flex: none; }
+}

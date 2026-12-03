@@ -85,7 +85,10 @@ test('projects and houses: a status set from the list, a house given a city; the
   await openProjectsManage(page);
   await expect(page.getByTestId(`project-status-${org.projectId}`)).toHaveValue('shooting');
   await page.goto('/houses');
-  await expect(page.getByTestId(`house-stats-${houseId}`)).toHaveText('1 production · 0 wrapped');
+  // The teacher's directory card (2 December 2026): the production counted, and the house active by having it.
+  const card = page.locator(`[data-testid="hb-house-card"][data-house="${houseId}"]`);
+  await expect(card.getByTestId('hb-house-projects')).toHaveText('1');
+  await expect(card.getByTestId('hb-house-status')).toHaveText('Active');
   await page.goto('/dashboard');
   await expect(page.getByTestId('tile-active')).toHaveText('1');
   await expect(page.getByTestId('tile-vendors')).toHaveText('1');

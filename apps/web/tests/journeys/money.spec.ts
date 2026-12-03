@@ -22,7 +22,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 
 import { withSql } from '../desk-session';
-import { seedOrg, setRates, useSession } from '../fixtures';
+import { clickSideItem, seedOrg, setRates, useSession } from '../fixtures';
 
 /** ⌘K, type, and open the result with this identity. */
 async function palette(page: Page, query: string, result: string): Promise<void> {
@@ -75,8 +75,9 @@ test('J.7 money in and out: plan, quote, order, a paper bill, the actual everywh
   await expect(page.getByTestId('sidebar-menu')).toBeEnabled();
 
   // 1 · A budget plan, with a line on this costume's change.
+  // The plan, line by line, is at /budget/plan since the teacher's Budgeting page took /budget.
   await palette(page, 'Budget plan', 'page:budget');
-  await expect(page).toHaveURL(/\/budget$/);
+  await expect(page).toHaveURL(/\/budget\/plan$/);
   await expect(page.getByTestId('budget-setup')).toBeVisible({ timeout: 30_000 });
   await page.getByTestId('budget-currency').selectOption('INR');
   for (const [name, value] of [['wastage', '10'], ['contingency', '10'], ['tax', '18']] as const) {
@@ -131,7 +132,7 @@ test('J.7 money in and out: plan, quote, order, a paper bill, the actual everywh
 
   // 3 · A paper bill, on the costume's ledger: Budget's Actuals tab, the costume's row, Record an invoice.
   await palette(page, 'Budget plan', 'page:budget');
-  await expect(page).toHaveURL(/\/budget$/);
+  await expect(page).toHaveURL(/\/budget\/plan$/);
   await page.locator('[data-testid="budget-tab"][data-tab="actuals"]').click();
   await expect(page).toHaveURL(/\/budget\/actuals/);
   const actual = page.locator(`[data-testid="budgeting-row"][data-change-key="${changeKey}"]`);
@@ -154,7 +155,7 @@ test('J.7 money in and out: plan, quote, order, a paper bill, the actual everywh
   expect([bill?.vendor_id, bill?.currency], 'the bill was not recorded against this change, from this workshop').toEqual([vendorId, 'INR']);
 
   // The actual, on the production, the costume, the character and the workshop — each in one currency.
-  await page.getByTestId('nav-projects').click();
+  await clickSideItem(page, 'projects');
   await page.locator(`a[href="/projects/${org.projectId}"]`).first().click();
   await expect(page).toHaveURL(new RegExp(`/projects/${org.projectId}$`));
   await paidInRupees(page, 'budget', '18,500');

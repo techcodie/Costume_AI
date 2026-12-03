@@ -20,23 +20,25 @@
  * what a production is and who it is for, its status and cover, the current
  * production's scripts — is under "Manage productions", one line that opens,
  * so the screen is preview36's and nothing it did is lost.
+ *
+ * AS THE TEACHER DRAWS IT (2 December 2026, components/pc/ProjectsGrid.tsx):
+ * his "What are you working on today?" row and his project cards replace
+ * preview36's head and cards; the fold below is unchanged.
  */
 import Link from 'next/link';
 
 import { Why } from '../../components/Why';
 import { NoSession } from '../../components/StatePanels';
-import { ProjectCard, lookCounts } from '../../components/DesignerHouse';
 import { ProjectsManageFold } from '../../components/ProjectsManageFold';
-import { SectionHead } from '../../components/SectionHead';
 import { ProductionIdentity } from '../../components/ProductionIdentity';
 import { ProductionSwitcher } from '../../components/ProductionSwitcher';
 import { ProductionScripts, type ProductionScript } from '../../components/ProductionScripts';
 import { RenameProduction } from '../../components/RenameProduction';
 import { PageShell } from '../../components/PageShell';
-import { OpenStudio, ProductionControls } from '../../components/Sections';
+import { ProductionControls } from '../../components/Sections';
+import { ProjectsGrid, TypeRow, type PcProject, type PcTarget } from '../../components/pc/ProjectsGrid';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
-import { loadProjectRows, loadProjects } from '../../lib/project-profile';
-import { hierarchyHref } from '../../lib/designer-hierarchy';
+import { loadProjectRows } from '../../lib/project-profile';
 import { hrefFor } from '../../lib/entities';
 
 export const dynamic = 'force-dynamic';
@@ -102,9 +104,11 @@ export default async function Projects(): Promise<React.ReactElement> {
       crumb={session === null ? 'Not signed in'
               : unreachable ? 'Could not be read'
                 : `${projects.length} in this organisation`}
+      bare={session !== null && !unreachable}
+      keepCrumbs
     >
       {session === null ? <NoSession /> : null}
-      {session === null || unreachable ? null : <ProjectCardsLoader currentProjectId={session.projectId} />}
+      {session === null || unreachable ? null : <TeacherProjects currentProjectId={session.projectId} />}
 
       {unreachable ? (
         <section className="panel panel--empty" data-testid="api-unreachable">
@@ -239,36 +243,34 @@ export default async function Projects(): Promise<React.ReactElement> {
 }
 
 /**
- * preview36's head and project cards: every production (every page of the
- * list), each with its parser-read characters and its looks, as Designer
- * House's Projects tab reads them.
+ * The teacher's Projects tab: his type row and a card per production. One read
+ * of the overview (scenes, characters, the estimate) and one of the budgets
+ * (each production's target); a budget that could not be read leaves its
+ * card without a target rather than saying "no target".
  */
-async function ProjectCardsLoader({ currentProjectId }: { currentProjectId: string }): Promise<React.ReactElement | null> {
+async function TeacherProjects({ currentProjectId }: { currentProjectId: string }): Promise<React.ReactElement | null> {
   const session = await readSession();
   if (session === null) return null;
-  const read = await loadProjects(session);
-  if (!read.ok) return null;
-  const looks = await lookCounts(session);
-  const houses = new Set(read.value.map((p) => p.houseId).filter((h): h is string => h !== null)).size;
+  const [o, w] = await Promise.all([
+    apiFetch<{ projects?: PcProject[] }>(session, '/v1/projects/overview'),
+    apiFetch<{ productions?: ({ projectId: string; readable: true } & PcTarget | { projectId: string; readable: false })[] }>(session, '/v1/budget/workspaces'),
+  ]);
+  if (!o.ok) {
+    return (
+      <div className="pc-root pc-own"><div className="pc-wrap">
+        <p className="pc-mut" data-testid="pc-projects-unread">The productions could not be read just now, so none are shown. That is a failed request, not an empty studio.</p>
+      </div></div>
+    );
+  }
+  const targets = new Map<string, PcTarget | null>();
+  for (const x of w.ok ? w.body.productions ?? [] : []) targets.set(x.projectId, x.readable ? { targetMinor: x.targetMinor, currency: x.currency } : null);
   return (
-    <>
-      <SectionHead title="All Projects" testid="projects-head"
-        line={`${read.value.length} project${read.value.length === 1 ? '' : 's'} across ${houses} production house${houses === 1 ? '' : 's'}`}
-        aside={<Link className="button button--sm" href="/projects/new" data-testid="projects-new">+ New project</Link>} />
-      <ul className="dhp__cards" data-testid="project-cards">
-        {read.value.map((p) => (
-          <li key={p.id}>
-            <ProjectCard p={p} looks={looks?.get(p.id) ?? null} testid="project-card"
-              current={p.id === currentProjectId}
-              actions={(
-                <>
-                  <Link className="button button--ghost button--sm" href={hierarchyHref(p.id)} data-testid="project-hierarchy" data-project={p.id}>Hierarchy</Link>
-                  <OpenStudio projectId={p.id} current={p.id === currentProjectId} />
-                </>
-              )} />
-          </li>
-        ))}
-      </ul>
-    </>
+    <div className="pc-root pc-own" data-testid="pc-projects">
+      <div className="pc-wrap">
+        <h1 className="visually-hidden">Projects</h1>
+        <TypeRow />
+        <ProjectsGrid projects={o.body.projects ?? []} targets={targets} currentId={currentProjectId} />
+      </div>
+    </div>
   );
 }

@@ -48,7 +48,8 @@ export const FILE_RULES: Record<FileKind, { maxBytes: number; types: readonly st
   picture: { maxBytes: 25 * MB, types: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] },
   video: { maxBytes: 500 * MB, types: ['video/mp4', 'video/webm', 'video/quicktime'] },
   audio: { maxBytes: 100 * MB, types: ['audio/mpeg', 'audio/mp4', 'audio/wav', 'audio/ogg'] },
-  document: { maxBytes: 20 * MB, types: ['application/pdf', 'image/png', 'image/jpeg'] },
+  // A Word document (.docx) since the research box's Attach (sir's 30 November file): a zip, never text.
+  document: { maxBytes: 20 * MB, types: ['application/pdf', 'image/png', 'image/jpeg', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'] },
   kyc: { maxBytes: 20 * MB, types: ['application/pdf', 'image/png', 'image/jpeg'] },
 };
 
@@ -75,6 +76,13 @@ export function sniffType(b: Uint8Array, kind: FileKind): string | null {
     return 'video/mp4';
   }
   if (b.length >= 3 && ascii(b, 0, 3) === 'ID3') return 'audio/mpeg';
+  // An Office Open XML package (a zip whose first entry is its content-types part or one of its folders), only as a
+  // document. Text of any kind is never named here: '<html>' uploaded as a document is refused, not stored.
+  if (kind === 'document' && b.length >= 30 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04) {
+    const nameLength = (b[26] ?? 0) | ((b[27] ?? 0) << 8);
+    const first = ascii(b, 30, Math.min(b.length, 30 + nameLength));
+    if (first === '[Content_Types].xml' || /^(?:_rels|docProps|word)\//.test(first)) return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  }
   // An MPEG audio frame: 11 sync bits set.
   if (b.length >= 2 && b[0] === 0xff && ((b[1] ?? 0) & 0xe0) === 0xe0) return 'audio/mpeg';
   return null;

@@ -467,6 +467,10 @@ async function dragMarker(
   page: Page, testId: string, to: { x: number; y: number },
 ): Promise<void> {
   const frame = page.getByTestId('actor-frame');
+  // The mouse moves by window coordinates and never scrolls, so the frame must be on screen first: the
+  // teacher's frame (30 November) is taller above the workspace, and after the zoom buttons are clicked the
+  // photo can sit below the fold, where a press lands on nothing. Instant, because the page may scroll smoothly.
+  await frame.evaluate((el) => { el.scrollIntoView({ block: 'center', behavior: 'instant' }); });
   const frameBox = await frame.boundingBox();
   const marker = await page.getByTestId(testId).boundingBox();
   if (frameBox === null || marker === null) throw new Error('frame or marker has no box');

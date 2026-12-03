@@ -1,0 +1,34 @@
+/*
+ * THE GLUE BETWEEN THE TEACHER'S HOUSES, BUDGET & SIZE UNIVERSE AND THE APP.
+ *
+ * app/studio-hb.css is his stylesheet from "Production Houses, Budget & Size
+ * Universe" (2 December 2026), copied by scripts/studio-css.mts and never
+ * edited by hand. This file is ours: every rule here exists so his page sits
+ * inside the 30 November frame the way his own file draws it standing alone.
+ *
+ * @prefix hb  — the class family his copy uses.
+ */
+
+/* His page brings its own margins (.wrap); the frame's main does not add a second set. */
+.sv-main:has(> .hb-root) { padding: 0 0 100px; }
+
+/*
+ * His module bar is sticky at the top of HIS window. Inside the frame the top
+ * of the window belongs to the frame's own sticky bars, which sit above it, so
+ * his bar stays where he draws it — at the head of his page — and scrolls with it.
+ */
+.hb-root .hb-top { position: static; }
+
+/* A link where he drew a button: a button's defaults, at zero specificity, so every rule of his wins. */
+:where(.hb-a) { display: inline-block; text-align: center; text-decoration: none; color: inherit; cursor: pointer; }
+
+/* His page's type, under the frame's own. */
+.hb-root { font-size: 13.5px; line-height: 1.45; }
+
+/* His budget report, laid out for paper: the browser's "Save as PDF" makes the file. */
+.hb-report { min-height: 100vh; }
+@media print {
+  .hb-report .hb-noprint { display: none; }
+  .hb-report .hb-card { break-inside: avoid; background: #fff; border: 1px solid var(--hb-line); }
+  .hb-report .hb-wrap { padding: 0; max-width: none; }
+}

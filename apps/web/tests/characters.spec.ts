@@ -97,20 +97,21 @@ test.describe('the roster', () => {
   test('lists the parsed cast, leads first, and links to the detail page', async ({ page, context }) => {
     const org = await seedOrg('roster-cast');
     await useSession(context, org);
-    await seedCast(org);
+    const { characterId, secondCharacterId } = await seedCast(org);
 
+    // The teacher's Characters list: his cards, most scenes first, matched by id.
     await page.goto('/characters');
-    await expect(page.getByTestId('character-count')).toContainText('2 characters');
-
-    const cards = page.getByTestId('character-card');
+    await expect(page.getByTestId('pc-characters-count')).toHaveText('2 characters · 1 production');
+    const cards = page.getByTestId('pc-character');
     await expect(cards).toHaveCount(2);
     // VIKTORIA (9 scenes) before WADE (3) — the lead is what this screen is for.
-    await expect(cards.first()).toContainText('VIKTORIA');
-    await expect(cards.first().getByTestId('measure-state')).toHaveText('not measured');
+    expect(await cards.evaluateAll((els) => els.map((e) => e.getAttribute('data-character')))).toEqual([characterId, secondCharacterId]);
+    const viktoria = page.locator(`[data-testid="pc-character"][data-character="${characterId}"]`);
+    await expect(viktoria.getByTestId('pc-character-figures')).toHaveText('9 scenes · 0 costumes · 0/21 measured');
 
-    await cards.first().click();
-    await expect(page).toHaveURL(/\/characters\/[0-9a-f-]+$/);
-    await expect(page.getByTestId('character-name')).toHaveText('VIKTORIA');
+    await viktoria.click();
+    await expect(page).toHaveURL(new RegExp(`/characters/${characterId}$`));
+    await expect(page.getByTestId('pc-character-profile').locator('h1')).toHaveText('VIKTORIA');
   });
 
   test('the sidebar links here and to measurements instead of showing SOON', async ({ page, context }) => {
@@ -135,12 +136,13 @@ test.describe('the roster', () => {
 });
 
 test.describe('measurements', () => {
+  /* The measurement sheet lives on the profile's Measurements tab, under the teacher's table (2 December 2026). */
   test('saves, survives reload, and the unit standard converts display only', async ({ page, context }) => {
     const org = await seedOrg('measure');
     await useSession(context, org);
     const { characterId } = await seedCast(org);
 
-    await page.goto(`/characters/${characterId}`);
+    await page.goto(`/characters/${characterId}/measurements`);
     await expect(page.getByTestId('measurements-form')).toBeVisible();
 
     const chest = page.getByTestId('field-chestCm');
@@ -174,7 +176,7 @@ test.describe('measurements', () => {
     await useSession(context, org);
     const { characterId } = await seedCast(org);
 
-    await page.goto(`/characters/${characterId}`);
+    await page.goto(`/characters/${characterId}/measurements`);
     await page.getByTestId('field-waistCm').fill('-5');
     await expect(page.getByTestId('save-measurements')).toBeDisabled();
     await expect(page.locator('.field__problem')).toContainText(/negative/i);
@@ -185,7 +187,7 @@ test.describe('measurements', () => {
     await useSession(context, org);
     const { characterId } = await seedCast(org);
 
-    await page.goto(`/characters/${characterId}`);
+    await page.goto(`/characters/${characterId}/measurements`);
     await page.getByTestId('field-chestCm').fill('90');
     await page.getByTestId('save-measurements').click();
     await expect(page.getByTestId('saved')).toBeVisible();
@@ -229,7 +231,7 @@ test.describe('measurements', () => {
     await useSession(context, org);
     const { characterId } = await seedCast(org);
 
-    await page.goto(`/characters/${characterId}`);
+    await page.goto(`/characters/${characterId}/measurements`);
     const selector = page.getByTestId('unit-standard');
     await expect(selector).toHaveAttribute('data-standard', 'current');
     await expect(selector).toHaveAttribute('data-unit', 'cm');
@@ -273,7 +275,7 @@ test.describe('measurements', () => {
     await useSession(context, org);
     const { characterId } = await seedCast(org);
 
-    await page.goto(`/characters/${characterId}`);
+    await page.goto(`/characters/${characterId}/measurements`);
     await page.getByTestId('unit-us').click();
     await page.getByTestId('field-chestCm').fill('40');
     await page.getByTestId('field-weightKg').fill('70');
@@ -310,7 +312,7 @@ test.describe('measurements', () => {
        beside the form, and at 1440 the form is narrower than the 820px the
        halves need — globals.css measures against the form, not the window. */
     await page.setViewportSize({ width: 1920, height: 1000 });
-    await page.goto(`/characters/${characterId}`);
+    await page.goto(`/characters/${characterId}/measurements`);
 
     const titles = page.locator('[data-testid^="measure-section-"] > h3');
     await expect(titles).toHaveText(['Basic', 'Upper body', 'Lower body', 'Other']);
@@ -359,7 +361,7 @@ test.describe('measurements', () => {
        there; that is the app shell, not this form, and this test does not
        claim otherwise. What it claims is that the form fits what it is given. */
     await page.setViewportSize({ width: 640, height: 1000 });
-    await page.goto(`/characters/${characterId}`);
+    await page.goto(`/characters/${characterId}/measurements`);
     await expect(page.getByTestId('measurements-form')).toBeVisible();
     await expect(page.getByTestId('field-inseamCm')).toBeVisible();
 

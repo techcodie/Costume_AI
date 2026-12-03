@@ -384,6 +384,9 @@ async function brandFile(
   return true;
 }
 
+/** The web-search key the suite's API is given (playwright.config.ts). A test value. */
+const BRAVE_KEY = process.env['FAKE_BRAVE_KEY'] ?? 'fake-brave-key';
+
 const server = createServer((req, res) => { void handle(req, res); });
 
 async function handle(req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse): Promise<void> {
@@ -496,6 +499,19 @@ async function handle(req: import('node:http').IncomingMessage, res: import('nod
     const image = /^\/(?!originals\/)[0-9a-z]+\/p?fake\/(\d+)\.png$/.exec(path);
     if (image?.[1] !== undefined) return send(200, { 'content-type': 'image/png' }, png(image[1]));
     return send(404, { 'content-type': 'text/plain' }, 'not found');
+  }
+  // Brave Search's Web Search API, for the research box's Web sources: the key in its header, two pages that name the question.
+  if (host === 'api.search.brave.com' && path === '/res/v1/web/search') {
+    if (req.headers['x-subscription-token'] !== BRAVE_KEY) return json(401, { error: 'unauthorized' });
+    const q = query.get('q') ?? '';
+    return json(200, { web: { results: [
+      { title: `Ruffs and <strong>${q}</strong>`, url: 'https://example.org/web/ruffs', description: `What the web says about ${q}: starched &amp; pleated.` },
+      { title: 'Farthingales explained', url: 'https://example.org/web/farthingale', description: 'A hooped underskirt that held the skirt from the hips.' },
+    ] } });
+  }
+  // YouTube's oEmbed, for the research box's YouTube link: a title and a channel for any video.
+  if (host === 'www.youtube.com' && path === '/oembed') {
+    return json(200, { title: 'Dressing the Tudor court', author_name: 'Costume Archive', type: 'video' });
   }
   return send(404, { 'content-type': 'text/plain' }, `fake-sources: nothing for ${host}${path}`);
 }

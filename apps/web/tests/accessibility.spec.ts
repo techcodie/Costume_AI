@@ -3,7 +3,7 @@
  *
  * axe-core (`@axe-core/playwright`, a dev dependency added for exactly this)
  * runs on the sign-in and on ten representative pages — one per area of the
- * product — in the default theme and in Noir, and fails on any violation
+ * product — in the default theme (Noir went with the old frame's picker), and fails on any violation
  * axe rates `serious` or `critical`. Two more claims axe does not make:
  *
  *   - every icon-only button that shows a tooltip has an accessible name equal
@@ -28,7 +28,8 @@ const PAGES = [
   '/merchandise', '/vendors', '/marketplace', '/plans', '/care',
 ] as const;
 
-const THEMES = ['prussian', 'noir'] as const;
+/* One theme since the teacher's frame (30 November 2026): a stored Noir gives way to the default (themes.spec.ts). */
+const THEMES = ['prussian'] as const;
 
 interface Finding { id: string; impact: string; help: string; nodes: string[] }
 
@@ -68,7 +69,7 @@ async function setTheme(page: Page, theme: string): Promise<void> {
 }
 
 test.describe('accessibility', () => {
-  test('the sign-in has no serious or critical axe violation, in the default theme and in Noir', async ({ browser }) => {
+  test('the sign-in has no serious or critical axe violation, in the default theme', async ({ browser }) => {
     const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await context.newPage();
     try {
@@ -85,7 +86,7 @@ test.describe('accessibility', () => {
     }
   });
 
-  test('ten representative pages have no serious or critical axe violation, in the default theme and in Noir', async ({ page, context }) => {
+  test('ten representative pages have no serious or critical axe violation, in the default theme', async ({ page, context }) => {
     test.setTimeout(300_000);
     const org = await seedOrg('a11y-axe');
     await useSession(context, org);

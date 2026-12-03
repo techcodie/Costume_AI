@@ -104,7 +104,7 @@ test('the tab row: the design’s eight, in its order, each opening its page for
   const expected: Record<string, string> = {
     characters: '/characters',
     cost: `/costume?script=${s}`,
-    budget: `/budget?script=${s}`,
+    budget: `/budget/plan?script=${s}`,
     tailors: `/projects/${org.projectId}/tailors`,
     sizes: '/measurements',
     moodboard: '/moodboards',
@@ -149,7 +149,7 @@ test('Budget Overview: what was paid on the plan against the production’s cost
   await expect(bullet).toContainText('₹1,500 of ₹5,000 allocated');
   await expect(bullet).toContainText('30% of the allocation');
   await expect(bullet).toHaveAttribute('data-state', 'within');
-  await expect(page.getByTestId('sstudio-budget-open')).toHaveAttribute('href', `/budget?script=${encodeURIComponent(scriptId)}`);
+  await expect(page.getByTestId('sstudio-budget-open')).toHaveAttribute('href', `/budget/plan?script=${encodeURIComponent(scriptId)}`);
   // Never per scene, and no model's advice dressed as the plan.
   await expect(page.getByTestId('sstudio-side')).not.toContainText(/scene\s*\d/i);
   await expect(page.getByTestId('sstudio-side')).not.toContainText('AI Recommendations');
@@ -205,7 +205,7 @@ test('Budget Overview: no script, no plan and no allocation each say so — none
   await openStudio(page);
   await expect(card).toHaveAttribute('data-state', 'no-plan');
   await expect(card).toContainText('No budget plan yet.');
-  await expect(page.getByTestId('sstudio-budget-open')).toHaveAttribute('href', `/budget?script=${encodeURIComponent(scriptId)}`);
+  await expect(page.getByTestId('sstudio-budget-open')).toHaveAttribute('href', `/budget/plan?script=${encodeURIComponent(scriptId)}`);
   await expect(page.getByTestId('sstudio-budget-open')).toHaveText('Make a budget plan →');
 
   // A rupee plan with ₹50 paid and no allocation.

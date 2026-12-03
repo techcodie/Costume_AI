@@ -71,6 +71,9 @@ importers:
       nodemailer:
         specifier: ^10.6.0
         version: 10.6.0
+      pdfjs-dist:
+        specifier: ^6.2.108
+        version: 6.2.108
       pdfkit:
         specifier: ^0.19.1
         version: 0.19.1

@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import postgres from 'postgres';
 
-import { OWNER_URL, pageReady, seedOrg, signToken, useSession, type Seeded } from './fixtures';
+import { clickSideItem, OWNER_URL, pageReady, type Seeded, seedOrg, signToken, useSession } from './fixtures';
 
 async function withSql<T>(run: (sql: postgres.Sql) => Promise<T>): Promise<T> {
   const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
@@ -38,7 +38,7 @@ test.describe('the frame', () => {
   test('the sidebar opens Designer House; its screens are its tabs, sidebar items and the Menu bar\'s entries, none disabled', async ({ page, context }) => {
     await signedIn(page, context, 'dh-frame');
     await page.goto('/scene');
-    await page.getByTestId('nav-designer').click();
+    await clickSideItem(page, 'designer');
     await expect(page).toHaveURL(/\/designer$/);
     await expect(page.getByTestId('nav-designer')).toHaveAttribute('aria-current', 'page');
     await expect(page.getByTestId('designer-entry-overview')).toHaveAttribute('aria-current', 'page');
@@ -243,7 +243,7 @@ test.describe('the libraries', () => {
     await page.getByTestId('clients-sub-houses').click();
     await page.getByTestId(`clients-house-open-${ids.lantern}`).click();
     await expect(page).toHaveURL(new RegExp(`/houses/${ids.lantern}$`));
-    await expect(page.locator(`[data-testid="house-profile"][data-house="${ids.lantern}"]`)).toBeVisible();
+    await expect(page.locator(`[data-testid="hb-house-profile"][data-house="${ids.lantern}"]`)).toHaveAttribute("data-state", "ready");
   });
 
   test('closet: a piece saved with the category the select showed, badged, counted and found by preview36\'s select', async ({ page, context }) => {
@@ -266,9 +266,12 @@ test.describe('the libraries', () => {
     await expect(page.getByTestId('closet-item')).toHaveCount(0);
     await page.getByTestId('closet-filter').selectOption('outerwear');
     await expect(page.getByTestId('closet-item')).toHaveCount(1);
-    // The count sits on the Menu bar's Closet entry now (it was the rail's).
+    // The count sits on My Library's Closet row in the teacher's dropdown (it was the rail's, then the Menu bar's).
+    await page.getByTestId('menu-library').click();
     await expect(page.getByTestId('designer-count-closet')).toHaveText('0'); // server-rendered before the add
     await page.reload();
+    await pageReady(page);
+    await page.getByTestId('menu-library').click();
     await expect(page.getByTestId('designer-count-closet')).toHaveText('1');
   });
 

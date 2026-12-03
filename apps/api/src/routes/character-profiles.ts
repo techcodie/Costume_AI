@@ -178,7 +178,9 @@ export function registerCharacterProfiles(app: FastifyInstance, orgRoute: OrgRou
     const id = (request.params as { id: string }).id;
     if (!UUID.test(id)) return reply.code(400).send({ error: 'character id must be a uuid' });
     if ((await characterProject(tx, id)) === null) return reply.code(404).send({ error: 'character not found' });
-    const palettes = await readPalettes(tx, 'cp.character_id = $1::uuid', [id]);
+    // The teacher's "Colours that suit" and "Colours to avoid" (0149) have their own tab and route
+    // (routes/character-tabs.ts); listed here too, the earlier palette editor would draw them twice.
+    const palettes = await readPalettes(tx, `cp.character_id = $1::uuid and cp.kind not in ('suit','avoid')`, [id]);
     return { palettes, count: palettes.length };
   }));
 

@@ -7,9 +7,7 @@
  */
 import { useEffect, useState } from 'react';
 
-import { usePreference } from '../lib/use-knowledge';
 import type { RoleDef } from './AccountForm';
-import { NUDGES_PREFERENCE } from './CostumeAiHelper';
 
 interface Session { id: string; userAgent: string | null; lastSeenAt: string; current: boolean }
 
@@ -34,7 +32,6 @@ export function AccountSettings({ role, name: initialName, email, answers: initi
   const [pwSaid, setPwSaid] = useState<string | null>(null);
   const [sessions, setSessions] = useState<Session[] | null | 'unread'>(null);
   // Update 5, Prompt 10b: the Costume AI helper's first-visit tips, the same switch as the helper's own.
-  const nudges = usePreference<boolean>(NUDGES_PREFERENCE, true);
 
   const loadSessions = (): void => {
     void call('GET', 'sessions').then((r) => setSessions(r.ok ? (r.body['sessions'] as Session[]) : 'unread'));
@@ -90,15 +87,6 @@ export function AccountSettings({ role, name: initialName, email, answers: initi
         {pwSaid === null ? null : <p role="status" data-testid="account-password-said">{pwSaid}</p>}
       </section>
 
-      <section className="acct__section" aria-label="Costume AI tips">
-        <h3 className="acct__h">Costume AI tips</h3>
-        <label className="acct__chip">
-          <input type="checkbox" checked={nudges.value !== false} disabled={nudges.state !== 'ready'}
-            onChange={(e) => { void nudges.save(e.target.checked); }} data-testid="account-ask-nudges" />
-          {' '}Show a tip from the Costume AI helper the first time I open a section
-        </label>
-        {nudges.state === 'unavailable' ? <p role="alert">This setting could not be read.</p> : null}
-      </section>
 
       <section className="acct__section" aria-label="Where you are signed in">
         <h3 className="acct__h">Where you are signed in</h3>

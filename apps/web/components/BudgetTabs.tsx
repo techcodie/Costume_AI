@@ -10,7 +10,7 @@ export type BudgetView = 'overview' | 'plan' | 'actuals';
 
 const VIEWS: { key: BudgetView; label: string; path: string }[] = [
   { key: 'overview', label: 'Across productions', path: '/budget/overview' },
-  { key: 'plan', label: 'Plan', path: '/budget' },
+  { key: 'plan', label: 'Plan', path: '/budget/plan' },
   { key: 'actuals', label: 'Estimate vs invoiced', path: '/budget/actuals' },
 ];
 

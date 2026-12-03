@@ -1,0 +1,142 @@
+/**
+ * ABOUT US · HOME — the teacher's `__HOME` page (30 November), which his file
+ * opens first: two pages on one rail. 01 Vision — "239 Countries" over a night
+ * globe and ten flags, why we are building this with his dots model, and the
+ * film-industries globe with a card per hub. 02 Ideation — the star-cast
+ * panel, the craft wall, three moves, and the open questions, each of which
+ * can be answered. Open to anybody.
+ *
+ * Not drawn, and why (CLAUDE.md: never render an invented number, never a
+ * placeholder that looks like data):
+ *   - his film strip and his photographs: the pictures are his file's own
+ *     embedded images, not the studio's, and a reel of them would show looks
+ *     nobody here made;
+ *   - "What directors tell us is missing": he labels the six quotes "sample
+ *     quotes written to show the layout", to be replaced with real interviews;
+ *     a quotation nobody said is not drawn as one;
+ *   - the star-cast phone's animated run (a sample actor with "5 projects · 4
+ *     looks waiting"): the phone shows the panel's sign-in, which is real.
+ * "239 Countries" is his headline, kept as he wrote it.
+ */
+import type { Metadata } from 'next';
+import Link from 'next/link';
+
+import { AboutFrame, readAboutCare } from '../../components/about/AboutFrame';
+import { CastSteps } from '../../components/about/AboutMotion';
+import { CraftWall, DotsModel, HomeRail, HookGlobe, IndustriesGlobe, Moves, QuestionReply } from '../../components/about/HomeParts';
+import { INNOVATIONS, OPEN_QUESTIONS } from '../../lib/about';
+
+export const dynamic = 'force-dynamic';
+export const metadata: Metadata = { title: 'About us · CostumeAI Studio' };
+
+/** His headline figure, as he wrote it. */
+const HEADLINE_COUNTRIES = 239;
+
+const CAST_STEPS = [
+  { b: 'Lead designer approves', small: 'The look is signed off and published' },
+  { b: 'Look reaches the cast panel', small: 'It appears in the actor’s look book, by scene' },
+  { b: 'Actor approves or remarks', small: 'One tap: approve, reject or add a remark' },
+  { b: 'Designer and team see it instantly', small: 'Director, accountant and production are told at once' },
+];
+
+export default async function AboutHome(): Promise<React.ReactElement> {
+  const { signedIn } = await readAboutCare();
+  return (
+    <AboutFrame current="home" title="About us">
+      <div className="sv-hm" data-testid="about-home">
+        <HomeRail />
+        <div className="sv-hm-p">
+          <div className="sv-hm-hook sv-hm-s" id="ab-home"><HookGlobe countries={HEADLINE_COUNTRIES} /></div>
+          <div className="sv-hm-grow sv-hm-s">
+            <div className="sv-hm-gw">
+              <div className="sv-hm-gwl">
+                <div className="sv-hm-eyb sv-dk">Why we are building this</div>
+                <h2 className="sv-hm-gh">Costume design,<br /><span>organised</span>,<br /><span>supported</span><br />and <span>growing</span>.</h2>
+                <p className="sv-hm-gp">Costume designers work across every film industry in the world, yet the craft has no organised home: no shared standards, no common place to be found, and little support for people who work alone. CostumeAI Studio is being built to change that, with affordable access for students and independent designers.</p>
+                <Link className="sv-btn sv-dk sv-a" href="/sign-in?tab=signup">Join the platform</Link>
+              </div>
+              <DotsModel />
+            </div>
+          </div>
+          <div className="sv-hm-gs sv-hm-s" id="hm-globe" data-testid="about-industries">
+            <div className="sv-hm-gh">
+              <div className="sv-hm-eyb sv-dk">Every film industry</div>
+              <h2 className="sv-hm-h2s">Home to the world’s <em>costume designers</em></h2>
+              <p>From Bollywood to Hollywood, Nollywood to K-cinema. One platform, one community, every craft.</p>
+            </div>
+            <IndustriesGlobe />
+          </div>
+        </div>
+
+        <div className="sv-hm-p" id="hm-ideation">
+          <section className="sv-cph" id="hm-cast">
+            <div className="sv-cph-tx">
+              <span className="sv-cph-ey">New · the star-cast panel</span>
+              <h2>No more look books <em>on WhatsApp</em></h2>
+              <p>Every actor logs in to their own panel. They see the looks made for them, scene by scene and location by location, with the reference images. They approve, reject or leave a remark in one tap, and the designer and the team see it at once.</p>
+              <ul>
+                <li>A private login for each cast member, with only their own looks</li>
+                <li>Looks per project, scene and location, with reference images</li>
+                <li>Approve, reject or remark, and it goes back to the designer and director</li>
+                <li>Every project an actor is doing, in one place on the phone</li>
+              </ul>
+              <CastSteps steps={CAST_STEPS} />
+              <Link className="sv-cph-bt sv-a" href="/about/innovations">See all {INNOVATIONS.length} ideas</Link>
+            </div>
+            <div className="sv-cph-ph">
+              <div className="sv-cpa">
+                <div className="sv-cpa-ph">
+                  <div className="sv-cpa-no" />
+                  <div className="sv-cpa-top"><div className="sv-cpa-br"><i>✦</i><div><b>COSTUMEAI STUDIO</b><small>CAST PANEL</small></div></div></div>
+                  <div className="sv-cpa-vp">
+                    <div className="sv-cpa-s sv-s-login sv-on">
+                      <div className="sv-cpa-lo">Costume<b>AI</b></div>
+                      <p>Cast login. Your looks, scene by scene.</p>
+                      <Link className="sv-cpa-bt sv-a" href="/sign-in" data-testid="about-cast-sign-in">Log in</Link>
+                    </div>
+                  </div>
+                </div>
+                <div className="sv-cpa-cap">The cast panel’s own sign-in</div>
+              </div>
+            </div>
+          </section>
+
+          <CraftWall rows={[[null, null, 'Built', null, null], [null, null, 'by the', null, null], [null, 'makers', null, null, null], [null, null, null, null, null]]} />
+
+          <div className="sv-hm-mvs sv-hm-s" id="hm-moves">
+            <div className="sv-hm-eyb sv-dk">The idea, in detail</div>
+            <h2 className="sv-hm-h2s">Three moves to <em>organise a global craft</em></h2>
+            <Moves />
+          </div>
+
+          <div className="sv-hm-ids sv-hm-s" data-testid="about-questions">
+            <div className="sv-hm-eyb sv-dk">Ideation</div>
+            <h2 className="sv-hm-h2s">Questions we are <em>working through</em></h2>
+            <p className="sv-hm-lede">Each card is a question we are exploring for the global costume community. Tell us what you think, with your number, and we will reply.</p>
+            <div className="sv-hm-id">
+              {OPEN_QUESTIONS.map((x, i) => {
+                const no = String(i + 1).padStart(2, '0');
+                return (
+                  <article key={x.question} className="sv-pf-c" style={{ '--sv-h': (i * 47 + 20) % 360 } as React.CSSProperties} data-testid="about-question" data-question={no}>
+                    <div className="sv-pf-top"><span className="sv-pf-im" /><div><small>Open question {no}</small><span className="sv-pf-ic">{x.icon}</span></div></div>
+                    <h3>{x.question}</h3>
+                    <p>{x.body}</p>
+                    <QuestionReply no={no} question={x.question} signedIn={signedIn} />
+                  </article>
+                );
+              })}
+            </div>
+            <div className="sv-hm-end">
+              <div><h3>One global platform for costume designers.</h3><p>Register to be part of it, or talk to us about your film or series.</p></div>
+              <div className="sv-hm-cta">
+                <Link className="sv-btn sv-gold sv-a" href="/sign-in?tab=signup">Register</Link>
+                <Link className="sv-btn sv-gh2 sv-a" href="/care">Consult us</Link>
+                <Link className="sv-btn sv-gh2 sv-a" href="/about/innovations">See the innovations</Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </AboutFrame>
+  );
+}

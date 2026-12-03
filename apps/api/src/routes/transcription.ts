@@ -80,9 +80,9 @@ export function registerTranscription(app: FastifyInstance, orgRoute: OrgRouteWr
       from transcripts t left join transcript_videos v on v.id = t.video_id
       where t.client_id = ${id}`;
     if (t === undefined) return reply.code(404).send({ error: 'transcript not found' });
-    if (t.video_id === null) return reply.code(409).send({ error: 'no_video', message: 'This transcript’s video was removed, so there is nothing to transcribe.' });
+    if (t.video_id === null) return reply.code(409).send({ error: 'no_video', message: 'This transcript’s video or recording was removed, so there is nothing to transcribe.' });
     if (t.file_id === null) return reply.code(409).send({ error: 'youtube', message: YOUTUBE_REFUSED });
-    if (t.lines > 0) return reply.code(409).send({ error: 'has_lines', message: 'This transcript already has lines. Remove them, or start a new transcript for the video, to transcribe it automatically.' });
+    if (t.lines > 0) return reply.code(409).send({ error: 'has_lines', message: 'This transcript already has lines. Remove them, or start a new transcript for it, to transcribe it automatically.' });
 
     if (config.unavailable !== null) {
       return reply.code(503).send({ error: 'transcription_unavailable', message: 'Automatic transcription is not switched on for this studio yet.', detail: config.unavailable });
@@ -99,7 +99,7 @@ export function registerTranscription(app: FastifyInstance, orgRoute: OrgRouteWr
                and heartbeat_at < now() - make_interval(mins => ${STALE_MINUTES})`;
     const [active] = await tx<{ id: string }[]>`
       select id from transcription_jobs where transcript_id = ${t.id}::uuid and status in ('queued', 'running')`;
-    if (active !== undefined) return reply.code(409).send({ error: 'already_running', message: 'This video is already being transcribed.', jobId: active.id });
+    if (active !== undefined) return reply.code(409).send({ error: 'already_running', message: 'This is already being transcribed.', jobId: active.id });
 
     const [job] = await tx<JobRow[]>`
       insert into transcription_jobs (org_id, transcript_id, provider, model, created_by)

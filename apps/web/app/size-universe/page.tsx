@@ -1,5 +1,10 @@
 /**
- * SIZE UNIVERSE (preview36 `size-universe`; D21; Update 5, Prompt 13f) — in
+ * SIZE UNIVERSE — the teacher's design from "Production Houses, Budget & Size
+ * Universe" (2 December 2026) first: his Size charts and Knowledge base
+ * (components/hb/SizeUniverse.tsx), which replace preview36's opening card.
+ * Under them, unchanged, the three parts the page already had:
+ *
+ * (preview36 `size-universe`; D21; Update 5, Prompt 13f) — in
  * My Space right after Sizes & Measurements, for every role. The HTML's page
  * is empty ("ready and waiting"); D21 fills it in three parts:
  *
@@ -18,7 +23,7 @@
  * November 2026) — and the three parts follow it. Its "tell me how you'd like
  * it laid out" was the designer's note to the teacher and is not copied.
  */
-import { FluentIcon } from '../../components/FluentIcon';
+import { SizeUniverse as TeacherSizeUniverse } from '../../components/hb/SizeUniverse';
 import { PageShell } from '../../components/PageShell';
 import { SizeUniverseCast } from '../../components/SizeUniverseCast';
 import { NoSession } from '../../components/StatePanels';
@@ -46,13 +51,9 @@ export default async function SizeUniverse(): Promise<React.ReactElement> {
   if (session === null) return <PageShell active="size-universe" title={title} crumb="Not signed in"><NoSession /></PageShell>;
   const tables = SIZE_TABLES.filter(hasSource);
   return (
-    <PageShell active="size-universe" title={title} crumb="Size guides · Body types · Conversions">
-      <div className="suv" data-testid="size-universe">
-        <section className="suv__hero" aria-labelledby="suv-hero" data-testid="size-universe-hero">
-          <FluentIcon name="globe-with-meridians" size={56} />
-          <h2 className="suv__hero-title" id="suv-hero">Size Universe</h2>
-          <p className="suv__hero-line">Understanding sizes, for everyone — size systems, body shapes and your cast&rsquo;s own sizes.</p>
-        </section>
+    <PageShell active="size-universe" title={title} crumb="Size guides · Body types · Conversions" bare keepCrumbs>
+      <TeacherSizeUniverse />
+      <div className="suv" data-testid="size-universe" style={{ padding: '0 28px' }}>
         <section className="suv__section" aria-labelledby="suv-systems" data-testid="size-systems">
           <h2 className="suv__title" id="suv-systems">Size systems</h2>
           <p className="suv__line">Conversion tables across India, the UK, the US, the EU and Japan, each with the published standard it comes from named under it.</p>

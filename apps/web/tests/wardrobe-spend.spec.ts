@@ -235,9 +235,9 @@ test.describe('the Budgeting page', () => {
    * disabled since 2026-09-06 and a visible dead link costs the trust of the
    * working part.
    */
-  // /budget is the design's Budget Calc. Prompt 2b took the Workspaces bar
-  // out; the sidebar's Budgeting opens the overview, whose first tabs are the
-  // overview itself and this production's Plan.
+  // The plan (the design's Budget Calc) is at /budget/plan since the teacher's Budgeting page took /budget
+  // (2 December 2026). Prompt 2b took the Workspaces bar out; the sidebar's Budgeting opens the overview,
+  // whose first tabs are the overview itself and this production's Plan.
   test('the sidebar\'s Budgeting reaches the plan, and it is not disabled', async ({ page, context }) => {
     const org = await seedOrg('spend-nav');
     await useSession(context, org);
@@ -249,7 +249,7 @@ test.describe('the Budgeting page', () => {
     await item.click();
     await expect(page).toHaveURL(/\/budget\/overview/);
     await page.locator('[data-testid="budget-tab"][data-tab="plan"]').click();
-    await expect(page).toHaveURL(/\/budget$/);
+    await expect(page).toHaveURL(/\/budget\/plan$/);
   });
 
   /**

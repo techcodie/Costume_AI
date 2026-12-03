@@ -34,11 +34,12 @@ test('the gold pill opens a dialog of every production — 205 of 205 — and ch
   expect(n, 'the fixture holds 205 productions').toBe(205);
 
   await page.goto('/designer');
-  const pill = page.getByTestId('workspace-proposal');
-  // The pill reads "Proposal", as preview36's last layer words it (design 18016); its dialog is "Prepare a proposal".
-  await expect(pill).toHaveAccessibleName('Proposal');
+  /* The Menu bar's pill is gone with the old bar; the teacher's Send proposal (30 November 2026) opens
+     /designer/proposal, the same grid. The dialog is Designer House's tab-row button's. */
+  const pill = page.getByTestId('designer-prepare-proposal');
+  await expect(pill).toHaveAccessibleName('Prepare a proposal');
   await pill.click();
-  // The open one: Designer House's tab row has a picker of its own, closed, on this page too.
+  // The open one.
   const dialog = page.locator('[data-testid="proposal-picker-dialog"][open]');
   await expect(dialog).toBeVisible();
   await expect(page).toHaveURL(/\/designer$/);

@@ -387,6 +387,20 @@ export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper
     const [project] = await tx<{ id: string }[]>`
       select id from projects where id = ${projectId}::uuid`;
     if (project === undefined) return reply.code(404).send({ error: 'project not found' });
+    /* A locked budget is priced from this card, and a new version would move it. Locked is what the budget workspace
+       reads as locked (routes/budget-workspace.ts draftOf): the production's own lock (0145), or the plan of its
+       current draft — the newest script — locked from the per-draft plan page, which reads the current card too. */
+    const [lock] = await tx<{ email: string | null }[]>`
+      select u.email from budget_settings s left join users u on u.id = s.locked_by
+      where s.project_id = ${projectId}::uuid and s.locked_at is not null
+      union all
+      select u.email from budget_plans p left join users u on u.id = p.locked_by
+      where p.locked_at is not null and p.script_id = (
+        select id from scripts where project_id = ${projectId}::uuid order by created_at desc, id desc limit 1)
+      limit 1`;
+    if (lock !== undefined) {
+      return reply.code(409).send({ error: 'the budget is locked', detail: `Locked by ${lock.email ?? 'someone'}. Unlock it to change the rate card.` });
+    }
 
     const body = request.body as Record<string, unknown> | null;
     if (body === null || typeof body !== 'object') {

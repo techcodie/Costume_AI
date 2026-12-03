@@ -108,11 +108,14 @@ const PAGES: readonly Unreadable[] = [
    *                      than through lib/proxy's `unreadable()` helper, which
    *                      is why a search for that helper does not find them.
    *   tlib-failed        /vendors fetches on the CLIENT: setPhase('failed').
-   *   phx-failed         /houses, likewise.
+   *   hb-houses-failed   /houses, likewise (the teacher's directory).
    *   cfg-failed         /settings, likewise.
    */
   { route: '/dashboard', marker: 'breakdown-failed' },
-  { route: '/budget', marker: 'breakdown-failed' },
+  /* The teacher's Budgeting (2 December 2026) reads its productions on the SERVER: ApiUnreachable.
+     The per-draft plan it replaced moved to /budget/plan with its own marker. */
+  { route: '/budget', marker: 'api-unreachable' },
+  { route: '/budget/plan', marker: 'breakdown-failed' },
   /* The estimate-vs-invoiced view, moved here when the plan took /budget. */
   { route: '/budget/actuals', marker: 'breakdown-failed' },
   { route: '/moodboards', marker: 'api-unreachable', empty: 'moodboards-empty' },
@@ -123,7 +126,8 @@ const PAGES: readonly Unreadable[] = [
   /* /vendors is the Tailor Network library since the prototype parity build (Prompt 3); its own
      failed and empty states. The directory table is one toggle away and keeps vendor-failed. */
   { route: '/vendors', marker: 'tlib-failed', empty: 'tlib-empty' },
-  { route: '/houses', marker: 'phx-failed', empty: 'phx-empty' },
+  /* The teacher's directory (2 December 2026) is the page's list; the old one folds under it. */
+  { route: '/houses', marker: 'hb-houses-failed', empty: 'hb-houses-none' },
   { route: '/settings', marker: 'cfg-failed' },
   /* The Sizes & Measurements tabs that read on the CLIENT: setPhase('failed'). */
   { route: '/measurements/families', marker: 'families-failed', empty: 'families-empty' },

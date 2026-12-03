@@ -45,7 +45,7 @@ export const HUB_SECTIONS: Readonly<Partial<Record<EntityKey, readonly SectionLa
     { key: 'moodboards', title: 'Moodboards', seeAll: (id) => q('/moodboards', 'project', id) },
     { key: 'tailor-requests', title: 'Tailor requests', seeAll: (id) => hrefFor('production', id, { view: 'tailors' }) },
     { key: 'budget', title: 'Budget', seeAll: (id) => hrefFor('production', id, { view: 'budget' }), money: 'planned-actual' },
-    { key: 'team', title: 'Team', seeAll: (id) => hrefFor('production', id) },
+    { key: 'team', title: 'Team', seeAll: (id) => hrefFor('production', id, { view: 'team' }) },
     { key: 'locations', title: 'Locations', seeAll: (id) => hrefFor('production', id, { view: 'locations' }) },
     { key: 'songs', title: 'Songs', seeAll: (id) => hrefFor('production', id, { view: 'songs' }) },
     { key: 'merchandise', title: 'Merchandise', seeAll: (id) => hrefFor('production', id, { view: 'merch' }) },

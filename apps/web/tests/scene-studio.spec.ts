@@ -540,7 +540,14 @@ test.describe('navigation', () => {
     // contributors will edit differently. This one is a TRIPWIRE: its whole
     // job is to go red when the rail changes so somebody looks. Deriving it
     // would make it pass silently, which is the opposite of why it is here.
-    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(31);
+    //
+    // FIFTY since the teacher's frame (30 November 2026, components/studio): his
+    // side menu is six cards — My Space 13, Design Studio 9, Content Studio 5,
+    // Operations 5, Components 10, Resources 7 — and Settings at its foot.
+    // The review this forced: every one of the 49 opens a page or says Coming
+    // soon (studio-frame.spec.ts asks each), and the 15 not built are marked so
+    // (data-built="false", reachability.spec.ts). 49 + 1 = 50.
+    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(50);
 
     const scene = page.getByTestId('nav-scene');
     await expect(scene).toHaveAttribute('data-built', 'true');
@@ -555,7 +562,7 @@ test.describe('navigation', () => {
 
     // Embroidery Studio is a tab of Design & styling now (navigation as preview36), not the rail or the Menu bar.
     await expect(page.getByTestId('nav-embroidery')).toHaveCount(0);
-    await page.getByTestId('menu-create').click();
+    await page.getByTestId('menu-des').click();
     await expect(page.getByTestId('designer-entry-styling')).toHaveAttribute('href', '/designer/styling');
     await expect(page.getByTestId('menu-entry-embroidery')).toHaveCount(0);
     await page.keyboard.press('Escape');
@@ -573,13 +580,17 @@ test.describe('navigation', () => {
      * ("Costume Marketplace", "Movie Merchandise"). Both are built and link to
      * their routes; they kept the test ids they had on the Workspaces bar.
      */
+    // In the teacher's bar (30 November 2026) each is a menu whose "Open the page" is its route.
     await expect(page.getByTestId('nav-marketplace')).toHaveCount(0);
+    await page.getByTestId('menu-mkt').click();
     const marketplace = page.getByTestId('workspace-marketplace');
     await expect(marketplace, 'workspace-marketplace should be visible').toBeVisible();
     await expect(marketplace).toHaveAttribute('href', '/marketplace');
-
+    await page.keyboard.press('Escape');
+    await page.getByTestId('menu-mer').click();
     const merchandise = page.getByTestId('workspace-merchandise');
     await expect(merchandise).toHaveAttribute('href', '/merchandise');
+    await page.keyboard.press('Escape');
 
     // The invented counts are gone. A number beside a disabled item reads as
     // real data behind a locked door.
@@ -612,7 +623,7 @@ test.describe('navigation', () => {
     await expect(page.getByTestId('nav-scene')).toBeVisible();
 
     const top = async (): Promise<number> => page.evaluate(() => {
-      const nav = document.querySelector('.nav');
+      const nav = document.querySelector('[data-testid="sidebar"]');
       return nav === null ? Number.NaN : Math.round(nav.getBoundingClientRect().top);
     });
 

@@ -25,8 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 
 import { contentSecurityPolicy } from '../lib/csp';
-import { THEME_FONT_LINK_ID } from '../lib/themes';
-import { seedOrg, useSession, type Seeded } from './fixtures';
+import { pageReady, seedOrg, useSession, type Seeded } from './fixtures';
 import { API_LOG_FILE, FAKE_SOURCES_ORIGIN } from './ports';
 
 const WEB_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -195,15 +194,16 @@ test.describe('the signed-out pages load under the policy', () => {
   }
 });
 
-test('a theme\'s own faces load from the origin the policy names', async ({ page, context }) => {
-  const org = await seedOrg('csp-theme');
+test('the teacher\'s faces load from the origin the policy names', async ({ page, context }) => {
+  const org = await seedOrg('csp-faces');
   await useSession(context, org);
   await watchViolations(page);
   await page.goto('/designer');
-  await page.getByTestId('theme-noir').click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'noir');
-  await expect(page.locator(`#${THEME_FONT_LINK_ID}`)).toHaveAttribute('href', /^https:\/\/fonts\.googleapis\.com\//);
-  await page.waitForTimeout(400);
+  await pageReady(page);
+  // His Antonio and Instrument Serif come from the same Google Fonts the policy already names.
+  await expect(page.locator('link[rel="stylesheet"][href*="fonts.googleapis.com"][href*="Antonio"]')).toHaveCount(1);
+  await page.evaluate(() => document.fonts.ready);
+  expect(await page.evaluate(() => document.fonts.check('700 20px "Antonio"')), 'Antonio did not load').toBe(true);
   expect(await violations(page)).toEqual([]);
 });
 

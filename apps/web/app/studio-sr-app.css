@@ -1,0 +1,39 @@
+/*
+ * THE GLUE BETWEEN THE TEACHER'S SCENE RESEARCH AND THE APP.
+ *
+ * app/studio-sr.css is his stylesheet from "Scene Research · Content Studio" (3 December 2026), copied by
+ * scripts/studio-css.mts and never edited by hand. This file is ours: every rule here exists so his page
+ * sits inside the 30 November frame (its own sticky bars, its own side menu) the way he draws it alone.
+ *
+ * @prefix sr — the class family his copy uses.
+ */
+
+/* His page brings its own margins (.shell); the frame's main does not add a second set. */
+.sv-main:has(> .sr-root) { padding: 0 0 100px; }
+.sv-root .sr-root { min-height: 0; }
+
+/* His top bar is sticky to HIS window. Inside the frame it scrolls with the page, so it never slides under the frame's own sticky bars; his scene rail keeps clear of them. */
+.sv-root .sr-top { position: static; }
+.sv-root .sr-rail { top: 140px; max-height: calc(100vh - 160px); }
+
+/* A link where he drew a clickable row or a button: a button's defaults, at zero specificity, so every rule of his wins. */
+:where(.sr-a) { text-decoration: none; color: inherit; cursor: pointer; }
+
+/* A scene, field or figure nobody has set: said, not drawn as a value. */
+.sr-unset { color: var(--sr-mut); font-style: italic; }
+.sr-needs { font: 400 11px 'JetBrains Mono', monospace; color: var(--sr-mut); }
+
+/* Read-only (an archived production): his inputs stay readable, and say they cannot change. */
+.sr-root[data-readonly="true"] .sr-in:disabled, .sr-root[data-readonly="true"] select:disabled { opacity: .75; cursor: not-allowed; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sr-root *, .sr-root *::before, .sr-root *::after { transition: none !important; }
+  .sr-swb:hover { transform: none; }
+}
+
+/* At phone width: his two-column grids are set inline (his own media query reaches only .g2–.g4), so they stack here; a wide table scrolls inside its card instead of widening the page. */
+.sr-root .sr-card:has(> .sr-tbl) { overflow-x: auto; }
+@media (max-width: 700px) {
+  .sr-root .sr-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .sr-root .sr-tbl { min-width: 560px; }
+}

@@ -1,0 +1,105 @@
+/* The teacher's design, copied by scripts/studio-css.mts from scene-research.html (md5 6b4b21386a7867a2236c61fda1c89c64).
+   DO NOT EDIT BY HAND: re-run the script. Only names are changed (sr- prefix); every value is his. */
+.sr-root{--sr-ink:#1f1b2e;--sr-mut:#7a7590;--sr-line:#ece9f3;--sr-shade:#f7f6fb;--sr-shade2:#efedf7;--sr-pri:#4a3a8a;--sr-pri2:#6a57b5;--sr-och:#b9822a;--sr-ok:#2f8f6b;--sr-bad:#c2415a;--sr-teal:#2a8f8a;
+--sr-hov:linear-gradient(135deg,#faf7ff 0%,#f4f8ff 55%,#fff8ef 100%)}
+:where(.sr-own), :where(.sr-own) *{box-sizing:border-box}
+.sr-root,.sr-root{margin:0;background:#fff;color:var(--sr-ink);font-family:Inter,system-ui,sans-serif;font-size:13.5px;line-height:1.5}
+.sr-mono{font-family:'JetBrains Mono',monospace}
+:where(.sr-own) h1,:where(.sr-own) h2,:where(.sr-own) h3{font-family:Antonio,sans-serif;font-weight:600;letter-spacing:.03em;margin:0}
+:where(.sr-own) h1{font-size:30px}
+:where(.sr-own) h2{font-size:20px}
+:where(.sr-own) h3{font-size:14px;letter-spacing:.06em;text-transform:uppercase;color:var(--sr-pri)}
+.sr-ttl{display:inline-block;padding-bottom:7px;position:relative}
+.sr-ttl::after{content:"";position:absolute;left:0;bottom:0;width:64px;border-bottom:3px dotted var(--sr-och)}
+.sr-sub{font-family:'JetBrains Mono',monospace;color:var(--sr-mut);font-size:12px;margin-top:6px}
+.sr-cap{font:500 10.5px 'JetBrains Mono';color:var(--sr-mut);text-transform:uppercase;letter-spacing:.08em}
+.sr-top{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--sr-line)}
+.sr-top .sr-in2{max-width:1560px;margin:0 auto;padding:12px 28px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.sr-logo{font-family:Antonio;font-size:19px;letter-spacing:.06em;color:var(--sr-pri)}
+.sr-logo b{color:var(--sr-och);font-weight:600}
+.sr-shell{max-width:1560px;margin:0 auto;padding:20px 28px 70px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:22px;align-items:start}
+.sr-rail{position:sticky;top:64px;max-height:calc(100vh - 80px);overflow:auto;padding-right:4px}
+.sr-sc{display:grid;grid-template-columns:26px 1fr;gap:8px;align-items:center;padding:8px 10px;border-radius:8px;cursor:pointer;margin-bottom:3px;transition:background .2s}
+.sr-sc:hover{background:var(--sr-hov)}
+.sr-sc.sr-on{background:var(--sr-shade2)}
+.sr-sc .sr-n{font:600 14px Antonio;color:var(--sr-pri)}
+.sr-sc .sr-t{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sr-sc .sr-m{display:flex;gap:6px;align-items:center;margin-top:3px}
+.sr-sc .sr-b{height:4px;border-radius:2px;background:var(--sr-shade2);flex:1;overflow:hidden}
+.sr-sc .sr-b i{display:block;height:100%}
+.sr-dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
+.sr-btn{border:0;background:var(--sr-shade2);color:var(--sr-ink);font:500 12px Inter;padding:7px 12px;border-radius:6px;cursor:pointer;white-space:nowrap}
+.sr-btn:hover{background:var(--sr-hov);box-shadow:inset 0 0 0 1px #ddd7ee}
+.sr-btn.sr-p{background:var(--sr-pri);color:#fff}
+.sr-btn.sr-s{padding:4px 9px;font-size:11.5px}
+.sr-card{background:var(--sr-shade);border-radius:10px;padding:16px;transition:background .25s;min-width:0}
+.sr-card.sr-h:hover,.sr-hv:hover{background:var(--sr-hov)}
+.sr-hv{transition:background .25s;border-radius:8px}
+.sr-row{display:flex;align-items:center;gap:10px}
+.sr-sp{flex:1}
+.sr-grid{display:grid;gap:14px}
+.sr-g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sr-g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.sr-g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.sr-tabs{display:flex;gap:2px;margin:0 0 16px;border-bottom:1px solid var(--sr-line);overflow-x:auto}
+.sr-tab{border:0;background:transparent;padding:9px 14px;font:500 13px Inter;color:var(--sr-mut);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.sr-tab:hover{color:var(--sr-pri)}
+.sr-tab.sr-on{color:var(--sr-pri);border-bottom-color:var(--sr-pri)}
+.sr-tab small{font:400 10px 'JetBrains Mono';margin-right:6px;color:var(--sr-och)}
+.sr-seg{display:inline-flex;background:var(--sr-shade2);border-radius:6px;padding:2px;gap:2px;flex-wrap:wrap}
+.sr-seg button{border:0;background:transparent;font:500 12px Inter;padding:5px 11px;border-radius:5px;cursor:pointer;color:var(--sr-mut)}
+.sr-seg button.sr-on{background:#fff;color:var(--sr-pri);box-shadow:0 1px 2px #0001}
+.sr-chip{display:inline-block;font:500 11px Inter;padding:2px 8px;border-radius:5px;background:var(--sr-shade2);color:#5a5470;margin:0 4px 4px 0;white-space:nowrap}
+.sr-chip.sr-pri{background:#e9e4f8;color:var(--sr-pri)}
+.sr-chip.sr-och{background:#f7ecd8;color:#8a5f14}
+.sr-chip.sr-ok{background:#dff1e9;color:#1f6b4f}
+.sr-chip.sr-bad{background:#fbe3e8;color:#9b2a42}
+.sr-chip.sr-tl{background:#dcf0ef;color:#1d6b67}
+.sr-chipb{cursor:pointer;border:0}
+.sr-chipb:hover{background:var(--sr-hov);box-shadow:inset 0 0 0 1px #d9d2ee}
+.sr-chipb.sr-on{background:var(--sr-pri);color:#fff}
+.sr-in{font:400 13px Inter;border:1px solid var(--sr-line);background:#fff;border-radius:6px;padding:6px 8px;color:var(--sr-ink);min-width:0;width:100%}
+.sr-in:focus{outline:2px solid #cfc6ee;border-color:transparent}
+:where(.sr-own) input[type=range]{width:100%;accent-color:var(--sr-pri)}
+:where(.sr-own) input[type=color]{width:34px;height:28px;padding:0;border:1px solid var(--sr-line);border-radius:6px;background:#fff;cursor:pointer}
+.sr-tbl{width:100%;border-collapse:collapse}
+.sr-tbl th{font:500 10.5px 'JetBrains Mono';text-transform:uppercase;letter-spacing:.07em;color:var(--sr-mut);text-align:left;padding:6px 8px;white-space:nowrap}
+.sr-tbl td{padding:7px 8px;vertical-align:top}
+.sr-tbl tbody tr{transition:background .2s}
+.sr-tbl tbody tr:hover{background:var(--sr-hov)}
+.sr-cell{cursor:pointer;border-radius:6px;transition:background .2s;font-size:12px}
+.sr-cell:hover,.sr-cell.sr-on{background:var(--sr-hov);box-shadow:inset 0 0 0 1px #d9d2ee}
+.sr-bar{height:6px;border-radius:3px;background:var(--sr-shade2);overflow:hidden}
+.sr-bar>i{display:block;height:100%;border-radius:3px;background:var(--sr-pri)}
+.sr-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:0 0 16px}
+.sr-kpi{background:var(--sr-shade);border-radius:10px;padding:11px 14px;transition:background .25s}
+.sr-kpi:hover{background:var(--sr-hov)}
+.sr-kpi .sr-l{font:500 10px 'JetBrains Mono';color:var(--sr-mut);text-transform:uppercase;letter-spacing:.08em}
+.sr-kpi .sr-v{font:600 24px Antonio;letter-spacing:.02em}
+.sr-kpi .sr-n{font:400 11px 'JetBrains Mono';color:var(--sr-mut)}
+.sr-empty{color:var(--sr-mut);font:400 12px 'JetBrains Mono';padding:8px 0}
+.sr-note{font:400 11.5px 'JetBrains Mono';color:var(--sr-mut);line-height:1.6}
+.sr-chk{display:grid;grid-template-columns:22px 1fr auto;gap:10px;padding:9px 10px;border-radius:8px;align-items:start}
+.sr-chk:hover{background:var(--sr-hov)}
+.sr-ic{width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font:600 11px Inter;margin-top:1px}
+.sr-node{cursor:pointer}
+.sr-node:hover circle{stroke-width:3}
+.sr-chart text{font-family:'JetBrains Mono';font-size:11px;fill:#7a7590}
+.sr-stg{cursor:pointer;border-radius:10px;padding:12px;background:var(--sr-shade);transition:background .25s;min-width:0}
+.sr-stg:hover{background:var(--sr-hov)}
+.sr-stg.sr-on{background:var(--sr-shade2);box-shadow:inset 0 0 0 2px var(--sr-pri)}
+.sr-fld{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+.sr-fld label{font:500 10.5px 'JetBrains Mono';color:var(--sr-mut);text-transform:uppercase;letter-spacing:.07em}
+.sr-sw{display:inline-block;width:20px;height:20px;border-radius:5px;box-shadow:inset 0 0 0 1px #0002;vertical-align:middle}
+.sr-swb{border:0;cursor:pointer;transition:transform .15s}
+.sr-swb:hover{transform:scale(1.15)}
+@media(max-width:1000px){
+.sr-shell{grid-template-columns:1fr;padding:16px 14px 60px}
+.sr-rail{position:static;max-height:none;display:flex;overflow-x:auto;gap:6px}
+.sr-rail .sr-sc{min-width:170px;margin:0}
+.sr-g3,.sr-g4{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:700px){
+.sr-g2,.sr-g3,.sr-g4{grid-template-columns:1fr}
+:where(.sr-own) h1{font-size:25px}
+}

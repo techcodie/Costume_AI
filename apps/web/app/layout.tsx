@@ -10,6 +10,15 @@ import './parity.css';
 import './look.css';
 /* preview36's five other themes: token blocks only, last so they win. */
 import './themes.css';
+/* The teacher's 30 November design (copied, scripts/studio-css.mts), then our glue for it. Last, so his rules win ties. */
+import './studio.css';
+import './studio-app.css';
+import './studio-hb.css';
+import './studio-hb-app.css';
+import './studio-pc.css';
+import './studio-pc-app.css';
+import './studio-ss.css';
+import './studio-ss-app.css';
 
 import { THEME_BOOT } from '../lib/themes';
 
@@ -64,7 +73,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         <link
-          href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;0,9..144,800;1,9..144,500&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@700&family=Courier+Prime:wght@400;700&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;0,9..144,800;1,9..144,500&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@700&family=Courier+Prime:wght@400;700&family=Antonio:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap"
           rel="stylesheet"
         />
       </head>

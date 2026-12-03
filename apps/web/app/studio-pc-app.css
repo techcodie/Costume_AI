@@ -1,0 +1,48 @@
+/*
+ * THE GLUE BETWEEN THE TEACHER'S PROJECTS & CHARACTERS AND THE APP.
+ *
+ * app/studio-pc.css is his stylesheet from "CostumeAI · Projects, Characters
+ * & Scene Studio" (2 December 2026), copied by scripts/studio-css.mts and
+ * never edited by hand. This file is ours: every rule here exists so his
+ * pages sit inside the 30 November frame the way his own file draws them
+ * embedded (his `.emb`: no top bar of his own, the frame's menu instead).
+ *
+ * @prefix pc  — the class family his copy uses.
+ */
+
+/* His pages bring their own margins (.wrap); the frame's main does not add a second set. */
+.sv-main:has(> .pc-root) { padding: 0 0 100px; }
+/* His background is fixed to HIS window; inside the frame it scrolls with the page it colours. */
+.sv-root .pc-root { background-attachment: scroll; min-height: 0; }
+
+/* His sticky summary keeps clear of the frame's own sticky bars (studio-app.css: 66px + the menu row). */
+.sv-root .pc-sum { top: 136px; }
+
+/* A link where he drew a card or a button: a button's defaults, at zero specificity, so every rule of his wins. */
+:where(.pc-a) { text-decoration: none; color: inherit; cursor: pointer; }
+:where(a.pc-pri), :where(a.pc-btn) {
+  display: inline-block; border-radius: 6px; padding: 7px 13px; font-weight: 600; font-size: 12.5px; text-align: center;
+}
+:where(a.pc-pri) { background: var(--pc-ac); color: #fff; }
+:where(a.pc-btn) { background: var(--pc-soft2); color: var(--pc-ac); }
+
+/* His project and type cards are links here (they open an address); his card styles carry over. */
+a.pc-pc, a.pc-tcard, a.pc-cc { display: flex; }
+a.pc-tcard { display: block; color: var(--pc-ink); }
+
+/* His brief, for paper: "Download brief (PDF)" prints this sheet and nothing else. */
+@media print {
+  body:has(.pc-print-brief) * { visibility: hidden; }
+  body:has(.pc-print-brief) .pc-print-brief, body:has(.pc-print-brief) .pc-print-brief * { visibility: visible; }
+  body:has(.pc-print-brief) .pc-print-brief { position: absolute; inset: 0 auto auto 0; width: 100%; box-shadow: none; }
+}
+
+/* His ID card, alone on paper: "⬇ Card PDF" marks the body while the print dialog is open. */
+@media print {
+  body.pc-printing-card * { visibility: hidden; }
+  body.pc-printing-card .pc-idw, body.pc-printing-card .pc-idw * { visibility: visible; }
+  body.pc-printing-card .pc-idw { position: absolute; left: 0; top: 0; }
+}
+
+/* The costume spec's own Print button stays off the paper. */
+@media print { [data-testid="pc-spec"] .hb-noprint { display: none; } }

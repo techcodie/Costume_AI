@@ -17,11 +17,11 @@ import { useEffect, useState } from 'react';
  *
  * The <main> keeps its id, class and tabIndex: the skip link lands here.
  */
-export function PageMain({ children }: { children: React.ReactNode }): React.ReactElement {
+export function PageMain({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }): React.ReactElement {
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => { setHydrated(true); }, []);
   return (
-    <main className="main" id="main" tabIndex={-1} data-page-hydrated={hydrated ? 'true' : 'false'}>
+    <main className="sv-main" id="main" tabIndex={-1} style={style} data-page-hydrated={hydrated ? 'true' : 'false'}>
       {children}
     </main>
   );

@@ -58,7 +58,7 @@ test('a member who is not a platform administrator is refused both admin pages, 
   await expect(page.getByTestId('admin-training-form')).toHaveCount(0);
 });
 
-test('changing an email in admin changes the popover, the sidebar and /care after a reload; the phone row appears only once set', async ({ page, context }) => {
+test('changing an email in admin changes /care after a reload; the phone appears in Support only once set', async ({ page, context }) => {
   const org = await seedOrg('admin-care-change');
   await makeAdmin(org.userId);
   await useSession(context, org);
@@ -81,10 +81,10 @@ test('changing an email in admin changes the popover, the sidebar and /care afte
     await expect(field('care.emailDesigner').getByTestId('admin-care-input')).toHaveValue(DESIGN.designer);
     await expect(field('care.phone').getByTestId('admin-care-input')).toHaveValue('');
 
-    // Before: no phone row anywhere.
+    // Before: no phone anywhere — the teacher's Support panel draws no WhatsApp row.
     await page.getByTestId('care-strip-care').click();
-    await expect(page.getByTestId('care-pop-row')).toHaveCount(2);
-    await expect(page.locator('[data-testid="care-pop-row"][data-row="phone"]')).toHaveCount(0);
+    await expect(page.getByTestId('support-email')).toBeVisible();
+    await expect(page.getByTestId('support-whatsapp')).toHaveCount(0);
     await page.keyboard.press('Escape');
 
     await save('care.emailDesigner', 'wardrobe-help@studio.example');
@@ -96,12 +96,9 @@ test('changing an email in admin changes the popover, the sidebar and /care afte
     await save('care.phone', PHONE);
 
     await page.reload();
-    await expect(page.getByTestId('sidebar-care-mail')).toHaveText('✉ wardrobe-help@studio.example');
     await page.getByTestId('care-strip-care').click();
-    await expect(page.getByTestId('care-pop-designer')).toHaveText('wardrobe-help@studio.example');
-    await expect(page.getByTestId('care-pop-designer')).toHaveAttribute('href', 'mailto:wardrobe-help@studio.example');
-    await expect(page.locator('[data-testid="care-pop-row"][data-row="phone"]')).toContainText(`Customer care · ${DESIGN.hours}`);
-    await expect(page.getByTestId('care-pop-phone')).toHaveText(PHONE);
+    await expect(page.getByTestId('support-panel')).toContainText(DESIGN.hours);
+    await expect(page.getByTestId('support-whatsapp')).toContainText(PHONE);
 
     await page.goto('/care');
     await expect(page.locator('[data-testid="care-contact"][data-contact="designer"]')).toContainText('wardrobe-help@studio.example');

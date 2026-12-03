@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { dayWords, sizeLine } from '../../lib/plans';
 import { AdminReason, withReason } from './AdminReason';
+import { consultMenuItem } from '../../lib/consult';
 
 type Load<T> = { state: 'loading' } | { state: 'refused'; error: string } | { state: 'ok'; value: T };
 
@@ -156,7 +157,11 @@ export function AdminPeople(): React.ReactElement {
 /* ── Care (Prompt 7's messages and call requests) ── */
 interface CareQueue {
   messages: { id: string; subject: string; body: string; contact: string | null; page: string | null; org: string; from: string; createdAt: string; handledAt: string | null }[];
-  calls: { id: string; topic: string; name: string; email: string; onDate: string; atTime: string; timeZone: string; minutes: number; org: string; createdAt: string; handledAt: string | null }[];
+  calls: {
+    id: string; topic: string; name: string; email: string; onDate: string; atTime: string; timeZone: string; minutes: number; org: string; createdAt: string; handledAt: string | null;
+    /** 0152: the team's answer, which the person reads on Customer care. */
+    decision: 'confirmed' | 'declined' | null; decidedAt: string | null;
+  }[];
 }
 
 export function AdminCareQueue(): React.ReactElement {
@@ -168,6 +173,11 @@ export function AdminCareQueue(): React.ReactElement {
   if (load.state !== 'ok') return <Unread load={load} />;
   const handled = async (kind: string, id: string): Promise<void> => {
     const error = await send(`/api/admin/care-queue/${kind}/${encodeURIComponent(id)}/handled`, 'POST', { reason });
+    setProblem(error);
+    await reload();
+  };
+  const decide = async (id: string, decision: 'confirmed' | 'declined'): Promise<void> => {
+    const error = await send(`/api/admin/care-queue/call_request/${encodeURIComponent(id)}/decision`, 'POST', { decision, reason });
     setProblem(error);
     await reload();
   };
@@ -193,11 +203,68 @@ export function AdminCareQueue(): React.ReactElement {
       {load.value.calls.length === 0 ? <p className="know__hint">No call requested yet.</p> : (
         <ul className="ops__list">
           {load.value.calls.map((c) => (
-            <li key={c.id} data-call={c.id}>
+            <li key={c.id} data-call={c.id} data-testid="admin-call" data-decision={c.decision ?? ''}>
               <span className="ops__grow"><b>{c.topic}</b> — {c.name} ({c.email}), {c.org} · {c.onDate} at {c.atTime} {c.timeZone}, {c.minutes} minutes</span>
-              {c.handledAt === null
-                ? <button type="button" className="button button--ghost button--sm" onClick={() => { void handled('call_request', c.id); }}>Mark handled</button>
-                : <span className="ops__state">handled {when(c.handledAt)}</span>}
+              {c.decision !== null
+                ? <span className="ops__state">{c.decision === 'confirmed' ? 'confirmed' : 'declined'} {when(c.decidedAt)}</span>
+                : (
+                  <>
+                    {/* The person reads the decision on Customer care; the meeting link still goes by email. */}
+                    <button type="button" className="button button--ghost button--sm" data-testid="admin-call-confirm" onClick={() => { void decide(c.id, 'confirmed'); }}>Confirm</button>
+                    <button type="button" className="button button--ghost button--sm" data-testid="admin-call-decline" onClick={() => { void decide(c.id, 'declined'); }}>Decline</button>
+                    {c.handledAt === null
+                      ? <button type="button" className="button button--ghost button--sm" onClick={() => { void handled('call_request', c.id); }}>Mark handled</button>
+                      : <span className="ops__state">handled {when(c.handledAt)}</span>}
+                  </>
+                )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/* ── Consult us (0152): the requests studios sent through the teacher's five services ── */
+interface ConsultQueueRow {
+  id: string; service: string; productionName: string | null; contentType: string | null; startOn: string | null; budget: string | null;
+  message: string; details: Record<string, unknown>; contactName: string; contactEmail: string; contactPhone: string | null;
+  status: 'new' | 'in_progress' | 'answered' | 'closed'; statusChangedAt: string | null; org: string; from: string; createdAt: string;
+}
+const CONSULT_STATUS_WORDS: Record<ConsultQueueRow['status'], string> = { new: 'New', in_progress: 'In progress', answered: 'Answered', closed: 'Closed' };
+
+export function AdminConsultQueue(): React.ReactElement {
+  const [load, setLoad] = useState<Load<{ requests: ConsultQueueRow[] }>>({ state: 'loading' });
+  const [reason, setReason] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const reload = useCallback(async () => setLoad(await getJson('/api/admin/consult-queue')), []);
+  useEffect(() => { void reload(); }, [reload]);
+  if (load.state !== 'ok') return <Unread load={load} />;
+  const move = async (id: string, status: ConsultQueueRow['status']): Promise<void> => {
+    const error = await send(`/api/admin/consult-queue/${encodeURIComponent(id)}/status`, 'POST', { status, reason });
+    setProblem(error);
+    await reload();
+  };
+  return (
+    <div data-testid="admin-consult-queue" style={{ marginTop: 28 }}>
+      <h3 className="iws__title">Consult us</h3>
+      <p className="know__hint">Requests sent through the five Consult us services. Reply by email, then move the request on; the studio sees where it has got to.</p>
+      <AdminReason value={reason} onChange={setReason} id="admin-consult-reason" />
+      {problem === null ? null : <p className="tlib__error" role="alert">{problem}</p>}
+      {load.value.requests.length === 0 ? <p className="know__hint">No consult request yet.</p> : (
+        <ul className="ops__list">
+          {load.value.requests.map((r) => (
+            <li key={r.id} data-testid="admin-consult" data-request={r.id} data-status={r.status}>
+              <span className="ops__grow">
+                <b>{consultMenuItem(r.service)?.label ?? r.service}</b>{r.productionName === null ? '' : ` · ${r.productionName}`} — {r.from}, {r.org}, {when(r.createdAt)}<br />
+                {r.message}<br />
+                <span className="ops__muted">Reply to {r.contactName} · {r.contactEmail}{r.contactPhone === null ? '' : ` · ${r.contactPhone}`}{r.budget === null ? '' : ` · budget ${r.budget}`}</span>
+              </span>
+              <span className="ops__state" data-testid="admin-consult-status">{CONSULT_STATUS_WORDS[r.status]}</span>
+              {(Object.keys(CONSULT_STATUS_WORDS) as ConsultQueueRow['status'][]).filter((s) => s !== r.status).map((s) => (
+                <button key={s} type="button" className="button button--ghost button--sm" data-testid="admin-consult-move" data-to={s}
+                  onClick={() => { void move(r.id, s); }}>{CONSULT_STATUS_WORDS[s]}</button>
+              ))}
             </li>
           ))}
         </ul>

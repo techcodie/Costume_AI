@@ -98,7 +98,7 @@ function rows(d: ChecklistData): Row[] {
   });
   out.push(d.ratesEntered === null ? {
     key: 'rates', label: 'Enter budget rates', state: 'unknown',
-    detail: 'Could not be checked — the rate card did not load.', href: '/budget',
+    detail: 'Could not be checked — the rate card did not load.', href: '/budget/plan',
   } : {
     key: 'rates',
     label: 'Enter budget rates',
@@ -106,7 +106,7 @@ function rows(d: ChecklistData): Row[] {
     detail: d.ratesEntered
       ? 'Rates are entered, so costumes can be estimated.'
       : 'No rates yet, so nothing can be estimated.',
-    href: '/budget',
+    href: '/budget/plan',
   });
   return out;
 }

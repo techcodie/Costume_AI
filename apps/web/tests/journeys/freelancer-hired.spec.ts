@@ -42,7 +42,11 @@ import { PASSWORD, browserFor } from './people';
  * page — recorded in the build log, not worked around with retries here.
  */
 const WIDE = { width: 1680, height: 900 };
-const fromMenu = (page: Page, key: 'graphic-designers' | 'gigs'): Promise<void> => page.getByTestId(`workspace-${key}`).click();
+/* The teacher's bar (30 November 2026): open the menu, then its "Open the page" — Community's and Freelance gigs'. */
+const fromMenu = async (page: Page, key: 'graphic-designers' | 'gigs'): Promise<void> => {
+  await page.getByTestId(key === 'gigs' ? 'menu-gig' : 'menu-com').click();
+  await page.getByTestId(`workspace-${key}`).click();
+};
 
 test('J.5 a freelancer is hired: a profile published, a lead found from the palette, applied for, shortlisted and hired, by clicking', async ({ page, context, browser }) => {
   test.setTimeout(240_000);

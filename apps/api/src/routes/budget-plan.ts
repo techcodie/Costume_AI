@@ -177,12 +177,23 @@ export async function invoicedOn(
  * the overview sums across every draft (see `invoicedOn`).
  */
 export async function planView(tx: OrgTx, scriptId: string, projectId: string) {
-  const { costumes, budget, rateCard, scenes } = await budgetFor(tx, { scriptId, projectId });
+  return (await planViewWithBreakdown(tx, scriptId, projectId)).view;
+}
+
+/**
+ * The plan, and the breakdown it was computed from: the scenes and the cast
+ * standing. The budget workspace (budget/workspace.ts) reads all three, and
+ * deriving the breakdown twice in one request would be the slowest thing it did.
+ */
+export async function planViewWithBreakdown(tx: OrgTx, scriptId: string, projectId: string) {
+  const { costumes, budget, rateCard, scenes, cast } = await budgetFor(tx, { scriptId, projectId });
   const plan = await readPlan(tx, scriptId);
   const lineRows = await tx<LineRow[]>`
     select id, change_key, category, description, supplier, quantity::text, unit,
            unit_rate_minor::text, currency, note, created_at, updated_at
     from budget_lines where script_id = ${scriptId}::uuid
+      -- The script's own costumes. A line on a costume a person added (0145) is the budget workspace's.
+      and change_key is not null
     order by created_at asc, id asc`;
   const lines = lineRows.map(toLine);
 
@@ -249,7 +260,7 @@ export async function planView(tx: OrgTx, scriptId: string, projectId: string) {
     && (plan === null || rateCard.currency === plan.currency)
     ? rateCard.totalBudget : null;
 
-  return {
+  const view = {
     scriptId,
     /** Every figure below is an ESTIMATE, scoped to this script. */
     kind: 'estimate' as const,
@@ -298,6 +309,7 @@ export async function planView(tx: OrgTx, scriptId: string, projectId: string) {
       rows: invoiced.rows,
     },
   };
+  return { view, scenes, cast, costumes };
 }
 
 // ── input ────────────────────────────────────────────────────────────────────
@@ -310,7 +322,7 @@ function optionalText(body: Record<string, unknown>, key: string): string | null
   return t === '' ? null : t;
 }
 
-interface LineInput {
+export interface LineInput {
   category: Category;
   description: string;
   supplier: string | null;
@@ -320,8 +332,8 @@ interface LineInput {
   note: string | null;
 }
 
-/** Every field of a line, validated together so one round trip names every problem. */
-function readLine(
+/** Every field of a line, validated together so one round trip names every problem. Shared with the budget workspace. */
+export function readLine(
   body: Record<string, unknown>, partial: boolean,
 ): { ok: true; value: Partial<LineInput> } | { ok: false; errors: string[] } {
   const errors: string[] = [];
@@ -450,6 +462,18 @@ export function registerBudgetPlan(app: FastifyInstance, orgRoute: OrgRouteWrapp
           });
         }
         currency = c;
+      } else if (existing === null) {
+        // No plan yet, but lines (the budget workspace writes them in the production's currency): a plan
+        // in another currency would relabel them. Same refusal, same reason.
+        const [other] = await tx<{ n: number }[]>`
+          select count(*)::int as n from budget_lines where script_id = ${scriptId}::uuid and currency <> ${c}`;
+        if ((other?.n ?? 0) > 0) {
+          return reply.code(409).send({
+            error: 'the currency is fixed once lines exist',
+            detail: 'Nothing here converts currencies, so changing it would relabel every amount without changing a digit.',
+          });
+        }
+        currency = c;
       } else currency = c;
     }
     if (currency === null) errors.push('currency is required to set up the plan');
@@ -552,7 +576,8 @@ export function registerBudgetPlan(app: FastifyInstance, orgRoute: OrgRouteWrapp
     const plan = await readPlan(tx, scriptId);
     if (plan !== null && plan.locked_at !== null) return locked(reply, plan);
     const [existing] = await tx<{ id: string }[]>`
-      select id from budget_lines where id = ${lineId}::uuid and script_id = ${scriptId}::uuid`;
+      select id from budget_lines where id = ${lineId}::uuid and script_id = ${scriptId}::uuid
+        and change_key is not null -- a line on a costume a person added is the budget workspace's (0145)`;
     if (existing === undefined) return reply.code(404).send({ error: 'line not found' });
 
     const body = (request.body ?? {}) as Record<string, unknown>;
@@ -595,7 +620,7 @@ export function registerBudgetPlan(app: FastifyInstance, orgRoute: OrgRouteWrapp
     const plan = await readPlan(tx, scriptId);
     if (plan !== null && plan.locked_at !== null) return locked(reply, plan);
     const removed = await tx<{ id: string }[]>`
-      delete from budget_lines where id = ${lineId}::uuid and script_id = ${scriptId}::uuid returning id`;
+      delete from budget_lines where id = ${lineId}::uuid and script_id = ${scriptId}::uuid and change_key is not null returning id`;
     if (removed[0] === undefined) return reply.code(404).send({ error: 'line not found' });
     return { lineId, plan: await planView(tx, scriptId, projectId) };
   }));

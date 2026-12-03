@@ -58,13 +58,14 @@ test.describe("a production's profile", () => {
     await useSession(context, org);
     // Non-vacuous: the list is the thirteen the design draws (layer 23's PROFILE_TABS),
     // and since Update 4's Phase 8, Look reviews (the design's project workspace "review"),
-    // and since Update 5's Prompt 15e, Activity (what changed in this production, and who).
-    expect(PROJECT_TABS.length).toBe(15);
+    // and since Update 5's Prompt 15e, Activity (what changed in this production, and who),
+    // and since the teacher's design (2 December 2026), his project view as the Overview.
+    expect(PROJECT_TABS.length).toBe(16);
     for (const t of PROJECT_TABS) {
       await page.goto(`/projects/${org.projectId}${t.path}`);
       await expect(page.getByTestId(`project-tab-${t.key}`), t.key).toHaveAttribute('aria-current', 'page');
       await expect(page.getByTestId(`project-body-${t.key}`), t.key).toBeVisible();
-      await expect(page.locator('.nav [aria-current="page"]'), t.key).toHaveAttribute('data-testid', 'nav-projects');
+      await expect(page.locator('[data-testid="sidebar"] [aria-current="page"]'), t.key).toHaveAttribute('data-testid', 'nav-projects');
     }
   });
 
@@ -79,7 +80,8 @@ test.describe("a production's profile", () => {
   test("the banner's Team hierarchy opens this production's hierarchy, as preview36's banner does", async ({ page, context }) => {
     const org = await seedOrg('prj-banner-hierarchy');
     await useSession(context, org);
-    await page.goto(`/projects/${org.projectId}`);
+    // The team and its hierarchy are the production's Team tab; its first page is the teacher's project view.
+    await page.goto(`/projects/${org.projectId}/team`);
     const link = page.getByTestId('project-team-hierarchy');
     await expect(link).toHaveText('Team hierarchy →');
     await expect(link).toHaveAttribute('href', `/designer/hierarchy/${org.projectId}`);
@@ -131,7 +133,7 @@ test.describe("a production's profile", () => {
       return p?.id ?? '';
     });
     await page.goto(`/projects/${late}`);
-    await expect(page.getByTestId('project-banner')).toHaveAttribute('data-project', late);
+    await expect(page.getByTestId('pc-project')).toHaveAttribute('data-project', late);
     await expect(page.getByTestId('project-not-found')).toHaveCount(0);
   });
 
@@ -165,7 +167,7 @@ test.describe("a production's profile", () => {
   test('a reporting loop is refused when saved, and the tree draws each member once', async ({ page, context }) => {
     const org = await seedOrg('prj-loop');
     await useSession(context, org);
-    await page.goto(`/projects/${org.projectId}`);
+    await page.goto(`/projects/${org.projectId}/team`);
     const member = (id: string, name: string, reportsToId: string): Record<string, string> => ({
       id, name, role: '', department: 'Costume', mobile: '', city: '', from: '', to: '', reportsToId,
     });
@@ -209,19 +211,22 @@ test.describe("a production's profile", () => {
 });
 
 test.describe("a production's setup", () => {
-  test('+ New Project opens the full-page setup', async ({ page, context }) => {
+  test('+ New Project opens the teacher\'s step-by-step wizard, and the full-page setup is one link away', async ({ page, context }) => {
     const org = await seedOrg('prj-new-link');
     await useSession(context, org);
     await page.goto('/designer');
     await page.getByTestId('sidebar-new-project').click();
     await expect(page).toHaveURL(/\/projects\/new$/);
+    await expect(page.getByTestId('pc-wizard')).toHaveAttribute('data-step', '0');
+    await page.getByTestId('pcw-full-setup').click();
+    await expect(page).toHaveURL(/\/projects\/new\/setup$/);
     await expect(page.getByTestId('project-setup')).toHaveAttribute('data-mode', 'new');
   });
 
   test('creating one saves its name, director, details and team for the team', async ({ page, context }) => {
     const org = await seedOrg('prj-create');
     await useSession(context, org);
-    await page.goto('/projects/new');
+    await page.goto('/projects/new/setup');
     await expect(page.getByTestId('setup-save')).toBeEnabled();
 
     await page.getByTestId('setup-title').pressSequentially('Harbour Lights');
@@ -267,6 +272,9 @@ test.describe("a production's setup", () => {
     const team = await withSql((sql) => sql<{ name: string }[]>`
       select name from project_team_members where project_id = ${id}::uuid order by position`);
     expect(team.map((t) => t.name)).toEqual(['Meera', 'Rhea']);
+    // The save lands on the teacher's project view; the team is its Team tab.
+    await expect(page.getByTestId('pc-project')).toHaveAttribute('data-project', id);
+    await page.goto(`/projects/${id}/team`);
     await expect(page.getByTestId('project-logline')).toHaveText('A lighthouse keeper keeps one light burning through a strike.');
     await expect(page.getByTestId('project-kept')).toContainText('Hindi');
     await expect(page.getByTestId('team-card')).toHaveCount(2);
@@ -291,6 +299,7 @@ test.describe("a production's setup", () => {
     await expect(meeraName).toHaveValue('Meera Iyer');
     await page.getByTestId('setup-save').click();
     await expect(page).toHaveURL(new RegExp(`/projects/${id}$`));
+    await page.goto(`/projects/${id}/team`);
     await expect(meeraNode).toContainText('Meera Iyer');
     await expect(meeraNode.locator(`[data-testid="team-node"][data-member="${rheaId}"]`)).toContainText('Rhea');
 

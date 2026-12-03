@@ -98,6 +98,9 @@ export function SceneCard({
       data-merged={scene.isMerged ? 'true' : 'false'}
       data-origin={scene.origin}
       data-approved={scene.approvedAt === null ? 'false' : 'true'}
+      /* The heading's time of day, as the parser resolved it: the teacher's design colours a card by it (studio-ss-app.css). */
+      data-tod={(scene.timeOfDay ?? '').toLowerCase()}
+      data-int-ext={(scene.intExt ?? '').toLowerCase()}
       {...(merge === undefined ? {} : {
         'data-checked': merge.checked ? 'true' : 'false',
         'data-blocked': merge.blockedReason === null ? 'false' : 'true',

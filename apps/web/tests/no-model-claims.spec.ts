@@ -231,7 +231,9 @@ test.describe('no screen claims the model builds the breakdown', () => {
 
     await page.goto('/scene');
     await page.getByTestId('ai-helper-toggle').click();
-    await page.getByTestId('ai-helper-chip').filter({ hasText: 'How do I use this page?' }).click();
+    // The teacher's corner asks his own six chips; this question is typed.
+    await page.getByTestId('ai-helper-input').pressSequentially('How do I use this page?');
+    await page.getByTestId('ai-helper-input').press('Enter');
     await expect(page.getByTestId('ai-helper').getByTestId('ask-answer')).toBeVisible();
     const panel = await page.getByTestId('ai-helper').innerText();
     expect(panel.trim().length, 'the helper panel rendered no text — nothing was scanned').toBeGreaterThan(120);

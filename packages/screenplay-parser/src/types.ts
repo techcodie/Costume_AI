@@ -451,6 +451,11 @@ export interface Scene {
    * normalized {@link Scene.body}. Stable across re-parses of the same text
    * and independent of position in the document.
    *
+   * Unique within a script. A scene repeated word for word (a twin) would
+   * otherwise share its fingerprint: the first keeps the plain hash and the
+   * n-th identical repeat hashes `slug body#n` (`sceneFingerprint` in
+   * scenes.ts), so n counts identical scenes only and no other edit moves it.
+   *
    * This is the join key for revision diffing. When draft 2 arrives we must
    * reattach the user's existing costume breakdown to the right scenes
    * without destroying their edits, and `index` cannot do that — inserting

@@ -53,21 +53,21 @@ test.describe('the command palette', () => {
     await expect(page.getByTestId('scene-panel')).toHaveAttribute('data-scene-id', target?.id ?? '');
   });
 
-  test('opens from the sidebar button, moves with the arrow keys, and closes on Escape', async ({ page, context }) => {
+  /* The teacher's top bar has his own Search (tests/chrome.spec.ts); the palette is ⌘K's. */
+  test('opens on ⌘K, moves with the arrow keys, and closes on Escape', async ({ page, context }) => {
     const org = await seedOrg('cmdk-keys');
     await useSession(context, org);
     await page.goto('/characters');
-    const button = page.getByTestId('sidebar-search');
-    await button.click();
+    await expect(page.getByTestId('sidebar-menu')).toBeEnabled();
+    await page.keyboard.press('ControlOrMeta+k');
     const input = page.getByTestId('cmdk-input');
     await expect(input).toBeFocused();
     // 'budget p', not 'bud': since Prompt 11 the Budgeting overview is a page too, and 'bud' now
     // matches it first. The assertion is about the selected row's identity, so the query names one —
-    // /budget's own name, "Budget plan" since Prompt 2b (preview25; it was "Budget Calc").
+    // the plan's own name, "Budget plan" since Prompt 2b (preview25; it was "Budget Calc"), at /budget/plan since 2 December 2026.
     await input.pressSequentially('budget p', { delay: 20 });
     await expect(page.locator('[data-result="page:budget"]')).toHaveAttribute('aria-selected', 'true');
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('cmdk')).toHaveCount(0);
-    await expect(button).toBeFocused();
   });
 });

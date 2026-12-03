@@ -13,7 +13,7 @@
 import { expect, test } from '@playwright/test';
 
 import { GUIDES, PAGES, WHATS_NEW } from '../../api/src/help/guides.generated';
-import { seedOrg, useSession } from './fixtures';
+import { openHelp, seedOrg, useSession } from './fixtures';
 
 test('Ask answers from the app’s guides, sends to the team, and takes a spoken question', async ({ page, context }) => {
   const QUESTION = 'How do I raise a purchase order?';
@@ -41,7 +41,7 @@ test('Ask answers from the app’s guides, sends to the team, and takes a spoken
   // The page's guide and Help both open Ask with the page you came from.
   await page.goto('/gigs');
   await expect(page.getByTestId('section-guide-ask')).toHaveAttribute('href', '/ask?from=gigs');
-  await page.getByTestId('help-button').click();
+  await openHelp(page);
   await page.getByTestId('help-ask').click();
   await expect(page).toHaveURL(/\/ask\?from=gigs$/);
   await expect(page.getByTestId('ask-from')).toContainText('Freelance gigs');

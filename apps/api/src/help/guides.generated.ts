@@ -880,7 +880,7 @@ export const PAGES: readonly { key: string; name: string; href: string }[] = [
   {
     "key": "budget",
     "name": "Budget plan",
-    "href": "/budget"
+    "href": "/budget/plan"
   },
   {
     "key": "designer-research",

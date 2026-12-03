@@ -1,26 +1,27 @@
 /**
- * preview36 PHASE 6: A PRODUCTION HOUSE'S PROFILE (layer 20 `houseProfile`).
+ * A PRODUCTION HOUSE'S PROFILE — the teacher's design (2 December 2026),
+ * components/hb/HouseProfile.tsx, replacing preview36's (layer 20).
  *
  * What is asserted, and why it is the claim worth checking:
  *
  *   - the directory's card opens the house by id;
- *   - the city is the house's own column — changed here, it is changed in the
- *     database, not only on screen — while the description, contact, website
- *     and formats are saved for the team: a second browser context reads them;
- *   - its productions are listed by id, and "+ New project" opens the setup
- *     with this house already chosen;
- *   - People names the director from the production's column and the producer
- *     and costume team the setup keeps;
- *   - a production with no script is not counted as an unread one.
+ *   - his Edit profile saves the house's own columns (the city — changed in the
+ *     database, not only on screen) and its profile (description, contact,
+ *     website, categories) for the team: a second browser context reads them;
+ *   - his Projects tab lists its productions by id, each opening its budget,
+ *     and a production with no script has no scenes to count ("—", never 0);
+ *   - People keeps what the profile showed before his design: the director
+ *     from the production's column, the producer and costume team the setup
+ *     keeps.
  */
 import { expect, test } from '@playwright/test';
 
-import { seedOrg, seedWarnedScript, useSession } from './fixtures';
+import { pageReady, seedOrg, seedWarnedScript, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 import { keptMember } from './preview-helpers';
 import { seedRecord } from './record-helpers';
 
-test('a house’s profile: its place and description, its productions, the people they keep, and its stats', async ({ page, context, browser }) => {
+test('a house’s profile: its place and description, its productions, the people they keep', async ({ page, context, browser }) => {
   const org = await seedOrg('house-prof');
   await useSession(context, org);
   await seedWarnedScript(org);
@@ -39,48 +40,53 @@ test('a house’s profile: its place and description, its productions, the peopl
   });
 
   await page.goto('/houses');
-  await page.locator(`[data-testid="house-card"][data-house="${house}"]`).getByTestId('house-card-profile').click();
+  await pageReady(page);
+  await page.locator(`[data-testid="hb-house-card"][data-house="${house}"]`).getByTestId('hb-house-profile').click();
   await expect(page).toHaveURL(new RegExp(`/houses/${house}$`));
-  await expect(page.getByTestId('house-profile')).toHaveAttribute('data-house', house);
-  await expect(page.getByTestId('house-about-city')).toHaveText('Kochi');
-  await expect(page.getByTestId('house-about-text')).toHaveText('No description yet.');
+  const profile = page.locator(`[data-testid="hb-house-profile"][data-house="${house}"]`);
+  await expect(profile).toHaveAttribute('data-state', 'ready');
+  await expect(profile).toContainText('Kochi · est. 2011 · Active');
+  await expect(profile).toContainText('No description yet.');
 
-  await page.getByTestId('house-edit-open').click();
-  const city = page.getByTestId('house-edit-city');
-  await city.fill('');
-  await city.pressSequentially('Fort Kochi');
-  await page.getByTestId('house-edit-about').pressSequentially('Coastal dramas, shot on location.');
-  await page.getByTestId('house-edit-contact').pressSequentially('Leela Menon');
-  await page.getByTestId('house-edit-website').pressSequentially('harbourside.example');
-  await page.locator('[data-testid="house-edit-format"][data-format="Series"]').check();
-  await page.getByTestId('house-edit-save').click();
-  await expect(page.getByTestId('house-about-city')).toHaveText('Fort Kochi');
+  await page.getByTestId('hb-house-edit').click();
+  const form = page.getByTestId('hb-house-form');
+  await form.getByTestId('hb-f-city').fill('');
+  await form.getByTestId('hb-f-city').pressSequentially('Fort Kochi');
+  await form.getByTestId('hb-f-about').pressSequentially('Coastal dramas, shot on location.');
+  await form.getByTestId('hb-f-person').pressSequentially('Leela Menon');
+  await form.getByTestId('hb-f-web').pressSequentially('harbourside.example');
+  await form.locator('[data-testid="hb-f-category"][data-category="Series / OTT"]').click();
+  await form.getByTestId('hb-f-save').click();
+  await expect(page.getByTestId('hb-toast')).toHaveText('Profile saved');
+  await expect(profile).toContainText('Fort Kochi · est. 2011');
   // The city is the house's column: changed in the database, not only on screen.
   const rows = await withOwner((sql) => sql<{ city: string }[]>`select city from production_houses where id = ${house}::uuid`);
   expect(rows).toEqual([{ city: 'Fort Kochi' }]);
 
-  await page.reload();
-  await expect(page.getByTestId('house-about-text')).toHaveText('Coastal dramas, shot on location.');
-  await expect(page.getByTestId('house-about-formats')).toHaveText('Series');
-  await expect(page.getByTestId('house-website')).toHaveAttribute('href', 'https://harbourside.example/');
-  // Saved for the team (Update 5, Prompt 5): a second browser context, with nothing in its own storage, reads it.
+  // Saved for the team: a second browser context, with nothing in its own storage, reads it.
   const other = await browser.newContext();
   try {
     await useSession(other, org);
     const elsewhere = await other.newPage();
     await elsewhere.goto(`/houses/${house}`);
-    await expect(elsewhere.getByTestId('house-about-text')).toHaveText('Coastal dramas, shot on location.');
+    const theirs = elsewhere.locator(`[data-testid="hb-house-profile"][data-house="${house}"]`);
+    await expect(theirs).toContainText('Coastal dramas, shot on location.');
+    await expect(theirs).toContainText('Series / OTT');
+    await expect(theirs).toContainText('https://harbourside.example');
+    await expect(theirs).toContainText('Leela Menon');
   } finally {
     await other.close();
   }
 
-  await page.getByTestId('house-tab-projects').click();
-  await expect(page.getByTestId('house-project')).toHaveCount(2);
-  await expect(page.locator(`[data-testid="house-project"][data-project="${second}"]`)).toHaveAttribute('href', `/projects/${second}`);
-  await expect(page.getByTestId('house-tab-projects-count')).toHaveText('2');
-  await page.getByTestId('house-project-new').click();
-  await expect(page).toHaveURL(new RegExp(`/projects/new\\?house=${house}$`));
-  await expect(page.getByTestId('setup-house')).toHaveValue(house);
+  await page.getByTestId('hb-profile-tab-projects').click();
+  await expect(page).toHaveURL(/\?tab=projects$/);
+  const table = page.getByTestId('hb-house-projects-table');
+  await expect(table.locator('tr[data-project]')).toHaveCount(2);
+  // Second Light has no script: no scenes to count, which is "—", never 0. Its roster is empty: 0 characters.
+  const secondRow = table.locator(`tr[data-project="${second}"]`);
+  await expect(secondRow.locator('td.hb-r').first()).toHaveText('—');
+  await expect(secondRow.locator('a')).toHaveAttribute('href', `/budget?project=${second}`);
+  await expect(table.locator(`tr[data-project="${org.projectId}"] td.hb-r`).nth(1)).toHaveText('1');
 
   await page.goto(`/houses/${house}?tab=people`);
   await seedRecord(page, org.projectId, 'details', { producer: 'Meera Iyer' });
@@ -89,13 +95,7 @@ test('a house’s profile: its place and description, its productions, the peopl
   await expect(page.locator('[data-testid="house-person"][data-role="director"]')).toContainText('A. Rao');
   await expect(page.locator('[data-testid="house-person"][data-role="producer"]')).toContainText('Meera Iyer');
   await expect(page.locator('[data-testid="house-costume-member"][data-member="m-lead"]')).toContainText('Asha Rao');
-
-  await page.goto(`/houses/${house}?tab=stats`);
-  await expect(page.getByTestId('house-stats-productions')).toHaveText('2');
-  await expect(page.getByTestId('house-stats-characters')).toHaveText('1');
-  // Second Light has no script: it has no scenes to count, which is not the same as unread.
-  await expect(page.getByTestId('house-stats-scenes')).toHaveText('2');
-  await expect(page.locator(`[data-testid="house-stats-row"][data-project="${second}"]`)).toContainText('No script read yet');
+  await expect(page.getByTestId('hb-house-profile')).toContainText('Leela Menon');
 });
 
 test('a house that is not in this organisation is "not found"', async ({ page, context }) => {

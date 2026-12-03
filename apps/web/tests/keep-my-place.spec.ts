@@ -129,14 +129,15 @@ test('the roster keeps its search in the URL, through opening a character and Ba
   // Typed once React has hydrated (the sidebar's menu button is enabled at that moment).
   await expect(page.getByTestId('sidebar-menu')).toBeEnabled();
   // More than one key: a field that lost focus per keystroke would keep only the first.
-  await page.getByTestId('characters-search').pressSequentially('Ves', { delay: 20 });
+  await page.getByTestId('pc-characters-search').pressSequentially('Ves', { delay: 20 });
   await expect(page).toHaveURL(/\?q=Ves$/);
-  const card = page.locator(`[data-testid="character-card"][data-character="${vesna}"]`);
+  // The teacher's Characters list (2 December 2026): his cards, his search box.
+  const card = page.locator(`[data-testid="pc-character"][data-character="${vesna}"]`);
   await expect(card).toBeVisible();
   await card.click();
   await expect(page).toHaveURL(new RegExp(`/characters/${vesna}$`));
   await page.goBack();
   await expect(page).toHaveURL(/\/characters\?q=Ves$/);
-  await expect(page.getByTestId('characters-search')).toHaveValue('Ves');
+  await expect(page.getByTestId('pc-characters-search')).toHaveValue('Ves');
   await expect(card).toBeVisible();
 });

@@ -9,7 +9,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import postgres from 'postgres';
 
-import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
+import { clickSideItem, OWNER_URL, type Seeded, seedOrg, useSession } from './fixtures';
 
 async function withSql<T>(run: (sql: postgres.Sql) => Promise<T>): Promise<T> {
   const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
@@ -60,7 +60,7 @@ test('the Operations entries and Vendors are reachable from the sidebar', async 
     ['dh-vendors', '/designer/vendors']]) {
     await expect(page.getByTestId(`nav-${key}`)).toHaveAttribute('href', href ?? '');
   }
-  await page.getByTestId('nav-billing').click();
+  await clickSideItem(page, 'billing');
   await expect(page.getByTestId('nav-billing')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('billing-tab-purchase')).toHaveAttribute('aria-current', 'page');
 });

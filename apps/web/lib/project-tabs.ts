@@ -12,7 +12,9 @@ import { hrefFor, viewOptions } from './entities';
 export interface ProjectTab { key: string; label: string; path: string }
 
 export const PROJECT_TABS: readonly ProjectTab[] = [
-  { key: 'team', label: 'Team members', path: '' },
+  /* The teacher's project view (2 December 2026, components/pc/ProjectView.tsx) is the production's first page. */
+  { key: 'overview', label: 'Overview', path: '' },
+  { key: 'team', label: 'Team members', path: '/team' },
   { key: 'cast', label: 'Cast', path: '/cast' },
   /* Not one of layer 23's thirteen: the design's project workspace "review"
      (Look review with markers), as the production's own tab. Update 4, Phase 8. */

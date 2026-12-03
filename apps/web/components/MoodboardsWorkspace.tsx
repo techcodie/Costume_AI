@@ -115,7 +115,6 @@ export function MoodboardsWorkspace(
    * default behaviour.
    */
   const searchParams = useSearchParams();
-  const categoryRouter = useRouter();
   const categoryFilter = useMemo<CategoryFilter>(() => {
     const raw = searchParams.get('category');
     return raw !== null && isMoodboardImageCategory(raw) ? raw : 'all';
@@ -123,18 +122,30 @@ export function MoodboardsWorkspace(
   const categoryTabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   /**
-   * `router.replace`, never `push` — a filter change is not a new place to
-   * go Back to; it is the same place, refined. Pushing would mean every
-   * click adds a Back-button stop, and clicking through several categories
-   * would turn Back into a slow unwind of filter history instead of
-   * leaving the page.
+   * A replace, never a push — a filter change is not a new place to go Back
+   * to; it is the same place, refined. Pushing would mean every click adds a
+   * Back-button stop, and clicking through several categories would turn Back
+   * into a slow unwind of filter history instead of leaving the page.
+   *
+   * THROUGH THE HISTORY API, NOT `router.replace`. `?category=`, `?view=` and
+   * `?studio=` are this screen's own state; the server page never reads them.
+   * `router.replace` re-rendered the whole page on the server for each one,
+   * and in the teacher's frame that navigation intermittently never committed:
+   * Customize did nothing, and Escape left the studio open (seen in the e2e
+   * run of 2 December 2026, with the server's answer complete in 51 ms). Next
+   * keeps `useSearchParams` in step with `history.replaceState`, so the URL is
+   * still the one source of truth, a reload still reopens the same view, and
+   * there is no server round trip to lose.
    */
+  const replaceQuery = useCallback((params: URLSearchParams): void => {
+    const qs = params.toString();
+    window.history.replaceState(null, '', qs === '' ? '/moodboards' : `/moodboards?${qs}`);
+  }, []);
   const selectCategory = useCallback((next: CategoryFilter): void => {
     const params = new URLSearchParams(searchParams.toString());
     if (next === 'all') params.delete('category'); else params.set('category', next);
-    const qs = params.toString();
-    categoryRouter.replace(qs === '' ? '/moodboards' : `/moodboards?${qs}`, { scroll: false });
-  }, [searchParams, categoryRouter]);
+    replaceQuery(params);
+  }, [searchParams, replaceQuery]);
 
   /** Roving focus, automatic activation — the same accessible tabs pattern
    * Phase 44 fixed on StudentAssignments' own filter row, reused here
@@ -208,15 +219,13 @@ export function MoodboardsWorkspace(
     const params = new URLSearchParams(searchParams.toString());
     params.delete('pinterest');
     if (next === 'boards') params.delete('view'); else params.set('view', next);
-    const qs = params.toString();
-    categoryRouter.replace(qs === '' ? '/moodboards' : `/moodboards?${qs}`, { scroll: false });
-  }, [searchParams, categoryRouter]);
+    replaceQuery(params);
+  }, [searchParams, replaceQuery]);
   const setStudio = useCallback((imageId: string | null): void => {
     const params = new URLSearchParams(searchParams.toString());
     if (imageId === null) params.delete('studio'); else params.set('studio', imageId);
-    const qs = params.toString();
-    categoryRouter.replace(qs === '' ? '/moodboards' : `/moodboards?${qs}`, { scroll: false });
-  }, [searchParams, categoryRouter]);
+    replaceQuery(params);
+  }, [searchParams, replaceQuery]);
 
   const refresh = useCallback(async () => {
     const response = await fetch('/api/moodboards');

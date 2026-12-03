@@ -38,8 +38,28 @@ export function HireRequests({ asked = null }: { asked?: string | null }): React
     return () => { live = false; };
   }, []);
   useEffect(() => {
-    if (asked === null || read.state !== 'ok') return;
-    document.querySelector(`[data-testid="hire-request"][data-request="${CSS.escape(asked)}"]`)?.scrollIntoView({ block: 'center' });
+    if (asked === null || read.state !== 'ok') return undefined;
+    const centre = (): void => {
+      document.querySelector(`[data-testid="hire-request"][data-request="${CSS.escape(asked)}"]`)?.scrollIntoView({ block: 'center' });
+    };
+    centre();
+    /* The teacher's Community studio sits above this list and can still be loading after the first scroll; when it
+       grows it pushes the request out of view. Keep the request centred while the page settles — until the person
+       scrolls, touches or types, or ten seconds pass — so the request the bell opened is the one on screen. */
+    const main = document.querySelector('main') ?? document.body;
+    const settle = new ResizeObserver(() => { centre(); });
+    settle.observe(main);
+    const stop = (): void => {
+      settle.disconnect();
+      window.removeEventListener('wheel', stop);
+      window.removeEventListener('touchstart', stop);
+      window.removeEventListener('keydown', stop);
+    };
+    window.addEventListener('wheel', stop, { passive: true });
+    window.addEventListener('touchstart', stop, { passive: true });
+    window.addEventListener('keydown', stop);
+    const timer = window.setTimeout(stop, 10_000);
+    return () => { window.clearTimeout(timer); stop(); };
   }, [asked, read]);
 
   if (read.state === 'failed') return <p className="prj__note" role="alert" data-testid="hire-requests-unread">Hire requests could not be read: {read.why}</p>;

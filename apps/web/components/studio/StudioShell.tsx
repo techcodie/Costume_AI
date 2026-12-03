@@ -1,0 +1,475 @@
+'use client';
+
+/**
+ * THE TEACHER'S FRAME, 30 NOVEMBER — his top bar, his side menu of pastel
+ * cards, his menu row and its dropdowns, around every page of the app.
+ *
+ * The markup is his, element for element, so his stylesheet (app/studio.css,
+ * copied by scripts/studio-css.mts) draws it exactly; the behaviour is his
+ * too — a dropdown opens on hover after 70 ms and closes 260 ms after the
+ * pointer leaves, the side menu folds, his three colour dots switch the
+ * frame between white, cream and light grey. What is the app's: where each
+ * item goes, who is signed in, and every figure, which is real or absent.
+ */
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+
+import { OPEN_CARE_EVENT, type CareContacts } from '../../lib/care';
+import { applyTheme, currentTheme, DEFAULT_THEME, restoreBootAttributes } from '../../lib/themes';
+import type { NavCounts } from '../../lib/nav';
+import { STUDIO_LEFT, STUDIO_ORDER, STUDIO_PATTERN, STUDIO_RIGHT, STUDIO_TOP, SV_COLOUR, type StudioGroup, type StudioMenu } from '../../lib/studio';
+import { useEvents } from '../../lib/use-events';
+import { Arr, BellPanel, LeadPanel, MixPanel, RegisterPanel, ResearchComposer, SearchPanel, SupportPanel } from './StudioPanels';
+import { ResearchIcon, StudioIcon } from './StudioIcon';
+import { STUDIO_CHAT_EVENT, StudioChat } from './StudioChat';
+
+export interface StudioMe { name: string; roleLabel: string; plan: { name: string } | null }
+
+/** A role's own bar (a tailor's, a student's): his buttons, holding that role's links. */
+export type StudioBarItem =
+  | { kind: 'menu'; menu: StudioMenu }
+  | { kind: 'link'; key: string; label: string; href: string; testid: string }
+  | { kind: 'research' };
+
+type Up = 'search' | 'bell' | 'support' | 'lead';
+type Tone = 'A' | 'B' | 'C';
+const TONE_CLASS: Record<Tone, string> = { A: '', B: 'sv-tone-w', C: 'sv-tone-g' };
+const TONE_KEY = 'studio.tone';
+const SIDE_KEY = 'studio.side';
+
+const read = (k: string): string | null => { try { return window.localStorage.getItem(k); } catch { return null; } };
+const write = (k: string, v: string): void => { try { window.localStorage.setItem(k, v); } catch { /* a private window keeps nothing; the default stands */ } };
+
+export function StudioShell({
+  me, groups, bar, counts, menuCounts = {}, care, lit, active, show, chat, children,
+}: {
+  me: StudioMe | null;
+  groups: readonly StudioGroup[];
+  /** Null: his full bar. Otherwise a role's own. */
+  bar: readonly StudioBarItem[] | null;
+  counts: NavCounts | null;
+  /** Figures a page passes for menu entries (the Library's folders, a student's unread Chat), by key. */
+  menuCounts?: Readonly<Record<string, number | null>>;
+  care: CareContacts | null;
+  /** The side-menu item this page lights. */
+  lit: string | undefined;
+  /** This page's own key: a role's own bar marks its link (his bar has no such mark). */
+  active: string;
+  /** Which of his top-bar utilities this account can use. */
+  show: { lead: boolean; library: boolean; proposal: boolean; support: boolean; settings: boolean; help: boolean };
+  /** His "Ask Costume AI" corner, where this account has one: the page it answers about, and who asks. */
+  chat: { page: string; pageName: string; me: { name: string; email: string } } | null;
+  children: React.ReactNode;
+}): React.ReactElement {
+  const router = useRouter();
+  const stage = useRef<HTMLDivElement>(null);
+  const mrow = useRef<HTMLElement>(null);
+  const tbE = useRef<HTMLDivElement>(null);
+  const pnRef = useRef<HTMLDivElement>(null);
+  const [tone, setTone] = useState<Tone>('B');
+  const [sbOff, setSbOff] = useState(false);
+  /* Opened by hand: on a narrow window the side menu starts folded (app/studio-app.css) until this is set. */
+  const [sbOn, setSbOn] = useState(false);
+  const [cur, setCur] = useState<string | null>(null);
+  const [closing, setClosing] = useState(false);
+  /* His pin: a double click on Costume AI Research keeps its box open until Close is pressed. */
+  const [pinned, setPinned] = useState(false);
+  const [pnPos, setPnPos] = useState<React.CSSProperties>({});
+  const [up, setUp] = useState<Up | null>(null);
+  const [upPos, setUpPos] = useState<React.CSSProperties>({});
+  /* The button that opened a small panel gets focus back when Escape closes it. */
+  const upOpener = useRef<HTMLElement | null>(null);
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [unread, setUnread] = useState<number | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  /* README rule 7: a control is disabled until React can answer it, so an early click is never swallowed. */
+  const [hydrated, setHydrated] = useState(false);
+  const ht = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const lt = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const ct = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const tt = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  /* What the boot script set on <html> (a stored theme, the hidden guides) is put back if a hydration
+     rebuild dropped it — the frame's job since the old sidebar's (lib/themes.ts). */
+  useLayoutEffect(() => {
+    restoreBootAttributes();
+    /* The app's own themes had a picker in the old sidebar; his frame has his three colour dots instead. A theme
+       chosen before (Noir's light text, Marigold's faces) would sit in his white frame unreadable or in other
+       fonts, so it gives way to the default, whose text and Inter are his. */
+    if (currentTheme() !== DEFAULT_THEME) applyTheme(DEFAULT_THEME);
+  }, []);
+
+  useEffect(() => {
+    setHydrated(true);
+    const t = read(TONE_KEY);
+    if (t === 'A' || t === 'B' || t === 'C') setTone(t);
+    if (read(SIDE_KEY) === 'off') setSbOff(true);
+  }, []);
+
+  const say = useCallback((s: string) => {
+    setToast(s);
+    clearTimeout(tt.current);
+    tt.current = setTimeout(() => setToast(null), 2200);
+  }, []);
+  const soon = useCallback((what: string) => say(`${what}: coming soon`), [say]);
+
+  const readUnread = useCallback(async () => {
+    const r = await fetch('/api/notifications/unread', { cache: 'no-store' }).catch(() => null);
+    setUnread(r !== null && r.ok ? ((await r.json()) as { count: number }).count : null);
+  }, []);
+  useEffect(() => { if (me !== null) void readUnread(); }, [me, readUnread]);
+  useEvents(['notification'], () => { void readUnread(); });
+
+  /*
+   * What is open, mirrored for the handlers below. AN UPDATER FUNCTION MUST BE PURE: React calls it
+   * again whenever it rebases a queued update — during a navigation's render, for one — and a timer,
+   * a nested setState or a focus() inside it then runs mid-render. Closing a menu by Escape or a
+   * click in the same event as a page's own router.replace (the moodboard studio's Customize and
+   * Escape) left that navigation never committing. So the decisions read these refs, and every
+   * setState below is a plain value.
+   */
+  const curRef = useRef<string | null>(null);
+  const upRef = useRef<Up | null>(null);
+  const pinnedRef = useRef(false);
+  /* Every write goes through these, so a handler in the same event reads what was just set. */
+  const putCur = useCallback((v: string | null) => { curRef.current = v; setCur(v); }, []);
+  const putUp = useCallback((v: Up | null) => { upRef.current = v; setUp(v); }, []);
+
+  /* His close(): the panel plays its closing animation for 170 ms, then hides. */
+  const close = useCallback(() => {
+    /* A hover that was about to open a dropdown does not, once it has been closed (a click, then Escape at once). */
+    clearTimeout(ht.current);
+    if (pinnedRef.current) { pinnedRef.current = false; setPinned(false); }
+    if (curRef.current === null) return;
+    putCur(null);
+    setClosing(true);
+    clearTimeout(ct.current);
+    ct.current = setTimeout(() => { setClosing(false); setPnPos({}); }, 170);
+  }, [putCur]);
+  const closeUp = useCallback(() => putUp(null), [putUp]);
+
+  /* His open(k, b): the dropdown spans the menu row's width, just below it — held to the window, as the row is. */
+  const openMenu = useCallback((k: string) => {
+    clearTimeout(ht.current);
+    putUp(null);
+    clearTimeout(ct.current);
+    setClosing(false);
+    const mr = mrow.current;
+    if (mr !== null) {
+      const m = mr.getBoundingClientRect();
+      setPnPos({ top: `${m.bottom}px`, left: `${m.left}px`, right: `${document.documentElement.clientWidth - m.right}px` });
+    }
+    putCur(k);
+  }, [putCur, putUp]);
+
+  /* His openUp(u, b): a small panel under its button, kept inside the frame. */
+  const openUp = useCallback((u: Up, b: HTMLElement) => {
+    close();
+    if (upRef.current === u) { putUp(null); return; }
+    upOpener.current = b;
+    const br = b.getBoundingClientRect();
+    const l = Math.max(14, Math.min(br.right - 320, document.documentElement.clientWidth - 334));
+    setUpPos({ left: `${l}px`, top: `${br.bottom + 8}px` });
+    putUp(u);
+  }, [close, putUp]);
+
+  const sched = useCallback(() => {
+    clearTimeout(lt.current);
+    lt.current = setTimeout(() => {
+      const hov = (e: Element | null): boolean => e !== null && e.matches(':hover');
+      if (!hov(tbE.current) && !hov(mrow.current) && !hov(pnRef.current)) {
+        /* His keep(): Research stays open while pinned, or while its box or link field holds your words. */
+        const words = [...(pnRef.current?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.sv-ta, .sv-yt input') ?? [])].some((f) => f.value !== '');
+        if (pinned || words) return;
+        close();
+      }
+    }, 260);
+  }, [close, pinned]);
+
+  const hoverOpen = (k: string): void => {
+    clearTimeout(ht.current);
+    ht.current = setTimeout(() => { if (curRef.current !== k) openMenu(k); }, 70);
+  };
+
+  /* `openCare()` from anywhere in the app opens his Support panel, under its button. */
+  useEffect(() => {
+    const onCare = (): void => {
+      const b = stage.current?.querySelector<HTMLElement>('[data-u="support"]');
+      if (b !== null && b !== undefined) openUp('support', b);
+    };
+    window.addEventListener(OPEN_CARE_EVENT, onCare);
+    return () => window.removeEventListener(OPEN_CARE_EVENT, onCare);
+  }, [openUp]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return;
+      close();
+      if (upRef.current === null) return;
+      putUp(null);
+      upOpener.current?.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [close, putUp]);
+
+  const chooseTone = (t: Tone): void => {
+    setTone(t);
+    write(TONE_KEY, t);
+    say(t === 'B' ? 'White theme' : t === 'A' ? 'Cream theme' : 'Light grey theme');
+  };
+  const side = (off: boolean): void => { setSbOff(off); setSbOn(!off); write(SIDE_KEY, off ? 'off' : 'on'); };
+  const signOut = (): void => {
+    void fetch('/api/account/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+      .catch(() => null)
+      .then(() => { window.location.assign('/sign-in'); });
+  };
+  /* The research box hands over the Research page's address, holding the question and what it is to be researched from. */
+  const runResearch = (href: string): void => {
+    close();
+    router.push(href);
+  };
+
+  /* His mousemove: the pointer's position on a hovered button, for its glow. */
+  const glow = (e: React.MouseEvent): void => {
+    const c = (e.target as Element).closest('.sv-mrow .sv-nb, .sv-uu button, .sv-mxl .sv-cta, .sv-cmp2 .sv-rb button, .sv-cmp2 .sv-outs .sv-o, .sv-cmp2 .sv-try button');
+    if (!(c instanceof HTMLElement)) return;
+    const r = c.getBoundingClientRect();
+    c.style.setProperty('--sv-mx', `${e.clientX - r.left}px`);
+    c.style.setProperty('--sv-my', `${e.clientY - r.top}px`);
+  };
+
+  const pin = (e: React.MouseEvent): void => {
+    if (cur !== 'rs' || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    pinnedRef.current = true;
+    setPinned(true);
+    say('Pinned. It stays open until you press Close');
+  };
+
+  const nb = (k: string): React.ReactElement | null => {
+    const m = STUDIO_TOP[k];
+    if (m === undefined) return null;
+    const idx = (STUDIO_ORDER as readonly string[]).indexOf(k) + 1;
+    return (
+      <button key={k} type="button" className={`sv-nb${cur === k ? ' sv-on' : ''}`} data-k={k}
+        style={{ '--sv-c': m.c, '--sv-tint': `${m.c}22` } as React.CSSProperties}
+        aria-expanded={cur === k} aria-haspopup="true" data-testid={`menu-${k}`}
+        onMouseEnter={() => hoverOpen(k)} onClick={() => { if (cur !== k) openMenu(k); }}>
+        <span className="sv-nn">{String(idx).padStart(2, '0')}</span>
+        <span className="sv-th" style={{ '--sv-pat': STUDIO_PATTERN[k] ?? '' } as React.CSSProperties}><StudioIcon n={m.i} s={17} /></span>
+        <span className="sv-ib"><StudioIcon n={m.i} s={18} /></span>
+        <span className="sv-tx">{m.n}</span>
+        <i className="sv-cv"><StudioIcon n="chev" s={13} /></i>
+      </button>
+    );
+  };
+  const rs = (
+    <button key="rs" type="button" className={`sv-nb sv-rs${cur === 'rs' ? ' sv-on' : ''}`} data-k="rs" style={{ '--sv-c': SV_COLOUR.research } as React.CSSProperties}
+      aria-expanded={cur === 'rs'} data-testid="workspace-ai-research"
+      onClick={() => { if (cur !== 'rs') openMenu('rs'); }} onDoubleClick={pin}>
+      <span className="sv-rsi"><ResearchIcon s={20} /></span>
+      <span className="sv-tx">Costume AI Research</span>
+      <i className="sv-cv"><StudioIcon n="chev" s={13} /></i>
+    </button>
+  );
+  /* A page the side menu holds is the side menu's to mark; the bar marks only what it alone holds. */
+  const sideHolds = groups.some((g) => g.items.some((i) => i.key === active));
+  const roleMenus = new Map((bar ?? []).flatMap((b) => (b.kind === 'menu' ? [[b.menu.k, b.menu] as const] : [])));
+  const roleBtn = (b: StudioBarItem, x: number): React.ReactElement => {
+    if (b.kind === 'research') return rs;
+    if (b.kind === 'menu') return nb(b.menu.k) ?? (
+      <button key={b.menu.k} type="button" className={`sv-nb${cur === b.menu.k ? ' sv-on' : ''}`} data-k={b.menu.k}
+        style={{ '--sv-c': b.menu.c, '--sv-tint': `${b.menu.c}22` } as React.CSSProperties} data-testid={`menu-${b.menu.k}`}
+        onMouseEnter={() => hoverOpen(b.menu.k)} onClick={() => openMenu(b.menu.k)}>
+        <span className="sv-nn">{String(x + 1).padStart(2, '0')}</span>
+        <span className="sv-ib"><StudioIcon n={b.menu.i} s={18} /></span>
+        <span className="sv-tx">{b.menu.n}</span>
+        <i className="sv-cv"><StudioIcon n="chev" s={13} /></i>
+      </button>
+    );
+    return (
+      <Link key={b.key} href={b.href} className={`sv-nb sv-a${b.key === active ? ' sv-on' : ''}`} data-k={b.key} data-testid={b.testid}
+        aria-current={b.key === active && !sideHolds ? 'page' : undefined}>
+        <span className="sv-nn">{String(x + 1).padStart(2, '0')}</span>
+        <span className="sv-tx">{b.label}</span>
+        {typeof menuCounts[b.key] === 'number' ? <span className="sv-bb" data-testid={`${b.testid}-count`}>{menuCounts[b.key]}</span> : null}
+      </Link>
+    );
+  };
+
+  const menuOf = (k: string): StudioMenu | undefined => STUDIO_TOP[k] ?? roleMenus.get(k);
+  const shown = cur !== null || closing;
+  const pnClass = `sv-pn${shown ? ' sv-show' : ''}${cur === 'rs' ? ' sv-cmpw' : shown ? ' sv-dd' : ''}${closing ? ' sv-closing' : ''}${pinned ? ' sv-pinned' : ''}`;
+  const stageClass = `sv-stage sv-var sv-v3 sv-sk-big sv-dk-mix${TONE_CLASS[tone] === '' ? '' : ` ${TONE_CLASS[tone]}`}${sbOff ? ' sv-sb-off' : ''}${sbOn ? ' sv-sb-on' : ''}`;
+
+  return (
+    <div className="sv-root">
+      <div ref={stage} className={stageClass} data-dk="mix" data-hf="mix" data-testid="studio-frame" data-tone={tone} onMouseMove={glow}>
+        <div ref={tbE} className="sv-tb sv-own" onMouseEnter={() => clearTimeout(lt.current)} onMouseLeave={() => { clearTimeout(ht.current); sched(); }}>
+          <div className="sv-ub">
+            <span className="sv-lg"><StudioIcon n="spark" s={19} sw={1.8} /></span>
+            <span className="sv-ubt"><b>CostumeAI Studio</b><small>Designer House</small></span>
+            <button type="button" className="sv-sbtog" data-sbtoggle="" title="Show or hide the side menu" aria-label="Show or hide the side menu"
+              aria-pressed={!sbOff} disabled={!hydrated} data-testid="sidebar-menu"
+              onClick={() => {
+                /* Shown now: opened by hand, or not folded on a window wide enough to show it unasked. */
+                const shown = !sbOff && (sbOn || window.matchMedia('(min-width: 768px)').matches);
+                side(shown);
+              }}>
+              <StudioIcon n="menu" s={17} sw={2} />
+            </button>
+          </div>
+          <div className="sv-tbr">
+            <span className="sv-thm" role="group" aria-label="Colour theme" data-testid="theme-picker">
+              {([['B', 'w', 'White (default)'], ['A', 'a', 'Cream (original colours)'], ['C', 'g', 'Light grey']] as const).map(([t, c, title]) => (
+                <button key={t} type="button" disabled={!hydrated} className={`sv-td sv-${c}${tone === t ? ' sv-on' : ''}`} data-tone={t} title={title} aria-label={title}
+                  aria-pressed={tone === t} onClick={() => chooseTone(t)} data-testid={`studio-tone-${t}`} />
+              ))}
+            </span>
+            <button type="button" disabled={!hydrated} className="sv-tbi" data-u="search" title="Search" aria-label="Search" onClick={(e) => openUp('search', e.currentTarget)} data-testid="studio-search">
+              <StudioIcon n="search" s={17} />
+            </button>
+            <div className="sv-uu ">
+              {show.support ? (
+                <button type="button" disabled={!hydrated} className="sv-ub-s" data-u="support" data-tip="Support" aria-label="Support" aria-expanded={up === 'support'} onClick={(e) => openUp('support', e.currentTarget)} data-testid="care-strip-care">
+                  <span className="sv-ui"><StudioIcon n="headset" s={17} /></span><span className="sv-ul">Support</span><i className="sv-dot" /><span className="sv-kb">S</span>
+                </button>
+              ) : null}
+              {show.lead ? (
+                <button type="button" disabled={!hydrated} className="sv-ub-l" data-u="lead" data-tip="Post a lead" aria-label="Post a lead" aria-expanded={up === 'lead'} onClick={(e) => openUp('lead', e.currentTarget)} data-testid="studio-post-lead">
+                  <span className="sv-ui"><StudioIcon n="plus" s={17} sw={2.2} /></span><span className="sv-ul">Post a lead</span><span className="sv-kb">P</span>
+                </button>
+              ) : null}
+              {show.proposal ? (
+                <button type="button" disabled={!hydrated} className={`sv-ub-b${cur === 'prop' ? ' sv-on' : ''}`} data-k="prop" data-tip="Send proposal"
+                  onMouseEnter={() => hoverOpen('prop')} onClick={() => openMenu('prop')} data-testid="menu-prop">
+                  <span className="sv-ui"><StudioIcon n="send" s={16} /></span><span className="sv-ul">Send proposal</span>
+                </button>
+              ) : null}
+              {show.library && !roleMenus.has('library') ? (
+                <button type="button" disabled={!hydrated} className={`sv-ub-b${cur === 'lib' ? ' sv-on' : ''}`} data-k="lib" data-tip="My Library"
+                  onMouseEnter={() => hoverOpen('lib')} onClick={() => openMenu('lib')} data-testid="menu-library">
+                  <span className="sv-ui"><StudioIcon n="book" s={16} /></span><span className="sv-ul">My Library</span>
+                </button>
+              ) : null}
+              <button type="button" disabled={!hydrated} className="sv-ub-b" data-note="" data-tip="Notepad" onClick={() => { router.push('/notes?new=1'); }} data-testid="studio-notepad">
+                <span className="sv-ui"><StudioIcon n="notepad" s={16} /></span><span className="sv-ul">Notepad</span>
+              </button>
+              <button type="button" disabled={!hydrated} className={`sv-ub-l sv-ub-r${cur === 'reg' ? ' sv-on' : ''}`} data-k="reg" data-tip="Register"
+                onMouseEnter={() => hoverOpen('reg')} onClick={() => openMenu('reg')} data-testid="studio-register">
+                <span className="sv-ui"><StudioIcon n="plus" s={17} sw={2.2} /></span><span className="sv-ul">Register</span>
+              </button>
+            </div>
+            {me === null ? null : (
+              <button type="button" disabled={!hydrated} className="sv-tbi" data-u="bell" title={unread === null ? 'Notifications' : `Notifications, ${unread} unread`} onClick={(e) => openUp('bell', e.currentTarget)}
+                aria-label={unread === null ? 'Notifications' : `Notifications, ${unread} unread`} data-testid="bell-button">
+                <StudioIcon n="bell" s={17} />
+                {unread !== null && unread > 0 ? <span className="sv-bb" data-testid="bell-count">{unread}</span> : null}
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="sv-body">
+          <button type="button" disabled={!hydrated} className="sv-opn sv-own" data-sbopen="" aria-label="Show the side menu" onClick={() => side(false)}><StudioIcon n="menu" s={16} /></button>
+          <aside className="sv-sb sv-own" data-sb="" data-testid="sidebar" aria-label="Sections">
+            {/* The app's navigation landmark, around everything of his inside the side menu: an unstyled block, and
+                his cards stay the side menu's 3rd to 8th children, which his grey tone colours by. */}
+            <nav aria-label="Designer sections">
+              <div className="sv-top">
+                <div className="sv-brand">
+                  <span className="sv-bn" data-bn="" data-testid="sidebar-profile-name">{me === null ? 'Guest workspace' : `${me.name}'s workspace`}</span>
+                  <small className="sv-bwho" data-bwho="">
+                    {me === null
+                      ? <><span className="sv-bw-r">Not signed in</span><Link href="/sign-in" className="sv-l"><u data-auth="login">Login</u></Link></>
+                      : <><span className="sv-bw-r">{me.roleLabel}</span><u data-signout="" role="button" tabIndex={0} onClick={signOut}
+                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') signOut(); }} data-testid="sidebar-sign-out">Sign out</u>
+                          {me.plan === null ? null : <Link href="/plans" className="sv-l" data-testid="plan-chip"><u>{me.plan.name} plan ›</u></Link>}</>}
+                  </small>
+                </div>
+                <button type="button" disabled={!hydrated} className="sv-x" data-sbclose="" title="Collapse" aria-label="Collapse" onClick={() => side(true)}><StudioIcon n="close" s={14} /></button>
+              </div>
+              <Link href="/projects/new" className="sv-newp sv-a" data-testid="sidebar-new-project">+ New Project</Link>
+              {groups.map((g, gi) => {
+                const hasLit = g.items.findIndex((i) => i.key === lit);
+                const expanded = open[g.slug] ?? hasLit > 2;
+                return (
+                  <div key={g.slug} className={`sv-bg${expanded ? '' : ' sv-shut'}`} style={{ '--sv-c': g.c, '--sv-bgc': g.bg } as React.CSSProperties}
+                    data-testid={`sidebar-group-${g.slug}`}>
+                    <div className="sv-bgt">
+                      <span className="sv-tile"><StudioIcon n={g.i} s={17} /></span>
+                      <Link href={`/studio/${g.slug}`} className="sv-bn sv-a" data-hub={gi} title={`Open ${g.n}`} data-testid={`sidebar-hub-${g.slug}`}><b>{g.n}</b></Link>
+                      {/* His card's total ("253 sheets") is a prototype's example, so it is not drawn; its box is kept, empty
+                          and invisible, so the card keeps his exact height. */}
+                      <span className="sv-cnt" aria-hidden="true" style={{ visibility: 'hidden' }}><b>0</b><small>sheets</small></span>
+                    </div>
+                    {g.cap === '' ? null : <p>{g.cap}</p>}
+                    <span className="sv-inside"><i>{g.items.length}</i> subjects inside</span>
+                    <div className="sv-tg3">
+                      {g.items.map((i, x) => (
+                        <Link key={i.key} href={i.href} className={`sv-it sv-a${x > 2 ? ' sv-xt' : ''}${i.key === lit ? ' sv-act' : ''}`}
+                          data-side={`${g.n}|${i.label}`} data-testid={`nav-${i.key}`} aria-current={i.key === lit ? 'page' : undefined}
+                          data-built={i.href.startsWith('/soon/') ? 'false' : 'true'}>
+                          {i.label}<Arr s={11} />
+                        </Link>
+                      ))}
+                      {g.items.length > 3 ? (
+                        <button type="button" disabled={!hydrated} className="sv-more" data-tgl="" aria-expanded={expanded} data-testid={`sidebar-fold-${g.slug}`}
+                          onClick={() => setOpen((o) => ({ ...o, [g.slug]: !expanded }))}>
+                          <span className="sv-pl">+{g.items.length - 3} more</span><span className="sv-m">− Show less</span>
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })}
+              {show.settings ? <div className="sv-sbf">
+                <Link href="/settings" className={`sv-sbs sv-a${lit === 'settings' ? ' sv-act' : ''}`} data-side="Footer|Settings" data-testid="nav-settings" data-built="true"
+                  aria-current={lit === 'settings' ? 'page' : undefined}>
+                  <span className="sv-sbi"><StudioIcon n="cog" s={18} sw={1.7} /></span>
+                  <span className="sv-sbt"><b>Settings</b><small>Account, team, billing, preferences</small></span>
+                  <StudioIcon n="chev" s={14} sw={2} />
+                </Link>
+              </div> : null}
+            </nav>
+          </aside>
+          <div className="sv-rt">
+            <nav ref={mrow} className="sv-nav sv-mrow sv-own" aria-label="Main menu" data-testid="menubar"
+              onMouseEnter={() => clearTimeout(lt.current)} onMouseLeave={() => { clearTimeout(ht.current); sched(); }}>
+              <div className="sv-cl">
+                <div className="sv-cluster">
+                  {bar === null ? (
+                    <>
+                      <div className="sv-cg sv-L">{STUDIO_LEFT.map(nb)}</div>
+                      {rs}
+                      <div className="sv-cg sv-R">{STUDIO_RIGHT.map(nb)}</div>
+                    </>
+                  ) : <div className="sv-cg sv-L">{bar.map(roleBtn)}</div>}
+                </div>
+              </div>
+            </nav>
+            {children}
+          </div>
+          <div className="sv-veil" />
+        </div>
+        <div ref={pnRef} className={`${pnClass} sv-own`} data-pn="" style={pnPos}
+          onMouseEnter={() => clearTimeout(lt.current)} onMouseLeave={sched} onDoubleClick={pin} data-testid="studio-panel">
+          {cur === null ? null
+            : cur === 'rs' ? <ResearchComposer onClose={close} onRun={runResearch} />
+              : cur === 'reg' ? <RegisterPanel me={me} onClose={close} onSignOut={signOut} />
+                : (() => { const m = menuOf(cur); return m === undefined ? null : <MixPanel menu={m} counts={counts} pageCounts={menuCounts} onClose={close} onPick={close} />; })()}
+        </div>
+        <div className={`sv-up sv-own${up === null ? '' : ' sv-show'}`} data-up="" style={upPos} data-testid="studio-up">
+          {up === 'search' ? <SearchPanel onClose={closeUp} />
+            : up === 'bell' ? <BellPanel unread={unread} onClose={closeUp} onRead={() => { void readUnread(); }} />
+              : up === 'support' ? <SupportPanel care={care} hasHelp={show.help} onClose={closeUp} onSoon={soon}
+                onChat={() => { closeUp(); window.dispatchEvent(new Event(STUDIO_CHAT_EVENT)); }} />
+                : up === 'lead' ? <LeadPanel onClose={closeUp} onPost={(href) => { closeUp(); router.push(href); }} />
+                  : null}
+        </div>
+        {chat === null ? null : <StudioChat page={chat.page} pageName={chat.pageName} me={chat.me} care={care} />}
+      </div>
+      <div className={`sv-toast${toast === null ? '' : ' sv-on'}`} role="status" aria-live="polite" data-testid="studio-toast">{toast}</div>
+    </div>
+  );
+}

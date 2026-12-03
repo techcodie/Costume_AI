@@ -1,0 +1,38 @@
+/*
+ * THE GLUE BETWEEN THE TEACHER'S COMPONENTS ENCYCLOPEDIA AND THE APP.
+ *
+ * His rules are app/studio.css (copied by scripts/studio-css.mts, never edited
+ * by hand). Every rule here exists so his page sits inside his frame the way
+ * his own layer sits over his stage — none changes how anything of his looks.
+ */
+
+/* His page brings its own margins (.cm-m); the frame's main does not add a second set. */
+.sv-main:has(> .sv-cm-page) { padding: 0 0 100px; }
+
+/*
+ * His encyclopedia is a layer over his stage (.abp: absolute, scrolling
+ * itself). Here it is the page: in the flow, scrolled by the window.
+ */
+.sv-root .sv-abp.sv-cm-page { position: relative; inset: auto; z-index: auto; overflow: visible; animation: none; }
+
+/* His head is sticky at the top of HIS layer; in the frame the top of the window belongs to the frame's own bars. */
+.sv-root .sv-cm-page .sv-sp-head { position: static; }
+
+/* His title is a span; here it is the page's heading, drawn as his span. */
+.sv-cm-page h1.sv-sp-title { display: inline; font-weight: 400; }
+
+/*
+ * His subject pills are buttons; here each is a link to its subject's own
+ * address. His button rule, restated for the link (studio.css, ".cm-subj button").
+ */
+.sv-cmp .sv-cm-subj a { display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px; border-radius: 99px; border: 0; background: #fff; box-shadow: inset 0 0 0 1px #d9d6cc; font: 600 12px var(--sv-fb); cursor: pointer; color: #1a1a1a; transition: .15s; text-decoration: none; }
+.sv-cmp .sv-cm-subj a:hover { background: linear-gradient(110deg, #eef5c8, #e9e1ff); }
+.sv-cmp .sv-cm-subj a.sv-on { background: #1a1a1a; color: #fff; }
+
+/* A picture the studio uploaded, in place of his sample tile: it fills the tile. */
+.sv-cmp .sv-cm-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* What a field needs, and what was refused — in his modal's small type. */
+.sv-cmp .sv-cm-hint { display: block; font: 500 11px var(--sv-fm); color: #8a8576; margin-top: 4px; }
+.sv-cmp .sv-cm-err { font: 600 12px var(--sv-fb); color: #c0152f; margin: 6px 0 0; }
+.sv-cmp .sv-cm-md input[type='file'] { font: 400 12.5px var(--sv-fb); }

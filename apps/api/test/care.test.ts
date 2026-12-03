@@ -23,6 +23,7 @@ import { migrate, resetSchema } from '@costume/db';
 
 import { buildServer } from '../src/app.js';
 import { EMAIL_REFUSED, HOURS_REFUSED, PHONE_REFUSED } from '../src/care/settings.js';
+import { CALL_REQUESTS_A_DAY } from '../src/routes/messaging.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import { TEST_STORAGE } from './s3-url.js';
 
@@ -203,5 +204,46 @@ describe('care mail goes to the address as it is set now', () => {
     expect(copy[0]?.reply_to).toBe('second@studio.example');
     expect((await outbox('first@studio.example')).length).toBe(1);
     await setCare('care.emailDesigner', 'help@costumedesigner.live');
+  });
+});
+
+describe('call requests mail the address a person types, so a person may send only so many a day', () => {
+  const ask = { topic: 'Support', date: '2026-12-10', time: '11:30', minutes: 15, timeZone: 'Asia/Kolkata', name: 'Admin', email: 'someone@else.example' };
+  const mine = async (): Promise<number> =>
+    (await owner<{ n: number }[]>`select count(*)::int as n from call_requests where user_id = ${users['admin'] ?? ''}::uuid`)[0]?.n ?? -1;
+  const mails = async (): Promise<number> =>
+    (await owner<{ n: number }[]>`select count(*)::int as n from mail_outbox where to_email = 'someone@else.example'`)[0]?.n ?? -1;
+
+  it(`the ${CALL_REQUESTS_A_DAY + 1}th in a day is refused with a 429, and nothing is written or mailed`, async () => {
+    // Fill the day up to one short of the ceiling directly, then the last allowed one through the route.
+    const had = await mine();
+    expect(had).toBeGreaterThanOrEqual(0);
+    for (let i = had; i < CALL_REQUESTS_A_DAY - 1; i += 1) {
+      await owner`insert into call_requests (org_id, user_id, topic, on_date, at_time, minutes, time_zone, name, email)
+        values (${ORG_A}, ${users['admin'] ?? ''}::uuid, 'Support', '2026-12-10', '11:30', 15, 'Asia/Kolkata', 'Admin', 'admin@care.test')`;
+    }
+    const last = await app.inject({ method: 'POST', url: '/v1/care/calls', headers: h('admin', ORG_A), payload: ask });
+    expect(last.statusCode, last.body).toBe(201);
+    expect(await mine()).toBe(CALL_REQUESTS_A_DAY);
+    const before = { rows: await mine(), mails: await mails() };
+    expect(before.mails).toBe(1);
+
+    const over = await app.inject({ method: 'POST', url: '/v1/care/calls', headers: h('admin', ORG_A), payload: ask });
+    expect([over.statusCode, over.json().error]).toEqual([429, `That is the limit of ${CALL_REQUESTS_A_DAY} call requests a day. The team has the ones you sent; try again tomorrow.`]);
+    expect({ rows: await mine(), mails: await mails() }).toEqual(before);
+
+    // Another person in the same studio is not held to this person's day.
+    const other = await app.inject({ method: 'POST', url: '/v1/care/calls', headers: h('designer', ORG_A), payload: { ...ask, email: 'designer@care.test' } });
+    expect(other.statusCode, other.body).toBe(201);
+
+    // A day later the person may ask again: the ceiling counts the last day, not all time.
+    await owner`update call_requests set created_at = created_at - interval '25 hours' where user_id = ${users['admin'] ?? ''}::uuid`;
+    const tomorrow = await app.inject({ method: 'POST', url: '/v1/care/calls', headers: h('admin', ORG_A), payload: ask });
+    expect(tomorrow.statusCode, tomorrow.body).toBe(201);
+  });
+
+  it('a name with NUL in it is refused with a 400, not a 500', async () => {
+    const r = await app.inject({ method: 'POST', url: '/v1/care/calls', headers: h('designer', ORG_A), payload: { ...ask, name: 'Ad\u0000min' } });
+    expect(r.statusCode, r.body).toBe(400);
   });
 });

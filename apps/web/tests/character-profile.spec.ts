@@ -34,59 +34,28 @@ async function cast(org: Seeded): Promise<{ vesna: string; dragutin: string }> {
   });
 }
 
-test.describe('the library', () => {
-  test('cards carry the recorded gender and tags; chips count Not recorded; search reads tags; the roster view is remembered', async ({ page, context }) => {
-    const org = await signedIn(page, context, 'cp-lib');
-    const { vesna, dragutin } = await cast(org);
-    await page.goto('/characters');
-    await expect(page.getByTestId('character-count')).toContainText('2 characters');
-    await expect(page.getByTestId('character-card')).toHaveCount(2);
-    const v = page.locator(`[data-testid="character-card"][data-character="${vesna}"]`);
-    await expect(v).toContainText('Female');
-    await expect(v).toContainText('Lead — the widow');
-    await expect(v).toContainText('period');
-    await expect(page.locator(`[data-testid="character-card"][data-character="${dragutin}"]`)).not.toContainText('Female');
-    // preview36's tile: the gender mark on the picture, only where a gender is recorded.
-    await expect(v.locator('.cprof__card-gender.is-female')).toHaveCount(1);
-    await expect(page.locator(`[data-testid="character-card"][data-character="${dragutin}"] .cprof__card-gender`)).toHaveCount(0);
-    // preview36's dashed "Add New Character" tile closes the grid, and says where characters come from.
-    await page.getByTestId('characters-add-tile').click();
-    await expect(page.getByTestId('characters-new-dialog')).toContainText('Revise the script in Scene Studio');
-    await page.getByTestId('characters-new-dialog').getByRole('button', { name: 'Close' }).click();
-    await expect(page.getByTestId('characters-new-dialog')).toHaveCount(0);
-    await expect(page.getByTestId('characters-gender-female')).toContainText('1');
-    await expect(page.getByTestId('characters-gender-none')).toContainText('1');
-    await page.getByTestId('characters-gender-none').click();
-    await expect(page.getByTestId('character-card')).toHaveCount(1);
-    await page.getByTestId('characters-gender-all').click();
-    await page.getByTestId('characters-search').fill('period');
-    await expect(page.getByTestId('character-card')).toHaveCount(1);
-    await page.getByTestId('characters-search').fill('');
-
-    await page.getByTestId('characters-view-roster').click();
-    await expect(page.locator('.roster-card')).toHaveCount(2);
-    await page.reload();
-    await expect(page.getByTestId('characters-view-roster')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('.roster-card')).toHaveCount(2);
-
-    await page.getByTestId('characters-new').click();
-    await expect(page.getByTestId('characters-new-dialog')).toContainText('Revise the script in Scene Studio');
-  });
-});
+/*
+ * THE LIBRARY is the teacher's Characters list now (2 December 2026): every
+ * production's characters, his cards, a pill per production and his search —
+ * teacher-characters.spec.ts drives it. preview36's gender chips, tag cards,
+ * roster view and "Add New Character" tile were that design's and went with it.
+ */
 
 test.describe('the profile', () => {
   test('every tab is a URL under one hero; Overview keeps today’s page', async ({ page, context }) => {
     const org = await signedIn(page, context, 'cp-tabs');
     const { vesna } = await cast(org);
     await page.goto(`/characters/${vesna}`);
-    await expect(page.getByTestId('character-name')).toHaveText('VESNA');
-    await expect(page.getByTestId('profile-gender')).toHaveText('Female');
-    await expect(page.getByTestId('profile-measured')).toHaveText('—');
-    for (const [tab, ready] of [['identity', 'profile-form'], ['measurements', 'profile-hero'], ['moodboard', 'character-moodboard'],
+    // The teacher's head: the name, and "—" where nothing is measured, never 0.
+    const profile = page.getByTestId('pc-character-profile');
+    await expect(profile.locator('h1')).toHaveText('VESNA');
+    await expect(profile.getByTestId('pc-character-measured')).toHaveText('—');
+    // His eight tabs, each its own address; what each tab did before is still under it.
+    for (const [tab, ready] of [['identity', 'profile-form'], ['gallery', 'pc-gallery'], ['measurements', 'pc-measurements'], ['moodboard', 'pc-moodboard'],
       ['hair-makeup', 'hair-makeup'], ['palettes', 'palettes'], ['co-stars', 'co-stars']] as const) {
-      await page.getByTestId(`profile-tab-${tab}`).click();
+      await page.getByTestId(`pc-profile-tab-${tab}`).click();
       await expect(page).toHaveURL(new RegExp(`/characters/${vesna}/${tab}$`));
-      await expect(page.getByTestId(`profile-tab-${tab}`)).toHaveAttribute('aria-current', 'page');
+      await expect(page.getByTestId(`pc-profile-tab-${tab}`)).toHaveAttribute('aria-current', 'page');
       await expect(page.getByTestId(ready)).toBeVisible();
     }
   });
@@ -102,8 +71,6 @@ test.describe('the profile', () => {
     await page.getByTestId('profile-field-role').fill('The magistrate');
     await page.getByTestId('profile-save').click();
     await expect(page.getByTestId('profile-save')).toHaveCount(0);
-    await expect(page.getByTestId('profile-gender')).toHaveText('Male');
-    await expect(page.getByTestId('profile-age')).toHaveText('50s');
     const [row] = await withSql((sql) => sql<{ gender: string; age_text: string; role_note: string }[]>`
       select gender, age_text, role_note from character_profiles where character_id = ${dragutin}`);
     expect(row).toEqual({ gender: 'male', age_text: '50s', role_note: 'The magistrate' });
@@ -164,7 +131,7 @@ test('at 390px nothing scrolls sideways on the library and a profile tab', async
   const org = await signedIn(page, context, 'cp-390');
   const { vesna } = await cast(org);
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const [route, ready] of [['/characters', 'character-library'], [`/characters/${vesna}/identity`, 'profile-form'], [`/characters/${vesna}/palettes`, 'palettes']] as const) {
+  for (const [route, ready] of [['/characters', 'pc-characters'], [`/characters/${vesna}/identity`, 'profile-form'], [`/characters/${vesna}/palettes`, 'palettes']] as const) {
     await page.goto(route);
     await expect(page.getByTestId(ready)).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

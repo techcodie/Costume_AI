@@ -14,6 +14,8 @@ export async function uploadFile(
   file: File,
   accepted: readonly string[],
   maxBytes: number,
+  /** The production the file belongs to, when it is not the one the session is in. */
+  projectId?: string,
 ): Promise<{ sha256: string; mediaType: string } | { error: string }> {
   if (!accepted.includes(file.type)) {
     return { error: `That file type is not accepted here. Use ${accepted.map((t) => t.split('/')[1]?.toUpperCase()).join(', ')}.` };
@@ -26,7 +28,7 @@ export async function uploadFile(
     const presigned = await fetch('/api/uploads', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ sha256: digest }),
+      body: JSON.stringify(projectId === undefined ? { sha256: digest } : { sha256: digest, projectId }),
     });
     if (!presigned.ok) return { error: 'Could not get an upload address. Nothing was saved — try again.' };
     const { url } = await presigned.json() as { url: string };

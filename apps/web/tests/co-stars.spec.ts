@@ -57,6 +57,8 @@ test.describe('co-stars', () => {
       const link = page.locator('a[href^="/characters/"]').first();
       await expect(link).toHaveCount(1, { timeout: 15_000 });
       await link.click();
+      // The teacher's profile (2 December 2026) gives co-stars their own tab.
+      await page.getByTestId('pc-profile-tab-co-stars').click();
 
       const panel = page.getByTestId('co-stars');
       await expect(panel).toBeVisible();
@@ -90,13 +92,15 @@ test.describe('co-stars', () => {
        ATTRIBUTE rather than by text — a cue recurs by design, so a character
        name is not an identity in a text match.
 
-       FIRST LINE ONLY. The roster link renders the name above its scene
-       counts, so `innerText` is multi-line and the whole of it is not a name:
-       the first version of this put a newline inside a CSS attribute selector
-       and the parser refused it with `Unsupported token "BADSTRING"`. */
-    const name = (await link.innerText()).trim().split('\n')[0]?.trim() ?? '';
-    expect(name, 'no character name was read from the roster').not.toBe('');
+       Read off the profile's own heading, not the roster card: the teacher's
+       card puts the avatar's initial above the name, so the card's first line
+       is a letter, not a name. */
     await link.click();
+    const heading = page.getByTestId('character-name');
+    await expect(heading).toBeVisible();
+    const name = (await heading.innerText()).trim();
+    expect(name, 'no character name was read from the profile').not.toBe('');
+    await page.getByTestId('pc-profile-tab-co-stars').click();
 
     await expect(page.getByTestId('co-stars')).toBeVisible();
     await expect(

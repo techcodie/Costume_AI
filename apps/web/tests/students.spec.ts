@@ -12,7 +12,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import postgres from 'postgres';
 
-import { OWNER_URL, pageReady, seedOrg, useSession, type Seeded } from './fixtures';
+import { clickSideItem, OWNER_URL, pageReady, type Seeded, seedOrg, useSession } from './fixtures';
 
 /** The seeded member becomes a student — the role preview36 draws the students section for. */
 async function asStudent(org: Seeded): Promise<void> {
@@ -71,8 +71,8 @@ test.describe('students workspace', () => {
 
     await page.getByTestId('workspace-switch-designer').click();
     await expect(page).toHaveURL(/\/designer$/);
-    // THE DESIGNER SIDEBAR IS UNTOUCHED -- its own nav, unchanged.
-    await expect(page.getByTestId('nav-sizes')).toBeVisible();
+    // THE DESIGNER SIDEBAR IS UNTOUCHED -- its own nav, unchanged (My Space's first item; the rest fold under "+N more").
+    await expect(page.getByTestId('nav-designer')).toBeVisible();
     await expect(page.getByTestId('workspace-switch-students')).toHaveCount(0);
 
     expect(consoleErrors, 'no uncaught page errors leaving the workspace').toEqual([]);
@@ -178,7 +178,7 @@ test.describe('students workspace', () => {
     await page.getByTestId('assignments-feedback').click();
     await expect(page).toHaveURL(/\/students\/feedback$/);
     await expect(page.getByTestId('nav-student-assignments')).toHaveAttribute('aria-current', 'page');
-    await page.getByTestId('nav-student-moodboards').click();
+    await clickSideItem(page, 'student-moodboards');
     await expect(page).toHaveURL(/\/students\/moodboards$/);
   });
 
@@ -230,8 +230,8 @@ test.describe('students workspace', () => {
     await expect(bar).toBeVisible();
     const box = await bar.boundingBox();
     expect((box?.x ?? 999) + (box?.width ?? 999), 'the Menu bar overflows the viewport').toBeLessThanOrEqual(320);
-    // Its items do not fit in 320px, so it scrolls; that is the design.
-    const scrolls = await bar.evaluate((el) => el.scrollWidth > el.clientWidth);
+    // Its items do not fit in 320px, so its row scrolls; that is the design (app/studio-app.css).
+    const scrolls = await bar.locator('.sv-cl').evaluate((el) => el.scrollWidth > el.clientWidth);
     expect(scrolls, 'the Menu bar should scroll inside itself').toBe(true);
   });
 
@@ -245,9 +245,9 @@ test.describe('students workspace', () => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto('/scene');
       await pageReady(page);
-      // At drawer widths the nav is behind the Menu button; open it the way a person would.
-      if (await page.getByTestId('sidebar-menu').isVisible()) await page.getByTestId('sidebar-menu').click();
-      await expect(page.getByTestId('nav-sizes')).toBeVisible();
+      // At 900px and below the side menu starts folded (app/studio-app.css); open it the way a person would.
+      if (width <= 900) await page.getByTestId('sidebar-menu').click();
+      await expect(page.getByTestId('nav-designer')).toBeVisible();
       const overflow = await page.evaluate(() => (
         document.documentElement.scrollWidth - document.documentElement.clientWidth
       ));
@@ -283,7 +283,7 @@ test.describe('students workspace', () => {
     await expect(page.getByRole('navigation', { name: 'Students sections' })).toHaveCount(0);
 
     await page.goto('/scene');
-    await expect(page.getByTestId('nav-sizes')).toBeVisible();
+    await expect(page.getByTestId('nav-designer')).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Designer sections' })).toBeVisible();
     await expect(page.getByRole('complementary', { name: 'Sections' })).toBeVisible();
   });

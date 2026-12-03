@@ -1,207 +1,65 @@
 /**
- * One character: who they are in the script, what they measure, what they wear.
- *
- * The context header is the point of the top half. A costume editor with no
- * character, project and scene context around it is a form; what makes it
- * usable is knowing that this look is for VIKTORIA, in this film, in the nine
- * scenes listed underneath. That header is the profile's hero, drawn above the
- * tabs by CharacterProfileFrame; this tab adds no second one.
+ * A CHARACTER'S PROFILE — the teacher's Overview tab (components/pc): how
+ * complete the profile is, who plays them, and the wardrobe money the budget
+ * plan holds for them. Under his cards, the character's costumes (the editor,
+ * with `?costume=<id>` opening one) and the scenes they appear in, in script
+ * order: the costume work his profile counts, kept where it always was.
  */
-import { notFound } from 'next/navigation';
-
-import { CastingPanel } from '../../../components/CastingPanel';
-import { CastInvite } from '../../../components/CastInvite';
 import { CostumeEditor } from '../../../components/CostumeEditor';
-import { MeasurementsForm } from '../../../components/MeasurementsForm';
-import { PageShell } from '../../../components/PageShell';
-import { ApiUnreachable, NoSession } from '../../../components/StatePanels';
-import { apiFetch, readSession } from '../../../lib/proxy';
-import { CoStars, type CoStarSource } from '../../../components/CoStars';
-import { CharacterProfileFrame } from '../../../components/CharacterProfileFrame';
-import { RecordElsewhere } from '../../../components/RecordElsewhere';
-import { findElsewhere, type Elsewhere } from '../../../lib/elsewhere';
-import { hrefFor } from '../../../lib/entities';
-import type { Profile } from '../../../lib/character-page';
-import type { BreakdownExport } from '../../../lib/breakdown-export';
-import type { CharacterDetail } from '../../../lib/api';
+import { CharacterLooks } from '../../../components/CharacterProfileFrame';
+import { CharacterPage } from '../../../components/pc/CharacterPage';
+import { completeness } from '../../../components/pc/CharacterFrame';
+import { OverviewTab } from '../../../components/pc/CharacterTabs';
+import { NextFitting } from '../../../components/schedule/NextFitting';
 import { sceneLabel } from '../../../lib/entities';
 
 export const dynamic = 'force-dynamic';
 
-export default async function CharacterPage(
-  { params, searchParams }: {
-    params: Promise<{ id: string }>;
-    searchParams: Promise<Record<string, string | string[] | undefined>>;
-  },
-) {
+export default async function Page({ params, searchParams }: {
+  params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>>;
+}): Promise<React.ReactElement> {
   const { id } = await params;
-  /* `?costume=<id>` opens the editor on that costume — the costume sheet's
-     way back. Decided in the editor against this character's own costumes. */
   const query = await searchParams;
-  const linkedCostume = typeof query['costume'] === 'string' && query['costume'].trim() !== ''
-    ? query['costume'].trim() : null;
-  const session = await readSession();
-
-  if (session === null) {
-    return (
-      <Shell crumb="not signed in">
-        <NoSession />
-      </Shell>
-    );
-  }
-
-  let character: CharacterDetail | null = null;
-  let unreachable = false;
-  let missing = false;
-  try {
-    const result = await apiFetch<CharacterDetail>(session, `/v1/characters/${id}?projectId=${session.projectId}`);
-    // 404 is a real answer — this character does not exist for this caller —
-    // and it is Next's notFound, not an error panel that implies a fault.
-    missing = result.status === 404;
-    character = result.ok ? result.body : null;
-  } catch {
-    unreachable = true;
-  }
-  if (missing) {
-    /* Update 5, Prompt 15b: one switch away is not "not found" — a link from
-       another production's rail lands here with the way to it. */
-    const where: Elsewhere | null = await findElsewhere(session, 'character', id);
-    if (where === null) notFound();
-    return (
-      <Shell crumb={where.projectTitle} item={where.label}>
-        <RecordElsewhere where={where} noun="Character" href={hrefFor('character', id)} />
-      </Shell>
-    );
-  }
-
-  /*
-   * THE BREAKDOWN, FOR CO-STARS ONLY, AND ITS FAILURE IS NOT THE PAGE'S.
-   *
-   * Who shares a scene is derived from the parse at read time rather than
-   * stored. If there is no script, or this read fails, the panel says that
-   * rather than the page refusing — a character's measurements and costumes
-   * do not depend on a breakdown existing.
-   */
-  let coStars: CoStarSource = { kind: 'no-script' };
-  try {
-    const listed = await apiFetch<{ scripts: { id: string }[] }>(
-      session, `/v1/projects/${session.projectId}/scripts?limit=1`,
-    );
-    /* A FAILED LIST IS NOT AN EMPTY ONE. */
-    if (!listed.ok) coStars = { kind: 'failed' };
-    else {
-      const chosen = listed.body.scripts?.[0];
-      if (chosen !== undefined) {
-        const exported = await apiFetch<BreakdownExport>(
-          session, `/v1/scripts/${chosen.id}/breakdown-export?projectId=${session.projectId}`,
-        );
-        coStars = exported.ok
-          ? { kind: 'ready', breakdown: exported.body }
-          : { kind: 'failed' };
-      }
-    }
-  } catch {
-    coStars = { kind: 'failed' };
-  }
-
-  if (unreachable) {
-    return (
-      <Shell crumb="unreachable">
-        <ApiUnreachable what="a character with no measurements looks the same as one whose data failed to load." />
-      </Shell>
-    );
-  }
-  if (character === null) notFound();
-
-  // The team's profile, for the frame's hero. A failed read shows the hero without it.
-  let profile: Profile | null = null;
-  try {
-    const p = await apiFetch<{ profile: Profile | null }>(session, `/v1/characters/${id}/profile`);
-    profile = p.ok ? p.body.profile : null;
-  } catch { profile = null; }
-
-  const speaking = character.appearances.filter((a) => a.speaking).length;
-  const voiceOnly = character.appearances.filter((a) => !a.physicallyPresent).length;
-  const printedAs = character.aliases.filter((a) => a !== character.canonicalName);
-
-  /* No header of its own (before the deploy, 23 November 2026): the profile's
-     hero above the tabs already names the character and counts its scenes and
-     costumes, and the breadcrumb goes back to the roster. What only this tab
-     said — speaking, voice only, the other printed names — heads the
-     Appearances list it summarises. */
+  const linkedCostume = typeof query['costume'] === 'string' && query['costume'].trim() !== '' ? query['costume'].trim() : null;
   return (
-    <Shell crumb={character.projectTitle} item={character.canonicalName}>
-      <CharacterProfileFrame character={character} profile={profile} tab="overview">
-      <CastingPanel
-        characterId={character.id}
-        characterName={character.canonicalName}
-        measured={character.measurements !== null}
-      />
-      {/* Update 5, Prompt 6; Appendix J, J.3: the actor joins their cast portal from a mailed link. */}
-      <CastInvite projectId={character.projectId} characterId={character.id} characterName={character.canonicalName} />
-      {/* Keyed on the saved version: when sizes are copied in from an actor the
-          page refreshes, and the form must start again from the new values
-          rather than keep the draft it had. */}
-      <MeasurementsForm
-        key={character.measurements?.updatedAt ?? 'unmeasured'}
-        characterId={character.id}
-        initial={character.measurements}
-      />
-
-      <CoStars character={character.canonicalName} source={coStars} />
-
-      <CostumeEditor
-        characterId={character.id}
-        characterName={character.canonicalName}
-        initial={character.costumes}
-        appearances={character.appearances}
-        linkedCostumeId={linkedCostume}
-      />
-
-      <section className="appearances">
-        <h2 className="section__title">Appearances</h2>
-        <p className="section__detail">
-          Every scene this character is in, in script order. A voice-only appearance is marked:
-          heard, not seen, and needing no costume.
-        </p>
-        <p className="appearances__facts" data-testid="appearances-facts">
-          Speaking in <span data-testid="speaking-count">{speaking}</span> {speaking === 1 ? 'scene' : 'scenes'}
-          {/* Heard, not seen — needs no costume. The single most expensive
-              thing a flat scene count hides from a costume supervisor. */}
-          {voiceOnly > 0 ? <> · voice only in <span data-testid="voice-only-count">{voiceOnly}</span></> : null}
-          {printedAs.length > 0 ? <> · also printed as {printedAs.join(', ')}</> : null}
-        </p>
-        <ul className="appearances__list" data-testid="appearances">
-          {character.appearances.map((a) => (
-            <li key={a.sceneId} className="appearances__item">
-              <span className="appearances__number">
-                {sceneLabel(a)}
-              </span>
-              <span className="appearances__slug">{a.slug}</span>
-              {!a.physicallyPresent ? (
-                <span className="appearances__voice" title="Voice only — needs no costume">
-                  voice only
-                </span>
-              ) : null}
-              {!a.speaking ? <span className="appearances__silent">non-speaking</span> : null}
-            </li>
-          ))}
-        </ul>
-      </section>
-      </CharacterProfileFrame>
-    </Shell>
-  );
-}
-
-function Shell({ crumb, item, children }: { crumb: string; item?: string; children: React.ReactNode }) {
-  return (
-    <PageShell
-      active="characters"
-      title={<>Characters <em>Costume File</em></>}
-      crumb={crumb}
-      item={item}
-    >
-      {children}
-    </PageShell>
+    <CharacterPage id={id} tab="overview" render={(page) => {
+      const c = page.detail;
+      const speaking = c.appearances.filter((a) => a.speaking).length;
+      const voiceOnly = c.appearances.filter((a) => !a.physicallyPresent).length;
+      const printedAs = c.aliases.filter((a) => a !== c.canonicalName);
+      return (
+        <>
+          <OverviewTab characterId={c.id} projectId={c.projectId} name={c.canonicalName} checks={completeness(page)} actors={page.actors}
+            plan={page.plan} archived={page.card.archived} />
+          {/* The production's schedule (0151): this character's next fitting. */}
+          <NextFitting characterId={c.id} projectId={c.projectId} name={c.canonicalName} />
+          <div className="pc-card" style={{ marginTop: 14 }} data-testid="pc-costumes">
+            <h3 style={{ fontSize: 24 }}>Costumes</h3>
+            <p className="pc-mut" style={{ margin: '4px 0 10px', fontSize: 13 }}>Each costume, the scenes it is worn in, and its sheet for the tailor.</p>
+            <CharacterLooks character={c} />
+            <CostumeEditor characterId={c.id} characterName={c.canonicalName} initial={c.costumes} appearances={c.appearances} linkedCostumeId={linkedCostume} />
+          </div>
+          <div className="pc-card appearances" style={{ marginTop: 14 }}>
+            <h3 style={{ fontSize: 24 }}>Appearances</h3>
+            <p className="pc-mut" style={{ margin: '4px 0 6px', fontSize: 13 }}>Every scene this character is in, in script order. A voice-only appearance is marked: heard, not seen, and needing no costume.</p>
+            <p className="appearances__facts" data-testid="appearances-facts">
+              Speaking in <span data-testid="speaking-count">{speaking}</span> {speaking === 1 ? 'scene' : 'scenes'}
+              {voiceOnly > 0 ? <> · voice only in <span data-testid="voice-only-count">{voiceOnly}</span></> : null}
+              {printedAs.length > 0 ? <> · also printed as {printedAs.join(', ')}</> : null}
+            </p>
+            <ul className="appearances__list" data-testid="appearances">
+              {c.appearances.map((a) => (
+                <li key={a.sceneId} className="appearances__item">
+                  <span className="appearances__number">{sceneLabel(a)}</span>
+                  <span className="appearances__slug">{a.slug}</span>
+                  {!a.physicallyPresent ? <span className="appearances__voice" title="Voice only — needs no costume">voice only</span> : null}
+                  {!a.speaking ? <span className="appearances__silent">non-speaking</span> : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </>
+      );
+    }} />
   );
 }

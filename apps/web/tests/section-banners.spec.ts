@@ -16,14 +16,11 @@ import { expect, test } from '@playwright/test';
 
 import { HELP } from '../lib/help';
 import { SECTION_BANNERS } from '../lib/section-banners';
-import { seedOrg, useSession } from './fixtures';
+import { openHelp, seedOrg, useSession } from './fixtures';
 
 /** Where each kept banner's page is, by its page key. */
 const ROUTE: Record<string, string> = {
   designer: '/designer',
-  projects: '/projects',
-  characters: '/characters',
-  houses: '/houses',
   vendors: '/vendors',
   patterns: '/designer/patterns',
   'dh-articles': '/designer/articles',
@@ -35,11 +32,14 @@ const ROUTE: Record<string, string> = {
 };
 
 test('each kept banner shows the HTML’s title, sentence and three tiles; the rest keep their steps', async ({ page, context }) => {
-  // Every kept banner has a page to be checked on: none is listed and never looked at.
-  expect(Object.keys(SECTION_BANNERS).sort()).toEqual(Object.keys(ROUTE).sort());
+  // Every kept banner has a page to be checked on: none is listed and never looked at — except a page the
+  // teacher's design now heads itself (2 December 2026: the Production House Directory, Projects and
+  // Characters), whose banner sentence still serves the sign-in (lib/sign-in.ts) and is drawn on no page.
+  const HEADED_BY_HIS_DESIGN = new Set(['houses', 'projects', 'characters']);
+  expect(Object.keys(SECTION_BANNERS).filter((k) => !HEADED_BY_HIS_DESIGN.has(k)).sort()).toEqual(Object.keys(ROUTE).sort());
   const org = await seedOrg('section-banners');
   await useSession(context, org);
-  for (const [key, banner] of Object.entries(SECTION_BANNERS)) {
+  for (const [key, banner] of Object.entries(SECTION_BANNERS).filter(([k]) => !HEADED_BY_HIS_DESIGN.has(k))) {
     await page.goto(ROUTE[key] ?? '/');
     const band = page.locator(`[data-testid="section-guide"][data-sguide="${key}"]`);
     await expect(band, `${key}: the guide band`).toHaveAttribute('data-words', 'banner');
@@ -69,7 +69,7 @@ test('each kept banner shows the HTML’s title, sentence and three tiles; the r
   await expect(billing.locator('.sguide__tiles')).toHaveAttribute('data-tiles', 'fallback');
   await expect(billing.locator('.sguide__tile img[data-fluent]')).toHaveCount(3);
   await expect(billing.getByTestId('section-guide-ask')).toHaveText('✦ Ask Costume AI');
-  await page.getByTestId('help-button').click();
+  await openHelp(page);
   const helpSteps = page.locator('.help__steps li');
   await expect(helpSteps).toHaveCount(3);
   await expect(helpSteps).toHaveText([...(steps ?? [])]);

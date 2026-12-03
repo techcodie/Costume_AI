@@ -1,0 +1,152 @@
+/*
+ * THE GLUE BETWEEN THE TEACHER'S DESIGN AND THE APP.
+ *
+ * app/studio.css is his stylesheet, copied by scripts/studio-css.mts and never
+ * edited by hand. This file is ours, and every rule in it exists so that a
+ * piece of the APP sits inside his frame the way his own piece would — it
+ * never changes how anything of his looks.
+ *
+ * @prefix sv  — the one class family his copy uses, registered in globals.css.
+ */
+
+/*
+ * A LINK WHERE HE DREW A BUTTON. His menus are <button>s that only show a
+ * toast; ours go somewhere, so they are links. A link does not get a button's
+ * browser defaults, so these give it exactly those — and nothing more — at
+ * zero specificity, so every rule of his still wins over them.
+ */
+:where(.sv-a) {
+  /* A button is inline-block and centres its content in its height, whatever block display it is
+     given; a link does not. align-content does that for a block box and, as for a button, has no
+     effect when his rules make it a single-line flex box. */
+  display: inline-block;
+  align-content: center;
+  padding: 1px 6px;
+  text-align: center;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-transform: none;
+  text-indent: 0;
+  text-shadow: none;
+  font: inherit;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+/* A link where he drew a span (his "Open the page"). */
+:where(.sv-l) { color: inherit; text-decoration: none; cursor: pointer; font: inherit; background: none; border: 0; padding: 0; }
+
+/*
+ * HIS FRAME FITS THE WINDOW. His file shows the design inside a mock-up
+ * stage of at least 1500px, and below that width it simply cuts the right
+ * edge off (Consult us, Register, the bell). That minimum is the mock-up's
+ * showcase, like its jump list and its rounded preview box, not the design:
+ * his own stylesheet carries the narrower layouts (its 1500, 1400, 1250 and
+ * 1100px rules), and they take over here.
+ */
+.sv-root .sv-stage { min-width: 0; }
+
+/*
+ * THE WINDOW SCROLLS, NOT A BOX INSIDE IT. His stage is one screen tall and
+ * scrolls its page inside .main. The app's pages scroll the window — Back
+ * returns to your place in a list, a new page starts at its top, a sticky
+ * header in a page sticks — so here the page scrolls the window, and his top
+ * bar, menu row and side menu are held where he draws them (sticky). With
+ * nothing scrolled it is his frame exactly; scrolled, the bar and the row
+ * keep his own background under their glass so the page does not show
+ * through. His dropdowns, small panels and chat corner are held to the
+ * window the same way (components/studio/StudioShell.tsx places them).
+ */
+.sv-root .sv-stage { height: auto !important; min-height: 100dvh; overflow: visible; }
+.sv-root .sv-tb { position: sticky; top: 0; z-index: 40; background-color: var(--sv-bg); }
+.sv-root .sv-body { align-items: flex-start; }
+.sv-root .sv-sb { position: sticky; top: 66px; height: calc(100dvh - 66px); }
+.sv-root .sv-rt { min-height: calc(100dvh - 66px); }
+.sv-root .sv-mrow { position: sticky; top: 66px; z-index: 35; background-color: var(--sv-bg); }
+.sv-root .sv-main { overflow: visible; }
+.sv-root .sv-pn { position: fixed; z-index: 45; }
+.sv-root .sv-up { position: fixed; z-index: 50; }
+.sv-root .sv-chat { position: fixed; }
+
+/*
+ * HIS CHAT CORNER FLOATS OVER THE PAGE'S FOOT. Closed, its launcher sits on
+ * the bottom-right of every page, so the page keeps room under its last row
+ * (his own figure for a docked frame, .rm-dock .main, 100px) and can always
+ * be scrolled clear of it; and the corner's wrapper lets a click through to
+ * the page wherever it draws nothing.
+ */
+.sv-root .sv-main { padding-bottom: 100px; }
+.sv-root .sv-chat { pointer-events: none; }
+.sv-root .sv-chat > * { pointer-events: auto; }
+
+/*
+ * HIS MENU ROW, NARROWER THAN ITS BUTTONS. Below about 1500px his nine
+ * buttons are wider than the row, and centred they spill off both ends: About
+ * us and Consult us cannot be reached. Here the row scrolls sideways instead,
+ * from his first button; wherever it fits it is centred, as he draws it.
+ */
+.sv-mrow .sv-cl { overflow-x: auto; scrollbar-width: thin; }
+.sv-mrow .sv-cluster { width: max-content; min-width: 100%; justify-content: safe center; }
+/* His top bar's row of utilities, the same way, where the window is narrower than it. */
+@media (max-width: 1280px) {
+  .sv-tb .sv-tbr { min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+}
+
+/*
+ * A TABLET (768–900px): beside the page his side menu would leave it too narrow
+ * to hold its tables, so it stands ABOVE the page instead, full width — the
+ * app's shell has stacked here since it was first measured (responsive-surfaces).
+ * It is still there to navigate by, and his close button still folds it.
+ */
+@media (min-width: 768px) and (max-width: 900px) {
+  .sv-root .sv-body { flex-direction: column; align-items: stretch; }
+  .sv-root .sv-stage:not(.sv-sb-off) .sv-sb { position: static; width: auto; height: auto; overflow: visible; }
+}
+
+/*
+ * ON A PHONE his side menu would take the whole window and leave the page a
+ * sliver. There it starts folded, exactly as his own close button folds it
+ * (his .sb-off rules), and his menu button opens it; once opened (.sv-sb-on)
+ * it stays as he draws it.
+ */
+@media (max-width: 767px) {
+  /* No animation for a fold the WINDOW caused: a page measuring itself mid-fold would read a layout
+     that is still moving (actor-anchors caught it). His own buttons still animate it (.sv-sb-on). */
+  .sv-stage:not(.sv-sb-on) .sv-sb { width: 0; padding: 0; overflow: hidden; transition: none; }
+  .sv-stage:not(.sv-sb-on) .sv-opn { display: grid; }
+  .sv-stage:not(.sv-sb-on) .sv-tb .sv-ub { width: auto; }
+}
+
+/* The type his file was drawn on: the browser's own 16px and normal leading, under his frame. */
+.sv-root { font-size: 16px; line-height: normal; }
+
+/* THE APP'S PAGE INSIDE HIS FRAME keeps the app's body type and ink; his own pieces set theirs. */
+.sv-main { font-size: var(--size-body); color: var(--ink-body); }
+.sv-main:focus { outline: none; }
+
+/* A conversation turn lays its two bubbles straight into his message column. */
+.sv-turn { display: contents; }
+.sv-cmsgs > :where(ol, ul) { display: contents; }
+.sv-typing { opacity: .75; }
+.sv-cvp { margin: 0 14px 6px; font: 500 11.5px/1.4 var(--sv-fb); color: #b3122f; }
+
+/* COMING SOON, in his hub heading's own classes; only the pill is ours. */
+.sv-soon { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; padding: 6px 12px; border-radius: 999px; font: 600 11px var(--sv-fm); letter-spacing: .12em; text-transform: uppercase; color: var(--sv-c, #1a14b8); background: color-mix(in srgb, var(--sv-c, #1a14b8) 12%, #fff); }
+.sv-soon-back { display: inline-block; margin-top: 18px; font: 600 12.5px var(--sv-fb); color: var(--sv-c, #1a14b8); text-decoration: underline; text-underline-offset: 3px; }
+
+/*
+ * HIS GROUP PAGES' TITLE IS THE PAGE'S HEADING. He draws it as an h3; a page
+ * needs one h1 to be navigable by its headings, so it is one — with exactly
+ * his h3's values (his last .hh h3 rule), so it looks as he drew it.
+ */
+.sv-hh h1.sv-hh-t { font: 700 34px/1 var(--sv-fd); margin: 0; color: var(--sv-ink); letter-spacing: .03em; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.sv-hh h1.sv-hh-t .sv-chosen { flex-basis: auto !important; justify-content: flex-start !important; font: 500 11px var(--sv-fb); letter-spacing: 0; text-transform: none; gap: 6px; align-items: center; }
+
+/*
+ * HIS ROOT MUST NOT BE A SCROLL CONTAINER. His `html, body` rule sets
+ * overflow-x:auto, which makes overflow-y auto too: the root then holds every
+ * sticky piece inside a box that never scrolls, and the side menu travels away
+ * with the page (scene-studio.spec caught it). Clip stops sideways overflow the
+ * same way and makes no scroll container.
+ */
+.sv-root { overflow: visible; overflow-x: clip; height: auto; }

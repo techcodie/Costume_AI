@@ -40,6 +40,8 @@ const GUEST_ROUTES = [
   'GET /v1/announcement',
   'GET /v1/auth/sessions',
   'GET /v1/care',
+  // 0152: the calls the guest asked for, with the team's answer — their own only.
+  'GET /v1/care/calls/mine',
   'GET /v1/care/training-videos',
   'GET /v1/care/training-videos/:id/url',
   'GET /v1/discussion/groups/:id/messages',

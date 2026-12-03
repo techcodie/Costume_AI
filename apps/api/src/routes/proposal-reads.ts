@@ -154,7 +154,10 @@ export function registerProposalFigures(app: FastifyInstance, orgRoute: OrgRoute
       const cueOf = new Map(costumes.map((c) => [c.changeKey, c.character]));
       const byCue = new Map(roster.map((c) => [c.normalized.trim().toUpperCase(), c.id]));
       const lines = await tx<{ change_key: string; quantity: string; unit_rate_minor: string; currency: string }[]>`
-        select change_key, quantity::text, unit_rate_minor::text, currency from budget_lines where script_id = ${script.id}::uuid`;
+        select change_key, quantity::text, unit_rate_minor::text, currency from budget_lines where script_id = ${script.id}::uuid
+          -- The script's own costumes: a proposal is costed from what the script derives, and a costume a person
+          -- added in the budget workspace (0145, change_key null) is not one of them.
+          and change_key is not null`;
       for (const line of lines) {
         const cue = cueOf.get(line.change_key);
         if (cue === undefined) continue; // an orphan: the plan names it; it is no character's cost here

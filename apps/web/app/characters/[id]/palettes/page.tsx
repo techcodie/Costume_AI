@@ -1,35 +1,15 @@
-/** A character's profile — Colour Palettes: palette cards by kind with swatches; a scene palette names its scene by derived key. */
-import { notFound } from 'next/navigation';
-
-import { CharacterProfileFrame } from '../../../../components/CharacterProfileFrame';
-import { PageShell } from '../../../../components/PageShell';
-import { ApiUnreachable, NoSession } from '../../../../components/StatePanels';
-import { loadCharacterPage } from '../../../../lib/character-page';
-import { Palettes } from '../../../../components/CharacterProfile';
-import { sceneLabel } from '../../../../lib/entities';
+/** A character's profile — the teacher's Colour Palettes: colours that suit, and colours to avoid. */
+import { CharacterPage } from '../../../../components/pc/CharacterPage';
+import { KeptPalettes } from '../../../../components/pc/KeptSections';
+import { PalettesTab } from '../../../../components/pc/CharacterTabs';
 
 export const dynamic = 'force-dynamic';
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }): Promise<React.ReactElement> {
   const { id } = await params;
-  const page = await loadCharacterPage(id, true);
-  if (page.state === 'not-found') notFound();
-  if (page.state !== 'ready') {
-    return (
-      <PageShell active="characters" title={<>Characters <em>Costume File</em></>} crumb={page.state === 'no-session' ? 'not signed in' : 'unreachable'}>
-        {page.state === 'no-session' ? <NoSession /> : <ApiUnreachable what="this character's profile." />}
-      </PageShell>
-    );
-  }
-  const { character, profile, actors, breakdown } = page;
-  void actors; void breakdown;
   return (
-    <PageShell active="characters" title={<>Characters <em>Costume File</em></>} crumb={character.projectTitle} item={character.canonicalName}>
-      <CharacterProfileFrame character={character} profile={profile} tab="palettes">
-        <Palettes characterId={character.id} scenes={breakdown.kind !== 'ready' ? [] : breakdown.value.scenes
-          .filter((s) => character.appearances.some((a) => a.sceneId === s.id))
-          .map((s) => ({ key: s.key, label: `${sceneLabel(s)} ${s.slug}` }))} />
-      </CharacterProfileFrame>
-    </PageShell>
+    <CharacterPage id={id} tab="palettes" render={(page) => page.colours === null
+      ? <p className="pc-mut" data-testid="pc-palettes-unread">The colours could not be read just now.</p>
+      : <><PalettesTab characterId={page.card.id} colours={page.colours} archived={page.card.archived} /><KeptPalettes id={page.card.id} /></>} />
   );
 }

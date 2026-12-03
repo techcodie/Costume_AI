@@ -28,13 +28,15 @@ test('what one browser saves in the setup, a second browser context reads', asyn
   await page.getByTestId('setup-language').pressSequentially('Konkani');
   await page.getByTestId('setup-save').click();
   await expect(page).toHaveURL(new RegExp(`/projects/${org.projectId}$`));
+  // The save lands on the teacher's project view; the kept records head the production's other tabs, e.g. Team.
+  await page.goto(`/projects/${org.projectId}/team`);
   await expect(page.getByTestId('project-kept')).toContainText('Konkani');
 
   const other = await browser.newContext();
   try {
     await useSession(other, org);
     const second = await other.newPage();
-    await second.goto(`/projects/${org.projectId}`);
+    await second.goto(`/projects/${org.projectId}/team`);
     await expect(second.getByTestId('project-kept')).toContainText('Konkani');
   } finally {
     await other.close();

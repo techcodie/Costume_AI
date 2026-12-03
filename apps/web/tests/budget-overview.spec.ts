@@ -140,7 +140,7 @@ test('each production counted once: two drafts add one allocation and both draft
 
   // Open budget on Harbour's card switches to it and opens its newest draft's plan.
   await harbour.getByTestId(`budget-card-open-${ids.harbour}`).click();
-  await expect(page).toHaveURL(new RegExp(`/budget\\?script=${ids.hNew}$`));
+  await expect(page).toHaveURL(new RegExp(`/budget/plan\\?script=${ids.hNew}$`));
 });
 
 test('at 320px nothing on the overview scrolls sideways', async ({ page, context }) => {

@@ -74,19 +74,16 @@ test('the Overview names the character once, in the hero, and keeps what only it
   const id = await seedVesna(org);
   await page.goto(`/characters/${id}`);
 
-  const hero = page.getByTestId('profile-hero');
-  await expect(hero).toBeVisible();
-  await expect(page.getByTestId('profile-tab-overview')).toHaveAttribute('aria-current', 'page');
-  // One rendering of the name on the page, and it is the hero's.
-  await expect(page.getByTestId('character-name')).toHaveCount(1);
-  await expect(hero.getByTestId('character-name')).toHaveText('VESNA');
-
-  // No way back of its own: the breadcrumb's Characters link and Back do it.
-  await expect(page.getByRole('link', { name: /roster/i })).toHaveCount(0);
-  await expect(page.getByTestId('breadcrumbs').locator('a[href="/characters"]')).toHaveText('Characters');
+  // The teacher's head names the character, once; the Overview is the tab in use.
+  const head = page.getByTestId('pc-character-profile');
+  await expect(head.locator('h1')).toHaveText('VESNA');
+  await expect(page.locator('h1', { hasText: 'VESNA' })).toHaveCount(1);
+  await expect(page.getByTestId('pc-profile-tab-overview')).toHaveAttribute('aria-current', 'page');
+  // His way back is "← Characters".
+  await expect(page.getByTestId('pc-back-characters')).toHaveAttribute('href', '/characters');
 
   // What only the repeat said, above the list it summarises.
-  const facts = page.locator('section.appearances').getByTestId('appearances-facts');
+  const facts = page.locator('.appearances').getByTestId('appearances-facts');
   await expect(facts.getByTestId('speaking-count')).toHaveText('2');
   await expect(facts.getByTestId('voice-only-count')).toHaveText('1');
   await expect(facts).toHaveText('Speaking in 2 scenes · voice only in 1 · also printed as VES');

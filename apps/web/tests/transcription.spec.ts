@@ -204,3 +204,21 @@ test('preview36’s “Save transcript in folder”: a transcript started from t
   await expect(page.locator('[data-testid="vtr-folder"][data-folder="Costume calls"] [data-testid="vtr-transcript"]')).toHaveCount(1);
 });
 
+
+test('a YouTube link handed over from Costume AI Research waits in the add row, and nothing is added until Add video', async ({ page, context }) => {
+  const org = await seedOrg('vtr-link-handover');
+  await useSession(context, org);
+  const link = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+  await page.goto(`/transcription?link=${encodeURIComponent(link)}`);
+  await pageReady(page);
+  // The field is enabled once the kept transcripts have loaded: only then is "none added" a reading of them.
+  await expect(page.getByTestId('vtr-link')).toBeEnabled();
+  await expect(page.getByTestId('vtr-link')).toHaveValue(link);
+  // Held, not added: following the link created nothing.
+  await expect(page.getByTestId('vtr-video')).toHaveCount(0);
+  // The audio page has no link field, so a link handed to it is not held anywhere.
+  await page.goto(`/transcription/audio?link=${encodeURIComponent(link)}`);
+  await pageReady(page);
+  await expect(page.getByTestId('vtr-head')).toContainText('Audio transcriptions');
+  await expect(page.getByTestId('vtr-link')).toHaveCount(0);
+});

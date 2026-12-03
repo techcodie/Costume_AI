@@ -112,9 +112,9 @@ async function embroider(page: Page, characterId: string, costumeId: string): Pr
   await expect(page.getByTestId('emb-save-note')).toContainText('Saved', { timeout: 30_000 });
 }
 
-/** Through the character page's own form. */
+/** Through the character page's own form, on the profile's Measurements tab (the teacher's profile, 2 December 2026). */
 async function measure(page: Page, characterId: string): Promise<void> {
-  await page.goto(`/characters/${characterId}`);
+  await page.goto(`/characters/${characterId}/measurements`);
   await page.getByTestId('field-heightCm').fill('170');
   await page.getByTestId('field-chestCm').fill('96');
   await page.getByTestId('save-measurements').click();

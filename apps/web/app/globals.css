@@ -312,8 +312,9 @@
 * { box-sizing: border-box; }
 
 /* An unclassed link is Prussian, never the browser's default blue. */
-a { color: var(--ink-secondary); text-underline-offset: 2px; }
-a:hover { color: var(--accent-hover); }
+/* Not the teacher's links (.sv-a, .sv-l, .hb-a, .pc-a): his designs draw their own, and his rules must win. :where keeps this at (0,0,1). */
+a:where(:not(.sv-a, .sv-l, .hb-a, .pc-a, .ss-a)) { color: var(--ink-secondary); text-underline-offset: 2px; }
+a:where(:not(.sv-a, .sv-l, .hb-a, .pc-a, .ss-a)):hover { color: var(--accent-hover); }
 
 html, body {
   margin: 0;
@@ -8401,7 +8402,9 @@ th.spec-table__base-col { background: var(--rule-strong); }
   position: fixed; top: 0; right: 0; height: 100vh; width: min(360px, 100vw);
   background: var(--surface); border-left: 1px solid var(--rule-soft);
   padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md);
-  overflow-y: auto; z-index: 20; box-shadow: -8px 0 24px rgba(0, 0, 0, .08);
+  /* Above the teacher's frame bars (sticky, z-index 40 and 35 in studio-app.css), below his panels (45 and up):
+     under them, the panel's Close and Customize sat beneath the bar and could not be pressed. */
+  overflow-y: auto; z-index: 41; box-shadow: -8px 0 24px rgba(0, 0, 0, .08);
   /* The floating helper (.caih: 54px tall, 14px up) covers this panel's bottom-right corner. Room at the foot lets
      the last actions — "Create Design Request →" — scroll clear of it, and scrolling to a control stops above it. */
   padding-bottom: calc(var(--space-lg) + 80px); scroll-padding-bottom: 80px;
@@ -9176,7 +9179,7 @@ a.students-start-option:hover { border-color: var(--accent); }
 
 /* ── the study view: one pin, large, and the tools it is studied with ── */
 .study-viewer__backdrop {
-  position: fixed; inset: 0; z-index: 30; overflow-y: auto;
+  position: fixed; inset: 0; z-index: 41; overflow-y: auto; /* above the frame's sticky bars (40), as the detail panel is */
   display: flex; align-items: flex-start; justify-content: center;
   padding: var(--space-2xl) var(--space-lg); background: rgba(28, 24, 20, .55);
 }

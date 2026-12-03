@@ -21,7 +21,28 @@ export interface TranscriptVideo {
   url: string;
   /** The uploaded video kept in this browser, or '' for a link. */
   fileId: string;
+  /** The uploaded file's type as the server read it (video/… or audio/…), '' for a link. Read-only: the server keeps it. */
+  fileType?: string;
   addedAt: string;
+}
+
+/** Video transcription or Audio transcriptions: the same transcripts, lines and job, each page listing its own. */
+export type TranscriptMedia = 'video' | 'audio';
+
+/** An uploaded recording (Audio transcriptions) rather than a video or a YouTube link. */
+export function isAudio(v: Pick<TranscriptVideo, 'fileType'>): boolean {
+  return (v.fileType ?? '').startsWith('audio/');
+}
+
+/** Which page a transcript belongs to: its media's. A transcript whose media was removed stays with Video transcription. */
+export function mediaOfTranscript(doc: TranscriptionDoc, t: Pick<Transcript, 'videoId'>): TranscriptMedia {
+  const v = doc.videos.find((x) => x.id === t.videoId);
+  return v !== undefined && isAudio(v) ? 'audio' : 'video';
+}
+
+/** The page a media's transcripts are listed and opened on. */
+export function transcriptionBase(media: TranscriptMedia): string {
+  return media === 'audio' ? '/transcription/audio' : '/transcription';
 }
 
 export interface TranscriptLine {

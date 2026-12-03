@@ -22,8 +22,10 @@ test.describe("the navigation is the design's", () => {
    * Summary, Revision History, Dashboard, Embroidery Studio under Design &
    * styling, Design Requests under Mood board), so nothing that existed became
    * unreachable. Read from the inventory itself, so a regroup is reviewed here;
-   * `preview36-sidebar.spec.ts` holds the rendered sidebar to the rendered
-   * preview, role by role. Video transcription is third in My Space, after
+   * `studio-roles.spec.ts` holds every role's rendered side menu to its list,
+   * role by role (a designer's is the teacher's, lib/studio.ts, since 30
+   * November 2026; these GROUPS still feed the command palette and the other
+   * roles' lists). Video transcription is third in My Space, after
    * Tailor Requests, where preview36's last layer puts it (18219–18221).
    */
   test('the groups are My Space, Design Studio / Create, Operations, Resources and Inspiration', async () => {
@@ -98,12 +100,17 @@ test.describe("the navigation is the design's", () => {
     ['/library', 'dh-articles'],
   ];
 
-  /* Menu bar routes light their dropdown (by its current entry) or their link. */
-  const MENU_LIT: readonly (readonly [string, string])[] = [
-    ['/designer/closet', 'menu-library'],
-    ['/designer/brands', 'menu-library'],
-    ['/marketplace', 'workspace-marketplace'],
-    ['/graphic-designers', 'workspace-graphic-designers'],
+  /*
+   * The teacher's bar (30 November) has no "you are here" state: a page of
+   * his menus lights nothing in it. Community's page is his side menu's
+   * Freelancers, so it lights that; the Library's and Marketplace's light
+   * nothing at all.
+   */
+  const MENU_PAGES: readonly (readonly [string, string | null])[] = [
+    ['/designer/closet', null],
+    ['/designer/brands', null],
+    ['/marketplace', null],
+    ['/graphic-designers', 'freelancers'],
   ];
 
   test('every route lights exactly one item, and it is the right one', async ({ page, context }) => {
@@ -111,7 +118,7 @@ test.describe("the navigation is the design's", () => {
     await useSession(context, org);
     for (const [route, key] of LIT) {
       await page.goto(route);
-      const lit = page.locator('.nav [aria-current="page"]');
+      const lit = page.locator('[data-testid="sidebar"] [aria-current="page"]');
       await expect(lit, `${route} should light exactly one item`).toHaveCount(1);
       await expect(lit, `${route} should light nav-${key}`).toHaveAttribute('data-testid', `nav-${key}`);
       // The breadcrumb names the same section the nav lit.
@@ -119,16 +126,13 @@ test.describe("the navigation is the design's", () => {
       // And nothing in the Menu bar claims a sidebar page.
       await expect(page.locator('[data-testid="menubar"] [aria-current="page"]'), `${route} lights no Menu item`).toHaveCount(0);
     }
-    for (const [route, testid] of MENU_LIT) {
+    for (const [route, key] of MENU_PAGES) {
       await page.goto(route);
-      await expect(page.locator('[data-testid="menubar"] [aria-current="page"]'), `${route} lights one Menu item`).toHaveCount(1);
-      if (testid.startsWith('menu-')) {
-        await expect(page.getByTestId(testid), route).toHaveAttribute('data-current', 'true');
-      } else {
-        await expect(page.getByTestId(testid), route).toHaveAttribute('aria-current', 'page');
-      }
-      await expect(page.locator('.nav [aria-current="page"]'), `${route} lights no sidebar item`).toHaveCount(0);
       await expect(page.getByTestId('breadcrumbs')).toBeVisible();
+      await expect(page.locator('[data-testid="menubar"] [aria-current="page"]'), `${route} lights nothing in the bar`).toHaveCount(0);
+      const lit = page.locator('[data-testid="sidebar"] [aria-current="page"]');
+      if (key === null) await expect(lit, `${route} lights no side item`).toHaveCount(0);
+      else await expect(lit, `${route} lights nav-${key}`).toHaveAttribute('data-testid', `nav-${key}`);
     }
   });
 

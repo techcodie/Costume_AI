@@ -39,11 +39,12 @@ async function probes(page: Page): Promise<{ head: string; body: string; roll: s
       return el === null ? null : getComputedStyle(el, pseudo);
     };
     return {
-      head: style('main.main > .pageshell__head')?.animationName ?? '(no page head)',
-      body: style('main.main > .pageshell__head ~ *')?.animationName ?? '(no page body)',
+      head: style('main#main > .pageshell__head')?.animationName ?? '(no page head)',
+      body: style('main#main > .pageshell__head ~ *')?.animationName ?? '(no page body)',
       roll: ((c) => (c === undefined ? '(no digit)' : c === 'none' ? 'none' : 'drawn'))(style('[data-testid="designer-tile-productions"] .tally__d', '::before')?.content),
       land: style('[data-testid="designer-tile-productions"] .tally__g')?.animationName ?? '(no digit)',
-      shimmer: style('[data-testid="sidebar-new-project"]', '::after')?.display ?? '(no primary action)',
+      // The app's own primary button on the page. The teacher's frame draws its "+ New Project" as he drew it, without the shimmer.
+      shimmer: style('main#main .button.button--primary', '::after')?.display ?? '(no primary action)',
     };
   });
 }

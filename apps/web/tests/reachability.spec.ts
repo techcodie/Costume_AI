@@ -14,11 +14,15 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 
 /* From lib/, not components/ — see lib/nav.ts for why the inventory is split. */
-import { BUILT_ITEM_KEYS, NAV_ITEM_COUNT } from '../lib/nav';
+import { SOON, STUDIO_SIDE } from '../lib/studio';
 import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
+import { pageOnDisk } from './route-on-disk';
 import { openProjectsManage } from './projects-helpers';
 
 const APP_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '../app');
+/** A uuid no row has: a parameterised page scanned signed out must refuse before it reads anything. */
+const NOWHERE_ID = '11111111-1111-4111-8111-111111111111';
+
 
 test.describe('what a person can now reach', () => {
   test('the nav reaches every built page, and unbuilt ones stay disabled', async ({ page, context }) => {
@@ -53,8 +57,12 @@ test.describe('what a person can now reach', () => {
      * care strip's pill, where preview36 draws it. Each is asserted where it
      * now lives, so a page cannot fall out of reach without this going red.
      */
+    await page.getByTestId('menu-mer').click();
     await expect(page.getByTestId('workspace-merchandise')).toHaveAttribute('href', '/merchandise');
-    await expect(page.getByTestId('care-strip-library')).toHaveAttribute('href', '/library');
+    await page.keyboard.press('Escape');
+    await page.getByTestId('menu-library').click();
+    await expect(page.getByTestId('menu-lib-open')).toHaveAttribute('href', '/library');
+    await page.keyboard.press('Escape');
     await page.goto('/designer/styling');
     await expect(page.getByTestId('styling-tab-embroidery')).toHaveAttribute('href', '/embroidery');
     await page.goto('/moodboards');
@@ -89,10 +97,12 @@ test.describe('what a person can now reach', () => {
       await expect(item, `nav-${key} should be built`).toHaveAttribute('data-built', 'true');
       await expect(item).toHaveAttribute('href', href);
     }
-    await expect(page.locator('[data-testid^="nav-"][data-built="false"]'))
-      .toHaveCount(NAV_ITEM_COUNT - BUILT_ITEM_KEYS.length);
-    await expect(page.locator('[data-testid^="nav-"][data-built="false"]:not([href])'))
-      .toHaveCount(NAV_ITEM_COUNT - BUILT_ITEM_KEYS.length);
+    /* The teacher's side menu names pages not built yet; each goes to its Coming soon page, never nowhere. */
+    const soon = STUDIO_SIDE.flatMap((g) => g.items).filter((i) => i.href.startsWith('/soon/'));
+    const unbuilt = page.locator('[data-testid="sidebar"] [data-testid^="nav-"][data-built="false"]');
+    await expect(unbuilt).toHaveCount(soon.length);
+    expect(await unbuilt.evaluateAll((els) => els.map((e) => e.getAttribute('href')))).toEqual(soon.map((i) => i.href));
+    await expect(page.locator('[data-testid="sidebar"] [data-testid^="nav-"]:not([href])')).toHaveCount(0);
   });
 
   /**
@@ -113,7 +123,8 @@ test.describe('what a person can now reach', () => {
     await useSession(context, org);
     await page.goto('/scene');
 
-    const icons = page.locator('.nav__icon');
+    /* The teacher's side menu draws its subjects as words with his arrow; the words carry no emoji. */
+    const icons = page.locator('[data-testid="sidebar"] a.sv-it');
     /*
      * Non-vacuity: an empty rail would satisfy every assertion below.
      *
@@ -125,7 +136,7 @@ test.describe('what a person can now reach', () => {
      * wrote, and git merges it without a conflict. `NAV_ITEM_COUNT` is derived
      * from GROUPS and is already imported here for exactly this.
      */
-    await expect(icons).toHaveCount(NAV_ITEM_COUNT);
+    await expect(icons).toHaveCount(STUDIO_SIDE.flatMap((g) => g.items).length);
 
     const emoji = await icons.evaluateAll((nodes) => nodes
       .map((n) => n.textContent ?? '')
@@ -269,19 +280,20 @@ test.describe('what a person can now reach', () => {
  * whether this test is still correct.
  */
 test.describe('the nav count is asserted, never carried as a tally', () => {
-  test('NAV_ITEM_COUNT and BUILT_ITEM_KEYS agree with the rendered nav and the filesystem', async (
+  test('the teacher\'s side menu agrees with the rendered nav and the filesystem', async (
     { page, context },
   ) => {
     const org = await seedOrg('reach-nav-count');
     await useSession(context, org);
     await page.goto('/scene');
 
-    const items = page.locator('[data-testid^="nav-"]');
+    const items = page.locator('[data-testid="sidebar"] [data-testid^="nav-"]');
     // An auto-retrying assertion FIRST. A one-shot `count()` here would race the
     // sidebar's first render and could pass having looked at zero items.
-    await expect(items, 'the rendered nav should have NAV_ITEM_COUNT items').toHaveCount(NAV_ITEM_COUNT);
+    const all = [...STUDIO_SIDE.flatMap((g) => g.items), { key: 'settings', href: '/settings' }];
+    await expect(items, 'the rendered side menu should have every item of the teacher\'s').toHaveCount(all.length);
 
-    const builtKeys = new Set(BUILT_ITEM_KEYS);
+    const builtKeys = new Set(all.filter((i) => !i.href.startsWith('/soon/')).map((i) => i.key));
     const seenBuilt = new Set<string>();
     const total = await items.count();
     for (let i = 0; i < total; i += 1) {
@@ -300,19 +312,21 @@ test.describe('the nav count is asserted, never carried as a tally', () => {
       if (shouldBeBuilt) {
         const href = await item.getAttribute('href');
         expect(href, `nav-${key} is built but rendered no href`).not.toBeNull();
-        // Strips a `?script=` query — see Sidebar's `withScript`. This suite
+        // Strips a `?script=` query — see Sidebar's `withScript` — and a `#section`. This suite
         // never navigates with one, but a route check should not depend on that
         // staying true.
-        const route = (href as string).split('?')[0] ?? '';
-        const onDisk = existsSync(path.join(APP_DIR, route, 'page.tsx'));
+        const route = (href as string).split(/[?#]/)[0] ?? '';
+        const onDisk = pageOnDisk(route);
         expect(
           onDisk,
           `nav-${key} points at "${route}", which has no page.tsx under apps/web/app — `
             + 'a visible nav item must never be a dead link.',
         ).toBe(true);
       } else {
-        await expect(item, `nav-${key} is unbuilt and must carry no href`)
-          .not.toHaveAttribute('href', /./);
+        // Not built yet: the teacher's item still goes somewhere, to the page that says Coming soon.
+        const href = (await item.getAttribute('href')) ?? '';
+        expect(href, `nav-${key} is unbuilt and must go to its Coming soon page`).toMatch(/^\/soon\//);
+        expect(SOON[href.slice('/soon/'.length)], `${href} is not in SOON`).toBeDefined();
       }
     }
 
@@ -321,7 +335,7 @@ test.describe('the nav count is asserted, never carried as a tally', () => {
     // since the loop above only visits what the DOM actually produced.
     expect(
       [...builtKeys].filter((k) => !seenBuilt.has(k)),
-      'BUILT_ITEM_KEYS names a key that did not render in the nav',
+      'the teacher\'s side menu names a built key that did not render',
     ).toEqual([]);
   });
 });
@@ -356,9 +370,21 @@ test.describe('the nav count is asserted, never carried as a tally', () => {
  * a password field, or it ends up on paper.
  */
 const SIGNED_OUT_OFFERS_FORM = [
+  /* The teacher's group pages and Coming soon (30 November 2026), by one real slug each. */
+  '/studio/my-space', '/soon/schedules',
+  /* His Components encyclopedia (30 November file, built 2 December 2026), and one subject. */
+  '/components', '/components/garments',
+  /* His Coming soon pages, built 3 December 2026: Schedules, Call sheets, Consult us (and one service),
+     the Notepad, Write Your Own Scenes and Audio transcriptions. */
+  '/schedules', '/call-sheets', `/call-sheets/${NOWHERE_ID}`, '/consult', '/consult/design', '/notes',
+  '/write-scenes', '/transcription/audio',
+  /* His Scene Research tool (3 December 2026). */
+  '/scene-research',
   '/scene', '/costume', '/cast', '/characters', '/measurements',
   '/measurements/specs', '/measurements/families', '/measurements/analytics',
   '/summary', '/history', '/dashboard', '/budget', '/budget/actuals',
+  // The per-draft plan, at its own address since the teacher's Budgeting (2 December 2026) took /budget.
+  '/budget/plan',
   '/vendors', '/moodboards', '/houses', '/settings', '/projects', '/embroidery',
   '/content',
   // Arrived with the moodboards branch; each renders the shared NoSession panel.
@@ -388,6 +414,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/tailor/open',
   // Update 4, Phase 2: a new production's full-page setup.
   '/projects/new',
+  // The full-page setup, beside the teacher's step-by-step wizard at /projects/new.
+  '/projects/new/setup',
   // Update 4, Phase 2: Designer House's Projects and Team hierarchy tabs, and "Prepare a proposal".
   '/designer/projects', '/designer/hierarchy', '/designer/proposal',
   // Update 4, Phase 3: the Discussion room.
@@ -427,9 +455,11 @@ const SIGNED_OUT_OFFERS_FORM = [
  * was most likely to differ on, and it did — both had an untestable bare
  * paragraph.
  */
-const NOWHERE_ID = '11111111-1111-4111-8111-111111111111';
 
 const SIGNED_OUT_REFUSES_IN_PRINT = [
+  // A call sheet and a note, printed (3 December 2026).
+  `/call-sheets/${NOWHERE_ID}/print`,
+  `/notes/${NOWHERE_ID}/print`,
   '/breakdown/print',
   '/breakdown/print/character',
   '/breakdown/print/scene',
@@ -459,6 +489,11 @@ const SIGNED_OUT_REFUSES_IN_PRINT = [
   `/transcription/print?transcript=${NOWHERE_ID}`,
   // Update 5, Prompt 14f: a character's fit card.
   `/characters/${NOWHERE_ID}/fit-card`,
+  // The teacher's costume spec for a character, for paper (2 December 2026).
+  `/characters/${NOWHERE_ID}/spec`,
+  // The teacher's budget report and size chart, for paper (2 December 2026).
+  `/budget/report?project=${NOWHERE_ID}`,
+  '/size-universe/print',
 ];
 
 /*
@@ -546,6 +581,8 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
     `/characters/${NOWHERE_ID}/hair-makeup`,
     `/characters/${NOWHERE_ID}/palettes`,
     `/characters/${NOWHERE_ID}/co-stars`,
+    // The teacher's Gallery tab (2 December 2026).
+    `/characters/${NOWHERE_ID}/gallery`,
     `/measurements/specs/${NOWHERE_ID}`,
     `/design-requests/${NOWHERE_ID}`,
     `/merchandise/${NOWHERE_ID}`,
@@ -569,7 +606,9 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
     `/vendors/${NOWHERE_ID}/clientele`,
     `/vendors/${NOWHERE_ID}/requests`,
     // Update 4, Phase 2: a production's profile, every tab, and its setup.
-    ...['', '/cast', '/looks', '/locations', '/songs', '/scenes', '/budget', '/proposal', '/vendors', '/tailors', '/brands', '/merch', '/glossary', '/house', '/edit', '/activity']
+    ...['', '/cast', '/looks', '/locations', '/songs', '/scenes', '/budget', '/proposal', '/vendors', '/tailors', '/brands', '/merch', '/glossary', '/house', '/edit', '/activity',
+      // The teacher's project view is the first page now; the team moved to its own tab, and his brief opens to edit.
+      '/team', '/brief']
       .map((tab) => `/projects/${NOWHERE_ID}${tab}`),
     // Update 4, Phase 6: a production house's profile, and one gig.
     `/houses/${NOWHERE_ID}`,
@@ -627,6 +666,10 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
     const EXCEPTIONS = [
       /* `/` redirects to the sign-in signed out, and to the role's own home signed in (lib/role-nav.ts `homeFor`). */
       '/',
+      /* One page per Components subject; '/components/garments' stands for them in the list above. */
+      '/components/[subject]',
+      /* Parameterised, and scanned above with a placeholder id or one real key (3 December 2026). */
+      '/call-sheets/[id]', '/call-sheets/[id]/print', '/consult/[service]', '/notes/[id]/print', '/write-scenes/[id]',
       /* Parameterised, and covered above with a placeholder id — the walk
          yields the literal bracket form, which no `page.goto` ever uses. */
       '/characters/[id]',
@@ -690,12 +733,19 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/houses/[id]', '/gigs/[id]',
       // Update 4, Phase 7: a transcript, printed; scanned above with a placeholder id in its query.
       '/transcription/print',
+      // The teacher's budget report (2 December 2026): scanned above with a placeholder production in its query.
+      '/budget/report',
       /* Update 5, Prompt 6: the signed-out pages themselves — the way in, and what a mailed link opens —
          and the roles' public explanation. Each is driven in accounts.spec.ts or sign-in.spec.ts. */
       '/sign-in', '/sign-up/[persona]', '/verify', '/forgot', '/reset/[token]', '/invite/[token]', '/roles',
       /* Update 5, Prompt 11: the policies are public — Razorpay asks for them to be reachable by anyone —
          so they never offer the sign-in form. admin-plans.spec.ts reads one with no session. */
       '/legal/[doc]',
+      /* The teacher's About us pages (30 November file, built 2 December 2026) are public, like the policies:
+         they never offer the sign-in form. teacher-about.spec.ts opens all three with no session. */
+      '/about', '/about/innovations', '/about/us',
+      /* The teacher's group pages and Coming soon: scanned above as /studio/my-space and /soon/schedules. */
+      '/studio/[group]', '/soon/[slug]',
       // Update 5, Prompt 8: scanned above with a placeholder id.
       '/portal/house/[projectId]', '/portal/cast/[projectId]', '/portal/cast/[projectId]/scenes/[sceneKey]', '/portal/looks/[projectId]',
       // Update 5, Prompt 14f: a character's fit card, scanned above with a placeholder id.
@@ -706,6 +756,8 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/actors/[id]',
       // Update 5, Prompt 15e: a production's Activity tab, scanned above with the other tabs.
       '/projects/[id]/activity',
+      // The teacher's pages (2 December 2026), scanned above with a placeholder id.
+      '/projects/[id]/team', '/projects/[id]/brief', '/characters/[id]/gallery', '/characters/[id]/spec',
       // preview36 completion: a production's team-hierarchy workspace, scanned above with a placeholder id.
       '/designer/hierarchy/[id]',
     ];

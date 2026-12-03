@@ -11,13 +11,16 @@ import { readSession } from '../../lib/proxy';
 
 export const dynamic = 'force-dynamic';
 
-export default async function ImageWorkspacePage(): Promise<React.ReactElement> {
+export default async function ImageWorkspacePage({ searchParams }: { searchParams: Promise<{ prompt?: string | string[] }> }): Promise<React.ReactElement> {
+  /* `?prompt=` — a question handed over by Costume AI Research's "Image" output; the picture is made only when Generate is pressed. */
+  const asked = (await searchParams).prompt;
+  const prompt = typeof asked === 'string' && asked.trim() !== '' ? asked.trim().slice(0, 500) : undefined;
   const session = await readSession();
   const title = <>Image <em>workspace</em></>;
   if (session === null) return <PageShell active="image-workspace" title={title} crumb="Not signed in"><NoSession /></PageShell>;
   return (
     <PageShell active="image-workspace" title={title} crumb="Reference, markers, prompt">
-      <ImageWorkspace orgId={session.orgId} />
+      <ImageWorkspace orgId={session.orgId} {...(prompt === undefined ? {} : { initialPrompt: prompt })} />
     </PageShell>
   );
 }

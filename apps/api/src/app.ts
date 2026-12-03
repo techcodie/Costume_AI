@@ -44,12 +44,22 @@ import { registerBody } from './routes/body.js';
 import { registerBudgetPlan } from './routes/budget-plan.js';
 // PROPOSAL — the Budgeting overview across productions (preview36 completion).
 import { registerBudgetOverview } from './routes/budget-overview.js';
+import { registerBudgetWorkspace } from './routes/budget-workspace.js';
+import { registerHouseDirectory } from './routes/house-directory.js';
+import { registerSizeUniverseCharts } from './routes/size-universe-charts.js';
+import { registerStudioCharacters } from './routes/studio-characters.js';
+import { registerCharacterTabs } from './routes/character-tabs.js';
+import { registerComponentReferences } from './routes/component-references.js';
+import { registerWrittenScenes } from './routes/written-scenes.js';
 import { registerMeasurementSpecs } from './routes/measurement-specs.js';
 import { registerDesignRequests } from './routes/design-requests.js';
 import { registerFiles } from './routes/files.js';
 import { registerMail } from './routes/mail.js';
+import { registerSchedules } from './routes/schedules.js';
+import { registerSceneResearch } from './routes/scene-research.js';
 import { registerEvents } from './routes/events.js';
 import { createEventBus } from './events.js';
+import { dbRefusal } from './db-refusals.js';
 import { registerImports } from './imports.js';
 import { registerProductionRecords } from './routes/production-records.js';
 import { registerKnowledge } from './routes/knowledge.js';
@@ -59,12 +69,17 @@ import { registerMadeToMeasure } from './routes/made-to-measure.js';
 import { registerMeasurementLibrary } from './routes/measurement-library.js';
 import { registerCommunity } from './routes/community.js';
 import { registerMessaging } from './routes/messaging.js';
+import { registerConsult } from './routes/consult.js';
+import { registerNotes } from './routes/notes.js';
 import { registerCareSettings } from './routes/care-settings.js';
 import { registerTrainingVideos } from './routes/training-videos.js';
 import { registerPortals } from './routes/portals.js';
 import { registerPublicBoards } from './routes/public-boards.js';
 import { registerOperationsPeople } from './routes/operations-people.js';
 import { registerResearch } from './routes/research.js';
+import { registerResearchDocuments } from './routes/research-documents.js';
+import { readWebSearchConfig, type WebSearchConfig } from './research/web.js';
+import { defaultNetDeps } from './moodboards/link-import/net.js';
 import { registerResearchTags } from './routes/research-tags.js';
 import { registerProposalFigures, registerProposalReads } from './routes/proposal-reads.js';
 import { registerScriptShelf } from './routes/script-shelf.js';
@@ -233,6 +248,11 @@ export interface ServerOptions {
   transcription?: TranscribeConfig | undefined;
   /** Freepik stock pictures (Update 5, Prompt 10e). Null or absent means not offered. */
   freepik?: FreepikConfig | null | undefined;
+  /**
+   * Web sources for the research box (sir's 30 November file). Absent: read
+   * from the environment (BRAVE_SEARCH_API_KEY). Null: not offered.
+   */
+  webSearch?: WebSearchConfig | null | undefined;
   /** Razorpay Subscriptions (Update 5, Prompt 11). Null or absent: payments are not set up. */
   razorpay?: RazorpayConfig | null | undefined;
   /**
@@ -801,6 +821,14 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
           request.log.error({ err: error }, 'query ran without an org context');
           return reply.code(500).send({ error: 'org context missing' });
         }
+        {
+          // Rolled back already: a refusal the REQUEST caused (a race, a malformed id, a CHECK) is a 4xx, not a 500.
+          const refused = dbRefusal(error);
+          if (refused !== null) {
+            request.log.warn({ err: error }, 'database refused the request');
+            return reply.code(refused.status).send(refused.body);
+          }
+        }
         throw error;
       }
     };
@@ -828,6 +856,13 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
         if (isMissingOrgContext(error)) {
           request.log.error({ err: error }, 'query ran without an org context');
           return reply.code(500).send({ error: 'org context missing' });
+        }
+        {
+          const refused = dbRefusal(error);
+          if (refused !== null) {
+            request.log.warn({ err: error }, 'database refused the request');
+            return reply.code(refused.status).send(refused.body);
+          }
         }
         throw error;
       }
@@ -936,6 +971,14 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   // PROPOSAL — the budget plan: line items per costume, buffers, a lock. Migration 0092.
   registerBudgetPlan(app, orgRoute);
   registerBudgetOverview(app, orgRoute);
+  registerBudgetWorkspace(app, orgRoute);
+  registerHouseDirectory(app, orgRoute);
+  registerSizeUniverseCharts(app, orgRoute);
+  registerStudioCharacters(app, orgRoute, storage);
+  registerCharacterTabs(app, orgRoute, storage);
+  registerComponentReferences(app, orgRoute, storage);
+  // Write Your Own Scenes (0154): written scenes, sent to Scene Studio through the parser.
+  registerWrittenScenes(app, orgRoute, storage);
   registerCostumes(app, orgRoute, storage);
   registerMeasurementSpecs(app, orgRoute, storage);
   registerMoodboards(app, orgRoute, storage);
@@ -963,6 +1006,9 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerDesignRequests(app, orgRoute, storage);
   registerFiles(app, orgRoute, storage);
   registerMail(app, orgRoute, options.mail != null);
+  registerSchedules(app, orgRoute, options.mail != null);
+  // The teacher's Scene Research — the brain of Content Studio (3 December 2026).
+  registerSceneResearch(app, orgRoute);
   const events = options.redisUrl === undefined || options.redisUrl === '' ? null : createEventBus(options.redisUrl);
   if (events !== null) {
     app.decorate('events', events);
@@ -979,6 +1025,9 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerMeasurementLibrary(app, orgRoute);
   registerCommunity(app, orgRoute, storage);
   registerMessaging(app, orgRoute, events, { publicUrl: options.publicUrl ?? 'http://localhost:3000' });
+  // 0152 · the teacher's Consult us, and a person's own call requests; 0153 · his Notepad.
+  registerConsult(app, orgRoute);
+  registerNotes(app, orgRoute);
   // Designer Home's Create section, after the event bus: sending a tech pack tells somebody (preview36 completion).
   registerDesignerCreate(app, orgRoute, storage, { events, publicUrl: options.publicUrl ?? 'http://localhost:3000' });
   // Update 5, Prompt 12: the care details (for every page, signed out, and for administrators) and the platform's training videos.
@@ -998,7 +1047,13 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerInvitations(app, orgRoute, sql, { publicUrl: options.publicUrl ?? 'http://localhost:3000', jwtSecret: options.jwtSecret, ...(options.now === undefined ? {} : { now: options.now }) });
   registerOperationsPeople(app, orgRoute, storage);
   // Update 5, Prompt 10: research answers from the team's library, and the monthly AI budget.
-  registerResearch(app, orgRoute);
+  /* The research box (sir's 30 November file): attachments, books, a YouTube link and the web, through the link importer's guarded GET. */
+  const researchDeps = {
+    web: options.webSearch === undefined ? readWebSearchConfig(process.env) : options.webSearch,
+    net: defaultNetDeps((options.moodboards ?? readMoodboardConfig({})).fetchTestOrigin),
+  };
+  registerResearch(app, orgRoute, researchDeps);
+  registerResearchDocuments(app, orgRoute, storage, researchDeps);
   // Update 5, Prompt 13a: research saved into the knowledge base, tagged to pages and productions.
   registerResearchTags(app, orgRoute);
   // Update 5, Prompt 13: read-only proposal aggregates (the picker; the proposal's own figures).

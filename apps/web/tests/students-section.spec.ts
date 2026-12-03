@@ -27,7 +27,7 @@ import postgres from 'postgres';
 import { expect, test, type Page } from '@playwright/test';
 
 import { THEME_STORAGE_KEY } from '../lib/themes';
-import { OWNER_URL, pageReady, seedOrg, useSession, type Seeded } from './fixtures';
+import { clickSideItem, OWNER_URL, pageReady, type Seeded, seedOrg, useSession } from './fixtures';
 
 async function withSql<T>(run: (sql: postgres.Sql) => Promise<T>): Promise<T> {
   const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
@@ -89,7 +89,7 @@ test.describe('the students section, as a student sees it', () => {
       ['nav-me-gallery', /\/me\/gallery$/, 'me-gallery'],
     ];
     for (const [item, url, identity] of SIDEBAR) {
-      await page.getByTestId(item).click();
+      await clickSideItem(page, item.replace(/^nav-/, ''));
       await expect(page, item).toHaveURL(url);
       await expect(page.getByTestId(identity), `${item} opens its page`).toBeVisible();
       await expect(page.getByTestId(item), `${item} is lit on its page`).toHaveAttribute('aria-current', 'page');
@@ -126,7 +126,7 @@ test.describe('the students section, as a student sees it', () => {
 
     // Scene Studio, the one Scene Studio, in the student's studio.
     await page.keyboard.press('Escape');
-    await page.getByTestId('nav-student-scene').click();
+    await clickSideItem(page, 'student-scene');
     await expect(page).toHaveURL(/\/scene$/);
   });
 
@@ -255,11 +255,12 @@ test.describe('the students section, as a student sees it', () => {
     await expect(row).toContainText('No summary yet — add one');
   });
 
-  test('axe finds nothing serious or critical on the student’s screens, in both themes', async ({ page, context }) => {
+  /* One theme since the teacher's frame (30 November 2026): an old stored theme gives way to the default (themes.spec.ts). */
+  test('axe finds nothing serious or critical on the student’s screens', async ({ page, context }) => {
     const org = await student('students-axe');
     const id = await assignment(org, new Date(Date.now() + 9 * 86_400_000).toISOString().slice(0, 10));
     await useSession(context, org);
-    for (const theme of ['prussian', 'noir'] as const) {
+    for (const theme of ['prussian'] as const) {
       await open(page, '/students/assignments');
       await page.evaluate(([key, value]) => {
         if (value === 'prussian') window.localStorage.removeItem(key);

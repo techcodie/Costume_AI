@@ -47,7 +47,10 @@ export function intentOf(question: string): Intent {
 }
 
 export const CALL_SLOTS: readonly string[] = ['10:00', '11:30', '14:00', '16:30'];
-export const CALL_LENGTHS: readonly number[] = [30, 45, 60];
+/** 15 since 0152: the teacher's Support panel offers "Pick a 15-minute slot". */
+export const CALL_LENGTHS: readonly number[] = [15, 30, 45, 60];
+/** A call requested on this page: the person's own list reads again. */
+export const CALL_REQUESTED_EVENT = 'care:call-requested';
 export const CALL_TOPICS: readonly string[] = ['Product demo', 'Pricing & plans', 'Customisation', 'Support'];
 
 export interface EmailDraft { subject: string; message: string; name: string; contact: string; page: string | null }
