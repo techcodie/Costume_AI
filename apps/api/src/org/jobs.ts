@@ -199,12 +199,14 @@ export function createOrgJobs(options: {
     const storageKey = `orgs/${org}/exports/${exportId}.zip`;
     await storage.put(storageKey, archive, 'application/zip');
     const expires = new Date(at.getTime() + EXPORT_LINK_HOURS * 3_600_000);
-    await inOrg(org, async (tx) => {
+    const kept = await inOrg(org, async (tx) => {
       const summary = { tables: manifest.tables.length, rows: manifest.rowCount, files: fileCount, fileBytes, missingFiles: missing.length };
-      await tx`update org_exports set status = 'ready', storage_key = ${storageKey}, byte_size = ${archive.length}, expires_at = ${expires},
+      const updated = await tx`update org_exports set status = 'ready', storage_key = ${storageKey}, byte_size = ${archive.length}, expires_at = ${expires},
                  manifest = ${tx.json(summary)}, finished_at = now(), updated_at = now() where id = ${exportId}::uuid`;
+      // The export's row is gone: the studio closed while this was being built. Nothing may name the zip now, so it is not kept (below).
+      if (updated.count === 0) return false;
       const [who] = await tx<{ email: string }[]>`select email from users where id = ${requestedBy}::uuid`;
-      if (who === undefined) return;
+      if (who === undefined) return true;
       const mailId = await enqueueMail(tx, { orgId: org, userId: requestedBy }, {
         to: who.email, kind: 'notify',
         ...layout({
@@ -219,7 +221,10 @@ export function createOrgJobs(options: {
         }),
       });
       await tx`update org_exports set mail_id = ${mailId}::uuid where id = ${exportId}::uuid`;
+      return true;
     });
+    // Closed while it was being built: the closure has already deleted what it could name, and the zip would outlive the studio.
+    if (kept === false) await storage.delete(storageKey);
   }
 
   async function buildQueued(): Promise<void> {
@@ -267,6 +272,9 @@ export function createOrgJobs(options: {
     if (closuresInFlight !== null) return closuresInFlight;
     closuresInFlight = (async () => {
       try {
+        /* An export being built names its zip only when it finishes: wait for it, so the zip is one of the studio's
+           files below and goes with the rest (an export that finishes after its row is gone deletes its own zip). */
+        if (exportsInFlight !== null) await exportsInFlight;
         // The database's clock decides what is due (see the header).
         const due = await sql<{ org: string }[]>`select app.closures_due(now()) as org`;
         for (const { org } of due) {

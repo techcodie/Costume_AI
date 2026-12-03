@@ -179,23 +179,33 @@ describe('the day comes', () => {
       select ${ORG}, id, ${who.owner}, 'updated', 'production', id::text, 'Renamed the production' from projects where org_id = ${ORG} limit 1`;
     const [{ activity } = { activity: -1 }] = await owner<{ activity: number }[]>`select count(*)::int as activity from activity_events where org_id = ${ORG}`;
     expect(activity).toBeGreaterThanOrEqual(2);
+    // The export asked for while closing is built (the job is shared, so this waits for one already running): its zip
+    // is one of the studio's stored files, and the day removes it with the rest. Read first, so the counts below are exact.
+    await app.orgJobs.runExports();
+    const [zip] = await owner<{ storage_key: string | null; byte_size: number | null }[]>`
+      select storage_key, byte_size from org_exports where org_id = ${ORG} and status = 'ready'`;
+    expect(zip?.storage_key, 'the export asked for while closing was not built').not.toBeNull();
+    const zipKey = zip?.storage_key ?? '';
+    const zipBytes = Number(zip?.byte_size ?? 0);
+    expect(await storage.head(zipKey)).not.toBeNull();
     // Make it due (the database's clock decides; fourteen days stay exact).
     await owner`update org_closures set requested_at = now() - interval '14 days 1 minute', scheduled_for = now() - interval '1 minute' where org_id = ${ORG}`;
     await app.orgJobs.runClosures();
     const [c] = await owner<{ completed: boolean; removed: { rows: number; files: number; tables: Record<string, number> } }[]>`
       select completed_at is not null as completed, removed from org_closures where org_id = ${ORG}`;
     expect(c?.completed).toBe(true);
-    expect(c?.removed.files).toBe(1);
+    expect(c?.removed.files).toBe(2);
     expect(c?.removed.tables['projects']).toBe(projects);
     expect(c?.removed.tables['activity_events']).toBe(activity);
     expect(c?.removed.tables['public_leads']).toBe(1);
     expect(await storage.head(storedKey)).toBeNull();
+    expect(await storage.head(zipKey), 'the export zip outlived the studio').toBeNull();
     const left = [...(await rowsByTable(ORG))].filter(([, n]) => n > 0);
     // The owner's mail, until it is sent; nothing else of the studio anywhere.
     expect(left).toEqual([['mail_outbox', 1]]);
     const [mail] = await owner<{ to_email: string; text_body: string }[]>`select to_email, text_body from mail_outbox where org_id = ${ORG}`;
     expect(mail?.to_email).toBe('owner@closing.test');
-    expect(mail?.text_body).toMatch(/Removed: \d+ records across \d+ kinds of record, including 3 productions, 0 scripts, 1 characters and 0 costumes; and 1 stored files \(18 bytes\)\./);
+    expect(mail?.text_body).toContain(`including 3 productions, 0 scripts, 1 characters and 0 costumes; and 2 stored files (${18 + zipBytes} bytes).`);
     expect((await owner`select name from orgs where id = ${ORG}`)[0]?.['name']).toBe('Closed studio');
     expect(await rowsByTable(NEIGHBOUR)).toEqual(neighbourBefore);
   });
