@@ -285,6 +285,12 @@ describe('the lock', () => {
     expect(add.json().error).toBe('the budget is locked');
     const buffers = await app.inject({ method: 'PUT', url: url(), headers: auth(), payload: { taxBps: 1800 } });
     expect(buffers.statusCode).toBe(409);
+    // The plan reads the current rate card, so a new version would move a locked plan: refused too.
+    const card = await app.inject({
+      method: 'PUT', url: `/v1/projects/${projectId}/rate-card`, headers: auth(),
+      payload: { currency: 'INR', costumePrincipal: 700000, costumeSupporting: 250000, costumeIncidental: 80000, principalCount: 1, bufferBps: 1000, totalBudget: 10000000 },
+    });
+    expect([card.statusCode, (card.json() as { error: string }).error]).toEqual([409, 'the budget is locked']);
     const line = (await read()).costumes.find((c) => c.changeKey === key(0))?.lines[0];
     const del = await app.inject({ method: 'DELETE', url: linesUrl(`/${line?.id ?? ''}`), headers: auth() });
     expect(del.statusCode).toBe(409);
