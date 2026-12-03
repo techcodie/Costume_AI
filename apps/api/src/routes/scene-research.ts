@@ -135,15 +135,20 @@ async function load(tx: OrgTx, query: unknown): Promise<Loaded | Failure> {
   const boundaries = await userBoundaries(tx, script.id, scenes, log);
   const spans = deriveCostumes(scenes, boundaries);
 
-  /* The parser's own rows: who, by which cue, present or heard, and how many lines — per parsed scene. */
-  interface ParsedRow { fingerprint: string; character_id: string; cue: string; line_count: number }
+  /* The parser's own rows: who, by which cue, present or heard, and how many lines — per parsed scene.
+     Grouped by fingerprint AND slug occurrence, not fingerprint alone: the fingerprint hashes slug and body, so two
+     word-for-word identical scenes share one (scenes_fingerprint_idx is not unique), and grouping on it alone gave
+     each twin the lines of both. Identical scenes share a slug, so the occurrence among that slug tells them apart. */
+  interface ParsedRow { fingerprint: string; slug_occurrence: number; character_id: string; cue: string; line_count: number }
   const rows = await tx<ParsedRow[]>`
-    select s.fingerprint, sc.character_id, upper(btrim(sc.cue)) as cue, sc.line_count
+    select s.fingerprint, s.slug_occurrence, sc.character_id, upper(btrim(sc.cue)) as cue, sc.line_count
     from scene_characters sc join scenes s on s.id = sc.scene_id where s.script_id = ${script.id}::uuid`;
-  const byFingerprint = new Map<string, ParsedRow[]>();
+  const parsedOf = (fingerprint: string, occurrence: number): string => `${fingerprint}|${occurrence}`;
+  const byParsed = new Map<string, ParsedRow[]>();
   const cueToId = new Map<string, string>();
   for (const r of rows) {
-    byFingerprint.set(r.fingerprint, [...(byFingerprint.get(r.fingerprint) ?? []), r]);
+    const k = parsedOf(r.fingerprint, r.slug_occurrence);
+    byParsed.set(k, [...(byParsed.get(k) ?? []), r]);
     cueToId.set(r.cue, r.character_id);
   }
   const roster = await tx<{ id: string; canonical_name: string; normalized: string }[]>`
@@ -172,8 +177,9 @@ async function load(tx: OrgTx, query: unknown): Promise<Loaded | Failure> {
     /* A breakdown key outside the vocabulary is a broken invariant, not a scene to leave out: leaving it out
        would analyse a film with a scene missing and say nothing (CLAUDE.md, throw on a confident falsehood). */
     if (!SCENE_KEY.test(key)) throw new Error(`impossible: scene key ${key} is outside the p:/m:/a: vocabulary`);
-    const fingerprints = s.origin === 'merged' ? (s.mergedFrom ?? []).map((c) => c.fingerprint) : s.origin === 'parsed' ? [s.fingerprint] : [];
-    const parsedRows = fingerprints.flatMap((f) => byFingerprint.get(f) ?? []);
+    const parts = s.origin === 'merged' ? (s.mergedFrom ?? []).map((c) => parsedOf(c.fingerprint, c.slugOccurrence))
+      : s.origin === 'parsed' ? [parsedOf(s.fingerprint, s.slugOccurrence)] : [];
+    const parsedRows = parts.flatMap((k) => byParsed.get(k) ?? []);
     const linesOf = new Map<string, number>();
     for (const r of parsedRows) linesOf.set(r.character_id, (linesOf.get(r.character_id) ?? 0) + r.line_count);
     const dialogueLines = parsedRows.reduce((n, r) => n + r.line_count, 0);
@@ -290,9 +296,14 @@ async function readStory(tx: OrgTx, projectId: string): Promise<SrStory> {
 class Refused extends Error {}
 const refuse = (message: string): never => { throw new Refused(message); };
 
+/* Postgres text cannot hold NUL (it fails with 22021, a 500), and the other control characters are never a
+   designer's words; tab and line breaks are. */
+const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+
 function textOrNull(v: unknown, field: string, max: number): string | null {
   if (v === null) return null;
   if (typeof v !== 'string') return refuse(`${field} must be text or null`);
+  if (CONTROL.test(v)) return refuse(`${field} contains a control character`);
   const t = v.trim();
   if (t === '') return null;
   if (t.length > max) return refuse(`${field} is longer than ${max} characters`);
@@ -413,6 +424,17 @@ export function registerSceneResearch(app: FastifyInstance, orgRoute: OrgRouteWr
       if (has(h, 'crisis')) set['crisis_key'] = sceneKeyOrNull(h['crisis'], 'hero.crisis', keys);
       if (has(h, 'quest')) set['quest_key'] = sceneKeyOrNull(h['quest'], 'hero.quest', keys);
       if (has(h, 'conquest')) set['conquest_key'] = sceneKeyOrNull(h['conquest'], 'hero.conquest', keys);
+    }
+    /* Act III cannot begin at or before Act II. Judged on what the row WILL hold — this body over the stored one —
+       so sending only act3 is checked against the act2 already kept. A kept key this draft no longer has is not
+       compared: its place is unknown. */
+    {
+      const order = new Map(l.film.scenes.map((s, i) => [s.key, i]));
+      const act2 = has(set, 'act2_key') ? set['act2_key'] ?? null : l.body.story.acts.act2;
+      const act3 = has(set, 'act3_key') ? set['act3_key'] ?? null : l.body.story.acts.act3;
+      const a2 = act2 === null ? undefined : order.get(act2);
+      const a3 = act3 === null ? undefined : order.get(act3);
+      if (a2 !== undefined && a3 !== undefined && a3 <= a2) refuse('Act III must begin after Act II');
     }
     if (has(b, 'culture')) {
       const c = b['culture'];

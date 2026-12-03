@@ -187,7 +187,24 @@ function measure<T>(fn: (need: Need) => T | null): { value: T | null; needs: str
   const needs: string[] = [];
   const need: Need = (what) => { if (!needs.includes(what)) needs.push(what); };
   const value = fn(need);
+  /* JSON writes NaN and Infinity as null, which would reach the page as "not set" with nothing needed: a hole that
+     says nothing. Every figure here is finite for valid inputs, so a non-finite one is a broken invariant. */
+  if (typeof value === 'number' && !Number.isFinite(value)) throw new Error(`impossible: a figure came out ${value}`);
   return needs.length > 0 || value === null ? { value: null, needs } : { value, needs };
+}
+
+/**
+ * Where the story's hinge or ending is in THIS draft. A key nobody set is `null`; a key set to a scene this draft does
+ * not have (a re-parse rewrote it, or it was chosen on another draft) is `gone`. Gone is UNKNOWN, never "not this
+ * scene": read as false it would tell every scene it is not the hinge, and the checks and jobs that hang on the
+ * hinge would quietly stop asking.
+ */
+function storyRef(film: EngineFilm, which: 'hinge' | 'ending'): { key: string | null; gone: boolean } {
+  const key = which === 'hinge' ? film.story.hingeKey : film.story.endingKey;
+  return { key, gone: key !== null && !film.scenes.some((s) => s.key === key) };
+}
+function storyNeed(film: EngineFilm, which: 'hinge' | 'ending'): string {
+  return storyRef(film, which).gone ? `the ${which} scene (the one chosen is not in this draft)` : `the ${which} scene`;
 }
 
 interface Worn { id: string; name: string; key: string | null; look: EngineLook | undefined }
@@ -261,8 +278,10 @@ class SceneReader {
   }
   focal(need: Need): Worn | null {
     const id = this.input.focalCharacterId;
-    const w = id === null ? undefined : this.worn.find((x) => x.id === id);
-    if (w === undefined) { need('the focal character'); return null; }
+    if (id === null) { need('the focal character'); return null; }
+    const w = this.worn.find((x) => x.id === id);
+    /* Set, but to someone not on screen here now (the cast changed under it): say so, rather than "not set". */
+    if (w === undefined) { need('a focal character on screen here (the one chosen is not in this scene)'); return null; }
     return w;
   }
   focalLook(need: Need): { w: Worn; look: EngineLook; colour: string } | null {
@@ -275,19 +294,23 @@ class SceneReader {
   skinOf(w: { id: string; name: string }, need: Need): string | null {
     const tone = this.film.skin.get(w.id) ?? null;
     if (tone === null) { need(`${w.name}'s skin tone`); return null; }
-    return SKIN[tone - 1] ?? null;
+    const hex = SKIN[tone - 1];
+    /* 0157 keeps a tone to 1–6; anything else would be a null with no reason given. */
+    if (hex === undefined) throw new Error(`impossible: skin tone ${tone} is off the six-step scale`);
+    return hex;
   }
-  /** Whether this scene is the hinge, the ending, or either: null when it cannot be told (one of them is not set). */
+  /** Whether this scene is the hinge, or the ending: null when it cannot be told (not set, or set to a scene this draft does not have). */
   is(which: 'hinge' | 'ending'): boolean | null {
-    const key = which === 'hinge' ? this.film.story.hingeKey : this.film.story.endingKey;
-    return key === null ? null : key === this.scene.key;
+    const { key, gone } = storyRef(this.film, which);
+    return key === null || gone ? null : key === this.scene.key;
   }
   pivot(need: Need): boolean | null {
     const h = this.is('hinge');
     const e = this.is('ending');
     if (h === true || e === true) return true;
-    if (h === null || e === null) { need('the hinge and ending scenes'); return null; }
-    return false;
+    if (h === null) need(storyNeed(this.film, 'hinge'));
+    if (e === null) need(storyNeed(this.film, 'ending'));
+    return h === null || e === null ? null : false;
   }
 }
 
@@ -543,40 +566,46 @@ function checksOf(r: SceneReader, m: Measured): { checks: SrCheck[]; notChecked:
     }
   }
   // Costume signals the turn — at the hinge.
+  /* Against the focal character's LAST APPEARANCE before the hinge, not the scene before it. His file compares the
+     scene before, where in his sample everyone is in every scene; in a script the focal character is often absent
+     from it, and "changes look at the hinge" would then be said of someone in the same costume as last time. A hinge
+     with nobody's earlier appearance to compare (the first scene, or their first scene) is not checked, and says so. */
   {
     const hinge = r.is('hinge');
-    if (hinge === null) skip('hinge', 'Costume signals the turn', ['the hinge scene']);
+    if (hinge === null) skip('hinge', 'Costume signals the turn', [storyNeed(r.film, 'hinge')]);
     else if (hinge) {
-      const prev = r.film.scenes[r.at - 1];
-      if (prev !== undefined) {
-        const same = measure((need) => {
-          const f = r.focal(need);
-          if (f === null) return null;
-          if (f.key === null) { need(`a costume for ${f.name}`); return null; }
-          const before = prev.looks.get(f.id) ?? null;
-          if (prev.looks.has(f.id) && before === null) { need(`a costume for ${f.name} in the scene before`); return null; }
-          return before === f.key;
-        });
-        if (same.value === null) skip('hinge', 'Costume signals the turn', same.needs);
-        else {
-          const f = r.worn.find((w) => w.id === r.input.focalCharacterId);
-          const name = f?.key === null || f === undefined ? '' : r.film.looks.get(f.key)?.name ?? '';
-          add('hinge', same.value ? 'warn' : 'ok', 'Costume signals the turn',
-            same.value ? `${focalName ?? ''} wears the same look as the scene before, so the hinge has no costume signal.`
-              : `${focalName ?? ''} changes look at the hinge (${name}).`,
-            'payoff', 'Remove, add or alter one planted detail on the focal character here.');
-        }
+      const same = measure((need) => {
+        const f = r.focal(need);
+        if (f === null) return null;
+        if (f.key === null) { need(`a costume for ${f.name}`); return null; }
+        const before = r.film.scenes.slice(0, r.at).reverse().find((s) => s.cast.some((c) => c.id === f.id));
+        if (before === undefined) { need(`a scene before the hinge with ${f.name} on screen`); return null; }
+        const was = before.looks.get(f.id) ?? null;
+        if (was === null) { need(`a costume for ${f.name} in their last scene before the hinge`); return null; }
+        return was === f.key;
+      });
+      if (same.value === null) skip('hinge', 'Costume signals the turn', same.needs);
+      else {
+        const f = r.worn.find((w) => w.id === r.input.focalCharacterId);
+        const name = f?.key === null || f === undefined ? '' : r.film.looks.get(f.key)?.name ?? '';
+        add('hinge', same.value ? 'warn' : 'ok', 'Costume signals the turn',
+          same.value ? `${focalName ?? ''} wears the same look as in their last scene before the hinge, so the hinge has no costume signal.`
+            : `${focalName ?? ''} changes look at the hinge (${name}).`,
+          'payoff', 'Remove, add or alter one planted detail on the focal character here.');
       }
     }
   }
   // Ending echoes the opening — at the ending.
   {
     const end = r.is('ending');
-    if (end === null) skip('echo', 'Ending echoes the opening', ['the ending scene']);
+    if (end === null) skip('echo', 'Ending echoes the opening', [storyNeed(r.film, 'ending')]);
+    /* An ending AT the opening would compare the first scene with itself and always find its own motif: a pass that
+       measured nothing. */
+    else if (end && r.at === 0) skip('echo', 'Ending echoes the opening', ['an ending after the opening scene']);
     else if (end) {
       const first = r.film.scenes[0];
       const echo = measure((need) => {
-        if (first === undefined) return null;
+        if (first === undefined) throw new Error('impossible: a film with an ending has no first scene');
         const opening = new SceneReader(r.film, first, 0).described(need);
         const here = r.described(need);
         if (opening === null || here === null) return null;
