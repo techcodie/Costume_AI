@@ -121,92 +121,8 @@ export function RegisterPanel({ me, onClose, onSignOut }: {
   );
 }
 
-/* His examples for the box's typed placeholder — research questions, nobody's script. */
-const TYPED = ['What insignia did Russian generals wear in 1812?', 'Research the wardrobe of a Russian period film', 'Costumes for a 1920s jazz song in a Roman Empire setting', '1920s Indian textile mills and worker clothing', 'How do I age wool fabric naturally?', 'Napoleonic naval officer uniform details', 'Roman Empire gladiator armour and tunics', 'Mughal court dress for a period drama', 'Victorian mourning dress: fabrics and colours', 'Samurai armour layers in the Edo period', 'Bridal outfits at a 1950s Punjab wedding', '1970s Bollywood fashion: fabrics and cuts', 'Medieval peasant clothing: dyes and patterns'];
-const TRY = ['Russian period film', '1920s Indian textile mills', 'Roman Empire tunics', 'Napoleonic naval insignia', 'Aging wool fabric naturally', 'Mughal court dress', 'Samurai armour layers'];
-
-/** His typed placeholder: types a question, waits, rubs it out, types the next — every 55 ms, as his file does. */
-function useTypedPlaceholder(value: string): string {
-  const [ph, setPh] = useState('▍');
-  const z = useRef<{ i: number; j: number; w: number; d: boolean } | null>(null);
-  useEffect(() => {
-    if (value !== '') { setPh('Ask anything. Write as much as you like…'); z.current = null; return undefined; }
-    const t = setInterval(() => {
-      if (z.current === null) z.current = { i: Math.floor(Math.random() * TYPED.length), j: 0, w: 0, d: false };
-      const s = z.current;
-      if (s.w > 0) { s.w -= 1; return; }
-      const q = TYPED[s.i % TYPED.length] ?? '';
-      if (!s.d) {
-        s.j += 1;
-        setPh(`${q.slice(0, s.j)}▍`);
-        if (s.j >= q.length) { s.d = true; s.w = 26; }
-      } else {
-        s.j -= 2;
-        if (s.j <= 0) { s.j = 0; s.d = false; s.i = (s.i + 1) % TYPED.length; s.w = 4; setPh('▍'); } else setPh(`${q.slice(0, s.j)}▍`);
-      }
-    }, 55);
-    return () => clearInterval(t);
-  }, [value]);
-  return ph;
-}
-
-/**
- * His Costume AI Research box. The question goes to the app's Research page,
- * which searches everything the studio keeps. What that page cannot do yet —
- * attachments, YouTube, the web, books, a Word or image output — says so when
- * pressed, rather than pretending.
- */
-export function ResearchComposer({ onClose, onSoon, onRun }: {
-  onClose: () => void;
-  onSoon: (what: string) => void;
-  onRun: (question: string) => void;
-}): React.ReactElement {
-  const [q, setQ] = useState('');
-  const ph = useTypedPlaceholder(q);
-  const ta = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { const t = setTimeout(() => ta.current?.focus({ preventScroll: true }), 30); return () => clearTimeout(t); }, []);
-  return (
-    <div className="sv-cmp sv-cmp2" data-testid="research-composer">
-      <div className="sv-prow">
-        <div className="sv-pbar">
-          <span className="sv-rsi" style={{ background: SV_COLOUR.researchBand }}><ResearchIcon s={20} /></span>
-          <textarea ref={ta} className="sv-ta" rows={1} data-typing="" placeholder={ph} value={q} aria-label="Ask Costume AI Research"
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onRun(q); } }} />
-          <button type="button" className="sv-dict" data-mic="" onClick={() => onSoon('Dictate')}><StudioIcon n="mic" s={17} /><span>Dictate</span></button>
-        </div>
-        <span className="sv-pcl">
-          <span className="sv-pinhint" data-pinhint="">
-            <span className="sv-ph1">Click twice to keep this open</span>
-            <span className="sv-ph2">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 17v5M9 3h6l-1 6 3 3H7l3-3z" /></svg>Pinned
-            </span>
-          </span>
-          <button type="button" className="sv-x sv-clz" data-close="" title="Close" onClick={onClose}><StudioIcon n="close" s={14} sw={2.4} />Close</button>
-        </span>
-      </div>
-      <div className="sv-try sv-one">TRY {TRY.map((t) => <button key={t} type="button" onClick={() => { setQ(t); ta.current?.focus(); }}>{t}</button>)}</div>
-      <div className="sv-yt">
-        <span style={{ color: '#e11' }}><StudioIcon n="play" s={14} /></span>
-        <input placeholder="Paste a YouTube link to research from (interview, documentary, lecture)…" aria-label="YouTube link" />
-        <button type="button" className="sv-go" data-yt="" onClick={() => onSoon('YouTube research')}>Add link</button>
-      </div>
-      <div className="sv-rb">
-        <button type="button" data-act="Attach" onClick={() => onSoon('Attach')}><StudioIcon n="clipn" s={17} /><b>Attach</b><small>PDF, image, doc, up to 4</small></button>
-        <button type="button" className="sv-ytb" data-act="YouTube research" onClick={() => onSoon('YouTube research')}><StudioIcon n="play" s={16} /><b>YouTube research</b><small>From a video link</small></button>
-        <button type="button" data-act="Web sources" onClick={() => onSoon('Web sources')}><StudioIcon n="globe" s={17} /><b>Web sources</b><small>Search the web</small></button>
-        <button type="button" className="sv-bk2" data-act="Search books" onClick={() => onSoon('Search books')}><StudioIcon n="open" s={17} /><b>Search books</b><small>Coming soon</small></button>
-      </div>
-      <div className="sv-outs">
-        <span>Output</span>
-        <button type="button" className="sv-o sv-on" data-out="PDF" onClick={() => onSoon('A PDF report')}><StudioIcon n="file" s={15} />PDF report</button>
-        <button type="button" className="sv-o" data-out="Word" onClick={() => onSoon('A Word document')}><StudioIcon n="doc2" s={15} />Word document</button>
-        <button type="button" className="sv-o sv-imgo" data-out="Image" onClick={() => onSoon('Image output')}><StudioIcon n="image" s={15} />Image output</button>
-        <button type="button" className="sv-run" data-run="" onClick={() => onRun(q)} data-testid="research-composer-run">Research <StudioIcon n="arrowr" s={14} /></button>
-      </div>
-    </div>
-  );
-}
+/* His Costume AI Research box: its own file, every button doing its job (./ResearchComposer.tsx). */
+export { ResearchComposer } from './ResearchComposer';
 
 /** His search panel: menus and subjects, filtered as you type. Each result opens its page. */
 interface Found { key: string; label: string; noun: string; href: string }
@@ -368,10 +284,11 @@ export function SupportPanel({ care, hasHelp, onClose, onChat, onSoon }: {
           <span><b>Email</b><small>{care.emailSoftware}</small></span>
         </a>
       )}
-      <button type="button" className="sv-ur" data-uact="Schedule a call" onClick={() => onSoon('Schedule a call')}>
+      {/* Customer care's call form (0124), which takes his 15-minute slot since 0152; the person's requests and the team's answers are under it. */}
+      <a className="sv-ur sv-a" href="/care?call=1#call" data-uact="Schedule a call" data-testid="support-schedule-call" onClick={onClose}>
         <span className="sv-tile" style={{ '--sv-c': SV_COLOUR.whatsapp } as React.CSSProperties}><StudioIcon n="cal" s={16} /></span>
         <span><b>Schedule a call</b><small>Pick a 15-minute slot</small></span>
-      </button>
+      </a>
       {hasHelp ? (
         <button type="button" className="sv-ur" data-uact="Help centre" data-testid="support-help-centre"
           onClick={() => { onClose(); window.dispatchEvent(new Event(OPEN_HELP_EVENT)); }}>

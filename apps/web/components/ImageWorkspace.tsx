@@ -80,12 +80,16 @@ function cssToken(name: string, fallback: string): string {
   return v === '' ? fallback : v;
 }
 
-export function ImageWorkspace({ orgId }: { orgId: string }): React.ReactElement {
+export function ImageWorkspace({ orgId, initialPrompt }: {
+  orgId: string;
+  /** A prompt handed over by Costume AI Research's "Image" output (sir's research box): the question asked there. */
+  initialPrompt?: string;
+}): React.ReactElement {
   const briefs = useKeptCollection<ImageBrief[]>(IMAGE_BRIEFS, null, []);
   const glossary = useKnowledge<GlossaryDoc>(KNOWLEDGE_COLLECTIONS.glossary, EMPTY_GLOSSARY);
   const starter = useStarterTerms();
   const refs = useKnowledge<Reference[]>(KNOWLEDGE_COLLECTIONS.references, []);
-  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  const [draft, setDraft] = useState<Draft>(() => (initialPrompt === undefined ? EMPTY_DRAFT : { ...EMPTY_DRAFT, prompt: initialPrompt }));
   const [refUrl, setRefUrl] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<(typeof KINDS)[number]>('All');

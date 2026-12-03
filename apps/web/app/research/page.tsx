@@ -10,10 +10,11 @@ import { PageShell } from '../../components/PageShell';
 import { ResearchPanel } from '../../components/ResearchPanel';
 import { NoSession } from '../../components/StatePanels';
 import { apiFetch, readSession } from '../../lib/proxy';
+import { readResearchRequest } from '../../lib/research-request';
 
 export const dynamic = 'force-dynamic';
 
-export default async function Research({ searchParams }: { searchParams: Promise<{ q?: string }> }): Promise<React.ReactElement> {
+export default async function Research({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }): Promise<React.ReactElement> {
   const session = await readSession();
   const title = <>Costume AI <em>research</em></>;
   if (session === null) return <PageShell active="ai-research" title={title} crumb="Not signed in"><NoSession /></PageShell>;
@@ -22,8 +23,9 @@ export default async function Research({ searchParams }: { searchParams: Promise
   const persona = me !== null && me.ok ? me.body.persona ?? null : null;
   return (
     <PageShell active="ai-research" title={title} crumb="Search everything you keep">
-      {/* `?q=` — a question asked in the top bar's Costume AI Research box. */}
-      <ResearchPanel mode="page" persona={persona} initialQuestion={(await searchParams).q?.slice(0, 500)} />
+      {/* `?q=` — a question asked in the top bar's Costume AI Research box, with what the box was given
+          (its files, a YouTube link, the books, the web, the output asked for; lib/research-request.ts). */}
+      <ResearchPanel mode="page" persona={persona} request={readResearchRequest(await searchParams)} />
     </PageShell>
   );
 }

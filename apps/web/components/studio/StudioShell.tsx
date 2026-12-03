@@ -225,9 +225,10 @@ export function StudioShell({
       .catch(() => null)
       .then(() => { window.location.assign('/sign-in'); });
   };
-  const runResearch = (q: string): void => {
+  /* The research box hands over the Research page's address, holding the question and what it is to be researched from. */
+  const runResearch = (href: string): void => {
     close();
-    router.push(q.trim() === '' ? '/research' : `/research?q=${encodeURIComponent(q.trim())}`);
+    router.push(href);
   };
 
   /* His mousemove: the pointer's position on a hovered button, for its glow. */
@@ -352,7 +353,7 @@ export function StudioShell({
                   <span className="sv-ui"><StudioIcon n="book" s={16} /></span><span className="sv-ul">My Library</span>
                 </button>
               ) : null}
-              <button type="button" disabled={!hydrated} className="sv-ub-b" data-note="" data-tip="Notepad" onClick={() => soon('Notepad')} data-testid="studio-notepad">
+              <button type="button" disabled={!hydrated} className="sv-ub-b" data-note="" data-tip="Notepad" onClick={() => { router.push('/notes?new=1'); }} data-testid="studio-notepad">
                 <span className="sv-ui"><StudioIcon n="notepad" s={16} /></span><span className="sv-ul">Notepad</span>
               </button>
               <button type="button" disabled={!hydrated} className={`sv-ub-l sv-ub-r${cur === 'reg' ? ' sv-on' : ''}`} data-k="reg" data-tip="Register"
@@ -454,7 +455,7 @@ export function StudioShell({
         <div ref={pnRef} className={`${pnClass} sv-own`} data-pn="" style={pnPos}
           onMouseEnter={() => clearTimeout(lt.current)} onMouseLeave={sched} onDoubleClick={pin} data-testid="studio-panel">
           {cur === null ? null
-            : cur === 'rs' ? <ResearchComposer onClose={close} onSoon={soon} onRun={runResearch} />
+            : cur === 'rs' ? <ResearchComposer onClose={close} onRun={runResearch} />
               : cur === 'reg' ? <RegisterPanel me={me} onClose={close} onSignOut={signOut} />
                 : (() => { const m = menuOf(cur); return m === undefined ? null : <MixPanel menu={m} counts={counts} pageCounts={menuCounts} onClose={close} onPick={close} />; })()}
         </div>

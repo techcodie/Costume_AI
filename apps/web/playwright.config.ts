@@ -176,6 +176,8 @@ export default defineConfig({
         FAKE_PINTEREST_APP_ID: PINTEREST_TEST_APP.id,
         FAKE_PINTEREST_APP_SECRET: PINTEREST_TEST_APP.secret,
         FAKE_PEXELS_KEY: 'fake-pexels-key',
+        // The research box's web sources (Brave Search), faked: the same key on both sides.
+        FAKE_BRAVE_KEY: 'fake-brave-key',
         FAKE_FREEPIK_KEY: 'fake-freepik-key',
         // Razorpay, faked (Update 5, Prompt 11): the same keys on both sides.
         FAKE_RAZORPAY_KEY_ID: 'rzp_test_e2e',
@@ -298,6 +300,8 @@ export default defineConfig({
         PINTEREST_API_BASE: FAKE_SOURCES_ORIGIN,
         PINTEREST_OAUTH_URL: `${FAKE_SOURCES_ORIGIN}/oauth/`,
         // Stock search against the fake's Pexels endpoints (test key only).
+        // The research box's web sources, reached through MOODBOARD_FETCH_TEST_ORIGIN like every guarded GET.
+        BRAVE_SEARCH_API_KEY: 'fake-brave-key',
         PEXELS_API_KEY: 'fake-pexels-key',
         PEXELS_API_BASE: FAKE_SOURCES_ORIGIN,
         // And Freepik's Magnific API, the same way (Update 5, Prompt 10e).
