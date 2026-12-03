@@ -105,6 +105,30 @@ function sha256(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex').slice(0, 32);
 }
 
+/**
+ * A scene's content identity, with TWINS told apart.
+ *
+ * A script can repeat a scene word for word — same heading, same body (a
+ * recurring establishing shot, a beat played twice). The content hash alone
+ * gives both the same fingerprint, so both get the same `p:<fingerprint>`
+ * scene key, and every tag, analysis, costume span and log entry anchored on
+ * one lands on the other as well.
+ *
+ * The rule: the FIRST scene with a given normalized `slug body` keeps exactly
+ * the plain hash it always had, so every existing key on a script without
+ * twins (and on the first twin) is unchanged. The n-th identical repeat, n >= 2
+ * in document order, hashes `slug body#n`. `normalizeName` turns every
+ * non-alphanumeric character into a space, so no normalized content contains
+ * `#`, and a repeat's input can never equal any first occurrence's.
+ *
+ * This is identity, not position: n counts only IDENTICAL scenes, so adding,
+ * removing or reordering any scene that is not a twin leaves every
+ * fingerprint, the twins' included, as it was.
+ */
+function sceneFingerprint(content: string, twinOrdinal: number): string {
+  return sha256(twinOrdinal <= 1 ? content : `${content}#${twinOrdinal}`);
+}
+
 /** Baselines by page, for formats that have them. Empty for fdx/fountain. */
 function groupBaselines(lines: ClassifiedLine[]): Map<number, number[]> {
   const byPage = new Map<number, number[]>();
@@ -296,6 +320,8 @@ export function assembleScenes(doc: ExtractedDocument, ctx: AssembleContext): Sc
 
   const scenes: Scene[] = [];
   const slugCounts = new Map<string, number>();
+  /** How many scenes so far had each content hash — the twin rule in `sceneFingerprint`. */
+  const contentCounts = new Map<string, number>();
   let previousTime: string | null = null;
 
   for (let s = 0; s < starts.length; s += 1) {
@@ -394,6 +420,10 @@ export function assembleScenes(doc: ExtractedDocument, ctx: AssembleContext): Sc
     const occurrence = slugCounts.get(slugFingerprint) ?? 0;
     slugCounts.set(slugFingerprint, occurrence + 1);
 
+    const content = `${normalizeName(slug)} ${normalizeName(body)}`;
+    const twinOrdinal = (contentCounts.get(content) ?? 0) + 1;
+    contentCounts.set(content, twinOrdinal);
+
     // The last line of a scene is its last CONTENT line. Trailing furniture —
     // the next page's number, a (CONTINUED) footer — sits between two scenes
     // and belongs to neither, and letting it set pageEnd pushes every scene
@@ -427,7 +457,7 @@ export function assembleScenes(doc: ExtractedDocument, ctx: AssembleContext): Sc
     scenes.push({
       index: s,
       displayNumber: decision?.match.displayNumber ?? sceneNumbers.get(lineStart) ?? null,
-      fingerprint: sha256(`${normalizeName(slug)} ${normalizeName(body)}`),
+      fingerprint: sceneFingerprint(content, twinOrdinal),
       slugFingerprint,
       slugOccurrence: occurrence,
       slug,
