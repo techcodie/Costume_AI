@@ -12,9 +12,6 @@
  * by test id, never by position, except where ORDER is the claim — and there
  * the count is asserted first, so the order check cannot pass on an empty list.
  */
-import { existsSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 
 import { expect, test } from '@playwright/test';
@@ -22,9 +19,9 @@ import postgres from 'postgres';
 
 import { SOON, STUDIO_ORDER, STUDIO_SIDE, STUDIO_TOP } from '../lib/studio';
 import { clickSideItem, OWNER_URL, pageReady, type Seeded, seedOrg, useSession } from './fixtures';
+import { pageOnDisk } from './route-on-disk';
 import { openProjectsManage } from './projects-helpers';
 
-const APP_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'app');
 
 async function withSql<T>(run: (sql: postgres.Sql) => Promise<T>): Promise<T> {
   const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
@@ -87,7 +84,7 @@ test.describe('the sidebar', () => {
     ] as const) {
       await expect(page.getByTestId(`nav-${key}`)).toHaveAttribute('href', href);
       if (href.startsWith('/soon/')) expect(SOON[href.slice('/soon/'.length)], `${href} is not in SOON`).toBeDefined();
-      else expect(existsSync(path.join(APP_DIR, href, 'page.tsx')), `${href} has no page.tsx`).toBe(true);
+      else expect(pageOnDisk(href), `${href} has no page.tsx`).toBe(true);
     }
   });
 
@@ -177,7 +174,7 @@ test.describe('the Menu bar and the corner button', () => {
         const route = href.split(/[?#]/)[0] ?? href;
         if (route.startsWith('/soon/')) expect(SOON[route.slice('/soon/'.length)], `${route} is not in SOON`).toBeDefined();
         else if (route.startsWith('/studio/')) expect(STUDIO_SIDE.some((g) => `/studio/${g.slug}` === route), `${route} is no group page`).toBe(true);
-        else expect(existsSync(path.join(APP_DIR, route, 'page.tsx')), `${route} has no page.tsx`).toBe(true);
+        else expect(pageOnDisk(route), `${route} has no page.tsx`).toBe(true);
       }
       await page.keyboard.press('Escape');
       await expect(panel).not.toHaveClass(/sv-show/);

@@ -241,7 +241,8 @@ export const STUDIO_SIDE: readonly StudioGroup[] = [
     items: [
       item('Content types', 'layers', 'Film, series, ads, events and more', '/content', 'content'),
       item('Scene Analysis', 'search', 'Costume needs per scene', '/scene', 'scene-analysis'),
-      item('Scene Research', 'globe', 'Period and place', '/research', 'scene-research'),
+      /* His Scene Research tool (3 December 2026): the scenes × story frameworks × psychology → garment decisions. Costume AI Research stays in the top menu. */
+      item('Scene Research', 'globe', 'The brain of Content Studio', '/scene-research', 'scene-research'),
       item('Write Your Own Scenes', 'pen', 'Draft scenes', '/write-scenes', 'write-scenes'),
       item('Audio transcriptions', 'wave', 'From recordings', '/transcription/audio', 'audio-transcriptions'),
     ],
@@ -345,7 +346,7 @@ export const STUDIO_TAGS: Readonly<Record<string, readonly string[]>> = {
   "Measurements library": ["Sets", "Actors", "Import"],
   "Content types": ["Film", "Series", "Events"],
   "Scene Analysis": ["Needs", "Changes", "Continuity"],
-  "Scene Research": ["Period", "Place", "Sources"],
+  "Scene Research": ["Frameworks", "Brain map", "Garment strategy"],
   "Write Your Own Scenes": ["Draft", "Characters", "Places"],
   "Audio transcriptions": ["Upload", "Transcribe", "Export"],
   "Billing": ["Invoices", "Payments", "Tax"],

@@ -8,7 +8,7 @@
  * Each test asserts the thing the surface exists to say, not that a page loads.
  * A page that renders and states nothing is the failure the audit found.
  */
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
@@ -16,27 +16,13 @@ import { expect, test } from '@playwright/test';
 /* From lib/, not components/ — see lib/nav.ts for why the inventory is split. */
 import { SOON, STUDIO_SIDE } from '../lib/studio';
 import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
+import { pageOnDisk } from './route-on-disk';
 import { openProjectsManage } from './projects-helpers';
 
 const APP_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '../app');
 /** A uuid no row has: a parameterised page scanned signed out must refuse before it reads anything. */
 const NOWHERE_ID = '11111111-1111-4111-8111-111111111111';
 
-/**
- * Whether a route has a page.tsx, resolved as the router resolves it: a literal folder first, else the one
- * `[param]` folder at that level (so /components/garments is /components/[subject]). Catch-alls are not followed.
- */
-function pageOnDisk(route: string): boolean {
-  let dir = APP_DIR;
-  for (const seg of route.split('/').filter((x) => x !== '')) {
-    if (existsSync(path.join(dir, seg))) { dir = path.join(dir, seg); continue; }
-    const param = readdirSync(dir, { withFileTypes: true })
-      .find((e) => e.isDirectory() && /^\[[^.\]]+\]$/.test(e.name));
-    if (param === undefined) return false;
-    dir = path.join(dir, param.name);
-  }
-  return existsSync(path.join(dir, 'page.tsx'));
-}
 
 test.describe('what a person can now reach', () => {
   test('the nav reaches every built page, and unbuilt ones stay disabled', async ({ page, context }) => {
@@ -392,6 +378,8 @@ const SIGNED_OUT_OFFERS_FORM = [
      the Notepad, Write Your Own Scenes and Audio transcriptions. */
   '/schedules', '/call-sheets', `/call-sheets/${NOWHERE_ID}`, '/consult', '/consult/design', '/notes',
   '/write-scenes', '/transcription/audio',
+  /* His Scene Research tool (3 December 2026). */
+  '/scene-research',
   '/scene', '/costume', '/cast', '/characters', '/measurements',
   '/measurements/specs', '/measurements/families', '/measurements/analytics',
   '/summary', '/history', '/dashboard', '/budget', '/budget/actuals',
