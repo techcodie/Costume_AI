@@ -363,6 +363,15 @@ describe('the workspace routes', () => {
     const added = (r.json() as Ws).costumes.find((c) => c.kind === 'added');
     expect(added?.sceneKeys).toEqual(keys);
     expect((r.json() as Ws).characters.find((c) => c.name === 'SOLDIERS')?.standing).toBe('group');
+    // A scene the draft does not have is refused by name, and nothing is written: a key nobody can resolve
+    // would be stored as a scene the costume is in and then drawn as no scene at all.
+    const before = (await ws()).costumes.length;
+    const stray = await send('POST', `/v1/projects/${projectId}/budget-costumes`, {
+      character: 'SOLDIERS', label: 'Stray kit', quantity: 1, sceneKeys: [...keys.slice(0, 1), 'p:0000000000000000000000000000dead'],
+    });
+    expect(stray.statusCode, stray.body).toBe(400);
+    expect((stray.json() as { error: string }).error).toContain('1 scene this draft does not have: p:0000000000000000000000000000dead');
+    expect((await ws()).costumes.length).toBe(before);
     const fill = await send('POST', `/v1/projects/${projectId}/budget-lines/fill`, { costume: added?.id });
     expect(fill.statusCode, fill.body).toBe(200);
     const filled = (fill.json() as Ws).costumes.find((c) => c.id === added?.id);

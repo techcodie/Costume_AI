@@ -71,14 +71,26 @@ async function referenceOf(tx: OrgTx, imageId: string): Promise<{ id: string; ch
   return r === undefined || r.character_id === null ? null : { id: r.id, characterId: r.character_id, projectId: r.project_id, archived: r.archived };
 }
 
-/** Pence-exact money from rupees as typed, or null for blank; a refusal sentence otherwise. */
-function minorFrom(raw: unknown, key: string): { ok: true; value: number | null } | { ok: false; error: string } {
+/**
+ * Paise-exact money from rupees as typed, or null for blank; a refusal sentence otherwise. Only a number or
+ * its text: `String([5])` is "5" and `Number('')` is 0, so anything else would be coerced into an amount
+ * nobody typed. More than two decimal places is refused rather than rounded into a paisa nobody typed.
+ */
+export function minorFrom(raw: unknown, key: string): { ok: true; value: number | null } | { ok: false; error: string } {
   if (raw === null || raw === undefined || (typeof raw === 'string' && raw.trim() === '')) return { ok: true, value: null };
-  const n = typeof raw === 'number' ? raw : Number(String(raw).trim());
+  if (typeof raw !== 'number' && typeof raw !== 'string') return { ok: false, error: `${key} must be a non-negative amount in rupees` };
+  const n = typeof raw === 'number' ? raw : Number(raw.trim());
   if (!Number.isFinite(n) || n < 0) return { ok: false, error: `${key} must be a non-negative amount in rupees` };
+  if (Math.round(n * 100) / 100 !== n) return { ok: false, error: `${key} has at most two decimal places (paise)` };
   const minor = Math.round(n * 100);
   if (!Number.isSafeInteger(minor)) return { ok: false, error: `${key} is too large` };
   return { ok: true, value: minor };
+}
+
+/** A position on the image, 0–1 across or down. A number only: `Number(null)`, `Number('')` and `Number([])` are 0, a pin nobody placed. */
+export function axisFrom(raw: unknown, axis: 'x' | 'y'): { ok: true; value: number } | { ok: false; error: string } {
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0 || raw > 1) return { ok: false, error: `${axis} must be a number between 0 and 1` };
+  return { ok: true, value: Math.round(raw * 1e6) / 1e6 };
 }
 
 export function registerCharacterTabs(app: FastifyInstance, orgRoute: OrgRouteWrapper, storage: Storage): void {
@@ -470,9 +482,9 @@ export function registerCharacterTabs(app: FastifyInstance, orgRoute: OrgRouteWr
     }
     for (const axis of ['x', 'y'] as const) {
       if (!(axis in b) && !creating) continue;
-      const n = Number(b[axis]);
-      if (!Number.isFinite(n) || n < 0 || n > 1) return `${axis} must be between 0 and 1`;
-      out.set(axis, Math.round(n * 1e6) / 1e6);
+      const a = axisFrom(b[axis], axis);
+      if (!a.ok) return a.error;
+      out.set(axis, a.value);
     }
     return out;
   };

@@ -26,6 +26,8 @@ import {
   groupCut, productionOf, readGarments, readSettings, readWorkspace, type Workspace,
 } from '../budget/workspace.js';
 import { budgetFor } from '../budget/service.js';
+import { breakdownKeyOf } from '../breakdown/keys.js';
+import { loadBreakdown } from '../scene-dto.js';
 import { readLine } from './budget-plan.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -436,8 +438,13 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
     return null;
   }
 
-  /** Validates a costume's editable fields: label, garment, quantity, and (for an added one) character and scenes. */
-  async function readCostume(tx: OrgTx, b: Body, added: boolean, creating: boolean): Promise<
+  /**
+   * Validates a costume's editable fields: label, garment, quantity, and (for an added one) character and scenes.
+   * A scene is named by its DERIVED key, and only a key the draft's breakdown has now is taken — or one the
+   * costume already holds, so a costume whose scene a later re-parse merged away can still be edited. A key
+   * nobody can resolve would be stored as a scene the costume "is in" and then silently drawn as no scene.
+   */
+  async function readCostume(tx: OrgTx, b: Body, added: boolean, creating: boolean, scriptId: string, held: readonly string[] = []): Promise<
     { ok: true; v: { label?: string | null; garmentId?: string | null; quantity?: number; character?: string; sceneKeys?: string[] } } | { ok: false; errors: string[] }> {
     const errors: string[] = [];
     const v: { label?: string | null; garmentId?: string | null; quantity?: number; character?: string; sceneKeys?: string[] } = {};
@@ -463,7 +470,18 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
         const s = b['sceneKeys'];
         if (!Array.isArray(s) || s.length > 2000 || !s.every((k) => typeof k === 'string' && SCENE_KEY.test(k))) {
           errors.push('sceneKeys must be scene keys (p:, m: or a:)');
-        } else v.sceneKeys = [...new Set(s as string[])];
+        } else {
+          const keys = [...new Set(s as string[])];
+          const fresh = keys.filter((k) => !held.includes(k));
+          if (fresh.length > 0) {
+            const live = new Set((await loadBreakdown(tx, scriptId)).scenes.map(breakdownKeyOf));
+            const unknown = fresh.filter((k) => !live.has(k));
+            if (unknown.length > 0) {
+              errors.push(`sceneKeys names ${unknown.length} scene${unknown.length === 1 ? '' : 's'} this draft does not have: ${unknown.slice(0, 5).join(', ')}${unknown.length > 5 ? ', …' : ''}`);
+            }
+          }
+          v.sceneKeys = keys;
+        }
       }
     } else if (has(b, 'character') || has(b, 'sceneKeys')) {
       errors.push('a costume from the script takes its character and scenes from the script');
@@ -480,7 +498,7 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
     if (d.archived) return reply.code(409).send({ error: ARCHIVED_SENTENCE });
     if (d.scriptId === null) return reply.code(409).send({ error: 'there is no script yet', detail: 'Upload a script to plan its costumes.' });
     if (d.locked !== null) return refuseLocked(reply, d.locked.by);
-    const read = await readCostume(tx, body(request), true, true);
+    const read = await readCostume(tx, body(request), true, true, d.scriptId);
     if (!read.ok) return reply.code(400).send({ error: read.errors.join('; '), errors: read.errors });
     const v = read.v;
     await tx`insert into budget_costumes (org_id, project_id, script_id, character_name, label, garment_id, quantity, scene_keys, created_by)
@@ -499,7 +517,9 @@ export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRoute
     const c = await costumeOf(tx, projectId, d.scriptId, (request.params as { costume: string }).costume);
     if (c === null) return reply.code(404).send({ error: 'costume not found' });
     if (d.locked !== null) return refuseLocked(reply, d.locked.by);
-    const read = await readCostume(tx, body(request), c.kind === 'added', false);
+    const [heldRow] = c.kind === 'added'
+      ? await tx<{ scene_keys: string[] }[]>`select scene_keys from budget_costumes where id = ${c.rowId}::uuid` : [];
+    const read = await readCostume(tx, body(request), c.kind === 'added', false, d.scriptId, heldRow?.scene_keys ?? []);
     if (!read.ok) return reply.code(400).send({ error: read.errors.join('; '), errors: read.errors });
     const v = read.v;
     let rowId = c.rowId;

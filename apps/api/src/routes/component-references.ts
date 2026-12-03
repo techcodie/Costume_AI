@@ -28,7 +28,7 @@
  * Every write is validated whole before anything is written: orgRoute commits
  * unless the handler throws, so a refusal after a write would keep the write.
  */
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { ARCHIVED_SENTENCE, type OrgRouteWrapper } from '../app.js';
 import { recordActivity } from '../activity.js';
@@ -477,7 +477,30 @@ export function registerComponentReferences(app: FastifyInstance, orgRoute: OrgR
     if (!plan.ok) return reply.code(plan.status).send({ error: plan.error });
     const p = plan.value;
 
-    /* Every check has passed; from here on, only writes. */
+    /*
+     * Every check has passed; from here on, only writes — in ONE SAVEPOINT. Two first saves of the same
+     * picture (or type) by the same person at once both read "no save yet" and both insert; the second
+     * meets component_saves_one_per_picture / _one_per_type. Answered as a 409 with the board and pin it
+     * made rolled back with it, not a 500, and not a 409 that keeps a half-written save (orgRoute commits
+     * whatever a handler that RETURNS wrote).
+     */
+    let id: string;
+    try {
+      id = await tx.savepoint(async (sp) => writeSave(sp as unknown as OrgTx, membership, request, p));
+    } catch (error) {
+      const e = error as { code?: string; constraint_name?: string };
+      if (e.code === '23505' && (e.constraint_name === 'component_saves_one_per_picture' || e.constraint_name === 'component_saves_one_per_type')) {
+        return reply.code(409).send({ error: 'it was saved at the same moment', detail: 'Another save of this by you landed first. Save again to change it.' });
+      }
+      throw error;
+    }
+    const [saved] = await tx<SaveRow[]>`select ${tx.unsafe(SAVE_SELECT)} from ${tx.unsafe(SAVE_FROM)} where s.id = ${id}::uuid`;
+    if (saved === undefined) throw new Error('component save vanished after write');
+    return reply.code(p.existingId === null ? 201 : 200).send({ save: saveShape(saved) });
+  }));
+
+  /** The writes of one save, as planned: the board and its pin when asked for, then the save itself. Returns the save's id. */
+  const writeSave = async (tx: OrgTx, membership: { orgId: string; userId: string }, request: FastifyRequest, p: SavePlan): Promise<string> => {
     let boardId: string | null = null;
     let boardImageId: string | null = null;
     if (p.board !== null && p.picture !== null) {
@@ -516,31 +539,25 @@ export function registerComponentReferences(app: FastifyInstance, orgRoute: OrgR
       note: p.note, visibility: p.visibility, members: p.members,
     };
     // A production archived between the check and the write is refused by 0133's trigger; orgRoute answers 409.
-    let id: string;
-    {
-      if (p.existingId !== null) {
-        await tx`update component_saves set destinations = ${cols.destinations}, project_id = ${cols.project_id}, scene_key = ${cols.scene_key},
-                   scene_label = ${cols.scene_label}, character_id = ${cols.character_id}, billing = ${cols.billing},
-                   moodboard_id = ${cols.moodboard_id}, moodboard_image_id = ${cols.moodboard_image_id}, note = ${cols.note},
-                   visibility = ${cols.visibility}, members = ${cols.members}::uuid[], updated_at = now()
-                 where id = ${p.existingId}::uuid`;
-        id = p.existingId;
-      } else {
-        const [row] = await tx<{ id: string }[]>`
-          insert into component_saves (org_id, user_id, picture_id, subject, category, tab, type, destinations, project_id, scene_key, scene_label,
-                                       character_id, billing, moodboard_id, moodboard_image_id, note, visibility, members)
-          values (${membership.orgId}::uuid, ${membership.userId}::uuid, ${p.picture?.id ?? null}, ${p.path.subject}, ${p.path.category}, ${p.path.tab},
-                  ${p.path.type}, ${cols.destinations}, ${cols.project_id}, ${cols.scene_key}, ${cols.scene_label}, ${cols.character_id}, ${cols.billing},
-                  ${cols.moodboard_id}, ${cols.moodboard_image_id}, ${cols.note}, ${cols.visibility}, ${cols.members}::uuid[])
-          returning id`;
-        if (row === undefined) throw new Error('component save insert returned no row');
-        id = row.id;
-      }
+    if (p.existingId !== null) {
+      // By id AND owner. A save removed in another tab since it was read updates nothing, and is made again below.
+      const moved = await tx<{ id: string }[]>`update component_saves set destinations = ${cols.destinations}, project_id = ${cols.project_id}, scene_key = ${cols.scene_key},
+                 scene_label = ${cols.scene_label}, character_id = ${cols.character_id}, billing = ${cols.billing},
+                 moodboard_id = ${cols.moodboard_id}, moodboard_image_id = ${cols.moodboard_image_id}, note = ${cols.note},
+                 visibility = ${cols.visibility}, members = ${cols.members}::uuid[], updated_at = now()
+               where id = ${p.existingId}::uuid and user_id = ${membership.userId}::uuid returning id`;
+      if (moved[0] !== undefined) return moved[0].id;
     }
-    const [saved] = await tx<SaveRow[]>`select ${tx.unsafe(SAVE_SELECT)} from ${tx.unsafe(SAVE_FROM)} where s.id = ${id}::uuid`;
-    if (saved === undefined) throw new Error('component save vanished after write');
-    return reply.code(p.existingId === null ? 201 : 200).send({ save: saveShape(saved) });
-  }));
+    const [row] = await tx<{ id: string }[]>`
+      insert into component_saves (org_id, user_id, picture_id, subject, category, tab, type, destinations, project_id, scene_key, scene_label,
+                                   character_id, billing, moodboard_id, moodboard_image_id, note, visibility, members)
+      values (${membership.orgId}::uuid, ${membership.userId}::uuid, ${p.picture?.id ?? null}, ${p.path.subject}, ${p.path.category}, ${p.path.tab},
+              ${p.path.type}, ${cols.destinations}, ${cols.project_id}, ${cols.scene_key}, ${cols.scene_label}, ${cols.character_id}, ${cols.billing},
+              ${cols.moodboard_id}, ${cols.moodboard_image_id}, ${cols.note}, ${cols.visibility}, ${cols.members}::uuid[])
+      returning id`;
+    if (row === undefined) throw new Error('component save insert returned no row');
+    return row.id;
+  };
 
   app.delete('/v1/component-saves/:id', orgRoute(async ({ tx, membership, request, reply }) => {
     const id = (request.params as { id: string }).id;

@@ -416,18 +416,25 @@ export function computeWorkspace(w: WsInputs): WsComputed {
 
 /**
  * His "cut group / background sets by 10%", as Apply will write it: each group costume priced from the
- * rate card, with more than one set, loses a tenth of its sets rounded, and at least one, never all —
- * so the saving offered is exactly the saving applied (a 2-set group loses one, a 15-set group two).
+ * rate card, with more than one set, loses a tenth of its sets rounded, and at least one, never all
+ * (a 2-set group loses one, a 15-set group two).
+ *
+ * THE SAVING IS THE COSTUME'S PRICE NOW MINUS ITS PRICE AT THE NEW SETS, by the one pricing function — so
+ * the saving offered is exactly the saving applied. A per-set average × the sets cut is not: each category
+ * is rounded at the tier separately, and the average was off by a paisa on about a third of the cases.
  */
-export function groupCut(w: Pick<WsInputs, 'characters' | 'costumes'>, prices: Record<string, WsCostumePrice>):
+export function groupCut(w: Pick<WsInputs, 'characters' | 'costumes' | 'garments' | 'currency' | 'settings'>, prices: Record<string, WsCostumePrice>):
   { id: string; budgetCostumeId: string | null; from: number; to: number; savingMinor: number }[] {
   const groups = new Set(w.characters.filter((c) => c.standing === 'group').map((c) => c.name));
+  const garments = new Map(w.garments.map((g) => [g.id, g]));
   return w.costumes
     .filter((c) => groups.has(c.character) && c.quantity > 1 && prices[c.id]?.source === 'garment')
     .map((c) => {
       const to = c.quantity - Math.max(1, Math.round(c.quantity * 0.1));
-      const each = (prices[c.id]?.totalMinor ?? 0) / c.quantity;
-      return { id: c.id, budgetCostumeId: c.budgetCostumeId, from: c.quantity, to, savingMinor: Math.round(each * (c.quantity - to)) };
+      const now = prices[c.id]?.totalMinor ?? 0;
+      const after = priceCostume({ ...c, quantity: to }, garments, w.currency, w.settings.priceTier);
+      if (after.source !== 'garment') throw new Error(`impossible: group costume ${c.id} is priced from its garment at ${c.quantity} sets and not at ${to}`);
+      return { id: c.id, budgetCostumeId: c.budgetCostumeId, from: c.quantity, to, savingMinor: now - after.totalMinor };
     });
 }
 
