@@ -47,7 +47,7 @@ export const NOTIFICATION_KINDS: Record<string, string> = {
 let importersRegistered = false;
 
 /** Where care mail goes: the setting, read under the member's context. 0129 seeds it and its CHECK keeps it an address. */
-async function careAddress(tx: OrgTx): Promise<string> {
+export async function careAddress(tx: OrgTx): Promise<string> {
   const [row] = await tx<{ value: unknown }[]>`select value from platform_settings where key = ${CARE_MAIL_KEY}`;
   if (typeof row?.value !== 'string') throw new Error(`impossible: the platform setting ${CARE_MAIL_KEY} is not an address (0129 seeds one; its CHECK requires one)`);
   return row.value;
@@ -175,7 +175,8 @@ export function registerMessaging(app: FastifyInstance, orgRoute: OrgRouteWrappe
     const topic = typeof b['topic'] === 'string' && (CALL_TOPICS as readonly string[]).includes(b['topic']) ? b['topic'] : null;
     const date = typeof b['date'] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b['date']) ? b['date'] : null;
     const time = typeof b['time'] === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(b['time']) ? b['time'] : null;
-    const minutes = b['minutes'] === 30 || b['minutes'] === 45 || b['minutes'] === 60 ? b['minutes'] : null;
+    // 15 since 0152: the teacher's Support panel offers "Pick a 15-minute slot".
+    const minutes = b['minutes'] === 15 || b['minutes'] === 30 || b['minutes'] === 45 || b['minutes'] === 60 ? b['minutes'] : null;
     const zone = text(b['timeZone'], 64);
     const name = text(b['name'], 120);
     const email = typeof b['email'] === 'string' && EMAIL.test(b['email'].trim()) ? b['email'].trim() : null;

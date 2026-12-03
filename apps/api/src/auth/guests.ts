@@ -23,7 +23,8 @@ const EXACT = new Set(['/v1/me', '/v1/roles', '/v1/events', '/v1/files/:id/url',
   /* preview36 completion: Customer care is every role's. The care addresses (platform settings), the two
      requests — kept under this studio, with the guest as their author, read by nobody in it — the
      platform's training videos, and the state of a mail: a guest reads only a mail they sent (routes/mail.ts). */
-  '/v1/care', '/v1/care/messages', '/v1/care/calls', '/v1/care/training-videos', '/v1/care/training-videos/:id/url', '/v1/mail/:id/status',
+  /* 0152: the calls a guest asked for, and the team's answer — their own rows only (routes/consult.ts). */
+  '/v1/care', '/v1/care/messages', '/v1/care/calls', '/v1/care/calls/mine', '/v1/care/training-videos', '/v1/care/training-videos/:id/url', '/v1/mail/:id/status',
   /* …and the studio a guest is in: its id, name and whether it is demo data (orgs.source), which the demo
      banner asks on every page. A guest knows the id (their own header) and the name (/v1/me's orgName). */
   '/v1/orgs/current']);

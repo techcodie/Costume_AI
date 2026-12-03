@@ -67,15 +67,16 @@ function ffmpeg(args: string[]): void {
   }
 }
 
-/** A stored video with a transcript: an org_files row, its object in storage, a video and a transcript. */
-async function videoWithTranscript(file: string, transcriptId: string): Promise<void> {
+/** A stored video (or recording) with a transcript: an org_files row, its object in storage, a video and a transcript. */
+async function videoWithTranscript(file: string, transcriptId: string, kind: 'video' | 'audio' = 'video'): Promise<void> {
   const bytes = readFileSync(file);
   const sha = createHash('sha256').update(bytes).digest('hex');
   const key = storageKeyFor(ORG, 'org', sha);
-  await storage.put(key, bytes, 'video/mp4');
+  const type = kind === 'audio' ? 'audio/mp4' : 'video/mp4';
+  await storage.put(key, bytes, type);
   const by = users['designer'] ?? '';
   const [f] = await owner<{ id: string }[]>`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
-    values (${ORG}, 'video', ${key}, ${sha}, ${bytes.length}, 'video/mp4', ${path.basename(file)}, ${by}) returning id`;
+    values (${ORG}, ${kind}, ${key}, ${sha}, ${bytes.length}, ${type}, ${path.basename(file)}, ${by}) returning id`;
   const [v] = await owner<{ id: string }[]>`insert into transcript_videos (org_id, client_id, title, file_id, created_by)
     values (${ORG}, ${`v-${randomUUID()}`}, 'Fitting', ${f?.id ?? ''}, ${by}) returning id`;
   await owner`insert into transcripts (org_id, client_id, video_id, title, created_by) values (${ORG}, ${transcriptId}, ${v?.id ?? ''}, 'Fitting', ${by})`;
@@ -86,6 +87,8 @@ beforeAll(async () => {
   ffmpeg(['-f', 'lavfi', '-i', 'sine=frequency=440:duration=180', '-f', 'lavfi', '-i', 'color=c=black:s=64x64:d=180',
     '-shortest', '-c:v', 'mpeg4', '-q:v', '31', '-c:a', 'aac', '-b:a', '32k', path.join(dir, 'clip.mp4')]);
   ffmpeg(['-f', 'lavfi', '-i', 'color=c=black:s=64x64:d=5', '-c:v', 'mpeg4', '-q:v', '31', path.join(dir, 'silent.mp4')]);
+  // Audio transcriptions: a recording with no picture at all, as an .m4a.
+  ffmpeg(['-f', 'lavfi', '-i', 'sine=frequency=330:duration=120', '-c:a', 'aac', '-b:a', '32k', path.join(dir, 'recording.m4a')]);
 
   await resetSchema(OWNER_URL);
   await migrate(OWNER_URL);
@@ -98,6 +101,7 @@ beforeAll(async () => {
   }
   await videoWithTranscript(path.join(dir, 'clip.mp4'), 't-clip');
   await videoWithTranscript(path.join(dir, 'silent.mp4'), 't-silent');
+  await videoWithTranscript(path.join(dir, 'recording.m4a'), 't-recording', 'audio');
   const by = users['designer'] ?? '';
   const [yt] = await owner<{ id: string }[]>`insert into transcript_videos (org_id, client_id, title, video_url, created_by)
     values (${ORG}, 'v-yt', 'Interview', 'https://www.youtube.com/watch?v=abc', ${by}) returning id`;
@@ -177,6 +181,21 @@ describe('transcribing an uploaded video', () => {
 
   it('another studio’s transcript is not found', async () => {
     expect((await transcribe('t-clip', 'outsider', OTHER)).statusCode).toBe(404);
+  });
+
+  // Audio transcriptions: an uploaded recording, through the same job.
+  it('is the same job on a recording as on a video: timed lines, real progress, the same label', async () => {
+    const r = await transcribe('t-recording');
+    expect(r.statusCode, r.body).toBe(202);
+    await runner().idle();
+    const s = await status('t-recording');
+    // 120 s of sound in 60 s chunks: two chunks, and the fake transcriber's three lines for each.
+    expect(s.job).toMatchObject({ status: 'done', done: 2, total: 2, error: null, linesWritten: 6 });
+    expect(s.transcribedBy).toBe('fake:fake-transcriber');
+    const lines = await owner<{ at_text: string }[]>`
+      select l.at_text from transcript_lines l join transcripts t on t.id = l.transcript_id
+      where t.client_id = 't-recording' order by l.position`;
+    expect(lines.map((l) => l.at_text)).toEqual(['0:00', '0:20', '0:40', '1:00', '1:20', '1:40']);
   });
 
   it('the month’s AI budget used stops it, with the renewal date', async () => {

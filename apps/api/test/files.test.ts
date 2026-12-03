@@ -149,7 +149,8 @@ describe('presign and confirm', () => {
     const t = await app.inject({ method: 'POST', url: '/v1/files/presign', headers: auth('designerA', ORG_A),
       payload: { kind: 'document', sha256: 'a'.repeat(64), byteSize: 10, contentType: 'text/html', name: 'page.html' } });
     expect(t.statusCode).toBe(400);
-    expect(t.json().error).toBe('a document file must be one of application/pdf, image/png, image/jpeg');
+    // A Word document (.docx) joined the document kind for the research box's Attach (sir's 30 November file); text never did.
+    expect(t.json().error).toBe('a document file must be one of application/pdf, image/png, image/jpeg, application/vnd.openxmlformats-officedocument.wordprocessingml.document');
   });
 
   it('storageKey in a request is refused by name, on presign and on confirm', async () => {

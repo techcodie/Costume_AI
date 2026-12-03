@@ -160,8 +160,11 @@ const COLLECTIONS: Record<string, Collection> = {
         table: 'transcript_videos',
         fields: [
           t('title', 'title', 200, true), { key: 'url', column: 'video_url', spec: { kind: 'link', max: 1000 } },
-          { key: 'fileId', column: 'file_id', spec: { kind: 'file', fileKind: 'video' } },
+          // An uploaded video, or an uploaded recording (Audio transcriptions): the same transcript, lines and job either way.
+          { key: 'fileId', column: 'file_id', spec: { kind: 'file', fileKind: ['video', 'audio'] } },
         ],
+        // The file's type, read back so a page can tell a recording from a video (audio/… or video/…).
+        fileMeta: [{ column: 'file_id', typeKey: 'fileType' }],
         stamps: { addedAt: 'created_at' },
       },
       transcripts: {

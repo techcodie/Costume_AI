@@ -214,6 +214,22 @@ describe('image briefs and transcripts', () => {
     const gone = await put('designer', '/v1/kept/transcription', { transcripts: { items: [], removed: ['t-1'] } });
     expect(part(gone.json(), 'lines')).toEqual([]);
   });
+
+  // Audio transcriptions: an uploaded recording is a transcript's media as a video is; its type comes back so the page can tell them apart.
+  it('an uploaded recording is a transcript’s media, read back as audio; a picture is refused', async () => {
+    const audio = await fileRow(ORG, users['designer'] ?? '', 'audio', 'audio/mpeg');
+    const r = await put('designer', '/v1/kept/transcription', {
+      videos: { items: [{ id: 'v-audio', title: 'Fitting call', url: '', fileId: audio }] },
+      transcripts: { items: [{ id: 't-audio', videoId: 'v-audio', title: 'Fitting call', folder: 'Transcripts' }] },
+    });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(part(r.json(), 'videos').find((v) => v.id === 'v-audio')).toMatchObject({ fileId: audio, fileType: 'audio/mpeg' });
+    expect(await owner`select file_id from transcript_videos where client_id = 'v-audio'`).toEqual([{ file_id: audio }]);
+    const picture = await fileRow(ORG, users['designer'] ?? '', 'picture', 'image/png');
+    const refused = await put('designer', '/v1/kept/transcription', { videos: { items: [{ id: 'v-pic', title: 'Still', url: '', fileId: picture }] } });
+    expect(refused.statusCode).toBe(400);
+    expect(await owner`select id from transcript_videos where client_id = 'v-pic'`).toEqual([]);
+  });
 });
 
 describe('importing what a browser kept', () => {

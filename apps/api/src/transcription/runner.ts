@@ -115,7 +115,7 @@ export function createTranscriptionRunner(options: {
       join transcript_videos v on v.id = t.video_id
       join org_files f on f.id = v.file_id
       where t.id = ${job.transcript_id}::uuid`);
-    if (video === undefined) { await fail(orgId, jobId, transcript, 'The video was removed before it could be transcribed.'); return; }
+    if (video === undefined) { await fail(orgId, jobId, transcript, 'The video or recording was removed before it could be transcribed.'); return; }
 
     const dir = await mkdtemp(path.join(os.tmpdir(), 'costume-transcribe-'));
     try {

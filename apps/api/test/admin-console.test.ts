@@ -106,6 +106,8 @@ describe('every platform action is in the audit log, once, with its reason', () 
   let reportId = '';
   let sessionId = '';
   let careId = '';
+  let consultId = '';
+  let callId = '';
   let videoId = '';
   let secondVideo = '';
 
@@ -123,6 +125,11 @@ describe('every platform action is in the audit log, once, with its reason', () 
     reportId = (rep.json() as { id: string }).id;
     sessionId = await one(owner<{ id: string }[]>`select app.auth_session_start(${who.owner.id}::uuid, ${STUDIO}::uuid, ${'e'.repeat(64)}, 'test') as id`);
     careId = await one(owner<{ id: string }[]>`insert into care_messages (org_id, user_id, subject, body) values (${STUDIO}, ${who.owner.id}, 'Invoices', 'Where is my invoice?') returning id`);
+    // 0152: a Consult us request to move, and a call to confirm.
+    consultId = await one(owner<{ id: string }[]>`insert into consult_requests (org_id, user_id, service, message, contact_name, contact_email)
+      values (${STUDIO}, ${who.owner.id}, 'ask', 'Do you train assistants?', 'Owner', 'owner@console.test') returning id`);
+    callId = await one(owner<{ id: string }[]>`insert into call_requests (org_id, user_id, topic, on_date, at_time, minutes, time_zone, name, email)
+      values (${STUDIO}, ${who.owner.id}, 'Support', '2026-12-10', '11:30', 15, 'Asia/Kolkata', 'Owner', 'owner@console.test') returning id`);
     await owner`insert into org_closures (org_id, org_name, requested_by, reason, requested_at, scheduled_for)
       values (${OTHER}, 'Poster Studio', ${who.poster.id}, 'Wrapping up', now(), now() + interval '14 days')`;
     for (const n of [1, 2]) {
@@ -153,6 +160,8 @@ describe('every platform action is in the audit log, once, with its reason', () 
     { name: 'switch a feature off', action: 'feature.set', target: () => 'feature.aiText', call: (r) => as('admin', 'PUT', '/v1/admin/features/aiText', { on: false, ...(r === undefined ? {} : { reason: r }) }) },
     { name: 'switch it on again', action: 'feature.set', target: () => 'feature.aiText', call: (r) => as('admin', 'PUT', '/v1/admin/features/aiText', { on: true, ...(r === undefined ? {} : { reason: r }) }) },
     { name: 'mark a care message handled', action: 'care.handled', target: () => careId, call: (r) => as('admin', 'POST', `/v1/admin/care-queue/care_message/${careId}/handled`, r === undefined ? {} : { reason: r }) },
+    { name: 'move a consult request', action: 'consult.status', target: () => consultId, call: (r) => as('admin', 'POST', `/v1/admin/consult-queue/${consultId}/status`, { status: 'in_progress', ...(r === undefined ? {} : { reason: r }) }) },
+    { name: 'confirm a call', action: 'care.call.decide', target: () => callId, call: (r) => as('admin', 'POST', `/v1/admin/care-queue/call_request/${callId}/decision`, { decision: 'confirmed', ...(r === undefined ? {} : { reason: r }) }) },
     { name: 'cancel a scheduled closure', action: 'org.closure.cancel', target: () => OTHER, call: (r) => as('admin', 'DELETE', `/v1/admin/orgs/${OTHER}/closure${r === undefined ? '' : `?reason=${encodeURIComponent(r)}`}`) },
     { name: 'hide a published lead', action: 'lead.hide', target: () => publicLead, call: (r) => as('admin', 'POST', '/v1/admin/moderation/hide', { kind: 'lead', id: publicLead, ...(r === undefined ? {} : { reason: r }) }) },
     { name: 'dismiss a report', action: 'report.dismiss', target: () => reportId, call: (r) => as('admin', 'POST', `/v1/admin/moderation/${reportId}/dismiss`, r === undefined ? {} : { reason: r }) },

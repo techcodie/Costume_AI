@@ -25,7 +25,9 @@
 import type { Membership, OrgTx } from '../org-context.js';
 import { STARTER_TERMS } from '../knowledge/starter-terms.js';
 
-export type ResearchKind = 'Glossary' | 'Knowledge base' | 'Saved link' | 'Research note' | 'Inspiration' | 'Production glossary';
+export type ResearchKind = 'Glossary' | 'Knowledge base' | 'Saved link' | 'Research note' | 'Inspiration' | 'Production glossary'
+  /* The research box's own (sources.ts): a file attached to the question, a book on the shelf, a kept YouTube transcript, the web. */
+  | 'Attachment' | 'Book' | 'YouTube transcript' | 'Web';
 
 export interface ResearchHit {
   kind: ResearchKind;
@@ -82,8 +84,11 @@ function excerptOf(text: string): string {
   return t.length > 260 ? `${t.slice(0, 260)}…` : t;
 }
 
+/** The kinds this file's search reads from the library itself. */
+type LibraryKind = Exclude<ResearchKind, 'Attachment' | 'Book' | 'YouTube transcript' | 'Web'>;
+
 interface Row {
-  kind: ResearchKind; ref: string; ref2: string | null; title: string; text: string; url: string | null;
+  kind: LibraryKind; ref: string; ref2: string | null; title: string; text: string; url: string | null;
   rank: number; hits: number; kind_order: number; ord1: number; ord2: Date | string | null;
 }
 
