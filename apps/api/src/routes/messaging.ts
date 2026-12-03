@@ -46,6 +46,13 @@ export const NOTIFICATION_KINDS: Record<string, string> = {
 
 let importersRegistered = false;
 
+/**
+ * Call requests one person may send in a day. Each mails a confirmation, with an invitation attached, to the address
+ * the person typed — so without a ceiling a signed-in account could have the platform mail anyone, as often as it
+ * liked. The same ten as Consult (routes/consult.ts CONSULT_REQUESTS_A_DAY); the eleventh is a 429 and writes nothing.
+ */
+export const CALL_REQUESTS_A_DAY = 10;
+
 /** Where care mail goes: the setting, read under the member's context. 0129 seeds it and its CHECK keeps it an address. */
 export async function careAddress(tx: OrgTx): Promise<string> {
   const [row] = await tx<{ value: unknown }[]>`select value from platform_settings where key = ${CARE_MAIL_KEY}`;
@@ -81,7 +88,8 @@ export function registerMessaging(app: FastifyInstance, orgRoute: OrgRouteWrappe
       },
     });
   }
-  const text = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim() !== '' && v.trim().length <= max ? v.trim() : null);
+  // NUL is no text: Postgres cannot store it (22021), so a value carrying one is treated as missing — a 400 naming the field, not a 500.
+  const text = (v: unknown, max: number): string | null => (typeof v === 'string' && !v.includes('\u0000') && v.trim() !== '' && v.trim().length <= max ? v.trim() : null);
 
   /* ── the bell ── */
   app.get('/v1/notifications', orgRoute(async ({ tx, membership, request, reply }) => {
@@ -185,6 +193,12 @@ export function registerMessaging(app: FastifyInstance, orgRoute: OrgRouteWrappe
     }
     try { new Intl.DateTimeFormat('en', { timeZone: zone }); } catch { return reply.code(400).send({ error: 'That time zone is not one we know.' }); }
     const page = text(b['page'], 300);
+    // A valid request, but not an unlimited number: each one mails the address the person typed (Consult's ceiling, CONSULT_REQUESTS_A_DAY).
+    const [asked] = await tx<{ n: number }[]>`
+      select count(*)::int as n from call_requests where user_id = ${membership.userId}::uuid and created_at > now() - interval '1 day'`;
+    if ((asked?.n ?? 0) >= CALL_REQUESTS_A_DAY) {
+      return reply.code(429).send({ error: `That is the limit of ${CALL_REQUESTS_A_DAY} call requests a day. The team has the ones you sent; try again tomorrow.` });
+    }
     const [row] = await tx<{ id: string; created_at: Date }[]>`insert into call_requests (org_id, user_id, topic, on_date, at_time, minutes, time_zone, name, email, page)
       values (${membership.orgId}, ${membership.userId}, ${topic}, ${date}, ${time}, ${minutes}, ${zone}, ${name}, ${email}, ${page}) returning id, created_at`;
     const careEmail = await careAddress(tx);

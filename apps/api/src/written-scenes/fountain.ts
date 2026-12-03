@@ -44,6 +44,8 @@ export interface Problem { sceneId: string; elementId: string | null; message: s
 
 /** The parser's heading prefix (extract/fountain.ts `RE_SCENE_PREFIX`). */
 const SCENE_PREFIX = /^(INT\.?\/EXT|EXT\.?\/INT|I\.?\/E|INT|EXT|EST)[.\s/]/i;
+/** The parser's trailing scene number on a heading, `#12#` (extract/fountain.ts `RE_TRAILING_NUMBER`). */
+const TRAILING_NUMBER = /\s*#([^#\s][^#]*)#\s*$/;
 /** The parser's fixed transitions (extract/fountain.ts `FIXED_TRANSITIONS`). */
 const FIXED_TRANSITIONS = new Set(['FADE IN:', 'FADE OUT.', 'FADE OUT', 'FADE TO BLACK.', 'THE END']);
 
@@ -107,6 +109,9 @@ export function compileFountain(scenes: readonly WrittenScene[], meta: { title: 
     const say = (elementId: string | null, message: string): void => { problems.push({ sceneId: s.id, elementId, message: `${where(i + 1)}: ${message}` }); };
     const heading = headingOf(s);
     if (heading === null) { say(null, 'it has no heading yet — choose INT or EXT and write the place.'); return; }
+    // Fountain numbers a scene with a trailing #…# on its heading; typed into the place or the time, the parser
+    // would take it as this scene's printed number — a number nobody gave it.
+    if (TRAILING_NUMBER.test(heading)) say(null, 'the heading ends in #…#, which the parser reads as a scene number. Remove the # marks.');
     sceneIds.push(s.id);
     blank();
     out.push(heading);
@@ -142,6 +147,7 @@ export function compileFountain(scenes: readonly WrittenScene[], meta: { title: 
       if (e.kind === 'parenthetical') {
         if (!inDialogue) say(e.id, 'a parenthetical belongs under a character’s name.');
         const inner = e.text.replace(/\s+/g, ' ').trim().replace(/^\(+/, '').replace(/\)+$/, '').trim();
+        if (inner === '') say(e.id, 'a parenthetical is empty — write it, or remove it.');
         out.push(`(${inner})`);
         if (after !== 'dialogue' && after !== 'parenthetical') out.push('');
         return;

@@ -32,14 +32,15 @@ let app: FastifyInstance;
 let owner: postgres.Sql;
 let me = '';
 let them = '';
+let viewer = '';
 let project = '';
 let archived = '';
 
-const h = (who: 'me' | 'them') => ({
-  authorization: `Bearer ${app.jwt.sign({ sub: who === 'me' ? me : them })}`,
+const h = (who: 'me' | 'them' | 'viewer') => ({
+  authorization: `Bearer ${app.jwt.sign({ sub: who === 'me' ? me : who === 'viewer' ? viewer : them })}`,
   'x-org-id': who === 'them' ? OTHER : ORG,
 });
-const call = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: unknown, who: 'me' | 'them' = 'me') =>
+const call = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: unknown, who: 'me' | 'them' | 'viewer' = 'me') =>
   app.inject({ method, url, headers: h(who), ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }) });
 const count = async (table: string): Promise<number> =>
   (await owner.unsafe<{ n: number }[]>(`select count(*)::int as n from ${table} where org_id = '${ORG}'`))[0]?.n ?? -1;
@@ -73,7 +74,8 @@ beforeAll(async () => {
   const user = async (email: string) => (await owner<{ id: string }[]>`insert into users (email, display_name) values (${email}, ${email}) returning id`)[0]?.id ?? '';
   me = await user('ws-me@test');
   them = await user('ws-them@test');
-  await owner`insert into memberships (org_id, user_id, role) values (${ORG}, ${me}::uuid, 'designer'), (${OTHER}, ${them}::uuid, 'designer')`;
+  viewer = await user('ws-viewer@test');
+  await owner`insert into memberships (org_id, user_id, role) values (${ORG}, ${me}::uuid, 'designer'), (${OTHER}, ${them}::uuid, 'designer'), (${ORG}, ${viewer}::uuid, 'viewer')`;
   project = (await owner<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Winter Letters') returning id`)[0]?.id ?? '';
   archived = (await owner<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Cold Meridian') returning id`)[0]?.id ?? '';
   app = await buildServer({ databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 2, storage: TEST_STORAGE });
@@ -279,6 +281,26 @@ describe('the routes', () => {
     }
     expect(await count('written_scenes')).toBe(scenes);
     expect((await call('GET', `/v1/projects/${archived}/written-scenes`)).json().production.archived).toBe(true);
+  });
+
+  it('a viewer reads the scenes and writes none of them', async () => {
+    const scenes = await count('written_scenes');
+    const elements = await count('written_scene_elements');
+    const sends = await count('written_scene_sends');
+    expect((await call('GET', `/v1/projects/${project}/written-scenes`, undefined, 'viewer')).statusCode).toBe(200);
+    const ids = (await call('GET', `/v1/projects/${project}/written-scenes`)).json().scenes.map((x: { id: string }) => x.id) as string[];
+    expect(ids.length).toBeGreaterThan(0);
+    for (const r of [
+      await call('POST', `/v1/projects/${project}/written-scenes`, {}, 'viewer'),
+      await call('PUT', `/v1/written-scenes/${war}`, CORRIDOR, 'viewer'),
+      await call('PUT', `/v1/projects/${project}/written-scenes/order`, { ids: [...ids].reverse() }, 'viewer'),
+      await call('DELETE', `/v1/written-scenes/${war}`, undefined, 'viewer'),
+      await call('POST', `/v1/projects/${project}/written-scenes/send`, {}, 'viewer'),
+    ]) {
+      expect([r.statusCode, r.json().error]).toEqual([403, 'Only the studio’s team writes scenes.']);
+    }
+    expect([await count('written_scenes'), await count('written_scene_elements'), await count('written_scene_sends')]).toEqual([scenes, elements, sends]);
+    expect((await call('GET', `/v1/projects/${project}/written-scenes`)).json().scenes.map((x: { id: string }) => x.id)).toEqual(ids);
   });
 
   it('another organisation sees none of it', async () => {

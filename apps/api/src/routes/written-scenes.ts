@@ -21,7 +21,7 @@
  * unless the handler throws), and an archived production refuses with the
  * usual sentence.
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import type { FastifyInstance } from 'fastify';
 
@@ -29,7 +29,7 @@ import { ARCHIVED_SENTENCE, type OrgRouteWrapper } from '../app.js';
 import { recordActivity } from '../activity.js';
 import { limitRefusal } from '../billing/state.js';
 import { UUID } from '../library.js';
-import type { OrgTx } from '../org-context.js';
+import type { Membership, OrgTx } from '../org-context.js';
 import { isParseError } from '../parse-errors.js';
 import { parseAndPersist } from '../persist.js';
 import { storageKeyFor, type Storage } from '../storage.js';
@@ -42,6 +42,21 @@ import {
 const MAX_SCENES = 2000;
 const MAX_ELEMENTS = 500;
 const SPACING = 1000;
+
+/** Writing scenes is the studio team's: a viewer reads them, and a guest never reaches these routes (auth/guests.ts). */
+const writer = (m: Membership): boolean => m.role !== 'viewer' && m.role !== 'guest';
+const READ_ONLY = 'Only the studio’s team writes scenes.';
+/*
+ * NUL cannot be stored in Postgres text (22021, which would be a 500), and no other C0 control is anything a
+ * person typed into a scene; tab and the newlines are allowed where a line may hold them.
+ */
+const RE_CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
+/** An element's id is its primary key: one another studio's line already holds is refused like one of ours. */
+const ELEMENT_ID_TAKEN = 'A line’s id belongs to another scene.';
+const isPkeyClash = (error: unknown): boolean => {
+  const pg = error as { code?: string; constraint_name?: string };
+  return pg.code === '23505' && pg.constraint_name === 'written_scene_elements_pkey';
+};
 
 interface SceneRow { id: string; order_key: number; int_ext: string | null; location: string | null; time_of_day: string | null; updated_at: Date }
 interface ElementRow { id: string; scene_id: string; kind: string; text: string; extension: string | null }
@@ -112,14 +127,14 @@ function headingField(v: unknown, max: number): { ok: true; value: string | null
   if (typeof v !== 'string') return { ok: false };
   const t = v.trim();
   if (t === '') return { ok: true, value: null };
-  if (t.length > max || /[\r\n]/.test(t)) return { ok: false };
+  if (t.length > max || /[\r\n]/.test(t) || RE_CONTROL.test(t)) return { ok: false };
   return { ok: true, value: t };
 }
 
 type Parsed = { intExt: IntExt | null; location: string | null; timeOfDay: string | null; elements: WrittenElement[] };
 
 /** One scene as the editor sends it, checked whole. A string is the refusal. */
-function parseScene(body: unknown): Parsed | string {
+export function parseScene(body: unknown): Parsed | string {
   if (body === null || typeof body !== 'object') return 'Send the scene as {intExt, location, timeOfDay, elements}.';
   const b = body as Record<string, unknown>;
   const unknown = Object.keys(b).filter((k) => !['intExt', 'location', 'timeOfDay', 'elements'].includes(k));
@@ -150,6 +165,7 @@ function parseScene(body: unknown): Parsed | string {
     if (typeof kind !== 'string' || !(ELEMENT_KINDS as readonly string[]).includes(kind)) return `Line ${i + 1}: a line is action, a character, a parenthetical, dialogue or a transition.`;
     const text = typeof e['text'] === 'string' ? e['text'].replace(/\r\n?/g, '\n').trim() : '';
     if (text === '') return `Line ${i + 1} is empty — write it, or remove it.`;
+    if (RE_CONTROL.test(text)) return `Line ${i + 1} has a character in it that is not text (pasted from another program, perhaps). Remove it and save again.`;
     if (text.length > 4000) return `Line ${i + 1} is longer than 4000 characters.`;
     if ((kind === 'character' || kind === 'transition') && (text.includes('\n') || text.length > 80)) {
       return `Line ${i + 1}: ${kind === 'character' ? 'a character’s name' : 'a transition'} is one line of up to 80 characters.`;
@@ -193,6 +209,7 @@ export function registerWrittenScenes(app: FastifyInstance, orgRoute: OrgRouteWr
   }));
 
   app.post('/v1/projects/:id/written-scenes', orgRoute(async ({ tx, membership, request, reply }) => {
+    if (!writer(membership)) return reply.code(403).send({ error: READ_ONLY });
     const p = await productionOf(tx, (request.params as { id: string }).id);
     if (p === null) return reply.code(404).send({ error: 'production not found' });
     if (p.archived) return reply.code(409).send({ error: ARCHIVED_SENTENCE });
@@ -237,18 +254,19 @@ export function registerWrittenScenes(app: FastifyInstance, orgRoute: OrgRouteWr
       values (${membership.orgId}::uuid, ${p.id}::uuid, ${key}, ${heading.intExt}, ${heading.location}, ${heading.timeOfDay}, ${membership.userId}::uuid)
       returning id, updated_at`;
     if (row === undefined) throw new Error('written_scenes insert returned no row');
-    const copied: WrittenElement[] = [];
-    for (const [i, e] of elements.entries()) {
-      const [n] = await tx<{ id: string }[]>`
-        insert into written_scene_elements (id, org_id, project_id, scene_id, position, kind, text, extension)
-        values (gen_random_uuid(), ${membership.orgId}::uuid, ${p.id}::uuid, ${row.id}::uuid, ${i}, ${e.kind}, ${e.text}, ${e.extension})
-        returning id`;
-      copied.push({ ...e, id: n?.id ?? '' });
+    // The copy's lines get new ids, minted here, in one statement (a scene holds up to MAX_ELEMENTS lines).
+    const copied: WrittenElement[] = elements.map((e) => ({ ...e, id: randomUUID() }));
+    if (copied.length > 0) {
+      const rows = copied.map((e, i) => ({
+        id: e.id, org_id: membership.orgId, project_id: p.id, scene_id: row.id, position: i, kind: e.kind, text: e.text, extension: e.extension,
+      }));
+      await tx`insert into written_scene_elements ${tx(rows, 'id', 'org_id', 'project_id', 'scene_id', 'position', 'kind', 'text', 'extension')}`;
     }
     return reply.code(201).send(sceneOut({ id: row.id, ...heading, elements: copied }, row.updated_at));
   }));
 
-  app.put('/v1/projects/:id/written-scenes/order', orgRoute(async ({ tx, request, reply }) => {
+  app.put('/v1/projects/:id/written-scenes/order', orgRoute(async ({ tx, membership, request, reply }) => {
+    if (!writer(membership)) return reply.code(403).send({ error: READ_ONLY });
     const p = await productionOf(tx, (request.params as { id: string }).id);
     if (p === null) return reply.code(404).send({ error: 'production not found' });
     if (p.archived) return reply.code(409).send({ error: ARCHIVED_SENTENCE });
@@ -260,11 +278,15 @@ export function registerWrittenScenes(app: FastifyInstance, orgRoute: OrgRouteWr
     if (new Set(want).size !== want.length || want.length !== have.length || !have.every((h) => want.includes(h))) {
       return reply.code(409).send({ error: 'The scenes changed while you were moving them. Reload, then move them again.' });
     }
-    for (const [i, id] of want.entries()) await tx`update written_scenes set order_key = ${(i + 1) * SPACING}, updated_at = now() where id = ${id}::uuid`;
+    // One statement for the whole order (up to MAX_SCENES rows), each scene by its id.
+    const keys = want.map((_, i) => (i + 1) * SPACING);
+    await tx`update written_scenes w set order_key = v.k, updated_at = now()
+      from unnest(${want}::uuid[], ${keys}::int[]) as v(id, k) where w.id = v.id`;
     return { ids: want };
   }));
 
   app.put('/v1/written-scenes/:id', orgRoute(async ({ tx, membership, request, reply }) => {
+    if (!writer(membership)) return reply.code(403).send({ error: READ_ONLY });
     const s = await sceneOf(tx, (request.params as { id: string }).id);
     if (s === null) return reply.code(404).send({ error: 'scene not found' });
     if (s.archived) return reply.code(409).send({ error: ARCHIVED_SENTENCE });
@@ -274,20 +296,35 @@ export function registerWrittenScenes(app: FastifyInstance, orgRoute: OrgRouteWr
     if (parsed.elements.length > 0) {
       const taken = await tx<{ id: string }[]>`
         select id from written_scene_elements where id = any(${parsed.elements.map((e) => e.id)}::uuid[]) and scene_id <> ${s.id}::uuid`;
-      if (taken.length > 0) return reply.code(400).send({ error: 'A line’s id belongs to another scene.' });
+      if (taken.length > 0) return reply.code(400).send({ error: ELEMENT_ID_TAKEN });
     }
-    const [row] = await tx<{ updated_at: Date }[]>`
-      update written_scenes set int_ext = ${parsed.intExt}, location = ${parsed.location}, time_of_day = ${parsed.timeOfDay}, updated_at = now()
-      where id = ${s.id}::uuid returning updated_at`;
-    await tx`delete from written_scene_elements where scene_id = ${s.id}::uuid`;
-    for (const [i, e] of parsed.elements.entries()) {
-      await tx`insert into written_scene_elements (id, org_id, project_id, scene_id, position, kind, text, extension)
-        values (${e.id}::uuid, ${membership.orgId}::uuid, ${s.projectId}::uuid, ${s.id}::uuid, ${i}, ${e.kind}, ${e.text}, ${e.extension})`;
+    /* The scene is written whole or not at all. An id that clashes with a line this studio cannot see (another
+       studio's: RLS hides it from the check above) fails the insert; the savepoint takes the update and the delete
+       back with it, so the 400 commits nothing — returning a refusal after the delete would lose the scene's lines. */
+    let updatedAt: Date | undefined;
+    try {
+      updatedAt = await tx.savepoint(async (sp) => {
+        const [row] = await sp<{ updated_at: Date }[]>`
+          update written_scenes set int_ext = ${parsed.intExt}, location = ${parsed.location}, time_of_day = ${parsed.timeOfDay}, updated_at = now()
+          where id = ${s.id}::uuid returning updated_at`;
+        await sp`delete from written_scene_elements where scene_id = ${s.id}::uuid`;
+        if (parsed.elements.length > 0) {
+          const rows = parsed.elements.map((e, i) => ({
+            id: e.id, org_id: membership.orgId, project_id: s.projectId, scene_id: s.id, position: i, kind: e.kind, text: e.text, extension: e.extension,
+          }));
+          await sp`insert into written_scene_elements ${sp(rows, 'id', 'org_id', 'project_id', 'scene_id', 'position', 'kind', 'text', 'extension')}`;
+        }
+        return row?.updated_at;
+      });
+    } catch (error) {
+      if (isPkeyClash(error)) return reply.code(400).send({ error: ELEMENT_ID_TAKEN });
+      throw error;
     }
-    return sceneOut({ id: s.id, ...parsed }, row?.updated_at);
+    return sceneOut({ id: s.id, ...parsed }, updatedAt);
   }));
 
-  app.delete('/v1/written-scenes/:id', orgRoute(async ({ tx, request, reply }) => {
+  app.delete('/v1/written-scenes/:id', orgRoute(async ({ tx, membership, request, reply }) => {
+    if (!writer(membership)) return reply.code(403).send({ error: READ_ONLY });
     const s = await sceneOf(tx, (request.params as { id: string }).id);
     if (s === null) return reply.code(404).send({ error: 'scene not found' });
     if (s.archived) return reply.code(409).send({ error: ARCHIVED_SENTENCE });
@@ -307,6 +344,7 @@ export function registerWrittenScenes(app: FastifyInstance, orgRoute: OrgRouteWr
   }));
 
   app.post('/v1/projects/:id/written-scenes/send', orgRoute(async ({ tx, membership, request, reply }) => {
+    if (!writer(membership)) return reply.code(403).send({ error: READ_ONLY });
     const p = await productionOf(tx, (request.params as { id: string }).id);
     if (p === null) return reply.code(404).send({ error: 'production not found' });
     if (p.archived) return reply.code(409).send({ error: ARCHIVED_SENTENCE });

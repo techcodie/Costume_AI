@@ -31,6 +31,15 @@ import type { OrgTx } from '../org-context.js';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TITLE_MAX = 200;
 const BODY_MAX = 20000;
+/** A search of the notes is a phrase, not a document. */
+const NEEDLE_MAX = 200;
+const FIELDS = ['title', 'body', 'projectId', 'pinned', 'shared'];
+/*
+ * NUL cannot be stored in Postgres text at all (22021, which would be a 500), and the other C0 controls are not
+ * anything a person typed; tab and the newlines are. A body pasted from somewhere with one in it is refused with
+ * a sentence, never half-kept.
+ */
+const RE_CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
 
 interface NoteRow {
   id: string; user_id: string; project_id: string | null; project_title: string | null; title: string | null; body: string;
@@ -52,18 +61,27 @@ function toNote(r: NoteRow, me: string): Note {
 /** The fields a body may set, checked; `undefined` means "not sent". */
 type Patch = { title?: string | null; body?: string; projectId?: string | null; pinned?: boolean; shared?: boolean };
 
-function parsePatch(raw: unknown): { ok: true; patch: Patch } | { ok: false; error: string } {
-  const b = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+export function parsePatch(raw: unknown): { ok: true; patch: Patch } | { ok: false; error: string } {
+  if (raw !== undefined && raw !== null && (typeof raw !== 'object' || Array.isArray(raw))) {
+    return { ok: false, error: 'Send the note as {title, body, projectId, pinned, shared}.' };
+  }
+  const b = (raw ?? {}) as Record<string, unknown>;
+  // A misspelt field is refused, not ignored: `{titel: …}` must not save a note with no title and say nothing.
+  const unknown = Object.keys(b).filter((k) => !FIELDS.includes(k));
+  if (unknown.length > 0) return { ok: false, error: `unknown field${unknown.length === 1 ? '' : 's'}: ${unknown.sort().join(', ')}` };
   const patch: Patch = {};
   if ('title' in b) {
     const t = b['title'];
     if (t === null || (typeof t === 'string' && t.trim() === '')) patch.title = null;
-    else if (typeof t === 'string' && t.trim().length <= TITLE_MAX) patch.title = t.trim();
-    else return { ok: false, error: `A title is at most ${TITLE_MAX} characters.` };
+    else if (typeof t === 'string' && t.trim().length <= TITLE_MAX) {
+      if (RE_CONTROL.test(t) || /[\r\n]/.test(t.trim())) return { ok: false, error: 'A title is one line of text.' };
+      patch.title = t.trim();
+    } else return { ok: false, error: `A title is at most ${TITLE_MAX} characters.` };
   }
   if ('body' in b) {
     const t = b['body'];
     if (typeof t !== 'string' || t.length > BODY_MAX) return { ok: false, error: `A note is at most ${BODY_MAX.toLocaleString('en-IN')} characters.` };
+    if (RE_CONTROL.test(t)) return { ok: false, error: 'The note has a character in it that is not text (pasted from another program, perhaps). Remove it and save again.' };
     patch.body = t;
   }
   if ('projectId' in b) {
@@ -96,11 +114,17 @@ async function readOne(tx: OrgTx, id: string, me: string): Promise<NoteRow | und
 
 export function registerNotes(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
   app.get('/v1/notes', orgRoute(async ({ tx, membership, request, reply }) => {
-    const q = request.query as { q?: string; production?: string; scope?: string };
+    // Each value is read as what it is: a repeated parameter arrives as a list, which is refused, not called .trim() on.
+    const q = (request.query ?? {}) as { q?: unknown; production?: unknown; scope?: unknown };
     const scope = q.scope ?? 'all';
     if (scope !== 'all' && scope !== 'mine' && scope !== 'team') return reply.code(400).send({ error: 'scope is mine, team or all' });
-    const projectId = q.production ?? null;
-    if (projectId !== null && projectId !== 'none' && !UUID.test(projectId)) return reply.code(400).send({ error: 'production must be a production’s id, or none' });
+    if (q.production !== undefined && (typeof q.production !== 'string' || (q.production !== 'none' && !UUID.test(q.production)))) {
+      return reply.code(400).send({ error: 'production must be a production’s id, or none' });
+    }
+    const projectId = typeof q.production === 'string' ? q.production : null;
+    if (q.q !== undefined && (typeof q.q !== 'string' || q.q.length > NEEDLE_MAX)) {
+      return reply.code(400).send({ error: `Search the notes with up to ${NEEDLE_MAX} characters.` });
+    }
     const needle = (q.q ?? '').trim().toLowerCase();
     const me = membership.userId;
     const rows = await tx<NoteRow[]>`
