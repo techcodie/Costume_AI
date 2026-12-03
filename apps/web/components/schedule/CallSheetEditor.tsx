@@ -17,7 +17,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { formatEighths } from '../../lib/format';
-import { STATUS_LABEL, longDate, timeText, type CallSheet, type CastRow } from '../../lib/schedule';
+import { STATUS_LABEL, endText, longDate, timeText, type CallSheet, type CastRow } from '../../lib/schedule';
 
 const OUTCOME: Record<'queued' | 'no_actor' | 'no_email', string> = {
   queued: 'Emailed', no_actor: 'Not sent — no actor linked', no_email: 'Not sent — no email for the actor',
@@ -91,7 +91,7 @@ export function CallSheetEditor({ sheet }: { sheet: CallSheet }): React.ReactEle
         <h1 style={{ fontSize: 36 }} data-testid="call-sheet-date">{longDate(sheet.day.date)}</h1>
         <div className="pc-mut pc-mono" style={{ fontSize: 12 }}>
           General call <b data-testid="call-sheet-general">{sheet.day.startsAt ?? 'not set'}</b>
-          {sheet.day.endsAt === null ? '' : ` · wrap ${sheet.day.endsAt}`} · {sheet.day.place ?? 'place not set'}
+          {sheet.day.endsAt === null ? '' : <> · wrap <span data-testid="call-sheet-wrap">{endText(sheet.day.startsAt, sheet.day.endsAt)}</span></>} · {sheet.day.place ?? 'place not set'}
           {sheet.day.status === 'planned' ? '' : ` · ${STATUS_LABEL[sheet.day.status]}`}
         </div>
         <div className="pc-stats">

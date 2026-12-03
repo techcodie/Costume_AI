@@ -16,7 +16,7 @@ import { useRouter } from 'next/navigation';
 import { useId, useMemo, useState } from 'react';
 
 import {
-  KIND_COLOUR, KIND_LABEL, STATUS_LABEL, eventName, longDate, monthGrid, monthName, monthOf, shiftMonth, shootDaysText, shortDate, timeText,
+  KIND_COLOUR, KIND_LABEL, STATUS_LABEL, endText, eventName, longDate, monthGrid, monthName, monthOf, shiftMonth, shootDaysText, shortDate, timeText,
   type EventKind, type ScheduleEvent, type ScheduleOptions, type ScheduleSummary,
 } from '../../lib/schedule';
 
@@ -262,6 +262,9 @@ function EventForm({ editing, projectId, options, onDone }: {
         {field(kind === 'shoot' ? 'General call' : 'Starts', <input id={`${uid}-start`} type="time" value={startsAt} onChange={(x) => setStartsAt(x.target.value)} data-testid="sf-start" />, 'start')}
         {field(kind === 'shoot' ? 'Wrap (optional)' : 'Ends (optional)', <input id={`${uid}-end`} type="time" value={endsAt} onChange={(x) => setEndsAt(x.target.value)} data-testid="sf-end" />, 'end')}
       </div>
+      {/* An end earlier than the start is the next day (0159): said here as it will be shown everywhere else. */}
+      {startsAt !== '' && endsAt !== '' && endsAt < startsAt
+        ? <p className="pc-mut" style={{ fontSize: 12, margin: '4px 0 8px' }} data-testid="sf-next-day">Ends {endText(startsAt, endsAt)}, after midnight.</p> : null}
       <div className="pc-f2">
         {kind === 'fitting' ? field('Character', (
           <select id={`${uid}-character`} value={characterId} onChange={(x) => { setCharacterId(x.target.value); setCostumeIds([]); }} data-testid="sf-character"

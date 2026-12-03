@@ -91,10 +91,19 @@ export function eventName(e: ScheduleEvent): string {
   return e.title ?? 'Meeting';
 }
 
-/** `07:00`, `07:00–09:30`, or "time not set" — never a made-up time. */
+/**
+ * An end time as it is shown everywhere: `02:00 (next day)` when it is earlier than the start — a night shoot that
+ * wraps after midnight (0159) — else the time as it is. The one place the marker is written, so it is on every end
+ * or on none. Both are `HH:MM`, so they compare as text.
+ */
+export function endText(startsAt: string | null, endsAt: string): string {
+  return startsAt !== null && endsAt < startsAt ? `${endsAt} (next day)` : endsAt;
+}
+
+/** `07:00`, `07:00–09:30`, `18:00–02:00 (next day)`, or "time not set" — never a made-up time. */
 export function timeText(e: { startsAt: string | null; endsAt: string | null }): string {
   if (e.startsAt === null) return 'time not set';
-  return e.endsAt === null ? e.startsAt : `${e.startsAt}–${e.endsAt}`;
+  return e.endsAt === null ? e.startsAt : `${e.startsAt}–${endText(e.startsAt, e.endsAt)}`;
 }
 
 /** "Sunday 10 January 2027" from `2027-01-10`, read as a calendar date (no time zone moves it). */

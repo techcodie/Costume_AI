@@ -158,12 +158,14 @@ describe('events', () => {
     expect(r.json()).toEqual({ error: 'Each costume must be one of this character\'s.' });
     expect(await count('schedule_events')).toBe(before);
   });
-  it('refuses a fitting with no character, a character of another production, an end before the start, and a meeting with no title', async () => {
+  it('refuses a fitting with no character, a character of another production, an end at its start or with no start, and a meeting with no title', async () => {
     const before = await count('schedule_events');
     const bad = [
       { projectId: project, kind: 'fitting', date: '2027-01-07' },
       { projectId: project, kind: 'fitting', date: '2027-01-07', characterId: elsewhere },
-      { projectId: project, kind: 'shoot', date: '2027-01-07', startsAt: '09:00', endsAt: '08:00' },
+      // 0159: an end EQUAL to the start is refused (zero length and 24 hours read the same); an earlier one is the next day.
+      { projectId: project, kind: 'shoot', date: '2027-01-07', startsAt: '09:00', endsAt: '09:00' },
+      { projectId: project, kind: 'shoot', date: '2027-01-07', endsAt: '09:00' },
       { projectId: project, kind: 'shoot', date: '2027-02-30' },
       { projectId: project, kind: 'other', date: '2027-01-07' },
       { projectId: project, kind: 'shoot', date: '2027-01-07', characterId: vesna },
@@ -173,6 +175,21 @@ describe('events', () => {
     ];
     for (const b of bad) expect((await call('POST', '/v1/schedule/events', b)).statusCode, JSON.stringify(b)).toBe(400);
     expect(await count('schedule_events')).toBe(before);
+    const same = await call('POST', '/v1/schedule/events', { projectId: project, kind: 'shoot', date: '2027-01-07', startsAt: '09:00', endsAt: '09:00' });
+    expect(same.json()).toEqual({ error: 'A shoot can end after midnight; it cannot end at the minute it starts.' });
+  });
+  it('keeps a night shoot: a wrap earlier than the general call is the next day (0159)', async () => {
+    const r = await call('POST', '/v1/schedule/events', { projectId: project, kind: 'shoot', date: '2027-01-07', startsAt: '18:00', endsAt: '02:00' });
+    expect(r.statusCode, r.body).toBe(201);
+    const e = r.json() as { id: string; startsAt: string; endsAt: string };
+    expect([e.startsAt, e.endsAt]).toEqual(['18:00', '02:00']);
+    // Moving only the call, the kept wrap is judged against it: equal is refused, and nothing changes.
+    const moved = await call('PATCH', `/v1/schedule/events/${e.id}`, { startsAt: '02:00' });
+    expect(moved.statusCode, moved.body).toBe(400);
+    const [kept] = await owner<{ starts: string; ends: string }[]>`select starts_at::text as starts, ends_at::text as ends from schedule_events where id = ${e.id}`;
+    expect(kept).toEqual({ starts: '18:00:00', ends: '02:00:00' });
+    // Not a day the later tests count.
+    await owner`delete from schedule_events where id = ${e.id}`;
   });
   it('adds a shoot day with scenes of the current draft in the day\'s order, and refuses a row id or a scene it does not have', async () => {
     const r = await call('POST', '/v1/schedule/events', {

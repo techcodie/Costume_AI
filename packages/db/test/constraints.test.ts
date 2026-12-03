@@ -10463,11 +10463,18 @@ describe('schedules and call sheets (0151)', () => {
     await expectCheckViolation('schedule_events_notes_usable', event(c, { notes: '' }));
   });
 
-  it('refuses an end with no start, an end before its start, and a date no production keeps', async () => {
+  it('refuses an end with no start, an end at the minute it starts, and a date no production keeps', async () => {
     const c = await ctx();
     await expectCheckViolation('schedule_events_times_ordered', event(c, { starts: null, ends: '09:00' }));
-    await expectCheckViolation('schedule_events_times_ordered', event(c, { starts: '10:00', ends: '09:00' }));
+    // 0159: an end equal to the start is a zero-length or a 24-hour booking — neither is meant.
+    await expectCheckViolation('schedule_events_times_ordered', event(c, { starts: '10:00', ends: '10:00' }));
     await expectCheckViolation('schedule_events_date_sane', event(c, { date: '1899-12-31' }));
+  });
+
+  it('keeps a night shoot: an end earlier than the start is the next day (0159)', async () => {
+    const c = await ctx();
+    await expect(event(c, { starts: '18:00', ends: '02:00' })()).resolves.toHaveLength(1);
+    await expect(event(c, { starts: '10:00', ends: '09:00' })()).resolves.toHaveLength(1);
   });
 
   it('refuses a fitting for a character of another production', async () => {
@@ -13866,6 +13873,9 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        * / IS NOT NULL, which are total, or behind an `IS NULL OR`; the time
        * comparison sits after `starts_at IS NOT NULL` and `ends_at IS NULL OR`,
        * so both sides are set when it is reached. One refusal test each above.
+       * 0159 re-audited schedule_events_times_ordered: the comparison became
+       * `ends_at <> starts_at` (a night shoot wraps after midnight) in the same
+       * guarded position, so its NULL cases are decided exactly as before.
        */
       'schedule_events_kind_valid', 'schedule_events_status_valid', 'schedule_events_fitting_names_character',
       'schedule_events_title_usable', 'schedule_events_other_titled', 'schedule_events_place_usable',

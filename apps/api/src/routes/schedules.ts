@@ -95,6 +95,19 @@ export function clockOf(v: unknown): string | null | undefined {
 }
 const hm = (t: string | null): string | null => (t === null ? null : t.slice(0, 5));
 
+/**
+ * Whether a start and an end can stand together (0159's schedule_events_times_ordered), or the sentence that says
+ * why not. An end needs a start. An end EARLIER than the start is the next day — a night shoot, call 18:00, wrap
+ * 02:00. An end EQUAL to the start is refused: zero length and a full 24 hours read the same, and neither is meant.
+ * Both are `HH:MM`, so they compare as text.
+ */
+export function timesRefusal(starts: string | null, ends: string | null): string | null {
+  if (ends === null) return null;
+  if (starts === null) return 'An end time needs a start time.';
+  if (ends === starts) return 'A shoot can end after midnight; it cannot end at the minute it starts.';
+  return null;
+}
+
 /** A production of this organisation, with whether it is archived. Null when it is not one (RLS). */
 async function productionOf(tx: OrgTx, id: unknown): Promise<{ id: string; title: string; archived: boolean } | null> {
   if (typeof id !== 'string' || !UUID.test(id)) return null;
@@ -298,7 +311,8 @@ async function parseEvent(tx: OrgTx, b: Record<string, unknown>, projectId: stri
   }
   const starts = plan.startsAt !== undefined ? plan.startsAt : current?.startsAt ?? null;
   const ends = plan.endsAt !== undefined ? plan.endsAt : current?.endsAt ?? null;
-  if (ends !== null && (starts === null || ends <= starts)) return refuse(400, 'An end time needs a start time, and comes after it.');
+  const times = timesRefusal(starts, ends);
+  if (times !== null) return refuse(400, times);
 
   for (const [k, max] of [['title', 120], ['place', 200], ['notes', 2000]] as const) {
     if (current === null || has(k)) {

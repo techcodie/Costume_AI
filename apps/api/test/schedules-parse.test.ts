@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { clockOf, dateOf, sceneLabel, textOf } from '../src/routes/schedules.js';
+import { clockOf, dateOf, sceneLabel, textOf, timesRefusal } from '../src/routes/schedules.js';
 
 /** 0151's schedule_event_scenes_label_usable, as the database evaluates it. */
 const labelUsable = (label: string): boolean => label.trim() !== '' && label.length <= 200;
@@ -61,5 +61,34 @@ describe('what an event write accepts', () => {
     expect(textOf(42, 200)).toBeUndefined();
     // Postgres refuses U+0000 in text (22021) — that was a 500 after every other check had passed.
     expect(textOf('Stage\u00002', 200)).toBeUndefined();
+  });
+});
+
+/** 0159's schedule_events_times_ordered, as the database evaluates it: NULL end passes; else a start, and not equal. */
+const timesOrdered = (starts: string | null, ends: string | null): boolean => ends === null || (starts !== null && ends !== starts);
+
+describe('a start and an end (0159: a night shoot wraps after midnight)', () => {
+  it('keeps an end after the start, and an end earlier than the start as the next day', () => {
+    expect(timesRefusal('10:00', '11:30')).toBeNull();
+    expect(timesRefusal('18:00', '02:00')).toBeNull();
+    expect(timesRefusal('23:59', '00:00')).toBeNull();
+    expect(timesRefusal('07:00', null)).toBeNull();
+    expect(timesRefusal(null, null)).toBeNull();
+  });
+  it('refuses an end with no start, and an end at the minute it starts, each with its sentence', () => {
+    expect(timesRefusal(null, '09:00')).toBe('An end time needs a start time.');
+    expect(timesRefusal('09:00', '09:00')).toBe('A shoot can end after midnight; it cannot end at the minute it starts.');
+  });
+  it('refuses exactly what the constraint refuses, over every pair of a day\'s quarter hours and none', () => {
+    const quarters = Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i / 4)).padStart(2, '0')}:${String((i % 4) * 15).padStart(2, '0')}`);
+    const values = [null, ...quarters];
+    let compared = 0;
+    for (const s of values) {
+      for (const e of values) {
+        expect([s, e, timesRefusal(s, e) === null]).toEqual([s, e, timesOrdered(s, e)]);
+        compared += 1;
+      }
+    }
+    expect(compared).toBe(97 * 97);
   });
 });

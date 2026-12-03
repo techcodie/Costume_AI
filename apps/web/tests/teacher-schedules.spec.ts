@@ -104,6 +104,9 @@ test('a fitting and a shoot day are added on the board, and the shoot day\'s cal
   await form.locator('[data-testid="sf-kind"][data-kind="shoot"]').click();
   await form.getByTestId('sf-date').fill('2030-01-10');
   await form.getByTestId('sf-start').fill('07:00');
+  // A night shoot (0159): a wrap earlier than the general call is the next day, said so before saving.
+  await form.getByTestId('sf-end').fill('02:00');
+  await expect(form.getByTestId('sf-next-day')).toHaveText('Ends 02:00 (next day), after midnight.');
   await form.getByTestId('sf-place').pressSequentially('Studio 4');
   await form.getByTestId('sf-scene-picker').click();
   await form.locator(`[data-testid="sf-scene-add"][data-scene="${KEYS[0]}"]`).click();
@@ -151,6 +154,7 @@ test('a fitting and a shoot day are added on the board, and the shoot day\'s cal
   await expect(page).toHaveURL(new RegExp(`/call-sheets/${day.id}$`));
   await pageReady(page);
   const sheet = page.getByTestId('call-sheet');
+  await expect(sheet.getByTestId('call-sheet-wrap')).toHaveText('02:00 (next day)');
   await expect(sheet.getByTestId('call-sheet-scene')).toHaveCount(2);
   await expect(sheet.getByTestId('call-sheet-scene').first()).toHaveAttribute('data-scene', KEYS[1] ?? '');
   await expect(sheet.getByTestId('call-sheet-row')).toHaveCount(3);
@@ -185,6 +189,7 @@ test('a fitting and a shoot day are added on the board, and the shoot day\'s cal
   // Paper: her own call, everyone else's the general call.
   await page.goto(`/call-sheets/${day.id}/print`);
   const paper = page.getByTestId('call-sheet-print');
+  await expect(paper.getByTestId('call-sheet-print-wrap')).toHaveText('02:00 (next day)');
   await expect(paper.getByTestId('call-sheet-print-row')).toHaveCount(3);
   await expect(paper.locator(`[data-testid="call-sheet-print-row"][data-character="${cast.vesna}"]`).getByTestId('call-sheet-print-call')).toHaveText('06:15');
   await expect(paper.locator(`[data-testid="call-sheet-print-row"][data-character="${cast.drag}"]`).getByTestId('call-sheet-print-call')).toHaveText('07:00');

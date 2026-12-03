@@ -9,7 +9,7 @@ import { PrintSheetButton } from '../../../../components/schedule/PrintSheetButt
 import { NoSessionPrint } from '../../../../components/StatePanels';
 import { formatEighths } from '../../../../lib/format';
 import { apiFetch, readSession } from '../../../../lib/proxy';
-import { longDate, type CallSheet } from '../../../../lib/schedule';
+import { endText, longDate, type CallSheet } from '../../../../lib/schedule';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,7 +30,7 @@ export default async function CallSheetPrint({ params }: { params: Promise<{ id:
         <div className="pc-lab">{s.production.title} · call sheet</div>
         <h1 style={{ fontSize: 36 }}>{longDate(s.day.date)}</h1>
         <p className="pc-mono" style={{ fontSize: 13 }}>
-          General call {s.day.startsAt ?? 'not set'}{s.day.endsAt === null ? '' : ` · wrap ${s.day.endsAt}`} · {s.day.place ?? 'place not set'}
+          General call {s.day.startsAt ?? 'not set'}{s.day.endsAt === null ? '' : <> · wrap <span data-testid="call-sheet-print-wrap">{endText(s.day.startsAt, s.day.endsAt)}</span></>} · {s.day.place ?? 'place not set'}
         </p>
 
         <h3 style={{ fontSize: 20, marginTop: 18 }}>Scenes</h3>
