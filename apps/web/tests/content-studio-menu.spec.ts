@@ -32,11 +32,14 @@ test('Content Studio is a side-menu card: Scene Analysis opens Scene Studio, and
   await page.goto('/studio/content-studio');
   await pageReady(page);
   await expect(page.getByTestId('studio-hub-content-studio')).toBeVisible();
+  // Built since 3 December 2026: neither card says Coming soon, and each opens its page.
   for (const key of ['write-scenes', 'audio-transcriptions']) {
-    await expect(page.getByTestId(`studio-card-${key}`).getByTestId('studio-card-soon')).toHaveText('Coming soon');
+    await expect(page.getByTestId(`studio-card-${key}`)).toBeVisible();
+    await expect(page.getByTestId(`studio-card-${key}`).getByTestId('studio-card-soon')).toHaveCount(0);
   }
+  await expect(page.getByTestId('studio-card-audio-transcriptions')).toHaveAttribute('href', '/transcription/audio');
   await page.getByTestId('studio-card-write-scenes').click();
-  await expect(page.getByTestId('coming-soon')).toHaveAttribute('data-soon', 'write-scenes');
+  await expect(page).toHaveURL(/\/write-scenes$/);
 });
 
 test('a guest on a production is not offered Content Studio', async ({ page, context }) => {

@@ -19,6 +19,8 @@ import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
 import { openProjectsManage } from './projects-helpers';
 
 const APP_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '../app');
+/** A uuid no row has: a parameterised page scanned signed out must refuse before it reads anything. */
+const NOWHERE_ID = '11111111-1111-4111-8111-111111111111';
 
 /**
  * Whether a route has a page.tsx, resolved as the router resolves it: a literal folder first, else the one
@@ -386,6 +388,10 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/studio/my-space', '/soon/schedules',
   /* His Components encyclopedia (30 November file, built 2 December 2026), and one subject. */
   '/components', '/components/garments',
+  /* His Coming soon pages, built 3 December 2026: Schedules, Call sheets, Consult us (and one service),
+     the Notepad, Write Your Own Scenes and Audio transcriptions. */
+  '/schedules', '/call-sheets', `/call-sheets/${NOWHERE_ID}`, '/consult', '/consult/design', '/notes',
+  '/write-scenes', '/transcription/audio',
   '/scene', '/costume', '/cast', '/characters', '/measurements',
   '/measurements/specs', '/measurements/families', '/measurements/analytics',
   '/summary', '/history', '/dashboard', '/budget', '/budget/actuals',
@@ -461,9 +467,11 @@ const SIGNED_OUT_OFFERS_FORM = [
  * was most likely to differ on, and it did — both had an untestable bare
  * paragraph.
  */
-const NOWHERE_ID = '11111111-1111-4111-8111-111111111111';
 
 const SIGNED_OUT_REFUSES_IN_PRINT = [
+  // A call sheet and a note, printed (3 December 2026).
+  `/call-sheets/${NOWHERE_ID}/print`,
+  `/notes/${NOWHERE_ID}/print`,
   '/breakdown/print',
   '/breakdown/print/character',
   '/breakdown/print/scene',
@@ -672,6 +680,8 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/',
       /* One page per Components subject; '/components/garments' stands for them in the list above. */
       '/components/[subject]',
+      /* Parameterised, and scanned above with a placeholder id or one real key (3 December 2026). */
+      '/call-sheets/[id]', '/call-sheets/[id]/print', '/consult/[service]', '/notes/[id]/print', '/write-scenes/[id]',
       /* Parameterised, and covered above with a placeholder id — the walk
          yields the literal bracket form, which no `page.goto` ever uses. */
       '/characters/[id]',

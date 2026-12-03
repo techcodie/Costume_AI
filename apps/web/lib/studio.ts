@@ -50,21 +50,26 @@ export interface StudioGroup {
 
 export interface SoonPage { title: string; where: string; caption: string }
 
-/** Every page the teacher drew that the app has not built. Each link to one says "Coming soon" rather than going nowhere. */
-export const SOON: Readonly<Record<string, SoonPage>> = {
-  'consult-us': { title: 'Consult us', where: 'Consult us', caption: 'Talk to our team about your film or series.' },
-  'consult-design': { title: 'Design a movie project', where: 'Consult us', caption: 'Consult on costume design' },
-  'consult-merchandise': { title: 'Manufacture movie merchandise', where: 'Consult us', caption: 'From idea to made product' },
-  'consult-scripts': { title: 'Prepare multiple scripts', where: 'Consult us', caption: 'Scene and script breakdowns' },
-  'consult-ai': { title: 'Implement AI services', where: 'Consult us', caption: 'AI inside your movie project' },
-  'consult-ask': { title: 'Ask us more', where: 'Consult us', caption: 'Anything else, just ask' },
-  schedules: { title: 'Schedules', where: 'My Space', caption: 'Fittings and shoots' },
-  'call-sheets': { title: 'Call sheets', where: 'My Space', caption: 'Daily sheets' },
-  'write-scenes': { title: 'Write Your Own Scenes', where: 'Content Studio', caption: 'Draft scenes' },
-  'audio-transcriptions': { title: 'Audio transcriptions', where: 'Content Studio', caption: 'From recordings' },
+/** Every page the teacher drew that the app has not built. Each link to one says "Coming soon" rather than going nowhere. Empty since 3 December 2026: every one is built. */
+export const SOON: Readonly<Record<string, SoonPage>> = {};
+
+/**
+ * The Coming soon addresses that are built now, and the page each became: an old link or bookmark to
+ * /soon/<slug> opens the real page rather than a 404.
+ */
+export const SOON_BUILT: Readonly<Record<string, string>> = {
+  'about-us': '/about', 'about-home': '/about', 'about-innovations': '/about/innovations', 'about-who-we-are': '/about/us#who',
+  'about-team': '/about/us#team', 'about-vision': '/about/us#vision', 'about-services': '/about/us#services',
+  'about-faq': '/about/us#faq', 'about-contact': '/about/us#contact',
+  'consult-us': '/consult', 'consult-design': '/consult/design', 'consult-merchandise': '/consult/merchandise',
+  'consult-scripts': '/consult/scripts', 'consult-ai': '/consult/ai', 'consult-ask': '/consult/ask',
+  schedules: '/schedules', 'call-sheets': '/call-sheets', 'write-scenes': '/write-scenes', 'audio-transcriptions': '/transcription/audio',
+  components: '/components', 'components-garments': '/components/garments', 'components-embroideries': '/components/embroideries',
+  'components-prints': '/components/prints', 'components-accessories': '/components/accessories', 'components-fabrics': '/components/fabrics',
+  'components-footwear': '/components/footwear', 'components-jewellery': '/components/jewellery', 'components-colours': '/components/colours',
+  'components-trims': '/components/trims', 'components-period': '/components/period',
 };
 
-const soon = (slug: keyof typeof SOON & string): string => `/soon/${slug}`;
 
 const item = (label: string, icon: StudioIconName, caption: string, href: string, key: string, count?: NavCountKey): StudioItem =>
   count === undefined ? { label, icon, caption, href, key } : { label, icon, caption, href, key, count };
@@ -85,13 +90,13 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
     ],
   },
   con: {
-    k: 'con', n: 'Consult us', i: 'chat', c: '#a21caf', cap: 'Talk to our team about your film or series.', home: soon('consult-us'),
+    k: 'con', n: 'Consult us', i: 'chat', c: '#a21caf', cap: 'Talk to our team about your film or series.', home: '/consult',
     items: [
-      item('Design a movie project', 'pen', 'Consult on costume design', soon('consult-design'), 'consult-design'),
-      item('Manufacture movie merchandise', 'shirt', 'From idea to made product', soon('consult-merchandise'), 'consult-merchandise'),
-      item('Prepare multiple scripts', 'file', 'Scene and script breakdowns', soon('consult-scripts'), 'consult-scripts'),
-      item('Implement AI services', 'spark', 'AI inside your movie project', soon('consult-ai'), 'consult-ai'),
-      item('Ask us more', 'chat', 'Anything else, just ask', soon('consult-ask'), 'consult-ask'),
+      item('Design a movie project', 'pen', 'Consult on costume design', '/consult/design', 'consult-design'),
+      item('Manufacture movie merchandise', 'shirt', 'From idea to made product', '/consult/merchandise', 'consult-merchandise'),
+      item('Prepare multiple scripts', 'file', 'Scene and script breakdowns', '/consult/scripts', 'consult-scripts'),
+      item('Implement AI services', 'spark', 'AI inside your movie project', '/consult/ai', 'consult-ai'),
+      item('Ask us more', 'chat', 'Anything else, just ask', '/consult/ask', 'consult-ask'),
     ],
   },
   lib: {
@@ -210,8 +215,8 @@ export const STUDIO_SIDE: readonly StudioGroup[] = [
       item('Size Universe', 'globe', 'Shared size charts', '/size-universe', 'size-universe'),
       item('Discussion room', 'chat', 'Team threads', '/discussion', 'discussion'),
       item('Budgeting', 'calc', 'Costs and approvals', '/budget/overview', 'budget-overview'),
-      item('Schedules', 'cal', 'Fittings and shoots', soon('schedules'), 'schedules'),
-      item('Call sheets', 'file', 'Daily sheets', soon('call-sheets'), 'call-sheets'),
+      item('Schedules', 'cal', 'Fittings and shoots', '/schedules', 'schedules'),
+      item('Call sheets', 'file', 'Daily sheets', '/call-sheets', 'call-sheets'),
       item('Inventory', 'box', 'Garments and stock', '/designer/inventory', 'inventory'),
     ],
   },
@@ -237,8 +242,8 @@ export const STUDIO_SIDE: readonly StudioGroup[] = [
       item('Content types', 'layers', 'Film, series, ads, events and more', '/content', 'content'),
       item('Scene Analysis', 'search', 'Costume needs per scene', '/scene', 'scene-analysis'),
       item('Scene Research', 'globe', 'Period and place', '/research', 'scene-research'),
-      item('Write Your Own Scenes', 'pen', 'Draft scenes', soon('write-scenes'), 'write-scenes'),
-      item('Audio transcriptions', 'wave', 'From recordings', soon('audio-transcriptions'), 'audio-transcriptions'),
+      item('Write Your Own Scenes', 'pen', 'Draft scenes', '/write-scenes', 'write-scenes'),
+      item('Audio transcriptions', 'wave', 'From recordings', '/transcription/audio', 'audio-transcriptions'),
     ],
   },
   {

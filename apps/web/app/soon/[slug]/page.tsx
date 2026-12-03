@@ -1,20 +1,24 @@
 /**
  * COMING SOON — every page the teacher drew on 30 November that the app has
  * not built (lib/studio.ts, `SOON`). A link to one lands here and says so,
- * in his own heading, rather than going nowhere or pretending.
+ * in his own heading, rather than going nowhere or pretending. An address
+ * whose page has since been built (`SOON_BUILT`) opens that page instead.
  */
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 
 import { PageShell } from '../../../components/PageShell';
 import { NoSession } from '../../../components/StatePanels';
 import { readSession } from '../../../lib/proxy';
-import { STUDIO_SIDE, STUDIO_TOP, SOON, SV_COLOUR } from '../../../lib/studio';
+import { STUDIO_SIDE, STUDIO_TOP, SOON, SOON_BUILT, SV_COLOUR } from '../../../lib/studio';
 
 export const dynamic = 'force-dynamic';
 
 export default async function SoonPage({ params }: { params: Promise<{ slug: string }> }): Promise<React.ReactElement> {
   const { slug } = await params;
+  /* Built since it was Coming soon: the old address opens the page it became. */
+  const built = SOON_BUILT[slug];
+  if (built !== undefined) redirect(built);
   const page = SOON[slug];
   if (page === undefined) notFound();
   if ((await readSession()) === null) return <PageShell active={`soon-${slug}`} title={page.title} crumb="Not signed in"><NoSession /></PageShell>;
