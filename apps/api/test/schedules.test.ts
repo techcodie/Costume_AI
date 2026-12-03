@@ -12,6 +12,7 @@ import postgres from 'postgres';
 import { migrate, resetSchema } from '@costume/db';
 
 import { buildServer } from '../src/app.js';
+import { RESEND_SECONDS } from '../src/routes/schedules.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import { TEST_STORAGE } from './s3-url.js';
 
@@ -167,6 +168,8 @@ describe('events', () => {
       { projectId: project, kind: 'other', date: '2027-01-07' },
       { projectId: project, kind: 'shoot', date: '2027-01-07', characterId: vesna },
       { projectId: project, kind: 'shoot', date: '2027-01-07', colour: 'red' },
+      // A NUL reached the text column and came back 500 (22021).
+      { projectId: project, kind: 'other', date: '2027-01-07', title: 'Look\u0000review' },
     ];
     for (const b of bad) expect((await call('POST', '/v1/schedule/events', b)).statusCode, JSON.stringify(b)).toBe(400);
     expect(await count('schedule_events')).toBe(before);
@@ -204,6 +207,9 @@ describe('events', () => {
     expect(hers.events.map((e) => e.id)).toEqual([fitting]);
     const range = (await call('GET', `/v1/schedule?projectId=${project}&from=2027-01-09&to=2027-01-31`)).json() as { events: { id: string }[] };
     expect(range.events.map((e) => e.id)).toEqual([day]);
+    // A backwards range is a mistake, not an empty calendar.
+    const backwards = await call('GET', `/v1/schedule?projectId=${project}&from=2027-01-31&to=2027-01-09`);
+    expect([backwards.statusCode, (backwards.json() as { error: string }).error]).toEqual([400, 'from comes on or before to']);
   });
   it('changing a fitting\'s character clears the costumes, which were the other character\'s', async () => {
     const r = await call('PATCH', `/v1/schedule/events/${fitting}`, { characterId: drag });
@@ -286,6 +292,20 @@ describe('events', () => {
       expect(sheet.sends[0]?.rows.find((x) => x.outcome === 'queued')?.mail?.label).toBe('Not sent — email is not set up yet');
       const list = (await call('GET', `/v1/call-sheets?projectId=${project}`)).json() as { sheets: { day: { id: string }; cast: number | null; lastSent: { queued: number; unsent: number } | null }[] };
       expect(list.sheets.map((x) => [x.day.id, x.cast, x.lastSent?.queued, x.lastSent?.unsent])).toEqual([[day, 3, 1, 2]]);
+    });
+    it('refuses a second send straight after the first — a double click mailed every actor twice — and writes nothing', async () => {
+      const mails = await count('mail_outbox');
+      const sends = await count('call_sheet_sends');
+      const again = await call('POST', `/v1/call-sheets/${day}/send`);
+      expect([again.statusCode, (again.json() as { error: string }).error])
+        .toEqual([409, `This call sheet was sent less than ${RESEND_SECONDS} seconds ago — see below who it reached before sending it again.`]);
+      expect(await count('mail_outbox')).toBe(mails);
+      expect(await count('call_sheet_sends')).toBe(sends);
+      // Two at once: one batch, never two.
+      await owner`update call_sheet_sends set sent_at = sent_at - interval '1 hour' where org_id = ${ORG}`;
+      const both = await Promise.all([call('POST', `/v1/call-sheets/${day}/send`), call('POST', `/v1/call-sheets/${day}/send`)]);
+      expect(both.map((r) => r.statusCode).sort()).toEqual([201, 409]);
+      expect(await count('mail_outbox')).toBe(mails + 1);
     });
     it('shows a scene a later draft no longer has, by the label it was picked by, instead of dropping it', async () => {
       await owner`delete from scenes where fingerprint = ${(KEYS[0] ?? '').slice(2)}`;

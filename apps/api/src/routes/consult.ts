@@ -22,9 +22,10 @@ import type { FastifyInstance } from 'fastify';
 import type { OrgRouteWrapper } from '../app.js';
 import { REASON_REQUIRED, readReason, viaAdmin } from '../admin/reason.js';
 import {
-  CONSULT, CONSULT_STATUS_LABEL, CONSULT_STATUSES, consultService, detailsInWords, parseDetails, realDay,
+  CONSULT, CONSULT_STATUS_LABEL, CONSULT_STATUSES, consultService, detailsInWords, parseDetails, plainText, realDay,
   type ConsultStatus,
 } from '../consult/services.js';
+import { unknownFields } from '../library.js';
 import { enqueueMail } from '../mail/outbox.js';
 import { layout } from '../mail/templates/layout.js';
 import { careAddress } from './messaging.js';
@@ -33,14 +34,18 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const PHONE = /^\+?[0-9][0-9 ()-]{5,29}$/;
 
-/** A trimmed string of at most `max` characters, or null when absent or blank; undefined when too long. */
-function words(value: unknown, max: number): string | null | undefined {
-  if (value === undefined || value === null) return null;
-  if (typeof value !== 'string') return undefined;
-  const t = value.trim();
-  if (t === '') return null;
-  return t.length <= max ? t : undefined;
-}
+/** What a request may carry. Anything else is refused by name rather than dropped unseen. */
+export const CONSULT_REQUEST_FIELDS = ['service', 'productionName', 'contentType', 'startOn', 'budget', 'message', 'details',
+  'contactName', 'contactEmail', 'contactPhone', 'page'] as const;
+
+/**
+ * Requests one person may send in a day. Each request mails the address the person typed, with their own words in it,
+ * so without a ceiling a signed-in account could use the platform to mail anyone, as often as it liked. Ten is far
+ * more than anybody asking for help sends; the eleventh is told when it can be sent, and nothing is written.
+ */
+export const CONSULT_REQUESTS_A_DAY = 10;
+
+const words = plainText;
 
 export interface CallMine {
   id: string; topic: string; onDate: string; atTime: string; minutes: number; timeZone: string;
@@ -56,7 +61,11 @@ export function registerConsult(app: FastifyInstance, orgRoute: OrgRouteWrapper)
   })));
 
   app.post('/v1/consult/requests', orgRoute(async ({ tx, membership, request, reply }) => {
-    const b = (request.body ?? {}) as Record<string, unknown>;
+    const raw = request.body ?? {};
+    if (typeof raw !== 'object' || Array.isArray(raw)) return reply.code(400).send({ error: 'A request is an object of answers.' });
+    const b = raw as Record<string, unknown>;
+    const unknown = unknownFields(b, CONSULT_REQUEST_FIELDS);
+    if (unknown.length > 0) return reply.code(400).send({ error: `unknown field${unknown.length === 1 ? '' : 's'}: ${unknown.join(', ')}` });
     const def = typeof b['service'] === 'string' ? consultService(b['service']) : undefined;
     if (def === undefined) return reply.code(400).send({ error: 'Choose one of the five services.' });
 
@@ -71,6 +80,9 @@ export function registerConsult(app: FastifyInstance, orgRoute: OrgRouteWrapper)
       startOn = b['startOn'];
     }
     let contentType: string | null = null;
+    if (def.asks.contentType && b['contentType'] !== undefined && b['contentType'] !== null && typeof b['contentType'] !== 'string') {
+      return reply.code(400).send({ error: 'Choose the kind of work from the list.' });
+    }
     if (def.asks.contentType && typeof b['contentType'] === 'string' && b['contentType'] !== '') {
       const [known] = await tx<{ key: string }[]>`select key from content_types where key = ${b['contentType']} and enabled`;
       if (known === undefined) return reply.code(400).send({ error: 'Choose the kind of work from the list.' });
@@ -88,6 +100,13 @@ export function registerConsult(app: FastifyInstance, orgRoute: OrgRouteWrapper)
     if (contactPhone === undefined || (contactPhone !== null && !PHONE.test(contactPhone))) return reply.code(400).send({ error: 'A phone number is digits, with + ( ) - or spaces.' });
     const page = words(b['page'], 300);
     if (page === undefined) return reply.code(400).send({ error: 'page is at most 300 characters' });
+
+    // ── a valid request, but not an unlimited number of them ──
+    const [sent] = await tx<{ n: number }[]>`
+      select count(*)::int as n from consult_requests where user_id = ${membership.userId}::uuid and created_at > now() - interval '1 day'`;
+    if ((sent?.n ?? 0) >= CONSULT_REQUESTS_A_DAY) {
+      return reply.code(429).send({ error: `That is the limit of ${CONSULT_REQUESTS_A_DAY} requests a day. The team has the ones you sent; try again tomorrow.` });
+    }
 
     // ── then write: the row and both mails, together ──
     const [row] = await tx<{ id: string; created_at: Date }[]>`

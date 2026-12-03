@@ -18,6 +18,7 @@ import { migrate, resetSchema } from '@costume/db';
 
 import { buildServer } from '../src/app.js';
 import { CONSULT } from '../src/consult/services.js';
+import { CONSULT_REQUESTS_A_DAY } from '../src/routes/consult.js';
 import { CONSOLE_REFUSED, REASON_REQUIRED } from '../src/admin/reason.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import { TEST_STORAGE } from './s3-url.js';
@@ -148,6 +149,14 @@ describe('Consult us', () => {
       [{ ...ask, message: '   ' }, 'Write what you would like the team to know (at most 4,000 characters).'],
       [{ ...ask, contactEmail: 'nobody' }, 'Give an email the team can reply to.'],
       [{ ...ask, contactPhone: 'call me' }, 'A phone number is digits, with + ( ) - or spaces.'],
+      // A field the request does not have is refused by name, never dropped unseen.
+      [{ ...ask, colour: 'red' }, 'unknown field: colour'],
+      [{ ...ask, service: 'design', contentType: 7, details: {} }, 'Choose the kind of work from the list.'],
+      // Each of these reached Postgres and came back 500: a year it has not got, and a NUL it cannot store.
+      [{ ...ask, service: 'design', startOn: '0000-01-01', details: {} }, 'The start is a date.'],
+      [{ ...ask, details: { ...ask.details, deliverBy: '0000-01-01' } }, '“Needed by” is a date.'],
+      [{ ...ask, contactName: 'Ira\u0000Sen' }, 'Give the name to reply to.'],
+      [{ ...ask, details: { ...ask.details, items: 'Tot\u0000es' } }, '“What to make” is at most 300 characters.'],
     ];
     for (const [payload, error] of cases) {
       const r = await call('designer', 'POST', '/v1/consult/requests', payload);
@@ -233,5 +242,27 @@ describe('a person’s own call requests', () => {
     const r = await call('guest', 'GET', '/v1/care/calls/mine');
     expect(r.statusCode, r.body).toBe(200);
     expect((r.json() as { calls: { id: string }[] }).calls.map((c) => c.id)).toEqual([guests.json().id]);
+  });
+});
+
+describe('Consult us is not a way to mail anyone, as often as you like', () => {
+  it('a person’s eleventh request in a day is refused, and writes nothing — no row, no mail', async () => {
+    const [had] = await owner<{ n: number }[]>`select count(*)::int as n from consult_requests where user_id = ${users.assistant}::uuid and created_at > now() - interval '1 day'`;
+    const missing = CONSULT_REQUESTS_A_DAY - (had?.n ?? 0);
+    expect(missing).toBeGreaterThan(0);
+    for (let i = 0; i < missing; i += 1) {
+      await owner`insert into consult_requests (org_id, user_id, service, message, details, contact_name, contact_email)
+        values (${ORG}, ${users.assistant}::uuid, 'ask', ${`Question ${i}`}, '{}'::jsonb, 'Person assistant', 'assistant@consult.test')`;
+    }
+    const rows = await count('consult_requests');
+    const mails = await count('mail_outbox');
+    const r = await call('assistant', 'POST', '/v1/consult/requests', { ...ask, contactEmail: 'someone-else@elsewhere.test' });
+    expect([r.statusCode, (r.json() as { error: string }).error])
+      .toEqual([429, `That is the limit of ${CONSULT_REQUESTS_A_DAY} requests a day. The team has the ones you sent; try again tomorrow.`]);
+    expect(await count('consult_requests')).toBe(rows);
+    expect(await count('mail_outbox')).toBe(mails);
+    // A colleague's ceiling is their own.
+    const designer = await call('designer', 'POST', '/v1/consult/requests', { ...ask, productionName: 'Not the assistant’s limit' });
+    expect(designer.statusCode, designer.body).toBe(201);
   });
 });

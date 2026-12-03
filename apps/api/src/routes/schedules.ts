@@ -68,17 +68,20 @@ type Refusal = { ok: false; status: number; error: string };
 type Parsed<T> = { ok: true; value: T } | Refusal;
 const refuse = (status: number, error: string): Refusal => ({ ok: false, status, error });
 
-/** A trimmed string within `max`, NULL for empty or absent; `undefined` when the value is not text at all. */
-function textOf(v: unknown, max: number): string | null | undefined {
+/**
+ * A trimmed string within `max`, NULL for empty or absent; `undefined` when the value is not text at all — or holds a
+ * NUL (U+0000), which a Postgres `text` column refuses with 22021: a 500 after every other check had passed.
+ */
+export function textOf(v: unknown, max: number): string | null | undefined {
   if (v === null || v === undefined) return null;
-  if (typeof v !== 'string') return undefined;
+  if (typeof v !== 'string' || v.includes('\u0000')) return undefined;
   const t = v.trim();
   if (t === '') return null;
   return t.length > max ? undefined : t;
 }
 
 /** A real calendar date in the years a production keeps (0151's schedule_events_date_sane). */
-function dateOf(v: unknown): string | null {
+export function dateOf(v: unknown): string | null {
   if (typeof v !== 'string' || !ISO_DATE.test(v)) return null;
   const d = new Date(`${v}T00:00:00Z`);
   if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v) return null;
@@ -86,7 +89,7 @@ function dateOf(v: unknown): string | null {
 }
 
 /** `HH:MM`, or NULL; `undefined` when it is neither. Postgres returns `HH:MM:SS`; this compares as text. */
-function clockOf(v: unknown): string | null | undefined {
+export function clockOf(v: unknown): string | null | undefined {
   if (v === null || v === undefined || v === '') return null;
   return typeof v === 'string' && CLOCK.test(v) ? v : undefined;
 }
@@ -115,6 +118,21 @@ export interface DraftScene {
 }
 
 /**
+ * The label a person picks a scene by: the production's own number where the script prints one; otherwise the slug,
+ * and the page it starts on when the slug repeats (a story returns to a place). Never a position.
+ *
+ * A script with no scene headings at all is parsed as ONE scene with an empty slug (the parser's wholeDocumentScene).
+ * Its label used to be the empty string — which 0151's schedule_event_scenes_label_usable refuses, so picking it for a
+ * shoot day answered 500, and the picker showed a blank row. It says what it is instead, with its page.
+ */
+export function sceneLabel(s: { displayNumber: string | null; slug: string; pageStart: number | null }, slugRepeats: boolean): string {
+  const numbered = s.displayNumber !== null && s.displayNumber.trim() !== '' ? `Sc ${s.displayNumber} · ` : '';
+  const headed = s.slug.trim() !== '';
+  const page = numbered === '' && (slugRepeats || !headed) && s.pageStart !== null ? ` · page ${s.pageStart}` : '';
+  return `${numbered}${headed ? s.slug : 'No scene heading'}${page}`.slice(0, 200);
+}
+
+/**
  * The scenes of a production's newest parsed script, each by its derived key, with the label a person picks it by:
  * the production's own number where the script prints one; otherwise the slug, and — since a slug repeats whenever the
  * story returns to a place — the page it starts on when it does. Never a position. A key the column would refuse is
@@ -135,15 +153,13 @@ export async function draftScenesOf(tx: OrgTx, projectId: string): Promise<{
   for (const s of scenes) {
     const key = breakdownKeyOf(s);
     if (!SCENE_KEY.test(key)) { unkeyed += 1; continue; }
-    const numbered = s.displayNumber !== null && s.displayNumber !== '' ? `Sc ${s.displayNumber} · ` : '';
-    const page = numbered === '' && (slugCount.get(s.slug) ?? 0) > 1 && s.pageStart !== null ? ` · page ${s.pageStart}` : '';
     const cast = new Map<string, boolean>();
     for (const c of s.characters) {
       const cue = c.cue.toUpperCase();
       cast.set(cue, (cast.get(cue) ?? false) || c.physicallyPresent);
     }
     out.push({
-      key, label: `${numbered}${s.slug}${page}`.slice(0, 200),
+      key, label: sceneLabel(s, (slugCount.get(s.slug) ?? 0) > 1),
       displayNumber: s.displayNumber === '' ? null : s.displayNumber, slug: s.slug,
       intExt: s.intExt, timeOfDay: s.timeOfDay, eighths: s.eighths, pageStart: s.pageStart,
       cast: [...cast].map(([cue, present]) => ({ cue, present })),
@@ -506,8 +522,12 @@ async function ensureSheet(tx: OrgTx, orgId: string, userId: string, projectId: 
     insert into call_sheets (org_id, project_id, event_id, created_by) values (${orgId}::uuid, ${projectId}::uuid, ${eventId}::uuid, ${userId}::uuid)
     on conflict (event_id) do update set updated_at = call_sheets.updated_at
     returning id`;
-  return row?.id ?? '';
+  if (row === undefined) throw new Error('impossible: an upsert with returning gave no row');
+  return row.id;
 }
+
+/** A second press of "Send to cast" within this many seconds is refused rather than mailing every actor twice. */
+export const RESEND_SECONDS = 30;
 
 const longDate = (iso: string): string => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
@@ -521,6 +541,8 @@ export function registerSchedules(app: FastifyInstance, orgRoute: OrgRouteWrappe
     const from = q['from'] === undefined ? null : dateOf(q['from']);
     const to = q['to'] === undefined ? null : dateOf(q['to']);
     if ((q['from'] !== undefined && from === null) || (q['to'] !== undefined && to === null)) return reply.code(400).send({ error: 'from and to are dates, YYYY-MM-DD' });
+    // A backwards range is a mistake, not an empty calendar: an empty answer would read as "nothing is scheduled".
+    if (from !== null && to !== null && from > to) return reply.code(400).send({ error: 'from comes on or before to' });
     const characterId = typeof q['characterId'] === 'string' && UUID.test(q['characterId']) ? q['characterId'] : null;
     if (q['characterId'] !== undefined && characterId === null) return reply.code(400).send({ error: 'characterId must be an id' });
     const events = await readEvents(tx, { projectId: production.id, from, to, characterId });
@@ -564,7 +586,8 @@ export function registerSchedules(app: FastifyInstance, orgRoute: OrgRouteWrappe
       values (${membership.orgId}::uuid, ${production.id}::uuid, ${p.kind}, ${p.title ?? null}, ${p.date ?? ''}::date, ${p.startsAt ?? null}::time,
               ${p.endsAt ?? null}::time, ${p.place ?? null}, ${p.characterId ?? null}, ${p.notes ?? null}, ${membership.userId}::uuid)
       returning id`;
-    const id = row?.id ?? '';
+    if (row === undefined) throw new Error('impossible: an insert with returning gave no row');
+    const id = row.id;
     await writeChildren(tx, membership.orgId, production.id, id, p, p.characterId ?? null);
     const [event] = await readEvents(tx, { projectId: production.id, id });
     return reply.code(201).send(event);
@@ -719,6 +742,15 @@ export function registerSchedules(app: FastifyInstance, orgRoute: OrgRouteWrappe
       select cp.character_id, pf.id, pf.name, pf.email from character_performers cp join performers pf on pf.id = cp.performer_id
       where cp.character_id = any(${ids}::uuid[]) order by pf.name, pf.id`;
     const sheetId = await ensureSheet(tx, membership.orgId, membership.userId, sheet.production.id, eventId);
+    /* A double click, or the sheet open in two tabs, sent two batches: every actor mailed twice. The sheet's row is
+       locked here (the upsert above already holds it; this says so), so a second send waits for the first to commit,
+       then sees its rows and is refused. */
+    await tx`select id from call_sheets where id = ${sheetId}::uuid for update`;
+    const [recent] = await tx<{ n: number }[]>`
+      select count(*)::int as n from call_sheet_sends where sheet_id = ${sheetId}::uuid and sent_at > now() - ${RESEND_SECONDS}::int * interval '1 second'`;
+    if ((recent?.n ?? 0) > 0) {
+      return reply.code(409).send({ error: `This call sheet was sent less than ${RESEND_SECONDS} seconds ago — see below who it reached before sending it again.` });
+    }
     const batchId = randomUUID();
     const general = sheet.day.startsAt;
     let queued = 0;

@@ -112,11 +112,35 @@ export function consultService(key: string): ConsultServiceDef | undefined {
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** A calendar day that exists, written YYYY-MM-DD (2027-02-30 is not one). */
+/**
+ * A calendar day that exists, written YYYY-MM-DD (2027-02-30 is not one), in the years a request can mean.
+ *
+ * Bounded because JavaScript and Postgres disagree outside them: `0000-01-01` is a real day to `Date` and not to
+ * Postgres, which has no year zero — the `date` column raised 22008 and 0152's app.consult_day refused it, and either
+ * way the person got a 500 instead of "is a date".
+ */
 export function realDay(value: unknown): value is string {
   if (typeof value !== 'string' || !DAY.test(value)) return false;
   const d = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== value) return false;
+  return value >= '2000-01-01' && value <= '2100-12-31';
+}
+
+/**
+ * Text Postgres can store. A NUL (U+0000) is refused by a `text` column (22021) and by `jsonb` (22P05) — as a 500, after
+ * everything else had passed. Refused here, with the field's own sentence, before anything is written.
+ */
+export function storableText(value: string): boolean {
+  return !value.includes('\u0000');
+}
+
+/** A trimmed string of at most `max` characters, or null when absent or blank; undefined when it is not text, too long, or not storable. */
+export function plainText(value: unknown, max: number): string | null | undefined {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string' || !storableText(value)) return undefined;
+  const t = value.trim();
+  if (t === '') return null;
+  return t.length <= max ? t : undefined;
 }
 
 /**
@@ -149,7 +173,7 @@ export function parseDetails(def: ConsultServiceDef, raw: unknown): { ok: true; 
       if (!realDay(v)) return { ok: false, error: `“${q.label}” is a date.` };
       details[q.key] = v;
     } else if (q.kind === 'text') {
-      if (typeof v !== 'string' || v.trim().length > (q.max ?? 300)) return { ok: false, error: `“${q.label}” is at most ${q.max ?? 300} characters.` };
+      if (typeof v !== 'string' || !storableText(v) || v.trim().length > (q.max ?? 300)) return { ok: false, error: `“${q.label}” is at most ${q.max ?? 300} characters.` };
       details[q.key] = v.trim();
     } else {
       const keys = new Set((q.choices ?? []).map((c) => c.key));
