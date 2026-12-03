@@ -234,6 +234,17 @@ describe('a person’s own call requests', () => {
     expect(mine.calls.find((c) => c.id === id)?.state).toBe('confirmed');
     const queue = (await call('admin', 'GET', '/v1/admin/care-queue')).json() as { calls: { id: string; decision: string | null }[] };
     expect(queue.calls.find((c) => c.id === id)?.decision).toBe('confirmed');
+
+    // 0158: the same answer again is refused, and the record still names who confirmed it, with one audit row.
+    const again = await call('admin', 'POST', `/v1/admin/care-queue/call_request/${id}/decision`, { decision: 'confirmed', reason: 'Clicked twice' });
+    expect([again.statusCode, (again.json() as { error: string }).error]).toEqual([400, 'The call is already confirmed.']);
+    const [kept] = await owner<{ decided_by: string; audited: string }[]>`
+      select c.decided_by, (select count(*)::text from admin_audit a where a.target_id = ${id} and a.action = 'care.call.decide') as audited
+      from call_requests c where c.id = ${id}::uuid`;
+    expect(kept).toEqual({ decided_by: users.admin, audited: '1' });
+    // Changing the answer is still a decision.
+    const changed = await call('admin', 'POST', `/v1/admin/care-queue/call_request/${id}/decision`, { decision: 'declined', reason: 'The guest cancelled' });
+    expect(changed.statusCode, changed.body).toBe(200);
   });
 
   it('a guest reads their own calls, and only theirs', async () => {
