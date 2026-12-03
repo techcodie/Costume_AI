@@ -2,12 +2,12 @@
 
 Claude Code reads this file automatically on every prompt, so none of it needs repeating in individual prompts.
 
-**Two people work in this repo.** This file used to be written in the first person, where every "I" meant the repo owner. It no longer is, because a second developer's Claude Code would read those as being about whoever was typing. Rules are now marked:
+**One person works in this repo: techcodie (@techcodie), the repo owner.** From 2026-12-04 Ritik (@SE7EN2028) — who wrote most of this file and owned the parser, the API and Scene Studio — no longer works on the project. Every area, decision and authority this file used to give him is techcodie's. Work that used to be parked "for Ritik's review" or "Ritik's call" is now done, in its own revertable commit, with the decision stated in the message; those phrases in older commits, comments and migrations are history, not a reason to wait. Rules are marked:
 
 - **[EVERYONE]** — applies to whoever is at the keyboard. Most rules are these.
-- **[OWNER]** — a rule about **Ritik (@SE7EN2028)** specifically, by name. If you are not Ritik, these still tell you the shape of the project, but the authority named in them is his and not yours.
+- **[OWNER]** — a rule about the owner, techcodie, specifically.
 
-Where a rule says "ask", it means ask **the human in your session**, unless it names Ritik explicitly — then it means Ritik, and a message in your session is not a substitute.
+Where a rule says "ask", it means ask **the human in your session**.
 
 ---
 
@@ -33,14 +33,14 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
 
 | Area | Owner | Rule |
 |---|---|---|
-| `packages/**` — parser, LLM, db schema and migrations | **Ritik** | Changes here are his call. Read them freely; propose, don't merge. |
-| Scene Studio: `apps/web/app/scene/`, `apps/web/components/SceneStudio.tsx`, `SceneCard`, `SceneStrip`, `ScenePanel` | **Ritik** | Same. |
-| `apps/api/**` | **Ritik**, but a new endpoint for a new page is a normal request | Ask before changing an existing route's shape. |
+| `packages/**` — parser, LLM, db schema and migrations | **techcodie** (was Ritik's) | Change it when the work needs it, in its own commit, and say in the message what moved and why — the parser is the product. |
+| Scene Studio: `apps/web/app/scene/`, `apps/web/components/SceneStudio.tsx`, `SceneCard`, `SceneStrip`, `ScenePanel` | **techcodie** (was Ritik's) | Same. |
+| `apps/api/**` | **techcodie** (was Ritik's) | A change to an existing route's shape says so in its commit message; a client that reads it changes in the same commit. |
 | Body simulation: `apps/web/components/MeasurementCanvas.tsx`, `apps/web/tests/body-simulation.spec.ts`, mannequin and measurement points | **techcodie**, and he is **active there** | Report and stop. Do not fix, refactor, or re-run its tests as a diagnostic. **Read it freely** — an exact report needs the real line. The absent-owner tiebreak does not apply; see the standing rule. |
-| Every other page in `design/` | **the second developer** | Yours end to end: route, components, styling, tests. |
-| `docs/parser-design.md`, `test/corpus/**` | **Ritik** | See the corpus rule below. |
+| Every page in `design/` | **techcodie** | End to end: route, components, styling, tests. |
+| `docs/parser-design.md`, `test/corpus/**` | **techcodie** (was Ritik's) | See the corpus rule below. |
 
-**Shared surfaces — a change to either needs saying out loud first, not a note in the PR after the fact:**
+**Shared surfaces — every screen depends on them, so a change to either is named in its commit message, not discovered in the diff:**
 
 1. **`apps/web/lib/tokens.ts`** and its mirrored `:root` block in `apps/web/app/globals.css`. Adding a token is usually fine. Changing what an existing one means is not a solo decision — it moves every screen at once.
 2. **`apps/web/components/`**. Adding a component is fine. Changing the props or behaviour of one somebody else renders is not.
@@ -53,7 +53,7 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
 
 ### [EVERYONE]
 
-- **Never modify files under `test/corpus/expected/`** without **both**: (a) Ritik has explicitly said the expected output is wrong, and (b) the change lands with an entry in `packages/screenplay-parser/test/corpus/CHANGELOG.md` saying what moved and why. That directory is the source of truth; making a test pass by editing its expectation is the one unforgivable move here. A silent expectation edit is indistinguishable from a fixed bug in the diff and permanently so in the history. The same applies to `packages/llm/test/eval/` and its CHANGELOG.
+- **Never modify files under `test/corpus/expected/`** without **both**: (a) the owner, techcodie, has explicitly said the expected output is wrong (Ritik held this authority until 2026-12-04; a general instruction to take over his work is not such a statement), and (b) the change lands with an entry in `packages/screenplay-parser/test/corpus/CHANGELOG.md` saying what moved and why. That directory is the source of truth; making a test pass by editing its expectation is the one unforgivable move here. A silent expectation edit is indistinguishable from a fixed bug in the diff and permanently so in the history. The same applies to `packages/llm/test/eval/` and its CHANGELOG.
 - **Never commit a real screenplay.** `packages/screenplay-parser/test/real/` and `packages/llm/test/eval/real*/` are for client scripts held under NDA. They are gitignored, they live outside the tree at `~/costume-scripts/`, and they are read where they live — never copied in. Leaking one is a breach of contract, not a ticket. **Never add a negation to `.gitignore` to commit a script file**; the answer is no. Shareable fixtures go in `test/corpus/` and are anonymised first. When reporting on real material, use `--redact`.
 - **A script leaks through PROSE, not just through files — and nothing automated catches that.** "Don't commit a screenplay" is a rule about files. It is not the rule that gets broken. On 2026-08-17 an audit of all 34 commits found material from the test screenplays in seven tracked places, and **not one of them was a script file**:
 
@@ -795,7 +795,13 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
     retained" is a worse sentence than it needs to be, and copying one directory
     is what prevents it.
 
-- **TWO PEOPLE PUSH HERE NOW. FETCH, DON'T REMEMBER — AND MERGE `origin/main` BEFORE EVERY PUSH.**
+- **FETCH, DON'T REMEMBER — AND MERGE `origin/main` BEFORE EVERY PUSH.**
+
+  Written when two people pushed here. From 2026-12-04 one person does — but
+  several worktrees and sessions on one machine push too, and they move `main`
+  under each other exactly as two people did, so rules 1 and 2 hold unchanged.
+  Rule 3's deference has nobody left to defer to; its attribution step still
+  applies, because a red run still needs a SHA before anybody touches it.
 
   Three rules, one cause: `main` is no longer where you left it, and a red run
   is no longer necessarily yours.
@@ -924,7 +930,9 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   3. **If `status` is not `completed`, the answer is "not yet".** It is never the previous run's conclusion.
   4. Quote the SHA next to the conclusion in the report, so the reader can check the pairing you claim.
 
-  **Fallback when `gh` is not authenticated** (it currently is not; `gh auth login` is interactive and only Ritik can run it). Open `https://github.com/techcodie/Costume_AI/actions?query=branch%3Amain` and read the ACCESSIBILITY TREE, not a screenshot. Each row exposes two adjacent links:
+  **The CI workflow is switched off on GitHub** (`disabled_manually`, checked 2026-12-04 with `gh workflow list --all`). Until the owner re-enables it — a setting a person changes — no push produces a run: report "CI did not run (workflow disabled)" with the local runner's own lines, and never an older run's result.
+
+  **Fallback when `gh` is not authenticated** (on the owner's machine it is, as techcodie; `gh auth login` is interactive, so only a person can run it). Open `https://github.com/techcodie/Costume_AI/actions?query=branch%3Amain` and read the ACCESSIBILITY TREE, not a screenshot. Each row exposes two adjacent links:
 
   ```
   link "failed: Run 27 of CI. Neutral detector, and the prior was NOT the cause"
@@ -982,25 +990,23 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
 - If you're unsure about a screenplay formatting convention, say so and ask. Don't guess at industry conventions — wrong guesses here are expensive and invisible.
 - **Never render an invented number, and never render a placeholder that looks like data.** A count is a claim. The prototype's `Projects 12` and its stock-photo scene cards are the failure mode; `apps/web/README.md` has the full list.
 
-### [OWNER] — rules about Ritik specifically
+### [OWNER] — rules about the owner, techcodie
 
-- **NEVER PUSH unless Ritik explicitly says to.** Commit freely — as often as the work warrants. Pushing is his. `git push` is not a step taken on your own initiative, ever, including when everything is green and the work is obviously finished.
+- **NEVER PUSH unless the owner explicitly says to.** Commit freely — small commits, one logical change each, staged by name. Pushing is the owner's. `git push` is not a step taken on your own initiative, ever, including when everything is green and the work is obviously finished.
 
-  **How this and the CI rule resolve, because they otherwise read as a contradiction:** the completion bar spans his approval rather than competing with it.
+  **How this and the CI rule resolve, because they otherwise read as a contradiction:** the completion bar spans the owner's approval rather than competing with it.
 
   1. Do the work. Commit it. Verify locally and report — say plainly that it is committed, not pushed, and that CI has therefore not run.
   2. **Stop.** Waiting is the correct end state for that turn, not an unfinished one. Do not push to satisfy the CI rule; the CI rule does not authorise a push.
-  3. When he says push: push, wait for the run, read the result, paste it. Until that is green the task is still in progress — the bar is unchanged, it just starts after the go-ahead.
-
-  **If you are not Ritik:** push your own branch freely — that is what branches are for, and it is what makes CI run at all. What you never do on your own initiative is push to `main`, and branch protection should make that impossible anyway. Never force-push a branch someone else has reviewed.
-- Commits in this repo are authored solely by `SE7EN2028` on Ritik's machine. **Do not append `Co-Authored-By: Claude`** to any commit here.
-- Ritik's local Postgres lives on **5433**, so he runs `POSTGRES_PORT=5433 pnpm dev`. That is his machine, not a project requirement. Do not put it in a script or a README as though it were.
+  3. When the owner says push: push, wait for the run, read the result, paste it. Until that is green the task is still in progress — the bar is unchanged, it just starts after the go-ahead.
+- Commits in this repo are authored by `techcodie`. **Do not append `Co-Authored-By: Claude`** to any commit here, and do not name the assistant in commit messages, PR bodies, code or docs.
+- Ports, worktrees and local stacks are the machine's, not the project's. Do not put one in a script or a README as though it were a requirement.
 
 ---
 
 ## Branches and pull requests
 
-**Nobody commits to `main` directly any more, including Ritik.** Every piece of work gets a branch off `main` named `<area>/<short-description>` — `web/characters-page`, `parser/super-demotion`, `docs/second-dev-onboarding` — pushed to the fork and opened as a pull request into `main`. CI must be green on the PR head before merge, and a PR that touches a shared surface (`apps/web/lib/tokens.ts`, `apps/web/globals.css`, `apps/web/components/`, anything under `packages/`) needs Ritik's review specifically; a PR confined to one unbuilt page does not, though it still needs green CI. Squash-merge, keep the branch name in the commit subject's scope, and delete the branch after merge. This convention exists because straight-to-`main` worked for one person and silently stops working for two: the first time two people push unrelated work to the same branch, the loser of the race discovers it as a conflict in something they never touched.
+**Nobody commits to `main` directly.** Every piece of work gets a branch off `main` named `<area>/<short-description>` — `web/characters-page`, `parser/super-demotion`, `docs/second-dev-onboarding` — pushed and opened as a pull request into `main`. CI must be green on the PR head before merge (while the workflow is disabled, the local runner's lines stand in for it and the PR body says so). With one developer there is no second reviewer: a PR that touches a shared surface (`apps/web/lib/tokens.ts`, `apps/web/globals.css`, `apps/web/components/`, anything under `packages/`) lists those changes in its body, each with its reason, so the review the owner does is of a named list rather than a search. Squash-merge, keep the branch name in the commit subject's scope, and delete the branch after merge. The convention outlived the second developer because several worktrees and sessions push from one machine: the first time two of them push unrelated work to the same branch, the loser of the race discovers it as a conflict in something it never touched.
 
 ### Branch protection
 
