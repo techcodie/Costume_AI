@@ -25,6 +25,7 @@
 import { createHash } from 'node:crypto';
 
 import { guardedGet, type NetDeps } from '../moodboards/link-import/net.js';
+import { codePointText } from './extract.js';
 
 export const BRAVE_HOST = 'api.search.brave.com';
 export const WEB_OFF = 'Web search is not switched on on this server.';
@@ -57,8 +58,9 @@ export function plain(s: string): string {
   return s.replace(/<[^>]*>/g, '').replace(/&(#\d+|#x[0-9a-f]+|[a-z0-9#]+);/gi, (whole, code: string) => {
     const named = ENTITIES[code.toLowerCase()];
     if (named !== undefined) return named;
-    if (/^#x/i.test(code)) return String.fromCodePoint(Number.parseInt(code.slice(2), 16));
-    if (/^#\d+$/.test(code)) return String.fromCodePoint(Number.parseInt(code.slice(1), 10));
+    // Through codePointText: a reference to a code point that does not exist would make fromCodePoint throw.
+    if (/^#x/i.test(code)) return codePointText(Number.parseInt(code.slice(2), 16));
+    if (/^#\d+$/.test(code)) return codePointText(Number.parseInt(code.slice(1), 10));
     return whole;
   }).replace(/\s+/g, ' ').trim();
 }

@@ -32,6 +32,10 @@ const MIN_TEXT_CHARS = 50;
 const MAX_UNREADABLE_SHARE = 0.2;
 const MAX_PAGES = 2000;
 const MAX_PASSAGES = 20000;
+/** No more text than the passages kept can hold is read out of a PDF: the pages after it are not read at all. */
+const MAX_TEXT_CHARS = MAX_PASSAGES * PASSAGE_CHARS;
+/** How long one file may take to read before the request gives up on it (a damaged or hostile PDF can take minutes). */
+export const EXTRACT_TIME_MS = 30_000;
 /** A Word document's text, unpacked, is read up to this size. */
 const MAX_XML_BYTES = 40 * 1024 * 1024;
 
@@ -40,6 +44,11 @@ export const DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordproc
 export type TextState = 'text' | 'no_text' | 'unreadable';
 
 export interface Passage { pageNo: number | null; text: string }
+
+/** The file took longer than its time to read: nothing is recorded, and the person is told (the route answers 422). */
+export class ExtractTimeout extends Error {
+  constructor() { super('the file took too long to read'); this.name = 'ExtractTimeout'; }
+}
 
 export interface Extracted {
   state: TextState;
@@ -51,7 +60,23 @@ export interface Extracted {
 // Replacement character, private-use area, and C0/C1 controls other than tab and newlines.
 const RE_UNREADABLE = /[�-\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/gu;
 
-const flat = (s: string): string => s.replace(/\s+/g, ' ').trim();
+/*
+ * Control characters other than tab and the newlines become spaces before a passage is cut: a PDF's text layer
+ * can carry NUL, which Postgres cannot store in text (22021), so one stray character would fail the whole file.
+ */
+const RE_CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
+const flat = (s: string): string => s.replace(RE_CONTROL, ' ').replace(/\s+/g, ' ').trim();
+
+/**
+ * A numeric character reference as text: NUL is dropped (XML forbids it and Postgres cannot store it), and a
+ * code point that does not exist (a surrogate, or above U+10FFFF) is the replacement character, which counts as
+ * unreadable — `String.fromCodePoint` would throw on it and fail the request.
+ */
+export function codePointText(cp: number): string {
+  if (!Number.isInteger(cp) || cp === 0) return '';
+  if (cp < 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) return '\uFFFD';
+  return String.fromCodePoint(cp);
+}
 
 /**
  * Text cut into passages of at most PASSAGE_CHARS, broken between words (a
@@ -77,6 +102,8 @@ export function toPassages(text: string): string[] {
         cur = cur.slice(0, end + 1);
         push();
         cur = rest;
+        // The sentence's tail and this word may still not fit together: the tail is a passage of its own then.
+        if (cur.length + 1 + word.length > PASSAGE_CHARS) push();
       } else {
         push();
       }
@@ -110,7 +137,16 @@ class MinimalDOMMatrix {
 interface PdfTextItem { str?: string; hasEOL?: boolean }
 interface PdfPage { getTextContent: () => Promise<{ items: PdfTextItem[] }> }
 interface PdfDocument { numPages: number; getPage: (n: number) => Promise<PdfPage>; destroy?: () => Promise<void> }
-interface Pdfjs { getDocument: (opts: Record<string, unknown>) => { promise: Promise<PdfDocument> } }
+interface Pdfjs { getDocument: (opts: Record<string, unknown>) => { promise: Promise<PdfDocument>; destroy?: () => Promise<void> } }
+
+/** `work`, or ExtractTimeout once `deadline` (epoch ms) passes — whichever comes first. */
+export function within<T>(work: Promise<T>, deadline: number): Promise<T> {
+  const left = deadline - Date.now();
+  if (left <= 0) return Promise.reject(new ExtractTimeout());
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new ExtractTimeout()), left); });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
 
 function loadPdfjs(): { pdfjs: Pdfjs; fonts: string } {
   const globals = globalThis as Record<string, unknown>;
@@ -121,25 +157,30 @@ function loadPdfjs(): { pdfjs: Pdfjs; fonts: string } {
   return { pdfjs, fonts };
 }
 
-async function fromPdf(bytes: Uint8Array): Promise<Extracted> {
+async function fromPdf(bytes: Uint8Array, deadline: number): Promise<Extracted> {
   const { pdfjs, fonts } = loadPdfjs();
   let doc: PdfDocument;
+  // A copy: pdfjs detaches the buffer it is given.
+  const task = pdfjs.getDocument({ data: new Uint8Array(bytes), disableWorker: true, isEvalSupported: false, useSystemFonts: false, standardFontDataUrl: fonts, verbosity: 0 });
   try {
-    // A copy: pdfjs detaches the buffer it is given.
-    doc = await pdfjs.getDocument({ data: new Uint8Array(bytes), disableWorker: true, isEvalSupported: false, useSystemFonts: false, standardFontDataUrl: fonts, verbosity: 0 }).promise;
-  } catch {
+    doc = await within(task.promise, deadline);
+  } catch (error) {
+    if (error instanceof ExtractTimeout) { await task.destroy?.().catch(() => undefined); throw error; }
     // Encrypted, damaged, or not a PDF after all: nothing it says can be read.
     return { state: 'unreadable', pagesKnown: true, passages: [] };
   }
   const pages: { pageNo: number; text: string }[] = [];
   try {
     const n = Math.min(doc.numPages, MAX_PAGES);
-    for (let p = 1; p <= n; p += 1) {
-      const content = await (await doc.getPage(p)).getTextContent();
+    let chars = 0;
+    for (let p = 1; p <= n && chars < MAX_TEXT_CHARS; p += 1) {
+      const content = await within(doc.getPage(p).then((page) => page.getTextContent()), deadline);
       const text = content.items.map((it) => `${it.str ?? ''}${it.hasEOL === true ? '\n' : ''}`).join(' ');
+      chars += text.length;
       pages.push({ pageNo: p, text });
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof ExtractTimeout) throw error;
     return { state: 'unreadable', pagesKnown: true, passages: [] };
   } finally {
     await doc.destroy?.().catch(() => undefined);
@@ -194,8 +235,8 @@ export function zipEntry(zip: Uint8Array, name: string, maxBytes: number): Uint8
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 function decodeXml(s: string): string {
   return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, code: string) => {
-    if (code.startsWith('#x') || code.startsWith('#X')) return String.fromCodePoint(Number.parseInt(code.slice(2), 16));
-    if (code.startsWith('#')) return String.fromCodePoint(Number.parseInt(code.slice(1), 10));
+    if (code.startsWith('#x') || code.startsWith('#X')) return codePointText(Number.parseInt(code.slice(2), 16));
+    if (code.startsWith('#')) return codePointText(Number.parseInt(code.slice(1), 10));
     return ENTITIES[code.toLowerCase()] ?? whole;
   });
 }
@@ -228,9 +269,12 @@ function finish(passages: Passage[], pagesKnown: boolean): Extracted {
   return kept.length === 0 ? { state: 'no_text', pagesKnown, passages: [] } : { state: 'text', pagesKnown, passages: kept };
 }
 
-/** What a stored file's text comes to, by the type the server sniffed when it was kept. */
-export async function extractText(bytes: Uint8Array, contentType: string): Promise<Extracted> {
-  if (contentType === 'application/pdf') return fromPdf(bytes);
+/**
+ * What a stored file's text comes to, by the type the server sniffed when it was kept. Throws ExtractTimeout when
+ * reading takes longer than `timeMs`; every other failure to read is a state, never a throw.
+ */
+export async function extractText(bytes: Uint8Array, contentType: string, timeMs: number = EXTRACT_TIME_MS): Promise<Extracted> {
+  if (contentType === 'application/pdf') return fromPdf(bytes, Date.now() + timeMs);
   if (contentType === DOCX_TYPE) return fromDocx(bytes);
   // A picture, or anything else: there is no text in it to read.
   return { state: 'no_text', pagesKnown: false, passages: [] };

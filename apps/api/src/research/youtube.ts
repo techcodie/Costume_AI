@@ -46,13 +46,18 @@ export async function oembed(videoId: string, deps: NetDeps): Promise<{ kind: 'o
 
 export interface KeptTranscript { id: string; clientId: string; title: string; lines: string[] }
 
-/** The transcripts the studio keeps for this video, by its id — however the link to it was written. */
+/**
+ * The transcripts the studio keeps for this video, by its id — however the link to it was written. Every form
+ * of a YouTube link carries the id verbatim, so only links containing it are read (and their lines gathered);
+ * `youtubeId` then decides, so a link that merely contains those characters elsewhere is not taken for it.
+ */
 export async function keptTranscripts(tx: OrgTx, videoId: string): Promise<KeptTranscript[]> {
+  if (videoId === '') return [];
   const rows = await tx<{ id: string; client_id: string; title: string; video_url: string; lines: string[] | null }[]>`
     select t.id, t.client_id, t.title, v.video_url,
            (select array_agg(l.text order by l.position, l.created_at, l.id) from transcript_lines l where l.transcript_id = t.id) as lines
       from transcripts t join transcript_videos v on v.id = t.video_id
-     where v.video_url is not null
+     where v.video_url is not null and strpos(v.video_url, ${videoId}) > 0
      order by t.position, t.created_at, t.id`;
   return rows
     .filter((r) => youtubeId(r.video_url) === videoId)

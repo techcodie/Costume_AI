@@ -18,7 +18,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import type { Membership } from '../org-context.js';
-import { DOCX_TYPE, extractText } from '../research/extract.js';
+import { DOCX_TYPE, ExtractTimeout, extractText } from '../research/extract.js';
 import { MAX_ATTACHMENTS, type SourceDeps } from '../research/sources.js';
 import { keptTranscripts, oembed } from '../research/youtube.js';
 import type { Storage } from '../storage.js';
@@ -30,6 +30,8 @@ export const RESEARCH_TYPES: readonly string[] = ['application/pdf', DOCX_TYPE, 
 const KINDS = ['attachment', 'book'] as const;
 type Kind = (typeof KINDS)[number];
 const PASSAGE_BATCH = 500;
+/** The most a file read for research may weigh — a document's upload cap (routes/files.ts), checked again before any byte is read. */
+export const MAX_RESEARCH_BYTES = 20 * 1024 * 1024;
 
 const READ_ONLY = 'Only the studio’s team adds files for research.';
 const writer = (m: Membership): boolean => m.role !== 'viewer' && m.role !== 'guest';
@@ -61,21 +63,46 @@ export function registerResearchDocuments(app: FastifyInstance, orgRoute: OrgRou
     const kind = body['kind'];
     if (typeof fileId !== 'string' || !UUID.test(fileId)) return reply.code(400).send({ error: 'fileId must be the id of a kept file' });
     if (typeof kind !== 'string' || !(KINDS as readonly string[]).includes(kind)) return reply.code(400).send({ error: 'kind must be attachment or book' });
-    const [file] = await tx<{ id: string; storage_key: string; content_type: string; original_name: string }[]>`
-      select id, storage_key, content_type, original_name from org_files where id = ${fileId}::uuid`;
+    const [file] = await tx<{ id: string; storage_key: string; content_type: string; original_name: string; byte_size: string | number }[]>`
+      select id, storage_key, content_type, original_name, byte_size from org_files where id = ${fileId}::uuid`;
     if (file === undefined) return reply.code(404).send({ error: 'file not found' });
     if (!RESEARCH_TYPES.includes(file.content_type)) return reply.code(400).send({ error: 'Attach a PDF, a Word document (.docx) or a picture.' });
+    // Refused by its recorded size before it is fetched: a file kept under another kind's larger cap is not read whole into memory.
+    if (Number(file.byte_size) > MAX_RESEARCH_BYTES) {
+      return reply.code(413).send({ error: `A file for research may be up to ${MAX_RESEARCH_BYTES / 1024 / 1024} MB.` });
+    }
     if (kind === 'book' && !file.content_type.startsWith('application/')) return reply.code(400).send({ error: 'A book is a PDF or a Word document: a picture has no text to search.' });
     // The same file read for the same use is the same document.
     const [had] = await tx<DocRow[]>`select ${tx.unsafe(DOC_COLUMNS)} from research_documents where kind = ${kind} and file_id = ${fileId}::uuid`;
     if (had !== undefined) return reply.code(200).send({ document: shown(had) });
 
-    const read = await extractText(await storage.get(file.storage_key), file.content_type);
-    const [doc] = await tx<DocRow[]>`
-      insert into research_documents (org_id, file_id, kind, title, content_type, pages_known, passage_count, text_state, created_by)
-      values (${membership.orgId}, ${fileId}::uuid, ${kind}, ${titleOf(file.original_name)}, ${file.content_type}, ${read.pagesKnown},
-              ${read.passages.length}, ${read.state}, ${membership.userId})
-      returning ${tx.unsafe(DOC_COLUMNS)}`;
+    let read: Awaited<ReturnType<typeof extractText>>;
+    try {
+      read = await extractText(await storage.get(file.storage_key), file.content_type);
+    } catch (error) {
+      if (!(error instanceof ExtractTimeout)) throw error;
+      return reply.code(422).send({ error: 'This file took too long to read, so nothing was kept. Try a smaller file, or one saved again from its own program.' });
+    }
+    /* The same file asked for twice at once (a double click): both read it, one inserts, and the other meets
+       research_documents_one_per_file. That one is answered with the row the first wrote — the same 200 a later
+       ask gets — not a 500. The savepoint keeps the transaction usable after the refusal. */
+    let doc: DocRow | undefined;
+    try {
+      doc = await tx.savepoint(async (sp) => {
+        const [row] = await sp<DocRow[]>`
+          insert into research_documents (org_id, file_id, kind, title, content_type, pages_known, passage_count, text_state, created_by)
+          values (${membership.orgId}, ${fileId}::uuid, ${kind}, ${titleOf(file.original_name)}, ${file.content_type}, ${read.pagesKnown},
+                  ${read.passages.length}, ${read.state}, ${membership.userId})
+          returning ${sp.unsafe(DOC_COLUMNS)}`;
+        return row;
+      });
+    } catch (error) {
+      const pg = error as { code?: string; constraint_name?: string };
+      if (pg.code !== '23505' || pg.constraint_name !== 'research_documents_one_per_file') throw error;
+      const [first] = await tx<DocRow[]>`select ${tx.unsafe(DOC_COLUMNS)} from research_documents where kind = ${kind} and file_id = ${fileId}::uuid`;
+      if (first === undefined) throw new Error('impossible: research_documents_one_per_file refused a row nobody can read');
+      return reply.code(200).send({ document: shown(first) });
+    }
     if (doc === undefined) throw new Error('research document insert returned no row');
     for (let i = 0; i < read.passages.length; i += PASSAGE_BATCH) {
       const rows = read.passages.slice(i, i + PASSAGE_BATCH).map((p, j) => ({
