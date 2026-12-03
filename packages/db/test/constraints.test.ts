@@ -10227,6 +10227,407 @@ describe('the components encyclopedia (0150)', () => {
   });
 });
 
+/**
+ * 0154 — WRITE YOUR OWN SCENES: a production's own scenes, a heading whole or
+ * absent, elements of five kinds, and a record of each send to Scene Studio.
+ * Each refusal is an INSERT of the offending row, named by the constraint.
+ */
+describe('written scenes (0154)', () => {
+  const production = async (): Promise<string> => {
+    const [p] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Written scenes') returning id`;
+    return p?.id ?? '';
+  };
+  const scene = (over: Record<string, unknown> = {}) => async () => {
+    const project = (over['project'] as string | undefined) ?? await production();
+    const r: Record<string, unknown> = { order: 1000, intExt: 'INT', location: 'WAR ROOM', time: 'NIGHT', ...over };
+    return sql<{ id: string; project_id: string }[]>`insert into written_scenes (org_id, project_id, order_key, int_ext, location, time_of_day, created_by)
+      values (${ORG}, ${project}, ${r['order'] as number}, ${r['intExt'] as string | null}, ${r['location'] as string | null}, ${r['time'] as string | null}, ${userId})
+      returning id, project_id`;
+  };
+  it('keeps a scene with a whole heading, one with no time of day, and one with no heading yet', async () => {
+    await expect(scene()()).resolves.toBeDefined();
+    await expect(scene({ intExt: 'INT/EXT', time: null })()).resolves.toBeDefined();
+    await expect(scene({ intExt: null, location: null, time: null })()).resolves.toBeDefined();
+  });
+  it('refuses a negative order, a heading he does not offer, half a heading, and a location or time that is blank or two lines', async () => {
+    await expectCheckViolation('written_scenes_order_key_non_negative', scene({ order: -1 }));
+    await expectCheckViolation('written_scenes_int_ext_valid', scene({ intExt: 'EST' }));
+    await expectCheckViolation('written_scenes_heading_whole', scene({ location: null }));
+    await expectCheckViolation('written_scenes_heading_whole', scene({ intExt: null, location: null }));
+    await expectCheckViolation('written_scenes_location_usable', scene({ location: '  ' }));
+    await expectCheckViolation('written_scenes_location_usable', scene({ location: 'WAR ROOM\nINT. CORRIDOR' }));
+    await expectCheckViolation('written_scenes_time_usable', scene({ time: ' ' }));
+    await expectCheckViolation('written_scenes_time_usable', scene({ time: 'NIGHT\nDAY' }));
+  });
+
+  const element = (over: Record<string, unknown> = {}) => async () => {
+    const [s] = await scene()();
+    const r: Record<string, unknown> = { position: 0, kind: 'action', text: 'VESNA studies the map.', extension: null, ...over };
+    return sql`insert into written_scene_elements (id, org_id, project_id, scene_id, position, kind, text, extension)
+      values (gen_random_uuid(), ${ORG}, ${s?.project_id ?? ''}, ${s?.id ?? ''}, ${r['position'] as number}, ${r['kind'] as string},
+              ${r['text'] as string}, ${r['extension'] as string | null})`;
+  };
+  it('keeps each of the five kinds, and a cue with its extension', async () => {
+    for (const kind of ['action', 'parenthetical', 'dialogue']) await expect(element({ kind })()).resolves.toBeDefined();
+    await expect(element({ kind: 'character', text: 'VESNA', extension: 'V.O.' })()).resolves.toBeDefined();
+    await expect(element({ kind: 'character', text: 'DRAGUTIN MILOSAVLJEVIC', extension: "CONT'D" })()).resolves.toBeDefined();
+    await expect(element({ kind: 'transition', text: 'CUT TO:' })()).resolves.toBeDefined();
+  });
+  it('refuses a negative position, a kind he does not write, blank text, a cue on two lines, and an extension that is not one or not on a cue', async () => {
+    await expectCheckViolation('written_scene_elements_position_non_negative', element({ position: -1 }));
+    await expectCheckViolation('written_scene_elements_kind_valid', element({ kind: 'shot' }));
+    await expectCheckViolation('written_scene_elements_text_usable', element({ text: '   ' }));
+    await expectCheckViolation('written_scene_elements_one_line', element({ kind: 'character', text: 'VESNA\nALEXEI' }));
+    await expectCheckViolation('written_scene_elements_one_line', element({ kind: 'transition', text: 'CUT\nTO:' }));
+    await expectCheckViolation('written_scene_elements_extension_valid', element({ kind: 'character', text: 'VESNA', extension: 'OFF' }));
+    await expectCheckViolation('written_scene_elements_extension_valid', element({ kind: 'dialogue', extension: 'V.O.' }));
+  });
+  it('refuses an element whose production is not its scene’s', async () => {
+    const [s] = await scene()();
+    const other = await production();
+    await expect(sql`insert into written_scene_elements (id, org_id, project_id, scene_id, position, kind, text)
+      values (gen_random_uuid(), ${ORG}, ${other}, ${s?.id ?? ''}, 0, 'action', 'VESNA waits.')`)
+      .rejects.toMatchObject({ code: '23503', constraint_name: 'written_scene_elements_scene_fk' });
+  });
+  it('keeps one element per place in a scene', async () => {
+    const [s] = await scene()();
+    const one = () => sql`insert into written_scene_elements (id, org_id, project_id, scene_id, position, kind, text)
+      values (gen_random_uuid(), ${ORG}, ${s?.project_id ?? ''}, ${s?.id ?? ''}, 0, 'action', 'VESNA waits.')`;
+    await expect(one()).resolves.toBeDefined();
+    await expect(one()).rejects.toMatchObject({ code: '23505', constraint_name: 'written_scene_elements_position_once' });
+  });
+
+  const send = (over: Record<string, unknown> = {}) => async () => {
+    const [s] = await scene()();
+    const r: Record<string, unknown> = { filename: 'written-scenes.fountain', sha: 'e'.repeat(64), scenes: [s?.id ?? ''], ...over };
+    return sql`insert into written_scene_sends (org_id, project_id, filename, sha256, scene_ids, created_by)
+      values (${ORG}, ${s?.project_id ?? ''}, ${r['filename'] as string}, ${r['sha'] as string}, ${r['scenes'] as string[]}::uuid[], ${userId})`;
+  };
+  it('keeps a send naming its scenes', async () => {
+    await expect(send()()).resolves.toBeDefined();
+  });
+  it('refuses a blank file name, a digest that is not one, and a send of no scenes or a NULL one', async () => {
+    await expectCheckViolation('written_scene_sends_filename_usable', send({ filename: ' ' }));
+    await expectCheckViolation('written_scene_sends_sha_shape', send({ sha: 'not-a-digest' }));
+    await expectCheckViolation('written_scene_sends_scenes_named', send({ scenes: [] }));
+    await expectCheckViolation('written_scene_sends_scenes_named', send({ scenes: [null] }));
+  });
+});
+
+describe('consult requests and call decisions (0152)', () => {
+  const consult = (over: Record<string, unknown> = {}) => async () => {
+    const r: Record<string, unknown> = {
+      service: 'ask', production: null, contentType: null, startOn: null, budget: null, message: 'Can you help with a period wedding?',
+      details: {}, name: 'Ira Sen', email: 'ira@consult.test', phone: null, page: null, status: 'new', changedAt: null, changedBy: null, ...over,
+    };
+    return sql`insert into consult_requests (org_id, user_id, service, production_name, content_type, start_on, budget, message, details,
+        contact_name, contact_email, contact_phone, page, status, status_changed_at, status_changed_by)
+      values (${ORG}, ${userId}, ${r['service'] as string}, ${r['production'] as string | null}, ${r['contentType'] as string | null},
+              ${r['startOn'] as string | null}, ${r['budget'] as string | null}, ${r['message'] as string}, ${sql.json(r['details'] as postgres.JSONValue)},
+              ${r['name'] as string}, ${r['email'] as string}, ${r['phone'] as string | null}, ${r['page'] as string | null},
+              ${r['status'] as string}, ${r['changedAt'] as string | null}, ${r['changedBy'] as string | null})`;
+  };
+  it('keeps a request for each of his five services, with the answers each asks', async () => {
+    await expect(consult()()).resolves.toBeDefined();
+    await expect(consult({ service: 'design', production: 'Monsoon Sangeet', contentType: 'feature', startOn: '2027-01-10', budget: '₹25–30 lakh',
+      details: { characters: 14, shootDays: 32 } })()).resolves.toBeDefined();
+    await expect(consult({ service: 'merchandise', details: { items: 'Tote bags and tees', pieces: 1200, deliverBy: '2027-03-01' } })()).resolves.toBeDefined();
+    await expect(consult({ service: 'scripts', details: { scripts: 6, pages: 640, deadline: '2027-02-15' } })()).resolves.toBeDefined();
+    await expect(consult({ service: 'ai', details: { services: ['research', 'breakdown'] } })()).resolves.toBeDefined();
+    await expect(consult({ phone: '+91 22 4000 1234', page: '/consult/ask' })()).resolves.toBeDefined();
+  });
+  it('refuses a service he does not offer, and answers that are not that service\'s', async () => {
+    await expectCheckViolation('consult_requests_service_valid', consult({ service: 'casting' }));
+    await expectCheckViolation('consult_requests_details_valid', consult({ service: 'ask', details: { pieces: 3 } }));
+    await expectCheckViolation('consult_requests_details_valid', consult({ service: 'merchandise', details: { items: 'Tees' } }));
+    await expectCheckViolation('consult_requests_details_valid', consult({ service: 'merchandise', details: { items: 'Tees', pieces: 0 } }));
+    await expectCheckViolation('consult_requests_details_valid', consult({ service: 'merchandise', details: { items: 'Tees', pieces: 1.5 } }));
+    await expectCheckViolation('consult_requests_details_valid', consult({ service: 'merchandise', details: { items: 'Tees', pieces: '12' } }));
+    await expectCheckViolation('consult_requests_details_valid', consult({ service: 'merchandise', details: { items: '  ', pieces: 12 } }));
+    await expectCheckViolation('consult_requests_details_valid', consult({ service: 'merchandise', details: { items: 'Tees', pieces: 12, deliverBy: '2027-02-30' } }));
+    await expectCheckViolation('consult_requests_details_valid', consult({ service: 'scripts', details: { scripts: 501 } }));
+    await expectCheckViolation('consult_requests_details_valid', consult({ service: 'ai', details: { services: [] } }));
+    await expectCheckViolation('consult_requests_details_valid', consult({ service: 'ai', details: { services: ['magic'] } }));
+    await expectCheckViolation('consult_requests_details_valid', consult({ service: 'ai', details: { services: ['images', 'images'] } }));
+    await expectCheckViolation('consult_requests_details_valid', consult({ service: 'design', details: [] }));
+  });
+  it('refuses blank answers, a contact that cannot be written to, a phone that is not one, and a status he does not have', async () => {
+    await expectCheckViolation('consult_requests_production_usable', consult({ production: '  ' }));
+    await expectCheckViolation('consult_requests_budget_usable', consult({ budget: ' ' }));
+    await expectCheckViolation('consult_requests_message_usable', consult({ message: '   ' }));
+    await expectCheckViolation('consult_requests_contact_usable', consult({ email: 'nobody' }));
+    await expectCheckViolation('consult_requests_contact_usable', consult({ name: ' ' }));
+    await expectCheckViolation('consult_requests_phone_shape', consult({ phone: 'call me' }));
+    await expectCheckViolation('consult_requests_page_usable', consult({ page: ' ' }));
+    await expectCheckViolation('consult_requests_status_valid', consult({ status: 'lost' }));
+    await expectCheckViolation('consult_requests_status_change_whole', consult({ status: 'answered', changedAt: '2026-12-03T10:00:00Z' }));
+  });
+
+  const call = (over: Record<string, unknown> = {}) => async () => {
+    const r: Record<string, unknown> = { minutes: 30, decision: null, decidedAt: null, decidedBy: null, handledAt: null, handledBy: null, ...over };
+    return sql`insert into call_requests (org_id, user_id, topic, on_date, at_time, minutes, time_zone, name, email, decision, decided_at, decided_by, handled_at, handled_by)
+      values (${ORG}, ${userId}, 'Support', '2026-12-10', '11:30', ${r['minutes'] as number}, 'Asia/Kolkata', 'Ira Sen', 'ira@care.test',
+              ${r['decision'] as string | null}, ${r['decidedAt'] as string | null}, ${r['decidedBy'] as string | null},
+              ${r['handledAt'] as string | null}, ${r['handledBy'] as string | null})`;
+  };
+  it('keeps a 15-minute call, and a confirmed one that is handled', async () => {
+    await expect(call({ minutes: 15 })()).resolves.toBeDefined();
+    const at = '2026-12-03T10:00:00Z';
+    await expect(call({ decision: 'confirmed', decidedAt: at, decidedBy: userId, handledAt: at, handledBy: userId })()).resolves.toBeDefined();
+  });
+  it('refuses a decision it does not know, a decision without who and when, and a decided call left open', async () => {
+    const at = '2026-12-03T10:00:00Z';
+    await expectCheckViolation('call_requests_minutes_valid', call({ minutes: 20 }));
+    await expectCheckViolation('call_requests_decision_valid', call({ decision: 'maybe', decidedAt: at, decidedBy: userId, handledAt: at, handledBy: userId }));
+    await expectCheckViolation('call_requests_decision_whole', call({ decision: 'confirmed', handledAt: at, handledBy: userId }));
+    await expectCheckViolation('call_requests_decision_whole', call({ decidedAt: at, decidedBy: userId, handledAt: at, handledBy: userId }));
+    await expectCheckViolation('call_requests_decision_handled', call({ decision: 'declined', decidedAt: at, decidedBy: userId }));
+  });
+});
+
+describe('the notepad (0153)', () => {
+  const note = (over: Record<string, unknown> = {}) => async () => {
+    const r: Record<string, unknown> = { project: null, title: 'Fitting notes', body: '', ...over };
+    return sql`insert into notepad_notes (org_id, user_id, project_id, title, body)
+      values (${ORG}, ${userId}, ${r['project'] as string | null}, ${r['title'] as string | null}, ${r['body'] as string})`;
+  };
+  it('keeps a titled note, a note that is only a body, and one filed under a production', async () => {
+    await expect(note()()).resolves.toBeDefined();
+    await expect(note({ title: null, body: 'Call the dyer about the indigo batch.' })()).resolves.toBeDefined();
+    await expect(note({ project: projectId, body: 'Buttons for the second act.' })()).resolves.toBeDefined();
+  });
+  it('refuses a blank title, a body past its length, and a note that says nothing', async () => {
+    await expectCheckViolation('notepad_notes_title_usable', note({ title: '   ' }));
+    await expectCheckViolation('notepad_notes_body_bounded', note({ body: 'x'.repeat(20001) }));
+    await expectCheckViolation('notepad_notes_not_empty', note({ title: null, body: '   ' }));
+  });
+});
+
+/*
+ * 0151 — SCHEDULES AND CALL SHEETS: a production's fittings, shoot days and
+ * meetings; the costumes a fitting is for and the scenes a shoot day shoots;
+ * one call sheet per shoot day, its per-character calls, and who it was sent
+ * to (or not, and why). Each refusal is an INSERT of the offending row, named
+ * by the constraint that refused it.
+ */
+describe('schedules and call sheets (0151)', () => {
+  const KEY = `p:${'e'.repeat(32)}`;
+  const ctx = async (): Promise<{ project: string; other: string; vesna: string; drag: string; elsewhere: string; coat: string; dragCoat: string }> => {
+    const [p] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Schedules') returning id`;
+    const [o] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Elsewhere') returning id`;
+    const project = p?.id ?? '';
+    const other = o?.id ?? '';
+    const ch = async (proj: string, name: string) => (await sql<{ id: string }[]>`insert into characters (org_id, project_id, canonical_name, normalized)
+      values (${ORG}, ${proj}, ${name}, ${`${name} ${Math.random()}`}) returning id`)[0]?.id ?? '';
+    const vesna = await ch(project, 'VESNA');
+    const drag = await ch(project, 'DRAGUTIN MILOSAVLJEVIC');
+    const elsewhere = await ch(other, 'VESNA');
+    const co = async (c: string) => (await sql<{ id: string }[]>`insert into costumes (org_id, project_id, character_id, name)
+      values (${ORG}, ${project}, ${c}, 'Greatcoat') returning id`)[0]?.id ?? '';
+    return { project, other, vesna, drag, elsewhere, coat: await co(vesna), dragCoat: await co(drag) };
+  };
+  const event = (c: { project: string }, over: Record<string, unknown> = {}) => async () => {
+    const r: Record<string, unknown> = { kind: 'shoot', title: null, date: '2027-01-10', starts: '07:00', ends: null, place: null, character: null, notes: null, status: 'planned', ...over };
+    return sql<{ id: string }[]>`insert into schedule_events (org_id, project_id, kind, title, on_date, starts_at, ends_at, place, character_id, notes, status, created_by)
+      values (${ORG}, ${(r['project'] as string | undefined) ?? c.project}, ${r['kind'] as string}, ${r['title'] as string | null}, ${r['date'] as string},
+              ${r['starts'] as string | null}, ${r['ends'] as string | null}, ${r['place'] as string | null}, ${r['character'] as string | null},
+              ${r['notes'] as string | null}, ${r['status'] as string}, ${userId}) returning id`;
+  };
+
+  it('keeps a fitting with its costumes, a shoot day with its scenes in order, and a meeting', async () => {
+    const c = await ctx();
+    const [fit] = await event(c, { kind: 'fitting', character: c.vesna, starts: '10:00', ends: '11:30', place: 'Wardrobe room' })();
+    await expect(sql`insert into schedule_event_costumes (org_id, project_id, event_id, character_id, costume_id)
+      values (${ORG}, ${c.project}, ${fit?.id ?? ''}, ${c.vesna}, ${c.coat})`).resolves.toBeDefined();
+    const [day] = await event(c, { place: 'Unit base, Studio 4', notes: 'Rain cover on standby' })();
+    await expect(sql`insert into schedule_event_scenes (org_id, project_id, event_id, scene_key, scene_label, sort)
+      values (${ORG}, ${c.project}, ${day?.id ?? ''}, ${KEY}, 'INT. WAR ROOM - NIGHT', 0)`).resolves.toBeDefined();
+    await expect(sql`insert into schedule_event_scenes (org_id, project_id, event_id, scene_key, scene_label, sort)
+      values (${ORG}, ${c.project}, ${day?.id ?? ''}, 'a:4', 'EXT. HARBOUR - DAY', 1)`).resolves.toBeDefined();
+    await expect(event(c, { kind: 'other', title: 'Look review with the director', starts: null })()).resolves.toBeDefined();
+  });
+
+  it('refuses a kind or status it does not know, a fitting with no character, and a character on anything else', async () => {
+    const c = await ctx();
+    await expectCheckViolation('schedule_events_kind_valid', event(c, { kind: 'rehearsal' }));
+    await expectCheckViolation('schedule_events_status_valid', event(c, { status: 'maybe' }));
+    await expectCheckViolation('schedule_events_fitting_names_character', event(c, { kind: 'fitting' }));
+    await expectCheckViolation('schedule_events_fitting_names_character', event(c, { character: c.vesna }));
+  });
+
+  it('refuses a meeting with no title, and a blank title, place or note', async () => {
+    const c = await ctx();
+    await expectCheckViolation('schedule_events_other_titled', event(c, { kind: 'other' }));
+    await expectCheckViolation('schedule_events_title_usable', event(c, { title: '  ' }));
+    await expectCheckViolation('schedule_events_place_usable', event(c, { place: ' ' }));
+    await expectCheckViolation('schedule_events_notes_usable', event(c, { notes: '' }));
+  });
+
+  it('refuses an end with no start, an end before its start, and a date no production keeps', async () => {
+    const c = await ctx();
+    await expectCheckViolation('schedule_events_times_ordered', event(c, { starts: null, ends: '09:00' }));
+    await expectCheckViolation('schedule_events_times_ordered', event(c, { starts: '10:00', ends: '09:00' }));
+    await expectCheckViolation('schedule_events_date_sane', event(c, { date: '1899-12-31' }));
+  });
+
+  it('refuses a fitting for a character of another production', async () => {
+    const c = await ctx();
+    await expect(event(c, { kind: 'fitting', character: c.elsewhere })()).rejects.toMatchObject({ code: '23503', constraint_name: 'schedule_events_character_fk' });
+  });
+
+  it('refuses a costume on a shoot day, and a costume of another character than the fitting\'s', async () => {
+    const c = await ctx();
+    const [day] = await event(c)();
+    await expectCheckViolation('schedule_event_costumes_on_a_fitting', () => sql`insert into schedule_event_costumes (org_id, project_id, event_id, event_kind, character_id, costume_id)
+      values (${ORG}, ${c.project}, ${day?.id ?? ''}, 'shoot', ${c.vesna}, ${c.coat})`);
+    await expect(sql`insert into schedule_event_costumes (org_id, project_id, event_id, character_id, costume_id)
+      values (${ORG}, ${c.project}, ${day?.id ?? ''}, ${c.vesna}, ${c.coat})`).rejects.toMatchObject({ code: '23503', constraint_name: 'schedule_event_costumes_event_fk' });
+    const [fit] = await event(c, { kind: 'fitting', character: c.vesna })();
+    await expect(sql`insert into schedule_event_costumes (org_id, project_id, event_id, character_id, costume_id)
+      values (${ORG}, ${c.project}, ${fit?.id ?? ''}, ${c.drag}, ${c.dragCoat})`).rejects.toMatchObject({ code: '23503', constraint_name: 'schedule_event_costumes_character_fk' });
+    await expect(sql`insert into schedule_event_costumes (org_id, project_id, event_id, character_id, costume_id)
+      values (${ORG}, ${c.project}, ${fit?.id ?? ''}, ${c.vesna}, ${c.dragCoat})`).rejects.toMatchObject({ code: '23503', constraint_name: 'schedule_event_costumes_costume_fk' });
+  });
+
+  it('refuses a scene that is a row id rather than its derived key, a blank label, an order out of range, and a scene on a fitting', async () => {
+    const c = await ctx();
+    const [day] = await event(c)();
+    const scene = (key: string, label: string, sort: number, kind = 'shoot', id = day?.id ?? '') => () => sql`insert into schedule_event_scenes (org_id, project_id, event_id, event_kind, scene_key, scene_label, sort)
+      values (${ORG}, ${c.project}, ${id}, ${kind}, ${key}, ${label}, ${sort})`;
+    await expectCheckViolation('schedule_event_scenes_key_shape', scene('f1f1f1f1-f1f1-4f1f-8f1f-f1f1f1f1f1f1', 'X', 0));
+    await expectCheckViolation('schedule_event_scenes_key_shape', scene('p:abc', 'X', 0));
+    await expectCheckViolation('schedule_event_scenes_label_usable', scene(KEY, ' ', 0));
+    await expectCheckViolation('schedule_event_scenes_sort_valid', scene(KEY, 'X', -1));
+    await expectCheckViolation('schedule_event_scenes_on_a_shoot_day', scene(KEY, 'X', 0, 'fitting'));
+    const [fit] = await event(c, { kind: 'fitting', character: c.vesna })();
+    await expect(scene(KEY, 'X', 0, 'shoot', fit?.id ?? '')()).rejects.toMatchObject({ code: '23503', constraint_name: 'schedule_event_scenes_event_fk' });
+  });
+
+  it('keeps one call sheet per shoot day, refuses one for a fitting, and a blank note', async () => {
+    const c = await ctx();
+    const [day] = await event(c)();
+    const sheet = (id: string, kind = 'shoot', notes: string | null = null) => () => sql`insert into call_sheets (org_id, project_id, event_id, event_kind, notes)
+      values (${ORG}, ${c.project}, ${id}, ${kind}, ${notes})`;
+    await expect(sheet(day?.id ?? '', 'shoot', 'Breakfast from 06:30')()).resolves.toBeDefined();
+    await expect(sheet(day?.id ?? '')()).rejects.toMatchObject({ code: '23505', constraint_name: 'call_sheets_one_per_day' });
+    const [other] = await event(c)();
+    await expectCheckViolation('call_sheets_notes_usable', sheet(other?.id ?? '', 'shoot', '  '));
+    await expectCheckViolation('call_sheets_for_a_shoot_day', sheet(other?.id ?? '', 'fitting'));
+    const [fit] = await event(c, { kind: 'fitting', character: c.vesna })();
+    await expect(sheet(fit?.id ?? '')()).rejects.toMatchObject({ code: '23503', constraint_name: 'call_sheets_event_fk' });
+  });
+
+  const withSheet = async () => {
+    const c = await ctx();
+    const [day] = await event(c)();
+    const [sh] = await sql<{ id: string }[]>`insert into call_sheets (org_id, project_id, event_id) values (${ORG}, ${c.project}, ${day?.id ?? ''}) returning id`;
+    return { ...c, sheet: sh?.id ?? '' };
+  };
+
+  it('keeps a character\'s own call, refuses one that says nothing, a blank note, and a character of another production', async () => {
+    const c = await withSheet();
+    const call = (character: string, time: string | null, notes: string | null) => () => sql`insert into call_sheet_calls (org_id, project_id, sheet_id, character_id, call_time, notes)
+      values (${ORG}, ${c.project}, ${c.sheet}, ${character}, ${time}, ${notes})`;
+    await expect(call(c.vesna, '06:15', 'Straight to wardrobe')()).resolves.toBeDefined();
+    await expectCheckViolation('call_sheet_calls_says_something', call(c.drag, null, null));
+    await expectCheckViolation('call_sheet_calls_notes_usable', call(c.drag, '07:00', ' '));
+    await expect(call(c.elsewhere, '07:00', null)()).rejects.toMatchObject({ code: '23503', constraint_name: 'call_sheet_calls_character_fk' });
+  });
+
+  it('keeps who a sheet was sent to and who it could not reach, and refuses a send that contradicts its outcome', async () => {
+    const c = await withSheet();
+    const [m] = await sql<{ id: string }[]>`insert into mail_outbox (org_id, to_email, subject, text_body, kind, created_by)
+      values (${ORG}, 'anika@cast.test', 'Call sheet', 'Your call.', 'notify', ${userId}) returning id`;
+    const mail = m?.id ?? '';
+    const send = (over: Record<string, unknown>) => () => {
+      const r: Record<string, unknown> = { name: 'VESNA', performer: 'Anika Rao', email: 'anika@cast.test', outcome: 'queued', mail, ...over };
+      return sql`insert into call_sheet_sends (org_id, project_id, sheet_id, batch_id, character_id, character_name, performer_name, to_email, outcome, mail_id, sent_by)
+        values (${ORG}, ${c.project}, ${c.sheet}, ${'44444444-4444-4444-8444-444444444444'}, ${c.vesna}, ${r['name'] as string}, ${r['performer'] as string | null},
+                ${r['email'] as string | null}, ${r['outcome'] as string}, ${r['mail'] as string | null}, ${userId})`;
+    };
+    await expect(send({})()).resolves.toBeDefined();
+    await expect(send({ performer: null, email: null, outcome: 'no_actor', mail: null })()).resolves.toBeDefined();
+    await expect(send({ email: null, outcome: 'no_email', mail: null })()).resolves.toBeDefined();
+    await expectCheckViolation('call_sheet_sends_outcome_valid', send({ outcome: 'bounced' }));
+    await expectCheckViolation('call_sheet_sends_queued_has_mail', send({ mail: null }));
+    await expectCheckViolation('call_sheet_sends_queued_has_mail', send({ outcome: 'no_email' }));
+    await expectCheckViolation('call_sheet_sends_no_actor_iff', send({ outcome: 'no_actor', email: null, mail: null }));
+    await expectCheckViolation('call_sheet_sends_no_actor_iff', send({ performer: null }));
+    await expectCheckViolation('call_sheet_sends_names_usable', send({ name: ' ' }));
+    await expectCheckViolation('call_sheet_sends_names_usable', send({ performer: '' }));
+    await expectCheckViolation('call_sheet_sends_email_shape', send({ email: 'not an address' }));
+  });
+});
+
+/*
+ * 0156 — THE RESEARCH BOX'S DOCUMENTS: a file kept for research (an attachment
+ * or a book), what its text came to, and its passages. Each refusal is an
+ * INSERT of the offending row, named by the constraint that refused it.
+ */
+describe('research documents (0156)', () => {
+  const file = async (): Promise<string> => {
+    const sha = `${Math.random().toString(16).slice(2)}${'f'.repeat(64)}`.slice(0, 64);
+    const [f] = await sql<{ id: string }[]>`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, 'document', ${`orgs/${ORG}/projects/org/${sha}`}, ${sha}, 10, 'application/pdf', 'book.pdf', ${userId}) returning id`;
+    return f?.id ?? '';
+  };
+  const doc = (over: Record<string, unknown> = {}, fileId?: string) => async () => {
+    const r: Record<string, unknown> = { kind: 'book', title: 'Costume through the ages', type: 'application/pdf', pagesKnown: true, count: 1, state: 'text', ...over };
+    const f = fileId ?? await file();
+    return sql<{ id: string }[]>`insert into research_documents (org_id, file_id, kind, title, content_type, pages_known, passage_count, text_state, created_by)
+      values (${ORG}, ${f}, ${r['kind'] as string}, ${r['title'] as string}, ${r['type'] as string}, ${r['pagesKnown'] as boolean},
+              ${r['count'] as number}, ${r['state'] as string}, ${userId}) returning id`;
+  };
+  it('keeps a book whose text was read, and an attachment with none to read', async () => {
+    await expect(doc()()).resolves.toBeDefined();
+    await expect(doc({ kind: 'attachment', type: 'image/png', pagesKnown: false, count: 0, state: 'no_text' })()).resolves.toBeDefined();
+    await expect(doc({ kind: 'attachment', pagesKnown: false, count: 0, state: 'unreadable' })()).resolves.toBeDefined();
+  });
+  it('refuses another kind, a blank title or type, an unknown state, and passages that do not match what was read', async () => {
+    await expectCheckViolation('research_documents_kind_valid', doc({ kind: 'magazine' }));
+    await expectCheckViolation('research_documents_title_usable', doc({ title: ' ' }));
+    await expectCheckViolation('research_documents_type_usable', doc({ type: '' }));
+    // count 0: a state that is not 'text' with no passages leaves passages_match satisfied, so only the state is wrong.
+    await expectCheckViolation('research_documents_state_valid', doc({ state: 'guessed', count: 0 }));
+    await expectCheckViolation('research_documents_passages_match', doc({ state: 'text', count: 0 }));
+    await expectCheckViolation('research_documents_passages_match', doc({ state: 'no_text', count: 3 }));
+    await expectCheckViolation('research_documents_passages_match', doc({ count: -1 }));
+  });
+  it('reads one file once per use, and the reading goes when the file goes', async () => {
+    const f = await file();
+    const [d] = await doc({}, f)();
+    await expect(doc({}, f)()).rejects.toMatchObject({ code: '23505', constraint_name: 'research_documents_one_per_file' });
+    await expect(doc({ kind: 'attachment' }, f)()).resolves.toBeDefined();
+    await sql`insert into research_document_passages (org_id, document_id, page_no, seq, text) values (${ORG}, ${d?.id ?? ''}, 1, 1, 'Ruffs were starched stiff.')`;
+    await sql`delete from org_files where id = ${f}`;
+    const left = await sql<{ n: number }[]>`select count(*)::int as n from research_documents where file_id = ${f}`;
+    const passages = await sql<{ n: number }[]>`select count(*)::int as n from research_document_passages where document_id = ${d?.id ?? ''}`;
+    expect([left[0]?.n, passages[0]?.n]).toEqual([0, 0]);
+  });
+  const passage = (over: Record<string, unknown> = {}) => async () => {
+    const r: Record<string, unknown> = { page: 12, seq: 1, text: 'The farthingale held the skirt out from the hips.', ...over };
+    const [d] = await doc()();
+    return sql`insert into research_document_passages (org_id, document_id, page_no, seq, text)
+      values (${ORG}, ${d?.id ?? ''}, ${r['page'] as number | null}, ${r['seq'] as number}, ${r['text'] as string})`;
+  };
+  it('keeps a passage on a page, and one with no page', async () => {
+    await expect(passage()()).resolves.toBeDefined();
+    await expect(passage({ page: null })()).resolves.toBeDefined();
+  });
+  it('refuses a page or place below one, and blank or over-long text', async () => {
+    await expectCheckViolation('research_document_passages_page_positive', passage({ page: 0 }));
+    await expectCheckViolation('research_document_passages_seq_positive', passage({ seq: 0 }));
+    await expectCheckViolation('research_document_passages_text_usable', passage({ text: '   ' }));
+    await expectCheckViolation('research_document_passages_text_usable', passage({ text: 'x'.repeat(1501) }));
+  });
+  it('keeps one passage per place in a document', async () => {
+    const [d] = await doc()();
+    const put = () => sql`insert into research_document_passages (org_id, document_id, page_no, seq, text) values (${ORG}, ${d?.id ?? ''}, 1, 1, 'Once.')`;
+    await expect(put()).resolves.toBeDefined();
+    await expect(put()).rejects.toMatchObject({ code: '23505', constraint_name: 'research_document_passages_one_per_seq' });
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -10239,8 +10640,41 @@ describe('the NOT NULLs these constraints silently depend on', () => {
    * suggestion. This is the test that notices.
    */
   const LOAD_BEARING: readonly (readonly [string, string, string])[] = [
+    // 0152: bare predicates over a consult request's service, answers, message, contact and status.
+    ['consult_requests', 'service', 'consult_requests_service_valid'],
+    ['consult_requests', 'details', 'consult_requests_details_valid'],
+    ['consult_requests', 'message', 'consult_requests_message_usable'],
+    ['consult_requests', 'contact_name', 'consult_requests_contact_usable'],
+    ['consult_requests', 'contact_email', 'consult_requests_contact_usable'],
+    ['consult_requests', 'status', 'consult_requests_status_valid'],
+    // 0153: a note's body is read bare by two CHECKs.
+    ['notepad_notes', 'body', 'notepad_notes_body_bounded'],
+    ['notepad_notes', 'body', 'notepad_notes_not_empty'],
     // 0064: the CHECK is a bare regex, sound only while this cannot be NULL.
     ['garment_choices', 'change_key', 'garment_choices_change_key_is_anchored'],
+    // 0151: bare predicates over the kind, status, date, scene key and label, order, and a send's outcome and name.
+    ['schedule_events', 'kind', 'schedule_events_fitting_names_character'],
+    ['schedule_events', 'status', 'schedule_events_status_valid'],
+    ['schedule_events', 'on_date', 'schedule_events_date_sane'],
+    ['schedule_event_costumes', 'event_kind', 'schedule_event_costumes_on_a_fitting'],
+    ['schedule_event_scenes', 'event_kind', 'schedule_event_scenes_on_a_shoot_day'],
+    ['schedule_event_scenes', 'scene_key', 'schedule_event_scenes_key_shape'],
+    ['schedule_event_scenes', 'scene_label', 'schedule_event_scenes_label_usable'],
+    ['schedule_event_scenes', 'sort', 'schedule_event_scenes_sort_valid'],
+    ['call_sheets', 'event_kind', 'call_sheets_for_a_shoot_day'],
+    ['call_sheet_sends', 'outcome', 'call_sheet_sends_queued_has_mail'],
+    ['call_sheet_sends', 'character_name', 'call_sheet_sends_names_usable'],
+    // 0154: written scenes — bare predicates over the order key, an element's kind, text and position, and a send's arrays.
+    ['written_scenes', 'order_key', 'written_scenes_order_key_non_negative'],
+    ['written_scene_elements', 'position', 'written_scene_elements_position_non_negative'],
+    ['written_scene_elements', 'kind', 'written_scene_elements_kind_valid'],
+    ['written_scene_elements', 'text', 'written_scene_elements_text_usable'],
+    ['written_scene_elements', 'kind', 'written_scene_elements_one_line'],
+    ['written_scene_elements', 'text', 'written_scene_elements_one_line'],
+    ['written_scene_elements', 'kind', 'written_scene_elements_extension_valid'],
+    ['written_scene_sends', 'filename', 'written_scene_sends_filename_usable'],
+    ['written_scene_sends', 'sha256', 'written_scene_sends_sha_shape'],
+    ['written_scene_sends', 'scene_ids', 'written_scene_sends_scenes_named'],
     // 0150: bare predicates over the type path, the tags, the image and the save's arrays and visibility.
     ['component_pictures', 'subject', 'component_pictures_subject_valid'],
     ['component_pictures', 'category', 'component_pictures_path_usable'],
@@ -13253,6 +13687,69 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'component_saves_project_named', 'component_saves_scene_iff', 'component_saves_scene_key_shape',
       'component_saves_scene_label_usable', 'component_saves_character_iff', 'component_saves_billing_iff',
       'component_saves_note_usable', 'component_saves_visibility_valid', 'component_saves_members_match',
+      /*
+       * 0152 · Consult us and call decisions. Consult requests: service,
+       * details, message, contact and status are NOT NULL (pinned); details
+       * goes through app.consult_details_valid, which returns FALSE (never
+       * NULL) for any input, NULL included; the nullable answers (production,
+       * budget, phone, page) each open on IS NULL; the status change compares
+       * IS NULL with IS NULL, which is total. Call requests: minutes is NOT
+       * NULL; the decision's three columns appear only under IS NULL / IS NOT
+       * NULL, or behind `decision IS NULL OR`. One refusal test each above.
+       */
+      'consult_requests_service_valid', 'consult_requests_details_valid', 'consult_requests_production_usable',
+      'consult_requests_budget_usable', 'consult_requests_message_usable', 'consult_requests_contact_usable',
+      'consult_requests_phone_shape', 'consult_requests_page_usable', 'consult_requests_status_valid',
+      'consult_requests_status_change_whole', 'call_requests_decision_valid', 'call_requests_decision_whole',
+      'call_requests_decision_handled',
+      /*
+       * 0153 · the notepad. `title` is nullable and opens on IS NULL;
+       * `notepad_notes_not_empty` decides with `title IS NOT NULL` (total) OR a
+       * bare test of `body`, which is NOT NULL (pinned).
+       */
+      'notepad_notes_title_usable', 'notepad_notes_body_bounded', 'notepad_notes_not_empty',
+      /*
+       * 0154 · written scenes. The heading's three columns are nullable and each
+       * CHECK opens on IS NULL (total) or compares IS NULL to IS NULL, which is
+       * total; order_key, position, kind, text, filename, sha256 and scene_ids
+       * are NOT NULL (pinned in LOAD_BEARING); an extension opens on IS NULL;
+       * scene_ids refuses a NULL element on its own arm. One refusal test each above.
+       */
+      'written_scenes_order_key_non_negative', 'written_scenes_int_ext_valid', 'written_scenes_heading_whole',
+      'written_scenes_location_usable', 'written_scenes_time_usable',
+      'written_scene_elements_position_non_negative', 'written_scene_elements_kind_valid', 'written_scene_elements_text_usable',
+      'written_scene_elements_one_line', 'written_scene_elements_extension_valid',
+      'written_scene_sends_filename_usable', 'written_scene_sends_sha_shape', 'written_scene_sends_scenes_named',
+
+      /*
+       * 0151 · schedules and call sheets. The bare predicates read only NOT
+       * NULL columns (kind, status, on_date, event_kind, scene_key, scene_label,
+       * sort, outcome, character_name — pinned in LOAD_BEARING). Every nullable
+       * column (title, place, notes, starts_at, ends_at, character_id,
+       * call_time, performer_name, to_email, mail_id) appears only under IS NULL
+       * / IS NOT NULL, which are total, or behind an `IS NULL OR`; the time
+       * comparison sits after `starts_at IS NOT NULL` and `ends_at IS NULL OR`,
+       * so both sides are set when it is reached. One refusal test each above.
+       */
+      'schedule_events_kind_valid', 'schedule_events_status_valid', 'schedule_events_fitting_names_character',
+      'schedule_events_title_usable', 'schedule_events_other_titled', 'schedule_events_place_usable',
+      'schedule_events_notes_usable', 'schedule_events_times_ordered', 'schedule_events_date_sane',
+      'schedule_event_costumes_on_a_fitting',
+      'schedule_event_scenes_on_a_shoot_day', 'schedule_event_scenes_key_shape', 'schedule_event_scenes_label_usable',
+      'schedule_event_scenes_sort_valid',
+      'call_sheets_for_a_shoot_day', 'call_sheets_notes_usable',
+      'call_sheet_calls_says_something', 'call_sheet_calls_notes_usable',
+      'call_sheet_sends_outcome_valid', 'call_sheet_sends_queued_has_mail', 'call_sheet_sends_no_actor_iff',
+      'call_sheet_sends_names_usable', 'call_sheet_sends_email_shape',
+      /*
+       * 0156 · research documents. Every column a CHECK reads opens on IS NOT
+       * NULL (total), and the one nullable column, page_no, opens on IS NULL;
+       * so no predicate is bare and nothing needs pinning. One refusal test
+       * each above.
+       */
+      'research_documents_kind_valid', 'research_documents_title_usable', 'research_documents_type_usable',
+      'research_documents_state_valid', 'research_documents_passages_match',
+      'research_document_passages_page_positive', 'research_document_passages_seq_positive', 'research_document_passages_text_usable',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

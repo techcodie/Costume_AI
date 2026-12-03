@@ -39,6 +39,7 @@ import {
   primaryKey,
   smallint,
   text,
+  time,
   timestamp,
   unique,
   uniqueIndex,
@@ -574,6 +575,8 @@ export const characters = pgTable('characters', {
 }, (t) => [
   index('characters_org_idx').on(t.orgId),
   uniqueIndex('characters_project_normalized_key').on(t.projectId, t.normalized),
+  /** 0151: a target for keys that need a character of ONE production (schedules, call sheets). True of every row. */
+  unique('characters_id_project_unique').on(t.id, t.projectId),
 ]);
 
 export const characterAliases = pgTable('character_aliases', {
@@ -968,6 +971,8 @@ export const costumes = pgTable('costumes', {
   index('costumes_org_idx').on(t.orgId),
   index('costumes_character_idx').on(t.characterId),
   check('costumes_status_valid', sql`${t.status} in ('draft','approved')`),
+  /** 0151: a target for "a costume OF this character" (a fitting's costumes). True of every row. */
+  unique('costumes_id_character_unique').on(t.id, t.characterId),
 ]);
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -6222,6 +6227,10 @@ export const callRequests = pgTable('call_requests', {
   /** 0133. Marked handled in the platform console; both or neither. */
   handledAt: timestamp('handled_at', { withTimezone: true }),
   handledBy: uuid('handled_by'),
+  /** 0152. The team's answer — confirmed or declined — with who and when; all three or none, and a decided call is handled. */
+  decision: text('decision'),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+  decidedBy: uuid('decided_by'),
 });
 
 export const careMessages = pgTable('care_messages', {
@@ -7160,3 +7169,252 @@ export const componentSaves = pgTable('component_saves', {
   uniqueIndex('component_saves_one_per_type').on(t.userId, t.subject, t.category, t.tab, t.type).where(sql`${t.pictureId} is null`),
   index('component_saves_org_subject_idx').on(t.orgId, t.subject),
 ]);
+
+/* 0154 · Write Your Own Scenes — a production's own scenes, written in screenplay form (see the migration). */
+export const writtenScenes = pgTable('written_scenes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  /** Order by this, never by position: a scene keeps its id when it moves. */
+  orderKey: integer('order_key').notNull(),
+  /** The heading, whole or absent: INT / EXT / INT/EXT, the location, and an optional time of day. */
+  intExt: text('int_ext'),
+  location: text('location'),
+  timeOfDay: text('time_of_day'),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  uniqueIndex('written_scenes_id_project_unique').on(t.id, t.projectId),
+  index('written_scenes_project_order').on(t.projectId, t.orderKey),
+]);
+
+export const writtenSceneElements = pgTable('written_scene_elements', {
+  /** Minted by the editor, so a row keeps its identity while it is typed into and moved. */
+  id: uuid('id').primaryKey(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull(),
+  sceneId: uuid('scene_id').notNull(),
+  position: integer('position').notNull(),
+  /** action, character, parenthetical, dialogue, transition. */
+  kind: text('kind').notNull(),
+  text: text('text').notNull(),
+  /** V.O. / O.S. / O.C. / CONT'D, on a character cue only. */
+  extension: text('extension'),
+}, (t) => [
+  foreignKey({
+    name: 'written_scene_elements_scene_fk',
+    columns: [t.sceneId, t.projectId],
+    foreignColumns: [writtenScenes.id, writtenScenes.projectId],
+  }).onDelete('cascade'),
+  uniqueIndex('written_scene_elements_position_once').on(t.sceneId, t.position),
+]);
+
+export const writtenSceneSends = pgTable('written_scene_sends', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  /** The draft the parser made of it; NULL once that draft is deleted. */
+  scriptId: uuid('script_id').references(() => scripts.id, { onDelete: 'set null' }),
+  filename: text('filename').notNull(),
+  sha256: text('sha256').notNull(),
+  /** The written scenes sent, in compiled order. Written scenes are never regenerated, so these ids are identities. */
+  sceneIds: uuid('scene_ids').array().notNull(),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt,
+}, (t) => [
+  index('written_scene_sends_project').on(t.projectId, t.createdAt),
+]);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 0151 — Schedules and call sheets (the teacher's My Space: "Schedules",
+// "Call sheets"). A production's fittings, shoot days and meetings; one call
+// sheet per shoot day, whose scenes, cast, actors and costumes are DERIVED
+// when read. Scenes by derived key only. CHECKs live in the migration.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const scheduleEvents = pgTable('schedule_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  /** fitting | shoot | other */
+  kind: text('kind').notNull(),
+  /** Required for "other"; optional otherwise. */
+  title: text('title'),
+  onDate: date('on_date').notNull(),
+  /** A shoot day's general call; a fitting's start. */
+  startsAt: time('starts_at'),
+  endsAt: time('ends_at'),
+  place: text('place'),
+  /** A fitting's character (of this production, by key); NULL for every other kind. */
+  characterId: uuid('character_id'),
+  notes: text('notes'),
+  status: text('status').notNull().default('planned'),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  unique('schedule_events_id_kind_project_unique').on(t.id, t.kind, t.projectId),
+  unique('schedule_events_id_kind_character_unique').on(t.id, t.kind, t.characterId),
+  foreignKey({ name: 'schedule_events_character_fk', columns: [t.characterId, t.projectId], foreignColumns: [characters.id, characters.projectId] }).onDelete('cascade'),
+  index('schedule_events_project_date_idx').on(t.orgId, t.projectId, t.onDate),
+  index('schedule_events_character_idx').on(t.characterId).where(sql`${t.characterId} is not null`),
+]);
+
+export const scheduleEventCostumes = pgTable('schedule_event_costumes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull(),
+  eventId: uuid('event_id').notNull(),
+  eventKind: text('event_kind').notNull().default('fitting'),
+  characterId: uuid('character_id').notNull(),
+  costumeId: uuid('costume_id').notNull(),
+  createdAt,
+}, (t) => [
+  foreignKey({ name: 'schedule_event_costumes_event_fk', columns: [t.eventId, t.eventKind, t.projectId], foreignColumns: [scheduleEvents.id, scheduleEvents.kind, scheduleEvents.projectId] }).onDelete('cascade'),
+  foreignKey({ name: 'schedule_event_costumes_character_fk', columns: [t.eventId, t.eventKind, t.characterId], foreignColumns: [scheduleEvents.id, scheduleEvents.kind, scheduleEvents.characterId] }).onDelete('cascade'),
+  foreignKey({ name: 'schedule_event_costumes_costume_fk', columns: [t.costumeId, t.characterId], foreignColumns: [costumes.id, costumes.characterId] }).onDelete('cascade'),
+  uniqueIndex('schedule_event_costumes_once').on(t.eventId, t.costumeId),
+]);
+
+export const scheduleEventScenes = pgTable('schedule_event_scenes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull(),
+  eventId: uuid('event_id').notNull(),
+  eventKind: text('event_kind').notNull().default('shoot'),
+  /** DERIVED (p:/m:/a:), never a scenes row id. */
+  sceneKey: text('scene_key').notNull(),
+  /** The scene as it read when picked: shown if a later draft no longer has the key. */
+  sceneLabel: text('scene_label').notNull(),
+  sort: integer('sort').notNull(),
+  createdAt,
+}, (t) => [
+  foreignKey({ name: 'schedule_event_scenes_event_fk', columns: [t.eventId, t.eventKind, t.projectId], foreignColumns: [scheduleEvents.id, scheduleEvents.kind, scheduleEvents.projectId] }).onDelete('cascade'),
+  uniqueIndex('schedule_event_scenes_once').on(t.eventId, t.sceneKey),
+]);
+
+export const callSheets = pgTable('call_sheets', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull(),
+  eventId: uuid('event_id').notNull(),
+  eventKind: text('event_kind').notNull().default('shoot'),
+  notes: text('notes'),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  unique('call_sheets_id_project_unique').on(t.id, t.projectId),
+  foreignKey({ name: 'call_sheets_event_fk', columns: [t.eventId, t.eventKind, t.projectId], foreignColumns: [scheduleEvents.id, scheduleEvents.kind, scheduleEvents.projectId] }).onDelete('cascade'),
+  uniqueIndex('call_sheets_one_per_day').on(t.eventId),
+]);
+
+export const callSheetCalls = pgTable('call_sheet_calls', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull(),
+  sheetId: uuid('sheet_id').notNull(),
+  characterId: uuid('character_id').notNull(),
+  /** This character's own call; NULL: the sheet's general call stands. */
+  callTime: time('call_time'),
+  notes: text('notes'),
+  updatedAt,
+}, (t) => [
+  foreignKey({ name: 'call_sheet_calls_sheet_fk', columns: [t.sheetId, t.projectId], foreignColumns: [callSheets.id, callSheets.projectId] }).onDelete('cascade'),
+  foreignKey({ name: 'call_sheet_calls_character_fk', columns: [t.characterId, t.projectId], foreignColumns: [characters.id, characters.projectId] }).onDelete('cascade'),
+  uniqueIndex('call_sheet_calls_once').on(t.sheetId, t.characterId),
+]);
+
+export const callSheetSends = pgTable('call_sheet_sends', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull(),
+  sheetId: uuid('sheet_id').notNull(),
+  /** One press of "Send to cast". */
+  batchId: uuid('batch_id').notNull(),
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  characterName: text('character_name').notNull(),
+  performerId: uuid('performer_id').references(() => performers.id, { onDelete: 'set null' }),
+  /** NULL exactly when the character had no actor linked. */
+  performerName: text('performer_name'),
+  toEmail: text('to_email'),
+  /** queued | no_actor | no_email */
+  outcome: text('outcome').notNull(),
+  /** mail_outbox's row, read for the mail's own progress. */
+  mailId: uuid('mail_id'),
+  sentBy: uuid('sent_by').references(() => users.id, { onDelete: 'set null' }),
+  sentAt: timestamp('sent_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  foreignKey({ name: 'call_sheet_sends_sheet_fk', columns: [t.sheetId, t.projectId], foreignColumns: [callSheets.id, callSheets.projectId] }).onDelete('cascade'),
+  index('call_sheet_sends_sheet_idx').on(t.sheetId, t.sentAt),
+]);
+
+/* 0152 · the teacher's Consult us: one request for one of his five services (see the migration). */
+
+export const consultRequests = pgTable('consult_requests', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  /** design | merchandise | scripts | ai | ask */
+  service: text('service').notNull(),
+  productionName: text('production_name'),
+  contentType: text('content_type'),
+  startOn: date('start_on'),
+  /** As typed — a band in words, never parsed into a figure. */
+  budget: text('budget'),
+  message: text('message').notNull(),
+  /** The service's own answers, checked whole by app.consult_details_valid. */
+  details: jsonb('details').notNull().default({}),
+  contactName: text('contact_name').notNull(),
+  contactEmail: text('contact_email').notNull(),
+  contactPhone: text('contact_phone'),
+  page: text('page'),
+  /** new | in_progress | answered | closed — moved by the platform team only. */
+  status: text('status').notNull().default('new'),
+  statusChangedAt: timestamp('status_changed_at', { withTimezone: true }),
+  statusChangedBy: uuid('status_changed_by'),
+  mailId: uuid('mail_id'),
+  confirmationMailId: uuid('confirmation_mail_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* 0153 · the teacher's Notepad: a person's own notes, shared with the team only when they say so (see the migration). */
+
+export const notepadNotes = pgTable('notepad_notes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  title: text('title'),
+  body: text('body').notNull().default(''),
+  pinned: boolean('pinned').notNull().default(false),
+  shared: boolean('shared').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* 0156 · the research box's documents: an attachment given with a question, or a book on the
+   studio's shelf, and its text in passages short enough for one source (see the migration). */
+export const researchDocuments = pgTable('research_documents', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  fileId: uuid('file_id').notNull().references(() => orgFiles.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull(),
+  title: text('title').notNull(),
+  contentType: text('content_type').notNull(),
+  pagesKnown: boolean('pages_known').notNull(),
+  passageCount: integer('passage_count').notNull(),
+  textState: text('text_state').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const researchDocumentPassages = pgTable('research_document_passages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  documentId: uuid('document_id').notNull().references(() => researchDocuments.id, { onDelete: 'cascade' }),
+  pageNo: integer('page_no'),
+  seq: integer('seq').notNull(),
+  text: text('text').notNull(),
+});
