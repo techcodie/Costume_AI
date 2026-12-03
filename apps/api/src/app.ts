@@ -59,6 +59,7 @@ import { registerSchedules } from './routes/schedules.js';
 import { registerSceneResearch } from './routes/scene-research.js';
 import { registerEvents } from './routes/events.js';
 import { createEventBus } from './events.js';
+import { dbRefusal } from './db-refusals.js';
 import { registerImports } from './imports.js';
 import { registerProductionRecords } from './routes/production-records.js';
 import { registerKnowledge } from './routes/knowledge.js';
@@ -820,6 +821,14 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
           request.log.error({ err: error }, 'query ran without an org context');
           return reply.code(500).send({ error: 'org context missing' });
         }
+        {
+          // Rolled back already: a refusal the REQUEST caused (a race, a malformed id, a CHECK) is a 4xx, not a 500.
+          const refused = dbRefusal(error);
+          if (refused !== null) {
+            request.log.warn({ err: error }, 'database refused the request');
+            return reply.code(refused.status).send(refused.body);
+          }
+        }
         throw error;
       }
     };
@@ -847,6 +856,13 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
         if (isMissingOrgContext(error)) {
           request.log.error({ err: error }, 'query ran without an org context');
           return reply.code(500).send({ error: 'org context missing' });
+        }
+        {
+          const refused = dbRefusal(error);
+          if (refused !== null) {
+            request.log.warn({ err: error }, 'database refused the request');
+            return reply.code(refused.status).send(refused.body);
+          }
         }
         throw error;
       }
