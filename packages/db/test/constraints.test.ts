@@ -10628,6 +10628,137 @@ describe('research documents (0156)', () => {
   });
 });
 
+/**
+ * 0157 — SCENE RESEARCH: a designer's word on a production's scenes (by derived key), its story, its costumes
+ * (by change key) and its characters' skin tones. Every column is NULL until set; each refusal is an INSERT of
+ * the offending row, named by the constraint that refused it.
+ */
+describe('scene research (0157)', () => {
+  const KEY = `p:${'a'.repeat(32)}`;
+  const production = async (): Promise<string> => {
+    const [p] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Scene research') returning id`;
+    return p?.id ?? '';
+  };
+  const character = async (project: string, name: string): Promise<string> => {
+    const [c] = await sql<{ id: string }[]>`insert into characters (org_id, project_id, canonical_name, normalized) values (${ORG}, ${project}, ${name}, ${name}) returning id`;
+    return c?.id ?? '';
+  };
+  const scene = (over: Record<string, unknown> = {}) => async () => {
+    const project = (over['project'] as string | undefined) ?? await production();
+    const r: Record<string, unknown> = { key: KEY, light: null, colour: null, tension: null, action: null, dialogue: null, emotion: null, intent: null,
+      focal: null, drama: null, takeaway: null, stage: null, who: null, what: null, why: null, ...over };
+    return sql`insert into scene_research_scenes (org_id, project_id, scene_key, light, set_colour, tension, action, dialogue, emotion, intent,
+        focal_character_id, drama, takeaway, pixar_stage, statement_who, statement_what, statement_why)
+      values (${ORG}, ${project}, ${r['key'] as string}, ${r['light'] as string | null}, ${r['colour'] as string | null}, ${r['tension'] as number | null},
+        ${r['action'] as number | null}, ${r['dialogue'] as string | null}, ${r['emotion'] as string | null}, ${r['intent'] as string | null},
+        ${r['focal'] as string | null}, ${r['drama'] as string | null}, ${r['takeaway'] as string | null}, ${r['stage'] as number | null},
+        ${r['who'] as string | null}, ${r['what'] as string | null}, ${r['why'] as string | null})`;
+  };
+  it('keeps a scene nobody has said anything about, and one fully described', async () => {
+    await expect(scene()()).resolves.toBeDefined();
+    const p = await production();
+    const vesna = await character(p, 'VESNA');
+    await expect(scene({ project: p, key: `m:${'b'.repeat(16)}`, light: 'Low-key lamp light', colour: '#2a2d33', tension: 9, action: 2, dialogue: 'heavy',
+      emotion: 'betrayal', intent: 'reveal', focal: vesna, drama: 'VESNA is exposed.', takeaway: 'The decision point.', stage: 5,
+      who: 'VESNA', what: 'Pale shirtsleeves', why: 'feel betrayal' })()).resolves.toBeDefined();
+    await expect(scene({ project: p, key: 'a:7' })()).resolves.toBeDefined();
+  });
+  it('refuses a row id for a scene, and every value outside his scales and words', async () => {
+    await expectCheckViolation('scene_research_scenes_key_shape', scene({ key: '11111111-1111-4111-8111-111111111111' }));
+    await expectCheckViolation('scene_research_scenes_key_shape', scene({ key: 'p:short' }));
+    await expectCheckViolation('scene_research_scenes_light_usable', scene({ light: '   ' }));
+    await expectCheckViolation('scene_research_scenes_set_colour_hex', scene({ colour: '#2A2D33' }));
+    await expectCheckViolation('scene_research_scenes_set_colour_hex', scene({ colour: 'charcoal' }));
+    await expectCheckViolation('scene_research_scenes_tension_range', scene({ tension: 11 }));
+    await expectCheckViolation('scene_research_scenes_tension_range', scene({ tension: -1 }));
+    await expectCheckViolation('scene_research_scenes_action_range', scene({ action: 11 }));
+    await expectCheckViolation('scene_research_scenes_dialogue_valid', scene({ dialogue: 'loud' }));
+    await expectCheckViolation('scene_research_scenes_emotion_valid', scene({ emotion: 'joy' }));
+    await expectCheckViolation('scene_research_scenes_intent_valid', scene({ intent: 'montage' }));
+    await expectCheckViolation('scene_research_scenes_pixar_stage_range', scene({ stage: 7 }));
+    await expectCheckViolation('scene_research_scenes_pixar_stage_range', scene({ stage: 0 }));
+    await expectCheckViolation('scene_research_scenes_drama_usable', scene({ drama: ' ' }));
+    await expectCheckViolation('scene_research_scenes_takeaway_usable', scene({ takeaway: ' ' }));
+    await expectCheckViolation('scene_research_scenes_statement_usable', scene({ why: ' ' }));
+  });
+  it('refuses a focal character of another production', async () => {
+    const elsewhere = await character(await production(), 'VESNA');
+    await expect(scene({ focal: elsewhere })()).rejects.toMatchObject({ code: '23503', constraint_name: 'scene_research_scenes_focal_fk' });
+  });
+  it('removing the focal character clears only the focal, and keeps the scene\'s other words', async () => {
+    const p = await production();
+    const vesna = await character(p, 'VESNA');
+    await scene({ project: p, focal: vesna, tension: 6 })();
+    await sql`delete from characters where id = ${vesna}`;
+    expect(await sql`select focal_character_id, tension from scene_research_scenes where project_id = ${p}`).toEqual([{ focal_character_id: null, tension: 6 }]);
+  });
+
+  const story = (over: Record<string, unknown> = {}) => async () => {
+    const r: Record<string, unknown> = { hinge: null, shape: null, culture: 'global', ...over };
+    return sql`insert into scene_research_story (project_id, org_id, hinge_key, shape, culture)
+      values (${await production()}, ${ORG}, ${r['hinge'] as string | null}, ${r['shape'] as string | null}, ${r['culture'] as string})`;
+  };
+  it('keeps a story with nothing set, and one with a hinge and a shape', async () => {
+    await expect(story()()).resolves.toBeDefined();
+    await expect(story({ hinge: KEY, shape: 'mystery', culture: 'india' })()).resolves.toBeDefined();
+  });
+  it('refuses a hinge that is not a scene key, a shape he does not draw, and a colour layer he does not offer', async () => {
+    await expectCheckViolation('scene_research_story_keys_shape', story({ hinge: 'scene 9' }));
+    await expectCheckViolation('scene_research_story_shape_valid', story({ shape: 'tragedy' }));
+    await expectCheckViolation('scene_research_story_culture_valid', story({ culture: 'france' }));
+  });
+
+  const step = (over: Record<string, unknown> = {}) => async () => {
+    const r: Record<string, unknown> = { step: 1, answer: null, note: null, ...over };
+    return sql`insert into scene_research_system (project_id, org_id, step, answer, note)
+      values (${await production()}, ${ORG}, ${r['step'] as number}, ${r['answer'] as string | null}, ${r['note'] as string | null})`;
+  };
+  it('keeps a step unanswered, and one answered with a note', async () => {
+    await expect(step()()).resolves.toBeDefined();
+    await expect(step({ step: 7, answer: 'no', note: 'Breakdown sheets first.' })()).resolves.toBeDefined();
+  });
+  it('refuses an eighth step, an answer that is not yes or no, and a blank note', async () => {
+    await expectCheckViolation('scene_research_system_step_range', step({ step: 8 }));
+    await expectCheckViolation('scene_research_system_step_range', step({ step: 0 }));
+    await expectCheckViolation('scene_research_system_answer_valid', step({ answer: 'maybe' }));
+    await expectCheckViolation('scene_research_system_note_usable', step({ note: '  ' }));
+  });
+
+  const look = (over: Record<string, unknown> = {}) => async () => {
+    const r: Record<string, unknown> = { key: `c:VESNA:${KEY}`, colour: null, accent: null, silhouette: null, texture: null, motif: null, fabric: null, ...over };
+    return sql`insert into scene_research_looks (org_id, project_id, change_key, colour, accent, silhouette, texture, motif, fabric)
+      values (${ORG}, ${await production()}, ${r['key'] as string}, ${r['colour'] as string | null}, ${r['accent'] as string | null},
+        ${r['silhouette'] as string | null}, ${r['texture'] as number | null}, ${r['motif'] as string | null}, ${r['fabric'] as string | null})`;
+  };
+  it('keeps a costume nobody has described, and one described in full', async () => {
+    await expect(look()()).resolves.toBeDefined();
+    await expect(look({ key: `c:DRAGUTIN MILOSAVLJEVIC:a:3`, colour: '#3b4a3a', accent: '#b9822a', silhouette: 'structured', texture: 5, motif: 'brass button', fabric: 'wool gabardine' })()).resolves.toBeDefined();
+  });
+  it('refuses a costume named by anything but its change key, and every value outside his scales and words', async () => {
+    await expectCheckViolation('scene_research_looks_key_shape', look({ key: 'c:VESNA:x' }));
+    await expectCheckViolation('scene_research_looks_key_shape', look({ key: '11111111-1111-4111-8111-111111111111' }));
+    await expectCheckViolation('scene_research_looks_colours_hex', look({ colour: 'olive' }));
+    await expectCheckViolation('scene_research_looks_colours_hex', look({ accent: '#B9822A' }));
+    await expectCheckViolation('scene_research_looks_silhouette_valid', look({ silhouette: 'boxy' }));
+    await expectCheckViolation('scene_research_looks_texture_range', look({ texture: 11 }));
+    await expectCheckViolation('scene_research_looks_words_usable', look({ motif: '  ' }));
+    await expectCheckViolation('scene_research_looks_words_usable', look({ fabric: ' ' }));
+  });
+
+  it('keeps a skin tone on his scale or none, refuses a seventh, and refuses a character of another production', async () => {
+    const p = await production();
+    const vesna = await character(p, 'VESNA');
+    const alexei = await character(p, 'ALEXEI');
+    const other = await character(await production(), 'VESNA');
+    const tone = (c: string, t: number | null, project = p) => async () =>
+      sql`insert into scene_research_characters (character_id, org_id, project_id, skin_tone) values (${c}, ${ORG}, ${project}, ${t})`;
+    await expect(tone(vesna, 3)()).resolves.toBeDefined();
+    await expect(tone(alexei, null)()).resolves.toBeDefined();
+    await expectCheckViolation('scene_research_characters_skin_tone_range', tone(await character(p, 'NADIA'), 7));
+    await expect(tone(other, 2)()).rejects.toMatchObject({ code: '23503', constraint_name: 'scene_research_characters_character_fk' });
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -10640,6 +10771,11 @@ describe('the NOT NULLs these constraints silently depend on', () => {
    * suggestion. This is the test that notices.
    */
   const LOAD_BEARING: readonly (readonly [string, string, string])[] = [
+    // 0157: a scene's key, a costume's change key, a system step and the colour layer are read bare.
+    ['scene_research_scenes', 'scene_key', 'scene_research_scenes_key_shape'],
+    ['scene_research_looks', 'change_key', 'scene_research_looks_key_shape'],
+    ['scene_research_system', 'step', 'scene_research_system_step_range'],
+    ['scene_research_story', 'culture', 'scene_research_story_culture_valid'],
     // 0152: bare predicates over a consult request's service, answers, message, contact and status.
     ['consult_requests', 'service', 'consult_requests_service_valid'],
     ['consult_requests', 'details', 'consult_requests_details_valid'],
@@ -13750,6 +13886,21 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'research_documents_kind_valid', 'research_documents_title_usable', 'research_documents_type_usable',
       'research_documents_state_valid', 'research_documents_passages_match',
       'research_document_passages_page_positive', 'research_document_passages_seq_positive', 'research_document_passages_text_usable',
+      /*
+       * 0157 · scene research. Every nullable column a CHECK reads opens on IS NULL (each part of the
+       * statement and key checks on its own), so no NULL can make one UNKNOWN; the four bare predicates —
+       * scene_key, change_key, step, culture — read NOT NULL columns, pinned in LOAD_BEARING above. One
+       * refusal test each above.
+       */
+      'scene_research_scenes_key_shape', 'scene_research_scenes_light_usable', 'scene_research_scenes_set_colour_hex',
+      'scene_research_scenes_tension_range', 'scene_research_scenes_action_range', 'scene_research_scenes_dialogue_valid',
+      'scene_research_scenes_emotion_valid', 'scene_research_scenes_intent_valid', 'scene_research_scenes_pixar_stage_range',
+      'scene_research_scenes_drama_usable', 'scene_research_scenes_takeaway_usable', 'scene_research_scenes_statement_usable',
+      'scene_research_story_keys_shape', 'scene_research_story_shape_valid', 'scene_research_story_culture_valid',
+      'scene_research_system_step_range', 'scene_research_system_answer_valid', 'scene_research_system_note_usable',
+      'scene_research_looks_key_shape', 'scene_research_looks_colours_hex', 'scene_research_looks_silhouette_valid',
+      'scene_research_looks_texture_range', 'scene_research_looks_words_usable',
+      'scene_research_characters_skin_tone_range',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

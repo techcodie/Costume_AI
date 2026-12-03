@@ -7418,3 +7418,96 @@ export const researchDocumentPassages = pgTable('research_document_passages', {
   seq: integer('seq').notNull(),
   text: text('text').notNull(),
 });
+
+/* ── 0157 · Scene Research (the teacher's "brain of Content Studio") ─────────
+ * What a designer says about a production's scenes, costumes and characters,
+ * for the tool to reason with. Every column is NULL until set; NULL is NOT SET,
+ * never a default. Scenes by derived key, costumes by change key. */
+
+export const sceneResearchScenes = pgTable('scene_research_scenes', {
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  /** p:/m:/a: — survives a re-parse. */
+  sceneKey: text('scene_key').notNull(),
+  light: text('light'),
+  setColour: text('set_colour'),
+  tension: smallint('tension'),
+  action: smallint('action'),
+  /** silent | light | medium | heavy; NULL = the level the script's dialogue count gives. */
+  dialogue: text('dialogue'),
+  emotion: text('emotion'),
+  intent: text('intent'),
+  focalCharacterId: uuid('focal_character_id'),
+  drama: text('drama'),
+  takeaway: text('takeaway'),
+  pixarStage: smallint('pixar_stage'),
+  statementWho: text('statement_who'),
+  statementWhat: text('statement_what'),
+  statementWhy: text('statement_why'),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt,
+}, (t) => [
+  primaryKey({ name: 'scene_research_scenes_pkey', columns: [t.projectId, t.sceneKey] }),
+  index('scene_research_scenes_org_project_idx').on(t.orgId, t.projectId),
+]);
+
+export const sceneResearchStory = pgTable('scene_research_story', {
+  projectId: uuid('project_id').primaryKey().references(() => projects.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  hingeKey: text('hinge_key'),
+  endingKey: text('ending_key'),
+  altEndingKey: text('alt_ending_key'),
+  shape: text('shape'),
+  act2Key: text('act2_key'),
+  act3Key: text('act3_key'),
+  crisisKey: text('crisis_key'),
+  questKey: text('quest_key'),
+  conquestKey: text('conquest_key'),
+  /** global | india — a reading preference for the colour layer. */
+  culture: text('culture').notNull().default('global'),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt,
+}, (t) => [index('scene_research_story_org_idx').on(t.orgId)]);
+
+export const sceneResearchSystem = pgTable('scene_research_system', {
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  /** 1–7: Concept, Explore, Character, Function, Structure, Style, Organise. */
+  step: smallint('step').notNull(),
+  answer: text('answer'),
+  note: text('note'),
+  updatedAt,
+}, (t) => [
+  primaryKey({ name: 'scene_research_system_pkey', columns: [t.projectId, t.step] }),
+  index('scene_research_system_org_idx').on(t.orgId),
+]);
+
+export const sceneResearchLooks = pgTable('scene_research_looks', {
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  /** `c:<CHARACTER>:<the scene key the costume starts at>` — the costume's anchor. */
+  changeKey: text('change_key').notNull(),
+  colour: text('colour'),
+  accent: text('accent'),
+  silhouette: text('silhouette'),
+  texture: smallint('texture'),
+  motif: text('motif'),
+  fabric: text('fabric'),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt,
+}, (t) => [
+  primaryKey({ name: 'scene_research_looks_pkey', columns: [t.projectId, t.changeKey] }),
+  index('scene_research_looks_org_project_idx').on(t.orgId, t.projectId),
+]);
+
+export const sceneResearchCharacters = pgTable('scene_research_characters', {
+  characterId: uuid('character_id').primaryKey(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull(),
+  /** 1–6 on his scale, lightest first; NULL = not set. */
+  skinTone: smallint('skin_tone'),
+  updatedAt,
+}, (t) => [
+  foreignKey({ name: 'scene_research_characters_character_fk', columns: [t.characterId, t.projectId], foreignColumns: [characters.id, characters.projectId] }).onDelete('cascade'),
+  index('scene_research_characters_org_project_idx').on(t.orgId, t.projectId),
+]);
