@@ -124,3 +124,8 @@ a.pc-tcard { display: block; color: var(--pc-ink); }
   .pc-cvr .pc-hse { padding: 12px 16px 0; }
   .pc-cvr .pc-stats { column-gap: 26px; padding: 10px 16px 16px; }
 }
+
+/* A character's Identity tab: Contact beside Costume questions, narrower and wider. Written inline, its columns beat his
+   .pc-two rule that stacks them below 1100px, so on a phone each card had 150px and the phone number was cut. */
+.pc-two.pc-two-id { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); }
+@media (max-width: 1100px) { .pc-two.pc-two-id { grid-template-columns: minmax(0, 1fr); } }

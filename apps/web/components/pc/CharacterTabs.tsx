@@ -195,7 +195,7 @@ export function IdentityTab({ characterId, identity, ageText, archived }: {
     <Field key={key} label={label} value={values[key] ?? null} onSave={(v) => put(key, v)} testid={`pc-id-${key}`} disabled={archived} />;
   const answered = QS.filter((q) => (values[q.key] ?? null) !== null).length;
   return (
-    <div className="pc-two" style={{ gridTemplateColumns: 'minmax(0,.85fr) minmax(0,1.15fr)' }} data-testid="pc-identity">
+    <div className="pc-two pc-two-id" data-testid="pc-identity">
       <div className="pc-card">
         <h3 style={{ fontSize: 26 }}>Contact</h3>
         <div className="pc-grp2">Who</div>

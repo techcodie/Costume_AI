@@ -7,6 +7,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
+import { cutOffAtRight } from './cut-off';
 import { pageReady, seedOrg, useSession, type Seeded } from './fixtures';
 import { png, withOwner } from './moodboard-helpers';
 
@@ -131,6 +132,12 @@ test('the profile’s tabs save to the rows: identity, questions, measurements, 
   await expect(page.getByTestId('pc-qa-count')).toHaveText('1 of 6 answered');
   await expect.poll(async () => withOwner((sql) => sql<{ full_name: string; city: string; q_layers: string }[]>`
     select full_name, city, q_layers from character_identity where character_id = ${ids.vesna}::uuid`)).toEqual([{ full_name: 'Anika Rao', city: 'Kochi', q_layers: 'With breaks' }]);
+  // At a phone's width its two cards stack, one column, and nothing is cut off: written inline, its two columns once
+  // outranked his rule that stacks them, and each card had 150px.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => page.getByTestId('pc-identity').evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(1);
+  await expect.poll(() => cutOffAtRight(page, '[data-testid="pc-identity"]')).toEqual([]);
+  await page.setViewportSize({ width: 1280, height: 800 });
 
   await tab(page, 'measurements').click();
   await expect(page.getByTestId('pc-measurements')).toBeVisible();
