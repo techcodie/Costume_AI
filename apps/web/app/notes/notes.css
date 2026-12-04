@@ -35,3 +35,8 @@
   .sv-npp .sv-np-b { padding: 12px 12px 40px; }
   .sv-root .sv-np-dr { width: 100%; }
 }
+
+/* A card's line (form, date, pinned, who) gives way before its Input/Output switch does: the switch is whole. */
+.sv-npp .sv-npn-h { gap: 8px; }
+.sv-npp .sv-npn-k { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-npp .sv-npn-t { flex: none; }
