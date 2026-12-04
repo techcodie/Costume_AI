@@ -7,10 +7,11 @@
 import type { Metadata } from 'next';
 
 import { PrintButtonClient } from '../../../measurements/specs/[id]/print/PrintButtonClient';
-import type { Note } from '../../../../components/notes/NotesBoard';
+import type { Note } from '../../../../components/notes/NotepadStudio';
 import { ApiUnreachable, NoSessionPrint } from '../../../../components/StatePanels';
 import { dayTime } from '../../../../lib/consult';
 import { apiFetch, readSession } from '../../../../lib/proxy';
+import { noteTitle } from '../../../../lib/notepad';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Note — print' };
@@ -29,7 +30,7 @@ export default async function NotePrint({ params }: { params: Promise<{ id: stri
     <main className="print-sheet" data-testid="note-print-sheet" data-note={note.id}>
       <div className="no-print print-sheet__toolbar"><PrintButtonClient backHref={`/notes?note=${note.id}`} backLabel="Back to the notepad" /></div>
       <header className="print-sheet__header">
-        <h1 className="print-sheet__title" data-testid="note-print-title">{note.title ?? 'Untitled note'}</h1>
+        <h1 className="print-sheet__title" data-testid="note-print-title">{noteTitle(note.title, note.body)}</h1>
         <dl className="print-sheet__meta">
           <dt>Production</dt><dd>{note.projectTitle ?? 'None'}</dd>
           <dt>Written by</dt><dd>{note.author}</dd>

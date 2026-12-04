@@ -167,3 +167,98 @@ describe('the notepad', () => {
     expect((await call('guest', 'POST', '/v1/notes', { title: 'Hello' })).statusCode).toBe(403);
   });
 });
+
+/*
+ * HIS 4 DECEMBER NOTEPAD (0161): a note's form and its tags from the studio. Each read back from the rows;
+ * every tag checked to be this studio's; a PATCH writes only what it was sent.
+ */
+describe('the notepad’s forms and tags (0161)', () => {
+  interface T { kind: string; id: string; name: string; sub: string | null }
+  interface F { id: string; format: string; tags: T[] }
+  let character = '';
+  let board = '';
+  let elsewhere = '';
+  beforeAll(async () => {
+    character = await one(owner<{ id: string }[]>`insert into characters (org_id, project_id, canonical_name, normalized) values (${ORG}, ${production}, 'VESNA', 'VESNA') returning id`);
+    board = await one(owner<{ id: string }[]>`insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG}, ${production}, 'character', ${character}, 'Frost palette', ${users.designer}::uuid) returning id`);
+    const other = 'c9c9c9c9-c9c9-4c9c-8c9c-c9c9c9c9c9c9';
+    await owner`insert into orgs (id, org_id, name) values (${other}, ${other}, 'Elsewhere')`;
+    const p = await one(owner<{ id: string }[]>`insert into projects (org_id, title) values (${other}, 'Not ours') returning id`);
+    elsewhere = await one(owner<{ id: string }[]>`insert into characters (org_id, project_id, canonical_name, normalized) values (${other}, ${p}, 'THEIRS', 'THEIRS') returning id`);
+  });
+
+  it('keeps the form chosen and the tags, with their names now, read back from the rows', async () => {
+    const r = await call('designer', 'POST', '/v1/notes', {
+      body: 'Wool melton for the greatcoats.', format: 'checklist',
+      tags: [{ kind: 'project', id: production }, { kind: 'character', id: character }, { kind: 'moodboard', id: board }, { kind: 'character', id: character }],
+    });
+    expect(r.statusCode, r.body).toBe(201);
+    const made = (r.json() as { note: F }).note;
+    expect(made.format).toBe('checklist');
+    expect(made.tags).toEqual([
+      { kind: 'project', id: production, name: 'Cold Meridian', sub: null },
+      { kind: 'character', id: character, name: 'VESNA', sub: 'Cold Meridian' },
+      { kind: 'moodboard', id: board, name: 'Frost palette', sub: 'Cold Meridian' },
+    ]);
+    const rows = await owner`select project_id, character_id, moodboard_id from notepad_note_tags where note_id = ${made.id}::uuid`;
+    expect(rows).toHaveLength(3);
+    const [row] = await owner<{ format: string }[]>`select format from notepad_notes where id = ${made.id}::uuid`;
+    expect(row?.format).toBe('checklist');
+  });
+
+  it('a note with no form chosen is bullets, said in the insert rather than left to a default', async () => {
+    const r = await call('designer', 'POST', '/v1/notes', { body: 'A plain note.' });
+    expect((r.json() as { note: F }).note).toMatchObject({ format: 'bullets', tags: [] });
+  });
+
+  it('refuses a form a model would have to write, a tag that is not this studio’s, and too many tags — writing nothing', async () => {
+    const before = await owner`select count(*)::int as n from notepad_notes`;
+    for (const [body, words] of [
+      [{ body: 'x', format: 'summary' }, 'bullets, a checklist or a document'],
+      [{ body: 'x', tags: [{ kind: 'character', id: elsewhere }] }, 'not in this studio'],
+      [{ body: 'x', tags: [{ kind: 'costume', id: character }] }, 'a production, a character or a mood board'],
+      [{ body: 'x', tags: [{ kind: 'project', id: 'Cold Meridian' }] }, 'by id'],
+      [{ body: 'x', tags: Array.from({ length: 21 }, () => ({ kind: 'project', id: production })) }, 'at most 20'],
+      [{ body: 'x', tags: 'Cold Meridian' }, 'a list of'],
+    ] as const) {
+      const r = await call('designer', 'POST', '/v1/notes', body);
+      expect(r.statusCode, JSON.stringify(body)).toBe(400);
+      expect((r.json() as { error: string }).error).toContain(words);
+    }
+    expect(await owner`select count(*)::int as n from notepad_notes`).toEqual(before);
+  });
+
+  it('a PATCH with tags replaces them all; one without leaves them', async () => {
+    const made = ((await call('designer', 'POST', '/v1/notes', { body: 'Swatches', tags: [{ kind: 'project', id: production }] })).json() as { note: F }).note;
+    const kept = await call('designer', 'PATCH', `/v1/notes/${made.id}`, { format: 'document' });
+    expect((kept.json() as { note: F }).note).toMatchObject({ format: 'document', tags: [{ kind: 'project', id: production }] });
+    const swapped = await call('designer', 'PATCH', `/v1/notes/${made.id}`, { tags: [{ kind: 'moodboard', id: board }] });
+    expect((swapped.json() as { note: F }).note.tags.map((t) => t.kind)).toEqual(['moodboard']);
+    const cleared = await call('designer', 'PATCH', `/v1/notes/${made.id}`, { tags: [] });
+    expect((cleared.json() as { note: F }).note.tags).toEqual([]);
+  });
+
+  it('two saves of one note at once both keep their field: neither puts back what the other changed', async () => {
+    const made = ((await call('designer', 'POST', '/v1/notes', { title: 'Before', body: 'before' })).json() as { note: F }).note;
+    const [a, b] = await Promise.all([
+      call('designer', 'PATCH', `/v1/notes/${made.id}`, { title: 'After' }),
+      call('designer', 'PATCH', `/v1/notes/${made.id}`, { body: 'after' }),
+    ]);
+    expect([a.statusCode, b.statusCode]).toEqual([200, 200]);
+    const [row] = await owner<{ title: string; body: string }[]>`select title, body from notepad_notes where id = ${made.id}::uuid`;
+    expect(row).toEqual({ title: 'After', body: 'after' });
+  });
+
+  it('what can be tagged: this studio’s productions, characters and mood boards, searched by name', async () => {
+    const all = (await call('designer', 'GET', '/v1/notes/taggable')).json() as Record<string, { id: string; name: string; sub: string | null }[]>;
+    expect(all['character']?.map((c) => c.name)).toEqual(['VESNA']);
+    expect(all['moodboard']).toEqual([{ id: board, name: 'Frost palette', sub: 'Cold Meridian' }]);
+    expect(all['project']?.map((p) => p.name)).toContain('Cold Meridian');
+    const found = (await call('designer', 'GET', '/v1/notes/taggable?q=fro')).json() as Record<string, unknown[]>;
+    expect([found['project']?.length, found['character']?.length, found['moodboard']?.length]).toEqual([0, 0, 1]);
+    // A search for a wildcard is a search for that character, never "everything".
+    const wild = (await call('designer', 'GET', '/v1/notes/taggable?q=%25')).json() as Record<string, unknown[]>;
+    expect([wild['project']?.length, wild['character']?.length, wild['moodboard']?.length]).toEqual([0, 0, 0]);
+  });
+});

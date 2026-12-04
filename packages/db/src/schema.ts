@@ -7390,8 +7390,21 @@ export const notepadNotes = pgTable('notepad_notes', {
   body: text('body').notNull().default(''),
   pinned: boolean('pinned').notNull().default(false),
   shared: boolean('shared').notNull().default(false),
+  /** 0161 · bullets · checklist · document: the form the page shows it in, worked out from the words by rules. */
+  format: text('format').notNull().default('bullets'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* 0161 · what a note is tagged with from the studio: exactly one production, character or mood board per row. */
+export const notepadNoteTags = pgTable('notepad_note_tags', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  noteId: uuid('note_id').notNull().references(() => notepadNotes.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'cascade' }),
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'cascade' }),
+  moodboardId: uuid('moodboard_id').references(() => moodboards.id, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 /* 0156 · the research box's documents: an attachment given with a question, or a book on the

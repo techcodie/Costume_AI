@@ -1,0 +1,37 @@
+/*
+ * THE GLUE BETWEEN THE TEACHER'S 4 DECEMBER NOTEPAD AND THE APP.
+ *
+ * His rules are app/studio.css (copied by scripts/studio-css.mts, never edited
+ * by hand). Every rule here exists so his layer sits inside his frame as the
+ * page, and so what this page adds to his (a save's answer, the filters it
+ * kept) sits quietly in his look.
+ */
+
+/* His panel brings its own margins; the frame's main does not add a second set. */
+.sv-main:has(> .sv-npp) { padding: 0 0 100px; }
+
+/* His Notepad is a layer over his stage (.abp: absolute, scrolling itself). Here it is the page, in the flow. */
+.sv-root .sv-abp.sv-npp { position: relative; inset: auto; z-index: auto; overflow: visible; animation: none; }
+
+/* His side document hangs from the top of his stage (set by his script); here from the top of the window. */
+.sv-root .sv-np-dr { top: 0; z-index: 60; }
+
+/* What a save said: quietly green, or his red when it was refused. */
+.sv-np-said { min-height: 1.2em; margin: 6px 2px 0; font: 500 12.5px var(--sv-fb); color: #0a6b4a; }
+.sv-np-said.sv-bad { color: #a33a52; }
+
+/* Kept from the notepad before his: search, a production, mine or team. */
+.sv-np-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.sv-np-filters input, .sv-np-filters select { border: 1px solid #d9d4c4; border-radius: 9px; padding: 7px 10px; font: 500 13px var(--sv-fb); background: #fff; color: #1a1a1a; }
+.sv-np-filters input { flex: 1; min-width: 160px; }
+.sv-np-none { color: #6b6659; font: 500 13px var(--sv-fb); align-self: center; margin: 0; }
+.sv-npd-r label { display: inline-flex; align-items: center; gap: 6px; font: 500 12.5px var(--sv-fb); color: #3f3b33; }
+
+/* At a phone's width his title and line sit on two lines, and the side document takes the whole width. */
+@media (max-width: 760px) {
+  .sv-npp .sv-sp-head { flex-wrap: wrap !important; }
+  .sv-npp .sv-sp-title { white-space: normal; }
+  .sv-npp .sv-ms-sub { flex-basis: 100%; margin-left: 0; white-space: normal; }
+  .sv-npp .sv-np-b { padding: 12px 12px 40px; }
+  .sv-root .sv-np-dr { width: 100%; }
+}

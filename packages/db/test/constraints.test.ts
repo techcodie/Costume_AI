@@ -10403,6 +10403,28 @@ describe('the notepad (0153)', () => {
   });
 });
 
+describe('the notepad’s forms and tags (0161)', () => {
+  const note = async (): Promise<string> => (await sql<{ id: string }[]>`
+    insert into notepad_notes (org_id, user_id, title, body) values (${ORG}, ${userId}, 'Tagged', 'x') returning id`)[0]?.id ?? '';
+  const tag = (noteId: string, over: Record<string, string | null>) => async () => sql`
+    insert into notepad_note_tags (org_id, note_id, project_id, character_id, moodboard_id)
+    values (${ORG}, ${noteId}, ${over['project'] ?? null}, ${over['character'] ?? null}, ${over['moodboard'] ?? null})`;
+  it('keeps a note in each of its three forms, and a tag on a production or a character', async () => {
+    for (const f of ['bullets', 'checklist', 'document']) {
+      await expect(sql`insert into notepad_notes (org_id, user_id, body, format) values (${ORG}, ${userId}, 'x', ${f})`).resolves.toBeDefined();
+    }
+    const n = await note();
+    await expect(tag(n, { project: projectId })()).resolves.toBeDefined();
+    await expect(tag(n, { character: characterId })()).resolves.toBeDefined();
+  });
+  it('refuses a form a model would have to write, and a tag on nothing or on two things', async () => {
+    await expectCheckViolation('notepad_notes_format_valid', async () => sql`insert into notepad_notes (org_id, user_id, body, format) values (${ORG}, ${userId}, 'x', 'summary')`);
+    const n = await note();
+    await expectCheckViolation('notepad_note_tags_one_target', tag(n, {}));
+    await expectCheckViolation('notepad_note_tags_one_target', tag(n, { project: projectId, character: characterId }));
+  });
+});
+
 describe('plan a collection (0160)', () => {
   const ctx = async (): Promise<{ project: string; other: string; vesna: string; elsewhere: string }> => {
     const [p] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Collection') returning id`;
@@ -13975,6 +13997,11 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'collection_plans_budget_valid', 'collection_plans_notes_usable', 'collection_looks_scene_usable',
       'collection_looks_description_usable', 'collection_looks_garments_valid', 'collection_looks_cost_valid',
       'collection_looks_status_valid', 'collection_looks_position_valid',
+      /*
+       * 0161 · the notepad's forms and tags. `format` opens on IS NOT NULL, which is total; a tag's one target is
+       * decided by num_nonnulls(), which is never NULL. One refusal test each above.
+       */
+      'notepad_notes_format_valid', 'notepad_note_tags_one_target',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
