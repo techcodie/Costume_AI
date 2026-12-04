@@ -70,7 +70,8 @@ export default async function MerchandiseDesignsPage(): Promise<React.ReactEleme
     ) : (
       <>
         {/* His 4 December tabs: this page is "My movie merchandise library". */}
-        <MerchTabs active="library" counts={{ library: rows.length, ...(picks === null ? {} : { selected: picks.length }) }} />
+        {/* "My selected" counts this production's picks, the ones its own page lists: a pick of another film's design is not here. */}
+        <MerchTabs active="library" counts={{ library: rows.length, ...(picks === null ? {} : { selected: rows.filter((r) => picks.includes(r.design.id)).length }) }} />
         <MerchandiseDesignsIndex rows={rows} referenceImages={referenceImages} picked={picks ?? undefined} />
       </>
     )}

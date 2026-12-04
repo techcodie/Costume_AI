@@ -23,6 +23,17 @@ test('a design picked in the library is on the Selected tab, and taken off there
     return d?.id ?? '';
   });
   const picks = async () => withOwner(async (sql) => sql<{ design_id: string }[]>`select design_id from merch_picks where user_id = ${org.userId}::uuid`);
+  // A design of ANOTHER production, already picked: it belongs to that film, so it is in neither count here.
+  await withOwner(async (sql) => {
+    const [p] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${org.orgId}, 'Another film') returning id`;
+    const [c] = await sql<{ id: string }[]>`insert into merchandise_collections (org_id, project_id, name, created_by)
+      values (${org.orgId}, ${p?.id ?? ''}::uuid, 'Other launch', ${org.userId}::uuid) returning id`;
+    const [pr] = await sql<{ id: string }[]>`insert into merchandise_products (org_id, collection_id, product_type, name, created_by)
+      values (${org.orgId}, ${c?.id ?? ''}::uuid, 'cap', 'Crew cap', ${org.userId}::uuid) returning id`;
+    const [d] = await sql<{ id: string }[]>`insert into merchandise_designs (org_id, product_id, name, created_by)
+      values (${org.orgId}, ${pr?.id ?? ''}::uuid, 'Other cap', ${org.userId}::uuid) returning id`;
+    await sql`insert into merch_picks (org_id, user_id, design_id) values (${org.orgId}, ${org.userId}::uuid, ${d?.id ?? ''}::uuid)`;
+  });
 
   // The library, under his tabs.
   await page.goto('/merchandise/designs');
@@ -34,7 +45,7 @@ test('a design picked in the library is on the Selected tab, and taken off there
   await expect(pick).toHaveAttribute('data-picked', 'no');
   await pick.click();
   await expect(pick).toHaveAttribute('data-picked', 'yes');
-  expect(await picks()).toEqual([{ design_id: design }]);
+  expect((await picks()).map((r) => r.design_id)).toContain(design);
 
   // The Selected tab lists it, from the rows.
   await page.getByTestId('merch-tab-selected').click();
@@ -52,7 +63,7 @@ test('a design picked in the library is on the Selected tab, and taken off there
   // Taken off: the page reads the picks again and says nothing is selected.
   await page.locator(`[data-testid="merch-pick"][data-design="${design}"]`).click();
   await expect(page.getByTestId('merchandise-selected-empty')).toBeVisible();
-  expect(await picks()).toEqual([]);
+  expect((await picks()).map((r) => r.design_id)).not.toContain(design);
 
   // Shop designs needs the studio's own catalogue: it says Coming soon, by name.
   await page.getByTestId('merch-tab-shop').click();
