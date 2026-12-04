@@ -7571,3 +7571,51 @@ export const merchPicks = pgTable('merch_picks', {
   primaryKey({ name: 'merch_picks_pkey', columns: [t.userId, t.designId] }),
   index('merch_picks_org_idx').on(t.orgId, t.userId, t.createdAt),
 ]);
+
+/* 0163 · Design Mapping (the teacher's 4 December module of Scene Research): what a designer writes into his framework.
+   His seven questions answered per scene (by derived key), his design-thinking activities ticked (a row is a tick),
+   and his genre segments' names, notes, shares and colours as this production rewrote them (NULL keeps his). */
+export const designAnswers = pgTable('design_answers', {
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  /** p:/m:/a: — the scene's derived key, never a scenes row id. */
+  sceneKey: text('scene_key').notNull(),
+  /** purpose, audience, problem, message, context, constraints, success. */
+  question: text('question').notNull(),
+  answer: text('answer').notNull(),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt,
+}, (t) => [
+  primaryKey({ name: 'design_answers_pkey', columns: [t.projectId, t.sceneKey, t.question] }),
+  index('design_answers_org_project_idx').on(t.orgId, t.projectId),
+]);
+
+export const designProcess = pgTable('design_process', {
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  /** His stage key and the activity's place in it: emp0 … tes3. */
+  activity: text('activity').notNull(),
+  doneBy: uuid('done_by').references(() => users.id, { onDelete: 'set null' }),
+  doneAt: timestamp('done_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ name: 'design_process_pkey', columns: [t.projectId, t.activity] }),
+  index('design_process_org_project_idx').on(t.orgId, t.projectId),
+]);
+
+export const designAnatomy = pgTable('design_anatomy', {
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  genre: text('genre').notNull(),
+  /** The segment's place in his genre, from 0. */
+  segment: smallint('segment').notNull(),
+  name: text('name'),
+  note: text('note'),
+  /** His "Share of film (relative)", 2–41. */
+  weight: smallint('weight'),
+  colour: text('colour'),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt,
+}, (t) => [
+  primaryKey({ name: 'design_anatomy_pkey', columns: [t.projectId, t.genre, t.segment] }),
+  index('design_anatomy_org_project_idx').on(t.orgId, t.projectId),
+]);

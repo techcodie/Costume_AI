@@ -10403,6 +10403,57 @@ describe('the notepad (0153)', () => {
   });
 });
 
+describe('design mapping (0163)', () => {
+  const KEY = `p:${'b'.repeat(32)}`;
+  const production = async (): Promise<string> => {
+    const [p] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Design mapping') returning id`;
+    return p?.id ?? '';
+  };
+  const answer = (over: Record<string, string>) => async () => {
+    const r = { key: KEY, question: 'purpose', answer: 'Show that he is alone in uniform.', ...over };
+    return sql`insert into design_answers (org_id, project_id, scene_key, question, answer)
+      values (${ORG}, ${await production()}, ${r.key}, ${r.question}, ${r.answer})`;
+  };
+  const tick = (activity: string) => async () => sql`
+    insert into design_process (org_id, project_id, activity) values (${ORG}, ${await production()}, ${activity})`;
+  const segment = (over: Record<string, unknown>) => async () => {
+    const r: Record<string, unknown> = { genre: 'Action', segment: 0, name: null, note: 'Practical, worn.', weight: null, colour: null, ...over };
+    return sql`insert into design_anatomy (org_id, project_id, genre, segment, name, note, weight, colour)
+      values (${ORG}, ${await production()}, ${r['genre'] as string}, ${r['segment'] as number}, ${r['name'] as string | null}, ${r['note'] as string | null},
+        ${r['weight'] as number | null}, ${r['colour'] as string | null})`;
+  };
+  it('keeps an answer to each of his seven questions, a tick on each stage, and a rewritten segment', async () => {
+    for (const q of ['purpose', 'audience', 'problem', 'message', 'context', 'constraints', 'success']) {
+      await expect(answer({ question: q })()).resolves.toBeDefined();
+    }
+    for (const a of ['emp0', 'def1', 'ide2', 'pro3', 'tes0']) await expect(tick(a)()).resolves.toBeDefined();
+    await expect(segment({})()).resolves.toBeDefined();
+    await expect(segment({ genre: 'Period drama', segment: 5, name: 'Coda', note: null })()).resolves.toBeDefined();
+    await expect(segment({ note: null, weight: 41, colour: '#b8c7d9' })()).resolves.toBeDefined();
+  });
+  it('refuses an answer by row id, an eighth question, a blank answer, and a sprawling one', async () => {
+    await expectCheckViolation('design_answers_key_shape', answer({ key: '7b6f1f0e-0000-4000-8000-000000000000' }));
+    await expectCheckViolation('design_answers_question_valid', answer({ question: 'budget' }));
+    await expectCheckViolation('design_answers_answer_usable', answer({ answer: '   ' }));
+    await expectCheckViolation('design_answers_answer_usable', answer({ answer: 'x'.repeat(2001) }));
+  });
+  it('refuses an activity he does not list', async () => {
+    await expectCheckViolation('design_process_activity_valid', tick('emp4'));
+    await expectCheckViolation('design_process_activity_valid', tick('ship0'));
+  });
+  it('refuses a genre he does not draw, a segment past his seventh, blank words, and a row that keeps both of his', async () => {
+    await expectCheckViolation('design_anatomy_genre_valid', segment({ genre: 'Western' }));
+    await expectCheckViolation('design_anatomy_segment_range', segment({ segment: 7 }));
+    await expectCheckViolation('design_anatomy_segment_range', segment({ segment: -1 }));
+    await expectCheckViolation('design_anatomy_name_usable', segment({ name: '  ' }));
+    await expectCheckViolation('design_anatomy_note_usable', segment({ note: '  ' }));
+    await expectCheckViolation('design_anatomy_weight_range', segment({ weight: 1 }));
+    await expectCheckViolation('design_anatomy_weight_range', segment({ weight: 42 }));
+    await expectCheckViolation('design_anatomy_colour_hex', segment({ colour: 'blue' }));
+    await expectCheckViolation('design_anatomy_says_something', segment({ name: null, note: null }));
+  });
+});
+
 describe('the notepad’s forms and tags (0161)', () => {
   const note = async (): Promise<string> => (await sql<{ id: string }[]>`
     insert into notepad_notes (org_id, user_id, title, body) values (${ORG}, ${userId}, 'Tagged', 'x') returning id`)[0]?.id ?? '';
@@ -10856,6 +10907,13 @@ describe('the NOT NULLs these constraints silently depend on', () => {
    * suggestion. This is the test that notices.
    */
   const LOAD_BEARING: readonly (readonly [string, string, string])[] = [
+    // 0163: an answer's key, question and words, an activity, a genre and a segment are read bare.
+    ['design_answers', 'scene_key', 'design_answers_key_shape'],
+    ['design_answers', 'question', 'design_answers_question_valid'],
+    ['design_answers', 'answer', 'design_answers_answer_usable'],
+    ['design_process', 'activity', 'design_process_activity_valid'],
+    ['design_anatomy', 'genre', 'design_anatomy_genre_valid'],
+    ['design_anatomy', 'segment', 'design_anatomy_segment_range'],
     // 0157: a scene's key, a costume's change key, a system step and the colour layer are read bare.
     ['scene_research_scenes', 'scene_key', 'scene_research_scenes_key_shape'],
     ['scene_research_looks', 'change_key', 'scene_research_looks_key_shape'],
@@ -14002,6 +14060,15 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        * decided by num_nonnulls(), which is never NULL. One refusal test each above.
        */
       'notepad_notes_format_valid', 'notepad_note_tags_one_target',
+      /*
+       * 0163 · design mapping. An answer's key, question and words, an activity, a genre and a segment read NOT NULL
+       * columns (pinned in LOAD_BEARING above); a segment's name, note, weight and colour open on IS NULL, and the
+       * row's "says something" decides with IS NOT NULL, which is total. One refusal test each above.
+       */
+      'design_answers_key_shape', 'design_answers_question_valid', 'design_answers_answer_usable',
+      'design_process_activity_valid', 'design_anatomy_genre_valid', 'design_anatomy_segment_range',
+      'design_anatomy_name_usable', 'design_anatomy_note_usable', 'design_anatomy_weight_range', 'design_anatomy_colour_hex',
+      'design_anatomy_says_something',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
