@@ -45,6 +45,10 @@ test('both workspace items are enabled and lead to their pages', async ({ page, 
   await page.getByTestId('workspace-marketplace').click();
   await expect(page).toHaveURL(/\/marketplace$/);
   await expect(page.getByTestId('marketplace')).toContainText('no online payment');
+  // His menu's "Sell" opens the page with the listing form open; Browse opens it closed.
+  await expect(page.getByTestId('market-form')).toHaveCount(0);
+  await page.goto('/marketplace?sell=1');
+  await expect(page.getByTestId('market-form')).toBeVisible();
 });
 
 test('talent: a person added, rated by the team, and Hire starts a job with them; nothing says verified', async ({ page, context }) => {
