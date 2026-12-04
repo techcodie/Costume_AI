@@ -1,4 +1,4 @@
-/* The teacher's design, copied by scripts/studio-css.mts from scene-research.html (md5 6b4b21386a7867a2236c61fda1c89c64).
+/* The teacher's design, copied by scripts/studio-css.mts from scene-research-4dec.html (md5 4a91ed6993715416dd0165794f30b93e).
    DO NOT EDIT BY HAND: re-run the script. Only names are changed (sr- prefix); every value is his. */
 .sr-root{--sr-ink:#1f1b2e;--sr-mut:#7a7590;--sr-line:#ece9f3;--sr-shade:#f7f6fb;--sr-shade2:#efedf7;--sr-pri:#4a3a8a;--sr-pri2:#6a57b5;--sr-och:#b9822a;--sr-ok:#2f8f6b;--sr-bad:#c2415a;--sr-teal:#2a8f8a;
 --sr-hov:linear-gradient(135deg,#faf7ff 0%,#f4f8ff 55%,#fff8ef 100%)}
@@ -103,3 +103,28 @@
 .sr-g2,.sr-g3,.sr-g4{grid-template-columns:1fr}
 :where(.sr-own) h1{font-size:25px}
 }
+.sr-row>select.sr-in{width:auto}
+.sr-mods{margin-left:8px}
+.sr-mods button{font:600 13px Inter;padding:8px 16px}
+.sr-qhead{display:grid;grid-template-columns:34px 190px minmax(0,1fr) minmax(0,1.3fr);gap:14px;padding:0 14px 6px;font:500 10.5px 'JetBrains Mono';letter-spacing:.08em;text-transform:uppercase;color:var(--sr-mut)}
+.sr-qrow{display:grid;grid-template-columns:34px 190px minmax(0,1fr) minmax(0,1.3fr);gap:14px;align-items:start;padding:12px 14px;border-radius:10px;border:1px solid var(--sr-line);border-left:4px solid var(--sr-qc);background:#fff;margin-bottom:8px;transition:background .15s}
+.sr-qrow:hover{background:var(--sr-hov)}
+.sr-qrow.sr-done{background:#f7fbf9}
+.sr-qn{width:30px;height:30px;border-radius:50%;background:var(--sr-qc);color:#fff;display:grid;place-items:center;font:600 13px 'JetBrains Mono'}
+.sr-qh b{font:600 18px Antonio;letter-spacing:.04em;display:block;color:var(--sr-ink)}
+.sr-qh span{font-size:11.5px;color:var(--sr-mut)}
+.sr-qa{color:var(--sr-qc);font-weight:700;font-size:13.5px;margin-bottom:2px}
+.sr-qrow textarea{min-height:48px}
+@media(max-width:1000px){
+.sr-qhead{display:none}
+.sr-qrow{grid-template-columns:34px 1fr}
+.sr-qrow .sr-qm,.sr-qrow textarea{grid-column:1/-1}
+}
+.sr-emb .sr-top .sr-in2:first-child{display:none}
+.sr-emb .sr-top .sr-in2{padding:4px 20px}
+.sr-emb .sr-shell{padding-top:10px}
+.sr-emb .sr-main>.sr-row:first-child h2{font-size:16px}
+.sr-emb .sr-main>.sr-row:first-child{margin-bottom:8px!important}
+.sr-emb .sr-dtnote,.sr-emb .sr-dup{display:none}
+.sr-emb .sr-card{padding:14px}
+.sr-emb .sr-logo,.sr-emb .sr-mods,.sr-emb .sr-tb{display:none}
