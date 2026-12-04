@@ -250,7 +250,15 @@ describe('the notepad’s forms and tags (0161)', () => {
     expect(row).toEqual({ title: 'After', body: 'after' });
   });
 
-  it('what can be tagged: this studio’s productions, characters and mood boards, searched by name', async () => {
+  it('an archived production cannot be tagged, and is not offered to tag', async () => {
+    const shut = await one(owner<{ id: string }[]>`insert into projects (org_id, title, archived_at) values (${ORG}, 'Shut Reel', now()) returning id`);
+    const r = await call('designer', 'POST', '/v1/notes', { body: 'x', tags: [{ kind: 'project', id: shut }] });
+    expect(r.statusCode, r.body).toBe(409);
+    const offered = (await call('designer', 'GET', '/v1/notes/taggable')).json() as Record<string, { id: string }[]>;
+    expect(offered['project']?.map((p) => p.id)).not.toContain(shut);
+  });
+
+    it('what can be tagged: this studio’s productions, characters and mood boards, searched by name', async () => {
     const all = (await call('designer', 'GET', '/v1/notes/taggable')).json() as Record<string, { id: string; name: string; sub: string | null }[]>;
     expect(all['character']?.map((c) => c.name)).toEqual(['VESNA']);
     expect(all['moodboard']).toEqual([{ id: board, name: 'Frost palette', sub: 'Cold Meridian' }]);

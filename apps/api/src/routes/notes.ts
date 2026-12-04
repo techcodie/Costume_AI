@@ -189,7 +189,10 @@ async function tagsFor(tx: OrgTx, noteIds: string[]): Promise<Map<string, NoteTa
     left join characters c on c.id = t.character_id left join projects cp on cp.id = c.project_id
     left join moodboards m on m.id = t.moodboard_id left join projects mp on mp.id = m.project_id
     where t.note_id = any(${noteIds}::uuid[])
-    order by t.created_at, t.id`;
+    -- An order of our own: a note's tags are written in one transaction, so their created_at is one time and
+    -- would leave the order to random ids. Productions, then characters, then mood boards, each by name.
+    order by case when t.project_id is not null then 0 when t.character_id is not null then 1 else 2 end,
+             lower(coalesce(p.title, c.canonical_name, m.name)), t.id`;
   for (const r of rows) {
     const list = out.get(r.note_id) ?? [];
     list.push({ kind: r.kind, id: r.id, name: r.name, sub: r.sub });

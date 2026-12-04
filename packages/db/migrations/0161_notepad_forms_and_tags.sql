@@ -16,6 +16,10 @@
 --                          its id (none of the three is rebuilt by a
 --                          re-parse, so the ids keep). Exactly one target per
 --                          row; the target removed takes the tag with it.
+--                          A tag that names a production carries 0133's
+--                          trigger like every table with a project_id: a note
+--                          tagged with an archived production is read-only,
+--                          as a note filed under one already is (0153).
 --
 -- Every CHECK decides a NULL first (docs: "A CHECK IS SATISFIED BY TRUE AND BY
 -- UNKNOWN"); num_nonnulls() is never NULL.
@@ -44,4 +48,6 @@ CREATE UNIQUE INDEX "notepad_note_tags_character_once" ON "notepad_note_tags" ("
 CREATE UNIQUE INDEX "notepad_note_tags_moodboard_once" ON "notepad_note_tags" ("note_id", "moodboard_id") WHERE "moodboard_id" IS NOT NULL;--> statement-breakpoint
 ALTER TABLE "notepad_note_tags" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "notepad_note_tags" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY "notepad_note_tags_org_isolation" ON "notepad_note_tags" FOR ALL USING (org_id = app.current_org()) WITH CHECK (org_id = app.current_org());
+CREATE POLICY "notepad_note_tags_org_isolation" ON "notepad_note_tags" FOR ALL USING (org_id = app.current_org()) WITH CHECK (org_id = app.current_org());--> statement-breakpoint
+CREATE TRIGGER "notepad_note_tags_archived_refuses" BEFORE INSERT OR UPDATE OR DELETE ON "notepad_note_tags"
+  FOR EACH ROW EXECUTE FUNCTION app.archived_production_refuses();
