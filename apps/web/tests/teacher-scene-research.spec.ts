@@ -11,7 +11,7 @@ import { randomBytes } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 
 import { withSql } from './desk-session';
-import { cutOffAtRight } from './cut-off';
+import { cutOffAtRight, squeezedText } from './cut-off';
 import { expectBreakdown, fixturePath, pageReady, seedOrg, useSession, type Seeded } from './fixtures';
 
 interface Cast { vesna: string; drag: string; keys: [string, string] }
@@ -148,9 +148,18 @@ test('at a phone’s width the overview fits: the score bars scroll inside their
   await page.goto('/scene');
   await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
   await expectBreakdown(page);
-  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/scene-research');
   await pageReady(page);
+  // Every scene's card reads its label on a line of its own: in his 26px number column a label, which holds the
+  // slug, stood a few letters a line, at every width.
+  await expect(page.getByTestId('sr-scene')).not.toHaveCount(0);
+  await expect.poll(() => squeezedText(page, '.sr-rail')).toEqual([]);
+  // The heading names the open scene as its card does, once (it repeated the slug the label already holds).
+  const open = page.locator('[data-testid="sr-scene"][aria-current="true"]');
+  await expect(open).toHaveCount(1);
+  await expect(page.getByTestId('sr-scene-heading')).toHaveText(await open.locator('.sr-n').innerText());
+  await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByTestId('sr-score')).not.toHaveCount(0);
   await expect.poll(() => cutOffAtRight(page, 'main#main')).toEqual([]);
+  await expect.poll(() => squeezedText(page, 'main#main')).toEqual([]);
 });

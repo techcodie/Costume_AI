@@ -176,3 +176,17 @@ export interface SrSuggestion { role: 'Base' | 'Support' | 'Neutral' | 'Accent' 
  *   GET  /v1/scene-research/suggest?script=<id>&scene=<key>&character=<id>  → { suggestions: SrSuggestion[] | null, needs: string[] }
  * Every PUT validates the whole body before writing; an archived production answers 409.
  */
+
+/**
+ * What a bar of the score chart prints under itself: the scene's printed number, as his chart has, and nothing for a
+ * script that prints none. A scene's label is its number and its slug ("Sc 12 · INT. …"), or its slug with a page
+ * where the slug repeats; the whole label under a bar stood a few letters a line. The bar's tooltip keeps the label.
+ * Worked out from the label and the slug the API gives, so it never makes a number up: a label that is not its
+ * number followed by its slug gives nothing.
+ */
+export function barLabel(scene: Pick<SrScene, 'label' | 'slug'>): string {
+  if (scene.slug === '' || scene.label === scene.slug || !scene.label.endsWith(scene.slug)) return '';
+  const head = scene.label.slice(0, scene.label.length - scene.slug.length).trim();
+  const m = /^Sc\s+(\S+)\s+·$/.exec(head);
+  return m?.[1] ?? '';
+}

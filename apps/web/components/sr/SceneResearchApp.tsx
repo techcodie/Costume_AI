@@ -103,7 +103,7 @@ function Page(): React.ReactElement {
           {readOnly ? <p className="sr-note" role="status" data-testid="sr-readonly" style={{ marginTop: 0 }}>This production is archived: Scene Research reads it and changes nothing.</p> : null}
           {error === null ? null : <p className="sr-note" role="alert" data-testid="sr-save-error" style={{ color: 'var(--sr-bad)', marginTop: 0 }}>{error}</p>}
           <div className="sr-row" style={{ marginBottom: 12, flexWrap: 'wrap' }}>
-            <h2 style={{ margin: 0, font: '600 22px Antonio', letterSpacing: '.04em' }} data-testid="sr-scene-heading">SCENE {scene.label} · {scene.slug}</h2>
+            <h2 style={{ margin: 0, font: '600 22px Antonio', letterSpacing: '.04em' }} data-testid="sr-scene-heading">{scene.label}</h2>
             {e === undefined ? <span className="sr-chip"><Unset what="emotion not set" /></span>
               : <span className="sr-chip" style={{ background: e.colour, color: SR_COLOUR.white }}>{e.label}</span>}
             {it === undefined ? <span className="sr-chip"><Unset what="intent not set" /></span> : <span className="sr-chip">{it}</span>}
