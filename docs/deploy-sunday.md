@@ -8,8 +8,8 @@ Each step says what it prints when it worked. If something prints anything else,
 
 - **Ship from `main`, after the hand-over branch is merged.**
   - The branch is `web/sunday-handover`.
-  - On top of main `c9fca125`, it carries today's work and migrations `0160` to `0162`.
-- **The live site needs migrations `0145` to `0162`.** There is no `0155`.
+  - On top of main `c9fca125`, it carries the hand-over work and migrations `0160` to `0163`.
+- **The live site needs migrations `0145` to `0163`.** There is no `0155`.
   - Every one only adds tables, columns or rules. Nothing is dropped or renamed.
   - So the old code still runs on the migrated database, and rolling back is a folder swap (step 7).
 - **The live site will start asking for a sign-in.**
@@ -97,7 +97,7 @@ cd /opt/costume-ai/app-new
 ( set -a; . ../.env; set +a; node_modules/.bin/tsx packages/db/src/migrate.ts )
 ```
 
-**When it worked:** `applied N migration(s): 0145_…, …, 0162_merch_picks.sql`, starting after the newest name step 1 printed.
+**When it worked:** `applied N migration(s): 0145_…, …, 0163_design_mapping.sql`, starting after the newest name step 1 printed.
 
 ## 6 · Swap the folders and restart our two processes only
 
