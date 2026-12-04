@@ -16,7 +16,7 @@ import { expect, test } from '@playwright/test';
 import { SOON, SOON_BUILT, STUDIO_SIDE, STUDIO_TOP } from '../lib/studio';
 import { pageReady, seedOrg, useSession } from './fixtures';
 
-const BAR = ['About us', 'Design Studio', 'Merchandise', 'Freelance gigs', 'Costume AI Research', 'Shop', 'Marketplace', 'Community', 'Consult us'];
+const BAR = ['About us', 'Design Studio', 'Movie Merchandise', 'Freelance gigs', 'Costume AI Research', 'Shop', 'Marketplace', 'Community', 'Consult us'];
 const GROUPS = ['my-space', 'design-studio', 'content-studio', 'operations', 'components', 'resources'];
 
 test('his bar: eight menus around Costume AI Research, in his order', async ({ page, context }) => {
@@ -89,8 +89,9 @@ test('his colour dots switch the frame, and the choice is kept', async ({ page, 
 test('a Coming soon address that has since been built opens its page, and an unknown one is not found', async ({ page, context }) => {
   const org = await seedOrg('studio-soon');
   await useSession(context, org);
-  // Every page he drew is built since 3 December 2026 (SOON is empty); an old link opens the page it became.
-  expect(Object.keys(SOON)).toEqual([]);
+  // Every page he drew by 3 December 2026 is built; his 4 December file drew these four, each Coming soon until built.
+  // An old link to a built one opens the page it became.
+  expect(Object.keys(SOON)).toEqual(['design-mapping', 'video-analysis', 'merchandise-shop', 'merchandise-selected']);
   for (const [slug, href] of Object.entries(SOON_BUILT)) {
     expect(STUDIO_SIDE.some((g) => g.items.some((i) => i.href === href)) || Object.values(STUDIO_TOP).some((m) => m.home === href || m.items.some((i) => i.href === href)),
       `/soon/${slug} redirects to ${href}, which no menu item opens`).toBe(true);

@@ -156,7 +156,7 @@ test('3D design & styling: the figure turns to front, side and back, and the pag
   await page.goto('/designer/styling');
   await pageReady(page);
   // preview36's label in the sidebar, and its head and line on the page.
-  await expect(page.getByTestId('nav-dh-styling')).toContainText('3D design & styling');
+  await expect(page.getByTestId('nav-dh-styling')).toContainText('Design customizations and styling');
   await expect(page.getByTestId('styling-head').getByRole('heading', { level: 2 })).toHaveText('3D Design & Styling Workspace');
   await expect(page.getByTestId('styling-three-sides')).toContainText('Drawn from three sides — front, side and back');
   await expect(page.getByTestId('styling-three-sides')).toContainText('not a 3D render');

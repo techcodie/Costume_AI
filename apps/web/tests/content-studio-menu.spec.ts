@@ -23,7 +23,8 @@ test('Content Studio is a side-menu card: Scene Analysis opens Scene Studio, and
   await expect(page.getByTestId('menubar').getByText('Content Studio')).toHaveCount(0);
   const card = page.getByTestId('sidebar-group-content-studio');
   await expect(card.locator('.sv-bn b')).toHaveText('Content Studio');
-  await expect(card.locator('a.sv-it')).toHaveText(['Content types', 'Scene Analysis', 'Scene Research', 'Write Your Own Scenes', 'Audio transcriptions']);
+  // His 4 December order: Scene Research before his new Video Analysis, then Scene Analysis.
+  await expect(card.locator('a.sv-it')).toHaveText(['Content types', 'Scene Research', 'Video Analysis', 'Scene Analysis', 'Write Your Own Scenes', 'Audio transcriptions']);
 
   await clickSideItem(page, 'scene-analysis');
   await expect(page).toHaveURL(/\/scene$/);
@@ -38,6 +39,9 @@ test('Content Studio is a side-menu card: Scene Analysis opens Scene Studio, and
     await expect(page.getByTestId(`studio-card-${key}`).getByTestId('studio-card-soon')).toHaveCount(0);
   }
   await expect(page.getByTestId('studio-card-audio-transcriptions')).toHaveAttribute('href', '/transcription/audio');
+  // His 4 December Video Analysis is not built yet: its card says Coming soon, and opens the page that says so.
+  await expect(page.getByTestId('studio-card-video-analysis').getByTestId('studio-card-soon')).toHaveCount(1);
+  await expect(page.getByTestId('studio-card-video-analysis')).toHaveAttribute('href', '/soon/video-analysis');
   await page.getByTestId('studio-card-write-scenes').click();
   await expect(page).toHaveURL(/\/write-scenes$/);
 });

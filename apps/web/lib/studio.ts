@@ -50,8 +50,16 @@ export interface StudioGroup {
 
 export interface SoonPage { title: string; where: string; caption: string }
 
-/** Every page the teacher drew that the app has not built. Each link to one says "Coming soon" rather than going nowhere. Empty since 3 December 2026: every one is built. */
-export const SOON: Readonly<Record<string, SoonPage>> = {};
+/**
+ * Every page the teacher drew that the app has not built. Each link to one says "Coming soon" rather than going
+ * nowhere. Empty from 3 December 2026 until his 4 December file drew these.
+ */
+export const SOON: Readonly<Record<string, SoonPage>> = {
+  'design-mapping': { title: 'Design Mapping', where: 'Design Studio', caption: 'Idea maps, the design process and the psychology of a look.' },
+  'video-analysis': { title: 'Video Analysis', where: 'Content Studio', caption: 'A video’s transcript, its speakers, the garments in it, and a script from it. Video transcription is built today.' },
+  'merchandise-shop': { title: 'Shop designs', where: 'Movie Merchandise', caption: 'Designs by CostumeAI Studio, to pick for a film.' },
+  'merchandise-selected': { title: 'My selected movie merchandise', where: 'Movie Merchandise', caption: 'Your picks for the film.' },
+};
 
 /**
  * The Coming soon addresses that are built now, and the page each became: an old link or bookmark to
@@ -112,20 +120,21 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
   des: {
     k: 'des', n: 'Design Studio', i: 'pen', c: '#1a14b8', cap: 'Create looks, boards, fits and tech packs.', home: '/studio/design-studio',
     items: [
-      item('Pinterest Moodboard', 'image', 'Pin and arrange inspiration', '/designer/moodboards', 'dh-moodboards'),
-      item('Made to Measure', 'ruler', 'Fit sheets per character', '/designer/made-to-measure', 'dh-made-to-measure'),
-      item('Measurements Library', 'layers', 'Saved body measurements', '/designer/measurements', 'dh-measurements'),
-      item('3D Design & Styling', 'box', 'Drape looks on a model', '/designer/styling', 'dh-styling'),
-      item('Tech Pack Creator', 'clip', 'Production-ready specs', '/designer/tech-packs', 'dh-tech-packs'),
+      // His 4 December "Design customizations and styling" opens today's styling page until his new one is built.
+      item('Design customizations and styling', 'box', 'Customise and style your looks', '/designer/styling', 'dh-styling'),
+      item('Pinterest mood board', 'image', 'Write on the sheet, get a prompt', '/designer/moodboards', 'dh-moodboards'),
+      item('Measurements library', 'layers', 'Saved body measurements', '/designer/measurements', 'dh-measurements'),
+      item('Made to measure', 'ruler', 'Fit sheets per character', '/designer/made-to-measure', 'dh-made-to-measure'),
+      item('Tech pack creator', 'clip', 'Production-ready specs', '/designer/tech-packs', 'dh-tech-packs'),
     ],
   },
   mer: {
-    k: 'mer', n: 'Merchandise', i: 'shirt', c: '#0a6b4a', cap: 'Movie merchandise, planned and printed.', home: '/merchandise', openId: 'workspace-merchandise',
+    k: 'mer', n: 'Movie Merchandise', i: 'shirt', c: '#0a6b4a', cap: 'Shop designs, keep your picks and plan your movie merchandise.', home: '/merchandise', openId: 'workspace-merchandise',
     items: [
-      item('Plan items', 'list', 'Choose products for the film', '/merchandise', 'merchandise'),
-      item('Sizes & pieces', 'ruler', 'Size runs and quantities', '/merchandise', 'merchandise'),
-      item('Upload artwork', 'upload', 'PNG, SVG or PDF', '/merchandise/designs', 'merchandise'),
-      item('PDF on letterhead', 'file', 'Export a branded sheet', '/merchandise', 'merchandise'),
+      item('Shop designs', 'tag', 'Designs by CostumeAI Studio', '/soon/merchandise-shop', 'merchandise-shop'),
+      item('My selected movie merchandise', 'star', 'Your picks for the film', '/soon/merchandise-selected', 'merchandise-selected'),
+      item('My movie merchandise library', 'folder', 'Made, saved and uploaded', '/merchandise/designs', 'merchandise-designs'),
+      item('Plan your movie merchandise', 'list', 'Choose products for the film', '/merchandise', 'merchandise'),
     ],
   },
   gig: {
@@ -205,16 +214,16 @@ export const STUDIO_SIDE: readonly StudioGroup[] = [
     n: 'My Space', slug: 'my-space', i: 'home', c: '#5f8a00', bg: '#e6f1ab',
     cap: 'Your house, projects, cast and budgets. Everything for the work running right now.',
     items: [
-      item('Designer House', 'home', 'Team, projects and alerts', '/designer', 'designer'),
-      item('Tailor Requests', 'send', 'Inbox and quotes', '/tailor-requests', 'tailor-requests', 'tailorRequestsOpen'),
-      item('Video transcription', 'play', 'Turn video into text', '/transcription', 'transcription'),
       item('Projects', 'film', 'Films and series', '/projects', 'projects', 'projects'),
       item('Plan a collection for movie', 'layers', 'Looks, cast and cost per film', '/collection-plan', 'collection-plan'),
+      item('Designer House', 'home', 'Team, projects and alerts', '/designer', 'designer'),
       item('Scene Studio', 'film', 'Break down scenes', '/scene', 'scene'),
+      item('Discussion room', 'chat', 'Team threads', '/discussion', 'discussion'),
       item('Characters', 'user', 'Cast and looks', '/characters', 'characters', 'characters'),
+      item('Tailor Requests', 'send', 'Inbox and quotes', '/tailor-requests', 'tailor-requests', 'tailorRequestsOpen'),
+      item('Video transcription', 'play', 'Turn video into text', '/transcription', 'transcription'),
       item('Sizes & Measurements', 'ruler', 'Per actor', '/measurements', 'sizes'),
       item('Size Universe', 'globe', 'Shared size charts', '/size-universe', 'size-universe'),
-      item('Discussion room', 'chat', 'Team threads', '/discussion', 'discussion'),
       item('Budgeting', 'calc', 'Costs and approvals', '/budget/overview', 'budget-overview'),
       item('Schedules', 'cal', 'Fittings and shoots', '/schedules', 'schedules'),
       item('Call sheets', 'file', 'Daily sheets', '/call-sheets', 'call-sheets'),
@@ -225,15 +234,16 @@ export const STUDIO_SIDE: readonly StudioGroup[] = [
     n: 'Design Studio', slug: 'design-studio', i: 'pen', c: '#5b3fd0', bg: '#d6d0f0',
     cap: 'Boards, merch, fit sheets and tech packs. Where every look gets designed.',
     items: [
+      item('Design customizations and styling', 'box', 'Customise and style looks', '/designer/styling', 'dh-styling'),
+      item('Pinterest mood board', 'pinI', 'Pinned inspiration', '/designer/moodboards', 'dh-moodboards'),
+      item('Measurements library', 'layers', 'Saved body measurements', '/designer/measurements', 'dh-measurements'),
+      item('Made to measure', 'ruler', 'Fit sheets', '/designer/made-to-measure', 'dh-made-to-measure'),
+      item('Tech pack creator', 'clip', 'Production-ready specs', '/designer/tech-packs', 'dh-tech-packs'),
       item('My Canvas', 'pen', 'Sketch and layout', '/content-studio', 'content-studio', 'scripts'),
       item('Movie Merchandise', 'shirt', 'Designs made by you', '/merchandise', 'merchandise'),
       item('Mood board', 'image', 'Boards you made', '/moodboards', 'moodboard', 'moodboards'),
-      item('Pinterest board', 'pinI', 'Pinned inspiration', '/designer/moodboards', 'dh-moodboards'),
-      item('Made to measure', 'ruler', 'Fit sheets', '/designer/made-to-measure', 'dh-made-to-measure'),
-      item('3D design & styling', 'box', 'Drape looks on a model', '/designer/styling', 'dh-styling'),
+      item('Design Mapping', 'pen', 'Idea maps, process and psychology', '/soon/design-mapping', 'design-mapping'),
       item('Components', 'gem', 'Garments, fabrics, embroidery, prints', '/components', 'components'),
-      item('Tech pack creator', 'clip', 'Production-ready specs', '/designer/tech-packs', 'dh-tech-packs'),
-      item('Measurements library', 'layers', 'Saved body measurements', '/designer/measurements', 'dh-measurements'),
     ],
   },
   {
@@ -241,9 +251,10 @@ export const STUDIO_SIDE: readonly StudioGroup[] = [
     cap: 'Scenes, research and transcripts. Break a script down and plan its costumes.',
     items: [
       item('Content types', 'layers', 'Film, series, ads, events and more', '/content', 'content'),
+      /* His Scene Research tool (3 December 2026; his 4 December line). Costume AI Research stays in the top menu. */
+      item('Scene Research', 'globe', 'Story, brain and garments', '/scene-research', 'scene-research'),
+      item('Video Analysis', 'play', 'Transcribe, analyse, script', '/soon/video-analysis', 'video-analysis'),
       item('Scene Analysis', 'search', 'Costume needs per scene', '/scene', 'scene-analysis'),
-      /* His Scene Research tool (3 December 2026): the scenes × story frameworks × psychology → garment decisions. Costume AI Research stays in the top menu. */
-      item('Scene Research', 'globe', 'The brain of Content Studio', '/scene-research', 'scene-research'),
       item('Write Your Own Scenes', 'pen', 'Draft scenes', '/write-scenes', 'write-scenes'),
       item('Audio transcriptions', 'wave', 'From recordings', '/transcription/audio', 'audio-transcriptions'),
     ],
@@ -328,6 +339,7 @@ export const STUDIO_TAGS: Readonly<Record<string, readonly string[]>> = {
   "Tailor Requests": ["Inbox", "Quotes", "Orders"],
   "Video transcription": ["Paste link", "Transcribe", "Summarise"],
   "Projects": ["Films", "Series", "Ads"],
+  "Plan a collection for movie": ["Looks", "Budget", "Progress"],
   "Scene Studio": ["Break down", "Tag costumes", "Notes"],
   "Characters": ["Cast", "Looks", "Continuity"],
   "Sizes & Measurements": ["Per actor", "Body chart", "Fit notes"],
@@ -340,14 +352,16 @@ export const STUDIO_TAGS: Readonly<Record<string, readonly string[]>> = {
   "My Canvas": ["Sketch", "Layout", "Export"],
   "Movie Merchandise": ["Plan", "Mockups", "Order"],
   "Mood board": ["Upload", "Arrange", "Share"],
-  "Pinterest board": ["Pins", "Collections", "Import"],
+  "Pinterest mood board": ["Pins", "Collections", "Import"],
   "Made to measure": ["Fit sheet", "Alterations", "Approve"],
-  "3D design & styling": ["Models", "Drape", "Render"],
+  "Design customizations and styling": ["Models", "Drape", "Render"],
   "Tech pack creator": ["Specs", "Sizes", "Export"],
   "Measurements library": ["Sets", "Actors", "Import"],
   "Content types": ["Film", "Series", "Events"],
   "Scene Analysis": ["Needs", "Changes", "Continuity"],
-  "Scene Research": ["Frameworks", "Brain map", "Garment strategy"],
+  "Video Analysis": ["Video", "Transcript", "Script"],
+  "Design Mapping": ["Map", "Process", "Psychology"],
+  "Scene Research": ["Frameworks", "Brain", "Garments"],
   "Write Your Own Scenes": ["Draft", "Characters", "Places"],
   "Audio transcriptions": ["Upload", "Transcribe", "Export"],
   "Billing": ["Invoices", "Payments", "Tax"],

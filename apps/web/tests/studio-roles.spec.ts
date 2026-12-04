@@ -20,7 +20,7 @@ import { pageReady, seedOrg, type Seeded } from './fixtures';
 import { browserFor, guestOf, memberOf } from './journeys/people';
 import { withOwner } from './moodboard-helpers';
 
-const HIS_BAR = ['About us', 'Design Studio', 'Merchandise', 'Freelance gigs', 'Costume AI Research', 'Shop', 'Marketplace', 'Community', 'Consult us'];
+const HIS_BAR = ['About us', 'Design Studio', 'Movie Merchandise', 'Freelance gigs', 'Costume AI Research', 'Shop', 'Marketplace', 'Community', 'Consult us'];
 
 interface Role { name: string; persona: string; guestAs?: string }
 const ROLES: readonly Role[] = [

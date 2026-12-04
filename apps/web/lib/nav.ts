@@ -192,12 +192,12 @@ export const GROUPS: NavGroup[] = [
       { key: 'moodboard', icon: '⌘', name: 'Mood board', href: '/moodboards', count: 'moodboards', also: ['design-requests'] },
       /* preview36's label, the teacher's name for the board page. It shows
          every production's boards side by side; it does not sync with Pinterest. */
-      { key: 'dh-moodboards', icon: '⌘', name: 'Pinterest board', href: '/designer/moodboards' },
+      { key: 'dh-moodboards', icon: '⌘', name: 'Pinterest mood board', href: '/designer/moodboards' },
       { key: 'dh-made-to-measure', icon: '◹', name: 'Made to measure', href: '/designer/made-to-measure' },
       /* preview36's label. The try-on turns its figure to front, side and back,
          and the page says it is drawn from three sides — not a 3D render.
          Embroidery Studio is its tab: it puts embroidery on a costume. */
-      { key: 'dh-styling', icon: '✎', name: '3D design & styling', href: '/designer/styling', also: ['embroidery'] },
+      { key: 'dh-styling', icon: '✎', name: 'Design customizations and styling', href: '/designer/styling', also: ['embroidery'] },
       { key: 'dh-tech-packs', icon: '▣', name: 'Tech pack creator', href: '/designer/tech-packs' },
       { key: 'dh-measurements', icon: '◹', name: 'Measurements library', href: '/designer/measurements' },
     ],
@@ -383,11 +383,11 @@ export const MENU_DROPDOWNS: MenuDropdown[] = [
     key: 'create', name: 'Design Studio', icon: '✎',
     entries: [
       /* preview36's "Pinterest Moodboard" (the sidebar's "Pinterest board"): every production's boards. */
-      { key: 'dh-moodboards', name: 'Pinterest Moodboard', href: '/designer/moodboards', icon: '⌘', testid: 'designer-entry-moodboards' },
+      { key: 'dh-moodboards', name: 'Pinterest mood board', href: '/designer/moodboards', icon: '⌘', testid: 'designer-entry-moodboards' },
       { key: 'dh-made-to-measure', name: 'Made to Measure', href: '/designer/made-to-measure', icon: '◹', testid: 'designer-entry-made-to-measure' },
       { key: 'dh-measurements', name: 'Measurements Library', href: '/designer/measurements', icon: '◹', testid: 'designer-entry-measurements' },
       /* preview36's "3D Design & Styling": the figure is drawn from three sides. */
-      { key: 'dh-styling', name: '3D Design & Styling', href: '/designer/styling', icon: '✎', testid: 'designer-entry-styling' },
+      { key: 'dh-styling', name: 'Design customizations and styling', href: '/designer/styling', icon: '✎', testid: 'designer-entry-styling' },
       { key: 'dh-tech-packs', name: 'Tech Pack Creator', href: '/designer/tech-packs', icon: '▣', testid: 'designer-entry-tech-packs' },
     ],
   },
@@ -416,7 +416,7 @@ export const STUDENT_LIBRARY: MenuDropdown = {
 };
 
 export const MENU_LINKS: MenuLink[] = [
-  { key: 'merchandise', name: 'Merchandise', href: '/merchandise', icon: '◫', testid: 'workspace-merchandise', prefix: '/merchandise' },
+  { key: 'merchandise', name: 'Movie Merchandise', href: '/merchandise', icon: '◫', testid: 'workspace-merchandise', prefix: '/merchandise' },
   /* preview35 renames Freelancers "Community": portfolios, hiring and messages. */
   { key: 'graphic-designers', name: 'Community', href: '/graphic-designers', icon: '✎', testid: 'workspace-graphic-designers', prefix: '/graphic-designers' },
   { key: 'marketplace', name: 'Marketplace', href: '/marketplace', icon: '◇', testid: 'workspace-marketplace', prefix: '/marketplace' },
