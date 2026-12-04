@@ -40,3 +40,5 @@
 .sv-npp .sv-npn-h { gap: 8px; }
 .sv-npp .sv-npn-k { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sv-npp .sv-npn-t { flex: none; }
+/* A flex box cannot end in "…": a saved note's line is plain text, so it is a block and its ellipsis shows. */
+.sv-npp .sv-npn:not(.sv-live) .sv-npn-k { display: block; }
