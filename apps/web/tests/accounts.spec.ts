@@ -227,3 +227,50 @@ test.describe('accounts for the eight roles', () => {
     }
   });
 });
+
+test('a forgotten password: the mailed link sets a new one; the old one stops working and the new one signs in', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const { page, close } = await fresh(browser);
+  try {
+    const email = `reset-${Date.now()}@accounts.e2e`;
+    await signUp(page, 'designer', email, 'Studio Nila');
+    await page.goto('/account');
+    await page.getByTestId('account-sign-out').click();
+    await expect(page).toHaveURL(/\/sign-in/);
+
+    // Asked for a link: the same answer whoever asks, and the mail arrives in Mailpit with its link.
+    await page.goto('/forgot');
+    await page.getByTestId('forgot-email').pressSequentially(email);
+    await page.getByTestId('forgot-submit').click();
+    await expect(page.getByTestId('forgot-said')).toBeVisible();
+    const link = await mailedLink(email, /https?:\/\/[^\s)>\]]+\/reset\/[^\s)>\]]+/);
+    await page.goto(link);
+
+    // Too short is refused with a sentence; nothing changes.
+    await page.getByTestId('reset-password').pressSequentially('short');
+    await page.getByTestId('reset-submit').click();
+    await expect(page.getByTestId('reset-done')).toHaveCount(0);
+    const NEW = 'velvet chiffon brocade 2027';
+    await page.getByTestId('reset-password').fill('');
+    await page.getByTestId('reset-password').pressSequentially(NEW);
+    await page.getByTestId('reset-submit').click();
+    await expect(page.getByTestId('reset-done')).toBeVisible();
+
+    // The old password no longer signs in…
+    await page.goto('/sign-in');
+    await hydratedForm(page, 'roles');
+    await page.locator('[data-testid="account-role"][data-role="designer"]').click();
+    await hydratedForm(page, 'form');
+    await page.getByTestId('sign-in-email').pressSequentially(email);
+    await page.getByTestId('sign-in-password').pressSequentially(PASSWORD);
+    await page.getByTestId('sign-in-submit').click();
+    await expect(page.getByTestId('sign-in-error')).toBeVisible();
+    // …and the new one does.
+    await page.getByTestId('sign-in-password').fill('');
+    await page.getByTestId('sign-in-password').pressSequentially(NEW);
+    await page.getByTestId('sign-in-submit').click();
+    await landsHome(page, 'designer');
+  } finally {
+    await close();
+  }
+});
