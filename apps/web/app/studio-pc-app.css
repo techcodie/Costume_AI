@@ -53,6 +53,10 @@ a.pc-tcard { display: block; color: var(--pc-ink); }
 .pc-cov .pc-cov-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
 /* His status chip shows only where his page sits inside his frame (.emb); here it always does. */
 .pc-cov .pc-cst { display: inline-flex; }
+/* A status that is not "Active" is his `.tg` inside the chip, and his `.cov .tg` rule, written for the type tag at
+   the top left, takes that one too: it left the chip empty and moved the status out of it, past the right edge on a
+   phone. His own file does the same. Inside the chip the tag is the chip's text. */
+.pc-cov .pc-cst .pc-tg { position: static; margin: 0; padding: 0; background: none; }
 /* "Change poster" or "+ Add a poster" (components/pc/ProjectPoster.tsx), in a bar under the cover. */
 .pc-poster-bar { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 24px 0; }
 .pc-poster-change { color: var(--pc-ac); font-weight: 600; font-size: 12.5px; }

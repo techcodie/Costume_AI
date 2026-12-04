@@ -15,6 +15,7 @@ import { expect, test } from '@playwright/test';
 
 import { matchCastPhotos, nameFromPath, productionNamed, sniffImageType, type CastFile } from '../lib/cast-photos';
 import { readZip } from '../lib/zip-read';
+import { cutOffAtRight } from './cut-off';
 import { pageReady, seedOrg, useSession, type Seeded } from './fixtures';
 import { png, withOwner } from './moodboard-helpers';
 
@@ -245,6 +246,13 @@ test('a production’s poster: added on its page, shown on its card, and only on
   await expect(page.getByTestId('pc-project-cover')).toHaveAttribute('data-has', 'no');
   await expect(page.getByTestId('pc-project-cover').locator('.pc-ptl')).toHaveText('Cold Meridian');
   await expect(page.getByTestId('pc-cover-status')).toHaveText('Development');
+  // And sits inside its chip: his type tag's rule once moved it out, leaving the chip empty.
+  await expect.poll(async () => {
+    const chip = await page.getByTestId('pc-cover-status').boundingBox();
+    const text = await page.getByTestId('pc-cover-status').locator(':scope > span').boundingBox();
+    if (chip === null || text === null) return -1;
+    return Math.round(Math.min(text.x - chip.x, text.y - chip.y, chip.x + chip.width - text.x - text.width, chip.y + chip.height - text.y - text.height));
+  }).toBeGreaterThanOrEqual(0);
   await page.getByTestId('pc-poster-input').setInputFiles({ name: 'cold-meridian.png', mimeType: 'image/png', buffer: POSTER });
   await expect(page.getByTestId('pc-poster-image')).toBeVisible();
   await expect(page.getByTestId('pc-poster')).toHaveAttribute('data-has', 'yes');
@@ -252,10 +260,11 @@ test('a production’s poster: added on its page, shown on its card, and only on
   // The poster IS the cover now: the image sits inside it, under the title.
   await expect(page.getByTestId('pc-project-cover')).toHaveAttribute('data-has', 'yes');
   await expect(page.getByTestId('pc-project-cover').getByTestId('pc-poster-image')).toHaveCount(1);
-  // At a phone's width the cover and its title fit; nothing scrolls sideways.
+  // At a phone's width the cover and its title fit: nothing scrolls sideways, and nothing is cut off at the right edge.
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByTestId('pc-project-cover')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await expect.poll(() => cutOffAtRight(page, 'main#main')).toEqual([]);
   await page.setViewportSize({ width: 1280, height: 800 });
   const covers = await withOwner(async (sql) => sql<{ id: string; sha: string | null; key: string | null }[]>`
     select id, cover_sha256 as sha, cover_storage_key as key from projects where org_id = ${org.orgId}::uuid`);
