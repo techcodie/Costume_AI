@@ -32,6 +32,11 @@ export interface SrApi {
   saveStory: (patch: Partial<SrStory>) => void;
   saveCostume: (id: string, patch: Partial<SrCostume['attrs']>) => void;
   saveSkin: (characterId: string, skinTone: number | null) => void;
+  /** His Design Mapping: one answer (null clears it), his draft of the empty ones, an activity, a genre segment's words. */
+  saveAnswer: (key: SceneKey, question: string, answer: string | null) => void;
+  draftAnswers: (key: SceneKey) => void;
+  saveActivity: (activity: string, done: boolean) => void;
+  saveSegment: (genre: string, segment: number, patch: { name?: string | null; note?: string | null; weight?: number | null; colour?: string | null }) => void;
   saving: boolean;
   error: string | null;
   /** Lookups by identity. */
@@ -51,9 +56,9 @@ export function useSr(): SrApi {
   return v;
 }
 
-async function put(path: string, body: unknown): Promise<SceneResearch> {
+async function put(path: string, body: unknown, method: 'PUT' | 'POST' = 'PUT'): Promise<SceneResearch> {
   const r = await fetch(`/api/scene-research/${path}`, {
-    method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
   });
   const b = await r.json().catch(() => null) as (SceneResearch & { error?: string }) | null;
   if (!r.ok || b === null || !Array.isArray(b.scenes)) {
@@ -77,10 +82,10 @@ export function SrProvider({ initial, tab, sceneKey, onPlace, children }: {
   const applied = useRef(0);
   const scriptQ = initial.script === null ? '' : `?script=${encodeURIComponent(initial.script.id)}`;
 
-  const write = useCallback((path: string, body: unknown): void => {
+  const write = useCallback((path: string, body: unknown, method: 'PUT' | 'POST' = 'PUT'): void => {
     const n = ++sent.current;
     setInFlight((x) => x + 1);
-    put(`${path}${scriptQ}`, body)
+    put(`${path}${scriptQ}`, body, method)
       .then((next) => {
         if (n < applied.current) return;
         applied.current = n;
@@ -103,6 +108,10 @@ export function SrProvider({ initial, tab, sceneKey, onPlace, children }: {
       saveStory: (patch) => { write('story', patch); },
       saveCostume: (id, patch) => { write(`costumes/${encodeURIComponent(id)}`, patch); },
       saveSkin: (id, skinTone) => { write(`characters/${encodeURIComponent(id)}`, { skinTone }); },
+      saveAnswer: (key, question, answer) => { write(`design/answers/${encodeURIComponent(key)}`, { question, answer }); },
+      draftAnswers: (key) => { write(`design/answers/${encodeURIComponent(key)}/draft`, {}, 'POST'); },
+      saveActivity: (activity, done) => { write('design/process', { activity, done }); },
+      saveSegment: (genre, segment, patch) => { write('design/anatomy', { genre, segment, ...patch }); },
       saving: inFlight > 0,
       error,
       character: (id) => (id === null ? undefined : characters.get(id)),

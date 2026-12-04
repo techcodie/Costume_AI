@@ -55,7 +55,6 @@ export interface SoonPage { title: string; where: string; caption: string }
  * nowhere. Empty from 3 December 2026 until his 4 December file drew these.
  */
 export const SOON: Readonly<Record<string, SoonPage>> = {
-  'design-mapping': { title: 'Design Mapping', where: 'Design Studio', caption: 'Idea maps, the design process and the psychology of a look.' },
   'video-analysis': { title: 'Video Analysis', where: 'Content Studio', caption: 'A video’s transcript, its speakers, the garments in it, and a script from it. Video transcription is built today.' },
   'merchandise-shop': { title: 'Shop designs', where: 'Movie Merchandise', caption: 'Designs by CostumeAI Studio, to pick for a film.' },
 };
@@ -77,6 +76,8 @@ export const SOON_BUILT: Readonly<Record<string, string>> = {
   'components-trims': '/components/trims', 'components-period': '/components/period',
   // His 4 December tabs, built.
   'merchandise-selected': '/merchandise/selected',
+  // His Design Mapping, a module of his Scene Research (its design map itself is still Coming soon inside it).
+  'design-mapping': '/scene-research?mod=design',
 };
 
 
@@ -243,7 +244,7 @@ export const STUDIO_SIDE: readonly StudioGroup[] = [
       item('My Canvas', 'pen', 'Sketch and layout', '/content-studio', 'content-studio', 'scripts'),
       item('Movie Merchandise', 'shirt', 'Designs made by you', '/merchandise', 'merchandise'),
       item('Mood board', 'image', 'Boards you made', '/moodboards', 'moodboard', 'moodboards'),
-      item('Design Mapping', 'pen', 'Idea maps, process and psychology', '/soon/design-mapping', 'design-mapping'),
+      item('Design Mapping', 'pen', 'Idea maps, process and psychology', '/scene-research?mod=design', 'design-mapping'),
       item('Components', 'gem', 'Garments, fabrics, embroidery, prints', '/components', 'components'),
     ],
   },

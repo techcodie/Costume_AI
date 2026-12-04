@@ -161,6 +161,19 @@ export interface SceneResearch {
   /** In document order; addressed by `key`. */
   scenes: SrScene[];
   analysis: { scenes: Record<SceneKey, SceneAnalysis>; film: FilmAnalysis };
+  /** His Design Mapping module: what was written into his framework for this production (0163). */
+  design: DesignData;
+}
+
+/**
+ * What a designer wrote into his Design Mapping: his seven questions answered per scene (a question nobody answered
+ * is absent), the design-thinking activities ticked (emp0 … tes3, in his order), and the genre segments this
+ * production renamed or re-noted (null keeps his word).
+ */
+export interface DesignData {
+  answers: Record<SceneKey, Partial<Record<string, string>>>;
+  process: string[];
+  anatomy: { genre: string; segment: number; name: string | null; note: string | null; weight: number | null; colour: string | null }[];
 }
 
 /** His palette suggestion for one character in one scene: Base, Support, Neutral, Accent (and Collar when the base is too close to the skin). */
