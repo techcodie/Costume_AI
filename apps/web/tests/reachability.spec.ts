@@ -380,6 +380,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/write-scenes', '/transcription/audio',
   /* His Scene Research tool (3 December 2026). */
   '/scene-research',
+  /* His 4 December "Plan a collection for movie" (My Space). */
+  '/collection-plan',
   '/scene', '/costume', '/cast', '/characters', '/measurements',
   '/measurements/specs', '/measurements/families', '/measurements/analytics',
   '/summary', '/history', '/dashboard', '/budget', '/budget/actuals',

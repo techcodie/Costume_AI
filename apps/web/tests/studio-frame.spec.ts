@@ -35,7 +35,8 @@ test('his side menu: six cards, and every item opens a page or says Coming soon'
   await pageReady(page);
   for (const slug of GROUPS) await expect(page.getByTestId(`sidebar-group-${slug}`)).toBeVisible();
   const links = page.locator('[data-testid="sidebar"] a.sv-it');
-  await expect(links).toHaveCount(49);
+  // Every item his menu holds is drawn: the count is the menu's own, not a number to keep editing by hand.
+  await expect(links).toHaveCount(STUDIO_SIDE.flatMap((g) => g.items).length);
   const hrefs = [...new Set(await links.evaluateAll((els) => els.map((e) => e.getAttribute('href') ?? '')))];
   expect(hrefs.length).toBeGreaterThan(20);
   for (const href of hrefs) {

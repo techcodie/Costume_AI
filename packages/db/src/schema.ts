@@ -7511,3 +7511,38 @@ export const sceneResearchCharacters = pgTable('scene_research_characters', {
   foreignKey({ name: 'scene_research_characters_character_fk', columns: [t.characterId, t.projectId], foreignColumns: [characters.id, characters.projectId] }).onDelete('cascade'),
   index('scene_research_characters_org_project_idx').on(t.orgId, t.projectId),
 ]);
+
+/* 0160 · Plan a collection for a movie (the teacher's 4 December My Space page): one plan per production
+   (budget, shoot start, notes; NULL is "not set") and the looks it needs, each a character of that production
+   or the ensemble (character NULL), the scene in the team's own words, garments, cost in paise and a status. */
+export const collectionPlans = pgTable('collection_plans', {
+  projectId: uuid('project_id').primaryKey().references(() => projects.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  budgetMinor: bigint('budget_minor', { mode: 'number' }),
+  shootStarts: date('shoot_starts'),
+  notes: text('notes'),
+  updatedBy: uuid('updated_by').notNull().references(() => users.id),
+  updatedAt,
+});
+
+export const collectionLooks = pgTable('collection_looks', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  /** NULL: the ensemble. */
+  characterId: uuid('character_id'),
+  /** As the team writes it ("Sc 12"); never a number the app made. */
+  scene: text('scene'),
+  description: text('description'),
+  garments: integer('garments').notNull().default(1),
+  costMinor: bigint('cost_minor', { mode: 'number' }).notNull().default(0),
+  /** idea · sketched · sourcing · in_stitching · fitted · ready */
+  status: text('status').notNull().default('idea'),
+  position: integer('position').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt,
+}, (t) => [
+  foreignKey({ name: 'collection_looks_character_fk', columns: [t.characterId, t.projectId], foreignColumns: [characters.id, characters.projectId] }).onDelete('cascade'),
+  index('collection_looks_project_idx').on(t.projectId, t.position),
+]);

@@ -209,6 +209,7 @@ export const STUDIO_SIDE: readonly StudioGroup[] = [
       item('Tailor Requests', 'send', 'Inbox and quotes', '/tailor-requests', 'tailor-requests', 'tailorRequestsOpen'),
       item('Video transcription', 'play', 'Turn video into text', '/transcription', 'transcription'),
       item('Projects', 'film', 'Films and series', '/projects', 'projects', 'projects'),
+      item('Plan a collection for movie', 'layers', 'Looks, cast and cost per film', '/collection-plan', 'collection-plan'),
       item('Scene Studio', 'film', 'Break down scenes', '/scene', 'scene'),
       item('Characters', 'user', 'Cast and looks', '/characters', 'characters', 'characters'),
       item('Sizes & Measurements', 'ruler', 'Per actor', '/measurements', 'sizes'),

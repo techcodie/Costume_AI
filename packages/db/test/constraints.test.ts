@@ -10403,6 +10403,62 @@ describe('the notepad (0153)', () => {
   });
 });
 
+describe('plan a collection (0160)', () => {
+  const ctx = async (): Promise<{ project: string; other: string; vesna: string; elsewhere: string }> => {
+    const [p] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Collection') returning id`;
+    const [o] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Another film') returning id`;
+    const project = p?.id ?? '';
+    const other = o?.id ?? '';
+    const ch = async (proj: string, name: string) => (await sql<{ id: string }[]>`insert into characters (org_id, project_id, canonical_name, normalized)
+      values (${ORG}, ${proj}, ${name}, ${`${name} ${Math.random()}`}) returning id`)[0]?.id ?? '';
+    return { project, other, vesna: await ch(project, 'VESNA'), elsewhere: await ch(other, 'VESNA') };
+  };
+  const plan = (project: string, over: Record<string, unknown> = {}) => async () => {
+    const r: Record<string, unknown> = { budget: null, notes: null, ...over };
+    return sql`insert into collection_plans (project_id, org_id, budget_minor, notes, updated_by)
+      values (${project}, ${ORG}, ${r['budget'] as number | null}, ${r['notes'] as string | null}, ${userId})`;
+  };
+  const look = (c: { project: string }, over: Record<string, unknown> = {}) => async () => {
+    const r: Record<string, unknown> = { character: null, scene: null, description: null, garments: 1, cost: 0, status: 'idea', position: 0, ...over };
+    return sql`insert into collection_looks (org_id, project_id, character_id, scene, description, garments, cost_minor, status, position, created_by)
+      values (${ORG}, ${c.project}, ${r['character'] as string | null}, ${r['scene'] as string | null}, ${r['description'] as string | null},
+              ${r['garments'] as number}, ${r['cost'] as number}, ${r['status'] as string}, ${r['position'] as number}, ${userId})`;
+  };
+  it('keeps a plan with nothing set and one with a budget and notes; a look for a character and one for the ensemble', async () => {
+    const c = await ctx();
+    await expect(plan(c.project)()).resolves.toBeDefined();
+    await expect(plan(c.other, { budget: 180000000, notes: 'Wool, fur and one ember accent.' })()).resolves.toBeDefined();
+    await expect(look(c, { character: c.vesna, scene: 'Sc 12', description: 'Officer greatcoat', garments: 3, cost: 8600000, status: 'sourcing' })()).resolves.toBeDefined();
+    await expect(look(c, { position: 1 })()).resolves.toBeDefined();
+  });
+  it('refuses a negative or impossible budget and blank or overlong notes', async () => {
+    const c = await ctx();
+    await expectCheckViolation('collection_plans_budget_valid', plan(c.project, { budget: -1 }));
+    await expectCheckViolation('collection_plans_budget_valid', plan(c.project, { budget: 1000000000000001 }));
+    await expectCheckViolation('collection_plans_notes_usable', plan(c.project, { notes: '   ' }));
+    await expectCheckViolation('collection_plans_notes_usable', plan(c.project, { notes: 'x'.repeat(4001) }));
+  });
+  it('refuses a blank scene or look, garments or cost out of range, an unknown status and a negative position', async () => {
+    const c = await ctx();
+    await expectCheckViolation('collection_looks_scene_usable', look(c, { scene: '  ' }));
+    await expectCheckViolation('collection_looks_scene_usable', look(c, { scene: 'x'.repeat(61) }));
+    await expectCheckViolation('collection_looks_description_usable', look(c, { description: ' ' }));
+    await expectCheckViolation('collection_looks_description_usable', look(c, { description: 'x'.repeat(301) }));
+    await expectCheckViolation('collection_looks_garments_valid', look(c, { garments: -1 }));
+    await expectCheckViolation('collection_looks_garments_valid', look(c, { garments: 501 }));
+    await expectCheckViolation('collection_looks_cost_valid', look(c, { cost: -1 }));
+    await expectCheckViolation('collection_looks_status_valid', look(c, { status: 'done' }));
+    await expectCheckViolation('collection_looks_position_valid', look(c, { position: -1 }));
+  });
+  it('refuses a look whose character belongs to another production', async () => {
+    const c = await ctx();
+    let caught: { code?: string; constraint_name?: string } | undefined;
+    try { await look(c, { character: c.elsewhere })(); } catch (error) { caught = error as { code?: string; constraint_name?: string }; }
+    expect(caught?.code, 'the other film\u2019s character was ACCEPTED').toBe('23503');
+    expect(caught?.constraint_name).toBe('collection_looks_character_fk');
+  });
+});
+
 /*
  * 0151 — SCHEDULES AND CALL SHEETS: a production's fittings, shoot days and
  * meetings; the costumes a fitting is for and the scenes a shoot day shoots;
@@ -13911,6 +13967,14 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'scene_research_looks_key_shape', 'scene_research_looks_colours_hex', 'scene_research_looks_silhouette_valid',
       'scene_research_looks_texture_range', 'scene_research_looks_words_usable',
       'scene_research_characters_skin_tone_range',
+      /*
+       * 0160 · plan a collection. The plan's budget and notes are nullable and each CHECK opens on IS NULL; a
+       * look's scene and description open on IS NULL; garments, cost, status and position open on IS NOT NULL,
+       * which is total. One refusal test each above.
+       */
+      'collection_plans_budget_valid', 'collection_plans_notes_usable', 'collection_looks_scene_usable',
+      'collection_looks_description_usable', 'collection_looks_garments_valid', 'collection_looks_cost_valid',
+      'collection_looks_status_valid', 'collection_looks_position_valid',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

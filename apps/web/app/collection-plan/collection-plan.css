@@ -1,0 +1,28 @@
+/*
+ * THE GLUE BETWEEN THE TEACHER'S "PLAN A COLLECTION FOR A MOVIE" AND THE APP.
+ *
+ * His rules are app/studio.css (copied by scripts/studio-css.mts from his
+ * 4 December file, never edited by hand). Every rule here exists so his panel
+ * sits inside his frame the way his own layer sits over his stage.
+ */
+
+/* His panel brings its own margins; the frame's main does not add a second set. */
+.sv-main:has(> .sv-pcp) { padding: 0 0 100px; }
+
+/* His panel is a layer over his stage (.abp: absolute, scrolling itself). Here it is the page, in the flow. */
+.sv-root .sv-abp.sv-pcp { position: relative; inset: auto; z-index: auto; overflow: visible; animation: none; }
+
+/* His body is sized for his own 300px sidebar (100vw - 320px); our main column already leaves the sidebar out. */
+.sv-root .sv-pcp .sv-pcb { max-width: 100% !important; }
+
+/* What a save said: quietly green, or his red when it was refused. */
+.sv-pcol-msg { min-height: 1.3em; margin: 10px 2px 0; font: 500 12.5px var(--sv-fb); color: #0a6b4a; }
+.sv-pcol-msg.sv-bad { color: #a33a52; }
+.sv-pcol-ro { margin: 10px 2px 0; font: 500 12.5px var(--sv-fb); color: #6b6659; }
+
+/* At a phone's width his title and line sit on two lines rather than running off the edge. */
+@media (max-width: 760px) {
+  .sv-pcp .sv-sp-head { flex-wrap: wrap !important; }
+  .sv-pcp .sv-sp-title { white-space: normal; font-size: 22px !important; }
+  .sv-pcp .sv-ms-sub { flex-basis: 100%; margin-left: 0; white-space: normal; }
+}
