@@ -175,6 +175,13 @@
   .sv-hm-mv { flex-direction: column; height: auto; }
   .sv-hm-mp, .sv-hm-mp.sv-on { flex: none; }
   .sv-abp .sv-ab-tm { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* About us: "Who we are" and the services beside the consulting desk are two columns, which on a phone cut the
+     story card and the desk's cards at the edge. They stack. Innovations: his three step pills never wrap. */
+  .sv-abp .sv-ab-2, .sv-abp .sv-ab-sv { grid-template-columns: minmax(0, 1fr); }
+  .sv-abp .sv-in-pipe { flex-wrap: wrap; }
+  /* About us: his floating picture tiles sit beside the hero's words on a wide stage; on a phone they lie across them.
+     They are decoration (hidden from screen readers too), so a phone does without them. */
+  .sv-abp .sv-ab-float { display: none; }
 }
 @media (max-width: 480px) {
   .sv-abp .sv-ab-tm { grid-template-columns: minmax(0, 1fr); }
