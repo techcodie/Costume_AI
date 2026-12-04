@@ -28,10 +28,13 @@ import { NextStep } from '../NextStep';
 import { RecordVisit } from '../RecordVisit';
 import { CharacterCard, type PcCharacter, type PcPlan } from './CharacterCard';
 import { OpenSceneStudio } from './PcActions';
+import { ProjectPoster } from './ProjectPoster';
 
 export interface PvProject {
   id: string; title: string; status: string | null; director: string | null; contentType: string | null; contentLabel: string | null;
   houseName: string | null; scenes: number | null; scripts: number;
+  /** Its poster; null when it has none. */
+  coverUrl: string | null;
 }
 export type PvDetails = Record<string, string | number | boolean | undefined>;
 export interface PvStar { id: string; actor: string; character: string; billing?: string }
@@ -121,6 +124,7 @@ export function ProjectView({ p, details, stars, members, characters, measureTot
       <div style={{ margin: '12px 0' }}><NextStep kind="production" id={p.id} /></div>
       <div data-testid="project-body-overview">
       <div className="pc-card pc-ph" data-testid="pc-project-head">
+        <ProjectPoster projectId={p.id} title={p.title} coverUrl={p.coverUrl} />
         <div className="pc-lab">{typeLabel(p.contentType, p.contentLabel) ?? 'Type not chosen'}</div>
         <h1 className="pc-ptl">{p.title}</h1>
         <div className="pc-hse" data-testid="pc-project-people">

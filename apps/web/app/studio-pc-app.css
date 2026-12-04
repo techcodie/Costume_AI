@@ -47,6 +47,16 @@ a.pc-tcard { display: block; color: var(--pc-ink); }
 /* The costume spec's own Print button stays off the paper. */
 @media print { [data-testid="pc-spec"] .hb-noprint { display: none; } }
 
+/* A production's poster: across the top of its card on Projects (components/pc/ProjectsGrid.tsx) … */
+.pc-pc .pc-pposter { display: block; width: calc(100% + 36px); margin: -16px -18px 4px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 14px 14px 0 0; background: var(--pc-soft2); }
+/* … and at the head of its page (components/pc/ProjectPoster.tsx), whole and uncropped, landscape or portrait. */
+.pc-poster-wrap { position: relative; margin: -26px -22px 18px; }
+.pc-poster-wrap[data-has="no"] { margin: -12px -8px 4px; text-align: right; }
+.pc-poster { display: block; width: 100%; max-height: 420px; object-fit: contain; background: #15121f; border-radius: 14px 14px 0 0; }
+.pc-poster-change { position: absolute; right: 14px; top: 14px; background: rgba(255, 255, 255, .92); color: var(--pc-ac); border-radius: 6px; padding: 6px 11px; font-weight: 600; font-size: 12.5px; box-shadow: 0 2px 8px #0003; }
+.pc-poster-add { color: var(--pc-ac); font-weight: 600; font-size: 12.5px; }
+.pc-poster-msg { display: block; font-size: 12px; margin-top: 6px; text-align: center; }
+
 /* Cast photos in one go (components/pc/CastPhotos.tsx). */
 .pc-cast select { font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--pc-soft2); background: var(--pc-card); color: var(--pc-ink); }
 .pc-cast-drop { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; padding: 18px; border: 1.5px dashed #c9bfe8; border-radius: 12px; color: var(--pc-ac); font-size: 13px; transition: background-color .2s; }

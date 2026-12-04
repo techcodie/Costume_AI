@@ -1,12 +1,12 @@
 /**
- * CAST PHOTOS IN ONE GO.
+ * CAST PHOTOS IN ONE GO, AND A PRODUCTION'S POSTER.
  *
  * The rules first, without a browser: the zip reader against zips built here
  * byte by byte (stored and deflated entries, macOS's bookkeeping, a damaged
  * entry, a locked one), and the matcher's exact-or-nothing rule. Then the
- * screen, against a fresh studio: each photo saved is read back from
- * `character_profiles` — never only from the screen. Every image is built in
- * memory; nothing is read from disk.
+ * screens, against a fresh studio: each photo saved is read back from
+ * `character_profiles`, each poster from `projects` — never only from the
+ * screen. Every image is built in memory; nothing is read from disk.
  */
 import { createHash } from 'node:crypto';
 import { deflateRawSync } from 'node:zlib';
@@ -227,4 +227,34 @@ test('cast photos in one go: a zip and loose photos land on the characters they 
   await expect(panel.getByTestId('pc-cast-save')).toHaveText('Nothing ticked to save');
   await expect(panel.getByTestId('pc-cast-save')).toBeDisabled();
   expect(await photoSha(ids.alexei)).toBe(shaOf(RED));
+});
+
+test('a production’s poster: added on its page, shown on its card, and only on its own', async ({ page, context }) => {
+  test.setTimeout(90_000);
+  const org = await seedOrg('poster');
+  await useSession(context, org);
+  const ids = await seedCast(org);
+  const POSTER = png(160, 90, [0x15, 0x22, 0x3a]);
+
+  // The production the session is NOT in: its poster is stored under it, without switching to it.
+  await page.goto(`/projects/${ids.other}`);
+  await pageReady(page);
+  await expect(page.getByTestId('pc-poster')).toHaveAttribute('data-has', 'no');
+  await page.getByTestId('pc-poster-input').setInputFiles({ name: 'cold-meridian.png', mimeType: 'image/png', buffer: POSTER });
+  await expect(page.getByTestId('pc-poster-image')).toBeVisible();
+  await expect(page.getByTestId('pc-poster')).toHaveAttribute('data-has', 'yes');
+  await expect(page.getByTestId('pc-poster-image')).toHaveAttribute('alt', 'Cold Meridian — poster');
+  const covers = await withOwner(async (sql) => sql<{ id: string; sha: string | null; key: string | null }[]>`
+    select id, cover_sha256 as sha, cover_storage_key as key from projects where org_id = ${org.orgId}::uuid`);
+  const other = covers.find((c) => c.id === ids.other);
+  expect(other?.sha).toBe(shaOf(POSTER));
+  expect(other?.key).toContain(ids.other);
+  expect(covers.find((c) => c.id === org.projectId)?.sha).toBeNull();
+
+  await page.goto('/projects');
+  await pageReady(page);
+  const projectCard = (id: string) => page.locator(`[data-testid="project-card"][data-project="${id}"]`);
+  await expect(projectCard(ids.other).getByTestId('project-card-poster')).toBeVisible();
+  await expect(projectCard(org.projectId)).toBeVisible();
+  await expect(projectCard(org.projectId).getByTestId('project-card-poster')).toHaveCount(0);
 });
