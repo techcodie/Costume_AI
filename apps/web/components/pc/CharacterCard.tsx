@@ -31,8 +31,9 @@ export function standingLabel(plan: PcPlan | null | undefined): string | null {
 export function Avatar({ name, photoUrl, large = false }: { name: string; photoUrl: string | null; large?: boolean }): React.ReactElement {
   const letters = large ? name.slice(0, 2) : name.slice(0, 1);
   return (
-    <div className={`pc-av${large ? ' pc-lg' : ''}`} aria-hidden="true"
-      style={photoUrl !== null ? { backgroundImage: `url(${photoUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' } : { background: hue(name) }}>
+    /* A headshot is taller than the circle: centre it a little high, where the face is. */
+    <div className={`pc-av${large ? ' pc-lg' : ''}`} aria-hidden="true" data-photo={photoUrl !== null ? 'yes' : 'no'}
+      style={photoUrl !== null ? { backgroundImage: `url(${photoUrl})`, backgroundSize: 'cover', backgroundPosition: 'center 30%' } : { background: hue(name) }}>
       {photoUrl !== null ? null : letters}
     </div>
   );

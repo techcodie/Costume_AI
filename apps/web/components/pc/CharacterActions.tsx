@@ -37,7 +37,7 @@ export function AvatarEdit({ characterId, name, photoUrl, disabled }: { characte
   return (
     <div style={{ position: 'relative' }}>
       <div className="pc-av pc-lg" aria-hidden="true" data-testid="pc-character-photo"
-        style={photoUrl !== null ? { backgroundImage: `url(${photoUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' } : { background: hue(name) }}>
+        style={photoUrl !== null ? { backgroundImage: `url(${photoUrl})`, backgroundSize: 'cover', backgroundPosition: 'center 30%' } : { background: hue(name) }}>
         {photoUrl === null ? name.slice(0, 2) : null}
       </div>
       {disabled ? null : (
