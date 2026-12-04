@@ -110,12 +110,21 @@ test('every page, at 1440 and 390', async ({ page, context }) => {
   const report: { route: string; url: string; width: number; file: string; status: number | null; framed: boolean; sideways: number; cutOff: string[]; squeezed: string[]; errors: string[]; problem: string | null }[] = [];
   // SCREENS_WIDTHS narrows the widths (default both): `SCREENS_WIDTHS=390` for a phone-only pass.
   const widths = (process.env['SCREENS_WIDTHS'] ?? '1440,390').split(',').map(Number).filter((w) => w > 0);
+  // A picture's name is its route, readably: "/projects/[id]/brief" is projects-id-brief. Where two routes read the
+  // same ("/tailor-requests/[id]" and "/tailor/requests/[id]"), the second keeps its slashes as "__", so neither
+  // picture is drawn over the other. "/" is index.
+  const names = new Map<string, string>();
+  for (const route of list) {
+    const plain = route === '/' ? 'index' : route.slice(1).replace(/[[\]]/g, '').replace(/\//g, '-');
+    const taken = [...names.values()].includes(plain);
+    names.set(route, taken ? route.slice(1).replace(/[[\]]/g, '').replace(/\//g, '__') : plain);
+  }
   for (const width of widths) {
     mkdirSync(path.join(OUT, String(width)), { recursive: true });
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     for (const route of list) {
       const url = fill(route);
-      const name = route === '/' ? 'home' : route.slice(1).replace(/[[\]]/g, '').replace(/\//g, '-');
+      const name = names.get(route) ?? route;
       const errors: string[] = [];
       const onConsole = (m: { type(): string; text(): string }): void => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); };
       page.on('console', onConsole);
