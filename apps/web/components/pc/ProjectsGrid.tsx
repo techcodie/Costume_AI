@@ -64,8 +64,8 @@ export function ProjectsGrid({ projects, targets, currentId }: {
         const target = targetText(targets.get(p.id));
         return (
           <Link key={p.id} className={`pc-pc pc-a${p.coverUrl ? ' pc-has-poster' : ''}`} href={hrefFor('production', p.id)} data-testid="project-card" data-project={p.id}>
-            {/* Its poster when it has one; a production without one keeps his card exactly — no stand-in art. */}
-            {p.coverUrl ? <img className="pc-pposter" src={p.coverUrl} alt="" loading="lazy" data-testid="project-card-poster" /> : null}
+            {/* His 4 December band of the poster across the top; a production without one keeps his card exactly — no stand-in art. */}
+            {p.coverUrl ? <i className="pc-pcv" style={{ backgroundImage: `url(${p.coverUrl})` }} aria-hidden="true" data-testid="project-card-poster" /> : null}
             <div className="pc-row">
               <span className="pc-tg pc-pu" data-testid="project-card-type">{typeLabel(p.contentType, p.contentLabel) ?? 'Type not chosen'}</span>
               <span className="pc-sp" />

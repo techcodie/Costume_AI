@@ -1,11 +1,13 @@
 'use client';
 
 /**
- * A production's POSTER on its own page: shown across the head of the
- * teacher's project view when there is one, with "Change poster"; a quiet
- * "Add a poster" when there is not. The same store the Production setup's
- * poster field writes (`PUT /v1/projects/:id/cover`), so the card on Projects,
- * this page and every other screen that shows a cover show the same picture.
+ * The control for a production's POSTER on its own page: "Change poster", or
+ * "＋ Add a poster" when there is none. The poster itself is the cover of the
+ * page's head, as the teacher drew it on 4 December (components/pc/
+ * ProjectView.tsx); this sits in a bar under the cover, so it never covers his
+ * title. The same store the Production setup's poster field writes
+ * (`PUT /v1/projects/:id/cover`), so the card on Projects, this page and every
+ * other screen that shows a cover show the same picture.
  *
  * The upload names the production, so a poster can be set on a production
  * other than the one the session is in without switching to it.
@@ -38,17 +40,16 @@ export function ProjectPoster({ projectId, title, coverUrl }: { projectId: strin
     router.refresh();
   };
   const control = (
-    <label className={coverUrl === null ? 'pc-ghost pc-poster-add' : 'pc-poster-change'} style={{ cursor: busy ? 'wait' : 'pointer' }} data-testid="pc-poster-edit">
+    <label className="pc-poster-change" style={{ cursor: busy ? 'wait' : 'pointer' }} data-testid="pc-poster-edit">
       {busy ? 'Saving…' : coverUrl === null ? '＋ Add a poster' : 'Change poster'}
       <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden disabled={busy}
         onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} data-testid="pc-poster-input" />
     </label>
   );
   return (
-    <div className="pc-poster-wrap" data-testid="pc-poster" data-has={coverUrl === null ? 'no' : 'yes'}>
-      {coverUrl === null ? null : <img className="pc-poster" src={coverUrl} alt={`${title} — poster`} data-testid="pc-poster-image" />}
-      {control}
+    <div className="pc-poster-bar" data-testid="pc-poster" data-has={coverUrl === null ? 'no' : 'yes'} aria-label={`${title}: poster`} role="group">
       {msg === null ? null : <span role="status" className="pc-mut pc-poster-msg" data-testid="pc-poster-msg">{msg}</span>}
+      {control}
     </div>
   );
 }

@@ -143,7 +143,8 @@ test('his wizard saves the production, its house, brief, team, planned star cast
   await expect(milestone('Script uploaded')).toHaveAttribute('data-done', 'false');
   await expect(milestone('First fitting')).toContainText('2027-01-10');
   // A new production starts in Development (projects.status defaults to it), and the active pill carries that.
-  await expect(view.getByTestId('pc-project-active')).toHaveText('Active · Development');
+  // His 4 December page: the status rides on the cover.
+  await expect(view.getByTestId('pc-cover-status')).toHaveText('Active · Development');
 });
 
 test('Edit the brief changes what it asks and keeps what it does not', async ({ page, context }) => {

@@ -18,8 +18,7 @@
  */
 import Link from 'next/link';
 
-import { PC_COLOUR, PC_MIX, activeLabel, inrMinor, lakh, typeLabel } from '../../lib/pc';
-import { PROJECT_STATUS_LABEL } from '../../lib/project-status';
+import { PC_COLOUR, PC_MIX, inrMinor, lakh, typeLabel } from '../../lib/pc';
 import { projectTabs } from '../../lib/project-tabs';
 import { hrefFor } from '../../lib/entities';
 import { shootDaysText, type ScheduleSummary } from '../../lib/schedule';
@@ -29,6 +28,7 @@ import { RecordVisit } from '../RecordVisit';
 import { CharacterCard, type PcCharacter, type PcPlan } from './CharacterCard';
 import { OpenSceneStudio } from './PcActions';
 import { ProjectPoster } from './ProjectPoster';
+import { coverStatus } from '../../lib/project-cover';
 
 export interface PvProject {
   id: string; title: string; status: string | null; director: string | null; contentType: string | null; contentLabel: string | null;
@@ -78,6 +78,7 @@ export function ProjectView({ p, details, stars, members, characters, measureTot
   const teamSize = members !== null && members.length > 0 ? String(members.length) : str(details, 'teamSize') || '–';
   const target = budget?.targetMinor ?? null;
   const plans = budget?.byCharacter ?? new Map<string, PcPlan>();
+  const cover = coverStatus(p.status, current);
   const planOf = (c: PcCharacter): PcPlan | undefined => plans.get(c.normalized.toUpperCase()) ?? plans.get(c.name.toUpperCase());
   const chars = characters ?? [];
   const byChar = chars.map((c): [string, number] => [c.name, planOf(c)?.plannedMinor ?? 0]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]);
@@ -102,15 +103,11 @@ export function ProjectView({ p, details, stars, members, characters, measureTot
       : ['First fitting', fitting !== '' && fitting <= today, fitting === '' ? 'date not set' : `${fitting} · planned`],
     ['Shoot starts', shoot !== '' && shoot <= today, shoot === '' ? 'date not set' : shoot],
   ];
-  const status = p.status === null ? 'No status yet' : PROJECT_STATUS_LABEL[p.status] ?? p.status;
   return (
     <div data-testid="pc-project" data-project={p.id}>
       <div className="pc-row" style={{ marginBottom: 16 }}>
         <Link className="pc-btn pc-a" href="/projects" data-testid="pc-all-projects">← All projects</Link>
-        <span className="pc-sp" />
-        {/* The production the session is in carries its status in the active pill, as its card does; any other shows it as a tag. */}
-        {current ? <span className="pc-act" data-testid="pc-project-active"><i />{activeLabel(p.status)}</span>
-          : <span className="pc-tg pc-pu" data-testid="pc-project-status">{status}</span>}
+        {/* His 4 December page carries the status on the cover below (his frame drops this row's copy of it). */}
       </div>
       <nav className="pc-tabs pc-sm" aria-label="This production" style={{ marginTop: 0, overflowX: 'auto' }}>
         {[{ key: 'overview', label: 'Overview', href: hrefFor('production', p.id) }, ...projectTabs(p.id).filter((t) => t.key !== 'overview')].map((t) => (
@@ -122,10 +119,18 @@ export function ProjectView({ p, details, stars, members, characters, measureTot
       {/* The guided path's next step for this production (Update 5), as the production's other tabs show it. */}
       <div style={{ margin: '12px 0' }}><NextStep kind="production" id={p.id} /></div>
       <div data-testid="project-body-overview">
-      <div className="pc-card pc-ph" data-testid="pc-project-head">
+      {/* His 4 December head: the poster is the cover, with the kind of work, the status and the title on it;
+          a production without a poster gets his plain banded cover. */}
+      <div className="pc-card pc-ph pc-cvr" data-testid="pc-project-head">
+        <div className={`pc-cov${p.coverUrl === null ? ' pc-nop' : ''}`} data-testid="pc-project-cover" data-has={p.coverUrl === null ? 'no' : 'yes'}>
+          {p.coverUrl === null ? null : <img className="pc-cov-img" src={p.coverUrl} alt={`${p.title} — poster`} data-testid="pc-poster-image" />}
+          <span className="pc-tg pc-pu" data-testid="pc-project-type">{typeLabel(p.contentType, p.contentLabel) ?? 'Type not chosen'}</span>
+          <span className="pc-cst" data-testid="pc-cover-status">
+            {cover.active ? <span className="pc-act"><i />{cover.text}</span> : <span className="pc-tg pc-pu">{cover.text}</span>}
+          </span>
+          <h1 className="pc-ptl">{p.title}</h1>
+        </div>
         <ProjectPoster projectId={p.id} title={p.title} coverUrl={p.coverUrl} />
-        <div className="pc-lab">{typeLabel(p.contentType, p.contentLabel) ?? 'Type not chosen'}</div>
-        <h1 className="pc-ptl">{p.title}</h1>
         <div className="pc-hse" data-testid="pc-project-people">
           <div><b>{p.houseName ?? '—'}</b><small>Production house</small></div>
           <div><b>{p.director ?? '—'}</b><small>Director</small></div>

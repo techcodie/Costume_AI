@@ -241,10 +241,22 @@ test('a production’s poster: added on its page, shown on its card, and only on
   await page.goto(`/projects/${ids.other}`);
   await pageReady(page);
   await expect(page.getByTestId('pc-poster')).toHaveAttribute('data-has', 'no');
+  // His 4 December head: no poster yet, so his plain banded cover, with the title and the production's status on it (its own, Development).
+  await expect(page.getByTestId('pc-project-cover')).toHaveAttribute('data-has', 'no');
+  await expect(page.getByTestId('pc-project-cover').locator('.pc-ptl')).toHaveText('Cold Meridian');
+  await expect(page.getByTestId('pc-cover-status')).toHaveText('Development');
   await page.getByTestId('pc-poster-input').setInputFiles({ name: 'cold-meridian.png', mimeType: 'image/png', buffer: POSTER });
   await expect(page.getByTestId('pc-poster-image')).toBeVisible();
   await expect(page.getByTestId('pc-poster')).toHaveAttribute('data-has', 'yes');
   await expect(page.getByTestId('pc-poster-image')).toHaveAttribute('alt', 'Cold Meridian — poster');
+  // The poster IS the cover now: the image sits inside it, under the title.
+  await expect(page.getByTestId('pc-project-cover')).toHaveAttribute('data-has', 'yes');
+  await expect(page.getByTestId('pc-project-cover').getByTestId('pc-poster-image')).toHaveCount(1);
+  // At a phone's width the cover and its title fit; nothing scrolls sideways.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByTestId('pc-project-cover')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await page.setViewportSize({ width: 1280, height: 800 });
   const covers = await withOwner(async (sql) => sql<{ id: string; sha: string | null; key: string | null }[]>`
     select id, cover_sha256 as sha, cover_storage_key as key from projects where org_id = ${org.orgId}::uuid`);
   const other = covers.find((c) => c.id === ids.other);
@@ -258,4 +270,9 @@ test('a production’s poster: added on its page, shown on its card, and only on
   await expect(projectCard(ids.other).getByTestId('project-card-poster')).toBeVisible();
   await expect(projectCard(org.projectId)).toBeVisible();
   await expect(projectCard(org.projectId).getByTestId('project-card-poster')).toHaveCount(0);
+
+  // The production the session IS in reads his "Active" on its cover.
+  await page.goto(`/projects/${org.projectId}`);
+  await pageReady(page);
+  await expect(page.getByTestId('pc-cover-status')).toContainText('Active');
 });
