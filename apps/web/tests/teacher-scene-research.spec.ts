@@ -11,7 +11,8 @@ import { randomBytes } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 
 import { withSql } from './desk-session';
-import { pageReady, seedOrg, useSession, type Seeded } from './fixtures';
+import { cutOffAtRight } from './cut-off';
+import { expectBreakdown, fixturePath, pageReady, seedOrg, useSession, type Seeded } from './fixtures';
 
 interface Cast { vesna: string; drag: string; keys: [string, string] }
 
@@ -137,4 +138,19 @@ test('a production with no script says so, and points to Scene Studio', async ({
   await pageReady(page);
   await expect(page.getByTestId('sr-empty')).toContainText('No script yet');
   await expect(page.getByTestId('sr-empty-scene-studio')).toHaveAttribute('href', '/scene');
+});
+
+test('at a phone’s width the overview fits: the score bars scroll inside their card, not off the page', async ({ page, context }) => {
+  test.setTimeout(150_000);
+  const org = await seedOrg('sr-phone');
+  await useSession(context, org);
+  // The corpus script, parsed for real: a bar a scene, more of them than a phone holds side by side.
+  await page.goto('/scene');
+  await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
+  await expectBreakdown(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/scene-research');
+  await pageReady(page);
+  await expect(page.getByTestId('sr-score')).not.toHaveCount(0);
+  await expect.poll(() => cutOffAtRight(page, 'main#main')).toEqual([]);
 });
