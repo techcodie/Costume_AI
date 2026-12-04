@@ -32,7 +32,9 @@ function TypeStrip({ cards }: { cards: readonly StudioTypeCard[] }): React.React
       <div className="sv-cth">
         <div>
           <h3>What are you working on today?</h3>
-          <p>CostumeAI tunes its analysis to the format. Pick a content type below: costume scope, screen-time per character and budget detail adjust automatically.</p>
+          {/* His line said the analysis is tuned to the format and adjusts by itself. It is not and does not, so, as on
+              /content (app/content/page.tsx), the line says what the strip holds. */}
+          <p>The formats a production can be set to, and the productions using each.</p>
         </div>
       </div>
       <div ref={view} className="sv-ctv" data-ctv=""

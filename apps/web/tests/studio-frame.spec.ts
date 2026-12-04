@@ -120,6 +120,14 @@ test('a group page shows its subjects, and My Space every one of his content typ
   }
   // Asked after the cards above are on the page, so it cannot pass on a strip that has not rendered.
   await expect(page.locator('[data-testid="studio-content-type"][data-soon="yes"]')).toHaveCount(0);
+  // His line claimed the analysis tunes itself to the format. It does not, so, as on /content, the line says what the
+  // strip holds.
+  await expect(page.getByTestId('studio-content-types')).toContainText('The formats a production can be set to, and the productions using each.');
+  await expect(page.getByTestId('studio-content-types')).not.toContainText(/tunes its analysis|adjust automatically/i);
+});
+  await expect(page.getByTestId('studio-content-type')).not.toHaveCount(0);
+  await expect.poll(() => cutOffAtRight(page, 'main#main')).toEqual([]);
+  await expect.poll(() => squeezedText(page, 'main#main')).toEqual([]);
 });
 
 test('the quick Post a lead opens the full form holding what was typed', async ({ page, context }) => {
