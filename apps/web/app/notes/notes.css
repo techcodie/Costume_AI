@@ -42,3 +42,11 @@
 .sv-npp .sv-npn-t { flex: none; }
 /* A flex box cannot end in "…": a saved note's line is plain text, so it is a block and its ellipsis shows. */
 .sv-npp .sv-npn:not(.sv-live) .sv-npn-k { display: block; }
+
+/* The composer's bar at a phone's width (the hand-over's screenshots, 4 December 2026): his bar is one row that never
+   wraps, and his right-hand group (the microphone, Save only, and the black "Save and open") never shrinks, so on a
+   phone the last button was cut off at the edge. There the group takes a line of its own, at the right. */
+@media (max-width: 760px) {
+  .sv-npp .sv-np-bar { flex-wrap: wrap; }
+  .sv-npp .sv-np-r { margin-left: auto; }
+}

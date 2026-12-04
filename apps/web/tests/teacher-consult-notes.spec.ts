@@ -10,6 +10,7 @@ import { readFile } from 'node:fs/promises';
 
 import { expect, test, type Page } from '@playwright/test';
 
+import { cutOffAtRight } from './cut-off';
 import { pageReady, seedOrg, useSession, type Seeded } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 import { consultMenuItem } from '../lib/consult';
@@ -194,8 +195,11 @@ test('the Notepad (his 4 December design): typed and tagged from the studio, sho
   await expect(rows.first()).toHaveAttribute('data-note', second);
   await page.getByTestId('notes-filter-production').selectOption('');
 
-  // At a phone's width nothing scrolls sideways, and a note opens across the whole screen.
+  // At a phone's width nothing scrolls sideways, nothing in the composer is cut off at the edge (its last button,
+  // "Save and open", was), and a note opens across the whole screen.
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByTestId('notepad-send')).toBeVisible();
+  await expect.poll(() => cutOffAtRight(page, '[data-testid="notepad-composer"]')).toEqual([]);
   await page.locator(`[data-testid="note-row"][data-note="${first}"]`).click();
   await expect(page.getByTestId('note-editor')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
