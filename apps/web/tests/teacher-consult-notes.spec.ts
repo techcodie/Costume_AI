@@ -210,6 +210,11 @@ test('the Notepad (his 4 December design): typed and tagged from the studio, sho
   await expect(page.getByTestId('note-print-sheet')).toHaveAttribute('data-note', first);
   await expect(page.getByTestId('note-print-title')).toHaveText('Fitting notes');
   await expect(page.getByTestId('note-print-body')).toHaveText('Fitting notes\nSecond fitting. Take in the waist 2 cm.\n  - press the hem', { useInnerText: true });
+  // On a phone's screen its details fit: two columns, and a long value wraps (in four, one ran past the edge).
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await expect.poll(() => cutOffAtRight(page, '[data-testid="note-print-sheet"]')).toEqual([]);
+  await page.setViewportSize({ width: 1280, height: 800 });
 
   // Removed, after the confirmation.
   await page.goto(`/notes?note=${second}`);

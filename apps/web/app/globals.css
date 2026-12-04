@@ -7000,6 +7000,10 @@ th.spec-table__base-col { background: var(--rule-strong); }
    like a gap, not like a measurement. */
 .print-sheet__title { letter-spacing: -.01em; }
 .print-sheet__meta { grid-template-columns: max-content 1fr max-content 1fr; row-gap: 3px; }
+/* On a phone's screen four columns of details do not fit: a long value ran past the edge (the hand-over's
+   screenshots, a note's print page). Two columns there, and a long value wraps. Paper is unchanged. */
+.print-sheet__meta dd { min-width: 0; overflow-wrap: anywhere; }
+@media screen and (max-width: 560px) { .print-sheet__meta { grid-template-columns: max-content minmax(0, 1fr); } }
 .print-sheet__table tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--inset) 45%, transparent); }
 .print-sheet__table td { vertical-align: top; }
 .print-sheet [data-testid="print-body-model"] tr[data-state="unstored"] td,
