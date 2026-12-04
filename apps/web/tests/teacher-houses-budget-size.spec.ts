@@ -9,7 +9,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { cutOffAtRight } from './cut-off';
+import { cutOffAtRight, squeezedText } from './cut-off';
 import { expectBreakdown, fixturePath, pageReady, seedOrg, useSession } from './fixtures';
 
 async function uploadScript(page: Page): Promise<void> {
@@ -206,6 +206,15 @@ test.describe('his size universe', () => {
     await expect(page.getByTestId('hb-kb-card').first()).toBeVisible();
     await page.getByTestId('hb-kb-search').pressSequentially('bicep');
     await expect(page.getByTestId('hb-kb-card')).toHaveCount(1);
+
+    // At a phone's width the chart stacks above its model preview (it had 22px beside it, a few letters a line), and
+    // the size range wraps under the genders rather than running off the edge.
+    await page.getByTestId('hb-size-tab-charts').click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByTestId('hb-size-chart')).toBeVisible();
+    await expect.poll(() => cutOffAtRight(page, 'main#main')).toEqual([]);
+    await expect.poll(() => squeezedText(page, 'main#main')).toEqual([]);
+    await page.setViewportSize({ width: 1280, height: 800 });
 
     await page.goto('/size-universe/print?country=KR&gender=women&category=Tops&unit=cm');
     await expect(page.getByTestId('hb-size-print')).toContainText('88.5');

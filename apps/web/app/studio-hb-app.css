@@ -48,3 +48,7 @@
    grid's children take the column's width instead. */
 .hb-bgrid > *, .hb-grid > * { min-width: 0; }
 
+/* Size Universe: the chart beside its 320px model preview. On a phone that left the chart 22px, a few letters a line;
+   below 1100px, where his own budget grid stacks, they stack too. */
+.hb-grid.hb-sz { grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+@media (max-width: 1100px) { .hb-grid.hb-sz { grid-template-columns: minmax(0, 1fr); } }

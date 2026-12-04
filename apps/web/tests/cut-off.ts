@@ -46,6 +46,44 @@ export async function cutOffAtRight(page: Page, within = 'body'): Promise<string
     };
     return [...over]
       .filter((el) => el.parentElement === null || !over.has(el.parentElement))
-      .map((el) => `${name(el)} +${Math.round(el.getBoundingClientRect().right - edge)}px`);
+      .map((el) => {
+        const r = el.getBoundingClientRect();
+        return `${name(el)} +${Math.round(r.right - edge)}px at y=${Math.round(r.top + window.scrollY)}`;
+      });
+  }, within);
+}
+
+/**
+ * WHAT A PHONE SQUEEZES: text that has room for a word or two a line. His
+ * layouts drawn for a 1500px stage keep their six columns at 390px, where a
+ * sentence stands in a column 55px wide, a few letters a line: nothing is cut
+ * off, so `cutOffAtRight` cannot see it, and nobody can read it either.
+ *
+ * Named: an element whose own text runs to 12 characters or more, laid out
+ * under 64px wide and four lines tall or more, unless it is fixed to the window.
+ * Squeezed inside a sideways scroller is still squeezed, so that is not exempt.
+ * The same one-shot read as above: wait for the content first.
+ */
+export async function squeezedText(page: Page, within = 'body'): Promise<string[]> {
+  return page.evaluate((selector) => {
+    const root = document.querySelector(selector);
+    if (root === null) return [`${selector} is not on the page`];
+    const fixed = (el: Element): boolean => {
+      for (let p: Element | null = el; p !== null; p = p.parentElement) if (getComputedStyle(p).position === 'fixed') return true;
+      return false;
+    };
+    const out: string[] = [];
+    for (const el of Array.from(root.querySelectorAll('*'))) {
+      const own = Array.from(el.childNodes).filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => (n.textContent ?? '').trim()).join(' ');
+      if (own.length < 12) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.width >= 64) continue;
+      const st = getComputedStyle(el);
+      const line = Number.parseFloat(st.lineHeight) || Number.parseFloat(st.fontSize) * 1.3;
+      if (r.height / line < 4 || st.visibility === 'hidden' || fixed(el)) continue;
+      const id = el.getAttribute('data-testid');
+      out.push(`${el.tagName.toLowerCase()}${id === null ? '' : `[${id}]`} "${own.slice(0, 24)}" ${Math.round(r.width)}px wide at y=${Math.round(r.top + window.scrollY)}`);
+    }
+    return out;
   }, within);
 }

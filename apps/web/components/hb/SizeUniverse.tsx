@@ -137,7 +137,7 @@ export function SizeUniverse(): React.ReactElement {
                     <b className="hb-mono" style={{ fontSize: 10, marginRight: 6, opacity: 0.7 }}>{x.mark}</b>{x.name}</button>
                 ))}
               </div>
-              <div className="hb-row" style={{ marginBottom: 12 }}>
+              <div className="hb-row" style={{ marginBottom: 12, flexWrap: 'wrap' }}>
                 <div className="hb-seg" role="group" aria-label="Gender">{(['women', 'men', 'kids'] as const).map((g) => (
                   <button key={g} type="button" className={gender === g ? 'hb-on' : ''} aria-pressed={gender === g} data-testid={`hb-size-gender-${g}`}
                     onClick={() => { setGender(g); setCategory(voc.categories[g][0]?.name ?? ''); setGroup('All'); setSel(2); }}>{GENDER_LABEL[g]}</button>))}</div>
@@ -213,7 +213,7 @@ function ChartBody({ voc, c, gender, unit, rows, selRow, setSel, defaultTitle, c
           ))}
         </div>
       </div>
-      <div className="hb-grid" style={{ gridTemplateColumns: 'minmax(0,1fr) 320px', gap: 16, alignItems: 'start' }} id="szgrid">
+      <div className="hb-grid hb-sz" id="szgrid">
         <div className="hb-card hb-sc" style={{ background: '#fff', padding: 0 }}>
           <div style={{ padding: '16px 18px 6px' }}>
             <div className="hb-row"><div><h2>{c.title ?? defaultTitle}</h2>
