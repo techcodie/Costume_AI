@@ -14,6 +14,7 @@
 import { expect, test } from '@playwright/test';
 
 import { SOON, SOON_BUILT, STUDIO_SIDE, STUDIO_TOP } from '../lib/studio';
+import { cutOffAtRight, squeezedText } from './cut-off';
 import { pageReady, seedOrg, useSession } from './fixtures';
 
 const BAR = ['About us', 'Design Studio', 'Movie Merchandise', 'Freelance gigs', 'Costume AI Research', 'Shop', 'Marketplace', 'Community', 'Consult us'];
@@ -124,7 +125,9 @@ test('a group page shows its subjects, and My Space every one of his content typ
   // strip holds.
   await expect(page.getByTestId('studio-content-types')).toContainText('The formats a production can be set to, and the productions using each.');
   await expect(page.getByTestId('studio-content-types')).not.toContainText(/tunes its analysis|adjust automatically/i);
-});
+  // At a phone's width: the search on its own line, content types and subjects two a row. Nothing is cut off at the
+  // edge, and no text stands a few letters a line (his six columns of 55px).
+  await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByTestId('studio-content-type')).not.toHaveCount(0);
   await expect.poll(() => cutOffAtRight(page, 'main#main')).toEqual([]);
   await expect.poll(() => squeezedText(page, 'main#main')).toEqual([]);
