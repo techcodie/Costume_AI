@@ -382,6 +382,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/scene-research',
   /* His 4 December "Plan a collection for movie" (My Space). */
   '/collection-plan',
+  /* His 4 December Movie Merchandise tab "My selected movie merchandise". */
+  '/merchandise/selected',
   '/scene', '/costume', '/cast', '/characters', '/measurements',
   '/measurements/specs', '/measurements/families', '/measurements/analytics',
   '/summary', '/history', '/dashboard', '/budget', '/budget/actuals',

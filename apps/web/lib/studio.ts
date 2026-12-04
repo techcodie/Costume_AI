@@ -58,7 +58,6 @@ export const SOON: Readonly<Record<string, SoonPage>> = {
   'design-mapping': { title: 'Design Mapping', where: 'Design Studio', caption: 'Idea maps, the design process and the psychology of a look.' },
   'video-analysis': { title: 'Video Analysis', where: 'Content Studio', caption: 'A video’s transcript, its speakers, the garments in it, and a script from it. Video transcription is built today.' },
   'merchandise-shop': { title: 'Shop designs', where: 'Movie Merchandise', caption: 'Designs by CostumeAI Studio, to pick for a film.' },
-  'merchandise-selected': { title: 'My selected movie merchandise', where: 'Movie Merchandise', caption: 'Your picks for the film.' },
 };
 
 /**
@@ -76,6 +75,8 @@ export const SOON_BUILT: Readonly<Record<string, string>> = {
   'components-prints': '/components/prints', 'components-accessories': '/components/accessories', 'components-fabrics': '/components/fabrics',
   'components-footwear': '/components/footwear', 'components-jewellery': '/components/jewellery', 'components-colours': '/components/colours',
   'components-trims': '/components/trims', 'components-period': '/components/period',
+  // His 4 December tabs, built.
+  'merchandise-selected': '/merchandise/selected',
 };
 
 
@@ -132,7 +133,7 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
     k: 'mer', n: 'Movie Merchandise', i: 'shirt', c: '#0a6b4a', cap: 'Shop designs, keep your picks and plan your movie merchandise.', home: '/merchandise', openId: 'workspace-merchandise',
     items: [
       item('Shop designs', 'tag', 'Designs by CostumeAI Studio', '/soon/merchandise-shop', 'merchandise-shop'),
-      item('My selected movie merchandise', 'star', 'Your picks for the film', '/soon/merchandise-selected', 'merchandise-selected'),
+      item('My selected movie merchandise', 'star', 'Your picks for the film', '/merchandise/selected', 'merchandise-selected'),
       item('My movie merchandise library', 'folder', 'Made, saved and uploaded', '/merchandise/designs', 'merchandise-designs'),
       item('Plan your movie merchandise', 'list', 'Choose products for the film', '/merchandise', 'merchandise'),
     ],

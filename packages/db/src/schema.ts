@@ -7559,3 +7559,15 @@ export const collectionLooks = pgTable('collection_looks', {
   foreignKey({ name: 'collection_looks_character_fk', columns: [t.characterId, t.projectId], foreignColumns: [characters.id, characters.projectId] }).onDelete('cascade'),
   index('collection_looks_project_idx').on(t.projectId, t.position),
 ]);
+
+/* 0162 · a person's picks from the studio's merchandise designs (the teacher's 4 December "My selected movie
+   merchandise"), the design by its id. */
+export const merchPicks = pgTable('merch_picks', {
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  designId: uuid('design_id').notNull().references(() => merchandiseDesigns.id, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ name: 'merch_picks_pkey', columns: [t.userId, t.designId] }),
+  index('merch_picks_org_idx').on(t.orgId, t.userId, t.createdAt),
+]);

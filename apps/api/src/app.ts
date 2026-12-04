@@ -72,6 +72,7 @@ import { registerMessaging } from './routes/messaging.js';
 import { registerConsult } from './routes/consult.js';
 import { registerNotes } from './routes/notes.js';
 import { registerCollectionPlans } from './routes/collection-plans.js';
+import { registerMerchandisePicks } from './routes/merchandise-picks.js';
 import { registerCareSettings } from './routes/care-settings.js';
 import { registerTrainingVideos } from './routes/training-videos.js';
 import { registerPortals } from './routes/portals.js';
@@ -1031,6 +1032,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerNotes(app, orgRoute);
   // 0160 · the teacher's 4 December "Plan a collection for movie" (My Space).
   registerCollectionPlans(app, orgRoute);
+  // 0162 · the teacher's 4 December "My selected movie merchandise".
+  registerMerchandisePicks(app, orgRoute);
   // Designer Home's Create section, after the event bus: sending a tech pack tells somebody (preview36 completion).
   registerDesignerCreate(app, orgRoute, storage, { events, publicUrl: options.publicUrl ?? 'http://localhost:3000' });
   // Update 5, Prompt 12: the care details (for every page, signed out, and for administrators) and the platform's training videos.

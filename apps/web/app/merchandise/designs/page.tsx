@@ -36,93 +36,17 @@ import Link from 'next/link';
 
 import { PageShell } from '../../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../../components/StatePanels';
-import { MerchandiseDesignsIndex, type MerchandiseDesignRow } from '../../../components/MerchandiseDesignsIndex';
-import { apiFetch, readSession, unreadable } from '../../../lib/proxy';
-import { loadProjectTitles } from '../../../lib/project-profile';
-import type {
-  MerchandiseCollectionListResponse, MerchandiseProductListResponse, MerchandiseDesignListResponse,
-  MoodboardListResponse,
-} from '../../../lib/api';
+import { MerchandiseDesignsIndex } from '../../../components/MerchandiseDesignsIndex';
+import { MerchTabs } from '../../../components/merch/MerchTabs';
+import { readSession } from '../../../lib/proxy';
+import { loadAllDesigns, loadPicks, loadProjectTitle, loadReferenceImages } from '../../../lib/merch-designs-server';
 
 export const dynamic = 'force-dynamic';
 
-async function loadAllDesigns(
-  session: Awaited<ReturnType<typeof readSession>>,
-): Promise<{ rows: MerchandiseDesignRow[]; unreachable: boolean }> {
-  if (session === null) return { rows: [], unreachable: false };
-  try {
-    const collectionsResult = await apiFetch<MerchandiseCollectionListResponse>(
-      session, `/v1/projects/${session.projectId}/merchandise/collections`,
-    );
-    if (!collectionsResult.ok) return { rows: [], unreachable: unreadable(collectionsResult) };
-    const collections = collectionsResult.body.collections;
-
-    let anyUnreachable = false;
-    const perCollection = await Promise.all(collections.map(async (collection) => {
-      const productsResult = await apiFetch<MerchandiseProductListResponse>(
-        session, `/v1/merchandise/collections/${collection.id}/products?projectId=${session.projectId}`,
-      );
-      if (!productsResult.ok) {
-        anyUnreachable = anyUnreachable || unreadable(productsResult);
-        return [];
-      }
-      const perProduct = await Promise.all(productsResult.body.products.map(async (product) => {
-        const designsResult = await apiFetch<MerchandiseDesignListResponse>(
-          session, `/v1/merchandise/products/${product.id}/designs?projectId=${session.projectId}`,
-        );
-        if (!designsResult.ok) {
-          anyUnreachable = anyUnreachable || unreadable(designsResult);
-          return [];
-        }
-        return designsResult.body.designs.map((design) => ({ design, product, collection }));
-      }));
-      return perProduct.flat();
-    }));
-
-    return { rows: perCollection.flat(), unreachable: anyUnreachable };
-  } catch {
-    return { rows: [], unreachable: true };
-  }
-}
-
-/** The SAME resolvable-reference-image list `MerchandiseCustomizer`'s own
- * parent page already loads per-product (`flattenReferenceImages`) — one
- * project-wide fetch here, not per-design, so a card's moodboard-kind
- * print can be resolved to a real URL without the heavier per-design cost
- * a second round trip per card would add. A failed or missing fetch
- * degrades to an empty list, which `MerchandiseDesignsIndex` already
- * treats as "resolve nothing, show the flat thumbnail" — not a page
- * failure, since the design list itself is still correct without it. */
-async function loadReferenceImages(
-  session: Awaited<ReturnType<typeof readSession>>,
-): Promise<{ id: string; url: string }[]> {
-  if (session === null) return [];
-  try {
-    const result = await apiFetch<MoodboardListResponse>(session, `/v1/projects/${session.projectId}/moodboards`);
-    if (!result.ok) return [];
-    const out: { id: string; url: string }[] = [];
-    for (const board of result.body.moodboards) {
-      for (const image of board.images) {
-        if (image.available && image.url !== null) out.push({ id: image.id, url: image.url });
-      }
-    }
-    return out;
-  } catch {
-    return [];
-  }
-}
-
-async function loadProjectTitle(session: Awaited<ReturnType<typeof readSession>>): Promise<string | null> {
-  if (session === null) return null;
-  const result = await loadProjectTitles(session);
-  if (!result.ok) return session.projectId;
-  return result.value.find((p) => p.id === session.projectId)?.title ?? session.projectId;
-}
-
 export default async function MerchandiseDesignsPage(): Promise<React.ReactElement> {
   const session = await readSession();
-  const [{ rows, unreachable }, projectTitle, referenceImages] = await Promise.all([
-    loadAllDesigns(session), loadProjectTitle(session), loadReferenceImages(session),
+  const [{ rows, unreachable }, projectTitle, referenceImages, picks] = await Promise.all([
+    loadAllDesigns(session), loadProjectTitle(session), loadReferenceImages(session), loadPicks(session),
   ]);
 
   return (
@@ -144,7 +68,11 @@ export default async function MerchandiseDesignsPage(): Promise<React.ReactEleme
     ) : unreachable ? (
       <ApiUnreachable what="an incomplete design list is worse than no list — nothing is shown as all of it." />
     ) : (
-      <MerchandiseDesignsIndex rows={rows} referenceImages={referenceImages} />
+      <>
+        {/* His 4 December tabs: this page is "My movie merchandise library". */}
+        <MerchTabs active="library" counts={{ library: rows.length, ...(picks === null ? {} : { selected: picks.length }) }} />
+        <MerchandiseDesignsIndex rows={rows} referenceImages={referenceImages} picked={picks ?? undefined} />
+      </>
     )}
     </PageShell>
   );
