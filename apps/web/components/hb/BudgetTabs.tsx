@@ -117,7 +117,7 @@ export function OverviewTab({ c }: { c: Ctx }): React.ReactElement {
         </div>
         <div className="hb-card hb-h"><div className="hb-row"><h3>Savings planner</h3><span className="hb-sp" />
           <span className="hb-mono" style={{ fontSize: 12, color: aim !== null && t.savingsMinor >= aim ? 'var(--hb-ok)' : 'var(--hb-och)' }}>{s(t.savingsMinor)}{aim !== null ? ` of ${s(aim)} aim` : ''}</span></div>
-          <table className="hb-tbl" style={{ marginTop: 8 }}><tbody>
+          <div className="hb-sc"><table className="hb-tbl" style={{ marginTop: 8 }}><tbody>
             {levers.map((v) => (
               <tr key={v.id} data-testid="hb-lever" data-lever={v.id}>
                 <td style={{ width: 26 }}><input type="checkbox" checked={v.enabled} disabled={c.locked} aria-label={`Use ${v.name}`}
@@ -130,7 +130,7 @@ export function OverviewTab({ c }: { c: Ctx }): React.ReactElement {
                   onClick={() => { void c.act('DELETE', c.api(`levers/${v.id}`)); }}>✕</button></td>
               </tr>
             ))}
-          </tbody></table>
+          </tbody></table></div>
           {levers.length === 0 ? <div className="hb-empty">No savings levers yet.</div> : null}
           <AddLever c={c} />
           <div className="hb-mono" style={{ fontSize: 11, color: 'var(--hb-mut)', marginTop: 8 }}>If all enabled levers hold, the projection falls to {s(t.totalMinor - t.savingsMinor)}.</div>
@@ -172,7 +172,7 @@ function HeadsCard({ c }: { c: Ctx }): React.ReactElement {
   return (
     <div className="hb-card hb-h" style={{ marginBottom: 14 }}>
       <div className="hb-row"><h3>Allocation by head</h3><span className="hb-sp" /><span className="hb-mono" style={{ fontSize: 10.5, color: 'var(--hb-mut)' }}>allocation = % of target</span></div>
-      <table className="hb-tbl" style={{ marginTop: 6 }} data-testid="hb-heads">
+      <div className="hb-sc"><table className="hb-tbl" style={{ marginTop: 6 }} data-testid="hb-heads">
         <thead><tr><th>Head</th><th className="hb-r" style={{ width: 70 }}>Alloc %</th><th className="hb-r">Allocated</th><th className="hb-r">Projected</th><th className="hb-r">Variance</th><th style={{ width: 150 }} /></tr></thead>
         <tbody>{heads.map((h) => {
           const label = HEADS.find(([k]) => k === h.head)?.[1] ?? h.head;
@@ -193,7 +193,7 @@ function HeadsCard({ c }: { c: Ctx }): React.ReactElement {
         <tfoot><tr><td>Total</td><td className="hb-r hb-mono" style={{ color: allSet && allocSum === 10000 ? 'var(--hb-ok)' : 'var(--hb-bad)' }}>{allocSum / 100}%</td>
           <td className="hb-r">{heads.some((h) => h.allocatedMinor !== null) ? s(heads.reduce((n, h) => n + (h.allocatedMinor ?? 0), 0)) : '—'}</td>
           <td className="hb-r">{s(ws.computed.totals.totalMinor)}</td><td colSpan={2} /></tr></tfoot>
-      </table>
+      </table></div>
     </div>
   );
 }
@@ -218,14 +218,14 @@ function OverPanel({ c, target }: { c: Ctx; target: number }): React.ReactElemen
         <div><div className="hb-cap" style={{ marginBottom: 6 }}>Ways to close the gap</div>
           {fp.length === 0 ? <div className="hb-empty">No automatic savings found.</div> : (
             <>
-              <table className="hb-tbl"><tbody>{fp.map((f) => (
+              <div className="hb-sc"><table className="hb-tbl"><tbody>{fp.map((f) => (
                 <tr key={f.key}><td><b>{f.title}</b><div className="hb-mono" style={{ fontSize: 10.5, color: 'var(--hb-mut)' }}>{f.detail}</div></td>
                   <td className="hb-r" style={{ color: 'var(--hb-ok)', whiteSpace: 'nowrap' }}>−{s(f.savingMinor)}</td>
                   <td style={{ width: 64 }}>{f.apply !== null
                     ? <button type="button" className="hb-btn hb-s" disabled={c.locked} onClick={() => { void c.act('POST', c.api('apply'), { key: f.key }); }} data-testid="hb-fix-apply" data-fix={f.key}>Apply</button>
                     : <span className="hb-chip">advice</span>}</td></tr>
               ))}</tbody>
-                <tfoot><tr><td>Identified</td><td className="hb-r" style={{ color: 'var(--hb-ok)' }}>−{s(ident)}</td><td /></tr></tfoot></table>
+                <tfoot><tr><td>Identified</td><td className="hb-r" style={{ color: 'var(--hb-ok)' }}>−{s(ident)}</td><td /></tr></tfoot></table></div>
               <div className="hb-mono" style={{ fontSize: 11, marginTop: 6, color: ident >= gap ? 'var(--hb-ok)' : 'var(--hb-bad)' }}>
                 {ident >= gap ? `These cover the gap with ${s(ident - gap)} to spare.` : `Still ${s(gap - ident)} short after all of these — ask for an approved overrun or cut scope.`}</div>
             </>
@@ -426,7 +426,7 @@ function CostumeBlock({ c, x, open, onToggle }: { c: Ctx; x: Costume; open: bool
 
 function LineRows({ c, x }: { c: Ctx; x: Costume }): React.ReactElement {
   return (
-    <table className="hb-tbl" data-testid="hb-lines">
+    <div className="hb-sc"><table className="hb-tbl" data-testid="hb-lines">
       <thead><tr><th>Category</th><th>Description</th><th className="hb-r" style={{ width: 80 }}>Qty</th><th className="hb-r" style={{ width: 100 }}>Rate{c.cur === 'INR' ? ' ₹' : ''}</th><th className="hb-r" style={{ width: 96 }}>Total</th><th style={{ width: 30 }} /></tr></thead>
       <tbody>{x.lines.map((l) => {
         const url = c.api(`lines/${l.id}`);
@@ -442,7 +442,7 @@ function LineRows({ c, x }: { c: Ctx; x: Costume }): React.ReactElement {
           </tr>
         );
       })}</tbody>
-    </table>
+    </table></div>
   );
 }
 

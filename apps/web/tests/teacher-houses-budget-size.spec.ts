@@ -164,6 +164,13 @@ test.describe('his budgeting', () => {
     await expect(page.getByTestId('hb-budget-report').locator('table')).not.toHaveCount(0);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     await expect.poll(() => cutOffAtRight(page, '[data-testid="hb-budget-report"]')).toEqual([]);
+
+    // And Budgeting itself: Allocation by head and its neighbours scroll in their boxes, and no column outgrows the
+    // phone (his `1fr` grew to the 640px table, and the card was cut off at the edge).
+    await page.goto(`/budget?project=${org.projectId}`);
+    await expect(page.getByTestId('hb-budget')).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
+    await expect(page.getByTestId('hb-heads')).toBeVisible();
+    await expect.poll(() => cutOffAtRight(page, 'main#main')).toEqual([]);
   });
 });
 

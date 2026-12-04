@@ -40,3 +40,11 @@
   .hb-report .hb-wrap { padding: 16px 12px 40px; }
   .hb-report .hb-card { overflow-x: auto; }
 }
+
+/* HIS NARROW LAYOUTS (the hand-over's screenshots, 4 December 2026). Below 1100px and 700px his grids drop to `1fr`,
+   whose floor is the widest child's own width, and on a phone his tables are 640px wide (his `.hb-tbl` rule) so that
+   they scroll in his `.hb-sc` boxes. On Budgeting four tables had no box (components/hb/BudgetTabs.tsx has them now),
+   and either way the `1fr` floor widened the column to the table: Allocation by head was cut off at the edge. Each
+   grid's children take the column's width instead. */
+.hb-bgrid > *, .hb-grid > * { min-width: 0; }
+
