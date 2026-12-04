@@ -9,6 +9,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
+import { cutOffAtRight } from './cut-off';
 import { expectBreakdown, fixturePath, pageReady, seedOrg, useSession } from './fixtures';
 
 async function uploadScript(page: Page): Promise<void> {
@@ -156,6 +157,13 @@ test.describe('his budgeting', () => {
     await page.goto(`/budget/report?project=${org.projectId}`);
     await expect(page.getByTestId('hb-budget-report')).toContainText('Costume budget');
     await expect(page.getByTestId('hb-budget-report')).toContainText('₹14,000');
+
+    // On a phone its six-column tables scroll inside their own cards; the page never scrolls sideways (it did, by
+    // 280px at 390), and nothing is cut off at its right edge.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByTestId('hb-budget-report').locator('table')).not.toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await expect.poll(() => cutOffAtRight(page, '[data-testid="hb-budget-report"]')).toEqual([]);
   });
 });
 

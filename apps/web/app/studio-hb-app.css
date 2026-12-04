@@ -32,3 +32,11 @@
   .hb-report .hb-card { break-inside: avoid; background: #fff; border: 1px solid var(--hb-line); }
   .hb-report .hb-wrap { padding: 0; max-width: none; }
 }
+
+/* THE BUDGET REPORT ON A PHONE (the hand-over's screenshots, 4 December 2026): its six-column tables are wider than
+   390px, and the whole page scrolled sideways for them. On a screen each card scrolls its own table instead; on
+   paper nothing changes. */
+@media screen and (max-width: 760px) {
+  .hb-report .hb-wrap { padding: 16px 12px 40px; }
+  .hb-report .hb-card { overflow-x: auto; }
+}
