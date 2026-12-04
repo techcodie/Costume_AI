@@ -47,6 +47,9 @@
    and either way the `1fr` floor widened the column to the table: Allocation by head was cut off at the edge. Each
    grid's children take the column's width instead. */
 .hb-bgrid > *, .hb-grid > * { min-width: 0; }
+/* And so a table wider than its column scrolls in his box at every width, not only below 700px where his rule
+   turns it on: with the column no longer growing to the table, a box that did not scroll would let it overflow. */
+.hb-root .hb-sc { overflow-x: auto; }
 
 /* Size Universe: the chart beside its 320px model preview. On a phone that left the chart 22px, a few letters a line;
    below 1100px, where his own budget grid stacks, they stack too. */
