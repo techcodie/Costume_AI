@@ -7,6 +7,16 @@ each line says only what the app does today.
 After editing this file, run `pnpm guides:export` so the helper reads the new
 lines.
 
+## December 2026
+
+- Characters are photo cards: the character's photo across the top (or their initial), their standing, the phone from their Identity tab with a WhatsApp button when the number has its country code, their production, and how many scenes, costumes and measurements they have. "Add cast photos" takes a zip, a folder or photos and matches each file to a character by its name; you see the matches before anything is saved.
+- A production's poster is the cover of its page, with its kind of work, its status and its name on it, and a strip across the top of its card on Projects. Add or change it under the cover.
+- Plan a collection for movie, in My Space: the looks a film needs, each with its character or the ensemble, the scene, the look, the garments, the cost and how far along it is. The page adds up the looks, characters, garments, planned cost, the budget left and how many are ready, and downloads the plan as a spreadsheet.
+- The Notepad, in the top bar: write or dictate a note (dictation needs a browser that offers it), tag it with a production, a character or a mood board, and see it as bullet points, a checklist or a document made from your own words. Open a note to change it, copy it, download it, print it, pin it or share it with the team.
+- Movie Merchandise has four tabs: Shop designs (coming soon), My selected movie merchandise, My movie merchandise library and Plan your movie merchandise. Select a design in your library and it collects on My selected.
+- The menus follow the 4 December design: Movie Merchandise, Design customizations and styling, Pinterest mood board and Plan a collection for movie. Design Mapping, Video Analysis and Shop designs say Coming soon.
+- In the Shop menu, Fabrics and Embroidery & zari open the Shop on that kind.
+
 ## November 2026
 
 - A Measurement Library page now opens as a folder with four tabs. Profile shows the size in Indian, EU, UK and US terms, WhatsApp, city, how many measurements are taken, height, Export PDF, Share with tailor and New measurement set, beside a guide figure with the bust (or chest), waist and hips. Front & back, Tops and Bottoms each list a few measurements beside guide photographs with the tape lines drawn on, and every measurement has a code — FB1 to FB4, T1 to T8, B1 to B5, and M1 onwards for the rest — on the tabs, on the photographs and in the full list below. Type in centimetres or inches; the other unit shows beside each value, and everything is kept in centimetres. Five measurements are new: high point shoulder to ankle, high waist round, low waist round, neck depth and half crotch length. New measurement set opens as the same folder: name the project, movie and scene, start from a copy or a fresh form, measure on the tabs, then save. The library cards are half the size, so more fit on a screen.
