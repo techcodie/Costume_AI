@@ -34,7 +34,8 @@ async function catalogue(session: Session, v: VendorRow): Promise<ShopPiece[] | 
   }
 }
 
-export default async function Shop(): Promise<React.ReactElement> {
+export default async function Shop({ searchParams }: { searchParams: Promise<{ kind?: string }> }): Promise<React.ReactElement> {
+  const { kind } = await searchParams;
   const session = await readSession();
   const title = <><em>Shop</em></>;
   if (session === null) return <PageShell active="shop" title={title} crumb="Not signed in"><NoSession /></PageShell>;
@@ -63,6 +64,7 @@ export default async function Shop(): Promise<React.ReactElement> {
         unreadVendors={unread}
         productions={productions.ok ? productions.value.map((p) => ({ id: p.id, title: p.title })) : []}
         current={session.projectId}
+        {...(typeof kind === 'string' && kind !== '' ? { startKind: kind } : {})}
       />
       {/* Published workshop catalogues (Update 5, Prompt 9, D34); a workshop publishes its own pieces here. */}
       <ShopShared workshop={me?.ok === true && me.body.persona === 'tailor'} />

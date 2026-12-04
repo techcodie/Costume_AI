@@ -110,3 +110,21 @@ test('catalogue pieces at their recorded charge, saved, carted and raised as a p
   // quantity is numeric(12, 3) (0096), so three pieces read back as "3.000".
   expect(orders).toEqual([{ status: 'draft', currency: 'INR', description: 'Chanderi, ivory, a metre', quantity: '3.000', rate_minor: '45000', unit: 'pc' }]);
 });
+
+test('the menu’s Fabrics opens the Shop on its fabrics; a kind with no pieces opens on all of them', async ({ page, context }) => {
+  const org = await seedOrg('shop-kind');
+  await useSession(context, org);
+  await withOwner(async (sql) => {
+    const [v] = await sql<{ id: string }[]>`
+      insert into vendors (org_id, name, kind, city, created_by) values (${org.orgId}, 'Silk Route Fabrics', 'fabric', 'Surat', ${org.userId}::uuid) returning id`;
+    await sql`insert into library_items (org_id, library, vendor_id, title, category, price_minor, currency, created_by)
+      values (${org.orgId}, 'vendor_work', ${v?.id ?? ''}::uuid, 'Chanderi, ivory, a metre', 'Fabric', 45000, 'INR', ${org.userId}::uuid)`;
+  });
+  await page.goto('/shop?kind=fabric');
+  await pageReady(page);
+  await expect(page.locator('[data-testid="shop-kind"][data-kind="fabric"]')).toHaveAttribute('aria-pressed', 'true');
+  // No embroidery workshop has listed anything: the Shop opens on everything rather than on an empty page.
+  await page.goto('/shop?kind=embroidery');
+  await pageReady(page);
+  await expect(page.locator('[data-testid="shop-kind"][data-kind="All"]')).toHaveAttribute('aria-pressed', 'true');
+});

@@ -169,9 +169,9 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
   shop: {
     k: 'shop', n: 'Shop', i: 'cart', c: '#c2410c', cap: 'From verified vendors, straight to a purchase order.', home: '/shop', openId: 'workspace-shop',
     items: [
-      item('Fabrics', 'layers', 'Cotton, silk, brocade', '/shop', 'shop'),
+      item('Fabrics', 'layers', 'Cotton, silk, brocade', '/shop?kind=fabric', 'shop'),
       item('Trims & laces', 'tag', 'Borders, buttons, ribbons', '/shop', 'shop'),
-      item('Embroidery & zari', 'spark', 'Handwork and thread', '/shop', 'shop'),
+      item('Embroidery & zari', 'spark', 'Handwork and thread', '/shop?kind=embroidery', 'shop'),
       item('Accessories', 'bag', 'Belts, bags, hats', '/shop', 'shop'),
       item('Footwear', 'foot', 'Period and modern', '/shop', 'shop'),
       item('Jewellery', 'gem', 'Costume and bridal', '/shop', 'shop'),
