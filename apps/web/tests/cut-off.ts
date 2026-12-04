@@ -35,7 +35,8 @@ export async function cutOffAtRight(page: Page, within = 'body'): Promise<string
     const over = new Set<Element>();
     for (const el of Array.from(root.querySelectorAll('*'))) {
       const r = el.getBoundingClientRect();
-      if (r.width === 0 || r.height === 0 || r.right <= edge + 1 || r.left >= edge - 1 || r.right <= 0) continue;
+      // Wholly off-screen, or showing under 4px at the edge (a slider's next slide), is not content cut off.
+      if (r.width === 0 || r.height === 0 || r.right <= edge + 1 || r.left >= edge - 4 || r.right <= 0) continue;
       if (getComputedStyle(el).visibility === 'hidden' || exempt(el)) continue;
       over.add(el);
     }
@@ -76,6 +77,8 @@ export async function squeezedText(page: Page, within = 'body'): Promise<string[
     for (const el of Array.from(root.querySelectorAll('*'))) {
       const own = Array.from(el.childNodes).filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => (n.textContent ?? '').trim()).join(' ');
       if (own.length < 12) continue;
+      // What a closed <details> holds is not on screen, wherever the browser lays it out.
+      if (el.closest('details:not([open])') !== null && el.closest('summary') === null) continue;
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.width >= 64) continue;
       const st = getComputedStyle(el);

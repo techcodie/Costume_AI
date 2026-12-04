@@ -181,3 +181,4 @@ packages/llm/test/eval/real-labels/*
 # NEVER add a negation below this line.
 # ---------------------------------------------------------------------------
 .local/
+/docs/screens/
