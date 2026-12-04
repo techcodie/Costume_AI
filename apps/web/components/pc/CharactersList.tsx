@@ -45,7 +45,6 @@ export function CharactersList({ characters, plans, measureTotal, currentProject
     if (mine === undefined) return null;
     return mine[c.normalized.toUpperCase()] ?? mine[c.name.toUpperCase()] ?? { plannedMinor: 0, costumes: 0, unpriced: 0, standing: '' };
   };
-  const maxPlanned = Math.max(0, ...characters.map((c) => planOf(c)?.plannedMinor ?? 0));
   const needle = q.trim().toUpperCase();
   const shown = characters.filter((c) => (pf === 'ALL' || c.projectId === pf) && (needle === '' || c.name.toUpperCase().includes(needle) || c.actors.some((a) => a.toUpperCase().includes(needle))));
   const across = new Set(shown.map((c) => c.projectId)).size;
@@ -86,7 +85,7 @@ export function CharactersList({ characters, plans, measureTotal, currentProject
         <p className="pc-mut" data-testid="pc-characters-none">No character matches “{q}”.</p>
       ) : (
         <div className="pc-cgrid" id="cg">
-          {shown.map((c) => <CharacterCard key={c.id} c={c} plan={planOf(c)} maxPlanned={maxPlanned} measureTotal={measureTotal} currentProjectId={currentProjectId} />)}
+          {shown.map((c) => <CharacterCard key={c.id} c={c} plan={planOf(c)} measureTotal={measureTotal} currentProjectId={currentProjectId} />)}
         </div>
       )}
     </div>

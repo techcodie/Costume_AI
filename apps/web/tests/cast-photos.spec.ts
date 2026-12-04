@@ -198,7 +198,8 @@ test('cast photos in one go: a zip and loose photos land on the characters they 
   expect(await photoSha(ids.maria)).toBe(shaOf(BLUE));
   expect(await photoSha(ids.petya)).toBeNull();
   expect(await photoSha(ids.otherAlexei)).toBeNull();
-  const card = (id: string) => page.locator(`[data-testid="pc-character"][data-character="${id}"] .pc-av`);
+  // His 4 December card: the photo is the portrait across the top.
+  const card = (id: string) => page.locator(`[data-testid="pc-character"][data-character="${id}"] .pc-pf-i`);
   await expect(card(ids.alexei)).toHaveAttribute('data-photo', 'yes');
   await expect(card(ids.petya)).toHaveAttribute('data-photo', 'no');
   await expect(card(ids.otherAlexei)).toHaveAttribute('data-photo', 'no');

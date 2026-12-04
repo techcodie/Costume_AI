@@ -72,6 +72,8 @@ const SUITES: string[] = [
   'packages/llm',
   'packages/db',
   'apps/api',
+  // The web app's unit tests (pure logic in lib/), run by vitest from their own folder.
+  'apps/web/unit',
 ];
 
 /**
@@ -130,7 +132,9 @@ const MIN_TEST_FILES = 3;
  * stopped guarding without saying so.
  */
 const TEST_FILE = /\.(?:test|spec)\.(?:[cm]?[jt]sx?)$/;
-const SKIP_DIRS = new Set(['node_modules', 'dist', '.turbo', 'coverage', 'test-results']);
+/* `unit` is apps/web's vitest folder: Playwright's listing of apps/web must not expect it, and its own
+   vitest pass starts inside it, so skipping the name never hides it from that pass. */
+const SKIP_DIRS = new Set(['node_modules', 'dist', '.turbo', 'coverage', 'test-results', 'unit']);
 
 function testFilesUnder(dir: string): string[] {
   const out: string[] = [];

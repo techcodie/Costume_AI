@@ -15,7 +15,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         <div className="pc-cgrid">
           {page.coStars === null ? <span className="pc-mut">The co-stars could not be read just now.</span>
             : page.coStars.length === 0 ? <span className="pc-mut">None yet.</span>
-              : page.coStars.map((c) => <CharacterCard key={c.id} c={c} plan={null} maxPlanned={page.maxPlanned} measureTotal={page.measureTotal} currentProjectId={page.card.projectId} />)}
+              : page.coStars.map((c) => <CharacterCard key={c.id} c={c} plan={null} measureTotal={page.measureTotal} currentProjectId={page.card.projectId} />)}
         </div>
         <KeptCoStars id={page.card.id} />
       </div>

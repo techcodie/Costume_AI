@@ -52,6 +52,40 @@ test('the Characters list: every production’s characters, filtered and found, 
   await expect(page.getByTestId('pc-character-profile')).toHaveAttribute('data-character', ids.other);
 });
 
+test('his 4 December card: the portrait, the phone as typed or "No phone yet", WhatsApp only for a number with its country', async ({ page, context }) => {
+  const org = await seedOrg('pc-card-4dec');
+  await useSession(context, org);
+  const ids = await seedCast(org);
+  // The Identity tab's numbers, written as the owner: one with its country, one without, and nothing for the third.
+  await withOwner(async (sql) => {
+    await sql`insert into character_identity (character_id, org_id, phone, updated_by) values (${ids.vesna}::uuid, ${org.orgId}, '+91 98200 11111', ${org.userId}::uuid)`;
+    await sql`insert into character_identity (character_id, org_id, phone, updated_by) values (${ids.drag}::uuid, ${org.orgId}, '98200 22222', ${org.userId}::uuid)`;
+  });
+  await page.goto('/characters');
+  await pageReady(page);
+  const card = (id: string) => page.locator(`[data-testid="pc-character"][data-character="${id}"]`);
+  await expect(card(ids.vesna).getByTestId('pc-character-phone')).toHaveText('+91 98200 11111');
+  await expect(card(ids.vesna).getByTestId('pc-character-whatsapp')).toHaveAttribute('href', 'https://wa.me/919820011111');
+  // A number without its country is shown, but never linked: wa.me would read it as another country's number.
+  await expect(card(ids.drag).getByTestId('pc-character-phone')).toHaveText('98200 22222');
+  await expect(card(ids.drag).getByTestId('pc-character-whatsapp')).toHaveCount(0);
+  // Nobody typed one: his own words, never a made-up number.
+  await expect(card(ids.other).getByTestId('pc-character-phone')).toHaveText('No phone yet');
+  await expect(card(ids.other).getByTestId('pc-character-whatsapp')).toHaveCount(0);
+  // No photo yet: his coloured square with the initial, across the top.
+  await expect(card(ids.vesna).locator('.pc-pf-i')).toHaveAttribute('data-photo', 'no');
+  await expect(card(ids.vesna).locator('.pc-pf-ini')).toHaveText('V');
+  // The WhatsApp button is never inside the card's link (a link may not hold a link).
+  await expect(card(ids.vesna).locator('a a')).toHaveCount(0);
+  // At a phone's width the card fits and its WhatsApp button is still there to press.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(card(ids.vesna).getByTestId('pc-character-whatsapp')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  // And the card still opens the profile.
+  await card(ids.vesna).click();
+  await expect(page).toHaveURL(new RegExp(`/characters/${ids.vesna}$`));
+});
+
 test('a profile of another production offers to work there, and does', async ({ page, context }) => {
   const org = await seedOrg('pc-elsewhere');
   await useSession(context, org);

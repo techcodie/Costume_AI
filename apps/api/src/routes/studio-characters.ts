@@ -16,7 +16,10 @@
  *   - measured: how many of his twenty-one measurements are filled in — the
  *     same twenty-one the character's Measurements tab lists, out of 21;
  *   - actors: the performers linked to the character, by name;
- *   - the photo: the team's profile photo, presigned, or null.
+ *   - the photo: the team's profile photo, presigned, or null;
+ *   - phone and WhatsApp: as typed on the character's Identity tab (0149), or
+ *     null. The teacher's 4 December card shows them; his file invented a
+ *     number for anyone without one, and this never does.
  */
 import type { FastifyInstance } from 'fastify';
 
@@ -38,6 +41,7 @@ interface Row {
   id: string; canonical_name: string; normalized: string; project_id: string; project_title: string; content_label: string | null;
   scene_count: number; speaking_scene_count: number; costume_count: number; measured: number | null;
   actors: string[] | null; photo_storage_key: string | null; role_note: string | null; archived: boolean;
+  phone: string | null; whatsapp: string | null;
 }
 
 export function registerStudioCharacters(app: FastifyInstance, orgRoute: OrgRouteWrapper, storage: Storage): void {
@@ -66,11 +70,13 @@ export function registerStudioCharacters(app: FastifyInstance, orgRoute: OrgRout
              (select ${measured} from character_measurements m where m.character_id = c.id) as measured,
              (select array_agg(pf.name order by pf.name) from character_performers cp join performers pf on pf.id = cp.performer_id
                where cp.character_id = c.id) as actors,
-             cp2.photo_storage_key, cp2.role_note, p.archived_at is not null as archived
+             cp2.photo_storage_key, cp2.role_note, p.archived_at is not null as archived,
+             ci.phone, ci.whatsapp
       from characters c
       join projects p on p.id = c.project_id
       left join content_types ct on ct.key = p.content_type
       left join character_profiles cp2 on cp2.character_id = c.id
+      left join character_identity ci on ci.character_id = c.id
       where ${characterId === undefined ? tx`p.archived_at is null` : tx`c.id = ${characterId}::uuid`}
         ${projectId === undefined ? tx`` : tx`and c.project_id = ${projectId}::uuid`}
       order by lower(p.title), p.id, c.scene_count desc, c.canonical_name, c.id`;
@@ -79,7 +85,7 @@ export function registerStudioCharacters(app: FastifyInstance, orgRoute: OrgRout
         sceneCount: r.scene_count, speakingSceneCount: r.speaking_scene_count, costumeCount: r.costume_count,
         measured: r.measured ?? 0, actors: r.actors ?? [], roleNote: r.role_note,
         photoUrl: r.photo_storage_key === null ? null : storage.presignDownload(r.photo_storage_key).url,
-        archived: r.archived,
+        archived: r.archived, phone: r.phone, whatsapp: r.whatsapp,
       }));
   }
 }

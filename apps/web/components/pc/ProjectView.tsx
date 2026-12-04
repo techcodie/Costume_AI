@@ -80,7 +80,6 @@ export function ProjectView({ p, details, stars, members, characters, measureTot
   const plans = budget?.byCharacter ?? new Map<string, PcPlan>();
   const planOf = (c: PcCharacter): PcPlan | undefined => plans.get(c.normalized.toUpperCase()) ?? plans.get(c.name.toUpperCase());
   const chars = characters ?? [];
-  const maxPlanned = Math.max(0, ...chars.map((c) => planOf(c)?.plannedMinor ?? 0));
   const byChar = chars.map((c): [string, number] => [c.name, planOf(c)?.plannedMinor ?? 0]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]);
   const plannedTotal = byChar.reduce((a, x) => a + x[1], 0);
   const unpriced = [...plans.values()].reduce((a, x) => a + x.unpriced, 0);
@@ -148,7 +147,7 @@ export function ProjectView({ p, details, stars, members, characters, measureTot
             <div className="pc-cg4">
               {characters === null ? <span className="pc-mut">The characters could not be read just now.</span>
                 : chars.length === 0 ? <span className="pc-mut" data-testid="pc-project-no-characters">No characters yet. They come from the script, once it is in Scene Studio.</span>
-                  : chars.map((c) => <CharacterCard key={c.id} c={c} plan={budget === null ? null : planOf(c) ?? { plannedMinor: 0, costumes: 0, unpriced: 0, standing: '' }} maxPlanned={maxPlanned} measureTotal={measureTotal} currentProjectId={currentProjectId} />)}
+                  : chars.map((c) => <CharacterCard key={c.id} c={c} plan={budget === null ? null : planOf(c) ?? { plannedMinor: 0, costumes: 0, unpriced: 0, standing: '' }} measureTotal={measureTotal} currentProjectId={currentProjectId} />)}
             </div>
           </div>
 

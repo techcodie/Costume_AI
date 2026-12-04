@@ -85,3 +85,12 @@ a.pc-tcard { display: block; color: var(--pc-ink); }
   .pc-cast-row > :nth-child(6) { grid-column: 3; grid-row: 3; }
   .pc-cast-row > :nth-child(7) { grid-column: 4; grid-row: 1; }
 }
+
+/* His 4 December character card (components/pc/CharacterCard.tsx) holds a WhatsApp link, and a link may not hold
+   a link: so the card is a box, its name's link stretches over the whole of it, and the WhatsApp button sits above. */
+.pc-cc.pc-pf { position: relative; }
+.pc-pf .pc-stretch { color: inherit; text-decoration: none; }
+.pc-pf .pc-stretch::after { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
+.pc-pf .pc-stretch:focus-visible { outline: none; }
+.pc-pf .pc-stretch:focus-visible::after { outline: 2px solid var(--pc-ac); outline-offset: -2px; }
+.pc-pf .pc-pf-wa { position: relative; z-index: 2; }
