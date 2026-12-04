@@ -1356,6 +1356,9 @@ a.echip:hover, a.echip:focus-visible { border-color: var(--accent); color: var(-
 .actv { display: flex; flex-direction: column; gap: var(--space-lg); }
 .actv__filters { display: flex; flex-wrap: wrap; gap: var(--space-lg); }
 .actv__filters label { display: flex; flex-direction: column; gap: 4px; font: 600 12px var(--font-sans); color: var(--ink-label); }
+/* A filter is never wider than the page: on a phone "Person" ran 11px off the edge (the hand-over's screenshots). */
+.actv__filters label { min-width: 0; max-width: 100%; }
+.actv__filters select { max-width: 100%; }
 .actv__list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .actv__row {
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 2px;
