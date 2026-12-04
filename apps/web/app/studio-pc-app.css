@@ -95,3 +95,6 @@ a.pc-tcard { display: block; color: var(--pc-ink); }
 .pc-pf .pc-stretch:focus-visible { outline: none; }
 .pc-pf .pc-stretch:focus-visible::after { outline: 2px solid var(--pc-ac); outline-offset: -2px; }
 .pc-pf .pc-pf-wa { position: relative; z-index: 2; }
+/* A card with no photo shows his initial at his size: his `.cc b` rule (every bold word on a card is a small
+   mono name) is the more specific one and would otherwise shrink the initial into the corner. */
+.pc-cc.pc-pf .pc-pf-ini { display: grid; font: 500 64px var(--pc-fd); letter-spacing: 0; }
