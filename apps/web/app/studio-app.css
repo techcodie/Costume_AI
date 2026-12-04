@@ -166,3 +166,16 @@
   .sv-hubgrid, .sv-hubgrid.sv-m-bento, .sv-hubgrid.sv-m-led { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sv-hubgrid.sv-m-pin { column-count: 2; }
 }
+
+/* HIS ABOUT PAGES ON A PHONE (the hand-over's screenshots, 4 December 2026), drawn for a wide stage:
+   - "Three moves" is a 430px-tall row of three panels, the open one 3.3 times the others: on a phone the open one had
+     200px with its points cut at the edge, and the other two were slivers. They stack, the open one showing its points;
+   - "The people behind CostumeAI" stays four columns, 55px each, a few letters a line: two a row, one on a small phone. */
+@media (max-width: 760px) {
+  .sv-hm-mv { flex-direction: column; height: auto; }
+  .sv-hm-mp, .sv-hm-mp.sv-on { flex: none; }
+  .sv-abp .sv-ab-tm { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+  .sv-abp .sv-ab-tm { grid-template-columns: minmax(0, 1fr); }
+}

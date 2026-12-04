@@ -23,6 +23,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { CONTENT_TYPE_COUNT, FAQ, INNOVATIONS, RESEARCH_OUTPUTS, ROLE_LOGIN_COUNT } from '../lib/about';
+import { cutOffAtRight, squeezedText } from './cut-off';
 import { pageReady, seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 
@@ -185,4 +186,20 @@ test('a reply to an open question reaches the care team as a message, with the p
     contact: '+44 20 7946 0099',
     page: '/about',
   }]);
+});
+
+test('at a phone’s width his three moves stack, and his team reads two a row or one', async ({ page }) => {
+  // Reduced motion: every section is there at once, rather than rising as the page scrolls.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/about');
+  await expect(page.getByTestId('about-move')).toHaveCount(3);
+  // Side by side, the open one's points were cut at the edge and the other two were slivers.
+  await expect.poll(() => cutOffAtRight(page, '.sv-hm-mv')).toEqual([]);
+  await expect.poll(() => squeezedText(page, '.sv-hm-mv')).toEqual([]);
+  await page.goto('/about/us');
+  await expect(page.getByTestId('about-team-card')).not.toHaveCount(0);
+  // Four columns of 55px: a few letters a line.
+  await expect.poll(() => squeezedText(page, '[data-testid="about-team"]')).toEqual([]);
+  await expect.poll(() => cutOffAtRight(page, '[data-testid="about-team"]')).toEqual([]);
 });
