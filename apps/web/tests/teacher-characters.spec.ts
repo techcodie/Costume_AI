@@ -81,6 +81,10 @@ test('his 4 December card: the portrait, the phone as typed or "No phone yet", W
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(card(ids.vesna).getByTestId('pc-character-whatsapp')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  // And the number is whole. Two cards a row leave it less than a line, so it wraps: his "…" cut it to "+91 98200 1…",
+  // which its text still read in full, so only the box's own width can tell.
+  await expect(card(ids.vesna).getByTestId('pc-character-phone')).toHaveText('+91 98200 11111');
+  await expect.poll(() => card(ids.vesna).getByTestId('pc-character-phone').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   // And the card still opens the profile.
   await card(ids.vesna).click();
   await expect(page).toHaveURL(new RegExp(`/characters/${ids.vesna}$`));

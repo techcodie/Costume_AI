@@ -102,6 +102,9 @@ a.pc-tcard { display: block; color: var(--pc-ink); }
 /* A card with no photo shows his initial at his size: his `.cc b` rule (every bold word on a card is a small
    mono name) is the more specific one and would otherwise shrink the initial into the corner. */
 .pc-cc.pc-pf .pc-pf-ini { display: grid; font: 500 64px var(--pc-fd); letter-spacing: 0; }
+/* A phone number cut short is a number nobody can ring: on a narrow card (a phone, two cards a row) his one-line
+   phone wraps instead of ending in "…". Where it fits, which is every desktop width, nothing changes. */
+.pc-cc.pc-pf .pc-pf-nm small { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 
 /* A PRODUCTION'S PAGE AT A PHONE'S WIDTH (the hand-over's screenshots, 4 December 2026). Three of his rules ran past
    the right edge, where the cover's `overflow: hidden` cut them off instead of letting the page scroll:
