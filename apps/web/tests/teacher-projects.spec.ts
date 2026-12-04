@@ -11,7 +11,8 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { pageReady, seedOrg, useSession } from './fixtures';
+import { cutOffAtRight } from './cut-off';
+import { expectBreakdown, fixturePath, pageReady, seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 
 test('the Projects tab: his sixteen kinds of work, and a card per production with its own figures', async ({ page, context }) => {
@@ -180,4 +181,29 @@ test('Edit the brief changes what it asks and keeps what it does not', async ({ 
   expect(after.d).toEqual([{ genre: 'Noir', designer_fee_minor: '120000000', season: 'S1' }]);
   // The kept member's mobile, which the wizard never shows, is untouched.
   expect(after.t).toEqual([{ name: 'Kept Person', mobile: '+91 90000 00000' }]);
+});
+
+test('a production’s page at a phone’s width: the title clears its tags, and nothing is cut off at the right edge', async ({ page, context }) => {
+  test.setTimeout(150_000);
+  const org = await seedOrg('pc-phone-production');
+  await useSession(context, org);
+  // A parsed script, so the page holds what once widened it past a phone: character cards, and scenes whose
+  // long slugs sit in Connected. (The sideways check passed throughout: the cover's overflow hid the rest.)
+  await page.goto('/scene');
+  await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
+  await expectBreakdown(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/projects/${org.projectId}`);
+  await pageReady(page);
+  await expect(page.getByTestId('pc-character')).not.toHaveCount(0);
+  await expect(page.getByTestId('pc-project-stats')).toBeVisible();
+  await expect.poll(() => cutOffAtRight(page, 'main#main')).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  // The title, on two lines at this width, starts below its type and status tags rather than over them.
+  await expect.poll(async () => {
+    const title = await page.getByTestId('pc-project-cover').locator('.pc-ptl').boundingBox();
+    const tags = [await page.getByTestId('pc-project-type').boundingBox(), await page.getByTestId('pc-cover-status').boundingBox()];
+    if (title === null || tags.some((t) => t === null)) return -1;
+    return Math.min(...tags.map((t) => Math.round(title.y - ((t?.y ?? 0) + (t?.height ?? 0)))));
+  }).toBeGreaterThanOrEqual(0);
 });

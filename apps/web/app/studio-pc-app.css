@@ -98,3 +98,22 @@ a.pc-tcard { display: block; color: var(--pc-ink); }
 /* A card with no photo shows his initial at his size: his `.cc b` rule (every bold word on a card is a small
    mono name) is the more specific one and would otherwise shrink the initial into the corner. */
 .pc-cc.pc-pf .pc-pf-ini { display: grid; font: 500 64px var(--pc-fd); letter-spacing: 0; }
+
+/* A PRODUCTION'S PAGE AT A PHONE'S WIDTH (the hand-over's screenshots, 4 December 2026). Three of his rules ran past
+   the right edge, where the cover's `overflow: hidden` cut them off instead of letting the page scroll:
+   - .pc-two drops to one column as `1fr`, whose floor is its widest child's own width, so one long chip (a scene's
+     slug in Connected) widened the whole column, character cards and all. minmax(0, 1fr) gives it the window's width;
+   - the head's four figures sit in one row, and a phone has room for three: they wrap;
+   - the cover is 130px tall under a 48px title, so a title on two lines climbed over its type and status tags. */
+@media (max-width: 1100px) {
+  .pc-two { grid-template-columns: minmax(0, 1fr); }
+}
+.pc-cvr .pc-stats { flex-wrap: wrap; row-gap: 12px; }
+@media (max-width: 760px) {
+  /* .pc-cvr in front of each: his `.pc-cov.pc-nop { height: 130px }` is two classes, and the height has to give. */
+  .pc-cvr .pc-cov, .pc-cvr .pc-cov.pc-nop { height: auto; min-height: 130px; padding-top: 48px; }
+  .pc-cvr .pc-cov:not(.pc-nop) { min-height: 210px; }
+  .pc-cvr .pc-cov .pc-ptl { font-size: 34px; padding: 0 16px 14px; overflow-wrap: anywhere; }
+  .pc-cvr .pc-hse { padding: 12px 16px 0; }
+  .pc-cvr .pc-stats { column-gap: 26px; padding: 10px 16px 16px; }
+}
