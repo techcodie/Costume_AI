@@ -8,6 +8,7 @@ import { readFile } from 'node:fs/promises';
 
 import { expect, test, type Page } from '@playwright/test';
 
+import { cutOffAtRight } from './cut-off';
 import { pageReady, seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 
@@ -109,10 +110,13 @@ test('plan a collection: budget, looks, totals from the rows, the download, and 
   await expect(page.getByTestId('pcol-look').locator('[data-k="description"]')).toHaveValue('Officer greatcoat');
   await expect(page.getByTestId('pcol-notes')).toHaveValue('Wool, fur and one ember accent.');
 
-  // At a phone's width: his two-column rows, and nothing scrolls sideways.
+  // At a phone's width: his two-column rows, nothing scrolls sideways, and nothing is cut off at the right edge
+  // (his third column of figures was, by ₹17,14,000 being wider than its share of a phone).
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByTestId('pcol-look')).toBeVisible();
+  await expect(page.getByTestId('pcol-left')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await expect.poll(() => cutOffAtRight(page, 'main#main')).toEqual([]);
 });
 
 test('plan a collection: a cost that is not rupees is refused with a sentence, and nothing is saved', async ({ page, context }) => {
