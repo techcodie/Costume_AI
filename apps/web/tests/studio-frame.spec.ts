@@ -14,9 +14,10 @@
 import { expect, test } from '@playwright/test';
 
 import { SOON, SOON_BUILT, STUDIO_SIDE, STUDIO_TOP } from '../lib/studio';
+import { cutOffAtRight, squeezedText } from './cut-off';
 import { pageReady, seedOrg, useSession } from './fixtures';
 
-const BAR = ['About us', 'Design Studio', 'Merchandise', 'Freelance gigs', 'Costume AI Research', 'Shop', 'Marketplace', 'Community', 'Consult us'];
+const BAR = ['About us', 'Design Studio', 'Movie Merchandise', 'Freelance gigs', 'Costume AI Research', 'Shop', 'Marketplace', 'Community', 'Consult us'];
 const GROUPS = ['my-space', 'design-studio', 'content-studio', 'operations', 'components', 'resources'];
 
 test('his bar: eight menus around Costume AI Research, in his order', async ({ page, context }) => {
@@ -35,7 +36,8 @@ test('his side menu: six cards, and every item opens a page or says Coming soon'
   await pageReady(page);
   for (const slug of GROUPS) await expect(page.getByTestId(`sidebar-group-${slug}`)).toBeVisible();
   const links = page.locator('[data-testid="sidebar"] a.sv-it');
-  await expect(links).toHaveCount(49);
+  // Every item his menu holds is drawn: the count is the menu's own, not a number to keep editing by hand.
+  await expect(links).toHaveCount(STUDIO_SIDE.flatMap((g) => g.items).length);
   const hrefs = [...new Set(await links.evaluateAll((els) => els.map((e) => e.getAttribute('href') ?? '')))];
   expect(hrefs.length).toBeGreaterThan(20);
   for (const href of hrefs) {
@@ -88,8 +90,9 @@ test('his colour dots switch the frame, and the choice is kept', async ({ page, 
 test('a Coming soon address that has since been built opens its page, and an unknown one is not found', async ({ page, context }) => {
   const org = await seedOrg('studio-soon');
   await useSession(context, org);
-  // Every page he drew is built since 3 December 2026 (SOON is empty); an old link opens the page it became.
-  expect(Object.keys(SOON)).toEqual([]);
+  // Every page he drew by 3 December 2026 is built; of his 4 December four, these two are Coming soon until built.
+  // An old link to a built one opens the page it became.
+  expect(Object.keys(SOON)).toEqual(['video-analysis', 'merchandise-shop']);
   for (const [slug, href] of Object.entries(SOON_BUILT)) {
     expect(STUDIO_SIDE.some((g) => g.items.some((i) => i.href === href)) || Object.values(STUDIO_TOP).some((m) => m.home === href || m.items.some((i) => i.href === href)),
       `/soon/${slug} redirects to ${href}, which no menu item opens`).toBe(true);
@@ -118,6 +121,16 @@ test('a group page shows its subjects, and My Space every one of his content typ
   }
   // Asked after the cards above are on the page, so it cannot pass on a strip that has not rendered.
   await expect(page.locator('[data-testid="studio-content-type"][data-soon="yes"]')).toHaveCount(0);
+  // His line claimed the analysis tunes itself to the format. It does not, so, as on /content, the line says what the
+  // strip holds.
+  await expect(page.getByTestId('studio-content-types')).toContainText('The formats a production can be set to, and the productions using each.');
+  await expect(page.getByTestId('studio-content-types')).not.toContainText(/tunes its analysis|adjust automatically/i);
+  // At a phone's width: the search on its own line, content types and subjects two a row. Nothing is cut off at the
+  // edge, and no text stands a few letters a line (his six columns of 55px).
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByTestId('studio-content-type')).not.toHaveCount(0);
+  await expect.poll(() => cutOffAtRight(page, 'main#main')).toEqual([]);
+  await expect.poll(() => squeezedText(page, 'main#main')).toEqual([]);
 });
 
 test('the quick Post a lead opens the full form holding what was typed', async ({ page, context }) => {

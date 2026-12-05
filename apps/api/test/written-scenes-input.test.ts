@@ -113,7 +113,7 @@ describe('a note’s body', () => {
   });
 
   it('refuses a body that is not an object', () => {
-    for (const raw of [[], 'a note', 7]) expect(parsePatch(raw)).toEqual({ ok: false, error: 'Send the note as {title, body, projectId, pinned, shared}.' });
+    for (const raw of [[], 'a note', 7]) expect(parsePatch(raw)).toEqual({ ok: false, error: 'Send the note as {title, body, projectId, pinned, shared, format, tags}.' });
   });
 
   it('refuses NUL in the body and a title that is not one line', () => {

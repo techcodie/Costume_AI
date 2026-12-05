@@ -12,6 +12,7 @@ import { SceneResearchApp } from '../../components/sr/SceneResearchApp';
 import { apiFetch, readSession } from '../../lib/proxy';
 import type { SceneResearch } from '../../lib/scene-research';
 import { srTabOf } from '../../lib/scene-research-content';
+import { designSubOf } from '../../lib/design-mapping-content';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,7 +40,8 @@ export default async function SceneResearchPage({ searchParams }: {
   }
   return (
     <PageShell active="scene-research" title={TITLE} crumb="Content Studio · the brain of Content Studio" bare keepCrumbs>
-      <SceneResearchApp initial={read.body} tab={srTabOf(one(sp['tab']))} sceneKey={one(sp['scene'])} />
+      <SceneResearchApp initial={read.body} tab={srTabOf(one(sp['tab']))} sceneKey={one(sp['scene'])}
+        mod={one(sp['mod']) === 'design' ? 'design' : 'scene'} sub={designSubOf(one(sp['sub']))} />
     </PageShell>
   );
 }

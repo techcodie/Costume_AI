@@ -11,6 +11,8 @@ import { useCallback, useState } from 'react';
 
 import type { SceneKey, SceneResearch } from '../../lib/scene-research';
 import { SR_COLOUR, SR_TABS, type SrTab } from '../../lib/scene-research-content';
+import { DESIGN_MODULE, DESIGN_SUBS, type DesignSub } from '../../lib/design-mapping-content';
+import { DesignModule } from './SrDesign';
 import { SrProvider, useSr } from './SrContext';
 import { Unset, placeOf } from './SrParts';
 import { Overview } from './SrOverview';
@@ -66,19 +68,30 @@ function View(): React.ReactElement {
   }
 }
 
-function Page(): React.ReactElement {
+export type SrModule = 'scene' | 'design';
+
+function Page({ mod, sub, onSub, onLeave }: {
+  mod: SrModule; sub: DesignSub; onSub: (s: DesignSub) => void; onLeave: (tab: SrTab, sceneKey?: SceneKey) => void;
+}): React.ReactElement {
   const { data, scene, tab, go, saveStory, readOnly, error, saving, emotion, intent } = useSr();
   const e = emotion(scene.input.emotion);
   const it = intent(scene.input.intent);
   return (
-    <div className="sr-root sr-own" data-testid="sr-page" data-tab={tab} data-scene={scene.key} data-readonly={readOnly ? 'true' : 'false'} data-saving={saving ? 'true' : 'false'}>
+    <div className="sr-root sr-own" data-testid="sr-page" data-tab={tab} data-mod={mod} data-scene={scene.key} data-readonly={readOnly ? 'true' : 'false'} data-saving={saving ? 'true' : 'false'}>
       <div className="sr-top">
         <div className="sr-in2">
           <div className="sr-logo">Scene Research</div>
-          <div>
-            <h1 className="sr-ttl" style={{ fontSize: 22 }}>The brain of Content Studio</h1>
-            <div className="sr-sub">Script scenes × story frameworks × psychology → garment decisions</div>
-          </div>
+          {mod === 'design' ? (
+            <div className="sr-tb" style={{ minWidth: 0 }}>
+              <h1 className="sr-ttl" style={{ fontSize: 22 }} data-testid="sr-module-title">{DESIGN_MODULE.title}</h1>
+              <div className="sr-sub">{DESIGN_MODULE.sub}</div>
+            </div>
+          ) : (
+            <div>
+              <h1 className="sr-ttl" style={{ fontSize: 22 }}>The brain of Content Studio</h1>
+              <div className="sr-sub">Script scenes × story frameworks × psychology → garment decisions</div>
+            </div>
+          )}
           <span className="sr-sp" />
           <span className="sr-chip sr-och" title="Every brain number is a transparent planning heuristic built from published principles. It does not predict a viewer.">Planning heuristics, not predictions</span>
           <div className="sr-seg" title="Cultural colour layer" role="group" aria-label="Cultural colour layer">
@@ -89,12 +102,21 @@ function Page(): React.ReactElement {
           </div>
         </div>
         <div className="sr-in2" style={{ paddingTop: 0 }}>
-          <nav className="sr-tabs" style={{ border: 0, margin: 0 }} aria-label="Scene Research">
-            {SR_TABS.map(([k, l], i) => (
-              <button key={k} type="button" className={`sr-tab${tab === k ? ' sr-on' : ''}`} aria-current={tab === k ? 'page' : undefined}
-                onClick={() => go(k)} data-testid={`sr-tab-${k}`}><small>0{i + 1}</small>{l}</button>
-            ))}
-          </nav>
+          {mod === 'design' ? (
+            <nav className="sr-tabs" style={{ border: 0, margin: 0 }} aria-label={DESIGN_MODULE.title}>
+              {DESIGN_SUBS.map(([k, l], i) => (
+                <button key={k} type="button" className={`sr-tab${sub === k ? ' sr-on' : ''}`} aria-current={sub === k ? 'page' : undefined}
+                  onClick={() => onSub(k)} data-testid={`dm-sub-${k}`}><small>0{i + 1}</small>{l}</button>
+              ))}
+            </nav>
+          ) : (
+            <nav className="sr-tabs" style={{ border: 0, margin: 0 }} aria-label="Scene Research">
+              {SR_TABS.map(([k, l], i) => (
+                <button key={k} type="button" className={`sr-tab${tab === k ? ' sr-on' : ''}`} aria-current={tab === k ? 'page' : undefined}
+                  onClick={() => go(k)} data-testid={`sr-tab-${k}`}><small>0{i + 1}</small>{l}</button>
+              ))}
+            </nav>
+          )}
         </div>
       </div>
       <div className="sr-shell">
@@ -103,32 +125,45 @@ function Page(): React.ReactElement {
           {readOnly ? <p className="sr-note" role="status" data-testid="sr-readonly" style={{ marginTop: 0 }}>This production is archived: Scene Research reads it and changes nothing.</p> : null}
           {error === null ? null : <p className="sr-note" role="alert" data-testid="sr-save-error" style={{ color: 'var(--sr-bad)', marginTop: 0 }}>{error}</p>}
           <div className="sr-row" style={{ marginBottom: 12, flexWrap: 'wrap' }}>
-            <h2 style={{ margin: 0, font: '600 22px Antonio', letterSpacing: '.04em' }} data-testid="sr-scene-heading">SCENE {scene.label} · {scene.slug}</h2>
+            <h2 style={{ margin: 0, font: '600 22px Antonio', letterSpacing: '.04em' }} data-testid="sr-scene-heading">{scene.label}</h2>
             {e === undefined ? <span className="sr-chip"><Unset what="emotion not set" /></span>
               : <span className="sr-chip" style={{ background: e.colour, color: SR_COLOUR.white }}>{e.label}</span>}
             {it === undefined ? <span className="sr-chip"><Unset what="intent not set" /></span> : <span className="sr-chip">{it}</span>}
             <span className="sr-sp" />
             <span className="sr-note">{scene.timeOfDay ?? 'time not in the script'}{scene.input.light === null ? '' : ` · ${scene.input.light}`}</span>
           </div>
-          <View />
+          {mod === 'design' ? <DesignModule sub={sub} onSub={onSub} onLeave={onLeave} /> : <View />}
         </div>
       </div>
     </div>
   );
 }
 
-export function SceneResearchApp({ initial, tab: tab0, sceneKey: scene0 }: {
-  initial: SceneResearch; tab: SrTab; sceneKey: SceneKey | null;
+export function SceneResearchApp({ initial, tab: tab0, sceneKey: scene0, mod: mod0 = 'scene', sub: sub0 = 'process' }: {
+  initial: SceneResearch; tab: SrTab; sceneKey: SceneKey | null; mod?: SrModule; sub?: DesignSub;
 }): React.ReactElement {
   const first = initial.scenes[0];
   const known = (k: SceneKey | null): k is SceneKey => k !== null && initial.scenes.some((s) => s.key === k);
-  const [place, setPlace] = useState<{ tab: SrTab; scene: SceneKey | null }>({ tab: tab0, scene: known(scene0) ? scene0 : first?.key ?? null });
-  const onPlace = useCallback((tab: SrTab, scene: SceneKey) => {
-    setPlace({ tab, scene });
+  const [place, setPlace] = useState<{ tab: SrTab; scene: SceneKey | null; mod: SrModule; sub: DesignSub }>(
+    { tab: tab0, scene: known(scene0) ? scene0 : first?.key ?? null, mod: mod0, sub: sub0 });
+  // The place lives in the address (?tab=&scene=, and &mod=design&sub= in his Design Mapping), so a link opens it again.
+  const write = (p: { tab: SrTab; scene: SceneKey | null; mod: SrModule; sub: DesignSub }): void => {
     const url = new URL(window.location.href);
-    url.searchParams.set('tab', tab);
-    url.searchParams.set('scene', scene);
+    url.searchParams.set('tab', p.tab);
+    if (p.scene !== null) url.searchParams.set('scene', p.scene);
+    if (p.mod === 'design') { url.searchParams.set('mod', 'design'); url.searchParams.set('sub', p.sub); }
+    else { url.searchParams.delete('mod'); url.searchParams.delete('sub'); }
     window.history.replaceState(window.history.state, '', url.href);
+  };
+  const onPlace = useCallback((tab: SrTab, scene: SceneKey) => {
+    setPlace((p) => { const next = { ...p, tab, scene }; write(next); return next; });
+    window.scrollTo({ top: 0 });
+  }, []);
+  const onSub = useCallback((sub: DesignSub) => {
+    setPlace((p) => { const next = { ...p, mod: 'design' as const, sub }; write(next); return next; });
+  }, []);
+  const onLeave = useCallback((tab: SrTab, scene?: SceneKey) => {
+    setPlace((p) => { const next = { ...p, mod: 'scene' as const, tab, scene: scene ?? p.scene }; write(next); return next; });
     window.scrollTo({ top: 0 });
   }, []);
 
@@ -155,7 +190,7 @@ export function SceneResearchApp({ initial, tab: tab0, sceneKey: scene0 }: {
   }
   return (
     <SrProvider initial={initial} tab={place.tab} sceneKey={place.scene} onPlace={onPlace}>
-      <Page />
+      <Page mod={place.mod} sub={place.sub} onSub={onSub} onLeave={onLeave} />
     </SrProvider>
   );
 }

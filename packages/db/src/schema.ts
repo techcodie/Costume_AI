@@ -7390,8 +7390,21 @@ export const notepadNotes = pgTable('notepad_notes', {
   body: text('body').notNull().default(''),
   pinned: boolean('pinned').notNull().default(false),
   shared: boolean('shared').notNull().default(false),
+  /** 0161 · bullets · checklist · document: the form the page shows it in, worked out from the words by rules. */
+  format: text('format').notNull().default('bullets'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* 0161 · what a note is tagged with from the studio: exactly one production, character or mood board per row. */
+export const notepadNoteTags = pgTable('notepad_note_tags', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  noteId: uuid('note_id').notNull().references(() => notepadNotes.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'cascade' }),
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'cascade' }),
+  moodboardId: uuid('moodboard_id').references(() => moodboards.id, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 /* 0156 · the research box's documents: an attachment given with a question, or a book on the
@@ -7510,4 +7523,99 @@ export const sceneResearchCharacters = pgTable('scene_research_characters', {
 }, (t) => [
   foreignKey({ name: 'scene_research_characters_character_fk', columns: [t.characterId, t.projectId], foreignColumns: [characters.id, characters.projectId] }).onDelete('cascade'),
   index('scene_research_characters_org_project_idx').on(t.orgId, t.projectId),
+]);
+
+/* 0160 · Plan a collection for a movie (the teacher's 4 December My Space page): one plan per production
+   (budget, shoot start, notes; NULL is "not set") and the looks it needs, each a character of that production
+   or the ensemble (character NULL), the scene in the team's own words, garments, cost in paise and a status. */
+export const collectionPlans = pgTable('collection_plans', {
+  projectId: uuid('project_id').primaryKey().references(() => projects.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  budgetMinor: bigint('budget_minor', { mode: 'number' }),
+  shootStarts: date('shoot_starts'),
+  notes: text('notes'),
+  updatedBy: uuid('updated_by').notNull().references(() => users.id),
+  updatedAt,
+});
+
+export const collectionLooks = pgTable('collection_looks', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  /** NULL: the ensemble. */
+  characterId: uuid('character_id'),
+  /** As the team writes it ("Sc 12"); never a number the app made. */
+  scene: text('scene'),
+  description: text('description'),
+  garments: integer('garments').notNull().default(1),
+  costMinor: bigint('cost_minor', { mode: 'number' }).notNull().default(0),
+  /** idea · sketched · sourcing · in_stitching · fitted · ready */
+  status: text('status').notNull().default('idea'),
+  position: integer('position').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt,
+}, (t) => [
+  foreignKey({ name: 'collection_looks_character_fk', columns: [t.characterId, t.projectId], foreignColumns: [characters.id, characters.projectId] }).onDelete('cascade'),
+  index('collection_looks_project_idx').on(t.projectId, t.position),
+]);
+
+/* 0162 · a person's picks from the studio's merchandise designs (the teacher's 4 December "My selected movie
+   merchandise"), the design by its id. */
+export const merchPicks = pgTable('merch_picks', {
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  designId: uuid('design_id').notNull().references(() => merchandiseDesigns.id, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ name: 'merch_picks_pkey', columns: [t.userId, t.designId] }),
+  index('merch_picks_org_idx').on(t.orgId, t.userId, t.createdAt),
+]);
+
+/* 0163 · Design Mapping (the teacher's 4 December module of Scene Research): what a designer writes into his framework.
+   His seven questions answered per scene (by derived key), his design-thinking activities ticked (a row is a tick),
+   and his genre segments' names, notes, shares and colours as this production rewrote them (NULL keeps his). */
+export const designAnswers = pgTable('design_answers', {
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  /** p:/m:/a: — the scene's derived key, never a scenes row id. */
+  sceneKey: text('scene_key').notNull(),
+  /** purpose, audience, problem, message, context, constraints, success. */
+  question: text('question').notNull(),
+  answer: text('answer').notNull(),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt,
+}, (t) => [
+  primaryKey({ name: 'design_answers_pkey', columns: [t.projectId, t.sceneKey, t.question] }),
+  index('design_answers_org_project_idx').on(t.orgId, t.projectId),
+]);
+
+export const designProcess = pgTable('design_process', {
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  /** His stage key and the activity's place in it: emp0 … tes3. */
+  activity: text('activity').notNull(),
+  doneBy: uuid('done_by').references(() => users.id, { onDelete: 'set null' }),
+  doneAt: timestamp('done_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ name: 'design_process_pkey', columns: [t.projectId, t.activity] }),
+  index('design_process_org_project_idx').on(t.orgId, t.projectId),
+]);
+
+export const designAnatomy = pgTable('design_anatomy', {
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  genre: text('genre').notNull(),
+  /** The segment's place in his genre, from 0. */
+  segment: smallint('segment').notNull(),
+  name: text('name'),
+  note: text('note'),
+  /** His "Share of film (relative)", 2–41. */
+  weight: smallint('weight'),
+  colour: text('colour'),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt,
+}, (t) => [
+  primaryKey({ name: 'design_anatomy_pkey', columns: [t.projectId, t.genre, t.segment] }),
+  index('design_anatomy_org_project_idx').on(t.orgId, t.projectId),
 ]);

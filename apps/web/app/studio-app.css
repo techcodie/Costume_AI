@@ -150,3 +150,39 @@
  * same way and makes no scroll container.
  */
 .sv-root { overflow: visible; overflow-x: clip; height: auto; }
+
+/* HIS HUB PAGES AT A PHONE'S WIDTH (the hand-over's screenshots, 4 December 2026). His file is drawn for a stage at
+   least 1500px wide and has no phone rules for these: the header's search ran off the edge, his content types stood
+   in six columns of 55px, a few letters a line, and his subject cards in three, breaking their titles mid-word and
+   cutting "Open" short. Three and two a row below 1100px; two on a phone, with the search on a line of its own. */
+@media (max-width: 1100px) {
+  .sv-ct .sv-ctt { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+}
+@media (max-width: 760px) {
+  .sv-hh { flex-wrap: wrap; }
+  .sv-hh .sv-hr { margin-left: 0; flex-basis: 100%; justify-content: flex-start; }
+  .sv-hh .sv-hsr { width: 100%; }
+  .sv-ct .sv-ctt { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .sv-hubgrid, .sv-hubgrid.sv-m-bento, .sv-hubgrid.sv-m-led { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sv-hubgrid.sv-m-pin { column-count: 2; }
+}
+
+/* HIS ABOUT PAGES ON A PHONE (the hand-over's screenshots, 4 December 2026), drawn for a wide stage:
+   - "Three moves" is a 430px-tall row of three panels, the open one 3.3 times the others: on a phone the open one had
+     200px with its points cut at the edge, and the other two were slivers. They stack, the open one showing its points;
+   - "The people behind CostumeAI" stays four columns, 55px each, a few letters a line: two a row, one on a small phone. */
+@media (max-width: 760px) {
+  .sv-hm-mv { flex-direction: column; height: auto; }
+  .sv-hm-mp, .sv-hm-mp.sv-on { flex: none; }
+  .sv-abp .sv-ab-tm { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* About us: "Who we are" and the services beside the consulting desk are two columns, which on a phone cut the
+     story card and the desk's cards at the edge. They stack. Innovations: his three step pills never wrap. */
+  .sv-abp .sv-ab-2, .sv-abp .sv-ab-sv { grid-template-columns: minmax(0, 1fr); }
+  .sv-abp .sv-in-pipe { flex-wrap: wrap; }
+  /* About us: his floating picture tiles sit beside the hero's words on a wide stage; on a phone they lie across them.
+     They are decoration (hidden from screen readers too), so a phone does without them. */
+  .sv-abp .sv-ab-float { display: none; }
+}
+@media (max-width: 480px) {
+  .sv-abp .sv-ab-tm { grid-template-columns: minmax(0, 1fr); }
+}

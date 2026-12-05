@@ -22,7 +22,8 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { CONTENT_TYPE_COUNT, FAQ, INNOVATIONS, RESEARCH_OUTPUTS, ROLE_LOGIN_COUNT } from '../lib/about';
+import { CONTENT_TYPE_COUNT, FAQ, INNOVATIONS, RESEARCH_OUTPUTS, ROLE_LOGIN_COUNT, STORY } from '../lib/about';
+import { cutOffAtRight, squeezedText } from './cut-off';
 import { pageReady, seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 
@@ -185,4 +186,34 @@ test('a reply to an open question reaches the care team as a message, with the p
     contact: '+44 20 7946 0099',
     page: '/about',
   }]);
+});
+
+test('at a phone’s width his three moves stack, and his team reads two a row or one', async ({ page }) => {
+  // Reduced motion: every section is there at once, rather than rising as the page scrolls.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/about');
+  await expect(page.getByTestId('about-move')).toHaveCount(3);
+  // Side by side, the open one's points were cut at the edge and the other two were slivers.
+  await expect.poll(() => cutOffAtRight(page, '.sv-hm-mv')).toEqual([]);
+  await expect.poll(() => squeezedText(page, '.sv-hm-mv')).toEqual([]);
+  await page.goto('/about/us');
+  // His floating tiles lay across the hero's words: a phone does without them.
+  await expect(page.locator('.sv-ab-float')).toBeHidden();
+  await expect(page.getByTestId('about-team-card')).not.toHaveCount(0);
+  // Four columns of 55px: a few letters a line.
+  await expect.poll(() => squeezedText(page, '[data-testid="about-team"]')).toEqual([]);
+  await expect.poll(() => cutOffAtRight(page, '[data-testid="about-team"]')).toEqual([]);
+  // Two columns of "Who we are" and of the services beside the consulting desk cut the story card and the desk's
+  // cards at the edge: they stack.
+  await expect(page.getByTestId('about-consult-desk')).not.toHaveCount(0);
+  // (Its story is a slider: the slides not shown wait past the edge by design, so the check reads the words beside
+  // it and the slide a visitor opens on.)
+  await expect.poll(() => cutOffAtRight(page, '[data-testid="about-who"] .sv-ab-2 > div:first-child')).toEqual([]);
+  await expect.poll(() => cutOffAtRight(page, `[data-testid="about-story"][data-story="${STORY[0]?.no ?? ''}"]`)).toEqual([]);
+  await expect.poll(() => cutOffAtRight(page, '[data-testid="about-services"]')).toEqual([]);
+  // Innovations: his three step pills wrap rather than run off the edge.
+  await page.goto('/about/innovations');
+  await expect(page.locator('.sv-in-pipe')).not.toHaveCount(0);
+  await expect.poll(() => cutOffAtRight(page, '.sv-in-pipe')).toEqual([]);
 });

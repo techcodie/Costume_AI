@@ -334,12 +334,13 @@ function EnquiryForm({ listing, kind, onDone }: { listing: Listing; kind: 'buy' 
 /* preview36's sort, in its order and with its words; the first is what the page opens on, as there. */
 const SORTS = [['price_asc', 'Price: Low to High'], ['price_desc', 'Price: High to Low'], ['newest', 'Newest First']] as const;
 
-export function Marketplace(): React.ReactElement {
+/** `startSelling`: the menu's "Sell" opens the page with its listing form open (?sell=1). */
+export function Marketplace({ startSelling = false }: { startSelling?: boolean } = {}): React.ReactElement {
   const [listings, setListings] = useState<Listing[] | null>(null);
   const [category, setCategory] = useState('all');
   const [sort, setSort] = useState<string>(SORTS[0][0]);
   const [query, setQuery] = useState('');
-  const [selling, setSelling] = useState(false);
+  const [selling, setSelling] = useState(startSelling);
   const [enquiry, setEnquiry] = useState<Listing | null>(null);
   const [draft, setDraft] = useState({ title: '', maker: '', material: '', price: '', currency: 'INR', sizes: '', category: 'period', badge: '', description: '' });
   const [file, setFile] = useState<File | null>(null);

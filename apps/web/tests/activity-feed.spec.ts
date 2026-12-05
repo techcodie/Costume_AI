@@ -13,6 +13,7 @@
 import postgres from 'postgres';
 import { expect, test } from '@playwright/test';
 
+import { cutOffAtRight } from './cut-off';
 import { OWNER_URL, pageReady, seedOrg, useSession } from './fixtures';
 
 test('the Activity tab: who changed what, filtered in the URL, live, and a removed record says so', async ({ page, context }) => {
@@ -61,4 +62,28 @@ test('the Activity tab: who changed what, filtered in the URL, live, and a remov
   await expect(costumeRow.locator('.actv__summary')).toHaveText('Added the costume Wedding for Vesna');
   await expect(costumeRow.getByTestId('activity-chip')).toHaveAttribute('data-state', 'removed');
   await expect(costumeRow.getByTestId('activity-chip')).toHaveText('Costume removed');
+});
+
+test('at a phone’s width the filters fit: none runs off the edge', async ({ page, context }) => {
+  const org = await seedOrg('activity-phone');
+  const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  let character = '';
+  try {
+    character = (await sql<{ id: string }[]>`insert into characters (org_id, project_id, normalized, canonical_name)
+      values (${org.orgId}, ${org.projectId}, 'VESNA', 'Vesna') returning id`)[0]?.id ?? '';
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+  await useSession(context, org);
+  await page.goto(`/projects/${org.projectId}`);
+  await pageReady(page);
+  // One change, so Person lists this studio's member, whose name here is a long test address: the widest option.
+  const measured = await page.request.put(`/api/characters/${character}/measurements`, { data: { chestCm: 102 } });
+  expect(measured.status(), await measured.text()).toBe(200);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/projects/${org.projectId}/activity`);
+  await pageReady(page);
+  await expect(page.getByTestId('activity-row')).toHaveCount(1);
+  await expect(page.getByTestId('activity-person').locator('option')).toHaveCount(2);
+  await expect.poll(() => cutOffAtRight(page, 'main#main')).toEqual([]);
 });

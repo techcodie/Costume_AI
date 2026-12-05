@@ -22,6 +22,8 @@ import { hrefFor } from '../../lib/entities';
 export interface PcProject {
   id: string; title: string; status: string | null; contentType: string | null; contentLabel: string | null;
   houseName: string | null; scenes: number | null; plannedScenes: number | null; characters: number;
+  /** The production's poster (Production setup, or "Add a poster" on its page); null when it has none. */
+  coverUrl?: string | null;
 }
 /** From GET /v1/budget/workspaces: null when the production's budget could not be read. */
 export interface PcTarget { targetMinor: number | null; currency: string | null }
@@ -61,7 +63,9 @@ export function ProjectsGrid({ projects, targets, currentId }: {
       {projects.map((p) => {
         const target = targetText(targets.get(p.id));
         return (
-          <Link key={p.id} className="pc-pc pc-a" href={hrefFor('production', p.id)} data-testid="project-card" data-project={p.id}>
+          <Link key={p.id} className={`pc-pc pc-a${p.coverUrl ? ' pc-has-poster' : ''}`} href={hrefFor('production', p.id)} data-testid="project-card" data-project={p.id}>
+            {/* His 4 December band of the poster across the top; a production without one keeps his card exactly — no stand-in art. */}
+            {p.coverUrl ? <i className="pc-pcv" style={{ backgroundImage: `url(${p.coverUrl})` }} aria-hidden="true" data-testid="project-card-poster" /> : null}
             <div className="pc-row">
               <span className="pc-tg pc-pu" data-testid="project-card-type">{typeLabel(p.contentType, p.contentLabel) ?? 'Type not chosen'}</span>
               <span className="pc-sp" />

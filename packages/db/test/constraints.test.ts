@@ -10403,6 +10403,135 @@ describe('the notepad (0153)', () => {
   });
 });
 
+describe('design mapping (0163)', () => {
+  const KEY = `p:${'b'.repeat(32)}`;
+  const production = async (): Promise<string> => {
+    const [p] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Design mapping') returning id`;
+    return p?.id ?? '';
+  };
+  const answer = (over: Record<string, string>) => async () => {
+    const r = { key: KEY, question: 'purpose', answer: 'Show that he is alone in uniform.', ...over };
+    return sql`insert into design_answers (org_id, project_id, scene_key, question, answer)
+      values (${ORG}, ${await production()}, ${r.key}, ${r.question}, ${r.answer})`;
+  };
+  const tick = (activity: string) => async () => sql`
+    insert into design_process (org_id, project_id, activity) values (${ORG}, ${await production()}, ${activity})`;
+  const segment = (over: Record<string, unknown>) => async () => {
+    const r: Record<string, unknown> = { genre: 'Action', segment: 0, name: null, note: 'Practical, worn.', weight: null, colour: null, ...over };
+    return sql`insert into design_anatomy (org_id, project_id, genre, segment, name, note, weight, colour)
+      values (${ORG}, ${await production()}, ${r['genre'] as string}, ${r['segment'] as number}, ${r['name'] as string | null}, ${r['note'] as string | null},
+        ${r['weight'] as number | null}, ${r['colour'] as string | null})`;
+  };
+  it('keeps an answer to each of his seven questions, a tick on each stage, and a rewritten segment', async () => {
+    for (const q of ['purpose', 'audience', 'problem', 'message', 'context', 'constraints', 'success']) {
+      await expect(answer({ question: q })()).resolves.toBeDefined();
+    }
+    for (const a of ['emp0', 'def1', 'ide2', 'pro3', 'tes0']) await expect(tick(a)()).resolves.toBeDefined();
+    await expect(segment({})()).resolves.toBeDefined();
+    await expect(segment({ genre: 'Period drama', segment: 5, name: 'Coda', note: null })()).resolves.toBeDefined();
+    await expect(segment({ note: null, weight: 41, colour: '#b8c7d9' })()).resolves.toBeDefined();
+  });
+  it('refuses an answer by row id, an eighth question, a blank answer, and a sprawling one', async () => {
+    await expectCheckViolation('design_answers_key_shape', answer({ key: '7b6f1f0e-0000-4000-8000-000000000000' }));
+    await expectCheckViolation('design_answers_question_valid', answer({ question: 'budget' }));
+    await expectCheckViolation('design_answers_answer_usable', answer({ answer: '   ' }));
+    await expectCheckViolation('design_answers_answer_usable', answer({ answer: 'x'.repeat(2001) }));
+  });
+  it('refuses an activity he does not list', async () => {
+    await expectCheckViolation('design_process_activity_valid', tick('emp4'));
+    await expectCheckViolation('design_process_activity_valid', tick('ship0'));
+  });
+  it('refuses a genre he does not draw, a segment past his seventh, blank words, and a row that keeps both of his', async () => {
+    await expectCheckViolation('design_anatomy_genre_valid', segment({ genre: 'Western' }));
+    await expectCheckViolation('design_anatomy_segment_range', segment({ segment: 7 }));
+    await expectCheckViolation('design_anatomy_segment_range', segment({ segment: -1 }));
+    await expectCheckViolation('design_anatomy_name_usable', segment({ name: '  ' }));
+    await expectCheckViolation('design_anatomy_note_usable', segment({ note: '  ' }));
+    await expectCheckViolation('design_anatomy_weight_range', segment({ weight: 1 }));
+    await expectCheckViolation('design_anatomy_weight_range', segment({ weight: 42 }));
+    await expectCheckViolation('design_anatomy_colour_hex', segment({ colour: 'blue' }));
+    await expectCheckViolation('design_anatomy_says_something', segment({ name: null, note: null }));
+  });
+});
+
+describe('the notepad’s forms and tags (0161)', () => {
+  const note = async (): Promise<string> => (await sql<{ id: string }[]>`
+    insert into notepad_notes (org_id, user_id, title, body) values (${ORG}, ${userId}, 'Tagged', 'x') returning id`)[0]?.id ?? '';
+  const tag = (noteId: string, over: Record<string, string | null>) => async () => sql`
+    insert into notepad_note_tags (org_id, note_id, project_id, character_id, moodboard_id)
+    values (${ORG}, ${noteId}, ${over['project'] ?? null}, ${over['character'] ?? null}, ${over['moodboard'] ?? null})`;
+  it('keeps a note in each of its three forms, and a tag on a production or a character', async () => {
+    for (const f of ['bullets', 'checklist', 'document']) {
+      await expect(sql`insert into notepad_notes (org_id, user_id, body, format) values (${ORG}, ${userId}, 'x', ${f})`).resolves.toBeDefined();
+    }
+    const n = await note();
+    await expect(tag(n, { project: projectId })()).resolves.toBeDefined();
+    await expect(tag(n, { character: characterId })()).resolves.toBeDefined();
+  });
+  it('refuses a form a model would have to write, and a tag on nothing or on two things', async () => {
+    await expectCheckViolation('notepad_notes_format_valid', async () => sql`insert into notepad_notes (org_id, user_id, body, format) values (${ORG}, ${userId}, 'x', 'summary')`);
+    const n = await note();
+    await expectCheckViolation('notepad_note_tags_one_target', tag(n, {}));
+    await expectCheckViolation('notepad_note_tags_one_target', tag(n, { project: projectId, character: characterId }));
+  });
+});
+
+describe('plan a collection (0160)', () => {
+  const ctx = async (): Promise<{ project: string; other: string; vesna: string; elsewhere: string }> => {
+    const [p] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Collection') returning id`;
+    const [o] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Another film') returning id`;
+    const project = p?.id ?? '';
+    const other = o?.id ?? '';
+    const ch = async (proj: string, name: string) => (await sql<{ id: string }[]>`insert into characters (org_id, project_id, canonical_name, normalized)
+      values (${ORG}, ${proj}, ${name}, ${`${name} ${Math.random()}`}) returning id`)[0]?.id ?? '';
+    return { project, other, vesna: await ch(project, 'VESNA'), elsewhere: await ch(other, 'VESNA') };
+  };
+  const plan = (project: string, over: Record<string, unknown> = {}) => async () => {
+    const r: Record<string, unknown> = { budget: null, notes: null, ...over };
+    return sql`insert into collection_plans (project_id, org_id, budget_minor, notes, updated_by)
+      values (${project}, ${ORG}, ${r['budget'] as number | null}, ${r['notes'] as string | null}, ${userId})`;
+  };
+  const look = (c: { project: string }, over: Record<string, unknown> = {}) => async () => {
+    const r: Record<string, unknown> = { character: null, scene: null, description: null, garments: 1, cost: 0, status: 'idea', position: 0, ...over };
+    return sql`insert into collection_looks (org_id, project_id, character_id, scene, description, garments, cost_minor, status, position, created_by)
+      values (${ORG}, ${c.project}, ${r['character'] as string | null}, ${r['scene'] as string | null}, ${r['description'] as string | null},
+              ${r['garments'] as number}, ${r['cost'] as number}, ${r['status'] as string}, ${r['position'] as number}, ${userId})`;
+  };
+  it('keeps a plan with nothing set and one with a budget and notes; a look for a character and one for the ensemble', async () => {
+    const c = await ctx();
+    await expect(plan(c.project)()).resolves.toBeDefined();
+    await expect(plan(c.other, { budget: 180000000, notes: 'Wool, fur and one ember accent.' })()).resolves.toBeDefined();
+    await expect(look(c, { character: c.vesna, scene: 'Sc 12', description: 'Officer greatcoat', garments: 3, cost: 8600000, status: 'sourcing' })()).resolves.toBeDefined();
+    await expect(look(c, { position: 1 })()).resolves.toBeDefined();
+  });
+  it('refuses a negative or impossible budget and blank or overlong notes', async () => {
+    const c = await ctx();
+    await expectCheckViolation('collection_plans_budget_valid', plan(c.project, { budget: -1 }));
+    await expectCheckViolation('collection_plans_budget_valid', plan(c.project, { budget: 1000000000000001 }));
+    await expectCheckViolation('collection_plans_notes_usable', plan(c.project, { notes: '   ' }));
+    await expectCheckViolation('collection_plans_notes_usable', plan(c.project, { notes: 'x'.repeat(4001) }));
+  });
+  it('refuses a blank scene or look, garments or cost out of range, an unknown status and a negative position', async () => {
+    const c = await ctx();
+    await expectCheckViolation('collection_looks_scene_usable', look(c, { scene: '  ' }));
+    await expectCheckViolation('collection_looks_scene_usable', look(c, { scene: 'x'.repeat(61) }));
+    await expectCheckViolation('collection_looks_description_usable', look(c, { description: ' ' }));
+    await expectCheckViolation('collection_looks_description_usable', look(c, { description: 'x'.repeat(301) }));
+    await expectCheckViolation('collection_looks_garments_valid', look(c, { garments: -1 }));
+    await expectCheckViolation('collection_looks_garments_valid', look(c, { garments: 501 }));
+    await expectCheckViolation('collection_looks_cost_valid', look(c, { cost: -1 }));
+    await expectCheckViolation('collection_looks_status_valid', look(c, { status: 'done' }));
+    await expectCheckViolation('collection_looks_position_valid', look(c, { position: -1 }));
+  });
+  it('refuses a look whose character belongs to another production', async () => {
+    const c = await ctx();
+    let caught: { code?: string; constraint_name?: string } | undefined;
+    try { await look(c, { character: c.elsewhere })(); } catch (error) { caught = error as { code?: string; constraint_name?: string }; }
+    expect(caught?.code, 'the other film\u2019s character was ACCEPTED').toBe('23503');
+    expect(caught?.constraint_name).toBe('collection_looks_character_fk');
+  });
+});
+
 /*
  * 0151 — SCHEDULES AND CALL SHEETS: a production's fittings, shoot days and
  * meetings; the costumes a fitting is for and the scenes a shoot day shoots;
@@ -10778,6 +10907,13 @@ describe('the NOT NULLs these constraints silently depend on', () => {
    * suggestion. This is the test that notices.
    */
   const LOAD_BEARING: readonly (readonly [string, string, string])[] = [
+    // 0163: an answer's key, question and words, an activity, a genre and a segment are read bare.
+    ['design_answers', 'scene_key', 'design_answers_key_shape'],
+    ['design_answers', 'question', 'design_answers_question_valid'],
+    ['design_answers', 'answer', 'design_answers_answer_usable'],
+    ['design_process', 'activity', 'design_process_activity_valid'],
+    ['design_anatomy', 'genre', 'design_anatomy_genre_valid'],
+    ['design_anatomy', 'segment', 'design_anatomy_segment_range'],
     // 0157: a scene's key, a costume's change key, a system step and the colour layer are read bare.
     ['scene_research_scenes', 'scene_key', 'scene_research_scenes_key_shape'],
     ['scene_research_looks', 'change_key', 'scene_research_looks_key_shape'],
@@ -13911,6 +14047,28 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'scene_research_looks_key_shape', 'scene_research_looks_colours_hex', 'scene_research_looks_silhouette_valid',
       'scene_research_looks_texture_range', 'scene_research_looks_words_usable',
       'scene_research_characters_skin_tone_range',
+      /*
+       * 0160 · plan a collection. The plan's budget and notes are nullable and each CHECK opens on IS NULL; a
+       * look's scene and description open on IS NULL; garments, cost, status and position open on IS NOT NULL,
+       * which is total. One refusal test each above.
+       */
+      'collection_plans_budget_valid', 'collection_plans_notes_usable', 'collection_looks_scene_usable',
+      'collection_looks_description_usable', 'collection_looks_garments_valid', 'collection_looks_cost_valid',
+      'collection_looks_status_valid', 'collection_looks_position_valid',
+      /*
+       * 0161 · the notepad's forms and tags. `format` opens on IS NOT NULL, which is total; a tag's one target is
+       * decided by num_nonnulls(), which is never NULL. One refusal test each above.
+       */
+      'notepad_notes_format_valid', 'notepad_note_tags_one_target',
+      /*
+       * 0163 · design mapping. An answer's key, question and words, an activity, a genre and a segment read NOT NULL
+       * columns (pinned in LOAD_BEARING above); a segment's name, note, weight and colour open on IS NULL, and the
+       * row's "says something" decides with IS NOT NULL, which is total. One refusal test each above.
+       */
+      'design_answers_key_shape', 'design_answers_question_valid', 'design_answers_answer_usable',
+      'design_process_activity_valid', 'design_anatomy_genre_valid', 'design_anatomy_segment_range',
+      'design_anatomy_name_usable', 'design_anatomy_note_usable', 'design_anatomy_weight_range', 'design_anatomy_colour_hex',
+      'design_anatomy_says_something',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

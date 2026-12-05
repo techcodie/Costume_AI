@@ -6,8 +6,11 @@
  * Text is typed key by key (more than one character), so a field that lost
  * focus on its first keystroke would fail here.
  */
+import { readFile } from 'node:fs/promises';
+
 import { expect, test, type Page } from '@playwright/test';
 
+import { cutOffAtRight } from './cut-off';
 import { pageReady, seedOrg, useSession, type Seeded } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 import { consultMenuItem } from '../lib/consult';
@@ -114,42 +117,71 @@ test('Schedule a call from the Support panel: his 15-minute slot, and the teamâ€
   await expect(page.locator(`[data-testid="care-call-row"][data-call="${id}"]`)).toHaveAttribute('data-state', 'confirmed');
 });
 
-test('the Notepad: from the top bar, a note kept exactly as typed, found by search and production, pinned first, printed and removed', async ({ page, context }) => {
-  test.setTimeout(120_000);
+/** Take the id of the note a save created from the server's answer: a note by identity, never by its place on the page. */
+async function savedNote(page: Page, click: () => Promise<void>): Promise<string> {
+  const [answer] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/notes'),
+    click(),
+  ]);
+  expect(answer.status()).toBe(201);
+  return ((await answer.json()) as { note: { id: string } }).note.id;
+}
+
+test('the Notepad (his 4 December design): typed and tagged from the studio, shown as a checklist, found by search and production, pinned first, printed and removed', async ({ page, context }) => {
+  test.setTimeout(150_000);
   const org = await seedOrg('notepad-flow');
   await useSession(context, org);
+  const vesna = await withOwner(async (sql) => (await sql<{ id: string }[]>`
+    insert into characters (org_id, project_id, canonical_name, normalized) values (${org.orgId}, ${org.projectId}::uuid, 'VESNA', 'VESNA') returning id`)[0]?.id ?? '');
   await page.goto('/designer');
   await pageReady(page);
   await page.getByTestId('studio-notepad').click();
   await expect(page).toHaveURL(/\/notes\?new=1$/);
-  await expect(page.getByTestId('note-title')).toBeFocused();
-  await page.getByTestId('note-title').pressSequentially('Fitting notes');
-  await page.getByTestId('note-body').click();
-  await page.getByTestId('note-body').pressSequentially('Second fitting');
-  await page.getByTestId('note-body').press('Enter');
-  await page.getByTestId('note-body').pressSequentially('  - take in the waist 2 cm');
-  await page.getByTestId('note-production').selectOption(org.projectId);
-  await page.getByTestId('note-save').click();
-  await expect(page.getByTestId('note-saved')).toContainText('Saved');
-  const first = await page.getByTestId('note-editor').getAttribute('data-note') ?? '';
+  await expect(page.getByTestId('notepad-text')).toBeFocused();
+  // Typed key by key: a field that lost focus on its first keystroke would keep one letter.
+  const box = page.getByTestId('notepad-text');
+  await box.pressSequentially('Fitting notes');
+  await box.press('Enter');
+  await box.pressSequentially('Second fitting. Take in the waist 2 cm.');
+  await box.press('Enter');
+  await box.pressSequentially('  - press the hem');
+  await expect(page.getByTestId('notepad-preview')).toContainText('Fitting notes');
+  // Tagged from the studio, from the API's own lists: the production, then its character.
+  await page.getByTestId('notepad-tag-btn').click();
+  await page.locator(`[data-testid="notepad-tag-option"][data-kind="project"][data-id="${org.projectId}"]`).click();
+  await page.locator('[data-testid="notepad-cat"][data-kind="character"]').click();
+  await page.locator(`[data-testid="notepad-tag-option"][data-kind="character"][data-id="${vesna}"]`).click();
+  await expect(page.getByTestId('notepad-chip')).toHaveCount(2);
+  await page.locator('[data-testid="notepad-format"][data-format="checklist"]').click();
+  const first = await savedNote(page, () => page.getByTestId('notepad-send').click());
+  // Sent: the side document opens on its Output, the note's own words as a checklist.
+  await expect(page.getByTestId('note-editor')).toHaveAttribute('data-note', first);
   await expect(page).toHaveURL(new RegExp(`/notes\\?note=${first}$`));
-  const [row] = await withOwner((sql) => sql<{ title: string; body: string; project_id: string; user_id: string }[]>`
-    select title, body, project_id, user_id from notepad_notes where id = ${first}::uuid`);
-  expect(row).toEqual({ title: 'Fitting notes', body: 'Second fitting\n  - take in the waist 2 cm', project_id: org.projectId, user_id: org.userId });
+  await expect(page.getByTestId('note-output').locator('li')).toHaveText(['Fitting notes', 'Second fitting.', 'Take in the waist 2 cm.', 'press the hem']);
+  const [row] = await withOwner((sql) => sql<{ title: string | null; body: string; project_id: string; user_id: string; format: string }[]>`
+    select title, body, project_id, user_id, format from notepad_notes where id = ${first}::uuid`);
+  expect(row).toEqual({ title: null, body: 'Fitting notes\nSecond fitting. Take in the waist 2 cm.\n  - press the hem', project_id: org.projectId, user_id: org.userId, format: 'checklist' });
+  expect(await withOwner((sql) => sql`select 1 from notepad_note_tags where note_id = ${first}::uuid`)).toHaveLength(2);
+  // Downloaded as it reads.
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('note-download').click()]);
+  expect(file.suggestedFilename()).toBe('Fitting_notes.md');
+  expect(await readFile(await file.path(), 'utf8')).toBe('- [ ] Fitting notes\n- [ ] Second fitting.\n- [ ] Take in the waist 2 cm.\n- [ ] press the hem\n');
 
-  // A second note, no production, pinned: it comes first.
-  await page.getByTestId('notes-new').click();
-  await page.getByTestId('note-body').click();
-  await page.getByTestId('note-body').pressSequentially('Call the dyer about the indigo batch.');
+  // A second note, kept with "Save only", then pinned from its side document: it comes first.
+  await page.getByTestId('note-close').click();
+  await box.pressSequentially('Call the dyer about the indigo batch.');
+  const second = await savedNote(page, () => page.getByTestId('notepad-save-only').click());
+  const rows = page.getByTestId('note-row');
+  await expect(rows).toHaveCount(2);
+  await page.locator(`[data-testid="note-row"][data-note="${second}"]`).click();
+  await page.getByTestId('note-tab-in').click();
   await page.getByTestId('note-pinned').check();
   await page.getByTestId('note-save').click();
   await expect(page.getByTestId('note-saved')).toContainText('Saved');
-  const second = await page.getByTestId('note-editor').getAttribute('data-note') ?? '';
-  const rows = page.getByTestId('note-row');
-  await expect(rows).toHaveCount(2);
   await expect(rows.first()).toHaveAttribute('data-note', second);
 
   // Search asks the API; a production narrows it; "no production" too.
+  await page.getByTestId('note-close').click();
   await page.getByTestId('notes-search').pressSequentially('indigo');
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toHaveAttribute('data-note', second);
@@ -163,12 +195,26 @@ test('the Notepad: from the top bar, a note kept exactly as typed, found by sear
   await expect(rows.first()).toHaveAttribute('data-note', second);
   await page.getByTestId('notes-filter-production').selectOption('');
 
-  // Printed: the title and the note as typed.
+  // At a phone's width nothing scrolls sideways, nothing in the composer is cut off at the edge (its last button,
+  // "Save and open", was), and a note opens across the whole screen.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByTestId('notepad-send')).toBeVisible();
+  await expect.poll(() => cutOffAtRight(page, '[data-testid="notepad-composer"]')).toEqual([]);
   await page.locator(`[data-testid="note-row"][data-note="${first}"]`).click();
+  await expect(page.getByTestId('note-editor')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // Printed: its first line as the title, and the note as typed.
   await page.getByTestId('note-print').click();
   await expect(page.getByTestId('note-print-sheet')).toHaveAttribute('data-note', first);
   await expect(page.getByTestId('note-print-title')).toHaveText('Fitting notes');
-  await expect(page.getByTestId('note-print-body')).toHaveText('Second fitting\n  - take in the waist 2 cm', { useInnerText: true });
+  await expect(page.getByTestId('note-print-body')).toHaveText('Fitting notes\nSecond fitting. Take in the waist 2 cm.\n  - press the hem', { useInnerText: true });
+  // On a phone's screen its details fit: two columns, and a long value wraps (in four, one ran past the edge).
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await expect.poll(() => cutOffAtRight(page, '[data-testid="note-print-sheet"]')).toEqual([]);
+  await page.setViewportSize({ width: 1280, height: 800 });
 
   // Removed, after the confirmation.
   await page.goto(`/notes?note=${second}`);
@@ -176,6 +222,57 @@ test('the Notepad: from the top bar, a note kept exactly as typed, found by sear
   await page.getByTestId('note-delete').click();
   await expect(page.locator(`[data-testid="note-row"][data-note="${second}"]`)).toHaveCount(0);
   expect(await withOwner((sql) => sql`select 1 from notepad_notes where id = ${second}::uuid`)).toHaveLength(0);
+});
+
+/** A stand-in for the browser's speech recognition: the test says what was heard. */
+interface HeardEvent { resultIndex: number; results: { isFinal: boolean; 0: { transcript: string } }[] }
+interface StandIn { onresult: ((e: HeardEvent) => void) | null }
+
+test('the Notepadâ€™s microphone: what is heard is added to the note; a browser with no speech recognition is told so', async ({ page, context }) => {
+  const org = await seedOrg('notepad-dictation');
+  await useSession(context, org);
+  await page.addInitScript(() => {
+    class StandInRecognition {
+      continuous = false; interimResults = false; lang = '';
+      onresult: ((e: unknown) => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: ((e: unknown) => void) | null = null;
+      start(): void { (window as unknown as { __heard: StandInRecognition }).__heard = this; }
+      stop(): void { this.onend?.(); }
+    }
+    (window as unknown as { SpeechRecognition: unknown }).SpeechRecognition = StandInRecognition;
+  });
+  await page.goto('/notes');
+  await pageReady(page);
+  const mic = page.getByTestId('notepad-mic');
+  await expect(mic).toBeEnabled();
+  await page.getByTestId('notepad-text').pressSequentially('Fabric to-do:');
+  await mic.click();
+  await expect(mic).toHaveAttribute('data-listening', 'yes');
+  const hear = async (isFinal: boolean, transcript: string): Promise<void> => {
+    await page.evaluate(({ isFinal: f, transcript: t }) => {
+      (window as unknown as { __heard: StandIn }).__heard.onresult?.({ resultIndex: 0, results: [{ isFinal: f, 0: { transcript: t } }] });
+    }, { isFinal, transcript });
+  };
+  // Still being heard: in the preview, not yet in the note. Heard: added to the note.
+  await hear(false, 'wool melton');
+  await expect(page.getByTestId('notepad-partial')).toHaveText('wool melton');
+  await expect(page.getByTestId('notepad-text')).toHaveValue('Fabric to-do:');
+  await hear(true, 'wool melton for the greatcoats');
+  await expect(page.getByTestId('notepad-text')).toHaveValue('Fabric to-do: wool melton for the greatcoats');
+  await mic.click();
+  await expect(mic).toHaveAttribute('data-listening', 'no');
+
+  // A browser without speech recognition: the microphone says so and does nothing.
+  const plain = await context.newPage();
+  await plain.addInitScript(() => {
+    for (const name of ['SpeechRecognition', 'webkitSpeechRecognition']) Object.defineProperty(window, name, { value: undefined, configurable: true });
+  });
+  await plain.goto('/notes');
+  await pageReady(plain);
+  await expect(plain.getByTestId('notepad-mic')).toBeDisabled();
+  await expect(plain.getByTestId('notepad-mic')).toHaveAttribute('title', 'Dictation is not available in this browser');
+  await plain.close();
 });
 
 test('signed out, Consult us shows his services and how to reach the team, and the Notepad asks to sign in', async ({ page }) => {

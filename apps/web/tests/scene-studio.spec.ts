@@ -547,7 +547,13 @@ test.describe('navigation', () => {
     // The review this forced: every one of the 49 opens a page or says Coming
     // soon (studio-frame.spec.ts asks each), and the 15 not built are marked so
     // (data-built="false", reachability.spec.ts). 49 + 1 = 50.
-    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(50);
+    //
+    // FIFTY-THREE since his 4 December menu: My Space gains Plan a collection for
+    // movie (built, /collection-plan); Design Studio gains Design Mapping and
+    // Content Studio Video Analysis (both Coming soon, by name). The review this
+    // forced: the new page renders and both unbuilt items say Coming soon
+    // (studio-frame.spec.ts, content-studio-menu.spec.ts). 52 + 1 = 53.
+    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(53);
 
     const scene = page.getByTestId('nav-scene');
     await expect(scene).toHaveAttribute('data-built', 'true');

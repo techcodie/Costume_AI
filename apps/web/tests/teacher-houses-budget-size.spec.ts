@@ -9,6 +9,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
+import { cutOffAtRight, squeezedText } from './cut-off';
 import { expectBreakdown, fixturePath, pageReady, seedOrg, useSession } from './fixtures';
 
 async function uploadScript(page: Page): Promise<void> {
@@ -156,6 +157,20 @@ test.describe('his budgeting', () => {
     await page.goto(`/budget/report?project=${org.projectId}`);
     await expect(page.getByTestId('hb-budget-report')).toContainText('Costume budget');
     await expect(page.getByTestId('hb-budget-report')).toContainText('₹14,000');
+
+    // On a phone its six-column tables scroll inside their own cards; the page never scrolls sideways (it did, by
+    // 280px at 390), and nothing is cut off at its right edge.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByTestId('hb-budget-report').locator('table')).not.toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await expect.poll(() => cutOffAtRight(page, '[data-testid="hb-budget-report"]')).toEqual([]);
+
+    // And Budgeting itself: Allocation by head and its neighbours scroll in their boxes, and no column outgrows the
+    // phone (his `1fr` grew to the 640px table, and the card was cut off at the edge).
+    await page.goto(`/budget?project=${org.projectId}`);
+    await expect(page.getByTestId('hb-budget')).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
+    await expect(page.getByTestId('hb-heads')).toBeVisible();
+    await expect.poll(() => cutOffAtRight(page, 'main#main')).toEqual([]);
   });
 });
 
@@ -191,6 +206,15 @@ test.describe('his size universe', () => {
     await expect(page.getByTestId('hb-kb-card').first()).toBeVisible();
     await page.getByTestId('hb-kb-search').pressSequentially('bicep');
     await expect(page.getByTestId('hb-kb-card')).toHaveCount(1);
+
+    // At a phone's width the chart stacks above its model preview (it had 22px beside it, a few letters a line), and
+    // the size range wraps under the genders rather than running off the edge.
+    await page.getByTestId('hb-size-tab-charts').click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByTestId('hb-size-chart')).toBeVisible();
+    await expect.poll(() => cutOffAtRight(page, 'main#main')).toEqual([]);
+    await expect.poll(() => squeezedText(page, 'main#main')).toEqual([]);
+    await page.setViewportSize({ width: 1280, height: 800 });
 
     await page.goto('/size-universe/print?country=KR&gender=women&category=Tops&unit=cm');
     await expect(page.getByTestId('hb-size-print')).toContainText('88.5');

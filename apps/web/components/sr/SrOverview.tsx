@@ -5,7 +5,7 @@
  * scenes to review — on the production's scenes. A scene whose tension or colours are not set leaves a
  * gap in a line rather than a point at zero.
  */
-import type { ShapeKey, SrScene } from '../../lib/scene-research';
+import { barLabel, type ShapeKey, type SrScene } from '../../lib/scene-research';
 import { SR_COLOUR, SR_PIXAR } from '../../lib/scene-research-content';
 import { useSr } from './SrContext';
 import { Figure, Needs, dialogueOf, placeOf } from './SrParts';
@@ -120,7 +120,8 @@ export function Overview(): React.ReactElement {
       <div className="sr-grid sr-g2">
         <div className="sr-card sr-h">
           <h3>Garment-rule score by scene</h3>
-          <div style={{ display: 'flex', gap: 4, marginTop: 12 }}>
+          {/* A bar a scene: on a phone more scenes than fit scroll sideways inside the card, rather than off the page. */}
+          <div style={{ display: 'flex', gap: 4, marginTop: 12, overflowX: 'auto' }}>
             {S.map((s) => {
               const v = A.scenes[s.key]?.score ?? null;
               const on = scene.key === s.key;
@@ -130,7 +131,7 @@ export function Overview(): React.ReactElement {
                   {v === null
                     ? <div style={{ height: 10, marginTop: 70, borderRadius: 4, outline: `1px dashed ${SR_COLOUR.dashed}` }} />
                     : <div style={{ height: 30 + v * 50, background: v >= 0.8 ? SR_COLOUR.ok : v >= 0.55 ? SR_COLOUR.och : SR_COLOUR.bad, opacity: on ? 1 : 0.55, borderRadius: 4, marginTop: 80 - (30 + v * 50) }} />}
-                  <div className="sr-mono" style={{ fontSize: 10, marginTop: 3, color: 'var(--sr-mut)' }}>{s.label}</div>
+                  <div className="sr-mono" style={{ fontSize: 10, marginTop: 3, color: 'var(--sr-mut)', minHeight: 12 }}>{barLabel(s)}</div>
                 </div>
               );
             })}

@@ -11,6 +11,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 
+import { CastPhotos } from './CastPhotos';
 import { CharacterCard, type PcCharacter, type PcPlan } from './CharacterCard';
 
 export function CharactersList({ characters, plans, measureTotal, currentProjectId, initialQ = '', initialProduction = '' }: {
@@ -29,6 +30,7 @@ export function CharactersList({ characters, plans, measureTotal, currentProject
     return [...seen.entries()];
   }, [characters]);
   const [q, setQ] = useState(initialQ);
+  const [photosOpen, setPhotosOpen] = useState(false);
   /* A production filter from the address counts only if it is one of the productions listed; anything else is All. */
   const [pf, setPf] = useState<string>(productions.some(([id]) => id === initialProduction) ? initialProduction : 'ALL');
   useEffect(() => {
@@ -43,7 +45,6 @@ export function CharactersList({ characters, plans, measureTotal, currentProject
     if (mine === undefined) return null;
     return mine[c.normalized.toUpperCase()] ?? mine[c.name.toUpperCase()] ?? { plannedMinor: 0, costumes: 0, unpriced: 0, standing: '' };
   };
-  const maxPlanned = Math.max(0, ...characters.map((c) => planOf(c)?.plannedMinor ?? 0));
   const needle = q.trim().toUpperCase();
   const shown = characters.filter((c) => (pf === 'ALL' || c.projectId === pf) && (needle === '' || c.name.toUpperCase().includes(needle) || c.actors.some((a) => a.toUpperCase().includes(needle))));
   const across = new Set(shown.map((c) => c.projectId)).size;
@@ -62,7 +63,19 @@ export function CharactersList({ characters, plans, measureTotal, currentProject
         <span className="pc-mono pc-mut" style={{ fontSize: 12 }} data-testid="pc-characters-count">
           {shown.length} character{shown.length === 1 ? '' : 's'} · {across} production{across === 1 ? '' : 's'}
         </span>
+        {characters.length === 0 ? null : (
+          <button type="button" className="pc-btn" onClick={() => setPhotosOpen((o) => !o)} aria-expanded={photosOpen} data-testid="pc-cast-photos-open">
+            Add cast photos
+          </button>
+        )}
       </div>
+      {photosOpen && characters.length > 0 ? (
+        <div style={{ marginBottom: 16 }}>
+          {/* The production in view when one is picked; else the one the session is in, when it has characters. */}
+          <CastPhotos characters={characters} productions={productions} onClose={() => setPhotosOpen(false)}
+            defaultProjectId={pf !== 'ALL' ? pf : productions.some(([id]) => id === currentProjectId) ? currentProjectId : productions[0]?.[0] ?? currentProjectId} />
+        </div>
+      ) : null}
       {characters.length === 0 ? (
         <div className="pc-card" data-testid="empty-roster">
           <div className="pc-lab">No characters yet</div>
@@ -72,7 +85,7 @@ export function CharactersList({ characters, plans, measureTotal, currentProject
         <p className="pc-mut" data-testid="pc-characters-none">No character matches “{q}”.</p>
       ) : (
         <div className="pc-cgrid" id="cg">
-          {shown.map((c) => <CharacterCard key={c.id} c={c} plan={planOf(c)} maxPlanned={maxPlanned} measureTotal={measureTotal} currentProjectId={currentProjectId} />)}
+          {shown.map((c) => <CharacterCard key={c.id} c={c} plan={planOf(c)} measureTotal={measureTotal} currentProjectId={currentProjectId} />)}
         </div>
       )}
     </div>

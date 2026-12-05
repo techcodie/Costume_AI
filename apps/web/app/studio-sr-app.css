@@ -37,3 +37,14 @@
   .sr-root .sr-grid { grid-template-columns: minmax(0, 1fr) !important; }
   .sr-root .sr-tbl { min-width: 560px; }
 }
+
+/* HIS NARROW LAYOUTS (the hand-over's screenshots, 4 December 2026): below 1000px and 700px his shell and grids drop
+   to `1fr`, whose floor is the widest child's own width, so one wide row widened the whole column past a phone's
+   edge. Each child takes the column's width instead. */
+.sr-shell > *, .sr-grid > * { min-width: 0; }
+
+/* A scene's card names it by its label (apps/api scene-research: "Sc 12 · INT. …", or "INT. … · page 3" where the
+   script prints no numbers), never the bare number his 26px column was drawn for: the label stood a few letters a
+   line beside the place, at every width, and ran under it. It takes a line of its own above the place. */
+.sr-sc { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.sr-sc .sr-n { font-size: 12px; line-height: 1.25; overflow-wrap: anywhere; }

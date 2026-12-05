@@ -11,6 +11,7 @@
  */
 'use client';
 
+import { PickButton } from './merch/PickButton';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 
@@ -64,9 +65,14 @@ function embroideryStatus(design: MerchandiseDesign, view: 'front' | 'back'): st
 }
 
 export function MerchandiseDesignsIndex({
-  rows, referenceImages = [],
+  rows, referenceImages = [], picked, emptyState,
 }: {
   rows: MerchandiseDesignRow[];
+  /** This person's picks (the teacher's 4 December "My selected movie merchandise"): each card then carries
+   * a Select button beside it. Undefined where the picks were not read, so no card claims a state it does not know. */
+  picked?: readonly string[];
+  /** What to say instead of the library's own empty state (the Selected page's). */
+  emptyState?: React.ReactNode;
   /** The project's own resolvable moodboard reference images (id + url) —
    * used only to resolve a moodboard-kind print source's URL for a card's
    * thumbnail. Optional and defaulted to empty so existing callers and
@@ -91,6 +97,8 @@ export function MerchandiseDesignsIndex({
     ));
   }, [rows, query]);
 
+  const pickedSet = useMemo(() => (picked === undefined ? null : new Set(picked)), [picked]);
+  if (rows.length === 0 && emptyState !== undefined) return <>{emptyState}</>;
   if (rows.length === 0) {
     return (
       <section className="panel panel--empty" data-testid="merchandise-designs-empty">
@@ -143,7 +151,7 @@ export function MerchandiseDesignsIndex({
             const icon = PRODUCT_TYPE_ICON[product.productType as MerchProductType] ?? '👕';
             const front = embroideryStatus(design, 'front');
             const back = embroideryStatus(design, 'back');
-            return (
+            const card = (
               <Link
                 key={design.id}
                 href={hrefFor('merch-product', product.id, { parent: collection.id, query: { design: design.id } })}
@@ -174,6 +182,13 @@ export function MerchandiseDesignsIndex({
                   {back !== null ? <span className="merch-designs__tag">back {back}</span> : null}
                 </div>
               </Link>
+            );
+            // A card is a link, and a link may not hold a button: the Select button sits beside it, over its corner.
+            return pickedSet === null ? card : (
+              <div key={design.id} className="merch-designs__cell" data-design={design.id}>
+                {card}
+                <PickButton designId={design.id} name={design.name} initial={pickedSet.has(design.id)} refresh={emptyState !== undefined} />
+              </div>
             );
           })}
         </div>

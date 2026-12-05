@@ -34,6 +34,9 @@ import { UUID, unknownFields } from '../library.js';
 import type { OrgTx } from '../org-context.js';
 import { loadBreakdown } from '../scene-dto.js';
 import {
+  DESIGN_ACTIVITY, DESIGN_GENRES, DESIGN_QUESTIONS, draftAnswers, readDesign, type DesignData,
+} from '../scene-research/design.js';
+import {
   EMPTY_INPUT, analyseAll, suggest,
   type EngineFilm, type EngineLook, type EngineScene, type FilmAnalysis, type SceneAnalysis, type SceneInput,
 } from '../scene-research/engine.js';
@@ -75,6 +78,8 @@ export interface SceneResearch {
   costumes: SrCostume[];
   scenes: SrScene[];
   analysis: { scenes: Record<string, SceneAnalysis>; film: FilmAnalysis };
+  /** His Design Mapping module (0163): what was written into his framework for this production. */
+  design: DesignData;
 }
 
 /* ── reading ──────────────────────────────────────────────────────────────── */
@@ -127,7 +132,7 @@ async function load(tx: OrgTx, query: unknown): Promise<Loaded | Failure> {
     const film: EngineFilm = { scenes: [], looks: new Map(), skin, story: { ...story, culture: story.culture } };
     return {
       production, film, castOf: new Map(), costumeKeys: new Set(),
-      body: { script: null, archived: production.archived, vocab: vocab(), story, characters: [], costumes: [], scenes: [], analysis: analyseAll(film) },
+      body: { script: null, archived: production.archived, vocab: vocab(), story, characters: [], costumes: [], scenes: [], analysis: analyseAll(film), design: await readDesign(tx, projectId) },
     };
   }
 
@@ -247,7 +252,7 @@ async function load(tx: OrgTx, query: unknown): Promise<Loaded | Failure> {
     body: {
       script, archived: production.archived, vocab: vocab(), story,
       characters: appearing.map((id) => ({ id, name: nameOf.get(id) ?? '', skinTone: skin.get(id) ?? null })),
-      costumes, scenes: outScenes, analysis: analyseAll(film),
+      costumes, scenes: outScenes, analysis: analyseAll(film), design: await readDesign(tx, projectId),
     },
   };
 }
@@ -504,6 +509,98 @@ export function registerSceneResearch(app: FastifyInstance, orgRoute: OrgRouteWr
     const org = await orgOf(tx, l.production.id);
     await tx`insert into scene_research_characters ${tx({ character_id: id, org_id: org, project_id: l.production.id, skin_tone: tone })}
       on conflict (character_id) do update set skin_tone = ${tone}, updated_at = now()`;
+  }));
+
+  /* ── his Design Mapping (0163) ── */
+
+  /** One of his seven questions for one scene: text saves it, null or blank clears it. */
+  app.put('/v1/scene-research/design/answers/:key', write(async (tx, l, b, userId, params) => {
+    const key = params['key'] ?? '';
+    if (!SCENE_KEY.test(key)) refuse('the scene must be named by its key (p:, m: or a:)');
+    if (!l.castOf.has(key)) throw new NotFound('That scene is not in this draft.');
+    const bad = unknownFields(b, ['question', 'answer']);
+    if (bad.length > 0) refuse(`unknown field(s): ${bad.join(', ')}`);
+    const question = oneOf(b['question'], 'question', DESIGN_QUESTIONS) ?? refuse(`question must be one of ${DESIGN_QUESTIONS.join(', ')}`);
+    const answer = textOrNull(b['answer'], 'answer', 2000);
+    if (answer === null) {
+      await tx`delete from design_answers where project_id = ${l.production.id}::uuid and scene_key = ${key} and question = ${question}`;
+      return;
+    }
+    const row = { org_id: await orgOf(tx, l.production.id), project_id: l.production.id, scene_key: key, question, answer, updated_by: userId };
+    await tx`insert into design_answers ${tx(row)}
+      on conflict (project_id, scene_key, question) do update set answer = excluded.answer, updated_by = excluded.updated_by, updated_at = now()`;
+  }));
+
+  /** His "Draft empty answers from the scene": only the empty ones, only from what is set (scene-research/design.ts). */
+  app.post('/v1/scene-research/design/answers/:key/draft', write(async (tx, l, _b, userId, params) => {
+    const key = params['key'] ?? '';
+    if (!SCENE_KEY.test(key)) refuse('the scene must be named by its key (p:, m: or a:)');
+    const scene = l.body.scenes.find((s) => s.key === key);
+    if (scene === undefined) throw new NotFound('That scene is not in this draft.');
+    const names = new Map(l.body.characters.map((c) => [c.id, c.name]));
+    const drafted = draftAnswers(scene, {
+      emotion: (k) => l.body.vocab.emotions.find((e) => e.key === k)?.label,
+      intent: (k) => l.body.vocab.intents.find((x) => x.key === k)?.label,
+      character: (id) => names.get(id),
+    });
+    const have = l.body.design.answers[key] ?? {};
+    const org = await orgOf(tx, l.production.id);
+    for (const [question, answer] of Object.entries(drafted)) {
+      if (have[question as keyof typeof have] !== undefined || answer === undefined) continue;
+      await tx`insert into design_answers ${tx({ org_id: org, project_id: l.production.id, scene_key: key, question, answer, updated_by: userId })}
+        on conflict (project_id, scene_key, question) do nothing`;
+    }
+  }));
+
+  /** One of his design-thinking activities, done or not. */
+  app.put('/v1/scene-research/design/process', write(async (tx, l, b, userId) => {
+    const bad = unknownFields(b, ['activity', 'done']);
+    if (bad.length > 0) refuse(`unknown field(s): ${bad.join(', ')}`);
+    const activity = b['activity'];
+    if (typeof activity !== 'string' || !DESIGN_ACTIVITY.test(activity)) refuse('activity must be one of his, like emp0 or tes3');
+    if (typeof b['done'] !== 'boolean') refuse('done must be true or false');
+    if (b['done'] === true) {
+      await tx`insert into design_process ${tx({ org_id: await orgOf(tx, l.production.id), project_id: l.production.id, activity: activity as string, done_by: userId })}
+        on conflict (project_id, activity) do nothing`;
+    } else {
+      await tx`delete from design_process where project_id = ${l.production.id}::uuid and activity = ${activity as string}`;
+    }
+  }));
+
+  /** A genre segment's name or costume note, as this production rewrites it; null goes back to his. */
+  app.put('/v1/scene-research/design/anatomy', write(async (tx, l, b, userId) => {
+    const bad = unknownFields(b, ['genre', 'segment', 'name', 'note', 'weight', 'colour']);
+    if (bad.length > 0) refuse(`unknown field(s): ${bad.join(', ')}`);
+    const genre = b['genre'];
+    if (typeof genre !== 'string' || DESIGN_GENRES[genre] === undefined) refuse(`genre must be one of ${Object.keys(DESIGN_GENRES).join(', ')}`);
+    const count = DESIGN_GENRES[genre as string] ?? 0;
+    const segment = intOrNull(b['segment'], 'segment', 0, count - 1) ?? refuse(`segment must be a whole number from 0 to ${count - 1}`);
+    // Only the fields sent are written: a name and a note saved at once from two places both stay.
+    const sent: { name?: string | null; note?: string | null; weight?: number | null; colour?: string | null } = {};
+    if (has(b, 'name')) sent.name = textOrNull(b['name'], 'name', 80);
+    if (has(b, 'note')) sent.note = textOrNull(b['note'], 'note', 1000);
+    if (has(b, 'weight')) sent.weight = intOrNull(b['weight'], 'weight', 2, 41);
+    if (has(b, 'colour')) sent.colour = hexOrNull(b['colour'], 'colour');
+    if (Object.keys(sent).length === 0) refuse('nothing to change');
+    const where = tx`project_id = ${l.production.id}::uuid and genre = ${genre as string} and segment = ${segment}`;
+    const [now] = await tx<{ name: string | null; note: string | null; weight: number | null; colour: string | null }[]>`
+      select name, note, weight, colour from design_anatomy where ${where} for update`;
+    const next = {
+      name: sent.name !== undefined ? sent.name : now?.name ?? null,
+      note: sent.note !== undefined ? sent.note : now?.note ?? null,
+      weight: sent.weight !== undefined ? sent.weight : now?.weight ?? null,
+      colour: sent.colour !== undefined ? sent.colour : now?.colour ?? null,
+    };
+    if (next.name === null && next.note === null && next.weight === null && next.colour === null) {
+      // All back to his: the row says nothing, so it goes; a field somebody else set meanwhile keeps it.
+      await tx`delete from design_anatomy where ${where}
+        ${sent.name === undefined ? tx`and name is null` : tx``} ${sent.note === undefined ? tx`and note is null` : tx``}
+        ${sent.weight === undefined ? tx`and weight is null` : tx``} ${sent.colour === undefined ? tx`and colour is null` : tx``}`;
+      return;
+    }
+    const row = { org_id: await orgOf(tx, l.production.id), project_id: l.production.id, genre: genre as string, segment, ...next, updated_by: userId };
+    await tx`insert into design_anatomy ${tx(row)}
+      on conflict (project_id, genre, segment) do update set ${tx({ ...sent, updated_by: userId })}, updated_at = now()`;
   }));
 
   app.get('/v1/scene-research/suggest', orgRoute(async ({ tx, request, reply }) => {

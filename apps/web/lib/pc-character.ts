@@ -44,7 +44,7 @@ export type PcCharacterPage =
     detail: CharacterDetail; profile: Profile | null; actors: Actor[];
     identity: PcIdentity | null; gallery: PcPhoto[] | null; looks: PcLook[] | null;
     colours: { suit: string[]; avoid: string[] } | null; references: PcReference[] | null;
-    coStars: PcCharacter[] | null; plan: PcPlan | null; maxPlanned: number; production: PcProduction;
+    coStars: PcCharacter[] | null; plan: PcPlan | null; production: PcProduction;
   };
 
 export async function loadPcCharacter(id: string): Promise<PcCharacterPage> {
@@ -93,7 +93,7 @@ export async function loadPcCharacter(id: string): Promise<PcCharacterPage> {
       state: 'ready', session, card, measureTotal: one.body.measureTotal, detail: detail.body, profile: prof.body.profile, actors: prof.body.actors,
       identity, gallery: gallery?.photos ?? null, looks: looks?.looks ?? null, colours, references: refs?.references ?? null,
       coStars: cast === null ? null : cast.characters.filter((x) => x.id !== card.id),
-      plan: planOf(card), maxPlanned: Math.max(0, ...[...plans.values()].map((x) => x.plannedMinor)),
+      plan: planOf(card),
       production: {
         id: p, title: card.projectTitle, contentType: row?.contentType ?? null, contentLabel: row?.contentLabel ?? card.contentLabel ?? null,
         houseName: row?.houseName ?? null, contactPhone: s('contactPhone'), contactEmail: s('contactEmail'), shootStart: s('shootStart'),

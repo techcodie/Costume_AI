@@ -1,13 +1,14 @@
 /**
- * THE TEACHER'S NOTEPAD (0153): a person's own notes.
+ * THE TEACHER'S NOTEPAD (0153; his 4 December design, 0161): a person's own notes.
  *
  *   GET    /v1/notes?q=&production=<id>|none&scope=mine|team|all   the notes this person may read, pinned first, newest first
  *
  * The filter is `production`, not `projectId`: the web's proxy (lib/forward.ts
  * catchAll) stamps every request with the session's `projectId`, and a filter
  * under that name would quietly narrow every list to the current production.
+ *   GET    /v1/notes/taggable?q=   what a note can be tagged with: productions, characters, mood boards
  *   GET    /v1/notes/:id
- *   POST   /v1/notes            {title?, body?, projectId?, pinned?, shared?}
+ *   POST   /v1/notes            {title?, body?, projectId?, pinned?, shared?, format?, tags?}
  *   PATCH  /v1/notes/:id        the same fields, any of them — the author only
  *   DELETE /v1/notes/:id        the author only
  *
@@ -19,6 +20,18 @@
  * A note is kept exactly as typed (its body is never trimmed); it says
  * something — a title, or a body that is more than spaces. A note filed under
  * an archived production is read-only (0133's trigger; app.ts answers 409).
+ *
+ * HIS 4 DECEMBER NOTEPAD (0161). A note has a FORMAT, the form the page shows
+ * it in: bullet points, a checklist or a document, worked out from the words
+ * typed, by rules, in the page (lib/notepad.ts). Nothing here writes words;
+ * the format is a choice that is kept. And a note has TAGS from the studio: a
+ * production, a character or a mood board, each by its id, at most twenty,
+ * each checked to be this studio's. A PATCH sends `tags` to replace them all.
+ *
+ * A PATCH writes only the fields it was sent: the page saves a title, the
+ * words and the format as each is left, so two saves can be in flight at once,
+ * and writing every column from a copy read first would let the second put
+ * back what the first had just changed.
  *
  * Not the tailor desk's notes (routes/tailor-desk.ts): a workshop's own pad,
  * read by its own desk — a different owner and audience.
@@ -33,7 +46,14 @@ const TITLE_MAX = 200;
 const BODY_MAX = 20000;
 /** A search of the notes is a phrase, not a document. */
 const NEEDLE_MAX = 200;
-const FIELDS = ['title', 'body', 'projectId', 'pinned', 'shared'];
+const FIELDS = ['title', 'body', 'projectId', 'pinned', 'shared', 'format', 'tags'];
+export const NOTE_FORMATS = ['bullets', 'checklist', 'document'] as const;
+export type NoteFormat = (typeof NOTE_FORMATS)[number];
+export const TAG_KINDS = ['project', 'character', 'moodboard'] as const;
+export type TagKind = (typeof TAG_KINDS)[number];
+const TAGS_MAX = 20;
+/** One kind's search, per kind: a picker, not an index. */
+const TAGGABLE_EACH = 25;
 /*
  * NUL cannot be stored in Postgres text at all (22021, which would be a 500), and the other C0 controls are not
  * anything a person typed; tab and the newlines are. A body pasted from somewhere with one in it is refused with
@@ -43,27 +63,33 @@ const RE_CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
 
 interface NoteRow {
   id: string; user_id: string; project_id: string | null; project_title: string | null; title: string | null; body: string;
-  pinned: boolean; shared: boolean; author: string; created_at: Date; updated_at: Date;
+  pinned: boolean; shared: boolean; format: NoteFormat; author: string; created_at: Date; updated_at: Date;
 }
+
+/** A tag as the page shows it: what it is, its name now, and the line under it. */
+export interface NoteTag { kind: TagKind; id: string; name: string; sub: string | null }
 
 export interface Note {
   id: string; title: string | null; body: string; projectId: string | null; projectTitle: string | null;
-  pinned: boolean; shared: boolean; mine: boolean; author: string; createdAt: string; updatedAt: string;
+  pinned: boolean; shared: boolean; format: NoteFormat; tags: NoteTag[]; mine: boolean; author: string; createdAt: string; updatedAt: string;
 }
 
-function toNote(r: NoteRow, me: string): Note {
+function toNote(r: NoteRow, me: string, tags: NoteTag[]): Note {
   return {
     id: r.id, title: r.title, body: r.body, projectId: r.project_id, projectTitle: r.project_title, pinned: r.pinned, shared: r.shared,
-    mine: r.user_id === me, author: r.author, createdAt: r.created_at.toISOString(), updatedAt: r.updated_at.toISOString(),
+    format: r.format, tags, mine: r.user_id === me, author: r.author, createdAt: r.created_at.toISOString(), updatedAt: r.updated_at.toISOString(),
   };
 }
 
 /** The fields a body may set, checked; `undefined` means "not sent". */
-type Patch = { title?: string | null; body?: string; projectId?: string | null; pinned?: boolean; shared?: boolean };
+type Patch = {
+  title?: string | null; body?: string; projectId?: string | null; pinned?: boolean; shared?: boolean;
+  format?: NoteFormat; tags?: { kind: TagKind; id: string }[];
+};
 
 export function parsePatch(raw: unknown): { ok: true; patch: Patch } | { ok: false; error: string } {
   if (raw !== undefined && raw !== null && (typeof raw !== 'object' || Array.isArray(raw))) {
-    return { ok: false, error: 'Send the note as {title, body, projectId, pinned, shared}.' };
+    return { ok: false, error: 'Send the note as {title, body, projectId, pinned, shared, format, tags}.' };
   }
   const b = (raw ?? {}) as Record<string, unknown>;
   // A misspelt field is refused, not ignored: `{titel: …}` must not save a note with no title and say nothing.
@@ -96,6 +122,32 @@ export function parsePatch(raw: unknown): { ok: true; patch: Patch } | { ok: fal
       patch[k] = b[k] as boolean;
     }
   }
+  if ('format' in b) {
+    const f = b['format'];
+    if (typeof f !== 'string' || !(NOTE_FORMATS as readonly string[]).includes(f)) {
+      return { ok: false, error: 'A note is shown as bullets, a checklist or a document.' };
+    }
+    patch.format = f as NoteFormat;
+  }
+  if ('tags' in b) {
+    const list = b['tags'];
+    if (!Array.isArray(list)) return { ok: false, error: 'tags is a list of {kind, id}.' };
+    if (list.length > TAGS_MAX) return { ok: false, error: `A note takes at most ${TAGS_MAX} tags.` };
+    const seen = new Set<string>();
+    const tags: { kind: TagKind; id: string }[] = [];
+    for (const t of list) {
+      const o = (t ?? {}) as Record<string, unknown>;
+      if (typeof o !== 'object' || typeof o['kind'] !== 'string' || !(TAG_KINDS as readonly string[]).includes(o['kind'])) {
+        return { ok: false, error: 'A tag is a production, a character or a mood board.' };
+      }
+      if (typeof o['id'] !== 'string' || !UUID.test(o['id'])) return { ok: false, error: 'A tag names its production, character or mood board by id.' };
+      const key = `${o['kind']}:${o['id'].toLowerCase()}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      tags.push({ kind: o['kind'] as TagKind, id: o['id'] });
+    }
+    patch.tags = tags;
+  }
   return { ok: true, patch };
 }
 
@@ -103,13 +155,65 @@ async function productionExists(tx: OrgTx, id: string): Promise<boolean> {
   return (await tx<{ id: string }[]>`select id from projects where id = ${id}::uuid`).length === 1;
 }
 
+/** The first tag that is not this studio's, said as a sentence; null when every one is. */
+async function foreignTag(tx: OrgTx, tags: { kind: TagKind; id: string }[]): Promise<string | null> {
+  const of = (k: TagKind) => tags.filter((t) => t.kind === k).map((t) => t.id);
+  const found = async (table: 'projects' | 'characters' | 'moodboards', ids: string[]): Promise<number> =>
+    ids.length === 0 ? 0 : (await tx<{ n: number }[]>`select count(*)::int as n from ${tx(table)} where id = any(${ids}::uuid[])`)[0]?.n ?? 0;
+  if (await found('projects', of('project')) !== of('project').length) return 'A tagged production is not in this studio.';
+  if (await found('characters', of('character')) !== of('character').length) return 'A tagged character is not in this studio.';
+  if (await found('moodboards', of('moodboard')) !== of('moodboard').length) return 'A tagged mood board is not in this studio.';
+  return null;
+}
+
+async function writeTags(tx: OrgTx, orgId: string, noteId: string, tags: { kind: TagKind; id: string }[]): Promise<void> {
+  await tx`delete from notepad_note_tags where note_id = ${noteId}::uuid`;
+  for (const t of tags) {
+    await tx`insert into notepad_note_tags (org_id, note_id, project_id, character_id, moodboard_id)
+      values (${orgId}::uuid, ${noteId}::uuid, ${t.kind === 'project' ? t.id : null}, ${t.kind === 'character' ? t.id : null}, ${t.kind === 'moodboard' ? t.id : null})`;
+  }
+}
+
+/** Every note's tags, by note, with the names they have now. */
+async function tagsFor(tx: OrgTx, noteIds: string[]): Promise<Map<string, NoteTag[]>> {
+  const out = new Map<string, NoteTag[]>();
+  if (noteIds.length === 0) return out;
+  const rows = await tx<{ note_id: string; kind: TagKind; id: string; name: string; sub: string | null }[]>`
+    select t.note_id,
+           case when t.project_id is not null then 'project' when t.character_id is not null then 'character' else 'moodboard' end as kind,
+           coalesce(t.project_id, t.character_id, t.moodboard_id) as id,
+           coalesce(p.title, c.canonical_name, m.name) as name,
+           case when t.project_id is not null then null else coalesce(cp.title, mp.title) end as sub
+    from notepad_note_tags t
+    left join projects p on p.id = t.project_id
+    left join characters c on c.id = t.character_id left join projects cp on cp.id = c.project_id
+    left join moodboards m on m.id = t.moodboard_id left join projects mp on mp.id = m.project_id
+    where t.note_id = any(${noteIds}::uuid[])
+    -- An order of our own: a note's tags are written in one transaction, so their created_at is one time and
+    -- would leave the order to random ids. Productions, then characters, then mood boards, each by name.
+    order by case when t.project_id is not null then 0 when t.character_id is not null then 1 else 2 end,
+             lower(coalesce(p.title, c.canonical_name, m.name)), t.id`;
+  for (const r of rows) {
+    const list = out.get(r.note_id) ?? [];
+    list.push({ kind: r.kind, id: r.id, name: r.name, sub: r.sub });
+    out.set(r.note_id, list);
+  }
+  return out;
+}
+
 async function readOne(tx: OrgTx, id: string, me: string): Promise<NoteRow | undefined> {
   const [row] = await tx<NoteRow[]>`
-    select n.id, n.user_id, n.project_id, p.title as project_title, n.title, n.body, n.pinned, n.shared,
+    select n.id, n.user_id, n.project_id, p.title as project_title, n.title, n.body, n.pinned, n.shared, n.format,
            coalesce(u.display_name, u.email) as author, n.created_at, n.updated_at
     from notepad_notes n join users u on u.id = n.user_id left join projects p on p.id = n.project_id
     where n.id = ${id}::uuid and (n.user_id = ${me}::uuid or n.shared)`;
   return row;
+}
+
+async function oneNote(tx: OrgTx, id: string, me: string): Promise<Note | undefined> {
+  const row = await readOne(tx, id, me);
+  if (row === undefined) return undefined;
+  return toNote(row, me, (await tagsFor(tx, [row.id])).get(row.id) ?? []);
 }
 
 export function registerNotes(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
@@ -128,7 +232,7 @@ export function registerNotes(app: FastifyInstance, orgRoute: OrgRouteWrapper): 
     const needle = (q.q ?? '').trim().toLowerCase();
     const me = membership.userId;
     const rows = await tx<NoteRow[]>`
-      select n.id, n.user_id, n.project_id, p.title as project_title, n.title, n.body, n.pinned, n.shared,
+      select n.id, n.user_id, n.project_id, p.title as project_title, n.title, n.body, n.pinned, n.shared, n.format,
              coalesce(u.display_name, u.email) as author, n.created_at, n.updated_at
       from notepad_notes n join users u on u.id = n.user_id left join projects p on p.id = n.project_id
       where (n.user_id = ${me}::uuid or n.shared)
@@ -137,14 +241,37 @@ export function registerNotes(app: FastifyInstance, orgRoute: OrgRouteWrapper): 
         and (${needle} = '' or position(${needle} in lower(coalesce(n.title, '') || ' ' || n.body)) > 0)
       order by n.pinned desc, n.updated_at desc, n.id
       limit 500`;
-    return { notes: rows.map((r) => toNote(r, me)) };
+    const tags = await tagsFor(tx, rows.map((r) => r.id));
+    return { notes: rows.map((r) => toNote(r, me, tags.get(r.id) ?? [])) };
+  }));
+
+  /* What a note can be tagged with, searched by name: this studio's productions, characters and mood boards. */
+  app.get('/v1/notes/taggable', orgRoute(async ({ tx, request, reply }) => {
+    const q = (request.query ?? {}) as { q?: unknown };
+    if (q.q !== undefined && (typeof q.q !== 'string' || q.q.length > NEEDLE_MAX)) {
+      return reply.code(400).send({ error: `Search with up to ${NEEDLE_MAX} characters.` });
+    }
+    const needle = `%${(q.q ?? '').trim().toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const projects = await tx<{ id: string; name: string; sub: string | null }[]>`
+      select p.id, p.title as name, null::text as sub from projects p
+      where p.archived_at is null and lower(p.title) like ${needle}
+      order by lower(p.title), p.id limit ${TAGGABLE_EACH}`;
+    const characters = await tx<{ id: string; name: string; sub: string | null }[]>`
+      select c.id, c.canonical_name as name, p.title as sub from characters c join projects p on p.id = c.project_id
+      where p.archived_at is null and lower(c.canonical_name) like ${needle}
+      order by lower(p.title), c.scene_count desc, c.canonical_name, c.id limit ${TAGGABLE_EACH}`;
+    const moodboards = await tx<{ id: string; name: string; sub: string | null }[]>`
+      select m.id, m.name, p.title as sub from moodboards m join projects p on p.id = m.project_id
+      where p.archived_at is null and lower(m.name) like ${needle}
+      order by lower(m.name), m.id limit ${TAGGABLE_EACH}`;
+    return { project: projects, character: characters, moodboard: moodboards };
   }));
 
   app.get('/v1/notes/:id', orgRoute(async ({ tx, membership, request, reply }) => {
     const id = (request.params as { id: string }).id;
     if (!UUID.test(id)) return reply.code(404).send({ error: 'There is no such note.' });
-    const row = await readOne(tx, id, membership.userId);
-    return row === undefined ? reply.code(404).send({ error: 'There is no such note.' }) : { note: toNote(row, membership.userId) };
+    const note = await oneNote(tx, id, membership.userId);
+    return note === undefined ? reply.code(404).send({ error: 'There is no such note.' }) : { note };
   }));
 
   app.post('/v1/notes', orgRoute(async ({ tx, membership, request, reply }) => {
@@ -156,14 +283,18 @@ export function registerNotes(app: FastifyInstance, orgRoute: OrgRouteWrapper): 
     if (title === null && body.trim() === '') return reply.code(400).send({ error: 'Write a title or something in the note.' });
     const projectId = p.projectId ?? null;
     if (projectId !== null && !(await productionExists(tx, projectId))) return reply.code(400).send({ error: 'That production is not in this studio.' });
+    const tags = p.tags ?? [];
+    const foreign = await foreignTag(tx, tags);
+    if (foreign !== null) return reply.code(400).send({ error: foreign });
     const [row] = await tx<{ id: string }[]>`
-      insert into notepad_notes (org_id, user_id, project_id, title, body, pinned, shared)
-      values (${membership.orgId}, ${membership.userId}, ${projectId}, ${title}, ${body}, ${p.pinned ?? false}, ${p.shared ?? false})
+      insert into notepad_notes (org_id, user_id, project_id, title, body, pinned, shared, format)
+      values (${membership.orgId}, ${membership.userId}, ${projectId}, ${title}, ${body}, ${p.pinned ?? false}, ${p.shared ?? false}, ${p.format ?? 'bullets'})
       returning id`;
     if (row === undefined) throw new Error('impossible: an insert with returning gave no row');
-    const made = await readOne(tx, row.id, membership.userId);
+    await writeTags(tx, membership.orgId, row.id, tags);
+    const made = await oneNote(tx, row.id, membership.userId);
     if (made === undefined) throw new Error('impossible: the note just written cannot be read by its author');
-    return reply.code(201).send({ note: toNote(made, membership.userId) });
+    return reply.code(201).send({ note: made });
   }));
 
   app.patch('/v1/notes/:id', orgRoute(async ({ tx, membership, request, reply }) => {
@@ -178,16 +309,30 @@ export function registerNotes(app: FastifyInstance, orgRoute: OrgRouteWrapper): 
     const title = p.title !== undefined ? p.title : now.title;
     const body = p.body !== undefined ? p.body : now.body;
     if (title === null && body.trim() === '') return reply.code(400).send({ error: 'Write a title or something in the note.' });
-    const projectId = p.projectId !== undefined ? p.projectId : now.project_id;
-    if (p.projectId !== undefined && projectId !== null && !(await productionExists(tx, projectId))) {
+    if (p.projectId !== undefined && p.projectId !== null && !(await productionExists(tx, p.projectId))) {
       return reply.code(400).send({ error: 'That production is not in this studio.' });
     }
-    await tx`update notepad_notes set title = ${title}, body = ${body}, project_id = ${projectId},
-        pinned = ${p.pinned ?? now.pinned}, shared = ${p.shared ?? now.shared}, updated_at = now()
-      where id = ${id}::uuid`;
-    const after = await readOne(tx, id, membership.userId);
+    if (p.tags !== undefined) {
+      const foreign = await foreignTag(tx, p.tags);
+      if (foreign !== null) return reply.code(400).send({ error: foreign });
+    }
+    // Only the columns sent (see the header): a concurrent save of another field keeps its own.
+    const set: Record<string, unknown> = {};
+    if (p.title !== undefined) set['title'] = p.title;
+    if (p.body !== undefined) set['body'] = p.body;
+    if (p.projectId !== undefined) set['project_id'] = p.projectId;
+    if (p.pinned !== undefined) set['pinned'] = p.pinned;
+    if (p.shared !== undefined) set['shared'] = p.shared;
+    if (p.format !== undefined) set['format'] = p.format;
+    if (Object.keys(set).length > 0) {
+      await tx`update notepad_notes set ${tx(set, ...Object.keys(set))}, updated_at = now() where id = ${id}::uuid`;
+    } else {
+      await tx`update notepad_notes set updated_at = now() where id = ${id}::uuid`;
+    }
+    if (p.tags !== undefined) await writeTags(tx, membership.orgId, id, p.tags);
+    const after = await oneNote(tx, id, membership.userId);
     if (after === undefined) throw new Error('impossible: the note just changed cannot be read by its author');
-    return { note: toNote(after, membership.userId) };
+    return { note: after };
   }));
 
   app.delete('/v1/notes/:id', orgRoute(async ({ tx, membership, request, reply }) => {

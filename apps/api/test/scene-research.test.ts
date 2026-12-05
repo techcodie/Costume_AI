@@ -30,7 +30,7 @@ let drag = '';
 let narrator = '';
 
 type Who = 'me' | 'them';
-const call = (method: 'GET' | 'PUT', url: string, payload?: unknown, who: Who = 'me') => app.inject({
+const call = (method: 'GET' | 'PUT' | 'POST', url: string, payload?: unknown, who: Who = 'me') => app.inject({
   method, url,
   headers: { authorization: `Bearer ${app.jwt.sign({ sub: who === 'me' ? me : them })}`, 'x-org-id': who === 'them' ? OTHER : ORG },
   ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
@@ -47,6 +47,8 @@ interface Body {
   story: { hingeKey: string | null; endingKey: string | null; shape: string | null; system: { answers: unknown[]; notes: unknown[] }; culture: string };
   analysis: { scenes: Record<string, { brain: Record<string, number | null>; needs: Record<string, string[]>; focalContrastToSet: number | null; notChecked: { id: string }[] }>;
     film: { clues: unknown[] | null } };
+  design: { answers: Record<string, Record<string, string>>; process: string[];
+    anatomy: { genre: string; segment: number; name: string | null; note: string | null; weight: number | null; colour: string | null }[] };
 }
 
 beforeAll(async () => {
@@ -224,5 +226,93 @@ describe('an archived production', () => {
     expect(r.statusCode).toBe(409);
     expect(r.json()).toEqual({ error: ARCHIVED });
     expect(await owner`select 1 from scene_research_story where project_id = ${shelved}`).toHaveLength(0);
+  });
+});
+
+/*
+ * HIS DESIGN MAPPING (0163): the seven questions per scene, the design-thinking activities, and the genre segments
+ * a production rewrites. Every write answers with the whole fresh page, as the rest of Scene Research does.
+ */
+describe('his design mapping', () => {
+  const design = async (method: 'PUT' | 'POST', path: string, payload?: unknown): Promise<Body['design']> => {
+    const r = await call(method, at(path), payload);
+    expect(r.statusCode, r.body).toBe(200);
+    return (r.json() as Body).design;
+  };
+  const refused = async (method: 'PUT' | 'POST', path: string, payload: unknown, code = 400): Promise<string> => {
+    const r = await call(method, at(path), payload);
+    expect(r.statusCode, r.body).toBe(code);
+    return (r.json() as { error: string }).error;
+  };
+
+  it('keeps an answer per scene by its key, clears a blank one, and refuses an eighth question or a scene by row id', async () => {
+    const key = encodeURIComponent(KEYS[0] ?? '');
+    let d = await design('PUT', `/design/answers/${key}`, { question: 'purpose', answer: '  Show that she is alone in uniform.  ' });
+    expect(d.answers[KEYS[0] ?? '']).toEqual({ purpose: 'Show that she is alone in uniform.' });
+    // The other scenes have nothing: an answer is that scene's.
+    expect(d.answers[KEYS[1] ?? '']).toBeUndefined();
+    d = await design('PUT', `/design/answers/${key}`, { question: 'purpose', answer: '   ' });
+    expect(d.answers[KEYS[0] ?? '']).toBeUndefined();
+    expect(await refused('PUT', `/design/answers/${key}`, { question: 'budget', answer: 'x' })).toMatch(/question must be one of/);
+    expect(await refused('PUT', `/design/answers/${key}`, { question: null, answer: 'x' })).toMatch(/question must be one of/);
+    expect(await refused('PUT', `/design/answers/${key}`, { question: 'purpose', answer: 'x', extra: 1 })).toMatch(/unknown field/);
+    expect(await refused('PUT', '/design/answers/scene-1', { question: 'purpose', answer: 'x' })).toMatch(/named by its key/);
+    expect(await refused('PUT', `/design/answers/${encodeURIComponent(`p:${'f'.repeat(32)}`)}`, { question: 'purpose', answer: 'x' }, 404)).toMatch(/not in this draft/);
+  });
+
+  it('drafts only the empty answers, only from what the scene sheet says, and never constraints', async () => {
+    const raw = KEYS[1] ?? '';
+    const key = encodeURIComponent(raw);
+    // The team set three things on the scene sheet; intent and drama stay unset.
+    const r = await call('PUT', at(`/scenes/${key}`), { emotion: 'grief', focalCharacterId: vesna, light: 'one lamp' });
+    expect(r.statusCode, r.body).toBe(200);
+    // And wrote the message by hand.
+    await design('PUT', `/design/answers/${key}`, { question: 'message', answer: 'Written by hand.' });
+    const d = await design('POST', `/design/answers/${key}/draft`, {});
+    expect(d.answers[raw]).toEqual({
+      // Three lines: light dialogue.
+      audience: 'Viewers of this scene; they read the whole frame.',
+      message: 'Written by hand.',
+      context: 'INT. WAR ROOM - NIGHT, one lamp.',
+      success: 'A viewer reads "grief" from the garment within three seconds.',
+    });
+    // No intent, no drama: no purpose, no problem. Constraints are never drafted.
+    expect(Object.keys(d.answers[raw] ?? {})).not.toContain('purpose');
+    // Drafting again changes nothing that is written.
+    expect((await design('POST', `/design/answers/${key}/draft`, {})).answers[raw]).toEqual(d.answers[raw]);
+  });
+
+  it('ticks and unticks his activities, in his order, and refuses one he does not list', async () => {
+    await design('PUT', '/design/process', { activity: 'def1', done: true });
+    let d = await design('PUT', '/design/process', { activity: 'emp0', done: true });
+    expect(d.process).toEqual(['emp0', 'def1']);
+    d = await design('PUT', '/design/process', { activity: 'emp0', done: false });
+    expect(d.process).toEqual(['def1']);
+    expect(await refused('PUT', '/design/process', { activity: 'emp9', done: true })).toMatch(/activity must be one of his/);
+    expect(await refused('PUT', '/design/process', { activity: 'emp1', done: 'yes' })).toMatch(/done must be true or false/);
+  });
+
+  it('keeps a segment\'s name and note apart, goes back to his when both are cleared, and refuses his limits', async () => {
+    let d = await design('PUT', '/design/anatomy', { genre: 'Action', segment: 0, note: 'Our baseline: the greatcoat.' });
+    expect(d.anatomy).toEqual([{ genre: 'Action', segment: 0, name: null, note: 'Our baseline: the greatcoat.', weight: null, colour: null }]);
+    // A name sent alone leaves the note as it was; so do a share and a colour.
+    d = await design('PUT', '/design/anatomy', { genre: 'Action', segment: 0, name: 'Her look' });
+    d = await design('PUT', '/design/anatomy', { genre: 'Action', segment: 0, weight: 20, colour: '#A5D1A0' });
+    expect(d.anatomy).toEqual([{ genre: 'Action', segment: 0, name: 'Her look', note: 'Our baseline: the greatcoat.', weight: 20, colour: '#a5d1a0' }]);
+    d = await design('PUT', '/design/anatomy', { genre: 'Action', segment: 0, name: null, note: '', weight: null, colour: null });
+    expect(d.anatomy).toEqual([]);
+    expect(await refused('PUT', '/design/anatomy', { genre: 'Action', segment: 0, weight: 1 })).toMatch(/weight must be a whole number from 2 to 41/);
+    expect(await refused('PUT', '/design/anatomy', { genre: 'Action', segment: 0, colour: 'green' })).toMatch(/colour must be a colour/);
+    expect(await refused('PUT', '/design/anatomy', { genre: 'Western', segment: 0, note: 'x' })).toMatch(/genre must be one of/);
+    // Rom-com has six segments: 0 to 5.
+    expect(await refused('PUT', '/design/anatomy', { genre: 'Rom-com', segment: 6, note: 'x' })).toMatch(/segment must be a whole number from 0 to 5/);
+    expect(await refused('PUT', '/design/anatomy', { genre: 'Rom-com', segment: 1 })).toMatch(/nothing to change/);
+  });
+
+  it('is refused for an archived production, and writes nothing', async () => {
+    const r = await call('PUT', at('/design/process', shelved), { activity: 'emp0', done: true });
+    expect(r.statusCode).toBe(409);
+    expect(r.json()).toEqual({ error: ARCHIVED });
+    expect(await owner`select 1 from design_process where project_id = ${shelved}`).toHaveLength(0);
   });
 });

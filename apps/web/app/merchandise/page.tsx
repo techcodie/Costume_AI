@@ -16,6 +16,7 @@ import { PageShell } from '../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { MerchandiseWorkspace } from '../../components/MerchandiseWorkspace';
 import { MerchStudio, type StudioFigures } from '../../components/MerchStudio';
+import { MerchTabs } from '../../components/merch/MerchTabs';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 import { loadProjectTitles } from '../../lib/project-profile';
 import type { MerchandiseCollectionListResponse, MoodboardListResponse } from '../../lib/api';
@@ -98,6 +99,8 @@ export default async function MerchandisePage({
       <ApiUnreachable what="an empty collection list looks exactly like a project with no merchandise yet." />
     ) : (
       <>
+        {/* His 4 December tabs: this page is "Plan your movie merchandise". */}
+        <MerchTabs active="plan" />
         <MerchStudio
           figures={studio}
           collections={(data?.collections ?? []).map((c) => ({ id: c.id, name: c.name }))}

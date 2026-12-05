@@ -30,7 +30,7 @@ const headers = (who: 'me' | 'other' = 'me') => ({
 
 interface Card {
   id: string; name: string; projectId: string; projectTitle: string; sceneCount: number; speakingSceneCount: number;
-  costumeCount: number; measured: number; actors: string[]; photoUrl: string | null;
+  costumeCount: number; measured: number; actors: string[]; photoUrl: string | null; phone: string | null; whatsapp: string | null;
 }
 
 beforeAll(async () => {
@@ -67,6 +67,8 @@ beforeAll(async () => {
     values (${ORG}, ${ids['winter'] ?? ''}, ${ids['vesna'] ?? ''}, 168, 86, 70, 101, '6 UK')`;
   const [pf] = await owner<{ id: string }[]>`insert into performers (org_id, name, created_by) values (${ORG}, 'Anika Rao', ${userId}::uuid) returning id`;
   await owner`insert into character_performers (character_id, performer_id, org_id, linked_by) values (${ids['vesna'] ?? ''}, ${pf?.id ?? ''}, ${ORG}, ${userId}::uuid)`;
+  // The Identity tab's contact for VESNA only: a phone typed, no separate WhatsApp number.
+  await owner`insert into character_identity (character_id, org_id, phone, updated_by) values (${ids['vesna'] ?? ''}, ${ORG}, '+91 98200 11111', ${userId}::uuid)`;
   await owner`update projects set archived_at = now() where id = ${ids['archived'] ?? ''}::uuid`;
   app = await buildServer({ databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 2, storage: TEST_STORAGE });
   await app.ready();
@@ -89,8 +91,10 @@ describe('GET /v1/studio/characters', () => {
     ]);
     const vesna = body.characters.find((c) => c.id === ids['vesna']);
     expect(vesna).toMatchObject({ sceneCount: 12, speakingSceneCount: 9, costumeCount: 2, measured: 4, actors: ['Anika Rao'], photoUrl: null });
+    // The phone as typed on the Identity tab; nothing typed is null, never a made-up number.
+    expect(vesna).toMatchObject({ phone: '+91 98200 11111', whatsapp: null });
     const other = body.characters.find((c) => c.id === ids['vesna2']);
-    expect(other).toMatchObject({ projectId: ids['meridian'], costumeCount: 0, measured: 0, actors: [] });
+    expect(other).toMatchObject({ projectId: ids['meridian'], costumeCount: 0, measured: 0, actors: [], phone: null, whatsapp: null });
   });
 
   it('narrows to one production by id, and refuses an id that is not a uuid', async () => {

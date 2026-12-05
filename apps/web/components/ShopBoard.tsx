@@ -42,8 +42,10 @@ const kindOf = (k: string): { label: string; icon: string } => SHOP_KINDS.find((
 const SORTS = [['vendor', 'By workshop'], ['price_asc', 'Price: low to high'], ['price_desc', 'Price: high to low']] as const;
 type Sort = (typeof SORTS)[number][0];
 
-export function ShopBoard({ orgId, pieces, unreadVendors, productions, current }: {
+export function ShopBoard({ orgId, pieces, unreadVendors, productions, current, startKind }: {
   orgId: string;
+  /** A kind of workshop to open on (the menu's Fabrics, Embroidery & zari); one with no pieces opens on All. */
+  startKind?: string;
   pieces: ShopPiece[];
   /** Vendors whose catalogue could not be read: their pieces are missing, and the page says how many. */
   unreadVendors: number;
@@ -52,7 +54,7 @@ export function ShopBoard({ orgId, pieces, unreadVendors, productions, current }
 }): React.ReactElement {
   const { state, value: kept, save, error, reload } = useKeptCollection<ShopKept>(SHOP_COLLECTION, null, EMPTY_SHOP);
   const [q, setQ] = useState('');
-  const [kind, setKind] = useState('All');
+  const [kind, setKind] = useState(startKind !== undefined && pieces.some((p) => p.vendor.kind === startKind) ? startKind : 'All');
   const [sort, setSort] = useState<Sort>('vendor');
   const [onlySaved, setOnlySaved] = useState(false);
   const [projectId, setProjectId] = useState(productions.some((p) => p.id === current) ? current : productions[0]?.id ?? '');

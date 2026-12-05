@@ -43,13 +43,13 @@ test.describe("the navigation is the design's", () => {
     expect(keysOf('Inspiration')).toEqual(['content', 'settings']);
     // No group starts folded: every page stays one click away until the viewer folds one.
     expect(GROUPS.filter((g) => g.collapsed === true)).toEqual([]);
-    // The design's labels, exactly, where they make no claim the app cannot keep — "Pinterest board" is the teacher's name for the board page.
+    // The design's labels, exactly, where they make no claim the app cannot keep — "Pinterest mood board" is the teacher's 4 December name for the board page.
     const nameOf = (key: string): string | undefined =>
       GROUPS.flatMap((g) => g.items).find((i) => i.key === key)?.name;
     expect([nameOf('designer'), nameOf('content-studio'), nameOf('houses'), nameOf('report-library'), nameOf('vendors'), nameOf('dh-articles'), nameOf('dh-moodboards')])
-      .toEqual(['Designer House', 'My Canvas', 'Production House Directory', 'Reports', 'Tailor Network', 'Articles & knowledge', 'Pinterest board']);
-    // preview36's "3D design & styling" too: the try-on turns its figure to three sides and says so (D45's label overruled).
-    expect(nameOf('dh-styling')).toBe('3D design & styling');
+      .toEqual(['Designer House', 'My Canvas', 'Production House Directory', 'Reports', 'Tailor Network', 'Articles & knowledge', 'Pinterest mood board']);
+    // His 4 December "Design customizations and styling" opens today's try-on until his new page is built.
+    expect(nameOf('dh-styling')).toBe('Design customizations and styling');
   });
 
   /*

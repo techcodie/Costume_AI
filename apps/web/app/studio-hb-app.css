@@ -32,3 +32,26 @@
   .hb-report .hb-card { break-inside: avoid; background: #fff; border: 1px solid var(--hb-line); }
   .hb-report .hb-wrap { padding: 0; max-width: none; }
 }
+
+/* THE BUDGET REPORT ON A PHONE (the hand-over's screenshots, 4 December 2026): its six-column tables are wider than
+   390px, and the whole page scrolled sideways for them. On a screen each card scrolls its own table instead; on
+   paper nothing changes. */
+@media screen and (max-width: 760px) {
+  .hb-report .hb-wrap { padding: 16px 12px 40px; }
+  .hb-report .hb-card { overflow-x: auto; }
+}
+
+/* HIS NARROW LAYOUTS (the hand-over's screenshots, 4 December 2026). Below 1100px and 700px his grids drop to `1fr`,
+   whose floor is the widest child's own width, and on a phone his tables are 640px wide (his `.hb-tbl` rule) so that
+   they scroll in his `.hb-sc` boxes. On Budgeting four tables had no box (components/hb/BudgetTabs.tsx has them now),
+   and either way the `1fr` floor widened the column to the table: Allocation by head was cut off at the edge. Each
+   grid's children take the column's width instead. */
+.hb-bgrid > *, .hb-grid > * { min-width: 0; }
+/* And so a table wider than its column scrolls in his box at every width, not only below 700px where his rule
+   turns it on: with the column no longer growing to the table, a box that did not scroll would let it overflow. */
+.hb-root .hb-sc { overflow-x: auto; }
+
+/* Size Universe: the chart beside its 320px model preview. On a phone that left the chart 22px, a few letters a line;
+   below 1100px, where his own budget grid stacks, they stack too. */
+.hb-grid.hb-sz { grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+@media (max-width: 1100px) { .hb-grid.hb-sz { grid-template-columns: minmax(0, 1fr); } }

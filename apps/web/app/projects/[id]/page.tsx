@@ -60,7 +60,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       <div className="pc-root pc-own">
         <div className="pc-wrap">
           <ProjectView
-            p={{ id: p.id, title: p.title, status: p.status, director: p.director, contentType: p.contentType, contentLabel: p.contentLabel, houseName: p.houseName, scenes: p.scenes, scripts: p.scripts }}
+            p={{ id: p.id, title: p.title, status: p.status, director: p.director, contentType: p.contentType, contentLabel: p.contentLabel, houseName: p.houseName, scenes: p.scenes, scripts: p.scripts, coverUrl: p.coverUrl }}
             details={details !== null && details.ok ? details.body : null}
             stars={stars !== null && stars.ok ? stars.body.items ?? [] : null}
             members={team !== null && team.ok ? team.body.items ?? [] : null}
