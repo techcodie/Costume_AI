@@ -28,6 +28,7 @@ Each step says what it prints when it worked. If something prints anything else,
 cd /opt/costume-ai && ls
 pm2 ls | grep costume
 node -v && (pnpm -v || corepack pnpm -v)
+df -h /opt
 docker compose -f compose.yml ps
 docker compose -f compose.yml exec -T postgres psql -U costume -d costume -Atc \
   "select name from costume_meta.migrations order by name desc limit 3"
@@ -36,6 +37,7 @@ docker compose -f compose.yml exec -T postgres psql -U costume -d costume -Atc \
 **When it worked:**
 - `costume-api` and `costume-web` show as `online`.
 - Node is 22.
+- `df -h /opt` shows at least `4G` under Avail: the new folder and its build need about that much. Less, and the build stops half-way; free space first.
 - The last line shows the newest migration the live database has, probably `0144_…`.
 
 If the user or database is not `costume`, read them from `compose.yml`, never from `.env`.
@@ -115,7 +117,7 @@ curl -s -o /dev/null -w 'api %{http_code}\n' http://127.0.0.1:3251/health
 
 Then, in a browser at https://costumedesigner.live:
 1. Sign in as `designer@costumeai.studio`.
-2. Open each of these: Characters, a production's page, Plan a collection (My Space), the Notepad (top bar), and Movie Merchandise ▸ My selected.
+2. Open each of these: Characters, a production's page, Plan a collection (My Space), Design Mapping (Design Studio), the Notepad (top bar), and Movie Merchandise ▸ My selected.
 
 ## 7 · If anything is wrong: put the old folder back
 
