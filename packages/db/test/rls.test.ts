@@ -216,7 +216,10 @@ describe('the enforcement flags themselves', () => {
      */
     const UNDER_PUBLISHED = ['public_portfolio_works', 'portfolio_reviews'];
     /** Table → the column its policy compares with app.current_org() (one whose CHECK forbids an org id). */
-    const CMS_FUNCTIONS_ONLY: Record<string, string> = { cms_admin_invites: 'email', cms_role_permissions: 'role' };
+    const CMS_FUNCTIONS_ONLY: Record<string, string> = {
+      cms_admin_invites: 'email', cms_role_permissions: 'role',
+      user_kyc_documents: 'kind', login_events: 'device', user_events: 'level',
+    };
     const TWO_PARTY: Record<string, [string, string]> = {
       lead_applications: ['poster_org_id', 'applicant_org_id'],
       hire_requests: ['poster_org_id', 'requester_org_id'],

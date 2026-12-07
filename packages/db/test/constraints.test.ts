@@ -10454,6 +10454,61 @@ describe('design mapping (0163)', () => {
   });
 });
 
+describe('sir’s CMS, the people (0165)', () => {
+  const person = async (email: string): Promise<string> => (await sql<{ id: string }[]>`insert into users (email) values (${email}) returning id`)[0]?.id ?? '';
+
+  it.each([
+    ['users_phone_usable', { phone: 'call me' }],
+    ['users_place_usable', { city: '   ' }],
+    ['users_place_usable', { country: 'x'.repeat(81) }],
+    ['users_approval_valid', { approval: 'maybe' }],
+    ['users_kyc_status_valid', { kyc_status: 'done' }],
+  ] as [string, Record<string, string>][])('%s refuses its bad value', async (name, over) => {
+    const id = await person(`people-${name}-${Object.keys(over)[0] ?? ''}-${Math.random().toString(36).slice(2)}@test`);
+    await expectCheckViolation(name, () => sql`update users set ${sql(over)} where id = ${id}`);
+  });
+
+  it('platform_settings_signups_approval takes true or false and nothing else', async () => {
+    await expectCheckViolation('platform_settings_signups_approval', () => sql`update platform_settings set value = '"yes"'::jsonb where key = 'signups.needApproval'`);
+    await expectCheckViolation('platform_settings_signups_approval', () => sql`update platform_settings set value = null where key = 'signups.needApproval'`);
+  });
+
+  it.each([
+    ['user_kyc_documents_kind_valid', { kind: 'passport' }],
+    ['user_kyc_documents_key_shape', { storage_key: 'orgs/x/kyc.png' }],
+    ['user_kyc_documents_sha_shape', { sha256: 'abc' }],
+    ['user_kyc_documents_size_valid', { byte_size: '0' }],
+    ['user_kyc_documents_type_valid', { content_type: 'image/gif' }],
+  ] as [string, Record<string, string>][])('%s refuses its bad row', async (name, over) => {
+    const id = await person(`kyc-${name}@test`);
+    const sha = 'a'.repeat(64);
+    await expectCheckViolation(name, () => sql`insert into user_kyc_documents ${sql({ user_id: id, kind: 'pan', storage_key: `kyc/${id}/${sha}`, sha256: sha, byte_size: '1000', content_type: 'image/png', ...over })}`);
+  });
+
+  it.each([
+    ['login_events_device_shape', { device: 'Mozilla/5.0 (X11)' }],
+  ] as [string, Record<string, string>][])('%s refuses free text as a device', async (name, over) => {
+    await expectCheckViolation(name, () => sql`insert into login_events ${sql({ ok: 'true', device: 'Chrome · Windows', ...over })}`);
+  });
+
+  it('login_events_place_needs_person: a failed sign-in for nobody names no place', async () => {
+    await expectCheckViolation('login_events_place_needs_person', () => sql`insert into login_events (user_id, ok, device, city) values (null, false, 'Chrome · Windows', 'Mumbai')`);
+    await expect(sql`insert into login_events (user_id, ok, device) values (null, false, 'Chrome · Windows')`).resolves.toBeDefined();
+  });
+
+  it.each([
+    ['user_events_module_usable', { module: ' ' }],
+    ['user_events_action_usable', { action: '' }],
+    ['user_events_item_usable', { item: '  ' }],
+    ['user_events_path_shape', { path: 'home' }],
+    ['user_events_level_valid', { level: 'debug' }],
+    ['user_events_device_shape', { device: 'curl/8.0' }],
+    ['user_events_ms_range', { ms: '-1' }],
+  ] as [string, Record<string, string>][])('%s refuses its bad row', async (name, over) => {
+    await expectCheckViolation(name, () => sql`insert into user_events ${sql({ user_id: userId, module: 'Notepad', action: 'Opened Notepad', device: 'Chrome · Mac', ...over })}`);
+  });
+});
+
 describe('the CMS foundation (0164)', () => {
   /*
    * Sir's admin panel: which admin (users.admin_role, kept in step with
@@ -11668,6 +11723,19 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['cms_admin_invites', 'role', 'cms_admin_invites_role_valid'],
     ['cms_role_permissions', 'role', 'cms_role_permissions_role_valid'],
     ['cms_role_permissions', 'module', 'cms_role_permissions_module_valid'],
+    // 0165: bare expressions over these columns, sound only while each is NOT NULL.
+    ['users', 'approval', 'users_approval_valid'],
+    ['users', 'kyc_status', 'users_kyc_status_valid'],
+    ['user_kyc_documents', 'kind', 'user_kyc_documents_kind_valid'],
+    ['user_kyc_documents', 'storage_key', 'user_kyc_documents_key_shape'],
+    ['user_kyc_documents', 'sha256', 'user_kyc_documents_sha_shape'],
+    ['user_kyc_documents', 'byte_size', 'user_kyc_documents_size_valid'],
+    ['user_kyc_documents', 'content_type', 'user_kyc_documents_type_valid'],
+    ['login_events', 'device', 'login_events_device_shape'],
+    ['user_events', 'module', 'user_events_module_usable'],
+    ['user_events', 'action', 'user_events_action_usable'],
+    ['user_events', 'level', 'user_events_level_valid'],
+    ['user_events', 'device', 'user_events_device_shape'],
     ['health_checks', 'check_key', 'health_checks_key_valid'],
     ['health_checks', 'state', 'health_checks_state_valid'],
     ['health_checks', 'ok', 'health_checks_ok_is_state'],
@@ -14139,6 +14207,16 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        */
       'users_admin_role_valid', 'users_admin_role_iff_admin', 'cms_admin_invites_email_shape', 'cms_admin_invites_role_valid',
       'cms_admin_invites_name_usable', 'cms_role_permissions_role_valid', 'cms_role_permissions_module_valid',
+      /*
+       * 0165 · the people. Phone, place and an event's item and ms open on IS NULL; approval, KYC state, the
+       * documents' columns, a device, a level, a module and an action are NOT NULL (pinned above); the setting's
+       * CHECK decides its key first; a failed sign-in's place is decided by IS [NOT] NULL, which is total.
+       */
+      'users_phone_usable', 'users_place_usable', 'users_approval_valid', 'users_kyc_status_valid', 'platform_settings_signups_approval',
+      'user_kyc_documents_kind_valid', 'user_kyc_documents_key_shape', 'user_kyc_documents_sha_shape', 'user_kyc_documents_size_valid',
+      'user_kyc_documents_type_valid', 'login_events_device_shape', 'login_events_place_needs_person',
+      'user_events_module_usable', 'user_events_action_usable', 'user_events_item_usable', 'user_events_path_shape',
+      'user_events_level_valid', 'user_events_device_shape', 'user_events_ms_range',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

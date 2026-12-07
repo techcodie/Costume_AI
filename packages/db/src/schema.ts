@@ -109,6 +109,16 @@ export const users = pgTable('users', {
   disabledReason: text('disabled_reason'),
   /** 0164. Which admin (sir's six roles); set exactly when is_platform_admin is, by trigger. */
   adminRole: text('admin_role'),
+  /** 0165. A person's phone and place, for sir's Users page: set by them on Settings or by an admin. */
+  phone: text('phone'),
+  country: text('country'),
+  state: text('state'),
+  city: text('city'),
+  /** 0165. approved | pending | rejected. Pending only while signups.needApproval is on. */
+  approval: text('approval').notNull().default('approved'),
+  approvalDecidedAt: timestamp('approval_decided_at', { withTimezone: true }),
+  /** 0165. not_submitted | pending | verified | rejected. */
+  kycStatus: text('kyc_status').notNull().default('not_submitted'),
 }, (t) => [
   uniqueIndex('users_email_key').on(t.email),
 ]);
@@ -6736,6 +6746,48 @@ export const cmsAdminInvites = pgTable('cms_admin_invites', {
   name: text('name'),
   role: text('role').notNull(),
   invitedBy: uuid('invited_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0165 · a person's Aadhaar or PAN card for sir's KYC check, one of each; functions only. */
+export const userKycDocuments = pgTable('user_kyc_documents', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull(),
+  kind: text('kind').notNull(),
+  storageKey: text('storage_key').notNull(),
+  sha256: text('sha256').notNull(),
+  byteSize: bigint('byte_size', { mode: 'number' }).notNull(),
+  contentType: text('content_type').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0165 · every sign-in, failed or not; the place is the person's own at that moment. Functions only. */
+export const loginEvents = pgTable('login_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id'),
+  ok: boolean('ok').notNull(),
+  ip: inet('ip'),
+  device: text('device').notNull(),
+  country: text('country'),
+  state: text('state'),
+  city: text('city'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0165 · what people do: a page opened, a sign-in, a sign-out. Sir's Activity log and Usage analytics. Functions only. */
+export const userEvents = pgTable('user_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull(),
+  /** The studio the person was working in, for the record; not an org scope. */
+  inOrg: uuid('in_org'),
+  module: text('module').notNull(),
+  action: text('action').notNull(),
+  item: text('item'),
+  path: text('path'),
+  level: text('level').notNull().default('info'),
+  ip: inet('ip'),
+  device: text('device').notNull(),
+  ms: integer('ms'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
