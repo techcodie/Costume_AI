@@ -40,8 +40,10 @@ async function forward(request: Request, method: string, path: string, authed: b
   }).catch(() => null);
   if (upstream === null) return NextResponse.json({ error: 'The studio could not be reached. Try again.' }, { status: 503 });
   if (upstream.status === 204) return new NextResponse(null, { status: 204 });
-  const answer = await upstream.json().catch(() => ({})) as IssuedSession & { error?: string; persona?: string | null };
+  const answer = await upstream.json().catch(() => ({})) as IssuedSession & { error?: string; persona?: string | null; pending?: boolean; message?: string };
   if (!upstream.ok || !sets) return NextResponse.json(answer, { status: upstream.status });
+  /* Sir's approval queue (0165): a sign-up that waits for an admin issues no session, so no cookie is set from it. */
+  if (answer.pending === true) return NextResponse.json({ pending: true, message: answer.message ?? '' }, { status: upstream.status });
   const response = NextResponse.json({ ok: true, persona: answer.persona ?? null, orgId: answer.orgId, projectId: answer.projectId }, { status: upstream.status });
   setSessionCookies(response, answer);
   return response;
