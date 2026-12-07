@@ -1113,7 +1113,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerCmsPeople(app, orgRoute, { publicUrl: options.publicUrl ?? 'http://localhost:3000', sessions, storage });
   registerCmsContent(app, orgRoute, storage);
   registerCmsCommerce(app, orgRoute);
-  registerCmsSite(app, orgRoute, sql);
+  registerCmsSite(app, orgRoute, sql, { storage });
   // Update 5, Prompt 16a: the studio's control room.
   const presence = presenceFrom(options.environment ?? process.env, {
     mail: options.mail != null, razorpay: options.razorpay != null, stock: (options.stock ?? null) !== null,

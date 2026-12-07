@@ -30,14 +30,22 @@ export async function send<T = unknown>(path: string, method: 'POST' | 'PUT' | '
   return { error: answer?.error ?? 'Nothing was changed.', value: null };
 }
 
-/** Upload one file to the CMS's own image store; answers the stored key or the server's sentence. */
+/**
+ * Upload one picture to the CMS's own image store (0167's POST /v1/admin/cms/images, JSON) and answer its
+ * PERMANENT address, /api/cms-image/<sha256> (0174) — the one a page may keep. A storage link lasts an hour.
+ */
 export async function uploadImage(file: File, purpose: string): Promise<{ error: string | null; key: string | null; url: string | null }> {
-  const form = new FormData();
-  form.set('purpose', purpose);
-  form.set('file', file);
-  const r = await fetch('/api/admin/cms/images', { method: 'POST', body: form }).catch(() => null);
-  const answer = r === null ? null : ((await r.json().catch(() => null)) as { key?: string; url?: string; error?: string } | null);
-  if (r !== null && r.ok && typeof answer?.key === 'string') return { error: null, key: answer.key, url: answer.url ?? null };
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) return { error: 'Upload a JPG, PNG or WebP image.', key: null, url: null };
+  const dataUrl = await new Promise<string | null>((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  });
+  if (dataUrl === null) return { error: 'That file could not be read.', key: null, url: null };
+  const r = await fetch('/api/admin/cms/images', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ dataUrl, purpose }) }).catch(() => null);
+  const answer = r === null ? null : ((await r.json().catch(() => null)) as { sha?: string; error?: string } | null);
+  if (r !== null && r.ok && typeof answer?.sha === 'string') return { error: null, key: `cms/${answer.sha}`, url: `/api/cms-image/${answer.sha}` };
   return { error: answer?.error ?? 'The image was not stored.', key: null, url: null };
 }
 

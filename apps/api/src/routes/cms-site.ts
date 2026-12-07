@@ -37,6 +37,7 @@ import type postgres from 'postgres';
 import type { OrgRouteWrapper } from '../app.js';
 import { readBlocks } from '../cms/blocks.js';
 import { cms, cmsJson, isReply, str } from './cms.js';
+import type { Storage } from '../storage.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -68,7 +69,7 @@ function catalogue(raw: unknown): { top: string[]; utility: string[]; side: { ke
   return { top, utility, side: groups };
 }
 
-export function registerCmsSite(app: FastifyInstance, orgRoute: OrgRouteWrapper, sql: postgres.Sql): void {
+export function registerCmsSite(app: FastifyInstance, orgRoute: OrgRouteWrapper, sql: postgres.Sql, options: { storage: Storage }): void {
   /* ── his panel ── */
   app.get('/v1/admin/cms/site', orgRoute(async ({ tx, request, reply }) => cmsJson(tx, request, reply, (sp) => sp`select app.cms_site() as v`)));
 
@@ -256,6 +257,15 @@ export function registerCmsSite(app: FastifyInstance, orgRoute: OrgRouteWrapper,
     const [row] = await sql<{ v: unknown }[]>`select app.site_page_view(${slug}) as v`;
     if (row?.v == null) return reply.code(404).send({ error: 'There is no such page.' });
     return reply.header('cache-control', 'no-store').send({ page: row.v });
+  });
+
+  /* 0174 · a CMS picture's permanent address: a fresh storage link on every request, for a picture the CMS recorded. */
+  app.get('/v1/site/images/:sha', async (request, reply) => {
+    const { sha } = request.params as { sha: string };
+    if (!/^[0-9a-f]{64}$/.test(sha)) return reply.code(404).send({ error: 'There is no such picture.' });
+    const [row] = await sql<{ v: string | null }[]>`select app.site_image(${sha}) as v`;
+    if (row?.v == null) return reply.code(404).send({ error: 'There is no such picture.' });
+    return reply.header('cache-control', 'no-store').send({ url: options.storage.presignDownload(`cms/${sha}`, 3600).url });
   });
 
   app.get('/v1/site/banners', async (_request, reply) => {
