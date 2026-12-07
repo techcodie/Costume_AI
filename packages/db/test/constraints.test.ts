@@ -8112,6 +8112,117 @@ describe('messaging (0124): every CHECK refuses its bad row, by name', () => {
   });
 });
 
+describe('the People pages (0177): every CHECK refuses its bad row, by name', () => {
+  const OTHER = 'c7c7c7c7-c7c7-4c7c-8c7c-c7c7c7c7c7c7';
+  const ids = { group: '', query: '', post: '', lead: '' };
+  const insert = (table: string, row: Record<string, unknown>) => () => sql`insert into ${sql(table)} ${sql(row as Record<string, string>)}`;
+  const one = async (q: Promise<{ id: string }[]>): Promise<string> => (await q)[0]?.id ?? '';
+  const fresh = (): string => globalThis.crypto.randomUUID();
+  beforeAll(async () => {
+    await sql`insert into orgs (id, org_id, name) values (${OTHER}, ${OTHER}, 'Other People Studio') on conflict do nothing`;
+    ids.group = await one(sql`insert into discussion_groups (org_id, project_id, name, created_by) values (${ORG}, ${projectId}, 'Studio huddle', ${userId}) returning id`);
+    ids.query = await one(sql`insert into discussion_queries (org_id, group_id, title, created_by) values (${ORG}, ${ids.group}, 'Where is the steamer?', ${userId}) returning id`);
+    ids.post = await one(sql`insert into forum_posts (country, poster_org_id, author_user_id, author_name, title) values ('IN', ${ORG}, ${userId}, 'Vesna', 'Zari in small lots') returning id`);
+    ids.lead = await one(sql`insert into leads (org_id, title, category, created_by) values (${ORG}, 'Dressers for a shoot', 'Other', ${userId}) returning id`);
+  });
+  const base: Record<string, () => Record<string, unknown>> = {
+    discussion_groups: () => ({ org_id: ORG, project_id: projectId, name: 'Fittings', created_by: userId }),
+    discussion_messages: () => ({ org_id: ORG, group_id: ids.group, author_id: userId, body: 'Fittings at eleven' }),
+    discussion_queries: () => ({ org_id: ORG, group_id: ids.group, title: 'Who has the cuff notes?', created_by: userId }),
+    discussion_query_replies: () => ({ org_id: ORG, query_id: ids.query, body: 'On the rail', by_user: userId }),
+    forum_posts: () => ({ country: 'IN', poster_org_id: ORG, author_user_id: userId, author_name: 'Vesna', title: 'A topic' }),
+    forum_replies: () => ({ post_id: ids.post, poster_org_id: OTHER, author_user_id: userId, author_name: 'Vesna', body: 'Following' }),
+    leads: () => ({ org_id: ORG, title: 'A requirement', category: 'Other', created_by: userId }),
+    public_leads: () => ({ poster_org_id: ORG, poster_name: 'Studio', title: 'A requirement', category: 'Other', status: 'open' }),
+  };
+  const CASES: [string, string, Record<string, unknown>][] = [
+    ['discussion_groups_description_usable', 'discussion_groups', { description: ' ' }],
+    ['discussion_messages_moodboard_named', 'discussion_messages', { moodboard_id: fresh() }],
+    ['discussion_messages_moodboard_title_usable', 'discussion_messages', { moodboard_title: ' ' }],
+    ['discussion_messages_has_content', 'discussion_messages', { body: null }],
+    ['discussion_queries_title_usable', 'discussion_queries', { title: ' ' }],
+    ['discussion_queries_body_usable', 'discussion_queries', { body: '' }],
+    ['discussion_queries_state_valid', 'discussion_queries', { state: 'closed' }],
+    ['discussion_queries_answered_dated', 'discussion_queries', { state: 'answered' }],
+    ['discussion_queries_moodboard_named', 'discussion_queries', { moodboard_id: fresh() }],
+    ['discussion_queries_moodboard_title_usable', 'discussion_queries', { moodboard_title: ' ' }],
+    ['discussion_query_replies_body_usable', 'discussion_query_replies', { body: ' ' }],
+    ['forum_posts_country_valid', 'forum_posts', { country: 'XX' }],
+    ['forum_posts_author_name_usable', 'forum_posts', { author_name: ' ' }],
+    ['forum_posts_author_role_usable', 'forum_posts', { author_role: ' ' }],
+    ['forum_posts_title_usable', 'forum_posts', { title: ' ' }],
+    ['forum_posts_body_usable', 'forum_posts', { body: '' }],
+    ['forum_replies_author_name_usable', 'forum_replies', { author_name: ' ' }],
+    ['forum_replies_body_usable', 'forum_replies', { body: ' ' }],
+    ['leads_role_valid', 'leads', { role: 'Juggler' }],
+    ['leads_engagement_valid', 'leads', { engagement: 'Per hour' }],
+    ['leads_crew_range', 'leads', { crew: 0 }],
+    ['leads_duration_usable', 'leads', { duration_text: ' ' }],
+    ['leads_start_usable', 'leads', { start_text: '' }],
+    ['leads_skills_bounded', 'leads', { skills: Array.from({ length: 13 }, (_, i) => `s${i}`) }],
+    ['leads_whatsapp_shape', 'leads', { whatsapp: '98765 43210' }],
+    ['public_leads_role_valid', 'public_leads', { role: 'Juggler' }],
+    ['public_leads_engagement_valid', 'public_leads', { engagement: 'Per hour' }],
+    ['public_leads_crew_range', 'public_leads', { crew: 501 }],
+    ['public_leads_duration_usable', 'public_leads', { duration_text: ' ' }],
+    ['public_leads_start_usable', 'public_leads', { start_text: ' ' }],
+    ['public_leads_skills_bounded', 'public_leads', { skills: Array.from({ length: 13 }, (_, i) => `s${i}`) }],
+    ['public_leads_whatsapp_shape', 'public_leads', { whatsapp: '+0123456789' }],
+    ['public_leads_poster_kind_valid', 'public_leads', { poster_kind: 'Circus' }],
+    ['public_leads_pictures_bounded', 'public_leads', { picture_keys: ['a', 'b', 'c'] }],
+  ];
+
+  /** A public copy needs a lead of its own: one copy per lead. */
+  const withLead = async (table: string, row: Record<string, unknown>): Promise<Record<string, unknown>> => (table === 'public_leads'
+    ? { ...row, lead_id: await one(sql`insert into leads (org_id, title, category, created_by) values (${ORG}, 'Fresh', 'Other', ${userId}) returning id`) }
+    : row);
+
+  it.each(CASES)('%s refuses its bad row', async (name, table, over) => {
+    const make = base[table];
+    if (make === undefined) throw new Error(`no base row for ${table}`);
+    await expectCheckViolation(name, insert(table, await withLead(table, { ...make(), ...over })));
+  });
+
+  it('a valid base row is accepted for every table, so each refusal above is the CHECK and not the base', async () => {
+    for (const [table, make] of Object.entries(base)) await expect(insert(table, await withLead(table, make()))()).resolves.toBeDefined();
+  });
+
+  it('a NULL decides nothing it should not: each nullable column is accepted empty, and a whole row is accepted', async () => {
+    // Every new column is nullable or defaulted, so a lead and a message written before 0177 still stand.
+    await expect(insert('leads', { ...base['leads']?.(), role: null, engagement: null, crew: null, duration_text: null, start_text: null, whatsapp: null })()).resolves.toBeDefined();
+    await expect(insert('leads', { ...base['leads']?.(), role: 'Dresser', engagement: 'Per day', crew: 6, duration_text: '3 days', start_text: 'Next week',
+      skills: ['Fast changes'], whatsapp: '+919876543210' })()).resolves.toBeDefined();
+    await expect(insert('leads', { ...base['leads']?.(), whatsapp: '00919876543210' })()).resolves.toBeDefined();
+    await expect(insert('discussion_messages', { ...base['discussion_messages']?.(), body: null, moodboard_title: 'Haveli at dusk' })()).resolves.toBeDefined();
+  });
+
+  it('a query is answered exactly when it says when', async () => {
+    await expect(insert('discussion_queries', { ...base['discussion_queries']?.(), state: 'answered', answered_at: new Date() })()).resolves.toBeDefined();
+    await expectCheckViolation('discussion_queries_answered_dated', insert('discussion_queries', { ...base['discussion_queries']?.(), state: 'open', answered_at: new Date() }));
+  });
+
+  it('a like, a mute and a saved requirement are each kept once per person', async () => {
+    const pub = await one(sql`insert into public_leads (lead_id, poster_org_id, poster_name, title, category, status)
+      values (${ids.lead}::uuid, ${ORG}, 'Studio', 'Dressers', 'Other', 'open') returning id`);
+    for (const [table, row, unique] of [
+      ['discussion_query_likes', { org_id: ORG, query_id: ids.query, user_id: userId }, 'discussion_query_likes_once'],
+      ['discussion_mutes', { org_id: ORG, group_id: ids.group, user_id: userId }, 'discussion_mutes_once'],
+      ['forum_likes', { org_id: ORG, post_id: ids.post, user_id: userId }, 'forum_likes_once'],
+      ['gig_saves', { org_id: ORG, user_id: userId, public_lead_id: pub }, 'gig_saves_once'],
+    ] as const) {
+      await insert(table, row)();
+      let caught: { code?: string; constraint_name?: string } | undefined;
+      try {
+        await insert(table, row)();
+      } catch (error) {
+        caught = error as { code?: string; constraint_name?: string };
+      }
+      expect(caught?.code, `a second ${table} row for one person was ACCEPTED`).toBe('23505');
+      expect(caught?.constraint_name).toBe(unique);
+    }
+  });
+});
+
 describe('portals (0125): every CHECK refuses its bad row, by name', () => {
   const ids = { costume: '', review: '', round: '', file: '', board: '' };
   let n = 0;
@@ -14761,6 +14872,22 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'cms_menu_items_says_what', 'cms_menu_items_removed_is_code', 'cms_menu_items_page_is_added',
       'cms_banners_page_valid', 'cms_banners_title_usable', 'cms_banners_text_bounded', 'cms_banners_tint_hex',
       'cms_notices_kind_valid', 'cms_notices_title_usable', 'cms_notices_text_bounded', 'cms_notices_dates_ordered',
+      /*
+       * 0177 · the People pages. Every nullable column opens on IS NULL (a room's line, a mood board's id and title,
+       * a query's body and answer time, a forum role and body, every crew-requirement field, a poster's kind); every
+       * NOT NULL column a CHECK reads says IS NOT NULL first (a query's title and state, a reply's body, a forum
+       * post's country, name and title, the skills and pictures arrays). "Answered dated" compares two total
+       * booleans. One refusal test each above, and a test watching each NULL be accepted.
+       */
+      'discussion_groups_description_usable', 'discussion_messages_moodboard_named', 'discussion_messages_moodboard_title_usable',
+      'discussion_queries_title_usable', 'discussion_queries_body_usable', 'discussion_queries_state_valid', 'discussion_queries_answered_dated',
+      'discussion_queries_moodboard_named', 'discussion_queries_moodboard_title_usable', 'discussion_query_replies_body_usable',
+      'forum_posts_country_valid', 'forum_posts_author_name_usable', 'forum_posts_author_role_usable', 'forum_posts_title_usable',
+      'forum_posts_body_usable', 'forum_replies_author_name_usable', 'forum_replies_body_usable',
+      'leads_role_valid', 'leads_engagement_valid', 'leads_crew_range', 'leads_duration_usable', 'leads_start_usable', 'leads_skills_bounded',
+      'leads_whatsapp_shape', 'public_leads_role_valid', 'public_leads_engagement_valid', 'public_leads_crew_range', 'public_leads_duration_usable',
+      'public_leads_start_usable', 'public_leads_skills_bounded', 'public_leads_whatsapp_shape', 'public_leads_poster_kind_valid',
+      'public_leads_pictures_bounded',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

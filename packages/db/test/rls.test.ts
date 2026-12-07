@@ -208,7 +208,9 @@ describe('the enforcement flags themselves', () => {
      *
      * A write policy on any of them, or a widened read, fails HERE.
      */
-    const PUBLISHED = ['public_leads', 'public_profiles', 'public_listings', 'public_catalogue_items', 'public_portfolios'];
+    const PUBLISHED = ['public_leads', 'public_profiles', 'public_listings', 'public_catalogue_items', 'public_portfolios',
+      // 0177 · the Global forum: a discussion and its replies, by every studio, written only by app.forum_post / app.forum_reply.
+      'forum_posts', 'forum_replies'];
     /*
      * 0143 · the Community's portfolios. A published portfolio's works and its reviews
      * have no hidden_at of their own: they are read only while their portfolio is

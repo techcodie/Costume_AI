@@ -5984,6 +5984,8 @@ export const discussionGroups = pgTable('discussion_groups', {
   clientId: text('client_id'),
   name: text('name').notNull(),
   kind: text('kind').notNull().default('custom'),
+  /** 0177 — what the room is for, in a line (sir's 7 December "What is it for?"). */
+  description: text('description'),
   createdBy: uuid('created_by').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -6009,6 +6011,9 @@ export const discussionMessages = pgTable('discussion_messages', {
   authorId: uuid('author_id').notNull(),
   body: text('body'),
   fileId: uuid('file_id'),
+  /** 0177 — a mood board shared in the chat: its id (NULL once the board is deleted) and its title when shared. */
+  moodboardId: uuid('moodboard_id'),
+  moodboardTitle: text('moodboard_title'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   editedAt: timestamp('edited_at', { withTimezone: true }),
 });
@@ -6042,6 +6047,90 @@ export const discussionReads = pgTable('discussion_reads', {
   groupId: uuid('group_id').notNull(),
   userId: uuid('user_id').notNull(),
   readAt: timestamp('read_at', { withTimezone: true }).notNull(),
+});
+
+/**
+ * 0177 — sir's 7 December room: a Queries tab beside the chat. A query is open
+ * or answered (answered exactly when `answered_at` is set), may be marked
+ * important, may carry a mood board, and has replies and likes. A person may
+ * mute a room: they are not notified of its messages.
+ */
+export const discussionQueries = pgTable('discussion_queries', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  groupId: uuid('group_id').notNull(),
+  title: text('title').notNull(),
+  body: text('body'),
+  state: text('state').notNull().default('open'),
+  important: boolean('important').notNull().default(false),
+  moodboardId: uuid('moodboard_id'),
+  moodboardTitle: text('moodboard_title'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt,
+  answeredAt: timestamp('answered_at', { withTimezone: true }),
+});
+
+export const discussionQueryReplies = pgTable('discussion_query_replies', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  queryId: uuid('query_id').notNull(),
+  body: text('body').notNull(),
+  byUser: uuid('by_user').notNull(),
+  createdAt,
+});
+
+export const discussionQueryLikes = pgTable('discussion_query_likes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  queryId: uuid('query_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  createdAt,
+});
+
+export const discussionMutes = pgTable('discussion_mutes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  groupId: uuid('group_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  createdAt,
+});
+
+/**
+ * 0177 — the Global forum: open to every signed-in studio, by country. Posts
+ * and replies are published tables (one SELECT policy, written only by
+ * app.forum_post / app.forum_reply); a like is the liker's studio's own row,
+ * counted by app.forum_like_counts().
+ */
+export const forumPosts = pgTable('forum_posts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  country: text('country').notNull(),
+  posterOrgId: uuid('poster_org_id').notNull(),
+  authorUserId: uuid('author_user_id').notNull(),
+  authorName: text('author_name').notNull(),
+  authorRole: text('author_role'),
+  title: text('title').notNull(),
+  body: text('body'),
+  createdAt,
+  hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+});
+
+export const forumReplies = pgTable('forum_replies', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  postId: uuid('post_id').notNull(),
+  posterOrgId: uuid('poster_org_id').notNull(),
+  authorUserId: uuid('author_user_id').notNull(),
+  authorName: text('author_name').notNull(),
+  body: text('body').notNull(),
+  createdAt,
+  hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+});
+
+export const forumLikes = pgTable('forum_likes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  postId: uuid('post_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  createdAt,
 });
 
 /*
@@ -6377,6 +6466,15 @@ export const leads = pgTable('leads', {
   contactEmail: text('contact_email'),
   contactPhone: text('contact_phone'),
   status: text('status').notNull().default('open'),
+  /** 0177 — a crew requirement (sir's 7 December Freelance gigs): the role it hires and how. */
+  role: text('role'),
+  engagement: text('engagement'),
+  crew: integer('crew'),
+  durationText: text('duration_text'),
+  startText: text('start_text'),
+  skills: text('skills').array().notNull().default(sql`'{}'::text[]`),
+  /** Written with + or 00, digits only; the poster fills it for applicants. */
+  whatsapp: text('whatsapp'),
   createdBy: uuid('created_by').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -6404,9 +6502,30 @@ export const publicLeads = pgTable('public_leads', {
   needs: text('needs').array().notNull().default(sql`'{}'::text[]`),
   deliverables: text('deliverables').array().notNull().default(sql`'{}'::text[]`),
   status: text('status').notNull(),
+  /** 0177 — a crew requirement (sir's 7 December Freelance gigs): the role it hires and how. */
+  role: text('role'),
+  engagement: text('engagement'),
+  crew: integer('crew'),
+  durationText: text('duration_text'),
+  startText: text('start_text'),
+  skills: text('skills').array().notNull().default(sql`'{}'::text[]`),
+  /** Written with + or 00, digits only; the poster fills it for applicants. */
+  whatsapp: text('whatsapp'),
+  /** 0177 — the poster studio's kind (orgs.house_type) and up to two reference pictures, copied at publishing. */
+  posterKind: text('poster_kind'),
+  pictureKeys: text('picture_keys').array().notNull().default(sql`'{}'::text[]`),
   publishedAt: timestamp('published_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+});
+
+/** 0177 — a crew requirement one person saved ("Saved to your dashboard"). */
+export const gigSaves = pgTable('gig_saves', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  publicLeadId: uuid('public_lead_id').notNull(),
+  createdAt,
 });
 
 export const leadApplications = pgTable('lead_applications', {
