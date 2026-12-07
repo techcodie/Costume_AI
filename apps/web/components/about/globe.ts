@@ -4,12 +4,14 @@
  * toward the pointer, draws arcs between film hubs and carries a pill per hub.
  * His code, typed — same projection, same constants — with one change: under
  * `prefers-reduced-motion` it does not spin or pulse, and turns only when
- * dragged or asked to.
+ * dragged or asked to. His 7 December file brightens the land and floats
+ * line icons over it on the Home's hook globe (`icons`); under less motion
+ * they hold still.
  *
  * No React: `createGlobe` drives a canvas inside a box that a component owns,
  * and returns the handle the component calls each frame.
  */
-import { GLOBE_POINTS } from '../../lib/about-globe';
+import { GLOBE_ICONS, GLOBE_POINTS } from '../../lib/about-globe';
 import { ABOUT_COLOUR, FILM_HUBS, LIGHT_PILLS, type FilmHub } from '../../lib/about';
 
 const D2R = Math.PI / 180;
@@ -30,7 +32,23 @@ export interface GlobeOptions {
   pills?: readonly FilmHub[];
   onPick?: (id: string) => void;
   onHover?: (id: string | null) => void;
+  /** His 7 December floating icons (`icons:true`): the disc behind each and its two inks. */
+  icons?: { disc: string; inkA: string; inkB: string };
   still: boolean;
+}
+
+/** One floating icon: where on the land it starts, which glyph, how high it rides, and its own drift. */
+interface FloatIcon { lon: number; lat: number; k: number; lift: number; ph: number; sp: number; sz: number }
+
+/** His 44 icons, spread evenly through the land points (his `S.ic`), the same every time. */
+function floatIcons(): FloatIcon[] {
+  const out: FloatIcon[] = [];
+  const n = Math.floor(GLOBE_POINTS.length / 2), step = Math.max(1, Math.floor(n / 44));
+  for (let i = 0; i < n && out.length < 44; i += step) {
+    const h = ((i * 9301 + 49297) % 233280) / 233280;
+    out.push({ lon: GLOBE_POINTS[i * 2] ?? 0, lat: GLOBE_POINTS[i * 2 + 1] ?? 0, k: out.length % GLOBE_ICONS.length, lift: (out.length % 3) * 0.07, ph: h * 6.28, sp: 0.5 + h * 0.9, sz: 0.8 + h * 0.45 });
+  }
+  return out;
 }
 
 export interface GlobeHandle {
@@ -83,6 +101,7 @@ export function createGlobe(box: HTMLElement, canvas: HTMLCanvasElement, o: Glob
   const v3 = (lon: number, lat: number): V3 => { const l = lon * D2R, p = lat * D2R, c = Math.cos(p); return [c * Math.sin(l), Math.sin(p), c * Math.cos(l)]; };
   const sc = (v: V3, cx: number, cy: number, R: number): V3 => [cx + R * v[0], cy - R * v[1], v[2]];
   const ctx2 = ctx;
+  const icons = o.icons === undefined ? null : { look: o.icons, list: floatIcons(), paths: GLOBE_ICONS.map((a) => a.map((d) => new Path2D(d))) };
 
   function resize(): void {
     const w = box.clientWidth, h = box.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -132,11 +151,32 @@ export function createGlobe(box: HTMLElement, canvas: HTMLCanvasElement, o: Glob
       const z = y0 * Math.sin(t) + z0 * Math.cos(t);
       if (z < 0.02) continue;
       const y = y0 * Math.cos(t) - z0 * Math.sin(t);
-      c.globalAlpha = 0.22 + 0.78 * Math.pow(z, 0.55);
-      const r = rr * (0.6 + 0.55 * z);
+      /* His 7 December land: a little brighter and larger, more so under the icons. */
+      c.globalAlpha = Math.min(1, (icons === null ? 0.22 : 0.4) + 0.78 * Math.pow(z, 0.5));
+      const r = rr * (icons === null ? 1 : 1.25) * (0.65 + 0.6 * z);
       c.beginPath(); c.arc(cx + R * x, cy - R * y, r, 0, 7); c.fill();
     }
     c.globalAlpha = 1;
+    /* his floating icons: each drifts round its point and rides above the land, the nearest drawn last */
+    if (icons !== null) {
+      const order = icons.list.map((f) => {
+        const lo = f.lon + 6 * Math.sin(S.t * 0.35 * f.sp + f.ph), la = f.lat + 3 * Math.cos(S.t * 0.45 * f.sp + f.ph);
+        const L = 1 + f.lift + 0.035 * (1 + Math.sin(S.t * 0.9 * f.sp + f.ph)), v = v3(lo, la);
+        return { w: proj3(v[0] * L, v[1] * L, v[2] * L), f };
+      }).filter((a) => a.w[2] > 0.12).sort((a, b) => a.w[2] - b.w[2]);
+      order.forEach(({ w, f }) => {
+        const q = sc(w, cx, cy, R), z = w[2], sz = R * 0.08 * f.sz * (0.72 + 0.4 * z);
+        c.save();
+        c.globalAlpha = Math.min(1, (z - 0.12) * 3.2) * 0.9;
+        c.fillStyle = icons.look.disc; c.beginPath(); c.arc(q[0], q[1], sz * 0.62, 0, 7); c.fill();
+        c.strokeStyle = f.k % 2 === 1 ? icons.look.inkB : icons.look.inkA;
+        c.lineWidth = (1.7 * 24) / sz; c.lineCap = 'round'; c.lineJoin = 'round';
+        c.translate(q[0] - sz / 2, q[1] - sz / 2); c.scale(sz / 24, sz / 24);
+        (icons.paths[f.k] ?? []).forEach((pa) => c.stroke(pa));
+        c.restore();
+      });
+      c.globalAlpha = 1;
+    }
     /* arcs */
     (o.arcs ?? []).forEach((a, ai) => {
       const A = hubById(a[0]), B = hubById(a[1]);

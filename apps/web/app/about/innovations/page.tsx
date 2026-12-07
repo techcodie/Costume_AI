@@ -1,24 +1,27 @@
 /**
- * ABOUT US · INNOVATIONS — the teacher's `__INN` page (30 November): his
- * sixteen ideas, the map of how they connect, each idea with its points and
- * its moving picture, and "Put together". Open to anybody.
+ * ABOUT US · INNOVATIONS — the teacher's `__INN` page as his 7 December file
+ * draws it: "How the 16 ideas connect — One script in, one connected studio
+ * out" with Consult us and what the studio is built to change; the map of how
+ * the ideas connect; his "16 ideas" banner, a stage that plays each idea;
+ * each idea with its points and its moving picture; Services, moved here from
+ * the overview; and "Put together". Open to anybody.
  *
- * His hero carries four counters — transcription modes 3, scene lenses 3,
- * credits per image 5, approval steps 4. None is a count this app can stand
- * behind (Video transcription takes an uploaded video or a YouTube link;
- * Scene Studio's views are not three lenses; images are counted per plan, not
- * priced in credits; no approval chain has four fixed steps), so the row is
- * not drawn. "16 ideas" is the list's own length.
+ * His 30 November hero, with its jump chips and four counters, is what the
+ * banner replaced. Its counters (transcription modes 3, scene lenses 3,
+ * credits per image 5, approval steps 4) were never drawn: none is a count
+ * this app can stand behind. "16 ideas" is the list's own length.
  */
 import type { Metadata } from 'next';
 import { Fragment } from 'react';
 
 import { AboutFrame } from '../../../components/about/AboutFrame';
+import { BuiltToChange } from '../../../components/about/BuiltToChange';
 import { CmsPageView } from '../../../components/site/CmsPageView';
 import { readSitePage } from '../../../lib/site-server';
-import { JumpChips } from '../../../components/about/AboutMotion';
 import { IdeaMap } from '../../../components/about/IdeaMap';
+import { IdeasBanner } from '../../../components/about/IdeasBanner';
 import { InnovationViz } from '../../../components/about/InnovationViz';
+import { ServicesSection } from '../../../components/about/ServicesSection';
 import { ABOUT_COLOUR, INNOVATION_FLOW, INNOVATIONS } from '../../../lib/about';
 
 export const dynamic = 'force-dynamic';
@@ -30,13 +33,10 @@ export default async function Innovations(): Promise<React.ReactElement> {
   if (cms.state === 'ok') return <AboutFrame current="inn" title="Innovations"><CmsPageView page={cms.page} /></AboutFrame>;
   return (
     <AboutFrame current="inn" title="Innovations">
-      <section className="sv-ab-hero sv-in-hero" id="ab-inn">
-        <div className="sv-ab-ey sv-rv">Innovations in CostumeAI Studio</div>
-        <h1 className="sv-rv sv-d1" style={{ maxWidth: 900 }}><span className="sv-in14" data-testid="about-idea-count">{INNOVATIONS.length}</span> ideas that change how a costume department will work</h1>
-        <p className="sv-ab-lead sv-rv sv-d2">From script to screen, the studio does the slow parts for you — research, transcription, scene breakdown, budgets and approvals — so designers can spend their time designing.</p>
-        <JumpChips />
-      </section>
+      <BuiltToChange />
       <IdeaMap />
+      {/* The banner carries the page's heading, as the hero it replaced did. */}
+      <IdeasBanner heading="h1" />
       {INNOVATIONS.map((f, i) => (
         <section key={f.id} className="sv-in-row" id={`in-${f.id}`} data-testid="about-innovation" data-idea={f.id}
           style={{ '--sv-c': f.colour, ...(i % 2 === 1 ? { background: ABOUT_COLOUR.cream } : {}) } as React.CSSProperties}>
@@ -48,6 +48,7 @@ export default async function Innovations(): Promise<React.ReactElement> {
           <div className="sv-viz sv-rv sv-d1" data-viz={f.id}><InnovationViz id={f.id} /></div>
         </section>
       ))}
+      <ServicesSection />
       <section className="sv-in-close">
         <div className="sv-ab-ey sv-rv">Put together</div>
         <h2 className="sv-rv sv-d1">One workspace. <em>Every step</em> connected.</h2>

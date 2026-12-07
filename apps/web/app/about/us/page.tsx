@@ -1,8 +1,10 @@
 /**
  * ABOUT US — the teacher's overview page (his `aboutOpen` "ov" page, 30
- * November): the hero, Who we are, Team, Vision, Services, the FAQ and
- * Contact us, each an anchor of its own (#who #team #vision #services #faq
- * #contact). Open to anybody, signed in or not.
+ * November): the hero, Who we are, Team, Vision, the FAQ and Contact us,
+ * each an anchor of its own (#who #team #vision #faq #contact). Open to
+ * anybody, signed in or not. Services left this page on his 7 December file
+ * for Innovations (components/about/ServicesSection), where Demo Studio took
+ * its place in the nav.
  *
  * His four counters are the app's own counts (lib/about.ts). His three charts
  * under Who we are — "Where costume time goes", "Time on the platform",
@@ -19,8 +21,7 @@ import { readSitePage } from '../../../lib/site-server';
 import { Accordion, RotatingWord, Slider } from '../../../components/about/AboutMotion';
 import { FaqCards } from '../../../components/about/FaqCards';
 import {
-  ABOUT_COLOUR, BELIEFS, CONSULT, CONTENT_TYPE_COUNT, HERO_FLOATS, HORIZONS, MARQUEE, RESEARCH_OUTPUTS, ROLE_CHIPS, ROLE_LOGIN_COUNT,
-  SERVICES, STORY, TEAM,
+  ABOUT_COLOUR, BELIEFS, CONTENT_TYPE_COUNT, HERO_FLOATS, HORIZONS, MARQUEE, RESEARCH_OUTPUTS, ROLE_LOGIN_COUNT, STORY, TEAM,
 } from '../../../lib/about';
 
 export const dynamic = 'force-dynamic';
@@ -120,32 +121,6 @@ export default async function AboutUs(): Promise<React.ReactElement> {
             ))}
           </Slider>
         </div>
-      </section>
-
-      <section id="services" data-testid="about-services">
-        <div className="sv-ab-ey sv-rv">Services</div>
-        <h2 className="sv-rv sv-d1">What we do <em>for you</em></h2>
-        <p className="sv-ab-lead sv-rv sv-d2">Six capabilities that cover the life of a costume project. Open any to see what is inside.</p>
-        <div className="sv-ab-sv">
-          <div className="sv-ab-ac sv-rv">
-            <Accordion testId="about-service" items={SERVICES.map((s) => ({
-              title: s.title, icon: s.icon, colour: s.colour,
-              body: <><p style={{ margin: '0 0 4px' }}>{s.lead}</p><ul className="sv-ab-b" style={c(s.colour)}>{s.points.map((p) => <li key={p}>{p}</li>)}</ul></>,
-            }))} />
-          </div>
-          <div className="sv-rv sv-d1">
-            <div className="sv-ab-card" style={c(ABOUT_COLOUR.consult)}>
-              <div className="sv-ab-ey">Consult us</div>
-              <h2 style={{ fontSize: 34, margin: '8px 0 6px' }}>Need something custom?</h2>
-              <p style={{ margin: '0 0 6px' }}>Our consulting desk works with production teams on projects that go beyond software.</p>
-              <div className="sv-ab-cons" style={{ gridTemplateColumns: '1fr 1fr' }}>
-                {CONSULT.map((x) => <Link key={x.title} href="/care" className="sv-cn sv-a" style={c(x.colour)} data-testid="about-consult-desk"><span>{x.icon}</span>{x.title}</Link>)}
-              </div>
-            </div>
-          </div>
-        </div>
-        <div className="sv-ab-ey sv-rv" style={{ marginTop: 44 }}>Built for every role</div>
-        <div className="sv-ab-roles sv-rv sv-d1">{ROLE_CHIPS.map((r) => <span key={r.label} style={c(r.colour)} data-testid="about-role">{r.label}</span>)}</div>
       </section>
 
       <FaqCards phone={phone} />

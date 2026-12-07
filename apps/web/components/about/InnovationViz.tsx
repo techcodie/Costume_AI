@@ -10,6 +10,13 @@
  * embroidery hours, merchandise quantities or "~75% match", and none of his
  * photographs. What remains illustrates the idea without claiming a figure.
  * Under `prefers-reduced-motion` each one shows its finished state, still.
+ *
+ * And each says only what the app does (checked 8 December 2026): a
+ * transcript has timestamps but no speakers and no scenes, and a YouTube
+ * transcript is typed or pasted; a book is cited by page, not chapter; the
+ * customiser's tools are the studio's own, with the production's palette and
+ * no named presets; a board has no letterhead; image research starts from a
+ * reference and markers, not three steps; there is no fixed approval chain.
  */
 import { Fragment, useEffect, useState } from 'react';
 
@@ -58,8 +65,9 @@ function Research(): React.ReactElement {
     <div className="sv-vz">
       <div className="sv-in-pb"><span className="sv-mic">🎙</span><span className="sv-tt">{t.text}</span><i className="sv-cur" /></div>
       <div className="sv-in-chips">{RESEARCH_OUTPUTS.map((o) => <span key={o} className={t.done ? 'sv-on' : undefined}>{o}</span>)}</div>
+      {/* What research searches: the studio's own books, notes and links. */}
       <div className="sv-in-cards">
-        {['Silhouette references', 'Fabric & drape notes', 'Colour palette'].map((c, i) => (
+        {['From your books', 'From your notes', 'From your links'].map((c, i) => (
           <div key={c} className={`sv-rc${t.done ? ' sv-in' : ''}`} style={cssVar('--sv-c', VIZ_COLOUR.researchCards[i] ?? VIZ_COLOUR.ink)}><b>{c}</b><i /></div>
         ))}
       </div>
@@ -67,15 +75,16 @@ function Research(): React.ReactElement {
   );
 }
 
-const TR_LINES: Readonly<Record<'Script' | 'Audio', readonly string[]>> = {
-  Script: ['INT. TAILOR SHOP — DAY', 'RAJ holds up a faded sherwani.', 'MEERA: “Can it be ready by Friday?”', 'EXT. HAVELI — NIGHT'],
-  Audio: ['00:04 · Scene 12 — fitting begins', '00:19 · Designer: “Add the zari border”', '00:33 · Tailor: “Needs two more days”', '00:51 · Director approves the look'],
+/* Timestamped lines and nothing more: the transcription finds no speakers and no scenes. */
+const TR_LINES: Readonly<Record<'Video' | 'Audio', readonly string[]>> = {
+  Video: ['00:02 · “Can it be ready by Friday?”', '00:09 · “Only if the zari comes in time.”', '00:15 · “Then the faded sherwani it is.”', '00:21 · “Let me see it in the light.”'],
+  Audio: ['00:04 · “Let’s start the fitting”', '00:19 · “Add the zari border”', '00:33 · “Needs two more days”', '00:51 · “That’s the look”'],
 };
 function Transcription(): React.ReactElement {
-  const modes = ['Script', 'Audio', 'YouTube'] as const;
+  const modes = ['Video', 'Audio', 'YouTube'] as const;
   const auto = useStep(3, 6200);
   const [picked, setPicked] = useState<number | null>(null);
-  const m = modes[picked ?? auto] ?? 'Script';
+  const m = modes[picked ?? auto] ?? 'Video';
   return (
     <div className="sv-vz">
       <div className="sv-in-tabs">{modes.map((x, i) => <button key={x} type="button" className={x === m ? 'sv-on' : undefined} onClick={() => setPicked(i)}>{x}</button>)}</div>
@@ -83,14 +92,14 @@ function Transcription(): React.ReactElement {
         {m === 'YouTube' ? (
           <>
             <div className="sv-in-url"><span>▶</span><span>youtube.com/watch?v=••••••••</span></div>
-            <div className="sv-in-prog"><i style={{ width: '100%' }} /></div>
-            <div className="sv-in-done sv-on">Transcript ready ✓</div>
+            <div className="sv-in-lines"><p style={cssVar('--sv-i', 0)}>00:42 · “Wear the old brocade”</p><p style={cssVar('--sv-i', 1)}>01:15 · “Not red, maroon”</p></div>
+            <div className="sv-in-done sv-on">Transcript typed or pasted beside the player ✓</div>
           </>
         ) : (
           <>
             {m === 'Audio' ? <div className="sv-in-wave">{Array.from({ length: 34 }, (_, i) => <i key={i} style={cssVar('--sv-i', i)} />)}</div> : null}
             <div className="sv-in-lines">{TR_LINES[m].map((x, i) => <p key={x} style={cssVar('--sv-i', i)}>{x}</p>)}</div>
-            <div className="sv-in-done sv-on">{m === 'Audio' ? 'Transcribed with timestamps' : 'Parsed into scenes and characters'} ✓</div>
+            <div className="sv-in-done sv-on">Transcribed with timestamps ✓</div>
           </>
         )}
       </div>
@@ -119,23 +128,25 @@ function SceneLenses(): React.ReactElement {
   );
 }
 
+/* A YouTube video's transcript is typed or pasted beside its player: YouTube's terms do not allow downloading it. */
 function YouTubeScript(): React.ReactElement {
   const k = useStep(5, 1300);
-  const lines = ['00:02 · Opening scene detected', '00:41 · Scene 2 — new location', '01:27 · Speaker change · Character B', '02:10 · Scene 3 — day to night'];
+  const lines = ['00:02 · “Wear the old brocade”', '00:41 · “Not red, maroon”', '01:27 · “Add a dupatta”', '02:10 · “Keep it for the wedding”'];
   return (
     <div className="sv-vz">
       <div className="sv-in-url"><span>▶</span><span>youtube.com/watch?v=••••••••</span></div>
       <div className="sv-in-prog"><i style={{ width: `${(k / 4) * 100}%` }} /></div>
       <div className="sv-in-lines">{lines.slice(0, k).map((x) => <p key={x} style={cssVar('--sv-i', 0)}>{x}</p>)}</div>
-      <div className={`sv-in-done${k === 4 ? ' sv-on' : ''}`}>Script extracted · scenes detected</div>
+      <div className={`sv-in-done${k === 4 ? ' sv-on' : ''}`}>Transcript kept beside the video</div>
     </div>
   );
 }
 
+/* A passage is cited by its page (or its part, where a book has none), never by a chapter. */
 const BOOK_Q: readonly (readonly [string, readonly string[]])[] = [
-  ['How was an angarkha constructed?', ['Costume history · Ch. 4', 'Textile traditions · Ch. 2', 'Period tailoring · Ch. 7']],
-  ['Victorian bustle silhouette references', ['Costume history · Ch. 9', 'Dress and society · Ch. 3', 'Period tailoring · Ch. 5']],
-  ['Dyeing methods for natural indigo', ['Textile traditions · Ch. 6', 'Craft of dyeing · Ch. 1', 'Costume history · Ch. 2']],
+  ['How was an angarkha constructed?', ['Costume history', 'Textile traditions', 'Period tailoring']],
+  ['Victorian bustle silhouette references', ['Costume history', 'Dress and society', 'Period tailoring']],
+  ['Dyeing methods for natural indigo', ['Textile traditions', 'Craft of dyeing', 'Costume history']],
 ];
 function Books(): React.ReactElement {
   const t = useTyped(BOOK_Q.map((q) => q[0]), 36, 4300);
@@ -144,24 +155,25 @@ function Books(): React.ReactElement {
     <div className="sv-vz">
       <div className="sv-in-pb"><span className="sv-mic">🔎</span><span className="sv-tt">{t.text}</span><i className="sv-cur" /></div>
       <div className="sv-in-res">
-        {t.done ? rows.map((r, i) => <div key={r} style={cssVar('--sv-c', VIZ_COLOUR.bookRows[i] ?? VIZ_COLOUR.ink)}><span>📖</span><b>{r}</b><small>sample library</small></div>) : null}
+        {t.done ? rows.map((r, i) => <div key={r} style={cssVar('--sv-c', VIZ_COLOUR.bookRows[i] ?? VIZ_COLOUR.ink)}><span>📖</span><b>{r}</b><small>passage · page cited</small></div>) : null}
       </div>
     </div>
   );
 }
 
+/* The Image workspace: a reference picture, numbered markers with notes, and your words, composed into the whole prompt. */
 function ImagePipeline(): React.ReactElement {
   const k = useStep(5, 1500);
-  const text = ['Details: wedding sherwani, ivory, gold zari', '+ References: 3 images attached', '+ Inputs: era 1920s, fabric silk, 4 looks'];
+  const text = ['Reference: an ivory wedding sherwani', '+ Marker 1: gold zari on the collar', '+ Your words: in raw silk, for a night scene'];
   const icons = ['👗', '🧥', '🧵', '👘', '🎭', '🥻'];
   return (
     <div className="sv-vz">
       <div className="sv-in-pipe">
-        {['Complete details', 'Reference images', 'More inputs'].map((t, i) => (
+        {['Reference picture', 'Markers and notes', 'Your words'].map((t, i) => (
           <Fragment key={t}>{i > 0 ? <em /> : null}<span className={i < k ? 'sv-on' : undefined}><b>{i + 1}</b>{t}</span></Fragment>
         ))}
       </div>
-      <div className="sv-in-prompt">{k === 0 ? 'Compiled prompt will appear here…' : text.slice(0, Math.min(3, k)).join('\n')}</div>
+      <div className="sv-in-prompt">{k === 0 ? 'The whole prompt will appear here…' : text.slice(0, Math.min(3, k)).join('\n')}</div>
       <div className="sv-in-mas">
         {VIZ_COLOUR.tiles.map((c, i) => <i key={i} className={k >= 4 ? 'sv-in' : undefined} style={{ ...cssVar('--sv-i', i), background: `linear-gradient(160deg,${c[0]},${c[1]})` }}>{icons[i]}</i>)}
       </div>
@@ -188,7 +200,7 @@ function Budgeting(): React.ReactElement {
       <div className="sv-lg">
         <span><i style={{ background: VIZ_COLOUR.planned }} />Planned</span><span><i style={{ background: VIZ_COLOUR.actual }} />Actual</span><span><i style={{ background: VIZ_COLOUR.over }} />Over plan</span>
       </div>
-      <div className="sv-in-kp"><div className="sv-al">⚠ A scene over its plan is flagged before the bill arrives</div></div>
+      <div className="sv-in-kp"><div className="sv-al">⚠ Over budget shows while you plan, before the bill arrives</div></div>
       <p className="sv-in-note">A sample, to show the idea: no figures.</p>
     </div>
   );
@@ -223,9 +235,9 @@ function Team(): React.ReactElement {
             </g>
           );
         })}
-        <text x="220" y="236" textAnchor="middle" fontSize="10" fill={VIZ_COLOUR.orgLine} fontFamily="JetBrains Mono">members assigned per project and scene</text>
+        <text x="220" y="236" textAnchor="middle" fontSize="10" fill={VIZ_COLOUR.orgLine} fontFamily="JetBrains Mono">members per project, and who reports to whom</text>
       </svg>
-      <Chain steps={['Draft', 'Designer review', 'Director approval', 'Production sign-off']} ms={1300} />
+      <Chain steps={['Draft', 'Up for review', 'Notes', 'Approved']} ms={1300} />
     </div>
   );
 }
@@ -251,28 +263,28 @@ function MoodBoard(): React.ReactElement {
       </div>
       <div className="sv-mb-p">{k >= 3 ? 'Officer coat · heavy wool · deep navy · gold trim on cuffs' : 'Prompt compiles from your remarks…'}</div>
       <div className="sv-mb-t">
-        {['Scene', 'Character', 'Movie', 'Project'].map((x) => <span key={x} className={k >= 5 ? 'sv-on' : undefined}>{x}</span>)}
-        <div className={`sv-doc${k >= 5 ? ' sv-on' : ''}`}><b>CostumeAI</b><i /><i /><i /><small>Saved on letterhead</small></div>
+        {['Production', 'Character', 'Costume', 'Scene'].map((x) => <span key={x} className={k >= 5 ? 'sv-on' : undefined}>{x}</span>)}
+        <div className={`sv-doc${k >= 5 ? ' sv-on' : ''}`}><b>CostumeAI</b><i /><i /><i /><small>Kept on the character’s board</small></div>
       </div>
     </div>
   );
 }
 
+/* The studio's own tools (components/studio/pins.ts): Colour from the production's palette, Pattern, Fabric words, Embroidery stitches and threads, Shape and Note. */
 function Customiser(): React.ReactElement {
   const auto = useStep(6, 3000);
   const [picked, setPicked] = useState<number | null>(null);
   const cur = picked ?? auto;
-  const tools = ['🎨 Color', '🧵 Fabric', '📏 Size', '✂ Modify', '✨ Embroidery', '📝 Note'];
+  const tools = ['🎨 Colour', '🔷 Pattern', '🧵 Fabric', '✨ Embroidery', '✂ Shape', '📝 Note'];
   const panel = [
     <>
       <div className="sv-sw">{VIZ_COLOUR.swatches.map((c, i) => <i key={c} style={{ background: c, ...cssVar('--sv-i', i) }} />)}</div>
-      <small>Presets</small>
-      {VIZ_COLOUR.presets.map(([name, cs]) => <div key={name} className="sv-pr"><span>{name}</span>{cs.map((c) => <i key={c} style={{ background: c }} />)}</div>)}
+      <small>Your production’s palette</small>
     </>,
-    <div className="sv-fb">{['Charcoal wool', 'Navy twill', 'Velvet burgundy', 'Brass trim'].map((x, i) => <div key={x} style={cssVar('--sv-i', i)}><b>{x}</b></div>)}</div>,
-    <div className="sv-sz">{['S', 'M', 'L', 'XL'].map((x, i) => <i key={x} className={i === 1 ? 'sv-on' : undefined}>{x}</i>)}</div>,
-    <>{['Add gold trim', 'Shorten the sleeve', 'Change the collar'].map((x, i) => <div key={x} className="sv-md" style={cssVar('--sv-i', i)}>✂ {x}</div>)}</>,
-    <>{['Thread embroidery', 'Zardosi', 'Sequin', 'Kashmiri', 'Aari work', 'Mirror work'].map((x, i) => <div key={x} className={`sv-em${i === 1 ? ' sv-on' : ''}`} style={cssVar('--sv-i', i)}><b>{x}</b></div>)}</>,
+    <>{['Stripe', 'Check', 'Paisley'].map((x, i) => <div key={x} className="sv-md" style={cssVar('--sv-i', i)}>🔷 {x}</div>)}</>,
+    <div className="sv-fb">{['Wool', 'Twill', 'Velvet', 'Brocade'].map((x, i) => <div key={x} style={cssVar('--sv-i', i)}><b>{x}</b></div>)}</div>,
+    <>{['Flat', 'Satin', '3D Puff'].map((x, i) => <div key={x} className={`sv-em${i === 1 ? ' sv-on' : ''}`} style={cssVar('--sv-i', i)}><b>{x}</b></div>)}</>,
+    <>{['Sleeve: shorter', 'Neckline: deeper', 'Collar: mandarin'].map((x, i) => <div key={x} className="sv-md" style={cssVar('--sv-i', i)}>✂ {x}</div>)}</>,
     <div className="sv-nt">“Break the line of the shoulder with a gold edge. Keep it military, not ceremonial.”</div>,
   ];
   return (
@@ -294,7 +306,7 @@ function Merchandise(): React.ReactElement {
   return (
     <div className="sv-vz">
       <div className="sv-ms-w">
-        <svg viewBox="0 0 200 190" className="sv-ms-tee" role="img" aria-label="A tee recoloured part by part, with a patch and a print">
+        <svg viewBox="0 0 200 190" className="sv-ms-tee" role="img" aria-label="A tee recoloured part by part, with embroidery and a print">
           <path d="M60 30L20 56l16 36 22-12z M140 30l40 26-16 36-22-12z" fill={sleeve} stroke={VIZ_COLOUR.ink} strokeWidth="2.5" strokeLinejoin="round" />
           <path d="M60 30c14 8 66 8 80 0l2 8v122H58V38z" fill={body} stroke={VIZ_COLOUR.ink} strokeWidth="2.5" strokeLinejoin="round" />
           <path d="M82 28c10 14 26 14 36 0" fill="none" stroke={collar} strokeWidth="7" strokeLinecap="round" />
@@ -309,7 +321,7 @@ function Merchandise(): React.ReactElement {
           <div className="sv-ms-l"><span>Body</span><i style={{ background: body }} /></div>
           <div className="sv-ms-l"><span>Sleeves</span><i style={{ background: sleeve }} /></div>
           <div className="sv-ms-l"><span>Collar</span><i style={{ background: collar }} /></div>
-          <div className="sv-ms-l"><span>Patch</span><i style={{ background: patch ? VIZ_COLOUR.patch : VIZ_COLOUR.teeOff }} /></div>
+          <div className="sv-ms-l"><span>Embroidery</span><i style={{ background: patch ? VIZ_COLOUR.patch : VIZ_COLOUR.teeOff }} /></div>
           <div className="sv-ms-l"><span>Print</span><i style={{ background: print ? VIZ_COLOUR.white : VIZ_COLOUR.teeOff }} /></div>
         </div>
       </div>
@@ -318,10 +330,10 @@ function Merchandise(): React.ReactElement {
 }
 
 const REGISTER_NOTES = [
-  'Choose “Production House” in Register — studios and producers get projects, designer hierarchy and approvals.',
-  'Pick a content type; scene counts and budget detail adjust to it.',
-  'Add the costume designer, assistants, tailors and crew under the project.',
-  'Looks go for director and production approval — everyone sees the status.',
+  'Choose “Production House” in Register — studios and producers get projects, designer hierarchy and look reviews.',
+  'Pick a content type; the setup questions adapt to it.',
+  'Add the costume designer, assistants and crew to the project team.',
+  'Looks go up for review; the designer, director or producer approves, and everyone sees the status.',
 ];
 function ContentTypes(): React.ReactElement {
   const k = useStep(4, 2400);
@@ -331,7 +343,7 @@ function ContentTypes(): React.ReactElement {
     <div className="sv-vz">
       <div className="sv-ct-m"><div>{run(false)}{run(true)}</div></div>
       <div className="sv-in-chain" style={{ marginTop: 18 }}>
-        {['Register as Production House', 'Create project', 'Add designer hierarchy', 'Approvals live'].map((t, i) => (
+        {['Register as Production House', 'Create project', 'Add the team', 'Looks to review'].map((t, i) => (
           <span key={t} className={i < k ? 'sv-on' : i === k ? 'sv-cur' : undefined}><b>{i + 1}</b>{t}</span>
         ))}
       </div>
@@ -352,18 +364,18 @@ function ContentStudio(): React.ReactElement {
 function SceneStudio(): React.ReactElement {
   return (
     <div className="sv-vzx">
-      <div className="sv-vzx-ch">{['Scene', 'Who is in it', 'Shoot day', 'Look', 'Continuity'].map((x) => <span key={x}>{x}</span>)}</div>
-      <Chain steps={['Scene', 'Characters', 'Looks', 'Continuity board']} ms={1500} />
+      <div className="sv-vzx-ch">{['Scene', 'Who is in it', 'Story day', 'Look', 'Continuity'].map((x) => <span key={x}>{x}</span>)}</div>
+      <Chain steps={['Scene', 'Characters', 'Looks', 'Costume flow']} ms={1500} />
     </div>
   );
 }
 
 function CastPanel(): React.ReactElement {
-  return <div className="sv-vz"><Chain steps={['Lead designer approves', 'Look reaches the cast panel', 'Actor approves or remarks', 'Designer sees it instantly']} ms={1400} /></div>;
+  return <div className="sv-vz"><Chain steps={['Designer puts up the look', 'Look reaches the cast panel', 'Actor leaves notes', 'Designer, director or producer approves']} ms={1400} /></div>;
 }
 
 function Approvals(): React.ReactElement {
-  return <div className="sv-vz"><Chain steps={['Draft', 'Assistant designers review', 'Lead designer approves', 'Cast, director, accountant, production', 'Production sign-off']} ms={1300} /></div>;
+  return <div className="sv-vz"><Chain steps={['Draft', 'Up for review', 'Notes pinned on the picture', 'Designer, director or producer approves', 'Every round kept']} ms={1300} /></div>;
 }
 
 const VIZ: Readonly<Record<string, () => React.ReactElement>> = {

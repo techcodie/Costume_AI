@@ -1,7 +1,10 @@
 /**
  * THE TEACHER'S ABOUT US — the drawn material his 30 November file carries
  * as data: the globe's land dots, the fifteen flags, and the line glyphs of
- * the craft wall and the FAQ cards. Copied from his file by script (lon, lat
+ * the craft wall and the FAQ cards; and, from his 7 December file, the icons
+ * that float over the hook globe, the icons of the "today / organised /
+ * growing" model, the glyphs beside the problems on Home, and the garment
+ * outlines the "16 ideas" banner draws where his photographs were. Copied from his file by script (lon, lat
  * pairs in degrees), his flag and glyph markup turned into element
  * descriptors — tag, React attributes, children — so a component draws them
  * as elements and no markup string reaches the page. Plain module, no React;
@@ -196,3 +199,76 @@ export const FAQ_GLYPHS: readonly (readonly SvgNode[])[] = [
   [["rect", {"x": "8", "y": "14", "width": "48", "height": "36", "rx": "6"}], ["path", {"d": "M8 26h48"}], ["circle", {"cx": "46", "cy": "40", "r": "4.5", "className": "sv-f"}]],
   [["path", {"d": "M32 8l20 8v14c0 14-9 22-20 26-11-4-20-12-20-26V16z"}], ["circle", {"cx": "32", "cy": "30", "r": "5", "className": "sv-f"}]],
 ];
+
+/**
+ * His 7 December hook globe: the line icons that float over the land (his
+ * `GICO`) — a shirt, a script page, a bulb, scissors, a hanger, a spark and a
+ * clapper. Paths in a 24 × 24 box, stroked.
+ */
+export const GLOBE_ICONS: readonly (readonly string[])[] = [
+  ['M8 3l-5 3 2 4 3-1v11h8V9l3 1 2-4-5-3a4 4 0 01-8 0z'],
+  ['M6 3h9l4 4v14H6z', 'M14 3v5h5', 'M9 13h7', 'M9 17h7'],
+  ['M9 18h6', 'M10 21h4', 'M12 3a6 6 0 00-4 10c1 1 1 2 1 3h6c0-1 0-2 1-3a6 6 0 00-4-10z'],
+  ['M8.5 8L20 19', 'M8.5 16L20 5', 'M6 3a3 3 0 100 6 3 3 0 000-6z', 'M6 15a3 3 0 100 6 3 3 0 000-6z'],
+  ['M12 7a2 2 0 10-2-2', 'M12 7v2L3 17h18l-9-8'],
+  ['M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z'],
+  ['M4 5h16v14H4z', 'M4 9h16', 'M8 5v4', 'M12 5v4', 'M16 5v4'],
+];
+
+/**
+ * His 7 December "today / organised / growing" model: the filled icons it
+ * draws with (his `ICP`) — garments, shoes, buttons, thread, a lens, a light,
+ * a camera, a hanger, a bag, a clapper, a tape, a page, a reel, a box, a
+ * person, an arrow and a star. Paths in a 24 × 24 box, filled even-odd.
+ */
+export const DOT_ICONS: readonly string[] = [
+  'M8 2h2l2 3 2-3h2l1 8-2.5 3L19 22H5l2.500-9L5 10z',
+  'M2 15c0-2 1-3 3-3l3-1 2-4 3 2 2 1c3 1 6 2 7 4v3H2z',
+  'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM9 9a1.400 1.400 0 1 1 0 2.800A1.400 1.400 0 0 1 9 9zm6 0a1.400 1.400 0 1 1 0 2.800A1.400 1.400 0 0 1 15 9zm-6 5.200a1.400 1.400 0 1 1 0 2.800 1.400 1.400 0 0 1 0-2.800zm6 0a1.400 1.400 0 1 1 0 2.800 1.400 1.400 0 0 1 0-2.800z',
+  'M5 2h14v3H5zM5 19h14v3H5zM7 6h10v12H7z',
+  'M12 8a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm0 2.500a4.500 4.500 0 1 1 0 9 4.500 4.500 0 0 1 0-9zM9 2h6l2 4H7z',
+  'M12 2a7 7 0 0 0-4 12.700V17h8v-2.300A7 7 0 0 0 12 2zM9 18.500h6V20a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2z',
+  'M8 4L6.500 6H3a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h18a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1h-3.500L16 4zM12 9a4 4 0 1 1 0 8 4 4 0 0 1 0-8z',
+  'M5 14h14l-1.500-9h-11zM2 16h20v2H2z',
+  'M12 3a3 3 0 0 0-3 3h2a1 1 0 1 1 1 1c-.6 0-1 .4-1 1v1L2 17c-1 .7-.5 2 .8 2h18.400c1.300 0 1.800-1.300.8-2l-9-7V8.800A3 3 0 0 0 12 3z',
+  'M7 8V7a5 5 0 0 1 10 0v1h3l1 14H3L4 8zm2 0h6V7a3 3 0 0 0-6 0z',
+  'M2 9h20v12H2zM3 4l17-2 .5 3.500L3.500 7.500z',
+  'M2 7h20v10H2zM5 7h1.500v4H5zm4 0h1.500v5H9zm4 0h1.500v4H13zm4 0h1.500v5H17z',
+  'M5 3h14v18H5zM8 6h8v2H8zm0 4h8v2H8zm0 4h5v2H8z',
+  'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 4a6 6 0 1 1 0 12 6 6 0 0 1 0-12z',
+  'M12 2L3 6.500v11L12 22l9-4.500v-11zm0 2.200l5.800 2.800L12 9.800 6.200 7zM5 8.800l6 3v8L5 16.800z',
+  'M12 3a4.500 4.500 0 1 1 0 9 4.500 4.500 0 0 1 0-9zM4 21c0-4.400 3.600-7 8-7s8 2.600 8 7z',
+  'M3 11h13l-4-4 1.500-1.500L21 12l-7.500 6.500L12 17l4-4H3z',
+  'M12 2l2.200 6.300L21 10l-5 3.900L17.500 21 12 17.300 6.500 21 8 13.900 3 10l6.800-1.700z',
+];
+
+/** His small filled glyphs beside the problems on Home (his `RI`): director, producer, designer, actor, assistant director. */
+export const ROLE_GLYPHS: Readonly<Record<'dir' | 'prod' | 'des' | 'act' | 'ad', string>> = {
+  dir: 'M4 4h16v4H4zM6 10h12l-1 10H7z',
+  prod: 'M3 7h18v13H3zM8 7V4h8v3',
+  des: 'M12 3a3 3 0 0 0-3 3h2a1 1 0 1 1 1 1c-.6 0-1 .4-1 1v1L2 17c-1 .7-.5 2 .8 2h18.400c1.300 0 1.800-1.300.8-2l-9-7V8.800A3 3 0 0 0 12 3z',
+  act: 'M12 2l2.800 6.200 6.700.7-5 4.600 1.400 6.600L12 16.700 6.100 20.100l1.400-6.600-5-4.600 6.700-.7z',
+  ad: 'M6 3h12v18H6zM9 7h6v2H9zm0 4h6v2H9z',
+};
+
+/** His drawn garment outlines (the banner's `SH`), in a 120 × 150 box: the silhouette, then its seam and trim lines. */
+export const GARMENT_SHAPES: Readonly<Record<'kurta' | 'dress' | 'sherwani' | 'tee', { d: string; detail: readonly SvgNode[] }>> = {
+  kurta: { d: 'M40 6 Q60 22 80 6 L102 18 L114 56 L98 62 L92 46 L98 144 L22 144 L28 46 L22 62 L6 56 L18 18 Z', detail: [
+    ['path', { d: 'M46 8 Q60 30 74 8', fill: 'none', stroke: 'rgba(0,0,0,.25)', strokeWidth: '2' }],
+    ['path', { d: 'M60 26 V84', stroke: 'rgba(255,255,255,.5)', strokeWidth: '1.5', strokeDasharray: '2 3' }],
+  ] },
+  dress: { d: 'M44 6 Q60 18 76 6 L90 16 L86 52 Q98 80 106 144 L14 144 Q22 80 34 52 L30 16 Z', detail: [
+    ['path', { d: 'M44 6 Q60 18 76 6', fill: 'none', stroke: 'rgba(0,0,0,.25)', strokeWidth: '2' }],
+    ['path', { d: 'M34 52 Q60 58 86 52', fill: 'none', stroke: 'rgba(0,0,0,.2)', strokeWidth: '1.5' }],
+  ] },
+  sherwani: { d: 'M38 6 L60 20 L82 6 L108 20 L114 60 L98 64 L96 144 L24 144 L22 64 L6 60 L12 20 Z', detail: [
+    ['path', { d: 'M60 20 V144', stroke: 'rgba(255,255,255,.6)', strokeWidth: '1.5', strokeDasharray: '2 4' }],
+    ['circle', { cx: '60', cy: '42', r: '2', fill: 'rgba(255,255,255,.8)' }],
+    ['circle', { cx: '60', cy: '66', r: '2', fill: 'rgba(255,255,255,.8)' }],
+    ['circle', { cx: '60', cy: '90', r: '2', fill: 'rgba(255,255,255,.8)' }],
+  ] },
+  tee: { d: 'M32 14 L50 6 Q60 20 70 6 L88 14 L116 40 L98 58 L88 48 L88 134 L32 134 L32 48 L22 58 L4 40 Z', detail: [
+    ['path', { d: 'M50 6 Q60 20 70 6', fill: 'none', stroke: 'rgba(0,0,0,.25)', strokeWidth: '2' }],
+  ] },
+};
+export type GarmentShape = keyof typeof GARMENT_SHAPES;

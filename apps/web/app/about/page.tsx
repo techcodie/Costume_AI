@@ -1,19 +1,25 @@
 /**
- * ABOUT US · HOME — the teacher's `__HOME` page (30 November), which his file
- * opens first: two pages on one rail. 01 Vision — "239 Countries" over a night
- * globe and ten flags, why we are building this with his dots model, and the
- * film-industries globe with a card per hub. 02 Ideation — the star-cast
- * panel, the craft wall, three moves, and the open questions, each of which
- * can be answered. Open to anybody.
+ * ABOUT US · HOME — the teacher's `__HOME` page, as his 7 December file draws
+ * it, which his file opens first: two pages on one rail. 01 Vision — "239
+ * Countries" over a globe under his new sky, with icons floating over the
+ * land, ten flags and his pill buttons; why we are building this, with his
+ * icons model (Today's costume world · Organised with CostumeAI · Growing with
+ * CostumeAI); his "16 ideas" banner; the gaps behind every costume call
+ * sheet; and the film-industries globe with a card per hub. 02 Ideation — the
+ * star-cast panel, the craft wall, three moves, and the open questions, each
+ * of which can be answered. Open to anybody.
  *
- * Not drawn, and why (CLAUDE.md: never render an invented number, never a
- * placeholder that looks like data):
- *   - his film strip and his photographs: the pictures are his file's own
- *     embedded images, not the studio's, and a reel of them would show looks
- *     nobody here made;
- *   - "What directors tell us is missing": he labels the six quotes "sample
- *     quotes written to show the layout", to be replaced with real interviews;
- *     a quotation nobody said is not drawn as one;
+ * Not drawn, or drawn differently, and why (CLAUDE.md: never render an
+ * invented number, never a placeholder that looks like data):
+ *   - his film strip ("Plan a collection intelligently…") and his
+ *     photographs: the pictures are his file's own embedded images, not the
+ *     studio's, and a reel of them would show looks nobody here made;
+ *   - "What directors tell us is missing": his quotations, credited to job
+ *     titles, are drawn as the problems they describe, with no quotation
+ *     marks and no credit (lib/about.ts GAPS) — nobody said them;
+ *   - the star-cast panel says what the app's cast panel does: an actor sees
+ *     their looks and leaves notes; approving is the designer's, director's
+ *     or producer's; there is no look book and no accountant;
  *   - the star-cast phone's animated run (a sample actor with "5 projects · 4
  *     looks waiting"): the phone shows the panel's sign-in, which is real.
  * "239 Countries" is his headline, kept as he wrote it.
@@ -23,7 +29,9 @@ import Link from 'next/link';
 
 import { AboutFrame, readAboutCare } from '../../components/about/AboutFrame';
 import { CastSteps } from '../../components/about/AboutMotion';
-import { CraftWall, DotsModel, HomeRail, HookGlobe, IndustriesGlobe, Moves, QuestionReply } from '../../components/about/HomeParts';
+import { CraftWall, DotsModel, GapStrip, HomeRail, HookGlobe, IndustriesGlobe, Moves, QuestionReply } from '../../components/about/HomeParts';
+import { IdeasBanner } from '../../components/about/IdeasBanner';
+import { PillLink } from '../../components/about/PillLink';
 import { INNOVATIONS, OPEN_QUESTIONS } from '../../lib/about';
 
 export const dynamic = 'force-dynamic';
@@ -32,11 +40,14 @@ export const metadata: Metadata = { title: 'About us · CostumeAI Studio' };
 /** His headline figure, as he wrote it. */
 const HEADLINE_COUNTRIES = 239;
 
+/* What the cast panel does (apps/api/src/routes/portals.ts): a look goes up with its picture, the actor
+   sees it by scene and leaves notes for the roles they choose, and the designer, director or producer
+   approves it — the actor is told. His "approve, reject", his look book and his accountant are not drawn. */
 const CAST_STEPS = [
-  { b: 'Lead designer approves', small: 'The look is signed off and published' },
-  { b: 'Look reaches the cast panel', small: 'It appears in the actor’s look book, by scene' },
-  { b: 'Actor approves or remarks', small: 'One tap: approve, reject or add a remark' },
-  { b: 'Designer and team see it instantly', small: 'Director, accountant and production are told at once' },
+  { b: 'Designer puts up the look', small: 'Its picture goes up for review' },
+  { b: 'Look reaches the cast panel', small: 'It appears with the actor’s scenes' },
+  { b: 'Actor leaves notes', small: 'Pinned on the picture, for the people they choose' },
+  { b: 'The look is approved', small: 'By the designer, director or producer, and the actor is told' },
 ];
 
 export default async function AboutHome(): Promise<React.ReactElement> {
@@ -57,6 +68,9 @@ export default async function AboutHome(): Promise<React.ReactElement> {
               </div>
               <DotsModel />
             </div>
+            {/* His 7 December file shows the "16 ideas" banner here as well as on Innovations. */}
+            <div className="sv-hm-ibn"><IdeasBanner /></div>
+            <GapStrip />
           </div>
           <div className="sv-hm-gs sv-hm-s" id="hm-globe" data-testid="about-industries">
             <div className="sv-hm-gh">
@@ -73,12 +87,12 @@ export default async function AboutHome(): Promise<React.ReactElement> {
             <div className="sv-cph-tx">
               <span className="sv-cph-ey">New · the star-cast panel</span>
               <h2>No more look books <em>on WhatsApp</em></h2>
-              <p>Every actor logs in to their own panel. They see the looks made for them, scene by scene and location by location, with the reference images. They approve, reject or leave a remark in one tap, and the designer and the team see it at once.</p>
+              <p>Every actor logs in to their own panel. They see their productions and the looks made for them, scene by scene, each with its picture. They leave notes pinned on the picture, and the people they choose are told in the app and by email.</p>
               <ul>
-                <li>A private login for each cast member, with only their own looks</li>
-                <li>Looks per project, scene and location, with reference images</li>
-                <li>Approve, reject or remark, and it goes back to the designer and director</li>
-                <li>Every project an actor is doing, in one place on the phone</li>
+                <li>A private login for each cast member, with their productions and looks</li>
+                <li>Looks per production and scene, each with its picture</li>
+                <li>Notes pinned on the picture, for the designer, the director or whoever they choose</li>
+                <li>Every production an actor is doing with the studio, in one place on the phone</li>
               </ul>
               <CastSteps steps={CAST_STEPS} />
               <Link className="sv-cph-bt sv-a" href="/about/innovations">See all {INNOVATIONS.length} ideas</Link>
@@ -129,9 +143,9 @@ export default async function AboutHome(): Promise<React.ReactElement> {
             <div className="sv-hm-end">
               <div><h3>One global platform for costume designers.</h3><p>Register to be part of it, or talk to us about your film or series.</p></div>
               <div className="sv-hm-cta">
-                <Link className="sv-btn sv-gold sv-a" href="/sign-in?tab=signup">Register</Link>
-                <Link className="sv-btn sv-gh2 sv-a" href="/care">Consult us</Link>
-                <Link className="sv-btn sv-gh2 sv-a" href="/about/innovations">See the innovations</Link>
+                <Link className="sv-btn sv-gold sv-a" href="/sign-in?tab=signup" data-testid="about-end-register">Register</Link>
+                <PillLink href="/care" gold testId="about-end-consult">Consult us</PillLink>
+                <Link className="sv-btn sv-gh2 sv-a" href="/about/innovations" data-testid="about-end-innovations">See the innovations</Link>
               </div>
             </div>
           </div>
