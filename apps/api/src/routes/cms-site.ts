@@ -75,7 +75,7 @@ export function registerCmsSite(app: FastifyInstance, orgRoute: OrgRouteWrapper,
   app.post('/v1/admin/cms/menus/sync', orgRoute(async ({ tx, request, reply }) => {
     const c = catalogue(request.body);
     if (c === null) return reply.code(400).send({ error: 'Send the menus as the code has them.' });
-    const done = await cms(tx, request, reply, async (sp) => (await sp<{ n: number }[]>`select app.cms_menu_sync(${sp.json(c)}) as n`)[0]?.n ?? 0);
+    const done = await cms(tx, request, reply, async (sp) => (await sp<{ n: number }[]>`select app.cms_menu_sync(${JSON.stringify(c)}::text::jsonb) as n`)[0]?.n ?? 0);
     return isReply(done) ? done : { added: done };
   }));
 
@@ -157,7 +157,7 @@ export function registerCmsSite(app: FastifyInstance, orgRoute: OrgRouteWrapper,
     const read = readBlocks(b['blocks']);
     if ('error' in read) return reply.code(400).send({ error: read.error });
     const done = await cms(tx, request, reply, (sp) =>
-      sp`select app.cms_page_save(${id}::uuid, ${title}, ${slug}, ${seo}, ${sp.json(read.blocks as unknown as postgres.JSONValue)}, ${status})`);
+      sp`select app.cms_page_save(${id}::uuid, ${title}, ${slug}, ${seo}, ${JSON.stringify(read.blocks)}::text::jsonb, ${status})`);
     return isReply(done) ? done : { saved: true };
   }));
 

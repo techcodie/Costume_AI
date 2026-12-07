@@ -278,7 +278,7 @@ export function registerAdminConsole(app: FastifyInstance, orgRoute: OrgRouteWra
       select value from user_preferences where user_id = ${membership.userId}::uuid and key = 'announcement.dismissed'`;
     const kept = [...dismissedIds(d?.value).filter((x) => x !== id), id].slice(-DISMISSED_KEPT);
     await tx`insert into user_preferences (org_id, user_id, key, value, created_by)
-             values (${membership.orgId}::uuid, ${membership.userId}::uuid, 'announcement.dismissed', ${tx.json(kept)}, ${membership.userId}::uuid)
+             values (${membership.orgId}::uuid, ${membership.userId}::uuid, 'announcement.dismissed', ${JSON.stringify(kept)}::text::jsonb, ${membership.userId}::uuid)
              on conflict (org_id, user_id, key) do update set value = excluded.value, updated_at = now()`;
     return { dismissed: id };
   }));

@@ -224,6 +224,9 @@ describe('his pages', () => {
     const page = (r.json() as { page: { title: string; blocks: { t: string; body?: string }[] } }).page;
     expect(page.title).toBe('About us');
     expect(page.blocks.find((b) => b.t === 'text')?.body).toBe('We plan costumes the way a production plans its shoot.');
+    // Stored as a list of section objects, not as a string holding them.
+    expect((await owner<{ t: string; first: string }[]>`select jsonb_typeof(blocks) as t, jsonb_typeof(blocks -> 0) as first from cms_pages where id = ${about.id}`)[0])
+      .toEqual({ t: 'array', first: 'object' });
     await anyone('/v1/site/pages/about-us');
     expect(await views()).toBe(v0 + 2);
     expect((await save('Draft')).statusCode).toBe(200);
@@ -332,6 +335,9 @@ describe('his announcements, at the top of the Studio', () => {
     expect(await lastAudit()).toMatchObject({ action: 'notice.create', target_id: id, reason: null });
     expect((await seen('member')).announcements).toEqual([{ id, title: 'New: Consult us', text: 'Design a movie project is live', kind: 'New', dismissed: false }]);
     expect((await as('member', 'POST', '/v1/announcement/dismiss', { id })).statusCode).toBe(200);
+    // Stored as a list of ids, not as a string holding one.
+    expect((await owner<{ t: string; v: unknown }[]>`select jsonb_typeof(value) as t, value as v from user_preferences
+      where user_id = ${who.member.id} and key = 'announcement.dismissed'`)[0]).toEqual({ t: 'array', v: [id] });
     expect((await seen('member')).announcements[0]?.dismissed).toBe(true);
     expect((await seen('other')).announcements[0]?.dismissed).toBe(false);
   });
