@@ -70,3 +70,16 @@
   .sv-shs .sv-shs-body { padding: 10px 16px 120px; }
   .sv-shp .sv-sc-top { flex-wrap: wrap; }
 }
+
+/* ── My Library ── */
+.sv-lb-more { margin: 14px 36px 0; font: 500 13px var(--sv-fb, inherit); color: #6b6659; }
+.sv-lb-more a { color: inherit; text-decoration: underline; }
+.sv-lbp .sv-lb-up { cursor: pointer; }
+@media (max-width: 760px) {
+  .sv-lbp .sv-lb-m { padding: 16px 16px 120px; }
+  .sv-lbp .sv-lb-syn { grid-template-columns: 1fr 1fr !important; }
+  .sv-lbp .sv-lb-sp { grid-column: 1 / -1; }
+  .sv-lbp .sv-lb-tb .sv-th { display: none; }
+  .sv-lbp .sv-lb-tb .sv-tr { grid-template-columns: 1fr !important; gap: 4px; }
+  .sv-lb-more { margin: 14px 16px 0; }
+}
