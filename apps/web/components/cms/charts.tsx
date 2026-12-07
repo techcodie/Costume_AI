@@ -53,7 +53,7 @@ export function LineChart({ series, labels, h = 230 }: { series: Series[]; label
         return (
           <g key={`g${i}`}>
             <line x1={L} x2={W - Rr} y1={yy} y2={yy} stroke="#eee9da" />
-            <text x={L - 6} y={yy + 3} textAnchor="end">{v >= 1e3 ? `${(v / 1e3).toFixed(1)}k` : Math.round(v)}</text>
+            <text x={L - 6} y={yy + 3} textAnchor="end">{v >= 1e3 ? `${(v / 1e3).toFixed(1)}k` : mx < 5 ? v.toFixed(1) : Math.round(v)}</text>
           </g>
         );
       })}
