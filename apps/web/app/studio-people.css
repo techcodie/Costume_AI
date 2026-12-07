@@ -42,6 +42,18 @@
 .s7-head { background: #fbfaf7; }
 .s7-dir-body { padding: 14px 24px 40px; }
 
+/*
+ * The app's "Ask Costume AI" helper floats over the bottom right of every page (components/studio, `.sv-chat`).
+ * His room fills the screen to its bottom edge, so the composer's Send would sit under the helper: the room ends
+ * above it instead. His head's two counts keep to one line each, and his head wraps its tabs below the title
+ * where the frame is narrower than his 1440 pixels.
+ */
+.sv-cup.sv-wa-mode .sv-cu-m { padding-bottom: 88px; }
+.sv-cup .sv-cu-on span { white-space: nowrap; }
+@media (max-width: 1439px) {
+  .sv-cup .sv-cu-hd { flex-wrap: wrap; }
+}
+
 /* ── Tailor Requests ── */
 .s7-tn-new { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
 .sv-tn-lr:where(a) { color: inherit; text-decoration: none; }

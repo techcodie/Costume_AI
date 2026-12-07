@@ -121,7 +121,8 @@ export function DiscussionStudio({ projectId, projectTitle, me, role, initialGro
   const guest = role === 'guest';
   const viewer = role === 'viewer';
   const canMakeRooms = !guest && !viewer;
-  const presence = usePresence();
+  // A guest's page never asks who of the studio is active: the API refuses them that read (see usePresence).
+  const presence = usePresence(!guest);
   const active = useMemo(() => new Set(presence?.userIds ?? []), [presence]);
 
   const [mode, setMode] = useState<'team' | 'global'>('team');
@@ -271,7 +272,7 @@ export function DiscussionStudio({ projectId, projectTitle, me, role, initialGro
 
   return (
     <div className="sv-abp sv-sup sv-cup sv-own sv-wa-mode" data-testid="s7-discussion" data-project={projectId} data-hydrated={state === 'loading' ? 'false' : 'true'}>
-      <CommunityHead view="disc" presence={presence} />
+      <CommunityHead view="disc" presence={presence} guest={guest} />
       <div className="sv-cu-m">
         <div className="sv-gf-wrap">
           <KeptRoomsImport projectId={projectId} onMoved={loadRooms} />
@@ -284,24 +285,27 @@ export function DiscussionStudio({ projectId, projectTitle, me, role, initialGro
               </label>
             ) : null}
             <div className="sv-gf-sg">
-              <button type="button" className={mode === 'global' ? 'sv-on' : undefined} aria-pressed={mode === 'global'} onClick={() => setMode('global')} data-testid="s7-mode" data-mode="global">
-                <StudioIcon n="globe" s={15} sw={2} /> Global forum<small>Open to everyone</small>
-              </button>
+              {/* A guest is confined to their production (D32): the API refuses them the forum, so it is not offered. */}
+              {guest ? null : (
+                <button type="button" className={mode === 'global' ? 'sv-on' : undefined} aria-pressed={mode === 'global'} onClick={() => setMode('global')} data-testid="s7-mode" data-mode="global">
+                  <StudioIcon n="globe" s={15} sw={2} /> Global forum<small>Open to everyone</small>
+                </button>
+              )}
               <button type="button" className={mode === 'team' ? 'sv-on' : undefined} aria-pressed={mode === 'team'} onClick={() => setMode('team')} data-testid="s7-mode" data-mode="team">
                 {guestPreview ? <LockIcon s={15} sw={2} /> : <StudioIcon n="building" s={15} sw={2} />} My team rooms<small>{guestPreview ? 'Sign in to open' : 'Private to your company'}</small>
               </button>
             </div>
-            <div className="sv-gf-as">
+            {guest ? null : <div className="sv-gf-as">
               <span>Viewing as</span>
               <div className="sv-gf-sg2">
                 <button type="button" className={guestPreview ? 'sv-on' : undefined} aria-pressed={guestPreview}
                   onClick={() => { setGuestPreview(true); setMode('global'); }} data-testid="s7-view-as" data-as="guest">Guest</button>
                 <button type="button" className={guestPreview ? undefined : 'sv-on'} aria-pressed={!guestPreview}
-                  onClick={() => setGuestPreview(false)} data-testid="s7-view-as" data-as="me">{firstName(me.name)} · {guest ? 'Guest' : 'Studio'}</button>
+                  onClick={() => setGuestPreview(false)} data-testid="s7-view-as" data-as="me">{firstName(me.name.split('@')[0] ?? me.name)} · Studio</button>
               </div>
-            </div>
+            </div>}
           </div>
-          {mode === 'global' ? <GlobalForum guestPreview={guestPreview} /> : teamBody}
+          {mode === 'global' && !guest ? <GlobalForum guestPreview={guestPreview} /> : teamBody}
         </div>
       </div>
       {creating ? <CreateRoom projectId={projectId} onClose={() => setCreating(false)} onMade={(id) => { setCreating(false); setOpenId(id); setTab('chat'); void loadRooms(); }} /> : null}
