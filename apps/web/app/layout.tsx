@@ -19,6 +19,9 @@ import './studio-pc.css';
 import './studio-pc-app.css';
 import './studio-ss.css';
 import './studio-ss-app.css';
+/* Sir's 7 December CMS (copied, scripts/studio-css.mts, cms- prefix), then our glue for it. */
+import './cms.css';
+import './cms-app.css';
 
 import { THEME_BOOT } from '../lib/themes';
 
