@@ -140,6 +140,19 @@ describe('the house a production linked reads it', () => {
     });
   });
 
+  it('0168: the house opening its production dates the waiting proposal’s first view, once; a refused reader dates nothing', async () => {
+    const viewedAt = async (): Promise<string | null> => (await owner<{ v: Date | null }[]>`
+      select viewed_at as v from proposals where project_id = ${ids.project}::uuid`)[0]?.v?.toISOString() ?? null;
+    await owner`update proposals set viewed_at = null where project_id = ${ids.project}::uuid`;
+    expect((await get('designer', `/v1/portal/house/${ids.project}`)).statusCode).toBe(404);
+    expect(await viewedAt()).toBeNull();
+    expect((await get('house', `/v1/portal/house/${ids.project}`)).statusCode).toBe(200);
+    const first = await viewedAt();
+    expect(first).not.toBeNull();
+    await get('house', `/v1/portal/house/${ids.project}`);
+    expect(await viewedAt()).toBe(first);
+  });
+
   it('the team: a name, a designation, a department and who they report to — nothing else', async () => {
     const r = await get('house', `/v1/portal/house/${ids.project}/team`);
     expect(r.statusCode, r.body).toBe(200);

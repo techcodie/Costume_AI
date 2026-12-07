@@ -16,8 +16,11 @@
 export const CONSULT_SERVICES = ['design', 'merchandise', 'scripts', 'ai', 'ask'] as const;
 export type ConsultService = (typeof CONSULT_SERVICES)[number];
 
+/** The four the console's route moves a request between (0152). */
 export const CONSULT_STATUSES = ['new', 'in_progress', 'answered', 'closed'] as const;
-export type ConsultStatus = (typeof CONSULT_STATUSES)[number];
+/** Every status a request may be in: the console's four, and sir's In review, Quoted, Scheduled and Done (0168). */
+export const CONSULT_STORED_STATUSES = ['new', 'in_review', 'quoted', 'scheduled', 'done', 'closed', 'in_progress', 'answered'] as const;
+export type ConsultStatus = (typeof CONSULT_STORED_STATUSES)[number];
 
 /** What a status says to the person who asked. */
 export const CONSULT_STATUS_LABEL: Readonly<Record<ConsultStatus, string>> = {
@@ -25,7 +28,23 @@ export const CONSULT_STATUS_LABEL: Readonly<Record<ConsultStatus, string>> = {
   in_progress: 'The team is working on it',
   answered: 'Answered — see your email',
   closed: 'Closed',
+  in_review: 'In review — the team is reading it',
+  quoted: 'Quoted — the team sent you a quote',
+  scheduled: 'In progress — the work is under way',
+  done: 'Done',
 };
+
+/**
+ * SIR'S PROGRESS STEPS (his Consult us drawer, "Progress shown to the customer"): the same five the person
+ * reads on their own page. `at` is the last step reached; a closed request is closed wherever it stopped.
+ */
+export const CONSULT_STEPS = ['Received', 'In review', 'Quoted', 'In progress', 'Done'] as const;
+const STEP_AT: Readonly<Record<ConsultStatus, number>> = {
+  new: 0, in_review: 1, in_progress: 1, quoted: 2, scheduled: 3, done: 4, answered: 4, closed: 4,
+};
+export function consultProgress(status: ConsultStatus): { steps: readonly string[]; at: number; closed: boolean } {
+  return { steps: CONSULT_STEPS, at: STEP_AT[status], closed: status === 'closed' };
+}
 
 export const AI_SERVICES = [
   { key: 'research', label: 'Costume research from your own library' },

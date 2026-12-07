@@ -58,6 +58,7 @@ export const FEATURE_ROUTES: Readonly<Record<FeatureKey, readonly (readonly [str
     ['POST', '/v1/public-profiles/:publicId/hire'],
     ['POST', '/v1/talent/:id/publish'],
     ['GET', '/v1/market/public'],
+    ['GET', '/v1/market/public/:publicId'],
     ['POST', '/v1/market/public/:publicId/enquiries'],
     ['POST', '/v1/market/listings/:id/publish'],
     ['GET', '/v1/shop/public'],
