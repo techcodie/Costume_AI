@@ -1,9 +1,8 @@
-/** Sir's Consult us requests (until his own lands: the care and consult queues). */
-import { AdminCareQueue, AdminConsultQueue } from '../../../components/admin/AdminConsole';
-import { Legacy } from '../../../components/cms/Legacy';
+/** Sir's Consult us requests (docs/cms.md; components/cms/pages/Consult.tsx). */
+import { ConsultPage } from '../../../components/cms/pages/Consult';
 
 export const dynamic = 'force-dynamic';
 
 export default function Page(): React.ReactElement {
-  return <><Legacy><AdminConsultQueue /></Legacy><Legacy><AdminCareQueue /></Legacy></>;
+  return <ConsultPage />;
 }

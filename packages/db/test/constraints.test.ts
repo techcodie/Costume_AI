@@ -35,6 +35,8 @@
  * those columns are still NOT NULL, so relaxing one fails here rather than in
  * production.
  */
+import { randomUUID } from 'node:crypto';
+
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import postgres from 'postgres';
 
@@ -10470,6 +10472,128 @@ describe('sir’s CMS, the people pages (0170)', () => {
     await expectCheckViolation('orgs_house_type_valid', () => sql`update orgs set house_type = 'Bakery' where id = ${ORG}`);
     await expectCheckViolation('orgs_founded_year_range', () => sql`update orgs set founded_year = 1066 where id = ${ORG}`);
     await expect(sql`update orgs set house_type = null, founded_year = null where id = ${ORG}`).resolves.toBeDefined();
+describe('sir’s CMS, commerce and growth (0168)', () => {
+  const tag = (): string => Math.random().toString(36).slice(2, 10);
+  const brandId = async (): Promise<string> => (await sql<{ id: string }[]>`
+    insert into cms_brands (name, kind, created_by) values (${`Brand ${tag()}`}, 'brand', ${userId}) returning id`)[0]?.id ?? '';
+
+  it.each([
+    ['cms_brands_name_usable', { name: '  ' }],
+    ['cms_brands_city_usable', { city: ' ' }],
+    ['cms_brands_kind_valid', { kind: 'shop' }],
+    ['cms_brands_status_valid', { status: 'live' }],
+  ] as [string, Record<string, string>][])('%s refuses its bad brand', async (name, over) => {
+    await expectCheckViolation(name, () => sql`insert into cms_brands ${sql({ name: `Brand ${tag()}`, kind: 'brand', created_by: userId, ...over })}`);
+  });
+
+  it.each([
+    ['cms_shop_products_name_usable', { name: ' ' }],
+    ['cms_shop_products_category_valid', { category: 'Hats' }],
+    ['cms_shop_products_price_valid', { price_minor: '-1' }],
+    ['cms_shop_products_stock_valid', { stock: '-1' }],
+    ['cms_shop_products_sold_valid', { sold: '-3' }],
+    ['cms_shop_products_fulfilment_valid', { fulfilment: 'drone' }],
+    ['cms_shop_products_status_valid', { status: 'sold' }],
+    ['cms_shop_products_description_usable', { description: '   ' }],
+  ] as [string, Record<string, string>][])('%s refuses its bad product', async (name, over) => {
+    const brand = await brandId();
+    await expectCheckViolation(name, () => sql`insert into cms_shop_products ${sql({
+      brand_id: brand, name: 'Hand-block kurta', category: 'Ethnic', price_minor: '120000', fulfilment: 'ready_to_ship', created_by: userId, ...over })}`);
+  });
+
+  const order = (over: Record<string, unknown> = {}) => async () => {
+    const r: Record<string, unknown> = {
+      customer: 'Asha Rao', source: 'shop', items: [{ name: 'Kurta', qty: 2, priceMinor: 1500 }], amount: 3000, mode: 'cod', status: 'pending',
+      deliverTo: '12 Hill Road, Bandra', phone: null, paidAt: null, shippedAt: null, deliveredAt: null, refundedAt: null, failedAt: null, ...over,
+    };
+    return sql`insert into cms_orders (org_id, user_id, customer_name, source, items, amount_minor, mode, status, deliver_to, phone,
+        paid_at, shipped_at, delivered_at, refunded_at, failed_at)
+      values (${ORG}, ${userId}, ${r['customer'] as string}, ${r['source'] as string}, ${sql.json(r['items'] as postgres.JSONValue)}, ${r['amount'] as number},
+        ${r['mode'] as string}, ${r['status'] as string}, ${r['deliverTo'] as string}, ${r['phone'] as string | null},
+        ${r['paidAt'] as string | null}, ${r['shippedAt'] as string | null}, ${r['deliveredAt'] as string | null},
+        ${r['refundedAt'] as string | null}, ${r['failedAt'] as string | null})`;
+  };
+  it('keeps a well-formed order, and makes its lead', async () => {
+    const before = Number((await sql<{ n: string }[]>`select count(*)::text as n from cms_leads where origin_kind = 'order'`)[0]?.n ?? '-1');
+    await expect(order()()).resolves.toBeDefined();
+    await expect(order({ status: 'delivered', paidAt: '2026-12-01T10:00:00Z', shippedAt: '2026-12-02T10:00:00Z', deliveredAt: '2026-12-03T10:00:00Z' })()).resolves.toBeDefined();
+    expect(Number((await sql<{ n: string }[]>`select count(*)::text as n from cms_leads where origin_kind = 'order'`)[0]?.n ?? '-1')).toBe(before + 2);
+  });
+  it('refuses an order that is not whole', async () => {
+    await expectCheckViolation('cms_orders_customer_usable', order({ customer: ' ' }));
+    await expectCheckViolation('cms_orders_source_valid', order({ source: 'bazaar' }));
+    await expectCheckViolation('cms_orders_items_valid', order({ items: [], amount: 0 }));
+    await expectCheckViolation('cms_orders_items_valid', order({ items: [{ name: 'Kurta', qty: 0, priceMinor: 1500 }], amount: 0 }));
+    await expectCheckViolation('cms_orders_items_valid', order({ items: [{ name: 'Kurta', qty: 1, priceMinor: 1500, colour: 'red' }], amount: 1500 }));
+    await expectCheckViolation('cms_orders_items_valid', order({ items: [{ name: 'Kurta', qty: 1, priceMinor: 1500, productId: 'not-an-id' }], amount: 1500 }));
+    await expectCheckViolation('cms_orders_amount_is_items', order({ amount: 2999 }));
+    await expectCheckViolation('cms_orders_mode_valid', order({ mode: 'barter' }));
+    await expectCheckViolation('cms_orders_status_valid', order({ status: 'lost' }));
+    await expectCheckViolation('cms_orders_deliver_to_usable', order({ deliverTo: '  ' }));
+    await expectCheckViolation('cms_orders_phone_shape', order({ phone: 'call me' }));
+    // Each status carries its time, and a refund was of money that was paid.
+    await expectCheckViolation('cms_orders_status_has_its_time', order({ status: 'paid' }));
+    await expectCheckViolation('cms_orders_status_has_its_time', order({ status: 'shipped', paidAt: '2026-12-01T10:00:00Z' }));
+    await expectCheckViolation('cms_orders_status_has_its_time', order({ status: 'delivered', shippedAt: '2026-12-02T10:00:00Z', deliveredAt: '2026-12-03T10:00:00Z' }));
+    await expectCheckViolation('cms_orders_status_has_its_time', order({ status: 'refunded', refundedAt: '2026-12-03T10:00:00Z' }));
+    await expectCheckViolation('cms_orders_status_has_its_time', order({ status: 'failed' }));
+  });
+
+  it.each([
+    ['cms_leads_name_usable', { name: ' ' }],
+    ['cms_leads_organisation_usable', { organisation: '' }],
+    ['cms_leads_kind_valid', { kind: 'casting' }],
+    ['cms_leads_source_valid', { source: 'billboard' }],
+    ['cms_leads_stage_valid', { stage: 'maybe' }],
+    ['cms_leads_value_valid', { value_minor: '-1' }],
+    ['cms_leads_budget_usable', { budget_text: ' ' }],
+    ['cms_leads_city_usable', { city: ' ' }],
+    ['cms_leads_phone_shape', { phone: 'call me' }],
+    ['cms_leads_email_shape', { email: 'nobody' }],
+    ['cms_leads_origin_valid', { origin_kind: 'billboard' }],
+  ] as [string, Record<string, string>][])('%s refuses its bad lead', async (name, over) => {
+    await expectCheckViolation(name, () => sql`insert into cms_leads ${sql({
+      name: 'Asha Rao', kind: 'costume_supply', source: 'shop', origin_kind: 'order', origin_id: randomUUID(), ...over })}`);
+  });
+
+  it('a listing is rent or sell, in a usable city, with views never below nothing', async () => {
+    const [l] = await sql<{ id: string }[]>`insert into market_listings (org_id, title, price_minor, currency, category, created_by)
+      values (${ORG}, 'Court lehenga', 450000, 'INR', 'bridal', ${userId}) returning id`;
+    const id = l?.id ?? '';
+    await expectCheckViolation('market_listings_offer_valid', () => sql`update market_listings set offer = 'swap' where id = ${id}`);
+    await expectCheckViolation('market_listings_city_usable', () => sql`update market_listings set city = '  ' where id = ${id}`);
+    await expectCheckViolation('market_listings_views_valid', () => sql`update market_listings set views = -1 where id = ${id}`);
+    const [pl] = await sql<{ id: string }[]>`insert into public_listings (listing_id, poster_org_id, poster_name, title, price_minor, currency, category)
+      values (${id}, ${ORG}, 'Constraint Co', 'Court lehenga', 450000, 'INR', 'bridal') returning id`;
+    const pub = pl?.id ?? '';
+    await expectCheckViolation('public_listings_offer_valid', () => sql`update public_listings set offer = 'swap' where id = ${pub}`);
+    await expectCheckViolation('public_listings_city_usable', () => sql`update public_listings set city = '' where id = ${pub}`);
+    await expectCheckViolation('public_listings_review_valid', () => sql`update public_listings set review = 'maybe' where id = ${pub}`);
+    // Who reviewed it and when: both or neither.
+    await expectCheckViolation('public_listings_reviewed_whole', () => sql`update public_listings set reviewed_at = now() where id = ${pub}`);
+  });
+
+  it('platform_settings_market_review takes true or false and nothing else', async () => {
+    await expectCheckViolation('platform_settings_market_review', () => sql`update platform_settings set value = '"on"'::jsonb where key = 'market.reviewListings'`);
+    await expectCheckViolation('platform_settings_market_review', () => sql`update platform_settings set value = null where key = 'market.reviewListings'`);
+  });
+
+  it('a consult request and a call say how updates go, and a call has his statuses only', async () => {
+    const [r] = await sql<{ id: string }[]>`insert into consult_requests (org_id, user_id, service, message, contact_name, contact_email)
+      values (${ORG}, ${userId}, 'ask', 'Can you help?', 'Ira Sen', 'ira@consult.test') returning id`;
+    await expectCheckViolation('consult_requests_updates_via_valid', () => sql`update consult_requests set updates_via = 'Pigeon' where id = ${r?.id ?? ''}`);
+    const [c] = await sql<{ id: string }[]>`insert into call_requests (org_id, user_id, topic, on_date, at_time, minutes, time_zone, name, email)
+      values (${ORG}, ${userId}, 'Product demo', '2026-12-10', '11:30', 15, 'Asia/Kolkata', 'Ira Sen', 'ira@care.test') returning id`;
+    await expectCheckViolation('call_requests_status_valid', () => sql`update call_requests set status = 'answered' where id = ${c?.id ?? ''}`);
+    await expectCheckViolation('call_requests_updates_via_valid', () => sql`update call_requests set updates_via = 'Fax' where id = ${c?.id ?? ''}`);
+    // The call about a demo is a lead; nothing is lost by refusing a status.
+    expect((await sql<{ n: string }[]>`select count(*)::text as n from cms_leads where origin_kind = 'call_request' and origin_id = ${c?.id ?? ''}`)[0]?.n).toBe('1');
+  });
+
+  it('proposals_viewed_after_sent: nothing is viewed before it is sent', async () => {
+    const [p] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Viewed proposal') returning id`;
+    const [pr] = await sql<{ id: string }[]>`insert into proposals (org_id, project_id, created_by) values (${ORG}, ${p?.id ?? ''}, ${userId}) returning id`;
+    await expectCheckViolation('proposals_viewed_after_sent', () => sql`update proposals set viewed_at = now() where id = ${pr?.id ?? ''}`);
   });
 });
 
@@ -11967,6 +12091,36 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['cms_card_styles', 'kind', 'cms_card_styles_kind_valid'],
     ['cms_card_styles', 'item_id', 'cms_card_styles_item_shape'],
     ['cms_card_styles', 'style', 'cms_card_styles_style_valid'],
+    // 0168: bare expressions over these columns, sound only while each is NOT NULL.
+    ['cms_brands', 'name', 'cms_brands_name_usable'],
+    ['cms_brands', 'kind', 'cms_brands_kind_valid'],
+    ['cms_brands', 'status', 'cms_brands_status_valid'],
+    ['cms_shop_products', 'name', 'cms_shop_products_name_usable'],
+    ['cms_shop_products', 'category', 'cms_shop_products_category_valid'],
+    ['cms_shop_products', 'price_minor', 'cms_shop_products_price_valid'],
+    ['cms_shop_products', 'stock', 'cms_shop_products_stock_valid'],
+    ['cms_shop_products', 'sold', 'cms_shop_products_sold_valid'],
+    ['cms_shop_products', 'fulfilment', 'cms_shop_products_fulfilment_valid'],
+    ['cms_shop_products', 'status', 'cms_shop_products_status_valid'],
+    ['cms_orders', 'customer_name', 'cms_orders_customer_usable'],
+    ['cms_orders', 'source', 'cms_orders_source_valid'],
+    ['cms_orders', 'mode', 'cms_orders_mode_valid'],
+    ['cms_orders', 'status', 'cms_orders_status_valid'],
+    ['cms_orders', 'status', 'cms_orders_status_has_its_time'],
+    ['cms_orders', 'deliver_to', 'cms_orders_deliver_to_usable'],
+    ['cms_leads', 'name', 'cms_leads_name_usable'],
+    ['cms_leads', 'kind', 'cms_leads_kind_valid'],
+    ['cms_leads', 'source', 'cms_leads_source_valid'],
+    ['cms_leads', 'stage', 'cms_leads_stage_valid'],
+    ['cms_leads', 'origin_kind', 'cms_leads_origin_valid'],
+    ['market_listings', 'offer', 'market_listings_offer_valid'],
+    ['market_listings', 'views', 'market_listings_views_valid'],
+    ['public_listings', 'offer', 'public_listings_offer_valid'],
+    ['public_listings', 'review', 'public_listings_review_valid'],
+    ['platform_settings', 'key', 'platform_settings_market_review'],
+    ['consult_requests', 'updates_via', 'consult_requests_updates_via_valid'],
+    ['call_requests', 'status', 'call_requests_status_valid'],
+    ['call_requests', 'updates_via', 'call_requests_updates_via_valid'],
     ['health_checks', 'check_key', 'health_checks_key_valid'],
     ['health_checks', 'state', 'health_checks_state_valid'],
     ['health_checks', 'ok', 'health_checks_ok_is_state'],
@@ -14473,6 +14627,23 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'cms_measurements_name_usable', 'cms_measurements_area_valid', 'cms_measurements_unit_valid', 'cms_measurements_how_bounded',
       'cms_measurements_status_valid', 'cms_content_events_kind_valid', 'cms_content_events_names_its_item',
       'cms_card_styles_kind_valid', 'cms_card_styles_item_shape', 'cms_card_styles_style_valid',
+      /*
+       * 0168 · commerce and growth. Every bare predicate reads a NOT NULL column (pinned above); a city, a description, an
+       * organisation, a value, a budget, a phone and an email open on IS NULL; an order's items are judged by a total
+       * function and its amount through coalesce(…, false); "has its time" and "reviewed whole" and "viewed after sent"
+       * are built from IS [NOT] NULL, which is total; the setting's CHECK decides its key first.
+       */
+      'cms_brands_name_usable', 'cms_brands_city_usable', 'cms_brands_kind_valid', 'cms_brands_status_valid',
+      'cms_shop_products_name_usable', 'cms_shop_products_category_valid', 'cms_shop_products_price_valid', 'cms_shop_products_stock_valid',
+      'cms_shop_products_sold_valid', 'cms_shop_products_fulfilment_valid', 'cms_shop_products_status_valid', 'cms_shop_products_description_usable',
+      'cms_orders_customer_usable', 'cms_orders_source_valid', 'cms_orders_items_valid', 'cms_orders_amount_is_items', 'cms_orders_mode_valid',
+      'cms_orders_status_valid', 'cms_orders_deliver_to_usable', 'cms_orders_phone_shape', 'cms_orders_status_has_its_time',
+      'cms_leads_name_usable', 'cms_leads_organisation_usable', 'cms_leads_kind_valid', 'cms_leads_source_valid', 'cms_leads_stage_valid',
+      'cms_leads_value_valid', 'cms_leads_budget_usable', 'cms_leads_city_usable', 'cms_leads_phone_shape', 'cms_leads_email_shape',
+      'cms_leads_origin_valid', 'market_listings_offer_valid', 'market_listings_city_usable', 'market_listings_views_valid',
+      'public_listings_offer_valid', 'public_listings_city_usable', 'public_listings_review_valid', 'public_listings_reviewed_whole',
+      'platform_settings_market_review', 'consult_requests_updates_via_valid', 'call_requests_status_valid', 'call_requests_updates_via_valid',
+      'proposals_viewed_after_sent',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

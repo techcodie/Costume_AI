@@ -72,17 +72,28 @@ test('Consult us: his five services, a request sent and read back, and the teamâ
   const mine = page.locator(`[data-testid="consult-mine-row"][data-request="${id}"]`);
   await expect(mine).toHaveAttribute('data-status', 'new');
 
-  // The platform team moves it, with a reason; the person reads the new status.
+  // The platform team sends the next update from sir's Consult us requests page (0168); the person reads the same step.
   await asPlatformAdmin(org);
-  await page.goto('/admin/care');
-  const queued = page.locator(`[data-testid="admin-consult"][data-request="${id}"]`);
-  await expect(queued).toHaveAttribute('data-status', 'new');
-  await type(page, 'admin-consult-reason', 'Quote sent by email');
-  await queued.locator('[data-testid="admin-consult-move"][data-to="answered"]').click();
-  await expect(queued).toHaveAttribute('data-status', 'answered');
+  await page.goto('/admin/consult');
+  const queued = page.locator(`[data-testid="cms-table-cs"] tr[data-row="${id}"]`);
+  await expect(queued).toContainText('Merchandise');
+  await queued.click();
+  await expect(page.getByTestId('consult-drawer')).toBeVisible();
+  await expect(page.locator('[data-testid="consult-progress"] [data-step="Received"]')).toHaveAttribute('data-done', 'true');
+  await expect(page.locator('[data-testid="consult-progress"] [data-step="In review"]')).toHaveAttribute('data-done', 'false');
+  await page.getByTestId('consult-next').click();
+  await expect(queued).toContainText('In review');
+  const [moved] = await withOwner((sql) => sql<{ status: string }[]>`select status from consult_requests where id = ${id}::uuid`);
+  expect(moved?.status).toBe('in_review');
+  // The update went to the address the person gave, as an email (WhatsApp and SMS have no provider yet).
+  const updates = await withOwner((sql) => sql<{ channel: string; status: string }[]>`
+    select m.channel, m.status from cms_messages m join consult_requests r on r.contact_email = m.to_address
+    where r.id = ${id}::uuid and m.template = 'Update: step moved' order by m.created_at`);
+  expect(updates.map((m) => m.channel)).toEqual(['Email']);
   await page.goto('/consult');
-  await expect(mine).toHaveAttribute('data-status', 'answered');
-  await expect(mine.getByTestId('consult-mine-status')).toHaveText('Answered â€” see your email');
+  await expect(mine).toHaveAttribute('data-status', 'in_review');
+  await expect(mine.getByTestId('consult-mine-status')).toHaveText('In review â€” the team is reading it');
+  await expect(mine.getByTestId('consult-mine-steps')).toHaveAttribute('data-at', '1');
 });
 
 test('Schedule a call from the Support panel: his 15-minute slot, and the teamâ€™s decision read back on Customer care', async ({ page, context }) => {
@@ -106,15 +117,22 @@ test('Schedule a call from the Support panel: his 15-minute slot, and the teamâ€
   const [stored] = await withOwner((sql) => sql<{ minutes: number; decision: string | null }[]>`select minutes, decision from call_requests where id = ${id}::uuid`);
   expect(stored).toEqual({ minutes: 15, decision: null });
 
+  // Sir's Consult us requests page (0168): the call moves along his steps; Scheduled is what Customer care reads as confirmed.
   await asPlatformAdmin(org);
-  await page.goto('/admin/care');
-  const call = page.locator(`[data-testid="admin-call"][data-call="${id}"]`);
-  await expect(call).toHaveAttribute('data-decision', '');
-  await type(page, 'admin-reason', 'Link sent for Thursday');
-  await call.getByTestId('admin-call-confirm').click();
-  await expect(call).toHaveAttribute('data-decision', 'confirmed');
+  await page.goto('/admin/consult');
+  const call = page.locator(`[data-testid="cms-table-cs"] tr[data-row="${id}"]`);
+  await expect(call).toContainText('Call booking');
+  await call.click();
+  for (const step of ['In review', 'Quoted', 'Scheduled']) {
+    await page.getByTestId('consult-next').click();
+    await expect(call).toContainText(step);
+  }
+  const [moved] = await withOwner((sql) => sql<{ status: string; decision: string | null }[]>`select status, decision from call_requests where id = ${id}::uuid`);
+  expect(moved).toEqual({ status: 'scheduled', decision: 'confirmed' });
   await page.goto('/care');
-  await expect(page.locator(`[data-testid="care-call-row"][data-call="${id}"]`)).toHaveAttribute('data-state', 'confirmed');
+  const mineCall = page.locator(`[data-testid="care-call-row"][data-call="${id}"]`);
+  await expect(mineCall).toHaveAttribute('data-state', 'confirmed');
+  await expect(mineCall.getByTestId('care-call-steps')).toHaveAttribute('data-at', '3');
 });
 
 /** Take the id of the note a save created from the server's answer: a note by identity, never by its place on the page. */

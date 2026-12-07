@@ -17,12 +17,27 @@ import { PageShell } from '../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { telHref } from '../../lib/care';
 import { readPublicCare } from '../../lib/care-server';
-import { CONSULT_CAPTION, CONSULT_KEYS, consultMenuItem, dayTime, type ConsultMine, type ConsultServiceDef } from '../../lib/consult';
+import { CONSULT_CAPTION, CONSULT_KEYS, consultMenuItem, dayTime, type ConsultMine, type ConsultProgress, type ConsultServiceDef } from '../../lib/consult';
 import { apiFetch, readSession } from '../../lib/proxy';
 
 export const dynamic = 'force-dynamic';
 
 const TITLE = <>Consult <em>us</em></>;
+
+/**
+ * Sir's "Progress shown to the customer" (0168): the same five steps the team sees in its drawer, ticked up to
+ * where the request is. A closed request says so rather than looking finished.
+ */
+function ProgressSteps({ p }: { p: ConsultProgress }): React.ReactElement {
+  return (
+    <span className="pc-mono pc-mut" style={{ fontSize: 11.5, flexBasis: '100%', marginTop: 4 }} data-testid="consult-mine-steps" data-at={p.at} data-closed={p.closed ? 'true' : 'false'}>
+      {p.steps.map((s, i) => (
+        <span key={s} data-step={s} data-done={i <= p.at ? 'true' : 'false'} style={{ marginRight: 10, opacity: i <= p.at ? 1 : 0.55 }}>{i <= p.at ? '✓' : '○'} {s}</span>
+      ))}
+      {p.closed ? <span>· Closed</span> : null}
+    </span>
+  );
+}
 
 function ServiceCards({ about, linked }: { about: ReadonlyMap<string, string>; linked: boolean }): React.ReactElement {
   return (
@@ -95,7 +110,7 @@ export default async function Consult(): Promise<React.ReactElement> {
               : requests.length === 0 ? <p className="pc-mut" data-testid="consult-mine-none">None yet. Choose a service above to send one.</p> : (
                 <ul style={{ listStyle: 'none', padding: 0, margin: '8px 0 0' }}>
                   {requests.map((r) => (
-                    <li key={r.id} className="pc-row" style={{ padding: '8px 0', borderTop: '1px solid var(--pc-soft2)' }}
+                    <li key={r.id} className="pc-row" style={{ padding: '8px 0', borderTop: '1px solid var(--pc-soft2)', flexWrap: 'wrap' }}
                       data-testid="consult-mine-row" data-request={r.id} data-status={r.status}>
                       <span>
                         <b>{consultMenuItem(r.service)?.label ?? r.serviceLabel}</b>{r.productionName === null ? '' : ` · ${r.productionName}`}
@@ -103,6 +118,7 @@ export default async function Consult(): Promise<React.ReactElement> {
                       </span>
                       <span className="pc-sp" />
                       <span className="pc-tg" data-testid="consult-mine-status">{r.statusLabel}</span>
+                      <ProgressSteps p={r.progress} />
                     </li>
                   ))}
                 </ul>

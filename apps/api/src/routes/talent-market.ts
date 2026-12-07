@@ -91,13 +91,16 @@ const LISTING_FIELDS: readonly Field[] = [
   { key: 'category', column: 'category', kind: 'enum', options: ['period', 'modern', 'bridal', 'heritage', 'embroidered', 'other'], required: true },
   { key: 'badge', column: 'badge', kind: 'enum', options: ['film_used', 'limited', 'heritage', 'sustainable', 'new', 'military', 'bridal'] },
   { key: 'status', column: 'status', kind: 'enum', options: ['draft', 'listed', 'sold', 'withdrawn'] },
+  // 0168 · sir's Marketplace: rent or sell (sell when not said, as every listing before it was), and the city.
+  { key: 'offer', column: 'offer', kind: 'enum', options: ['rent', 'sell'] },
+  { key: 'city', column: 'city', kind: 'text', max: 80 },
 ];
 
 async function readListings(tx: OrgTx, storage: Storage, userId: string, where: string, params: unknown[], order: string): Promise<Record<string, unknown>[]> {
   const n = params.length;
   const rows = await tx.unsafe<Record<string, unknown>[]>(`
     select l.id, l.title, l.description, l.maker, l.material, l.price_minor::text, l.currency, l.sizes, l.category, l.badge, l.status,
-           l.created_by, l.created_at, coalesce(nullif(btrim(u.display_name), ''), u.email) as seller,
+           l.offer, l.city, l.views, l.created_by, l.created_at, coalesce(nullif(btrim(u.display_name), ''), u.email) as seller,
            exists (select 1 from market_saves s where s.listing_id = l.id and s.user_id = $${n + 1}::uuid) as saved,
            (select count(*)::int from market_saves s where s.listing_id = l.id) as saves
     from market_listings l join users u on u.id = l.created_by
@@ -110,6 +113,7 @@ async function readListings(tx: OrgTx, storage: Storage, userId: string, where: 
   return rows.map((r) => ({
     id: r['id'], title: r['title'], description: r['description'], maker: r['maker'], material: r['material'],
     priceMinor: Number(r['price_minor']), currency: r['currency'], sizes: r['sizes'], category: r['category'], badge: r['badge'], status: r['status'],
+    offer: r['offer'], city: r['city'], views: r['views'],
     seller: r['seller'], isSeller: r['created_by'] === userId, createdAt: iso(r['created_at']), saved: r['saved'], saves: r['saves'],
     images: images.filter((i) => i.listing_id === r['id']).map((i) => ({ id: i.id, title: i.title,
       imageUrl: i.storage_key === null ? null : storage.presignDownload(i.storage_key).url })),
@@ -281,6 +285,8 @@ export function registerTalentMarket(app: FastifyInstance, orgRoute: OrgRouteWra
   app.get('/v1/market/listings/:id', orgRoute(async ({ tx, membership, request, reply }) => {
     const id = (request.params as { id: string }).id;
     if (!UUID.test(id)) return reply.code(400).send({ error: 'listing id must be a uuid' });
+    // 0168: opening a listing is a view, unless the seller opened their own (sir's Views column).
+    await tx`select app.listing_viewed(${id}::uuid)`;
     const [listing] = await readListings(tx, storage, membership.userId, 'l.id = $1::uuid', [id], SORTS['newest'] ?? '');
     if (listing === undefined) return reply.code(404).send({ error: 'listing not found' });
     return { listing };

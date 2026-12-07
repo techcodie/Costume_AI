@@ -4839,6 +4839,10 @@ export const marketListings = pgTable('market_listings', {
   category: text('category').notNull(),
   badge: text('badge'),
   status: text('status').notNull().default('draft'),
+  /** 0168 · sir's Marketplace: rent or sell, the city, and how many times somebody other than the seller opened it. */
+  offer: text('offer').notNull().default('sell'),
+  city: text('city'),
+  views: integer('views').notNull().default(0),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
   updatedAt,
@@ -5506,6 +5510,8 @@ export const proposals = pgTable('proposals', {
   sendMailId: uuid('send_mail_id'),
   decidedAt: timestamp('decided_at', { withTimezone: true }),
   decidedBy: uuid('decided_by'),
+  /** 0168 · the first time the house opened the production in its portal while the proposal waited for it (sir's "Viewed"). */
+  viewedAt: timestamp('viewed_at', { withTimezone: true }),
   createdBy: uuid('created_by').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -6251,6 +6257,9 @@ export const callRequests = pgTable('call_requests', {
   decision: text('decision'),
   decidedAt: timestamp('decided_at', { withTimezone: true }),
   decidedBy: uuid('decided_by'),
+  /** 0168 · sir's statuses for a call booking (new … done, closed), and how the person wants updates. */
+  status: text('status').notNull().default('new'),
+  updatesVia: text('updates_via').notNull().default('Email'),
 });
 
 export const careMessages = pgTable('care_messages', {
@@ -6460,6 +6469,12 @@ export const publicListings = pgTable('public_listings', {
   badge: text('badge'),
   publishedAt: timestamp('published_at', { withTimezone: true }).notNull().defaultNow(),
   hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+  /** 0168 · rent or sell and the city, copied when published; and the review (pending | approved | rejected) — only approved is public. */
+  offer: text('offer').notNull().default('sell'),
+  city: text('city'),
+  review: text('review').notNull().default('approved'),
+  reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+  reviewedBy: uuid('reviewed_by'),
 });
 
 export const listingEnquiries = pgTable('listing_enquiries', {
@@ -6812,6 +6827,97 @@ export const cmsMessageTemplates = pgTable('cms_message_templates', {
   email: boolean('email').notNull().default(true),
   sms: boolean('sms').notNull().default(false),
   updatedBy: uuid('updated_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0168 · sir's Shop: brands and budding designers. Functions only. */
+export const cmsBrands = pgTable('cms_brands', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  num: integer('num').notNull().generatedAlwaysAsIdentity({ startWith: 1001 }),
+  name: text('name').notNull(),
+  city: text('city'),
+  /** brand | budding_designer | made_to_measure */
+  kind: text('kind').notNull(),
+  /** verified | pending | suspended */
+  status: text('status').notNull().default('pending'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0168 · sir's Shop: the products. On the site when live and the brand is verified. No rating: the product has no reviews. Functions only. */
+export const cmsShopProducts = pgTable('cms_shop_products', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  num: integer('num').notNull().generatedAlwaysAsIdentity({ startWith: 1001 }),
+  brandId: uuid('brand_id').notNull(),
+  name: text('name').notNull(),
+  /** His seven, in his words. */
+  category: text('category').notNull(),
+  priceMinor: bigint('price_minor', { mode: 'number' }).notNull(),
+  stock: integer('stock').notNull().default(0),
+  sold: integer('sold').notNull().default(0),
+  /** made_to_measure | ready_to_ship */
+  fulfilment: text('fulfilment').notNull(),
+  /** live | pending | hidden | rejected */
+  status: text('status').notNull().default('pending'),
+  description: text('description'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0168 · sir's Orders and payments. Placed on the site; stock and sold move when first paid or shipped. Functions only. */
+export const cmsOrders = pgTable('cms_orders', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  num: integer('num').notNull().generatedAlwaysAsIdentity({ startWith: 2001 }),
+  orgId: uuid('org_id').notNull(),
+  userId: uuid('user_id'),
+  customerName: text('customer_name').notNull(),
+  /** shop | marketplace | merchandise | design_studio */
+  source: text('source').notNull(),
+  /** [{productId?, name, qty, priceMinor}], checked by app.cms_order_items_valid. */
+  items: jsonb('items').notNull(),
+  amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+  /** upi | card | net_banking | cod */
+  mode: text('mode').notNull(),
+  /** pending | paid | shipped | delivered | refunded | failed */
+  status: text('status').notNull().default('pending'),
+  deliverTo: text('deliver_to').notNull(),
+  phone: text('phone'),
+  stockTaken: boolean('stock_taken').notNull().default(false),
+  paidAt: timestamp('paid_at', { withTimezone: true }),
+  shippedAt: timestamp('shipped_at', { withTimezone: true }),
+  deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+  refundedAt: timestamp('refunded_at', { withTimezone: true }),
+  failedAt: timestamp('failed_at', { withTimezone: true }),
+  updatedBy: uuid('updated_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0168 · sir's Leads: the company's sales pipeline, made by the events themselves (a consult request, a call, an order). Functions only. */
+export const cmsLeads = pgTable('cms_leads', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  num: integer('num').notNull().generatedAlwaysAsIdentity({ startWith: 3001 }),
+  name: text('name').notNull(),
+  organisation: text('organisation'),
+  kind: text('kind').notNull(),
+  source: text('source').notNull(),
+  valueMinor: bigint('value_minor', { mode: 'number' }),
+  budgetText: text('budget_text'),
+  /** new | contacted | proposal | negotiation | won | lost */
+  stage: text('stage').notNull().default('new'),
+  ownerId: uuid('owner_id'),
+  userId: uuid('user_id'),
+  city: text('city'),
+  phone: text('phone'),
+  email: text('email'),
+  nextFollowUp: date('next_follow_up'),
+  /** consult_request | call_request | order */
+  originKind: text('origin_kind').notNull(),
+  originId: uuid('origin_id').notNull(),
+  stageChangedAt: timestamp('stage_changed_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -7599,8 +7705,10 @@ export const consultRequests = pgTable('consult_requests', {
   contactEmail: text('contact_email').notNull(),
   contactPhone: text('contact_phone'),
   page: text('page'),
-  /** new | in_progress | answered | closed — moved by the platform team only. */
+  /** 0168: sir's new | in_review | quoted | scheduled | done | closed, and 0152's in_progress | answered — moved by the platform team only. */
   status: text('status').notNull().default('new'),
+  /** 0168 · how the person wants updates: 'Email', 'WhatsApp + Email', … (his "Updates via"). */
+  updatesVia: text('updates_via').notNull().default('Email'),
   statusChangedAt: timestamp('status_changed_at', { withTimezone: true }),
   statusChangedBy: uuid('status_changed_by'),
   mailId: uuid('mail_id'),

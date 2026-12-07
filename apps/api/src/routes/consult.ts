@@ -22,9 +22,11 @@ import type { FastifyInstance } from 'fastify';
 import type { OrgRouteWrapper } from '../app.js';
 import { REASON_REQUIRED, readReason, viaAdmin } from '../admin/reason.js';
 import {
-  CONSULT, CONSULT_STATUS_LABEL, CONSULT_STATUSES, consultService, detailsInWords, parseDetails, plainText, realDay,
+  CONSULT, CONSULT_STATUS_LABEL, CONSULT_STATUSES, consultProgress, consultService, detailsInWords, parseDetails, plainText, realDay,
   type ConsultStatus,
 } from '../consult/services.js';
+import { channelsOf } from '../cms/messages.js';
+import { channelWords } from './cms-commerce.js';
 import { unknownFields } from '../library.js';
 import { enqueueMail } from '../mail/outbox.js';
 import { layout } from '../mail/templates/layout.js';
@@ -36,7 +38,7 @@ const PHONE = /^\+?[0-9][0-9 ()-]{5,29}$/;
 
 /** What a request may carry. Anything else is refused by name rather than dropped unseen. */
 export const CONSULT_REQUEST_FIELDS = ['service', 'productionName', 'contentType', 'startOn', 'budget', 'message', 'details',
-  'contactName', 'contactEmail', 'contactPhone', 'page'] as const;
+  'contactName', 'contactEmail', 'contactPhone', 'page', 'updatesVia'] as const;
 
 /**
  * Requests one person may send in a day. Each request mails the address the person typed, with their own words in it,
@@ -52,6 +54,8 @@ export interface CallMine {
   /** requested — nobody has looked yet; handled — answered by email; confirmed / declined — the team's decision. */
   state: 'requested' | 'handled' | 'confirmed' | 'declined';
   decidedAt: string | null; createdAt: string;
+  /** 0168 · sir's status and five steps, the same as a Consult us request's. */
+  status: ConsultStatus; progress: ReturnType<typeof consultProgress>;
 }
 
 export function registerConsult(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
@@ -100,6 +104,13 @@ export function registerConsult(app: FastifyInstance, orgRoute: OrgRouteWrapper)
     if (contactPhone === undefined || (contactPhone !== null && !PHONE.test(contactPhone))) return reply.code(400).send({ error: 'A phone number is digits, with + ( ) - or spaces.' });
     const page = words(b['page'], 300);
     if (page === undefined) return reply.code(400).send({ error: 'page is at most 300 characters' });
+    // 0168 · how the person wants updates (sir's "Updates via"). Email when not said: it is the address every reply goes to.
+    const via = b['updatesVia'] === undefined || b['updatesVia'] === null || b['updatesVia'] === '' ? ['Email' as const] : channelsOf(b['updatesVia']);
+    if (via === null) return reply.code(400).send({ error: 'Updates go by WhatsApp, Email, SMS, or a mix of them.' });
+    if ((via.includes('WhatsApp') || via.includes('SMS')) && contactPhone === null) {
+      return reply.code(400).send({ error: 'Give a phone number for WhatsApp or SMS updates.' });
+    }
+    const updatesVia = channelWords(via);
 
     // ── a valid request, but not an unlimited number of them ──
     const [sent] = await tx<{ n: number }[]>`
@@ -111,9 +122,9 @@ export function registerConsult(app: FastifyInstance, orgRoute: OrgRouteWrapper)
     // ── then write: the row and both mails, together ──
     const [row] = await tx<{ id: string; created_at: Date }[]>`
       insert into consult_requests (org_id, user_id, service, production_name, content_type, start_on, budget, message, details,
-        contact_name, contact_email, contact_phone, page)
+        contact_name, contact_email, contact_phone, page, updates_via)
       values (${membership.orgId}, ${membership.userId}, ${def.key}, ${productionName}, ${contentType}, ${startOn}, ${budget}, ${message},
-        ${tx.json(parsed.details as never)}, ${contactName}, ${contactEmail}, ${contactPhone}, ${page})
+        ${tx.json(parsed.details as never)}, ${contactName}, ${contactEmail}, ${contactPhone}, ${page}, ${updatesVia})
       returning id, created_at`;
     if (row === undefined) throw new Error('impossible: an insert with returning gave no row');
     const [kind] = contentType === null ? [] : await tx<{ label: string }[]>`select label from content_types where key = ${contentType}`;
@@ -153,19 +164,22 @@ export function registerConsult(app: FastifyInstance, orgRoute: OrgRouteWrapper)
         id: r.id, service: r.service, serviceLabel: consultService(r.service)?.label ?? r.service, productionName: r.production_name,
         message: r.message, status: r.status, statusLabel: CONSULT_STATUS_LABEL[r.status], statusChangedAt: r.status_changed_at?.toISOString() ?? null,
         createdAt: r.created_at.toISOString(), confirmationMailId: r.confirmation_mail_id,
+        // 0168 · sir's five steps, as his drawer shows them to the team.
+        progress: consultProgress(r.status),
       })),
     };
   }));
 
   app.get('/v1/care/calls/mine', orgRoute(async ({ tx, membership }) => {
     const rows = await tx<{ id: string; topic: string; on_date: string; at_time: string; minutes: number; time_zone: string;
-      decision: 'confirmed' | 'declined' | null; decided_at: Date | null; handled_at: Date | null; created_at: Date }[]>`
-      select id, topic, to_char(on_date, 'YYYY-MM-DD') as on_date, at_time, minutes, time_zone, decision, decided_at, handled_at, created_at
+      decision: 'confirmed' | 'declined' | null; decided_at: Date | null; handled_at: Date | null; created_at: Date; status: ConsultStatus }[]>`
+      select id, topic, to_char(on_date, 'YYYY-MM-DD') as on_date, at_time, minutes, time_zone, decision, decided_at, handled_at, created_at, status
       from call_requests where user_id = ${membership.userId}::uuid order by created_at desc, id limit 50`;
     const calls: CallMine[] = rows.map((r) => ({
       id: r.id, topic: r.topic, onDate: r.on_date, atTime: r.at_time, minutes: r.minutes, timeZone: r.time_zone,
       state: r.decision ?? (r.handled_at === null ? 'requested' : 'handled'),
       decidedAt: r.decided_at?.toISOString() ?? null, createdAt: r.created_at.toISOString(),
+      status: r.status, progress: consultProgress(r.status),
     }));
     return { calls };
   }));

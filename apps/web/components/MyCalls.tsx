@@ -16,6 +16,8 @@ import { CALL_REQUESTED_EVENT } from '../lib/ask';
 interface Call {
   id: string; topic: string; onDate: string; atTime: string; minutes: number; timeZone: string;
   state: 'requested' | 'handled' | 'confirmed' | 'declined'; decidedAt: string | null; createdAt: string;
+  /** 0168 · sir's five steps, the same a Consult us request shows; absent from an older server. */
+  progress?: { steps: string[]; at: number; closed: boolean };
 }
 
 const STATE_WORDS: Record<Call['state'], string> = {
@@ -56,6 +58,12 @@ export function MyCalls(): React.ReactElement | null {
           <li key={c.id} data-testid="care-call-row" data-call={c.id} data-state={c.state}>
             <span className="ops__grow"><b>{c.topic}</b> · {c.onDate} at {c.atTime} ({c.timeZone}), {c.minutes} minutes</span>
             <span className="ops__state" data-testid="care-call-state">{STATE_WORDS[c.state]}</span>
+            {c.progress === undefined ? null : (
+              <small className="ops__muted" style={{ flexBasis: '100%' }} data-testid="care-call-steps" data-at={c.progress.at}>
+                {c.progress.steps.map((s, i) => <span key={s} data-done={i <= (c.progress?.at ?? -1) ? 'true' : 'false'} style={{ marginRight: 10 }}>{i <= (c.progress?.at ?? -1) ? '✓' : '○'} {s}</span>)}
+                {c.progress.closed ? <span>· Closed</span> : null}
+              </small>
+            )}
           </li>
         ))}
       </ul>
