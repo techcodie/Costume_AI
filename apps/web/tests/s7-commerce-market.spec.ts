@@ -5,7 +5,7 @@
  * rule (app.market_rental_rules()) and the listing's stored day rate and deposit. Rows are found by identity
  * (data-item, data-day, data-booking), text fields are typed more than one character, and every read waits.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { pageReady, seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
@@ -17,14 +17,24 @@ const inr = (minor: number): string => {
   return `₹${r.toLocaleString('en-IN', { maximumFractionDigits: whole ? 0 : 2, minimumFractionDigits: whole ? 0 : 2 })}`;
 };
 
-/** Bring a day into his calendar (moving month by month), then click it. */
-async function pickDay(page: Page, day: string): Promise<void> {
-  const cell = page.locator(`[data-testid="market-calendar"] [data-day="${day}"]`);
-  for (let i = 0; i < 3 && (await cell.count()) === 0; i += 1) {
-    await page.getByRole('button', { name: 'Next month' }).click();
-  }
-  await expect(cell).toBeVisible();
-  await cell.click();
+/**
+ * His calendar opens on today's month (the server's today, app.cms_today()); a later day is that many months'
+ * "Next month" away. The calendar is waited for before anything in it is read: it renders when the listing's own
+ * fetch resolves, and a count taken before that is a read of nothing.
+ */
+function calendarOf(page: Page, today: string): { pick: (day: string) => Promise<void>; cell: (day: string) => Promise<Locator> } {
+  let shown = 0;
+  const offset = (day: string): number => (Number(day.slice(0, 4)) - Number(today.slice(0, 4))) * 12 + Number(day.slice(5, 7)) - Number(today.slice(5, 7));
+  const cell = async (day: string): Promise<Locator> => {
+    await expect(page.getByTestId('market-calendar')).toBeVisible();
+    const want = offset(day);
+    while (shown < want) { await page.getByRole('button', { name: 'Next month' }).click(); shown += 1; }
+    while (shown > want) { await page.getByRole('button', { name: 'Previous month' }).click(); shown -= 1; }
+    const found = page.locator(`[data-testid="market-calendar"] [data-day="${day}"]`);
+    await expect(found).toBeVisible();
+    return found;
+  };
+  return { cell, pick: async (day: string) => { await (await cell(day)).click(); } };
 }
 
 test('list a piece to rent; another studio books it; accepted dates are struck through for a third', async ({ browser }) => {
@@ -32,8 +42,9 @@ test('list a piece to rent; another studio books it; accepted dates are struck t
   const seller = await seedOrg('s7-market-seller');
   const renter = await seedOrg('s7-market-renter');
   const third = await seedOrg('s7-market-third');
-  const [t] = await withOwner((sql) => sql<{ d: string; rules: { minDays: number; coverPercent: number } }[]>`
-    select to_char(app.cms_today() + 20, 'YYYY-MM-DD') as d, app.market_rental_rules() as rules`);
+  const [t] = await withOwner((sql) => sql<{ today: string; d: string; rules: { minDays: number; coverPercent: number } }[]>`
+    select to_char(app.cms_today(), 'YYYY-MM-DD') as today, to_char(app.cms_today() + 20, 'YYYY-MM-DD') as d, app.market_rental_rules() as rules`);
+  const today = t?.today ?? '';
   const start = t?.d ?? '';
   const end = await withOwner(async (sql) => (await sql<{ d: string }[]>`select to_char(${start}::date + 2, 'YYYY-MM-DD') as d`)[0]?.d ?? '');
   const rules = t?.rules ?? { minDays: 2, coverPercent: 6 };
@@ -81,14 +92,15 @@ test('list a piece to rent; another studio books it; accepted dates are struck t
   await expect(card.getByTestId('market-card-price')).toHaveText('₹2,230');
   await card.click();
   await expect(rp.locator(`[data-testid="market-item"][data-item="${key}"]`)).toBeVisible();
+  const renterCalendar = calendarOf(rp, today);
   // One day is under his minimum: Request to book stays off.
-  await pickDay(rp, start);
-  await pickDay(rp, start);
+  await renterCalendar.pick(start);
+  await renterCalendar.pick(start);
   await expect(rp.getByTestId('market-book')).toBeDisabled();
   await expect(rp.getByTestId('market-box')).toContainText(`Minimum rental is ${rules.minDays} days.`);
   // A third click starts the span again; the end date closes it.
-  await pickDay(rp, start);
-  await pickDay(rp, end);
+  await renterCalendar.pick(start);
+  await renterCalendar.pick(end);
   await expect(rp.getByTestId('market-book')).toBeEnabled();
   await rp.getByTestId('market-cover').check();
   const fee = 3 * 223000;
@@ -122,8 +134,7 @@ test('list a piece to rent; another studio books it; accepted dates are struck t
   await useSession(thirdContext, third);
   await tp.goto(`/marketplace?item=${key}`);
   await pageReady(tp);
-  const bookedCell = tp.locator(`[data-testid="market-calendar"] [data-day="${start}"]`);
-  for (let i = 0; i < 3 && (await bookedCell.count()) === 0; i += 1) await tp.getByRole('button', { name: 'Next month' }).click();
+  const bookedCell = await calendarOf(tp, today).cell(start);
   await expect(bookedCell).toHaveAttribute('data-booked', 'true');
   await expect(bookedCell).toBeDisabled();
   // Asked through the API anyway, the server refuses the overlap by its sentence.

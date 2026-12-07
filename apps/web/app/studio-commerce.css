@@ -112,3 +112,33 @@
   .sv-mbp .sv-mbbh-a { flex-wrap: wrap; }
   .sv-mbp .sv-mbLb-s { grid-template-columns: 1fr !important; }
 }
+
+/*
+ * PHONE WIDTH (390px, the specs' phone). His layer clips sideways overflow (`.abp{overflow-x:hidden}`); the page in
+ * the flow keeps that with `clip`, which makes no scroll box, so his sticky navs still stick. His 40px side gutters
+ * become 16px, his fixed-width search and preview columns give way, and his four-up grids go to one or two.
+ */
+.sv-root .sv-abp.sv-mkp, .sv-root .sv-abp.sv-shp, .sv-root .sv-abp.sv-lbp, .sv-root .sv-abp.sv-mbp { overflow-x: clip; max-width: 100%; }
+@media (max-width: 760px) {
+  .sv-mkp .sv-mk-s, .sv-shp .sv-sc-s { min-width: 0; width: 100%; }
+  .sv-mkp .sv-mk-chk { margin-left: 16px; margin-right: 16px; }
+  .sv-mkp .sv-mk-hr { margin-left: 16px; margin-right: 16px; }
+  .sv-mkp .sv-mk-hero, .sv-mkp .sv-mk-three, .sv-mkp .sv-mk-vs, .sv-mkp .sv-mk-sec, .sv-mkp .sv-mk-bh, .sv-mkp .sv-mk-fl,
+  .sv-mkp .sv-mk-chips, .sv-mkp .sv-mk-form, .sv-mkp .sv-mk-lw { padding-left: 16px !important; padding-right: 16px !important; }
+  .sv-mkp .sv-mk-band { padding: 48px 16px 100px; }
+  .sv-mkp .sv-mk-hero { gap: 20px; }
+  .sv-mkp .sv-mk-hero h1 { font-size: 40px; }
+  .sv-mkp .sv-mk-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .sv-mkp .sv-mk-cats { grid-template-columns: minmax(0, 1fr) !important; }
+  .sv-mkp .sv-mk-spec { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .sv-mkp .sv-mk-lw { grid-template-columns: minmax(0, 1fr) !important; }
+  .sv-mkp .sv-mk-ph { flex-wrap: wrap; }
+  .sv-mkp .sv-mk-up span { width: 96px; height: 96px; }
+  .sv-mkp .sv-pd-w { gap: 20px; }
+  .sv-mkp .sv-mk-body > .sv-pd-bc, .sv-mkp .sv-mk-body > .sv-pd-w, .sv-mkp .sv-mk-body > .sv-pd-tabs, .sv-mkp .sv-mk-body > .sv-pd-h { margin-left: 16px; margin-right: 16px; }
+  .sv-mkp .sv-mk-pl button, .sv-mkp .sv-mk-x { white-space: nowrap; }
+  .sv-shp .sv-sc-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .sv-shp .sv-sh-sec, .sv-shp .sv-sh-hero, .sv-shp .sv-sh-band { padding-left: 16px !important; padding-right: 16px !important; }
+  .sv-lbp .sv-lb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .sv-mbp .sv-mbb-g { grid-template-columns: minmax(0, 1fr) !important; }
+}
