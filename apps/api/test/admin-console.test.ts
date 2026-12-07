@@ -110,6 +110,8 @@ describe('every platform action is in the audit log, once, with its reason', () 
   let callId = '';
   let videoId = '';
   let secondVideo = '';
+  /** The announcement the console's PUT adds, read from its answer: its id is the audit row's target. */
+  let noticeId = '';
 
   beforeAll(async () => {
     // A lead to hide and another to report and dismiss, made the way a studio makes them.
@@ -155,8 +157,13 @@ describe('every platform action is in the audit log, once, with its reason', () 
     { name: 'disable a person', action: 'user.disable', target: () => who.member.id, call: (r) => as('admin', 'POST', `/v1/admin/people/${who.member.id}/disable`, r === undefined ? {} : { reason: r }) },
     { name: 'enable a person', action: 'user.enable', target: () => who.member.id, call: (r) => as('admin', 'POST', `/v1/admin/people/${who.member.id}/enable`, r === undefined ? {} : { reason: r }) },
     { name: 'end a session', action: 'user.session.revoke', target: () => sessionId, call: (r) => as('admin', 'DELETE', `/v1/admin/people/${who.owner.id}/sessions/${sessionId}${r === undefined ? '' : `?reason=${encodeURIComponent(r)}`}`) },
-    { name: 'set the announcement', action: 'announcement.set', target: () => 'announcement.banner', call: (r) => as('admin', 'PUT', '/v1/admin/announcement', { text: 'Maintenance on Sunday', level: 'info', from: '2026-01-01', until: '2099-12-31', ...(r === undefined ? {} : { reason: r }) }) },
-    { name: 'clear the announcement', action: 'announcement.clear', target: () => 'announcement.banner', call: (r) => as('admin', 'DELETE', `/v1/admin/announcement${r === undefined ? '' : `?reason=${encodeURIComponent(r)}`}`) },
+    // 0169: the console's announcement routes act on sir's list (routes/admin-console.ts), still with a reason.
+    { name: 'set the announcement', action: 'notice.create', target: () => noticeId, call: async (r) => {
+      const res = await as('admin', 'PUT', '/v1/admin/announcement', { text: 'Maintenance on Sunday', level: 'info', from: '2026-01-01', until: '2099-12-31', ...(r === undefined ? {} : { reason: r }) });
+      if (res.statusCode < 300) noticeId = (res.json() as { announcement: { id: string } }).announcement.id;
+      return res;
+    } },
+    { name: 'clear the announcement', action: 'notice.clear', target: () => 'announcements', call: (r) => as('admin', 'DELETE', `/v1/admin/announcement${r === undefined ? '' : `?reason=${encodeURIComponent(r)}`}`) },
     { name: 'switch a feature off', action: 'feature.set', target: () => 'feature.aiText', call: (r) => as('admin', 'PUT', '/v1/admin/features/aiText', { on: false, ...(r === undefined ? {} : { reason: r }) }) },
     { name: 'switch it on again', action: 'feature.set', target: () => 'feature.aiText', call: (r) => as('admin', 'PUT', '/v1/admin/features/aiText', { on: true, ...(r === undefined ? {} : { reason: r }) }) },
     { name: 'mark a care message handled', action: 'care.handled', target: () => careId, call: (r) => as('admin', 'POST', `/v1/admin/care-queue/care_message/${careId}/handled`, r === undefined ? {} : { reason: r }) },
@@ -276,18 +283,26 @@ describe('the overview', () => {
 });
 
 describe('the announcement', () => {
+  /*
+   * 0169: sir's list replaced the one banner, and the console's PUT adds to it rather than replacing what was
+   * there. `announcement` is the one at the top of what a member sees; `announcements` is all of it.
+   */
+  interface Seen { announcement: { id: string; text: string; dismissed: boolean } | null; announcements: { id: string; title: string; dismissed: boolean }[] }
   it('shows to every member while today is inside its dates, and each person can dismiss it', async () => {
-    await as('admin', 'PUT', '/v1/admin/announcement', { text: 'New feature: export everything', level: 'info', from: '2026-01-01', until: '2099-12-31', reason: 'Launch note' });
-    const seen = (await as('member', 'GET', '/v1/announcement')).json() as { announcement: { id: string; text: string; dismissed: boolean } | null };
-    expect(seen.announcement).toMatchObject({ text: 'New feature: export everything', dismissed: false });
-    const id = seen.announcement?.id ?? '';
+    const put = await as('admin', 'PUT', '/v1/admin/announcement', { text: 'New feature: export everything', level: 'info', from: '2026-01-01', until: '2099-12-31', reason: 'Launch note' });
+    const id = (put.json() as { announcement: { id: string } }).announcement.id;
+    const seen = (await as('member', 'GET', '/v1/announcement')).json() as Seen;
+    expect(seen.announcement).toMatchObject({ id, text: 'New feature: export everything', dismissed: false });
+    expect(seen.announcements.find((a) => a.id === id)).toMatchObject({ title: 'New feature: export everything', dismissed: false });
     expect((await as('member', 'POST', '/v1/announcement/dismiss', { id })).statusCode).toBe(200);
-    expect(((await as('member', 'GET', '/v1/announcement')).json() as { announcement: { dismissed: boolean } }).announcement.dismissed).toBe(true);
+    expect(((await as('member', 'GET', '/v1/announcement')).json() as Seen).announcement).toMatchObject({ id, dismissed: true });
     // Another person has not dismissed it.
-    expect(((await as('owner', 'GET', '/v1/announcement')).json() as { announcement: { dismissed: boolean } }).announcement.dismissed).toBe(false);
-    // Outside its dates it is not shown at all.
-    await as('admin', 'PUT', '/v1/admin/announcement', { text: 'Old news', level: 'warning', from: '2020-01-01', until: '2020-01-02', reason: 'Back-dated test' });
-    expect(((await as('member', 'GET', '/v1/announcement')).json() as { announcement: unknown }).announcement).toBeNull();
+    expect(((await as('owner', 'GET', '/v1/announcement')).json() as Seen).announcement).toMatchObject({ id, dismissed: false });
+    // Outside its dates it is not shown at all: the one before it stays at the top.
+    const old = ((await as('admin', 'PUT', '/v1/admin/announcement', { text: 'Old news', level: 'warning', from: '2020-01-01', until: '2020-01-02', reason: 'Back-dated test' })).json() as { announcement: { id: string } }).announcement.id;
+    const after = (await as('member', 'GET', '/v1/announcement')).json() as Seen;
+    expect(after.announcements.some((a) => a.id === old)).toBe(false);
+    expect(after.announcement?.id).toBe(id);
   });
 
   it('refuses text over 200 characters and an end before the start', async () => {

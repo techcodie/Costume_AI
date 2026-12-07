@@ -14,6 +14,7 @@
  *   GET    /v1/admin/care-queue                    care messages and call requests (Prompt 7)
  *   POST   /v1/admin/care-queue/:kind/:id/handled  {reason}
  *   GET    /v1/admin/announcement                  PUT {text, level, from, until, reason}   DELETE ?reason=
+ *                                                   (0169: these act on sir's list of announcements — see below)
  *   GET    /v1/admin/features                      PUT /v1/admin/features/:key {on, reason}
  *   GET    /v1/admin/health                        each check, its seven days, the incidents (16f)
  *   GET    /v1/admin/backups                       the last 14 backup runs
@@ -22,7 +23,7 @@
  * and, for every member:
  *
  *   GET    /v1/features                            the seven switches (no session needed: the sign-up page reads it)
- *   GET    /v1/announcement                        the banner for today, and whether this person dismissed it
+ *   GET    /v1/announcement                        the announcements for today, and which this person dismissed
  *   POST   /v1/announcement/dismiss                {id}
  *
  * Every read and write goes through a SECURITY DEFINER function of 0133 that
@@ -31,7 +32,6 @@
  * are shown as counts and names — never their work — and there is no way to
  * act as another person (D58).
  */
-import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type postgres from 'postgres';
 
@@ -40,14 +40,17 @@ import { FEATURE_KEYS, FEATURE_NAMES, isFeatureKey } from '../admin/features.js'
 import { REASON_REQUIRED, readReason, viaAdmin } from '../admin/reason.js';
 import type { SessionCache } from '../auth/session.js';
 import { PLANS, PLAN_NAMES, isPaidPlan, isPlanKey } from '../billing/plans.js';
+import { cms, isReply } from './cms.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-export const ANNOUNCEMENT_KEY = 'announcement.banner';
 export const ANNOUNCEMENT_MAX = 200;
+/** How many dismissed announcements a person's preference remembers (newest kept). */
+const DISMISSED_KEPT = 100;
 
-export interface Announcement { id: string; text: string; level: 'info' | 'warning'; from: string; until: string }
+/** One of sir's announcements as a member reads it (app.site_notices, 0169). */
+interface Notice { id: string; title: string; text: string; kind: 'Info' | 'New' | 'Promo' | 'Beta'; from: string | null; until: string | null }
 
 /** A calendar date that exists, written YYYY-MM-DD. */
 function realDate(value: unknown): value is string {
@@ -61,12 +64,13 @@ export function todayInIndia(now: Date): string {
   return new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 10);
 }
 
-export function readAnnouncement(value: unknown): Announcement | null {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
-  const v = value as Record<string, unknown>;
-  if (typeof v['id'] !== 'string' || typeof v['text'] !== 'string' || (v['level'] !== 'info' && v['level'] !== 'warning')
-    || !realDate(v['from']) || !realDate(v['until'])) return null;
-  return { id: v['id'], text: v['text'], level: v['level'], from: v['from'], until: v['until'] };
+/**
+ * The announcements this person dismissed. Before 0169 the preference held the one banner's id; since, a list.
+ * Both are read, so a banner dismissed before the move stays dismissed (0169 kept its id).
+ */
+function dismissedIds(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  return Array.isArray(value) ? value.filter((x): x is string => typeof x === 'string') : [];
 }
 
 export function registerAdminConsole(app: FastifyInstance, orgRoute: OrgRouteWrapper, sql: postgres.Sql, options: {
@@ -210,16 +214,20 @@ export function registerAdminConsole(app: FastifyInstance, orgRoute: OrgRouteWra
     return done === 'ok' ? { id, handled: true } : done;
   }));
 
-  /* ── the announcement (one banner for everyone, under the Menu bar) ── */
-  const announcementNow = async (tx: Parameters<Parameters<OrgRouteWrapper>[0]>[0]['tx']): Promise<Announcement | null> => {
-    const [row] = await tx<{ value: unknown }[]>`select value from platform_settings where key = ${ANNOUNCEMENT_KEY}`;
-    return readAnnouncement(row?.value ?? null);
-  };
-
-  app.get('/v1/admin/announcement', orgRoute(async ({ tx, reply }) => {
-    const allowed = await viaAdmin(tx, reply, async (sp) => { await sp`select app.require_console_admin()`; return 'ok' as const; });
-    if (allowed !== 'ok') return allowed;
-    return { announcement: await announcementNow(tx), max: ANNOUNCEMENT_MAX };
+  /*
+   * ── THE ANNOUNCEMENTS (0169) ──
+   *
+   * Sir's list (Menus and pages → Announcements, routes/cms-site.ts) replaced
+   * the one banner. These three older console routes are kept so a caller of
+   * them still works, and act on his list, each with its reason audited as
+   * before: PUT adds an announcement at the top of the list (sir's kind Info;
+   * an old 'warning' has no kind of his and is kept as Info), shown between its
+   * dates; DELETE switches every announcement off; GET reads the one at the top
+   * that is switched on, in the old shape.
+   */
+  app.get('/v1/admin/announcement', orgRoute(async ({ tx, request, reply }) => {
+    const done = await cms(tx, request, reply, async (sp) => (await sp<{ v: unknown }[]>`select app.cms_notice_first() as v`)[0]?.v ?? null);
+    return isReply(done) ? done : { announcement: done, max: ANNOUNCEMENT_MAX };
   }));
 
   app.put('/v1/admin/announcement', orgRoute(async ({ tx, request, reply }) => {
@@ -229,35 +237,48 @@ export function registerAdminConsole(app: FastifyInstance, orgRoute: OrgRouteWra
     const text = typeof b['text'] === 'string' ? b['text'].trim() : '';
     if (text === '' || text.length > ANNOUNCEMENT_MAX) return reply.code(400).send({ error: `The announcement is 1 to ${ANNOUNCEMENT_MAX} characters.` });
     if (b['level'] !== 'info' && b['level'] !== 'warning') return reply.code(400).send({ error: 'Choose a level: info or warning.' });
-    if (!realDate(b['from']) || !realDate(b['until'])) return reply.code(400).send({ error: 'Give the dates it shows from and until, as dates.' });
-    if (b['from'] > b['until']) return reply.code(400).send({ error: 'It cannot end before it starts.' });
-    // A new id each time it is set, so a changed announcement shows again to people who dismissed the last one.
-    const value: Announcement = { id: randomUUID(), text, level: b['level'], from: b['from'], until: b['until'] };
-    const done = await viaAdmin(tx, reply, async (sp) => { await sp`select app.set_platform_setting(${ANNOUNCEMENT_KEY}, ${sp.json(value as unknown as postgres.JSONValue)}, ${reason})`; return 'ok' as const; });
-    return done === 'ok' ? { announcement: value } : done;
+    const from = b['from'], until = b['until'];
+    if (!realDate(from) || !realDate(until)) return reply.code(400).send({ error: 'Give the dates it shows from and until, as dates.' });
+    if (from > until) return reply.code(400).send({ error: 'It cannot end before it starts.' });
+    const done = await cms(tx, request, reply, async (sp) =>
+      (await sp<{ id: string }[]>`select app.cms_notice_create(${text}, '', 'Info', ${from}::date, ${until}::date, ${reason}) as id`)[0]?.id ?? '');
+    return isReply(done) ? done : { announcement: { id: done, text, level: 'info', from, until } };
   }));
 
   app.delete('/v1/admin/announcement', orgRoute(async ({ tx, request, reply }) => {
     const reason = readReason(request);
     if (reason === null) return reply.code(400).send({ error: REASON_REQUIRED });
-    const done = await viaAdmin(tx, reply, async (sp) => { await sp`select app.set_platform_setting(${ANNOUNCEMENT_KEY}, null, ${reason})`; return 'ok' as const; });
-    return done === 'ok' ? { announcement: null } : done;
+    const done = await cms(tx, request, reply, (sp) => sp`select app.cms_notices_clear(${reason})`);
+    return isReply(done) ? done : { announcement: null };
   }));
 
+  /*
+   * What a member sees at the top of the Studio: every announcement switched
+   * on and inside its dates today (India's calendar), each saying whether this
+   * person dismissed it. `announcement` is the one at the top, in the shape
+   * this route had before the list, for a caller that reads only one.
+   */
   app.get('/v1/announcement', orgRoute(async ({ tx, membership }) => {
-    const a = await announcementNow(tx);
-    const today = todayInIndia(now());
-    if (a === null || today < a.from || today > a.until) return { announcement: null };
+    const [row] = await tx<{ v: Notice[] }[]>`select app.site_notices(${todayInIndia(now())}::date) as v`;
     const [d] = await tx<{ value: unknown }[]>`
       select value from user_preferences where user_id = ${membership.userId}::uuid and key = 'announcement.dismissed'`;
-    return { announcement: { ...a, dismissed: d?.value === a.id } };
+    const gone = new Set(dismissedIds(d?.value));
+    const announcements = (row?.v ?? []).map((n) => ({ id: n.id, title: n.title, text: n.text, kind: n.kind, dismissed: gone.has(n.id) }));
+    const top = (row?.v ?? [])[0];
+    return {
+      announcement: top === undefined ? null : { id: top.id, text: top.title, level: 'info', from: top.from, until: top.until, dismissed: gone.has(top.id) },
+      announcements,
+    };
   }));
 
   app.post('/v1/announcement/dismiss', orgRoute(async ({ tx, membership, request, reply }) => {
     const id = (request.body as { id?: unknown } | null)?.id;
     if (typeof id !== 'string' || !UUID.test(id)) return reply.code(400).send({ error: 'Name the announcement to dismiss.' });
+    const [d] = await tx<{ value: unknown }[]>`
+      select value from user_preferences where user_id = ${membership.userId}::uuid and key = 'announcement.dismissed'`;
+    const kept = [...dismissedIds(d?.value).filter((x) => x !== id), id].slice(-DISMISSED_KEPT);
     await tx`insert into user_preferences (org_id, user_id, key, value, created_by)
-             values (${membership.orgId}::uuid, ${membership.userId}::uuid, 'announcement.dismissed', ${tx.json(id)}, ${membership.userId}::uuid)
+             values (${membership.orgId}::uuid, ${membership.userId}::uuid, 'announcement.dismissed', ${tx.json(kept)}, ${membership.userId}::uuid)
              on conflict (org_id, user_id, key) do update set value = excluded.value, updated_at = now()`;
     return { dismissed: id };
   }));
