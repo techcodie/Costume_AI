@@ -42,6 +42,7 @@ export const NOTIFICATION_KINDS: Record<string, string> = {
   'look-note': 'A note on a look review for your role',
   proposal: 'A proposal sent to your house',
   'tech-pack': 'A tech pack sent to you, or to the studio when nobody is assigned',
+  share: 'Something a teammate shared with you (Share to team)',
 };
 
 let importersRegistered = false;

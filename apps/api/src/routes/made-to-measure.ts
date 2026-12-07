@@ -253,6 +253,8 @@ interface ItemRow {
   id: string; board_id: string; kind: string; file_id: string | null; pin_url: string | null; caption: string | null; category: string;
   project_label: string | null; movie: string | null; scene: string | null; client_id: string | null; points: Point[];
   brightness: number; contrast: number; saturation: number; grayscale: boolean; created_at: Date;
+  /** 0178 · sir's 7 December board: the pin's remark and its place in Plan your mood board. */
+  remark: string | null; plan_slot: number | null;
 }
 
 const itemJson = (i: ItemRow) => ({
@@ -260,6 +262,7 @@ const itemJson = (i: ItemRow) => ({
   projectLabel: i.project_label, movie: i.movie, scene: i.scene, clientId: i.client_id, points: i.points,
   look: { brightness: i.brightness, contrast: i.contrast, saturation: i.saturation, grayscale: i.grayscale },
   createdAt: new Date(i.created_at).toISOString(),
+  remark: i.remark, planSlot: i.plan_slot,
 });
 
 async function boardTags(tx: OrgTx, b: Record<string, unknown>, partial: boolean): Promise<Result<Partial<{ name: string; project_label: string | null; movie: string | null; scene: string | null; client_id: string | null }>>> {
@@ -393,7 +396,7 @@ export function registerMadeToMeasure(app: FastifyInstance, orgRoute: OrgRouteWr
     const boards = await tx<BoardRow[]>`select id, name, project_label, movie, scene, client_id, created_at from reference_boards order by created_at desc, id desc`;
     const items = boards.length === 0 ? [] : await tx<ItemRow[]>`
       select id, board_id, kind, file_id, pin_url, caption, category, project_label, movie, scene, client_id, points,
-             brightness, contrast, saturation, grayscale, created_at
+             brightness, contrast, saturation, grayscale, created_at, remark, plan_slot
       from reference_board_items where board_id = any(${boards.map((b) => b.id)}::uuid[]) order by created_at, id`;
     return {
       boards: boards.map((b) => ({
@@ -519,7 +522,7 @@ export function registerMadeToMeasure(app: FastifyInstance, orgRoute: OrgRouteWr
     }
     const [row] = await tx<ItemRow[]>`
       select id, board_id, kind, file_id, pin_url, caption, category, project_label, movie, scene, client_id, points,
-             brightness, contrast, saturation, grayscale, created_at
+             brightness, contrast, saturation, grayscale, created_at, remark, plan_slot
       from reference_board_items where id = ${id}::uuid`;
     return row === undefined ? reply.code(404).send({ error: 'item not found' }) : { item: itemJson(row) };
   }));
