@@ -17,14 +17,26 @@ import { usePathname } from 'next/navigation';
 
 import { titleFor } from '../lib/page-titles';
 
-export function PageTitles({ title, purpose, persona }: {
+export function PageTitles({ title, purpose, persona, compact }: {
   /** The page's own title, used where the table has none. */
   title: React.ReactNode;
   purpose?: string;
   persona: string | null;
+  /** Sir's 7 December head line: the title in his serif, then "group · descriptor" in his mono (lib/studio.ts's group). */
+  compact?: { group: string | null };
 }): React.ReactElement {
   const pathname = usePathname();
   const own = titleFor(pathname ?? '', persona);
+  if (compact !== undefined) {
+    const said = own?.descriptor ?? purpose;
+    const sub = [compact.group, said].filter((x): x is string => x !== null && x !== undefined && x !== '').join(' · ');
+    return (
+      <>
+        <h1 className="sv-sp-title page-head__title" data-title={own === null ? 'own' : 'preview36'}>{own === null ? title : own.name}</h1>
+        {sub === '' ? null : <span className="sv-ms-sub" data-testid="page-purpose">{sub}</span>}
+      </>
+    );
+  }
   return (
     <>
       <h1 className="page-head__title" data-title={own === null ? 'own' : 'preview36'}>

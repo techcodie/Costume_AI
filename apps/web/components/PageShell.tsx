@@ -91,6 +91,7 @@
  * session's project BY ID. A failed read leaves the name off rather than
  * guessing one — the crumb then starts at the section.
  */
+import Link from 'next/link';
 import { CareProvider } from './CareContext';
 import { AnnouncementBanner } from './AnnouncementBanner';
 import { ContextBar, type ContextBarFacts } from './ContextBar';
@@ -120,6 +121,7 @@ import { navItem, nextOnPath, sidebarKeyFor, studentPageName, type NavCounts } f
 import { ROLE_MENUS, ROLE_SIDEBARS, currentSidebarKey, isGuest, litRoleItem, menuFor, sidebarFor, visibleNavKeys } from '../lib/role-nav';
 import { ROLES } from '../lib/roles';
 import { STUDIO_SIDE } from '../lib/studio';
+import { StudioIcon } from './studio/StudioIcon';
 import { applyToRoleBar, applyToRoleGroups, arrangeSide, frameOf } from '../lib/site-menus';
 import { readSiteMenus } from '../lib/site-server';
 import { toStudioBar, toStudioGroups } from '../lib/studio-roles';
@@ -273,6 +275,9 @@ export async function PageShell({
   /* A Students page with a name of its own under the item it lights (Instructor Feedback under Assignments). */
   const studentLeaf = studentItem !== undefined && studentItem !== sec?.name ? studentItem : undefined;
   const last = item ?? tabName ?? studentLeaf;
+  /* Sir's side-menu item for this page, and its group: his head line's icon, the group in its descriptor, and where ✕ Close goes. */
+  const studioPlaces = STUDIO_SIDE.flatMap((g) => g.items.map((i) => ({ g, i })));
+  const studioPlace = studioPlaces.find((x) => x.i.key === active) ?? studioPlaces.find((x) => x.i.key === lit);
   const next = workspace === 'designer' ? nextOnPath(active) : undefined;
   /*
    * preview36's section guide, on Designer pages that have help, and on every
@@ -367,16 +372,19 @@ export async function PageShell({
             workspaceRoot="/"
             aside={students && !studentAccount ? <CornerSwitch workspace={workspace} /> : undefined}
           />}
-          {bare ? null : <header className="page-head pageshell__head">
-            <div className="pageshell__titles">
-              {/* preview36's "<name> · <descriptor>" where lib/page-titles.ts lists the route; the page's own title elsewhere. */}
-              <PageTitles title={title} purpose={help?.purpose} persona={me?.persona ?? null} />
-              <div className="page-head__crumb">{crumb}</div>
+          {/* Sir's 7 December head line on every page that does not draw its own: his icon tile, the title in his serif,
+              "group · descriptor" in his mono, the page's actions, and ✕ Close to the group — in his classes (.sv-sup). */}
+          {bare ? null : (
+            <div className="sv-sup sv-msup sv-own pageshell__svhead">
+              <header className="sv-sp-head page-head pageshell__head">
+                <span className="sv-sp-logo" aria-hidden="true"><StudioIcon n={studioPlace?.i.icon ?? 'layers'} s={12} sw={1.8} /></span>
+                <PageTitles title={title} purpose={help?.purpose} persona={me?.persona ?? null} compact={{ group: studioPlace?.g.n ?? null }} />
+                <span className="sv-ms-sub page-head__crumb">{crumb}</span>
+                {action === undefined ? null : <div className="pageshell__actions">{action}</div>}
+                <Link className="sv-x sv-sp-x sv-a" href={studioPlace === undefined ? '/' : `/studio/${studioPlace.g.slug}`} data-testid="page-close">✕ Close</Link>
+              </header>
             </div>
-            {action === undefined ? null : (
-              <div className="pageshell__actions">{action}</div>
-            )}
-          </header>}
+          )}
           {bare || guide === null || guide.title === '' ? null : <SectionGuide page={active} title={guide.title} steps={guide.steps} member={member} />}
           {/* A page that draws its own head keeps the band's research tag, under its crumbs. */}
           {bare && keepCrumbs && guide !== null ? <PageResearchTag page={active} member={member} /> : null}
