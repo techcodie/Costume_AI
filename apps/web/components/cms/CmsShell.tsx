@@ -20,7 +20,7 @@ import { Av } from './bits';
 import { presetTableQuery } from './CmsTable';
 import { cx, fmt } from './format';
 import { Icon } from './icons';
-import { LayerProvider } from './layer';
+import { LayerOutlet, LayerProvider } from './layer';
 import { hrefOf, keyOfPath, NAV, TTL, type CmsKey, type CmsModule } from './nav';
 
 export interface CmsMe { name: string; email: string; role: string; modules: CmsModule[] }
@@ -164,6 +164,7 @@ export function CmsShell({ me, children }: { me: CmsMe; children: ReactNode }): 
             </header>
             <main className={cx('mn')} id="mn" ref={main}>{children}</main>
           </div>
+          <LayerOutlet />
         </div>
       </LayerProvider>
     </Ctx.Provider>

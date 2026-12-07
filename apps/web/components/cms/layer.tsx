@@ -19,6 +19,8 @@ interface LayerApi {
 }
 
 const LayerCtx = createContext<LayerApi | null>(null);
+interface LayerView { node: ReactNode; toasts: { id: number; m: string }[]; close: () => void }
+const ViewCtx = createContext<LayerView | null>(null);
 
 export function useLayer(): LayerApi {
   const v = useContext(LayerCtx);
@@ -26,7 +28,7 @@ export function useLayer(): LayerApi {
   return v;
 }
 
-interface Toast { id: number; m: string }
+type Toast = { id: number; m: string };
 
 export function LayerProvider({ children }: { children: ReactNode }): React.ReactElement {
   const [node, setNode] = useState<ReactNode>(null);
@@ -59,12 +61,23 @@ export function LayerProvider({ children }: { children: ReactNode }): React.Reac
   }, [node, close]);
 
   const api = useMemo(() => ({ open, close, toast }), [open, close, toast]);
+  const view = useMemo(() => ({ node, toasts, close }), [node, toasts, close]);
+  return <LayerCtx.Provider value={api}><ViewCtx.Provider value={view}>{children}</ViewCtx.Provider></LayerCtx.Provider>;
+}
+
+/**
+ * Where the layer is drawn: INSIDE his root, so his custom properties (fonts,
+ * colours) reach the drawer and the dialog as they do in his file, where #ly
+ * sits inside his page.
+ */
+export function LayerOutlet(): React.ReactElement | null {
+  const v = useContext(ViewCtx);
+  if (v === null) return null;
   return (
-    <LayerCtx.Provider value={api}>
-      {children}
-      <div id="cms-ly">{node === null ? null : <><div className={cx('ov')} onClick={close} aria-hidden="true" />{node}</>}</div>
-      {toasts.map((t) => <div key={t.id} className={cx('toast')} role="status" aria-live="polite" data-testid="cms-toast">{t.m}</div>)}
-    </LayerCtx.Provider>
+    <>
+      <div id="cms-ly">{v.node === null ? null : <><div className={cx('ov')} onClick={v.close} aria-hidden="true" />{v.node}</>}</div>
+      {v.toasts.map((t) => <div key={t.id} className={cx('toast')} role="status" aria-live="polite" data-testid="cms-toast">{t.m}</div>)}
+    </>
   );
 }
 

@@ -15,3 +15,6 @@
 /* His sidebar items are buttons; ours are links (a page is an address). The look is his. */
 .cms-root a.cms-ni { text-decoration: none; }
 .cms-root a.cms-ib { color: inherit; }
+
+/* A download is a link where he drew a button; it looks like his button. */
+.cms-root a.cms-btn { text-decoration: none; }
