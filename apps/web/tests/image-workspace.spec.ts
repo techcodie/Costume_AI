@@ -134,9 +134,17 @@ test('a brief: picked picture, markers that keep their numbers, the whole prompt
   await expect(page.getByTestId('iws-brief')).toHaveCount(2);
   const sketch = page.getByTestId('iws-brief').filter({ hasText: 'sketch.png' });
   await expect(sketch).toHaveCount(1);
-  await sketch.getByTestId('iws-brief-remove').click();
+  // The list drops the brief at once; the server keeps the removal when its save comes back. Leaving the page before
+  // then cancels the save in flight, so the save is waited for: what is asserted is the server's copy, not the race.
+  const [removed] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'PUT' && new URL(r.url()).pathname === '/api/kept/image-briefs'),
+    sketch.getByTestId('iws-brief-remove').click(),
+  ]);
+  expect(removed.status()).toBe(200);
   await expect(page.getByTestId('iws-brief')).toHaveCount(1);
   await expect(page.getByTestId('iws-brief')).toContainText('An ivory bandhgala coat');
+  const kept = await (await page.request.get('/api/kept/image-briefs')).json() as { briefs?: unknown[] };
+  expect(kept.briefs).toHaveLength(1);
 
   // The Library counts it from the server, and the sidebar reaches the page, with no Preview tag: briefs are the team's (Update 5, Prompt 5).
   await page.goto('/library?tab=saved');

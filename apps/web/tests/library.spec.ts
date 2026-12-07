@@ -63,7 +63,8 @@ test('each folder counts what it holds, read from the API, and none says Preview
   await page.getByTestId('menu-library').click();
   await page.getByTestId('menu-lib-open').click();
   await expect(page).toHaveURL(/\/library$/);
-  await expect(page.getByTestId('library')).toBeVisible();
+  // Since 7 December, /library is his My Library; the folders above are one link away at ?tab=saved.
+  await expect(page.getByTestId('library-page')).toBeVisible();
   // Inside Articles & knowledge: the sidebar lights it while the Library is open.
   await expect(page.getByTestId('nav-dh-articles')).toHaveAttribute('aria-current', 'page');
 });

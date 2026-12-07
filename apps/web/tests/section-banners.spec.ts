@@ -24,8 +24,10 @@ const ROUTE: Record<string, string> = {
   vendors: '/vendors',
   patterns: '/designer/patterns',
   'dh-articles': '/designer/articles',
-  shop: '/shop',
-  marketplace: '/marketplace',
+  // 7 December 2026: his Shop and Marketplace draw their own heads; the views these banners describe (the workshop
+  // catalogues with their cart and purchase orders, the studio's own listings) are kept, with their bands, here.
+  shop: '/shop?tab=workshops',
+  marketplace: '/marketplace?tab=studio',
   content: '/content',
 };
 
