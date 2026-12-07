@@ -220,6 +220,7 @@ describe('the enforcement flags themselves', () => {
       cms_admin_invites: 'email', cms_role_permissions: 'role',
       user_kyc_documents: 'kind', login_events: 'device', user_events: 'level',
       cms_message_templates: 'key', cms_messages: 'channel',
+      cms_brands: 'kind', cms_shop_products: 'category', cms_orders: 'source', cms_leads: 'source',
     };
     const TWO_PARTY: Record<string, [string, string]> = {
       lead_applications: ['poster_org_id', 'applicant_org_id'],
