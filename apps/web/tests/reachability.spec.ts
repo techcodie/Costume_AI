@@ -450,6 +450,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/size-universe',
   // Update 5, Prompt 16b: the platform console's own pages.
   '/admin', '/admin/people', '/admin/care', '/admin/announcements', '/admin/features', '/admin/health', '/admin/backups', '/admin/audit',
+  // Sir's CMS (0169): Menus and pages, and Messaging.
+  '/admin/menus', '/admin/messaging',
 ];
 
 /*
@@ -626,6 +628,8 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
     `/actors/${NOWHERE_ID}`,
     // preview36 completion: a production's team-hierarchy workspace.
     `/designer/hierarchy/${NOWHERE_ID}`,
+    // Sir's CMS (0169): one page in his page editor.
+    `/admin/pages/${NOWHERE_ID}`,
   ]) {
     test(`${route} offers the real sign-in form`, async ({ page }) => {
       await page.goto(route);
@@ -764,6 +768,11 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/projects/[id]/team', '/projects/[id]/brief', '/characters/[id]/gallery', '/characters/[id]/spec',
       // preview36 completion: a production's team-hierarchy workspace, scanned above with a placeholder id.
       '/designer/hierarchy/[id]',
+      // Sir's CMS (0169): his page editor, scanned above with a placeholder id.
+      '/admin/pages/[id]',
+      /* Sir's CMS (0169): a published CMS page is public, like the policies and About us — it never offers the
+         sign-in form. cms-site.spec.ts publishes one and opens it with no session. */
+      '/p/[slug]',
     ];
     const covered = new Set([
       ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...SIGNED_OUT_DESK_GATE, ...SIGNED_OUT_DESK_PRINT, ...EXCEPTIONS,
