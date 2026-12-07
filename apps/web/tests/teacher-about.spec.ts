@@ -66,9 +66,10 @@ test('signed out, the three pages open with his sub-nav, his counters are the ap
   await expect(page.getByTestId('about-question-send')).toHaveCount(0);
 
   await open(page, '/about/innovations');
+  // His 7 December banner carries the count and a tag per idea where his hero's jump chips were.
   await expect(page.getByTestId('about-idea-count')).toHaveText(String(INNOVATIONS.length));
   await expect(page.getByTestId('about-innovation')).toHaveCount(INNOVATIONS.length);
-  await expect(page.getByTestId('about-jump')).toHaveCount(INNOVATIONS.length);
+  await expect(page.getByTestId('about-banner-tag')).toHaveCount(INNOVATIONS.length);
 
   await open(page, '/about/us');
   const stat = (key: string) => page.locator(`[data-testid="about-stat"][data-stat="${key}"]`);
@@ -155,9 +156,9 @@ test('the sub-nav lands on its section; an accordion opens; a slider moves by it
   await page.locator('[data-testid="about-idea"][data-idea="bd"] circle').click();
   await expect(page.getByTestId('about-idea-card')).toHaveAttribute('data-idea', 'bd');
   await expect(page.getByTestId('about-idea-card')).toContainText('Budgeting');
-  // A jump chip brings its idea into view.
-  await page.locator('[data-testid="about-jump"][data-idea="ap"]').click();
-  await expect(page.locator('#in-ap')).toBeInViewport();
+  // A banner tag puts its idea on the stage, by its identity.
+  await page.locator('[data-testid="about-banner-tag"][data-idea="ap"]').click();
+  await expect(page.getByTestId('about-banner-stage')).toHaveAttribute('data-idea', 'ap');
 
   await page.locator('[data-testid="about-nav-link"][data-section="home"]').click();
   await expect(page).toHaveURL(/\/about$/);

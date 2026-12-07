@@ -318,6 +318,123 @@ export const GAPS: readonly Gap[] = [
   { id: 'first-cut', text: 'Costumes are the first thing to be cut when a budget tightens, because nobody can show what each look costs.', glyph: 'prod', forWhom: 'For producers' },
 ];
 
+/**
+ * THE "16 IDEAS" BANNER (his "CostumeAI Studio — 16 Ideas Hero Banner", 7
+ * December): a tag per idea, and a stage that plays each idea in turn — a
+ * small moving picture, a drawn tile where his photograph was, what it does,
+ * a figure and its chips, and a button into the studio.
+ *
+ * What is his and what is changed:
+ *   - the layout, the controls and the moving pictures are his;
+ *   - his figures ("6 modules", "4 views per scene", "24/7", "9 roles", "4
+ *     content types", "3 sign-offs", the source counts, the ₹ totals, the
+ *     actors' measurements) are replaced: a figure is either the app's own
+ *     count, read from the module that defines it, or words;
+ *   - each idea's sentence, chips and picture say what the app does — no
+ *     speaker tags or scene links on a transcript, no transcript fetched from
+ *     a YouTube link, no "AI runs through every look", no auto-tagging;
+ *   - his Impact view (hours saved per film, admin hours per designer) is
+ *     every figure illustrative, so it says that nothing has been measured
+ *     yet and draws no number;
+ *   - his photographs are not copied: each is a drawn tile, the idea's colour
+ *     and icon.
+ */
+export type BannerTone = 'ok' | 'fit' | 'arch' | 'rev' | 'bad';
+export type BannerVisual =
+  | { kind: 'lines'; query?: string; rows: readonly { text: string; tag: string; tone?: BannerTone }[] }
+  | { kind: 'search'; query: string; sources: readonly string[]; results: readonly { colour: string; text: string; tag: string; tone: BannerTone }[] }
+  | { kind: 'board'; items: readonly { shape: 'kurta' | 'dress' | 'sherwani' | 'tee'; colour: string; label: string; pin?: string }[] }
+  | { kind: 'garment'; shape: 'kurta' | 'dress' | 'sherwani' | 'tee'; colours: readonly string[]; spots: readonly (readonly [number, number])[]; print?: string; list: readonly string[] }
+  | { kind: 'transcript'; steps: readonly string[]; rows: readonly { at: string; text: string }[]; last: string; lastTag: string }
+  | { kind: 'tree'; root: string; kids: readonly string[] }
+  | { kind: 'swatches'; tiles: readonly { colour: string; tag: string }[] }
+  | { kind: 'cast'; people: readonly { initials: string; name: string; billing: string; colour: string; line: string }[] }
+  | { kind: 'stamp'; look: string; chain: readonly { role: string; initial: string; done: string }[] };
+export interface BannerIdea {
+  id: string;
+  /** What it does, in one sentence. */
+  text: string;
+  /** The figure: a count the app defines, or words. */
+  stat: { count: number; label: string } | { words: string; label: string };
+  chips: readonly string[];
+  visual: BannerVisual;
+  /** Where "Open …" goes in the app. */
+  href: string;
+  /** How long the stage holds it, in milliseconds (his `dur`, 5,200 when he gave none). */
+  ms: number;
+}
+/** The stage's two colours (his `SPOT`, `IMPC`), the tags' three and the chips' four (his `HUES`). */
+export const BANNER_COLOUR = { spot: '#14285f', impact: '#b3123f', tags: ['#b3123f', '#14285f', '#111111'], chips: ['#b3123f', '#14285f', '#111111', '#b3123f'] } as const;
+export const BANNER_LEAD = 'From script to screen, the studio does the slow parts for you — research, transcription, scene breakdown, budgets and approvals — so designers can spend their time designing.';
+export const BANNER_HINT = 'The stage plays on its own and pauses when you hover.';
+export const BANNER_NOTE = 'Sample names, to show each idea: no figures.';
+/** The Content Studio's own parts, and whether each is open yet (lib/studio.ts: Video Analysis opens Coming soon). */
+const CONTENT_STUDIO_PARTS: readonly { text: string; ready: boolean }[] = [
+  { text: 'Scene Studio', ready: true }, { text: 'Write your own scenes', ready: true }, { text: 'Scene analysis', ready: true },
+  { text: 'Scene research', ready: true }, { text: 'Video and audio transcription', ready: true }, { text: 'Video analysis', ready: false },
+];
+export const BANNER_IDEAS: readonly BannerIdea[] = [
+  { id: 'cs', ms: 5200, href: '/content-studio', text: 'Scenes, scripts, research and transcripts in one workspace, not five separate apps.',
+    stat: { count: CONTENT_STUDIO_PARTS.filter((x) => x.ready).length, label: 'parts open under one roof' }, chips: ['scenes', 'scripts', 'research', 'transcripts'],
+    visual: { kind: 'lines', rows: CONTENT_STUDIO_PARTS.map((x) => ({ text: x.text, tag: x.ready ? 'ready' : 'coming soon', tone: x.ready ? 'ok' : 'arch' })) } },
+  { id: 'ss', ms: 5200, href: '/scene', text: 'Upload a screenplay and the parser lays out a card for every scene, with its characters, location and time of day.',
+    stat: { words: 'By rule', label: 'scenes and speaking cast, never guessed' }, chips: ['cast', 'look', 'mood', 'cost'],
+    visual: { kind: 'lines', rows: [{ text: 'INT. HAVELI · NIGHT', tag: 'Priya · bridal red' }, { text: 'EXT. GHAT · DAWN', tag: 'Raghav · cotton kurta' }, { text: 'INT. MEHENDI · DAY', tag: 'Ensemble' }, { text: 'EXT. ROOFTOP · DUSK', tag: 'Meera · denim jacket' }] } },
+  { id: 'ai', ms: 7400, href: '/research', text: 'Type or dictate a question. The research bar searches your own books, notes and links, and the web when it is switched on, and shows each source.',
+    stat: { count: RESEARCH_OUTPUTS.length, label: 'ways to export every answer' }, chips: RESEARCH_OUTPUTS,
+    visual: { kind: 'search', query: '1940s Punjabi bridal, monsoon wedding', sources: ['Books', 'Notes', 'Links', 'Glossary'],
+      results: [{ colour: '#8b2e2e', text: 'Phulkari dupatta, madder red', tag: 'book', tone: 'ok' }, { colour: '#c9a24b', text: 'Zari borders, matte gold', tag: 'note', tone: 'fit' }, { colour: '#5b3a29', text: 'Raw silk lehenga, umber', tag: 'link', tone: 'rev' }] } },
+  { id: 'mb', ms: 5200, href: '/moodboards', text: 'Add pins from Pinterest or upload a picture, pin remarks on garment parts, and every pin becomes a line of the prompt.',
+    stat: { words: 'Pin → Prompt', label: 'every pin is a line of the AI prompt' }, chips: ['Pinterest', 'upload', 'pins'],
+    visual: { kind: 'board', items: [{ shape: 'dress', colour: '#b34a5a', label: 'wine' }, { shape: 'kurta', colour: '#c9a24b', label: 'gold', pin: 'Cut sleeve' }, { shape: 'sherwani', colour: '#5e6b5a', label: 'moss', pin: 'Zari edge' }] } },
+  { id: 'cu', ms: 5200, href: '/moodboards', text: 'Pin a garment part, say what should change, then apply: the picture is redrawn as a new version, the rest kept.',
+    stat: { words: 'Pin · Say · Apply', label: 'one part changed, the rest kept' }, chips: ['sleeve', 'neckline', 'hem'],
+    visual: { kind: 'garment', shape: 'kurta', colours: ['#c2851f', '#8b2e2e', '#2f4a3a', '#3b3f6b'], spots: [[17, 52], [60, 20], [60, 138]], list: ['Sleeve: shorter', 'Neckline: deeper', 'Hem: zari border'] } },
+  { id: 'ms', ms: 5200, href: '/merchandise', text: 'Turn a film’s look into tees, posters and mugs: recolour, add a print or embroidery, and export a product sheet.',
+    stat: { count: MERCH_PRODUCT_TYPES.length, label: 'product templates, tee to poster' }, chips: ['tee', 'poster', 'mug'],
+    visual: { kind: 'garment', shape: 'tee', print: 'LOOK 07', colours: ['#2563eb', '#111827', '#be123c', '#0f8a5f'], spots: [], list: ['Print: from a mood board', 'Colour: body and trims', 'Export: PNG and product sheet'] } },
+  { id: 'tr', ms: 7400, href: '/transcription', text: 'Upload a video or a recording and it comes back as text with timestamps, once automatic transcription is switched on for the studio.',
+    stat: { words: 'Timestamped', label: 'text from video and audio' }, chips: ['video', 'audio', 'YouTube'],
+    visual: { kind: 'transcript', steps: ['Upload', 'Speech → text', 'Timestamps', 'Saved'], rows: [{ at: '00:12', text: '“Red bandhani for the sangeet”' }, { at: '00:19', text: '“Keep it earthy, no sequins”' }], last: '↳ Saved with its timestamps, ready to read and edit', lastTag: 'saved' } },
+  { id: 'sp', ms: 5200, href: '/scene', text: 'The parser divides the script into scenes with their characters, location and time of day; then read it by scene, by character or as the costume flow.',
+    stat: { words: 'By rule', label: 'one script, read in every view' }, chips: ['characters', 'locations', 'time of day', 'costume changes'],
+    visual: { kind: 'lines', rows: [{ text: 'Contact sheet', tag: 'every scene', tone: 'rev' }, { text: 'Character scripts', tag: 'each character', tone: 'rev' }, { text: 'Costume flow', tag: 'changes by scene', tone: 'rev' }, { text: 'Costume workspace', tag: 'each costume', tone: 'rev' }] } },
+  { id: 'yt', ms: 5200, href: '/transcription', text: 'Paste a YouTube link and keep the video’s transcript beside its player, typed or pasted: YouTube’s terms do not allow downloading it.',
+    stat: { words: 'Link + text', label: 'the video and its transcript side by side' }, chips: ['player', 'transcript', 'research'],
+    visual: { kind: 'lines', query: 'youtube.com/watch?v=…', rows: [{ text: '00:42  “Wear the old brocade”', tag: 'typed' }, { text: '01:15  “Not red, maroon”', tag: 'typed' }, { text: '02:03  “Add a dupatta”', tag: 'pasted' }] } },
+  { id: 'bk', ms: 7400, href: '/research', text: 'Upload the costume books your studio owns, ask about a garment, period or technique, and each passage found is cited by its page, or its part.',
+    stat: { words: 'Your shelf', label: 'search your own costume books by' }, chips: ['garment', 'period', 'technique'],
+    visual: { kind: 'search', query: 'red bridal lehenga', sources: ['Your books', 'Passages', 'Pages'],
+      results: [{ colour: '#a3342f', text: 'Costume history', tag: 'page cited', tone: 'ok' }, { colour: '#c2410c', text: 'Textile traditions', tag: 'page cited', tone: 'ok' }, { colour: '#8d5a4b', text: 'Period tailoring', tag: 'page cited', tone: 'ok' }] } },
+  { id: 'im', ms: 5200, href: '/image-workspace', text: 'Start from a reference picture, drop numbered markers with notes, add your words, and they are composed into one prompt.',
+    stat: { words: 'One prompt', label: 'composed from markers, notes and words' }, chips: ['reference', 'markers', 'notes'],
+    visual: { kind: 'swatches', tiles: [
+      { colour: '#b9a37e', tag: '1 · collar' }, { colour: '#8d5a4b', tag: '2 · sleeve' }, { colour: '#d6b98c', tag: '3 · zari' }, { colour: '#a3342f', tag: '4 · hem' },
+      { colour: '#5e6b5a', tag: '5 · colour' }, { colour: '#c9b9a0', tag: '6 · drape' }, { colour: '#7d8fa3', tag: '7 · fabric' }, { colour: '#e0a95a', tag: '8 · trim' }] } },
+  { id: 'bd', ms: 5200, href: '/budget', text: 'Line items per costume that roll up as you plan, read by character, scene or location, with vouchers and payment modes.',
+    stat: { words: 'Live roll-up', label: 'the budget read by' }, chips: ['costume', 'character', 'scene', 'location'],
+    visual: { kind: 'lines', rows: [{ text: 'Costume line items', tag: 'live', tone: 'ok' }, { text: 'By character', tag: 'view', tone: 'rev' }, { text: 'By scene', tag: 'view', tone: 'rev' }, { text: 'By location', tag: 'view', tone: 'rev' }, { text: 'Over budget', tag: 'warning', tone: 'bad' }] } },
+  { id: 'tm', ms: 5200, href: '/designer/hierarchy', text: 'Everyone on a project has a role, from designer and assistant to director, cast and crew, and a team list says who reports to whom.',
+    stat: { count: ROLE_LOGIN_COUNT, label: 'roles, each with its own login' }, chips: ['designer', 'tailor', 'freelancer', 'director'],
+    visual: { kind: 'tree', root: 'Costume designer', kids: ['Assistants', 'Wardrobe crew', 'Workshops', 'Cast'] } },
+  { id: 'ct', ms: 5200, href: '/content', text: 'Feature, OTT, ad film or music video: pick the kind of work when the project is made, and link its production house once.',
+    stat: { count: CONTENT_TYPE_COUNT, label: 'content types, one studio' }, chips: PC_TYPES.slice(0, 4).map((t) => t.label),
+    visual: { kind: 'tree', root: 'Production house', kids: PC_TYPES.slice(0, 4).map((t) => t.label) } },
+  { id: 'ca', ms: 5200, href: '/portal/cast', text: 'Each actor signs in to their productions, sees their looks scene by scene, and leaves notes pinned on the picture.',
+    stat: { words: 'One sign-in', label: 'every production with the studio' }, chips: ['productions', 'scenes', 'looks', 'notes'],
+    visual: { kind: 'cast', people: [
+      { initials: 'PS', name: 'Priya S.', billing: 'Lead', colour: '#c2410c', line: 'looks · notes' }, { initials: 'RK', name: 'Raghav K.', billing: 'Lead', colour: '#2563eb', line: 'looks · notes' },
+      { initials: 'MD', name: 'Meera D.', billing: 'Supporting', colour: '#0f8a5f', line: 'looks · notes' }, { initials: 'AJ', name: 'Aarav J.', billing: 'Cameo', colour: '#14285f', line: 'looks · notes' }] } },
+  { id: 'ap', ms: 6400, href: '/portal/reviews', text: 'Put a look up for review, see who sent notes and who approved, and keep every round on record.',
+    stat: { words: 'On record', label: 'every round of notes and approval kept' }, chips: ['designer', 'director', 'producer'],
+    visual: { kind: 'stamp', look: 'Look 07 · Sangeet', chain: [{ role: 'Designer', initial: 'D', done: 'Notes ✓' }, { role: 'Director', initial: 'D', done: 'Notes ✓' }, { role: 'Producer', initial: 'P', done: 'Approved ✓' }] } },
+];
+/** His Impact view's two modes and the stages he measured hours for: here, what would be measured, and that nothing has been yet. */
+export const IMPACT_MODES: readonly { key: 'film' | 'designer'; label: string; title: string; rows: readonly string[] }[] = [
+  { key: 'film', label: 'Per movie', title: 'Hours of team effort saved per film', rows: ['Research', 'Transcription', 'Scene breakdown', 'Budgeting', 'Approvals'] },
+  { key: 'designer', label: 'One designer, many projects', title: 'Admin hours handed back every week', rows: ['A designer’s week without the studio', 'A designer’s week with the studio'] },
+];
+export const IMPACT_EMPTY = 'Not measured yet. These figures will come from productions that use the studio, measured, not estimated: until then no number is shown.';
 
 /**
  * The FAQ's six themes (his `__FAQ` `T`): his titles, colours and questions.

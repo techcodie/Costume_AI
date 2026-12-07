@@ -1,19 +1,22 @@
 /**
- * ABOUT US · HOME — the teacher's `__HOME` page (30 November), which his file
- * opens first: two pages on one rail. 01 Vision — "239 Countries" over a night
- * globe and ten flags, why we are building this with his dots model, and the
- * film-industries globe with a card per hub. 02 Ideation — the star-cast
- * panel, the craft wall, three moves, and the open questions, each of which
- * can be answered. Open to anybody.
+ * ABOUT US · HOME — the teacher's `__HOME` page, as his 7 December file draws
+ * it, which his file opens first: two pages on one rail. 01 Vision — "239
+ * Countries" over a globe under his new sky, with icons floating over the
+ * land, ten flags and his pill buttons; why we are building this, with his
+ * icons model (Today's costume world · Organised with CostumeAI · Growing with
+ * CostumeAI); his "16 ideas" banner; the gaps behind every costume call
+ * sheet; and the film-industries globe with a card per hub. 02 Ideation — the
+ * star-cast panel, the craft wall, three moves, and the open questions, each
+ * of which can be answered. Open to anybody.
  *
- * Not drawn, and why (CLAUDE.md: never render an invented number, never a
- * placeholder that looks like data):
- *   - his film strip and his photographs: the pictures are his file's own
- *     embedded images, not the studio's, and a reel of them would show looks
- *     nobody here made;
- *   - "What directors tell us is missing": he labels the six quotes "sample
- *     quotes written to show the layout", to be replaced with real interviews;
- *     a quotation nobody said is not drawn as one;
+ * Not drawn, or drawn differently, and why (CLAUDE.md: never render an
+ * invented number, never a placeholder that looks like data):
+ *   - his film strip ("Plan a collection intelligently…") and his
+ *     photographs: the pictures are his file's own embedded images, not the
+ *     studio's, and a reel of them would show looks nobody here made;
+ *   - "What directors tell us is missing": his quotations, credited to job
+ *     titles, are drawn as the problems they describe, with no quotation
+ *     marks and no credit (lib/about.ts GAPS) — nobody said them;
  *   - the star-cast panel says what the app's cast panel does: an actor sees
  *     their looks and leaves notes; approving is the designer's, director's
  *     or producer's; there is no look book and no accountant;
@@ -27,6 +30,7 @@ import Link from 'next/link';
 import { AboutFrame, readAboutCare } from '../../components/about/AboutFrame';
 import { CastSteps } from '../../components/about/AboutMotion';
 import { CraftWall, DotsModel, GapStrip, HomeRail, HookGlobe, IndustriesGlobe, Moves, QuestionReply } from '../../components/about/HomeParts';
+import { IdeasBanner } from '../../components/about/IdeasBanner';
 import { PillLink } from '../../components/about/PillLink';
 import { INNOVATIONS, OPEN_QUESTIONS } from '../../lib/about';
 
@@ -64,6 +68,8 @@ export default async function AboutHome(): Promise<React.ReactElement> {
               </div>
               <DotsModel />
             </div>
+            {/* His 7 December file shows the "16 ideas" banner here as well as on Innovations. */}
+            <div className="sv-hm-ibn"><IdeasBanner /></div>
             <GapStrip />
           </div>
           <div className="sv-hm-gs sv-hm-s" id="hm-globe" data-testid="about-industries">

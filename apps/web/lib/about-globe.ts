@@ -1,7 +1,10 @@
 /**
  * THE TEACHER'S ABOUT US — the drawn material his 30 November file carries
  * as data: the globe's land dots, the fifteen flags, and the line glyphs of
- * the craft wall and the FAQ cards. Copied from his file by script (lon, lat
+ * the craft wall and the FAQ cards; and, from his 7 December file, the icons
+ * that float over the hook globe, the icons of the "today / organised /
+ * growing" model, the glyphs beside the problems on Home, and the garment
+ * outlines the "16 ideas" banner draws where his photographs were. Copied from his file by script (lon, lat
  * pairs in degrees), his flag and glyph markup turned into element
  * descriptors — tag, React attributes, children — so a component draws them
  * as elements and no markup string reaches the page. Plain module, no React;
@@ -247,3 +250,25 @@ export const ROLE_GLYPHS: Readonly<Record<'dir' | 'prod' | 'des' | 'act' | 'ad',
   act: 'M12 2l2.800 6.200 6.700.7-5 4.600 1.400 6.600L12 16.700 6.100 20.100l1.400-6.600-5-4.600 6.700-.7z',
   ad: 'M6 3h12v18H6zM9 7h6v2H9zm0 4h6v2H9z',
 };
+
+/** His drawn garment outlines (the banner's `SH`), in a 120 × 150 box: the silhouette, then its seam and trim lines. */
+export const GARMENT_SHAPES: Readonly<Record<'kurta' | 'dress' | 'sherwani' | 'tee', { d: string; detail: readonly SvgNode[] }>> = {
+  kurta: { d: 'M40 6 Q60 22 80 6 L102 18 L114 56 L98 62 L92 46 L98 144 L22 144 L28 46 L22 62 L6 56 L18 18 Z', detail: [
+    ['path', { d: 'M46 8 Q60 30 74 8', fill: 'none', stroke: 'rgba(0,0,0,.25)', strokeWidth: '2' }],
+    ['path', { d: 'M60 26 V84', stroke: 'rgba(255,255,255,.5)', strokeWidth: '1.5', strokeDasharray: '2 3' }],
+  ] },
+  dress: { d: 'M44 6 Q60 18 76 6 L90 16 L86 52 Q98 80 106 144 L14 144 Q22 80 34 52 L30 16 Z', detail: [
+    ['path', { d: 'M44 6 Q60 18 76 6', fill: 'none', stroke: 'rgba(0,0,0,.25)', strokeWidth: '2' }],
+    ['path', { d: 'M34 52 Q60 58 86 52', fill: 'none', stroke: 'rgba(0,0,0,.2)', strokeWidth: '1.5' }],
+  ] },
+  sherwani: { d: 'M38 6 L60 20 L82 6 L108 20 L114 60 L98 64 L96 144 L24 144 L22 64 L6 60 L12 20 Z', detail: [
+    ['path', { d: 'M60 20 V144', stroke: 'rgba(255,255,255,.6)', strokeWidth: '1.5', strokeDasharray: '2 4' }],
+    ['circle', { cx: '60', cy: '42', r: '2', fill: 'rgba(255,255,255,.8)' }],
+    ['circle', { cx: '60', cy: '66', r: '2', fill: 'rgba(255,255,255,.8)' }],
+    ['circle', { cx: '60', cy: '90', r: '2', fill: 'rgba(255,255,255,.8)' }],
+  ] },
+  tee: { d: 'M32 14 L50 6 Q60 20 70 6 L88 14 L116 40 L98 58 L88 48 L88 134 L32 134 L32 48 L22 58 L4 40 Z', detail: [
+    ['path', { d: 'M50 6 Q60 20 70 6', fill: 'none', stroke: 'rgba(0,0,0,.25)', strokeWidth: '2' }],
+  ] },
+};
+export type GarmentShape = keyof typeof GARMENT_SHAPES;
