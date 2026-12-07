@@ -126,7 +126,7 @@ export function Menus({ initialTab }: { initialTab?: string }): React.ReactEleme
   const where = (r: MenuRow): React.ReactNode => {
     if (r.key !== null) return inCode(r) ? (MENU_NOTES[r.key] ?? null) : 'Not in the app any more: not shown';
     if (r.page === null) return 'Press Edit page to write its page; it shows once that is published';
-    return r.page.status === 'Published' ? `Opens ${r.page.slug}` : `Shows once ${r.page.slug} is published`;
+    return r.page.status === 'Published' ? `Opens /p${r.page.slug}` : `Shows once its page, ${r.page.slug}, is published`;
   };
   const add = (title: string, body: Record<string, unknown>): void => open(
     <FormModal title={title} fields={[{ k: 'v', l: 'Name' }]}
