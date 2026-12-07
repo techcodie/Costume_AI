@@ -27,9 +27,10 @@ Status key: **built** (works on real data, tested), **next** (being built), **to
 
 | His page | What is new in 7 December | Group | Status |
 |---|---|---|---|
-| The frame | the new stylesheet, the menu above | Frame | next |
-| About us | a "239 countries" home with a globe; Demo Studio, 39 demos of the studio at work; the "16 Ideas" banner | Frame | todo |
-| Website fonts | every font on the site, area by area, with a replacement to try across the site | Frame | todo |
+| The frame | the new stylesheet, the menu above | Frame | built |
+| About us | the "today / organised / growing" model redrawn with icons; reworded copy; the "16 Ideas" banner | About | todo |
+| Demo Studio | 41 animated demos of the studio at work (his menu says 39). Checked against the app on 8 December: 1 true as written, 34 partly, 6 not built, so each is reworded to what the app does, after the groups below land; until then it opens Coming soon | Frame | todo |
+| Website fonts | every font on the site, area by area, with a replacement to try across the site | Frame | built |
 | Resources | his card grid gains Size Universe and Website fonts | Frame | todo |
 | Billing | his new Billing & Expenses app: sales (tax invoice, quotation, credit note), purchases (purchase invoice, debit note), expenses, products, cash and bank, reports, HSN codes | Operations | todo |
 | Inventory | his new Inventory app: a catalogue sheet (category, product, brand, SKU, HSN, quantity, sizes), stock by admin, supplier, brand and category; lock the sheet; import and export | Operations | todo |
@@ -46,7 +47,8 @@ Status key: **built** (works on real data, tested), **next** (being built), **to
 
 | Group | Branch | Migration |
 |---|---|---|
-| Frame, About, Website fonts, Resources, joining | `web/studio-7-dec` | 0175 |
+| Frame, Website fonts, Resources, Demo Studio, joining | `web/studio-7-dec` | 0175 |
+| About us | `web/s7-about` | none |
 | Operations: Billing, Inventory | `web/s7-operations` | 0176 |
 | People: Discussion room, Tailor Requests, Freelance gigs | `web/s7-people` | 0177 |
 | Commerce: Marketplace, Shop, My Library, Plan a collection, Pinterest | `web/s7-commerce` | 0178 |

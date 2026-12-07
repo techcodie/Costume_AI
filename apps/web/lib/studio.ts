@@ -57,6 +57,8 @@ export interface SoonPage { title: string; where: string; caption: string }
  * nowhere. Empty from 3 December 2026 until his 4 December file drew these.
  */
 export const SOON: Readonly<Record<string, SoonPage>> = {
+  // His 7 December Demo Studio: built once each demo says only what the app does (docs/studio-7dec.md).
+  'demo-studio': { title: 'Demo Studio', where: 'About us', caption: 'Watch the whole studio work, demo by demo. Each demo is being checked against what the studio really does before it is shown.' },
   'video-analysis': { title: 'Video Analysis', where: 'Content Studio', caption: 'A video’s transcript, its speakers, the garments in it, and a script from it. Video transcription is built today.' },
 };
 
@@ -98,7 +100,7 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
       item('Team', 'users', 'The people behind CostumeAI', '/about/us#team', 'about-team'),
       item('Vision', 'eye', 'Where we are taking this', '/about/us#vision', 'about-vision'),
       // His 7 December menu: Demo Studio in the place of Services.
-      item('Demo Studio', 'film', 'Watch the whole studio work, demo by demo', '/about/demo', 'about-demo'),
+      item('Demo Studio', 'film', 'Watch the whole studio work, demo by demo', '/soon/demo-studio', 'about-demo'),
       item('FAQ', 'chat', 'Quick answers', '/about/us#faq', 'about-faq'),
       item('Contact us', 'chat', 'Call, WhatsApp or email', '/about/us#contact', 'about-contact'),
     ],
