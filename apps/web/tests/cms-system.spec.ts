@@ -37,6 +37,7 @@ test('a page a person opens is in the activity log, under their name', async ({ 
 
   await useSession(context, admin);
   await page.goto('/admin/logs');
+  await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
   await page.getByTestId('cms-search-lg').pressSequentially(person.userId);
   const rows = page.getByTestId('cms-table-lg').locator('tbody tr').filter({ hasText: 'Opened Notepad' });
   await expect(rows).toHaveCount(1);
@@ -60,6 +61,7 @@ test('a notes limit set on Notepad usage stops the person’s next note, with th
 
     await useSession(context, admin);
     await page.goto('/admin/notepad');
+    await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
     await page.getByTestId('cms-search-np').pressSequentially(person.userId);
     const row = page.locator(`[data-testid="cms-table-np"] tr[data-row="${person.userId}"]`);
     await expect(row).toHaveCount(1);
@@ -85,6 +87,7 @@ test('Raise quota on Storage is kept against the studio', async ({ page, context
   const studio = await seedOrg('system-storage-studio');
   await useSession(context, admin);
   await page.goto('/admin/storage');
+  await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
   await page.getByTestId('cms-search-st').pressSequentially(studio.orgId);
   const row = page.locator(`[data-testid="cms-table-st"] tr[data-row="${studio.orgId}"]`);
   await expect(row).toHaveCount(1);

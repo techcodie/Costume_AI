@@ -43,6 +43,7 @@ test('an ordinary owner is refused the console', async ({ page, context }) => {
   await expect(page.getByTestId('admin-refused')).toHaveText(CONSOLE_REFUSED);
   await page.goto('/admin/audit');
   await expect(page.getByTestId('admin-refused')).toHaveText(CONSOLE_REFUSED);
+  await expect(page.getByTestId('cms-root')).toHaveCount(0);
 });
 
 test('a platform admin runs the service from one menu: counts, a reason for every action, switches and the announcement', async ({ page, context, browser }) => {
@@ -54,11 +55,13 @@ test('a platform admin runs the service from one menu: counts, a reason for ever
   // One menu: sir's sidebar, his eight groups and their twenty-eight pages (docs/cms.md).
   const people = await withOwner(async (sql) => Number((await sql<{ n: string }[]>`select count(*)::text as n from users`)[0]?.n ?? '-1'));
   await page.goto('/admin');
+  await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
   await expect(page.getByTestId('cms-root').locator('[data-nav]')).toHaveCount(28);
   await expect(page.getByTestId('kpi-users-value')).toHaveText(people.toLocaleString('en-IN'));
 
   // A person: suspended only with a reason, and the log keeps it.
   await page.goto('/admin/users');
+  await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
   await page.getByTestId('cms-search-users').pressSequentially('console-target');
   const row = page.locator(`[data-testid="cms-table-users"] tr[data-row="${target.userId}"]`);
   await expect(row).toHaveCount(1);
@@ -71,6 +74,7 @@ test('a platform admin runs the service from one menu: counts, a reason for ever
   await expect(page.getByTestId('cms-user-reactivate')).toBeVisible();
   expect(await withOwner(async (sql) => (await sql<{ disabled: boolean }[]>`select disabled_at is not null as disabled from users where id = ${target.userId}::uuid`)[0]?.disabled)).toBe(true);
   await page.goto('/admin/audit');
+  await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
   await page.getByTestId('cms-search-au').pressSequentially(target.userId);
   const entry = page.getByTestId('cms-table-au').locator('tbody tr').filter({ hasText: 'Suspended user' });
   await expect(entry).toHaveCount(1);
@@ -78,6 +82,7 @@ test('a platform admin runs the service from one menu: counts, a reason for ever
 
   // A switch, off: the leads board says so in place of the board.
   await page.goto('/admin/settings');
+  await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
   await page.getByRole('tab', { name: /Feature flags/ }).click();
   const boards = page.locator('[data-switch="publicBoards"]');
   await boards.locator('input[type=checkbox]').click();
@@ -95,6 +100,7 @@ test('a platform admin runs the service from one menu: counts, a reason for ever
     // An announcement, made in sir's CMS (0169): under the Menu bar for another studio's member, until they dismiss it.
     // The old address opens his Menus and pages.
     await page.goto('/admin/announcements');
+    await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
     await expect(page).toHaveURL(/\/admin\/menus/);
     await page.getByTestId('cms-menus').getByRole('tab', { name: /Announcements/ }).click();
     await page.getByTestId('cms-notice-add').click();

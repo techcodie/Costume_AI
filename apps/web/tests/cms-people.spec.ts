@@ -76,6 +76,7 @@ test('while sign-ups wait for approval, a new account is told so, waits in the q
     // Sir's queue: the sign-up, by its own id, approved.
     await useSession(context, admin);
     await page.goto('/admin/approvals');
+    await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
     const row = page.locator(`[data-signup="${id}"]`);
     await expect(row).toContainText('Meera Kulkarni');
     await row.getByRole('button', { name: 'Approve' }).click();
@@ -108,6 +109,7 @@ test('a person’s KYC document reaches the queue, and the verdict is what their
 
     await useSession(context, admin);
     await page.goto('/admin/approvals');
+    await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
     await page.getByRole('tab', { name: /KYC check/ }).click();
     const card = page.locator(`[data-kyc="${person.userId}"]`);
     await expect(card).toContainText('Kabir Shah');
@@ -120,6 +122,7 @@ test('a person’s KYC document reaches the queue, and the verdict is what their
     await expect(p.getByTestId('settings-kyc-status')).toHaveText('Verified by the CostumeAI team.');
     // The audit log keeps the verdict.
     await page.goto('/admin/audit');
+    await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
     await page.getByTestId('cms-search-au').pressSequentially(person.userId);
     await expect(page.getByTestId('cms-table-au').locator('tbody tr')).not.toHaveCount(0);
   } finally {
@@ -134,6 +137,7 @@ test('Add user makes the account and queues its invitation', async ({ page, cont
   const email = `invited-${admin.orgId.slice(0, 8)}@e2e.test`;
   await useSession(context, admin);
   await page.goto('/admin/users');
+  await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
   await page.getByTestId('cms-add-users').click();
   await page.locator('[data-fk="name"]').pressSequentially('Tara Menon');
   await page.locator('[data-fk="email"]').pressSequentially(email);
