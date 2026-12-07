@@ -123,6 +123,8 @@ export const users = pgTable('users', {
   approvalDecidedAt: timestamp('approval_decided_at', { withTimezone: true }),
   /** 0165. not_submitted | pending | verified | rejected. */
   kycStatus: text('kyc_status').notNull().default('not_submitted'),
+  /** 0172. A person's own ceiling on notes, set from sir's Notepad usage; NULL means none of their own. */
+  notesLimit: integer('notes_limit'),
 }, (t) => [
   uniqueIndex('users_email_key').on(t.email),
 ]);
@@ -2470,6 +2472,8 @@ export const usageEvents = pgTable('usage_events', {
   /** Nullable for the same reason as scene_analyses.cost_usd: null is UNKNOWN. */
   costUsd: numeric('cost_usd', { precision: 12, scale: 8 }),
   ts: timestamp('ts', { withTimezone: true }).notNull().defaultNow(),
+  /** 0172 · who asked: filled by its default from the request's acting person; NULL before 0172 and for work no person asked for. */
+  userId: uuid('user_id'),
 }, (t) => [
   index('usage_events_org_ts_idx').on(t.orgId, t.ts),
 ]);
@@ -6600,6 +6604,8 @@ export const subscriptions = pgTable('subscriptions', {
   readOnlyImposedAt: timestamp('read_only_imposed_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  /** 0173. Gigabytes the platform team added on top of the plan (sir's CMS, Raise quota); the limit check counts them. */
+  extraStorageGb: integer('extra_storage_gb'),
 });
 
 export const billingProfiles = pgTable('billing_profiles', {

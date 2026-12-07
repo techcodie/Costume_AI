@@ -10454,6 +10454,17 @@ describe('design mapping (0163)', () => {
   });
 });
 
+describe('sir’s CMS, the overview and system (0172, 0173)', () => {
+  it('a notes limit, extra storage and a backup request each refuse what cannot be one', async () => {
+    const id = (await sql<{ id: string }[]>`insert into users (email) values ('limits-check@test') returning id`)[0]?.id ?? '';
+    await expectCheckViolation('users_notes_limit_range', () => sql`update users set notes_limit = -1 where id = ${id}`);
+    await expectCheckViolation('subscriptions_extra_storage_range', () => sql`update subscriptions set extra_storage_gb = 0 where org_id = ${ORG}`);
+    await expectCheckViolation('platform_settings_backup_request', () => sql`update platform_settings set value = '"tomorrow"'::jsonb where key = 'backup.requestedAt'`);
+    await expect(sql`update platform_settings set value = '"2026-12-07T10:00:00Z"'::jsonb where key = 'backup.requestedAt'`).resolves.toBeDefined();
+    await sql`update platform_settings set value = null where key = 'backup.requestedAt'`;
+  });
+});
+
 describe('sir’s CMS, the people pages (0170)', () => {
   it('orgs_house_type_valid and orgs_founded_year_range refuse what his table cannot show', async () => {
     await expectCheckViolation('orgs_house_type_valid', () => sql`update orgs set house_type = 'Bakery' where id = ${ORG}`);
@@ -14271,6 +14282,8 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'cms_messages_body_usable', 'cms_messages_status_valid', 'cms_messages_failed_says_why', 'cms_messages_mail_is_email',
       /* 0170 · the people pages. A house's type and founding year open on IS NULL. One refusal test each above. */
       'orgs_house_type_valid', 'orgs_founded_year_range',
+      /* 0172, 0173 · a notes limit and extra storage open on IS NULL; the backup request's CHECK decides its key first. */
+      'users_notes_limit_range', 'subscriptions_extra_storage_range', 'platform_settings_backup_request',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
