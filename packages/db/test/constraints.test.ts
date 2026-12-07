@@ -9266,13 +9266,13 @@ describe("sir's 7 December Operations (0176): every CHECK refuses its bad row, b
     let position = 0;
     const line = (over: Record<string, unknown>) => () => {
       position += 1;
-      const r = { name: 'Raw silk (per metre)', hsn: '5007', description: null, quantity: '60', unit: 'mtr', rate_minor: 78000,
-        discount_pct: '0', tax_pct: '5', ...over };
+      const r: Record<string, unknown> = { position, name: 'Raw silk (per metre)', hsn: '5007', description: null, quantity: '60', unit: 'mtr',
+        rate_minor: 78000, discount_pct: '0', tax_pct: '5', ...over };
       return sql`
         insert into bill_document_lines (org_id, document_id, position, name, hsn, description, quantity, unit, rate_minor, discount_pct, tax_pct)
-        values (${ORG}, ${documentId}, ${(r.position as number | undefined) ?? position}, ${r.name as string | null}, ${r.hsn as string | null},
-          ${r.description as string | null}, ${r.quantity as string}, ${r.unit as string | null}, ${r.rate_minor as number},
-          ${r.discount_pct as string}, ${r.tax_pct as string | null})`;
+        values (${ORG}, ${documentId}, ${r['position'] as number}, ${r['name'] as string | null}, ${r['hsn'] as string | null},
+          ${r['description'] as string | null}, ${r['quantity'] as string}, ${r['unit'] as string | null}, ${r['rate_minor'] as number},
+          ${r['discount_pct'] as string}, ${r['tax_pct'] as string | null})`;
     };
     await expect(line({})()).resolves.toBeDefined();
     // No rate of tax given is a fact of its own, not a zero.
