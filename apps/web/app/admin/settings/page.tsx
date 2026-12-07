@@ -1,29 +1,18 @@
-/**
- * PLATFORM SETTINGS (D39) — for the platform's administrators: the company's
- * GST details and the policies (Update 5, Prompt 11; components/AdminSettings.tsx)
- * and the care details — the two help addresses, the phone and the hours
- * (Prompt 12; components/AdminCareSettings.tsx). Anyone else is told it is not
- * theirs.
- */
+/** Sir's Settings (until his own tabs land: the company and policies, the care details, the switches, the backups, the health checks). */
+import { AdminBackups, AdminFeatures, AdminHealth } from '../../../components/admin/AdminConsole';
 import { AdminCareSettings } from '../../../components/AdminCareSettings';
 import { AdminSettings } from '../../../components/AdminSettings';
-import { AdminMenu } from '../../../components/admin/AdminMenu';
-import { PageShell } from '../../../components/PageShell';
-import { NoSession } from '../../../components/StatePanels';
-import { readSession } from '../../../lib/proxy';
+import { Legacy } from '../../../components/cms/Legacy';
 
 export const dynamic = 'force-dynamic';
 
-export default async function Page(): Promise<React.ReactElement> {
-  const session = await readSession();
-  const title = <>Platform <em>settings</em></>;
-  if (session === null) return <PageShell active="admin-settings" title={title} crumb="Not signed in"><NoSession /></PageShell>;
+export default function Page(): React.ReactElement {
   return (
-    <PageShell active="admin-settings" title={title} crumb="For the platform’s administrators">
-      <AdminMenu active="admin-settings">
-        <AdminSettings />
-        <AdminCareSettings />
-      </AdminMenu>
-    </PageShell>
+    <>
+      <Legacy><AdminFeatures /></Legacy>
+      <Legacy><AdminSettings /><AdminCareSettings /></Legacy>
+      <Legacy><AdminHealth /></Legacy>
+      <Legacy><AdminBackups /></Legacy>
+    </>
   );
 }
