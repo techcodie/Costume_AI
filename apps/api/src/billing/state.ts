@@ -35,18 +35,20 @@ export interface Subscription {
   razorpaySubscriptionId: string | null;
   razorpayCustomerId: string | null;
   customLimits: PlanLimits | null;
+  /** 0173 · gigabytes the platform team added on top of the plan (sir's CMS, Storage, Raise quota). */
+  extraStorageGb: number | null;
 }
 
 interface SubscriptionRow {
   plan: string; status: string; trial_ends_at: Date | null; current_period_start: Date | null; current_period_end: Date | null;
   cancel_at_period_end: boolean; scheduled_plan: string | null; razorpay_subscription_id: string | null;
-  razorpay_customer_id: string | null; custom_limits: PlanLimits | null;
+  razorpay_customer_id: string | null; custom_limits: PlanLimits | null; extra_storage_gb: number | null;
 }
 
 export async function readSubscription(tx: OrgTx): Promise<Subscription> {
   const [row] = await tx<SubscriptionRow[]>`
     select plan, status, trial_ends_at, current_period_start, current_period_end, cancel_at_period_end,
-           scheduled_plan, razorpay_subscription_id, razorpay_customer_id, custom_limits
+           scheduled_plan, razorpay_subscription_id, razorpay_customer_id, custom_limits, extra_storage_gb
     from subscriptions`;
   // 0128's trigger gives every organisation its row when the organisation is made.
   if (row === undefined) throw new Error('impossible: an organisation with no subscription row (0128 orgs_start_trial)');
@@ -64,6 +66,7 @@ export async function readSubscription(tx: OrgTx): Promise<Subscription> {
     razorpaySubscriptionId: row.razorpay_subscription_id,
     razorpayCustomerId: row.razorpay_customer_id,
     customLimits: row.custom_limits,
+    extraStorageGb: row.extra_storage_gb,
   };
 }
 
@@ -212,9 +215,10 @@ export async function limitRefusal(tx: OrgTx, kind: LimitKind, adding: number): 
   const limits = limitsFor(sub.plan, sub.customLimits);
   const usage = await readUsage(tx);
   if (kind === 'storage') {
-    const allowed = limits.storageGb * GB;
+    const gb = limits.storageGb + (sub.extraStorageGb ?? 0);
+    const allowed = gb * GB;
     if (usage.storageBytes + adding <= allowed) return null;
-    return refusal(PLAN_LIMIT_ERROR, limitSentence(sub.plan, 'storageGb', limits.storageGb, gbWords(usage.storageBytes)));
+    return refusal(PLAN_LIMIT_ERROR, limitSentence(sub.plan, 'storageGb', gb, gbWords(usage.storageBytes)));
   }
   const have = usage[kind];
   const limit = limits[kind];

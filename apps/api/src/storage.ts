@@ -126,6 +126,7 @@ function signPath(
   path: string,
   expiresInSeconds: number,
   now: Date,
+  extra: readonly (readonly [string, string])[] = [],
 ): string {
   const { stamp, date } = amzDate(now);
   const endpoint = new URL(config.endpoint);
@@ -138,6 +139,7 @@ function signPath(
     ['X-Amz-Date', stamp],
     ['X-Amz-Expires', String(expiresInSeconds)],
     ['X-Amz-SignedHeaders', 'host'],
+    ...extra,
   ]);
   // Canonical query strings are sorted by encoded key. Not "usually" sorted —
   // the server recomputes the signature from its own sorted form, so any other
@@ -237,6 +239,12 @@ export interface Storage {
    * only pointer was just deleted.
    */
   delete(storageKey: string): Promise<void>;
+  /**
+   * One page of the keys under a prefix (S3 ListObjectsV2), for sir's CMS
+   * orphan scan (0173). Optional and additive: a Storage without it simply
+   * cannot be scanned, and the scan says so.
+   */
+  list?(prefix: string, continuationToken?: string): Promise<{ keys: { key: string; size: number; modified: string | null }[]; next: string | null }>;
 }
 
 /**
@@ -339,6 +347,27 @@ export function createS3Storage(config: StorageConfig): Storage {
       // that reports it, since "gone" is the state being asked for.
       if (response.ok || response.status === 404) return;
       throw new Error(`could not delete ${storageKey}: HTTP ${response.status}`);
+    },
+
+    async list(prefix, continuationToken) {
+      const path = config.forcePathStyle === false ? '/' : `/${config.bucket}`;
+      const extra: [string, string][] = [['list-type', '2'], ['prefix', prefix], ['max-keys', '1000']];
+      if (continuationToken !== undefined) extra.push(['continuation-token', continuationToken]);
+      const url = signPath(config, 'GET', path, 60, new Date(), extra);
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`listing ${prefix} answered ${res.status}`);
+      const xml = await res.text();
+      const keys: { key: string; size: number; modified: string | null }[] = [];
+      for (const m of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) {
+        const block = m[1] ?? '';
+        const key = /<Key>([\s\S]*?)<\/Key>/.exec(block)?.[1];
+        const size = /<Size>(\d+)<\/Size>/.exec(block)?.[1];
+        const modified = /<LastModified>([^<]+)<\/LastModified>/.exec(block)?.[1] ?? null;
+        if (key !== undefined) keys.push({ key: key.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'"), size: Number(size ?? '0'), modified });
+      }
+      const truncated = /<IsTruncated>true<\/IsTruncated>/.test(xml);
+      const next = /<NextContinuationToken>([\s\S]*?)<\/NextContinuationToken>/.exec(xml)?.[1] ?? null;
+      return { keys, next: truncated ? next : null };
     },
   };
 }

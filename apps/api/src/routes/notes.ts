@@ -286,6 +286,12 @@ export function registerNotes(app: FastifyInstance, orgRoute: OrgRouteWrapper): 
     const tags = p.tags ?? [];
     const foreign = await foreignTag(tx, tags);
     if (foreign !== null) return reply.code(400).send({ error: foreign });
+    /* 0172 · sir's CMS can set a person's own ceiling on notes (Notepad usage, Set limit). It counts their notes in this studio. */
+    const [lim] = await tx<{ limit: number | null; mine: number }[]>`
+      select app.my_notes_limit() as limit, (select count(*)::int from notepad_notes where user_id = ${membership.userId}) as mine`;
+    if (lim?.limit != null && lim.mine >= lim.limit) {
+      return reply.code(403).send({ error: `You have reached your limit of ${lim.limit} notes. Delete a note to write a new one, or ask the CostumeAI team to raise it.` });
+    }
     const [row] = await tx<{ id: string }[]>`
       insert into notepad_notes (org_id, user_id, project_id, title, body, pinned, shared, format)
       values (${membership.orgId}, ${membership.userId}, ${projectId}, ${title}, ${body}, ${p.pinned ?? false}, ${p.shared ?? false}, ${p.format ?? 'bullets'})
