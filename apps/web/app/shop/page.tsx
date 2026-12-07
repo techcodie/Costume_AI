@@ -3,11 +3,15 @@
  * workshops and suppliers in the Tailor Network, and a cart that goes out as
  * purchase orders (components/ShopBoard.tsx).
  *
+ * Above them, the CostumeAI shop (sir's CMS, 0168): products the platform's
+ * admins put live from verified brands, ordered cash on delivery.
+ *
  * Every piece is read here from its vendor's catalogue. A retired vendor is
  * not in the shop, nor one your team marked "do not use" — the page says how
  * many were left out for that, and how many catalogues could not be read.
  */
 import { ShopShared } from '../../components/SharedBoards';
+import { ShopCatalogue } from '../../components/ShopCatalogue';
 import { PageShell } from '../../components/PageShell';
 import { ShopBoard } from '../../components/ShopBoard';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
@@ -53,6 +57,8 @@ export default async function Shop({ searchParams }: { searchParams: Promise<{ k
   const unread = read.filter((r) => r === null).length;
   return (
     <PageShell active="shop" title={title} crumb="From your workshops’ catalogues">
+      {/* Sir's CMS Shop (0168): what the platform's admins put live, ordered here. */}
+      <ShopCatalogue />
       {left === 0 ? null : (
         <p className="know__hint" data-testid="shop-left-out">
           {left} vendor{left === 1 ? '' : 's'} your team marked &ldquo;do not use&rdquo; {left === 1 ? 'is' : 'are'} not in the shop.
