@@ -220,6 +220,8 @@ describe('the enforcement flags themselves', () => {
       cms_admin_invites: 'email', cms_role_permissions: 'role',
       user_kyc_documents: 'kind', login_events: 'device', user_events: 'level',
       cms_message_templates: 'key', cms_messages: 'channel',
+      cms_images: 'purpose', cms_designs: 'status', cms_merch_products: 'status', cms_components: 'status',
+      cms_size_charts: 'unit', cms_measurements: 'status', cms_content_events: 'kind', cms_card_styles: 'kind',
     };
     const TWO_PARTY: Record<string, [string, string]> = {
       lead_applications: ['poster_org_id', 'applicant_org_id'],

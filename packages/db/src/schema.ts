@@ -6822,6 +6822,118 @@ export const cmsMessages = pgTable('cms_messages', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** 0167 · every picture sir's content forms upload, kept under `cms/<sha256>`. Functions only. */
+export const cmsImages = pgTable('cms_images', {
+  sha256: text('sha256').primaryKey(),
+  contentType: text('content_type').notNull(),
+  byteSize: integer('byte_size').notNull(),
+  purpose: text('purpose').notNull(),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0167 · sir's Design Studio library: designs the platform owns. Users see the Published ones. Functions only. */
+export const cmsDesigns = pgTable('cms_designs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** His reference, printed DS-<ref>. */
+  ref: integer('ref').notNull().generatedAlwaysAsIdentity(),
+  title: text('title').notNull(),
+  category: text('category').notNull(),
+  priceRupees: integer('price_rupees').notNull().default(0),
+  status: text('status').notNull().default('Draft'),
+  imageSha: text('image_sha'),
+  createdBy: uuid('created_by'),
+  updatedBy: uuid('updated_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0167 · sir's Movie Merchandise catalogue. `sold` is raised by orders only. Functions only. */
+export const cmsMerchProducts = pgTable('cms_merch_products', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  ref: integer('ref').notNull().generatedAlwaysAsIdentity(),
+  name: text('name').notNull(),
+  productType: text('product_type').notNull(),
+  priceRupees: integer('price_rupees').notNull(),
+  moq: integer('moq').notNull(),
+  stock: integer('stock').notNull().default(0),
+  sold: integer('sold').notNull().default(0),
+  template: text('template').notNull(),
+  status: text('status').notNull().default('Draft'),
+  imageSha: text('image_sha'),
+  createdBy: uuid('created_by'),
+  updatedBy: uuid('updated_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0167 · sir's Components: the platform's own, shown beside each studio's uploads. Functions only. */
+export const cmsComponents = pgTable('cms_components', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  ref: integer('ref').notNull().generatedAlwaysAsIdentity(),
+  name: text('name').notNull(),
+  groupName: text('group_name').notNull(),
+  era: text('era').notNull(),
+  region: text('region'),
+  status: text('status').notNull().default('Draft'),
+  imageSha: text('image_sha'),
+  createdBy: uuid('created_by'),
+  updatedBy: uuid('updated_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0167 · sir's Size Universe: the platform's standard charts. Column titles and sizes as validated arrays. Functions only. */
+export const cmsSizeCharts = pgTable('cms_size_charts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  unit: text('unit').notNull().default('cm'),
+  note: text('note').notNull().default(''),
+  headers: jsonb('headers').notNull(),
+  sizes: jsonb('sizes').notNull(),
+  createdBy: uuid('created_by'),
+  updatedBy: uuid('updated_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0167 · sir's Measurements library: every measurement users record, and how to take it. Functions only. */
+export const cmsMeasurements = pgTable('cms_measurements', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  ref: integer('ref').notNull().generatedAlwaysAsIdentity(),
+  name: text('name').notNull(),
+  bodyArea: text('body_area').notNull(),
+  unit: text('unit').notNull().default('cm'),
+  required: boolean('required').notNull().default(false),
+  how: text('how').notNull().default(''),
+  imageSha: text('image_sha'),
+  status: text('status').notNull().default('Draft'),
+  position: integer('position').notNull(),
+  createdBy: uuid('created_by'),
+  updatedBy: uuid('updated_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0167 · a free design downloaded, a component saved: sir's Downloads and Saves are counts of these. Functions only. */
+export const cmsContentEvents = pgTable('cms_content_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  kind: text('kind').notNull(),
+  designId: uuid('design_id'),
+  componentId: uuid('component_id'),
+  userId: uuid('user_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0167 · sir's card editor: how one item's card looks to users, for any of his seven kinds. Functions only. */
+export const cmsCardStyles = pgTable('cms_card_styles', {
+  kind: text('kind').notNull(),
+  itemId: text('item_id').notNull(),
+  style: jsonb('style').notNull(),
+  updatedBy: uuid('updated_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.kind, t.itemId] })]);
+
 /** 0164 · sir's Roles and permissions: which of eight modules each role opens. Super admin is every module and not stored. */
 export const cmsRolePermissions = pgTable('cms_role_permissions', {
   role: text('role').notNull(),
