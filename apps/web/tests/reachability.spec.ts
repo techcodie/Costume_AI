@@ -452,6 +452,12 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/admin', '/admin/people', '/admin/care', '/admin/announcements', '/admin/features', '/admin/health', '/admin/backups', '/admin/audit',
   // Sir's CMS (0169): Menus and pages, and Messaging.
   '/admin/menus', '/admin/messaging',
+  // Sir's CMS (0164–0174): the rest of his sidebar.
+  '/admin/users', '/admin/approvals', '/admin/houses', '/admin/freelancers', '/admin/tailors',
+  '/admin/analytics', '/admin/geo', '/admin/projects', '/admin/notepad',
+  '/admin/designstudio', '/admin/merch', '/admin/components', '/admin/sizes', '/admin/measure',
+  '/admin/shop', '/admin/market', '/admin/orders', '/admin/leads', '/admin/consult', '/admin/proposals',
+  '/admin/storage', '/admin/ai', '/admin/logs',
 ];
 
 /*
