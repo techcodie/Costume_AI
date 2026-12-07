@@ -32,15 +32,17 @@ export function CloseX({ onClose, label = 'Close' }: { onClose: () => void; labe
 }
 
 /** His "mix" dropdown: the coloured intro block on the left, the numbered sub-menus on the right. */
-export function MixPanel({ menu, counts, pageCounts, onClose, onPick }: {
+export function MixPanel({ menu, no, counts, pageCounts, onClose, onPick }: {
   menu: StudioMenu;
+  /** Its number in the bar as sir's CMS arranges it (lib/site-menus.ts); his numbering when not given. */
+  no?: number;
   counts: NavCounts | null;
   /** Figures a page passes for its own menu entries (the Library's folders), by entry key. */
   pageCounts: Readonly<Record<string, number | null>>;
   onClose: () => void;
   onPick: () => void;
 }): React.ReactElement {
-  const idx = (STUDIO_ORDER as readonly string[]).indexOf(menu.k) + 1;
+  const idx = no ?? (STUDIO_ORDER as readonly string[]).indexOf(menu.k) + 1;
   const L = menu.items;
   return (
     <>

@@ -120,6 +120,8 @@ import { navItem, nextOnPath, sidebarKeyFor, studentPageName, type NavCounts } f
 import { ROLE_MENUS, ROLE_SIDEBARS, currentSidebarKey, isGuest, litRoleItem, menuFor, sidebarFor, visibleNavKeys } from '../lib/role-nav';
 import { ROLES } from '../lib/roles';
 import { STUDIO_SIDE } from '../lib/studio';
+import { applyToRoleBar, applyToRoleGroups, arrangeSide, frameOf } from '../lib/site-menus';
+import { readSiteMenus } from '../lib/site-server';
 import { toStudioBar, toStudioGroups } from '../lib/studio-roles';
 import { PageMain } from './PageMain';
 import { apiFetch, readSession } from '../lib/proxy';
@@ -224,6 +226,8 @@ export async function PageShell({
 }): Promise<React.ReactElement> {
   /* Update 5, Prompt 12: the care details, read beside the chrome's own reads (never a failed read shown as none). */
   const careRead: Promise<CareState> = readCareState();
+  /* Sir's CMS: the menus as the admin arranged them (lib/site-menus.ts), read with no session; the code's if unread. */
+  const siteRead = readSiteMenus();
   const students = workspace === 'students';
   /* The context bar is Scene Studio's, as in the design; nowhere else. */
   const withContext = !students && active === 'scene';
@@ -293,8 +297,9 @@ export async function PageShell({
   const persona = me?.persona ?? null;
   const guest = me !== null && isGuest(persona, me.role);
   const ownSide = guest || (persona !== null && ROLE_SIDEBARS[persona] !== undefined);
-  const groups = ownSide ? toStudioGroups(sidebarFor(persona, me?.role)) : STUDIO_SIDE;
-  const bar = guest || (persona !== null && ROLE_MENUS[persona] !== undefined) ? toStudioBar(menuFor(persona, me?.role)) : null;
+  const site = await siteRead;
+  const groups = ownSide ? applyToRoleGroups(toStudioGroups(sidebarFor(persona, me?.role)), site) : arrangeSide(STUDIO_SIDE, site);
+  const bar = guest || (persona !== null && ROLE_MENUS[persona] !== undefined) ? applyToRoleBar(toStudioBar(menuFor(persona, me?.role)), site) : null;
   const visible = visibleNavKeys(persona, me?.role);
   /* The item a page lights: its own key, or the sidebar key it falls under. His side menu names two pages anew. */
   const studioLit = ownSide
@@ -323,6 +328,7 @@ export async function PageShell({
         care={contacts}
         lit={studioLit}
         active={active}
+        frame={frameOf(site)}
         show={{
           lead: visible === null || visible.has('gigs'),
           library: visible === null || visible.has('my-library'),

@@ -11,13 +11,17 @@ import { NoSession } from '../../../components/StatePanels';
 import type { NavCounts } from '../../../lib/nav';
 import { apiFetch, readSession } from '../../../lib/proxy';
 import { STUDIO_SIDE, studioTypeCards, type StudioTypeCard } from '../../../lib/studio';
+import { arrangeSide } from '../../../lib/site-menus';
+import { readSiteMenus } from '../../../lib/site-server';
 
 export const dynamic = 'force-dynamic';
 
 export default async function StudioGroupPage({ params }: { params: Promise<{ group: string }> }): Promise<React.ReactElement> {
   const { group } = await params;
-  const at = STUDIO_SIDE.findIndex((g) => g.slug === group);
-  const g = STUDIO_SIDE[at];
+  /* His side menu as sir's CMS arranges it: a group hidden there has no page, and its items, names and order are the side menu's. */
+  const side = arrangeSide(STUDIO_SIDE, await readSiteMenus()).filter((x) => x.hub !== false);
+  const at = side.findIndex((x) => x.slug === group);
+  const g = side[at];
   if (g === undefined) notFound();
   const session = await readSession();
   if (session === null) return <PageShell active={`studio-${g.slug}`} title={g.n} crumb="Not signed in"><NoSession /></PageShell>;

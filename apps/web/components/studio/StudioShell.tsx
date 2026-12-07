@@ -18,7 +18,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { OPEN_CARE_EVENT, type CareContacts } from '../../lib/care';
 import { applyTheme, currentTheme, DEFAULT_THEME, restoreBootAttributes } from '../../lib/themes';
 import type { NavCounts } from '../../lib/nav';
-import { STUDIO_LEFT, STUDIO_ORDER, STUDIO_PATTERN, STUDIO_RIGHT, STUDIO_TOP, SV_COLOUR, type StudioGroup, type StudioMenu } from '../../lib/studio';
+import { CODE_FRAME, addedKey, type Frame, type TopEntry } from '../../lib/site-menus';
+import { STUDIO_ORDER, STUDIO_PATTERN, STUDIO_TOP, SV_COLOUR, type StudioGroup, type StudioMenu } from '../../lib/studio';
 import { useEvents } from '../../lib/use-events';
 import { Arr, BellPanel, LeadPanel, MixPanel, RegisterPanel, ResearchComposer, SearchPanel, SupportPanel } from './StudioPanels';
 import { ResearchIcon, StudioIcon } from './StudioIcon';
@@ -42,7 +43,7 @@ const read = (k: string): string | null => { try { return window.localStorage.ge
 const write = (k: string, v: string): void => { try { window.localStorage.setItem(k, v); } catch { /* a private window keeps nothing; the default stands */ } };
 
 export function StudioShell({
-  me, groups, bar, counts, menuCounts = {}, care, lit, active, show, chat, children,
+  me, groups, bar, counts, menuCounts = {}, care, lit, active, show, chat, frame = CODE_FRAME, children,
 }: {
   me: StudioMe | null;
   groups: readonly StudioGroup[];
@@ -60,6 +61,8 @@ export function StudioShell({
   show: { lead: boolean; library: boolean; proposal: boolean; support: boolean; settings: boolean; help: boolean };
   /** His "Ask Costume AI" corner, where this account has one: the page it answers about, and who asks. */
   chat: { page: string; pageName: string; me: { name: string; email: string } } | null;
+  /** His top bar and utility links as sir's CMS arranges them (lib/site-menus.ts); the code's when nothing is stored. */
+  frame?: Frame;
   children: React.ReactNode;
 }): React.ReactElement {
   const router = useRouter();
@@ -247,10 +250,17 @@ export function StudioShell({
     say('Pinned. It stays open until you press Close');
   };
 
-  const nb = (k: string): React.ReactElement | null => {
+  /* His bar's numbering follows the arranged order: the menus and links before and after Research, counted in turn. */
+  const barNo = new Map(frame.top.filter((e) => e.kind !== 'research').map((e, x) => [e.kind === 'menu' ? e.k : e.id, x + 1] as const));
+  /* A menu the admin renamed keeps its new name in its own dropdown; My Library and Send proposal take their link's. */
+  const renamed = new Map<string, string>([
+    ...frame.top.flatMap((e) => (e.kind === 'menu' ? [[e.k, e.label] as const] : [])),
+    ...frame.utility.flatMap((u) => (u.kind === 'code' && (u.k === 'lib' || u.k === 'prop') ? [[u.k, u.label] as const] : [])),
+  ]);
+  const nb = (k: string, label?: string): React.ReactElement | null => {
     const m = STUDIO_TOP[k];
     if (m === undefined) return null;
-    const idx = (STUDIO_ORDER as readonly string[]).indexOf(k) + 1;
+    const idx = barNo.get(k) ?? (STUDIO_ORDER as readonly string[]).indexOf(k) + 1;
     return (
       <button key={k} type="button" className={`sv-nb${cur === k ? ' sv-on' : ''}`} data-k={k}
         style={{ '--sv-c': m.c, '--sv-tint': `${m.c}22` } as React.CSSProperties}
@@ -259,17 +269,18 @@ export function StudioShell({
         <span className="sv-nn">{String(idx).padStart(2, '0')}</span>
         <span className="sv-th" style={{ '--sv-pat': STUDIO_PATTERN[k] ?? '' } as React.CSSProperties}><StudioIcon n={m.i} s={17} /></span>
         <span className="sv-ib"><StudioIcon n={m.i} s={18} /></span>
-        <span className="sv-tx">{m.n}</span>
+        <span className="sv-tx">{label ?? m.n}</span>
         <i className="sv-cv"><StudioIcon n="chev" s={13} /></i>
       </button>
     );
   };
+  const research = frame.top.find((e): e is Extract<TopEntry, { kind: 'research' }> => e.kind === 'research');
   const rs = (
     <button key="rs" type="button" className={`sv-nb sv-rs${cur === 'rs' ? ' sv-on' : ''}`} data-k="rs" style={{ '--sv-c': SV_COLOUR.research } as React.CSSProperties}
       aria-expanded={cur === 'rs'} data-testid="workspace-ai-research"
       onClick={() => { if (cur !== 'rs') openMenu('rs'); }} onDoubleClick={pin}>
       <span className="sv-rsi"><ResearchIcon s={20} /></span>
-      <span className="sv-tx">Costume AI Research</span>
+      <span className="sv-tx">{research?.label ?? 'Costume AI Research'}</span>
       <i className="sv-cv"><StudioIcon n="chev" s={13} /></i>
     </button>
   );
@@ -298,7 +309,26 @@ export function StudioShell({
     );
   };
 
-  const menuOf = (k: string): StudioMenu | undefined => STUDIO_TOP[k] ?? roleMenus.get(k);
+  /* An item the admin added to his bar: a link to its published page, drawn as his bar's own links are. */
+  const topEntry = (e: TopEntry): React.ReactElement | null => {
+    if (e.kind === 'research') return rs;
+    if (e.kind === 'menu') return nb(e.k, e.label);
+    return (
+      <Link key={e.id} href={e.href} className={`sv-nb sv-a${e.href === `/p/${active}` ? ' sv-on' : ''}`} data-k={addedKey(e.id)} data-testid={`menu-${addedKey(e.id)}`}>
+        <span className="sv-nn">{String(barNo.get(e.id) ?? 0).padStart(2, '0')}</span>
+        <span className="sv-tx">{e.label}</span>
+      </Link>
+    );
+  };
+  const researchAt = frame.top.findIndex((e) => e.kind === 'research');
+  const barLeft = researchAt < 0 ? frame.top : frame.top.slice(0, researchAt);
+  const barRight = researchAt < 0 ? [] : frame.top.slice(researchAt + 1);
+
+  const menuOf = (k: string): StudioMenu | undefined => {
+    const m = STUDIO_TOP[k] ?? roleMenus.get(k);
+    const n = renamed.get(k);
+    return m === undefined || n === undefined || roleMenus.has(k) ? m : { ...m, n };
+  };
   const shown = cur !== null || closing;
   const pnClass = `sv-pn${shown ? ' sv-show' : ''}${cur === 'rs' ? ' sv-cmpw' : shown ? ' sv-dd' : ''}${closing ? ' sv-closing' : ''}${pinned ? ' sv-pinned' : ''}`;
   const stageClass = `sv-stage sv-var sv-v3 sv-sk-big sv-dk-mix${TONE_CLASS[tone] === '' ? '' : ` ${TONE_CLASS[tone]}`}${sbOff ? ' sv-sb-off' : ''}${sbOn ? ' sv-sb-on' : ''}`;
@@ -331,35 +361,53 @@ export function StudioShell({
               <StudioIcon n="search" s={17} />
             </button>
             <div className="sv-uu ">
-              {show.support ? (
-                <button type="button" disabled={!hydrated} className="sv-ub-s" data-u="support" data-tip="Support" aria-label="Support" aria-expanded={up === 'support'} onClick={(e) => openUp('support', e.currentTarget)} data-testid="care-strip-care">
-                  <span className="sv-ui"><StudioIcon n="headset" s={17} /></span><span className="sv-ul">Support</span><i className="sv-dot" /><span className="sv-kb">S</span>
-                </button>
-              ) : null}
-              {show.lead ? (
-                <button type="button" disabled={!hydrated} className="sv-ub-l" data-u="lead" data-tip="Post a lead" aria-label="Post a lead" aria-expanded={up === 'lead'} onClick={(e) => openUp('lead', e.currentTarget)} data-testid="studio-post-lead">
-                  <span className="sv-ui"><StudioIcon n="plus" s={17} sw={2.2} /></span><span className="sv-ul">Post a lead</span><span className="sv-kb">P</span>
-                </button>
-              ) : null}
-              {show.proposal ? (
-                <button type="button" disabled={!hydrated} className={`sv-ub-b${cur === 'prop' ? ' sv-on' : ''}`} data-k="prop" data-tip="Send proposal"
-                  onMouseEnter={() => hoverOpen('prop')} onClick={() => openMenu('prop')} data-testid="menu-prop">
-                  <span className="sv-ui"><StudioIcon n="send" s={16} /></span><span className="sv-ul">Send proposal</span>
-                </button>
-              ) : null}
-              {show.library && !roleMenus.has('library') ? (
-                <button type="button" disabled={!hydrated} className={`sv-ub-b${cur === 'lib' ? ' sv-on' : ''}`} data-k="lib" data-tip="My Library"
-                  onMouseEnter={() => hoverOpen('lib')} onClick={() => openMenu('lib')} data-testid="menu-library">
-                  <span className="sv-ui"><StudioIcon n="book" s={16} /></span><span className="sv-ul">My Library</span>
-                </button>
-              ) : null}
-              <button type="button" disabled={!hydrated} className="sv-ub-b" data-note="" data-tip="Notepad" onClick={() => { router.push('/notes?new=1'); }} data-testid="studio-notepad">
-                <span className="sv-ui"><StudioIcon n="notepad" s={16} /></span><span className="sv-ul">Notepad</span>
-              </button>
-              <button type="button" disabled={!hydrated} className={`sv-ub-l sv-ub-r${cur === 'reg' ? ' sv-on' : ''}`} data-k="reg" data-tip="Register"
-                onMouseEnter={() => hoverOpen('reg')} onClick={() => openMenu('reg')} data-testid="studio-register">
-                <span className="sv-ui"><StudioIcon n="plus" s={17} sw={2.2} /></span><span className="sv-ul">Register</span>
-              </button>
+              {/* His utility links in the order, with the names, sir's CMS gives them; each still shown only where this
+                  account can use it. The label is the button's accessible name too: one name, said and shown. */}
+              {frame.utility.map((u) => {
+                if (u.kind === 'link') {
+                  return (
+                    <Link key={u.id} href={u.href} className="sv-ub-b sv-a" data-tip={u.label} data-testid={`studio-${addedKey(u.id)}`}>
+                      <span className="sv-ui"><StudioIcon n="arrow" s={16} /></span><span className="sv-ul">{u.label}</span>
+                    </Link>
+                  );
+                }
+                switch (u.k) {
+                  case 'support': return show.support ? (
+                    <button key="support" type="button" disabled={!hydrated} className="sv-ub-s" data-u="support" data-tip={u.label} aria-label={u.label} aria-expanded={up === 'support'} onClick={(e) => openUp('support', e.currentTarget)} data-testid="care-strip-care">
+                      <span className="sv-ui"><StudioIcon n="headset" s={17} /></span><span className="sv-ul">{u.label}</span><i className="sv-dot" /><span className="sv-kb">S</span>
+                    </button>
+                  ) : null;
+                  case 'lead': return show.lead ? (
+                    <button key="lead" type="button" disabled={!hydrated} className="sv-ub-l" data-u="lead" data-tip={u.label} aria-label={u.label} aria-expanded={up === 'lead'} onClick={(e) => openUp('lead', e.currentTarget)} data-testid="studio-post-lead">
+                      <span className="sv-ui"><StudioIcon n="plus" s={17} sw={2.2} /></span><span className="sv-ul">{u.label}</span><span className="sv-kb">P</span>
+                    </button>
+                  ) : null;
+                  case 'prop': return show.proposal ? (
+                    <button key="prop" type="button" disabled={!hydrated} className={`sv-ub-b${cur === 'prop' ? ' sv-on' : ''}`} data-k="prop" data-tip={u.label}
+                      onMouseEnter={() => hoverOpen('prop')} onClick={() => openMenu('prop')} data-testid="menu-prop">
+                      <span className="sv-ui"><StudioIcon n="send" s={16} /></span><span className="sv-ul">{u.label}</span>
+                    </button>
+                  ) : null;
+                  case 'lib': return show.library && !roleMenus.has('library') ? (
+                    <button key="lib" type="button" disabled={!hydrated} className={`sv-ub-b${cur === 'lib' ? ' sv-on' : ''}`} data-k="lib" data-tip={u.label}
+                      onMouseEnter={() => hoverOpen('lib')} onClick={() => openMenu('lib')} data-testid="menu-library">
+                      <span className="sv-ui"><StudioIcon n="book" s={16} /></span><span className="sv-ul">{u.label}</span>
+                    </button>
+                  ) : null;
+                  case 'notepad': return (
+                    <button key="notepad" type="button" disabled={!hydrated} className="sv-ub-b" data-note="" data-tip={u.label} onClick={() => { router.push('/notes?new=1'); }} data-testid="studio-notepad">
+                      <span className="sv-ui"><StudioIcon n="notepad" s={16} /></span><span className="sv-ul">{u.label}</span>
+                    </button>
+                  );
+                  case 'reg': return (
+                    <button key="reg" type="button" disabled={!hydrated} className={`sv-ub-l sv-ub-r${cur === 'reg' ? ' sv-on' : ''}`} data-k="reg" data-tip={u.label}
+                      onMouseEnter={() => hoverOpen('reg')} onClick={() => openMenu('reg')} data-testid="studio-register">
+                      <span className="sv-ui"><StudioIcon n="plus" s={17} sw={2.2} /></span><span className="sv-ul">{u.label}</span>
+                    </button>
+                  );
+                }
+                return null;
+              })}
             </div>
             {me === null ? null : (
               <button type="button" disabled={!hydrated} className="sv-tbi" data-u="bell" title={unread === null ? 'Notifications' : `Notifications, ${unread} unread`} onClick={(e) => openUp('bell', e.currentTarget)}
@@ -398,7 +446,10 @@ export function StudioShell({
                     data-testid={`sidebar-group-${g.slug}`}>
                     <div className="sv-bgt">
                       <span className="sv-tile"><StudioIcon n={g.i} s={17} /></span>
-                      <Link href={`/studio/${g.slug}`} className="sv-bn sv-a" data-hub={gi} title={`Open ${g.n}`} data-testid={`sidebar-hub-${g.slug}`}><b>{g.n}</b></Link>
+                      {/* A group an admin added in the CMS has no page of its own: its title is not a link. */}
+                      {g.hub === false
+                        ? <span className="sv-bn" data-testid={`sidebar-hub-${g.slug}`}><b>{g.n}</b></span>
+                        : <Link href={`/studio/${g.slug}`} className="sv-bn sv-a" data-hub={gi} title={`Open ${g.n}`} data-testid={`sidebar-hub-${g.slug}`}><b>{g.n}</b></Link>}
                       {/* His card's total ("253 sheets") is a prototype's example, so it is not drawn; its box is kept, empty
                           and invisible, so the card keeps his exact height. */}
                       <span className="sv-cnt" aria-hidden="true" style={{ visibility: 'hidden' }}><b>0</b><small>sheets</small></span>
@@ -440,9 +491,9 @@ export function StudioShell({
                 <div className="sv-cluster">
                   {bar === null ? (
                     <>
-                      <div className="sv-cg sv-L">{STUDIO_LEFT.map(nb)}</div>
-                      {rs}
-                      <div className="sv-cg sv-R">{STUDIO_RIGHT.map(nb)}</div>
+                      <div className="sv-cg sv-L">{barLeft.map(topEntry)}</div>
+                      {researchAt < 0 ? null : rs}
+                      <div className="sv-cg sv-R">{barRight.map(topEntry)}</div>
                     </>
                   ) : <div className="sv-cg sv-L">{bar.map(roleBtn)}</div>}
                 </div>
@@ -457,7 +508,7 @@ export function StudioShell({
           {cur === null ? null
             : cur === 'rs' ? <ResearchComposer onClose={close} onRun={runResearch} />
               : cur === 'reg' ? <RegisterPanel me={me} onClose={close} onSignOut={signOut} />
-                : (() => { const m = menuOf(cur); return m === undefined ? null : <MixPanel menu={m} counts={counts} pageCounts={menuCounts} onClose={close} onPick={close} />; })()}
+                : (() => { const m = menuOf(cur); return m === undefined ? null : <MixPanel menu={m} no={bar === null ? barNo.get(cur) : undefined} counts={counts} pageCounts={menuCounts} onClose={close} onPick={close} />; })()}
         </div>
         <div className={`sv-up sv-own${up === null ? '' : ' sv-show'}`} data-up="" style={upPos} data-testid="studio-up">
           {up === 'search' ? <SearchPanel onClose={closeUp} />
