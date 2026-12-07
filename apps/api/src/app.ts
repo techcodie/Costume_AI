@@ -100,6 +100,7 @@ import { registerCms } from './routes/cms.js';
 import { registerMeCms } from './routes/me-cms.js';
 import { registerCmsMessaging } from './routes/cms-messaging.js';
 import { registerCmsPeople } from './routes/cms-people.js';
+import { registerCmsSystem } from './routes/cms-system.js';
 import { registerOrgConsole } from './routes/org-console.js';
 import { registerOrgData } from './routes/org-data.js';
 import { createOrgJobs, type OrgJobs } from './org/jobs.js';
@@ -1112,6 +1113,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     mail: options.mail != null, razorpay: options.razorpay != null, stock: (options.stock ?? null) !== null,
     freepik: (options.freepik ?? null) !== null, redis: options.redisUrl !== undefined && options.redisUrl !== '',
   });
+  // Sir's overview and system pages (0172, 0173): they read the same presence the control room reads.
+  registerCmsSystem(app, orgRoute, { storage, presence, backupAtUtc: (options.environment ?? process.env)['BACKUP_AT_UTC'] ?? null });
   registerOrgConsole(app, orgRoute, {
     sessions, publicUrl: options.publicUrl ?? 'http://localhost:3000', presence,
     ...(options.now === undefined ? {} : { now: () => new Date((options.now as () => number)()) }),
