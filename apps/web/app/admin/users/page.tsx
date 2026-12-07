@@ -1,9 +1,8 @@
-/** Sir's Users page (until his own lands: the console's people search). */
-import { AdminPeople } from '../../../components/admin/AdminConsole';
-import { Legacy } from '../../../components/cms/Legacy';
+/** Sir's Users page (docs/cms.md). */
+import { UsersPage } from '../../../components/cms/pages/Users';
 
 export const dynamic = 'force-dynamic';
 
 export default function Page(): React.ReactElement {
-  return <Legacy><AdminPeople /></Legacy>;
+  return <UsersPage />;
 }

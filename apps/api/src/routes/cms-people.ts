@@ -32,6 +32,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import { readReason, REASON_REQUIRED } from '../admin/reason.js';
+import { PLANS as PLAN_FACTS, isPaidPlan } from '../billing/plans.js';
 import type { SessionCache } from '../auth/session.js';
 import { sendCmsMessage, type Recipient } from '../cms/messages.js';
 import { enqueueMail } from '../mail/outbox.js';
@@ -63,7 +64,13 @@ export function registerCmsPeople(app: FastifyInstance, orgRoute: OrgRouteWrappe
   app.get('/v1/admin/cms/users/:id', orgRoute(async ({ tx, request, reply }) => {
     const id = idOf(request.params);
     if (id === null) return reply.code(404).send({ error: 'There is no such person.' });
-    return cmsJson(tx, request, reply, (sp) => sp`select app.cms_user(${id}::uuid) as v`);
+    const v = await cmsJson<{ planKey: string | null } & Record<string, unknown>>(tx, request, reply, (sp) => sp`select app.cms_user(${id}::uuid) as v`);
+    if (isReply(v)) return v;
+    // His storage bar: what the plan allows, from the plans themselves (billing/plans.ts). Enterprise is agreed per studio.
+    const key = v.planKey;
+    // A student studio has Plus's allowance (billing/plans.ts).
+    const paid = key === 'student' ? 'plus' : key;
+    return { ...v, storageGb: paid !== null && isPaidPlan(paid) ? PLAN_FACTS[paid].limits.storageGb : null };
   }));
 
   app.post('/v1/admin/cms/users', orgRoute(async ({ tx, membership, request, reply }) => {
