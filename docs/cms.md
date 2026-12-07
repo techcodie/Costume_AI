@@ -62,8 +62,8 @@ Status key:
 | Leads | new `cms_leads` pipeline, fed by Consult us, posted leads and orders | todo |
 | Consult us requests | `consult_requests`, `call_requests` (statuses widened to his) | todo |
 | Proposals | `proposals` + `proposal_reads` | todo |
-| Menus and pages | new `cms_menu_items`, `cms_pages`, `cms_banners`, `cms_notices`, and the site reads them | todo |
-| Messaging | new `cms_message_templates`, `cms_messages`. Email goes through the existing outbox. WhatsApp and SMS wait for a provider (asked of sir) | todo |
+| Menus and pages | `cms_menu_items` (over the code's menus), `cms_pages`, `cms_banners`, `cms_notices` (0169), and the site reads them: see "The site's menus, pages, banners and announcements" below | built (API and unit tests; `cms-site.spec.ts` written for the integrator's run) |
+| Messaging | `cms_message_templates`, `cms_messages` (0166). Email goes through the existing outbox. WhatsApp and SMS wait for a provider (asked of sir) | built (page on 0166's API) |
 | Storage and images | every file table, MinIO orphan scan, per-account bonus quota | todo |
 | AI usage | `usage_events` (new: user, latency, ok) | todo |
 | Activity log | `user_events` (new) | todo |
@@ -76,6 +76,29 @@ Status key:
 - **The "Sample data" stamp** is not drawn. Nothing on these pages is sample data.
 - **Plans** are ours, not his Free/Pro/Studio. Those three names exist only in his file.
 
+## The site's menus, pages, banners and announcements (0169)
+
+**Menus**
+- The menus stay the app's code (`apps/web/lib/studio.ts`). The CMS stores what an admin changed over them, keyed by the code key each item stands for: order, label, shown or hidden, deleted. Every link, address and test id (`menu-<k>`, `nav-<key>`, `studio-…`) stays the code's.
+- Opening Menus and pages stores any code item not yet stored (`POST …/menus/sync`, keys only). Nothing stored, or a failed read, draws the code exactly.
+- A code item the admin deletes is kept as removed, so it does not come back as new. An item the code gains later is drawn at the end of its list until the Menus page stores it.
+- An item the admin adds has no code behind it: "Edit page" makes (or finds) its CMS page, and the item shows on the site only while that page is published.
+- `lib/site-menus.ts` lays the arrangement over the code; `PageShell` reads it with no session and hands it to `StudioShell`.
+- **The roles' own lists.** His menus are a costume designer's, which is also what a production house, a freelancer, cast, crew, directors and anyone without a role draw. A tailor's, a student's and an invited guest's lists are their own (preview36's): on those, the admin's hides and renames apply wherever the same key appears, and his order and added items do not.
+
+**Pages**
+- His page list is seeded as drafts with his default sections. A published page is at `/p/<address>` for anybody. Where the app has a coded page for the address (About us `/about-us` → `/about/us`, Innovations → `/about/innovations`, the policies → `/legal/<doc>`), the published CMS page is shown there instead, and the coded page is the fallback.
+- Each showing counts one view. On the site, an image nobody chose is not drawn and a button is a link.
+- `/admin/pages/open?title=<title>` is his ensurePage: the exact title, else the first title containing it, else a new draft. It is what his "Edit "<page>" page content" bars should link to. A prefetch never makes a page.
+- Pictures go through the kit's `uploadImage` (`POST /api/admin/cms/images`), which this group does not build. Until that endpoint exists, choosing a picture says "The image was not stored."
+
+**Banners and announcements**
+- His five Consult us banners are seeded switched off: they make claims about the service, so an admin switches each on.
+- His four sample announcements are not seeded. The console's one banner (`announcement.banner`) moved into the list with its id and dates.
+- `/v1/admin/announcement` (GET, PUT, DELETE) still works and acts on the list. PUT adds; DELETE switches every announcement off.
+
+**Training videos** are a tab of Menus and pages. `/admin/training` opens it.
+
 ## Questions for sir (asked once, at the end)
 
 1. **Payments:** which gateway takes money for Shop, Merchandise and paid designs? Razorpay is connected for subscriptions only.
@@ -84,6 +107,9 @@ Status key:
 4. **Login places:** use an IP-to-place database (an extra download, and a licence to accept), or keep the place from the person's profile?
 5. **Two-step sign-in** for admins: his Admin team table shows it. Should we build it?
 6. **Projects and characters** shows every studio's work to the admin team. Confirm that this is meant, as his Studio's privacy promise says.
+7. **Consult us banners:** his five are stored switched off. Each makes a claim, for example "Your script is seen only by our admin team" and "From cutting to dispatch, you see every step". Which are true today and should be switched on?
+8. **His About-us copy** names "Mohit" as Founder. It is stored as a draft. Should it be published as written?
+9. **Added menu items** open a CMS page. Should an added item be able to point at any address instead?
 
 ## Building one of his pages (read this before starting a group)
 

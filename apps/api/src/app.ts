@@ -103,6 +103,7 @@ import { registerCmsMessaging } from './routes/cms-messaging.js';
 import { registerCmsPeople } from './routes/cms-people.js';
 import { registerCmsSystem } from './routes/cms-system.js';
 import { registerCmsCommerce } from './routes/cms-commerce.js';
+import { registerCmsSite } from './routes/cms-site.js';
 import { registerOrgConsole } from './routes/org-console.js';
 import { registerOrgData } from './routes/org-data.js';
 import { createOrgJobs, type OrgJobs } from './org/jobs.js';
@@ -1112,6 +1113,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerCmsPeople(app, orgRoute, { publicUrl: options.publicUrl ?? 'http://localhost:3000', sessions, storage });
   registerCmsContent(app, orgRoute, storage);
   registerCmsCommerce(app, orgRoute);
+  registerCmsSite(app, orgRoute, sql);
   // Update 5, Prompt 16a: the studio's control room.
   const presence = presenceFrom(options.environment ?? process.env, {
     mail: options.mail != null, razorpay: options.razorpay != null, stock: (options.stock ?? null) !== null,

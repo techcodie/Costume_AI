@@ -223,6 +223,8 @@ describe('the enforcement flags themselves', () => {
       cms_images: 'purpose', cms_designs: 'status', cms_merch_products: 'status', cms_components: 'status',
       cms_size_charts: 'unit', cms_measurements: 'status', cms_content_events: 'kind', cms_card_styles: 'kind',
       cms_brands: 'kind', cms_shop_products: 'category', cms_orders: 'source', cms_leads: 'source',
+      // 0169 · the site: menus, pages, Consult us banners, announcements.
+      cms_menu_items: 'menu', cms_pages: 'status', cms_banners: 'page', cms_notices: 'kind',
     };
     const TWO_PARTY: Record<string, [string, string]> = {
       lead_applications: ['poster_org_id', 'applicant_org_id'],

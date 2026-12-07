@@ -424,6 +424,9 @@ export function isPublicAuthPath(method: string, path: string): boolean {
   // route walk's `:connectionId` matches too.
   if (method === 'POST' && /^\/v1\/courier-updates\/[^/]+$/.test(path)) return true;
   if (method === 'GET' && /^\/v1\/legal\/:?[a-z]+$/.test(path)) return true;
+  // 0169 · sir's CMS: the site's menus, a published page and the Consult us banners, for every visitor signed in or not.
+  // `:?` lets the route walk match `:slug`.
+  if (method === 'GET' && (path === '/v1/site/menus' || path === '/v1/site/banners' || /^\/v1\/site\/pages\/:?[a-z0-9-]+$/.test(path))) return true;
   if (method !== 'POST') return false;
   return ['/v1/auth/login', '/v1/auth/signup', '/v1/auth/refresh', '/v1/auth/verify', '/v1/auth/forgot', '/v1/auth/reset', '/v1/auth/demo'].includes(path);
 }

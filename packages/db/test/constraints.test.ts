@@ -10759,6 +10759,87 @@ describe('sir’s CMS, our content (0167)', () => {
     ['a description past its length', { desc: 'x'.repeat(401) }],
   ] as [string, unknown][])('cms_card_styles_style_valid refuses %s', async (_what, style) => {
     await expectCheckViolation('cms_card_styles_style_valid', card({ style }));
+describe('sir’s CMS, the site (0169)', () => {
+  let n = 0;
+  const slug = (): string => { n += 1; return `check-page-${n}`; };
+  const page = (over: Record<string, unknown>) => () => sql`insert into cms_pages ${sql({ title: 'A page', slug: slug(), status: 'draft', ...over } as Record<string, string>)}`;
+
+  it('takes a draft, and a published page that says when', async () => {
+    await expect(page({})()).resolves.toBeDefined();
+    await expect(page({ status: 'published', published_at: new Date().toISOString(), seo: 'A page | CostumeAI Studio' })()).resolves.toBeDefined();
+  });
+  it.each([
+    ['cms_pages_title_usable', { title: '  ' }],
+    ['cms_pages_title_usable', { title: 'x'.repeat(121) }],
+    ['cms_pages_slug_shape', { slug: 'About Us' }],
+    ['cms_pages_slug_shape', { slug: '/about-us' }],
+    ['cms_pages_slug_shape', { slug: 'about--us' }],
+    ['cms_pages_seo_usable', { seo: '   ' }],
+    ['cms_pages_status_valid', { status: 'live', published_at: '2026-12-07T10:00:00Z' }],
+    ['cms_pages_views_counted', { views: '-1' }],
+    // Published, and never said when.
+    ['cms_pages_published_dated', { status: 'published' }],
+  ] as [string, Record<string, string>][])('%s refuses its bad page', async (name, over) => {
+    await expectCheckViolation(name, page(over));
+  });
+  it('cms_pages_blocks_list refuses an object, and a list past sixty sections', async () => {
+    await expectCheckViolation('cms_pages_blocks_list', () => sql`insert into cms_pages (title, slug, blocks) values ('A page', ${slug()}, '{"t":"hero"}'::jsonb)`);
+    const many = Array.from({ length: 61 }, () => ({ t: 'text', h: 'H', body: 'B' }));
+    await expectCheckViolation('cms_pages_blocks_list', () => sql`insert into cms_pages (title, slug, blocks) values ('A page', ${slug()}, ${sql.json(many)})`);
+  });
+
+  const item = (over: Record<string, unknown>) => () => sql`insert into cms_menu_items ${sql({ menu: 'top', code_key: 'abt', position: '0', ...over } as Record<string, string>)}`;
+  it('takes a code item, an added one, and a group with an item under it', async () => {
+    await expect(item({ code_key: 'check-top' })()).resolves.toBeDefined();
+    await expect(item({ code_key: null, label: 'Lookbook' })()).resolves.toBeDefined();
+    const [g] = await sql<{ id: string }[]>`insert into cms_menu_items (menu, code_key, position) values ('side', 'check-group', 0) returning id`;
+    await expect(item({ menu: 'side', parent_id: g?.id ?? '', code_key: 'check-item' })()).resolves.toBeDefined();
+  });
+  it.each([
+    ['cms_menu_items_menu_valid', { menu: 'footer' }],
+    ['cms_menu_items_key_shape', { code_key: 'Has Space' }],
+    ['cms_menu_items_key_shape', { code_key: '9lives' }],
+    ['cms_menu_items_label_usable', { label: '   ' }],
+    ['cms_menu_items_label_usable', { label: 'x'.repeat(81) }],
+    // An added item with no name says nothing.
+    ['cms_menu_items_says_what', { code_key: null, label: null }],
+    // Only a code item is kept as removed.
+    // (A real boolean: postgres.js writes any string to a boolean column as false.)
+    ['cms_menu_items_removed_is_code', { code_key: null, label: 'Lookbook', removed: true }],
+  ] as [string, Record<string, string | boolean | null>][])('%s refuses its bad menu item', async (name, over) => {
+    await expectCheckViolation(name, item(over));
+  });
+  it('cms_menu_items_parent_in_side refuses a parent in the top menu; cms_menu_items_page_is_added refuses a page on a code item', async () => {
+    const [g] = await sql<{ id: string }[]>`insert into cms_menu_items (menu, code_key, position) values ('side', 'check-parent', 0) returning id`;
+    await expectCheckViolation('cms_menu_items_parent_in_side', item({ code_key: 'check-child', parent_id: g?.id ?? '' }));
+    const [p] = await sql<{ id: string }[]>`insert into cms_pages (title, slug) values ('Linked', ${slug()}) returning id`;
+    await expectCheckViolation('cms_menu_items_page_is_added', item({ code_key: 'check-linked', page_id: p?.id ?? '' }));
+  });
+
+  const banner = (over: Record<string, string>) => () => sql`insert into cms_banners ${sql({ title: 'Plan a movie', text: 'Inside your budget.', tint: '#8b6cf0', position: '0', ...over })}`;
+  it.each([
+    ['cms_banners_page_valid', { page: 'home' }],
+    ['cms_banners_title_usable', { title: ' ' }],
+    ['cms_banners_text_bounded', { text: 'x'.repeat(301) }],
+    ['cms_banners_tint_hex', { tint: 'purple' }],
+    ['cms_banners_tint_hex', { tint: '#8B6CF0' }],
+  ] as [string, Record<string, string>][])('%s refuses its bad banner', async (name, over) => {
+    await expectCheckViolation(name, banner(over));
+  });
+
+  const notice = (over: Record<string, string | null>) => () => sql`insert into cms_notices ${sql({ title: 'New: Consult us', text: '', kind: 'New', position: '0', ...over })}`;
+  it('takes a notice with no dates, with one open end, and with both in order', async () => {
+    await expect(notice({})()).resolves.toBeDefined();
+    await expect(notice({ shows_until: '2026-12-31' })()).resolves.toBeDefined();
+    await expect(notice({ shows_from: '2026-12-01', shows_until: '2026-12-31' })()).resolves.toBeDefined();
+  });
+  it.each([
+    ['cms_notices_kind_valid', { kind: 'Warning' }],
+    ['cms_notices_title_usable', { title: '  ' }],
+    ['cms_notices_text_bounded', { text: 'x'.repeat(301) }],
+    ['cms_notices_dates_ordered', { shows_from: '2026-02-01', shows_until: '2026-01-01' }],
+  ] as [string, Record<string, string | null>][])('%s refuses its bad notice', async (name, over) => {
+    await expectCheckViolation(name, notice(over));
   });
 });
 
@@ -12121,6 +12202,23 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['consult_requests', 'updates_via', 'consult_requests_updates_via_valid'],
     ['call_requests', 'status', 'call_requests_status_valid'],
     ['call_requests', 'updates_via', 'call_requests_updates_via_valid'],
+    // 0169: bare expressions over these columns, sound only while each is NOT NULL.
+    ['cms_pages', 'title', 'cms_pages_title_usable'],
+    ['cms_pages', 'slug', 'cms_pages_slug_shape'],
+    ['cms_pages', 'status', 'cms_pages_status_valid'],
+    ['cms_pages', 'status', 'cms_pages_published_dated'],
+    ['cms_pages', 'blocks', 'cms_pages_blocks_list'],
+    ['cms_pages', 'views', 'cms_pages_views_counted'],
+    ['cms_menu_items', 'menu', 'cms_menu_items_menu_valid'],
+    ['cms_menu_items', 'menu', 'cms_menu_items_parent_in_side'],
+    ['cms_menu_items', 'removed', 'cms_menu_items_removed_is_code'],
+    ['cms_banners', 'page', 'cms_banners_page_valid'],
+    ['cms_banners', 'title', 'cms_banners_title_usable'],
+    ['cms_banners', 'text', 'cms_banners_text_bounded'],
+    ['cms_banners', 'tint', 'cms_banners_tint_hex'],
+    ['cms_notices', 'kind', 'cms_notices_kind_valid'],
+    ['cms_notices', 'title', 'cms_notices_title_usable'],
+    ['cms_notices', 'text', 'cms_notices_text_bounded'],
     ['health_checks', 'check_key', 'health_checks_key_valid'],
     ['health_checks', 'state', 'health_checks_state_valid'],
     ['health_checks', 'ok', 'health_checks_ok_is_state'],
@@ -14644,6 +14742,19 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'public_listings_offer_valid', 'public_listings_city_usable', 'public_listings_review_valid', 'public_listings_reviewed_whole',
       'platform_settings_market_review', 'consult_requests_updates_via_valid', 'call_requests_status_valid', 'call_requests_updates_via_valid',
       'proposals_viewed_after_sent',
+      /*
+       * 0169 · the site. A page's title, address, status, sections and views, a menu row's menu and removed flag, a
+       * banner's page, title, text and tint, a notice's kind, title and text are NOT NULL (pinned above). Every
+       * nullable column is decided first: a search title, a code key and a label open on IS NULL; "says what",
+       * "page is added", "published dated" and "parent in side" are IS [NOT] NULL, which is total; a notice's dates
+       * open on either end being NULL.
+       */
+      'cms_pages_title_usable', 'cms_pages_slug_shape', 'cms_pages_seo_usable', 'cms_pages_status_valid', 'cms_pages_blocks_list',
+      'cms_pages_views_counted', 'cms_pages_published_dated',
+      'cms_menu_items_menu_valid', 'cms_menu_items_parent_in_side', 'cms_menu_items_key_shape', 'cms_menu_items_label_usable',
+      'cms_menu_items_says_what', 'cms_menu_items_removed_is_code', 'cms_menu_items_page_is_added',
+      'cms_banners_page_valid', 'cms_banners_title_usable', 'cms_banners_text_bounded', 'cms_banners_tint_hex',
+      'cms_notices_kind_valid', 'cms_notices_title_usable', 'cms_notices_text_bounded', 'cms_notices_dates_ordered',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

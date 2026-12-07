@@ -14,6 +14,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import { AboutFrame, ContactSection, EndBand, readAboutCare } from '../../../components/about/AboutFrame';
+import { CmsPageView } from '../../../components/site/CmsPageView';
+import { readSitePage } from '../../../lib/site-server';
 import { Accordion, RotatingWord, Slider } from '../../../components/about/AboutMotion';
 import { FaqCards } from '../../../components/about/FaqCards';
 import {
@@ -31,6 +33,9 @@ function Stat({ n, label, stat }: { n: number; label: string; stat: string }): R
 }
 
 export default async function AboutUs(): Promise<React.ReactElement> {
+  /* Sir's CMS: once an admin publishes "About us" (/about-us), that is what visitors see here; this page is the fallback. */
+  const cms = await readSitePage('about-us');
+  if (cms.state === 'ok') return <AboutFrame current="who" title="About us"><CmsPageView page={cms.page} /></AboutFrame>;
   const { contacts } = await readAboutCare();
   const phone = contacts?.phone ?? null;
   return (

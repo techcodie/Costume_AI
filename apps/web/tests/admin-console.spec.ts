@@ -9,8 +9,9 @@
  *     one, the person is disabled and the audit log shows the reason;
  *   - a feature switched off shows its sentence where the feature lives, in
  *     place of the screen's button (the leads board);
- *   - the announcement shows under the Menu bar to another studio's member,
- *     who can dismiss it.
+ *   - an announcement made in sir's CMS (Menus and pages → Announcements,
+ *     0169) shows under the Menu bar to another studio's member, who can
+ *     dismiss it.
  *
  * The switch and the announcement are the platform's: both are put back,
  * whatever happens.
@@ -27,6 +28,8 @@ async function putBack(): Promise<void> {
   await withOwner(async (sql) => {
     await sql`update platform_settings set value = 'true'::jsonb where key like 'feature.%'`;
     await sql`update platform_settings set value = null where key = 'announcement.banner'`;
+    // 0169: the announcements are sir's list now.
+    await sql`delete from cms_notices`;
   });
 }
 
@@ -88,21 +91,30 @@ test('a platform admin runs the service from one menu: counts, a reason for ever
     await expect(op.getByTestId('feature-off')).toHaveText(FEATURE_OFF);
     await expect(op.getByTestId('gigs-post')).toHaveCount(0);
 
-    // The announcement: under the Menu bar for another studio's member, until they dismiss it.
+    // An announcement, made in sir's CMS (0169): under the Menu bar for another studio's member, until they dismiss it.
+    // The old address opens his Menus and pages.
     await page.goto('/admin/announcements');
-    await page.getByTestId('admin-announcement-text').pressSequentially('Maintenance on Sunday night');
-    await page.getByTestId('admin-announcement-from').fill('2026-01-01');
-    await page.getByTestId('admin-announcement-until').fill('2099-12-31');
-    await page.getByTestId('admin-reason').pressSequentially('Planned maintenance');
-    await page.getByTestId('admin-announcement-save').click();
-    await expect(page.getByTestId('admin-announcement-now')).toContainText('Maintenance on Sunday night');
+    await expect(page).toHaveURL(/\/admin\/menus/);
+    await page.getByTestId('cms-menus').getByRole('tab', { name: /Announcements/ }).click();
+    await page.getByTestId('cms-notice-add').click();
+    await page.locator('[data-fk="title"]').pressSequentially('Maintenance on Sunday night');
+    await page.locator('[data-fk="kind"]').selectOption('Info');
+    await page.getByTestId('cms-form-save').click();
+    const made = page.getByTestId('cms-notice').filter({ hasText: 'Maintenance on Sunday night' });
+    await expect(made).toHaveCount(1);
+    const id = await made.getAttribute('data-row') ?? '';
     await op.goto('/settings');
-    await expect(op.getByTestId('announcement')).toContainText('Maintenance on Sunday night');
-    await op.getByTestId('announcement-dismiss').click();
-    await expect(op.getByTestId('announcement')).toHaveCount(0);
+    const mine = op.locator(`[data-testid="announcement"][data-announcement="${id}"]`);
+    await expect(mine).toContainText('Maintenance on Sunday night');
+    await mine.getByTestId('announcement-dismiss').click();
+    await expect(mine).toHaveCount(0);
+    // A second one, not dismissed, is waited for first: the list is read in the browser, so an absence means
+    // nothing until the list has arrived.
+    const second = await withOwner(async (sql) => (await sql<{ id: string }[]>`
+      insert into cms_notices (title, text, kind, position) values ('Second note', '', 'Info', -1000) returning id`)[0]?.id ?? '');
     await op.reload();
-    await expect(op.getByTestId('settings-plan')).toBeVisible();
-    await expect(op.getByTestId('announcement')).toHaveCount(0);
+    await expect(op.locator(`[data-testid="announcement"][data-announcement="${second}"]`)).toBeVisible();
+    await expect(op.locator(`[data-testid="announcement"][data-announcement="${id}"]`)).toHaveCount(0);
   } finally {
     await other.close();
   }

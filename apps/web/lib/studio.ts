@@ -46,6 +46,8 @@ export interface StudioGroup {
   bg: string;
   cap: string;
   items: StudioItem[];
+  /** False for a group an admin added in the CMS (lib/site-menus.ts): it has no page of its own at /studio/<slug>. */
+  hub?: false;
 }
 
 export interface SoonPage { title: string; where: string; caption: string }
