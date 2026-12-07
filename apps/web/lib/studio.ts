@@ -162,9 +162,9 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
   mkt: {
     k: 'mkt', n: 'Marketplace', i: 'store', c: '#9a4a0c', cap: 'Buy, sell and rent costumes and materials.', home: '/marketplace', openId: 'workspace-marketplace',
     items: [
-      item('Browse', 'bag', 'Costumes and materials', '/marketplace', 'marketplace'),
+      item('Browse', 'bag', 'Costumes and materials', '/marketplace?view=browse', 'marketplace'),
       item('Sell', 'tag', 'List a costume or fabric', '/marketplace?sell=1', 'marketplace'),
-      item('Rent', 'refresh', 'Short-term costume hire', '/marketplace', 'marketplace'),
+      item('Rent', 'refresh', 'Short-term costume hire', '/marketplace?mode=rent', 'marketplace'),
     ],
   },
   com: {
