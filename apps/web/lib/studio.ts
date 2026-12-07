@@ -128,6 +128,8 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
       item('Measurements library', 'layers', 'Saved body measurements', '/designer/measurements', 'dh-measurements'),
       item('Made to measure', 'ruler', 'Fit sheets per character', '/designer/made-to-measure', 'dh-made-to-measure'),
       item('Tech pack creator', 'clip', 'Production-ready specs', '/designer/tech-packs', 'dh-tech-packs'),
+      // Sir's CMS, 7 December: the designs CostumeAI Studio owns and publishes to the Design Studio.
+      item('Design Studio library', 'image', 'Designs by CostumeAI Studio', '/design-library', 'design-library'),
     ],
   },
   mer: {
@@ -246,6 +248,8 @@ export const STUDIO_SIDE: readonly StudioGroup[] = [
       item('Mood board', 'image', 'Boards you made', '/moodboards', 'moodboard', 'moodboards'),
       item('Design Mapping', 'pen', 'Idea maps, process and psychology', '/scene-research?mod=design', 'design-mapping'),
       item('Components', 'gem', 'Garments, fabrics, embroidery, prints', '/components', 'components'),
+      // Sir's CMS, 7 December: the designs CostumeAI Studio owns and publishes to the Design Studio.
+      item('Design Studio library', 'image', 'Designs by CostumeAI Studio', '/design-library', 'design-library'),
     ],
   },
   {
