@@ -152,11 +152,11 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
     items: [
       item('Find work', 'search', 'Open requirements for costume crew', '/gigs', 'gigs'),
       // His 7 December menu puts Leads second.
-      item('Leads', 'tag', 'Wish lists and real requirements', '/gigs', 'gigs'),
+      item('Leads', 'tag', 'Wish lists and real requirements', '/gigs?tab=leads', 'gigs'),
       item('Post a requirement', 'plus', 'Hire crew by role', '/gigs?post=1', 'gigs'),
-      item('Hire talent', 'users', 'People offering services', '/graphic-designers', 'graphic-designers'),
-      item('Offer your services', 'user', 'List your skills and rates', '/graphic-designers', 'graphic-designers'),
-      item('My gigs', 'star', 'Posted and applied', '/gigs', 'gigs'),
+      item('Hire talent', 'users', 'People offering services', '/gigs?tab=services', 'gigs'),
+      item('Offer your services', 'user', 'List your skills and rates', '/gigs?tab=services&offer=1', 'gigs'),
+      item('My gigs', 'star', 'Posted and applied', '/gigs?tab=mine', 'gigs'),
     ],
   },
   mkt: {
@@ -171,7 +171,7 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
     k: 'com', n: 'Community', i: 'users', c: '#0b7285', cap: 'Designers, tailors and studios together.', home: '/graphic-designers', openId: 'workspace-graphic-designers',
     items: [
       item('Discussion room', 'chat', 'Ask and answer', '/discussion', 'discussion'),
-      item('Moodboards', 'image', 'Boards shared by others', '/graphic-designers', 'graphic-designers'),
+      item('Moodboards', 'image', 'Boards shared by others', '/moodboards', 'moodboards'),
       item('Designer directory', 'users', 'Find collaborators', '/graphic-designers', 'graphic-designers'),
       item('Size Universe', 'globe', 'Shared size charts', '/size-universe', 'size-universe'),
     ],
