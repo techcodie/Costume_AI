@@ -1,10 +1,9 @@
-/** Sir's Menus and pages (until his own lands: the banner and the training videos). */
-import { AdminAnnouncements } from '../../../components/admin/AdminConsole';
-import { AdminTraining } from '../../../components/AdminTraining';
-import { Legacy } from '../../../components/cms/Legacy';
+/** Sir's Menus and pages (components/cms/pages/Menus.tsx). `?tab=` opens one of its tabs (the old /admin/training opens its own). */
+import { Menus } from '../../../components/cms/pages/Menus';
 
 export const dynamic = 'force-dynamic';
 
-export default function Page(): React.ReactElement {
-  return <><Legacy><AdminAnnouncements /></Legacy><Legacy><AdminTraining /></Legacy></>;
+export default async function Page({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }): Promise<React.ReactElement> {
+  const { tab } = await searchParams;
+  return <Menus initialTab={typeof tab === 'string' ? tab : undefined} />;
 }
