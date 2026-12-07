@@ -139,7 +139,7 @@ test('a brief: picked picture, markers that keep their numbers, the whole prompt
   await expect(page.getByTestId('iws-brief')).toContainText('An ivory bandhgala coat');
 
   // The Library counts it from the server, and the sidebar reaches the page, with no Preview tag: briefs are the team's (Update 5, Prompt 5).
-  await page.goto('/library');
+  await page.goto('/library?tab=saved');
   await expect(page.locator('[data-testid="library-folder"][data-folder="image-briefs"] [data-testid="library-folder-count"]'))
     .toHaveText('1 brief');
   await expect(page.locator('[data-testid="library-folder"][data-folder="generated-images"] [data-testid="library-folder-count"]'))

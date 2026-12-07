@@ -137,7 +137,7 @@ test('a transcript is written, stamped and pasted, filed, printed, and outlives 
   await expect(page.getByTestId('transcript-line')).toHaveCount(4);
 
   // The Library counts them from the server, and the sidebar reaches the page, with no Preview tag (Update 5, Prompt 5).
-  await page.goto('/library');
+  await page.goto('/library?tab=saved');
   await expect(page.locator('[data-testid="library-folder"][data-folder="transcripts"] [data-testid="library-folder-count"]'))
     .toHaveText('2 transcripts');
   await expect(page.getByTestId('nav-transcription')).toHaveAttribute('href', '/transcription');

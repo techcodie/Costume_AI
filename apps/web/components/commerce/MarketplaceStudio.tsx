@@ -485,7 +485,7 @@ function Item({ itemKey, rules, all, go, cardOf, onSave, onShare, onChanged }: {
         <div className="sv-pd-g">
           <div className="sv-pd-main">
             {l.images[pic] === undefined ? <PicturePlace seed={l.key} icon={iconOf(l.key)} size={150} big />
-              : <span className="sv-sh-ph sv-big" style={{ background: 'linear-gradient(160deg,#fcfcfd,#eceef2 60%,#e0e4ea)' }}>
+              : <span className="sv-sh-ph sv-big sv-mk-photo">
                 {/* eslint-disable-next-line @next/next/no-img-element -- a presigned listing photo */}
                 <img className="sv-sh-pimg" src={l.images[pic]?.url} alt={l.title} /></span>}
             <Badge offer={l.offer} />
@@ -691,6 +691,7 @@ function Mine({ items, onClose, onOpen, onList }: { items: MarketItem[]; onClose
   return (
     <Modal title="My listings" onClose={onClose}>
       <div data-testid="market-mine-list">
+        <p className="sv-pd-note"><Link href="/marketplace?tab=studio" data-testid="market-studio-view">Publishing, enquiries and drafts</Link> are in your studio view.</p>
         {mine.length === 0 ? <p>You have no listings yet. Tap <b>List an item</b> to add your first one. <button type="button" className="sv-g" onClick={onList}>List an item</button></p> : (
           <ul className="sv-mk-tl">
             {mine.map((m) => (

@@ -24,7 +24,7 @@ test('each folder counts what it holds, read from the API, and none says Preview
       values (${org.orgId}, 'Trims market', 'https://trims.example', ${org.userId}::uuid)`;
   });
 
-  await page.goto('/library');
+  await page.goto('/library?tab=saved');
   await seedKnowledge(page, 'knowledge-base', {
     folders: [{ id: 'f-1', name: 'Fitting days', category: '' }],
     articles: [{ id: 'a-1', folderId: 'f-1', title: 'How we run a fitting', tags: '', body: '' }],
@@ -72,7 +72,7 @@ test('a knowledge folder the server could not read says so, never a count of non
   const org = await seedOrg('library-unread');
   await useSession(context, org);
   await page.route('**/api/knowledge/videos', (r) => r.fulfill({ status: 503, body: '{}' }));
-  await page.goto('/library');
+  await page.goto('/library?tab=saved');
   const folder = (key: string) => page.locator(`[data-testid="library-folder"][data-folder="${key}"]`);
   await expect(folder('videos').getByTestId('library-folder-count')).toHaveText('Could not be read');
   await expect(folder('references').getByTestId('library-folder-count')).toHaveText('0 pictures');

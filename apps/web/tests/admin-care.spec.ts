@@ -177,7 +177,7 @@ test('a training video’s duration equals ffprobe’s measure; published, anoth
     await row.getByTestId('admin-training-publish').click();
     await expect(row.getByTestId('admin-training-state')).toHaveText('Published');
 
-    await member.goto('/library');
+    await member.goto('/library?tab=saved');
     await member.locator('[data-testid="library-folder"][data-folder="training-videos"]').click();
     const item = member.getByTestId('care-train').locator(`[data-testid="training-video"][data-video="${video?.id ?? ''}"]`);
     await expect(item.getByTestId('training-duration')).toHaveText(durationText(Number(measured)));
