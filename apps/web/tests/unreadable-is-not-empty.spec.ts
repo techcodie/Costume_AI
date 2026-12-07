@@ -145,7 +145,7 @@ const PAGES: readonly Unreadable[] = [
   { route: '/scene/flow', marker: 'api-unreachable', empty: 'flow-no-script' },
   /* Every send to a workshop, read on the CLIENT (Update 3, Prompt 3b): a failed
      read must not become "no requests yet". */
-  { route: '/tailor-requests', marker: 'trq-failed', empty: 'trq-empty' },
+  { route: '/tailor-requests?tab=requests', marker: 'trq-failed', empty: 'trq-empty' },
 ] as const;
 
 /**

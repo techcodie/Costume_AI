@@ -56,7 +56,7 @@ async function expectCardsAndStrip(cardOf: (id: string) => Locator, strip: Locat
 test('a production reads how near each due date is, and Coming up leads with what is late', async ({ context, page }) => {
   const w = await workshopIn(context, 'due-member');
   const ids = await fiveRequests(w);
-  await page.goto('/tailor-requests');
+  await page.goto('/tailor-requests?tab=requests');
   await expect(page.getByTestId('tailor-requests')).toHaveAttribute('data-phase', 'ready');
   const strip = page.getByTestId('coming-up');
   // On Tailor Requests it is one line at the head of the Requests tab (preview36 has the cards straight under the tabs); it opens.
@@ -75,7 +75,7 @@ test('a production reads how near each due date is, and Coming up leads with wha
   // Marked done, it stops being late — on the request and on the strip, which no longer lists it.
   await page.getByTestId('request-view-status').selectOption('done');
   await expect(page.getByTestId('request-view-due')).toHaveAttribute('data-tone', 'none');
-  await page.goto('/tailor-requests');
+  await page.goto('/tailor-requests?tab=requests');
   await expect(page.getByTestId('tailor-requests')).toHaveAttribute('data-phase', 'ready');
   await expect(page.getByTestId('coming-up-row')).toHaveCount(2);
   await expect(page.locator(`[data-testid="coming-up-row"][data-request="${ids.late}"]`)).toHaveCount(0);
@@ -105,7 +105,7 @@ test('with nothing dated and open, there is no Coming up — and none before the
   let release: () => void = () => {};
   const held = new Promise<void>((resolve) => { release = resolve; });
   await page.route('**/api/tailor-requests', async (route) => { await held; await route.continue(); });
-  await page.goto('/tailor-requests');
+  await page.goto('/tailor-requests?tab=requests');
   await expect(page.getByTestId('tailor-requests')).toHaveAttribute('data-phase', 'loading');
   await expect(page.getByTestId('coming-up')).toHaveCount(0);
   release();

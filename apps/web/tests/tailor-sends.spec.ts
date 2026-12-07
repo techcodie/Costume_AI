@@ -401,7 +401,7 @@ test.describe('the inbox', () => {
       const p = await theirs.newPage();
       await p.goto(`/tailor-requests/${requestId}`);
       await expect(p.getByTestId('trq-missing')).toBeVisible();
-      await p.goto('/tailor-requests');
+      await p.goto('/tailor-requests?tab=requests');
       await expect(p.getByTestId('trq-empty')).toBeVisible();
     } finally {
       await theirs.close();
@@ -426,7 +426,7 @@ test('at 390px nothing scrolls sideways on the nine tabs or Tailor Requests', as
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, `horizontal overflow on /vendors/<id>${path}`).toBeLessThanOrEqual(0);
   }
-  await page.goto('/tailor-requests');
+  await page.goto('/tailor-requests?tab=requests');
   await expect(page.getByTestId('tailor-requests')).toHaveAttribute('data-phase', 'ready');
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow, 'horizontal overflow on /tailor-requests').toBeLessThanOrEqual(0);
