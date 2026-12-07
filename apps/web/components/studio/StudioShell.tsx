@@ -43,7 +43,7 @@ const read = (k: string): string | null => { try { return window.localStorage.ge
 const write = (k: string, v: string): void => { try { window.localStorage.setItem(k, v); } catch { /* a private window keeps nothing; the default stands */ } };
 
 export function StudioShell({
-  me, groups, bar, counts, menuCounts = {}, care, lit, active, show, chat, frame = CODE_FRAME, children,
+  me, groups, bar, counts, menuCounts = {}, care, lit, active, show, chat, frame = CODE_FRAME, notice, children,
 }: {
   me: StudioMe | null;
   groups: readonly StudioGroup[];
@@ -63,6 +63,8 @@ export function StudioShell({
   chat: { page: string; pageName: string; me: { name: string; email: string } } | null;
   /** His top bar and utility links as sir's CMS arranges them (lib/site-menus.ts); the code's when nothing is stored. */
   frame?: Frame;
+  /** Calm notices (sample data, a trial's days), drawn in the top bar before the bell rather than as strips over the page. */
+  notice?: React.ReactNode;
   children: React.ReactNode;
 }): React.ReactElement {
   const router = useRouter();
@@ -409,6 +411,7 @@ export function StudioShell({
                 return null;
               })}
             </div>
+            {notice == null ? null : <span className="sv-tbn" data-testid="topbar-notices">{notice}</span>}
             {me === null ? null : (
               <button type="button" disabled={!hydrated} className="sv-tbi" data-u="bell" title={unread === null ? 'Notifications' : `Notifications, ${unread} unread`} onClick={(e) => openUp('bell', e.currentTarget)}
                 aria-label={unread === null ? 'Notifications' : `Notifications, ${unread} unread`} data-testid="bell-button">
@@ -439,8 +442,9 @@ export function StudioShell({
               </div>
               <Link href="/projects/new" className="sv-newp sv-a" data-testid="sidebar-new-project">+ New Project</Link>
               {groups.map((g, gi) => {
-                const hasLit = g.items.findIndex((i) => i.key === lit);
-                const expanded = open[g.slug] ?? hasLit > 2;
+                /* His side menu stays folded to three items whatever page is open (7 December): a group opens only when
+                   somebody asks it to. The open page is still marked, and its group's card is lit. */
+                const expanded = open[g.slug] ?? false;
                 return (
                   <div key={g.slug} className={`sv-bg${expanded ? '' : ' sv-shut'}`} style={{ '--sv-c': g.c, '--sv-bgc': g.bg } as React.CSSProperties}
                     data-testid={`sidebar-group-${g.slug}`}>
