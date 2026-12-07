@@ -6822,6 +6822,71 @@ export const cmsMessages = pgTable('cms_messages', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** 0169 · sir's pages: his six section types, Published or Draft, shown at /p/<slug>. Functions only. */
+export const cmsPages = pgTable('cms_pages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  title: text('title').notNull(),
+  /** The address without its slash. */
+  slug: text('slug').notNull(),
+  seo: text('seo'),
+  status: text('status').notNull().default('draft'),
+  blocks: jsonb('blocks').notNull().default(sql`'[]'::jsonb`),
+  views: bigint('views', { mode: 'number' }).notNull().default(0),
+  authorId: uuid('author_id').references(() => users.id, { onDelete: 'set null' }),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  publishedAt: timestamp('published_at', { withTimezone: true }),
+}, (t) => [uniqueIndex('cms_pages_slug').on(t.slug)]);
+
+/**
+ * 0169 · sir's Top menu, Utility links and Side menu, as the admin arranged them over the code's menus
+ * (apps/web/lib/studio.ts). A row keeps the code key it stands for; NULL label is the code's own. Functions only.
+ */
+export const cmsMenuItems = pgTable('cms_menu_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  menu: text('menu').notNull(),
+  parentId: uuid('parent_id').references((): AnyPgColumn => cmsMenuItems.id, { onDelete: 'cascade' }),
+  codeKey: text('code_key'),
+  label: text('label'),
+  shown: boolean('shown').notNull().default(true),
+  removed: boolean('removed').notNull().default(false),
+  position: integer('position').notNull(),
+  pageId: uuid('page_id').references(() => cmsPages.id, { onDelete: 'set null' }),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0169 · sir's Consult us banners. Functions only. */
+export const cmsBanners = pgTable('cms_banners', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  page: text('page').notNull().default('consult'),
+  title: text('title').notNull(),
+  text: text('text').notNull().default(''),
+  tint: text('tint').notNull(),
+  shown: boolean('shown').notNull().default(true),
+  position: integer('position').notNull(),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0169 · sir's announcements, at the top of the Studio for every signed-in user. Functions only. */
+export const cmsNotices = pgTable('cms_notices', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  kind: text('kind').notNull().default('Info'),
+  title: text('title').notNull(),
+  text: text('text').notNull().default(''),
+  shown: boolean('shown').notNull().default(true),
+  showsFrom: date('shows_from'),
+  showsUntil: date('shows_until'),
+  position: integer('position').notNull(),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** 0164 · sir's Roles and permissions: which of eight modules each role opens. Super admin is every module and not stored. */
 export const cmsRolePermissions = pgTable('cms_role_permissions', {
   role: text('role').notNull(),
