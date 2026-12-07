@@ -14,6 +14,8 @@ import type { Metadata } from 'next';
 import { Fragment } from 'react';
 
 import { AboutFrame } from '../../../components/about/AboutFrame';
+import { CmsPageView } from '../../../components/site/CmsPageView';
+import { readSitePage } from '../../../lib/site-server';
 import { JumpChips } from '../../../components/about/AboutMotion';
 import { IdeaMap } from '../../../components/about/IdeaMap';
 import { InnovationViz } from '../../../components/about/InnovationViz';
@@ -22,7 +24,10 @@ import { ABOUT_COLOUR, INNOVATION_FLOW, INNOVATIONS } from '../../../lib/about';
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Innovations · About us · CostumeAI Studio' };
 
-export default function Innovations(): React.ReactElement {
+export default async function Innovations(): Promise<React.ReactElement> {
+  /* Sir's CMS: once an admin publishes "Innovations" (/innovations), that is what visitors see here; this page is the fallback. */
+  const cms = await readSitePage('innovations');
+  if (cms.state === 'ok') return <AboutFrame current="inn" title="Innovations"><CmsPageView page={cms.page} /></AboutFrame>;
   return (
     <AboutFrame current="inn" title="Innovations">
       <section className="sv-ab-hero sv-in-hero" id="ab-inn">

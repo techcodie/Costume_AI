@@ -1,0 +1,34 @@
+/*
+ * SIR'S CMS ON THE SITE (0169): a published page in his page editor's preview
+ * look, and his Consult us banners.
+ *
+ * app/cms.css holds his classes; inside the admin panel `.cms-root` gives them
+ * his variables. A page on the site sits outside that frame, so `.cms-site`
+ * gives them the same values, and adds the two things the site needs that his
+ * preview does not: a hero with no picture is one column, and its button is a
+ * link (components/site/CmsBlocks.tsx).
+ */
+.cms-site{--cms-bg:#f5f4ef;--cms-card:#fff;--cms-ink:#1d1b16;--cms-mu:#77705f;--cms-ln:#ece8dc;--cms-ac:#6a4fd0;--cms-fh:'Antonio','Arial Narrow',sans-serif;--cms-fb:'Inter',system-ui,sans-serif;--cms-fm:'JetBrains Mono',ui-monospace,monospace;color:var(--cms-ink)}
+.cms-site.cms-page{max-width:1080px;margin:18px auto 28px;padding:0 16px}
+.cms-site .cms-pv-hero.cms-noimg{grid-template-columns:1fr}
+.cms-site a.cms-pv-btn{text-decoration:none}
+.cms-site a.cms-pv-btn:focus-visible{outline:2px solid var(--cms-ink);outline-offset:2px}
+.cms-site .cms-pepv img{max-height:420px}
+@media (max-width:720px){.cms-site .cms-pv-hero{grid-template-columns:1fr}.cms-site .cms-pepv section,.cms-site .cms-pepv figure{padding:18px 16px}}
+
+/* His banners on Consult us: "one full-width card at a time", in each banner's own tint. */
+.cms-bnr{margin:0 0 16px}
+.cms-bnr-c{border-radius:18px;padding:22px 26px;min-height:96px;background:linear-gradient(135deg,color-mix(in srgb,var(--cms-tint) 38%,#fff),#fff 88%);box-shadow:inset 0 0 0 1px rgba(0,0,0,.06);font-family:var(--cms-fb)}
+.cms-bnr-c b{display:block;font:700 22px/1.15 var(--cms-fh);letter-spacing:.03em;text-transform:uppercase;margin-bottom:6px}
+.cms-bnr-c p{margin:0;font:500 14px/1.5 var(--cms-fb);color:#4f4a3e}
+.cms-bnr-dots{display:flex;gap:6px;justify-content:center;margin-top:8px}
+.cms-bnr-dots button{width:8px;height:8px;border-radius:99px;border:0;padding:0;background:#d8d2c2;cursor:pointer;transition:width .2s ease}
+.cms-bnr-dots button[aria-current=true]{width:22px;background:var(--cms-ac)}
+.cms-bnr-dots button:focus-visible{outline:2px solid var(--cms-ink);outline-offset:2px}
+@media (prefers-reduced-motion:no-preference){.cms-bnr-c{animation:cms-bnr-in .35s ease}}
+@media (prefers-reduced-motion:reduce){.cms-bnr-dots button{transition:none}}
+@keyframes cms-bnr-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+/* The announcements at the top of the Studio: his kind as a chip before each (components/AnnouncementBanner.tsx). */
+.cms-ann{display:grid;gap:6px;margin:0 0 10px}
+.cms-ann-k{display:inline-block;font:600 10px/1 var(--cms-fm,ui-monospace,monospace);letter-spacing:.06em;text-transform:uppercase;border-radius:99px;padding:4px 8px;margin-right:8px;background:#e0ebff;color:#2147a8}
