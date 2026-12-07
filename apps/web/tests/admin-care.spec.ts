@@ -79,15 +79,22 @@ test('changing an email in admin changes /care after a reload; the phone appears
   };
   try {
     await page.goto('/admin/settings');
+    await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
     await page.getByRole('tab', { name: /Company and policies/ }).click();
     await expect(field('care.emailDesigner').getByTestId('admin-care-input')).toHaveValue(DESIGN.designer);
     await expect(field('care.phone').getByTestId('admin-care-input')).toHaveValue('');
 
-    // Before: no phone anywhere — the teacher's Support panel draws no WhatsApp row.
+    // Before: no phone anywhere — the teacher's Support panel draws no WhatsApp row. Sir's console is a page
+    // of its own, without the studio's Menu bar, so the panel is opened where a studio member opens it.
+    await page.goto('/settings');
+    await pageReady(page);
     await page.getByTestId('care-strip-care').click();
     await expect(page.getByTestId('support-email')).toBeVisible();
     await expect(page.getByTestId('support-whatsapp')).toHaveCount(0);
     await page.keyboard.press('Escape');
+    await page.goto('/admin/settings');
+    await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
+    await page.getByRole('tab', { name: /Company and policies/ }).click();
 
     await save('care.emailDesigner', 'wardrobe-help@studio.example');
     // A refusal is the server's sentence, and nothing is saved.
@@ -97,7 +104,8 @@ test('changing an email in admin changes /care after a reload; the phone appears
     await expect(field('care.phone').getByTestId('admin-care-status')).toContainText('with a + and its country code');
     await save('care.phone', PHONE);
 
-    await page.reload();
+    await page.goto('/settings');
+    await pageReady(page);
     await page.getByTestId('care-strip-care').click();
     await expect(page.getByTestId('support-panel')).toContainText(DESIGN.hours);
     await expect(page.getByTestId('support-whatsapp')).toContainText(PHONE);
@@ -108,6 +116,7 @@ test('changing an email in admin changes /care after a reload; the phone appears
 
     // Cleared in admin, the phone row is gone again.
     await page.goto('/admin/settings');
+    await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
     await page.getByRole('tab', { name: /Company and policies/ }).click();
     await save('care.phone', '');
     await page.goto('/care');
@@ -136,8 +145,10 @@ test('a training video’s duration equals ffprobe’s measure; published, anoth
     const measured = probed.stdout.toString().trim();
     expect(measured).toMatch(/^[0-9]+\.[0-9]{6}$/);
 
+    // The old address opens sir's Menus and pages on its Training videos tab.
     await page.goto('/admin/training');
-    await pageReady(page);
+    await expect(page).toHaveURL(/\/admin\/menus\?tab=training$/);
+    await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
     await page.getByTestId('admin-training-reason').pressSequentially('New walkthrough for the launch');
     await page.getByTestId('admin-training-file').setInputFiles({ name: 'walkthrough.mp4', mimeType: 'video/mp4', buffer: readFileSync(clip) });
     await page.getByTestId('admin-training-title').pressSequentially(title);

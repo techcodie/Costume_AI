@@ -147,10 +147,13 @@ export function CmsShell({ me, children }: { me: CmsMe; children: ReactNode }): 
   const value = useMemo(() => ({ me, counts, refreshCounts, can }), [me, counts, refreshCounts, can]);
   const [title, line, icon] = TTL[active];
   const pending = counts.approvals ?? 0;
+  /* Marked, as the sign-in form marks itself, so a test waits for React before it types, clicks or attaches a file. */
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => { setHydrated(true); }, []);
   return (
     <Ctx.Provider value={value}>
       <LayerProvider>
-        <div className={cx('root own app')} ref={root} data-testid="cms-root">
+        <div className={cx('root own app')} ref={root} data-testid="cms-root" data-hydrated={hydrated ? 'true' : 'false'}>
           <Sidebar active={active} counts={counts} me={me} />
           <div className={cx('rt')}>
             <header className={cx('tp')} id="tp">
