@@ -97,7 +97,7 @@ export function LibraryStudio({ startFolder }: { startFolder: string | null }): 
       <div className="sv-sp-head">
         <span className="sv-sp-logo"><StudioIcon n="book" s={26} sw={1.6} /></span>
         <span className="sv-sp-title">My Library</span>
-        <Link className="sv-x sv-sp-x" href="/studio">✕ Close</Link>
+        <Link className="sv-x sv-sp-x" href="/studio/my-space">✕ Close</Link>
       </div>
       <div className="sv-lb-m" data-lb>
         {o === null ? <p className="sv-lb-empty" aria-busy="true">Reading your library…</p>
