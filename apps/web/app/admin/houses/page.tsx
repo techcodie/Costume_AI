@@ -1,9 +1,8 @@
-/** Sir's Production houses page (until his own lands: every organisation's plan). */
-import { AdminOrgs } from '../../../components/AdminOrgs';
-import { Legacy } from '../../../components/cms/Legacy';
+/** Sir's Production houses (docs/cms.md). */
+import { HousesPage } from '../../../components/cms/pages/Houses';
 
 export const dynamic = 'force-dynamic';
 
 export default function Page(): React.ReactElement {
-  return <Legacy><AdminOrgs /></Legacy>;
+  return <HousesPage />;
 }
