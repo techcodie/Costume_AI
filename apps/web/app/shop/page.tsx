@@ -1,10 +1,11 @@
 /**
- * THE SHOP (preview36 layers 29 and 36): the catalogue pieces of the
- * workshops and suppliers in the Tailor Network, and a cart that goes out as
- * purchase orders (components/ShopBoard.tsx).
+ * THE SHOP. With no tab, sir's 7 December SHOP page; `?tab=instagram` and `?tab=brands` (his Shop menu: Instagram
+ * sellers, Brands) open his store on those sellers, `?tab=all` on both, `?product=<id>` one product
+ * (components/commerce/ShopStudio.tsx, on 0168's live products of verified brands and 0178's channel).
  *
- * Above them, the CostumeAI shop (sir's CMS, 0168): products the platform's
- * admins put live from verified brands, ordered cash on delivery.
+ * `?tab=workshops` (and the older `?kind=`) is what the Shop was before his 7 December page (preview36 layers 29
+ * and 36): the catalogue pieces of the workshops and suppliers in the Tailor Network, and a cart that goes out as
+ * purchase orders (components/ShopBoard.tsx), with the CostumeAI shop above. His page links to it.
  *
  * Every piece is read here from its vendor's catalogue. A retired vendor is
  * not in the shop, nor one your team marked "do not use" — the page says how
@@ -14,6 +15,7 @@ import { ShopShared } from '../../components/SharedBoards';
 import { ShopCatalogue } from '../../components/ShopCatalogue';
 import { PageShell } from '../../components/PageShell';
 import { ShopBoard } from '../../components/ShopBoard';
+import { ShopStudio, type ShopStart } from '../../components/commerce/ShopStudio';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import type { Session } from '../../lib/api';
 import { loadProjects } from '../../lib/project-profile';
@@ -38,11 +40,18 @@ async function catalogue(session: Session, v: VendorRow): Promise<ShopPiece[] | 
   }
 }
 
-export default async function Shop({ searchParams }: { searchParams: Promise<{ kind?: string }> }): Promise<React.ReactElement> {
-  const { kind } = await searchParams;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export default async function Shop({ searchParams }: { searchParams: Promise<{ kind?: string; tab?: string; product?: string }> }): Promise<React.ReactElement> {
+  const { kind, tab, product } = await searchParams;
   const session = await readSession();
   const title = <><em>Shop</em></>;
   if (session === null) return <PageShell active="shop" title={title} crumb="Not signed in"><NoSession /></PageShell>;
+  if (tab !== 'workshops' && (typeof kind !== 'string' || kind === '')) {
+    const start: ShopStart = typeof product === 'string' && UUID.test(product) ? { view: 'product', id: product }
+      : tab === 'instagram' ? { view: 'store', src: 'ig' } : tab === 'brands' ? { view: 'store', src: 'brand' } : tab === 'all' ? { view: 'store', src: 'all' } : { view: 'home' };
+    return <PageShell active="shop" title={title} crumb="Brands and Instagram sellers" bare><ShopStudio start={start} /></PageShell>;
+  }
   const [vendors, productions, me] = await Promise.all([
     apiFetch<{ vendors?: VendorRow[] }>(session, '/v1/vendors').catch(() => null),
     loadProjects(session),
