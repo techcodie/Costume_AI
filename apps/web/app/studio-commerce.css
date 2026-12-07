@@ -83,3 +83,11 @@
   .sv-lbp .sv-lb-tb .sv-tr { grid-template-columns: 1fr !important; gap: 4px; }
   .sv-lb-more { margin: 14px 16px 0; }
 }
+
+/* His colours that the components draw by class, so no component carries a hex of its own. */
+.sv-lbp .sv-lbc0 { --sv-c: #f4e9d5; } .sv-lbp .sv-lbc1 { --sv-c: #fbdcc9; } .sv-lbp .sv-lbc2 { --sv-c: #f9d4df; }
+.sv-lbp .sv-lbc3 { --sv-c: #e6dcf7; } .sv-lbp .sv-lbc4 { --sv-c: #d4e8f7; } .sv-lbp .sv-lbc5 { --sv-c: #d3f0e2; }
+.sv-lbp .sv-lb-lg i.sv-lbc0, .sv-lbp .sv-lb-lg i.sv-lbc1, .sv-lbp .sv-lb-lg i.sv-lbc2, .sv-lbp .sv-lb-lg i.sv-lbc3, .sv-lbp .sv-lb-lg i.sv-lbc4, .sv-lbp .sv-lb-lg i.sv-lbc5 { background: var(--sv-c); }
+.sv-mkp .sv-mk-photo { background: linear-gradient(160deg, #fcfcfd, #eceef2 60%, #e0e4ea); }
+.sv-star-mint path { fill: #9fd9c0; }
+.sv-star-peach path { fill: #f3c9a6; }

@@ -43,10 +43,10 @@ async function readJson<T>(url: string): Promise<T | null> {
   return r !== null && r.ok ? ((await r.json().catch(() => null)) as T | null) : null;
 }
 
-/** His green star tag mark. */
-const Star = ({ s = 12, fill = '#9fd9c0' }: { s?: number; fill?: string }): React.ReactElement => (
-  <svg className="sv-sh-st" viewBox="0 0 24 24" width={s} height={s} aria-hidden="true">
-    <path d="M12 2l1.8 6.2L20 6l-3.2 5.4L22 12l-5.2.6L20 18l-6.2-2.2L12 22l-1.8-6.2L4 18l3.2-5.4L2 12l5.2-.6L4 6l6.2 2.2z" fill={fill} />
+/** His star tag mark: mint, or his peach for Made to measure (app/studio-commerce.css). */
+const Star = ({ s = 12, peach = false }: { s?: number; peach?: boolean }): React.ReactElement => (
+  <svg className={`sv-sh-st ${peach ? 'sv-star-peach' : 'sv-star-mint'}`} viewBox="0 0 24 24" width={s} height={s} aria-hidden="true">
+    <path d="M12 2l1.8 6.2L20 6l-3.2 5.4L22 12l-5.2.6L20 18l-6.2-2.2L12 22l-1.8-6.2L4 18l3.2-5.4L2 12l5.2-.6L4 6l6.2 2.2z" />
   </svg>
 );
 
@@ -163,7 +163,7 @@ function Home({ products, brands, unread, loading, go }: { products: ShopProduct
       {unread ? <p className="sv-mk-empty" role="alert" data-testid="shop-unread">The shop could not be read just now.</p> : null}
       <section className="sv-sh-hero" id="shop-top">
         <div className="sv-sh-l">
-          <div className="sv-sh-tags"><span><Star /> Curated</span><span className="sv-p"><Star fill="#f3c9a6" /> Made to measure</span></div>
+          <div className="sv-sh-tags"><span><Star /> Curated</span><span className="sv-p"><Star peach /> Made to measure</span></div>
           <h1>Where every <span className="sv-sh-ring">costume</span><br /><Star s={26} />finds its maker</h1>
           <hr />
           <p>A marketplace of curated products from brands, budding designers and made-to-measure tailors. Fabrics, garments, embroidery, accessories and more.</p>

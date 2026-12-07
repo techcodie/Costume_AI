@@ -27,8 +27,8 @@ interface Overview { groups: string[]; folders: Folder[]; storage: { usedBytes: 
 interface Entry { id: string; name: string; source: string; bytes: number | null; at: string | null; href: string | null }
 type Sort = 'recent' | 'name' | 'size' | 'files';
 
-/** His folder colours, in his order (`PAL`). */
-const PAL = ['#f4e9d5', '#fbdcc9', '#f9d4df', '#e6dcf7', '#d4e8f7', '#d3f0e2'];
+/** His six folder colours (`PAL`), in his order: app/studio-commerce.css `.sv-lbc0` … `.sv-lbc5`. */
+const PAL_CLASSES = 6;
 const ICON_NAMES: readonly StudioIconName[] = ['film', 'list', 'mic', 'image', 'spark', 'shirt', 'pinI', 'send', 'notepad', 'plus', 'headset', 'upload', 'file', 'clip', 'ruler', 'layers', 'gem', 'cart', 'bookmark', 'users', 'calc'];
 const iconOf = (n: string): StudioIconName => ICON_NAMES.find((x) => x === n) ?? 'folder';
 /** What Research takes (apps/api research-documents RESEARCH_TYPES): the rest goes to Uploads. */
@@ -138,9 +138,9 @@ export function LibraryStudio({ startFolder }: { startFolder: string | null }): 
                 <div className="sv-lb-grid" data-testid="library-grid">
                   {shown.map((f, k) => {
                     const row = Math.floor(k / 6); const col = k % 6;
-                    const colour = PAL[row % 2 === 1 ? 5 - col : col] ?? PAL[0];
+                    const colour = row % 2 === 1 ? PAL_CLASSES - 1 - col : col;
                     return (
-                      <button key={f.key} type="button" className="sv-lb-f" style={{ '--sv-c': colour } as React.CSSProperties} aria-label={`Open ${f.name}`}
+                      <button key={f.key} type="button" className={`sv-lb-f sv-lbc${colour}`} aria-label={`Open ${f.name}`}
                         data-testid="library-folder" data-folder={f.key} onClick={() => go(f.key)}>
                         <i className="sv-lb-tab" /><span className="sv-lb-paper" />
                         <span className="sv-lb-top"><span className="sv-lb-ic"><StudioIcon n={iconOf(f.icon)} s={18} sw={1.7} /></span>
@@ -172,7 +172,7 @@ function Storage({ o }: { o: Overview }): React.ReactElement {
     <div className="sv-lb-sp" data-testid="library-storage">
       <div className="sv-lb-spt"><b data-testid="library-used">{sizeWords(o.storage.usedBytes)} used</b><span>of {sizeWords(o.storage.limitBytes)} on {o.storage.plan} · {sizeWords(left)} left</span></div>
       <div className="sv-lb-bar" role="img" aria-label={`${Math.round(pct)}% of the plan's storage used`}><i style={{ width: `${pct}%` }} /></div>
-      <div className="sv-lb-lg">{top.map((f, i) => <span key={f.key}><i style={{ background: PAL[(i * 2 + 1) % 6] }} />{f.name} {sizeWords(f.bytes)}</span>)}</div>
+      <div className="sv-lb-lg">{top.map((f, i) => <span key={f.key}><i className={`sv-lbc${(i * 2 + 1) % PAL_CLASSES}`} />{f.name} {sizeWords(f.bytes)}</span>)}</div>
     </div>
   );
 }
