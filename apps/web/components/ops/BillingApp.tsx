@@ -25,7 +25,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useRef, useState } from 'react';
 
 import type { Product } from '../../lib/catalogue';
-import { EXPENSE_CATS, type BankLine, type LedgerRead, type ListRow } from '../../lib/ledger';
+import { EXPENSE_CATS, mintKey, type BankLine, type LedgerRead, type ListRow } from '../../lib/ledger';
 import { TYPES, money, toMinor, toNumber, type DocType, type Period } from '../../lib/ledger-math';
 import { send } from '../../lib/ops-fetch';
 import { Editor, bodyOf, editOf, newDoc, type EditDoc, type EditLine } from './billing/Editor';
@@ -44,7 +44,8 @@ type Modal =
   | { kind: 'hsn' } | { kind: 'cats' } | { kind: 'addprod' } | { kind: 'addbank' }
   | { kind: 'refused'; title: string; lines: { line: number; reason: string }[] };
 
-type Screen = { kind: 'view' } | { kind: 'edit'; start: { doc: EditDoc; lines: EditLine[] } } | { kind: 'expadd'; pick: boolean };
+/** Each screen opened gets its own key, so an editor or a form never carries the last one's state. */
+type Screen = { kind: 'view' } | { kind: 'edit'; key: string; start: { doc: EditDoc; lines: EditLine[] } } | { kind: 'expadd'; key: string; pick: boolean };
 
 export function BillingApp({ initial }: { initial: LedgerRead }): React.ReactElement {
   const router = useRouter();
@@ -74,9 +75,9 @@ export function BillingApp({ initial }: { initial: LedgerRead }): React.ReactEle
   const go = (v: View, f: Filter = 'all'): void => { setView(v); setFilter(f); setScreen({ kind: 'view' }); window.scrollTo(0, 0); };
 
   const act = (a: string): void => {
-    if (a.startsWith('new:')) { if (!ro) { setScreen({ kind: 'edit', start: newDoc(a.slice(4) as DocType, data) }); window.scrollTo(0, 0); } return; }
-    if (a === 'expadd') { setScreen({ kind: 'expadd', pick: false }); window.scrollTo(0, 0); return; }
-    if (a === 'bill') { setScreen({ kind: 'expadd', pick: true }); window.scrollTo(0, 0); return; }
+    if (a.startsWith('new:')) { if (!ro) { setScreen({ kind: 'edit', key: mintKey(), start: newDoc(a.slice(4) as DocType, data) }); window.scrollTo(0, 0); } return; }
+    if (a === 'expadd') { setScreen({ kind: 'expadd', key: mintKey(), pick: false }); window.scrollTo(0, 0); return; }
+    if (a === 'bill') { setScreen({ kind: 'expadd', key: mintKey(), pick: true }); window.scrollTo(0, 0); return; }
     if (a === 'hsn' || a === 'cats' || a === 'addprod') { setModal({ kind: a }); return; }
     if (a === 'catalog' || a === 'stock' || a === 'pcats') { setSub(a); go('products'); }
   };
@@ -84,7 +85,7 @@ export function BillingApp({ initial }: { initial: LedgerRead }): React.ReactEle
   const open = (row: ListRow): void => {
     if (row.href !== null) { router.push(row.href); return; }
     const d = data.documents.find((x) => x.id === row.id);
-    if (d !== undefined) { setScreen({ kind: 'edit', start: editOf(d) }); window.scrollTo(0, 0); }
+    if (d !== undefined) { setScreen({ kind: 'edit', key: mintKey(), start: editOf(d) }); window.scrollTo(0, 0); }
   };
 
   const saveDoc = async (doc: EditDoc, lines: EditLine[], markSent: boolean): Promise<void> => {
@@ -165,10 +166,10 @@ export function BillingApp({ initial }: { initial: LedgerRead }): React.ReactEle
 
   let body: React.ReactNode;
   if (screen.kind === 'edit') {
-    body = <Editor data={data} start={screen.start} ro={ro} onBack={() => go(TYPES[screen.start.doc.type].side)} onSave={saveDoc} onDelete={deleteDoc} />;
+    body = <Editor key={screen.key} data={data} start={screen.start} ro={ro} onBack={() => go(TYPES[screen.start.doc.type].side)} onSave={saveDoc} onDelete={deleteDoc} />;
   } else if (screen.kind === 'expadd') {
     body = (
-      <ExpenseForm data={data} ro={ro} pickOnOpen={screen.pick} say={say} onCancel={() => go('expenses')} goExpenses={() => go('expenses')}
+      <ExpenseForm key={screen.key} data={data} ro={ro} pickOnOpen={screen.pick} say={say} onCancel={() => go('expenses')} goExpenses={() => go('expenses')}
         onSaved={async (amount) => { await reload(); say(`Expense saved · ${money(amount)}`); go('expenses'); }} />
     );
   } else {
