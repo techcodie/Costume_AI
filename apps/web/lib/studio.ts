@@ -68,7 +68,7 @@ export const SOON: Readonly<Record<string, SoonPage>> = {
  */
 export const SOON_BUILT: Readonly<Record<string, string>> = {
   'about-us': '/about', 'about-home': '/about', 'about-innovations': '/about/innovations', 'about-who-we-are': '/about/us#who',
-  'about-team': '/about/us#team', 'about-vision': '/about/us#vision', 'about-services': '/about/us#services',
+  'about-team': '/about/us#team', 'about-vision': '/about/us#vision', 'about-services': '/about/innovations#in-svc',
   'about-faq': '/about/us#faq', 'about-contact': '/about/us#contact',
   'consult-us': '/consult', 'consult-design': '/consult/design', 'consult-merchandise': '/consult/merchandise',
   'consult-scripts': '/consult/scripts', 'consult-ai': '/consult/ai', 'consult-ask': '/consult/ask',
