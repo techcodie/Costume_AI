@@ -66,15 +66,24 @@ export function SizesPage(): React.ReactElement {
   const [draft, setDraft] = useState<Draft | null>(null);
   const latest = useRef<Draft | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
+  /* Reads and edits are counted, so an answer that arrives late never undoes newer work: a read
+     overtaken by a later read is dropped, and one overtaken by an edit to its chart keeps the edit. */
+  const reads = useRef(0);
+  const edits = useRef(0);
 
   const read = useCallback(async (pick?: string | null): Promise<void> => {
+    reads.current += 1;
+    const mine = reads.current;
+    const editedAt = edits.current;
     const l = await getJson<{ charts: SizeChart[] }>('/api/admin/cms/size-charts');
+    if (mine !== reads.current) return;
     if (l.state !== 'ok') { setError(l.state === 'refused' ? l.error : null); return; }
     setError(null);
     setCharts(l.value.charts);
     const want = pick ?? cur;
     const chosen = l.value.charts.find((c) => c.id === want) ?? l.value.charts[0] ?? null;
     setCur(chosen?.id ?? null);
+    if (edits.current !== editedAt && chosen !== null && latest.current?.id === chosen.id) return;
     const d = chosen === null ? null : draftOf(chosen);
     latest.current = d;
     setDraft(d);
@@ -101,6 +110,7 @@ export function SizesPage(): React.ReactElement {
     const d = latest.current;
     if (d === null) return;
     const n = f(d);
+    edits.current += 1;
     latest.current = n;
     setDraft(n);
     if (now) void save();
@@ -137,6 +147,8 @@ export function SizesPage(): React.ReactElement {
   }
 
   const switchTo = async (id: string): Promise<void> => {
+    // The chart already open: nothing to switch, and a re-read would race whatever is being typed.
+    if (latest.current?.id === id) return;
     await queue.current;
     await read(id);
   };
