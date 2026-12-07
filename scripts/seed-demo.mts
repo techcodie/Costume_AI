@@ -116,9 +116,9 @@ export const DEMO = {
 } as const;
 
 /**
- * THE FLAT COLOURS THE EARLIER TIERS DRAW, named once. Tiers E, G, H and P fill
- * their images with these; tier R recognises exactly those images by
- * recomputing them, and only those, so a picture somebody uploaded since is
+ * THE FLAT COLOURS THE EARLIER TIERS DRAW, named once. Tiers E, G, H, I, K, N,
+ * O and P fill their images with these; tier R recognises exactly those images
+ * by recomputing them, and only those, so a picture somebody uploaded since is
  * never replaced.
  */
 const FLAT = {
@@ -135,6 +135,14 @@ const FLAT = {
   requestPhoto: [0x8a, 0x5a, 0x0e],
   /** Tier P's measurement-guide image, `png(120, 160)`. */
   guide: [0x2f, 0x4f, 0x6a],
+  /** Tier I's closet pieces, `png(80, 100)`, the i-th of eight. */
+  closet: (i: number): [number, number, number] => [0x6b + i * 9, 0x5a + i * 5, 0x4a + i * 7],
+  /** Tier K's reference images and styling saves, `png(80, 100)`, the i-th of seven. */
+  reference: (i: number): [number, number, number] => [0x8a - i * 11, 0x4b + i * 13, 0x3c + i * 17],
+  /** Tier N's portfolio and listing images, `png(90, 120)`, the k-th of eighteen, counted from 1. */
+  talent: (k: number): [number, number, number] => [(0x30 + k * 23) % 256, (0x60 + k * 37) % 256, (0x50 + k * 11) % 256],
+  /** Tier O's production cover, `png(160, 90)`. */
+  cover: [0x1b, 0x3a, 0x5c],
 } as const;
 
 export interface StorageConfig {
@@ -1263,7 +1271,7 @@ async function tierI(
   ];
   const images = [];
   for (const [i] of CLOSET.entries()) {
-    const bytes = png(80, 100, [0x6b + i * 9, 0x5a + i * 5, 0x4a + i * 7]);
+    const bytes = png(80, 100, FLAT.closet(i));
     const sha = createHash('sha256').update(bytes).digest('hex');
     const key = core.storageKeyFor(DEV.orgId, DEV.projectId, sha);
     await storage.put(key, new Uint8Array(bytes), 'image/png');
@@ -1390,7 +1398,7 @@ async function tierK(
   if (Number(present?.n ?? 0) > 0) { log('  tier K  already present — not re-seeded'); return; }
   const [, maria] = leads as [Lead, Lead, Lead];
   const image = async (i: number): Promise<{ key: string; sha: string; size: number }> => {
-    const bytes = png(80, 100, [0x8a - i * 11, 0x4b + i * 13, 0x3c + i * 17]);
+    const bytes = png(80, 100, FLAT.reference(i));
     const sha = createHash('sha256').update(bytes).digest('hex');
     const key = core.storageKeyFor(DEV.orgId, DEV.projectId, sha);
     await storage.put(key, new Uint8Array(bytes), 'image/png');
@@ -1603,7 +1611,7 @@ async function tierN(
   let k = 0;
   const image = async (): Promise<{ key: string; sha: string; size: number }> => {
     k += 1;
-    const bytes = png(90, 120, [(0x30 + k * 23) % 256, (0x60 + k * 37) % 256, (0x50 + k * 11) % 256]);
+    const bytes = png(90, 120, FLAT.talent(k));
     const sha = createHash('sha256').update(bytes).digest('hex');
     const key = core.storageKeyFor(DEV.orgId, DEV.projectId, sha);
     await storage.put(key, new Uint8Array(bytes), 'image/png');
@@ -1695,7 +1703,7 @@ async function tierO(
 ): Promise<void> {
   const [present] = await sql<{ n: string }[]>`select count(*)::text as n from script_loglines where script_id = ${scriptId}::uuid`;
   if (Number(present?.n ?? 0) > 0) { log('  tier O  already present — not re-seeded'); return; }
-  const bytes = png(160, 90, [0x1b, 0x3a, 0x5c]);
+  const bytes = png(160, 90, FLAT.cover);
   const sha = createHash('sha256').update(bytes).digest('hex');
   const key = core.storageKeyFor(DEV.orgId, DEV.projectId, sha);
   await storage.put(key, new Uint8Array(bytes), 'image/png');
