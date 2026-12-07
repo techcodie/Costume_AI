@@ -10454,6 +10454,63 @@ describe('design mapping (0163)', () => {
   });
 });
 
+describe('the CMS foundation (0164)', () => {
+  /*
+   * Sir's admin panel: which admin (users.admin_role, kept in step with
+   * is_platform_admin by a trigger), invitations to his Admin team, his Roles
+   * and permissions, and the audit log's reason, which his panel does not ask
+   * for — so NULL is allowed, and decided first, while a reason that IS given
+   * must still be a real one.
+   */
+  it('users_admin_role_valid refuses a role that is not one of his six', async () => {
+    const id = await (async () => (await sql<{ id: string }[]>`insert into users (email) values ('role-check@test') returning id`)[0]?.id ?? '')();
+    await expectCheckViolation('users_admin_role_valid', () => sql`update users set is_platform_admin = true, admin_role = 'boss' where id = ${id}`);
+  });
+
+  it('users_admin_role_iff_admin refuses a role without the flag — watched with the trigger that prevents it turned off', async () => {
+    const id = (await sql<{ id: string }[]>`insert into users (email) values ('iff-check@test') returning id`)[0]?.id ?? '';
+    // The trigger repairs both halves on every write, so the CHECK is the floor beneath it: proved by lifting the trigger.
+    await sql`alter table users disable trigger users_admin_role_follows`;
+    try {
+      await expectCheckViolation('users_admin_role_iff_admin', () => sql`update users set admin_role = 'support' where id = ${id}`);
+      await expectCheckViolation('users_admin_role_iff_admin', () => sql`update users set is_platform_admin = true where id = ${id}`);
+    } finally {
+      await sql`alter table users enable trigger users_admin_role_follows`;
+    }
+  });
+
+  it('the trigger makes every older path that sets the flag a Super admin, and clearing it clears the role', async () => {
+    const id = (await sql<{ id: string }[]>`insert into users (email, is_platform_admin) values ('flag-check@test', true) returning id`)[0]?.id ?? '';
+    expect((await sql<{ r: string | null }[]>`select admin_role as r from users where id = ${id}`)[0]?.r).toBe('super_admin');
+    await sql`update users set is_platform_admin = false where id = ${id}`;
+    expect((await sql<{ r: string | null }[]>`select admin_role as r from users where id = ${id}`)[0]?.r).toBeNull();
+  });
+
+  const invite = (over: Record<string, unknown>) => () => sql`insert into cms_admin_invites ${sql({ email: 'team@costume.test', role: 'support', invited_by: userId, ...over } as Record<string, string>)}`;
+  it.each([
+    ['cms_admin_invites_email_shape', { email: 'Not An Email' }],
+    ['cms_admin_invites_email_shape', { email: 'Upper@Costume.Test' }],
+    ['cms_admin_invites_role_valid', { role: 'boss' }],
+    ['cms_admin_invites_name_usable', { name: '   ' }],
+  ] as [string, Record<string, unknown>][])('%s refuses its bad row', async (name, over) => {
+    await expectCheckViolation(name, invite(over));
+  });
+
+  it.each([
+    // Super admin is every module and is never stored: a row for it is refused.
+    ['cms_role_permissions_role_valid', { role: 'super_admin' }],
+    ['cms_role_permissions_module_valid', { module: 'Everything' }],
+  ] as [string, Record<string, unknown>][])('%s refuses its bad row', async (name, over) => {
+    await expectCheckViolation(name, () => sql`insert into cms_role_permissions ${sql({ role: 'analyst', module: 'Users', allowed: true, ...over } as Record<string, string | boolean>)}`);
+  });
+
+  it('admin_audit takes a NULL reason (none was asked) and still refuses one that is not a reason', async () => {
+    await expect(sql`insert into admin_audit (actor_user_id, action, target_kind, target_id, reason) values (${userId}, 'design.publish', 'design', 'x', null)`).resolves.toBeDefined();
+    await expectCheckViolation('admin_audit_reason_given', () => sql`insert into admin_audit (actor_user_id, action, target_kind, target_id, reason) values (${userId}, 'design.publish', 'design', 'x', '  ok  ')`);
+    await expectCheckViolation('admin_audit_target_kind_valid', () => sql`insert into admin_audit (actor_user_id, action, target_kind, target_id) values (${userId}, 'design.publish', 'spaceship', 'x')`);
+  });
+});
+
 describe('the notepad’s forms and tags (0161)', () => {
   const note = async (): Promise<string> => (await sql<{ id: string }[]>`
     insert into notepad_notes (org_id, user_id, title, body) values (${ORG}, ${userId}, 'Tagged', 'x') returning id`)[0]?.id ?? '';
@@ -11604,7 +11661,13 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['admin_audit', 'action', 'admin_audit_action_shape'],
     ['admin_audit', 'target_kind', 'admin_audit_target_kind_valid'],
     ['admin_audit', 'target_id', 'admin_audit_target_id_usable'],
-    ['admin_audit', 'reason', 'admin_audit_reason_given'],
+    // ('admin_audit', 'reason') left this list in 0164: the column is nullable and the CHECK decides NULL first.
+    // 0164: bare expressions over these columns, sound only while each is NOT NULL.
+    ['users', 'is_platform_admin', 'users_admin_role_iff_admin'],
+    ['cms_admin_invites', 'email', 'cms_admin_invites_email_shape'],
+    ['cms_admin_invites', 'role', 'cms_admin_invites_role_valid'],
+    ['cms_role_permissions', 'role', 'cms_role_permissions_role_valid'],
+    ['cms_role_permissions', 'module', 'cms_role_permissions_module_valid'],
     ['health_checks', 'check_key', 'health_checks_key_valid'],
     ['health_checks', 'state', 'health_checks_state_valid'],
     ['health_checks', 'ok', 'health_checks_ok_is_state'],
@@ -14069,6 +14132,13 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'design_process_activity_valid', 'design_anatomy_genre_valid', 'design_anatomy_segment_range',
       'design_anatomy_name_usable', 'design_anatomy_note_usable', 'design_anatomy_weight_range', 'design_anatomy_colour_hex',
       'design_anatomy_says_something',
+      /*
+       * 0164 · the CMS foundation. A role opens on IS NULL; the role-iff-admin CHECK reads is_platform_admin (NOT NULL)
+       * and decides admin_role with IS [NOT] NULL, which is total; an invite's email and role are NOT NULL and its name
+       * opens on IS NULL; a permission's role and module are NOT NULL. One refusal test each above.
+       */
+      'users_admin_role_valid', 'users_admin_role_iff_admin', 'cms_admin_invites_email_shape', 'cms_admin_invites_role_valid',
+      'cms_admin_invites_name_usable', 'cms_role_permissions_role_valid', 'cms_role_permissions_module_valid',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

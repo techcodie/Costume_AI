@@ -107,6 +107,8 @@ export const users = pgTable('users', {
   /** 0133. Set by a platform administrator, with the reason; both or neither. A disabled person cannot sign in. */
   disabledAt: timestamp('disabled_at', { withTimezone: true }),
   disabledReason: text('disabled_reason'),
+  /** 0164. Which admin (sir's six roles); set exactly when is_platform_admin is, by trigger. */
+  adminRole: text('admin_role'),
 }, (t) => [
   uniqueIndex('users_email_key').on(t.email),
 ]);
@@ -6719,12 +6721,32 @@ export const adminAudit = pgTable('admin_audit', {
   action: text('action').notNull(),
   targetKind: text('target_kind').notNull(),
   targetId: text('target_id').notNull(),
-  /** At least three characters after trimming (admin_audit_reason_given). */
-  reason: text('reason').notNull(),
+  /** At least three characters after trimming, or NULL where none was asked (0164: sir's panel asks none for most acts). */
+  reason: text('reason'),
   before: jsonb('before'),
   after: jsonb('after'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  /** 0164. The request's address, set by the API for the CMS's writes. */
+  ip: inet('ip'),
 });
+
+/** 0164 · an address invited to sir's admin team before it had an account; claimed on sign-up. Functions only. */
+export const cmsAdminInvites = pgTable('cms_admin_invites', {
+  email: text('email').primaryKey(),
+  name: text('name'),
+  role: text('role').notNull(),
+  invitedBy: uuid('invited_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0164 · sir's Roles and permissions: which of eight modules each role opens. Super admin is every module and not stored. */
+export const cmsRolePermissions = pgTable('cms_role_permissions', {
+  role: text('role').notNull(),
+  module: text('module').notNull(),
+  allowed: boolean('allowed').notNull(),
+  updatedBy: uuid('updated_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.role, t.module] })]);
 
 /** One row per check per run, kept for 14 days. `state` says what `ok` cannot: not set up. */
 export const healthChecks = pgTable('health_checks', {
