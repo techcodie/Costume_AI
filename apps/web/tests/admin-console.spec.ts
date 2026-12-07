@@ -85,7 +85,8 @@ test('a platform admin runs the service from one menu: counts, a reason for ever
   await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
   await page.getByRole('tab', { name: /Feature flags/ }).click();
   const boards = page.locator('[data-switch="publicBoards"]');
-  await boards.locator('input[type=checkbox]').click();
+  // His switch draws a track over a hidden checkbox: a person clicks the track, so the test clicks its label.
+  await boards.locator('label:has(input[type=checkbox])').click();
   await expect(boards.locator('input[type=checkbox]')).not.toBeChecked();
   await expect.poll(async () => withOwner(async (sql) => (await sql<{ v: string }[]>`select value::text as v from platform_settings where key = 'feature.publicBoards'`)[0]?.v)).toBe('false');
   const studio = await seedOrg('console-studio');
