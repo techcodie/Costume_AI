@@ -21,6 +21,7 @@ import { ConfirmBox, useLayer } from '../layer';
 
 interface Signup { id: string; name: string; email: string; role: string; city: string; joined: string; answers: string[] }
 interface KycPerson { id: string; name: string; role: string; documents: { kind: 'aadhaar' | 'pan'; contentType: string; uploadedAt: string }[] }
+interface PendingListing { id: string; ref: string; item: string; type: string; seller: string; priceMinor: number; currency: string; unit: string; city: string; listed: string }
 interface Report { id: string; kind: string; targetId: string; reason: string; note: string; at: string; reporter: string; title: string; poster: string; reports: number }
 
 const KIND_WORDS: Record<string, string> = { lead: 'Gig post', profile: 'Profile', listing: 'Marketplace listing', catalogue: 'Shop product' };
@@ -71,10 +72,18 @@ export function ApprovalsPage(): React.ReactElement {
   const [tab, setTab] = useState('signup');
   const [people, reloadPeople] = useRead<{ signups: Signup[]; kyc: KycPerson[] }>('/api/admin/cms/queue/people');
   const [reports, reloadReports] = useRead<{ reports: Report[] }>('/api/admin/moderation');
+  // Commerce group (0168): listings waiting while "New listings wait for review" is on.
+  const [listings, reloadListings] = useRead<{ listings: PendingListing[] }>('/api/admin/cms/market/pending');
+  const waiting = listings.state === 'ok' ? listings.value.listings : [];
   const signups = people.state === 'ok' ? people.value.signups : [];
   const kyc = people.state === 'ok' ? people.value.kyc : [];
   const open_ = reports.state === 'ok' ? reports.value.reports : [];
-  const refresh = (): void => { reloadPeople(); reloadReports(); refreshCounts(); };
+  const refresh = (): void => { reloadPeople(); reloadReports(); reloadListings(); refreshCounts(); };
+  const listingAct = async (l: PendingListing, approve: boolean): Promise<void> => {
+    const r = await send(`/api/admin/cms/market/${l.id}/${approve ? 'approve' : 'remove'}`, 'POST', {});
+    toast(r.error ?? (approve ? 'Listing is live' : 'Listing rejected'));
+    if (r.error === null) refresh();
+  };
   const now = Date.now();
 
   const decide = async (u: Signup, approve: boolean): Promise<void> => {
@@ -108,6 +117,20 @@ export function ApprovalsPage(): React.ReactElement {
         {kyc.map((p) => <KycCard key={p.id} p={p} done={refresh} />)}
       </div>
     );
+  } else if (tab === 'listings') {
+    body = listings.state === 'refused' ? <Empty>{listings.error}</Empty> : waiting.length === 0 ? <Empty>No listings waiting.</Empty> : (
+      <div className={cx('lst')}>
+        {waiting.map((l) => (
+          <div key={l.id} className={cx('li')} style={{ padding: '12px 14px' }} data-listing={l.id}>
+            <span style={{ color: '#3b7bdc' }}><Icon n="box" s={18} /></span>
+            <div style={{ flex: 1 }}><b>{l.item}</b> <Chip t={l.type} />
+              <small>{l.seller} · {l.currency === 'INR' ? '₹' : `${l.currency} `}{Math.round(l.priceMinor / 100).toLocaleString('en-IN')} {l.unit} · {l.city || 'City not given'}</small></div>
+            <Btn c="ok sm" onClick={() => void listingAct(l, true)}>Approve</Btn>
+            <Btn c="no sm" onClick={() => void listingAct(l, false)}>Reject</Btn>
+          </div>
+        ))}
+      </div>
+    );
   } else if (reports.state === 'refused') body = <Empty>{reports.error}</Empty>;
   else {
     body = open_.length === 0 ? <Empty>No open reports.</Empty> : (
@@ -129,7 +152,7 @@ export function ApprovalsPage(): React.ReactElement {
 
   return (
     <div className={cx('card')} data-card style={{ minHeight: 380 }}>
-      <Tabs tabs={[{ k: 'signup', l: 'Sign-ups', n: signups.length }, { k: 'kyc', l: 'KYC check', n: kyc.length }, { k: 'reports', l: 'Reports', n: open_.length }]} cur={tab} onPick={setTab} />
+      <Tabs tabs={[{ k: 'signup', l: 'Sign-ups', n: signups.length }, { k: 'kyc', l: 'KYC check', n: kyc.length }, { k: 'reports', l: 'Reports', n: open_.length }, { k: 'listings', l: 'Marketplace listings', n: waiting.length }]} cur={tab} onPick={setTab} />
       {body}
     </div>
   );

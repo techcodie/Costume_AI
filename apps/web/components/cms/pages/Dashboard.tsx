@@ -44,6 +44,8 @@ const STATE_WORDS: Record<string, string> = { ok: 'Healthy', failing: 'Error', n
 
 export function DashboardPage(): React.ReactElement {
   const [load, reload] = useRead<Dash>('/api/admin/cms/dashboard');
+  // His lead funnel is the Leads page's own stages (commerce group, 0168).
+  const [leads] = useRead<{ leads: { stage: string }[] }>('/api/admin/cms/leads');
   // His feed is live: the page reads again every ten seconds while it is open.
   useEffect(() => { const t = window.setInterval(reload, 10_000); return () => window.clearInterval(t); }, [reload]);
   if (load.state === 'loading') return <Empty>Reading…</Empty>;
@@ -84,7 +86,9 @@ export function DashboardPage(): React.ReactElement {
         <div className={cx('card c6')} data-card><h3>Images by module<small>{fmt(d.images)} images · {gb(mbOf(d.bytes))}</small></h3>
           {d.imagesByModule.length === 0 ? <Empty>No images yet.</Empty> : <Donut items={d.imagesByModule} u="images" s={128} />}</div>
         <div className={cx('card c4')} data-card><h3>Lead funnel</h3>
-          <HBars items={[{ l: 'Open leads', v: d.counts['leads'] ?? 0, c: '#d2603a' }, { l: 'Consult requests', v: d.counts['consult'] ?? 0, c: '#8b6cf0' }, { l: 'Proposals', v: d.counts['proposals'] ?? 0, c: '#1f9a7b' }]} /></div>
+          {leads.state === 'ok'
+            ? <HBars items={(['New', 'Contacted', 'Proposal', 'Negotiation', 'Won', 'Lost'] as const).map((st, i) => ({ l: st, v: leads.value.leads.filter((x) => x.stage === st).length, c: ['#3b7bdc', '#8b6cf0', '#d98a1d', '#d2603a', '#1f9a7b', '#c33'][i] }))} />
+            : <Empty>{leads.state === 'refused' ? leads.error : 'Reading…'}</Empty>}</div>
         <div className={cx('card c4')} data-card><h3>Needs attention</h3>
           <div className={cx('lst')}>
             {attention.map(([t, href, i]) => (
