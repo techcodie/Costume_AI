@@ -18,6 +18,7 @@ import { useCms } from '../CmsShell';
 import { Kpi } from '../charts';
 import { ago, cx, fmt, sum } from '../format';
 import { FormModal, useLayer } from '../layer';
+import { useEditCard } from '../EditCard';
 
 interface Workshop { id: string; name: string; owner: string; city: string; skill: string; capacity: string | null; rating: number | null; jobs: number; status: string; joined: string }
 interface Request { id: string; client: string; workshop: string; garment: string; qty: number | null; amount: number | null; currency: string | null; at: string; status: string }
@@ -29,6 +30,7 @@ const money = (minor: number | null, currency: string | null): string => {
 };
 
 export function TailorsPage(): React.ReactElement {
+  const editCard = useEditCard('ws');
   const { open, toast } = useLayer();
   const { refreshCounts } = useCms();
   const [tab, setTab] = useState('w');
@@ -81,6 +83,7 @@ export function TailorsPage(): React.ReactElement {
                 return null;
               }} />)}
             actions={[
+              { l: 'Edit card', i: 'pen', ico: true, fn: (r) => editCard({ id: r.id, name: r.name, skill: r.skill, capacity: Number((r.capacity ?? '').replace(/[^0-9].*$/, '')) || 0, city: r.city, rating: r.rating ?? 'New', status: r.status }) },
               { l: 'Verify', c: 'ok', if: (r) => r.status !== 'Verified', fn: (r) => void verify(r, true) },
               { l: 'Remove verification', if: (r) => r.status === 'Verified', fn: (r) => void verify(r, false) },
             ]} />

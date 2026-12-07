@@ -16,6 +16,7 @@ import { Btn, Chip, Empty, Kv, Mini, Nm, Tabs } from '../bits';
 import { CmsTable, type Col } from '../CmsTable';
 import { ago, cx, dS, fmt } from '../format';
 import { Drawer, useLayer } from '../layer';
+import { useEditCard } from '../EditCard';
 
 interface Profile {
   id: string; name: string; role: string; category: string; city: string; rate: string; ratePer: string | null; exp: number | null; avail: string;
@@ -53,6 +54,7 @@ function ProfileDrawer({ p, apps, changed }: { p: Profile; apps: App[]; changed:
 }
 
 export function FreelancersPage(): React.ReactElement {
+  const editCard = useEditCard('fl');
   const { open, toast } = useLayer();
   const [tab, setTab] = useState('p');
   const [load, reload] = useRead<{ profiles: Profile[]; gigs: Gig[]; apps: App[] }>('/api/admin/cms/freelancers');
@@ -93,7 +95,8 @@ export function FreelancersPage(): React.ReactElement {
       {tab === 'p' ? (
         <CmsTable<Profile> id="fl" name="freelancers" rows={data.profiles} cols={profileCols} search={['name', 'role', 'city', 'id']}
           filters={[{ k: 'role', l: 'Role' }, { k: 'status', l: 'Status' }, { k: 'verified', l: 'Verified' }, { k: 'city', l: 'City' }, { k: 'avail', l: 'Availability' }]}
-          onRow={show} actions={[{ l: 'View', i: 'eye', ico: true, fn: show }]} />
+          onRow={show} actions={[{ l: 'View', i: 'eye', ico: true, fn: show },
+            { l: 'Edit card', i: 'pen', ico: true, fn: (r) => editCard({ id: r.id, name: r.name, role: r.role, city: r.city, rate: Number(r.rate.replace(/[^0-9]/g, '')) || 0, exp: r.exp ?? 0, avail: r.avail, status: r.status, verified: r.verified, rating: r.rating ?? 'New', done: r.done }) }]} />
       ) : null}
       {tab === 'g' ? (
         <CmsTable<Gig> id="gg" name="requirements" rows={data.gigs} cols={gigCols} search={['title', 'org', 'role', 'id']}

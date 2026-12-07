@@ -21,6 +21,7 @@ import { CmsTable, type Col } from '../CmsTable';
 import { ago, cx, fmt } from '../format';
 import { useLayer } from '../layer';
 import { PageBar, Reading, rs } from './commerce-common';
+import { useEditCard } from '../EditCard';
 
 interface Listing {
   id: string; ref: string; item: string; seller: string; type: 'Rent' | 'Sell'; priceMinor: number; currency: string; unit: string;
@@ -39,6 +40,7 @@ export function MarketPage(): React.ReactElement {
 }
 
 function Market({ d, reload }: { d: MarketData; reload: () => void }): React.ReactElement {
+  const editCard = useEditCard('market');
   const layer = useLayer();
   const { refreshCounts } = useCms();
   const now = Date.now();
@@ -83,6 +85,7 @@ function Market({ d, reload }: { d: MarketData; reload: () => void }): React.Rea
           filters={[{ k: 'status', l: 'Status' }, { k: 'type', l: 'Rent or sell' }, { k: 'city', l: 'City' }]}
           search={['item', 'seller', 'ref']}
           actions={[
+            { l: 'Edit card', i: 'pen', ico: true, fn: (r) => editCard({ id: r.id, item: r.item, seller: r.seller, type: r.type, price: r.priceMinor / 100, unit: r.unit, city: r.city, views: r.views, status: r.status }) },
             { l: 'Approve', c: 'ok', if: (r) => r.status === 'Pending', fn: (r) => { void act(r, 'approve', 'Live'); } },
             { l: 'Remove', c: 'no', if: (r) => r.status === 'Live' || r.status === 'Pending', fn: (r) => { void act(r, 'remove', 'Removed'); } },
           ]} />

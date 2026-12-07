@@ -24,6 +24,7 @@ import { CmsTable, type Col } from '../CmsTable';
 import { cx, fmt } from '../format';
 import { FormModal, useLayer, type FormValues } from '../layer';
 import { PageBar, Reading, rs } from './commerce-common';
+import { useEditCard } from '../EditCard';
 
 interface Product {
   id: string; ref: string; name: string; brandId: string; brand: string; brandStatus: string; cat: string; made: string;
@@ -48,6 +49,7 @@ export function ShopPage(): React.ReactElement {
 }
 
 function Shop({ d, reload }: { d: ShopData; reload: () => void }): React.ReactElement {
+  const editCard = useEditCard('shop');
   const [tab, setTab] = useState<'p' | 'b'>('p');
   const layer = useLayer();
   const { refreshCounts } = useCms();
@@ -146,6 +148,7 @@ function Shop({ d, reload }: { d: ShopData; reload: () => void }): React.ReactEl
             search={['name', 'brand', 'ref']} add="Add product" onAdd={() => productForm(null)} onRow={(r) => productForm(r)}
             actions={[
               { l: 'Edit', i: 'pen', fn: (r) => productForm(r) },
+              { l: 'Edit card', i: 'image', ico: true, fn: (r) => editCard({ id: r.id, name: r.name, brand: r.brand, cat: r.cat, price: r.priceMinor / 100, stock: r.stock, made: r.made, status: r.status, rating: 'New', sold: r.sold }) },
               { l: 'Approve', c: 'ok', if: (r) => r.status === 'Pending', fn: (r) => { void act(r, 'approve', 'Live'); } },
               { l: 'Reject', c: 'no', if: (r) => r.status === 'Pending', fn: (r) => { void act(r, 'reject', 'Rejected'); } },
               { l: 'Hide', if: (r) => r.status === 'Live', fn: (r) => { void act(r, 'hide', 'Hidden'); } },
