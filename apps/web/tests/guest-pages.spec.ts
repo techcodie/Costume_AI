@@ -88,7 +88,7 @@ test.describe('a guest is offered only what a guest can use', () => {
     const { page, close } = await browserFor(browser, who);
     try {
       // A production they are not on is never the room shown, whatever the address asks for.
-      await page.goto(`/discussion?project=${other}`);
+      await page.goto(`/discussion?project=${other}&view=groups`);
       await pageReady(page);
       await expect(page.getByTestId('discussion')).toBeVisible();
       await expect(page.getByTestId('breadcrumbs')).not.toContainText('Not Theirs');
@@ -104,7 +104,7 @@ test.describe('a guest is offered only what a guest can use', () => {
     const { page, close } = await browserFor(browser, who);
     try {
       // On one production: nothing to switch to, and nothing offered.
-      await page.goto('/discussion');
+      await page.goto('/discussion?view=groups');
       await pageReady(page);
       const notice = page.getByTestId('room-connected');
       await expect(notice).toContainText('These are the groups for');
@@ -117,7 +117,7 @@ test.describe('a guest is offered only what a guest can use', () => {
         await sql`insert into project_members (org_id, project_id, user_id, role) values (${org.orgId}::uuid, ${id}::uuid, ${who.userId}::uuid, 'crew')`;
         return id;
       });
-      await page.goto('/discussion');
+      await page.goto('/discussion?view=groups');
       await pageReady(page);
       await expect(page.getByTestId('room-production')).toHaveCount(2);
       await expect(page.locator(`[data-testid="room-production"][data-project="${second}"]`)).toBeVisible();
@@ -128,7 +128,7 @@ test.describe('a guest is offered only what a guest can use', () => {
     // A member of the studio still switches production in the bar, and is told so.
     const member = await browserFor(browser, org);
     try {
-      await member.page.goto('/discussion');
+      await member.page.goto('/discussion?view=groups');
       await pageReady(member.page);
       await expect(member.page.getByTestId('room-connected')).toContainText('switch production in the bar above');
     } finally { await member.close(); }

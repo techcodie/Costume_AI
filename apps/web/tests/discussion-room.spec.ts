@@ -54,7 +54,7 @@ test('a group reaches its people: live in a second browser, on the bell, and by 
     return { userId: u?.id ?? '', token: signToken(u?.id ?? '', s?.id ?? '') };
   });
 
-  await page.goto('/discussion');
+  await page.goto('/discussion?view=groups');
   await expect(page.getByTestId('nav-discussion')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('room-connected')).toContainText('A message reaches the group');
   // The teacher's design (26 November 2026): the room opens on Create New Group, beside the groups; how a message
@@ -94,7 +94,7 @@ test('a group reaches its people: live in a second browser, on the bell, and by 
   try {
     await useSession(other, { ...org, userId: second.userId, token: second.token });
     const asha = await other.newPage();
-    await asha.goto('/discussion');
+    await asha.goto('/discussion?view=groups');
     await openGroup(asha, groupId);
     await expect(asha.getByTestId('room-empty')).toBeVisible();
 
@@ -147,7 +147,7 @@ test('a group reaches its people: live in a second browser, on the bell, and by 
 test('a team member with no email cannot be picked, and is said why', async ({ page, context }) => {
   const org = await seedOrg('room-noemail');
   await useSession(context, org);
-  await page.goto('/discussion');
+  await page.goto('/discussion?view=groups');
   await seedRecord(page, org.projectId, 'team', [{ ...keptMember('m-dir', 'Bilal Khan', '', 'Director'), department: 'Direction' }]);
   await page.reload();
   await page.getByTestId('room-new').click();
