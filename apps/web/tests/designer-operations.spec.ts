@@ -63,7 +63,7 @@ test('the Operations entries and Vendors are reachable from the sidebar', async 
   await clickSideItem(page, 'billing');
   await expect(page.getByTestId('nav-billing')).toHaveAttribute('aria-current', 'page');
   // Sir's 7 December Billing & Expenses app is the page now; its Overview tab is the one open.
-  await expect(page.locator('[data-testid="s7-billing"] [data-go="home"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('s7-bill-tab-home')).toHaveAttribute('aria-selected', 'true');
 });
 
 test.describe('billing', () => {

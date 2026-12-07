@@ -26,8 +26,9 @@ function Tile({ label, value, icon, cls, onGo, testid }: { label: string; value:
 }
 
 export function Home({ k, go, act }: { k: Kpis; go: (v: View, filter?: Filter) => void; act: (a: string) => void }): React.ReactElement {
-  const ac = (icon: IconName, label: string, a: string): React.ReactElement => (
-    <button type="button" data-act={a} onClick={() => act(a)}><Ico n={icon} /> {label}</button>
+  /* Two of his buttons share an action (Add Expense, Create Expense Entry; HSN Codes twice), so each is named by its own id. */
+  const ac = (icon: IconName, label: string, a: string, id: string): React.ReactElement => (
+    <button type="button" data-act={a} data-testid={`s7-bill-home-${id}`} onClick={() => act(a)}><Ico n={icon} /> {label}</button>
   );
   const sec = (icon: IconName, title: string, line: string, link: string, to: View, buttons: React.ReactNode, testid: string): React.ReactElement => (
     <div className={b('bx', 'sec')} data-testid={testid}>
@@ -57,15 +58,15 @@ export function Home({ k, go, act }: { k: Kpis; go: (v: View, filter?: Filter) =
       </div>
       <div className={b('g2')} style={{ marginBottom: 12 }}>
         {sec('doc', 'Sales', 'Create and manage all sales documents', 'View all sales →', 'sales',
-          <>{ac('doc', 'Create Tax Invoice', 'new:invoice')}{ac('doc', 'Create Quotation', 'new:quote')}{ac('doc', 'Create Credit Note', 'new:credit')}{ac('hash', 'HSN Codes', 'hsn')}</>, 's7-bill-sec-sales')}
+          <>{ac('doc', 'Create Tax Invoice', 'new:invoice', 'new-invoice')}{ac('doc', 'Create Quotation', 'new:quote', 'new-quote')}{ac('doc', 'Create Credit Note', 'new:credit', 'new-credit')}{ac('hash', 'HSN Codes', 'hsn', 'hsn-sales')}</>, 's7-bill-sec-sales')}
         {sec('cart', 'Purchases', 'Create and manage all purchase documents', 'View all purchases →', 'purchases',
-          <>{ac('doc', 'Create Purchase Invoice', 'new:purchase')}{ac('doc', 'Create Debit Note', 'new:debit')}{ac('hash', 'HSN Codes', 'hsn')}</>, 's7-bill-sec-purchases')}
+          <>{ac('doc', 'Create Purchase Invoice', 'new:purchase', 'new-purchase')}{ac('doc', 'Create Debit Note', 'new:debit', 'new-debit')}{ac('hash', 'HSN Codes', 'hsn', 'hsn-purchases')}</>, 's7-bill-sec-purchases')}
       </div>
       <div className={b('g2')}>
         {sec('wallet', 'Expenses', 'Track and manage business expenses', 'View all expenses →', 'expenses',
-          <>{ac('plus', 'Add Expense', 'expadd')}{ac('doc', 'Create Expense Entry', 'expadd')}{ac('tag', 'Expense Categories', 'cats')}{ac('up', 'Upload Bill', 'bill')}</>, 's7-bill-sec-expenses')}
+          <>{ac('plus', 'Add Expense', 'expadd', 'add-expense')}{ac('doc', 'Create Expense Entry', 'expadd', 'expense-entry')}{ac('tag', 'Expense Categories', 'cats', 'cats')}{ac('up', 'Upload Bill', 'bill', 'bill')}</>, 's7-bill-sec-expenses')}
         {sec('box', 'Product Management', 'Manage products, categories & inventory', 'Open →', 'products',
-          <>{ac('plus', 'Add Product', 'addprod')}{ac('grid', 'Product Catalog', 'catalog')}{ac('tag', 'Categories', 'pcats')}{ac('box', 'Inventory / Stock', 'stock')}</>, 's7-bill-sec-products')}
+          <>{ac('plus', 'Add Product', 'addprod', 'add-product')}{ac('grid', 'Product Catalog', 'catalog', 'catalog')}{ac('tag', 'Categories', 'pcats', 'pcats')}{ac('box', 'Inventory / Stock', 'stock', 'stock')}</>, 's7-bill-sec-products')}
       </div>
     </div>
   );
@@ -98,7 +99,7 @@ export function DocList({ data, side, filter, setFilter, q, setQ, onNew, onOpen,
         <input className={b('search')} placeholder={`Search number or ${side === 'sales' ? 'customer' : 'supplier'}`} aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
         <span style={{ flex: 1 }} />
         {kinds.map(([t, n], i) => (
-          <button key={t} type="button" className={b('btn', i > 0 && 'sec2')} disabled={ro} data-act={`new:${t}`} onClick={() => onNew(t)}><Ico n="plus" /> {n}</button>
+          <button key={t} type="button" className={b('btn', i > 0 && 'sec2')} disabled={ro} data-act={`new:${t}`} data-testid={`s7-bill-new-${t}`} onClick={() => onNew(t)}><Ico n="plus" /> {n}</button>
         ))}
       </div>
       <div className={b('bx')} style={{ padding: '10px 14px' }}>
@@ -145,7 +146,7 @@ export function ExpenseList({ data, period, onAdd, onDelete, ro }: {
       <div className={b('bar')}>
         <b style={{ font: '600 14px var(--obl-fb)' }} data-testid="s7-bill-expenses-total">Expenses · {moneyOf(total)}</b>
         <span style={{ flex: 1 }} />
-        <button type="button" className={b('btn')} disabled={ro} onClick={onAdd}><Ico n="plus" /> Add Expense</button>
+        <button type="button" className={b('btn')} disabled={ro} onClick={onAdd} data-testid="s7-bill-expenses-add"><Ico n="plus" /> Add Expense</button>
       </div>
       <div className={b('g2')} style={{ gridTemplateColumns: '1.5fr 1fr' }}>
         <div className={b('bx')} style={{ padding: '10px 14px' }}>
@@ -192,7 +193,7 @@ export function Products({ data, sub, setSub, onAdd, onStock, ro }: {
   const nav = (
     <div className={b('sub')}>
       {([['catalog', 'Product Catalog'], ['stock', 'Inventory / Stock'], ['pcats', 'Categories']] as const).map(([k, label]) => (
-        <button key={k} type="button" className={b(sub === k && 'on')} data-sub={k} onClick={() => setSub(k)}>{label}</button>
+        <button key={k} type="button" className={b(sub === k && 'on')} data-sub={k} data-testid={`s7-bill-products-${k}`} onClick={() => setSub(k)}>{label}</button>
       ))}
     </div>
   );
@@ -271,7 +272,7 @@ export function BankView({ data, tab, setTab, onAddBank, onImport, onMatch, onIg
   const nav = (
     <div className={b('sub')}>
       {([['overview', 'Overview'], ['banks', 'Banks'], ['stmt', 'Bank Statements'], ['recon', 'Statement Reconciliation']] as const).map(([k, label]) => (
-        <button key={k} type="button" className={b(tab === k && 'on')} data-bt={k} onClick={() => setTab(k)}>{label}</button>
+        <button key={k} type="button" className={b(tab === k && 'on')} data-bt={k} data-testid={`s7-bill-bank-${k}`} onClick={() => setTab(k)}>{label}</button>
       ))}
     </div>
   );
