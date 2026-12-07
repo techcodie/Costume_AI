@@ -10499,6 +10499,145 @@ describe('sir’s CMS, messaging (0166)', () => {
   });
 });
 
+describe('sir’s CMS, our content (0167)', () => {
+  type Over = Record<string, string | number | boolean | null>;
+  const sha = (c: string): string => c.repeat(64);
+
+  it.each([
+    ['cms_images_sha_shape', { sha256: 'not-a-sha' }],
+    ['cms_images_type_valid', { content_type: 'image/gif' }],
+    ['cms_images_size_valid', { byte_size: 0 }],
+    ['cms_images_size_valid', { byte_size: 8388609 }],
+    ['cms_images_purpose_shape', { purpose: 'Has Spaces' }],
+  ] as [string, Over][])('%s refuses its bad image', async (name, over) => {
+    await expectCheckViolation(name, () => sql`insert into cms_images ${sql({ sha256: sha('1'), content_type: 'image/png', byte_size: 1000, purpose: 'design', ...over })}`);
+  });
+
+  it('keeps a design that is free and one that is paid', async () => {
+    await expect(sql`insert into cms_designs (title, category, price_rupees, status) values ('Court lehenga', 'Pattern', 0, 'Published')`).resolves.toBeDefined();
+    await expect(sql`insert into cms_designs (title, category, price_rupees, status) values ('Greatcoat', 'Tech pack', 4500, 'In review')`).resolves.toBeDefined();
+  });
+  it.each([
+    ['cms_designs_title_usable', { title: '   ' }],
+    ['cms_designs_title_usable', { title: 'x'.repeat(121) }],
+    ['cms_designs_category_valid', { category: 'Sketch' }],
+    ['cms_designs_price_range', { price_rupees: -1 }],
+    ['cms_designs_status_valid', { status: 'Live' }],
+  ] as [string, Over][])('%s refuses its bad design', async (name, over) => {
+    await expectCheckViolation(name, () => sql`insert into cms_designs ${sql({ title: 'Royal bandhgala', category: 'Fit sheet', price_rupees: 0, status: 'Draft', ...over })}`);
+  });
+
+  it('keeps merchandise at ₹2,000 exactly', async () => {
+    await expect(sql`insert into cms_merch_products (name, product_type, price_rupees, moq, template) values ('Poster', 'Poster', 2000, 25, 'Flat mockup')`).resolves.toBeDefined();
+  });
+  it.each([
+    ['cms_merch_products_name_usable', { name: '' }],
+    ['cms_merch_products_type_valid', { product_type: 'Sticker' }],
+    // His rule: merchandise prices start at ₹2,000.
+    ['cms_merch_products_price_floor', { price_rupees: 1999 }],
+    ['cms_merch_products_moq_range', { moq: 0 }],
+    ['cms_merch_products_stock_range', { stock: -1 }],
+    ['cms_merch_products_sold_counted', { sold: -1 }],
+    ['cms_merch_products_template_valid', { template: 'Photoshop' }],
+    ['cms_merch_products_status_valid', { status: 'Published' }],
+  ] as [string, Over][])('%s refuses its bad product', async (name, over) => {
+    await expectCheckViolation(name, () => sql`insert into cms_merch_products ${sql({ name: 'Film T-shirt', product_type: 'T-shirt', price_rupees: 2100, moq: 25, template: 'Fabric.js canvas', ...over })}`);
+  });
+
+  it('keeps a component with no region', async () => {
+    await expect(sql`insert into cms_components (name, group_name, era, region) values ('Zardozi', 'Embroideries', 'Mughal', null)`).resolves.toBeDefined();
+  });
+  it.each([
+    ['cms_components_name_usable', { name: ' ' }],
+    ['cms_components_group_valid', { group_name: 'Footwear' }],
+    ['cms_components_era_valid', { era: 'Victorian' }],
+    ['cms_components_region_usable', { region: '  ' }],
+    ['cms_components_status_valid', { status: 'In review' }],
+  ] as [string, Over][])('%s refuses its bad component', async (name, over) => {
+    await expectCheckViolation(name, () => sql`insert into cms_components ${sql({ name: 'Ajrakh', group_name: 'Prints', era: 'Regional', region: 'Kutch', ...over })}`);
+  });
+
+  const chart = (over: { name?: string; unit?: string; note?: string; headers?: unknown; sizes?: unknown }) => () => sql`
+    insert into cms_size_charts (name, unit, note, headers, sizes) values (
+      ${over.name ?? `Chart ${Math.random().toString(36).slice(2)}`}, ${over.unit ?? 'cm'}, ${over.note ?? ''},
+      ${sql.json((over.headers ?? ['Size', 'Chest', 'Waist']) as never)}, ${sql.json((over.sizes ?? [['S', 86, null], ['M', 91.5, 77]]) as never)})`;
+  it('keeps a chart with an empty cell and a chart with no sizes yet', async () => {
+    await expect(chart({})()).resolves.toBeDefined();
+    await expect(chart({ sizes: [] })()).resolves.toBeDefined();
+  });
+  it('refuses a blank name, a unit he does not offer and a sprawling note', async () => {
+    await expectCheckViolation('cms_size_charts_name_usable', chart({ name: '  ' }));
+    await expectCheckViolation('cms_size_charts_unit_valid', chart({ unit: 'mm' }));
+    await expectCheckViolation('cms_size_charts_note_bounded', chart({ note: 'x'.repeat(1001) }));
+  });
+  it.each([
+    ['a lone label column', { headers: ['Size'], sizes: [] }],
+    ['an unnamed column', { headers: ['Size', ' '] }],
+    ['a column named twice', { headers: ['Size', 'Chest', 'chest'] }],
+    ['a size shorter than the titles', { sizes: [['S', 86]] }],
+    ['a size with no label', { sizes: [['', 86, 70]] }],
+    ['a size named twice', { sizes: [['S', 86, 70], ['s', 90, 74]] }],
+    ['a cell that is words', { sizes: [['S', 'large', 70]] }],
+    ['a cell past 999', { sizes: [['S', 1000, 70]] }],
+    ['a negative cell', { sizes: [['S', -1, 70]] }],
+    ['titles that are not a list', { headers: { a: 'Size' } }],
+  ] as [string, { headers?: unknown; sizes?: unknown }][])('cms_size_charts_shape refuses %s', async (_what, over) => {
+    await expectCheckViolation('cms_size_charts_shape', chart(over));
+  });
+
+  it.each([
+    ['cms_measurements_name_usable', { name: '' }],
+    ['cms_measurements_area_valid', { body_area: 'Torso' }],
+    ['cms_measurements_unit_valid', { unit: 'mm' }],
+    ['cms_measurements_how_bounded', { how: 'x'.repeat(1001) }],
+    ['cms_measurements_status_valid', { status: 'Live' }],
+  ] as [string, Over][])('%s refuses its bad measurement', async (name, over) => {
+    await expectCheckViolation(name, () => sql`insert into cms_measurements ${sql({ name: `Measure ${Math.random().toString(36).slice(2)}`, body_area: 'Upper body', position: 99, ...over })}`);
+  });
+  it('his 22 definitions are there, word for word, ten of them required', async () => {
+    const rows = await sql<{ name: string; required: boolean; how: string }[]>`select name, required, how from cms_measurements where position between 1 and 22 order by position`;
+    expect(rows).toHaveLength(22);
+    expect(rows.filter((r) => r.required).map((r) => r.name)).toEqual(['Chest', 'Bust', 'Under bust', 'Waist', 'Shoulder', 'Across back', 'Sleeve length', 'Armhole', 'Bicep', 'Height']);
+    expect(rows.find((r) => r.name === 'Head circumference')?.how).toBe('Around the forehead, above the ears (for pagdi and caps).');
+  });
+
+  it('refuses an event he does not count, and one that names the wrong item', async () => {
+    const [d] = await sql<{ id: string }[]>`insert into cms_designs (title, category) values ('Waistcoat set', 'Style board') returning id`;
+    const [c] = await sql<{ id: string }[]>`insert into cms_components (name, group_name, era) values ('Bandhani', 'Prints', 'Regional') returning id`;
+    await expect(sql`insert into cms_content_events (kind, design_id) values ('design_download', ${d?.id ?? ''})`).resolves.toBeDefined();
+    await expectCheckViolation('cms_content_events_kind_valid', () => sql`insert into cms_content_events (kind, design_id) values ('design_view', ${d?.id ?? ''})`);
+    await expectCheckViolation('cms_content_events_names_its_item', () => sql`insert into cms_content_events (kind, component_id) values ('design_download', ${c?.id ?? ''})`);
+    await expectCheckViolation('cms_content_events_names_its_item', () => sql`insert into cms_content_events (kind) values ('component_save')`);
+    await expectCheckViolation('cms_content_events_names_its_item', () => sql`insert into cms_content_events (kind, design_id, component_id) values ('component_save', ${d?.id ?? ''}, ${c?.id ?? ''})`);
+  });
+
+  const card = (over: { kind?: string; item?: string; style?: unknown }) => () => sql`
+    insert into cms_card_styles (kind, item_id, style) values (${over.kind ?? 'ds'}, ${over.item ?? `item-${Math.random().toString(36).slice(2)}`},
+      ${sql.json((over.style ?? { accent: '#6a4fd0', rad: 16, sB: true, img: '' }) as never)})`;
+  it('keeps his card style, and an empty one', async () => {
+    await expect(card({ style: { sub: 'For the court scenes', desc: '', tag: 'Bestseller', badge: '', btn: 'View details', icon: 'pen', accent: '#6a4fd0',
+      auto: true, hover: '#6a4fd0', bg: '#ffffff', rad: 16, img: sha('b'), sB: true, sP: true, sM: true, sT: true, sD: true, sBtn: true } })()).resolves.toBeDefined();
+    await expect(card({ style: {} })()).resolves.toBeDefined();
+  });
+  it('refuses a kind he does not edit and an item named by anything but its identity', async () => {
+    await expectCheckViolation('cms_card_styles_kind_valid', card({ kind: 'blog' }));
+    await expectCheckViolation('cms_card_styles_item_shape', card({ item: 'row 3' }));
+  });
+  it.each([
+    ['a list', ['accent']],
+    ['a key he does not have', { glow: true }],
+    ['a colour that is a word', { accent: 'purple' }],
+    ['roundness past his slider', { rad: 29 }],
+    ['half a pixel of roundness', { rad: 3.5 }],
+    ['an icon he does not offer', { icon: 'rocket' }],
+    ['a switch that is a word', { sB: 'yes' }],
+    ['an image that is a path', { img: 'cms/../orgs/x' }],
+    ['a description past its length', { desc: 'x'.repeat(401) }],
+  ] as [string, unknown][])('cms_card_styles_style_valid refuses %s', async (_what, style) => {
+    await expectCheckViolation('cms_card_styles_style_valid', card({ style }));
+  });
+});
+
 describe('sir’s CMS, the people (0165)', () => {
   const person = async (email: string): Promise<string> => (await sql<{ id: string }[]>`insert into users (email) values (${email}) returning id`)[0]?.id ?? '';
 
@@ -11792,6 +11931,42 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['cms_messages', 'body', 'cms_messages_body_usable'],
     ['cms_messages', 'status', 'cms_messages_status_valid'],
     ['cms_messages', 'status', 'cms_messages_failed_says_why'],
+    // 0167: bare expressions over these columns, sound only while each is NOT NULL.
+    ['cms_images', 'sha256', 'cms_images_sha_shape'],
+    ['cms_images', 'content_type', 'cms_images_type_valid'],
+    ['cms_images', 'byte_size', 'cms_images_size_valid'],
+    ['cms_images', 'purpose', 'cms_images_purpose_shape'],
+    ['cms_designs', 'title', 'cms_designs_title_usable'],
+    ['cms_designs', 'category', 'cms_designs_category_valid'],
+    ['cms_designs', 'price_rupees', 'cms_designs_price_range'],
+    ['cms_designs', 'status', 'cms_designs_status_valid'],
+    ['cms_merch_products', 'name', 'cms_merch_products_name_usable'],
+    ['cms_merch_products', 'product_type', 'cms_merch_products_type_valid'],
+    ['cms_merch_products', 'price_rupees', 'cms_merch_products_price_floor'],
+    ['cms_merch_products', 'moq', 'cms_merch_products_moq_range'],
+    ['cms_merch_products', 'stock', 'cms_merch_products_stock_range'],
+    ['cms_merch_products', 'sold', 'cms_merch_products_sold_counted'],
+    ['cms_merch_products', 'template', 'cms_merch_products_template_valid'],
+    ['cms_merch_products', 'status', 'cms_merch_products_status_valid'],
+    ['cms_components', 'name', 'cms_components_name_usable'],
+    ['cms_components', 'group_name', 'cms_components_group_valid'],
+    ['cms_components', 'era', 'cms_components_era_valid'],
+    ['cms_components', 'status', 'cms_components_status_valid'],
+    ['cms_size_charts', 'name', 'cms_size_charts_name_usable'],
+    ['cms_size_charts', 'unit', 'cms_size_charts_unit_valid'],
+    ['cms_size_charts', 'note', 'cms_size_charts_note_bounded'],
+    ['cms_size_charts', 'headers', 'cms_size_charts_shape'],
+    ['cms_size_charts', 'sizes', 'cms_size_charts_shape'],
+    ['cms_measurements', 'name', 'cms_measurements_name_usable'],
+    ['cms_measurements', 'body_area', 'cms_measurements_area_valid'],
+    ['cms_measurements', 'unit', 'cms_measurements_unit_valid'],
+    ['cms_measurements', 'how', 'cms_measurements_how_bounded'],
+    ['cms_measurements', 'status', 'cms_measurements_status_valid'],
+    ['cms_content_events', 'kind', 'cms_content_events_kind_valid'],
+    ['cms_content_events', 'kind', 'cms_content_events_names_its_item'],
+    ['cms_card_styles', 'kind', 'cms_card_styles_kind_valid'],
+    ['cms_card_styles', 'item_id', 'cms_card_styles_item_shape'],
+    ['cms_card_styles', 'style', 'cms_card_styles_style_valid'],
     ['health_checks', 'check_key', 'health_checks_key_valid'],
     ['health_checks', 'state', 'health_checks_state_valid'],
     ['health_checks', 'ok', 'health_checks_ok_is_state'],
@@ -14284,6 +14459,20 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'orgs_house_type_valid', 'orgs_founded_year_range',
       /* 0172, 0173 · a notes limit and extra storage open on IS NULL; the backup request's CHECK decides its key first. */
       'users_notes_limit_range', 'subscriptions_extra_storage_range', 'platform_settings_backup_request',
+      /*
+       * 0167 · our content. Every column these read bare is NOT NULL (pinned above); a component's region opens on
+       * IS NULL; the chart's shape and the card's style are functions over NOT NULL jsonb that answer false, never
+       * NULL, for what they refuse; an event's "names its item" decides each id with IS [NOT] NULL, which is total.
+       */
+      'cms_images_sha_shape', 'cms_images_type_valid', 'cms_images_size_valid', 'cms_images_purpose_shape',
+      'cms_designs_title_usable', 'cms_designs_category_valid', 'cms_designs_price_range', 'cms_designs_status_valid',
+      'cms_merch_products_name_usable', 'cms_merch_products_type_valid', 'cms_merch_products_price_floor', 'cms_merch_products_moq_range',
+      'cms_merch_products_stock_range', 'cms_merch_products_sold_counted', 'cms_merch_products_template_valid', 'cms_merch_products_status_valid',
+      'cms_components_name_usable', 'cms_components_group_valid', 'cms_components_era_valid', 'cms_components_region_usable', 'cms_components_status_valid',
+      'cms_size_charts_name_usable', 'cms_size_charts_unit_valid', 'cms_size_charts_note_bounded', 'cms_size_charts_shape',
+      'cms_measurements_name_usable', 'cms_measurements_area_valid', 'cms_measurements_unit_valid', 'cms_measurements_how_bounded',
+      'cms_measurements_status_valid', 'cms_content_events_kind_valid', 'cms_content_events_names_its_item',
+      'cms_card_styles_kind_valid', 'cms_card_styles_item_shape', 'cms_card_styles_style_valid',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
