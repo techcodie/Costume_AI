@@ -209,8 +209,8 @@ describe('active now', () => {
     await seen('a', 1);
     await seen('a2', 30);
     await seen('b', 0);
-    const r = (await call('a', 'GET', '/v1/people/active')).json() as { activeNow: number; userIds: string[]; minutes: number };
-    expect(r).toEqual({ minutes: 5, activeNow: 1, userIds: [users['a']?.id] });
+    const r = (await call('a', 'GET', '/v1/people/active')).json() as { activeNow: number; userIds: string[]; minutes: number; designers: number };
+    expect(r).toEqual({ minutes: 5, activeNow: 1, userIds: [users['a']?.id], designers: 0 });
     const theirs = (await call('b', 'GET', '/v1/people/active')).json() as { userIds: string[] };
     expect(theirs.userIds).toEqual([users['b']?.id]);
   });
@@ -362,6 +362,7 @@ describe('crew requirements', () => {
     expect((await call('free', 'POST', '/v1/community/mine/publish')).statusCode).toBeLessThan(300);
     const t = ((await call('a', 'GET', '/v1/gigs')).json() as { talent: { name: string; kycVerified: boolean; whatsapp: string | null; mine: boolean }[] }).talent;
     expect(t.find((x) => x.name === 'Imran')).toMatchObject({ kycVerified: true, whatsapp: '+919000011111', mine: false });
+    expect((await call('a', 'GET', '/v1/people/active')).json().designers).toBe(1);
     await owner`update users set kyc_status = 'pending' where id = ${free}::uuid`;
     const again = ((await call('a', 'GET', '/v1/gigs')).json() as { talent: { name: string; kycVerified: boolean }[] }).talent;
     expect(again.find((x) => x.name === 'Imran')?.kycVerified).toBe(false);

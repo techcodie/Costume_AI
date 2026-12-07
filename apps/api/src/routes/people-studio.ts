@@ -3,7 +3,7 @@
  * header, the Global forum, Tailor Requests' directory and Freelance gigs
  * read and write that no route did before (0177).
  *
- *   GET    /v1/people/active                     how many of this studio used it in the last 5 minutes, and who
+ *   GET    /v1/people/active                     how many of this studio used it in the last 5 minutes, and who; the directory's size
  *
  *   GET    /v1/forum?country=IN                  every country's discussion count and who is online there; that country's posts
  *   POST   /v1/forum/posts                       {country, title, body?}           start a discussion (20 a day per person)
@@ -119,7 +119,9 @@ export function registerPeopleStudio(app: FastifyInstance, orgRoute: OrgRouteWra
   /* ── presence ── */
   app.get('/v1/people/active', orgRoute(async ({ tx }) => {
     const ids = await activeIds(tx);
-    return { minutes: ACTIVE_MINUTES, activeNow: ids.length, userIds: ids };
+    // The Designer directory's size: published portfolios, a sample not counted as a designer.
+    const [d] = await tx<{ n: number }[]>`select count(*)::int as n from public_portfolios where not is_sample`;
+    return { minutes: ACTIVE_MINUTES, activeNow: ids.length, userIds: ids, designers: d?.n ?? 0 };
   }));
 
   /* ── the Global forum ── */
