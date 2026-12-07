@@ -314,7 +314,7 @@ export function StudioShell({
     if (e.kind === 'research') return rs;
     if (e.kind === 'menu') return nb(e.k, e.label);
     return (
-      <Link key={e.id} href={e.href} className={`sv-nb sv-a${e.href === `/p/${active}` ? ' sv-on' : ''}`} data-k={addedKey(e.id)} data-testid={`menu-${addedKey(e.id)}`}>
+      <Link key={e.id} href={e.href} className={`sv-nb sv-a${`p-${e.href.replace(/^\/p\//, '')}` === active ? ' sv-on' : ''}`} data-k={addedKey(e.id)} data-testid={`menu-${addedKey(e.id)}`}>
         <span className="sv-nn">{String(barNo.get(e.id) ?? 0).padStart(2, '0')}</span>
         <span className="sv-tx">{e.label}</span>
       </Link>
