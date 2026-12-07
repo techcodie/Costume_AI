@@ -43,8 +43,15 @@ export async function cmsJson<T>(tx: OrgTx, request: FastifyRequest, reply: Defe
   return cms(tx, request, reply, async (sp) => (await call(sp))[0]?.v as T);
 }
 
-export const isReply = (x: unknown): x is DeferredReply =>
-  typeof x === 'object' && x !== null && 'sent' in x && 'code' in x && typeof (x as { code: unknown }).code === 'function';
+/**
+ * Did the call come back as a refusal (the reply viaAdmin already sent) rather than a value? A value read
+ * from the database is JSON and never carries functions; a DeferredReply is three of them.
+ */
+export const isReply = (x: unknown): x is DeferredReply => {
+  if (typeof x !== 'object' || x === null) return false;
+  const r = x as Record<string, unknown>;
+  return typeof r['code'] === 'function' && typeof r['send'] === 'function' && typeof r['header'] === 'function';
+};
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 

@@ -6791,6 +6791,37 @@ export const userEvents = pgTable('user_events', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** 0166 · sir's message templates: his eight, each with its channels. Functions only. */
+export const cmsMessageTemplates = pgTable('cms_message_templates', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  key: text('key').notNull(),
+  name: text('name').notNull(),
+  event: text('event').notNull(),
+  body: text('body').notNull(),
+  whatsapp: boolean('whatsapp').notNull().default(true),
+  email: boolean('email').notNull().default(true),
+  sms: boolean('sms').notNull().default(false),
+  updatedBy: uuid('updated_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0166 · every message sent from sir's panel, one row per channel per person. Functions only. */
+export const cmsMessages = pgTable('cms_messages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  channel: text('channel').notNull(),
+  template: text('template').notNull(),
+  toUser: uuid('to_user'),
+  toLabel: text('to_label').notNull(),
+  toAddress: text('to_address'),
+  subject: text('subject'),
+  body: text('body').notNull(),
+  status: text('status').notNull(),
+  error: text('error'),
+  mailId: uuid('mail_id'),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** 0164 · sir's Roles and permissions: which of eight modules each role opens. Super admin is every module and not stored. */
 export const cmsRolePermissions = pgTable('cms_role_permissions', {
   role: text('role').notNull(),

@@ -10454,6 +10454,32 @@ describe('design mapping (0163)', () => {
   });
 });
 
+describe('sir’s CMS, messaging (0166)', () => {
+  it.each([
+    ['cms_message_templates_key_shape', { key: 'Has Spaces' }],
+    ['cms_message_templates_name_usable', { name: ' ' }],
+    ['cms_message_templates_event_usable', { event: '' }],
+    ['cms_message_templates_body_usable', { body: '   ' }],
+  ] as [string, Record<string, string>][])('%s refuses its bad template', async (name, over) => {
+    await expectCheckViolation(name, () => sql`insert into cms_message_templates ${sql({ key: 'test_tpl', name: 'Test', event: 'System', body: 'Hello', ...over })}`);
+  });
+
+  const msg = (over: Record<string, string | null>) => () => sql`insert into cms_messages ${sql({ channel: 'SMS', template: 'Manual message', to_label: 'Asha', body: 'Hi', status: 'Failed', error: 'SMS is not connected yet.', ...over })}`;
+  it.each([
+    ['cms_messages_channel_valid', { channel: 'Pigeon' }],
+    ['cms_messages_template_usable', { template: ' ' }],
+    ['cms_messages_to_label_usable', { to_label: '' }],
+    ['cms_messages_body_usable', { body: '  ' }],
+    ['cms_messages_status_valid', { status: 'Delivered', error: null }],
+    // Failed says why; nothing else does.
+    ['cms_messages_failed_says_why', { status: 'Failed', error: null }],
+    ['cms_messages_failed_says_why', { channel: 'Email', status: 'Queued', error: 'oops' }],
+    ['cms_messages_mail_is_email', { mail_id: '00000000-0000-4000-8000-000000000001' }],
+  ] as [string, Record<string, string | null>][])('%s refuses its bad message', async (name, over) => {
+    await expectCheckViolation(name, msg(over));
+  });
+});
+
 describe('sir’s CMS, the people (0165)', () => {
   const person = async (email: string): Promise<string> => (await sql<{ id: string }[]>`insert into users (email) values (${email}) returning id`)[0]?.id ?? '';
 
@@ -11736,6 +11762,17 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['user_events', 'action', 'user_events_action_usable'],
     ['user_events', 'level', 'user_events_level_valid'],
     ['user_events', 'device', 'user_events_device_shape'],
+    // 0166: bare expressions over these columns, sound only while each is NOT NULL.
+    ['cms_message_templates', 'key', 'cms_message_templates_key_shape'],
+    ['cms_message_templates', 'name', 'cms_message_templates_name_usable'],
+    ['cms_message_templates', 'event', 'cms_message_templates_event_usable'],
+    ['cms_message_templates', 'body', 'cms_message_templates_body_usable'],
+    ['cms_messages', 'channel', 'cms_messages_channel_valid'],
+    ['cms_messages', 'template', 'cms_messages_template_usable'],
+    ['cms_messages', 'to_label', 'cms_messages_to_label_usable'],
+    ['cms_messages', 'body', 'cms_messages_body_usable'],
+    ['cms_messages', 'status', 'cms_messages_status_valid'],
+    ['cms_messages', 'status', 'cms_messages_failed_says_why'],
     ['health_checks', 'check_key', 'health_checks_key_valid'],
     ['health_checks', 'state', 'health_checks_state_valid'],
     ['health_checks', 'ok', 'health_checks_ok_is_state'],
@@ -14217,6 +14254,13 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'user_kyc_documents_type_valid', 'login_events_device_shape', 'login_events_place_needs_person',
       'user_events_module_usable', 'user_events_action_usable', 'user_events_item_usable', 'user_events_path_shape',
       'user_events_level_valid', 'user_events_device_shape', 'user_events_ms_range',
+      /*
+       * 0166 · messaging. Every template column and a message's channel, template, label, body and status are NOT
+       * NULL (pinned above); "failed says why" compares two total booleans; "mail is email" opens on IS NULL.
+       */
+      'cms_message_templates_key_shape', 'cms_message_templates_name_usable', 'cms_message_templates_event_usable',
+      'cms_message_templates_body_usable', 'cms_messages_channel_valid', 'cms_messages_template_usable', 'cms_messages_to_label_usable',
+      'cms_messages_body_usable', 'cms_messages_status_valid', 'cms_messages_failed_says_why', 'cms_messages_mail_is_email',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
