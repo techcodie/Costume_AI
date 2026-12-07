@@ -10,15 +10,20 @@
  * Signed out: the five services, how to reach the team (the care settings —
  * never a number written into the page), and the sign-in. Sending a request
  * needs an account: it is kept under a studio and answered to its email.
+ *
+ * Above them, signed in or out, sir's Consult us banners that an admin has
+ * switched on in his CMS (0169; components/site/ConsultBanners.tsx).
  */
 import Link from 'next/link';
 
 import { PageShell } from '../../components/PageShell';
+import { ConsultBanners } from '../../components/site/ConsultBanners';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { telHref } from '../../lib/care';
 import { readPublicCare } from '../../lib/care-server';
 import { CONSULT_CAPTION, CONSULT_KEYS, consultMenuItem, dayTime, type ConsultMine, type ConsultServiceDef } from '../../lib/consult';
 import { apiFetch, readSession } from '../../lib/proxy';
+import { readSiteBanners } from '../../lib/site-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,12 +53,15 @@ function ServiceCards({ about, linked }: { about: ReadonlyMap<string, string>; l
 
 export default async function Consult(): Promise<React.ReactElement> {
   const session = await readSession();
+  /* A failed read shows no banners: they are the team's words, not part of the page's job. */
+  const banners = (await readSiteBanners()) ?? [];
   if (session === null) {
     const contacts = await readPublicCare();
     return (
       <PageShell active="consult-us" title={TITLE} crumb="Not signed in">
         <div className="pc-root pc-own" data-testid="consult-signed-out">
           <div className="pc-wrap">
+            <ConsultBanners banners={banners} />
             <p className="pc-mut" style={{ marginBottom: 14 }}>{CONSULT_CAPTION} Sign in to send a request — the team replies to your account’s email, and you can see where it has got to here.</p>
             <ServiceCards about={new Map()} linked={false} />
             <div className="pc-card" style={{ marginTop: 16 }} data-testid="consult-reach">
@@ -88,6 +96,7 @@ export default async function Consult(): Promise<React.ReactElement> {
           <div className="pc-lab">Consult us</div>
           <h1 style={{ fontSize: 40, margin: '4px 0 6px' }}>Consult <em>us</em></h1>
           <p className="pc-mut" style={{ marginBottom: 16 }}>{CONSULT_CAPTION}</p>
+          <ConsultBanners banners={banners} />
           <ServiceCards about={about} linked />
           <div className="pc-card" style={{ marginTop: 18 }} data-testid="consult-mine">
             <div className="pc-lab">Your requests</div>
