@@ -30,7 +30,10 @@
  *
  * 4. NO SCREENPLAY MATERIAL, NO BINARIES. The script is a corpus fixture parsed
  *    for real. Images are solid-colour PNGs built in memory and written through
- *    `storage.put` at a key `storageKeyFor` derives. Nothing is committed.
+ *    `storage.put` at a key `storageKeyFor` derives. Nothing is committed. The
+ *    one picture source outside memory is tier T: sir's own design file, read
+ *    where it lives on the machine and stored for the demo account only —
+ *    neither the file nor any picture from it is ever in the repo.
  *
  * ── WHAT IS DERIVED, NOT WRITTEN ──
  *
@@ -52,9 +55,10 @@
  * the design doc proves it did.
  */
 import { createHash, randomBytes } from 'node:crypto';
-import { deflateSync } from 'node:zlib';
+import { deflateSync, inflateSync } from 'node:zlib';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
@@ -116,10 +120,10 @@ export const DEMO = {
 } as const;
 
 /**
- * THE FLAT COLOURS THE EARLIER TIERS DRAW, named once. Tiers E, G, H and P fill
- * their images with these; tier R recognises exactly those images by
- * recomputing them, and only those, so a picture somebody uploaded since is
- * never replaced.
+ * THE FLAT COLOURS THE EARLIER TIERS DRAW, named once. Tiers E, G, H, I, K, N,
+ * O and P fill their images with these; tiers R and T recognise exactly those
+ * images by recomputing them, and only those, so a picture somebody uploaded
+ * since is never replaced.
  */
 const FLAT = {
   /** Tier E's moodboard images, `png(96, 64)`. */
@@ -135,6 +139,14 @@ const FLAT = {
   requestPhoto: [0x8a, 0x5a, 0x0e],
   /** Tier P's measurement-guide image, `png(120, 160)`. */
   guide: [0x2f, 0x4f, 0x6a],
+  /** Tier I's closet pieces, `png(80, 100)`, the i-th of eight. */
+  closet: (i: number): [number, number, number] => [0x6b + i * 9, 0x5a + i * 5, 0x4a + i * 7],
+  /** Tier K's reference images and styling saves, `png(80, 100)`, the i-th of seven. */
+  reference: (i: number): [number, number, number] => [0x8a - i * 11, 0x4b + i * 13, 0x3c + i * 17],
+  /** Tier N's portfolio and listing images, `png(90, 120)`, the k-th of eighteen, counted from 1. */
+  talent: (k: number): [number, number, number] => [(0x30 + k * 23) % 256, (0x60 + k * 37) % 256, (0x50 + k * 11) % 256],
+  /** Tier O's production cover, `png(160, 90)`. */
+  cover: [0x1b, 0x3a, 0x5c],
 } as const;
 
 export interface StorageConfig {
@@ -221,6 +233,7 @@ export async function seedDemo(
     await tierQ(sql, leads, options.webOrigin ?? null, log);
     await tierR(sql, storage, core, log);
     await tierS(sql, storage, core, leads, log);
+    await tierT(sql, storage, core, log);
     if (options.analyse) await analyses(sql, orgContext, analyse, scriptId, log);
     else log('  analyses  skipped (--no-analyse) — scene_analyses left empty, which is honest');
     return await counts(sql);
@@ -1263,7 +1276,7 @@ async function tierI(
   ];
   const images = [];
   for (const [i] of CLOSET.entries()) {
-    const bytes = png(80, 100, [0x6b + i * 9, 0x5a + i * 5, 0x4a + i * 7]);
+    const bytes = png(80, 100, FLAT.closet(i));
     const sha = createHash('sha256').update(bytes).digest('hex');
     const key = core.storageKeyFor(DEV.orgId, DEV.projectId, sha);
     await storage.put(key, new Uint8Array(bytes), 'image/png');
@@ -1390,7 +1403,7 @@ async function tierK(
   if (Number(present?.n ?? 0) > 0) { log('  tier K  already present — not re-seeded'); return; }
   const [, maria] = leads as [Lead, Lead, Lead];
   const image = async (i: number): Promise<{ key: string; sha: string; size: number }> => {
-    const bytes = png(80, 100, [0x8a - i * 11, 0x4b + i * 13, 0x3c + i * 17]);
+    const bytes = png(80, 100, FLAT.reference(i));
     const sha = createHash('sha256').update(bytes).digest('hex');
     const key = core.storageKeyFor(DEV.orgId, DEV.projectId, sha);
     await storage.put(key, new Uint8Array(bytes), 'image/png');
@@ -1603,7 +1616,7 @@ async function tierN(
   let k = 0;
   const image = async (): Promise<{ key: string; sha: string; size: number }> => {
     k += 1;
-    const bytes = png(90, 120, [(0x30 + k * 23) % 256, (0x60 + k * 37) % 256, (0x50 + k * 11) % 256]);
+    const bytes = png(90, 120, FLAT.talent(k));
     const sha = createHash('sha256').update(bytes).digest('hex');
     const key = core.storageKeyFor(DEV.orgId, DEV.projectId, sha);
     await storage.put(key, new Uint8Array(bytes), 'image/png');
@@ -1695,7 +1708,7 @@ async function tierO(
 ): Promise<void> {
   const [present] = await sql<{ n: string }[]>`select count(*)::text as n from script_loglines where script_id = ${scriptId}::uuid`;
   if (Number(present?.n ?? 0) > 0) { log('  tier O  already present — not re-seeded'); return; }
-  const bytes = png(160, 90, [0x1b, 0x3a, 0x5c]);
+  const bytes = png(160, 90, FLAT.cover);
   const sha = createHash('sha256').update(bytes).digest('hex');
   const key = core.storageKeyFor(DEV.orgId, DEV.projectId, sha);
   await storage.put(key, new Uint8Array(bytes), 'image/png');
@@ -2622,4 +2635,392 @@ async function tierR(
   const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
   log(`  tier R  ${plural(repointed, 'picture', 'pictures')} drawn in place of flat colour · ${plural(rewritten, 'catalogue piece', 'catalogue pieces')} rewritten for their workshop · `
     + `${plural(added, 'row', 'rows')} added · ${plural(renamed, 'placeholder', 'placeholders')} named — productions, requests, pieces, tags, reviews, a cost sheet, a proposal and a note`);
+}
+
+
+/* ── TIER T · sir's own pictures, from his design file ─────────────────────── */
+
+/**
+ * Sir judges the app beside his prototype, and his prototype is photographs:
+ * an actor's headshot on every character card, a poster on the production
+ * card, a workroom behind every craft. Every picture the tiers above store is
+ * drawn. This tier puts HIS pictures where one fits, in the demo account only.
+ *
+ * WHERE THEY COME FROM. His design file, "CostumeAI Studio 7th dec.html"
+ * (`DEMO_PICTURES_FROM`, else ~/Downloads), read where it lives when the seed
+ * runs and checked by its md5. The pictures are his, from his own design file,
+ * and are used only in the demo account at seed time: they go from that file
+ * into the demo orgs' storage, and nothing — no picture, no byte of one —
+ * enters the repo. Without the file, or with a different one, the tier says so
+ * in one line and the seed carries on with the drawings.
+ *
+ * NUMBERING. His file embeds 161 base64 images; picture n is the n-th in order
+ * of appearance: 1–79 and 117–161 garments and products, 80–91 workrooms,
+ * 92–114 studio headshots, 115 and 116 posters. A cast headshot sits under its
+ * character's name in his file, and that name is checked before the face is
+ * used, so a character gets the face HE gave it, not whatever sits at a number.
+ *
+ * NEVER A BRAND. Many of his garment photographs show a label, a monogram or a
+ * maker's stripes. Only the pictures named below are used, each looked at for
+ * one, and a garment photograph goes only where the piece's own words describe
+ * it.
+ *
+ * WHAT GOES WHERE, AND WHAT IS LEFT:
+ *  - The Long Winter's cover: his poster for it (115). His other poster names a
+ *    production the demo does not have, so it is used nowhere.
+ *  - its characters: the headshot he filed under each name (92–99). A character
+ *    he gave no face keeps none. An actor playing one of them gets the same
+ *    face, his second copy of it (100–107), as their front reference.
+ *  - tier S's sample freelancers: one face each from his other production's
+ *    cast (108–114), or the face he gave a character this script does not have
+ *    (94), never one face for two people; and, first in the portfolio, a
+ *    workroom photograph where it shows that person's craft.
+ *  - tier N's graphic designers have no photo column, so no face; the three
+ *    whose craft a workroom photograph shows get it as their first piece.
+ *  - one listing, one closet piece and three catalogue pieces whose words
+ *    describe one of his photographs.
+ *
+ * IT CHANGES ONLY WHAT THE SEED DREW AND NOBODY HAS TOUCHED SINCE — tier R's
+ * rule. A picture is replaced only while its row holds no picture or the one an
+ * earlier tier drew (recomputed here, and matched by sha256 or, where another
+ * zlib deflated it, by its pixels); a portfolio photograph is added only while
+ * none of that title is there. Anything else is left as found and counted on
+ * the log line, so a second run changes nothing.
+ */
+const SIR_PICTURES = { file: 'CostumeAI Studio 7th dec.html', md5: '016f46092934177951cc757509cd0def', count: 161 } as const;
+
+/** The production his poster and cast are for, and his poster for it. */
+const LONG_WINTER = { title: 'The Long Winter', poster: 115 } as const;
+
+/**
+ * His cast headshots, by the name he filed each under: [the character's face,
+ * his second copy of the same face]. KAT is in his cast and not in the parsed
+ * fixture; PETYA is in the fixture and not in his cast.
+ */
+const CAST = new Map<string, readonly [number, number]>([
+  ['ALEXEI', [92, 100]], ['DUBROV', [93, 101]], ['MARIA', [95, 103]], ['OSIPOV', [96, 104]],
+  ['SERGEI', [97, 105]], ['VIKTORIA', [98, 106]], ['YEVGENI', [99, 107]],
+]);
+
+/** Tier S's sample freelancers by slug: a face, and workroom photographs of their own craft as [picture, title, tag]. */
+const FREELANCER_PICTURES: readonly { slug: string; face: number | null; works: readonly (readonly [number, string, string])[] }[] = [
+  { slug: 'meher-joshi', face: 94, works: [] },
+  { slug: 'imtiaz-qureshi', face: 109, works: [[83, 'Cutting the cloth', 'Tailoring'], [85, 'Toile on the form', 'Pattern']] },
+  { slug: 'lata-deshmukh', face: 110, works: [[87, 'Handwork, in progress', 'Embroidery']] },
+  { slug: 'kabir-sethi', face: 111, works: [[80, 'At the dye vat', 'Dyeing']] },
+  { slug: 'tara-menon', face: 113, works: [[89, 'A fitting', 'Fitting']] },
+  { slug: 'neel-bhatt', face: 108, works: [] },
+  // His file has three women's faces to spare and tier S has four women; she keeps none rather than share one.
+  { slug: 'ira-fernandes', face: null, works: [] },
+  { slug: 'sameer-pawar', face: 112, works: [[86, 'At the machine', 'Uniform'], [91, 'Boots and leather', 'Leather']] },
+];
+
+/** Tier N's graphic designers whose craft one of his workroom photographs shows: their first piece. */
+const TALENT_PICTURES: readonly (readonly [string, number])[] = [['Wren Hollis', 90], ['Ilse Varga', 81], ['Tomas Reed', 84]];
+
+interface SirPicture { n: number; bytes: Buffer; type: string; sha: string; label: string | null }
+
+/**
+ * Every base64 image in his file, in order of appearance, numbered from 1, with
+ * the name it is filed under where it sits in an object of names — `"MARIA":"data:…`,
+ * or `\"MARIA\": \"data:…` inside the page his file embeds as a string.
+ */
+function sirPictures(html: string): SirPicture[] {
+  const out: SirPicture[] = [];
+  for (const m of html.matchAll(/data:image\/([a-z+.-]+);base64,([A-Za-z0-9+/=]+)/g)) {
+    const [, kind, data] = m;
+    if (kind === undefined || data === undefined) throw new Error('impossible: a data URI matched without its type or its data');
+    const bytes = Buffer.from(data, 'base64');
+    const before = html.slice(Math.max(0, m.index - 40), m.index);
+    out.push({
+      n: out.length + 1, bytes, type: `image/${kind}`, sha: createHash('sha256').update(bytes).digest('hex'),
+      label: /"([A-Z]+)\\?":\s*\\?"$/.exec(before)?.[1] ?? null,
+    });
+  }
+  return out;
+}
+
+/**
+ * A PNG's header and its inflated image data: its pixels, whichever zlib
+ * deflated them. Null when the bytes are not a PNG.
+ */
+function pngPixels(file: Uint8Array): Buffer | null {
+  const b = Buffer.from(file);
+  if (!b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return null;
+  const header: Buffer[] = [];
+  const data: Buffer[] = [];
+  for (let at = 8; at + 8 <= b.length;) {
+    const length = b.readUInt32BE(at);
+    const type = b.toString('ascii', at + 4, at + 8);
+    if (type === 'IHDR') header.push(b.subarray(at + 8, at + 8 + length));
+    if (type === 'IDAT') data.push(b.subarray(at + 8, at + 8 + length));
+    at += 12 + length;
+  }
+  if (header.length !== 1) return null;
+  try { return Buffer.concat([...header, inflateSync(Buffer.concat(data))]); } catch { return null; }
+}
+
+async function tierT(
+  sql: postgres.Sql,
+  storage: { put(key: string, bytes: Uint8Array, type: string): Promise<void>; get(key: string): Promise<Uint8Array> },
+  core: Awaited<ReturnType<typeof api>>['core'],
+  log: (s: string) => void,
+): Promise<void> {
+  const from = process.env['DEMO_PICTURES_FROM'] ?? path.join(homedir(), 'Downloads', SIR_PICTURES.file);
+  if (!existsSync(from)) {
+    log(`  tier T  skipped — sir's design file is not at ${from}; set DEMO_PICTURES_FROM to its path for his pictures`);
+    return;
+  }
+  const file = await readFile(from);
+  const md5 = createHash('md5').update(file).digest('hex');
+  if (md5 !== SIR_PICTURES.md5) {
+    log(`  tier T  skipped — ${from} is not his 7 December file (md5 ${md5}, expected ${SIR_PICTURES.md5})`);
+    return;
+  }
+  const pictures = sirPictures(file.toString('utf8'));
+  if (pictures.length !== SIR_PICTURES.count) {
+    throw new Error(`impossible: his file has the right md5 and ${pictures.length} pictures, not ${SIR_PICTURES.count}; the extraction is wrong`);
+  }
+  const picture = (n: number): SirPicture => {
+    const p = pictures[n - 1];
+    if (p === undefined) throw new Error(`impossible: his file has no picture ${n}`);
+    return p;
+  };
+  // A face goes to the name he filed it under. If that has moved, every face would land on the wrong character.
+  for (const [name, faces] of CAST) {
+    for (const n of faces) {
+      const label = picture(n).label;
+      if (label !== name) throw new Error(`picture ${n} is filed under ${label ?? 'no name'} in his file, not ${name}`);
+    }
+  }
+
+  interface Stored { key: string; sha: string; size: number; type: string }
+  const stored = new Map<string, Stored>();
+  // Every picture is stored before any transaction: a PUT is not something a rollback undoes.
+  const put = async (n: number, orgId: string, scope: string): Promise<Stored> => {
+    const p = picture(n);
+    const key = core.storageKeyFor(orgId, scope, p.sha);
+    const hit = stored.get(key);
+    if (hit !== undefined) return hit;
+    await storage.put(key, new Uint8Array(p.bytes), p.type);
+    const out = { key, sha: p.sha, size: p.bytes.length, type: p.type };
+    stored.set(key, out);
+    return out;
+  };
+  interface Drawing { sha: string; bytes: Buffer }
+  const drawing = (bytes: Buffer): Drawing => ({ sha: createHash('sha256').update(bytes).digest('hex'), bytes });
+  /** What the earlier tiers drew, recomputed: the only pictures this tier replaces. */
+  const DRAWN = {
+    cover: [drawing(png(160, 90, FLAT.cover))],
+    references: Array.from({ length: 7 }, (_, i) => drawing(png(80, 100, FLAT.reference(i)))),
+    talent: Array.from({ length: 18 }, (_, i) => drawing(png(90, 120, FLAT.talent(i + 1)))),
+    closet: Array.from({ length: 8 }, (_, i) => drawing(png(80, 100, FLAT.closet(i)))),
+    pieces: FLAT.workshops.map((c) => drawing(png(80, 100, c))),
+  };
+  const [vesna, dragutin, embroidery] = DEMO.vendors;
+  const look = (garment: Look['garment'], cloth: string, trim: string, weave: Weave): Look => ({ garment, cloth: hex(cloth), trim: hex(trim), weave });
+  /** [workshop, piece, picture, the drawing tier R gave the piece]. */
+  const CATALOGUE: readonly (readonly [string, string, number, () => Buffer])[] = [
+    [vesna, 'Evening gown', 56, () => garmentCard(look('gown', '#5e2a4a', '#c8a14a', 'silk'))],
+    [embroidery, 'Sequin bodice', 24, () => garmentCard(look('gown', '#1f2a37', '#d9d4c7', 'zari'))],
+    [dragutin, 'Domed brass buttons', 82, () => swatchTile(hex('#3a3d42'), 'twill', hex('#c8a14a'), true)],
+  ];
+
+  const placed = { cover: 0, cast: 0, actors: 0, faces: 0, workrooms: 0, designers: 0, listing: 0, closet: 0, catalogue: 0 };
+  let already = 0;
+  let kept = 0;
+  const missing: string[] = [];
+  const faceless: string[] = [];
+  /**
+   * Is the stored picture one the seed drew? By its sha256, and failing that by its PIXELS: one drawing deflates to
+   * different bytes under another zlib (Node 25's differs from Node 22's, which wrote the tiers above on the dev
+   * machine), so a sha alone takes the seed's own drawing for somebody's upload and leaves it in place.
+   */
+  const drawnBySeed = async (sha: string, key: string | null, drawn: readonly Drawing[]): Promise<boolean> => {
+    if (drawn.some((d) => d.sha === sha)) return true;
+    if (key === null || drawn.length === 0) return false;
+    let bytes: Uint8Array;
+    try { bytes = await storage.get(key); } catch { return false; } // a picture that cannot be read cannot be shown to be ours
+    const seen = pngPixels(bytes);
+    return seen !== null && drawn.some((d) => pngPixels(d.bytes)?.equals(seen) === true);
+  };
+  /** Place over nothing or the seed's own drawing; never over a picture somebody chose. */
+  const verdict = async (now: { sha: string | null; key: string | null }, ours: string, drawn: readonly Drawing[]): Promise<'place' | 'already' | 'kept'> =>
+    now.sha === ours ? 'already' : now.sha === null || await drawnBySeed(now.sha, now.key, drawn) ? 'place' : 'kept';
+
+  /* ── the demo studio's rows ── */
+  const mine = async (n: number): Promise<Stored> => put(n, DEV.orgId, DEV.projectId);
+  const poster = await mine(LONG_WINTER.poster);
+  const castFaces = new Map<string, readonly [Stored, Stored]>();
+  for (const [name, [face, copy]] of CAST) castFaces.set(name, [await mine(face), await mine(copy)]);
+  const talentArt = new Map<string, Stored>();
+  for (const [name, n] of TALENT_PICTURES) talentArt.set(name, await mine(n));
+  const tunic = await mine(34);
+  const trousers = await mine(13);
+  const catalogueArt = new Map<string, Stored>();
+  for (const [vendor, title, n] of CATALOGUE) catalogueArt.set(`${vendor}:${title}`, await mine(n));
+
+  await sql.begin(async (tx) => {
+    type Held = { id: string; sha: string | null; key: string | null };
+    const repoint = async (what: string, rows: readonly Held[], to: Stored, drawn: readonly Drawing[]): Promise<number> => {
+      if (rows.length === 0) { missing.push(what); return 0; }
+      let n = 0;
+      for (const r of rows) {
+        const v = await verdict(r, to.sha, drawn);
+        if (v === 'already') already += 1;
+        else if (v === 'kept') kept += 1;
+        else {
+          await tx`update library_items set storage_key = ${to.key}, sha256 = ${to.sha}, media_type = ${to.type}, byte_size = ${to.size}
+            where id = ${r.id}::uuid`;
+          n += 1;
+        }
+      }
+      return n;
+    };
+
+    const productions = await tx<Held[]>`
+      select id, cover_sha256 as sha, cover_storage_key as key from projects where org_id = ${DEV.orgId}::uuid and title = ${LONG_WINTER.title}`;
+    if (productions.length === 0) missing.push(`a production named ${LONG_WINTER.title}`);
+    for (const p of productions) {
+      const v = await verdict(p, poster.sha, DRAWN.cover);
+      if (v === 'already') { already += 1; continue; }
+      if (v === 'kept') { kept += 1; continue; }
+      await tx`update projects set cover_storage_key = ${poster.key}, cover_sha256 = ${poster.sha}, cover_media_type = ${poster.type},
+        cover_byte_size = ${poster.size} where id = ${p.id}::uuid`;
+      placed.cover += 1;
+    }
+
+    const characters = await tx<(Held & { name: string })[]>`
+      select c.id, c.canonical_name as name, cp.photo_sha256 as sha, cp.photo_storage_key as key
+      from characters c join projects p on p.id = c.project_id left join character_profiles cp on cp.character_id = c.id
+      where c.org_id = ${DEV.orgId}::uuid and p.title = ${LONG_WINTER.title}`;
+    if (characters.length === 0) missing.push(`characters in ${LONG_WINTER.title}`);
+    for (const c of characters) {
+      const face = castFaces.get(c.name.toUpperCase())?.[0];
+      if (face === undefined) { faceless.push(c.name); continue; }
+      const v = await verdict(c, face.sha, []);
+      if (v === 'already') { already += 1; continue; }
+      if (v === 'kept') { kept += 1; continue; }
+      await tx`insert into character_profiles (character_id, org_id, photo_storage_key, photo_sha256, photo_media_type, photo_byte_size, updated_by)
+        values (${c.id}::uuid, ${DEV.orgId}::uuid, ${face.key}, ${face.sha}, ${face.type}, ${face.size}, ${DEV.userId}::uuid)
+        on conflict (character_id) do update set photo_storage_key = excluded.photo_storage_key, photo_sha256 = excluded.photo_sha256,
+          photo_media_type = excluded.photo_media_type, photo_byte_size = excluded.photo_byte_size
+        where character_profiles.photo_sha256 is null`;
+      placed.cast += 1;
+    }
+
+    // An actor playing one of his named characters wears that character's face; one playing two would have two, so gets neither.
+    const casting = await tx<{ id: string; plays: string }[]>`
+      select cp.performer_id as id, c.canonical_name as plays
+      from character_performers cp join characters c on c.id = cp.character_id join projects p on p.id = c.project_id
+      join performers pf on pf.id = cp.performer_id
+      where pf.org_id = ${DEV.orgId}::uuid and p.title = ${LONG_WINTER.title}`;
+    const actorFaces = new Map<string, Set<string>>();
+    for (const r of casting) if (CAST.has(r.plays.toUpperCase())) actorFaces.set(r.id, (actorFaces.get(r.id) ?? new Set()).add(r.plays.toUpperCase()));
+    for (const [performer, plays] of actorFaces) {
+      const [name] = [...plays];
+      const copy = plays.size === 1 && name !== undefined ? castFaces.get(name)?.[1] : undefined;
+      if (copy === undefined) { faceless.push(`the actor playing ${[...plays].sort().join(' and ')}`); continue; }
+      const refs = await tx<Held[]>`
+        select id, sha256 as sha, storage_key as key from library_items where library = 'm2m' and performer_id = ${performer}::uuid and title = 'Front, relaxed'`;
+      if (refs.length > 0) { placed.actors += await repoint('an actor’s front reference', refs, copy, DRAWN.references); continue; }
+      await tx`insert into library_items (org_id, library, title, performer_id, storage_key, sha256, media_type, byte_size, created_by)
+        values (${DEV.orgId}::uuid, 'm2m', 'Front, relaxed', ${performer}::uuid, ${copy.key}, ${copy.sha}, ${copy.type}, ${copy.size}, ${DEV.userId}::uuid)`;
+      placed.actors += 1;
+    }
+
+    for (const [name] of TALENT_PICTURES) {
+      const art = talentArt.get(name);
+      if (art === undefined) continue;
+      const rows = await tx<Held[]>`
+        select li.id, li.sha256 as sha, li.storage_key as key from library_items li join talent_profiles t on t.id = li.talent_id
+        where t.org_id = ${DEV.orgId}::uuid and t.name = ${name} and li.library = 'portfolio' and li.title = ${`${name} — piece 1`}`;
+      placed.designers += await repoint(`${name}'s first piece`, rows, art, DRAWN.talent);
+    }
+
+    placed.listing += await repoint('the listing Linen day tunic', await tx<Held[]>`
+      select li.id, li.sha256 as sha, li.storage_key as key from library_items li join market_listings l on l.id = li.listing_id
+      where l.org_id = ${DEV.orgId}::uuid and l.title = 'Linen day tunic' and li.library = 'listing'`, tunic, DRAWN.talent);
+    placed.closet += await repoint('the closet piece High-waisted trousers', await tx<Held[]>`
+      select id, sha256 as sha, storage_key as key from library_items where org_id = ${DEV.orgId}::uuid and library = 'closet' and title = 'High-waisted trousers'`,
+      trousers, DRAWN.closet);
+    for (const [vendor, title, , drawn] of CATALOGUE) {
+      const art = catalogueArt.get(`${vendor}:${title}`);
+      if (art === undefined) continue;
+      placed.catalogue += await repoint(`the catalogue piece ${title}`, await tx<Held[]>`
+        select id, sha256 as sha, storage_key as key from library_items where vendor_id = ${vendor}::uuid and library = 'vendor_work' and title = ${title}`,
+        art, [drawing(drawn()), ...DRAWN.pieces]);
+    }
+  });
+
+  /* ── tier S's sample freelancers, each in their own studio, published again only when something changed ── */
+  for (const f of FREELANCER_PICTURES) {
+    if (f.face === null && f.works.length === 0) continue;
+    const [portfolio] = await sql<{ id: string; org_id: string; user_id: string }[]>`
+      select fp.id, fp.org_id, fp.user_id from freelancer_portfolios fp join users u on u.id = fp.user_id
+      where lower(u.email) = ${`sample-${f.slug}@samples.costumeai.invalid`} and fp.is_sample`;
+    if (portfolio === undefined) { missing.push(`the sample freelancer ${f.slug}`); continue; }
+    const face = f.face === null ? null : await put(f.face, portfolio.org_id, 'org');
+    const works: (Stored & { title: string; tag: string })[] = [];
+    for (const [n, title, tag] of f.works) works.push({ ...(await put(n, portfolio.org_id, 'org')), title, tag });
+    const ext = (type: string): string => (type === 'image/jpeg' ? 'jpg' : type.replace('image/', ''));
+    const file = async (tx: postgres.TransactionSql, s: Stored, name: string): Promise<string> => {
+      const [row] = await tx<{ id: string }[]>`
+        insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+        values (${portfolio.org_id}::uuid, 'picture', ${s.key}, ${s.sha}, ${s.size}, ${s.type}, ${`${f.slug}-${name}.${ext(s.type)}`}, ${portfolio.user_id}::uuid)
+        returning id`;
+      if (row === undefined) throw new Error('impossible: the file insert returned no row');
+      return row.id;
+    };
+
+    await sql.begin(async (tx) => {
+      let changed = false;
+      if (face !== null) {
+        const [now] = await tx<{ file: string | null; sha: string | null }[]>`
+          select fp.portrait_file_id as file, o.sha256 as sha from freelancer_portfolios fp left join org_files o on o.id = fp.portrait_file_id
+          where fp.id = ${portfolio.id}::uuid`;
+        if (now?.file === null) {
+          await tx`update freelancer_portfolios set portrait_file_id = ${await file(tx, face, 'portrait')}::uuid
+            where id = ${portfolio.id}::uuid and portrait_file_id is null`;
+          placed.faces += 1;
+          changed = true;
+        } else if (now?.sha === face.sha) already += 1;
+        else kept += 1;
+      }
+      const have = await tx<{ title: string; sha: string }[]>`
+        select w.title, o.sha256 as sha from portfolio_works w join org_files o on o.id = w.file_id where w.portfolio_id = ${portfolio.id}::uuid`;
+      const adding = works.filter((w) => !have.some((h) => h.title === w.title));
+      for (const w of works) {
+        const there = have.find((h) => h.title === w.title);
+        if (there !== undefined) { if (there.sha === w.sha) already += 1; else kept += 1; }
+      }
+      if (adding.length > 0) {
+        // First in the portfolio, so the card's first pictures are the photographs; the drawings keep their order after them.
+        await tx`update portfolio_works set position = position + ${adding.length} where portfolio_id = ${portfolio.id}::uuid`;
+        for (const [i, w] of adding.entries()) {
+          await tx`insert into portfolio_works (org_id, portfolio_id, file_id, title, tag, position, created_by)
+            values (${portfolio.org_id}::uuid, ${portfolio.id}::uuid, ${await file(tx, w, `work-${w.title.toLowerCase().replace(/[^a-z]+/g, '-')}`)}::uuid,
+              ${w.title}, ${w.tag}, ${i}, ${portfolio.user_id}::uuid)`;
+        }
+        placed.workrooms += adding.length;
+        changed = true;
+      }
+      // Published again, as that freelancer, through the function the app calls — only if it is published now.
+      const [published] = await tx<{ id: string }[]>`select id from public_portfolios where portfolio_id = ${portfolio.id}::uuid`;
+      if (changed && published !== undefined) {
+        await tx`select set_config('app.current_org', ${portfolio.org_id}, true)`;
+        await tx`select set_config('app.current_user', ${portfolio.user_id}, true)`;
+        await tx`select app.publish_portfolio(${portfolio.id}::uuid)`;
+      }
+    });
+  }
+
+  const total = Object.values(placed).reduce((a, b) => a + b, 0);
+  const tail = `${faceless.length > 0 ? ` · no face of his for ${[...faceless].sort().join(', ')}` : ''}`
+    + `${kept > 0 ? ` · ${kept} left as found (not the seed's own picture)` : ''}`
+    + `${missing.length > 0 ? ` · not found: ${missing.join('; ')}` : ''}`;
+  if (total === 0) { log(`  tier T  already in place — nothing changed (${already} of sir's pictures where they belong)${tail}`); return; }
+  log(`  tier T  ${total} of sir's pictures placed from his design file — cover ${placed.cover} · cast ${placed.cast} · actors ${placed.actors} · `
+    + `freelancer faces ${placed.faces} · workroom photos ${placed.workrooms} · designers' pieces ${placed.designers} · listing ${placed.listing} · `
+    + `closet ${placed.closet} · catalogue ${placed.catalogue}${tail}`);
 }

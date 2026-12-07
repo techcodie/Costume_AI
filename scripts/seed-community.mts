@@ -12,7 +12,9 @@
  * can sign in to (no password, an address at `.invalid`, which no mail can
  * reach), and a published portfolio marked `is_sample`, which every screen
  * labels "Sample". Their pictures are drawn here (scripts/demo-art.mts): flat
- * illustrations, never photographs. Deliberately absent: reviews, references,
+ * illustrations, never photographs; tier T (seed-demo.mts) later adds a face
+ * and a workroom photograph from sir's own design file, on the demo account
+ * only, where one fits the craft. Deliberately absent: reviews, references,
  * contact details and Instagram handles — a sample must not invent a
  * stranger's praise, a number somebody might call, or a handle that may belong
  * to a real account.
