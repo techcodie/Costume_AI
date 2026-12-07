@@ -26,8 +26,11 @@ async function seedWorkshops(org: { orgId: string; userId: string; projectId: st
       values (${org.orgId}, 'Karan Menswear', 'tailor', 'Delhi', ${org.userId}::uuid) returning id`);
     const fabric = await one(sql`insert into vendors (org_id, name, kind, city, created_by)
       values (${org.orgId}, 'Surat Fabric House', 'fabric', 'Surat', ${org.userId}::uuid) returning id`);
+    // One review per member per workshop (reviews_one_per_member_per_vendor): the second is a second member's.
+    const second = await one(sql`insert into users (email, display_name) values (${`second-${org.orgId}@e2e.test`}, 'Second Reviewer') returning id`);
+    await sql`insert into memberships (org_id, user_id, role) values (${org.orgId}, ${second}::uuid, 'designer')`;
     await sql`insert into reviews (org_id, vendor_id, rating, created_by) values (${org.orgId}, ${rated}::uuid, 5, ${org.userId}::uuid)`;
-    await sql`insert into reviews (org_id, vendor_id, rating, comment, created_by) values (${org.orgId}, ${rated}::uuid, 4, 'Neat finishing', ${org.userId}::uuid)`;
+    await sql`insert into reviews (org_id, vendor_id, rating, comment, created_by) values (${org.orgId}, ${rated}::uuid, 4, 'Neat finishing', ${second}::uuid)`;
     const po = await one(sql`insert into purchase_orders (org_id, project_id, vendor_id, title, currency, status, ordered_on, created_by)
       values (${org.orgId}, ${org.projectId}::uuid, ${rated}::uuid, 'Gold bugle-bead bustier', 'INR', 'sent', current_date, ${org.userId}::uuid) returning id`);
     const request = await one(sql`insert into tailor_requests (org_id, project_id, vendor_id, kind, subject, status, created_by)
