@@ -84,3 +84,67 @@ Status key:
 4. **Login places:** use an IP-to-place database (an extra download, and a licence to accept), or keep the place from the person's profile?
 5. **Two-step sign-in** for admins: his Admin team table shows it. Should we build it?
 6. **Projects and characters** shows every studio's work to the admin team. Confirm that this is meant, as his Studio's privacy promise says.
+
+## Building one of his pages (read this before starting a group)
+
+**His file**
+- The design is `design/uploads/costume-cms-7dec.html`.
+- A readable copy of its script, formatted, sits at `/private/tmp/claude-501/-Users-anshbaheti-Costume-AI/af727c0c-dee2-4fc4-8fce-6f90a8a9f253/scratchpad/sir-dec7/parts/cms.pretty.js`. Each page is `VIEWS.<key>`: grep for it. The helpers his pages share are `table`, `drawer`, `formModal`, `confirmBox`, `kpi`, `line`, `donut`, `hbars` and `cardEdit`.
+- Follow it: the same KPI tiles, cards, tables (the same columns, filters, search fields and bulk actions), drawers, forms (the same fields, labels and order), toasts (his words) and empty states.
+
+**The kit** (`apps/web/components/cms/*`)
+- Use it; do not edit its files. If you need something it lacks, add a new file beside it, and say so in your report.
+- `cx('btn g sm')` prefixes his classes.
+- His pieces:
+  - `Kpi`, `LineChart`, `Donut`, `HBars`
+  - `CmsTable` (columns `{k, l, a, f, v}`, `filters`, `search`, `actions`, `bulk`, `onRow`, `add`/`onAdd`)
+  - `useLayer()`: `.open(<Drawer …/>)`, `.open(<FormModal …/>)`, `.open(<ConfirmBox …/>)`, `.toast(…)`
+  - `Chip`, `Nm`, `Nmt`, `Kv`, `Mini`, `Tabs`, `Sw`, `Btn`, `Note`, `Empty`
+- Reads use `useRead(path)` and writes use `send(path, method, body)` (`components/cms/api.ts`).
+- After a write that changes a sidebar count, call `useCms().refreshCounts()`.
+
+**A page**
+- `apps/web/app/admin/<his key>/page.tsx` (`export const dynamic = 'force-dynamic'`) renders one client component from `components/cms/pages/<Name>.tsx`.
+- The sidebar, title and line come from `components/cms/nav.ts`. Do not change them.
+
+**Data**
+- Your group has ONE migration number. Every table:
+  - has RLS ENABLED and FORCED and exactly one policy;
+  - if only functions read it (the usual case), uses the policy `FOR SELECT USING ("<col>" = app.current_org()::text)` on a column whose CHECK means it can never hold a uuid;
+  - is declared in `packages/db/src/schema.ts`;
+  - for every CHECK, has a refusal test in `packages/db/test/constraints.test.ts`, its name in AUDITED, and NOT NULL pins for the columns its CHECK reads bare. Decide NULL first: `col IS NULL OR …`;
+  - if functions-only, is added to `CMS_FUNCTIONS_ONLY` in `packages/db/test/rls.test.ts`;
+  - if it has an `org_id`, makes it NOT NULL.
+- Reads: `app.cms_<thing>()` SECURITY DEFINER, starting with `PERFORM app.require_cms('<Module>')`. The modules are Users, Content, Commerce, Leads, Logs, Settings, Storage and Messaging. Answer jsonb in the shape the page needs.
+- Writes: they check the module the same way and end with `PERFORM app.cms_audit(v_admin, '<kind>.<verb>', '<target_kind>', id, NULL, before, after)`.
+  - Use only the target kinds 0164 lists. If you truly need another, do not edit that constraint; say so in your report.
+- Counts: `app.cms_counts_<group>() RETURNS jsonb` with his sidebar keys. Search: `app.cms_search_<group>(text) RETURNS jsonb`, at most 3 hits per kind (`{kind, page, table, id, title, sub}`). `app.cms_counts()` and `app.cms_search()` add every such function up. Never replace those two.
+- Grants: `REVOKE ALL … FROM PUBLIC; GRANT EXECUTE … TO costume_app` for what the API calls.
+
+**API**
+- One file, `apps/api/src/routes/cms-<group>.ts`. Register it in `apps/api/src/app.ts` with one line after `registerCmsMessaging`.
+- Use `cms()`, `cmsJson()`, `isReply()` and `str()` from `routes/cms.ts`.
+- To send a message, use `sendCmsMessage` (`cms/messages.ts`).
+- Tests go in `apps/api/test/cms-<group>.test.ts`. They assert real effects: rows written, counts equal counts read in the test, refusals by sentence, and one audit row per act.
+
+**Tests to run**
+- `POSTGRES_PORT=5741 MINIO_PORT=9341 API_TEST_DB=costume_api_test_<group> npx vitest run test/cms-<group>.test.ts` (apps/api).
+- `POSTGRES_PORT=5741 DB_TEST_DB=costume_db_test_<group> npx vitest run` (packages/db).
+- `npx tsc --noEmit -p .` in apps/api and apps/web.
+- Do NOT run Playwright, `next dev` or `pnpm build`. This machine has 8 GB and the browser tests run one at a time. Write `apps/web/tests/cms-<group>.spec.ts` (`tests/fixtures.ts`: `seedOrg` and `useSession`; make the seeded user an admin with `update users set is_platform_admin = true`); the integrator runs it.
+
+**The site**
+- What an admin publishes must show where users look. Each group's list below says where.
+
+**Rules**
+- CLAUDE.md applies in full: no invented numbers; rows keyed by identity, never position; no `any`; no non-null `!`.
+- Commits: one logical change each; never push; never mention Claude; no Co-Authored-By line.
+
+## Who builds what
+
+| Group | Branch, worktree | Migration | Pages | The site |
+|---|---|---|---|---|
+| People and System | `web/cms-admin`, `costume-ai-cms` | 0165, 0166, 0170+ | Dashboard, Usage analytics, Login geography, Users, Approval queue, Production houses, Freelancers and gigs, Tailor network, Projects, Notepad, Storage, AI usage, Activity log, Admin audit log, Settings | Settings: place, phone, KYC |
+| Our content | `web/cms-content`, `costume-ai-cms-content` | 0167 | Design Studio library, Movie Merchandise, Components, Size Universe, Measurements library, his card editor (`cms_card_styles`) | users see the published designs, merchandise, components, standard size charts and the measuring guide |
+| Commerce and Growth | `web/cms-commerce`, `costume-ai-cms-commerce` | 0168 | Shop, Marketplace, Orders and payments, Leads, Consult us requests, Proposals | Shop shows platform products and places orders; a listing says rent or sell, its city and its views, and waits for review when that switch is on; Consult us shows the customer the progress steps |
+| Site | `web/cms-site`, `costume-ai-cms-site` | 0169 | Menus and pages (top, utility, side, pages, banners, announcements), the page editor, Messaging | the site's menus, pages, Consult us banners and announcements come from what the admin set |
