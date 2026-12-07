@@ -193,7 +193,7 @@ test('Innovations opens with “One script in, one connected studio out”, its 
   await expect(page.getByTestId('about-idea-map')).toContainText('Hover or tap an idea to see what feeds it and what it feeds.');
 
   await expect(page.getByTestId('about-services')).toBeVisible();
-  await expect(page.getByTestId('about-services-demo')).toHaveAttribute('href', '/soon/demo-studio');
+  await expect(page.getByTestId('about-services-demo')).toHaveAttribute('href', '/about/demo');
   await open(page, '/about/us');
   await expect(page.getByTestId('about-faq')).toBeVisible();
   await expect(page.getByTestId('about-services')).toHaveCount(0);
