@@ -196,3 +196,18 @@ export const FAQ_GLYPHS: readonly (readonly SvgNode[])[] = [
   [["rect", {"x": "8", "y": "14", "width": "48", "height": "36", "rx": "6"}], ["path", {"d": "M8 26h48"}], ["circle", {"cx": "46", "cy": "40", "r": "4.5", "className": "sv-f"}]],
   [["path", {"d": "M32 8l20 8v14c0 14-9 22-20 26-11-4-20-12-20-26V16z"}], ["circle", {"cx": "32", "cy": "30", "r": "5", "className": "sv-f"}]],
 ];
+
+/**
+ * His 7 December hook globe: the line icons that float over the land (his
+ * `GICO`) — a shirt, a script page, a bulb, scissors, a hanger, a spark and a
+ * clapper. Paths in a 24 × 24 box, stroked.
+ */
+export const GLOBE_ICONS: readonly (readonly string[])[] = [
+  ['M8 3l-5 3 2 4 3-1v11h8V9l3 1 2-4-5-3a4 4 0 01-8 0z'],
+  ['M6 3h9l4 4v14H6z', 'M14 3v5h5', 'M9 13h7', 'M9 17h7'],
+  ['M9 18h6', 'M10 21h4', 'M12 3a6 6 0 00-4 10c1 1 1 2 1 3h6c0-1 0-2 1-3a6 6 0 00-4-10z'],
+  ['M8.5 8L20 19', 'M8.5 16L20 5', 'M6 3a3 3 0 100 6 3 3 0 000-6z', 'M6 15a3 3 0 100 6 3 3 0 000-6z'],
+  ['M12 7a2 2 0 10-2-2', 'M12 7v2L3 17h18l-9-8'],
+  ['M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z'],
+  ['M4 5h16v14H4z', 'M4 9h16', 'M8 5v4', 'M12 5v4', 'M16 5v4'],
+];

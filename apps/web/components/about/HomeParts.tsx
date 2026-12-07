@@ -23,6 +23,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FLAGS, WALL_GLYPHS } from '../../lib/about-globe';
 import { ABOUT_COLOUR, DOT_CAPTIONS, DOT_CLUSTERS, FILM_HUBS, HOOK_COUNTRIES, HUB_ARCS, MOVES, WALL_ROLES, WALL_TINTS, type FilmHub } from '../../lib/about';
 import { createGlobe, prefersStill, runFrames, type GlobeHandle } from './globe';
+import { PillLink } from './PillLink';
 import { SvgNodes } from './SvgNodes';
 
 /** His 18 × 12 flag, at a width. */
@@ -70,7 +71,7 @@ function useGlobe(make: (box: HTMLDivElement, canvas: HTMLCanvasElement, still: 
 /** The hook: "239 Countries," with his ten flags, each turning the night globe to its country. */
 export function HookGlobe({ countries }: { countries: number }): React.ReactElement {
   const { box, canvas, handle } = useGlobe((b, c, still) => createGlobe(b, c, {
-    look: ABOUT_COLOUR.hookGlobe, rot: 70, tilt: 20, speed: 4, still,
+    look: ABOUT_COLOUR.hookGlobe, rot: 70, tilt: 20, speed: 4, still, icons: ABOUT_COLOUR.hookIcons,
     hubs: HOOK_COUNTRIES.map((f) => [f.lon, f.lat] as const), arcs: HUB_ARCS,
   }));
   const [n, setN] = useState(countries);
@@ -88,6 +89,8 @@ export function HookGlobe({ countries }: { countries: number }): React.ReactElem
   }, [countries]);
   return (
     <>
+      {/* His 7 December sky: stars, and four clouds drifting (still under less motion, about.css). */}
+      <div className="sv-hm-sky" aria-hidden="true"><i className="sv-st" /><i className="sv-cl sv-c1" /><i className="sv-cl sv-c2" /><i className="sv-cl sv-c3" /><i className="sv-cl sv-c4" /></div>
       <div className="sv-hm-hk-l">
         <div className="sv-hm-eyb">CostumeAI Studio</div>
         <h1 className="sv-hm-h1">
@@ -105,8 +108,8 @@ export function HookGlobe({ countries }: { countries: number }): React.ReactElem
         </h1>
         <p className="sv-hm-sub">One Global Platform for<br />Costume Designers.</p>
         <div className="sv-hm-cta">
-          <a className="sv-btn sv-gold sv-a" href="#hm-globe" data-testid="about-see-map">See the global map →</a>
-          <Link className="sv-btn sv-gh2 sv-a" href="/care" data-testid="about-consult">Consult us</Link>
+          <PillLink href="#hm-globe" testId="about-see-map">See the global map</PillLink>
+          <PillLink href="/care" gold testId="about-consult">Consult us</PillLink>
         </div>
         <div className="sv-hm-hint">Hover a flag. Drag the globe.</div>
       </div>

@@ -54,3 +54,8 @@
   .sv-root .sv-abp .sv-ab-nav b { flex: none; }
   .sv-root .sv-abp .sv-ab-nav a { flex: none; }
 }
+
+/* His 7 December sky over the hook: still when less motion is asked for. */
+@media (prefers-reduced-motion: reduce) {
+  .sv-abp .sv-hm-sky .sv-st, .sv-abp .sv-hm-sky .sv-cl { animation: none; }
+}

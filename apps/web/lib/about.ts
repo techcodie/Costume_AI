@@ -44,8 +44,9 @@ export function countWord(n: number, capital = false): string {
 /** His colours that his templates write inline and his canvases paint with. */
 export const ABOUT_COLOUR = {
   ink: '#1a1a1a', paper: '#fbfaf7', muted: '#8a8576', line: '#e4e1d6', cream: '#f4f0e6', vision: '#d8d3c4',
-  /* The Home's hook globe (his navy night) and the industries globe (his paper). */
-  hookGlobe: { s0: '#22365f', s1: '#0f1b36', glow: 'rgba(230,194,122,.16)', rim: 'rgba(230,194,122,.4)', grat: 'rgba(255,255,255,.07)', dot: '#e6c27a', arc: '#f5d9a0', arcDot: '#ffffff', hub: '#ffffff', pulse: '#f5d9a0' },
+  /* The Home's hook globe (his 7 December blue sky, with icons floating over the land) and the industries globe (his paper). */
+  hookGlobe: { s0: '#3b72b8', s1: '#143266', glow: 'rgba(255,214,150,.07)', rim: 'rgba(245,217,160,.55)', grat: 'rgba(255,255,255,.12)', dot: '#ffdf9a', arc: '#f5d9a0', arcDot: '#ffffff', hub: '#ffffff', pulse: '#f5d9a0' },
+  hookIcons: { disc: 'rgba(10,24,60,.72)', inkA: '#ffffff', inkB: '#f5d9a0' },
   indGlobe: { s0: '#fdfbf4', s1: '#e6dfca', glow: '', rim: '#1a1a1a', grat: 'rgba(0,0,0,.09)', dot: '#1a1a1a', arc: '#c2410c', arcDot: '#c2410c', hub: '#1a1a1a', pulse: '#c2410c' },
   /* The dots model: the grey of "Today", the line between clusters, the cluster labels. */
   dotIdle: '#8a8576', dotLink: 'rgba(20,66,61,.18)', dotLabel: '#14423d',
