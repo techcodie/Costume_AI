@@ -113,6 +113,20 @@ describe('his Shop', () => {
     expect([again.statusCode, again.json()]).toEqual([400, { error: 'Only a pending product is approved or rejected.' }]);
   });
 
+  it('a brand sells from its own storefront until an admin makes it an Instagram seller with its handle (0178, read back by 0179); audited', async () => {
+    const before = await audits('brand');
+    expect((await shop()).brands.find((x) => x.id === brandId)).toMatchObject({ channel: 'brand', instagram: null });
+    const handleless = await call('finance', 'PUT', `/v1/admin/cms/brands/${brandId}/channel`, { channel: 'instagram', instagram: '' });
+    expect(handleless.statusCode).toBe(400);
+    const set = await call('finance', 'PUT', `/v1/admin/cms/brands/${brandId}/channel`, { channel: 'instagram', instagram: '@rangrez.jaipur' });
+    expect(set.statusCode, set.body).toBe(200);
+    expect((await shop()).brands.find((x) => x.id === brandId)).toMatchObject({ channel: 'instagram', instagram: 'rangrez.jaipur' });
+    expect(await audits('brand')).toBe(before + 1);
+    const back = await call('finance', 'PUT', `/v1/admin/cms/brands/${brandId}/channel`, { channel: 'brand', instagram: null });
+    expect(back.statusCode, back.body).toBe(200);
+    expect((await shop()).brands.find((x) => x.id === brandId)).toMatchObject({ channel: 'brand', instagram: null });
+  });
+
   it('no rating is invented: a product carries none', async () => {
     const row = (await shop()).products.find((x) => x.id === productId) as unknown as Record<string, unknown>;
     expect(Object.keys(row)).not.toContain('rating');

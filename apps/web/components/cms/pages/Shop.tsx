@@ -30,13 +30,15 @@ interface Product {
   id: string; ref: string; name: string; brandId: string; brand: string; brandStatus: string; cat: string; made: string;
   priceMinor: number; stock: number; sold: number; status: string; description: string | null;
 }
-interface Brand { id: string; ref: string; name: string; city: string; type: string; products: number; salesMinor: number; status: string }
+interface Brand { id: string; ref: string; name: string; city: string; type: string; products: number; salesMinor: number; status: string; channel: 'brand' | 'instagram'; instagram: string | null }
 interface ShopData { products: Product[]; brands: Brand[] }
 
 const CATS = ['Menswear', 'Womenswear', 'Kidswear', 'Accessories', 'Footwear', 'Ethnic', 'Streetwear'] as const;
 const MADE = ['Made to measure', 'Ready to ship'] as const;
 const STATUSES = ['Live', 'Pending', 'Hidden', 'Rejected'] as const;
 const TYPES = ['Brand', 'Budding designer', 'Made-to-measure maker'] as const;
+/* Sir's 7 December Shop sells through two kinds of seller (0178): his "Instagram sellers" and "Brands". */
+const SELLS_ON = ['Own storefront', 'Instagram'] as const;
 
 export function ShopPage(): React.ReactElement {
   const [load, reload] = useRead<ShopData>('/api/admin/cms/shop');
@@ -100,12 +102,22 @@ function Shop({ d, reload }: { d: ShopData; reload: () => void }): React.ReactEl
   const brandForm = (b: Brand | null): void => {
     layer.open(
       <FormModal title={b === null ? 'Add brand' : 'Edit brand'} sub={b === null ? 'A brand or budding designer starts Pending until you verify it' : b.ref}
-        fields={[{ k: 'name', l: 'Name', half: true }, { k: 'city', l: 'City', half: true }, { k: 'type', l: 'Type', t: 'select', o: TYPES, half: true }]}
-        vals={b === null ? { type: 'Brand' } : { name: b.name, city: b.city, type: b.type }}
+        fields={[{ k: 'name', l: 'Name', half: true }, { k: 'city', l: 'City', half: true }, { k: 'type', l: 'Type', t: 'select', o: TYPES, half: true },
+          { k: 'sells', l: 'Sells on', t: 'select', o: SELLS_ON, half: true }, { k: 'instagram', l: 'Instagram handle (without @)', half: true }]}
+        vals={b === null ? { type: 'Brand', sells: 'Own storefront' } : { name: b.name, city: b.city, type: b.type, sells: b.channel === 'instagram' ? 'Instagram' : 'Own storefront', instagram: b.instagram ?? '' }}
         save={async (o: FormValues) => {
+          const handle = String(o['instagram'] ?? '').trim().replace(/^@/, '');
+          const channel = o['sells'] === 'Instagram' ? 'instagram' : 'brand';
+          if (channel === 'instagram' && handle === '') return 'An Instagram seller needs its Instagram handle.';
           const body = { name: String(o['name'] ?? '').trim(), city: String(o['city'] ?? ''), type: o['type'] };
-          const r = b === null ? await send('/api/admin/cms/shop/brands', 'POST', body) : await send(`/api/admin/cms/shop/brands/${encodeURIComponent(b.id)}`, 'PUT', body);
+          const r = b === null ? await send<{ id: string }>('/api/admin/cms/shop/brands', 'POST', body) : await send<{ id: string }>(`/api/admin/cms/shop/brands/${encodeURIComponent(b.id)}`, 'PUT', body);
           if (r.error !== null) return r.error;
+          const id = b === null ? r.value?.id : b.id;
+          if (id === undefined) return 'The brand was saved, but how it sells was not. Open it and save again.';
+          if (b === null || channel !== b.channel || (handle === '' ? null : handle) !== b.instagram) {
+            const c = await send(`/api/admin/cms/brands/${encodeURIComponent(id)}/channel`, 'PUT', { channel, instagram: handle === '' ? null : handle });
+            if (c.error !== null) return c.error;
+          }
           done(b === null ? 'Brand added' : 'Saved');
           return null;
         }} />,
@@ -125,6 +137,7 @@ function Shop({ d, reload }: { d: ShopData; reload: () => void }): React.ReactEl
   const bCols: Col<Brand>[] = [
     { k: 'name', l: 'Brand', f: (r) => <Nm n={r.name} s={`${r.ref}${r.city === '' ? '' : ` · ${r.city}`}`} /> },
     { k: 'type', l: 'Type' },
+    { k: 'channel', l: 'Sells on', f: (r) => (r.channel === 'instagram' ? `Instagram${r.instagram === null ? '' : ` · @${r.instagram}`}` : 'Own storefront'), v: (r) => r.channel },
     { k: 'products', l: 'Products', a: 'right' },
     { k: 'sales', l: 'Sales', a: 'right', f: (r) => rs(r.salesMinor), v: (r) => r.salesMinor },
     { k: 'status', l: 'Status', f: (r) => <Chip t={r.status} /> },
