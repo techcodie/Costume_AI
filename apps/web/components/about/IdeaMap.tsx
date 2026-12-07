@@ -9,6 +9,11 @@
  * figures he labels sample and illustrative, so only "Connections" is drawn.
  * His card's "time saved" figure is not drawn either. The feeds and fed-by
  * counts are the map's own edges.
+ *
+ * On his 7 December file the map's heading moves up into the banner above it
+ * ("One script in, one connected studio out", components/about/BuiltToChange)
+ * and the map keeps one line of caption (his `imx-cap`): his, without the
+ * sentence about the slides and figures that are not drawn.
  */
 import { useEffect, useMemo, useState } from 'react';
 
@@ -43,11 +48,7 @@ export function IdeaMap(): React.ReactElement {
   if (n === undefined) return <section className="sv-imx" />;
   return (
     <section className="sv-imx sv-rv" id="in-map" data-testid="about-idea-map">
-      <div className="sv-imx-hd">
-        <div className="sv-ab-ey">How the {IDEA_MAP.length} ideas connect</div>
-        <h2>One script in, <em>one connected studio</em> out</h2>
-        <p>Hover or tap an idea to see what feeds it and what it feeds.</p>
-      </div>
+      <p className="sv-imx-cap">Hover or tap an idea to see what feeds it and what it feeds.</p>
       <div className="sv-imx-b">
         <div className="sv-imx-l">
           <svg viewBox="-50 0 660 480" role="img" aria-label={`The ${IDEA_MAP.length} ideas and how each feeds the next`}>

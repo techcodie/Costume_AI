@@ -55,9 +55,17 @@
   .sv-root .sv-abp .sv-ab-nav a { flex: none; }
 }
 
-/* His 7 December sky over the hook, and the arrow by the gaps title: still when less motion is asked for. */
+/* ===== His 7 December About: the sky over the hook, the arrow by the gaps title, the carousel's words ===== */
+
+/* His carousel's words are restatements, not quotations, so they sit in a paragraph: his quotation's type. */
+.sv-abp .sv-qbn-q p.sv-qbn-say { margin: 0; font: 400 clamp(21px, 2vw, 28px)/1.28 'Instrument Serif', Georgia, serif; color: #1a1a1a; }
+.sv-abp .sv-qbn-q { justify-content: center; gap: 4px; }
+/* The Demo Studio link in Services' lead. */
+.sv-abp .sv-about-link { text-decoration: underline; text-underline-offset: 3px; }
+
 @media (prefers-reduced-motion: reduce) {
   .sv-abp .sv-hm-sky .sv-st, .sv-abp .sv-hm-sky .sv-cl, .sv-abp .sv-qt-ar { animation: none; }
+  .sv-abp .sv-qbn-tr { transition: none; }
 }
 
 /*

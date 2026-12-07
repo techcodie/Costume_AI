@@ -205,16 +205,16 @@ test('at a phone’s width his three moves stack, and his team reads two a row o
   // Four columns of 55px: a few letters a line.
   await expect.poll(() => squeezedText(page, '[data-testid="about-team"]')).toEqual([]);
   await expect.poll(() => cutOffAtRight(page, '[data-testid="about-team"]')).toEqual([]);
-  // Two columns of "Who we are" and of the services beside the consulting desk cut the story card and the desk's
-  // cards at the edge: they stack.
-  await expect(page.getByTestId('about-consult-desk')).not.toHaveCount(0);
+  // Two columns of "Who we are" cut the story card at the edge: they stack.
   // (Its story is a slider: the slides not shown wait past the edge by design, so the check reads the words beside
   // it and the slide a visitor opens on.)
   await expect.poll(() => cutOffAtRight(page, '[data-testid="about-who"] .sv-ab-2 > div:first-child')).toEqual([]);
   await expect.poll(() => cutOffAtRight(page, `[data-testid="about-story"][data-story="${STORY[0]?.no ?? ''}"]`)).toEqual([]);
-  await expect.poll(() => cutOffAtRight(page, '[data-testid="about-services"]')).toEqual([]);
-  // Innovations: his three step pills wrap rather than run off the edge.
+  // Innovations: his three step pills wrap rather than run off the edge, and the services beside the consulting
+  // desk (on Innovations since his 7 December file) stack rather than cut the desk's cards at the edge.
   await page.goto('/about/innovations');
+  await expect(page.getByTestId('about-consult-desk')).not.toHaveCount(0);
+  await expect.poll(() => cutOffAtRight(page, '[data-testid="about-services"]')).toEqual([]);
   await expect(page.locator('.sv-in-pipe')).not.toHaveCount(0);
   await expect.poll(() => cutOffAtRight(page, '.sv-in-pipe')).toEqual([]);
 });

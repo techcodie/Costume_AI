@@ -1,10 +1,14 @@
 /**
  * THE TEACHER'S ABOUT US ("CostumeAI Studio 30th november.html": his
- * `aboutOpen` pages, `__HOME`, `__INN` and `__FAQ`) — his words and his
- * colours as data, once, for /about, /about/innovations and /about/us.
+ * `aboutOpen` pages, `__HOME`, `__INN` and `__FAQ`; redrawn in his 7 December
+ * file with the icons model, the problems strip, the "16 ideas" banner and
+ * Services moved onto Innovations) — his words and his colours as data, once,
+ * for /about, /about/innovations and /about/us.
  *
  * Every claim here was checked against the app on 8 December 2026 and worded
- * to what it does where his went further (see INNOVATIONS).
+ * to what it does where his went further (see INNOVATIONS). A quotation he
+ * credited to a job title is not drawn as one: nobody said it (see GAPS and
+ * CHANGES).
  *
  * Copied from his file by script, then corrected where his words state a
  * number this app cannot stand behind (CLAUDE.md: never render an invented
@@ -156,7 +160,11 @@ export const HORIZONS: readonly { tag: string; colour: string; title: string; bo
   { tag: "Later", colour: "#fbd0ad", title: "An open costume network", body: "Connect projects, people and production.", points: ["Cross-studio marketplace and gigs", "Search across books and references", "Deeper AI services for scripts and sourcing"] },
 ];
 
-/** Services (his `SV`): what each covers. His "(5 credits per image)" is left out: the app counts image generations per plan, not credits. */
+/**
+ * Services (his `SV`): what each covers. On his 7 December file they moved from
+ * the overview to Innovations (his `in-svc`). His "(5 credits per image)" is
+ * left out: the app counts image generations per plan, not credits.
+ */
 export const SERVICES: readonly { title: string; icon: string; colour: string; lead: string; points: readonly string[] }[] = [
   { title: "Project workspace", icon: "🎬", colour: "#7a3cff", lead: "Run a whole costume department from one place.", points: ["Scenes, characters and looks linked together", "Designer hierarchy and approvals", "Tailor requests and fitting schedules"] },
   { title: "Costume AI Research", icon: "✨", colour: "#b3123f", lead: "Turn a sentence into references.", points: ["Type or dictate a brief; attach files", "Search your own books, notes and links, and the web when it is switched on", `Output as ${RESEARCH_OUTPUTS.slice(0, -1).join(', ')} or ${RESEARCH_OUTPUTS[RESEARCH_OUTPUTS.length - 1] ?? ''}`] },
@@ -316,6 +324,32 @@ export const GAPS: readonly Gap[] = [
   { id: 'background-fittings', text: 'A fitting day with dozens of background artists needs a system, not heroics.', glyph: 'ad', forWhom: 'For assistant directors' },
   { id: 'sizes', text: 'Sizes differ in every country. Wrong fits eat the schedule and the budget.', glyph: 'des', forWhom: 'For costume designers' },
   { id: 'first-cut', text: 'Costumes are the first thing to be cut when a budget tightens, because nobody can show what each look costs.', glyph: 'prod', forWhom: 'For producers' },
+];
+
+/**
+ * "One script in, one connected studio out" (his `QB`, Innovations): his
+ * carousel of "what working teams say", quotations credited to job titles
+ * ("Costume designer, feature film"). Nobody said them, so each is restated
+ * as what the studio is built to change — no quotation marks, no credit —
+ * worded to what the app does (a pin becomes a line of the prompt; a costume
+ * is estimated as it is planned; a director on the production approves; a
+ * tailor request carries the character's measurements), and his figures of
+ * time saved ("used to take a week", "in minutes") are left out: nothing has
+ * measured them. Each names the part of the studio it is about, in his
+ * coloured circle where his credit was.
+ */
+export interface Change { id: string; text: string; area: string; colour: string }
+export const CHANGES_LEAD = 'Scenes, looks, budgets and approvals all start from the same script and stay linked. Here is what it is built to change.';
+export const CHANGES_NOTE = 'What the studio is built to change, in our own words. These are not quotations.';
+export const CHANGES: readonly Change[] = [
+  { id: 'continuity', text: 'No continuity sheet rebuilt three times a film: costumes belong to the script’s characters and scenes, so the script and the looks stay linked.', area: 'Scene Studio', colour: '#7a3cff' },
+  { id: 'pins', text: 'Every pin placed on a mood-board picture becomes a line of the prompt, so the whole team works from the same brief.', area: 'Pinterest mood boards', colour: '#b3123f' },
+  { id: 'budget', text: 'Each costume is estimated as it is planned, and the budget reads by scene, so nobody finds out in week six that scene nine ate the cloth money.', area: 'Precision budgeting', colour: '#0f8f57' },
+  { id: 'one-project', text: 'Fittings, measurements and look approvals live in the same project, not in a WhatsApp thread.', area: 'Team management', colour: '#c2410c' },
+  { id: 'approval', text: 'A director on the production sees a look and approves it, and the approval is on record with every round of notes.', area: 'Approvals and sign-off', colour: '#0b7285' },
+  { id: 'tailor', text: 'A tailor request carries the costume’s brief with the character’s measurements attached.', area: 'Tailor requests', colour: '#a21caf' },
+  { id: 'research', text: 'Research starts from a sentence: passages from your own books, notes and links come back with their sources, ready to export.', area: 'AI intelligence & research', colour: '#2563eb' },
+  { id: 'one-script', text: 'One script goes in, and the whole department works from the same scenes, characters and costumes.', area: 'Scene parsing', colour: '#b45309' },
 ];
 
 /**
