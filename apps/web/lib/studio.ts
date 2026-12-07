@@ -230,7 +230,8 @@ export const STUDIO_SIDE: readonly StudioGroup[] = [
       item('Tailor Requests', 'send', 'Inbox and quotes', '/tailor-requests', 'tailor-requests', 'tailorRequestsOpen'),
       item('Video transcription', 'play', 'Turn video into text', '/transcription', 'transcription'),
       item('Sizes & Measurements', 'ruler', 'Per actor', '/measurements', 'sizes'),
-      item('Budgeting', 'calc', 'Costs and approvals', '/budget/overview', 'budget-overview'),
+      // His Budgeting opens one production's budget (target, projection, allocation by head): our /budget, built from his design.
+      item('Budgeting', 'calc', 'Costs and approvals', '/budget', 'budget'),
       item('Schedules', 'cal', 'Fittings and shoots', '/schedules', 'schedules'),
       item('Call sheets', 'file', 'Daily sheets', '/call-sheets', 'call-sheets'),
       item('Inventory', 'box', 'Garments and stock', '/designer/inventory', 'inventory'),

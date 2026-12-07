@@ -109,6 +109,8 @@ export function BudgetWorkspace({ projects, projectId }: { projects: { id: strin
               onChange={(e) => router.push(`/budget?project=${e.target.value}`)}>
               {projects.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
             </select>
+            {/* His Budgeting is one production's; the menu opens it, so every production's figures and the plan are one link away. */}
+            <Link href="/budget/overview" className="hb-sub" style={{ display: 'block', marginTop: 6, textAlign: 'right' }} data-testid="hb-budget-overview">Across productions and the plan →</Link>
           </div>
         </div>
 
