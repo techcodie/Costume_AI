@@ -26,7 +26,10 @@
  */
 import { useState } from 'react';
 
+import { AdminHealth } from '../../admin/AdminConsole';
 import { AdminCareSettings } from '../../AdminCareSettings';
+import { AdminOrgs } from '../../AdminOrgs';
+import { Legacy } from '../Legacy';
 import { AdminSettings } from '../../AdminSettings';
 import { send, useRead } from '../api';
 import { Btn, Chip, Empty, Nm, Sw, Tabs } from '../bits';
@@ -156,6 +159,8 @@ export function SettingsPage(): React.ReactElement {
             </div>
           ))}
         </div>
+        <h4 className={cx('ch')} style={{ marginTop: 18 }}>Each studio's plan, trial and limits</h4>
+        <Legacy><AdminOrgs /></Legacy>
       </>
     );
   } else if (tab === 'integ') {
@@ -172,6 +177,8 @@ export function SettingsPage(): React.ReactElement {
             </div>
           );
         })}
+        <h4 className={cx('ch')} style={{ marginTop: 18 }}>Every check, the last seven days</h4>
+        <Legacy><AdminHealth /></Legacy>
       </div>
     );
   } else {

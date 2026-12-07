@@ -24,6 +24,8 @@ import { CmsTable, type Col } from '../CmsTable';
 import { Donut, HBars, Kpi, LineChart } from '../charts';
 import { colAt, cx, fmt, gb, mbOf, tS } from '../format';
 import { ConfirmBox, Drawer, FormModal, useLayer } from '../layer';
+import { AiBudgets } from '../../AiBudgets';
+import { Legacy } from '../Legacy';
 import { UserDrawerById } from './Users';
 
 interface Plan { key: string; name: string; storageGb: number | null; generations: number | null }
@@ -126,6 +128,7 @@ export function AiPage(): React.ReactElement {
       <div className={cx('card c12')} data-card><h3>Heaviest users<small>{a.since === null ? 'counted from the first request after the CMS went live' : `counted since ${tS(a.since)}`}</small></h3>
         <CmsTable<P> id="aiu" name="ai-users" rows={people} size={6} search={['name', 'id']} filters={[{ k: 'plan', l: 'Plan' }, { k: 'role', l: 'Role' }]}
           cols={[{ k: 'name', l: 'User', f: (r) => <Nm n={r.name} s={r.role} /> }, { k: 'plan', l: 'Plan', f: (r) => <Chip t={r.plan} /> }, { k: 'req', l: 'Requests', a: 'right' }, { k: 'limit', l: 'Plan limit' }]} /></div>
+      <div className={cx('c12')}><h3 className={cx('ch')}>Each studio's monthly AI cap</h3><Legacy><AiBudgets /></Legacy></div>
     </div>
   );
 }
