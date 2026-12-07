@@ -3,9 +3,13 @@
  * 2026): the studio's four tabs, then every character of the production and
  * every actor and client as a size card, each opening its full sizing page
  * (components/MeasurementLibraryStudio.tsx, on 0142).
+ *
+ * Above it, how to take each measurement: the guide CostumeAI Studio
+ * publishes from sir's CMS (our-content/MeasureGuide.tsx).
  */
 import { DesignerFrame } from '../../../components/DesignerFrame';
 import { MeasurementLibraryStudio } from '../../../components/MeasurementLibraryStudio';
+import { MeasureGuide } from '../../../components/our-content/MeasureGuide';
 import { StudioTabs } from '../../../components/StudioTabs';
 
 export const dynamic = 'force-dynamic';
@@ -14,6 +18,7 @@ export default async function Page(): Promise<React.ReactElement> {
   return (
     <DesignerFrame active="measurements" title={<>Measurement Library <em>· Sizes and fit</em></>} crumb="Every character in one place, with size guidance for the workroom">
       <StudioTabs current="library" />
+      <MeasureGuide />
       <MeasurementLibraryStudio />
     </DesignerFrame>
   );
