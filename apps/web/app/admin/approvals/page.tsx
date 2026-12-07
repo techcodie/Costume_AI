@@ -1,9 +1,8 @@
-/** Sir's Approval queue (until his own lands: the reports on published items). */
-import { Legacy } from '../../../components/cms/Legacy';
-import { ModerationQueue } from '../../../components/SharedBoards';
+/** Sir's Approval queue (docs/cms.md). */
+import { ApprovalsPage } from '../../../components/cms/pages/Approvals';
 
 export const dynamic = 'force-dynamic';
 
 export default function Page(): React.ReactElement {
-  return <Legacy><ModerationQueue /></Legacy>;
+  return <ApprovalsPage />;
 }
