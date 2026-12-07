@@ -10472,6 +10472,9 @@ describe('sir’s CMS, the people pages (0170)', () => {
     await expectCheckViolation('orgs_house_type_valid', () => sql`update orgs set house_type = 'Bakery' where id = ${ORG}`);
     await expectCheckViolation('orgs_founded_year_range', () => sql`update orgs set founded_year = 1066 where id = ${ORG}`);
     await expect(sql`update orgs set house_type = null, founded_year = null where id = ${ORG}`).resolves.toBeDefined();
+  });
+});
+
 describe('sir’s CMS, commerce and growth (0168)', () => {
   const tag = (): string => Math.random().toString(36).slice(2, 10);
   const brandId = async (): Promise<string> => (await sql<{ id: string }[]>`
@@ -10759,6 +10762,9 @@ describe('sir’s CMS, our content (0167)', () => {
     ['a description past its length', { desc: 'x'.repeat(401) }],
   ] as [string, unknown][])('cms_card_styles_style_valid refuses %s', async (_what, style) => {
     await expectCheckViolation('cms_card_styles_style_valid', card({ style }));
+  });
+});
+
 describe('sir’s CMS, the site (0169)', () => {
   let n = 0;
   const slug = (): string => { n += 1; return `check-page-${n}`; };
