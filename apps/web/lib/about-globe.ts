@@ -238,3 +238,12 @@ export const DOT_ICONS: readonly string[] = [
   'M3 11h13l-4-4 1.500-1.500L21 12l-7.500 6.500L12 17l4-4H3z',
   'M12 2l2.200 6.300L21 10l-5 3.900L17.500 21 12 17.300 6.500 21 8 13.900 3 10l6.800-1.700z',
 ];
+
+/** His small filled glyphs beside the problems on Home (his `RI`): director, producer, designer, actor, assistant director. */
+export const ROLE_GLYPHS: Readonly<Record<'dir' | 'prod' | 'des' | 'act' | 'ad', string>> = {
+  dir: 'M4 4h16v4H4zM6 10h12l-1 10H7z',
+  prod: 'M3 7h18v13H3zM8 7V4h8v3',
+  des: 'M12 3a3 3 0 0 0-3 3h2a1 1 0 1 1 1 1c-.6 0-1 .4-1 1v1L2 17c-1 .7-.5 2 .8 2h18.400c1.300 0 1.800-1.300.8-2l-9-7V8.800A3 3 0 0 0 12 3z',
+  act: 'M12 2l2.800 6.200 6.700.7-5 4.600 1.400 6.600L12 16.700 6.100 20.100l1.400-6.600-5-4.600 6.700-.7z',
+  ad: 'M6 3h12v18H6zM9 7h6v2H9zm0 4h6v2H9z',
+};

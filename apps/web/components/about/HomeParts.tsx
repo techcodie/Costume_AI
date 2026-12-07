@@ -1,15 +1,19 @@
 'use client';
 /**
  * THE TEACHER'S ABOUT US · HOME, ITS LIVING PARTS (his `__HOME.wire`): the
- * hook's night globe and its ten flags, the industries globe with a card per
- * film hub, the dots model of designers (Today · Organised · Growing), the
- * rail between his two pages (01 Vision, 02 Ideation), the three moves, and
- * a reply to an open question.
+ * hook's globe under his 7 December sky, with icons floating over the land,
+ * and its ten flags; the industries globe with a card per film hub; his 7
+ * December icons model (Today's costume world · Organised with CostumeAI ·
+ * Growing with CostumeAI); the strip of problems the studio is built for;
+ * the rail between his two pages (01 Vision, 02 Ideation); the three moves;
+ * and a reply to an open question.
  *
  * What is his and what is changed:
- *   - the globes, the flags, the hub cards and the dots are his, typed;
- *   - the dots model is his illustration and says so ("Illustrative model");
- *     his hover count ("about N (sample)") is not drawn — it is not a count;
+ *   - the globes, the flags, the hub cards and the icons model are his, typed;
+ *   - the icons model is his illustration and says so ("Illustrative model");
+ *   - his strip of quotations credited to job titles is drawn as the
+ *     problems they describe, with no quotation marks and no credit
+ *     (lib/about.ts GAPS): nobody said them;
  *   - "Find designers in …" opens the designer directory, "Open a discussion
  *     room" the Discussion room;
  *   - a reply to an open question is sent to the care team as a message
@@ -20,9 +24,9 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 
-import { DOT_ICONS, FLAGS, WALL_GLYPHS } from '../../lib/about-globe';
+import { DOT_ICONS, FLAGS, ROLE_GLYPHS, WALL_GLYPHS } from '../../lib/about-globe';
 import {
-  ABOUT_COLOUR, DOT_CAPTIONS, DOT_CENTRE, DOT_GROWING, DOT_NOTE, DOT_ORGANISED, DOT_TABS, FILM_HUBS,
+  ABOUT_COLOUR, DOT_CAPTIONS, DOT_CENTRE, DOT_GROWING, DOT_NOTE, DOT_ORGANISED, DOT_TABS, FILM_HUBS, GAPS, GAPS_EYEBROW, GAPS_NOTE,
   HOOK_COUNTRIES, HUB_ARCS, MOVES, WALL_ROLES, WALL_TINTS, type DotNode, type FilmHub,
 } from '../../lib/about';
 import { createGlobe, prefersStill, runFrames, type GlobeHandle } from './globe';
@@ -335,6 +339,62 @@ export function DotsModel(): React.ReactElement {
       <div ref={box} className="sv-hm-dcv"><canvas ref={canvas} /></div>
       <p className="sv-hm-dcap" role="status" data-testid="about-dots-caption" data-mode={mode}>{DOT_CAPTIONS[mode]}</p>
       <small>{DOT_NOTE}</small>
+    </div>
+  );
+}
+
+/**
+ * "The gaps behind every costume call sheet" (his `qt`): the problems the
+ * studio is built for, in a strip that scrolls a card at a time — by its
+ * arrows, or on its own every 5.2 seconds while it is on screen and not
+ * pointed at (not under less motion). His quotations were credited to job
+ * titles; these are the same statements, as problems, uncredited.
+ */
+export function GapStrip(): React.ReactElement {
+  const strip = useRef<HTMLDivElement>(null);
+  const by = (dir: number): void => {
+    const k = strip.current;
+    const first = k?.firstElementChild;
+    if (k === null || k === undefined || first === null || first === undefined) return;
+    k.scrollBy({ left: dir * (first.getBoundingClientRect().width + 16), behavior: prefersStill() ? 'auto' : 'smooth' });
+  };
+  useEffect(() => {
+    const k = strip.current;
+    if (k === null || prefersStill()) return;
+    let seen = false;
+    const io = new IntersectionObserver((es) => es.forEach((e) => { seen = e.isIntersecting; }), { threshold: 0.2 });
+    io.observe(k);
+    const t = window.setInterval(() => {
+      const first = k.firstElementChild;
+      if (!seen || k.matches(':hover') || document.hidden || first === null) return;
+      const end = k.scrollLeft + k.clientWidth >= k.scrollWidth - 4;
+      k.scrollTo({ left: end ? 0 : k.scrollLeft + first.getBoundingClientRect().width + 16, behavior: 'smooth' });
+    }, 5200);
+    return () => { window.clearInterval(t); io.disconnect(); };
+  }, []);
+  return (
+    <div className="sv-qt" data-testid="about-gaps">
+      <div className="sv-qt-h">
+        <div>
+          <div className="sv-hm-eyb sv-dk">{GAPS_EYEBROW}</div>
+          <h3 className="sv-qt-t">The gaps behind every <em>costume call sheet</em>{' '}
+            <svg className="sv-qt-ar" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v14M6 13l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </h3>
+        </div>
+        <div className="sv-qt-a">
+          <button type="button" aria-label="Previous problem" onClick={() => by(-1)} data-testid="about-gaps-prev">‹</button>
+          <button type="button" aria-label="Next problem" onClick={() => by(1)} data-testid="about-gaps-next">›</button>
+        </div>
+      </div>
+      <div className="sv-qt-k" ref={strip}>
+        {GAPS.map((g, i) => (
+          <article key={g.id} className="sv-qt-c" style={{ '--sv-h': (i * 53 + 190) % 360 } as React.CSSProperties} data-testid="about-gap" data-gap={g.id}>
+            <p>{g.text}</p>
+            <footer><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ROLE_GLYPHS[g.glyph]} fill="currentColor" /></svg></i><span><b>{g.forWhom}</b></span></footer>
+          </article>
+        ))}
+      </div>
+      <small className="sv-qt-s">{GAPS_NOTE}</small>
     </div>
   );
 }

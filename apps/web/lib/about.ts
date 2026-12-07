@@ -295,6 +295,29 @@ export const DOT_GROWING: readonly DotNode[] = [
 /** The words in the centre: "One movie" when organised, "Costume AI" when growing. */
 export const DOT_CENTRE: readonly (readonly [string, string])[] = [['One', 'movie'], ['Costume', 'AI']];
 
+/**
+ * "The gaps behind every costume call sheet" (his `QT`, Home). He wrote
+ * these as quotations credited to job titles ("Director, feature film"); on a
+ * public page a quotation credited to a role reads as a real testimonial, and
+ * nobody said these. So each is the same statement as the problem the studio
+ * is built for — no quotation marks, no credit — with his glyph and the
+ * people it is a gap for.
+ */
+export interface Gap { id: string; text: string; glyph: 'dir' | 'prod' | 'des' | 'act' | 'ad'; forWhom: string }
+export const GAPS_EYEBROW = 'The problems we are building for';
+export const GAPS_NOTE = 'The problems the studio is built to solve, in our own words. These are not quotations.';
+export const GAPS: readonly Gap[] = [
+  { id: 'finding-people', text: 'Costume people are found through phone calls and old contacts. There is no place to see who is free and who has done period work.', glyph: 'dir', forWhom: 'For directors' },
+  { id: 'continuity', text: 'Continuity falls apart when every look lives in a different chat group.', glyph: 'dir', forWhom: 'For directors' },
+  { id: 'real-cost', text: 'What the costumes really cost is found out after the shoot, not scene by scene while there is still time to decide.', glyph: 'prod', forWhom: 'For producers' },
+  { id: 'references-rebuilt', text: 'References are rebuilt from scratch on every project. Nothing researched last year is waiting.', glyph: 'des', forWhom: 'For costume designers' },
+  { id: 'fitting-sheet', text: 'Actors turn up for fittings without knowing which scene or which day the look is for. A clear sheet would save everyone time.', glyph: 'act', forWhom: 'For actors' },
+  { id: 'scattered-research', text: 'References are scattered across books, Pinterest and WhatsApp. Nobody owns the research.', glyph: 'dir', forWhom: 'For directors' },
+  { id: 'background-fittings', text: 'A fitting day with dozens of background artists needs a system, not heroics.', glyph: 'ad', forWhom: 'For assistant directors' },
+  { id: 'sizes', text: 'Sizes differ in every country. Wrong fits eat the schedule and the budget.', glyph: 'des', forWhom: 'For costume designers' },
+  { id: 'first-cut', text: 'Costumes are the first thing to be cut when a budget tightens, because nobody can show what each look costs.', glyph: 'prod', forWhom: 'For producers' },
+];
+
 
 /**
  * The FAQ's six themes (his `__FAQ` `T`): his titles, colours and questions.

@@ -26,7 +26,7 @@ import Link from 'next/link';
 
 import { AboutFrame, readAboutCare } from '../../components/about/AboutFrame';
 import { CastSteps } from '../../components/about/AboutMotion';
-import { CraftWall, DotsModel, HomeRail, HookGlobe, IndustriesGlobe, Moves, QuestionReply } from '../../components/about/HomeParts';
+import { CraftWall, DotsModel, GapStrip, HomeRail, HookGlobe, IndustriesGlobe, Moves, QuestionReply } from '../../components/about/HomeParts';
 import { PillLink } from '../../components/about/PillLink';
 import { INNOVATIONS, OPEN_QUESTIONS } from '../../lib/about';
 
@@ -64,6 +64,7 @@ export default async function AboutHome(): Promise<React.ReactElement> {
               </div>
               <DotsModel />
             </div>
+            <GapStrip />
           </div>
           <div className="sv-hm-gs sv-hm-s" id="hm-globe" data-testid="about-industries">
             <div className="sv-hm-gh">

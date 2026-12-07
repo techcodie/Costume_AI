@@ -55,7 +55,7 @@
   .sv-root .sv-abp .sv-ab-nav a { flex: none; }
 }
 
-/* His 7 December sky over the hook: still when less motion is asked for. */
+/* His 7 December sky over the hook, and the arrow by the gaps title: still when less motion is asked for. */
 @media (prefers-reduced-motion: reduce) {
-  .sv-abp .sv-hm-sky .sv-st, .sv-abp .sv-hm-sky .sv-cl { animation: none; }
+  .sv-abp .sv-hm-sky .sv-st, .sv-abp .sv-hm-sky .sv-cl, .sv-abp .sv-qt-ar { animation: none; }
 }
