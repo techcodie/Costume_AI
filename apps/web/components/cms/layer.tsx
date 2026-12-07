@@ -15,6 +15,12 @@ import { Icon } from './icons';
 interface LayerApi {
   open: (node: ReactNode) => void;
   close: () => void;
+  /**
+   * A dialog's own close, taken before it does its work: it closes only if
+   * nothing else was opened meanwhile. The layer has one slot, so a Suspend
+   * whose work reopens the person's drawer would otherwise close that drawer.
+   */
+  settle: () => () => void;
   toast: (m: string) => void;
 }
 
@@ -35,6 +41,7 @@ export function LayerProvider({ children }: { children: ReactNode }): React.Reac
   const [toasts, setToasts] = useState<Toast[]>([]);
   const seq = useRef(0);
   const back = useRef<HTMLElement | null>(null);
+  const opened = useRef(0);
 
   const close = useCallback(() => {
     setNode(null);
@@ -43,6 +50,7 @@ export function LayerProvider({ children }: { children: ReactNode }): React.Reac
     if (b !== null && document.contains(b)) b.focus();
   }, []);
   const open = useCallback((n: ReactNode) => {
+    opened.current += 1;
     if (back.current === null && document.activeElement instanceof HTMLElement) back.current = document.activeElement;
     setNode(n);
   }, []);
@@ -60,7 +68,11 @@ export function LayerProvider({ children }: { children: ReactNode }): React.Reac
     return () => document.removeEventListener('keydown', onKey);
   }, [node, close]);
 
-  const api = useMemo(() => ({ open, close, toast }), [open, close, toast]);
+  const settle = useCallback(() => {
+    const at = opened.current;
+    return () => { if (opened.current === at) close(); };
+  }, [close]);
+  const api = useMemo(() => ({ open, close, settle, toast }), [open, close, settle, toast]);
   const view = useMemo(() => ({ node, toasts, close }), [node, toasts, close]);
   return <LayerCtx.Provider value={api}><ViewCtx.Provider value={view}>{children}</ViewCtx.Provider></LayerCtx.Provider>;
 }
@@ -128,16 +140,17 @@ export function Modal({ title, sub, children, foot, testId }: { title: ReactNode
  * sessions), `reason` adds one field for it; the button waits for it.
  */
 export function ConfirmBox({ msg, label = 'Yes, do it', reason, onYes }: { msg: string; label?: string; reason?: boolean; onYes: (reason: string | null) => Promise<string | null | void> }): React.ReactElement {
-  const { close, toast } = useLayer();
+  const { close, settle, toast } = useLayer();
   const [why, setWhy] = useState('');
   const [busy, setBusy] = useState(false);
   const ready = reason !== true || why.trim().length >= 3;
   const go = async (): Promise<void> => {
     setBusy(true);
+    const finish = settle();
     const err = await onYes(reason === true ? why.trim() : null);
     setBusy(false);
     if (typeof err === 'string') { toast(err); return; }
-    close();
+    finish();
   };
   return (
     <Modal title="Are you sure?" sub={msg} testId="cms-confirm"
@@ -164,7 +177,7 @@ export function FormModal({ title, sub, fields, vals, save, label = 'Save', test
   title: string; sub?: string; fields: Field[]; vals?: Record<string, string | number | boolean | null | undefined>; label?: string; testId?: string;
   save: (o: FormValues) => Promise<string | null>;
 }): React.ReactElement {
-  const { close, toast } = useLayer();
+  const { close, settle, toast } = useLayer();
   const [v, setV] = useState<FormValues>(() => {
     const o: FormValues = {};
     for (const f of fields) {
@@ -177,9 +190,10 @@ export function FormModal({ title, sub, fields, vals, save, label = 'Save', test
   const set = (k: string, x: FormValue): void => setV((o) => ({ ...o, [k]: x }));
   const submit = async (): Promise<void> => {
     setBusy(true);
+    const finish = settle();
     const err = await save(v);
     setBusy(false);
-    if (err === null) close(); else toast(err);
+    if (err === null) finish(); else toast(err);
   };
   const input = (f: Field): React.ReactElement => {
     const id = `cms-f-${f.k}`;
