@@ -207,6 +207,7 @@ export function AccountForm({ roles, tab: initialTab, persona: initialPersona, n
   const [answers, setAnswers] = useState<Record<string, string | string[]>>({});
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [waiting, setWaiting] = useState<string | null>(null);
   const role = roles.find((r) => r.key === persona) ?? null;
   const go = (): void => {
     // Only a path in this app; anything else goes to `/`, which opens the role's own home (lib/role-nav.ts `homeFor`).
@@ -223,11 +224,13 @@ export function AccountForm({ roles, tab: initialTab, persona: initialPersona, n
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify(signup ? { persona, name, email, password, answers, ...(invitation === null ? {} : { invitation: invitation.token }) } : { email, password }),
       });
-      const body = await r.json().catch(() => ({})) as { error?: string; retryAfterSeconds?: number };
+      const body = await r.json().catch(() => ({})) as { error?: string; retryAfterSeconds?: number; pending?: boolean; message?: string };
       if (!r.ok) {
         setProblem(r.status === 429 ? `Too many attempts. Try again in ${body.retryAfterSeconds ?? 60} seconds.` : (body.error ?? 'That did not work. Try again.'));
         return;
       }
+      // Sir's approval queue (0165): the account exists but waits for the CostumeAI team, so there is no home to go to yet.
+      if (body.pending === true) { setWaiting(body.message ?? 'Your account is waiting for approval.'); return; }
       go();
     } catch {
       setProblem('The studio could not be reached. Try again.');
@@ -269,7 +272,7 @@ export function AccountForm({ roles, tab: initialTab, persona: initialPersona, n
       </div>
 
       {/* Prompt 16e: sign-ups switched off by the platform team say so, in place of the form; signing in still works. */}
-      {signup && isOff(features, 'signUps') ? <FeatureOff feature="signUps" /> : (
+      {waiting !== null ? <p className="acct__note" role="status" data-testid="sign-up-waiting">{waiting}</p> : signup && isOff(features, 'signUps') ? <FeatureOff feature="signUps" /> : (
       <form className="signin__form" onSubmit={(e) => { void submit(e); }} data-testid={signup ? 'sign-up' : 'sign-in'}>
         {signup && invitation === null && !OWN.has(role.key) ? (
           <p className="acct__note" role="note" data-testid="account-needs-invitation">

@@ -18,6 +18,9 @@
  *   3. Your cast's sizes — every character's recorded sizes, filterable by
  *      production, each linking to the character (components/SizeUniverseCast.tsx).
  *
+ * First under his design, CostumeAI's standard size charts: the ones sir's
+ * CMS keeps (Size Universe), read for everyone (our-content/StandardSizeCharts.tsx).
+ *
  * The page opens with preview36's own card — the globe, "Size Universe",
  * "Understanding sizes, for everyone" (the designer's pages as preview36, 24
  * November 2026) — and the three parts follow it. Its "tell me how you'd like
@@ -26,10 +29,12 @@
 import { SizeUniverse as TeacherSizeUniverse } from '../../components/hb/SizeUniverse';
 import { PageShell } from '../../components/PageShell';
 import { SizeUniverseCast } from '../../components/SizeUniverseCast';
+import type { SizeChart } from '../../components/cms/content';
+import { StandardSizeCharts } from '../../components/our-content/StandardSizeCharts';
 import { NoSession } from '../../components/StatePanels';
 import { BODY_MEASUREMENTS, KIND_LABEL, KIND_NOTE, type MeasurementKind } from '../../lib/body-measurements';
 import { BODY_TYPES } from '../../lib/body-types';
-import { readSession } from '../../lib/proxy';
+import { apiFetch, readSession } from '../../lib/proxy';
 import { SIZE_CATEGORY_NAME, SIZE_TABLES, hasSource, sourceLine } from '../../lib/size-systems';
 
 export const dynamic = 'force-dynamic';
@@ -50,10 +55,17 @@ export default async function SizeUniverse(): Promise<React.ReactElement> {
   const title = <>Size <em>Universe</em></>;
   if (session === null) return <PageShell active="size-universe" title={title} crumb="Not signed in"><NoSession /></PageShell>;
   const tables = SIZE_TABLES.filter(hasSource);
+  const standard = await apiFetch<{ charts: Omit<SizeChart, 'updatedBy'>[] }>(session, '/v1/standard-size-charts').catch(() => null);
   return (
     <PageShell active="size-universe" title={title} crumb="Size guides · Body types · Conversions" bare keepCrumbs>
       <TeacherSizeUniverse />
       <div className="suv" data-testid="size-universe" style={{ padding: '0 28px' }}>
+        {standard !== null && standard.ok ? <StandardSizeCharts charts={standard.body.charts} /> : (
+          <section className="suv__section" data-testid="standard-size-charts-failed">
+            <h2 className="suv__title">Standard size charts</h2>
+            <p className="prj__note" role="alert">CostumeAI’s standard size charts could not be read. Refresh to try again.</p>
+          </section>
+        )}
         <section className="suv__section" aria-labelledby="suv-systems" data-testid="size-systems">
           <h2 className="suv__title" id="suv-systems">Size systems</h2>
           <p className="suv__line">Conversion tables across India, the UK, the US, the EU and Japan, each with the published standard it comes from named under it.</p>

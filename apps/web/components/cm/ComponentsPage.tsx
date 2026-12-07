@@ -11,6 +11,10 @@
  * one subject — its vocabulary, its pictures, my saves of it, and the saves
  * others shared with me. A failed read says so; it never renders as an empty
  * encyclopedia, which would look exactly like a studio with no pictures.
+ *
+ * Above the studio's own pictures, for the five subjects that are also sir's
+ * CMS groups, the components CostumeAI Studio published there
+ * (our-content/PlatformComponents.tsx).
  */
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -20,6 +24,8 @@ import { ApiUnreachable, NoSession } from '../StatePanels';
 import { StudioIcon } from '../studio/StudioIcon';
 import { apiFetch, readSession } from '../../lib/proxy';
 import type { CmPicture, CmSave, CmShared, CmSubject, CmSubjectSummary } from '../../lib/components-taxonomy';
+import { GROUP_OF_SUBJECT, type PublicComponent } from '../cms/content';
+import { PlatformComponents } from '../our-content/PlatformComponents';
 import { Encyclopedia } from './Encyclopedia';
 
 interface SubjectRead { subject: CmSubject; pictures: CmPicture[]; mine: CmSave[]; shared: CmShared[]; savedTotal: number }
@@ -34,9 +40,11 @@ export async function ComponentsPage({ slug, active, search }: {
 }): Promise<React.ReactElement> {
   const session = await readSession();
   if (session === null) return <PageShell active={active} title="Components" crumb="Not signed in"><NoSession /></PageShell>;
-  const [list, sub] = await Promise.all([
+  const group = GROUP_OF_SUBJECT[slug];
+  const [list, sub, ours] = await Promise.all([
     apiFetch<{ subjects: CmSubjectSummary[]; savedTotal: number }>(session, '/v1/components').catch(() => null),
     apiFetch<SubjectRead>(session, `/v1/components/${encodeURIComponent(slug)}`).catch(() => null),
+    group === undefined ? null : apiFetch<{ components: PublicComponent[] }>(session, `/v1/platform-components?group=${encodeURIComponent(slug)}`).catch(() => null),
   ]);
   if (sub !== null && sub.status === 404) notFound();
   if (list === null || sub === null || !list.ok || !sub.ok) {
@@ -58,6 +66,9 @@ export async function ComponentsPage({ slug, active, search }: {
           </div>
           <Link className="sv-x sv-sp-x sv-a" href="/studio/components" data-testid="cm-close">✕ Close</Link>
         </div>
+        {group === undefined ? null : ours !== null && ours.ok
+          ? <PlatformComponents group={group} initial={ours.body.components} />
+          : <p className="sv-cm-note" role="status" data-testid="platform-components-failed">The components CostumeAI Studio publishes here could not be read. Refresh to try again.</p>}
         <Encyclopedia
           key={s.subject.slug}
           subjects={list.body.subjects}

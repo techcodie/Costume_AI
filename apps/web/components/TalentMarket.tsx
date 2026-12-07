@@ -303,7 +303,12 @@ export interface Listing {
   id: string; title: string; description: string | null; maker: string | null; material: string | null; priceMinor: number; currency: string;
   sizes: string[]; category: string; badge: string | null; status: 'draft' | 'listed' | 'sold' | 'withdrawn'; seller: string; isSeller: boolean;
   createdAt: string; saved: boolean; saves: number; images: { id: string; title: string; imageUrl: string | null }[];
+  /** 0168 · sir's Marketplace: rent or sell, the city, and how many times somebody other than the seller opened it. */
+  offer: 'rent' | 'sell'; city: string | null; views: number;
 }
+/** Rent or sell, as a card says it; a rental's price is for a day (his "/ day"). */
+export const OFFER_LABEL = { rent: 'For rent', sell: 'For sale' } as const;
+const perDay = (l: { offer: 'rent' | 'sell' }): string => (l.offer === 'rent' ? ' / day' : '');
 const CATEGORY_LABEL: Record<string, string> = { period: 'Period', modern: 'Modern', bridal: 'Bridal', heritage: 'Heritage', embroidered: 'Embroidered', other: 'Other' };
 const BADGE_LABEL: Record<string, string> = { film_used: 'Used on film', limited: 'Limited', heritage: 'Heritage', sustainable: 'Sustainable', new: 'New', military: 'Military', bridal: 'Bridal' };
 const STATUS_LABEL = { draft: 'Draft — only you can see it', listed: 'Listed', sold: 'Sold', withdrawn: 'Withdrawn' } as const;
@@ -342,7 +347,7 @@ export function Marketplace({ startSelling = false }: { startSelling?: boolean }
   const [query, setQuery] = useState('');
   const [selling, setSelling] = useState(startSelling);
   const [enquiry, setEnquiry] = useState<Listing | null>(null);
-  const [draft, setDraft] = useState({ title: '', maker: '', material: '', price: '', currency: 'INR', sizes: '', category: 'period', badge: '', description: '' });
+  const [draft, setDraft] = useState({ title: '', maker: '', material: '', price: '', currency: 'INR', sizes: '', category: 'period', badge: '', description: '', offer: 'sell', city: '' });
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
@@ -355,7 +360,7 @@ export function Marketplace({ startSelling = false }: { startSelling?: boolean }
     const r = await fetch('/api/market/listings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
       title: draft.title, maker: draft.maker || null, material: draft.material || null, priceMinor: Math.round(Number(draft.price || '0') * 100),
       currency: draft.currency, sizes: draft.sizes.split(',').map((x) => x.trim()).filter((x) => x !== ''), category: draft.category,
-      badge: draft.badge || null, description: draft.description || null, status }) });
+      badge: draft.badge || null, description: draft.description || null, status, offer: draft.offer, city: draft.city.trim() || null }) });
     if (!r.ok) { setError(await errorOf(r, 'Not saved.')); return; }
     const { listing } = (await r.json()) as { listing: Listing };
     if (file !== null) {
@@ -385,6 +390,13 @@ export function Marketplace({ startSelling = false }: { startSelling?: boolean }
         <section className="tprof__panel" data-testid="market-form">
           <div className="dcreate__fields">
             <label className="dcreate__field"><span>Title</span><input className="phx__input" value={draft.title} maxLength={200} data-testid="market-title" onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))} /></label>
+            {/* 0168 · sir's Marketplace asks whether a piece is to rent or to sell, and where it is. */}
+            <label className="dcreate__field"><span>Rent or sell</span>
+              <select className="pid__select" value={draft.offer} data-testid="market-offer" onChange={(e) => setDraft((d) => ({ ...d, offer: e.target.value === 'rent' ? 'rent' : 'sell' }))}>
+                <option value="sell">Sell it</option><option value="rent">Rent it out (the price is for a day)</option>
+              </select>
+            </label>
+            <label className="dcreate__field"><span>City</span><input className="phx__input" value={draft.city} maxLength={80} data-testid="market-city" onChange={(e) => setDraft((d) => ({ ...d, city: e.target.value }))} /></label>
             <label className="dcreate__field"><span>Maker</span><input className="phx__input" value={draft.maker} maxLength={120} onChange={(e) => setDraft((d) => ({ ...d, maker: e.target.value }))} /></label>
             <label className="dcreate__field"><span>Material</span><input className="phx__input" value={draft.material} maxLength={120} onChange={(e) => setDraft((d) => ({ ...d, material: e.target.value }))} /></label>
             <label className="dcreate__field"><span>Price</span><input className="phx__input" type="number" min={0} step="0.01" value={draft.price} data-testid="market-price" onChange={(e) => setDraft((d) => ({ ...d, price: e.target.value }))} /></label>
@@ -440,10 +452,11 @@ export function Marketplace({ startSelling = false }: { startSelling?: boolean }
               <div className="mpg-mkt__body">
                 <Link href={hrefFor('listing', l.id)} className="mpg-mkt__name">{l.title}</Link>
                 {l.maker === null && l.material === null ? null : <small>{[l.maker, l.material].filter((x) => x !== null).join(' · ')}</small>}
+                <small data-testid={`offer-${l.id}`}>{[OFFER_LABEL[l.offer], l.city].filter((x) => x !== null && x !== '').join(' · ')}</small>
                 {l.status === 'listed' ? null : <span className="tprof__pill mpg-mkt__status">{STATUS_LABEL[l.status]}</span>}
               </div>
               <div className="mpg-mkt__foot">
-                <span className="mpg-mkt__price" data-testid={`price-${l.id}`}>{money(l.priceMinor, l.currency)}</span>
+                <span className="mpg-mkt__price" data-testid={`price-${l.id}`}>{money(l.priceMinor, l.currency)}{perDay(l)}</span>
                 {l.sizes.length === 0 ? null : <span className="mpg-mkt__sizes">{l.sizes.join(' ')}</span>}
               </div>
             </li>
@@ -466,11 +479,12 @@ export function ListingDetail({ id }: { id: string }): React.ReactElement {
       <section className="tprof__panel">
         {l.images.length === 0 ? <Monogram name={l.title} size="lg" /> : <ul className="dcreate__refs">{l.images.map((i) => <li key={i.id}>{i.imageUrl === null ? null : <img src={i.imageUrl} alt={i.title} />}</li>)}</ul>}
         <h2 className="tprof__panel-title">{l.title}</h2>
-        <p className="gmkt__price">{money(l.priceMinor, l.currency)}</p>
+        <p className="gmkt__price">{money(l.priceMinor, l.currency)}{perDay(l)}</p>
+        <p className="tprof__muted" data-testid="listing-offer">{[OFFER_LABEL[l.offer], l.city].filter((x) => x !== null && x !== '').join(' · ')}</p>
         <p className="tprof__muted">{[l.maker, l.material, CATEGORY_LABEL[l.category], l.badge === null ? null : `${BADGE_LABEL[l.badge]} (the seller’s statement)`].filter((x) => x != null).join(' · ')}</p>
         {l.sizes.length === 0 ? null : <p>Sizes: {l.sizes.join(', ')}</p>}
         {l.description === null ? null : <p>{l.description}</p>}
-        <p className="tprof__muted">Listed by {l.seller} · {STATUS_LABEL[l.status]}</p>
+        <p className="tprof__muted">Listed by {l.seller} · {STATUS_LABEL[l.status]}{l.isSeller ? ` · opened ${l.views} time${l.views === 1 ? '' : 's'} by others` : ''}</p>
         {l.isSeller || l.status !== 'listed' ? null : <button type="button" className="button button--primary button--sm" data-testid="listing-enquire" onClick={() => setEnquire(true)}>Enquire to buy</button>}
       </section>
       {enquire ? <EnquiryForm listing={l} kind="buy" onDone={() => setEnquire(false)} /> : null}

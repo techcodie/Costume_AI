@@ -32,6 +32,7 @@
  * the routes are reached before there is an organisation, and the tables
  * behind them are not the application role's to read.
  */
+import { deviceOf } from '../cms/device.js';
 import { randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type postgres from 'postgres';
@@ -51,6 +52,10 @@ export { TOKEN_TTL_SECONDS } from '../auth/session.js';
 /** EVERY FAILED SIGN-IN SAYS EXACTLY THIS. */
 export const REFUSED = { error: 'email or password is incorrect' } as const;
 /** EVERY SIGN-UP THAT COULD REVEAL AN EXISTING EMAIL SAYS EXACTLY THIS. */
+/** 0165: a sign-in for an account that waits for sir's approval queue — said only after the password was right. */
+export const AWAITING_APPROVAL = { error: 'Your account is waiting for approval. We will email you when it is ready.' } as const;
+/** 0165: the answer to a sign-up while new accounts wait for approval. No session: there is nothing to sign in to yet. */
+export const SIGNUP_WAITING = { pending: true, message: 'Thank you. Your account is waiting for approval. We will email you when it is ready.' } as const;
 export const SIGNUP_REFUSED = { error: 'We could not create that account — if you already have one, sign in.' } as const;
 export const FORGOT_ANSWER = { ok: true, message: 'If that email has an account, a link to choose a new password is on its way.' } as const;
 
@@ -172,7 +177,12 @@ export function registerAuth(app: FastifyInstance, options: AuthRouteOptions): v
     if (!g.ok) return reply.code(429).header('retry-after', String(g.retryAfterSeconds)).send({ error: 'too many attempts', retryAfterSeconds: g.retryAfterSeconds });
     const body = (request.body ?? {}) as Record<string, unknown>;
     const email = typeof body['email'] === 'string' ? body['email'] : '';
-    const refuse = () => { options.throttle.fail(g.key, g.at); return reply.code(401).send(REFUSED); };
+    const device = deviceOf(request.headers['user-agent']);
+    /* Sir's login log (0165): every attempt, failed or not, with the device and the address — written after the answer is decided. */
+    const logLogin = (userId: string | null, ok: boolean): void => {
+      void sql`select app.record_login(${userId}::uuid, ${ok}, ${request.ip ?? ''}, ${device})`.catch((error: unknown) => { request.log.error({ err: error }, 'a sign-in could not be logged'); });
+    };
+    const refuse = (userId: string | null = null) => { options.throttle.fail(g.key, g.at); logLogin(userId, false); return reply.code(401).send(REFUSED); };
 
     // An unknown field is refused like a wrong password — after the same work.
     const unknownFields = Object.keys(body).some((f) => !LOGIN_FIELDS.has(f));
@@ -197,10 +207,15 @@ export function registerAuth(app: FastifyInstance, options: AuthRouteOptions): v
     /* ONE query, then ONE argon2 verification, whichever way it fails. */
     const [row] = await sql<{ user_id: string; password_hash: string }[]>`select user_id, password_hash from app.auth_credential(${email})`;
     const ok = await passwords.verify(body['password'], row?.password_hash ?? null);
-    if (!ok || unknownFields || row === undefined) return refuse();
+    if (!ok || unknownFields || row === undefined) return refuse(row?.user_id ?? null);
+    /* Sir's approval queue (0165): a sign-up waiting for approval is told so — only to someone who knows its password. */
+    const [appr] = await sql<{ approval: string | null }[]>`select app.auth_approval(${row.user_id}::uuid) as approval`;
+    if (appr?.approval === 'pending') { logLogin(row.user_id, false); return reply.code(403).send(AWAITING_APPROVAL); }
+    if (appr?.approval === 'rejected') return refuse(row.user_id);
     const [home] = await sql<{ org_id: string }[]>`select org_id from app.auth_home_org(${row.user_id}::uuid)`;
-    if (home === undefined) return refuse();
+    if (home === undefined) return refuse(row.user_id);
     options.throttle.succeed(g.key, g.at);
+    logLogin(row.user_id, true);
     const issued = await issue(row.user_id, home.org_id, request);
     return reply.code(200).send({ ...issued, secure: isSecureConnection(request, options.trustProxy) });
   });
@@ -250,6 +265,12 @@ export function registerAuth(app: FastifyInstance, options: AuthRouteOptions): v
       // A studio opens on a production of its own, which it renames; every page is a production's.
       await withOrgContext(sql, userId, orgId, (tx) => tx`insert into projects (org_id, title) values (${orgId}, 'My first production')`);
       await sendVerify(userId, orgId, email);
+      /* Sir's approval queue (0165): while the platform asks for it, a new account waits and has no session yet. */
+      const [held] = await sql<{ held: boolean }[]>`select app.auth_hold_for_approval(${userId}::uuid) as held`;
+      if (held?.held === true) {
+        options.accountThrottle.succeed(g.key, g.at);
+        return reply.code(202).send(SIGNUP_WAITING);
+      }
     }
     options.accountThrottle.succeed(g.key, g.at);
     const issued = await issue(userId, orgId, request);
@@ -277,6 +298,7 @@ export function registerAuth(app: FastifyInstance, options: AuthRouteOptions): v
     if (request.userId !== undefined && sid !== undefined) {
       await sql`select app.auth_session_revoke(${sid}::uuid, ${request.userId}::uuid)`;
       options.sessions.forget(sid);
+      await sql`select app.record_account_event(${request.userId}::uuid, 'Logged out', 'info', ${request.ip ?? ''}, ${deviceOf(request.headers['user-agent'])})`;
     }
     return reply.code(204).send();
   });
@@ -349,6 +371,7 @@ export function registerAuth(app: FastifyInstance, options: AuthRouteOptions): v
     const weak = passwordProblem(body.next);
     if (weak !== null) return reply.code(400).send({ error: weak });
     await sql`select app.auth_set_password(${userId}::uuid, ${await hashPassword(body.next as string, randomBytes(16))})`;
+    await sql`select app.record_account_event(${userId}::uuid, 'Changed password', 'info', ${request.ip ?? ''}, ${deviceOf(request.headers['user-agent'])})`;
     if (request.sessionId !== undefined) options.sessions.forget(request.sessionId);
     const orgId = request.headers['x-org-id'];
     const [home] = await sql<{ org_id: string }[]>`select org_id from app.auth_home_org(${userId}::uuid)`;
@@ -401,6 +424,11 @@ export function isPublicAuthPath(method: string, path: string): boolean {
   // route walk's `:connectionId` matches too.
   if (method === 'POST' && /^\/v1\/courier-updates\/[^/]+$/.test(path)) return true;
   if (method === 'GET' && /^\/v1\/legal\/:?[a-z]+$/.test(path)) return true;
+  // 0169 · sir's CMS: the site's menus, a published page and the Consult us banners, for every visitor signed in or not.
+  // `:?` lets the route walk match `:slug`.
+  if (method === 'GET' && (path === '/v1/site/menus' || path === '/v1/site/banners' || /^\/v1\/site\/pages\/:?[a-z0-9-]+$/.test(path))) return true;
+  // 0174 · a CMS picture's permanent address, shown on those same public pages.
+  if (method === 'GET' && /^\/v1\/site\/images\/(:sha|[0-9a-f]{64})$/.test(path)) return true;
   if (method !== 'POST') return false;
   return ['/v1/auth/login', '/v1/auth/signup', '/v1/auth/refresh', '/v1/auth/verify', '/v1/auth/forgot', '/v1/auth/reset', '/v1/auth/demo'].includes(path);
 }

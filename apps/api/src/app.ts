@@ -96,6 +96,14 @@ import { registerShiprocket } from './routes/shiprocket.js';
 import { registerPlans } from './routes/plans.js';
 import { registerAdminPlans } from './routes/admin-plans.js';
 import { registerAdminConsole } from './routes/admin-console.js';
+import { registerCms } from './routes/cms.js';
+import { registerMeCms } from './routes/me-cms.js';
+import { registerCmsContent } from './routes/cms-content.js';
+import { registerCmsMessaging } from './routes/cms-messaging.js';
+import { registerCmsPeople } from './routes/cms-people.js';
+import { registerCmsSystem } from './routes/cms-system.js';
+import { registerCmsCommerce } from './routes/cms-commerce.js';
+import { registerCmsSite } from './routes/cms-site.js';
 import { registerOrgConsole } from './routes/org-console.js';
 import { registerOrgData } from './routes/org-data.js';
 import { createOrgJobs, type OrgJobs } from './org/jobs.js';
@@ -1098,11 +1106,21 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerAdminPlans(app, orgRoute, sql);
   // Update 5, Prompt 16: the platform console, the feature switches and the announcement.
   registerAdminConsole(app, orgRoute, sql, { sessions, ...(options.now === undefined ? {} : { now: () => new Date((options.now as () => number)()) }) });
+  // Sir's 7 December admin panel (docs/cms.md): its foundation, then one route file per group of his pages.
+  registerCms(app, orgRoute, { publicUrl: options.publicUrl ?? 'http://localhost:3000' });
+  registerMeCms(app, orgRoute, storage);
+  registerCmsMessaging(app, orgRoute);
+  registerCmsPeople(app, orgRoute, { publicUrl: options.publicUrl ?? 'http://localhost:3000', sessions, storage });
+  registerCmsContent(app, orgRoute, storage);
+  registerCmsCommerce(app, orgRoute);
+  registerCmsSite(app, orgRoute, sql, { storage });
   // Update 5, Prompt 16a: the studio's control room.
   const presence = presenceFrom(options.environment ?? process.env, {
     mail: options.mail != null, razorpay: options.razorpay != null, stock: (options.stock ?? null) !== null,
     freepik: (options.freepik ?? null) !== null, redis: options.redisUrl !== undefined && options.redisUrl !== '',
   });
+  // Sir's overview and system pages (0172, 0173): they read the same presence the control room reads.
+  registerCmsSystem(app, orgRoute, { storage, presence, backupAtUtc: (options.environment ?? process.env)['BACKUP_AT_UTC'] ?? null });
   registerOrgConsole(app, orgRoute, {
     sessions, publicUrl: options.publicUrl ?? 'http://localhost:3000', presence,
     ...(options.now === undefined ? {} : { now: () => new Date((options.now as () => number)()) }),

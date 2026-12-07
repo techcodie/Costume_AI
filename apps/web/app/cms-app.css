@@ -1,0 +1,20 @@
+/*
+ * THE GLUE BETWEEN SIR'S CMS AND THE APP.
+ *
+ * app/cms.css is his stylesheet from "Costume CMS 7th dec" (7 December 2026),
+ * copied by scripts/studio-css.mts and never edited by hand. This file is
+ * ours: every rule here exists so his panel sits in the app the way his own
+ * file draws it standing alone.
+ *
+ * @prefix cms — the class family his copy uses.
+ */
+
+/* His page is the whole window: the frame fills it, the main column scrolls. */
+.cms-root { position: fixed; inset: 0; z-index: 30; }
+
+/* His sidebar items are buttons; ours are links (a page is an address). The look is his. */
+.cms-root a.cms-ni { text-decoration: none; }
+.cms-root a.cms-ib { color: inherit; }
+
+/* A download is a link where he drew a button; it looks like his button. */
+.cms-root a.cms-btn { text-decoration: none; }

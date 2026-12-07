@@ -215,6 +215,17 @@ describe('the enforcement flags themselves', () => {
      * readable, which its own policy decides. SELECT-only, written by 0143's functions.
      */
     const UNDER_PUBLISHED = ['public_portfolio_works', 'portfolio_reviews'];
+    /** Table → the column its policy compares with app.current_org() (one whose CHECK forbids an org id). */
+    const CMS_FUNCTIONS_ONLY: Record<string, string> = {
+      cms_admin_invites: 'email', cms_role_permissions: 'role',
+      user_kyc_documents: 'kind', login_events: 'device', user_events: 'level',
+      cms_message_templates: 'key', cms_messages: 'channel',
+      cms_images: 'purpose', cms_designs: 'status', cms_merch_products: 'status', cms_components: 'status',
+      cms_size_charts: 'unit', cms_measurements: 'status', cms_content_events: 'kind', cms_card_styles: 'kind',
+      cms_brands: 'kind', cms_shop_products: 'category', cms_orders: 'source', cms_leads: 'source',
+      // 0169 · the site: menus, pages, Consult us banners, announcements.
+      cms_menu_items: 'menu', cms_pages: 'status', cms_banners: 'page', cms_notices: 'kind',
+    };
     const TWO_PARTY: Record<string, [string, string]> = {
       lead_applications: ['poster_org_id', 'applicant_org_id'],
       hire_requests: ['poster_org_id', 'requester_org_id'],
@@ -261,6 +272,20 @@ describe('the enforcement flags themselves', () => {
       if (parties !== undefined) {
         expect(row.cmd, `${row.tablename} (two studios) has a policy that is not SELECT-only`).toBe('SELECT');
         for (const col of parties) expect(qualOf(row.tablename), `${row.tablename} must scope by ${col}`).toContain(`${col} = app.current_org()`);
+        continue;
+      }
+      /*
+       * 0164 onwards · SIR'S CMS: tables only its SECURITY DEFINER functions read or write (the admin team's
+       * invitations, the role × module permissions). Their one policy is SELECT, comparing a column that can
+       * never hold an organisation's id with app.current_org(): FALSE whenever a context exists, so the
+       * application role never sees a row, and — because it names a column — the planner evaluates
+       * app.current_org() and a contextless read raises even on an empty table. A write policy, or any other
+       * read, fails HERE.
+       */
+      const fnOnly = CMS_FUNCTIONS_ONLY[row.tablename];
+      if (fnOnly !== undefined) {
+        expect(row.cmd, `${row.tablename} (CMS, functions only) has a policy that is not SELECT-only`).toBe('SELECT');
+        expect(qualOf(row.tablename), `${row.tablename} must be invisible to the application role`).toBe(`(${fnOnly} = (app.current_org())::text)`);
         continue;
       }
       if (row.tablename === 'moderation_reports') {

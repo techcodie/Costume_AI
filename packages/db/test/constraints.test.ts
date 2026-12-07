@@ -35,6 +35,8 @@
  * those columns are still NOT NULL, so relaxing one fails here rather than in
  * production.
  */
+import { randomUUID } from 'node:crypto';
+
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import postgres from 'postgres';
 
@@ -10454,6 +10456,511 @@ describe('design mapping (0163)', () => {
   });
 });
 
+describe('sir’s CMS, the overview and system (0172, 0173)', () => {
+  it('a notes limit, extra storage and a backup request each refuse what cannot be one', async () => {
+    const id = (await sql<{ id: string }[]>`insert into users (email) values ('limits-check@test') returning id`)[0]?.id ?? '';
+    await expectCheckViolation('users_notes_limit_range', () => sql`update users set notes_limit = -1 where id = ${id}`);
+    await expectCheckViolation('subscriptions_extra_storage_range', () => sql`update subscriptions set extra_storage_gb = 0 where org_id = ${ORG}`);
+    await expectCheckViolation('platform_settings_backup_request', () => sql`update platform_settings set value = '"tomorrow"'::jsonb where key = 'backup.requestedAt'`);
+    await expect(sql`update platform_settings set value = '"2026-12-07T10:00:00Z"'::jsonb where key = 'backup.requestedAt'`).resolves.toBeDefined();
+    await sql`update platform_settings set value = null where key = 'backup.requestedAt'`;
+  });
+});
+
+describe('sir’s CMS, the people pages (0170)', () => {
+  it('orgs_house_type_valid and orgs_founded_year_range refuse what his table cannot show', async () => {
+    await expectCheckViolation('orgs_house_type_valid', () => sql`update orgs set house_type = 'Bakery' where id = ${ORG}`);
+    await expectCheckViolation('orgs_founded_year_range', () => sql`update orgs set founded_year = 1066 where id = ${ORG}`);
+    await expect(sql`update orgs set house_type = null, founded_year = null where id = ${ORG}`).resolves.toBeDefined();
+  });
+});
+
+describe('sir’s CMS, commerce and growth (0168)', () => {
+  const tag = (): string => Math.random().toString(36).slice(2, 10);
+  const brandId = async (): Promise<string> => (await sql<{ id: string }[]>`
+    insert into cms_brands (name, kind, created_by) values (${`Brand ${tag()}`}, 'brand', ${userId}) returning id`)[0]?.id ?? '';
+
+  it.each([
+    ['cms_brands_name_usable', { name: '  ' }],
+    ['cms_brands_city_usable', { city: ' ' }],
+    ['cms_brands_kind_valid', { kind: 'shop' }],
+    ['cms_brands_status_valid', { status: 'live' }],
+  ] as [string, Record<string, string>][])('%s refuses its bad brand', async (name, over) => {
+    await expectCheckViolation(name, () => sql`insert into cms_brands ${sql({ name: `Brand ${tag()}`, kind: 'brand', created_by: userId, ...over })}`);
+  });
+
+  it.each([
+    ['cms_shop_products_name_usable', { name: ' ' }],
+    ['cms_shop_products_category_valid', { category: 'Hats' }],
+    ['cms_shop_products_price_valid', { price_minor: '-1' }],
+    ['cms_shop_products_stock_valid', { stock: '-1' }],
+    ['cms_shop_products_sold_valid', { sold: '-3' }],
+    ['cms_shop_products_fulfilment_valid', { fulfilment: 'drone' }],
+    ['cms_shop_products_status_valid', { status: 'sold' }],
+    ['cms_shop_products_description_usable', { description: '   ' }],
+  ] as [string, Record<string, string>][])('%s refuses its bad product', async (name, over) => {
+    const brand = await brandId();
+    await expectCheckViolation(name, () => sql`insert into cms_shop_products ${sql({
+      brand_id: brand, name: 'Hand-block kurta', category: 'Ethnic', price_minor: '120000', fulfilment: 'ready_to_ship', created_by: userId, ...over })}`);
+  });
+
+  const order = (over: Record<string, unknown> = {}) => async () => {
+    const r: Record<string, unknown> = {
+      customer: 'Asha Rao', source: 'shop', items: [{ name: 'Kurta', qty: 2, priceMinor: 1500 }], amount: 3000, mode: 'cod', status: 'pending',
+      deliverTo: '12 Hill Road, Bandra', phone: null, paidAt: null, shippedAt: null, deliveredAt: null, refundedAt: null, failedAt: null, ...over,
+    };
+    return sql`insert into cms_orders (org_id, user_id, customer_name, source, items, amount_minor, mode, status, deliver_to, phone,
+        paid_at, shipped_at, delivered_at, refunded_at, failed_at)
+      values (${ORG}, ${userId}, ${r['customer'] as string}, ${r['source'] as string}, ${sql.json(r['items'] as postgres.JSONValue)}, ${r['amount'] as number},
+        ${r['mode'] as string}, ${r['status'] as string}, ${r['deliverTo'] as string}, ${r['phone'] as string | null},
+        ${r['paidAt'] as string | null}, ${r['shippedAt'] as string | null}, ${r['deliveredAt'] as string | null},
+        ${r['refundedAt'] as string | null}, ${r['failedAt'] as string | null})`;
+  };
+  it('keeps a well-formed order, and makes its lead', async () => {
+    const before = Number((await sql<{ n: string }[]>`select count(*)::text as n from cms_leads where origin_kind = 'order'`)[0]?.n ?? '-1');
+    await expect(order()()).resolves.toBeDefined();
+    await expect(order({ status: 'delivered', paidAt: '2026-12-01T10:00:00Z', shippedAt: '2026-12-02T10:00:00Z', deliveredAt: '2026-12-03T10:00:00Z' })()).resolves.toBeDefined();
+    expect(Number((await sql<{ n: string }[]>`select count(*)::text as n from cms_leads where origin_kind = 'order'`)[0]?.n ?? '-1')).toBe(before + 2);
+  });
+  it('refuses an order that is not whole', async () => {
+    await expectCheckViolation('cms_orders_customer_usable', order({ customer: ' ' }));
+    await expectCheckViolation('cms_orders_source_valid', order({ source: 'bazaar' }));
+    await expectCheckViolation('cms_orders_items_valid', order({ items: [], amount: 0 }));
+    await expectCheckViolation('cms_orders_items_valid', order({ items: [{ name: 'Kurta', qty: 0, priceMinor: 1500 }], amount: 0 }));
+    await expectCheckViolation('cms_orders_items_valid', order({ items: [{ name: 'Kurta', qty: 1, priceMinor: 1500, colour: 'red' }], amount: 1500 }));
+    await expectCheckViolation('cms_orders_items_valid', order({ items: [{ name: 'Kurta', qty: 1, priceMinor: 1500, productId: 'not-an-id' }], amount: 1500 }));
+    await expectCheckViolation('cms_orders_amount_is_items', order({ amount: 2999 }));
+    await expectCheckViolation('cms_orders_mode_valid', order({ mode: 'barter' }));
+    await expectCheckViolation('cms_orders_status_valid', order({ status: 'lost' }));
+    await expectCheckViolation('cms_orders_deliver_to_usable', order({ deliverTo: '  ' }));
+    await expectCheckViolation('cms_orders_phone_shape', order({ phone: 'call me' }));
+    // Each status carries its time, and a refund was of money that was paid.
+    await expectCheckViolation('cms_orders_status_has_its_time', order({ status: 'paid' }));
+    await expectCheckViolation('cms_orders_status_has_its_time', order({ status: 'shipped', paidAt: '2026-12-01T10:00:00Z' }));
+    await expectCheckViolation('cms_orders_status_has_its_time', order({ status: 'delivered', shippedAt: '2026-12-02T10:00:00Z', deliveredAt: '2026-12-03T10:00:00Z' }));
+    await expectCheckViolation('cms_orders_status_has_its_time', order({ status: 'refunded', refundedAt: '2026-12-03T10:00:00Z' }));
+    await expectCheckViolation('cms_orders_status_has_its_time', order({ status: 'failed' }));
+  });
+
+  it.each([
+    ['cms_leads_name_usable', { name: ' ' }],
+    ['cms_leads_organisation_usable', { organisation: '' }],
+    ['cms_leads_kind_valid', { kind: 'casting' }],
+    ['cms_leads_source_valid', { source: 'billboard' }],
+    ['cms_leads_stage_valid', { stage: 'maybe' }],
+    ['cms_leads_value_valid', { value_minor: '-1' }],
+    ['cms_leads_budget_usable', { budget_text: ' ' }],
+    ['cms_leads_city_usable', { city: ' ' }],
+    ['cms_leads_phone_shape', { phone: 'call me' }],
+    ['cms_leads_email_shape', { email: 'nobody' }],
+    ['cms_leads_origin_valid', { origin_kind: 'billboard' }],
+  ] as [string, Record<string, string>][])('%s refuses its bad lead', async (name, over) => {
+    await expectCheckViolation(name, () => sql`insert into cms_leads ${sql({
+      name: 'Asha Rao', kind: 'costume_supply', source: 'shop', origin_kind: 'order', origin_id: randomUUID(), ...over })}`);
+  });
+
+  it('a listing is rent or sell, in a usable city, with views never below nothing', async () => {
+    const [l] = await sql<{ id: string }[]>`insert into market_listings (org_id, title, price_minor, currency, category, created_by)
+      values (${ORG}, 'Court lehenga', 450000, 'INR', 'bridal', ${userId}) returning id`;
+    const id = l?.id ?? '';
+    await expectCheckViolation('market_listings_offer_valid', () => sql`update market_listings set offer = 'swap' where id = ${id}`);
+    await expectCheckViolation('market_listings_city_usable', () => sql`update market_listings set city = '  ' where id = ${id}`);
+    await expectCheckViolation('market_listings_views_valid', () => sql`update market_listings set views = -1 where id = ${id}`);
+    const [pl] = await sql<{ id: string }[]>`insert into public_listings (listing_id, poster_org_id, poster_name, title, price_minor, currency, category)
+      values (${id}, ${ORG}, 'Constraint Co', 'Court lehenga', 450000, 'INR', 'bridal') returning id`;
+    const pub = pl?.id ?? '';
+    await expectCheckViolation('public_listings_offer_valid', () => sql`update public_listings set offer = 'swap' where id = ${pub}`);
+    await expectCheckViolation('public_listings_city_usable', () => sql`update public_listings set city = '' where id = ${pub}`);
+    await expectCheckViolation('public_listings_review_valid', () => sql`update public_listings set review = 'maybe' where id = ${pub}`);
+    // Who reviewed it and when: both or neither.
+    await expectCheckViolation('public_listings_reviewed_whole', () => sql`update public_listings set reviewed_at = now() where id = ${pub}`);
+  });
+
+  it('platform_settings_market_review takes true or false and nothing else', async () => {
+    await expectCheckViolation('platform_settings_market_review', () => sql`update platform_settings set value = '"on"'::jsonb where key = 'market.reviewListings'`);
+    await expectCheckViolation('platform_settings_market_review', () => sql`update platform_settings set value = null where key = 'market.reviewListings'`);
+  });
+
+  it('a consult request and a call say how updates go, and a call has his statuses only', async () => {
+    const [r] = await sql<{ id: string }[]>`insert into consult_requests (org_id, user_id, service, message, contact_name, contact_email)
+      values (${ORG}, ${userId}, 'ask', 'Can you help?', 'Ira Sen', 'ira@consult.test') returning id`;
+    await expectCheckViolation('consult_requests_updates_via_valid', () => sql`update consult_requests set updates_via = 'Pigeon' where id = ${r?.id ?? ''}`);
+    const [c] = await sql<{ id: string }[]>`insert into call_requests (org_id, user_id, topic, on_date, at_time, minutes, time_zone, name, email)
+      values (${ORG}, ${userId}, 'Product demo', '2026-12-10', '11:30', 15, 'Asia/Kolkata', 'Ira Sen', 'ira@care.test') returning id`;
+    await expectCheckViolation('call_requests_status_valid', () => sql`update call_requests set status = 'answered' where id = ${c?.id ?? ''}`);
+    await expectCheckViolation('call_requests_updates_via_valid', () => sql`update call_requests set updates_via = 'Fax' where id = ${c?.id ?? ''}`);
+    // The call about a demo is a lead; nothing is lost by refusing a status.
+    expect((await sql<{ n: string }[]>`select count(*)::text as n from cms_leads where origin_kind = 'call_request' and origin_id = ${c?.id ?? ''}`)[0]?.n).toBe('1');
+  });
+
+  it('proposals_viewed_after_sent: nothing is viewed before it is sent', async () => {
+    const [p] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Viewed proposal') returning id`;
+    const [pr] = await sql<{ id: string }[]>`insert into proposals (org_id, project_id, created_by) values (${ORG}, ${p?.id ?? ''}, ${userId}) returning id`;
+    await expectCheckViolation('proposals_viewed_after_sent', () => sql`update proposals set viewed_at = now() where id = ${pr?.id ?? ''}`);
+  });
+});
+
+describe('sir’s CMS, messaging (0166)', () => {
+  it.each([
+    ['cms_message_templates_key_shape', { key: 'Has Spaces' }],
+    ['cms_message_templates_name_usable', { name: ' ' }],
+    ['cms_message_templates_event_usable', { event: '' }],
+    ['cms_message_templates_body_usable', { body: '   ' }],
+  ] as [string, Record<string, string>][])('%s refuses its bad template', async (name, over) => {
+    await expectCheckViolation(name, () => sql`insert into cms_message_templates ${sql({ key: 'test_tpl', name: 'Test', event: 'System', body: 'Hello', ...over })}`);
+  });
+
+  const msg = (over: Record<string, string | null>) => () => sql`insert into cms_messages ${sql({ channel: 'SMS', template: 'Manual message', to_label: 'Asha', body: 'Hi', status: 'Failed', error: 'SMS is not connected yet.', ...over })}`;
+  it.each([
+    ['cms_messages_channel_valid', { channel: 'Pigeon' }],
+    ['cms_messages_template_usable', { template: ' ' }],
+    ['cms_messages_to_label_usable', { to_label: '' }],
+    ['cms_messages_body_usable', { body: '  ' }],
+    ['cms_messages_status_valid', { status: 'Delivered', error: null }],
+    // Failed says why; nothing else does.
+    ['cms_messages_failed_says_why', { status: 'Failed', error: null }],
+    ['cms_messages_failed_says_why', { channel: 'Email', status: 'Queued', error: 'oops' }],
+    ['cms_messages_mail_is_email', { mail_id: '00000000-0000-4000-8000-000000000001' }],
+  ] as [string, Record<string, string | null>][])('%s refuses its bad message', async (name, over) => {
+    await expectCheckViolation(name, msg(over));
+  });
+});
+
+describe('sir’s CMS, our content (0167)', () => {
+  type Over = Record<string, string | number | boolean | null>;
+  const sha = (c: string): string => c.repeat(64);
+
+  it.each([
+    ['cms_images_sha_shape', { sha256: 'not-a-sha' }],
+    ['cms_images_type_valid', { content_type: 'image/gif' }],
+    ['cms_images_size_valid', { byte_size: 0 }],
+    ['cms_images_size_valid', { byte_size: 8388609 }],
+    ['cms_images_purpose_shape', { purpose: 'Has Spaces' }],
+  ] as [string, Over][])('%s refuses its bad image', async (name, over) => {
+    await expectCheckViolation(name, () => sql`insert into cms_images ${sql({ sha256: sha('1'), content_type: 'image/png', byte_size: 1000, purpose: 'design', ...over })}`);
+  });
+
+  it('keeps a design that is free and one that is paid', async () => {
+    await expect(sql`insert into cms_designs (title, category, price_rupees, status) values ('Court lehenga', 'Pattern', 0, 'Published')`).resolves.toBeDefined();
+    await expect(sql`insert into cms_designs (title, category, price_rupees, status) values ('Greatcoat', 'Tech pack', 4500, 'In review')`).resolves.toBeDefined();
+  });
+  it.each([
+    ['cms_designs_title_usable', { title: '   ' }],
+    ['cms_designs_title_usable', { title: 'x'.repeat(121) }],
+    ['cms_designs_category_valid', { category: 'Sketch' }],
+    ['cms_designs_price_range', { price_rupees: -1 }],
+    ['cms_designs_status_valid', { status: 'Live' }],
+  ] as [string, Over][])('%s refuses its bad design', async (name, over) => {
+    await expectCheckViolation(name, () => sql`insert into cms_designs ${sql({ title: 'Royal bandhgala', category: 'Fit sheet', price_rupees: 0, status: 'Draft', ...over })}`);
+  });
+
+  it('keeps merchandise at ₹2,000 exactly', async () => {
+    await expect(sql`insert into cms_merch_products (name, product_type, price_rupees, moq, template) values ('Poster', 'Poster', 2000, 25, 'Flat mockup')`).resolves.toBeDefined();
+  });
+  it.each([
+    ['cms_merch_products_name_usable', { name: '' }],
+    ['cms_merch_products_type_valid', { product_type: 'Sticker' }],
+    // His rule: merchandise prices start at ₹2,000.
+    ['cms_merch_products_price_floor', { price_rupees: 1999 }],
+    ['cms_merch_products_moq_range', { moq: 0 }],
+    ['cms_merch_products_stock_range', { stock: -1 }],
+    ['cms_merch_products_sold_counted', { sold: -1 }],
+    ['cms_merch_products_template_valid', { template: 'Photoshop' }],
+    ['cms_merch_products_status_valid', { status: 'Published' }],
+  ] as [string, Over][])('%s refuses its bad product', async (name, over) => {
+    await expectCheckViolation(name, () => sql`insert into cms_merch_products ${sql({ name: 'Film T-shirt', product_type: 'T-shirt', price_rupees: 2100, moq: 25, template: 'Fabric.js canvas', ...over })}`);
+  });
+
+  it('keeps a component with no region', async () => {
+    await expect(sql`insert into cms_components (name, group_name, era, region) values ('Zardozi', 'Embroideries', 'Mughal', null)`).resolves.toBeDefined();
+  });
+  it.each([
+    ['cms_components_name_usable', { name: ' ' }],
+    ['cms_components_group_valid', { group_name: 'Footwear' }],
+    ['cms_components_era_valid', { era: 'Victorian' }],
+    ['cms_components_region_usable', { region: '  ' }],
+    ['cms_components_status_valid', { status: 'In review' }],
+  ] as [string, Over][])('%s refuses its bad component', async (name, over) => {
+    await expectCheckViolation(name, () => sql`insert into cms_components ${sql({ name: 'Ajrakh', group_name: 'Prints', era: 'Regional', region: 'Kutch', ...over })}`);
+  });
+
+  const chart = (over: { name?: string; unit?: string; note?: string; headers?: unknown; sizes?: unknown }) => () => sql`
+    insert into cms_size_charts (name, unit, note, headers, sizes) values (
+      ${over.name ?? `Chart ${Math.random().toString(36).slice(2)}`}, ${over.unit ?? 'cm'}, ${over.note ?? ''},
+      ${sql.json((over.headers ?? ['Size', 'Chest', 'Waist']) as never)}, ${sql.json((over.sizes ?? [['S', 86, null], ['M', 91.5, 77]]) as never)})`;
+  it('keeps a chart with an empty cell and a chart with no sizes yet', async () => {
+    await expect(chart({})()).resolves.toBeDefined();
+    await expect(chart({ sizes: [] })()).resolves.toBeDefined();
+  });
+  it('refuses a blank name, a unit he does not offer and a sprawling note', async () => {
+    await expectCheckViolation('cms_size_charts_name_usable', chart({ name: '  ' }));
+    await expectCheckViolation('cms_size_charts_unit_valid', chart({ unit: 'mm' }));
+    await expectCheckViolation('cms_size_charts_note_bounded', chart({ note: 'x'.repeat(1001) }));
+  });
+  it.each([
+    ['a lone label column', { headers: ['Size'], sizes: [] }],
+    ['an unnamed column', { headers: ['Size', ' '] }],
+    ['a column named twice', { headers: ['Size', 'Chest', 'chest'] }],
+    ['a size shorter than the titles', { sizes: [['S', 86]] }],
+    ['a size with no label', { sizes: [['', 86, 70]] }],
+    ['a size named twice', { sizes: [['S', 86, 70], ['s', 90, 74]] }],
+    ['a cell that is words', { sizes: [['S', 'large', 70]] }],
+    ['a cell past 999', { sizes: [['S', 1000, 70]] }],
+    ['a negative cell', { sizes: [['S', -1, 70]] }],
+    ['titles that are not a list', { headers: { a: 'Size' } }],
+  ] as [string, { headers?: unknown; sizes?: unknown }][])('cms_size_charts_shape refuses %s', async (_what, over) => {
+    await expectCheckViolation('cms_size_charts_shape', chart(over));
+  });
+
+  it.each([
+    ['cms_measurements_name_usable', { name: '' }],
+    ['cms_measurements_area_valid', { body_area: 'Torso' }],
+    ['cms_measurements_unit_valid', { unit: 'mm' }],
+    ['cms_measurements_how_bounded', { how: 'x'.repeat(1001) }],
+    ['cms_measurements_status_valid', { status: 'Live' }],
+  ] as [string, Over][])('%s refuses its bad measurement', async (name, over) => {
+    await expectCheckViolation(name, () => sql`insert into cms_measurements ${sql({ name: `Measure ${Math.random().toString(36).slice(2)}`, body_area: 'Upper body', position: 99, ...over })}`);
+  });
+  it('his 22 definitions are there, word for word, ten of them required', async () => {
+    const rows = await sql<{ name: string; required: boolean; how: string }[]>`select name, required, how from cms_measurements where position between 1 and 22 order by position`;
+    expect(rows).toHaveLength(22);
+    expect(rows.filter((r) => r.required).map((r) => r.name)).toEqual(['Chest', 'Bust', 'Under bust', 'Waist', 'Shoulder', 'Across back', 'Sleeve length', 'Armhole', 'Bicep', 'Height']);
+    expect(rows.find((r) => r.name === 'Head circumference')?.how).toBe('Around the forehead, above the ears (for pagdi and caps).');
+  });
+
+  it('refuses an event he does not count, and one that names the wrong item', async () => {
+    const [d] = await sql<{ id: string }[]>`insert into cms_designs (title, category) values ('Waistcoat set', 'Style board') returning id`;
+    const [c] = await sql<{ id: string }[]>`insert into cms_components (name, group_name, era) values ('Bandhani', 'Prints', 'Regional') returning id`;
+    await expect(sql`insert into cms_content_events (kind, design_id) values ('design_download', ${d?.id ?? ''})`).resolves.toBeDefined();
+    await expectCheckViolation('cms_content_events_kind_valid', () => sql`insert into cms_content_events (kind, design_id) values ('design_view', ${d?.id ?? ''})`);
+    await expectCheckViolation('cms_content_events_names_its_item', () => sql`insert into cms_content_events (kind, component_id) values ('design_download', ${c?.id ?? ''})`);
+    await expectCheckViolation('cms_content_events_names_its_item', () => sql`insert into cms_content_events (kind) values ('component_save')`);
+    await expectCheckViolation('cms_content_events_names_its_item', () => sql`insert into cms_content_events (kind, design_id, component_id) values ('component_save', ${d?.id ?? ''}, ${c?.id ?? ''})`);
+  });
+
+  const card = (over: { kind?: string; item?: string; style?: unknown }) => () => sql`
+    insert into cms_card_styles (kind, item_id, style) values (${over.kind ?? 'ds'}, ${over.item ?? `item-${Math.random().toString(36).slice(2)}`},
+      ${sql.json((over.style ?? { accent: '#6a4fd0', rad: 16, sB: true, img: '' }) as never)})`;
+  it('keeps his card style, and an empty one', async () => {
+    await expect(card({ style: { sub: 'For the court scenes', desc: '', tag: 'Bestseller', badge: '', btn: 'View details', icon: 'pen', accent: '#6a4fd0',
+      auto: true, hover: '#6a4fd0', bg: '#ffffff', rad: 16, img: sha('b'), sB: true, sP: true, sM: true, sT: true, sD: true, sBtn: true } })()).resolves.toBeDefined();
+    await expect(card({ style: {} })()).resolves.toBeDefined();
+  });
+  it('refuses a kind he does not edit and an item named by anything but its identity', async () => {
+    await expectCheckViolation('cms_card_styles_kind_valid', card({ kind: 'blog' }));
+    await expectCheckViolation('cms_card_styles_item_shape', card({ item: 'row 3' }));
+  });
+  it.each([
+    ['a list', ['accent']],
+    ['a key he does not have', { glow: true }],
+    ['a colour that is a word', { accent: 'purple' }],
+    ['roundness past his slider', { rad: 29 }],
+    ['half a pixel of roundness', { rad: 3.5 }],
+    ['an icon he does not offer', { icon: 'rocket' }],
+    ['a switch that is a word', { sB: 'yes' }],
+    ['an image that is a path', { img: 'cms/../orgs/x' }],
+    ['a description past its length', { desc: 'x'.repeat(401) }],
+  ] as [string, unknown][])('cms_card_styles_style_valid refuses %s', async (_what, style) => {
+    await expectCheckViolation('cms_card_styles_style_valid', card({ style }));
+  });
+});
+
+describe('sir’s CMS, the site (0169)', () => {
+  let n = 0;
+  const slug = (): string => { n += 1; return `check-page-${n}`; };
+  const page = (over: Record<string, unknown>) => () => sql`insert into cms_pages ${sql({ title: 'A page', slug: slug(), status: 'draft', ...over } as Record<string, string>)}`;
+
+  it('takes a draft, and a published page that says when', async () => {
+    await expect(page({})()).resolves.toBeDefined();
+    await expect(page({ status: 'published', published_at: new Date().toISOString(), seo: 'A page | CostumeAI Studio' })()).resolves.toBeDefined();
+  });
+  it.each([
+    ['cms_pages_title_usable', { title: '  ' }],
+    ['cms_pages_title_usable', { title: 'x'.repeat(121) }],
+    ['cms_pages_slug_shape', { slug: 'About Us' }],
+    ['cms_pages_slug_shape', { slug: '/about-us' }],
+    ['cms_pages_slug_shape', { slug: 'about--us' }],
+    ['cms_pages_seo_usable', { seo: '   ' }],
+    ['cms_pages_status_valid', { status: 'live', published_at: '2026-12-07T10:00:00Z' }],
+    ['cms_pages_views_counted', { views: '-1' }],
+    // Published, and never said when.
+    ['cms_pages_published_dated', { status: 'published' }],
+  ] as [string, Record<string, string>][])('%s refuses its bad page', async (name, over) => {
+    await expectCheckViolation(name, page(over));
+  });
+  it('cms_pages_blocks_list refuses an object, and a list past sixty sections', async () => {
+    await expectCheckViolation('cms_pages_blocks_list', () => sql`insert into cms_pages (title, slug, blocks) values ('A page', ${slug()}, '{"t":"hero"}'::jsonb)`);
+    const many = Array.from({ length: 61 }, () => ({ t: 'text', h: 'H', body: 'B' }));
+    await expectCheckViolation('cms_pages_blocks_list', () => sql`insert into cms_pages (title, slug, blocks) values ('A page', ${slug()}, ${sql.json(many)})`);
+  });
+
+  const item = (over: Record<string, unknown>) => () => sql`insert into cms_menu_items ${sql({ menu: 'top', code_key: 'abt', position: '0', ...over } as Record<string, string>)}`;
+  it('takes a code item, an added one, and a group with an item under it', async () => {
+    await expect(item({ code_key: 'check-top' })()).resolves.toBeDefined();
+    await expect(item({ code_key: null, label: 'Lookbook' })()).resolves.toBeDefined();
+    const [g] = await sql<{ id: string }[]>`insert into cms_menu_items (menu, code_key, position) values ('side', 'check-group', 0) returning id`;
+    await expect(item({ menu: 'side', parent_id: g?.id ?? '', code_key: 'check-item' })()).resolves.toBeDefined();
+  });
+  it.each([
+    ['cms_menu_items_menu_valid', { menu: 'footer' }],
+    ['cms_menu_items_key_shape', { code_key: 'Has Space' }],
+    ['cms_menu_items_key_shape', { code_key: '9lives' }],
+    ['cms_menu_items_label_usable', { label: '   ' }],
+    ['cms_menu_items_label_usable', { label: 'x'.repeat(81) }],
+    // An added item with no name says nothing.
+    ['cms_menu_items_says_what', { code_key: null, label: null }],
+    // Only a code item is kept as removed.
+    // (A real boolean: postgres.js writes any string to a boolean column as false.)
+    ['cms_menu_items_removed_is_code', { code_key: null, label: 'Lookbook', removed: true }],
+  ] as [string, Record<string, string | boolean | null>][])('%s refuses its bad menu item', async (name, over) => {
+    await expectCheckViolation(name, item(over));
+  });
+  it('cms_menu_items_parent_in_side refuses a parent in the top menu; cms_menu_items_page_is_added refuses a page on a code item', async () => {
+    const [g] = await sql<{ id: string }[]>`insert into cms_menu_items (menu, code_key, position) values ('side', 'check-parent', 0) returning id`;
+    await expectCheckViolation('cms_menu_items_parent_in_side', item({ code_key: 'check-child', parent_id: g?.id ?? '' }));
+    const [p] = await sql<{ id: string }[]>`insert into cms_pages (title, slug) values ('Linked', ${slug()}) returning id`;
+    await expectCheckViolation('cms_menu_items_page_is_added', item({ code_key: 'check-linked', page_id: p?.id ?? '' }));
+  });
+
+  const banner = (over: Record<string, string>) => () => sql`insert into cms_banners ${sql({ title: 'Plan a movie', text: 'Inside your budget.', tint: '#8b6cf0', position: '0', ...over })}`;
+  it.each([
+    ['cms_banners_page_valid', { page: 'home' }],
+    ['cms_banners_title_usable', { title: ' ' }],
+    ['cms_banners_text_bounded', { text: 'x'.repeat(301) }],
+    ['cms_banners_tint_hex', { tint: 'purple' }],
+    ['cms_banners_tint_hex', { tint: '#8B6CF0' }],
+  ] as [string, Record<string, string>][])('%s refuses its bad banner', async (name, over) => {
+    await expectCheckViolation(name, banner(over));
+  });
+
+  const notice = (over: Record<string, string | null>) => () => sql`insert into cms_notices ${sql({ title: 'New: Consult us', text: '', kind: 'New', position: '0', ...over })}`;
+  it('takes a notice with no dates, with one open end, and with both in order', async () => {
+    await expect(notice({})()).resolves.toBeDefined();
+    await expect(notice({ shows_until: '2026-12-31' })()).resolves.toBeDefined();
+    await expect(notice({ shows_from: '2026-12-01', shows_until: '2026-12-31' })()).resolves.toBeDefined();
+  });
+  it.each([
+    ['cms_notices_kind_valid', { kind: 'Warning' }],
+    ['cms_notices_title_usable', { title: '  ' }],
+    ['cms_notices_text_bounded', { text: 'x'.repeat(301) }],
+    ['cms_notices_dates_ordered', { shows_from: '2026-02-01', shows_until: '2026-01-01' }],
+  ] as [string, Record<string, string | null>][])('%s refuses its bad notice', async (name, over) => {
+    await expectCheckViolation(name, notice(over));
+  });
+});
+
+describe('sir’s CMS, the people (0165)', () => {
+  const person = async (email: string): Promise<string> => (await sql<{ id: string }[]>`insert into users (email) values (${email}) returning id`)[0]?.id ?? '';
+
+  it.each([
+    ['users_phone_usable', { phone: 'call me' }],
+    ['users_place_usable', { city: '   ' }],
+    ['users_place_usable', { country: 'x'.repeat(81) }],
+    ['users_approval_valid', { approval: 'maybe' }],
+    ['users_kyc_status_valid', { kyc_status: 'done' }],
+  ] as [string, Record<string, string>][])('%s refuses its bad value', async (name, over) => {
+    const id = await person(`people-${name}-${Object.keys(over)[0] ?? ''}-${Math.random().toString(36).slice(2)}@test`);
+    await expectCheckViolation(name, () => sql`update users set ${sql(over)} where id = ${id}`);
+  });
+
+  it('platform_settings_signups_approval takes true or false and nothing else', async () => {
+    await expectCheckViolation('platform_settings_signups_approval', () => sql`update platform_settings set value = '"yes"'::jsonb where key = 'signups.needApproval'`);
+    await expectCheckViolation('platform_settings_signups_approval', () => sql`update platform_settings set value = null where key = 'signups.needApproval'`);
+  });
+
+  it.each([
+    ['user_kyc_documents_kind_valid', { kind: 'passport' }],
+    ['user_kyc_documents_key_shape', { storage_key: 'orgs/x/kyc.png' }],
+    ['user_kyc_documents_sha_shape', { sha256: 'abc' }],
+    ['user_kyc_documents_size_valid', { byte_size: '0' }],
+    ['user_kyc_documents_type_valid', { content_type: 'image/gif' }],
+  ] as [string, Record<string, string>][])('%s refuses its bad row', async (name, over) => {
+    const id = await person(`kyc-${name}@test`);
+    const sha = 'a'.repeat(64);
+    await expectCheckViolation(name, () => sql`insert into user_kyc_documents ${sql({ user_id: id, kind: 'pan', storage_key: `kyc/${id}/${sha}`, sha256: sha, byte_size: '1000', content_type: 'image/png', ...over })}`);
+  });
+
+  it.each([
+    ['login_events_device_shape', { device: 'Mozilla/5.0 (X11)' }],
+  ] as [string, Record<string, string>][])('%s refuses free text as a device', async (name, over) => {
+    await expectCheckViolation(name, () => sql`insert into login_events ${sql({ ok: 'true', device: 'Chrome · Windows', ...over })}`);
+  });
+
+  it('login_events_place_needs_person: a failed sign-in for nobody names no place', async () => {
+    await expectCheckViolation('login_events_place_needs_person', () => sql`insert into login_events (user_id, ok, device, city) values (null, false, 'Chrome · Windows', 'Mumbai')`);
+    await expect(sql`insert into login_events (user_id, ok, device) values (null, false, 'Chrome · Windows')`).resolves.toBeDefined();
+  });
+
+  it.each([
+    ['user_events_module_usable', { module: ' ' }],
+    ['user_events_action_usable', { action: '' }],
+    ['user_events_item_usable', { item: '  ' }],
+    ['user_events_path_shape', { path: 'home' }],
+    ['user_events_level_valid', { level: 'debug' }],
+    ['user_events_device_shape', { device: 'curl/8.0' }],
+    ['user_events_ms_range', { ms: '-1' }],
+  ] as [string, Record<string, string>][])('%s refuses its bad row', async (name, over) => {
+    await expectCheckViolation(name, () => sql`insert into user_events ${sql({ user_id: userId, module: 'Notepad', action: 'Opened Notepad', device: 'Chrome · Mac', ...over })}`);
+  });
+});
+
+describe('the CMS foundation (0164)', () => {
+  /*
+   * Sir's admin panel: which admin (users.admin_role, kept in step with
+   * is_platform_admin by a trigger), invitations to his Admin team, his Roles
+   * and permissions, and the audit log's reason, which his panel does not ask
+   * for — so NULL is allowed, and decided first, while a reason that IS given
+   * must still be a real one.
+   */
+  it('users_admin_role_valid refuses a role that is not one of his six', async () => {
+    const id = await (async () => (await sql<{ id: string }[]>`insert into users (email) values ('role-check@test') returning id`)[0]?.id ?? '')();
+    await expectCheckViolation('users_admin_role_valid', () => sql`update users set is_platform_admin = true, admin_role = 'boss' where id = ${id}`);
+  });
+
+  it('users_admin_role_iff_admin refuses a role without the flag — watched with the trigger that prevents it turned off', async () => {
+    const id = (await sql<{ id: string }[]>`insert into users (email) values ('iff-check@test') returning id`)[0]?.id ?? '';
+    // The trigger repairs both halves on every write, so the CHECK is the floor beneath it: proved by lifting the trigger.
+    await sql`alter table users disable trigger users_admin_role_follows`;
+    try {
+      await expectCheckViolation('users_admin_role_iff_admin', () => sql`update users set admin_role = 'support' where id = ${id}`);
+      await expectCheckViolation('users_admin_role_iff_admin', () => sql`update users set is_platform_admin = true where id = ${id}`);
+    } finally {
+      await sql`alter table users enable trigger users_admin_role_follows`;
+    }
+  });
+
+  it('the trigger makes every older path that sets the flag a Super admin, and clearing it clears the role', async () => {
+    const id = (await sql<{ id: string }[]>`insert into users (email, is_platform_admin) values ('flag-check@test', true) returning id`)[0]?.id ?? '';
+    expect((await sql<{ r: string | null }[]>`select admin_role as r from users where id = ${id}`)[0]?.r).toBe('super_admin');
+    await sql`update users set is_platform_admin = false where id = ${id}`;
+    expect((await sql<{ r: string | null }[]>`select admin_role as r from users where id = ${id}`)[0]?.r).toBeNull();
+  });
+
+  const invite = (over: Record<string, unknown>) => () => sql`insert into cms_admin_invites ${sql({ email: 'team@costume.test', role: 'support', invited_by: userId, ...over } as Record<string, string>)}`;
+  it.each([
+    ['cms_admin_invites_email_shape', { email: 'Not An Email' }],
+    ['cms_admin_invites_email_shape', { email: 'Upper@Costume.Test' }],
+    ['cms_admin_invites_role_valid', { role: 'boss' }],
+    ['cms_admin_invites_name_usable', { name: '   ' }],
+  ] as [string, Record<string, unknown>][])('%s refuses its bad row', async (name, over) => {
+    await expectCheckViolation(name, invite(over));
+  });
+
+  it.each([
+    // Super admin is every module and is never stored: a row for it is refused.
+    ['cms_role_permissions_role_valid', { role: 'super_admin' }],
+    ['cms_role_permissions_module_valid', { module: 'Everything' }],
+  ] as [string, Record<string, unknown>][])('%s refuses its bad row', async (name, over) => {
+    await expectCheckViolation(name, () => sql`insert into cms_role_permissions ${sql({ role: 'analyst', module: 'Users', allowed: true, ...over } as Record<string, string | boolean>)}`);
+  });
+
+  it('admin_audit takes a NULL reason (none was asked) and still refuses one that is not a reason', async () => {
+    await expect(sql`insert into admin_audit (actor_user_id, action, target_kind, target_id, reason) values (${userId}, 'design.publish', 'design', 'x', null)`).resolves.toBeDefined();
+    await expectCheckViolation('admin_audit_reason_given', () => sql`insert into admin_audit (actor_user_id, action, target_kind, target_id, reason) values (${userId}, 'design.publish', 'design', 'x', '  ok  ')`);
+    await expectCheckViolation('admin_audit_target_kind_valid', () => sql`insert into admin_audit (actor_user_id, action, target_kind, target_id) values (${userId}, 'design.publish', 'spaceship', 'x')`);
+  });
+});
+
 describe('the notepad’s forms and tags (0161)', () => {
   const note = async (): Promise<string> => (await sql<{ id: string }[]>`
     insert into notepad_notes (org_id, user_id, title, body) values (${ORG}, ${userId}, 'Tagged', 'x') returning id`)[0]?.id ?? '';
@@ -11604,7 +12111,120 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['admin_audit', 'action', 'admin_audit_action_shape'],
     ['admin_audit', 'target_kind', 'admin_audit_target_kind_valid'],
     ['admin_audit', 'target_id', 'admin_audit_target_id_usable'],
-    ['admin_audit', 'reason', 'admin_audit_reason_given'],
+    // ('admin_audit', 'reason') left this list in 0164: the column is nullable and the CHECK decides NULL first.
+    // 0164: bare expressions over these columns, sound only while each is NOT NULL.
+    ['users', 'is_platform_admin', 'users_admin_role_iff_admin'],
+    ['cms_admin_invites', 'email', 'cms_admin_invites_email_shape'],
+    ['cms_admin_invites', 'role', 'cms_admin_invites_role_valid'],
+    ['cms_role_permissions', 'role', 'cms_role_permissions_role_valid'],
+    ['cms_role_permissions', 'module', 'cms_role_permissions_module_valid'],
+    // 0165: bare expressions over these columns, sound only while each is NOT NULL.
+    ['users', 'approval', 'users_approval_valid'],
+    ['users', 'kyc_status', 'users_kyc_status_valid'],
+    ['user_kyc_documents', 'kind', 'user_kyc_documents_kind_valid'],
+    ['user_kyc_documents', 'storage_key', 'user_kyc_documents_key_shape'],
+    ['user_kyc_documents', 'sha256', 'user_kyc_documents_sha_shape'],
+    ['user_kyc_documents', 'byte_size', 'user_kyc_documents_size_valid'],
+    ['user_kyc_documents', 'content_type', 'user_kyc_documents_type_valid'],
+    ['login_events', 'device', 'login_events_device_shape'],
+    ['user_events', 'module', 'user_events_module_usable'],
+    ['user_events', 'action', 'user_events_action_usable'],
+    ['user_events', 'level', 'user_events_level_valid'],
+    ['user_events', 'device', 'user_events_device_shape'],
+    // 0166: bare expressions over these columns, sound only while each is NOT NULL.
+    ['cms_message_templates', 'key', 'cms_message_templates_key_shape'],
+    ['cms_message_templates', 'name', 'cms_message_templates_name_usable'],
+    ['cms_message_templates', 'event', 'cms_message_templates_event_usable'],
+    ['cms_message_templates', 'body', 'cms_message_templates_body_usable'],
+    ['cms_messages', 'channel', 'cms_messages_channel_valid'],
+    ['cms_messages', 'template', 'cms_messages_template_usable'],
+    ['cms_messages', 'to_label', 'cms_messages_to_label_usable'],
+    ['cms_messages', 'body', 'cms_messages_body_usable'],
+    ['cms_messages', 'status', 'cms_messages_status_valid'],
+    ['cms_messages', 'status', 'cms_messages_failed_says_why'],
+    // 0167: bare expressions over these columns, sound only while each is NOT NULL.
+    ['cms_images', 'sha256', 'cms_images_sha_shape'],
+    ['cms_images', 'content_type', 'cms_images_type_valid'],
+    ['cms_images', 'byte_size', 'cms_images_size_valid'],
+    ['cms_images', 'purpose', 'cms_images_purpose_shape'],
+    ['cms_designs', 'title', 'cms_designs_title_usable'],
+    ['cms_designs', 'category', 'cms_designs_category_valid'],
+    ['cms_designs', 'price_rupees', 'cms_designs_price_range'],
+    ['cms_designs', 'status', 'cms_designs_status_valid'],
+    ['cms_merch_products', 'name', 'cms_merch_products_name_usable'],
+    ['cms_merch_products', 'product_type', 'cms_merch_products_type_valid'],
+    ['cms_merch_products', 'price_rupees', 'cms_merch_products_price_floor'],
+    ['cms_merch_products', 'moq', 'cms_merch_products_moq_range'],
+    ['cms_merch_products', 'stock', 'cms_merch_products_stock_range'],
+    ['cms_merch_products', 'sold', 'cms_merch_products_sold_counted'],
+    ['cms_merch_products', 'template', 'cms_merch_products_template_valid'],
+    ['cms_merch_products', 'status', 'cms_merch_products_status_valid'],
+    ['cms_components', 'name', 'cms_components_name_usable'],
+    ['cms_components', 'group_name', 'cms_components_group_valid'],
+    ['cms_components', 'era', 'cms_components_era_valid'],
+    ['cms_components', 'status', 'cms_components_status_valid'],
+    ['cms_size_charts', 'name', 'cms_size_charts_name_usable'],
+    ['cms_size_charts', 'unit', 'cms_size_charts_unit_valid'],
+    ['cms_size_charts', 'note', 'cms_size_charts_note_bounded'],
+    ['cms_size_charts', 'headers', 'cms_size_charts_shape'],
+    ['cms_size_charts', 'sizes', 'cms_size_charts_shape'],
+    ['cms_measurements', 'name', 'cms_measurements_name_usable'],
+    ['cms_measurements', 'body_area', 'cms_measurements_area_valid'],
+    ['cms_measurements', 'unit', 'cms_measurements_unit_valid'],
+    ['cms_measurements', 'how', 'cms_measurements_how_bounded'],
+    ['cms_measurements', 'status', 'cms_measurements_status_valid'],
+    ['cms_content_events', 'kind', 'cms_content_events_kind_valid'],
+    ['cms_content_events', 'kind', 'cms_content_events_names_its_item'],
+    ['cms_card_styles', 'kind', 'cms_card_styles_kind_valid'],
+    ['cms_card_styles', 'item_id', 'cms_card_styles_item_shape'],
+    ['cms_card_styles', 'style', 'cms_card_styles_style_valid'],
+    // 0168: bare expressions over these columns, sound only while each is NOT NULL.
+    ['cms_brands', 'name', 'cms_brands_name_usable'],
+    ['cms_brands', 'kind', 'cms_brands_kind_valid'],
+    ['cms_brands', 'status', 'cms_brands_status_valid'],
+    ['cms_shop_products', 'name', 'cms_shop_products_name_usable'],
+    ['cms_shop_products', 'category', 'cms_shop_products_category_valid'],
+    ['cms_shop_products', 'price_minor', 'cms_shop_products_price_valid'],
+    ['cms_shop_products', 'stock', 'cms_shop_products_stock_valid'],
+    ['cms_shop_products', 'sold', 'cms_shop_products_sold_valid'],
+    ['cms_shop_products', 'fulfilment', 'cms_shop_products_fulfilment_valid'],
+    ['cms_shop_products', 'status', 'cms_shop_products_status_valid'],
+    ['cms_orders', 'customer_name', 'cms_orders_customer_usable'],
+    ['cms_orders', 'source', 'cms_orders_source_valid'],
+    ['cms_orders', 'mode', 'cms_orders_mode_valid'],
+    ['cms_orders', 'status', 'cms_orders_status_valid'],
+    ['cms_orders', 'status', 'cms_orders_status_has_its_time'],
+    ['cms_orders', 'deliver_to', 'cms_orders_deliver_to_usable'],
+    ['cms_leads', 'name', 'cms_leads_name_usable'],
+    ['cms_leads', 'kind', 'cms_leads_kind_valid'],
+    ['cms_leads', 'source', 'cms_leads_source_valid'],
+    ['cms_leads', 'stage', 'cms_leads_stage_valid'],
+    ['cms_leads', 'origin_kind', 'cms_leads_origin_valid'],
+    ['market_listings', 'offer', 'market_listings_offer_valid'],
+    ['market_listings', 'views', 'market_listings_views_valid'],
+    ['public_listings', 'offer', 'public_listings_offer_valid'],
+    ['public_listings', 'review', 'public_listings_review_valid'],
+    ['platform_settings', 'key', 'platform_settings_market_review'],
+    ['consult_requests', 'updates_via', 'consult_requests_updates_via_valid'],
+    ['call_requests', 'status', 'call_requests_status_valid'],
+    ['call_requests', 'updates_via', 'call_requests_updates_via_valid'],
+    // 0169: bare expressions over these columns, sound only while each is NOT NULL.
+    ['cms_pages', 'title', 'cms_pages_title_usable'],
+    ['cms_pages', 'slug', 'cms_pages_slug_shape'],
+    ['cms_pages', 'status', 'cms_pages_status_valid'],
+    ['cms_pages', 'status', 'cms_pages_published_dated'],
+    ['cms_pages', 'blocks', 'cms_pages_blocks_list'],
+    ['cms_pages', 'views', 'cms_pages_views_counted'],
+    ['cms_menu_items', 'menu', 'cms_menu_items_menu_valid'],
+    ['cms_menu_items', 'menu', 'cms_menu_items_parent_in_side'],
+    ['cms_menu_items', 'removed', 'cms_menu_items_removed_is_code'],
+    ['cms_banners', 'page', 'cms_banners_page_valid'],
+    ['cms_banners', 'title', 'cms_banners_title_usable'],
+    ['cms_banners', 'text', 'cms_banners_text_bounded'],
+    ['cms_banners', 'tint', 'cms_banners_tint_hex'],
+    ['cms_notices', 'kind', 'cms_notices_kind_valid'],
+    ['cms_notices', 'title', 'cms_notices_title_usable'],
+    ['cms_notices', 'text', 'cms_notices_text_bounded'],
     ['health_checks', 'check_key', 'health_checks_key_valid'],
     ['health_checks', 'state', 'health_checks_state_valid'],
     ['health_checks', 'ok', 'health_checks_ok_is_state'],
@@ -14069,6 +14689,78 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'design_process_activity_valid', 'design_anatomy_genre_valid', 'design_anatomy_segment_range',
       'design_anatomy_name_usable', 'design_anatomy_note_usable', 'design_anatomy_weight_range', 'design_anatomy_colour_hex',
       'design_anatomy_says_something',
+      /*
+       * 0164 · the CMS foundation. A role opens on IS NULL; the role-iff-admin CHECK reads is_platform_admin (NOT NULL)
+       * and decides admin_role with IS [NOT] NULL, which is total; an invite's email and role are NOT NULL and its name
+       * opens on IS NULL; a permission's role and module are NOT NULL. One refusal test each above.
+       */
+      'users_admin_role_valid', 'users_admin_role_iff_admin', 'cms_admin_invites_email_shape', 'cms_admin_invites_role_valid',
+      'cms_admin_invites_name_usable', 'cms_role_permissions_role_valid', 'cms_role_permissions_module_valid',
+      /*
+       * 0165 · the people. Phone, place and an event's item and ms open on IS NULL; approval, KYC state, the
+       * documents' columns, a device, a level, a module and an action are NOT NULL (pinned above); the setting's
+       * CHECK decides its key first; a failed sign-in's place is decided by IS [NOT] NULL, which is total.
+       */
+      'users_phone_usable', 'users_place_usable', 'users_approval_valid', 'users_kyc_status_valid', 'platform_settings_signups_approval',
+      'user_kyc_documents_kind_valid', 'user_kyc_documents_key_shape', 'user_kyc_documents_sha_shape', 'user_kyc_documents_size_valid',
+      'user_kyc_documents_type_valid', 'login_events_device_shape', 'login_events_place_needs_person',
+      'user_events_module_usable', 'user_events_action_usable', 'user_events_item_usable', 'user_events_path_shape',
+      'user_events_level_valid', 'user_events_device_shape', 'user_events_ms_range',
+      /*
+       * 0166 · messaging. Every template column and a message's channel, template, label, body and status are NOT
+       * NULL (pinned above); "failed says why" compares two total booleans; "mail is email" opens on IS NULL.
+       */
+      'cms_message_templates_key_shape', 'cms_message_templates_name_usable', 'cms_message_templates_event_usable',
+      'cms_message_templates_body_usable', 'cms_messages_channel_valid', 'cms_messages_template_usable', 'cms_messages_to_label_usable',
+      'cms_messages_body_usable', 'cms_messages_status_valid', 'cms_messages_failed_says_why', 'cms_messages_mail_is_email',
+      /* 0170 · the people pages. A house's type and founding year open on IS NULL. One refusal test each above. */
+      'orgs_house_type_valid', 'orgs_founded_year_range',
+      /* 0172, 0173 · a notes limit and extra storage open on IS NULL; the backup request's CHECK decides its key first. */
+      'users_notes_limit_range', 'subscriptions_extra_storage_range', 'platform_settings_backup_request',
+      /*
+       * 0167 · our content. Every column these read bare is NOT NULL (pinned above); a component's region opens on
+       * IS NULL; the chart's shape and the card's style are functions over NOT NULL jsonb that answer false, never
+       * NULL, for what they refuse; an event's "names its item" decides each id with IS [NOT] NULL, which is total.
+       */
+      'cms_images_sha_shape', 'cms_images_type_valid', 'cms_images_size_valid', 'cms_images_purpose_shape',
+      'cms_designs_title_usable', 'cms_designs_category_valid', 'cms_designs_price_range', 'cms_designs_status_valid',
+      'cms_merch_products_name_usable', 'cms_merch_products_type_valid', 'cms_merch_products_price_floor', 'cms_merch_products_moq_range',
+      'cms_merch_products_stock_range', 'cms_merch_products_sold_counted', 'cms_merch_products_template_valid', 'cms_merch_products_status_valid',
+      'cms_components_name_usable', 'cms_components_group_valid', 'cms_components_era_valid', 'cms_components_region_usable', 'cms_components_status_valid',
+      'cms_size_charts_name_usable', 'cms_size_charts_unit_valid', 'cms_size_charts_note_bounded', 'cms_size_charts_shape',
+      'cms_measurements_name_usable', 'cms_measurements_area_valid', 'cms_measurements_unit_valid', 'cms_measurements_how_bounded',
+      'cms_measurements_status_valid', 'cms_content_events_kind_valid', 'cms_content_events_names_its_item',
+      'cms_card_styles_kind_valid', 'cms_card_styles_item_shape', 'cms_card_styles_style_valid',
+      /*
+       * 0168 · commerce and growth. Every bare predicate reads a NOT NULL column (pinned above); a city, a description, an
+       * organisation, a value, a budget, a phone and an email open on IS NULL; an order's items are judged by a total
+       * function and its amount through coalesce(…, false); "has its time" and "reviewed whole" and "viewed after sent"
+       * are built from IS [NOT] NULL, which is total; the setting's CHECK decides its key first.
+       */
+      'cms_brands_name_usable', 'cms_brands_city_usable', 'cms_brands_kind_valid', 'cms_brands_status_valid',
+      'cms_shop_products_name_usable', 'cms_shop_products_category_valid', 'cms_shop_products_price_valid', 'cms_shop_products_stock_valid',
+      'cms_shop_products_sold_valid', 'cms_shop_products_fulfilment_valid', 'cms_shop_products_status_valid', 'cms_shop_products_description_usable',
+      'cms_orders_customer_usable', 'cms_orders_source_valid', 'cms_orders_items_valid', 'cms_orders_amount_is_items', 'cms_orders_mode_valid',
+      'cms_orders_status_valid', 'cms_orders_deliver_to_usable', 'cms_orders_phone_shape', 'cms_orders_status_has_its_time',
+      'cms_leads_name_usable', 'cms_leads_organisation_usable', 'cms_leads_kind_valid', 'cms_leads_source_valid', 'cms_leads_stage_valid',
+      'cms_leads_value_valid', 'cms_leads_budget_usable', 'cms_leads_city_usable', 'cms_leads_phone_shape', 'cms_leads_email_shape',
+      'cms_leads_origin_valid', 'market_listings_offer_valid', 'market_listings_city_usable', 'market_listings_views_valid',
+      'public_listings_offer_valid', 'public_listings_city_usable', 'public_listings_review_valid', 'public_listings_reviewed_whole',
+      'platform_settings_market_review', 'consult_requests_updates_via_valid', 'call_requests_status_valid', 'call_requests_updates_via_valid',
+      'proposals_viewed_after_sent',
+      /*
+       * 0169 · the site. A page's title, address, status, sections and views, a menu row's menu and removed flag, a
+       * banner's page, title, text and tint, a notice's kind, title and text are NOT NULL (pinned above). Every
+       * nullable column is decided first: a search title, a code key and a label open on IS NULL; "says what",
+       * "page is added", "published dated" and "parent in side" are IS [NOT] NULL, which is total; a notice's dates
+       * open on either end being NULL.
+       */
+      'cms_pages_title_usable', 'cms_pages_slug_shape', 'cms_pages_seo_usable', 'cms_pages_status_valid', 'cms_pages_blocks_list',
+      'cms_pages_views_counted', 'cms_pages_published_dated',
+      'cms_menu_items_menu_valid', 'cms_menu_items_parent_in_side', 'cms_menu_items_key_shape', 'cms_menu_items_label_usable',
+      'cms_menu_items_says_what', 'cms_menu_items_removed_is_code', 'cms_menu_items_page_is_added',
+      'cms_banners_page_valid', 'cms_banners_title_usable', 'cms_banners_text_bounded', 'cms_banners_tint_hex',
+      'cms_notices_kind_valid', 'cms_notices_title_usable', 'cms_notices_text_bounded', 'cms_notices_dates_ordered',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

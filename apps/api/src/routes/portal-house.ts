@@ -23,7 +23,9 @@
  * SESSION.name`). A name is not an identity — anybody can type one — so the
  * link the production made is the only thing that admits a house.
  *
- * READ-ONLY, AND ONLY WHAT THE DESIGN SHOWS A HOUSE. A team member is a name,
+ * READ-ONLY, AND ONLY WHAT THE DESIGN SHOWS A HOUSE — with one write: the first
+ * open of a production whose proposal waits for the house dates `viewed_at`
+ * (0168), which sir's Proposals page reads as Viewed. A team member is a name,
  * a designation and a department: no phone, email, city, dates or identity
  * documents, which the design's team cards do not show. No money: the design's
  * per-scene costume cost is Parked (a costume is made once and worn across
@@ -91,6 +93,8 @@ export function registerPortalHouse(app: FastifyInstance, orgRoute: OrgRouteWrap
     const reviews = await reviewsFor(tx, costumes.map((c) => c.id));
     // A draft is the designer's own until it is sent: the house learns of a proposal when it is sent, and what it decided.
     const [proposal] = await tx<{ status: string }[]>`select status from proposals where project_id = ${p.id}::uuid and status in ('sent', 'accepted', 'declined')`;
+    // 0168 · sir's Proposals "Viewed": the first time the house opens the production while its proposal waits for an answer.
+    if (proposal?.status === 'sent') await tx`update proposals set viewed_at = now() where project_id = ${p.id}::uuid and status = 'sent' and viewed_at is null`;
     return {
       project: { id: p.id, title: p.title, contentType: p.content_type, contentLabel: p.content_label, house: p.house },
       proposal: proposal?.status ?? null,

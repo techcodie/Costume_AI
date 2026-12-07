@@ -34,7 +34,12 @@ const APP_BASE =
   process.env['DATABASE_URL_APP'] ?? `postgres://costume_app:costume_app@localhost:${PORT}/costume`;
 
 /** Suffixed, so it is obvious in `\l` which suite owns it. */
-export const DB_TEST_DB = 'costume_db_test';
+/*
+ * Overridable, so two checkouts can test at once against one Postgres without
+ * dropping each other's tables (two people building parts of the CMS side by
+ * side). The default is unchanged.
+ */
+export const DB_TEST_DB = process.env['DB_TEST_DB'] ?? 'costume_db_test';
 
 export const OWNER_URL = withDatabaseName(OWNER_BASE, DB_TEST_DB);
 export const APP_URL = withDatabaseName(APP_BASE, DB_TEST_DB);

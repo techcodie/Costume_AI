@@ -19,8 +19,16 @@ import './studio-pc.css';
 import './studio-pc-app.css';
 import './studio-ss.css';
 import './studio-ss-app.css';
+/* Sir's 7 December CMS (copied, scripts/studio-css.mts, cms- prefix), then our glue for it. */
+import './cms.css';
+import './cms-app.css';
+import './cms-site.css';
 
+import { Suspense } from 'react';
+
+import { PageViewBeacon } from '../components/PageViewBeacon';
 import { THEME_BOOT } from '../lib/themes';
+import { readSession } from '../lib/proxy';
 
 /*
  * The title said "Scene Generator" while the description one line below said
@@ -65,6 +73,8 @@ export const metadata: Metadata = {
  */
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const nonce = (await headers()).get('x-nonce') ?? undefined;
+  // Sir's Usage analytics counts the pages signed-in people open (0165); a visitor is not counted.
+  const signedIn = (await readSession()) !== null;
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
@@ -77,7 +87,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           rel="stylesheet"
         />
       </head>
-      <body>{children}</body>
+      <body>{children}{signedIn ? <Suspense fallback={null}><PageViewBeacon /></Suspense> : null}</body>
     </html>
   );
 }

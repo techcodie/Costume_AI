@@ -115,8 +115,8 @@ test('community, marketplace and shop cross studios only when published; a repor
     await profile.getByTestId('report-send').click();
     await expect(profile.getByTestId('report-said')).toContainText('Reported');
     await bp.goto('/admin/moderation');
-    // Prompt 16: the console refuses anyone else before a route is reached, in one sentence.
-    await expect(bp.getByTestId('moderation-refused')).toHaveText('The platform console is for the platform’s administrators.');
+    // Prompt 16: the console refuses anyone else before a route is reached, in one sentence (sir's CMS says it for the whole panel).
+    await expect(bp.getByTestId('admin-refused')).toHaveText('The platform console is for the platform’s administrators.');
   } finally {
     await other.close();
   }
@@ -125,13 +125,16 @@ test('community, marketplace and shop cross studios only when published; a repor
   try {
     await useSession(admin, mod);
     const ap = await admin.newPage();
+    // The console's moderation is sir's Approval queue, Reports (the old address leads there).
     await ap.goto('/admin/moderation');
-    const report = ap.locator('[data-testid="moderation-report"]').filter({ hasText: 'Master Rafiq' });
+    await expect(ap).toHaveURL(/\/admin\/approvals/);
+    await ap.getByRole('tab', { name: /Reports/ }).click();
+    const report = ap.locator('[data-report]').filter({ hasText: 'Not a real workshop' });
     await expect(report).toHaveCount(1);
-    await expect(report).toContainText('Not a real workshop');
     // Prompt 16: a take-down carries its reason, kept in the audit log.
-    await ap.getByTestId('moderation-reason').pressSequentially('Reported as not a real workshop');
-    await report.getByTestId('moderation-hide').click();
+    await report.getByRole('button', { name: 'Remove content' }).click();
+    await ap.locator('#cms-confirm-why').pressSequentially('Reported as not a real workshop');
+    await ap.getByTestId('cms-confirm-yes').click();
     await expect(report).toHaveCount(0);
   } finally {
     await admin.close();

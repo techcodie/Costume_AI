@@ -25,6 +25,7 @@ import { ControlRoom, HandOverAccept } from '../../components/ControlRoom';
 import { NoSession } from '../../components/StatePanels';
 import { SettingsPanel } from '../../components/SettingsPanel';
 import { SchoolFields } from '../../components/StudentsWorkspace';
+import { MyPlaceAndKyc } from '../../components/MyPlaceAndKyc';
 import { PageShell } from '../../components/PageShell';
 import { apiFetch, readSession } from '../../lib/proxy';
 import type { UsageAnswer } from '../../lib/plans';
@@ -54,6 +55,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           {controls ? <h2 className="iws__title" data-testid="settings-preferences">Your own preferences</h2> : null}
           <SettingsPanel />
           <SchoolFields />
+          <MyPlaceAndKyc />
           <section className="plan__settings" aria-label="Plan" data-testid="settings-plan">
             <h3 className="iws__title">Plan</h3>
             <p data-testid="settings-plan-now">

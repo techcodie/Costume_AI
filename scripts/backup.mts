@@ -74,11 +74,22 @@ async function main(): Promise<void> {
   for (;;) {
     const due = nextRunAt(new Date(), atUtc);
     say(`next backup at ${due.toISOString()}`);
-    await new Promise((resolve) => { setTimeout(resolve, Math.max(0, due.getTime() - Date.now())); });
+    /*
+     * Sir's CMS "Back up now" (0173): an admin's request waits in platform_settings 'backup.requestedAt'.
+     * The wait is taken a minute at a time, and a request newer than the last run starts one at once.
+     */
+    while (Date.now() < due.getTime()) {
+      await new Promise((resolve) => { setTimeout(resolve, Math.min(60_000, Math.max(0, due.getTime() - Date.now()))); });
+      const [asked] = await sql<{ v: boolean }[]>`select app.backup_requested() as v`.catch(() => [{ v: false }]);
+      if (asked?.v === true) {
+        say('a backup was asked for from the admin panel');
+        break;
+      }
+    }
     try {
       await once(deps);
     } catch (error) {
-      // A run that could not even write its row (the database is down): said, and tried again tomorrow.
+      // A run that could not even write its row (the database is down): said, and tried again at the next turn.
       say(`backup could not run: ${error instanceof Error ? error.message : String(error)}`);
     }
   }

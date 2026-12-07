@@ -23,6 +23,7 @@
  * Marketplace:
  *   POST /v1/market/listings/:id/publish | /unpublish
  *   GET  /v1/market/public                 published listings from every studio
+ *   GET  /v1/market/public/:publicId       one of them, opened: a view (0168)
  *   POST /v1/market/public/:publicId/enquiries                                    (100 a day per studio)
  *   GET  /v1/market/public-enquiries       sent and received
  *   POST /v1/market/public-enquiries/:id/status
@@ -106,6 +107,13 @@ const publicLead = (r: Record<string, unknown>, org: string) => ({
 });
 
 let importerRegistered = false;
+
+/** A published listing as every studio reads it; 0168 adds rent or sell and the city. */
+function publicListing(r: Record<string, unknown>, orgId: string): Record<string, unknown> {
+  return { id: r['id'], listingId: r['poster_org_id'] === orgId ? r['listing_id'] : null, title: r['title'], description: r['description'] ?? '', maker: r['maker'] ?? '',
+    material: r['material'] ?? '', priceMinor: Number(r['price_minor']), currency: r['currency'], sizes: r['sizes'], category: r['category'], badge: r['badge'],
+    offer: r['offer'], city: r['city'] ?? '', studio: r['poster_name'], mine: r['poster_org_id'] === orgId };
+}
 
 export function registerPublicBoards(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
   if (!importerRegistered) { importerRegistered = true; registerLeadImporter(); }
@@ -272,7 +280,17 @@ function registerRoutes(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
   /* ── marketplace ── */
   app.get('/v1/market/public', orgRoute(async ({ tx, membership }) => {
     const rows = await tx<Record<string, unknown>[]>`select * from public_listings order by published_at desc, id`;
-    return { listings: rows.map((r) => ({ id: r['id'], listingId: r['poster_org_id'] === membership.orgId ? r['listing_id'] : null, title: r['title'], description: r['description'] ?? '', maker: r['maker'] ?? '', material: r['material'] ?? '', priceMinor: Number(r['price_minor']), currency: r['currency'], sizes: r['sizes'], category: r['category'], badge: r['badge'], studio: r['poster_name'], mine: r['poster_org_id'] === membership.orgId })) };
+    return { listings: rows.map((r) => publicListing(r, membership.orgId)) };
+  }));
+
+  /* 0168: one published listing, opened by another studio — a view, sir's Views column counts it. */
+  app.get('/v1/market/public/:publicId', orgRoute(async ({ tx, membership, request, reply }) => {
+    const { publicId } = request.params as { publicId: string };
+    if (!UUID.test(publicId)) return reply.code(404).send({ error: 'That listing is not published.' });
+    const [seen] = await tx<{ v: boolean }[]>`select app.public_listing_viewed(${publicId}::uuid) as v`;
+    const [row] = seen?.v === true ? await tx<Record<string, unknown>[]>`select * from public_listings where id = ${publicId}::uuid` : [];
+    if (row === undefined) return reply.code(404).send({ error: 'That listing is not published.' });
+    return { listing: publicListing(row, membership.orgId) };
   }));
 
   app.post('/v1/market/public/:publicId/enquiries', orgRoute(async ({ tx, membership, request, reply }) => {
@@ -332,7 +350,11 @@ function registerRoutes(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
     const { kind } = request.params as { kind: string };
     if (!['lead', 'profile', 'listing', 'catalogue'].includes(kind)) return reply.code(404).send({ error: 'Nothing of that kind is published.' });
     const rows = await tx<{ private_id: string; public_id: string; hidden: boolean }[]>`select private_id, public_id, hidden from app.my_published(${kind})`;
-    return { published: rows.map((r) => ({ id: r.private_id, publicId: r.public_id, hidden: r.hidden })) };
+    // 0168: a listing also says where it stands with the reviewers (pending | approved | rejected).
+    const reviews = kind === 'listing' ? new Map((await tx<{ listing_id: string; review: string }[]>`select listing_id, review from app.my_listing_reviews()`)
+      .map((r) => [r.listing_id, r.review])) : null;
+    return { published: rows.map((r) => ({ id: r.private_id, publicId: r.public_id, hidden: r.hidden,
+      ...(reviews === null ? {} : { review: reviews.get(r.private_id) ?? 'approved' }) })) };
   }));
 
   /* ── reports and moderation ── */

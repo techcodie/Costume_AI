@@ -51,6 +51,7 @@ const NOT_WALKED: Readonly<Record<string, string>> = {
   '/sign-in': 'a signed-out page', '/sign-up/[persona]': 'a signed-out page', '/verify': 'a signed-out page',
   '/forgot': 'a signed-out page', '/reset/[token]': 'a mailed link', '/invite/[token]': 'a mailed link',
   '/legal/[doc]': 'public policies',
+  '/p/[slug]': 'a published CMS page: a fresh database has none published (cms-site.spec.ts publishes one)',
 };
 const SKIP_PREFIX: readonly [string, string][] = [
   ['/tailor', 'the workshop’s own desk, opened with a workshop’s session, not a member’s'],
@@ -69,6 +70,7 @@ const UNLINKED_ALLOWED: readonly [string, string][] = [
   ['/sign-up/[persona]', 'reached from the sign-in page'], ['/forgot', 'reached from the sign-in page'],
   ['/verify', 'a mailed link'], ['/reset/[token]', 'a mailed link'], ['/invite/[token]', 'a mailed link'],
   ['/legal/[doc]', 'linked from the signed-out sign-up and billing pages'],
+  ['/p/[slug]', 'a published CMS page, linked from the menus once an admin adds an item for it (sir’s CMS, 0169)'],
   ['/dashboard', 'Production Home, Designer House\'s tab (nobody\'s landing since navigation followed preview36)'],
   // C.6: "23 pages are reached from the shell alone" — the top-level areas.
   ['/discussion', 'a top-level area, reached from the sidebar (C.6)'], ['/library', 'a top-level area (C.6)'],
