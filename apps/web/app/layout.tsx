@@ -23,6 +23,8 @@ import './studio-ss-app.css';
 import './cms.css';
 import './cms-app.css';
 import './cms-site.css';
+/* Sir's 7 December People pages (Discussion room, Tailor Requests, Freelance gigs): our glue for his frame. */
+import './studio-people.css';
 
 import { Suspense } from 'react';
 
