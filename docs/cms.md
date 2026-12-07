@@ -35,40 +35,42 @@
 ## Pages and what backs them
 
 Status key:
-- **built**: live with real data and tested.
+- **built**: works on real data, with API and database tests. The browser tests for each group are `cms-people.spec.ts`, `cms-system.spec.ts`, `cms-content.spec.ts`, `cms-commerce.spec.ts`, `cms-site.spec.ts` and `admin-console.spec.ts`.
 - **next**: being built.
 - **todo**: not started.
 
 | His page | Backed by | Status |
 |---|---|---|
-| Dashboard | counts across every table below | todo |
-| Usage analytics | `feature_events` (new: a page opened by a person), `sessions`, `login_events` | todo |
-| Login geography | `login_events` (new): every sign-in, failed or not, with device and IP. The place is the one on the person's profile, because the server has no IP-to-place database (asked of sir) | todo |
-| Users | `users` (new: phone, country, state, city, KYC state, approval state) + home org plan + counts | todo |
-| Approval queue | pending sign-ups (only when "New sign-ups wait for approval" is on), KYC documents (new `user_kyc_documents`), `moderation_reports`, marketplace listings waiting for review | todo |
-| Production houses | orgs whose owner signed up as a production house, + new verification | todo |
-| Freelancers and gigs | `freelancer_portfolios`/`public_portfolios`, `leads`/`public_leads`, `lead_applications` | todo |
-| Tailor network | tailor accounts' workshops, `tailor_requests` | todo |
-| Projects and characters | `projects`, `project_details`, `characters`, `scenes`, `project_songs` | todo |
-| Notepad usage | `notepad_notes`: counts and sizes only, never content | todo |
-| Design Studio library | new `cms_designs`, shown to users in the Studio | todo |
-| Movie Merchandise | new `cms_merch_products`, shown to users on Movie Merchandise | todo |
-| Components | new `cms_components`, shown to users beside their own uploads | todo |
-| Size Universe | new `cms_size_charts`, shown to users as the standard charts | todo |
-| Measurements library | new `cms_measurements`, shown to users as the how-to-measure guide | todo |
-| Shop | new `cms_shop_products` + `cms_brands`, shown to users on Shop | todo |
-| Marketplace | `public_listings` (new: rent or sell, city, views, review state) | todo |
-| Orders and payments | new `cms_orders`: placed from Shop and Merchandise. No payment gateway takes money yet (asked of sir) | todo |
-| Leads | new `cms_leads` pipeline, fed by Consult us, posted leads and orders | todo |
-| Consult us requests | `consult_requests`, `call_requests` (statuses widened to his) | todo |
-| Proposals | `proposals` + `proposal_reads` | todo |
-| Menus and pages | `cms_menu_items` (over the code's menus), `cms_pages`, `cms_banners`, `cms_notices` (0169), and the site reads them: see "The site's menus, pages, banners and announcements" below | built (API and unit tests; `cms-site.spec.ts` written for the integrator's run) |
-| Messaging | `cms_message_templates`, `cms_messages` (0166). Email goes through the existing outbox. WhatsApp and SMS wait for a provider (asked of sir) | built (page on 0166's API) |
-| Storage and images | every file table, MinIO orphan scan, per-account bonus quota | todo |
-| AI usage | `usage_events` (new: user, latency, ok) | todo |
-| Activity log | `user_events` (new) | todo |
-| Admin audit log | `admin_audit` (new: ip) | todo |
-| Settings | roles and permissions (new), feature switches, plans and limits, integrations by env-var NAME, backups, admin team (new roles) | todo |
+| Dashboard | counts across every table below, the lead funnel from `cms_leads`, health from the integration checks; reads again every ten seconds (0172) | built |
+| Usage analytics | `user_events` (0165): a page a person opened, sent by the app's page-view beacon | built |
+| Login geography | `login_events` (0165): every sign-in, failed or not, with device and IP. The place is the one on the person's profile, because the server has no IP-to-place database (question 4) | built |
+| Users | `users` (0165: phone, country, state, city, KYC state, approval state; 0172: notes limit) + home org plan + counts | built |
+| Approval queue | waiting sign-ups (only while "New sign-ups wait for approval" is on), `user_kyc_documents` (0165), `moderation_reports`, marketplace listings waiting for review (0168) | built |
+| Production houses | orgs whose owner signed up as a production house, + verification (0170) | built |
+| Freelancers and gigs | `freelancer_portfolios`/`public_portfolios`, `leads`/`public_leads`, `lead_applications` (0170) | built |
+| Tailor network | tailor accounts' workshops, `tailor_requests` (0170) | built |
+| Projects and characters | `projects`, `project_details`, `characters`, `scenes`, `project_songs` (0172) | built |
+| Notepad usage | `notepad_notes`: counts and sizes only, never content; Set limit is `users.notes_limit` (0172) | built |
+| Design Studio library | `cms_designs` (0167), shown to users in the Studio | built |
+| Movie Merchandise | `cms_merch_products` (0167), shown to users on Movie Merchandise | built |
+| Components | `cms_components` (0167), shown to users beside their own uploads | built |
+| Size Universe | `cms_size_charts` (0167), shown to users as the standard charts | built |
+| Measurements library | `cms_measurements` (0167), shown to users as the how-to-measure guide | built |
+| Shop | `cms_shop_products` + `cms_brands` (0168), shown to users on Shop | built |
+| Marketplace | `public_listings` (0168: rent or sell, city, views, review state) | built |
+| Orders and payments | `cms_orders` (0168): placed from Shop. Cash on delivery only; no payment gateway takes money yet (question 1) | built |
+| Leads | `cms_leads` (0168) pipeline, fed by Consult us, posted leads and orders | built |
+| Consult us requests | `consult_requests`, `call_requests` (statuses widened to his, 0168) | built |
+| Proposals | `proposals` + `proposal_reads` (0168) | built |
+| Menus and pages | `cms_menu_items` (over the code's menus), `cms_pages`, `cms_banners`, `cms_notices` (0169), and the site reads them: see "The site's menus, pages, banners and announcements" below | built |
+| Messaging | `cms_message_templates`, `cms_messages` (0166). Email goes through the existing outbox. WhatsApp and SMS wait for a provider (question 2) | built |
+| Storage and images | every file table, the MinIO orphan scan and clean, per-studio extra quota (`subscriptions.extra_storage_gb`, 0173) | built |
+| AI usage | `usage_events` (0173: user, latency, ok) | built |
+| Activity log | `user_events` (0165) | built |
+| Admin audit log | `admin_audit` (0164: ip) | built |
+| Settings | roles and permissions (`cms_role_permissions`, 0164), feature switches, plans and limits, integrations by env-var NAME, backups, admin team (`cms_admin_invites`); the old console's studios, health, AI budgets and care settings sit inside his cards | built |
+
+His Edit card (the card editor, `cms_card_styles`, 0167) is on Marketplace, Shop, Freelancers and Tailor network. A picture an admin puts on a CMS page has a permanent address, `/api/cms-image/<sha>` (0174), so a page's pictures do not expire with a signed link.
 
 ## Where this departs from his file, and why
 
@@ -101,15 +103,34 @@ Status key:
 
 ## Questions for sir (asked once, at the end)
 
-1. **Payments:** which gateway takes money for Shop, Merchandise and paid designs? Razorpay is connected for subscriptions only.
-2. **WhatsApp and SMS:** which provider? Indian SMS needs DLT registration.
-3. **KYC:** storing Aadhaar card images needs care. Should we use a KYC service or masked Aadhaar?
+Money and providers
+1. **Payments:** which gateway takes money for Shop, Merchandise and paid designs? Razorpay is connected for subscriptions only, so Shop takes cash on delivery for now.
+2. **WhatsApp and SMS:** which provider? Indian SMS needs DLT registration. Until then those channels are recorded as not sent.
+
+People and privacy
+3. **KYC:** storing Aadhaar card images needs care. Should we use a KYC service, or ask for masked Aadhaar only?
 4. **Login places:** use an IP-to-place database (an extra download, and a licence to accept), or keep the place from the person's profile?
 5. **Two-step sign-in** for admins: his Admin team table shows it. Should we build it?
-6. **Projects and characters** shows every studio's work to the admin team. Confirm that this is meant, as his Studio's privacy promise says.
-7. **Consult us banners:** his five are stored switched off. Each makes a claim, for example "Your script is seen only by our admin team" and "From cutting to dispatch, you see every step". Which are true today and should be switched on?
-8. **His About-us copy** names "Mohit" as Founder. It is stored as a draft. Should it be published as written?
-9. **Added menu items** open a CMS page. Should an added item be able to point at any address instead?
+6. **Projects and characters** shows every studio's work to the admin team. Confirm that this is meant, given the Studio's privacy promise.
+
+Content
+7. **Size charts:** should his four standard size charts be put in as starting data?
+8. **Required fields** in his content forms: should "Required" be enforced when a user fills them, or only shown?
+9. **Merchandise orders:** how is a Movie Merchandise item ordered — through Shop's cash on delivery, or another way?
+10. **Design Author:** should the author on a design be editable, or always the admin who made it?
+
+Commerce
+11. **Movie project** requests in Consult us: should they ask for the scope of work?
+12. **Proposals:** should a proposal carry a price?
+13. **Brands:** can a brand add its own Shop products, or only the CostumeAI team?
+14. **Gigs as leads:** should a posted gig also become a lead in the pipeline?
+15. **Lead types:** which types should the Leads page offer?
+
+The site
+16. **Consult us banners:** his five are stored switched off. Each makes a claim, for example "Your script is seen only by our admin team" and "From cutting to dispatch, you see every step". Which are true today and should be switched on?
+17. **His About-us copy** names "Mohit" as Founder. It is stored as a draft. Should it be published as written?
+18. **Added menu items** open a CMS page. Should an added item be able to point at any address instead?
+19. **Plans:** should plan prices and limits be editable from Settings, or stay fixed in code?
 
 ## Building one of his pages (read this before starting a group)
 
