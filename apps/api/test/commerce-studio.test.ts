@@ -263,6 +263,9 @@ describe('My Library', () => {
     expect(read.folders).toEqual([{ name: 'Bridal ideas', items: 1 }]);
     const lib = (await call('renter', 'GET', '/v1/library/overview')).json() as { folders: { key: string; files: number }[] };
     expect(lib.folders.find((f) => f.key === 'saved-products')?.files).toBe(1);
+    // The folder's entry opens the listing it saved.
+    const folder = (await call('renter', 'GET', '/v1/library/folders/saved-products')).json() as { files: { name: string; href: string | null }[] };
+    expect(folder.files).toEqual([expect.objectContaining({ name: 'Bridal ideas · Officer greatcoat', href: `/marketplace?item=pub.${ids['bothPub'] ?? ''}` })]);
     const unknown = await call('renter', 'POST', '/v1/library/saves', { kind: 'listing', refId: ids['both'], folder: 'Wishlist' });
     expect(unknown.statusCode).toBe(404);
     const viewer = await call('viewer', 'POST', '/v1/library/saves', { kind: 'listing', refId: ids['both'], folder: 'Wishlist' });
@@ -275,6 +278,11 @@ describe('My Library', () => {
 });
 
 describe('Share to team', () => {
+  it('offers the studio’s other members, never the person themself or another studio’s', async () => {
+    const team = (await call('seller', 'GET', '/v1/share/team')).json() as { members: { id: string; displayName: string }[] };
+    expect(team.members.map((m) => m.id).sort()).toEqual([users.teammate, users.viewer].sort());
+  });
+
   it('reaches the chosen teammate’s bell as a share, and refuses a stranger and an outside link', async () => {
     const r = await call('seller', 'POST', '/v1/share', { to: [users.teammate], title: 'Officer greatcoat', subtitle: 'Marketplace · Pune', note: 'For the lake scenes?', link: `/marketplace?item=own.${ids['both'] ?? ''}` });
     expect(r.statusCode, r.body).toBe(201);
@@ -334,6 +342,11 @@ describe('Plan a collection', () => {
     const list = (await call('seller', 'GET', `/v1/projects/${ids['film'] ?? ''}/collection-versions`)).json() as { versions: { name: string; looks: unknown[] }[] };
     expect(list.versions).toHaveLength(1);
     expect(list.versions[0]).toMatchObject({ name: 'First pass', looks: [{ character: 'VESNA', description: 'Officer greatcoat', garments: 3, costMinor: 8600000, status: 'sourcing' }] });
+    // A look saved to My Library opens its production's plan.
+    const lookId = (look.json() as { look: { id: string } }).look.id;
+    expect((await call('seller', 'POST', '/v1/library/saves', { kind: 'collection_look', refId: lookId, folder: 'Winter coats' })).statusCode).toBe(201);
+    const planned = (await call('seller', 'GET', '/v1/library/folders/collection-planner')).json() as { files: { name: string; href: string }[] };
+    expect(planned.files).toEqual([expect.objectContaining({ name: 'Winter coats · VESNA · Officer greatcoat', href: `/collection-plan?project=${ids['film'] ?? ''}` })]);
     const viewer = await call('viewer', 'POST', `/v1/projects/${ids['film'] ?? ''}/collection-versions`, { name: 'Mine' });
     expect(viewer.statusCode).toBe(403);
     const strange = await call('renter', 'GET', `/v1/projects/${ids['film'] ?? ''}/collection-versions`);

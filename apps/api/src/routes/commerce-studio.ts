@@ -276,10 +276,17 @@ const FOLDERS: readonly FolderSpec[] = [
            order by at desc, id desc limit 200` },
   { key: 'saved-products', name: 'Saved products', group: 'Business', icon: 'bookmark', hint: 'Tap the bookmark on any product',
     sql: `select count(*)::int n, null::bigint bytes, max(created_at) last, (array_agg(folder || ' · ' || title order by created_at desc))[1:3] recent from library_saves where area = 'products'`,
-    list: `select id, folder || ' · ' || title as name, 'Saved' as source, null::bigint as bytes, created_at as at, null::text as href from library_saves where area = 'products' order by created_at desc, id desc limit 200` },
+    list: `select id, folder || ' · ' || title as name, 'Saved' as source, null::bigint as bytes, created_at as at,
+             case kind when 'listing' then '/marketplace?item=own.' || ref_id when 'public_listing' then '/marketplace?item=pub.' || ref_id
+                       when 'shop_product' then '/shop?product=' || ref_id end as href
+           from library_saves where area = 'products' order by created_at desc, id desc limit 200` },
   { key: 'collection-planner', name: 'Movie collection planner', group: 'Design', icon: 'layers', hint: 'Push a look from the planner',
     sql: `select count(*)::int n, null::bigint bytes, max(created_at) last, (array_agg(folder || ' · ' || title order by created_at desc))[1:3] recent from library_saves where area = 'plan'`,
-    list: `select id, folder || ' · ' || title as name, 'Saved' as source, null::bigint as bytes, created_at as at, '/collection-plan' as href from library_saves where area = 'plan' order by created_at desc, id desc limit 200` },
+    list: `select s.id, s.folder || ' · ' || s.title as name, 'Saved' as source, null::bigint as bytes, s.created_at as at,
+             '/collection-plan' || coalesce('?project=' || coalesce(l.project_id, v.project_id), '') as href
+           from library_saves s left join collection_looks l on l.id = s.ref_id and s.kind = 'collection_look'
+           left join collection_plan_versions v on v.id = s.ref_id and s.kind = 'collection_version'
+           where s.area = 'plan' order by s.created_at desc, s.id desc limit 200` },
   { key: 'tailor-network', name: 'Tailor network', group: 'Business', icon: 'users', hint: 'Briefs and catalogues you keep',
     sql: `select count(*)::int n, null::bigint bytes, max(created_at) last, (array_agg(subject order by created_at desc))[1:3] recent from tailor_requests`,
     list: `select id, subject as name, 'Created' as source, null::bigint as bytes, created_at as at, '/tailor-requests' as href from tailor_requests order by created_at desc, id desc limit 200` },
