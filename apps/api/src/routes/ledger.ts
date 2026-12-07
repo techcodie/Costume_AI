@@ -448,7 +448,8 @@ async function readParties(tx: OrgTx): Promise<{ customers: Party[]; suppliers: 
 async function readSeller(tx: OrgTx, orgId: string): Promise<{ name: string; address: string | null; gstin: string | null; fromProfile: boolean }> {
   const [row] = await tx<{ name: string; printed_name: string | null; legal_name: string | null; gstin: string | null; a1: string | null; a2: string | null; city: string | null; pin: string | null }[]>`
     select o.name, o.printed_name, b.legal_name, b.gstin, b.address_line1 as a1, b.address_line2 as a2, b.city, b.pin
-    from orgs o left join billing_profiles b on b.org_id = o.id where o.id = ${orgId}::uuid`;
+    from orgs o left join billing_profiles b on true where o.id = ${orgId}::uuid`;
+  // `on true`: RLS already narrows billing_profiles to this studio's one row; a hand-written tenancy filter is banned (api.test.ts).
   if (row === undefined) return { name: '', address: null, gstin: null, fromProfile: false };
   const address = row.a1 === null ? null : [row.a1, row.a2, [row.city, row.pin].filter((x) => x !== null).join(' ')].filter((x) => x !== null && x !== '').join(', ');
   return { name: row.legal_name ?? row.printed_name ?? row.name, address, gstin: row.gstin, fromProfile: row.legal_name !== null };
