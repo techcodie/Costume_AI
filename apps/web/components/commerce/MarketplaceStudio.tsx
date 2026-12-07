@@ -237,7 +237,7 @@ export function MarketplaceStudio({ start }: { start: { view: 'home' | 'browse' 
           <button type="button" onClick={() => setModal('mine')} data-testid="market-mine">My listings</button>
           <button type="button" onClick={() => setModal('terms')} data-testid="market-terms">Rental terms</button>
         </div>
-        <Link className="sv-mk-x" href="/studio">✕ Close</Link>
+        <Link className="sv-mk-x" href="/studio/my-space">✕ Close</Link>
       </header>
       <div className="sv-mk-body" data-body>
         {items === null ? <p className="sv-mk-empty" aria-busy="true">Reading the marketplace…</p>

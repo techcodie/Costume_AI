@@ -87,7 +87,7 @@ export function ShopStudio({ start }: { start: ShopStart }): React.ReactElement 
         <Link className="sv-ul" href="/marketplace">Marketplace ↗</Link>
       </nav>
       <button type="button" className="sv-sh-cartb" onClick={() => setOrdersOpen(true)} data-testid="shop-orders"><StudioIcon n="bag" s={17} sw={1.8} /> Your orders <i>{orders?.length ?? 0}</i></button>
-      <Link className="sv-x sv-sh-x" href="/studio">✕ Close</Link>
+      <Link className="sv-x sv-sh-x" href="/studio/my-space">✕ Close</Link>
     </header>
   );
 
@@ -158,7 +158,7 @@ function Home({ products, brands, unread, loading, go }: { products: ShopProduct
           <button type="button" onClick={() => go({ view: 'store', src: 'ig' })}>Instagram sellers</button>
           <button type="button" className="sv-on" onClick={() => go({ view: 'store', src: 'brand' })}>Brands</button>
         </div>
-        <Link className="sv-x sv-sh-x" href="/studio">✕ Close</Link>
+        <Link className="sv-x sv-sh-x" href="/studio/my-space">✕ Close</Link>
       </header>
       {unread ? <p className="sv-mk-empty" role="alert" data-testid="shop-unread">The shop could not be read just now.</p> : null}
       <section className="sv-sh-hero" id="shop-top">

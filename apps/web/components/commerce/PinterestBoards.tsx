@@ -98,7 +98,7 @@ export function PinterestBoards({ productions, startBoard }: { productions: read
         <span className="sv-sp-title">Pinterest mood board</span>
         <span className="sv-ms-sub">Collect images into boards, plan a look from them, then turn the prompt into images</span>
         <button type="button" className="sv-mmb" onClick={() => { void clearSheet(); }} data-testid="mb-clear">Clear sheet</button>
-        <Link className="sv-x sv-sp-x" href="/studio">✕ Close</Link>
+        <Link className="sv-x sv-sp-x" href="/studio/design-studio">✕ Close</Link>
       </div>
       <nav className="sv-mm-tabs">
         <button type="button" className={tab === 'boards' ? 'sv-on' : ''} onClick={() => setTab('boards')} data-testid="mb-tab-boards"><StudioIcon n="layers" s={14} />Pinterest boards<em>{all.length}</em></button>

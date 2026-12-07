@@ -100,7 +100,11 @@ test('plan a collection: budget, looks, totals from the rows, the download, and 
   // A look changed in its dialog: the description typed on, the status moved.
   await first.click();
   const dialog = page.getByTestId('pcol-look-dialog');
-  await dialog.getByTestId('pcol-look-description').pressSequentially(', frozen lake', { delay: 10 });
+  // The field holds what is stored; it is cleared and the whole name typed again, key by key (typing into a filled
+  // field lands wherever the caret is, which is not a statement about the page).
+  await expect(dialog.getByTestId('pcol-look-description')).toHaveValue('Officer greatcoat');
+  await dialog.getByTestId('pcol-look-description').fill('');
+  await dialog.getByTestId('pcol-look-description').pressSequentially('Officer greatcoat, frozen lake', { delay: 10 });
   await dialog.getByTestId('pcol-look-status').selectOption('ready');
   await dialog.getByTestId('pcol-look-save').click();
   await expect(dialog).toHaveCount(0);

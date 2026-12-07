@@ -538,7 +538,7 @@ export const ABOUT_NAV: readonly { key: string; label: string; href: string }[] 
   { key: 'team', label: 'Team', href: '/about/us#team' },
   { key: 'vision', label: 'Vision', href: '/about/us#vision' },
   // His 7 December About nav: Demo Studio in the place of Services.
-  { key: 'demo', label: 'Demo Studio', href: '/soon/demo-studio' },
+  { key: 'demo', label: 'Demo Studio', href: '/about/demo' },
   { key: 'faq', label: 'FAQ', href: '/about/us#faq' },
   { key: 'contact', label: 'Contact us', href: '/about/us#contact' },
 ];

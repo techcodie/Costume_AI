@@ -142,7 +142,8 @@ export function AboutNav({ current }: { current: string }): React.ReactElement {
     return () => window.removeEventListener('resize', measure);
   }, []);
   useEffect(() => {
-    if (current === 'home' || current === 'inn') return;
+    /* Only /about/us is one page of sections; Home, Innovations and Demo Studio light their own link. */
+    if (current === 'home' || current === 'inn' || current === 'demo') return;
     const ids = ['who', 'team', 'vision', 'faq', 'contact'];
     const onScroll = (): void => {
       let cur = 'who';
