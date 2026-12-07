@@ -48,8 +48,8 @@ export const ABOUT_COLOUR = {
   hookGlobe: { s0: '#3b72b8', s1: '#143266', glow: 'rgba(255,214,150,.07)', rim: 'rgba(245,217,160,.55)', grat: 'rgba(255,255,255,.12)', dot: '#ffdf9a', arc: '#f5d9a0', arcDot: '#ffffff', hub: '#ffffff', pulse: '#f5d9a0' },
   hookIcons: { disc: 'rgba(10,24,60,.72)', inkA: '#ffffff', inkB: '#f5d9a0' },
   indGlobe: { s0: '#fdfbf4', s1: '#e6dfca', glow: '', rim: '#1a1a1a', grat: 'rgba(0,0,0,.09)', dot: '#1a1a1a', arc: '#c2410c', arcDot: '#c2410c', hub: '#1a1a1a', pulse: '#c2410c' },
-  /* The dots model: the grey of "Today", the line between clusters, the cluster labels. */
-  dotIdle: '#8a8576', dotLink: 'rgba(20,66,61,.18)', dotLabel: '#14423d',
+  /* The icons model: the grey of "Today", the ring between hubs, the centre and its halo, the labels, the dashed "next film" ring. */
+  dotIdle: '#9a9484', dotRing: 'rgba(20,66,61,.22)', dotLabel: '#14423d', dotSub: '#8a8576', dotHalo: 'rgba(20,66,61,.12)', dotNext: '#b3123f',
   /* The Home's glyph strokes: the craft wall's ink, a move card's white, the growth shapes' green. */
   wallInk: '#2b2a26', white: '#ffffff', growInk: '#14423d',
   /* Pills whose fill is light take dark text (his DARK). */
@@ -249,17 +249,51 @@ export const OPEN_QUESTIONS: readonly { question: string; body: string; icon: st
   { question: "How do students get in?", body: "Student groups, affordable access and real projects, so the next generation starts with a network.", icon: "🎓" },
 ];
 
-/** The dots model's clusters and captions (his `CLU`, `DCAP`). An illustration he labels as one; it shows no count. */
-export const DOT_CLUSTERS: readonly { name: string; colour: string; x: number; y: number }[] = [
-  { name: "Bollywood", colour: "#c2410c", x: 0.17, y: 0.3 },
-  { name: "Hollywood", colour: "#8c2c63", x: 0.5, y: 0.2 },
-  { name: "Nollywood", colour: "#0f8f57", x: 0.84, y: 0.3 },
-  { name: "K-cinema", colour: "#1f3b73", x: 0.3, y: 0.72 },
-  { name: "Europe", colour: "#5b3fd0", x: 0.6, y: 0.74 },
-  { name: "Japan", colour: "#b3123f", x: 0.88, y: 0.7 },
-  { name: "Gulf", colour: "#b45309", x: 0.08, y: 0.74 },
+/**
+ * His 7 December model (`Dots`, `DCAP`, `HUB1`, `HUB2`): costume items
+ * scattered today, then gathered round one movie, then round one platform
+ * with the film industries about it. An illustration he labels as one; it
+ * shows no count. Its tabs, its captions, and the seven nodes of each view,
+ * each with its line, its colour and the icon (lib/about-globe.ts
+ * `DOT_ICONS`) its items are drawn as.
+ *
+ * His second caption and four of his node lines are worded to what the app
+ * has: no Lookbook (looks are reviewed one by one), an inventory of stock on
+ * hand and low stock but no rentals or returns, budget lines kept per
+ * costume, no character arcs, and what is kept for the next film is the
+ * studio's own (its actors' sizes, its library, its inventory). His third
+ * says what the platform lets the industries do, not what they have done.
+ */
+export const DOT_TABS: readonly string[] = ['Today’s costume world', 'Organised with CostumeAI', 'Growing with CostumeAI'];
+export const DOT_CAPTIONS: readonly string[] = [
+  'Today’s costume world: buttons, threads, shoes, lights and cameras live in scattered chats, sheets and shops. Nothing is shared and little is found.',
+  'Organised with CostumeAI: one movie at the centre, with its scenes, looks, budget, measurements and characters all connected, and the studio’s inventory and measurement library kept for the next project.',
+  'Growing with CostumeAI: Hollywood, Bollywood, Kollywood and every other industry can connect to one centre, so the whole craft can be managed on one platform.',
 ];
-export const DOT_CAPTIONS: readonly string[] = ["Today, designers work alone, in scattered chats and sheets. Nothing is shared and few are found.", "Organised: profiles, portfolios and rooms bring every designer into one place, grouped by industry.", "Growing: shared tools, supported access and a connected network bring more people in and link the industries."];
+export const DOT_NOTE = 'Illustrative model. Each icon stands for a costume item, tool or set piece.';
+export interface DotNode { name: string; line: string; colour: string; icon: number }
+/** "Organised": round one movie. His last node, the next film, is drawn with a dashed spoke and a dashed ring. */
+export const DOT_ORGANISED: readonly DotNode[] = [
+  { name: 'Scenes', line: 'break the script down', colour: '#c2410c', icon: 10 },
+  { name: 'Looks', line: 'each with its review', colour: '#8c2c63', icon: 12 },
+  { name: 'Budgeting', line: 'per costume, by scene', colour: '#0f8f57', icon: 13 },
+  { name: 'Inventory', line: 'stock on hand', colour: '#1f3b73', icon: 14 },
+  { name: 'Measurement library', line: 'every cast member', colour: '#5b3fd0', icon: 11 },
+  { name: 'Characters', line: 'looks, scenes, continuity', colour: '#b45309', icon: 15 },
+  { name: 'Future projects', line: 'kept for the next film', colour: '#b3123f', icon: 16 },
+];
+/** "Growing": round one platform, the film industries about it. */
+export const DOT_GROWING: readonly DotNode[] = [
+  { name: 'Hollywood', line: 'Los Angeles', colour: '#c2410c', icon: 10 },
+  { name: 'Bollywood', line: 'Mumbai', colour: '#8c2c63', icon: 6 },
+  { name: 'Kollywood', line: 'Chennai', colour: '#0f8f57', icon: 0 },
+  { name: 'Nollywood', line: 'Lagos', colour: '#1f3b73', icon: 17 },
+  { name: 'K-cinema', line: 'Seoul', colour: '#5b3fd0', icon: 4 },
+  { name: 'European film', line: 'Paris, London, Rome', colour: '#b45309', icon: 1 },
+  { name: 'Gulf and Asia', line: 'Dubai, Tokyo', colour: '#b3123f', icon: 5 },
+];
+/** The words in the centre: "One movie" when organised, "Costume AI" when growing. */
+export const DOT_CENTRE: readonly (readonly [string, string])[] = [['One', 'movie'], ['Costume', 'AI']];
 
 
 /**
