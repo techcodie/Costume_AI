@@ -97,7 +97,8 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
       item('Who are we', 'user', 'Our story and studio', '/about/us#who', 'about-who-we-are'),
       item('Team', 'users', 'The people behind CostumeAI', '/about/us#team', 'about-team'),
       item('Vision', 'eye', 'Where we are taking this', '/about/us#vision', 'about-vision'),
-      item('Services', 'spark', 'What we do for you', '/about/us#services', 'about-services'),
+      // His 7 December menu: Demo Studio in the place of Services.
+      item('Demo Studio', 'film', 'Watch the whole studio work, demo by demo', '/about/demo', 'about-demo'),
       item('FAQ', 'chat', 'Quick answers', '/about/us#faq', 'about-faq'),
       item('Contact us', 'chat', 'Call, WhatsApp or email', '/about/us#contact', 'about-contact'),
     ],
@@ -148,11 +149,12 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
     k: 'gig', n: 'Freelance gigs', i: 'brief', c: '#b3123f', cap: 'Post work, or pick it up.', home: '/gigs', openId: 'workspace-gigs',
     items: [
       item('Find work', 'search', 'Open requirements for costume crew', '/gigs', 'gigs'),
+      // His 7 December menu puts Leads second.
+      item('Leads', 'tag', 'Wish lists and real requirements', '/gigs', 'gigs'),
       item('Post a requirement', 'plus', 'Hire crew by role', '/gigs?post=1', 'gigs'),
       item('Hire talent', 'users', 'People offering services', '/graphic-designers', 'graphic-designers'),
       item('Offer your services', 'user', 'List your skills and rates', '/graphic-designers', 'graphic-designers'),
       item('My gigs', 'star', 'Posted and applied', '/gigs', 'gigs'),
-      item('Leads', 'tag', 'Wish lists and real requirements', '/gigs', 'gigs'),
     ],
   },
   mkt: {
@@ -175,13 +177,9 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
   shop: {
     k: 'shop', n: 'Shop', i: 'cart', c: '#c2410c', cap: 'From verified vendors, straight to a purchase order.', home: '/shop', openId: 'workspace-shop',
     items: [
-      item('Fabrics', 'layers', 'Cotton, silk, brocade', '/shop?kind=fabric', 'shop'),
-      item('Trims & laces', 'tag', 'Borders, buttons, ribbons', '/shop', 'shop'),
-      item('Embroidery & zari', 'spark', 'Handwork and thread', '/shop?kind=embroidery', 'shop'),
-      item('Accessories', 'bag', 'Belts, bags, hats', '/shop', 'shop'),
-      item('Footwear', 'foot', 'Period and modern', '/shop', 'shop'),
-      item('Jewellery', 'gem', 'Costume and bridal', '/shop', 'shop'),
-      item('Costume rentals', 'refresh', 'Hire by the day', '/marketplace', 'marketplace'),
+      // His 7 December Shop: two kinds of seller in the place of the material categories.
+      item('Instagram sellers', 'spark', 'Independent makers who sell on Instagram', '/shop?tab=instagram', 'shop'),
+      item('Brands', 'tag', 'Labels and ateliers with their own storefronts', '/shop?tab=brands', 'shop'),
     ],
   },
   prop: {
@@ -230,7 +228,6 @@ export const STUDIO_SIDE: readonly StudioGroup[] = [
       item('Tailor Requests', 'send', 'Inbox and quotes', '/tailor-requests', 'tailor-requests', 'tailorRequestsOpen'),
       item('Video transcription', 'play', 'Turn video into text', '/transcription', 'transcription'),
       item('Sizes & Measurements', 'ruler', 'Per actor', '/measurements', 'sizes'),
-      item('Size Universe', 'globe', 'Shared size charts', '/size-universe', 'size-universe'),
       item('Budgeting', 'calc', 'Costs and approvals', '/budget/overview', 'budget-overview'),
       item('Schedules', 'cal', 'Fittings and shoots', '/schedules', 'schedules'),
       item('Call sheets', 'file', 'Daily sheets', '/call-sheets', 'call-sheets'),
@@ -301,11 +298,14 @@ export const STUDIO_SIDE: readonly StudioGroup[] = [
     items: [
       item('Production House Directory', 'building', 'Studios and producers', '/houses', 'houses', 'houses'),
       item('Tailor Network', 'users', 'Verified tailors', '/vendors', 'vendors', 'vendors'),
+      // His 7 December side menu moves Size Universe here from My Space.
+      item('Size Universe', 'globe', 'Shared size charts', '/size-universe', 'size-universe'),
       item('Articles & knowledge', 'open', 'Reading and references', '/designer/articles', 'dh-articles'),
       item('Clients', 'users', 'People you work for', '/designer/clients', 'dh-clients'),
       item('Vendors', 'store', 'Suppliers and orders', '/designer/vendors', 'dh-vendors'),
       item('Freelancers', 'brief', 'Hire and shortlist', '/graphic-designers', 'freelancers'),
       item('Image workspace', 'image', 'Images and albums', '/image-workspace', 'image-workspace'),
+      item('Website fonts', 'pen', 'Fonts used on every page', '/website-fonts', 'website-fonts'),
     ],
   },
 ];

@@ -143,7 +143,7 @@ export function AboutNav({ current }: { current: string }): React.ReactElement {
   }, []);
   useEffect(() => {
     if (current === 'home' || current === 'inn') return;
-    const ids = ['who', 'team', 'vision', 'services', 'faq', 'contact'];
+    const ids = ['who', 'team', 'vision', 'faq', 'contact'];
     const onScroll = (): void => {
       let cur = 'who';
       const line = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--about-top') || '0') + 90;
