@@ -70,6 +70,7 @@ import {
 } from './demo-art.mts';
 import { seed, DEV } from './seed.mts';
 import { tierS } from './seed-community.mts';
+import { tierU } from './seed-studio-pages.mts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -186,7 +187,7 @@ async function api() {
       '      pnpm build\n',
     );
   }
-  const [core, persist, orgContext, budget, sceneDto, store, analyse] = await Promise.all([
+  const [core, persist, orgContext, budget, sceneDto, store, analyse, ledger, gigs] = await Promise.all([
     import('@costume/api'),
     import('@costume/api/dist/persist.js'),
     import('@costume/api/dist/org-context.js'),
@@ -194,8 +195,10 @@ async function api() {
     import('@costume/api/dist/scene-dto.js'),
     import('@costume/api/dist/breakdown/store.js'),
     import('@costume/api/dist/analyse.js'),
+    import('@costume/api/dist/ledger-math.js'),
+    import('@costume/api/dist/routes/people-studio.js'),
   ]);
-  return { core, persist, orgContext, budget, sceneDto, store, analyse };
+  return { core, persist, orgContext, budget, sceneDto, store, analyse, ledger, gigs };
 }
 
 export async function seedDemo(
@@ -210,7 +213,7 @@ export async function seedDemo(
   await seed(ownerUrl);
 
   const sql = postgres(ownerUrl, { max: 1, onnotice: () => {} });
-  const { core, persist, orgContext, budget, sceneDto, store, analyse } = await api();
+  const { core, persist, orgContext, budget, sceneDto, store, analyse, ledger, gigs } = await api();
   const storage = core.createS3Storage(storageConfig);
 
   try {
@@ -234,6 +237,7 @@ export async function seedDemo(
     await tierR(sql, storage, core, log);
     await tierS(sql, storage, core, leads, log);
     await tierT(sql, storage, core, log);
+    await tierU(sql, storage, core, ledger, gigs.categoryOfRole, log);
     if (options.analyse) await analyses(sql, orgContext, analyse, scriptId, log);
     else log('  analyses  skipped (--no-analyse) — scene_analyses left empty, which is honest');
     return await counts(sql);
