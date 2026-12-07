@@ -39,9 +39,12 @@ export interface ConsultServiceDef {
 /** As GET /v1/consult/requests/mine sends them. */
 export interface ConsultMine {
   id: string; service: string; serviceLabel: string; productionName: string | null; message: string;
-  status: 'new' | 'in_progress' | 'answered' | 'closed'; statusLabel: string; statusChangedAt: string | null; createdAt: string;
+  status: 'new' | 'in_review' | 'quoted' | 'scheduled' | 'done' | 'closed' | 'in_progress' | 'answered'; statusLabel: string; statusChangedAt: string | null; createdAt: string;
   confirmationMailId: string | null;
+  /** 0168 · sir's five steps (Received, In review, Quoted, In progress, Done), as his drawer shows them to the team. */
+  progress: ConsultProgress;
 }
+export interface ConsultProgress { steps: string[]; at: number; closed: boolean }
 
 /** A day and time as the studio reads them (India). */
 export function dayTime(iso: string): string {

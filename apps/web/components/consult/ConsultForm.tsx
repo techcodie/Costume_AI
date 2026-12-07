@@ -52,7 +52,7 @@ export function ConsultForm({ def, label, caption, kinds, me }: {
   kinds: { key: string; label: string }[];
   me: { name: string; email: string };
 }): React.ReactElement {
-  const [f, setF] = useState({ productionName: '', contentType: '', startOn: '', budget: '', message: '', contactName: me.name, contactEmail: me.email, contactPhone: '' });
+  const [f, setF] = useState({ productionName: '', contentType: '', startOn: '', budget: '', message: '', contactName: me.name, contactEmail: me.email, contactPhone: '', updatesVia: 'Email' });
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -96,7 +96,7 @@ export function ConsultForm({ def, label, caption, kinds, me }: {
     }
     const body = {
       service: def.key, message: f.message, details, contactName: f.contactName, contactEmail: f.contactEmail,
-      contactPhone: f.contactPhone === '' ? null : f.contactPhone, page: `/consult/${def.key}`,
+      contactPhone: f.contactPhone === '' ? null : f.contactPhone, page: `/consult/${def.key}`, updatesVia: f.updatesVia,
       ...(def.asks.production ? { productionName: f.productionName } : {}),
       ...(def.asks.contentType ? { contentType: f.contentType } : {}),
       ...(def.asks.startOn ? { startOn: f.startOn } : {}),
@@ -167,7 +167,13 @@ export function ConsultForm({ def, label, caption, kinds, me }: {
             <div className="pc-f2">
               <div className="pc-fld"><label htmlFor="consult-phone">Phone (optional)</label>
                 <input id="consult-phone" type="tel" value={f.contactPhone} onChange={(e) => set('contactPhone', e.target.value)} placeholder="+91 …" data-testid="consult-phone" /></div>
+              {/* 0168 · sir's "Updates via": how the team tells you each step. WhatsApp and SMS need the phone above. */}
+              <div className="pc-fld"><label htmlFor="consult-updates">Send me updates by</label>
+                <select id="consult-updates" value={f.updatesVia} onChange={(e) => set('updatesVia', e.target.value)} data-testid="consult-updates">
+                  {['Email', 'WhatsApp + Email', 'Email + SMS', 'WhatsApp + Email + SMS'].map((o) => <option key={o} value={o}>{o}</option>)}
+                </select></div>
             </div>
+            {f.updatesVia === 'Email' ? null : <p className="pc-mut" style={{ fontSize: 12 }} data-testid="consult-updates-note">Email always goes. WhatsApp and SMS start once the team connects them.</p>}
             {problem === null ? null : <p className="pc-mut" role="alert" style={{ color: 'var(--pc-acc2, inherit)' }} data-testid="consult-problem">{problem}</p>}
             <button type="submit" className="pc-pri pc-btn" disabled={busy} data-testid="consult-send">{busy ? 'Sending…' : 'Send to the team'}</button>
           </form>
