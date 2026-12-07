@@ -20,7 +20,7 @@ import { png, withOwner } from './moodboard-helpers';
 test('a bank statement: last four digits only, a period that makes sense, the file kept', async ({ page, context }) => {
   const org = await seedOrg('bill-statements');
   await useSession(context, org);
-  await page.goto('/designer/billing');
+  await page.goto('/designer/billing/purchase');
   await page.getByTestId('billing-tab-statements').click();
   await expect(page).toHaveURL(/\/designer\/billing\/statements$/);
   await expect(page.getByTestId('statements-empty')).toBeVisible();
@@ -63,7 +63,7 @@ test('a paper bill: tagged by identity, named back, kept, and not counted in the
     return c?.id ?? '';
   });
 
-  await page.goto('/designer/billing');
+  await page.goto('/designer/billing/purchase');
   // The totals are the recorded bills', and there are none.
   await expect(page.getByTestId('billing-tile-money-out')).toContainText('None yet');
   // preview36's "＋ New purchase bill": upload a bill you received, or create one.
@@ -108,7 +108,7 @@ test('a paper bill: tagged by identity, named back, kept, and not counted in the
   } finally {
     await other.close();
   }
-  await page.goto('/designer/billing');
+  await page.goto('/designer/billing/purchase');
   // A bill kept from paper is not a recorded bill: Money out still has nothing in it.
   await expect(page.getByTestId('billing-tile-money-out')).toContainText('None yet');
 });
