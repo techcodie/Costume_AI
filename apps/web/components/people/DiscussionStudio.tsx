@@ -301,7 +301,7 @@ export function DiscussionStudio({ projectId, projectTitle, me, role, initialGro
               </div>
             </div>
           </div>
-          {mode === 'global' ? <GlobalForum guestPreview={guestPreview || guest} /> : teamBody}
+          {mode === 'global' ? <GlobalForum guestPreview={guestPreview} /> : teamBody}
         </div>
       </div>
       {creating ? <CreateRoom projectId={projectId} onClose={() => setCreating(false)} onMade={(id) => { setCreating(false); setOpenId(id); setTab('chat'); void loadRooms(); }} /> : null}

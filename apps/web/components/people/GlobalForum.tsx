@@ -159,7 +159,7 @@ export function GlobalForum({ guestPreview }: { guestPreview: boolean }): React.
                         <button disabled={busy} data-testid="s7-forum-reply-send">Reply</button>
                       </form>
                     ) : (
-                      <div className="sv-gf-gn">{guestPreview ? <>Guests can read. <Link href="/sign-up">Sign in</Link> to reply.</> : 'Viewers read the forum; members of a studio reply.'}</div>
+                      <div className="sv-gf-gn">{guestPreview ? <>Guests can read. <Link href="/sign-up">Sign in</Link> to reply.</> : 'Guests and viewers read the forum; members of a studio reply.'}</div>
                     )}
                   </div>
                 ) : null}

@@ -18,7 +18,6 @@
  * platform's own identity check, a yes or no; no document number is shown.
  */
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { isOff, useFeatures } from '../../lib/features';
@@ -93,7 +92,6 @@ type Act = { kind: 'job'; gig: Gig; via: 'wa' | 'dash' } | { kind: 'talent'; tal
 export function GigsStudio({ initialTab, startPosting, startOffering, me }: {
   initialTab: GigTab; startPosting: boolean; startOffering: boolean; me: { name: string };
 }): React.ReactElement {
-  const router = useRouter();
   const [board, setBoard] = useState<Board | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [tab, setTab] = useState<GigTab>(initialTab);
@@ -145,7 +143,8 @@ export function GigsStudio({ initialTab, startPosting, startOffering, me }: {
 
   const switchTab = (t: GigTab): void => {
     setPf(null); setTab(t); setRole('All'); setSort('new');
-    router.replace(t === 'jobs' ? '/gigs' : `/gigs?tab=${t === 'talent' ? 'services' : 'mine'}`, { scroll: false });
+    // The address follows the tab, so a reload or a shared link opens it; the page is not read again for it.
+    window.history.replaceState(null, '', t === 'jobs' ? '/gigs' : `/gigs?tab=${t === 'talent' ? 'services' : 'mine'}`);
   };
   const toggleSave = async (g: Gig): Promise<void> => {
     const on = saved.has(g.id);
@@ -233,7 +232,8 @@ export function GigsStudio({ initialTab, startPosting, startOffering, me }: {
             <div className="sv-ld-gr">
               {jobs ? listedJobs.map((g) => (
                 <JobCard key={g.id} g={g} saved={saved.has(g.id)} now={now} index={slide[g.id] ?? 0} onSlide={(i) => setSlide({ ...slide, [g.id]: i })}
-                  onSave={() => { void toggleSave(g); }} onPortfolio={() => setPf({ kind: 'job', gig: g })} onAct={(via) => setAct({ kind: 'job', gig: g, via })} />
+                  onSave={() => { void toggleSave(g); }} onPortfolio={() => setPf({ kind: 'job', gig: g })} onAct={(via) => setAct({ kind: 'job', gig: g, via })}
+                  onMine={() => switchTab('mine')} />
               )) : null}
               {talentTab ? listedTalent.map((t) => (
                 <TalentCard key={t.id} t={t} index={slide[t.id] ?? 0} onSlide={(i) => setSlide({ ...slide, [t.id]: i })}
@@ -281,8 +281,9 @@ function Slides({ urls, index, onSlide, alt, cls, prev }: { urls: string[]; inde
   );
 }
 
-function JobCard({ g, saved, now, index, onSlide, onSave, onPortfolio, onAct }: {
+function JobCard({ g, saved, now, index, onSlide, onSave, onPortfolio, onAct, onMine }: {
   g: Gig; saved: boolean; now: number; index: number; onSlide: (i: number) => void; onSave: () => void; onPortfolio: () => void; onAct: (via: 'wa' | 'dash') => void;
+  onMine: () => void;
 }): React.ReactElement {
   const wa = whatsappLink(g.whatsapp, '');
   return (
@@ -322,8 +323,8 @@ function JobCard({ g, saved, now, index, onSlide, onSave, onPortfolio, onAct }: 
         </div>
         {g.mine ? (
           <div className="sv-ld-ac">
-            <Link className="sv-ld-wa" href="/gigs?tab=mine" data-testid="s7-gig-applicants"><StudioIcon n="users" s={14} sw={2} /> {g.applicants ?? 0} applicant{g.applicants === 1 ? '' : 's'}</Link>
-            <Link className="sv-ld-ds" href="/gigs?tab=mine">Your requirement</Link>
+            <button type="button" className="sv-ld-wa" onClick={onMine} data-testid="s7-gig-applicants"><StudioIcon n="users" s={14} sw={2} /> {g.applicants ?? 0} applicant{g.applicants === 1 ? '' : 's'}</button>
+            <button type="button" className="sv-ld-ds" onClick={onMine}>Your requirement</button>
           </div>
         ) : (
           <div className="sv-ld-ac">
