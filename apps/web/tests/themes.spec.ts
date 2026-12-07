@@ -171,7 +171,7 @@ test.describe("a page's guide", () => {
   test('shows the page\'s one line, hides, stays hidden, and comes back from Help, under Support', async ({ page, context }) => {
     const org = await seedOrg('guide-hide');
     await useSession(context, org);
-    await page.goto('/designer/billing');
+    await page.goto('/designer/billing/sales');
     const guide = page.getByTestId('section-guide');
     await expect(guide).toBeVisible();
     // One line (preview36's compact banner): the first step here, all three in the Help panel. The band's only
@@ -186,10 +186,10 @@ test.describe("a page's guide", () => {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.getByTestId('section-guide')).toBeHidden();
     // Another page's guide is its own: hiding one hides only that one.
-    await page.goto('/designer/inventory');
+    await page.goto('/designer/inventory/master');
     await expect(page.getByTestId('section-guide')).toBeVisible();
     // It comes back from the page's Help, which the teacher's Support panel opens ("Help centre").
-    await page.goto('/designer/billing');
+    await page.goto('/designer/billing/sales');
     await pageReady(page);
     await page.getByTestId('care-strip-care').click();
     await page.getByTestId('support-help-centre').click();

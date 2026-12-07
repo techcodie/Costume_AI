@@ -21,6 +21,10 @@ import './studio-ss.css';
 import './studio-ss-app.css';
 // Sir's 7 December commerce pages (Marketplace, Shop, My Library, Plan a collection, Pinterest mood board): their glue.
 import './studio-commerce.css';
+/* Sir's 7 December Operations: his Billing & Expenses and Inventory apps (copied, scripts/studio-css.mts, obl-/oin- prefixes), then our glue. */
+import './studio-obl.css';
+import './studio-oin.css';
+import './studio-s7-ops.css';
 /* Sir's 7 December CMS (copied, scripts/studio-css.mts, cms- prefix), then our glue for it. */
 import './cms.css';
 import './cms-app.css';

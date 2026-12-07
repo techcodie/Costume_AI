@@ -9219,6 +9219,248 @@ describe("billing's create forms (0134): every CHECK refuses its bad row, by nam
   });
 });
 
+/* ────────────────────────────────────────────────────────────────────────────
+ * 0176 — sir's 7 December Operations: his Inventory sheet and his Billing app
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe("sir's 7 December Operations (0176): every CHECK refuses its bad row, by name", () => {
+  let houseId = '';
+  let vendorId = '';
+  let fileId = '';
+  let productId = '';
+  let documentId = '';
+  let voucherId = '';
+  beforeAll(async () => {
+    const [h] = await sql<{ id: string }[]>`insert into production_houses (org_id, name, created_by) values (${ORG}, 'Lantern Pictures (0176)', ${userId}) returning id`;
+    houseId = h?.id ?? '';
+    const [v] = await sql<{ id: string }[]>`insert into vendors (org_id, name, created_by) values (${ORG}, 'Needle Row (0176)', ${userId}) returning id`;
+    vendorId = v?.id ?? '';
+    const [f] = await sql<{ id: string }[]>`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, 'picture', ${`orgs/${ORG}/0176-front.png`}, ${'d'.repeat(64)}, 10, 'image/png', 'front.png', ${userId}) returning id`;
+    fileId = f?.id ?? '';
+    const [p] = await sql<{ id: string }[]>`insert into catalogue_products (org_id, position, name, currency, created_by) values (${ORG}, 0, 'Raw silk', 'INR', ${userId}) returning id`;
+    productId = p?.id ?? '';
+    const [d] = await sql<{ id: string }[]>`
+      insert into bill_documents (org_id, doc_type, number, issued_on, gst_mode, round_off, ship_minor, discount_minor, template, status, currency, created_by)
+      values (${ORG}, 'invoice', 'INV-0176-0001', '2026-12-01', 'intra', true, 0, 0, 'reg', 'draft', 'INR', ${userId}) returning id`;
+    documentId = d?.id ?? '';
+    const [vc] = await sql<{ id: string }[]>`
+      insert into cash_vouchers (org_id, paid_on, paid_to, amount_minor, currency, pay_mode, purpose, created_by)
+      values (${ORG}, '2026-12-01', 'Courier', 50000, 'INR', 'Cheque', 'From an expense', ${userId}) returning id`;
+    voucherId = vc?.id ?? '';
+  });
+
+  const product = (over: Record<string, unknown>) => () => {
+    const r = { position: 1, category: 'Fabric', name: 'Cotton mulmul', brand: null, sku: null, hsn: '5208', quantity: '260', unit: 'mtr',
+      sizes: null, color: null, supplier: null, location: null, moq: '60', rate_minor: 14000, currency: 'INR', gst_rate: '5',
+      description: null, extra: '{}', ...over };
+    return sql`
+      insert into catalogue_products (org_id, position, category, name, brand, sku, hsn, quantity, unit, sizes, color, supplier, location, moq,
+        rate_minor, currency, gst_rate, description, extra, created_by)
+      values (${ORG}, ${r.position as number}, ${r.category as string | null}, ${r.name as string | null}, ${r.brand as string | null},
+        ${r.sku as string | null}, ${r.hsn as string | null}, ${r.quantity as string | null}, ${r.unit as string | null}, ${r.sizes as string | null},
+        ${r.color as string | null}, ${r.supplier as string | null}, ${r.location as string | null}, ${r.moq as string | null},
+        ${r.rate_minor as number | null}, ${r.currency as string}, ${r.gst_rate as string | null}, ${r.description as string | null},
+        ${r.extra as string}::text::jsonb, ${userId})`;
+  };
+
+  it('a catalogue row: a blank row of the sheet goes in, a whole one goes in, and each bad one is refused by name', async () => {
+    // His "+ Add row": every cell empty, which a sheet allows.
+    await expect(product({ category: null, name: null, hsn: null, quantity: null, unit: null, moq: null, rate_minor: null, gst_rate: null })()).resolves.toBeDefined();
+    await expect(product({ sku: 'FAB-MUL-0176', extra: '{"x_0a1b2c3d":"44 in"}' })()).resolves.toBeDefined();
+    await expectCheckViolation('catalogue_products_position_valid', product({ position: -1 }));
+    await expectCheckViolation('catalogue_products_name_usable', product({ name: '  ' }));
+    await expectCheckViolation('catalogue_products_labels_usable', product({ category: ' ' }));
+    await expectCheckViolation('catalogue_products_labels_usable', product({ supplier: '' }));
+    await expectCheckViolation('catalogue_products_labels_usable', product({ sku: 'S'.repeat(61) }));
+    await expectCheckViolation('catalogue_products_hsn_shape', product({ hsn: '52O8' }));
+    await expectCheckViolation('catalogue_products_hsn_shape', product({ hsn: '1' }));
+    await expectCheckViolation('catalogue_products_quantity_valid', product({ quantity: '-1' }));
+    await expectCheckViolation('catalogue_products_moq_valid', product({ moq: '-0.5' }));
+    await expectCheckViolation('catalogue_products_rate_valid', product({ rate_minor: -100 }));
+    await expectCheckViolation('catalogue_products_currency_shape', product({ currency: 'inr' }));
+    await expectCheckViolation('catalogue_products_gst_valid', product({ gst_rate: '101' }));
+    await expectCheckViolation('catalogue_products_gst_valid', product({ gst_rate: '-5' }));
+    await expectCheckViolation('catalogue_products_description_usable', product({ description: ' ' }));
+    await expectCheckViolation('catalogue_products_extra_object', product({ extra: '[]' }));
+    await expectCheckViolation('catalogue_products_extra_object', product({ extra: '"text"' }));
+  });
+
+  it("a product's picture is one of his five views", async () => {
+    const image = (view: string) => () => sql`
+      insert into catalogue_product_images (org_id, product_id, view, file_id, created_by) values (${ORG}, ${productId}, ${view}, ${fileId}, ${userId})`;
+    await expect(image('front')()).resolves.toBeDefined();
+    await expectCheckViolation('catalogue_product_images_view_valid', image('Front'));
+  });
+
+  it("the sheet's layout: his keys or a minted one, his kinds, a usable label", async () => {
+    const column = (over: Record<string, unknown>) => () => {
+      const r = { col_key: 'brand', label: 'Brand', kind: 't', width: 130, position: 2, ...over };
+      return sql`insert into catalogue_columns (org_id, col_key, label, kind, width, position)
+        values (${ORG}, ${r.col_key as string}, ${r.label as string}, ${r.kind as string}, ${r.width as number}, ${r.position as number})`;
+    };
+    await expect(column({})()).resolves.toBeDefined();
+    await expect(column({ col_key: 'x_0a1b2c3d', label: 'Fabric width', kind: 'n' })()).resolves.toBeDefined();
+    await expectCheckViolation('catalogue_columns_key_shape', column({ col_key: 'colour' }));
+    await expectCheckViolation('catalogue_columns_key_shape', column({ col_key: 'x_ZZ' }));
+    await expectCheckViolation('catalogue_columns_kind_valid', column({ col_key: 'sku', kind: 'z' }));
+    // A column a person adds is text or a number; a GST or computed column is his alone.
+    await expectCheckViolation('catalogue_columns_added_kind', column({ col_key: 'x_11111111', kind: 'g' }));
+    await expectCheckViolation('catalogue_columns_label_usable', column({ col_key: 'sku', label: ' ' }));
+    await expectCheckViolation('catalogue_columns_width_valid', column({ col_key: 'sku', width: 10 }));
+    await expectCheckViolation('catalogue_columns_position_valid', column({ col_key: 'sku', position: -1 }));
+  });
+
+  it('a locked sheet says when; an unlocked one names nobody', async () => {
+    const sheet = (locked: boolean, by: string | null, at: string | null) => async () => {
+      await sql`delete from catalogue_sheets where org_id = ${ORG}`;
+      return sql`insert into catalogue_sheets (org_id, locked, locked_by, locked_at) values (${ORG}, ${locked}, ${by}, ${at})`;
+    };
+    await expect(sheet(true, userId, '2026-12-08T10:00:00Z')()).resolves.toBeDefined();
+    await expect(sheet(false, null, null)()).resolves.toBeDefined();
+    await expectCheckViolation('catalogue_sheets_lock_is_whole', sheet(true, userId, null));
+    await expectCheckViolation('catalogue_sheets_lock_is_whole', sheet(false, userId, null));
+    await expectCheckViolation('catalogue_sheets_lock_is_whole', sheet(false, null, '2026-12-08T10:00:00Z'));
+  });
+
+  const doc = (over: Record<string, unknown>) => () => {
+    const r = { doc_type: 'invoice', number: `INV-T-${Math.random().toString(36).slice(2, 8)}`, issued_on: '2026-12-01', due_on: '2026-12-31',
+      reference: null, production_house_id: null, personal_client_id: null, vendor_id: null, party_name: 'Lantern Pictures',
+      party_person: null, party_email: null, party_phone: null, party_address: null, party_gstin: null, gst_mode: 'intra', round_off: true,
+      ship_label: null, ship_minor: 0, discount_minor: 0, notes: null, terms: null, bank_account_name: null, bank_branch: null,
+      bank_account_number: null, bank_ifsc: null, bank_upi: null, template: 'reg', status: 'sent', currency: 'INR', ...over };
+    return sql`
+      insert into bill_documents (org_id, doc_type, number, issued_on, due_on, reference, production_house_id, personal_client_id, vendor_id,
+        party_name, party_person, party_email, party_phone, party_address, party_gstin, gst_mode, round_off, ship_label, ship_minor, discount_minor,
+        notes, terms, bank_account_name, bank_branch, bank_account_number, bank_ifsc, bank_upi, template, status, currency, created_by)
+      values (${ORG}, ${r.doc_type as string}, ${r.number as string}, ${r.issued_on as string}, ${r.due_on as string | null}, ${r.reference as string | null},
+        ${r.production_house_id as string | null}, ${r.personal_client_id as string | null}, ${r.vendor_id as string | null},
+        ${r.party_name as string | null}, ${r.party_person as string | null}, ${r.party_email as string | null}, ${r.party_phone as string | null},
+        ${r.party_address as string | null}, ${r.party_gstin as string | null}, ${r.gst_mode as string}, ${r.round_off as boolean},
+        ${r.ship_label as string | null}, ${r.ship_minor as number}, ${r.discount_minor as number}, ${r.notes as string | null}, ${r.terms as string | null},
+        ${r.bank_account_name as string | null}, ${r.bank_branch as string | null}, ${r.bank_account_number as string | null},
+        ${r.bank_ifsc as string | null}, ${r.bank_upi as string | null}, ${r.template as string}, ${r.status as string}, ${r.currency as string}, ${userId})`;
+  };
+
+  it('a document: a whole one goes in, and each bad one is refused by the constraint that owns it', async () => {
+    await expect(doc({ production_house_id: houseId, party_gstin: '27AABCM1234F1Z5', party_email: 'accounts@lantern.test',
+      bank_account_number: '50100012345678', bank_ifsc: 'HDFC0000123', bank_upi: 'studio@hdfcbank', ship_label: 'Shipping & handling' })()).resolves.toBeDefined();
+    await expect(doc({ doc_type: 'purchase', vendor_id: vendorId })()).resolves.toBeDefined();
+    // A draft need not name anybody yet.
+    await expect(doc({ status: 'draft', party_name: null })()).resolves.toBeDefined();
+    await expectCheckViolation('bill_documents_type_valid', doc({ doc_type: 'receipt' }));
+    await expectCheckViolation('bill_documents_number_usable', doc({ number: ' ' }));
+    await expectCheckViolation('bill_documents_due_after_issue', doc({ due_on: '2026-11-30' }));
+    await expectCheckViolation('bill_documents_reference_usable', doc({ reference: '' }));
+    await expectCheckViolation('bill_documents_party_is_one', doc({ production_house_id: houseId, vendor_id: vendorId }));
+    // A sale is never to a workshop, a purchase never from a house.
+    await expectCheckViolation('bill_documents_party_side', doc({ vendor_id: vendorId }));
+    await expectCheckViolation('bill_documents_party_side', doc({ doc_type: 'debit', production_house_id: houseId }));
+    await expectCheckViolation('bill_documents_party_usable', doc({ party_name: '  ' }));
+    await expectCheckViolation('bill_documents_party_usable', doc({ party_address: ' ' }));
+    await expectCheckViolation('bill_documents_party_email_shape', doc({ party_email: 'accounts at lantern' }));
+    await expectCheckViolation('bill_documents_party_gstin_shape', doc({ party_gstin: '27AABCM1234F1Z' }));
+    await expectCheckViolation('bill_documents_sent_names_party', doc({ party_name: null }));
+    await expectCheckViolation('bill_documents_gst_mode_valid', doc({ gst_mode: 'vat' }));
+    await expectCheckViolation('bill_documents_amounts_valid', doc({ ship_minor: -1 }));
+    await expectCheckViolation('bill_documents_amounts_valid', doc({ discount_minor: -1 }));
+    await expectCheckViolation('bill_documents_footer_usable', doc({ notes: ' ' }));
+    await expectCheckViolation('bill_documents_footer_usable', doc({ bank_account_number: '12 34' }));
+    await expectCheckViolation('bill_documents_footer_usable', doc({ bank_upi: 'no-at-sign' }));
+    await expectCheckViolation('bill_documents_ifsc_shape', doc({ bank_ifsc: 'HDFC1000123' }));
+    await expectCheckViolation('bill_documents_template_valid', doc({ template: 'gold' }));
+    await expectCheckViolation('bill_documents_status_valid', doc({ status: 'paid' }));
+    await expectCheckViolation('bill_documents_currency_shape', doc({ currency: '₹' }));
+  });
+
+  it("a document's line says what it is or what it costs, with rates as entered", async () => {
+    let position = 0;
+    const line = (over: Record<string, unknown>) => () => {
+      position += 1;
+      const r: Record<string, unknown> = { position, name: 'Raw silk (per metre)', hsn: '5007', description: null, quantity: '60', unit: 'mtr',
+        rate_minor: 78000, discount_pct: '0', tax_pct: '5', ...over };
+      return sql`
+        insert into bill_document_lines (org_id, document_id, position, name, hsn, description, quantity, unit, rate_minor, discount_pct, tax_pct)
+        values (${ORG}, ${documentId}, ${r['position'] as number}, ${r['name'] as string | null}, ${r['hsn'] as string | null},
+          ${r['description'] as string | null}, ${r['quantity'] as string}, ${r['unit'] as string | null}, ${r['rate_minor'] as number},
+          ${r['discount_pct'] as string}, ${r['tax_pct'] as string | null})`;
+    };
+    await expect(line({})()).resolves.toBeDefined();
+    // No rate of tax given is a fact of its own, not a zero.
+    await expect(line({ tax_pct: null, name: null, rate_minor: 120000 })()).resolves.toBeDefined();
+    await expectCheckViolation('bill_document_lines_position_valid', line({ position: -1 }));
+    await expectCheckViolation('bill_document_lines_text_usable', line({ name: ' ' }));
+    await expectCheckViolation('bill_document_lines_text_usable', line({ unit: '' }));
+    await expectCheckViolation('bill_document_lines_hsn_shape', line({ hsn: 'HSN5007' }));
+    await expectCheckViolation('bill_document_lines_amounts_valid', line({ quantity: '-1' }));
+    await expectCheckViolation('bill_document_lines_amounts_valid', line({ rate_minor: -1 }));
+    await expectCheckViolation('bill_document_lines_discount_valid', line({ discount_pct: '120' }));
+    await expectCheckViolation('bill_document_lines_tax_valid', line({ tax_pct: '-1' }));
+    await expectCheckViolation('bill_document_lines_not_blank', line({ name: null, rate_minor: 0 }));
+  });
+
+  it('a bank account keeps four digits and an IFSC; a statement line is money in or out; a payment is above zero', async () => {
+    const account = (over: Record<string, unknown>) => () => {
+      const r = { name: 'Current account', account_last4: '5678', ifsc: 'HDFC0000123', ...over };
+      return sql`insert into bank_accounts (org_id, name, account_last4, ifsc, created_by)
+        values (${ORG}, ${r.name as string}, ${r.account_last4 as string | null}, ${r.ifsc as string | null}, ${userId})`;
+    };
+    await expect(account({})()).resolves.toBeDefined();
+    await expectCheckViolation('bank_accounts_name_usable', account({ name: ' ' }));
+    await expectCheckViolation('bank_accounts_last4_shape', account({ account_last4: '50100012345678' }));
+    await expectCheckViolation('bank_accounts_ifsc_shape', account({ ifsc: 'hdfc0000123' }));
+
+    const stmt = (over: Record<string, unknown>) => () => {
+      const r = { description: 'NEFT · LANTERN PICTURES', money_in_minor: 6000000, money_out_minor: 0, currency: 'INR', ...over };
+      return sql`insert into bank_statement_lines (org_id, line_on, description, money_in_minor, money_out_minor, currency, created_by)
+        values (${ORG}, '2026-12-04', ${r.description as string}, ${r.money_in_minor as number}, ${r.money_out_minor as number}, ${r.currency as string}, ${userId})
+        returning id`;
+    };
+    const [made] = await stmt({})();
+    await expect(stmt({ money_in_minor: 0, money_out_minor: 35400 })()).resolves.toBeDefined();
+    await expectCheckViolation('bank_statement_lines_description_usable', stmt({ description: ' ' }));
+    await expectCheckViolation('bank_statement_lines_one_way', stmt({ money_in_minor: 100, money_out_minor: 100 }));
+    await expectCheckViolation('bank_statement_lines_one_way', stmt({ money_in_minor: 0, money_out_minor: 0 }));
+    await expectCheckViolation('bank_statement_lines_currency_shape', stmt({ currency: 'Rs' }));
+
+    const pay = (amount: number) => () => sql`insert into bill_payments (org_id, document_id, amount_minor, paid_on, bank_line_id, created_by)
+      values (${ORG}, ${documentId}, ${amount}, '2026-12-04', ${(made as { id?: string } | undefined)?.id ?? null}, ${userId})`;
+    await expectCheckViolation('bill_payments_amount_positive', pay(0));
+    await expect(pay(6000000)()).resolves.toBeDefined();
+  });
+
+  it("his Add Expense: his categories and modes join 0134's, and his new fields are refused by name", async () => {
+    const expense = (over: Record<string, unknown>) => () => {
+      const r = { category: 'Travel', paid_by: 'Bank Transfer', production_house_id: null, vendor_id: null, gstin: null, department: null,
+        expense_type: null, gst_rate: null, ...over };
+      return sql`
+        insert into cash_expenses (org_id, spent_on, spent_at, vendor_name, category, amount_minor, currency, paid_by, production_house_id, vendor_id,
+          gstin, department, expense_type, gst_rate, voucher_id, created_by)
+        values (${ORG}, '2026-12-06', '14:30', 'Taxi to the fitting', ${r.category as string}, 120000, 'INR', ${r.paid_by as string},
+          ${r.production_house_id as string | null}, ${r.vendor_id as string | null}, ${r.gstin as string | null}, ${r.department as string | null},
+          ${r.expense_type as string | null}, ${r.gst_rate as string | null}, ${voucherId}, ${userId})`;
+    };
+    await expect(expense({ vendor_id: vendorId, gstin: '27AAHFM2345R1Z6', department: 'Wardrobe', expense_type: 'Fitting runs', gst_rate: '18' })()).resolves.toBeDefined();
+    await expect(expense({ category: 'Miscellaneous', paid_by: 'Cheque' })()).resolves.toBeDefined();
+    await expect(expense({ category: 'Fabric', paid_by: 'Other' })()).resolves.toBeDefined();
+    await expectCheckViolation('cash_expenses_category_valid', expense({ category: 'Catering' }));
+    await expectCheckViolation('cash_expenses_paid_by_valid', expense({ paid_by: 'Crypto' }));
+    await expectCheckViolation('cash_expenses_party_is_one', expense({ production_house_id: houseId, vendor_id: vendorId }));
+    await expectCheckViolation('cash_expenses_gstin_shape', expense({ gstin: 'GSTIN' }));
+    await expectCheckViolation('cash_expenses_extra_usable', expense({ department: ' ' }));
+    await expectCheckViolation('cash_expenses_extra_usable', expense({ expense_type: '' }));
+    await expectCheckViolation('cash_expenses_gst_rate_valid', expense({ gst_rate: '-1' }));
+  });
+
+  it("a voucher made from his expense takes his modes", async () => {
+    const voucher = (mode: string) => () => sql`
+      insert into cash_vouchers (org_id, paid_on, paid_to, amount_minor, currency, pay_mode, purpose, created_by)
+      values (${ORG}, '2026-12-06', 'Courier', 50000, 'INR', ${mode}, 'From an expense', ${userId})`;
+    await expect(voucher('Other')()).resolves.toBeDefined();
+    await expectCheckViolation('cash_vouchers_pay_mode_valid', voucher('Bank Transfer'));
+  });
+});
+
 describe('Design Studio (0135): every CHECK refuses its bad row, by name', () => {
   let performerId = '';
   let clientId = '';
@@ -14626,6 +14868,29 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'purchase_orders_issued_to_valid', 'purchase_orders_counterparty_is_one', 'purchase_orders_category_named',
       'purchase_orders_scene_key_is_derived',
       'sales_bill_sends_to_shape',
+      /*
+       * 0176 · sir's 7 December Operations. Every nullable column is decided first (IS NULL OR …); the lock opens on the
+       * NOT NULL `locked` and its arms are IS [NOT] NULL, which is total; num_nonnulls is total; the party's side is two
+       * ORs over NOT NULL `doc_type` and IS NULL, so an unknown type is left to type_valid. 0134's category, paid_by and
+       * voucher pay_mode are replaced with wider lists, under their own names, still NOT NULL-first.
+       */
+      'catalogue_products_position_valid', 'catalogue_products_name_usable', 'catalogue_products_labels_usable',
+      'catalogue_products_hsn_shape', 'catalogue_products_quantity_valid', 'catalogue_products_moq_valid', 'catalogue_products_rate_valid',
+      'catalogue_products_currency_shape', 'catalogue_products_gst_valid', 'catalogue_products_description_usable',
+      'catalogue_products_extra_object', 'catalogue_product_images_view_valid',
+      'catalogue_columns_key_shape', 'catalogue_columns_kind_valid', 'catalogue_columns_added_kind', 'catalogue_columns_label_usable',
+      'catalogue_columns_width_valid', 'catalogue_columns_position_valid', 'catalogue_sheets_lock_is_whole',
+      'bill_documents_type_valid', 'bill_documents_number_usable', 'bill_documents_due_after_issue', 'bill_documents_reference_usable',
+      'bill_documents_party_is_one', 'bill_documents_party_side', 'bill_documents_party_usable', 'bill_documents_party_email_shape',
+      'bill_documents_party_gstin_shape', 'bill_documents_sent_names_party', 'bill_documents_gst_mode_valid', 'bill_documents_amounts_valid',
+      'bill_documents_footer_usable', 'bill_documents_ifsc_shape', 'bill_documents_template_valid', 'bill_documents_status_valid',
+      'bill_documents_currency_shape',
+      'bill_document_lines_position_valid', 'bill_document_lines_text_usable', 'bill_document_lines_hsn_shape',
+      'bill_document_lines_amounts_valid', 'bill_document_lines_discount_valid', 'bill_document_lines_tax_valid', 'bill_document_lines_not_blank',
+      'bank_accounts_name_usable', 'bank_accounts_last4_shape', 'bank_accounts_ifsc_shape',
+      'bank_statement_lines_description_usable', 'bank_statement_lines_one_way', 'bank_statement_lines_currency_shape',
+      'bill_payments_amount_positive',
+      'cash_expenses_party_is_one', 'cash_expenses_gstin_shape', 'cash_expenses_extra_usable', 'cash_expenses_gst_rate_valid',
       /*
        * 0135 (Design Studio). `m2m_pin_orders_one_person` reads only
        * `IS [NOT] NULL`, which is total. `m2m_pin_orders_pins_usable` decides

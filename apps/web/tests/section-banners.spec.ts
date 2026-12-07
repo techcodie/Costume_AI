@@ -57,7 +57,7 @@ test('each kept banner shows the HTML’s title, sentence and three tiles; the r
   // A page whose HTML banner is not true of it says where to start, in one line; the three steps are the Help panel's.
   const steps = HELP['billing']?.steps;
   expect(steps, 'Billing has help').toBeDefined();
-  await page.goto('/designer/billing');
+  await page.goto('/designer/billing/sales');
   const billing = page.locator('[data-testid="section-guide"][data-sguide="billing"]');
   await expect(billing).toHaveAttribute('data-words', 'help');
   await expect(billing.getByTestId('section-guide-line')).toHaveText(steps?.[0] ?? '(no first step)');

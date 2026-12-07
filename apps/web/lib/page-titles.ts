@@ -92,8 +92,10 @@ export const PAGE_TITLES: Readonly<Record<string, PageTitle>> = {
   '/designer/billing/statements': BILLING,
   '/designer/billing/orders': BILLING,
   '/designer/billing/upload': BILLING,
+  '/designer/billing/purchase': BILLING,
   '/designer/couriers': t('Courier Partners', 'Shipping & pickups'),
   '/designer/inventory': t('Inventory', 'Stock across projects'),
+  '/designer/inventory/master': t('Inventory', 'Stock across projects'),
   '/designer/patterns': t('Patterns', 'Pattern library'),
   '/reports': REPORTS,
   /* The production's summary and its revision history open from Reports. */
