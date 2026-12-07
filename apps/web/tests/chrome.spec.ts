@@ -233,8 +233,12 @@ test.describe("the Menu bar's search, the breadcrumb and the context bar", () =>
     await expect(page.getByTestId('ctxbar')).toHaveCount(0);
 
     await page.getByTestId('pid-director').fill('M. Ferrante-Lowe');
+    /* The save's own answer, not a word on the page: "Saved" matched other text on /projects, so this went on to
+       /scene before the save had landed and the director was never there. */
+    const saved = page.waitForResponse((r) => r.request().method() !== 'GET' && new URL(r.url()).pathname.startsWith('/api/'));
     await page.getByTestId('pid-director-save').click();
-    await expect(page.getByText('Saved')).toBeVisible();
+    expect((await saved).ok(), 'the director save was refused').toBe(true);
+    await expect(page.getByTestId('pid-director-save')).toBeDisabled();
 
     await page.goto('/scene');
     await expect(page.getByTestId('ctxbar-members')).toHaveText(/Members\s*1/);
