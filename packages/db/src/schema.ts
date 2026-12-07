@@ -7229,6 +7229,17 @@ export const cashExpenses = pgTable('cash_expenses', {
   projectId: uuid('project_id').references(() => projects.id, { onDelete: 'cascade' }),
   sceneKey: text('scene_key'),
   characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  /* 0176 · sir's 7 December Add Expense: the time, who from the directory, the GSTIN, his additional details,
+     the rate of GST the person chose, and the voucher made from it. */
+  spentAt: time('spent_at'),
+  productionHouseId: uuid('production_house_id').references(() => productionHouses.id, { onDelete: 'set null' }),
+  personalClientId: uuid('personal_client_id').references(() => personalClients.id, { onDelete: 'set null' }),
+  vendorId: uuid('vendor_id').references(() => vendors.id, { onDelete: 'set null' }),
+  gstin: text('gstin'),
+  department: text('department'),
+  expenseType: text('expense_type'),
+  gstRate: numeric('gst_rate', { precision: 5, scale: 2 }),
+  voucherId: uuid('voucher_id'),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
 });
@@ -8020,4 +8031,174 @@ export const designAnatomy = pgTable('design_anatomy', {
 }, (t) => [
   primaryKey({ name: 'design_anatomy_pkey', columns: [t.projectId, t.genre, t.segment] }),
   index('design_anatomy_org_project_idx').on(t.orgId, t.projectId),
+]);
+
+/* 0176 · sir's 7 December Operations: his Inventory sheet and his Billing & Expenses app. One catalogue serves both
+   pages (Billing's products are the sheet's rows). Every cell may be empty, as a sheet's can; a NULL quantity is a
+   product nobody counts. A column a person adds keeps its values in `extra` under its key. */
+export const catalogueProducts = pgTable('catalogue_products', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  position: integer('position').notNull(),
+  category: text('category'),
+  name: text('name'),
+  brand: text('brand'),
+  sku: text('sku'),
+  hsn: text('hsn'),
+  quantity: numeric('quantity', { precision: 12, scale: 3 }),
+  unit: text('unit'),
+  sizes: text('sizes'),
+  color: text('color'),
+  supplier: text('supplier'),
+  location: text('location'),
+  moq: numeric('moq', { precision: 12, scale: 3 }),
+  /** His "Price before GST" (Billing's "Rate"). */
+  rateMinor: bigint('rate_minor', { mode: 'number' }),
+  currency: text('currency').notNull(),
+  /** The rate of GST the person entered; nothing chooses one. */
+  gstRate: numeric('gst_rate', { precision: 5, scale: 2 }),
+  description: text('description'),
+  extra: jsonb('extra').notNull().default(sql`'{}'::jsonb`),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('catalogue_products_order').on(t.orgId, t.position, t.createdAt),
+]);
+
+/** His "Product visual": one picture per view (front, back, side, care, other), an org_files row. */
+export const catalogueProductImages = pgTable('catalogue_product_images', {
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  productId: uuid('product_id').notNull().references(() => catalogueProducts.id, { onDelete: 'cascade' }),
+  view: text('view').notNull(),
+  fileId: uuid('file_id').notNull().references(() => orgFiles.id, { onDelete: 'restrict' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  primaryKey({ name: 'catalogue_product_images_pkey', columns: [t.productId, t.view] }),
+]);
+
+/** The sheet's layout once a person changed it; an org with no rows has his. */
+export const catalogueColumns = pgTable('catalogue_columns', {
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  /** His keys (cat, name, brand, …) or x_<8 hex> for a column a person added. */
+  colKey: text('col_key').notNull(),
+  label: text('label').notNull(),
+  /** t text · n number · g GST rate · c his computed price. */
+  kind: text('kind').notNull(),
+  width: integer('width').notNull(),
+  position: integer('position').notNull(),
+  updatedAt,
+}, (t) => [
+  primaryKey({ name: 'catalogue_columns_pkey', columns: [t.orgId, t.colKey] }),
+]);
+
+/** Whether the sheet is locked; the API refuses every catalogue write while it is. */
+export const catalogueSheets = pgTable('catalogue_sheets', {
+  orgId: uuid('org_id').primaryKey().references(() => orgs.id, { onDelete: 'cascade' }),
+  locked: boolean('locked').notNull().default(false),
+  lockedBy: uuid('locked_by').references(() => users.id, { onDelete: 'set null' }),
+  lockedAt: timestamp('locked_at', { withTimezone: true }),
+  updatedAt,
+});
+
+/** His five documents: tax invoice, quotation, credit note (sales); purchase invoice, debit note (purchases).
+ *  The party is stored as typed, with the directory row it was picked from. Totals are computed from the lines. */
+export const billDocuments = pgTable('bill_documents', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  docType: text('doc_type').notNull(),
+  number: text('number').notNull(),
+  issuedOn: date('issued_on').notNull(),
+  dueOn: date('due_on'),
+  reference: text('reference'),
+  productionHouseId: uuid('production_house_id').references(() => productionHouses.id, { onDelete: 'set null' }),
+  personalClientId: uuid('personal_client_id').references(() => personalClients.id, { onDelete: 'set null' }),
+  vendorId: uuid('vendor_id').references(() => vendors.id, { onDelete: 'set null' }),
+  partyName: text('party_name'),
+  partyPerson: text('party_person'),
+  partyEmail: text('party_email'),
+  partyPhone: text('party_phone'),
+  partyAddress: text('party_address'),
+  partyGstin: text('party_gstin'),
+  /** intra (CGST + SGST) · inter (IGST) · none. */
+  gstMode: text('gst_mode').notNull(),
+  roundOff: boolean('round_off').notNull(),
+  shipLabel: text('ship_label'),
+  shipMinor: bigint('ship_minor', { mode: 'number' }).notNull(),
+  discountMinor: bigint('discount_minor', { mode: 'number' }).notNull(),
+  notes: text('notes'),
+  terms: text('terms'),
+  bankAccountName: text('bank_account_name'),
+  bankBranch: text('bank_branch'),
+  bankAccountNumber: text('bank_account_number'),
+  bankIfsc: text('bank_ifsc'),
+  bankUpi: text('bank_upi'),
+  /** reg · red · min — his three designs; switching never changes a value. */
+  template: text('template').notNull(),
+  /** draft · sent. Paid, partial and overdue are computed from payments and the due date. */
+  status: text('status').notNull(),
+  currency: text('currency').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('bill_documents_by_day').on(t.orgId, t.issuedOn, t.createdAt),
+]);
+
+export const billDocumentLines = pgTable('bill_document_lines', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  documentId: uuid('document_id').notNull().references(() => billDocuments.id, { onDelete: 'cascade' }),
+  position: integer('position').notNull(),
+  name: text('name'),
+  hsn: text('hsn'),
+  description: text('description'),
+  quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
+  unit: text('unit'),
+  rateMinor: bigint('rate_minor', { mode: 'number' }).notNull(),
+  discountPct: numeric('discount_pct', { precision: 5, scale: 2 }).notNull(),
+  /** As entered; NULL is a line with no rate of tax given. */
+  taxPct: numeric('tax_pct', { precision: 5, scale: 2 }),
+});
+
+/** His "Add bank": a name, the last four digits (all the page shows, so all that is kept), an IFSC. */
+export const bankAccounts = pgTable('bank_accounts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  accountLast4: text('account_last4'),
+  ifsc: text('ifsc'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+});
+
+/** His statement lines. Open, matched or ignored is derived: matched when a payment names the line. */
+export const bankStatementLines = pgTable('bank_statement_lines', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  lineOn: date('line_on').notNull(),
+  description: text('description').notNull(),
+  moneyInMinor: bigint('money_in_minor', { mode: 'number' }).notNull(),
+  moneyOutMinor: bigint('money_out_minor', { mode: 'number' }).notNull(),
+  currency: text('currency').notNull(),
+  ignoredAt: timestamp('ignored_at', { withTimezone: true }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  index('bank_statement_lines_by_day').on(t.orgId, t.lineOn, t.createdAt),
+]);
+
+/** What was paid against a document, one row per payment; "paid" is their sum. */
+export const billPayments = pgTable('bill_payments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  documentId: uuid('document_id').notNull().references(() => billDocuments.id, { onDelete: 'cascade' }),
+  amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+  paidOn: date('paid_on').notNull(),
+  bankLineId: uuid('bank_line_id').references(() => bankStatementLines.id, { onDelete: 'cascade' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  index('bill_payments_by_document').on(t.documentId),
 ]);
