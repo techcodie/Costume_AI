@@ -323,6 +323,12 @@ export async function PageShell({
         me={studioMe}
         groups={groups}
         bar={bar}
+        /* GLOBAL FOR THE SAME REASON AS THE DEV SHIM'S. An org filled by scripts/seed-demo.mts says so on every page,
+           in his top bar (sir's page heads say "sample data" in a word, not in a strip); a calm plan notice sits beside it. */
+        notice={<>
+          <DemoBanner compact />
+          {usage?.banner != null && usage.banner.tone === 'info' && me !== null && me.role !== 'guest' ? <PlanBanner banner={usage.banner} compact /> : null}
+        </>}
         counts={counts}
         menuCounts={student === null ? menuCounts : { ...menuCounts, 'student-chat': student.unread === 0 ? null : student.unread }}
         care={contacts}
@@ -349,14 +355,10 @@ export async function PageShell({
               server says the shim is live, so it costs a production build
               nothing. */}
           <DevBanner />
-          {/* GLOBAL FOR THE SAME REASON. An org filled by scripts/seed-demo.mts
-              says so on every page or it is a lie on the ones it does not. Reads
-              orgs.source from the server and renders null for every real org. */}
-          <DemoBanner />
           {/* Update 5, Prompt 16b: the platform's one announcement, for everyone signed in. */}
           {me === null ? null : <AnnouncementBanner />}
           {/* Update 5, Prompt 11: the plan's banner — the trial's days, a failed payment, read-only. Not for a guest: it is the studio's plan, not theirs. */}
-          {usage?.banner == null || me === null || me.role === 'guest' ? null : <div className="pageshell__notices"><PlanBanner banner={usage.banner} /></div>}
+          {usage?.banner == null || usage.banner.tone === 'info' || me === null || me.role === 'guest' ? null : <div className="pageshell__notices"><PlanBanner banner={usage.banner} /></div>}
           {me !== null && me.verified === false && me.persona != null ? <VerifyBanner email={me.email} /> : null}
           {bare && !keepCrumbs ? null : <PageCrumbs
             production={production}
