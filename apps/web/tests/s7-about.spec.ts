@@ -27,12 +27,19 @@ import { expect, test, type Page } from '@playwright/test';
 import { BANNER_IDEAS, CHANGES, DOT_CAPTIONS, DOT_TABS, GAPS, IMPACT_EMPTY, INNOVATIONS } from '../lib/about';
 import { pageReady } from './fixtures';
 
-/* tests/no-model-claims.spec.ts's patterns (not exported there), with its refusal to cross a negation. */
+/*
+ * tests/no-model-claims.spec.ts's patterns (not exported there), with its refusal to cross a negation, and one
+ * boundary more: a gap does not cross a line break either. This scans `innerText`, which puts every block (a
+ * list item, a label, a caption) on its own line, so two separate statements are two lines whether or not the
+ * first ends in a full stop. Without it, Innovations' bullet "… every pin becomes a line of the AI prompt" and
+ * the next bullet "Generate the desired look, then keep it on the character’s … board" read as one claim that
+ * neither makes (an image a model edits from the pins' prompt is not a breakdown).
+ */
 const MODEL = String.raw`(?:\bAI\b|\bA\.I\.|artificial intelligence|\ban? model\b|\bthe model\b|\bGPT\b|\bLLM\b)`;
 const BUILDS = String.raw`(?:builds?|generates?|creates?|writes?|produces?|detects?|extracts?|breaks? down|figures? out|works? out)`;
 const OWNED = String.raw`(?:breakdown|scene[- ]by[- ]scene|scenes?|scene boundaries|scene numbers|page ranges|speaking cast|cast list|characters?)`;
 const NEGATION = String.raw`(?:nothing|never|neither|\bnot\b|\bno\b|\bnone\b|n't)`;
-const gap = (n: number): string => String.raw`(?:(?!${NEGATION})[^.]){0,${n}}`;
+const gap = (n: number): string => String.raw`(?:(?!${NEGATION})[^.\n]){0,${n}}`;
 const FORBIDDEN: RegExp[] = [
   new RegExp(`${MODEL}${gap(80)}${BUILDS}${gap(80)}${OWNED}`, 'i'),
   new RegExp(`${OWNED}${gap(80)}(?:generated|built|created|written|produced)${gap(40)}by${gap(40)}${MODEL}`, 'i'),
@@ -98,12 +105,27 @@ test('Home: his pill buttons go to the map and to Customer care; the problems ar
   }
   // No quotation mark is drawn on a problem card.
   await expect(page.locator('[data-testid="about-gaps"] .sv-qt-m')).toHaveCount(0);
-  // The strip moves by its arrow.
+  /*
+   * The strip moves by its arrow: the card at its leading edge changes from the first problem to the second.
+   * Asserted by which card leads (its id), not by scrollLeft: the strip has 4px of side padding and snaps each
+   * card's start, so at rest it sits at the first card's snap point (scrollLeft 4), never at 0.
+   */
   const strip = page.locator('[data-testid="about-gaps"] .sv-qt-k');
   await strip.scrollIntoViewIfNeeded();
-  await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBe(0);
+  const leading = (): Promise<string> => strip.evaluate((el) => {
+    const left = el.getBoundingClientRect().left;
+    let best = '';
+    let distance = Number.POSITIVE_INFINITY;
+    for (const card of el.querySelectorAll<HTMLElement>('[data-testid="about-gap"]')) {
+      const d = Math.abs(card.getBoundingClientRect().left - left);
+      if (d < distance) { distance = d; best = card.dataset['gap'] ?? ''; }
+    }
+    return best;
+  });
+  expect(GAPS.length, 'the strip has a second problem to move to').toBeGreaterThan(1);
+  await expect.poll(leading).toBe(GAPS[0]?.id ?? 'no first problem');
   await page.getByTestId('about-gaps-next').click();
-  await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  await expect.poll(leading).toBe(GAPS[1]?.id ?? 'no second problem');
 });
 
 for (const path of ['/about', '/about/innovations']) {
