@@ -21,7 +21,7 @@ export default async function PaperBillsPage(): Promise<React.ReactElement> {
     <DesignerFrame active="billing" title={<>Bills from <em>paper</em></>}>
       <div className="dhome__stack pvo-bill">
         <BillingHead current="purchase" />
-        <p><Link href="/designer/billing">← Purchase bills</Link></p>
+        <p><Link href="/designer/billing/purchase">← Purchase bills</Link></p>
         {productions !== null && !productions.ok ? (
           <p className="prj__note" role="alert" data-testid="paper-productions-unread">The productions could not be read, so a bill cannot be tagged to one now.</p>
         ) : null}

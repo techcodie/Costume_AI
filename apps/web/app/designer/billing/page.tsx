@@ -1,17 +1,44 @@
-/** Designer Home — Billing: purchase bills — the invoices productions recorded, with paid / pending / overdue. */
-import { DesignerFrame } from '../../../components/DesignerFrame';
-import { BillingHead, NewPurchaseBill, PurchaseBills } from '../../../components/DesignerOperations';
+/**
+ * BILLING (Operations) — sir's 7 December "Billing & Expenses · CostumeAI Studio",
+ * in his frame: his head (the calculator, "Billing", his line, ✕ Close) over his
+ * app, on the studio's books (/v1/ledger and /v1/catalogue, 0176).
+ *
+ * What this address drew before — preview36's purchase bills — is at
+ * /designer/billing/purchase, and its sibling pages (sales bills, orders,
+ * vouchers, expenses, statements, bills from paper) are unchanged. Those bills
+ * count in his app's totals and lists, named as what they are.
+ */
+import Link from 'next/link';
+
+import { PageShell } from '../../../components/PageShell';
+import { ApiUnreachable, NoSession } from '../../../components/StatePanels';
+import { BillingApp } from '../../../components/ops/BillingApp';
+import { StudioIcon } from '../../../components/studio/StudioIcon';
+import type { LedgerRead } from '../../../lib/ledger';
+import { apiFetch, readSession } from '../../../lib/proxy';
 
 export const dynamic = 'force-dynamic';
 
+const TITLE = 'Billing';
+
 export default async function Billing(): Promise<React.ReactElement> {
+  const session = await readSession();
+  if (session === null) return <PageShell active="billing" title={TITLE} crumb="Not signed in"><NoSession /></PageShell>;
+  const read = await apiFetch<LedgerRead>(session, '/v1/ledger').catch(() => null);
+  if (read === null || !read.ok) return <PageShell active="billing" title={TITLE} crumb="Could not be read"><ApiUnreachable what="billing" /></PageShell>;
   return (
-    <DesignerFrame active="billing" title={<><em>Billing</em></>}>
-      <div className="dhome__stack pvo-bill">
-        {/* preview36's renderBilling: the head with "＋ New purchase bill" (upload a paper bill, or create one), the tiles, the tabs. */}
-        <BillingHead current="purchase" action={<NewPurchaseBill />} />
-        <PurchaseBills />
+    <PageShell active="billing" title={TITLE} crumb="Operations" bare keepCrumbs>
+      <div className="sv-abp sv-sup sv-lbp sv-x2 sv-bill-pg sv-own" data-testid="s7-billing-page">
+        <div className="sv-sp-head">
+          <span className="sv-sp-logo"><StudioIcon n="calc" s={26} sw={1.6} /></span>
+          <span className="sv-sp-title">Billing</span>
+          <span className="s7o-sub">Invoices, expenses, products and bank in one place</span>
+          <Link className="sv-x sv-sp-x" href="/studio/operations" data-testid="s7-billing-close">✕ Close</Link>
+        </div>
+        <div className="sv-bl-fr s7o-frame">
+          <BillingApp initial={read.body} />
+        </div>
       </div>
-    </DesignerFrame>
+    </PageShell>
   );
 }
