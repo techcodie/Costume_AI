@@ -1,0 +1,52 @@
+/*
+ * THE GLUE BETWEEN SIR'S 7 DECEMBER COMMERCE PAGES AND THE APP: Marketplace (.sv-mkp), Shop (.sv-shp, .sv-shs),
+ * My Library (.sv-lbp), Plan a collection (.sv-pcp) and Pinterest mood board (.sv-mbp).
+ *
+ * His rules are app/studio.css (copied by scripts/studio-css.mts, never edited by hand). Each of his pages is a
+ * layer over his stage (.abp: absolute, scrolling itself); here it is the page, in the flow. Every other rule here
+ * is for a piece the app adds that his file has no rule for (a booking's confirmation, a seller's requests, the
+ * honest notes), drawn with his own fonts and colours, and the phone-width fixes.
+ */
+
+.sv-main:has(> .sv-mkp), .sv-main:has(> .sv-shp), .sv-main:has(> .sv-shs), .sv-main:has(> .sv-lbp), .sv-main:has(> .sv-mbp) { padding: 0 0 100px; }
+.sv-root .sv-abp.sv-mkp, .sv-root .sv-abp.sv-shp, .sv-root .sv-abp.sv-shs, .sv-root .sv-abp.sv-lbp, .sv-root .sv-abp.sv-mbp {
+  position: relative; inset: auto; z-index: auto; overflow: visible; animation: none;
+}
+/* His bodies are sized for his own 300px sidebar; our main column already leaves the sidebar out. */
+.sv-root .sv-mkp .sv-mk-body, .sv-root .sv-shs .sv-shs-body, .sv-root .sv-lbp .sv-lb-m { max-width: 100%; }
+
+/* ── Marketplace ── */
+.sv-mkp .sv-mk-nav a[role='link'], .sv-mkp .sv-pd-bc a[role='link'] { cursor: pointer; }
+.sv-mkp .sv-mk-msg { display: block; margin: 12px 0 0; }
+.sv-mkp .sv-mk-msg textarea { display: block; width: 100%; margin-top: 6px; border: 1px solid #ddd8c8; border-radius: 12px; padding: 10px 12px; font: 500 13.5px/1.4 var(--sv-fb); resize: vertical; }
+.sv-mkp .sv-mk-ok { margin: 12px 0 0; padding: 10px 14px; border-radius: 12px; background: #eaf7ef; color: #0a6b4a; font: 500 13px/1.45 var(--sv-fb); }
+.sv-mkp .sv-mk-own { margin-top: 18px; }
+.sv-mkp .sv-mk-rq { border: 1px solid #e6e2d6; border-radius: 14px; padding: 12px 14px; margin: 0 0 10px; background: #fff; }
+.sv-mkp .sv-mk-rq b { display: block; font: 600 14px var(--sv-fb); }
+.sv-mkp .sv-mk-rq small { display: block; font: 500 12px var(--sv-fm); color: #6b6659; margin: 2px 0 6px; }
+.sv-mkp .sv-mk-rq p { margin: 0 0 8px; font: 400 13px/1.45 var(--sv-fb); }
+.sv-mkp .sv-mk-rq[data-status='accepted'] { border-color: #8fd3a8; background: #f2fbf5; }
+.sv-mkp .sv-mk-rq[data-status='declined'], .sv-mkp .sv-mk-rq[data-status='cancelled'] { opacity: .65; }
+.sv-mkp .sv-mk-share-row { display: flex; justify-content: flex-end; margin: 18px 0 0; }
+.sv-mkp .sv-mk-share-row button { display: inline-flex; gap: 6px; align-items: center; padding: 9px 16px; border-radius: 99px; border: 1px solid #d9d4c4; background: #fff; font: 600 13px var(--sv-fb); cursor: pointer; }
+.sv-mk-ov .sv-mk-tl li button { margin-left: 6px; padding: 4px 10px; border-radius: 99px; border: 1px solid #d9d4c4; background: #fff; font: 600 11.5px var(--sv-fb); cursor: pointer; }
+.sv-mk-ov .sv-mk-tl li button.sv-p { background: #111; color: #fdd75e; border-color: #111; }
+.sv-mk-ov .sv-mk-mb h4 { font: 600 13px var(--sv-fm); letter-spacing: .08em; text-transform: uppercase; color: #7a7566; margin: 16px 0 6px; }
+.sv-mk-ov .sv-mk-mb label { display: block; margin: 0 0 10px; font: 600 12px var(--sv-fb); }
+.sv-mk-ov .sv-mk-mb input, .sv-mk-ov .sv-mk-mb textarea { display: block; width: 100%; margin-top: 6px; border: 1px solid #ddd8c8; border-radius: 12px; padding: 10px 12px; font: 500 13.5px/1.4 var(--sv-fb); }
+.sv-mk-ov .sv-mk-err, .sv-shr-m .sv-mk-err { color: #a33a52; font: 500 12.5px var(--sv-fb); margin: 8px 0 0; }
+.sv-mkp .sv-pd-tabs .sv-pv-soc { list-style: none; padding: 0; }
+.sv-mkp .sv-mk-card { cursor: pointer; }
+
+/* At a phone's width his nav wraps rather than running off the edge, and his two columns stack. */
+@media (max-width: 760px) {
+  .sv-mkp .sv-mk-nav { flex-wrap: wrap; padding: 12px 16px 6px; }
+  .sv-mkp .sv-mk-nav nav { flex-wrap: wrap; gap: 12px; margin-left: 0; border-radius: 12px; }
+  .sv-mkp .sv-mk-brand { border-radius: 12px; }
+  .sv-mkp .sv-mk-ln { display: none; }
+  .sv-mkp .sv-mk-pl { flex-wrap: wrap; }
+  .sv-mkp .sv-mk-body { padding-left: 16px; padding-right: 16px; }
+  .sv-mkp .sv-pd-w, .sv-mkp .sv-mk-lw, .sv-mkp .sv-mk-three, .sv-mkp .sv-mk-vs, .sv-mkp .sv-mk-how, .sv-mkp .sv-mk-tr { grid-template-columns: 1fr !important; }
+  .sv-mkp .sv-mk-fg { grid-template-columns: 1fr !important; }
+  .sv-mkp .sv-mk-sl { display: none; }
+}

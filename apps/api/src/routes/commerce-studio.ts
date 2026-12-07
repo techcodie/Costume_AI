@@ -17,6 +17,7 @@
  *   POST /v1/library/saves                      {kind, refId, folder} save (or move) a thing; its words are read from the thing
  *   DELETE /v1/library/saves/:kind/:refId
  * Share to team:
+ *   GET  /v1/share/team                         the studio's other members, to choose from
  *   POST /v1/share                              {to: userIds, title, subtitle?, note?, link} a DM: each person's bell (and mail, as they chose)
  * Shop (his Instagram sellers and Brands):
  *   GET  /v1/shop/storefront                    live products of verified brands, with how each brand sells
@@ -522,6 +523,9 @@ export function registerCommerceStudio(app: FastifyInstance, orgRoute: OrgRouteW
   }));
 
   /* ── share to team (his "Send as a DM to") ── */
+  // Who a person can send to: the studio's other members, by name and role, never an email.
+  app.get('/v1/share/team', orgRoute(async ({ tx, membership }) => ({ members: (await orgMembers(tx)).filter((m) => m.id !== membership.userId) })));
+
   app.post('/v1/share', orgRoute(async ({ tx, membership, request, reply }) => {
     const b = obj(request.body);
     const to = Array.isArray(b['to']) ? b['to'].filter((x): x is string => typeof x === 'string' && UUID.test(x)) : [];
