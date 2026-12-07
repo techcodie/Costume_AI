@@ -152,6 +152,11 @@ function UserDrawer({ id, onChange }: { id: string; onChange: () => void }): Rea
   );
 }
 
+/** One person's drawer opened from elsewhere in the panel (the activity log's Open user). */
+export function UserDrawerById({ id }: { id: string }): React.ReactElement {
+  return <UserDrawer id={id} onChange={() => undefined} />;
+}
+
 export function UsersPage(): React.ReactElement {
   const { open, toast } = useLayer();
   const { refreshCounts } = useCms();

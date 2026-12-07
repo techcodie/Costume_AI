@@ -1,9 +1,8 @@
-/** Sir's Admin audit log (until his own lands: the console's audit list). */
-import { AdminAudit } from '../../../components/admin/AdminConsole';
-import { Legacy } from '../../../components/cms/Legacy';
+/** Sir's audit page (docs/cms.md). */
+import { AuditPage } from '../../../components/cms/pages/SystemPages';
 
 export const dynamic = 'force-dynamic';
 
 export default function Page(): React.ReactElement {
-  return <Legacy><AdminAudit /></Legacy>;
+  return <AuditPage />;
 }
