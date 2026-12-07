@@ -132,15 +132,15 @@ The site
 18. **Added menu items** open a CMS page. Should an added item be able to point at any address instead?
 19. **Plans:** should plan prices and limits be editable from Settings, or stay fixed in code?
 
-## Building one of his pages (read this before starting a group)
+## Adding to the CMS
 
 **His file**
 - The design is `design/uploads/costume-cms-7dec.html`.
-- A readable copy of its script, formatted, sits at `/private/tmp/claude-501/-Users-anshbaheti-Costume-AI/af727c0c-dee2-4fc4-8fce-6f90a8a9f253/scratchpad/sir-dec7/parts/cms.pretty.js`. Each page is `VIEWS.<key>`: grep for it. The helpers his pages share are `table`, `drawer`, `formModal`, `confirmBox`, `kpi`, `line`, `donut`, `hbars` and `cardEdit`.
+- Its script is inline at the end of that file (run it through a formatter to read it). Each page is `VIEWS.<key>`: search for it. The helpers his pages share are `table`, `drawer`, `formModal`, `confirmBox`, `kpi`, `line`, `donut`, `hbars` and `cardEdit`.
 - Follow it: the same KPI tiles, cards, tables (the same columns, filters, search fields and bulk actions), drawers, forms (the same fields, labels and order), toasts (his words) and empty states.
 
 **The kit** (`apps/web/components/cms/*`)
-- Use it; do not edit its files. If you need something it lacks, add a new file beside it, and say so in your report.
+- Every page uses it. Changing a kit file changes every page, so add a new file beside it where you can.
 - `cx('btn g sm')` prefixes his classes.
 - His pieces:
   - `Kpi`, `LineChart`, `Donut`, `HBars`
@@ -155,7 +155,7 @@ The site
 - The sidebar, title and line come from `components/cms/nav.ts`. Do not change them.
 
 **Data**
-- Your group has ONE migration number. Every table:
+- A change takes the next migration number. Every table:
   - has RLS ENABLED and FORCED and exactly one policy;
   - if only functions read it (the usual case), uses the policy `FOR SELECT USING ("<col>" = app.current_org()::text)` on a column whose CHECK means it can never hold a uuid;
   - is declared in `packages/db/src/schema.ts`;
@@ -164,30 +164,30 @@ The site
   - if it has an `org_id`, makes it NOT NULL.
 - Reads: `app.cms_<thing>()` SECURITY DEFINER, starting with `PERFORM app.require_cms('<Module>')`. The modules are Users, Content, Commerce, Leads, Logs, Settings, Storage and Messaging. Answer jsonb in the shape the page needs.
 - Writes: they check the module the same way and end with `PERFORM app.cms_audit(v_admin, '<kind>.<verb>', '<target_kind>', id, NULL, before, after)`.
-  - Use only the target kinds 0164 lists. If you truly need another, do not edit that constraint; say so in your report.
+  - Use the target kinds 0164 lists. A new kind is a change to that constraint, in its own migration.
 - Counts: `app.cms_counts_<group>() RETURNS jsonb` with his sidebar keys. Search: `app.cms_search_<group>(text) RETURNS jsonb`, at most 3 hits per kind (`{kind, page, table, id, title, sub}`). `app.cms_counts()` and `app.cms_search()` add every such function up. Never replace those two.
 - Grants: `REVOKE ALL … FROM PUBLIC; GRANT EXECUTE … TO costume_app` for what the API calls.
 
 **API**
-- One file, `apps/api/src/routes/cms-<group>.ts`. Register it in `apps/api/src/app.ts` with one line after `registerCmsMessaging`.
+- One file per group, `apps/api/src/routes/cms-<group>.ts`, registered in `apps/api/src/app.ts` beside the others.
 - Use `cms()`, `cmsJson()`, `isReply()` and `str()` from `routes/cms.ts`.
 - To send a message, use `sendCmsMessage` (`cms/messages.ts`).
 - Tests go in `apps/api/test/cms-<group>.test.ts`. They assert real effects: rows written, counts equal counts read in the test, refusals by sentence, and one audit row per act.
 
-**Tests to run**
-- `POSTGRES_PORT=5741 MINIO_PORT=9341 API_TEST_DB=costume_api_test_<group> npx vitest run test/cms-<group>.test.ts` (apps/api).
-- `POSTGRES_PORT=5741 DB_TEST_DB=costume_db_test_<group> npx vitest run` (packages/db).
-- `npx tsc --noEmit -p .` in apps/api and apps/web.
-- Do NOT run Playwright, `next dev` or `pnpm build`. This machine has 8 GB and the browser tests run one at a time. Write `apps/web/tests/cms-<group>.spec.ts` (`tests/fixtures.ts`: `seedOrg` and `useSession`; make the seeded user an admin with `update users set is_platform_admin = true`); the integrator runs it.
+**Tests**
+- `npx vitest run test/cms-<group>.test.ts` in apps/api, and the whole suite in packages/db.
+- `pnpm -w run typecheck`.
+- A browser spec, `apps/web/tests/cms-<group>.spec.ts` (`tests/fixtures.ts`: `seedOrg` and `useSession`; make the seeded user an admin with `update users set is_platform_admin = true`). After each visit to the console, wait for `[data-testid="cms-root"][data-hydrated="true"]` before typing or clicking.
+- The API, database and browser suites share one Postgres: run them one at a time.
 
 **The site**
 - What an admin publishes must show where users look. Each group's list below says where.
 
 **Rules**
 - CLAUDE.md applies in full: no invented numbers; rows keyed by identity, never position; no `any`; no non-null `!`.
-- Commits: one logical change each; never push; never mention Claude; no Co-Authored-By line.
+- Commits: one logical change each.
 
-## Who builds what
+## How it was built
 
 | Group | Branch, worktree | Migration | Pages | The site |
 |---|---|---|---|---|
