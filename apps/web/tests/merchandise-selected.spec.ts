@@ -65,9 +65,8 @@ test('a design picked in the library is on the Selected tab, and taken off there
   await expect(page.getByTestId('merchandise-selected-empty')).toBeVisible();
   expect((await picks()).map((r) => r.design_id)).not.toContain(design);
 
-  // Shop designs needs the studio's own catalogue: it says Coming soon, by name.
+  // Shop designs is the catalogue sir's CMS publishes (tests/cms-content.spec.ts fills it); this studio sees it, empty or not.
   await page.getByTestId('merch-tab-shop').click();
-  await expect(page).toHaveURL(/\/soon\/merchandise-shop$/);
-  await expect(page.locator('body')).toContainText('Coming soon');
-  await expect(page.locator('body')).toContainText('Shop designs');
+  await expect(page).toHaveURL(/\/merchandise\/shop$/);
+  await expect(page.getByTestId('merch-tab-shop')).toHaveAttribute('aria-current', 'page');
 });

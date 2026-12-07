@@ -1,8 +1,8 @@
 /**
  * THE TEACHER'S MOVIE MERCHANDISE TABS (4 December 2026): Shop designs, My
  * selected movie merchandise, My movie merchandise library, Plan your movie
- * merchandise. Each is a page here; Shop designs, which needs the studio's own
- * catalogue, says Coming soon until it has one.
+ * merchandise. Each is a page here; Shop designs is the catalogue CostumeAI
+ * Studio publishes from sir's CMS (/merchandise/shop).
  *
  * A count is shown only where the page that passes it read one (his tabs carry
  * the picks and the library's size); never a number nobody counted.
@@ -14,7 +14,7 @@ import type { StudioIconName } from '../../lib/studio-icons';
 
 export type MerchTab = 'shop' | 'selected' | 'library' | 'plan';
 const TABS: readonly { key: MerchTab; label: string; href: string; icon: StudioIconName }[] = [
-  { key: 'shop', label: 'Shop designs', href: '/soon/merchandise-shop', icon: 'tag' },
+  { key: 'shop', label: 'Shop designs', href: '/merchandise/shop', icon: 'tag' },
   { key: 'selected', label: 'My selected movie merchandise', href: '/merchandise/selected', icon: 'star' },
   { key: 'library', label: 'My movie merchandise library', href: '/merchandise/designs', icon: 'folder' },
   { key: 'plan', label: 'Plan your movie merchandise', href: '/merchandise', icon: 'list' },
