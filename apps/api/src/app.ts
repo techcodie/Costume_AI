@@ -151,6 +151,8 @@ import { registerPortalHouse } from './routes/portal-house.js';
 import { registerBilling } from './routes/billing.js';
 // PROPOSAL — Billing's create forms (preview36 completion). Migration 0134.
 import { registerBillingForms } from './routes/billing-forms.js';
+import { registerCatalogue } from './routes/catalogue.js';
+import { registerLedger } from './routes/ledger.js';
 import { registerDesignerCreate } from './routes/designer-create.js';
 import { registerCharacterProfiles } from './routes/character-profiles.js';
 import { registerStudents } from './routes/students.js';
@@ -961,6 +963,9 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerDesignerHome(app, orgRoute, storage);
   registerBilling(app, orgRoute);
   registerBillingForms(app, orgRoute, storage);
+  // Sir's 7 December Operations (0176): his Inventory sheet and his Billing & Expenses app.
+  registerCatalogue(app, orgRoute);
+  registerLedger(app, orgRoute);
   registerCharacterProfiles(app, orgRoute, storage);
   registerStudents(app, orgRoute, storage);
   // The students section as preview36 draws it: an assignment's draft, its parsed scenes and the costume plan (0139).
