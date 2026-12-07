@@ -45,7 +45,7 @@ test('Moodboards, Made to measure, the Measurements Library, the merchandise stu
   const board = (await (await page.request.post('/api/reference-boards', { data: { name: 'A board with a long name for a narrow screen', scene: 'Scene 4 · Market' } })).json()) as { id: string };
   const client = (await (await page.request.post('/api/personal-clients', { data: { name: 'A client with a long name', note: 'Broad shoulders, tailored blazers throughout.' } })).json()) as { item: { id: string } };
 
-  await page.goto('/designer/moodboards');
+  await page.goto('/designer/moodboards?tab=reference');
   await expect(page.locator(`[data-testid="mtm-mood-card"][data-board="${board.id}"]`)).toBeVisible();
   expect(await overflowOf(page), 'Moodboards').toBeLessThanOrEqual(0);
   await page.locator(`[data-testid="mtm-mood-card"][data-board="${board.id}"]`).click();

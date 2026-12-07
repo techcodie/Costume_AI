@@ -190,7 +190,7 @@ test('moodboards: a board is made and tagged, filled with pictures and a pin, a 
   const org = await seedOrg('mtm-moods');
   await useSession(context, org);
   const client = (await (await page.request.post('/api/personal-clients', { data: { name: 'DRAGUTIN MILOSAVLJEVIC' } })).json()) as { item: { id: string } };
-  await page.goto('/designer/moodboards');
+  await page.goto('/designer/moodboards?tab=reference');
   await pageReady(page);
   await expect(page.getByTestId('mtm-mod-mood')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('mtm-mood-summary')).toHaveText('0 boards · 0 images · 0 from Pinterest');
@@ -306,7 +306,7 @@ test('references: uploaded and captioned, picked from a moodboard picture tagged
   // What the page before this one kept for the client is still shown.
   await withOwner((sql) => sql`insert into library_items (org_id, library, personal_client_id, title, created_by) values (${org.orgId}::uuid, 'm2m', ${id}::uuid, 'Front, relaxed', ${org.userId}::uuid)`);
   // A moodboard picture tagged to the client.
-  await page.goto('/designer/moodboards');
+  await page.goto('/designer/moodboards?tab=reference');
   await pageReady(page);
   await page.getByTestId('mtm-mood-new').click();
   await page.getByTestId('mtm-board-name').pressSequentially('Fittings');
