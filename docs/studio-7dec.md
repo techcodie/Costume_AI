@@ -29,7 +29,7 @@ Status key: **built** (works on real data, tested), **next** (being built), **to
 |---|---|---|---|
 | The frame | the new stylesheet, the menu above | Frame | built |
 | About us | the "today / organised / growing" model redrawn with icons; reworded copy; the "16 Ideas" banner | About | todo |
-| Demo Studio | 41 animated demos of the studio at work (his menu says 39). Checked against the app on 8 December: 1 true as written, 34 partly, 6 not built, so each is reworded to what the app does, after the groups below land; until then it opens Coming soon | Frame | todo |
+| Demo Studio | 44 animated demos in 11 modules (41 named, 3 from his Components helper; his menu says 39). Each demo's words checked against the app at HEAD on 8 December and reworded to what it does: 40 drawn with a stage of sample content labelled "Demo · sample project" and an Open to the real page, 4 Coming soon with one honest line (Leads pipeline, Wish list, Proposal templates, MOU) | Frame | built (`/about/demo`, `lib/demo-studio.ts`, `components/about/demo/`) |
 | Website fonts | every font on the site, area by area, with a replacement to try across the site | Frame | built |
 | Resources | his card grid gains Size Universe and Website fonts | Frame | todo |
 | Billing | his new Billing & Expenses app: sales (tax invoice, quotation, credit note), purchases (purchase invoice, debit note), expenses, products, cash and bank, reports, HSN codes | Operations | todo |
