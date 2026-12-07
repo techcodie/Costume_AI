@@ -157,8 +157,8 @@ export function BillingApp({ initial }: { initial: LedgerRead }): React.ReactEle
             <option value="month">This month</option><option value="last">Last month</option><option value="quarter">This quarter</option>
             <option value="fy">This financial year</option><option value="all">All time</option>
           </select>
-          <button type="button" className={b('pill')} data-go="products" onClick={() => { setSub('catalog'); go('products'); }}><Ico n="grid" /> Catalog</button>
-          <button type="button" className={b('pill')} data-go="products" data-sub="stock" onClick={() => { setSub('stock'); go('products'); }}><Ico n="box" /> Inventory</button>
+          <button type="button" className={b('pill')} data-go="products" data-testid="s7-bill-pill-catalog" onClick={() => { setSub('catalog'); go('products'); }}><Ico n="grid" /> Catalog</button>
+          <button type="button" className={b('pill')} data-go="products" data-sub="stock" data-testid="s7-bill-pill-inventory" onClick={() => { setSub('stock'); go('products'); }}><Ico n="box" /> Inventory</button>
         </>
       )}
     </div>
@@ -177,7 +177,7 @@ export function BillingApp({ initial }: { initial: LedgerRead }): React.ReactEle
       <>
         <div className={b('tabs')} role="tablist" aria-label="Billing">
           {TABS.map(([key, name, line, icon]) => (
-            <button key={key} type="button" role="tab" aria-selected={view === key} className={b('tab', view === key && 'on')} data-go={key} onClick={() => go(key)}>
+            <button key={key} type="button" role="tab" aria-selected={view === key} className={b('tab', view === key && 'on')} data-go={key} data-testid={`s7-bill-tab-${key}`} onClick={() => go(key)}>
               <i><Ico n={icon} /></i><b>{name}</b><small>{line}</small>
             </button>
           ))}

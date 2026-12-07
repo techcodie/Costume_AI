@@ -21,7 +21,7 @@ async function open(page: Page): Promise<void> {
 
 /** Fill his editor's one blank item and the customer, then save; the document's id from the server's answer. */
 async function makeInvoice(page: Page, opts: { customer: string; item: string; qty: string; rate: string; tax: string; sent: boolean }): Promise<string> {
-  await app(page).locator('[data-act="new:invoice"]').first().click();
+  await page.getByTestId('s7-bill-home-new-invoice').click();
   const editor = page.getByTestId('s7-bill-editor');
   await expect(editor).toHaveAttribute('data-doc', 'new');
   await editor.locator('[data-p="partyName"]').pressSequentially(opts.customer);
@@ -52,7 +52,7 @@ test('a fresh studio: his tabs and his ten figures, each a true sum of nothing',
   await expect(page.getByTestId('s7-bill-kpi-sales')).toContainText('₹0.00');
   await expect(page.getByTestId('s7-bill-kpi-overdue')).toContainText('0');
   await expect(page.getByTestId('s7-bill-kpi-drafts')).toContainText('0');
-  await app(page).locator('[data-go="sales"]').first().click();
+  await page.getByTestId('s7-bill-tab-sales').click();
   await expect(page.getByTestId('s7-bill-list-sales')).toContainText('Nothing here yet.');
 });
 
@@ -60,7 +60,7 @@ test('a tax invoice: the preview works the sums as you type, the server stores t
   const org = await seedOrg('s7-bill-invoice');
   await useSession(context, org);
   await open(page);
-  await app(page).locator('[data-act="new:invoice"]').first().click();
+  await page.getByTestId('s7-bill-home-new-invoice').click();
   const editor = page.getByTestId('s7-bill-editor');
   await editor.locator('[data-p="partyName"]').pressSequentially('Lantern Pictures');
   const item = editor.locator('[data-line]');
@@ -85,10 +85,10 @@ test('a tax invoice: the preview works the sums as you type, the server stores t
     select party_name, status, (select count(*)::int from bill_document_lines l where l.document_id = d.id) as lines
     from bill_documents d where d.id = ${id}::uuid`);
   expect(stored).toEqual({ party_name: 'Lantern Pictures', status: 'sent', lines: 1 });
-  await app(page).locator('[data-go="home"]').first().click();
+  await page.getByTestId('s7-bill-tab-home').click();
   await expect(page.getByTestId('s7-bill-kpi-sales')).toContainText('₹1,34,520.00');
   await expect(page.getByTestId('s7-bill-kpi-receivables')).toContainText('₹1,34,520.00');
-  await app(page).locator('[data-go="reports"]').first().click();
+  await page.getByTestId('s7-bill-tab-reports').click();
   await expect(page.getByTestId('s7-bill-gst-net')).toHaveText('₹20,520.00');
 });
 
@@ -96,7 +96,7 @@ test('his Add Expense: saved as a cash expense, a voucher when asked, and counte
   const org = await seedOrg('s7-bill-expense');
   await useSession(context, org);
   await open(page);
-  await app(page).locator('[data-act="expadd"]').first().click();
+  await page.getByTestId('s7-bill-home-add-expense').click();
   const form = page.getByTestId('s7-bill-expense-form');
   await page.getByTestId('s7-bill-expense-amount').pressSequentially('1200');
   await expect(page.getByTestId('s7-bill-expense-total')).toHaveText('₹1,200.00');
@@ -114,7 +114,7 @@ test('his Add Expense: saved as a cash expense, a voucher when asked, and counte
   const [row] = await withOwner((sql) => sql<{ vendor_name: string; category: string; paid_by: string; pay_mode: string }[]>`
     select e.vendor_name, e.category, e.paid_by, v.pay_mode from cash_expenses e join cash_vouchers v on v.id = e.voucher_id where e.id = ${id}::uuid`);
   expect(row).toEqual({ vendor_name: 'Taxi to the fitting', category: 'Travel', paid_by: 'Bank Transfer', pay_mode: 'Bank transfer' });
-  await app(page).locator('[data-go="home"]').first().click();
+  await page.getByTestId('s7-bill-tab-home').click();
   await expect(page.getByTestId('s7-bill-kpi-expenses')).toContainText('₹1,200.00');
 });
 
@@ -124,8 +124,8 @@ test('a bank statement: refused by line and nothing kept, then imported, matched
   await open(page);
   const id = await makeInvoice(page, { customer: 'Lotus Frame Studios', item: 'Tailoring, period coat', qty: '6', rate: '4500', tax: '18', sent: true });
   const lines = async () => withOwner((sql) => sql<{ id: string }[]>`select id from bank_statement_lines where org_id = ${org.orgId}::uuid`);
-  await app(page).locator('[data-go="bank"]').first().click();
-  await app(page).locator('[data-bt="stmt"]').click();
+  await page.getByTestId('s7-bill-tab-bank').click();
+  await page.getByTestId('s7-bill-bank-stmt').click();
   await page.getByTestId('s7-bill-stmt-csv').setInputFiles({ name: 'statement.csv', mimeType: 'text/csv',
     buffer: Buffer.from('date,description,debit,credit\n2026-12-04,NEFT LOTUS FRAME STUDIOS,,31860\n04/12/2026,BAD DATE,,10\n') });
   await expect(page.locator('[data-testid="s7-bill-refused"] tr[data-line="3"]')).toContainText('The date must be YYYY-MM-DD');
@@ -136,12 +136,12 @@ test('a bank statement: refused by line and nothing kept, then imported, matched
   await expect(page.getByTestId('s7-bill-toast')).toHaveText('1 line imported');
   const [line] = await lines();
   // 6 × ₹4,500 = ₹27,000 + 18% = ₹31,860: the line is suggested for that invoice, and Match records the payment.
-  await app(page).locator('[data-bt="recon"]').click();
+  await page.getByTestId('s7-bill-bank-recon').click();
   await page.locator(`[data-match="${line?.id ?? ''}"]`).click();
   await expect(page.getByTestId('s7-bill-toast')).toContainText('Matched to');
   const [paid] = await withOwner((sql) => sql<{ amount: string }[]>`select amount_minor::text as amount from bill_payments where document_id = ${id}::uuid`);
   expect(paid?.amount).toBe('3186000');
-  await app(page).locator('[data-go="sales"]').first().click();
+  await page.getByTestId('s7-bill-tab-sales').click();
   await expect(docRow(page, id)).toHaveAttribute('data-status', 'paid');
 });
 
@@ -149,7 +149,7 @@ test('a product added in Billing is a row of the Inventory sheet: one catalogue'
   const org = await seedOrg('s7-bill-product');
   await useSession(context, org);
   await open(page);
-  await app(page).locator('[data-act="addprod"]').first().click();
+  await page.getByTestId('s7-bill-home-add-product').click();
   await page.getByTestId('s7-bill-np-name').pressSequentially('Satin lining (per metre)');
   await page.getByTestId('s7-bill-np-rate').pressSequentially('210');
   await page.getByTestId('s7-bill-np-stock').pressSequentially('84');
@@ -158,8 +158,8 @@ test('a product added in Billing is a row of the Inventory sheet: one catalogue'
     page.getByTestId('s7-bill-np-save').click(),
   ]);
   const id = ((await answer.json()) as { product: { id: string } }).product.id;
-  await app(page).locator('[data-go="products"]').first().click();
-  await app(page).locator('[data-sub="stock"]').click();
+  await page.getByTestId('s7-bill-tab-products').click();
+  await page.getByTestId('s7-bill-products-stock').click();
   await expect(page.getByTestId(`s7-bill-stock-${id}`)).toContainText('84');
   await page.goto('/designer/inventory');
   await pageReady(page);
@@ -180,7 +180,7 @@ test('a sales bill recorded before this page is in his Sales list and his totals
   await useSession(context, org);
   await open(page);
   await expect(page.getByTestId('s7-bill-kpi-sales')).toContainText('₹10,000.00');
-  await app(page).locator('[data-go="sales"]').first().click();
+  await page.getByTestId('s7-bill-tab-sales').click();
   const earlier = page.locator(`[data-testid="s7-bill-list-sales"] tr[data-doc="${billId}"]`);
   await expect(earlier).toHaveAttribute('data-source', 'sales-bill');
   await expect(earlier).toContainText('Sales bill');
@@ -193,11 +193,16 @@ test('at 390px nothing on the Billing page scrolls sideways, the editor included
   await open(page);
   const overflow = async (): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(await overflow(), 'horizontal overflow on the Overview').toBeLessThanOrEqual(0);
-  await app(page).locator('[data-act="new:invoice"]').first().click();
+  await page.getByTestId('s7-bill-home-new-invoice').click();
   await expect(page.getByTestId('s7-bill-editor')).toBeVisible();
   expect(await overflow(), 'horizontal overflow in the editor').toBeLessThanOrEqual(0);
+  // His Back returns to the document's own list (Sales), not the Overview: Add Expense is reached from the Expenses tab.
   await page.getByTestId('s7-bill-editor').getByRole('button', { name: '← Back' }).click();
-  await app(page).locator('[data-act="expadd"]').first().click();
+  await expect(app(page)).toHaveAttribute('data-view', 'sales');
+  expect(await overflow(), 'horizontal overflow on the Sales list').toBeLessThanOrEqual(0);
+  await page.getByTestId('s7-bill-tab-expenses').click();
+  await expect(app(page)).toHaveAttribute('data-view', 'expenses');
+  await page.getByTestId('s7-bill-expenses-add').click();
   await expect(page.getByTestId('s7-bill-expense-form')).toBeVisible();
   expect(await overflow(), 'horizontal overflow on Add Expense').toBeLessThanOrEqual(0);
 });
