@@ -3,6 +3,9 @@
  * `aboutOpen` pages, `__HOME`, `__INN` and `__FAQ`) — his words and his
  * colours as data, once, for /about, /about/innovations and /about/us.
  *
+ * Every claim here was checked against the app on 8 December 2026 and worded
+ * to what it does where his went further (see INNOVATIONS).
+ *
  * Copied from his file by script, then corrected where his words state a
  * number this app cannot stand behind (CLAUDE.md: never render an invented
  * number). Each correction is marked where it is made:
@@ -15,6 +18,7 @@
  *     generations, scripts and productions — no seats, no credits, no wallet).
  * No React here, so a spec can import the counts it asserts.
  */
+import { MERCH_PRODUCT_TYPES } from './merch-garments';
 import { PC_TYPES } from './pc';
 import { ROLES as APP_ROLES, ROLE_KEYS } from './roles';
 
@@ -57,49 +61,62 @@ export const ABOUT_COLOUR = {
 
 export const ABOUT_WORDS: readonly string[] = ["films", "series", "ads", "theatre", "concerts", "weddings"];
 
-/** His sixteen innovations, in the order his file builds them (the two studios first, the star-cast panel and approvals last). */
+/**
+ * His sixteen innovations, in the order his file builds them (the two studios
+ * first, the star-cast panel and approvals last). His titles, leads and
+ * points, each checked against the app on 8 December 2026 and worded to what
+ * it does where his went further: a content type is chosen when a project is
+ * made; a script is uploaded and the parser divides it; research searches the
+ * studio's own books, notes and links (the web when switched on) and exports
+ * to the four formats the panel has; a YouTube video's transcript is typed or
+ * pasted (YouTube's terms forbid downloading it), with no speakers and no
+ * scene boundaries found in it; books are cited by page, not chapter; the
+ * customiser's tools are the studio's own; budget lines are per costume;
+ * there is no look book, no accountant and no fixed approval chain — a look
+ * is approved by its designer, director or producer, and every round is kept.
+ */
 export interface Innovation { id: string; no: string; title: string; colour: string; lead: string; bullets: readonly string[] }
 export const INNOVATIONS: readonly Innovation[] = [
-  { id: "cs", no: "01", title: "Content Studio", colour: "#b4531f", lead: "Every costume job starts with the content. Start there.", bullets: ["Choose the content type: feature, web series, TV ad, concert, wedding and more", "Bring in the script, a treatment or a YouTube link and it is read and organised for you", "Scenes, looks and budgets downstream all start from this one place"] },
-  { id: "ss", no: "02", title: "Scene Studio", colour: "#c2410c", lead: "Every scene, with its characters, looks and continuity.", bullets: ["See each scene with who is in it, where and on which shoot day", "Attach the look for every character to the scene, with photos", "Continuity stays in one board instead of ten chat groups"] },
-  { id: "ai", no: "03", title: "AI intelligence & research", colour: "#7a3cff", lead: "Describe a look in a sentence. Get structured research back.", bullets: ["Type or dictate a brief — the research bar understands costume language", "Attach files, paste a YouTube link, search the web or the costume-book library", "Export as PDF, Word or image boards in one click"] },
-  { id: "mb", no: "04", title: "Pinterest mood boards", colour: "#c0152f", lead: "Most of the industry works from Pinterest. So do we.", bullets: ["Import a Pinterest board, or drag any image onto the canvas", "Pin a remark on the exact part of the garment — every remark becomes part of the AI prompt", "Generate the desired look, then tag it to any scene, cast member, movie or project", "Save it as a document on your letterhead"] },
-  { id: "cu", no: "05", title: "Pin-point look customiser", colour: "#c48a2c", lead: "Pick a tool, click the image, say what should change.", bullets: ["Tools: Color, Fabric, Size, Modify, Embroidery and Note", "Palettes and presets — Period Military, Royal Court, Earth Tones", "Fabric collection with price per metre; embroidery library from Thread to Zardosi", "Reach the look in your head, then move on to size charts"] },
-  { id: "ms", no: "06", title: "Merchandise design studio", colour: "#2563eb", lead: "Design the merchandise for the film — garment by garment.", bullets: ["Choose garments from the platform catalogue", "Recolour each part; add prints or embroidered patches", "Set sizes and quantities per character, promotion or crew", "Roll up pieces and cost for the whole movie"] },
-  { id: "tr", no: "07", title: "Transcription suite", colour: "#0b7285", lead: "Script, audio and video — turned into editable text.", bullets: ["Script transcription from pasted or uploaded pages", "Audio transcription with timestamps and speaker turns", "YouTube transcription straight from a link"] },
-  { id: "sp", no: "08", title: "Scene parsing & analytics", colour: "#c2410c", lead: "The whole script, divided the way a costume department thinks.", bullets: ["Auto-split into scenes with character, location and day", "Switch lenses to see who is where, and when", "Every scene is a ready-made wardrobe checklist"] },
-  { id: "yt", no: "09", title: "Scripts from YouTube links", colour: "#b3123f", lead: "Paste a link. Get the script and its scenes.", bullets: ["Works on interviews, short films and reference videos", "Dialogue, timestamps and scene boundaries detected", "Send straight to Scene Analysis"] },
-  { id: "bk", no: "10", title: "Costume-book memory", colour: "#0f8f57", lead: "A library of costume books, searchable in plain language.", bullets: ["Ask about a garment, period or technique", "Answers point to the source and chapter", "Find references across scripts and books together"] },
-  { id: "im", no: "11", title: "Image research pipeline", colour: "#5b3fd0", lead: "Define the requirement in steps. Get the right images.", bullets: ["1 · Complete details  2 · Reference images  3 · More inputs", "Everything compiles into one precise prompt"] },
-  { id: "bd", no: "12", title: "Precision budgeting", colour: "#b45309", lead: "Plan per scene. Watch per scene.", bullets: ["Line items per scene, per location and per character", "Live roll-up against the approved budget, with overrun alerts before the bill arrives", "Vouchers raised for every purchase and matched to the scene", "Courier partners connected, with rates and tracking in one place", "Order approvals streamlined, with a live timeline of pending review and active orders", "Raw-material inventory: what is in stock, used and wasted, so over-buying stops"] },
-  { id: "tm", no: "13", title: "Team management & hierarchy", colour: "#0e7490", lead: "The right person sees, edits and approves the right thing.", bullets: ["Production house → designer → assistants, tailors, crew", "Members assigned per project, per scene", "Approval chain with a clear status at every step"] },
-  { id: "ct", no: "14", title: "Content types & production houses", colour: "#b4531f", lead: "Every kind of project has its own shape.", bullets: [`${CONTENT_TYPE_COUNT} content types — feature films to weddings — each tunes analysis and budget detail`, "A production house registers once, then adds projects", "A designer hierarchy and approval chain come with it"] },
-  { id: "ca", no: "15", title: "Star-cast panel", colour: "#d6336c", lead: "Stop sending look books on WhatsApp. Every actor gets their own panel.", bullets: ["Each cast member logs in and sees only their own looks", "Looks arrive per project, per scene and per location, with reference images", "They approve, or leave a remark, in one tap", "An actor doing five projects sees all five in one place"] },
-  { id: "ap", no: "16", title: "Approvals and sign-off", colour: "#0e7490", lead: "From draft to production sign-off, everyone in the loop.", bullets: ["Draft prepared, then reviewed by the assistant designers", "The lead designer approves and sends the look book to the star cast, the director, the accountant and the production team", "Their approvals come back and the status shows at every step", "Production sign-off closes the look, with the full history kept"] },
+  { id: "cs", no: "01", title: "Content Studio", colour: "#b4531f", lead: "Every costume job starts with the content. Start there.", bullets: ["Choose the content type when you make a project: feature, web series, TV ad, concert, wedding and more", "Upload a screenplay (PDF, Final Draft, Fountain or text) and the parser divides it into scenes", "Scenes, looks and budgets downstream all start from the script you upload"] },
+  { id: "ss", no: "02", title: "Scene Studio", colour: "#c2410c", lead: "Every scene, with its characters, looks and continuity.", bullets: ["See each scene with who is in it, where, and on which story day", "Link each character’s costume to the scenes they are in, with reference photos", "Costume changes across scenes on one chart instead of ten chat groups"] },
+  { id: "ai", no: "03", title: "AI intelligence & research", colour: "#7a3cff", lead: "Describe a look in a sentence. Get research back, with its sources.", bullets: ["Type or dictate a brief in the research bar", "Attach files, and search your own costume books, notes and links — and the web, when it is switched on", `Export as ${RESEARCH_OUTPUTS.slice(0, -1).join(', ')} or ${RESEARCH_OUTPUTS[RESEARCH_OUTPUTS.length - 1] ?? ''} in one click`] },
+  { id: "mb", no: "04", title: "Pinterest mood boards", colour: "#c0152f", lead: "Most of the industry works from Pinterest. So do we.", bullets: ["Add pins from your Pinterest boards, paste or drop a pin’s link, or upload a picture", "Pin a remark on the exact part of the garment — every pin becomes a line of the AI prompt", "Generate the desired look, then keep it on the character’s or the costume’s board, labelled with its scene"] },
+  { id: "cu", no: "05", title: "Pin-point look customiser", colour: "#c48a2c", lead: "Pick a tool, click the image, say what should change.", bullets: ["Tools: Colour, Pattern, Fabric, Embroidery, Shape and Note", "Your production’s own palette, one tap per colour", "Fabric words from your production; stitch styles and thread colours for embroidery", "Reach the look in your head, then move on to size charts"] },
+  { id: "ms", no: "06", title: "Merchandise design studio", colour: "#2563eb", lead: "Design the merchandise for the film — garment by garment.", bullets: [`Choose from ${countWord(MERCH_PRODUCT_TYPES.length)} product templates, tee to poster`, "Recolour the body and the trims; add a print or embroidery", "Set sizes and quantities per design, for a character or a scene", "Roll up pieces and cost for the whole movie"] },
+  { id: "tr", no: "07", title: "Transcription suite", colour: "#0b7285", lead: "Video and audio — turned into editable text.", bullets: ["Upload a video or a recording; it is transcribed with timestamps once automatic transcription is switched on", "Every transcript can be read and edited line by line", "A YouTube video’s transcript, typed or pasted, kept beside its player"] },
+  { id: "sp", no: "08", title: "Scene parsing & analytics", colour: "#c2410c", lead: "The whole script, divided the way a costume department thinks.", bullets: ["The parser splits the script into scenes, with their characters, location and time of day", "Read it as a contact sheet, as each character’s script, or as the costume flow", "Every scene prints as a costume sheet"] },
+  { id: "yt", no: "09", title: "Transcripts for YouTube links", colour: "#b3123f", lead: "Paste a link. Keep its transcript beside the video.", bullets: ["Works on interviews, short films and reference videos", "The transcript is typed or pasted: YouTube’s terms do not allow downloading a video to transcribe it", "Research can search the transcripts you keep"] },
+  { id: "bk", no: "10", title: "Costume-book memory", colour: "#0f8f57", lead: "Your own costume books, searchable by keyword.", bullets: ["Upload the costume books your studio owns", "Ask about a garment, period or technique", "Each passage found is cited by its page, or by its part where a book has no page numbers", "Search your books alongside your notes, links and glossary"] },
+  { id: "im", no: "11", title: "Image research pipeline", colour: "#5b3fd0", lead: "Start from a reference. Get the image you mean.", bullets: ["A reference picture, numbered markers with notes, and your own words", "Everything compiles into one precise prompt"] },
+  { id: "bd", no: "12", title: "Precision budgeting", colour: "#b45309", lead: "Plan per costume. Watch per scene.", bullets: ["Line items per costume, read by character, by scene or by location", "A live roll-up against the budget, with an over-budget warning while you plan", "Vouchers raised by hand and tagged to a production, a scene or a character", "Shiprocket booking and tracking, and your own couriers with their usual cost", "Orders tracked from draft to delivered", "Inventory: what is on hand, what is running low, and what went to which workshop"] },
+  { id: "tm", no: "13", title: "Team management & hierarchy", colour: "#0e7490", lead: "The right person sees, edits and approves the right thing.", bullets: ["A team for each project, with who reports to whom; tailors’ workshops in the Tailor Network", "Members per project, and each cast member linked to the character they play", "Each look shows its review status"] },
+  { id: "ct", no: "14", title: "Content types & production houses", colour: "#b4531f", lead: "Every kind of project has its own shape.", bullets: [`${CONTENT_TYPE_COUNT} content types — feature films to weddings — and the setup questions adapt to each`, "Add a production house once and link it to each of its projects", "Its looks go to review, and approvals are counted per production"] },
+  { id: "ca", no: "15", title: "Star-cast panel", colour: "#d6336c", lead: "Stop sending look books on WhatsApp. Every actor gets their own panel.", bullets: ["Each cast member logs in and sees their productions, scenes and looks", "Looks arrive per production and per scene, each with its picture", "They leave notes pinned on the look’s picture, sent to the people they choose", "An actor on several productions with the studio sees them all in one place"] },
+  { id: "ap", no: "16", title: "Approvals and sign-off", colour: "#0e7490", lead: "From draft to approval, everyone in the loop.", bullets: ["A costume starts as a draft, and its look goes up for review with a picture", "The designer, the director or the producer approves it, and the actor is told", "Notes come back pinned on the picture, and each look shows its status", "The production house accepts or declines the costume proposal, and every round is kept"] },
 ];
 
 /** "Put together": his closing flow on the Innovations page. */
 export const INNOVATION_FLOW: readonly string[] = ['Script', 'Scenes', 'Mood board', 'Look', 'Merch', 'Budget', 'Approve'];
 
-/** How the sixteen ideas connect (his idea map `IM`): each idea and the ideas it feeds. His "time saved" figures are left out. */
+/** How the sixteen ideas connect (his idea map `IM`): each idea and the ideas it feeds. His "time saved" figures are left out; each line says what the app does, as INNOVATIONS does. */
 export interface IdeaNode { id: string; title: string; colour: string; icon: string; text: string; feeds: readonly string[] }
 export const IDEA_MAP: readonly IdeaNode[] = [
   { id: "cs", title: "Content Studio", colour: "#b4531f", icon: "🎞️", text: "Pick the content type and bring in the script. Everything else starts here.", feeds: ["ss", "ct", "tr", "yt"] },
-  { id: "ss", title: "Scene Studio", colour: "#c2410c", icon: "🎬", text: "Scenes with their characters, looks and continuity on one board.", feeds: ["sp", "mb", "bd", "ca"] },
-  { id: "ai", title: "AI research", colour: "#7a3cff", icon: "✨", text: "Describe a look in a sentence and get structured research back.", feeds: ["bk", "mb", "im"] },
-  { id: "mb", title: "Pinterest boards", colour: "#c0152f", icon: "📌", text: "Import a board, pin remarks on the garment and send them to the AI.", feeds: ["cu", "im"] },
-  { id: "cu", title: "Look customiser", colour: "#c48a2c", icon: "🎨", text: "Change colour, fabric, size and embroidery by clicking the image.", feeds: ["ms", "im"] },
+  { id: "ss", title: "Scene Studio", colour: "#c2410c", icon: "🎬", text: "Scenes with their characters and looks, and the costume changes across them on one chart.", feeds: ["sp", "mb", "bd", "ca"] },
+  { id: "ai", title: "AI research", colour: "#7a3cff", icon: "✨", text: "Describe a look in a sentence and get research back, with its sources.", feeds: ["bk", "mb", "im"] },
+  { id: "mb", title: "Pinterest boards", colour: "#c0152f", icon: "📌", text: "Add pins from Pinterest, pin remarks on the garment and send them to the AI.", feeds: ["cu", "im"] },
+  { id: "cu", title: "Look customiser", colour: "#c48a2c", icon: "🎨", text: "Change colour, pattern, fabric and embroidery by pinning the image.", feeds: ["ms", "im"] },
   { id: "ms", title: "Merch studio", colour: "#2563eb", icon: "👕", text: "Design merchandise garment by garment, with quantities and cost.", feeds: ["bd"] },
-  { id: "tr", title: "Transcription", colour: "#0b7285", icon: "🎙️", text: "Script, audio and YouTube turned into editable text.", feeds: ["sp"] },
+  { id: "tr", title: "Transcription", colour: "#0b7285", icon: "🎙️", text: "Video and audio turned into timestamped text; YouTube transcripts kept beside the video.", feeds: ["sp"] },
   { id: "sp", title: "Scene parsing", colour: "#d9480f", icon: "🧩", text: "The script divided the way a costume department thinks.", feeds: ["bd", "im"] },
-  { id: "yt", title: "YouTube scripts", colour: "#b3123f", icon: "▶️", text: "Paste a link, get the script and its scenes.", feeds: ["tr"] },
-  { id: "bk", title: "Costume books", colour: "#0f8f57", icon: "📚", text: "A library of costume books, searchable in plain language.", feeds: ["im"] },
-  { id: "im", title: "Image research", colour: "#5b3fd0", icon: "🖼️", text: "Define the need in steps and get the right images, with the cost shown first.", feeds: ["cu"] },
-  { id: "bd", title: "Budgeting", colour: "#b45309", icon: "🧾", text: "Plan and watch costs per scene, location and character. Vouchers, couriers and raw materials included.", feeds: ["tm"] },
+  { id: "yt", title: "YouTube transcripts", colour: "#b3123f", icon: "▶️", text: "Paste a link and keep the video’s transcript beside it.", feeds: ["tr"] },
+  { id: "bk", title: "Costume books", colour: "#0f8f57", icon: "📚", text: "Your own costume books, searchable by keyword.", feeds: ["im"] },
+  { id: "im", title: "Image research", colour: "#5b3fd0", icon: "🖼️", text: "A reference picture, markers with notes and your words, composed into one prompt.", feeds: ["cu"] },
+  { id: "bd", title: "Budgeting", colour: "#b45309", icon: "🧾", text: "Plan costs per costume and read them by scene, location and character. Vouchers, couriers and inventory included.", feeds: ["tm"] },
   { id: "tm", title: "Team and hierarchy", colour: "#0e7490", icon: "👥", text: "The right person sees, edits and approves the right thing.", feeds: ["ct", "ap"] },
-  { id: "ct", title: "Content types", colour: "#8a5a14", icon: "🏷️", text: `${countWord(CONTENT_TYPE_COUNT, true)} kinds of project, each with its own shape and budget detail.`, feeds: [] },
-  { id: "ca", title: "Star-cast panel", colour: "#d6336c", icon: "📱", text: "Every actor logs in, sees their looks scene by scene, and approves or remarks.", feeds: [] },
-  { id: "ap", title: "Approvals and sign-off", colour: "#0e7490", icon: "✅", text: "Draft, review, lead designer, then star cast, director, accountant and production.", feeds: ["ca", "bd"] },
+  { id: "ct", title: "Content types", colour: "#8a5a14", icon: "🏷️", text: `${countWord(CONTENT_TYPE_COUNT, true)} kinds of project; the setup questions adapt to each.`, feeds: [] },
+  { id: "ca", title: "Star-cast panel", colour: "#d6336c", icon: "📱", text: "Every actor logs in, sees their looks scene by scene, and leaves notes on them.", feeds: [] },
+  { id: "ap", title: "Approvals and sign-off", colour: "#0e7490", icon: "✅", text: "Notes and approvals on each look, by its designer, director or producer, with every round kept.", feeds: ["ca", "bd"] },
 ];
 
 /** "Who we are": the story, in four slides (his `J`). */
@@ -114,8 +131,8 @@ export const STORY: readonly StorySlide[] = [
 /** What we believe (his `BEL`), each with his icon and colour. */
 export const BELIEFS: readonly { title: string; body: string; icon: string; colour: string }[] = [
   { title: "Looks come from the script", body: "Every garment is traced to a scene and a character, so nothing is made without a reason.", icon: "🎯", colour: "#7a3cff" },
-  { title: "Research should not be a chore", body: "Describe a look in a sentence; get references back as PDF, Word or images.", icon: "🔎", colour: "#b3123f" },
-  { title: "Budgets are part of design", body: "Costs are tracked per scene and character while you design — not after.", icon: "💰", colour: "#0f8f57" },
+  { title: "Research should not be a chore", body: `Describe a look in a sentence; get references back as ${RESEARCH_OUTPUTS.slice(0, -1).join(', ')} or ${RESEARCH_OUTPUTS[RESEARCH_OUTPUTS.length - 1] ?? ''}.`, icon: "🔎", colour: "#b3123f" },
+  { title: "Budgets are part of design", body: "Costs are tracked per costume, and read by scene and character, while you design — not after.", icon: "💰", colour: "#0f8f57" },
   { title: "Everyone sees the same truth", body: "Production house, designer, tailor, cast and director work from one project.", icon: "🤝", colour: "#0b7285" },
 ];
 
@@ -133,7 +150,7 @@ export const TEAM: readonly { name: string; role: string; colour: string; owns: 
 
 /** Vision's three horizons (his `HZ`). His progress percentages (72, 45, 18) are not drawn: nothing measures them. */
 export const HORIZONS: readonly { tag: string; colour: string; title: string; body: string; points: readonly string[] }[] = [
-  { tag: "Now", colour: "#e0eca0", title: "Shipping the studio", body: "Core workspace live; the foundations are in place.", points: ["Role-based workspace and menus", "Costume AI Research with PDF, Word and image output", "Budget calculator, merchandise studio and closet", `Content types for ${CONTENT_TYPE_COUNT} formats`] },
+  { tag: "Now", colour: "#e0eca0", title: "Shipping the studio", body: "Core workspace live; the foundations are in place.", points: ["Role-based workspace and menus", `Costume AI Research with ${RESEARCH_OUTPUTS.slice(0, -1).join(', ')} and ${RESEARCH_OUTPUTS[RESEARCH_OUTPUTS.length - 1] ?? ''} output`, "Budget calculator, merchandise studio and closet", `Content types for ${CONTENT_TYPE_COUNT} formats`] },
   { tag: "Next", colour: "#cfc6f2", title: "One login per role", body: "Each role gets a tailored view of the same project.", points: ["Production house, designer, tailor, freelancer, cast, crew, director, student", "Made to Measure profiles and measurement library", "Moodboards and community spaces"] },
   { tag: "Later", colour: "#fbd0ad", title: "An open costume network", body: "Connect projects, people and production.", points: ["Cross-studio marketplace and gigs", "Search across books and references", "Deeper AI services for scripts and sourcing"] },
 ];
@@ -141,10 +158,10 @@ export const HORIZONS: readonly { tag: string; colour: string; title: string; bo
 /** Services (his `SV`): what each covers. His "(5 credits per image)" is left out: the app counts image generations per plan, not credits. */
 export const SERVICES: readonly { title: string; icon: string; colour: string; lead: string; points: readonly string[] }[] = [
   { title: "Project workspace", icon: "🎬", colour: "#7a3cff", lead: "Run a whole costume department from one place.", points: ["Scenes, characters and looks linked together", "Designer hierarchy and approvals", "Tailor requests and fitting schedules"] },
-  { title: "Costume AI Research", icon: "✨", colour: "#b3123f", lead: "Turn a sentence into references.", points: ["Type or dictate a brief; paste a YouTube link", "Attach files, search the web or books", "Output as PDF, Word or images"] },
-  { title: "Budget & sourcing", icon: "🧾", colour: "#0f8f57", lead: "Know the cost while you design.", points: ["Per-scene and per-character line items", "Live roll-up and payment modes", "Vouchers and vendor tagging"] },
-  { title: "Design & merchandise", icon: "🧵", colour: "#c2410c", lead: "From canvas to product.", points: ["Merchandise canvas with layers and export", "Closet and Look Book composition", "Made to Measure client profiles"] },
-  { title: "Content studio", icon: "📝", colour: "#0b7285", lead: "Understand the script.", points: ["Scene studio and scene analysis", "Write your own scenes", "YouTube and audio transcriptions"] },
+  { title: "Costume AI Research", icon: "✨", colour: "#b3123f", lead: "Turn a sentence into references.", points: ["Type or dictate a brief; attach files", "Search your own books, notes and links, and the web when it is switched on", `Output as ${RESEARCH_OUTPUTS.slice(0, -1).join(', ')} or ${RESEARCH_OUTPUTS[RESEARCH_OUTPUTS.length - 1] ?? ''}`] },
+  { title: "Budget & sourcing", icon: "🧾", colour: "#0f8f57", lead: "Know the cost while you design.", points: ["Line items per costume, by scene and character", "Live roll-up and payment modes", "Vouchers and vendor tagging"] },
+  { title: "Design & merchandise", icon: "🧵", colour: "#c2410c", lead: "From canvas to product.", points: ["Merchandise canvas with prints, embroidery and export", "A closet of reference pieces", "Made to Measure client profiles"] },
+  { title: "Content studio", icon: "📝", colour: "#0b7285", lead: "Understand the script.", points: ["Scene studio and scene analysis", "Write your own scenes", "Video and audio transcriptions"] },
   { title: "Marketplace & community", icon: "🤝", colour: "#5b3fd0", lead: "Find work, people and materials.", points: ["Freelance gigs and lead posting", "Shop and marketplace", "Community and student groups"] },
 ];
 
@@ -225,7 +242,7 @@ export const MOVES: readonly { no: string; name: string; colour: string; glyph: 
 export const OPEN_QUESTIONS: readonly { question: string; body: string; icon: string }[] = [
   { question: "Can costume knowledge travel?", body: "A shared library of references, books and archives that works across industries and languages.", icon: "🧭" },
   { question: "What does a fair price look like?", body: "Rate guides and sample contracts so independent designers know what to ask for.", icon: "⚖️" },
-  { question: "How do sizes work across countries?", body: "Size Universe converts between sizing systems so a garment made in one country fits in another.", icon: "📏" },
+  { question: "How do sizes work across countries?", body: "Size Universe is being built to convert between sizing systems, so a garment made in one country fits in another.", icon: "📏" },
   { question: "Can portfolios follow the person?", body: "One portfolio page that every production house, tailor and client can open and trust.", icon: "🗂️" },
   { question: "Who helps when you are stuck?", body: "Open rooms and query threads where peers and mentors answer, across time zones.", icon: "💬" },
   { question: "How do students get in?", body: "Student groups, affordable access and real projects, so the next generation starts with a network.", icon: "🎓" },
@@ -242,6 +259,7 @@ export const DOT_CLUSTERS: readonly { name: string; colour: string; x: number; y
   { name: "Gulf", colour: "#b45309", x: 0.08, y: 0.74 },
 ];
 export const DOT_CAPTIONS: readonly string[] = ["Today, designers work alone, in scattered chats and sheets. Nothing is shared and few are found.", "Organised: profiles, portfolios and rooms bring every designer into one place, grouped by industry.", "Growing: shared tools, supported access and a connected network bring more people in and link the industries."];
+
 
 /**
  * The FAQ's six themes (his `__FAQ` `T`): his titles, colours and questions.
@@ -266,16 +284,18 @@ export const FAQ: readonly FaqTheme[] = [
     { q: 'What can the AI research do?', a: `Describe a look in a sentence. It returns research with its sources, which you can export as ${RESEARCH_OUTPUTS.slice(0, -1).join(', ')} or ${RESEARCH_OUTPUTS[RESEARCH_OUTPUTS.length - 1] ?? ''}.` },
     /* His answer prices an image at 5 credits; the app has no credits — a plan includes a number of image generations a month. */
     { q: 'How do image credits work?', a: 'There are no credits to buy. Each plan includes a number of AI image generations a month, shown on Plans & pricing.' },
-    /* "Write your own scenes" is not built yet (Coming soon); a YouTube transcript is kept beside the player, typed or pasted. */
-    { q: 'Can I use a YouTube link or a script?', a: 'Yes. Paste a YouTube link in Video transcription and keep its transcript beside the player, or upload a script to Scene Studio and the parser divides it into scenes and characters.' },
-    { q: 'Who owns what I generate?', a: 'What you generate and upload is kept in your studio’s Library, in its folders.' },
+    /* A YouTube transcript is kept beside the player, typed or pasted: YouTube's terms do not allow downloading the video (apps/api/src/routes/transcription.ts). */
+    { q: 'Can I use a YouTube link or a script?', a: 'Yes. Paste a YouTube link in Video transcription and keep its transcript, typed or pasted, beside the player; or upload a script to Scene Studio and the parser divides it into scenes and characters.' },
+    /* Some Library folders are kept in the browser (app/library/page.tsx), so the answer says where things appear, not that all of it is stored. */
+    { q: 'Who owns what I generate?', a: 'The images you generate and the material you save appear in your Library, in its folders.' },
   ] },
   /* His theme planned looks by day or occasion and kept a Lookbook; the app's Closet keeps reference pieces, and has no Lookbook. */
   { title: 'Closet & looks', lead: 'Your own reference pieces, kept in one place.', colour: '#7a3cff', questions: [
     { q: 'What is the Closet?', a: 'Reference pieces you keep for your work, each with a photo or a line drawing, sorted by category, with search and a CSV export.' },
   ] },
   { title: 'Team, roles & sharing', lead: 'Who can do what, and how a plan is counted.', colour: '#0f8f57', questions: [
-    { q: 'Which roles are there?', a: 'Owner, Admin, Designer, Viewer and Guest. Owners manage billing and members; Designers create looks, boards and budgets; Viewers can read.' },
+    /* Owners and Admins both manage billing and members (apps/api/src/routes/plans.ts, org-console.ts); read-only is enforced route by route, so it is not promised here. */
+    { q: 'Which roles are there?', a: 'Owner, Admin, Designer, Viewer and Guest. Owners and Admins manage billing and members; Designers create looks, boards and budgets.' },
     /* His answer counts seats per plan; the app's plans set storage, image generations, scripts and productions, not seats. */
     { q: 'How are team seats charged?', a: 'Plans are not charged per seat. Each plan sets the storage, image generations, scripts and productions it includes, shown on Plans & pricing.' },
   ] },
@@ -317,7 +337,8 @@ export const ABOUT_NAV: readonly { key: string; label: string; href: string }[] 
 /**
  * The colours his Innovations visuals paint with (his `VIZ`): the research
  * cards, the scene-lens chips, the image tiles, the org chart, the
- * customiser's swatches and presets, and the merchandise tee's four looks.
+ * customiser's swatches (his named presets are not drawn: the studio uses the
+ * production's own palette), and the merchandise tee's four looks.
  */
 export const VIZ_COLOUR = {
   researchCards: ['#7a3cff', '#c2410c', '#0f8f57'],
@@ -331,7 +352,6 @@ export const VIZ_COLOUR = {
   org: [['Production house', '#b4531f'], ['Costume designer', '#7a3cff'], ['Assistant designers', '#2563eb'], ['Tailors', '#0f8f57'], ['Wardrobe crew', '#b45309']],
   orgLine: '#c9c3b0', planned: '#d9d3c0', actual: '#b45309', over: '#c0152f',
   swatches: ['#fffdf8', '#1c2b4a', '#6b7a5e', '#8a5a1a', '#d8c4a4', '#8a1c2b', '#1f4274', '#e8b84a', '#3a2d1e', '#9c7a52', '#c9a97a', '#262c3a'],
-  presets: [['Period Military', ['#1c2b4a', '#8a5a1a', '#d8c4a4']], ['Royal Court', ['#1f4274', '#8a1c2b', '#e8b84a']], ['Earth Tones', ['#3a2d1e', '#9c7a52', '#c9a97a']]] as readonly (readonly [string, readonly string[]])[],
   tee: [['#7a3cff', '#e0eca0', '#fbd0ad'], ['#c2410c', '#1a1a1a', '#e8b84a'], ['#0f8f57', '#ffffff', '#1a1a1a'], ['#1f4274', '#e8b84a', '#ffffff']],
   teeOff: '#e4e1d6', patch: '#c48a2c', ink: '#1a1a1a', white: '#ffffff',
 } as const;

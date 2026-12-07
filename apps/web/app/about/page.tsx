@@ -14,6 +14,9 @@
  *   - "What directors tell us is missing": he labels the six quotes "sample
  *     quotes written to show the layout", to be replaced with real interviews;
  *     a quotation nobody said is not drawn as one;
+ *   - the star-cast panel says what the app's cast panel does: an actor sees
+ *     their looks and leaves notes; approving is the designer's, director's
+ *     or producer's; there is no look book and no accountant;
  *   - the star-cast phone's animated run (a sample actor with "5 projects · 4
  *     looks waiting"): the phone shows the panel's sign-in, which is real.
  * "239 Countries" is his headline, kept as he wrote it.
@@ -32,11 +35,14 @@ export const metadata: Metadata = { title: 'About us · CostumeAI Studio' };
 /** His headline figure, as he wrote it. */
 const HEADLINE_COUNTRIES = 239;
 
+/* What the cast panel does (apps/api/src/routes/portals.ts): a look goes up with its picture, the actor
+   sees it by scene and leaves notes for the roles they choose, and the designer, director or producer
+   approves it — the actor is told. His "approve, reject", his look book and his accountant are not drawn. */
 const CAST_STEPS = [
-  { b: 'Lead designer approves', small: 'The look is signed off and published' },
-  { b: 'Look reaches the cast panel', small: 'It appears in the actor’s look book, by scene' },
-  { b: 'Actor approves or remarks', small: 'One tap: approve, reject or add a remark' },
-  { b: 'Designer and team see it instantly', small: 'Director, accountant and production are told at once' },
+  { b: 'Designer puts up the look', small: 'Its picture goes up for review' },
+  { b: 'Look reaches the cast panel', small: 'It appears with the actor’s scenes' },
+  { b: 'Actor leaves notes', small: 'Pinned on the picture, for the people they choose' },
+  { b: 'The look is approved', small: 'By the designer, director or producer, and the actor is told' },
 ];
 
 export default async function AboutHome(): Promise<React.ReactElement> {
@@ -73,12 +79,12 @@ export default async function AboutHome(): Promise<React.ReactElement> {
             <div className="sv-cph-tx">
               <span className="sv-cph-ey">New · the star-cast panel</span>
               <h2>No more look books <em>on WhatsApp</em></h2>
-              <p>Every actor logs in to their own panel. They see the looks made for them, scene by scene and location by location, with the reference images. They approve, reject or leave a remark in one tap, and the designer and the team see it at once.</p>
+              <p>Every actor logs in to their own panel. They see their productions and the looks made for them, scene by scene, each with its picture. They leave notes pinned on the picture, and the people they choose are told in the app and by email.</p>
               <ul>
-                <li>A private login for each cast member, with only their own looks</li>
-                <li>Looks per project, scene and location, with reference images</li>
-                <li>Approve, reject or remark, and it goes back to the designer and director</li>
-                <li>Every project an actor is doing, in one place on the phone</li>
+                <li>A private login for each cast member, with their productions and looks</li>
+                <li>Looks per production and scene, each with its picture</li>
+                <li>Notes pinned on the picture, for the designer, the director or whoever they choose</li>
+                <li>Every production an actor is doing with the studio, in one place on the phone</li>
               </ul>
               <CastSteps steps={CAST_STEPS} />
               <Link className="sv-cph-bt sv-a" href="/about/innovations">See all {INNOVATIONS.length} ideas</Link>
