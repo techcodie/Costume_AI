@@ -201,3 +201,14 @@
 @media (max-width: 760px) {
   .sv-root .plan-notice, .sv-root .demo-notice { padding: 3px 6px; font-size: 9px; letter-spacing: .04em; }
 }
+
+/* Sir's head line on the pages that do not draw their own (components/PageShell.tsx `pageshell__svhead`): his panel's
+   head, with its sizes and fonts as he wrote them, set in the page rather than stuck over it. */
+.pageshell__svhead { margin: 0 0 14px; }
+.pageshell__svhead .sv-sp-head {
+  position: static; padding: 4px 0 12px; background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none;
+  border-bottom: 1px solid rgba(26, 20, 58, .08); flex-wrap: wrap; row-gap: 8px;
+}
+.pageshell__svhead .page-head__crumb:empty { display: none; }
+.pageshell__svhead .pageshell__actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.pageshell__svhead .pageshell__actions ~ .sv-sp-x { margin-left: 0; }

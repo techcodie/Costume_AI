@@ -41,10 +41,13 @@ test('opening a production raises no toast for the writes the page makes by itse
   const poster = page.locator(`[data-testid="designer-strip-project"][data-project="${org.projectId}"]`);
   await expect(poster).toHaveCount(1);
   const recent = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/me/recent' && r.request().method() === 'POST');
+  // Sir's CMS usage analytics: the page reports itself once it is open (PageViewBeacon). It is a write nobody asked for.
+  const beacon = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/events/page' && r.request().method() === 'POST');
   // (The old helper also wrote a "section greeted" preference here. The teacher's chat corner, which
   // replaced it on 30 November, greets nobody, so that write is gone; the recent-items write remains.)
   await poster.click();
   expect((await recent).status()).toBe(200);
+  expect((await beacon).ok(), 'the page view was not recorded').toBe(true);
   // The teacher's project view (2 December 2026) is the production's first page.
   await expect(page.getByTestId('pc-project')).toHaveAttribute('data-project', org.projectId);
   // The host announces a write as its answer arrives; two frames later it would be on screen.

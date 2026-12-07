@@ -92,7 +92,7 @@ test.describe('what a person can now reach', () => {
      * builds its route.
      */
     await page.goto('/scene');
-    for (const [key, href] of [['content-studio', '/content-studio'], ['budget-overview', '/budget/overview'], ['report-library', '/reports']] as const) {
+    for (const [key, href] of [['content-studio', '/content-studio'], ['budget', '/budget'], ['report-library', '/reports']] as const) {
       const item = page.getByTestId(`nav-${key}`);
       await expect(item, `nav-${key} should be built`).toHaveAttribute('data-built', 'true');
       await expect(item).toHaveAttribute('href', href);
