@@ -792,7 +792,7 @@ function ListForm({ onCancel, onDone }: { onCancel: () => void; onDone: (title: 
               <div className="sv-full"><label>What do you want to do?</label>
                 <div className="sv-mk-seg">
                   {([['rent', 'Rent out'], ['sell', 'Sell'], ['both', 'Both']] as const).map(([k, label]) => (
-                    <button key={k} type="button" className={mode === k ? 'sv-on' : ''} aria-pressed={mode === k} onClick={() => setMode(k)} data-testid={`market-form-${k}`}>{label}</button>
+                    <button key={k} type="button" className={mode === k ? 'sv-on' : ''} aria-pressed={mode === k} onClick={() => setMode(k)} data-testid={`market-form-mode-${k}`}>{label}</button>
                   ))}
                 </div>
               </div>

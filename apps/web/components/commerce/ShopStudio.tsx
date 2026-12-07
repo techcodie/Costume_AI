@@ -479,7 +479,7 @@ function Product({ id, products, go, onSave, onShare, onOrdered }: {
           <label className="sv-pd-addr">Phone (for the delivery)<input maxLength={30} value={phone} onChange={(e) => setPhone(e.currentTarget.value)} data-testid="shop-order-phone" /></label>
           <div className="sv-pd-act">
             <button type="button" className="sv-blk" disabled={p.stock === 0} onClick={() => { void order(); }} data-testid="shop-buy">Buy now · cash on delivery</button>
-            <button type="button" className={`sv-rnd${p.saved ? ' sv-on' : ''}`} title="Save to My Library" aria-label="Save to My Library" onClick={() => onSave(p)}><StudioIcon n="bookmark" s={18} sw={2} /></button>
+            <button type="button" className={`sv-rnd${p.saved ? ' sv-on' : ''}`} title="Save to My Library" aria-label="Save to My Library" onClick={() => onSave(p)} data-testid="shop-product-save"><StudioIcon n="bookmark" s={18} sw={2} /></button>
             <button type="button" className="sv-rnd" title="Share to team or WhatsApp" aria-label="Share to team or WhatsApp" onClick={() => onShare(p)}><ShareGlyph /></button>
           </div>
           {said === null ? null : <p className={said.ok ? 'sv-mk-ok' : 'sv-mk-err'} role={said.ok ? 'status' : 'alert'} data-testid="shop-order-said">{said.text}</p>}
