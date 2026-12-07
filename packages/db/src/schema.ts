@@ -81,6 +81,10 @@ export const orgs = pgTable('orgs', {
   printedName: text('printed_name'),
   /** 0133. The studio's logo, an org_files picture (SET NULL when the file goes). */
   logoFileId: uuid('logo_file_id'),
+  /** 0170 · sir's Production houses: the house's type, its founding year, and an admin's verification. */
+  houseType: text('house_type'),
+  foundedYear: integer('founded_year'),
+  verifiedAt: timestamp('verified_at', { withTimezone: true }),
 }, (t) => [
   check('orgs_org_id_is_self', sql`${t.orgId} = ${t.id}`),
   // NOT NULL column, so a single `in` predicate is total — no `is null or` arm,
@@ -7129,6 +7133,8 @@ export const freelancerPortfolios = pgTable('freelancer_portfolios', {
   updatedBy: uuid('updated_by').notNull(),
   createdAt,
   updatedAt,
+  /** 0170 · an admin's verification (sir's Verify), apart from the email check the Community shows. */
+  adminVerifiedAt: timestamp('admin_verified_at', { withTimezone: true }),
 });
 
 export const portfolioWorks = pgTable('portfolio_works', {

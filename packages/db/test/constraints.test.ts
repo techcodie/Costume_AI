@@ -10454,6 +10454,14 @@ describe('design mapping (0163)', () => {
   });
 });
 
+describe('sir’s CMS, the people pages (0170)', () => {
+  it('orgs_house_type_valid and orgs_founded_year_range refuse what his table cannot show', async () => {
+    await expectCheckViolation('orgs_house_type_valid', () => sql`update orgs set house_type = 'Bakery' where id = ${ORG}`);
+    await expectCheckViolation('orgs_founded_year_range', () => sql`update orgs set founded_year = 1066 where id = ${ORG}`);
+    await expect(sql`update orgs set house_type = null, founded_year = null where id = ${ORG}`).resolves.toBeDefined();
+  });
+});
+
 describe('sir’s CMS, messaging (0166)', () => {
   it.each([
     ['cms_message_templates_key_shape', { key: 'Has Spaces' }],
@@ -14261,6 +14269,8 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'cms_message_templates_key_shape', 'cms_message_templates_name_usable', 'cms_message_templates_event_usable',
       'cms_message_templates_body_usable', 'cms_messages_channel_valid', 'cms_messages_template_usable', 'cms_messages_to_label_usable',
       'cms_messages_body_usable', 'cms_messages_status_valid', 'cms_messages_failed_says_why', 'cms_messages_mail_is_email',
+      /* 0170 · the people pages. A house's type and founding year open on IS NULL. One refusal test each above. */
+      'orgs_house_type_valid', 'orgs_founded_year_range',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
