@@ -273,3 +273,82 @@
   .sv-abp .ibx-foot { flex-wrap: wrap; }
   .sv-abp .sv-qt { padding-left: 16px; padding-right: 16px; }
 }
+
+/*
+ * ===== His 7 December Demo Studio (/about/demo) =====
+ * His demo stylesheet is in app/studio.css (every .sv-dm-* rule, unchanged). What is here is glue, every class
+ * prefixed sv-dmx- so it cannot reach anything else: the tiles drawn where his photographs stood, the step list as
+ * buttons, Coming soon in the stage's place, the sticky rail under the About nav, less motion, and a phone.
+ */
+.sv-abp .sv-dm-g { top: calc(var(--about-top, 0px) + 52px); }
+.sv-abp .sv-dm-ia { top: calc(var(--about-top, 0px) + 120px); }
+.sv-abp .sv-dm-g button:focus-visible, .sv-abp .sv-dm-t button:focus-visible, .sv-abp .sv-dm-ct button:focus-visible,
+.sv-abp .sv-dm-ct input:focus-visible, .sv-abp .sv-dmx-open:focus-visible { outline: 2px solid #1a1a1a; outline-offset: 2px; }
+.sv-abp .sv-dmx-soontag { font: 600 10px var(--sv-fb); opacity: .75; }
+
+/* The banner's garments, drawn: his five photographs' places, in colour with an icon. */
+.sv-abp .sv-dm-br .sv-dmx-art { position: absolute; bottom: 0; display: grid; place-items: center; border-radius: 22px; color: #fff;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--sv-c) 35%, #fff), var(--sv-c)); box-shadow: 0 14px 24px -14px rgba(40, 30, 70, .45);
+  animation: sv-dmfl 6s ease-in-out infinite; }
+.sv-abp .sv-dm-br .sv-dmx-art.sv-g1 { width: 18%; }
+.sv-abp .sv-dm-br .sv-dmx-art.sv-g2 { width: 22%; }
+.sv-abp .sv-dm-br .sv-dmx-art.sv-g3 { width: 28%; }
+.sv-abp .sv-dm-br .sv-dmx-art.sv-g4 { width: 20%; }
+.sv-abp .sv-dm-br .sv-dmx-art.sv-g5 { width: 18%; }
+
+/* The stage fills his 960 × 580 box; its label stands where his "Live demo" stood, and the caption moves left of it. */
+.sv-abp .sv-dmx-stage { position: absolute; inset: 0; }
+.sv-abp .sv-dm-app .sv-dmx-sample { color: #6b6659; white-space: nowrap; }
+.sv-abp .sv-dmx .sv-dm-cap { right: 200px; }
+
+/* Where his photographs stood on the stage: a tile in the demo's colour, an icon, and a caption if it has one. */
+.sv-abp .sv-dm-app .sv-dmx-tile { position: relative; display: grid; place-items: center; width: 100%; border-radius: 12px; overflow: hidden; color: #fff;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--sv-c) 30%, #fff), color-mix(in srgb, var(--sv-c) 80%, #fff)); }
+.sv-abp .sv-dm-app .sv-dmx-tile svg { filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .18)); }
+.sv-abp .sv-dm-app .sv-dmx-tile small { position: absolute; left: 6px; bottom: 6px; max-width: calc(100% - 12px); overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; font: 600 9.5px var(--sv-fm); color: #fff; background: rgba(20, 20, 30, .5); padding: 3px 7px; border-radius: 6px; }
+.sv-abp .sv-dm-app .sv-dmx-pat { display: block; height: 84px; border-radius: 10px; }
+.sv-abp .sv-dm-app .sv-dmx-wash { background: var(--sv-c); mix-blend-mode: color; border-radius: 12px; }
+.sv-abp .sv-dm-app .sv-dmx-sr { padding: 7px 9px; border: 1px solid #ece8dc; border-radius: 12px; background: #fff; margin-top: 6px; }
+.sv-abp .sv-dm-app .sv-dmx-pin { position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; display: grid; place-items: center;
+  background: #e11d48; color: #fff; font: 700 10px var(--sv-fm); box-shadow: 0 0 0 3px rgba(255, 255, 255, .85); z-index: 2; }
+.sv-abp .sv-dm-app .sv-dmx-print { width: 62px; height: 62px; margin-left: -31px; border-radius: 50%; background: #fff; border: 2px solid #1a1a1a;
+  display: grid; place-items: center; font: 400 22px var(--sv-sf); color: #1a1a1a; }
+.sv-abp .sv-dm-app .sv-dmx-flow { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border-radius: 10px; background: #f4f0e6; }
+.sv-abp .sv-dm-app .sv-dmx-flow b { font: 400 22px/1 var(--sv-sf); }
+.sv-abp .sv-dm-app .sv-dmx-flow small { font: 600 9.5px var(--sv-fm); color: #6b6659; }
+
+/* Coming soon, in the stage's place: no drawing, the one honest line. */
+.sv-abp .sv-dmx-soon { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 32px; text-align: center;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--sv-c) 10%, #fff), #fff 70%); }
+.sv-abp .sv-dmx-soon h3 { font: 400 30px/1.05 var(--sv-sf); margin: 0; text-transform: none; }
+.sv-abp .sv-dmx-soon p { margin: 0; max-width: 520px; font: 400 14px/1.55 var(--sv-fb); color: #4a463a; }
+.sv-abp .sv-dmx-soonicon { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: var(--sv-c);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--sv-c) 30%, #fff); }
+.sv-abp .sv-dmx-soonbadge { display: inline-block; font: 700 10px var(--sv-fm); letter-spacing: .12em; text-transform: uppercase; padding: 5px 10px;
+  border-radius: 999px; background: #fdf1d3; color: #8a5a14; }
+
+/* His step list, each step a button: choosing one shows it on the stage. */
+.sv-abp .sv-dm-cp li.sv-dmx-li { display: block; padding: 0; }
+.sv-abp .sv-dm-cp li.sv-dmx-li > button { display: grid; grid-template-columns: 24px 1fr; gap: 10px; width: 100%; padding: 9px 11px; border: 0;
+  border-radius: 13px; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.sv-abp .sv-dm-cp li.sv-dmx-li > button:focus-visible { outline: 2px solid var(--sv-ac); outline-offset: -2px; }
+.sv-abp .sv-dmx-open { display: inline-flex; margin-top: 14px; font: 700 12.5px var(--sv-fb); color: var(--sv-ac); text-decoration: underline; text-underline-offset: 3px; }
+
+/* Less motion asked for: every step's line is shown, nothing slides or fades in, the caption simply stands. */
+.sv-abp .sv-dmx-still .sv-dm-cp li span { max-height: none; opacity: 1; margin-top: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .sv-abp .sv-dm-app [data-s], .sv-abp .sv-dm-app .sv-fill, .sv-abp .sv-dm-cp li, .sv-abp .sv-dm-cp li span, .sv-abp .sv-dm-cur { transition: none; }
+  .sv-abp .sv-dm-app .sv-dm-cap { opacity: 1; }
+  .sv-abp .sv-dm-br .sv-dmx-art, .sv-abp .sv-dm-br .sv-k { animation: none; }
+}
+
+/* A phone: his 28px gutter becomes 16px, the rail stops sticking (it would cover half the screen), the banner's art shrinks. */
+@media (max-width: 560px) {
+  .sv-abp .sv-dm { padding: 0 16px 50px; }
+  .sv-abp .sv-dm-ban { padding: 22px 16px; border-radius: 22px; }
+  .sv-abp .sv-dm-br { height: 200px; }
+  .sv-abp .sv-dm-bs { gap: 14px; flex-wrap: wrap; }
+  .sv-abp .sv-dm-g { position: static; }
+  .sv-abp .sv-dmx .sv-dm-cap { display: none; }
+}

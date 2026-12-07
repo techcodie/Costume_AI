@@ -1,9 +1,8 @@
 /**
  * SERVICES — "What we do for you" (his `SV`, `CONS`, `ROLES`). His 7
  * December file moved it from the overview to Innovations (his `in-svc`,
- * before "Put together"), with a line sending you to Demo Studio; Demo
- * Studio opens Coming soon until each demo says only what the app does, so
- * the line says it is coming rather than that it is there.
+ * before "Put together"), with a line sending you to Demo Studio, which
+ * shows each one at work (/about/demo).
  */
 import Link from 'next/link';
 
@@ -19,7 +18,7 @@ export function ServicesSection(): React.ReactElement {
       <h2 className="sv-rv sv-d1">What we do <em>for you</em></h2>
       <p className="sv-ab-lead sv-rv sv-d2">
         {countWord(SERVICES.length, true)} capabilities that cover the life of a costume project. Open any to see what is inside.
-        {' '}<Link href="/soon/demo-studio" className="sv-l sv-about-link" data-testid="about-services-demo">Demo Studio</Link>, coming soon, will show each one at work.
+        {' '}To watch each one work, open <Link href="/about/demo" className="sv-l sv-about-link" data-testid="about-services-demo">Demo Studio</Link>.
       </p>
       <div className="sv-ab-sv">
         <div className="sv-ab-ac sv-rv">
