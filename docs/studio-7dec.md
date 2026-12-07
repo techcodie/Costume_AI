@@ -57,4 +57,42 @@ The rules are the ones `docs/cms.md` sets under "Adding to the CMS": his look ex
 
 ## Questions for sir (asked once, at the end)
 
-Collected as the groups find them.
+Collected as the groups found them.
+
+### People
+- Should a room be "Open to community" (shared with other studios), or is the Global forum enough?
+- Should mood boards be shared across studios, so "Shared mood boards" has something to show?
+- Who moderates the Global forum: should the CMS be able to hide posts and replies?
+- Can "Busy" and "Away" come from a status a person sets? The app only knows "active in the last 5 minutes".
+- May Post a requirement keep Starts and Skills (the card shows them, his form lacks them)?
+- Should Track orders link to a page per purchase order, rather than the workshop's page?
+### Frame
+- Website fonts: a replacement changes the site for the person who picks it, in their browser (as in his file). Should an admin also be able to set the site's fonts for everyone?
+- About and the 16 Ideas banner: quotes credited to job titles read as real testimonials; shown as what the studio is built to change until there are real quotes with permission.
+### Commerce
+- Payments: which gateway takes money for rentals and Marketplace purchases? Nothing is paid on the platform today.
+- Damage cover (6%): who provides it — the platform, an insurer, or the owner?
+- Refundable deposits: does the platform hold them, or the owner?
+- "We review every listing before it goes live": should the CMS review switch be on by default?
+- Should Marketplace owners be verified before "Verified ✓" shows on them?
+- Shop: does CostumeAI take a commission, and should buyers pay Instagram sellers through CostumeAI?
+- Should brands mark themselves as Instagram sellers, or only the admin team (the CMS form now has Sells on and the handle)?
+- Should his WhatsApp number +91-9730093536 be printed on the Marketplace and Shop pages?
+- Should Shop products carry fabric, colour and embroidery options with prices, ratings and reviews, and a multi-item cart?
+- Plan a collection: build his look workspace (story days, palette, lookbook document) and stored look numbers next?
+- Pinterest: apply for a real Pinterest connection so pins can be imported?
+### Operations
+- Should an invoice or quotation be emailed from the editor? Today it is only marked sent.
+- Should a payment be recordable by hand, or only by matching a bank statement line, as his app does?
+- Low stock: his Billing app used stock ≤ reorder level, his Inventory app quantity < MOQ; the app uses quantity < MOQ on both. Which?
+- Should the workshop stock (the old Master Inventory) join the new sheet, or stay separate?
+- Should imported statement lines belong to one of the added bank accounts?
+- Should a credit or debit note name the invoice it corrects?
+- Document numbers restart each calendar year (INV-2026-0001). Follow the financial year (April) instead?
+- The seller's name, address and GSTIN come from Account › Billing. Is that the right place?
+### About
+- Will real interviews (names and permission) replace the problem and change cards, so they can be shown as quotes?
+- Will a pilot production measure hours saved, so the banner's Impact view can show real figures?
+- Should "Find designers in {city}" filter the directory by city?
+- Does he want a look book feature? His model and cast panel name one; the app reviews looks one by one.
+- Is "Transcripts for YouTube links" acceptable in place of "Scripts from YouTube links"? YouTube's terms forbid downloading the video.
