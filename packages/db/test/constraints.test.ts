@@ -11402,6 +11402,149 @@ describe('scene research (0157)', () => {
   });
 });
 
+/*
+ * 0178 · SIR'S 7 DECEMBER STUDIO, COMMERCE: what a listing says, a rental
+ * booking's dates and money, an enquiry's kinds, how a brand sells, My
+ * Library's saved items, a saved collection, a pin's remark and plan slot.
+ * Each refusal is the offending row, named by the constraint that refused it;
+ * each block first shows a good row going in, so the refusal is the CHECK.
+ */
+describe('sir’s 7 December commerce (0178)', () => {
+  const OTHER = '44444444-4444-4444-8444-444444444178';
+  const J = (value: unknown) => ({ __json: value });
+  const insert = (table: string, row: Record<string, unknown>) => () => {
+    const full: Record<string, unknown> = { ...row };
+    for (const [k, v] of Object.entries(full)) {
+      if (v !== null && typeof v === 'object' && '__json' in v) full[k] = sql.json((v as { __json: never }).__json);
+    }
+    return sql`insert into ${sql(table)} ${sql(full as Record<string, string>)}`;
+  };
+  const ids = { listing: '', project: '', board: '', file: '' };
+  beforeAll(async () => {
+    await sql`insert into orgs (id, org_id, name) values (${OTHER}, ${OTHER}, 'Booking Studio') on conflict do nothing`;
+    const [l] = await sql<{ id: string }[]>`insert into market_listings (org_id, title, price_minor, currency, category, created_by, offer, deposit_minor, status)
+      values (${ORG}, 'Officer greatcoat', 150000, 'INR', 'period', ${userId}, 'rent', 800000, 'listed') returning id`;
+    ids.listing = l?.id ?? '';
+    const [p] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Saved collection') returning id`;
+    ids.project = p?.id ?? '';
+    const sha = 'cd'.repeat(32);
+    const [f] = await sql<{ id: string }[]>`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, 'picture', ${`orgs/${ORG}/org/${sha}`}, ${sha}, 10, 'image/png', 'pin.png', ${userId}) returning id`;
+    ids.file = f?.id ?? '';
+    const [b] = await sql<{ id: string }[]>`insert into reference_boards (org_id, name, created_by) values (${ORG}, 'Frost palette', ${userId}) returning id`;
+    ids.board = b?.id ?? '';
+  });
+
+  const listing = (over: Record<string, unknown>) => insert('market_listings', {
+    org_id: ORG, title: 'Court angarkha', price_minor: 220000, currency: 'INR', category: 'royal', created_by: userId, ...over });
+
+  it('a listing that is rent and sell carries both prices, and each of its words is checked', async () => {
+    await expect(listing({ offer: 'both', sale_price_minor: 2600000, deposit_minor: 900000, condition: 'like_new', era: 'Mughal era', pieces: 5,
+      past_use: 'Feature film, 2024', seller_kind: 'rental_house', shop_name: 'Kalakar Costumes', instagram: 'kalakar.costumes',
+      facebook: 'facebook.com/kalakar', youtube: 'youtube.com/@kalakar', website: 'https://kalakar.example' })()).resolves.toBeDefined();
+    await expectCheckViolation('market_listings_offer_valid', listing({ offer: 'swap' }));
+    await expectCheckViolation('market_listings_category_valid', listing({ category: 'vintage' }));
+    // Both needs its price to buy; rent or sell alone carries none.
+    await expectCheckViolation('market_listings_sale_price_valid', listing({ offer: 'both' }));
+    await expectCheckViolation('market_listings_sale_price_valid', listing({ offer: 'sell', sale_price_minor: 100 }));
+    await expectCheckViolation('market_listings_sale_price_valid', listing({ offer: 'both', sale_price_minor: -1 }));
+    // A deposit is held on a rental, never on a piece only for sale.
+    await expectCheckViolation('market_listings_deposit_valid', listing({ offer: 'sell', deposit_minor: 500000 }));
+    await expectCheckViolation('market_listings_deposit_valid', listing({ offer: 'rent', deposit_minor: -1 }));
+    await expectCheckViolation('market_listings_condition_valid', listing({ condition: 'mint' }));
+    await expectCheckViolation('market_listings_words_usable', listing({ era: '  ' }));
+    await expectCheckViolation('market_listings_words_usable', listing({ past_use: 'x'.repeat(201) }));
+    await expectCheckViolation('market_listings_words_usable', listing({ shop_name: ' ' }));
+    await expectCheckViolation('market_listings_pieces_valid', listing({ pieces: 0 }));
+    await expectCheckViolation('market_listings_seller_kind_valid', listing({ seller_kind: 'reseller' }));
+    await expectCheckViolation('market_listings_instagram_shape', listing({ instagram: '@kalakar costumes' }));
+    await expectCheckViolation('market_listings_links_usable', listing({ website: 'my site' }));
+    await expectCheckViolation('market_listings_links_usable', listing({ facebook: 'x' }));
+  });
+
+  it('a published copy may be rent and sell too, and nothing else new', async () => {
+    const [pl] = await sql<{ id: string }[]>`insert into public_listings (listing_id, poster_org_id, poster_name, title, price_minor, currency, category, offer, sale_price_minor)
+      values (${ids.listing}, ${ORG}, 'Constraint Co', 'Officer greatcoat', 150000, 'INR', 'period', 'both', 2600000)
+      on conflict (listing_id) do update set offer = 'both' returning id`;
+    await expectCheckViolation('public_listings_offer_valid', () => sql`update public_listings set offer = 'swap' where id = ${pl?.id ?? ''}`);
+  });
+
+  const booking = (over: Record<string, unknown>) => insert('listing_bookings', {
+    listing_id: ids.listing, poster_org_id: ORG, booker_org_id: OTHER, booker_user_id: userId, listing_title: 'Officer greatcoat',
+    starts_on: '2027-01-10', ends_on: '2027-01-12', days: 3, day_rate_minor: 150000, deposit_minor: 800000,
+    cover: true, cover_minor: 27000, fee_minor: 450000, total_minor: 1277000, currency: 'INR', ...over });
+
+  it('a booking: its days are the dates named and its money adds up', async () => {
+    await expect(booking({})()).resolves.toBeDefined();
+    await expect(booking({ cover: false, cover_minor: 0, total_minor: 1250000, status: 'accepted', decided_at: new Date() })()).resolves.toBeDefined();
+    await expectCheckViolation('listing_bookings_days_match', booking({ days: 2 }));
+    await expectCheckViolation('listing_bookings_days_match', booking({ starts_on: '2027-01-12', ends_on: '2027-01-10', days: -1 }));
+    // The fee is the days at the day rate; untaken cover is nothing; the total is fee, cover and deposit.
+    await expectCheckViolation('listing_bookings_money_adds_up', booking({ fee_minor: 400000, total_minor: 1227000 }));
+    await expectCheckViolation('listing_bookings_money_adds_up', booking({ cover: false }));
+    await expectCheckViolation('listing_bookings_money_adds_up', booking({ total_minor: 1 }));
+    await expectCheckViolation('listing_bookings_money_adds_up', booking({ deposit_minor: -1, total_minor: 476999 }));
+    await expectCheckViolation('listing_bookings_currency_shape', booking({ currency: 'rupees' }));
+    await expectCheckViolation('listing_bookings_title_usable', booking({ listing_title: ' ' }));
+    await expectCheckViolation('listing_bookings_message_usable', booking({ message: '  ' }));
+    await expectCheckViolation('listing_bookings_status_valid', booking({ status: 'paid', decided_at: new Date() }));
+    // A request is undecided; an answer has its time.
+    await expectCheckViolation('listing_bookings_decided_whole', booking({ decided_at: new Date() }));
+    await expectCheckViolation('listing_bookings_decided_whole', booking({ status: 'declined' }));
+  });
+
+  it('an enquiry may be a message or an offer, and nothing else new', async () => {
+    await expect(insert('listing_enquiries', { poster_org_id: ORG, enquirer_org_id: OTHER, enquirer_user_id: userId, listing_title: 'Greatcoat',
+      kind: 'offer', message: 'Offer: ₹20,000', contact_name: 'Asha', contact_email: 'asha@studio.test' })()).resolves.toBeDefined();
+    await expectCheckViolation('listing_enquiries_kind_valid', insert('listing_enquiries', { poster_org_id: ORG, enquirer_org_id: OTHER,
+      enquirer_user_id: userId, listing_title: 'Greatcoat', kind: 'barter', message: 'Swap?', contact_name: 'Asha', contact_email: 'asha@studio.test' }));
+    await expect(insert('market_enquiries', { org_id: ORG, listing_id: ids.listing, kind: 'message', message: 'Is the hem original?',
+      contact_name: 'Asha', contact_email: 'asha@studio.test', created_by: userId })()).resolves.toBeDefined();
+    await expectCheckViolation('market_enquiries_kind_valid', insert('market_enquiries', { org_id: ORG, listing_id: ids.listing, kind: 'barter',
+      message: 'Swap?', contact_name: 'Asha', contact_email: 'asha@studio.test', created_by: userId }));
+  });
+
+  it('a brand sells from its storefront or on Instagram, and an Instagram seller has its handle', async () => {
+    const brand = (over: Record<string, unknown>) => insert('cms_brands', { name: `Atelier ${Math.random().toString(36).slice(2, 9)}`, kind: 'brand', created_by: userId, ...over });
+    await expect(brand({ channel: 'instagram', instagram: 'loom.and.lore' })()).resolves.toBeDefined();
+    await expectCheckViolation('cms_brands_channel_valid', brand({ channel: 'tiktok' }));
+    await expectCheckViolation('cms_brands_instagram_shape', brand({ instagram: 'loom & lore' }));
+    await expectCheckViolation('cms_brands_instagram_seller_handle', brand({ channel: 'instagram' }));
+  });
+
+  it('a saved item is in one of his areas, in a named folder, with what it was called', async () => {
+    const save = (over: Record<string, unknown>) => insert('library_saves', { org_id: ORG, area: 'products', folder: 'Wishlist', kind: 'shop_product',
+      ref_id: randomUUID(), title: 'Zardozi panel', saved_by: userId, ...over });
+    await expect(save({ subtitle: 'Rangrez · ₹7,800', price_minor: 780000 })()).resolves.toBeDefined();
+    await expectCheckViolation('library_saves_area_valid', save({ area: 'attic' }));
+    await expectCheckViolation('library_saves_kind_valid', save({ kind: 'scene' }));
+    await expectCheckViolation('library_saves_folder_usable', save({ folder: '  ' }));
+    await expectCheckViolation('library_saves_folder_usable', save({ folder: 'x'.repeat(41) }));
+    await expectCheckViolation('library_saves_text_usable', save({ title: ' ' }));
+    await expectCheckViolation('library_saves_text_usable', save({ subtitle: ' ' }));
+    await expectCheckViolation('library_saves_price_valid', save({ price_minor: -1 }));
+  });
+
+  it('a saved collection is named, its budget sane and its looks a list', async () => {
+    const version = (over: Record<string, unknown>) => insert('collection_plan_versions', { org_id: ORG, project_id: ids.project, name: 'First pass',
+      looks: J([{ character: 'VESNA', description: 'Greatcoat' }]), created_by: userId, ...over });
+    await expect(version({ budget_minor: 180000000 })()).resolves.toBeDefined();
+    await expectCheckViolation('collection_plan_versions_name_usable', version({ name: ' ' }));
+    await expectCheckViolation('collection_plan_versions_budget_valid', version({ budget_minor: -1 }));
+    await expectCheckViolation('collection_plan_versions_looks_list', version({ looks: J([]) }));
+    await expectCheckViolation('collection_plan_versions_looks_list', version({ looks: J({ character: 'VESNA' }) }));
+  });
+
+  it('a pin’s remark is words or nothing, and its plan slot one of four', async () => {
+    const pin = (over: Record<string, unknown>) => insert('reference_board_items', { org_id: ORG, board_id: ids.board, kind: 'image', file_id: ids.file,
+      category: 'costume', points: J([]), brightness: 100, contrast: 100, saturation: 100, grayscale: false, created_by: userId, ...over });
+    await expect(pin({ remark: 'Keep this collar, narrower cuff.', plan_slot: 1 })()).resolves.toBeDefined();
+    await expectCheckViolation('reference_board_items_remark_usable', pin({ remark: '   ' }));
+    await expectCheckViolation('reference_board_items_plan_slot_valid', pin({ plan_slot: 5 }));
+    await expectCheckViolation('reference_board_items_plan_slot_valid', pin({ plan_slot: 0 }));
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -12247,6 +12390,30 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['ownership_transfers', 'expires_at', 'ownership_transfers_expiry_after_start'],
     ['ownership_transfers', 'from_user_id', 'ownership_transfers_not_to_self'],
     ['ownership_transfers', 'to_user_id', 'ownership_transfers_not_to_self'],
+    // 0178: bare reads of these columns, sound only while each is NOT NULL.
+    ['market_listings', 'offer', 'market_listings_sale_price_valid'],
+    ['market_listings', 'offer', 'market_listings_deposit_valid'],
+    ['listing_bookings', 'starts_on', 'listing_bookings_days_match'],
+    ['listing_bookings', 'ends_on', 'listing_bookings_days_match'],
+    ['listing_bookings', 'days', 'listing_bookings_days_match'],
+    ['listing_bookings', 'day_rate_minor', 'listing_bookings_money_adds_up'],
+    ['listing_bookings', 'deposit_minor', 'listing_bookings_money_adds_up'],
+    ['listing_bookings', 'fee_minor', 'listing_bookings_money_adds_up'],
+    ['listing_bookings', 'cover', 'listing_bookings_money_adds_up'],
+    ['listing_bookings', 'cover_minor', 'listing_bookings_money_adds_up'],
+    ['listing_bookings', 'total_minor', 'listing_bookings_money_adds_up'],
+    ['listing_bookings', 'currency', 'listing_bookings_currency_shape'],
+    ['listing_bookings', 'listing_title', 'listing_bookings_title_usable'],
+    ['listing_bookings', 'status', 'listing_bookings_status_valid'],
+    ['listing_bookings', 'status', 'listing_bookings_decided_whole'],
+    ['cms_brands', 'channel', 'cms_brands_channel_valid'],
+    ['cms_brands', 'channel', 'cms_brands_instagram_seller_handle'],
+    ['library_saves', 'area', 'library_saves_area_valid'],
+    ['library_saves', 'kind', 'library_saves_kind_valid'],
+    ['library_saves', 'folder', 'library_saves_folder_usable'],
+    ['library_saves', 'title', 'library_saves_text_usable'],
+    ['collection_plan_versions', 'name', 'collection_plan_versions_name_usable'],
+    ['collection_plan_versions', 'looks', 'collection_plan_versions_looks_list'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -14761,6 +14928,22 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'cms_menu_items_says_what', 'cms_menu_items_removed_is_code', 'cms_menu_items_page_is_added',
       'cms_banners_page_valid', 'cms_banners_title_usable', 'cms_banners_text_bounded', 'cms_banners_tint_hex',
       'cms_notices_kind_valid', 'cms_notices_title_usable', 'cms_notices_text_bounded', 'cms_notices_dates_ordered',
+      /*
+       * 0178 · sir's 7 December commerce. Every bare predicate reads a NOT NULL column (pinned above): a listing's offer,
+       * every booking column but its message and decision, a brand's channel, a save's area, kind, folder and title, a
+       * saved collection's name and looks. Every nullable column opens on IS NULL (a sale price, a deposit, a condition,
+       * the listing's words, pieces, seller kind, handle and links, a booking's message, a handle, a subtitle, a price,
+       * a budget, a remark, a plan slot); "decided whole" and "Instagram seller has its handle" are IS [NOT] NULL, which
+       * is total; a saved collection's looks are judged through CASE on jsonb_typeof of a NOT NULL value.
+       */
+      'market_listings_sale_price_valid', 'market_listings_deposit_valid', 'market_listings_condition_valid', 'market_listings_words_usable',
+      'market_listings_pieces_valid', 'market_listings_seller_kind_valid', 'market_listings_instagram_shape', 'market_listings_links_usable',
+      'listing_bookings_days_match', 'listing_bookings_money_adds_up', 'listing_bookings_currency_shape', 'listing_bookings_title_usable',
+      'listing_bookings_message_usable', 'listing_bookings_status_valid', 'listing_bookings_decided_whole',
+      'cms_brands_channel_valid', 'cms_brands_instagram_shape', 'cms_brands_instagram_seller_handle',
+      'library_saves_area_valid', 'library_saves_kind_valid', 'library_saves_folder_usable', 'library_saves_text_usable', 'library_saves_price_valid',
+      'collection_plan_versions_name_usable', 'collection_plan_versions_budget_valid', 'collection_plan_versions_looks_list',
+      'reference_board_items_remark_usable', 'reference_board_items_plan_slot_valid',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

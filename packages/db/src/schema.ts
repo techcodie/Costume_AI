@@ -4843,6 +4843,22 @@ export const marketListings = pgTable('market_listings', {
   offer: text('offer').notNull().default('sell'),
   city: text('city'),
   views: integer('views').notNull().default(0),
+  /** 0178 · sir's 7 December "List an item": the price to buy when it is rent AND sell (the price is then the day rate). */
+  salePriceMinor: bigint('sale_price_minor', { mode: 'number' }),
+  /** 0178 · the refundable deposit held on a rental; NULL is not said (a booking is refused until it is). */
+  depositMinor: bigint('deposit_minor', { mode: 'number' }),
+  /** like_new | good | worn_in */
+  condition: text('condition'),
+  era: text('era'),
+  pieces: integer('pieces'),
+  pastUse: text('past_use'),
+  /** production_house | rental_house | private_seller */
+  sellerKind: text('seller_kind'),
+  shopName: text('shop_name'),
+  instagram: text('instagram'),
+  facebook: text('facebook'),
+  youtube: text('youtube'),
+  website: text('website'),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
   updatedAt,
@@ -6145,6 +6161,9 @@ export const referenceBoardItems = pgTable('reference_board_items', {
   createdBy: uuid('created_by').notNull(),
   createdAt,
   updatedAt,
+  /** 0178 · sir's 7 December board: a remark on the enlarged pin, and its place (1–4) in Plan your mood board. */
+  remark: text('remark'),
+  planSlot: smallint('plan_slot'),
 });
 
 /*
@@ -6475,6 +6494,19 @@ export const publicListings = pgTable('public_listings', {
   review: text('review').notNull().default('approved'),
   reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
   reviewedBy: uuid('reviewed_by'),
+  /** 0178 · the same words as the listing, copied by app.publish_listing. */
+  salePriceMinor: bigint('sale_price_minor', { mode: 'number' }),
+  depositMinor: bigint('deposit_minor', { mode: 'number' }),
+  condition: text('condition'),
+  era: text('era'),
+  pieces: integer('pieces'),
+  pastUse: text('past_use'),
+  sellerKind: text('seller_kind'),
+  shopName: text('shop_name'),
+  instagram: text('instagram'),
+  facebook: text('facebook'),
+  youtube: text('youtube'),
+  website: text('website'),
 });
 
 export const listingEnquiries = pgTable('listing_enquiries', {
@@ -6843,6 +6875,9 @@ export const cmsBrands = pgTable('cms_brands', {
   createdBy: uuid('created_by').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  /** 0178 · sir's Shop menu: brand (its own storefront) | instagram (an Instagram seller, with its handle). */
+  channel: text('channel').notNull().default('brand'),
+  instagram: text('instagram'),
 });
 
 /** 0168 · sir's Shop: the products. On the site when live and the brand is verified. No rating: the product has no reviews. Functions only. */
@@ -8020,4 +8055,71 @@ export const designAnatomy = pgTable('design_anatomy', {
 }, (t) => [
   primaryKey({ name: 'design_anatomy_pkey', columns: [t.projectId, t.genre, t.segment] }),
   index('design_anatomy_org_project_idx').on(t.orgId, t.projectId),
+]);
+
+/* 0178 · sir's 7 December Marketplace: a rental request on a listing, by another studio or another member of the
+   seller's own. The money is the database's (app.market_request_booking), from the listing's day rate and deposit and
+   app.market_rental_rules(); booked dates are the accepted ones. Either party reads it; only the functions write it. */
+export const listingBookings = pgTable('listing_bookings', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  num: integer('num').notNull().generatedAlwaysAsIdentity({ startWith: 1001 }),
+  listingId: uuid('listing_id').notNull().references(() => marketListings.id, { onDelete: 'cascade' }),
+  posterOrgId: uuid('poster_org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  bookerOrgId: uuid('booker_org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  bookerUserId: uuid('booker_user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  listingTitle: text('listing_title').notNull(),
+  startsOn: date('starts_on').notNull(),
+  endsOn: date('ends_on').notNull(),
+  days: integer('days').notNull(),
+  dayRateMinor: bigint('day_rate_minor', { mode: 'number' }).notNull(),
+  depositMinor: bigint('deposit_minor', { mode: 'number' }).notNull(),
+  cover: boolean('cover').notNull().default(false),
+  coverMinor: bigint('cover_minor', { mode: 'number' }).notNull().default(0),
+  feeMinor: bigint('fee_minor', { mode: 'number' }).notNull(),
+  totalMinor: bigint('total_minor', { mode: 'number' }).notNull(),
+  currency: text('currency').notNull(),
+  message: text('message'),
+  /** requested | accepted | declined | cancelled */
+  status: text('status').notNull().default('requested'),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+  decidedBy: uuid('decided_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('listing_bookings_listing_idx').on(t.listingId, t.status, t.startsOn),
+  index('listing_bookings_booker_idx').on(t.bookerOrgId, t.createdAt),
+]);
+
+/* 0178 · My Library's saved items: a product, a listing, a look or a saved collection, kept by the studio in a folder
+   it names, inside one of his three areas (Saved products, Movie collection planner, Mood boards). */
+export const librarySaves = pgTable('library_saves', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  /** products | plan | mood */
+  area: text('area').notNull(),
+  folder: text('folder').notNull(),
+  /** listing | public_listing | shop_product | collection_look | collection_version | board */
+  kind: text('kind').notNull(),
+  refId: uuid('ref_id').notNull(),
+  title: text('title').notNull(),
+  subtitle: text('subtitle'),
+  priceMinor: bigint('price_minor', { mode: 'number' }),
+  savedBy: uuid('saved_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex('library_saves_once').on(t.orgId, t.kind, t.refId),
+  index('library_saves_area_idx').on(t.orgId, t.area, t.createdAt),
+]);
+
+/* 0178 · Plan a collection's "Save collection": a named copy of a production's looks as they were. */
+export const collectionPlanVersions = pgTable('collection_plan_versions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  budgetMinor: bigint('budget_minor', { mode: 'number' }),
+  looks: jsonb('looks').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('collection_plan_versions_project_idx').on(t.projectId, t.createdAt),
 ]);
