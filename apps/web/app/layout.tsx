@@ -27,6 +27,7 @@ import './cms-site.css';
 import { Suspense } from 'react';
 
 import { PageViewBeacon } from '../components/PageViewBeacon';
+import { SiteFonts } from '../components/SiteFonts';
 import { THEME_BOOT } from '../lib/themes';
 import { readSession } from '../lib/proxy';
 
@@ -87,7 +88,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           rel="stylesheet"
         />
       </head>
-      <body>{children}{signedIn ? <Suspense fallback={null}><PageViewBeacon /></Suspense> : null}</body>
+      <body>{children}<SiteFonts />{signedIn ? <Suspense fallback={null}><PageViewBeacon /></Suspense> : null}</body>
     </html>
   );
 }

@@ -460,6 +460,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/admin/storage', '/admin/ai', '/admin/logs',
   // Sir's CMS, what the studio sees of it: the Design Studio library (0167) and the platform's merchandise shop (0168).
   '/design-library', '/merchandise/shop',
+  // Sir's 7 December Studio file: Website fonts, under Resources.
+  '/website-fonts',
 ];
 
 /*
