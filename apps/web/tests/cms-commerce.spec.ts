@@ -64,6 +64,7 @@ test('a person orders from the CostumeAI shop; the admin sees it Pending and mar
 
   await makeAdmin(buyer);
   await page.goto('/admin/orders');
+  await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
   const row = page.locator(`[data-testid="cms-table-or"] tr[data-row="${orderId}"]`);
   await expect(row).toContainText('Pending');
   await row.click();
@@ -104,6 +105,7 @@ test('a Consult us request becomes a lead, and his drawer moves its stage', asyn
 
   await makeAdmin(org);
   await page.goto('/admin/leads');
+  await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
   // The pipeline: the lead's card sits in New.
   await expect(page.locator(`[data-testid="lead-pipeline"] [data-column="New"] [data-lead="${leadId}"]`)).toHaveCount(1);
   await page.getByRole('tab', { name: /Table/ }).click();
@@ -124,6 +126,7 @@ test('with the review switch on, a published listing waits until the admin appro
   await makeAdmin(admin);
   await useSession(context, admin);
   await page.goto('/admin/market');
+  await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
   const review = page.getByTestId('market-review').getByRole('checkbox');
   await expect(review).not.toBeChecked();
   // His switch draws the box over a 0×0 input, so it is clicked where a person clicks it: on the switch.
@@ -156,6 +159,7 @@ test('with the review switch on, a published listing waits until the admin appro
   await expect(page.locator(`[data-testid="public-listing"][data-listing="${publicId}"]`)).toHaveCount(0);
 
   await page.goto('/admin/market');
+  await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
   const row = page.locator(`[data-testid="cms-table-mk"] tr[data-row="${publicId}"]`);
   await expect(row).toContainText('Pending');
   await expect(row).toContainText('Mumbai');

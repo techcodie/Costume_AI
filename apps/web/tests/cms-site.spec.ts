@@ -40,6 +40,7 @@ test('hiding and renaming a top menu item changes the Studio’s menu bar', asyn
   const member = await signedIn(browser, await seedOrg('cms-site-menus-member'));
   try {
     await page.goto('/admin/menus?tab=top');
+    await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
     const top = page.getByTestId('cms-menus-top');
     const com = top.locator('[data-testid="cms-menu-row"][data-key="com"]');
     const mkt = top.locator('[data-testid="cms-menu-row"][data-key="mkt"]');
@@ -82,6 +83,7 @@ test('a page published from his editor shows at its address, signed out, and the
   const anon = await browser.newContext();
   try {
     await page.goto('/admin/menus?tab=pages');
+    await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
     await page.getByTestId('cms-add-pg').click();
     const form = page.getByTestId('cms-page-form');
     await form.locator('[data-fk="title"]').pressSequentially(title);
@@ -97,6 +99,7 @@ test('a page published from his editor shows at its address, signed out, and the
     expect((await visitor.goto(`/p/${slug}`))?.status(), 'a draft is not public').toBe(404);
 
     await page.goto(`/admin/pages/${id}`);
+    await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
     const text = page.locator('[data-testid="pe-block"][data-kind="text"]');
     await expect(text).toHaveCount(1);
     const body = text.getByTestId('pe-text-body');
@@ -128,6 +131,7 @@ test('a Consult us banner an admin adds shows on the Consult us page, signed out
   const anon = await browser.newContext();
   try {
     await page.goto('/admin/menus?tab=ban');
+    await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
     await page.getByTestId('cms-banner-add').click();
     await page.getByTestId('cms-form').locator('[data-fk="title"]').pressSequentially(headline);
     await page.getByTestId('cms-form').locator('[data-fk="text"]').pressSequentially('Our tailors come to your set.');
@@ -158,6 +162,7 @@ test('an announcement shows at the top of the Studio, and a member’s dismissal
   const member = await signedIn(browser, await seedOrg('cms-site-notice-member'));
   try {
     await page.goto('/admin/menus?tab=not');
+    await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
     await page.getByTestId('cms-notice-add').click();
     const form = page.getByTestId('cms-form');
     await form.locator('[data-fk="title"]').pressSequentially(title);

@@ -56,6 +56,7 @@ test('each of his pages shows the counts the database holds', async ({ page, con
   expect(measures).toBeGreaterThanOrEqual(22);
 
   await page.goto('/admin/designstudio');
+  await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
   await expect(page.getByTestId('kpi-designs-value')).toHaveText(fmt(designs));
   await expect(page.getByTestId('kpi-designs')).toContainText(`${fmt(published)} published`);
   await expect(page.getByTestId('cms-count-ds')).toHaveText(`${fmt(designs)} of ${fmt(designs)}`);
@@ -64,19 +65,23 @@ test('each of his pages shows the counts the database holds', async ({ page, con
   await expect(page.locator('[data-nav="measure"] em')).toHaveText(fmt(measures));
 
   await page.goto('/admin/merch');
+  await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
   await expect(page.getByTestId('kpi-products-value')).toHaveText(fmt(merch));
   await expect(page.getByTestId('cms-count-mm')).toHaveText(`${fmt(merch)} of ${fmt(merch)}`);
 
   await page.goto('/admin/components');
+  await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
   await expect(page.getByTestId('cms-count-cp')).toHaveText(`${fmt(comps)} of ${fmt(comps)}`);
 
   await page.goto('/admin/measure');
+  await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
   await expect(page.getByTestId('kpi-measurements-value')).toHaveText(fmt(measures));
   await expect(page.getByTestId('cms-count-me')).toHaveText(`${fmt(measures)} of ${fmt(measures)}`);
   const required = await n('select count(*)::text as n from cms_measurements where required');
   await expect(page.getByTestId('kpi-required-value')).toHaveText(fmt(required));
 
   await page.goto('/admin/sizes');
+  await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
   await expect(page.getByTestId('cms-page-sizes')).toBeVisible();
   await expect(page.getByTestId('cms-size-tab')).toHaveCount(charts);
 });
@@ -88,6 +93,7 @@ test('a design uploaded and published from his panel is in the user’s library;
   await useSession(context, boss);
 
   await page.goto('/admin/designstudio');
+  await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
   await page.getByTestId('cms-add-ds').click();
   const form = page.getByTestId('cms-design-form');
   await form.locator('#cms-f-title').pressSequentially(title);
@@ -116,6 +122,7 @@ test('a design uploaded and published from his panel is in the user’s library;
   const all = await n(`select count(*)::text as n from cms_content_events where kind = 'design_download'`);
   await asUser(page, boss);
   await page.goto('/admin/designstudio');
+  await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
   await expect(page.getByTestId('kpi-downloads-value')).toHaveText(fmt(all));
   // And the user's card says so.
   await asUser(page, user);
@@ -131,6 +138,7 @@ test('a card edited in his card editor is the card the user sees', async ({ page
     insert into cms_designs (title, category, price_rupees, status, created_by) values (${title}, 'Style board', 0, 'Published', ${boss.userId}::uuid) returning id`)[0]?.id ?? '');
   await useSession(context, boss);
   await page.goto('/admin/designstudio');
+  await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
   await page.getByTestId('cms-view-cards').click();
   // His grid shows 36 cards at most: find this one by its title first.
   await page.getByLabel('Search cards').pressSequentially(title);
@@ -155,6 +163,7 @@ test('merchandise under ₹2,000 is refused with his sentence, and nothing is wr
   const name = `Film poster ${tag()}`;
   await useSession(context, boss);
   await page.goto('/admin/merch');
+  await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
   await page.getByTestId('cms-add-mm').click();
   const form = page.getByTestId('cms-merch-form');
   await form.locator('#cms-f-name').pressSequentially(name);
@@ -186,6 +195,7 @@ test('a size chart’s cell, typed, persists — in the database, after a reload
     returning id`)[0]?.id ?? '');
   await useSession(context, boss);
   await page.goto('/admin/sizes');
+  await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
   await page.locator(`[data-sut="${id}"]`).click();
   await expect(page.getByTestId('cms-page-sizes')).toHaveAttribute('data-chart', id);
   const chest = page.getByLabel('S Chest', { exact: true });
