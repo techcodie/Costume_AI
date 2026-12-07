@@ -101,8 +101,14 @@ describe('a switch that is off', () => {
     await flip('publicBoards', false);
     expect((await as('member', 'GET', '/v1/leads/board')).statusCode).toBe(503);
     expect((await as('member', 'GET', '/v1/leads/mine')).statusCode).toBe(200);
+    // 0177: crew requirements and the Global forum are shared across studios too; the studio's own rooms are not.
+    expect((await as('member', 'GET', '/v1/gigs')).statusCode).toBe(503);
+    expect((await as('member', 'GET', '/v1/forum')).statusCode).toBe(503);
+    expect((await as('member', 'GET', '/v1/people/active')).statusCode).toBe(200);
     await flip('publicBoards', true);
     expect((await as('member', 'GET', '/v1/leads/board')).statusCode).toBe(200);
+    expect((await as('member', 'GET', '/v1/gigs')).statusCode).toBe(200);
+    expect((await as('member', 'GET', '/v1/forum')).statusCode).toBe(200);
   });
 
   it('email sending off: the worker leaves mail queued, and sends nothing', async () => {

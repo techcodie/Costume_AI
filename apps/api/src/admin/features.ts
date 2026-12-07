@@ -65,6 +65,12 @@ export const FEATURE_ROUTES: Readonly<Record<FeatureKey, readonly (readonly [str
     ['POST', '/v1/shop/public/:publicId/network'],
     ['POST', '/v1/library-items/:id/publish'],
     ['POST', '/v1/reports'],
+    // 0177 · sir's 7 December People pages: crew requirements and the Global forum are shared across studios too.
+    ['GET', '/v1/gigs'],
+    ['POST', '/v1/gigs'],
+    ['GET', '/v1/forum'],
+    ['POST', '/v1/forum/posts'],
+    ['POST', '/v1/forum/posts/:id/replies'],
   ],
   payments: [
     ['POST', '/v1/billing/checkout'],

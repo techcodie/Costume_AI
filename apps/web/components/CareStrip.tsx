@@ -116,7 +116,7 @@ export function CareStrip({ persona, role }: {
       </button>
       {/* Posting a lead is for the roles that see Freelance gigs (lib/role-nav.ts): hidden, not forbidden. */}
       {visible === null || visible.has('gigs') ? (
-        <Link href="/gigs?post=1" className="care-strip__pill" data-testid="care-strip-post">
+        <Link href="/gigs?tab=leads&post=1" className="care-strip__pill" data-testid="care-strip-post">
           <FluentIcon name="plus" size={14} />
           <span>Post a lead</span>
         </Link>

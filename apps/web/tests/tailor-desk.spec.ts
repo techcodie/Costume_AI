@@ -191,7 +191,7 @@ test.describe('the desk and the production, each in its own browser', () => {
         await expect(page.getByTestId(panel)).toHaveAttribute('data-phase', 'ready');
         await expect(page.getByText(name), `/vendors/<id>${path} names the private client`).toHaveCount(0);
       }
-      await page.goto('/tailor-requests');
+      await page.goto('/tailor-requests?tab=requests');
       await expect(page.getByTestId('trq-empty')).toBeVisible();
       await expect(page.getByText(name)).toHaveCount(0);
     } finally {

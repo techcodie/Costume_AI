@@ -11,6 +11,15 @@
  *   POST   /v1/discussion/messages/:id/decisions            {state: approved | rejected | cleared}
  *   POST   /v1/discussion/messages/:id/comments             {body}
  *
+ * Sir's 7 December room (0177): a room's line (`description`), a message's
+ * mood board (`moodboardId`) or document, a Queries tab, and muting.
+ *   GET    /v1/discussion/groups/:id/queries                newest first, with replies, likes and whether you liked it
+ *   POST   /v1/discussion/groups/:id/queries                {title, body?, important?, moodboardId?}
+ *   PATCH  /v1/discussion/queries/:id                       {state?: open | answered, important?: boolean}
+ *   POST   /v1/discussion/queries/:id/replies               {body}
+ *   PUT    /v1/discussion/queries/:id/like                  (DELETE: unlike)
+ *   PUT    /v1/discussion/groups/:id/mute                   (DELETE: unmute) — a muted room notifies you of nothing
+ *
  * A member is a person with an account (in-app message, notification, live
  * update) or an email (mail only). Every change is published to the
  * organisation's live channel, so a second browser shows it at once. A guest
@@ -45,7 +54,28 @@ const PAGE = 50;
 
 interface MemberIn { userId?: unknown; email?: unknown; displayName?: unknown; kind?: unknown }
 interface GroupRow { id: string; project_id: string; name: string; kind: string; created_at: Date }
-interface ListedGroupRow extends GroupRow { last_message_at: Date | null; unread: number }
+interface ListedGroupRow extends GroupRow {
+  description: string | null; last_message_at: Date | null; unread: number; open_queries: number; muted: boolean;
+  last_author_id: string | null; last_author: string | null; last_body: string | null; last_file_kind: string | null; last_board: string | null;
+}
+/** A query's mood board or a message's: one of this studio's boards on this production, by id; its title is kept with it. */
+async function boardFor(tx: OrgTx, raw: unknown, projectId: string): Promise<{ ok: true; board: { id: string; title: string } | null } | { ok: false; error: string }> {
+  if (raw === undefined || raw === null || raw === '') return { ok: true, board: null };
+  if (typeof raw !== 'string' || !UUID.test(raw)) return { ok: false, error: 'That mood board is not one of this production’s.' };
+  const [b] = await tx<{ id: string; name: string }[]>`select id, name from moodboards where id = ${raw}::uuid and project_id = ${projectId}::uuid`;
+  if (b === undefined) return { ok: false, error: 'That mood board is not one of this production’s.' };
+  return { ok: true, board: { id: b.id, title: b.name.slice(0, 200) } };
+}
+const DESCRIPTION_MAX = 200;
+/** A room's line: absent leaves it, '' or null clears it, else up to 200 characters. */
+function readDescription(raw: unknown): { ok: true; value: string | null | undefined } | { ok: false } {
+  if (raw === undefined) return { ok: true, value: undefined };
+  if (raw === null) return { ok: true, value: null };
+  if (typeof raw !== 'string') return { ok: false };
+  const t = raw.trim();
+  if (t.length > DESCRIPTION_MAX) return { ok: false };
+  return { ok: true, value: t === '' ? null : t };
+}
 
 /** The Quick add kind of an account on this production, from its role there (0123's `project_members.role`). */
 function kindOfProductionRole(role: string): string {
@@ -120,15 +150,21 @@ async function writeMembers(tx: OrgTx, m: Membership, groupId: string, members: 
   }
 }
 
+interface MessageRow {
+  id: string; author_id: string; author: string; author_city: string | null; author_country: string | null; body: string | null; file_id: string | null;
+  file_kind: string | null; file_name: string | null; moodboard_id: string | null; moodboard_title: string | null; created_at: Date;
+}
 async function messagesOf(tx: OrgTx, groupId: string, before: { at: string; id: string } | null): Promise<unknown[]> {
   const rows = before === null
-    ? await tx<{ id: string; author_id: string; author: string; body: string | null; file_id: string | null; created_at: Date }[]>`
-        select dm.id, dm.author_id, coalesce(u.display_name, u.email) as author, dm.body, dm.file_id, dm.created_at
-        from discussion_messages dm join users u on u.id = dm.author_id
+    ? await tx<MessageRow[]>`
+        select dm.id, dm.author_id, coalesce(u.display_name, u.email) as author, u.city as author_city, u.country as author_country,
+               dm.body, dm.file_id, f.kind as file_kind, f.original_name as file_name, dm.moodboard_id, dm.moodboard_title, dm.created_at
+        from discussion_messages dm join users u on u.id = dm.author_id left join org_files f on f.id = dm.file_id
         where dm.group_id = ${groupId}::uuid order by dm.created_at desc, dm.id desc limit ${PAGE}`
-    : await tx<{ id: string; author_id: string; author: string; body: string | null; file_id: string | null; created_at: Date }[]>`
-        select dm.id, dm.author_id, coalesce(u.display_name, u.email) as author, dm.body, dm.file_id, dm.created_at
-        from discussion_messages dm join users u on u.id = dm.author_id
+    : await tx<MessageRow[]>`
+        select dm.id, dm.author_id, coalesce(u.display_name, u.email) as author, u.city as author_city, u.country as author_country,
+               dm.body, dm.file_id, f.kind as file_kind, f.original_name as file_name, dm.moodboard_id, dm.moodboard_title, dm.created_at
+        from discussion_messages dm join users u on u.id = dm.author_id left join org_files f on f.id = dm.file_id
         where dm.group_id = ${groupId}::uuid and (dm.created_at, dm.id) < (${before.at}::timestamptz, ${before.id}::uuid)
         order by dm.created_at desc, dm.id desc limit ${PAGE}`;
   const ids = rows.map((r) => r.id);
@@ -139,7 +175,11 @@ async function messagesOf(tx: OrgTx, groupId: string, before: { at: string; id: 
     select c.id, c.message_id, c.body, coalesce(u.display_name, u.email) as by, c.at from discussion_comments c join users u on u.id = c.by_user
     where c.message_id = any(${ids}::uuid[]) order by c.at, c.id`;
   return rows.map((r) => ({
-    id: r.id, authorId: r.author_id, author: r.author, body: r.body ?? '', fileId: r.file_id ?? '', at: new Date(r.created_at).toISOString(),
+    id: r.id, authorId: r.author_id, author: r.author, authorCity: r.author_city, authorCountry: r.author_country,
+    body: r.body ?? '', fileId: r.file_id ?? '', fileKind: r.file_kind, fileName: r.file_name,
+    // A board deleted since it was shared keeps its title and loses its id: the screen says so.
+    moodboard: r.moodboard_title === null ? null : { id: r.moodboard_id, title: r.moodboard_title },
+    at: new Date(r.created_at).toISOString(),
     decisions: decisions.filter((d) => d.message_id === r.id).map((d) => ({ id: d.id, state: d.state, by: d.by, at: new Date(d.at).toISOString() })),
     comments: comments.filter((c) => c.message_id === r.id).map((c) => ({ id: c.id, text: c.body, by: c.by, at: new Date(c.at).toISOString() })),
   }));
@@ -231,14 +271,21 @@ export function registerDiscussion(app: FastifyInstance, orgRoute: OrgRouteWrapp
     if (!UUID.test(projectId)) return reply.code(404).send({ error: 'production not found' });
     const guest = membership.role === 'guest';
     const groups = await tx<ListedGroupRow[]>`
-      select g.id, g.project_id, g.name, g.kind, g.created_at,
+      select g.id, g.project_id, g.name, g.kind, g.description, g.created_at,
              (select max(m.created_at) from discussion_messages m where m.group_id = g.id) as last_message_at,
+             lm.author_id as last_author_id, lm.author as last_author, lm.body as last_body, lm.file_kind as last_file_kind, lm.moodboard_title as last_board,
+             (select count(*)::int from discussion_queries q where q.group_id = g.id and q.state = 'open') as open_queries,
+             exists (select 1 from discussion_mutes mu where mu.group_id = g.id and mu.user_id = ${membership.userId}::uuid) as muted,
              case when exists (select 1 from discussion_members dm where dm.group_id = g.id and dm.user_id = ${membership.userId}::uuid)
                then (select count(*)::int from discussion_messages m
                      where m.group_id = g.id and m.author_id <> ${membership.userId}::uuid
                        and m.created_at > coalesce((select r.read_at from discussion_reads r where r.group_id = g.id and r.user_id = ${membership.userId}::uuid), '-infinity'::timestamptz))
                else 0 end as unread
       from discussion_groups g
+      left join lateral (
+        select m.author_id, coalesce(u.display_name, u.email) as author, m.body, f.kind as file_kind, m.moodboard_title
+        from discussion_messages m join users u on u.id = m.author_id left join org_files f on f.id = m.file_id
+        where m.group_id = g.id order by m.created_at desc, m.id desc limit 1) lm on true
       where g.project_id = ${projectId}::uuid
         and (${!guest}::boolean or exists (select 1 from discussion_members dm where dm.group_id = g.id and dm.user_id = ${membership.userId}::uuid))
       order by g.created_at, g.id`;
@@ -268,12 +315,21 @@ export function registerDiscussion(app: FastifyInstance, orgRoute: OrgRouteWrapp
         select id, name, email from vendors where kind = 'tailor' and retired_at is null order by lower(name), id`)
         .map((r) => ({ key: `vendor:${r.id}`, userId: null, email: r.email, name: r.name, role: 'Tailor', kind: 'tailors' })),
     ];
+    // The production's mood boards, to share in a room (a guest shares none: boards are the studio's).
+    const boards = guest ? [] : await tx<{ id: string; name: string }[]>`
+      select id, name from moodboards where project_id = ${projectId}::uuid order by lower(name), id`;
     return {
       groups: groups.map((g) => ({
-        id: g.id, name: g.name, kind: g.kind, createdAt: new Date(g.created_at).toISOString(), members: members.get(g.id) ?? [],
+        id: g.id, name: g.name, kind: g.kind, description: g.description, createdAt: new Date(g.created_at).toISOString(), members: members.get(g.id) ?? [],
         lastMessageAt: g.last_message_at === null ? null : new Date(g.last_message_at).toISOString(), unread: g.unread,
+        lastMessage: g.last_author_id === null ? null : {
+          authorId: g.last_author_id, author: g.last_author ?? '', body: g.last_body ?? '',
+          kind: g.last_body !== null ? 'text' : g.last_board !== null ? 'moodboard' : g.last_file_kind === 'document' ? 'document' : 'picture',
+        },
+        openQueries: g.open_queries, muted: g.muted,
       })),
       people,
+      boards: boards.map((b) => ({ id: b.id, title: b.name })),
     };
   }));
 
@@ -282,14 +338,16 @@ export function registerDiscussion(app: FastifyInstance, orgRoute: OrgRouteWrapp
     const { projectId } = request.params as { projectId: string };
     const [p] = UUID.test(projectId) ? await tx`select id from projects where id = ${projectId}::uuid` : [];
     if (p === undefined) return reply.code(404).send({ error: 'production not found' });
-    const b = (request.body ?? {}) as { name?: unknown; kind?: unknown; members?: unknown };
+    const b = (request.body ?? {}) as { name?: unknown; kind?: unknown; members?: unknown; description?: unknown };
     const name = typeof b.name === 'string' ? b.name.trim() : '';
     if (name === '' || name.length > 80) return reply.code(400).send({ error: 'Name the group (80 characters or fewer).' });
     const kind = typeof b.kind === 'string' && (GROUP_KINDS as readonly string[]).includes(b.kind) ? b.kind : 'custom';
+    const description = readDescription(b.description);
+    if (!description.ok) return reply.code(400).send({ error: `Say what the room is for in ${DESCRIPTION_MAX} characters or fewer.` });
     const checked = await checkMembers(tx, b.members ?? []);
     if (!checked.ok) return reply.code(400).send({ error: checked.error });
-    const [g] = await tx<{ id: string }[]>`insert into discussion_groups (org_id, project_id, name, kind, created_by)
-      values (${membership.orgId}, ${projectId}::uuid, ${name}, ${kind}, ${membership.userId}) returning id`;
+    const [g] = await tx<{ id: string }[]>`insert into discussion_groups (org_id, project_id, name, kind, description, created_by)
+      values (${membership.orgId}, ${projectId}::uuid, ${name}, ${kind}, ${description.value ?? null}, ${membership.userId}) returning id`;
     const id = g?.id ?? '';
     // The person making the group is in it.
     const [me] = await tx<{ name: string }[]>`select coalesce(display_name, email) as name from users where id = ${membership.userId}::uuid`;
@@ -304,7 +362,10 @@ export function registerDiscussion(app: FastifyInstance, orgRoute: OrgRouteWrapp
     if (membership.role === 'guest' || membership.role === 'viewer') return reply.code(403).send({ error: 'Only the studio’s team changes groups.' });
     const g = await groupFor(tx, membership, (request.params as { id: string }).id);
     if (g === null) return reply.code(404).send({ error: 'group not found' });
-    const b = (request.body ?? {}) as { name?: unknown; members?: unknown };
+    const b = (request.body ?? {}) as { name?: unknown; members?: unknown; description?: unknown };
+    const description = readDescription(b.description);
+    if (!description.ok) return reply.code(400).send({ error: `Say what the room is for in ${DESCRIPTION_MAX} characters or fewer.` });
+    if (description.value !== undefined) await tx`update discussion_groups set description = ${description.value}, updated_at = now() where id = ${g.id}::uuid`;
     if (b.name !== undefined) {
       const name = typeof b.name === 'string' ? b.name.trim() : '';
       if (name === '' || name.length > 80) return reply.code(400).send({ error: 'Name the group (80 characters or fewer).' });
@@ -346,26 +407,37 @@ export function registerDiscussion(app: FastifyInstance, orgRoute: OrgRouteWrapp
   app.post('/v1/discussion/groups/:id/messages', orgRoute(async ({ tx, membership, request, reply }) => {
     const g = await groupFor(tx, membership, (request.params as { id: string }).id);
     if (g === null) return reply.code(404).send({ error: 'group not found' });
-    const b = (request.body ?? {}) as { body?: unknown; fileId?: unknown };
+    const b = (request.body ?? {}) as { body?: unknown; fileId?: unknown; moodboardId?: unknown };
     const body = typeof b.body === 'string' && b.body.trim() !== '' ? b.body.trim() : null;
     if (body !== null && body.length > 4000) return reply.code(400).send({ error: 'A message holds up to 4,000 characters.' });
     let fileId: string | null = null;
+    let fileKind: string | null = null;
     if (typeof b.fileId === 'string' && b.fileId !== '') {
       const [f] = UUID.test(b.fileId) ? await tx<{ kind: string }[]>`select kind from org_files where id = ${b.fileId}::uuid` : [];
-      if (f === undefined) return reply.code(400).send({ error: 'That picture is not one of this studio’s files.' });
-      if (f.kind !== 'picture') return reply.code(400).send({ error: 'Share a picture here.' });
+      if (f === undefined) return reply.code(400).send({ error: 'That file is not one of this studio’s files.' });
+      // Sir's 7 December attach menu: a photo or a document.
+      if (f.kind !== 'picture' && f.kind !== 'document') return reply.code(400).send({ error: 'Share a picture or a document here.' });
       fileId = b.fileId;
+      fileKind = f.kind;
     }
-    if (body === null && fileId === null) return reply.code(400).send({ error: 'Write something or add a picture.' });
-    const [msg] = await tx<{ id: string; created_at: Date }[]>`insert into discussion_messages (org_id, group_id, author_id, body, file_id)
-      values (${membership.orgId}, ${g.id}::uuid, ${membership.userId}, ${body}, ${fileId}) returning id, created_at`;
+    // A guest shares no board: the boards are the studio's.
+    const board = membership.role === 'guest' && b.moodboardId !== undefined && b.moodboardId !== null && b.moodboardId !== ''
+      ? { ok: false as const, error: 'Only the studio’s team shares its mood boards.' } : await boardFor(tx, b.moodboardId, g.project_id);
+    if (!board.ok) return reply.code(400).send({ error: board.error });
+    if (body === null && fileId === null && board.board === null) return reply.code(400).send({ error: 'Write something or add a picture.' });
+    const [msg] = await tx<{ id: string; created_at: Date }[]>`insert into discussion_messages (org_id, group_id, author_id, body, file_id, moodboard_id, moodboard_title)
+      values (${membership.orgId}, ${g.id}::uuid, ${membership.userId}, ${body}, ${fileId}, ${board.board?.id ?? null}, ${board.board?.title ?? null})
+      returning id, created_at`;
     const [me] = await tx<{ name: string; email: string }[]>`select coalesce(display_name, email) as name, email from users where id = ${membership.userId}::uuid`;
     const members = (await membersOf(tx, [g.id])).get(g.id) ?? [];
     const notice = {
       kind: 'discussion', title: `${me?.name ?? 'Someone'} in ${g.name}`,
-      body: body ?? 'Shared a picture.', link: `/discussion?project=${g.project_id}&group=${g.id}`,
+      body: body ?? (board.board !== null ? `Shared the mood board ${board.board.title}.` : fileKind === 'document' ? 'Shared a document.' : 'Shared a picture.'),
+      link: `/discussion?project=${g.project_id}&group=${g.id}`,
     };
-    await notifyUsers(tx, membership, events, publicUrl, members.flatMap((x) => (x.userId === null ? [] : [x.userId])), notice);
+    // A person who muted the room is told nothing about it (0177).
+    const muted = new Set((await tx<{ user_id: string }[]>`select user_id from discussion_mutes where group_id = ${g.id}::uuid`).map((r) => r.user_id));
+    await notifyUsers(tx, membership, events, publicUrl, members.flatMap((x) => (x.userId === null || muted.has(x.userId) ? [] : [x.userId])), notice);
     // Somebody without an account is mailed; a reply comes back to the author.
     for (const x of members) if (x.userId === null && x.email !== null) await mailNotice(tx, membership, publicUrl, x.email, { ...notice, link: null }, me?.email ?? null);
     await publish(membership, g.id, 'message');
@@ -435,4 +507,128 @@ export function registerDiscussion(app: FastifyInstance, orgRoute: OrgRouteWrapp
     await publish(membership, found.g.id, 'comment');
     return reply.code(201).send({ ok: true });
   }));
+
+  /*
+   * QUERIES (sir's 7 December room, 0177). A question in a room, open until
+   * somebody marks it answered; anyone who can read the room can ask, reply,
+   * like, answer and mark important — the room is the audience, as his page
+   * draws it. A viewer reads.
+   */
+  const readsOnly = (m: Membership): boolean => m.role === 'viewer';
+  const queryIn = async (tx: OrgTx, m: Membership, id: string): Promise<{ id: string; group_id: string } | null> => {
+    if (!UUID.test(id)) return null;
+    const [q] = await tx<{ id: string; group_id: string }[]>`select id, group_id from discussion_queries where id = ${id}::uuid`;
+    if (q === undefined) return null;
+    return (await groupFor(tx, m, q.group_id)) === null ? null : q;
+  };
+
+  app.get('/v1/discussion/groups/:id/queries', orgRoute(async ({ tx, membership, request, reply }) => {
+    const g = await groupFor(tx, membership, (request.params as { id: string }).id);
+    if (g === null) return reply.code(404).send({ error: 'group not found' });
+    const rows = await tx<{ id: string; title: string; body: string | null; state: string; important: boolean; moodboard_id: string | null; moodboard_title: string | null;
+      created_by: string; author: string; author_city: string | null; created_at: Date; answered_at: Date | null; likes: number; liked: boolean }[]>`
+      select q.id, q.title, q.body, q.state, q.important, q.moodboard_id, q.moodboard_title, q.created_by,
+             coalesce(u.display_name, u.email) as author, u.city as author_city, q.created_at, q.answered_at,
+             (select count(*)::int from discussion_query_likes l where l.query_id = q.id) as likes,
+             exists (select 1 from discussion_query_likes l where l.query_id = q.id and l.user_id = ${membership.userId}::uuid) as liked
+      from discussion_queries q join users u on u.id = q.created_by
+      where q.group_id = ${g.id}::uuid order by q.created_at desc, q.id desc`;
+    const ids = rows.map((r) => r.id);
+    const replies = ids.length === 0 ? [] : await tx<{ id: string; query_id: string; body: string; by_user: string; by: string; by_city: string | null; created_at: Date }[]>`
+      select r.id, r.query_id, r.body, r.by_user, coalesce(u.display_name, u.email) as by, u.city as by_city, r.created_at
+      from discussion_query_replies r join users u on u.id = r.by_user
+      where r.query_id = any(${ids}::uuid[]) order by r.created_at, r.id`;
+    return {
+      queries: rows.map((q) => ({
+        id: q.id, title: q.title, body: q.body ?? '', state: q.state, important: q.important,
+        moodboard: q.moodboard_title === null ? null : { id: q.moodboard_id, title: q.moodboard_title },
+        authorId: q.created_by, author: q.author, authorCity: q.author_city, at: new Date(q.created_at).toISOString(),
+        answeredAt: q.answered_at === null ? null : new Date(q.answered_at).toISOString(), likes: q.likes, liked: q.liked,
+        replies: replies.filter((r) => r.query_id === q.id).map((r) => ({
+          id: r.id, body: r.body, authorId: r.by_user, author: r.by, authorCity: r.by_city, at: new Date(r.created_at).toISOString(),
+        })),
+      })),
+    };
+  }));
+
+  app.post('/v1/discussion/groups/:id/queries', orgRoute(async ({ tx, membership, request, reply }) => {
+    if (readsOnly(membership)) return reply.code(403).send({ error: 'A viewer reads the room.' });
+    const g = await groupFor(tx, membership, (request.params as { id: string }).id);
+    if (g === null) return reply.code(404).send({ error: 'group not found' });
+    const b = (request.body ?? {}) as { title?: unknown; body?: unknown; important?: unknown; moodboardId?: unknown };
+    const title = typeof b.title === 'string' ? b.title.trim() : '';
+    if (title === '' || title.length > 200) return reply.code(400).send({ error: 'Your question, in one line (200 characters or fewer).' });
+    const body = typeof b.body === 'string' && b.body.trim() !== '' ? b.body.trim() : null;
+    if (body !== null && body.length > 4000) return reply.code(400).send({ error: 'The details hold up to 4,000 characters.' });
+    if (b.important !== undefined && typeof b.important !== 'boolean') return reply.code(400).send({ error: 'important is true or false' });
+    const board = membership.role === 'guest' && b.moodboardId !== undefined && b.moodboardId !== null && b.moodboardId !== ''
+      ? { ok: false as const, error: 'Only the studio’s team shares its mood boards.' } : await boardFor(tx, b.moodboardId, g.project_id);
+    if (!board.ok) return reply.code(400).send({ error: board.error });
+    const [q] = await tx<{ id: string }[]>`insert into discussion_queries (org_id, group_id, title, body, important, moodboard_id, moodboard_title, created_by)
+      values (${membership.orgId}, ${g.id}::uuid, ${title}, ${body}, ${b.important === true}, ${board.board?.id ?? null}, ${board.board?.title ?? null}, ${membership.userId})
+      returning id`;
+    const [me] = await tx<{ name: string }[]>`select coalesce(display_name, email) as name from users where id = ${membership.userId}::uuid`;
+    const members = (await membersOf(tx, [g.id])).get(g.id) ?? [];
+    const muted = new Set((await tx<{ user_id: string }[]>`select user_id from discussion_mutes where group_id = ${g.id}::uuid`).map((r) => r.user_id));
+    await notifyUsers(tx, membership, events, publicUrl, members.flatMap((x) => (x.userId === null || muted.has(x.userId) ? [] : [x.userId])), {
+      kind: 'discussion', title: `${me?.name ?? 'Someone'} asked in ${g.name}`, body: title, link: `/discussion?project=${g.project_id}&group=${g.id}`,
+    });
+    await publish(membership, g.id, 'query');
+    return reply.code(201).send({ id: q?.id });
+  }));
+
+  app.patch('/v1/discussion/queries/:id', orgRoute(async ({ tx, membership, request, reply }) => {
+    if (readsOnly(membership)) return reply.code(403).send({ error: 'A viewer reads the room.' });
+    const q = await queryIn(tx, membership, (request.params as { id: string }).id);
+    if (q === null) return reply.code(404).send({ error: 'query not found' });
+    const b = (request.body ?? {}) as { state?: unknown; important?: unknown };
+    if (b.state !== undefined && b.state !== 'open' && b.state !== 'answered') return reply.code(400).send({ error: 'state must be open or answered' });
+    if (b.important !== undefined && typeof b.important !== 'boolean') return reply.code(400).send({ error: 'important is true or false' });
+    if (b.state === 'answered') await tx`update discussion_queries set state = 'answered', answered_at = coalesce(answered_at, now()) where id = ${q.id}::uuid`;
+    if (b.state === 'open') await tx`update discussion_queries set state = 'open', answered_at = null where id = ${q.id}::uuid`;
+    if (typeof b.important === 'boolean') await tx`update discussion_queries set important = ${b.important} where id = ${q.id}::uuid`;
+    await publish(membership, q.group_id, 'query');
+    const [now] = await tx<{ state: string; important: boolean }[]>`select state, important from discussion_queries where id = ${q.id}::uuid`;
+    return { id: q.id, state: now?.state, important: now?.important };
+  }));
+
+  app.post('/v1/discussion/queries/:id/replies', orgRoute(async ({ tx, membership, request, reply }) => {
+    if (readsOnly(membership)) return reply.code(403).send({ error: 'A viewer reads the room.' });
+    const q = await queryIn(tx, membership, (request.params as { id: string }).id);
+    if (q === null) return reply.code(404).send({ error: 'query not found' });
+    const body = (request.body as { body?: unknown } | null)?.body;
+    if (typeof body !== 'string' || body.trim() === '' || body.trim().length > 2000) return reply.code(400).send({ error: 'Write the reply (2,000 characters or fewer).' });
+    const [r] = await tx<{ id: string }[]>`insert into discussion_query_replies (org_id, query_id, body, by_user)
+      values (${membership.orgId}, ${q.id}::uuid, ${body.trim()}, ${membership.userId}) returning id`;
+    await publish(membership, q.group_id, 'query');
+    return reply.code(201).send({ id: r?.id });
+  }));
+
+  for (const method of ['PUT', 'DELETE'] as const) {
+    app.route({ method, url: '/v1/discussion/queries/:id/like', handler: orgRoute(async ({ tx, membership, request, reply }) => {
+      if (readsOnly(membership)) return reply.code(403).send({ error: 'A viewer reads the room.' });
+      const q = await queryIn(tx, membership, (request.params as { id: string }).id);
+      if (q === null) return reply.code(404).send({ error: 'query not found' });
+      if (method === 'PUT') {
+        await tx`insert into discussion_query_likes (org_id, query_id, user_id) values (${membership.orgId}, ${q.id}::uuid, ${membership.userId})
+                 on conflict (query_id, user_id) do nothing`;
+      } else {
+        await tx`delete from discussion_query_likes where query_id = ${q.id}::uuid and user_id = ${membership.userId}::uuid`;
+      }
+      const [n] = await tx<{ likes: number }[]>`select count(*)::int as likes from discussion_query_likes where query_id = ${q.id}::uuid`;
+      await publish(membership, q.group_id, 'query');
+      return { likes: n?.likes ?? 0, liked: method === 'PUT' };
+    }) });
+    app.route({ method, url: '/v1/discussion/groups/:id/mute', handler: orgRoute(async ({ tx, membership, request, reply }) => {
+      const g = await groupFor(tx, membership, (request.params as { id: string }).id);
+      if (g === null) return reply.code(404).send({ error: 'group not found' });
+      if (method === 'PUT') {
+        await tx`insert into discussion_mutes (org_id, group_id, user_id) values (${membership.orgId}, ${g.id}::uuid, ${membership.userId})
+                 on conflict (group_id, user_id) do nothing`;
+      } else {
+        await tx`delete from discussion_mutes where group_id = ${g.id}::uuid and user_id = ${membership.userId}::uuid`;
+      }
+      return { muted: method === 'PUT' };
+    }) });
+  }
 }

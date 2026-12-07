@@ -65,6 +65,7 @@ import { registerProductionRecords } from './routes/production-records.js';
 import { registerKnowledge } from './routes/knowledge.js';
 import { registerInvitations } from './routes/invitations.js';
 import { registerDiscussion } from './routes/discussion.js';
+import { registerPeopleStudio } from './routes/people-studio.js';
 import { registerMadeToMeasure } from './routes/made-to-measure.js';
 import { registerMeasurementLibrary } from './routes/measurement-library.js';
 import { registerCommunity } from './routes/community.js';
@@ -1034,6 +1035,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   // The teacher's Measurement Library (27 November 2026, 0142): size profiles, project sets, the size chart, the training video.
   registerMeasurementLibrary(app, orgRoute);
   registerCommunity(app, orgRoute, storage);
+  // 0177 · sir's 7 December People pages: who is active now, the Global forum, the tailor directory, crew requirements.
+  registerPeopleStudio(app, orgRoute, storage);
   registerMessaging(app, orgRoute, events, { publicUrl: options.publicUrl ?? 'http://localhost:3000' });
   // 0152 · the teacher's Consult us, and a person's own call requests; 0153 · his Notepad.
   registerConsult(app, orgRoute);

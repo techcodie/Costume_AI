@@ -36,7 +36,7 @@ export const ACTIONS: readonly PaletteAction[] = [
   { key: 'upload-script', label: 'Upload a script', words: 'screenplay parse import', roles: STUDIO, run: { kind: 'go', href: '/scene' } },
   { key: 'tailor-request', label: 'Send a tailor request', words: 'workshop tailor new request', roles: STUDIO, run: { kind: 'go', href: '/tailor-requests?new=1' } },
   { key: 'new-moodboard', label: 'New moodboard', words: 'board references create', roles: STUDIO, run: { kind: 'go', href: '/moodboards' } },
-  { key: 'post-lead', label: 'Post a lead', words: 'gig hire freelancer job', roles: ['designer', 'production'], run: { kind: 'go', href: '/gigs?post=1' } },
+  { key: 'post-lead', label: 'Post a lead', words: 'gig hire freelancer job', roles: ['designer', 'production'], run: { kind: 'go', href: '/gigs?tab=leads&post=1' } },
   { key: 'proposal', label: 'Prepare a proposal', words: 'pitch house quote', roles: STUDIO, run: { kind: 'go', href: '/designer/proposal' } },
   { key: 'book-call', label: 'Book a call', words: 'schedule meeting help', roles: EVERYONE, run: { kind: 'helper', question: 'Schedule a call' } },
   { key: 'email-team', label: 'Email our team', words: 'mail help support', roles: EVERYONE, run: { kind: 'helper', question: 'Email our team' } },

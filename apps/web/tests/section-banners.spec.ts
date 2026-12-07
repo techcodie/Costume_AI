@@ -25,8 +25,6 @@ const ROUTE: Record<string, string> = {
   patterns: '/designer/patterns',
   'dh-articles': '/designer/articles',
   shop: '/shop',
-  discussion: '/discussion',
-  'graphic-designers': '/graphic-designers',
   marketplace: '/marketplace',
   content: '/content',
 };
@@ -34,8 +32,9 @@ const ROUTE: Record<string, string> = {
 test('each kept banner shows the HTML’s title, sentence and three tiles; the rest keep their steps', async ({ page, context }) => {
   // Every kept banner has a page to be checked on: none is listed and never looked at — except a page the
   // teacher's design now heads itself (2 December 2026: the Production House Directory, Projects and
-  // Characters), whose banner sentence still serves the sign-in (lib/sign-in.ts) and is drawn on no page.
-  const HEADED_BY_HIS_DESIGN = new Set(['houses', 'projects', 'characters']);
+  // Characters; 7 December 2026: the Community's Discussion room and Designer directory), whose banner sentence
+  // still serves the sign-in (lib/sign-in.ts) and is drawn on no page.
+  const HEADED_BY_HIS_DESIGN = new Set(['houses', 'projects', 'characters', 'discussion', 'graphic-designers']);
   expect(Object.keys(SECTION_BANNERS).filter((k) => !HEADED_BY_HIS_DESIGN.has(k)).sort()).toEqual(Object.keys(ROUTE).sort());
   const org = await seedOrg('section-banners');
   await useSession(context, org);

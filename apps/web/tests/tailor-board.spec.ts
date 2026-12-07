@@ -50,7 +50,7 @@ test('the workshop drags a card from New to Quoted: the column, the tile and the
 test('a production moves a card with “Move to…”, no dragging, and the tiles follow', async ({ context, page }) => {
   const w = await workshopIn(context, 'board-keys');
   const id = await insertRequest(w, { subject: 'Evening gown — full make', status: 'in_progress', dueOn: null });
-  await page.goto('/tailor-requests');
+  await page.goto('/tailor-requests?tab=requests');
   await page.getByTestId('trq-tab-board').click();
   await expect(page.getByTestId('trq-board')).toHaveAttribute('data-phase', 'ready');
   await expect(page.getByTestId('trq-col-in_progress').locator(`[data-request="${id}"]`)).toHaveCount(1);
