@@ -13,6 +13,7 @@
  *
  * Only publishing makes something public. Every count is what the server holds.
  */
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
 import { TALENT_CHANGED_EVENT } from '../lib/talent-events';
@@ -48,7 +49,8 @@ const errorOf = (b: Json): string => (typeof b['error'] === 'string' ? b['error'
 const money = (minor: number | null, currency: string | null): string => (minor === null || currency === null ? 'Price on request'
   : new Intl.NumberFormat('en-IN', { style: 'currency', currency, maximumFractionDigits: 0 }).format(minor / 100));
 
-interface Published { id: string; publicId: string; hidden: boolean }
+/** 0168: a published listing also says where it stands with the platform's reviewers. */
+interface Published { id: string; publicId: string; hidden: boolean; review?: 'pending' | 'approved' | 'rejected' }
 
 /** Publish / Unpublish rows for your own items, with what an admin hid said plainly. */
 function PublishRows({ kind, items, published, reload, label }: {
@@ -68,9 +70,12 @@ function PublishRows({ kind, items, published, reload, label }: {
           {items.map((i) => {
             const p = published.find((x) => x.id === i.id);
             return (
-              <li key={i.id} data-testid="publish-row" data-item={i.id} data-state={p === undefined ? 'private' : p.hidden ? 'hidden' : 'published'}>
+              <li key={i.id} data-testid="publish-row" data-item={i.id}
+                data-state={p === undefined ? 'private' : p.hidden ? 'hidden' : p.review === 'pending' ? 'pending' : p.review === 'rejected' ? 'rejected' : 'published'}>
                 <b>{i.title}</b>{' '}
-                {p === undefined ? <small>Only your studio sees it.</small> : p.hidden ? <small>Taken down by the platform&rsquo;s moderators.</small> : <small>Every studio sees it.</small>}{' '}
+                {p === undefined ? <small>Only your studio sees it.</small> : p.hidden ? <small>Taken down by the platform&rsquo;s moderators.</small>
+                  : p.review === 'pending' ? <small data-testid="publish-pending">Waiting for the platform&rsquo;s review: other studios see it once it is approved.</small>
+                    : p.review === 'rejected' ? <small>Not approved by the platform&rsquo;s reviewers.</small> : <small>Every studio sees it.</small>}{' '}
                 {p === undefined
                   ? <button type="button" className="button button--ghost button--sm" disabled={!i.can} title={i.can ? undefined : i.why} onClick={() => { void act(i.id, 'publish'); }} data-testid="publish-go">Publish to every studio</button>
                   : <button type="button" className="button button--ghost button--sm" onClick={() => { void act(i.id, 'unpublish'); }} data-testid="publish-undo">Unpublish</button>}
@@ -154,7 +159,11 @@ function ProfileCard({ p }: { p: PublicProfile }): React.ReactElement {
 
 /* ── marketplace ── */
 
-interface PublicListing { id: string; title: string; description: string; maker: string; priceMinor: number; currency: string; category: string; studio: string; mine: boolean }
+interface PublicListing {
+  id: string; title: string; description: string; maker: string; priceMinor: number; currency: string; category: string; studio: string; mine: boolean;
+  /** 0168 · rent or sell, and the city. */
+  offer: 'rent' | 'sell'; city: string;
+}
 
 export function MarketShared(): React.ReactElement {
   const { data, error, reload } = useRead<Json>(['/api/market/listings', '/api/published/listing', '/api/market/public']);
@@ -168,7 +177,7 @@ export function MarketShared(): React.ReactElement {
         <h3 className="know__h">Shared with every studio</h3>
         <PublishRows kind="listing" reload={reload} published={mine.published}
           items={own.listings.map((l) => ({ id: String(l['id']), title: String(l['title']), can: l['status'] === 'listed', why: 'List it first: only a listed piece is published.' }))}
-          label="Enquiries from other studios arrive below, with who sent them." />
+          label="Enquiries from other studios arrive below, with who sent them. When the platform reviews new listings, a published piece waits for approval before other studios see it." />
       </section>
       <section className="know__panel" aria-label="From other studios">
         <h3 className="know__h">From other studios <span>{others.length}</span></h3>
@@ -181,7 +190,7 @@ export function MarketShared(): React.ReactElement {
   );
 }
 
-function ListingCard({ l }: { l: PublicListing }): React.ReactElement {
+export function ListingCard({ l, linked = true }: { l: PublicListing; linked?: boolean }): React.ReactElement {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<'buy' | 'custom'>('buy');
   const [message, setMessage] = useState('');
@@ -194,8 +203,11 @@ function ListingCard({ l }: { l: PublicListing }): React.ReactElement {
   return (
     <li className="gig__card" data-testid="public-listing" data-listing={l.id}>
       <div className="gig__top"><span className="know__badge">{l.category}</span><small>{l.studio}</small></div>
-      <h3 className="gig__title">{l.title}</h3>
-      <p className="gig__meta"><span>{money(l.priceMinor, l.currency)}</span>{l.maker === '' ? null : <span>{l.maker}</span>}</p>
+      {/* 0168: opening a listing from another studio is a view, which its seller's and sir's Marketplace count. */}
+      <h3 className="gig__title">{linked ? <Link href={`/marketplace/shared/${encodeURIComponent(l.id)}`} data-testid="public-listing-open">{l.title}</Link> : l.title}</h3>
+      <p className="gig__meta"><span>{money(l.priceMinor, l.currency)}{l.offer === 'rent' ? ' / day' : ''}</span>
+        <span data-testid="public-listing-offer">{l.offer === 'rent' ? 'For rent' : 'For sale'}</span>
+        {l.city === '' ? null : <span>{l.city}</span>}{l.maker === '' ? null : <span>{l.maker}</span>}</p>
       {l.description === '' ? null : <p className="gig__brief">{l.description}</p>}
       {open ? (
         <div>
