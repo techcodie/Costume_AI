@@ -51,10 +51,11 @@ test('a member who is not a platform administrator is refused both admin pages, 
   const org = await seedOrg('admin-care-refused');
   await useSession(context, org);
   await page.goto('/admin/settings');
-  await expect(page.getByTestId('admin-care-refused')).toHaveText(ADMIN_ONLY);
+  // Sir's CMS answers the whole panel at once, before any page (app/admin/layout.tsx).
+  await expect(page.getByTestId('admin-refused')).toHaveText(ADMIN_ONLY);
   await expect(page.getByTestId('admin-care-input')).toHaveCount(0);
   await page.goto('/admin/training');
-  await expect(page.getByTestId('admin-training-refused')).toHaveText(ADMIN_ONLY);
+  await expect(page.getByTestId('admin-refused')).toHaveText(ADMIN_ONLY);
   await expect(page.getByTestId('admin-training-form')).toHaveCount(0);
 });
 
@@ -78,6 +79,7 @@ test('changing an email in admin changes /care after a reload; the phone appears
   };
   try {
     await page.goto('/admin/settings');
+    await page.getByRole('tab', { name: /Company and policies/ }).click();
     await expect(field('care.emailDesigner').getByTestId('admin-care-input')).toHaveValue(DESIGN.designer);
     await expect(field('care.phone').getByTestId('admin-care-input')).toHaveValue('');
 
@@ -106,6 +108,7 @@ test('changing an email in admin changes /care after a reload; the phone appears
 
     // Cleared in admin, the phone row is gone again.
     await page.goto('/admin/settings');
+    await page.getByRole('tab', { name: /Company and policies/ }).click();
     await save('care.phone', '');
     await page.goto('/care');
     await expect(page.getByTestId('care-contact')).toHaveCount(3);

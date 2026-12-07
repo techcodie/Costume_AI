@@ -3,10 +3,10 @@
  *
  * Asserted:
  *   - an ordinary studio owner opening /admin reads the server's refusal;
- *   - a platform admin has one menu for the console, and the overview's
- *     count of people equals the rows, read first;
- *   - disabling a person without a reason is refused with the sentence; with
- *     one, the person is disabled and the audit log shows the reason;
+ *   - a platform admin has sir's one sidebar, and his Dashboard's count of
+ *     registered users equals the rows, read first;
+ *   - suspending a person waits for a reason; with one, the person is
+ *     suspended and his audit log shows the reason;
  *   - a feature switched off shows its sentence where the feature lives, in
  *     place of the screen's button (the leads board);
  *   - an announcement made in sir's CMS (Menus and pages → Announcements,
@@ -51,37 +51,38 @@ test('a platform admin runs the service from one menu: counts, a reason for ever
   await withOwner(async (sql) => { await sql`update users set is_platform_admin = true where id = ${admin.userId}::uuid`; });
   await useSession(context, admin);
 
-  // One menu.
+  // One menu: sir's sidebar, his eight groups and their twenty-eight pages (docs/cms.md).
   const people = await withOwner(async (sql) => Number((await sql<{ n: string }[]>`select count(*)::text as n from users`)[0]?.n ?? '-1'));
   await page.goto('/admin');
-  await expect(page.getByTestId('admin-menu').locator('a')).toHaveCount(13);
-  await expect(page.getByTestId('admin-overview-people')).toHaveText(String(people));
+  await expect(page.getByTestId('cms-root').locator('[data-nav]')).toHaveCount(28);
+  await expect(page.getByTestId('kpi-users-value')).toHaveText(people.toLocaleString('en-IN'));
 
-  // A person: disabled only with a reason, and the log keeps it.
-  await page.goto('/admin/people');
-  await page.getByTestId('admin-people-q').pressSequentially('console-target');
-  await page.getByTestId('admin-people-search').click();
-  const row = page.locator(`[data-testid="admin-person"][data-person="${target.userId}"]`);
+  // A person: suspended only with a reason, and the log keeps it.
+  await page.goto('/admin/users');
+  await page.getByTestId('cms-search-users').pressSequentially('console-target');
+  const row = page.locator(`[data-testid="cms-table-users"] tr[data-row="${target.userId}"]`);
   await expect(row).toHaveCount(1);
-  await row.getByTestId('admin-person-open').click();
-  await page.getByTestId('admin-person-disable').click();
-  await expect(page.getByTestId('admin-people-problem')).toHaveText('Give a reason — it is kept in the audit log.');
-  await page.getByTestId('admin-reason').pressSequentially('Chargeback fraud report');
-  await page.getByTestId('admin-person-disable').click();
-  await expect(page.getByTestId('admin-person-enable')).toBeVisible();
+  await row.click();
+  await page.getByTestId('cms-user-suspend').click();
+  // His "Are you sure?" waits for the reason: three characters at least.
+  await expect(page.getByTestId('cms-confirm-yes')).toBeDisabled();
+  await page.locator('#cms-confirm-why').pressSequentially('Chargeback fraud report');
+  await page.getByTestId('cms-confirm-yes').click();
+  await expect(page.getByTestId('cms-user-reactivate')).toBeVisible();
   expect(await withOwner(async (sql) => (await sql<{ disabled: boolean }[]>`select disabled_at is not null as disabled from users where id = ${target.userId}::uuid`)[0]?.disabled)).toBe(true);
   await page.goto('/admin/audit');
-  await page.getByTestId('admin-audit-action').pressSequentially('user.disable');
-  await page.getByTestId('admin-audit-filter').click();
-  await expect(page.getByTestId('admin-audit-entry').filter({ hasText: target.userId })).toHaveCount(1);
-  await expect(page.getByTestId('admin-audit-entry').filter({ hasText: target.userId }).getByTestId('admin-audit-reason')).toHaveText('“Chargeback fraud report”');
+  await page.getByTestId('cms-search-au').pressSequentially(target.userId);
+  const entry = page.getByTestId('cms-table-au').locator('tbody tr').filter({ hasText: 'Suspended user' });
+  await expect(entry).toHaveCount(1);
+  await expect(entry).toContainText('Chargeback fraud report');
 
   // A switch, off: the leads board says so in place of the board.
-  await page.goto('/admin/features');
-  await page.getByTestId('admin-reason').pressSequentially('Moderation backlog');
-  const boards = page.locator('[data-testid="admin-feature"][data-feature="publicBoards"]');
-  await boards.getByTestId('admin-feature-flip').click();
-  await expect(boards).toHaveAttribute('data-on', 'false');
+  await page.goto('/admin/settings');
+  await page.getByRole('tab', { name: /Feature flags/ }).click();
+  const boards = page.locator('[data-switch="publicBoards"]');
+  await boards.locator('input[type=checkbox]').click();
+  await expect(boards.locator('input[type=checkbox]')).not.toBeChecked();
+  await expect.poll(async () => withOwner(async (sql) => (await sql<{ v: string }[]>`select value::text as v from platform_settings where key = 'feature.publicBoards'`)[0]?.v)).toBe('false');
   const studio = await seedOrg('console-studio');
   const other = await browser.newContext();
   try {

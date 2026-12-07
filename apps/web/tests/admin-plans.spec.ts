@@ -42,7 +42,9 @@ test.describe('platform administration', () => {
     await expect(anon.getByTestId('legal-preparing')).toHaveText('This page is being prepared.');
 
     await useSession(context, admin);
-    await page.goto('/admin/orgs');
+    // The console's organisations live in sir's Settings, Plans and quotas (docs/cms.md).
+    await page.goto('/admin/settings');
+    await page.getByRole('tab', { name: /Plans and quotas/ }).click();
     const row = page.locator(`[data-testid="admin-org"][data-org="${customer.orgId}"]`);
     await expect(row.getByTestId('admin-org-plan')).toHaveText('Plus');
     await expect(row.getByTestId('admin-org-status')).toContainText('Trial · ends');
@@ -56,6 +58,7 @@ test.describe('platform administration', () => {
       select round(extract(epoch from trial_ends_at - now()) / 86400)::int as days from subscriptions where org_id = ${customer.orgId}`)[0]?.days)).toBe(32);
 
     await page.goto('/admin/settings');
+    await page.getByRole('tab', { name: /Company and policies/ }).click();
     const refunds = page.locator('[data-testid="admin-setting"][data-key="legal.refunds"]');
     await page.getByTestId('admin-settings-reason').pressSequentially('The lawyer approved it');
     await refunds.getByTestId('admin-setting-input').fill('Refunds within seven days of a payment.\n\nWrite to us to ask for one.');
@@ -73,7 +76,7 @@ test.describe('platform administration', () => {
     const memberPage = await member.newPage();
     await memberPage.goto('/admin/orgs');
     // Prompt 16: the console refuses anyone else before a route is reached, in one sentence.
-    await expect(memberPage.getByTestId('admin-orgs-refused')).toHaveText('The platform console is for the platform’s administrators.');
+    await expect(memberPage.getByTestId('admin-refused')).toHaveText('The platform console is for the platform’s administrators.');
     await member.close();
   });
 });
