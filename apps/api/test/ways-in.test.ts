@@ -105,8 +105,13 @@ beforeAll(async () => {
 
 afterAll(async () => { await app?.close(); });
 
-/** Anything whose path suggests it brings a user or a tenant into existence. */
-const CREATES_AN_IDENTITY = /(^|\/)(users?|accounts?|signup|sign-up|register|registration|invitations?|invites?|orgs?|organisations?|organizations?|tenants?|memberships?)(\/|$)/i;
+/**
+ * Anything whose path suggests it brings a user or a tenant into existence.
+ * `houses?` since sir's CMS (0170): there a studio is a "production house",
+ * and his Add production house makes one — a scan that knew only "orgs" would
+ * not have seen it.
+ */
+const CREATES_AN_IDENTITY = /(^|\/)(users?|accounts?|signup|sign-up|register|registration|invitations?|invites?|orgs?|organisations?|organizations?|tenants?|memberships?|houses?)(\/|$)/i;
 
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH']);
 
@@ -198,9 +203,32 @@ describe('the ways in are exactly these', () => {
    *   POST  /v1/org/ownership                   change between two people who are already members), and the printed
    *   POST  /v1/org/ownership/accept            name. None creates a person, a membership or a tenant.
    *   PUT   /v1/org/branding
+   *   POST  /v1/admin/cms/users             (sir's CMS, 0170) Add user and Add production house: THE TWO THAT CREATE.
+   *   POST  /v1/admin/cms/houses              Each makes a person and their studio, for a platform administrator
+   *                                           whose role holds the Users module only (app.require_cms), audited,
+   *                                           and the person chooses their own password from an emailed link.
+   *   PATCH /v1/admin/cms/users/:id         (sir's CMS, 0165/0170) an existing person's details, their account
+   *   POST  /v1/admin/cms/users/:id/suspend   suspended or reactivated, a reset link for it, the same for many
+   *   POST  /v1/admin/cms/users/:id/activate  at once; an existing house's verification, and read-only on it.
+   *   POST  /v1/admin/cms/users/:id/password-link  None creates a person, a membership or a tenant.
+   *   POST  /v1/admin/cms/users/bulk
+   *   PATCH /v1/admin/cms/houses/:id
+   *   POST  /v1/admin/cms/houses/:id/suspend
+   *   POST  /v1/admin/cms/houses/:id/activate
+   *   POST  /v1/portal/house/proposals/:projectId  matched by "house": a guest's answer to a proposal; creates nothing
    */
   const WAYS_IN = [
+    'PATCH /v1/admin/cms/houses/:id',
+    'PATCH /v1/admin/cms/users/:id',
     'PATCH /v1/me/account',
+    'POST /v1/admin/cms/houses',
+    'POST /v1/admin/cms/houses/:id/activate',
+    'POST /v1/admin/cms/houses/:id/suspend',
+    'POST /v1/admin/cms/users',
+    'POST /v1/admin/cms/users/:id/activate',
+    'POST /v1/admin/cms/users/:id/password-link',
+    'POST /v1/admin/cms/users/:id/suspend',
+    'POST /v1/admin/cms/users/bulk',
     'POST /v1/admin/orgs/:orgId/read-only',
     'POST /v1/admin/orgs/:orgId/trial',
     'POST /v1/auth/signup',
@@ -210,6 +238,7 @@ describe('the ways in are exactly these', () => {
     'POST /v1/org/invitations/:id/resend',
     'POST /v1/org/ownership',
     'POST /v1/org/ownership/accept',
+    'POST /v1/portal/house/proposals/:projectId',
     'POST /v1/projects/:id/invitations',
     'PUT /v1/admin/orgs/:orgId/limits',
     'PUT /v1/admin/orgs/:orgId/plan',
