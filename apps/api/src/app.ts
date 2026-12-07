@@ -97,6 +97,7 @@ import { registerPlans } from './routes/plans.js';
 import { registerAdminPlans } from './routes/admin-plans.js';
 import { registerAdminConsole } from './routes/admin-console.js';
 import { registerCms } from './routes/cms.js';
+import { registerMeCms } from './routes/me-cms.js';
 import { registerOrgConsole } from './routes/org-console.js';
 import { registerOrgData } from './routes/org-data.js';
 import { createOrgJobs, type OrgJobs } from './org/jobs.js';
@@ -1101,6 +1102,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerAdminConsole(app, orgRoute, sql, { sessions, ...(options.now === undefined ? {} : { now: () => new Date((options.now as () => number)()) }) });
   // Sir's 7 December admin panel (docs/cms.md): its foundation, then one route file per group of his pages.
   registerCms(app, orgRoute, { publicUrl: options.publicUrl ?? 'http://localhost:3000' });
+  registerMeCms(app, orgRoute, storage);
   // Update 5, Prompt 16a: the studio's control room.
   const presence = presenceFrom(options.environment ?? process.env, {
     mail: options.mail != null, razorpay: options.razorpay != null, stock: (options.stock ?? null) !== null,
