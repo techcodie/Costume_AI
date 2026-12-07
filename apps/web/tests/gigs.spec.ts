@@ -19,7 +19,7 @@ test('a lead posted by one studio is applied to by another, decided, and withdra
   const b = await seedOrg('leads-b');
   await useSession(context, a);
 
-  await page.goto('/gigs');
+  await page.goto('/gigs?tab=leads');
   await expect(page.getByTestId('gigs-shared')).toContainText('Every studio sees this board');
   await page.getByTestId('gigs-post').click();
   await expect(page.getByTestId('gig-form-contactEmail')).toHaveValue(`leads-a-${a.orgId}@e2e.test`);
@@ -50,7 +50,7 @@ test('a lead posted by one studio is applied to by another, decided, and withdra
   try {
     await useSession(other, b);
     const bp = await other.newPage();
-    await bp.goto('/gigs');
+    await bp.goto('/gigs?tab=leads');
     const card = bp.locator(`[data-testid="gig"][data-gig="${publicId}"]`);
     await expect(card).toHaveCount(1);
     await expect(card).toHaveAttribute('data-mine', 'false');
@@ -77,14 +77,14 @@ test('a lead posted by one studio is applied to by another, decided, and withdra
     await page.locator('[data-testid="gig-applicant-set"][data-to="shortlisted"]').click();
     await expect(page.getByTestId('gig-applicant')).toHaveAttribute('data-status', 'shortlisted');
 
-    await bp.goto('/gigs');
+    await bp.goto('/gigs?tab=leads');
     await expect(card.getByRole('link', { name: 'Applied · Shortlisted' })).toBeVisible();
     await expect(bp.getByTestId('gigs-kpi-applied')).toHaveText('1');
     // Another studio's lead does not show its applicant count to B.
     await expect(card.getByTestId('gig-applied-count')).toHaveCount(0);
 
     // A's board counts the application to A's lead, on the tile and on the card.
-    await page.goto('/gigs');
+    await page.goto('/gigs?tab=leads');
     await expect(page.getByTestId('gigs-kpi-applications')).toHaveText('1');
     await expect(page.locator(`[data-testid="gig"][data-gig="${publicId}"]`).getByTestId('gig-applied-count')).toHaveText('1 applied');
     await page.goto(`/gigs/${publicId}`);
@@ -105,7 +105,7 @@ test('a lead posted by one studio is applied to by another, decided, and withdra
 test('gigs kept in this browser arrive unpublished, and Publish puts one on the board', async ({ page, context }) => {
   const org = await seedOrg('leads-kept');
   await useSession(context, org);
-  await page.goto('/gigs');
+  await page.goto('/gigs?tab=leads');
   await keep(page, `org:${org.orgId}:gigs`, [{
     id: 'kept-1', title: 'Poster for a period drama', category: 'Graphic designers', budget: '₹25,000', neededBy: '', place: 'Remote',
     brief: 'A one-sheet.', needs: [], deliverables: ['A1 poster'], refs: [], contact: { name: '', role: '', email: '', phone: '' }, postedAt: new Date().toISOString(),

@@ -94,7 +94,7 @@ test('a platform admin runs the service from one menu: counts, a reason for ever
   try {
     await useSession(other, studio);
     const op = await other.newPage();
-    await op.goto('/gigs');
+    await op.goto('/gigs?tab=leads');
     await expect(op.getByTestId('feature-off')).toHaveText(FEATURE_OFF);
     await expect(op.getByTestId('gigs-post')).toHaveCount(0);
 
