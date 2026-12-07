@@ -47,7 +47,7 @@ test('moodboards: the teacher’s Moodboard Studio holds the designer’s own bo
   });
   const made = await page.request.post('/api/reference-boards', { data: { name: 'Lead — palette and texture', projectLabel: 'Second Feature' } });
   const board = (await made.json()) as { id: string };
-  await page.goto('/designer/moodboards');
+  await page.goto('/designer/moodboards?tab=reference');
   await expect(page.locator(`[data-testid="mtm-mood-card"][data-board="${board.id}"]`)).toContainText('Lead — palette and texture');
   await expect(page.getByTestId('mtm-mood-card')).toHaveCount(1);
   await expect(page.getByTestId('mtm-moods')).not.toContainText('Dragutin palette');
@@ -313,7 +313,7 @@ test('at 390px nothing scrolls sideways on the Create screens', async ({ page, c
   const org = await signedIn(page, context, 'dcr-390');
   await people(org);
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const [route, ready] of [['/designer/moodboards', 'mtm-moods'], ['/designer/made-to-measure', 'mtm-studio'],
+  for (const [route, ready] of [['/designer/moodboards?tab=reference', 'mtm-moods'], ['/designer/made-to-measure', 'mtm-studio'],
     ['/designer/measurements', 'ml-summary'], ['/designer/styling', 'styling'], ['/designer/tech-packs', 'tech-packs']] as const) {
     await page.goto(route);
     await expect(page.getByTestId(ready)).toBeVisible();

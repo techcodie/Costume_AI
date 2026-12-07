@@ -1,18 +1,24 @@
 /**
- * THE LIBRARY (preview36 layer 36): everything a designer saves, in folders,
- * each opening the page that holds it (components/LibraryFolders.tsx).
+ * MY LIBRARY — sir's 7 December "My Library" (components/commerce/LibraryStudio.tsx): every folder counted from the
+ * table that holds it, storage against the plan, his filters, sort and search, and Upload (GET /api/library/*).
+ * `?folder=<key>` opens one folder.
  *
- * The folders the team's tables hold are counted here, from the API; each
- * count fails on its own and says so, never as a 0. The folders kept in this
- * browser are counted there.
+ * The preview36 folders this page showed before (components/LibraryFolders.tsx: training videos, knowledge base,
+ * saved links, inspiration, glossary, image briefs, e-commerce bookmarks, favourite brands, closet) are kept at
+ * `?tab=saved`, linked from his page, so nothing that worked is lost.
  */
+import Link from 'next/link';
+
 import { LibraryFolders, type SavedCounts } from '../../components/LibraryFolders';
 import { PageShell } from '../../components/PageShell';
 import { NoSession } from '../../components/StatePanels';
+import { LibraryStudio } from '../../components/commerce/LibraryStudio';
 import type { Session } from '../../lib/api';
 import { apiFetch, readSession } from '../../lib/proxy';
 
 export const dynamic = 'force-dynamic';
+
+const FOLDER = /^[a-z][a-z-]{1,40}$/;
 
 async function countOf(session: Session, path: string): Promise<number | null> {
   try {
@@ -23,10 +29,19 @@ async function countOf(session: Session, path: string): Promise<number | null> {
   }
 }
 
-export default async function Library(): Promise<React.ReactElement> {
+export default async function Library({ searchParams }: { searchParams: Promise<{ tab?: string; folder?: string }> }): Promise<React.ReactElement> {
+  const { tab, folder } = await searchParams;
   const session = await readSession();
   if (session === null) {
     return <PageShell active="my-library" title={<><em>Library</em></>} crumb="Not signed in"><NoSession /></PageShell>;
+  }
+  if (tab !== 'saved') {
+    return (
+      <PageShell active="my-library" title={<><em>My Library</em></>} crumb="Everything you have uploaded, downloaded or created" bare>
+        <LibraryStudio startFolder={typeof folder === 'string' && FOLDER.test(folder) ? folder : null} />
+        <p className="sv-lb-more"><Link href="/library?tab=saved" data-testid="library-saved-link">Saved links, references, glossary, closet and brands</Link> are in their own folders.</p>
+      </PageShell>
+    );
   }
   const [links, shops, brands, closet, notes] = await Promise.all([
     countOf(session, '/v1/saved-articles'),
@@ -38,6 +53,7 @@ export default async function Library(): Promise<React.ReactElement> {
   const counts: SavedCounts = { links, shops, brands, closet, notes };
   return (
     <PageShell active="my-library" title={<><em>Library</em></>} crumb="Everything you save, in folders">
+      <p className="sv-lb-more"><Link href="/library">← My Library</Link></p>
       <LibraryFolders orgId={session.orgId} counts={counts} />
     </PageShell>
   );

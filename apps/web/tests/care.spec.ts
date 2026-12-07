@@ -68,7 +68,7 @@ test('a changed setting is what the panel, the chat corner and /care show after 
     await setCare('care.emailSoftware', 'software@studio.example');
     await setCare('care.emailDesigner', 'designers@studio.example');
     await setCare('care.phone', PHONE);
-    await page.goto('/library');
+    await page.goto('/library?tab=saved');
     await page.getByTestId('care-strip-care').click();
     await expect(page.getByTestId('support-email')).toHaveAttribute('href', 'mailto:software@studio.example');
     await expect(page.getByTestId('support-whatsapp')).toContainText(PHONE);
@@ -110,7 +110,7 @@ test('the training videos are the published ones, with their lengths: from the L
     const published = await withOwner(async (sql) => (await sql<{ n: number }[]>`select count(*)::int as n from training_videos where published`)[0]?.n ?? -1);
     expect(published).toBeGreaterThanOrEqual(1);
 
-    await page.goto('/library');
+    await page.goto('/library?tab=saved');
     const folder = page.locator('[data-testid="library-folder"][data-folder="training-videos"]');
     await expect(folder.getByTestId('library-folder-count')).toHaveText(`${published} ${published === 1 ? 'video' : 'videos'}`);
     await folder.click();

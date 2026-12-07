@@ -47,7 +47,7 @@ test('both workspace items are enabled and lead to their pages', async ({ page, 
   await expect(page.getByTestId('marketplace')).toContainText('no online payment');
   // His menu's "Sell" opens the page with the listing form open; Browse opens it closed.
   await expect(page.getByTestId('market-form')).toHaveCount(0);
-  await page.goto('/marketplace?sell=1');
+  await page.goto('/marketplace?tab=studio&sell=1');
   await expect(page.getByTestId('market-form')).toBeVisible();
 });
 
@@ -118,7 +118,7 @@ test('marketplace: the price sort follows the stored price; ♥ is per person; a
     (${org.orgId}, 'Brocade waistcoat', 450000, 'INR', 'period', 'listed', ${org.userId}::uuid),
     (${org.orgId}, 'Linen tunic', 120000, 'INR', 'modern', 'listed', ${org.userId}::uuid),
     (${org.orgId}, 'Zardozi lehenga', 950000, 'INR', 'bridal', 'listed', ${org.userId}::uuid)`);
-  await page.goto('/marketplace');
+  await page.goto('/marketplace?tab=studio');
   await expect(page.getByTestId('listing')).toHaveCount(3);
   // preview36's sort opens on "Price: Low to High", and the order follows the stored price from the start.
   await expect(page.getByTestId('market-sort')).toHaveValue('price_asc');
@@ -138,7 +138,7 @@ test('marketplace: the price sort follows the stored price; ♥ is per person; a
 
   const bo = await secondMember(browser, org);
   try {
-    await bo.page.goto('/marketplace');
+    await bo.page.goto('/marketplace?tab=studio');
     const waistcoat = bo.page.getByTestId('listing').filter({ hasText: 'Brocade waistcoat' });
     const lid = await waistcoat.getAttribute('data-listing');
     await bo.page.getByTestId(`save-${lid}`).click();

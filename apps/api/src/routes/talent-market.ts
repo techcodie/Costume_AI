@@ -88,19 +88,66 @@ const LISTING_FIELDS: readonly Field[] = [
   { key: 'material', column: 'material', kind: 'text', max: 120 },
   { key: 'priceMinor', column: 'price_minor', kind: 'int', min: 0, max: 1_000_000_000_000, required: true },
   { key: 'sizes', column: 'sizes', kind: 'list', item: 'text', itemMax: 20, maxItems: 20 },
-  { key: 'category', column: 'category', kind: 'enum', options: ['period', 'modern', 'bridal', 'heritage', 'embroidered', 'other'], required: true },
+  // 0178 · sir's 7 December categories (royal, folk, fantasy, uniforms, props) beside the six.
+  { key: 'category', column: 'category', kind: 'enum', options: ['period', 'modern', 'bridal', 'heritage', 'embroidered', 'other', 'royal', 'folk', 'fantasy', 'uniforms', 'props'], required: true },
   { key: 'badge', column: 'badge', kind: 'enum', options: ['film_used', 'limited', 'heritage', 'sustainable', 'new', 'military', 'bridal'] },
   { key: 'status', column: 'status', kind: 'enum', options: ['draft', 'listed', 'sold', 'withdrawn'] },
   // 0168 · sir's Marketplace: rent or sell (sell when not said, as every listing before it was), and the city.
-  { key: 'offer', column: 'offer', kind: 'enum', options: ['rent', 'sell'] },
+  // 0178 · or both: the price is then the day rate and salePriceMinor the price to buy.
+  { key: 'offer', column: 'offer', kind: 'enum', options: ['rent', 'sell', 'both'] },
   { key: 'city', column: 'city', kind: 'text', max: 80 },
+  // 0178 · sir's 7 December "List an item".
+  { key: 'salePriceMinor', column: 'sale_price_minor', kind: 'int', min: 0, max: 1_000_000_000_000 },
+  { key: 'depositMinor', column: 'deposit_minor', kind: 'int', min: 0, max: 1_000_000_000_000 },
+  { key: 'condition', column: 'condition', kind: 'enum', options: ['like_new', 'good', 'worn_in'] },
+  { key: 'era', column: 'era', kind: 'text', max: 80 },
+  { key: 'pieces', column: 'pieces', kind: 'int', min: 1, max: 500 },
+  { key: 'pastUse', column: 'past_use', kind: 'text', max: 200 },
+  { key: 'sellerKind', column: 'seller_kind', kind: 'enum', options: ['production_house', 'rental_house', 'private_seller'] },
+  { key: 'shopName', column: 'shop_name', kind: 'text', max: 120 },
+  { key: 'instagram', column: 'instagram', kind: 'text', max: 31 },
+  { key: 'facebook', column: 'facebook', kind: 'text', max: 200 },
+  { key: 'youtube', column: 'youtube', kind: 'text', max: 200 },
+  { key: 'website', column: 'website', kind: 'text', max: 200 },
 ];
+
+/**
+ * What the database's CHECKs on a listing hold, said as a sentence before it refuses (0178): both needs its price to
+ * buy and nothing else carries one; a deposit is held only on a rental; a handle is Instagram's shape; a link has no
+ * spaces. `row` is the listing as it will be after the write.
+ */
+export function listingProblem(row: ReadonlyMap<string, unknown>): string | null {
+  const offer = row.get('offer') ?? 'sell';
+  const sale = row.get('sale_price_minor') ?? null;
+  const deposit = row.get('deposit_minor') ?? null;
+  if (offer === 'both' && sale === null) return 'Add a sale price: a piece to rent and to buy has both.';
+  if (offer !== 'both' && sale !== null) return 'Only a piece to rent and to buy has a separate sale price.';
+  if (offer === 'sell' && deposit !== null) return 'A deposit is held on a rental; a piece only for sale has none.';
+  const handle = row.get('instagram');
+  if (typeof handle === 'string' && !/^[A-Za-z0-9._]{1,30}$/.test(handle)) return 'An Instagram handle is letters, numbers, dots and underscores, 30 at most, without the @.';
+  for (const k of ['facebook', 'youtube', 'website']) {
+    const v = row.get(k);
+    if (typeof v === 'string' && !/^\S{3,200}$/.test(v)) return `The ${k} link is one word with no spaces, 3 to 200 characters.`;
+  }
+  return null;
+}
+
+/** An Instagram handle as people type it: the @ is theirs, not part of the handle. */
+function tidyHandle(values: Map<string, unknown>): void {
+  const h = values.get('instagram');
+  if (typeof h === 'string') {
+    const bare = h.replace(/^@+/, '');
+    values.set('instagram', bare === '' ? null : bare);
+  }
+}
 
 async function readListings(tx: OrgTx, storage: Storage, userId: string, where: string, params: unknown[], order: string): Promise<Record<string, unknown>[]> {
   const n = params.length;
   const rows = await tx.unsafe<Record<string, unknown>[]>(`
     select l.id, l.title, l.description, l.maker, l.material, l.price_minor::text, l.currency, l.sizes, l.category, l.badge, l.status,
            l.offer, l.city, l.views, l.created_by, l.created_at, coalesce(nullif(btrim(u.display_name), ''), u.email) as seller,
+           l.sale_price_minor::text, l.deposit_minor::text, l.condition, l.era, l.pieces, l.past_use, l.seller_kind, l.shop_name,
+           l.instagram, l.facebook, l.youtube, l.website,
            exists (select 1 from market_saves s where s.listing_id = l.id and s.user_id = $${n + 1}::uuid) as saved,
            (select count(*)::int from market_saves s where s.listing_id = l.id) as saves
     from market_listings l join users u on u.id = l.created_by
@@ -114,6 +161,10 @@ async function readListings(tx: OrgTx, storage: Storage, userId: string, where: 
     id: r['id'], title: r['title'], description: r['description'], maker: r['maker'], material: r['material'],
     priceMinor: Number(r['price_minor']), currency: r['currency'], sizes: r['sizes'], category: r['category'], badge: r['badge'], status: r['status'],
     offer: r['offer'], city: r['city'], views: r['views'],
+    salePriceMinor: r['sale_price_minor'] === null ? null : Number(r['sale_price_minor']),
+    depositMinor: r['deposit_minor'] === null ? null : Number(r['deposit_minor']),
+    condition: r['condition'], era: r['era'], pieces: r['pieces'], pastUse: r['past_use'], sellerKind: r['seller_kind'], shopName: r['shop_name'],
+    instagram: r['instagram'], facebook: r['facebook'], youtube: r['youtube'], website: r['website'],
     seller: r['seller'], isSeller: r['created_by'] === userId, createdAt: iso(r['created_at']), saved: r['saved'], saves: r['saves'],
     images: images.filter((i) => i.listing_id === r['id']).map((i) => ({ id: i.id, title: i.title,
       imageUrl: i.storage_key === null ? null : storage.presignDownload(i.storage_key).url })),
@@ -274,6 +325,9 @@ export function registerTalentMarket(app: FastifyInstance, orgRoute: OrgRouteWra
     if ('error' in read) return reply.code(400).send({ error: read.error });
     const currency = body['currency'];
     if (typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency)) return reply.code(400).send({ error: 'currency must be a three-letter code' });
+    tidyHandle(read.values);
+    const problem = listingProblem(read.values);
+    if (problem !== null) return reply.code(400).send({ error: problem });
     const cols = ['org_id', 'created_by', 'currency', ...read.values.keys()];
     const vals: unknown[] = [membership.orgId, membership.userId, currency, ...read.values.values()];
     const [row] = await tx.unsafe<{ id: string }[]>(`insert into market_listings (${cols.map((c) => `"${c}"`).join(', ')})
@@ -302,6 +356,14 @@ export function registerTalentMarket(app: FastifyInstance, orgRoute: OrgRouteWra
     const read = readFields(LISTING_FIELDS, body, 'update');
     if ('error' in read) return reply.code(400).send({ error: read.error });
     if (read.values.size === 0) return reply.code(400).send({ error: 'nothing to change' });
+    tidyHandle(read.values);
+    const [now] = await tx<Record<string, unknown>[]>`select offer, sale_price_minor, deposit_minor, instagram, facebook, youtube, website
+      from market_listings where id = ${id}::uuid and created_by = ${membership.userId}::uuid`;
+    if (now === undefined) return reply.code(404).send({ error: 'listing not found' });
+    const after = new Map<string, unknown>(Object.entries(now).map(([k, v]) => [k, v === null ? null : k.endsWith('_minor') ? Number(v) : v]));
+    for (const [c, v] of read.values) after.set(c, v);
+    const problem = listingProblem(after);
+    if (problem !== null) return reply.code(400).send({ error: problem });
     const sets: string[] = [];
     const vals: unknown[] = [];
     for (const [c, v] of read.values) { vals.push(v); sets.push(`"${c}" = $${vals.length}${c === 'sizes' ? '::text[]' : ''}`); }

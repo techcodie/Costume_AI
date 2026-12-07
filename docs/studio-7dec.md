@@ -37,11 +37,11 @@ Status key: **built** (works on real data, tested), **next** (being built), **to
 | Discussion room | chat rooms: a global forum and the team's own rooms, threads, unread counts | People | todo |
 | Tailor Requests | a tailor directory with cards, catalogues, sending requests, tracking orders | People | todo |
 | Freelance gigs | photo cards for crew and for requirements; profiles with references | People | todo |
-| Marketplace | "CostumeAI Market": rent or buy, a booking with dates, a refundable deposit and damage cover; list an item; my listings; rental terms | Commerce | todo |
-| Shop | Instagram sellers and Brands | Commerce | todo |
-| My Library | folders of everything uploaded, saved or made, with storage used | Commerce | todo |
-| Plan a collection | redrawn: looks in the collection from Scene Studio; share to the team or WhatsApp; save to My Library | Commerce | todo |
-| Pinterest mood board | open a board: every pin, enlarged, with a remark, pushed to the plan | Commerce | todo |
+| Marketplace | "CostumeAI Market": rent or buy, a booking with dates, a refundable deposit and damage cover; list an item; my listings; rental terms | Commerce | built (0178 `listing_bookings`; the studio view at `?tab=studio`) |
+| Shop | Instagram sellers and Brands | Commerce | built (`?tab=instagram`, `?tab=brands`; 0178 `cms_brands.channel`; workshop catalogues at `?tab=workshops`) |
+| My Library | folders of everything uploaded, saved or made, with storage used | Commerce | built (0178 `library_saves`; the preview36 folders at `?tab=saved`) |
+| Plan a collection | redrawn: looks in the collection from Scene Studio; share to the team or WhatsApp; save to My Library | Commerce | built (0178 `collection_plan_versions`) |
+| Pinterest mood board | open a board: every pin, enlarged, with a remark, pushed to the plan | Commerce | built (0178 pin `remark`, `plan_slot`; the 26 November boards at `?tab=reference`) |
 
 ## Who builds what
 

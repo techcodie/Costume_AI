@@ -40,7 +40,7 @@ test('a person orders from the CostumeAI shop; the admin sees it Pending and mar
     return p?.id ?? '';
   });
   await useSession(context, buyer);
-  await page.goto('/shop');
+  await page.goto('/shop?tab=workshops');
   await pageReady(page);
   const card = page.locator(`[data-testid="shop-product"][data-product="${productId}"]`);
   await expect(card.getByTestId('shop-product-price')).toHaveText('₹1,499');
@@ -81,7 +81,7 @@ test('a person orders from the CostumeAI shop; the admin sees it Pending and mar
   }));
   expect(after).toEqual({ order: 'shipped', product: { stock: 2, sold: 2 }, mails: '1' });
 
-  await page.goto('/shop');
+  await page.goto('/shop?tab=workshops');
   await expect(mine).toHaveAttribute('data-status', 'Shipped');
 });
 
@@ -142,7 +142,7 @@ test('with the review switch on, a published listing waits until the admin appro
   const sellerPage = await sellerContext.newPage();
   try {
     await useSession(sellerContext, seller);
-    await sellerPage.goto('/marketplace');
+    await sellerPage.goto('/marketplace?tab=studio');
     const publishRow = sellerPage.locator(`[data-testid="publish-row"][data-item="${listingId}"]`);
     await publishRow.getByTestId('publish-go').click();
     await expect(publishRow).toHaveAttribute('data-state', 'pending');
@@ -154,7 +154,7 @@ test('with the review switch on, a published listing waits until the admin appro
   const publicId = pub?.id ?? '';
 
   // Another studio does not see it while it waits.
-  await page.goto('/marketplace');
+  await page.goto('/marketplace?tab=studio');
   await expect(page.getByTestId('market-shared')).toBeVisible();
   await expect(page.locator(`[data-testid="public-listing"][data-listing="${publicId}"]`)).toHaveCount(0);
 
@@ -166,7 +166,7 @@ test('with the review switch on, a published listing waits until the admin appro
   await row.locator('[data-action="Approve"]').click();
   await expect(row).toContainText('Live');
 
-  await page.goto('/marketplace');
+  await page.goto('/marketplace?tab=studio');
   await expect(page.locator(`[data-testid="public-listing"][data-listing="${publicId}"]`)).toHaveCount(1);
   await expect(page.locator(`[data-testid="public-listing"][data-listing="${publicId}"] [data-testid="public-listing-offer"]`)).toHaveText('For rent');
 });

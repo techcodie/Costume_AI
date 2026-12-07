@@ -120,6 +120,16 @@ const NOT_A_TOKEN: ReadonlyArray<readonly [string, string]> = [
   ['components/ReferenceBoards.tsx', '#e9c93a'],
   ['components/ReferenceBoards.tsx', '#eef1f6'],
   ['components/ReferenceBoards.tsx', '#ffec82'],
+  /* The teacher's 7 December commerce pages (0178): the marks his seller block prints — Google Maps' pin red,
+     Instagram's gradient, Facebook's blue and YouTube's red — brand colours that must be exact, as he drew them. */
+  ['components/commerce/glyphs.tsx', '#ea4335'],
+  ['components/commerce/glyphs.tsx', '#feda75'],
+  ['components/commerce/glyphs.tsx', '#fa7e1e'],
+  ['components/commerce/glyphs.tsx', '#d62976'],
+  ['components/commerce/glyphs.tsx', '#962fbf'],
+  ['components/commerce/glyphs.tsx', '#4f5bd5'],
+  ['components/commerce/glyphs.tsx', '#1877f2'],
+  ['components/commerce/glyphs.tsx', '#ff0000'],
 ];
 
 function tsxFiles(dir: string, found: string[] = []): string[] {
