@@ -93,6 +93,8 @@ The other six departures below are the ordinary kind.
 
 | File | Size | What it is |
 |---|---|---|
+| `uploads/costume-cms-7dec.html` | 190 KB | **Sir's admin panel, 7 December 2026 ("Costume CMS 7th dec").** Twenty-six pages in eight groups, plus Login geography, a page editor and a Measurements library. Every number in it comes from a random generator. Built for real at `/admin`; `docs/cms.md` tracks it page by page. |
+| `uploads/costume-cms-7dec.styles.html` | 19 KB | Not a design: the four `<style>` blocks the file above has once its script has run, captured in cascade order. `app/cms.css` is copied from it by `scripts/studio-css.mts --prefix cms --fence-elements --wrappers 'root\|app\|rt\|mn'`. |
 | `uploads/preview36.html` | 1.6 MB | **The design, since 16 November 2026.** preview25 plus eleven layers: a regrouped menu and six themes, a full-page Project Setup, a fuller Billing, the knowledge base, Shop, Discussion room, Freelance gigs, an assistant and a research panel, Image workspace, Video transcription, Library, and Plans & pricing. Open it in a browser directly and pick a role. See "preview36" below. |
 | `uploads/preview25.html` | 1.2 MB | The design from 14 to 16 November 2026. Kept because Update 3 and the section below cite its line numbers. Everything in it is also in preview36, at the same line numbers up to 6049, with its colours moved onto theme variables. |
 | `uploads/preview22.html` | 1.1 MB | The design from 12 to 14 November 2026. Kept because Update 2 and the README section below cite its line numbers. Everything in it is also in preview25, at the same line numbers up to 5946. |
