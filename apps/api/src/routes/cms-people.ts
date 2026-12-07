@@ -240,6 +240,29 @@ export function registerCmsPeople(app: FastifyInstance, orgRoute: OrgRouteWrappe
     return isReply(v) ? v : { houses: v };
   }));
 
+  app.post('/v1/admin/cms/houses', orgRoute(async ({ tx, membership, request, reply }) => {
+    const b = (request.body ?? {}) as Record<string, unknown>;
+    const done = await cms(tx, request, reply, async (sp) => {
+      const [row] = await sp<{ v: { userId: string; orgId: string; email: string } }[]>`
+        select app.cms_create_house(${str(b['name'], 120)}, ${str(b['contact'], 120)}, ${str(b['email'], 254)}, ${str(b['type'], 40)}, ${str(b['city'], 80)}) as v`;
+      const made = row?.v;
+      if (made === undefined) return null;
+      const token = randomBytes(32).toString('base64url');
+      await sp`select app.cms_setup_token(${made.userId}::uuid, ${createHash('sha256').update(token).digest('hex')})`;
+      await enqueueMail(sp, membership, {
+        to: made.email, kind: 'invite',
+        ...layout({
+          subject: 'Your production house is on CostumeAI Studio', heading: 'Your production house is ready',
+          paragraphs: ['The CostumeAI team set up your production house. Choose a password to sign in. The link works for seven days.'],
+          button: { label: 'Choose a password', href: `${options.publicUrl}/reset/${encodeURIComponent(token)}` },
+        }),
+      });
+      return made;
+    });
+    if (isReply(done)) return done;
+    return reply.code(201).send(done);
+  }));
+
   app.get('/v1/admin/cms/houses/:id', orgRoute(async ({ tx, request, reply }) => {
     const id = idOf(request.params);
     if (id === null) return reply.code(404).send({ error: 'There is no such house.' });

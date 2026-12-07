@@ -173,10 +173,13 @@ describe('KYC', () => {
 
 describe('Production houses', () => {
   it('Add production house, verify it, then suspend it (read-only, with a reason)', async () => {
-    const r = await asBoss('POST', '/v1/admin/cms/users', { name: 'Saffron Lane Productions', email: 'saffron@people.test', role: 'Production house', houseType: 'Studio', city: 'Mumbai' });
+    const r = await asBoss('POST', '/v1/admin/cms/houses', { name: 'Saffron Lane Productions', contact: 'Meera Nair', email: 'saffron@people.test', type: 'Studio', city: 'Mumbai' });
+    expect(r.statusCode).toBe(201);
     const { orgId } = r.json() as { orgId: string };
-    const houses = (await asBoss('GET', '/v1/admin/cms/houses')).json() as { houses: { id: string; type: string; city: string; verified: string; projects: number }[] };
-    expect(houses.houses.find((h) => h.id === orgId)).toMatchObject({ type: 'Studio', city: 'Mumbai', verified: 'Pending', projects: 1 });
+    const houses = (await asBoss('GET', '/v1/admin/cms/houses')).json() as { houses: { id: string; name: string; contact: string; type: string; city: string; verified: string; projects: number }[] };
+    // The house's name is the studio's; the contact person's is the account's.
+    expect(houses.houses.find((h) => h.id === orgId)).toMatchObject({ name: 'Saffron Lane Productions', contact: 'Meera Nair', type: 'Studio', city: 'Mumbai', verified: 'Pending', projects: 1 });
+    expect(await mailedToken('saffron@people.test')).not.toBe('');
     await asBoss('PATCH', `/v1/admin/cms/houses/${orgId}`, { verified: true, founded: 2009 });
     expect(((await asBoss('GET', '/v1/admin/cms/houses')).json() as { houses: { id: string; verified: string; since: number }[] }).houses.find((h) => h.id === orgId))
       .toMatchObject({ verified: 'Verified', since: 2009 });
