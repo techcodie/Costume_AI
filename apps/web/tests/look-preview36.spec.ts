@@ -31,7 +31,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
 import { NAV_TILES } from '../lib/nav-tiles';
 import { GROUPS } from '../lib/nav';
@@ -41,17 +41,6 @@ import { pageReady, seedOrg, useSession } from './fixtures';
 
 const APP = path.join(path.dirname(fileURLToPath(import.meta.url)), '../app');
 
-/** The custom property `name` as the page computed it, as the rgb() a computed colour is compared in. */
-async function tokenRgb(page: Page, name: string): Promise<string> {
-  return page.evaluate((n) => {
-    const probe = document.createElement('span');
-    probe.style.color = `var(${n})`;
-    document.body.append(probe);
-    const rgb = getComputedStyle(probe).color;
-    probe.remove();
-    return rgb;
-  }, name);
-}
 
 test.describe('the chrome as preview36 draws it', () => {
   test('every titled route is a page, and every sidebar item has its tile', () => {
@@ -79,11 +68,12 @@ test.describe('the chrome as preview36 draws it', () => {
     // The frame is the teacher's since 30 November (tests/studio-frame.spec.ts): the page is lit in his side menu.
     await expect(page.getByTestId('nav-vendors')).toHaveAttribute('aria-current', 'page');
 
-    // The title: preview36's name and its gold italic descriptor.
+    // The title, in sir's 7 December head line: preview36's name in his serif at his 26px (`.sv-msup .sv-sp-title`),
+    // and its descriptor beside it in his mono, after the side menu's group — not a gold italic inside the h1.
     const h1 = page.getByRole('heading', { level: 1 });
-    await expect(h1).toHaveText('Tailor Network · Workshops you work with');
-    await expect(h1.locator('em')).toHaveCSS('color', await tokenRgb(page, '--highlight-title'));
-    await expect(h1).toHaveCSS('font-size', '30px');
+    await expect(h1).toHaveText('Tailor Network');
+    await expect(h1).toHaveCSS('font-size', '26px');
+    await expect(page.getByTestId('page-purpose')).toHaveText('Resources · Workshops you work with');
 
     // The guide, opened from the head line's Guide (closed until then): its three tiles, with their words, at 1440px.
     await page.getByTestId('page-guide-toggle').click();
