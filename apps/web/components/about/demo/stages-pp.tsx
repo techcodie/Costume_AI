@@ -4,10 +4,12 @@
  * A note is tagged to a production and a character (no scene), its checklist
  * boxes are drawn, not ticked, and nothing says "synced". A proposal is
  * assembled from the production's records, with no "Draft with AI", and it
- * goes to the production house, whose answer is the status. His proposal
- * templates and MOU are not built and have no stage (lib/demo-studio.ts).
+ * goes to the production house. His template library is the app's twelve;
+ * his MOU is not built and has no stage (lib/demo-studio.ts).
  */
-import { Av, Btn, Head, Lb, S, Tg, Typed, css } from './stage';
+import { TEMPLATES } from '../../../lib/proposal-editor';
+
+import { Btn, Head, Lb, S, Tg, Typed, css } from './stage';
 
 const NOTES = [['Day 3 · Market scene', 'Today'], ['Fitting · Viktoria', 'Yesterday'], ['Props to buy', 'Mon']] as const;
 
@@ -41,32 +43,62 @@ export function PpNotepad(): React.ReactElement {
   );
 }
 
-const FIGURES = [['Looks', '38'], ['Scenes', '14'], ['Budget', '₹18.4 lakh']] as const;
-const STATUS = [['Draft', '#8a8576', '0'], ['Sent', '#0f8f57', '3'], ['Accepted by Northlight Films', '#c2410c', '4']] as const;
+/* A sample proposal: his A4 pages on the left, the clause check on the right. Nine of the fourteen clauses are
+   present, Add puts a tenth in as starting text, and the score is the share present (lib/proposal-editor.ts CLAUSES). */
+const CHECK = [['Scope & deliverables', true], ['Payment schedule', true], ['Revisions & approvals', true], ['Cancellation & kill fee', false]] as const;
+const STATUS = [['Draft', '#8a8576', '0'], ['Saved', '#0e7490', '3'], ['Sent to Northlight Films', '#0f8f57', '4']] as const;
+
+/** The compliance ring as the editor's panel draws it (components/proposal/ProposalSide.tsx `Ring`, his three levels). */
+function Ring({ score, size }: { score: number; size: number }): React.ReactElement {
+  const r = size / 2 - 6;
+  const c = 2 * Math.PI * r;
+  const col = score >= 80 ? '#0f8f57' : score >= 50 ? '#d98a00' : '#d6336c';
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#eef2f5" strokeWidth={6} />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={col} strokeWidth={6} strokeLinecap="round" strokeDasharray={`${((c * score) / 100).toFixed(1)} ${c.toFixed(1)}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+      <text x="50%" y="53%" textAnchor="middle" dominantBaseline="middle" fontSize={size / 3.2} fontWeight={700} fill="#1f1b2e" fontFamily="inherit">{score}</text>
+    </svg>
+  );
+}
 
 export function PpProposal(): React.ReactElement {
   return (
-    <div className="sv-g2" style={{ gridTemplateColumns: '1fr 240px', height: 490 }}>
-      <div className="sv-c" style={{ padding: '16px 20px' }}>
-        <div className="sv-row"><span className="sv-lb sv-fx">PROPOSAL</span><Tg col="#0e7490" c="0" h="0">Production: The Long Winter</Tg></div>
-        <div style={{ marginTop: 12, font: '400 12.5px/1.7 var(--sv-fb)' }}>
-          <div className="sv-tt">Costume proposal · The Long Winter</div>
-          <S className="sv-g3" s="1" style={{ margin: '6px 0 10px' }}>
-            {FIGURES.map(([k, v]) => <div key={k} className="sv-c sv-t" style={css({ '--sv-c': '#0e7490' })}><Lb>{k}</Lb><b className="sv-big" style={{ fontSize: 24 }}>{v}</b><div className="sv-sm">from its records</div></div>)}
-          </S>
-          <S s="2">
-            <Lb>YOUR NOTE</Lb>
-            <div className="sv-in" style={{ minHeight: 60, alignItems: 'flex-start', marginTop: 6 }}><Typed at={2} text="Research, design, sourcing, stitching and fittings, in three stages from approval." /></div>
-            <div className="sv-row" style={{ marginTop: 8, flexWrap: 'wrap', gap: 6 }}><Tg col="#0f8f57">Characters ✓</Tg><Tg col="#0f8f57">References ✓</Tg><Tg col="#8a8576">Tailors off</Tg><Tg col="#0f8f57">Timeline ✓</Tg></div>
-          </S>
+    <div className="sv-g2" style={{ gridTemplateColumns: '1fr 250px', height: 490 }}>
+      <div className="sv-col" style={{ background: '#eef2f5', padding: 14, gap: 12, overflow: 'hidden' }}>
+        <S className="sv-row" s="0" style={{ gap: 8 }}><Tg col="#0e7490" c="0" h="0">Production: The Long Winter</Tg><span className="sv-sm">started from its records</span></S>
+        <div className="sv-c" style={{ background: '#fff', padding: '18px 22px', font: '400 12px/1.65 var(--sv-fb)', }}>
+          <div className="sv-tt" style={{ fontSize: 20 }}>Feature film proposal</div>
+          <div className="sv-sm">The Long Winter · prepared for Northlight Films</div>
+          <Lb style={{ marginTop: 10 }}>OVERVIEW</Lb>
+          <div style={{ minHeight: 40 }}><Typed at={1} text="Research, design, sourcing, stitching and fittings, in three stages from approval." /></div>
+          <Lb style={{ marginTop: 6 }}>SCOPE OF WORK</Lb>
+          <div>• Character looks and continuity · • Fabric and trim sourcing · • Fittings</div>
+          <S s="2" style={{ marginTop: 8 }}><Lb>CANCELLATION &amp; KILL FEE</Lb><div className="sv-sm">If the production is cancelled after work begins, ___% of the fee is due…</div></S>
         </div>
+        <S className="sv-c" s="1" style={{ background: '#fff', padding: '10px 22px', font: '400 12px/1.6 var(--sv-fb)' }}>
+          <span className="sv-sm">Page 2 · the timeline moved here when page 1 ran over</span>
+        </S>
       </div>
       <div className="sv-col">
-        <S className="sv-c sv-t" s="3" style={css({ '--sv-c': '#0f8f57' })}>
-          <Lb>SEND TO</Lb>
-          <div className="sv-row" style={{ marginTop: 8 }}><Av l="N" colour="#7a3cff" /><span className="sv-sm sv-fx" style={{ color: '#1f1b2e' }}>Northlight Films · production house</span></div>
-          <Btn tone="c1" colour="#0e7490" c="3" style={{ marginTop: 12, width: '100%' }}>Send to Northlight Films</Btn>
-          <div className="sv-sm" style={{ marginTop: 6 }}>Emailed with a link to the printed proposal</div>
+        <div className="sv-c sv-t" style={css({ '--sv-c': '#0e7490' })}>
+          <Lb>COMPLIANCE</Lb>
+          <div className="sv-row" style={{ marginTop: 8, gap: 10 }}>
+            <S as="span" v="0-1"><Ring score={64} size={54} /></S>
+            <S as="span" v="2-"><Ring score={71} size={54} /></S>
+            <span className="sv-sm">the share of the 14 clauses found by their headings</span>
+          </div>
+          {CHECK.map(([label, present]) => (
+            <div key={label} className="sv-row" style={{ marginTop: 7, justifyContent: 'space-between' }}>
+              <span className="sv-sm" style={{ color: '#1f1b2e' }}>{label}</span>
+              {present ? <Tg col="#0f8f57">✓</Tg> : <span className="sv-row" style={{ gap: 6 }}><S as="span" v="0-2"><Btn c="2" h="2" colour="#0e7490">Add</Btn></S><S as="span" s="2"><Tg col="#0f8f57">✓</Tg></S></span>}
+            </div>
+          ))}
+        </div>
+        <S className="sv-c" s="3"><Btn tone="c1" colour="#0e7490" c="3" h="3" style={{ width: '100%' }}>Save draft</Btn><div className="sv-sm" style={{ marginTop: 6 }}>The printed proposal is this document</div></S>
+        <S className="sv-c sv-t" s="4" style={css({ '--sv-c': '#0f8f57' })}>
+          <Btn tone="c1" colour="#0f8f57" c="4" h="4" style={{ width: '100%' }}>Send to Northlight Films</Btn>
+          <div className="sv-sm" style={{ marginTop: 6 }}>Emailed with a link; read-only from now on</div>
         </S>
         <div className="sv-c">
           <Lb>STATUS</Lb>
@@ -75,6 +107,31 @@ export function PpProposal(): React.ReactElement {
           ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+/* His template library: the app's twelve (lib/proposal-editor.ts TEMPLATES), their names, kinds and swatches. */
+export function PpTemplates(): React.ReactElement {
+  const pick = 'period';
+  return (
+    <div className="sv-col" style={{ height: 490, gap: 12 }}>
+      <Head l="SEND PROPOSAL" t="Templates" r={<span className="sv-sm">Filled from the production’s records</span>} />
+      <S className="sv-g3" s="0" style={{ gridTemplateColumns: 'repeat(4, 1fr)', gap: 10 }}>
+        {TEMPLATES.map((t) => (
+          <S key={t.key} className={t.key === pick ? 'sv-c sv-t' : 'sv-c'} h={t.key === pick ? '1' : undefined} c={t.key === pick ? '1' : undefined} style={css({ '--sv-c': '#0e7490', padding: 8 })}>
+            <span style={{ display: 'block', height: 34, borderRadius: 6, background: t.colour }} />
+            <div className="sv-h" style={{ fontSize: 12, marginTop: 6 }}>{t.name}</div>
+            <div className="sv-sm">{t.kind}</div>
+          </S>
+        ))}
+      </S>
+      <S className="sv-c sv-t" s="2" style={css({ '--sv-c': '#0e7490', font: '400 12px/1.6 var(--sv-fb)' })}>
+        <div className="sv-tt" style={{ fontSize: 18 }}>Period drama proposal</div>
+        <div className="sv-sm">The Long Winter · prepared for Northlight Films</div>
+        <div style={{ marginTop: 4 }}>Period research and reference dossier · Fabric and trim authentication · Cast: 6 characters</div>
+      </S>
+      <S className="sv-row" s="3" style={{ gap: 8 }}><Btn colour="#0e7490" c="3" h="3">Save draft</Btn><span className="sv-sm">Nothing is stored until you save</span></S>
     </div>
   );
 }

@@ -378,6 +378,9 @@ const NOT_A_TOKEN: ReadonlyArray<readonly [string, string]> = [
   ['components/about/demo/stages-pp.tsx', '#7a3cff'],
   ['components/about/demo/stages-pp.tsx', '#8a8576'],
   ['components/about/demo/stages-pp.tsx', '#c2410c'],
+  /* The proposal demo's compliance ring: the editor panel's amber and red levels (components/proposal/ProposalSide.tsx). */
+  ['components/about/demo/stages-pp.tsx', '#d6336c'],
+  ['components/about/demo/stages-pp.tsx', '#d98a00'],
   ['components/about/demo/stages-pp.tsx', '#eef2f5'],
   ['components/about/demo/stages-sh.tsx', '#0b7285'],
   ['components/about/demo/stages-sh.tsx', '#0f8f57'],

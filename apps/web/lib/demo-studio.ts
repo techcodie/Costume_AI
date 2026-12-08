@@ -81,8 +81,8 @@ export const DEMO_GROUPS = [
   /* His Wish list is not built. */
   { key: 'gg', name: 'Freelance gigs', colour: '#a21caf', icon: 'send', side: ['Find work', 'Leads', 'Hire talent', 'My gigs', 'Post a requirement', 'Offer your services'] },
   { key: 'ai', name: 'Costume AI research', colour: '#b3123f', icon: 'spark', side: ['Costume AI research', 'Image output', 'Library', 'Closet', 'Articles & knowledge'] },
-  /* Proposal templates, MOU with AI and a team inbox are not built. */
-  { key: 'pp', name: 'Notepad and proposals', colour: '#0e7490', icon: 'notepad', side: ['Notepad', 'Send proposal'] },
+  /* MOU with AI and a team inbox are not built. */
+  { key: 'pp', name: 'Notepad and proposals', colour: '#0e7490', icon: 'notepad', side: ['Notepad', 'Send proposal', 'Proposal templates'] },
 ] as const satisfies readonly DemoGroup[];
 
 const step = (title: string, line: string): DemoStep => ({ title, line });
@@ -558,20 +558,26 @@ const DEMO_LIST = [
   },
   {
     id: 'pp-proposal', group: 'pp', tab: 'Send proposal', title: 'Send proposal', status: 'partly', side: 'Send proposal', where: 'Send proposal',
-    text: 'A costume proposal assembled from a production’s records: characters, team, references, tailors, scenes and budget. Add your note and timeline, then send it to the production house.',
+    text: 'A proposal on paper-sized pages, started from one production’s records and edited page by page. A panel checks it for the fourteen clauses a costume contract needs, then it goes to the production house.',
     steps: [
-      step('Pick the project', 'Choose the production to propose for.'),
-      step('Built from the production', 'Characters, looks, scenes and budget come from its records.'),
-      step('Make it yours', 'Write your note, pick references, set the timeline and switch sections on or off.'),
-      step('Send to the production house', 'It is emailed to the house’s contact, with a link to the printed proposal.'),
-      step('Follow the status', 'Draft, then Sent, then Accepted or Declined by the production house.'),
+      step('Pick the production', 'The first draft starts from its records: the cast, the timeline and the budget plan where it has one.'),
+      step('Write on the pages', 'Type straight onto the pages; a page that runs over moves its last block to the next.'),
+      step('Check the clauses', 'The panel finds each clause by its heading, scores the document, and adds a missing one as starting text with blanks.'),
+      step('Save draft', 'The pages are stored; the printed proposal is that document.'),
+      step('Send to the production house', 'Emailed to the house’s contact with a link to the printed proposal; after that it is read-only.'),
     ],
     open: { href: '/designer/proposal', label: 'Send proposal' },
   },
   {
-    id: 'pp-templates', group: 'pp', tab: 'Proposal templates', title: 'Proposal templates', status: 'soon', where: 'Send proposal → Templates',
-    text: 'Proposal templates are not built yet. Today a proposal is assembled from a production’s records, in sections you switch on or off.',
-    near: { href: '/designer/proposal', label: 'Send proposal' },
+    id: 'pp-templates', group: 'pp', tab: 'Proposal templates', title: 'Proposal templates', status: 'built', side: 'Proposal templates', where: 'Send proposal → Templates',
+    text: 'Twelve starting structures, from a feature film to a director’s intro letter. Pick one and it opens in the editor, filled from the chosen production’s records.',
+    steps: [
+      step('Open Templates', 'Twelve, each with what it is for: feature film, web series, ad film, period drama, a rental quote and more.'),
+      step('Pick one', 'Its introduction, scope of work and phases become the first pages.'),
+      step('Filled from the production', 'The production’s name, cast and budget plan go in where it has them.'),
+      step('Edit, then save', 'It opens in the editor; nothing is stored until Save draft.'),
+    ],
+    open: { href: '/designer/proposal?tab=tpl', label: 'Proposal templates' },
   },
   {
     id: 'pp-mou', group: 'pp', tab: 'MOU with AI', title: 'MOU with AI', status: 'soon', where: 'Send proposal → MOU with AI',

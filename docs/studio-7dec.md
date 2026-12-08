@@ -29,7 +29,7 @@ Status key: **built** (works on real data, tested), **next** (being built), **to
 |---|---|---|---|
 | The frame | the new stylesheet, the menu above | Frame | built |
 | About us | the "today / organised / growing" model redrawn with icons; reworded copy; the "16 Ideas" banner | About | built (every About claim checked against the app; his role-credited quotes shown as problems, not quotations) |
-| Demo Studio | 44 animated demos in 11 modules (41 named, 3 from his Components helper; his menu says 39). Each demo's words checked against the app at HEAD on 8 December and reworded to what it does: 40 drawn with a stage of sample content labelled "Demo · sample project" and an Open to the real page, 4 Coming soon with one honest line (Leads pipeline, Wish list, Proposal templates, MOU) | Frame | built (`/about/demo`, `lib/demo-studio.ts`, `components/about/demo/`) |
+| Demo Studio | 44 animated demos in 11 modules (41 named, 3 from his Components helper; his menu says 39). Each demo's words checked against the app at HEAD on 8 December and reworded to what it does: 41 drawn with a stage of sample content labelled "Demo · sample project" and an Open to the real page, 3 Coming soon with one honest line (Leads pipeline, Wish list, MOU). Send proposal and Proposal templates were redrawn once his proposal editor was built (0182) | Frame | built (`/about/demo`, `lib/demo-studio.ts`, `components/about/demo/`) |
 | Website fonts | every font on the site, area by area, with a replacement to try across the site | Frame | built |
 | Resources | his card grid gains Size Universe and Website fonts | Frame | built (from his side menu) |
 | Billing | his new Billing & Expenses app: sales (tax invoice, quotation, credit note), purchases (purchase invoice, debit note), expenses, products, cash and bank, reports, HSN codes | Operations | built (0176; GST is the rate typed on each line; nothing is emailed) |
@@ -131,7 +131,7 @@ Collected as the groups found them.
 - His Components demos showed hours, cost and era per type. Should types carry those fields, or is "pictures your studio adds" enough?
 - Leads: should the admin CMS's New → Won pipeline become a designer's own board?
 - Wish list: one list across shop, marketplace and freelancers with a running total? Today saves are separate.
-- Should Proposal templates and an MOU draft be built as their own pages? Neither existed when the demos were written.
+- Should an MOU draft be built? Proposal templates now exist (Send proposal → Templates); an MOU does not.
 ### Settings
 - Should a person be able to change their own role, as his "Change role" link suggests?
 - Hindi and Marathi interface: wanted? Today the app is English only.

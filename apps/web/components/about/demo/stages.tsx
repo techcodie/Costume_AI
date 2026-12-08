@@ -12,7 +12,7 @@ import { DsMapping, DsMerch, DsMoodMerch, DsPinterest, DsStyling } from './stage
 import { GgFind, GgHire } from './stages-gg';
 import { MyCharacters, MyPlan, MyProjects, MySizes, MyVideo } from './stages-my';
 import { OpBilling, OpDirectory, OpInventory, OpVouchers } from './stages-op';
-import { PpNotepad, PpProposal } from './stages-pp';
+import { PpNotepad, PpProposal, PpTemplates } from './stages-pp';
 import { ShBrowse, ShRent, ShSell, ShShop } from './stages-sh';
 import { SsBudget, SsBy, SsDesign, SsReference, SsScript } from './stages-ss';
 
@@ -27,5 +27,5 @@ export const STAGES: { readonly [K in StagedDemoId]: () => React.ReactElement } 
   'co-rooms': CoRooms, 'co-directory': CoDirectory,
   'gg-hire': GgHire, 'gg-find': GgFind,
   'ai-research': AiResearch, 'ai-image': AiImage, 'ai-library': AiLibrary, 'ai-closet': AiCloset, 'ai-articles': AiArticles,
-  'pp-notepad': PpNotepad, 'pp-proposal': PpProposal,
+  'pp-notepad': PpNotepad, 'pp-proposal': PpProposal, 'pp-templates': PpTemplates,
 };
