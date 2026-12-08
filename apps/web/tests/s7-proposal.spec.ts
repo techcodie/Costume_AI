@@ -57,10 +57,16 @@ async function openEditor(page: Page, org: Seeded): Promise<void> {
 const kept = (projectId: string) => withOwner((sql) => sql<{ title: string | null; template_key: string | null; pages: string[] | null; watermark: string | null; signing_checks: string[]; send_mail_id: string | null; status: string }[]>`
   select title, template_key, body_pages as pages, watermark, signing_checks, send_mail_id, status from proposals where project_id = ${projectId}::uuid`);
 
-test('a fresh studio: his head, his tabs with true counts, and the productions to choose from', async ({ page, context }) => {
+test('a fresh studio: his head, his tabs with true counts, the current production open, and the productions to choose from', async ({ page, context }) => {
   const org = await seedOrg('s7-prop-fresh');
   await useSession(context, org);
+  // As his page does, it opens straight onto a production: the session's current one.
   await page.goto('/designer/proposal');
+  await pageReady(page);
+  await expect(page.getByTestId('proposal-editor')).toHaveAttribute('data-project', org.projectId);
+  await expect(page.getByTestId('proposal-pick')).toHaveCount(0);
+  // ?pick=1 lists every production instead.
+  await page.goto('/designer/proposal?pick=1');
   await pageReady(page);
   const head = page.getByTestId('s7-proposal');
   await expect(head.locator('.sv-sp-title')).toHaveText('Send proposal');

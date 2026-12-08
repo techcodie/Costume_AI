@@ -6,12 +6,15 @@
  *
  *   ?tab=prep|tpl|send|drf   which of his tabs is open (Prepare a proposal by default)
  *   ?project=<id>            the production whose proposal is open in the editor
+ *                            (the session's current production when none is named)
+ *   ?pick=1                  every production to choose from, instead
  *   ?template=<key>          a template chosen before the production was
  *
- * With no production chosen, Prepare a proposal lists every production, as
- * this address always has ("Pick the project — the proposal builds itself
- * from its characters, team, references, tailors, scenes and budget");
- * choosing one opens its proposal in his editor. The production's own
+ * As his page does, Prepare a proposal opens straight onto a production: the
+ * one named, or the current one. With neither (or `?pick=1`) it lists every
+ * production ("Pick the project — the proposal builds itself from its
+ * characters, team, references, tailors, scenes and budget"); choosing one
+ * opens its proposal in his editor. The production's own
  * proposal tab (/projects/<id>/proposal) keeps its records view.
  *
  * Everything the editor fills in is read here, from the production's records
@@ -99,15 +102,20 @@ export default async function SendProposalPage({ searchParams }: { searchParams:
   ]);
   if (picker === null) return <PageShell active="designer-proposal" title={TITLE} crumb="Could not be read"><ApiUnreachable what="your productions" /></PageShell>;
 
-  const projectId = one('project');
-  const opened = projectId === undefined || projectId === '' ? null : await openOne(session, projectId);
+  /* His page opens straight onto a production's proposal. With none named, the session's current production opens,
+     when it is one of the studio's; the editor's own select switches it, and `?pick=1` lists them all. */
+  const asked = one('project');
+  const tab = tabOf(one('tab'));
+  const current = picker.productions.some((p) => p.id === session.projectId) ? session.projectId : null;
+  const projectId = asked !== undefined && asked !== '' ? asked : tab === 'prep' && one('pick') !== '1' ? current : null;
+  const opened = projectId === null ? null : await openOne(session, projectId);
   const template = templateOf(one('template'))?.key ?? null;
 
   return (
     <PageShell active="designer-proposal" title={TITLE} crumb="Pitch your costume plan to a producer" bare>
       <div className="sv-abp sv-sup sv-prp s7p-page" data-prop-pg data-testid="s7-proposal">
         <SendProposal
-          tab={tabOf(one('tab'))}
+          tab={tab}
           productions={picker.productions.map((p) => ({ id: p.id, title: p.title, houseName: p.houseName }))}
           proposals={list?.proposals ?? null}
           open={opened !== null && 'open' in opened ? opened.open : null}
