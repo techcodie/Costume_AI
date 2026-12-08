@@ -1,0 +1,110 @@
+/*
+ * THE GLUE BETWEEN SIR'S 7 DECEMBER SEND PROPOSAL AND THE APP.
+ *
+ * His page is app/studio.css (`.sv-prp`, `.sv-pr-*`, `.sv-cv-*`, `.sv-sd-*`),
+ * copied from his file and never edited. Every rule below exists only to seat
+ * his page in the app's frame, to style what his document pages hold once it
+ * is stored (the allowlist's `data-align`, `data-size`, `class="meta"`), and
+ * to fit a phone; none changes a value of his.
+ *
+ * @prefix s7p — this file's own classes.
+ */
+
+/* His page is a layer over his stage (.abp: absolute, scrolling itself). Here it is the page, in the flow. */
+.sv-root .sv-abp.sv-prp { position: relative; inset: auto; z-index: auto; overflow: visible; animation: none; }
+.sv-main:has(> .sv-prp) { padding: 0 0 100px; }
+
+/* The editor stays mounted while another tab shows (its pages are being written); his grid would override [hidden]. */
+.sv-pr-ed[hidden] { display: none; }
+
+/* His meta row's second field is a production picker here: his input's look on a select. */
+.sv-pr-meta select { border: 0; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1.5px #e3e0d6; padding: 7px 14px; font: 500 13.5px var(--sv-fb); outline: 0; min-width: 0; }
+.sv-pr-meta input[readonly] { color: #4a4a46; }
+
+/* What his pages hold once stored: his line under the title, the align buttons, the Size menu, a picture. */
+.sv-pr-pg p.meta { color: #777; font-size: 12px; }
+.sv-pr-pg [data-align='left'] { text-align: left; }
+.sv-pr-pg [data-align='center'] { text-align: center; }
+.sv-pr-pg [data-align='right'] { text-align: right; }
+.sv-pr-pg [data-align='justify'] { text-align: justify; }
+.sv-pr-pg span[data-size='12'] { font-size: 12px; }
+.sv-pr-pg span[data-size='14'] { font-size: 14px; }
+.sv-pr-pg span[data-size='16'] { font-size: 16px; }
+.sv-pr-pg span[data-size='18'] { font-size: 18px; }
+.sv-pr-pg span[data-size='20'] { font-size: 20px; }
+.sv-pr-pg span[data-size='24'] { font-size: 24px; }
+.sv-pr-pg span[data-size='28'] { font-size: 28px; }
+.sv-pr-pg img { max-width: 100%; height: auto; border-radius: 6px; display: block; }
+.sv-pr-pg a { color: #0f766e; text-decoration: underline; }
+
+/* A control that cannot be pressed (a sent proposal is read-only) looks it. */
+.sv-pr-tb button:disabled, .sv-pr-tb select:disabled, .sv-pr-act button:disabled, .sv-pr-nav button:disabled,
+.sv-pr-aic button:disabled, .sv-cv-r .sv-ad:disabled, .sv-lt button:disabled, .sv-pr-da button:disabled { opacity: .4; cursor: default; }
+
+/* The lines under the editor (saved, sent, a refusal), in his crumb's type; in the editor, under his actions. */
+.s7p-status { margin: 6px 0 0; font: 500 11.5px var(--sv-fm); color: #6b6659; }
+.s7p-problem { color: #be123c; }
+.sv-pr-ed .s7p-status { grid-column: 1; grid-row: 7; }
+.sv-pr-ed .s7p-status.s7p-notice { grid-row: 8; }
+.sv-pr-ed .s7p-status.s7p-problem { grid-row: 9; }
+
+/* Prepare a proposal with no production chosen: the picker, on his white card. */
+.s7p-pick { background: #fff; border-radius: 20px; padding: 20px; box-shadow: inset 0 0 0 1.5px #e3e0d6; }
+
+/* His draft chips and card actions, as links where they open a page. */
+.sv-pr-bcs a.s7p-chip { background: #fff; border-radius: 99px; padding: 7px 14px; font: 600 12px var(--sv-fb); box-shadow: inset 0 0 0 1px #d9d3ee; max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: none; }
+.sv-pr-da a.s7p-da { background: #f3f1ea; border-radius: 99px; padding: 7px 14px; font: 600 12px var(--sv-fb); color: inherit; text-decoration: none; }
+.sv-pr-da a.s7p-da:hover { background: #1a1a1a; color: #fff; }
+.sv-pr-dp { display: inline-flex; }
+
+/* The picture button's pop-over: this production's mood board pictures. */
+.s7p-pics { display: grid; grid-template-columns: repeat(4, 64px); gap: 6px; padding: 4px; max-height: 280px; overflow: auto; }
+.sv-pr-pop .s7p-pics button { padding: 0; width: 64px; height: 64px; border-radius: 10px; overflow: hidden; }
+.s7p-pics img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.s7p-pop-note { margin: 0; padding: 8px 12px; max-width: 240px; font: 500 12.5px var(--sv-fb); color: #6b6659; }
+
+/* Send: the line saying where the mail goes, beside his button. */
+.s7p-how { margin: 0; flex: 1; min-width: 200px; }
+
+/* The printed proposal: his pages, one under another, each its own sheet of paper. */
+.s7p-print { --sv-fb: 'Inter', system-ui, sans-serif; --sv-fm: 'JetBrains Mono', ui-monospace, monospace; display: grid; gap: 24px; justify-items: center; padding: 12px 0; }
+.s7p-print .s7p-print-pg { height: auto; min-height: 660px; cursor: auto; transform: none; opacity: 1; }
+@media print {
+  .s7p-print { gap: 0; padding: 0; }
+  .s7p-print .s7p-print-pg { box-shadow: none; border-radius: 0; break-after: page; page-break-after: always; min-height: 0; }
+}
+
+/* ── narrower than his 1440px ── */
+@media (max-width: 1280px) {
+  .sv-pr-tb { border-radius: 26px; }
+  .sv-pr-tb .sv-r { flex-wrap: wrap; row-gap: 4px; }
+  .sv-prp .sv-sp-head { flex-wrap: wrap; }
+}
+@media (max-width: 1000px) {
+  .sv-pr-ed { grid-template-columns: minmax(0, 1fr); }
+  .sv-pr-side { grid-column: 1; grid-row: 20; }
+  .sv-pr-sd { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ── a phone's width ──
+   His title, tabs and pills wrap rather than run off the edge; a page is as wide as the screen allows, at A4's
+   proportion, and the paging follows; his three meta fields stack. */
+@media (max-width: 640px) {
+  .sv-prp .sv-pr-m { padding: 10px 16px 30px; }
+  .sv-pr-tb { grid-template-columns: minmax(0, 1fr); }
+  .sv-pr-ct { flex: 1 1 100%; flex-wrap: wrap; }
+  .sv-prp .sv-sp-head { padding: 12px 16px; }
+  .sv-prp .sv-sp-title { white-space: normal; font-size: 22px; }
+  .sv-pr-hd { flex-basis: 100%; }
+  .sv-pr-hd .sv-pr-top { flex-wrap: wrap; }
+  .sv-pr-hd .sv-pr-tabs { max-width: 100%; overflow-x: auto; }
+  .sv-pr-hd .sv-pr-st { flex-wrap: wrap; }
+  .sv-pr-meta { grid-template-columns: minmax(0, 1fr); }
+  .sv-pr-pg { width: calc(100vw - 72px); height: calc((100vw - 72px) * 1.27); padding: 24px 22px; }
+  .s7p-print .s7p-print-pg { height: auto; min-height: 0; }
+  .sv-pr-sc { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sv-pr-dc { flex-wrap: wrap; }
+  .sv-pr-da { flex-wrap: wrap; }
+  .sv-pr-act button { padding: 10px 14px; }
+  .s7p-pics { grid-template-columns: repeat(3, 64px); }
+}
