@@ -6,6 +6,11 @@ Run every server command in hPanel ▸ VPS ▸ Browser terminal; this Mac cannot
 
 **Rehearsed on 8 December.** Everything below was run on this Mac against a database built the way live is today: the code that is live, its migrations to `0163`, and the demo sign-ins made the 5 December way. Then the new code ran on it, from a clean copy, in the order below. Where a step quotes output, that is what the rehearsal printed.
 
+**Run on the live site on 8 December, at 15:16 server time:** main `73db92a5` (PR #64). Three things differed from the rehearsal. The steps below now carry each fix:
+- `pnpm -v` printed `12.26.0` in step 1. That is corepack's default outside a project; inside the app it is `9.15.9` (step 2 checks it).
+- The Browser terminal **dropped the connection** while it sat idle. So step 4 now builds in the background, where a dropped connection cannot stop it.
+- Steps 5 and 6 are one block, so there is no gap between them, and step 7 asks for the password twice.
+
 ## Before you start
 
 - **Merge PR #64 first** (GitHub ▸ the pull request ▸ *Squash and merge*). The server clones `main`.
@@ -30,7 +35,7 @@ docker compose -f compose.yml exec -T postgres psql -U costume -d costume -Atc \
 
 **When it worked:**
 - `costume-api` and `costume-web` are `online`.
-- pnpm is `9.15.9`.
+- pnpm prints a version. Any version is fine here: in `/opt/costume-ai` there is no project, so corepack runs its own default (`12.26.0` on 8 December). Step 2 checks the one that matters.
 - `/opt` has at least `4G` available.
 - The last line is `0163_design_mapping.sql`.
 - `ls` shows **no `app-new` folder**. If there is one, stop and tell me; do not delete it blind.
@@ -41,10 +46,13 @@ docker compose -f compose.yml exec -T postgres psql -U costume -d costume -Atc \
 cd /opt/costume-ai
 STAMP=$(date +%Y%m%d-%H%M)
 docker compose -f compose.yml exec -T postgres pg_dump -U costume -d costume -Fc > backup-$STAMP.dump
-ls -lh backup-$STAMP.dump
+ls -lh backup-*.dump
+(cd app && command -v pnpm && pnpm -v)
 ```
 
-**When it worked:** the file is several megabytes. If it is a few bytes, stop.
+**When it worked:**
+- The new file is several megabytes, about the size of the last one or larger (3.0M on 8 December). If it is a few bytes, stop.
+- The last two lines are `/opt/costume-ai/bin/pnpm` and `9.15.9`. Inside a project, corepack runs the version its `package.json` names. Any other version: stop.
 
 ## 3 · The new code, into a new folder
 
@@ -53,9 +61,10 @@ cd /opt/costume-ai
 GIT_SSH_COMMAND="ssh -F /dev/null -i ~/.ssh/costumeai_deploy -o IdentitiesOnly=yes" \
   git clone --depth 1 --branch main git@github.com:techcodie/Costume_AI.git app-new
 git -C app-new log --oneline -1
+git -C app-new status --short | wc -l
 ```
 
-**When it worked:** the line ends in `(#64)`.
+**When it worked:** the second-to-last line ends in `(#64)` (`73db92a` on 8 December), and the last line is `0`, so nothing is missing from the copy.
 
 **If the clone is refused, upload the code instead:**
 1. Upload `costume-ai-8-dec.tar.gz` from the Mac's Desktop to `/opt/costume-ai/` with hPanel's File Manager. It holds the same files as the squash commit.
@@ -67,65 +76,91 @@ cd /opt/costume-ai && mkdir app-new && tar -xzf costume-ai-8-dec.tar.gz -C app-n
 
 ## 4 · Install and build
 
+The Browser terminal drops a connection that sits idle, and a build run in the foreground dies with it. So this starts the build in the background and writes its progress to a file:
+
 ```sh
 cd /opt/costume-ai/app-new
-pnpm install --frozen-lockfile
-pnpm --filter @costume/screenplay-parser build && pnpm --filter @costume/llm build \
-  && pnpm --filter @costume/db build && pnpm --filter @costume/api build
-( set -a; . ../.env; set +a; pnpm --filter @costume/web build )
+setsid nohup bash -c '
+  export PATH=/opt/costume-ai/bin:$PATH
+  echo "pnpm $(pnpm -v)"
+  pnpm install --frozen-lockfile > ../install-8dec.log 2>&1; echo "install: exit $?"
+  ( pnpm --filter @costume/screenplay-parser build && pnpm --filter @costume/llm build && pnpm --filter @costume/db build && pnpm --filter @costume/api build ) > ../build-packages-8dec.log 2>&1; echo "packages: exit $?"
+  ( set -a; . ../.env; set +a; pnpm --filter @costume/web build ) > ../build-web-8dec.log 2>&1; echo "web: exit $?"
+  tail -n 3 ../build-web-8dec.log
+  echo BUILD-FINISHED
+' > ../build-8dec.status 2>&1 < /dev/null &
+```
+
+A `[1]+ Done` line straight after is `setsid` handing over, not the build finishing. Watch it with the lines below. They are safe to run as often as you like, and from a new connection:
+
+```sh
+cat /opt/costume-ai/build-8dec.status
+pgrep -fa pnpm | head -3
 ```
 
 **When it worked:**
-- During the install, four `WARN Failed to create bin … screenplay-parser` lines are **normal**: the parser is not built yet at that point.
-- The last build ends with Next's list of routes, then `ƒ Middleware`, with no error.
-- In the rehearsal the install took under a minute and the web build about two minutes; the server may be slower.
+- The status reads `pnpm 9.15.9`, then `install: exit 0`, `packages: exit 0` and `web: exit 0`.
+- After those come `○ (Static) …`, `ƒ (Dynamic) …` and `BUILD-FINISHED`.
+- While it runs, `pgrep` lists `pnpm` lines. If `pgrep` lists nothing and there is no `BUILD-FINISHED`, the build stopped. Read the log the last `exit` line names.
+- `install-8dec.log` holds four `WARN Failed to create bin … screenplay-parser` lines. They are **normal**: the parser is not built yet at that point.
+- On 8 December the whole build took a few minutes.
 
-## 5 · Migrate the database
+## 5 and 6 · Migrate the database, then swap the folders (one block)
+
+These run as one block, with no gap between them. The running site keeps working on the migrated database, but if PM2 restarted the **old** API after the migration, it would refuse to start (see step 9). The swap happens only if the migration succeeded. Only our two processes are restarted.
 
 ```sh
 cd /opt/costume-ai/app-new
-( set -a; . ../.env; set +a; node_modules/.bin/tsx packages/db/src/migrate.ts )
+if ( set -a; . ../.env; set +a; node_modules/.bin/tsx packages/db/src/migrate.ts ); then
+  cd /opt/costume-ai
+  STAMP=$(date +%Y%m%d-%H%M)
+  mv app app-prev-$STAMP && mv app-new app
+  pm2 restart costume-api costume-web
+  sleep 8; pm2 ls | grep costume
+  curl -s -o /dev/null -w 'web %{http_code}\n' http://127.0.0.1:3250/sign-in
+  curl -s -o /dev/null -w 'api %{http_code}\n' http://127.0.0.1:3251/health
+  echo "the old folder is app-prev-$STAMP"
+else
+  echo "MIGRATION FAILED - nothing swapped, the old site is still running"
+fi
 ```
 
-**When it worked:** `applied 18 migration(s): 0164_cms_foundation.sql, 0165_cms_people.sql, …, 0182_proposal_editor.sql`.
+**When it worked** (and what 8 December printed):
+- `applied 18 migration(s): 0164_cms_foundation.sql, 0165_cms_people.sql, …, 0182_proposal_editor.sql`.
+- Both processes are `online`.
+- `web 200` and `api 200`.
+- `the old folder is app-prev-20261208-1516`. **Note that name**; step 9 needs it.
 
-**Go straight on to step 6.** The running site keeps working on the migrated database. But if PM2 restarted the **old** API now, it would refuse to start (see step 9), so do not leave a gap here.
+If `web` prints `000` or `502`, Next is still starting. Wait ten seconds and run the two `curl` lines again.
 
-## 6 · Swap the folders and restart our two processes only
-
-```sh
-cd /opt/costume-ai
-STAMP=$(date +%Y%m%d-%H%M)
-mv app app-prev-$STAMP && mv app-new app
-pm2 restart costume-api costume-web
-sleep 5; pm2 ls | grep costume
-curl -s -o /dev/null -w 'web %{http_code}\n' http://127.0.0.1:3250/sign-in
-curl -s -o /dev/null -w 'api %{http_code}\n' http://127.0.0.1:3251/health
-echo "the old folder is app-prev-$STAMP"
-```
-
-**When it worked:** both processes are `online`, and the output says `web 200` and `api 200`. **Note the folder name in the last line**; step 9 needs it.
+`Use --update-env to update environment variables` is PM2's general advice and does not apply here: both processes read `.env` themselves each time they start.
 
 ## 7 · Fill sir's new pages in the demo studio
 
 Without this, the demo studio's new pages are honestly empty: Discussion room, Plan a collection versions, Freelance gigs requirements, Marketplace bookings, Billing and Inventory. It adds sample rows only to the demo studios, and running it twice adds nothing; the rehearsal checked every table.
 
 ```sh
+pm2 ls | grep costume
 cd /opt/costume-ai/app
-read -rs PW        # type the demo password you hold, then Enter; nothing shows
-( set -a; . <(grep -E '^(DATABASE_URL|S3_[A-Z_]+)=' ../.env); set +a
-  DEMO_EMAIL=designer@costumeai.studio DEMO_PASSWORD="$PW" \
-  node_modules/.bin/tsx scripts/demo-login.mts --no-analyse )
-unset PW
+read -rsp "demo password: " PW; echo; read -rsp "same again: " PW2; echo
+if [ "$PW" = "$PW2" ] && [ ${#PW} -ge 12 ]; then
+  ( set -a; . <(grep -E '^(DATABASE_URL|S3_[A-Z_]+)=' ../.env); set +a
+    DEMO_EMAIL=designer@costumeai.studio DEMO_PASSWORD="$PW" node_modules/.bin/tsx scripts/demo-login.mts --no-analyse )
+else
+  echo "the two passwords differ or are shorter than 12 characters - nothing was changed"
+fi
+unset PW PW2
 ```
 
-**Type the same demo password as before.** The script sets `designer@`'s password to whatever you type.
+**Type the same demo password as before, twice.** Nothing shows as you type. The script sets `designer@`'s password to what you type, so a typo would change it; it runs only when the two match. The other demo sign-ins are not touched: they come from `scripts/demo-roles.mts`.
+
+The `pm2` line comes first because the restart count `↺` should not have moved since step 6. A rising count means a process is crashing and restarting.
 
 **When it worked:**
 - It prints `demo studio: already present`.
 - Most tiers print `already present` or the same counts as before.
 - `tier T skipped — sir's design file is not at …` is expected (see the next block).
-- A `tier U` line lists the rows it made for sir's 7 December pages. The rehearsal made 124.
+- A `tier U` line lists the rows it made for sir's 7 December pages. The rehearsal made 124, and so did the live run on 8 December.
 - The last line is `demo sign-in: designer@costumeai.studio signs in to "Dev Atelier"`.
 
 **Optional: sir's own pictures in the demo (tier T).**
