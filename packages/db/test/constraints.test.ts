@@ -11898,6 +11898,103 @@ describe('sir’s 7 December commerce (0178)', () => {
   });
 });
 
+/*
+ * 0180 · SIR'S 7 DECEMBER "DESIGN CUSTOMIZATIONS AND STYLING": what a
+ * customisable product's card prints, a saved customisation, and the heart's
+ * new kind of saved item. Each block first shows a good row going in, so each
+ * refusal is the CHECK named, not a neighbour.
+ */
+describe('sir’s 7 December design customizations (0180)', () => {
+  const J = (value: unknown) => ({ __json: value });
+  const insert = (table: string, row: Record<string, unknown>) => () => {
+    const full: Record<string, unknown> = { ...row };
+    for (const [k, v] of Object.entries(full)) {
+      if (v !== null && typeof v === 'object' && '__json' in v) full[k] = sql.json((v as { __json: never }).__json);
+      else if (Array.isArray(v)) full[k] = sql.array(v as string[]);
+    }
+    return sql`insert into ${sql(table)} ${sql(full as Record<string, string>)}`;
+  };
+  const ids = { project: '', character: '', product: '' };
+  beforeAll(async () => {
+    const [p] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Customised') returning id`;
+    ids.project = p?.id ?? '';
+    const [c] = await sql<{ id: string }[]>`insert into characters (org_id, project_id, normalized, canonical_name) values (${ORG}, ${ids.project}, 'VESNA', 'Vesna') returning id`;
+    ids.character = c?.id ?? '';
+    const [d] = await sql<{ id: string }[]>`insert into cms_designs (title, category, price_rupees, status) values ('Mesh football tee', 'Design customization', 2290, 'Published') returning id`;
+    ids.product = d?.id ?? '';
+  });
+
+  const product = (over: Record<string, unknown>) => insert('cms_designs', { title: 'Contrast-trim polo', category: 'Design customization', price_rupees: 2390, status: 'Draft', ...over });
+
+  it('a product carries a description, its sizes, its five options, its fabrics and a minimum, each checked', async () => {
+    await expect(product({ description: 'Clean white polo with a coloured trim', sizes: ['S', 'M', 'L', 'XL'],
+      customise_with: ['Print', 'Embroidery', 'Text', 'Colours', 'Fabric'], fabrics: ['Cotton jersey', 'Linen canvas'], min_pieces: 1 })()).resolves.toBeDefined();
+    await expectCheckViolation('cms_designs_description_usable', product({ description: '   ' }));
+    await expectCheckViolation('cms_designs_description_usable', product({ description: 'x'.repeat(301) }));
+    await expectCheckViolation('cms_designs_sizes_valid', product({ sizes: [] }));
+    await expectCheckViolation('cms_designs_sizes_valid', product({ sizes: ['S', 's'] }));
+    await expectCheckViolation('cms_designs_sizes_valid', product({ sizes: [' M'] }));
+    await expectCheckViolation('cms_designs_sizes_valid', product({ sizes: ['x'.repeat(13)] }));
+    await expectCheckViolation('cms_designs_fabrics_valid', product({ fabrics: ['Cotton jersey', ''] }));
+    await expectCheckViolation('cms_designs_customise_with_valid', product({ customise_with: ['Print', 'Sequins'] }));
+    await expectCheckViolation('cms_designs_customise_with_valid', product({ customise_with: ['Print', 'Print'] }));
+    await expectCheckViolation('cms_designs_min_pieces_range', product({ min_pieces: 0 }));
+    // A NULL element is refused, not let through as UNKNOWN.
+    await expectCheckViolation('cms_designs_sizes_valid', () => sql`insert into cms_designs (title, category, sizes) values ('Polo', 'Design customization', array['S', null]::text[])`);
+    await expectCheckViolation('cms_designs_customise_with_valid', () => sql`insert into cms_designs (title, category, customise_with) values ('Polo', 'Design customization', array['Print', null]::text[])`);
+  });
+
+  const items = { front: [{ id: 1, k: 'art', a: 'star', x: 100, y: 92, s: 1.1, r: 0, m: 'print', c: '#e2703a' },
+    { id: 2, k: 'text', t: 'VESNA', f: 'serif', x: 100, y: 110, s: 1, r: -8, m: 'emb', c: '#1b3a5c' }],
+  back: [{ id: 3, k: 'img', file: '0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f', ar: 0.75, x: 100, y: 90, s: 1.4, r: 0, m: 'print' }] };
+  const design = (over: Record<string, unknown>) => insert('design_customizations', { org_id: ORG, product_id: ids.product, product_title: 'Mesh football tee',
+    name: 'Mesh football tee design', items: J(items), made_for: 'general', created_by: userId, updated_by: userId, ...over });
+
+  it('a saved customisation names itself, its colour, fabric, print and items, and who it is made for', async () => {
+    await expect(design({ garment_hex: '#7a1d3d', fabric: 'Wool melton', pattern: 'dots', pattern_hex: '#1b3a5c', made_for: 'character',
+      project_id: ids.project, character_id: ids.character, scene: 'Sc 12, frozen lake' })()).resolves.toBeDefined();
+    await expect(design({ items: J({ front: [], back: [] }) })()).resolves.toBeDefined();
+    await expectCheckViolation('design_customizations_name_usable', design({ name: '  ' }));
+    await expectCheckViolation('design_customizations_name_usable', design({ name: 'x'.repeat(121) }));
+    await expectCheckViolation('design_customizations_product_title_usable', design({ product_title: ' ' }));
+    await expectCheckViolation('design_customizations_garment_hex_shape', design({ garment_hex: 'teal' }));
+    await expectCheckViolation('design_customizations_fabric_usable', design({ fabric: ' ' }));
+    // Both or neither: a print with no colour, a colour with no print, and a print he never drew.
+    await expectCheckViolation('design_customizations_pattern_whole', design({ pattern: 'dots' }));
+    await expectCheckViolation('design_customizations_pattern_whole', design({ pattern_hex: '#1b3a5c' }));
+    await expectCheckViolation('design_customizations_pattern_whole', design({ pattern: 'paisley', pattern_hex: '#1b3a5c' }));
+    await expectCheckViolation('design_customizations_made_for_valid', design({ made_for: 'everyone' }));
+    await expectCheckViolation('design_customizations_character_made_for', design({ made_for: 'general', project_id: ids.project, character_id: ids.character }));
+    await expectCheckViolation('design_customizations_scene_usable', design({ scene: '   ' }));
+  });
+
+  it('items are his kinds on his stage, each id once, and nothing else', async () => {
+    const bad = (doc: unknown) => design({ items: J(doc) });
+    await expectCheckViolation('design_customizations_items_valid', bad([]));
+    await expectCheckViolation('design_customizations_items_valid', bad({ front: [] }));
+    await expectCheckViolation('design_customizations_items_valid', bad({ front: [], back: [], sleeve: [] }));
+    await expectCheckViolation('design_customizations_items_valid', bad({ front: [{ ...items.front[0], k: 'sticker' }], back: [] }));
+    await expectCheckViolation('design_customizations_items_valid', bad({ front: [{ ...items.front[0], a: 'skull' }], back: [] }));
+    await expectCheckViolation('design_customizations_items_valid', bad({ front: [{ ...items.front[0], m: 'foil' }], back: [] }));
+    await expectCheckViolation('design_customizations_items_valid', bad({ front: [{ ...items.front[0], s: 9 }], back: [] }));
+    await expectCheckViolation('design_customizations_items_valid', bad({ front: [{ ...items.front[0], c: 'orange' }], back: [] }));
+    await expectCheckViolation('design_customizations_items_valid', bad({ front: [{ ...items.front[1], t: 'x'.repeat(31) }], back: [] }));
+    await expectCheckViolation('design_customizations_items_valid', bad({ front: [{ ...items.front[1], f: 'gothic' }], back: [] }));
+    await expectCheckViolation('design_customizations_items_valid', bad({ front: [], back: [{ ...items.back[0], file: 'orgs/x/y' }] }));
+    await expectCheckViolation('design_customizations_items_valid', bad({ front: [], back: [{ ...items.back[0], ar: 0 }] }));
+    // A missing key is refused, not compared as UNKNOWN and admitted.
+    await expectCheckViolation('design_customizations_items_valid', bad({ front: [{ id: 1, k: 'art', a: 'star', y: 92, s: 1.1, r: 0, m: 'print' }], back: [] }));
+    await expectCheckViolation('design_customizations_items_valid', bad({ front: [{ ...items.front[0], extra: 1 }], back: [] }));
+    // The same id on the front and the back is two items with one name.
+    await expectCheckViolation('design_customizations_items_valid', bad({ front: [items.front[0]], back: [{ ...items.back[0], id: 1 }] }));
+  });
+
+  it('a product kept with the heart is a saved item of its own kind', async () => {
+    await expect(insert('library_saves', { org_id: ORG, area: 'products', folder: 'Favourites', kind: 'design_product', ref_id: ids.product,
+      title: 'Mesh football tee', saved_by: userId })()).resolves.toBeDefined();
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -12767,6 +12864,11 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['library_saves', 'title', 'library_saves_text_usable'],
     ['collection_plan_versions', 'name', 'collection_plan_versions_name_usable'],
     ['collection_plan_versions', 'looks', 'collection_plan_versions_looks_list'],
+    // 0180: bare reads of these columns, sound only while each is NOT NULL.
+    ['design_customizations', 'name', 'design_customizations_name_usable'],
+    ['design_customizations', 'product_title', 'design_customizations_product_title_usable'],
+    ['design_customizations', 'made_for', 'design_customizations_made_for_valid'],
+    ['design_customizations', 'items', 'design_customizations_items_valid'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -15336,6 +15438,19 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'library_saves_area_valid', 'library_saves_kind_valid', 'library_saves_folder_usable', 'library_saves_text_usable', 'library_saves_price_valid',
       'collection_plan_versions_name_usable', 'collection_plan_versions_budget_valid', 'collection_plan_versions_looks_list',
       'reference_board_items_remark_usable', 'reference_board_items_plan_slot_valid',
+      /*
+       * 0180 · sir's 7 December design customizations. On cms_designs every new column is nullable and every CHECK opens
+       * on IS NULL; the word lists go through app.cms_words_valid, which is total (IS NOT NULL first, coalesce on the
+       * count, array_position for a NULL element). On design_customizations the name, product title, made_for and items
+       * are NOT NULL (pinned above); garment colour, fabric and scene open on IS NULL; the print's pair is IS [NOT] NULL
+       * on both arms, which is total; "character made for" opens on IS NULL. app.customization_items_valid compares
+       * every key with IS DISTINCT FROM, so a missing key is refused rather than UNKNOWN.
+       */
+      'cms_designs_description_usable', 'cms_designs_sizes_valid', 'cms_designs_fabrics_valid', 'cms_designs_customise_with_valid',
+      'cms_designs_min_pieces_range',
+      'design_customizations_name_usable', 'design_customizations_product_title_usable', 'design_customizations_garment_hex_shape',
+      'design_customizations_fabric_usable', 'design_customizations_pattern_whole', 'design_customizations_items_valid',
+      'design_customizations_made_for_valid', 'design_customizations_character_made_for', 'design_customizations_scene_usable',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

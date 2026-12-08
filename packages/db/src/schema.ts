@@ -7116,6 +7116,13 @@ export const cmsDesigns = pgTable('cms_designs', {
   updatedBy: uuid('updated_by'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  /** 0180 · what sir's "Design customizations and styling" shop card prints; each NULL until an admin says it. */
+  description: text('description'),
+  sizes: text('sizes').array(),
+  /** 0180 · his five: Print, Embroidery, Text, Colours, Fabric. */
+  customiseWith: text('customise_with').array(),
+  fabrics: text('fabrics').array(),
+  minPieces: integer('min_pieces'),
 });
 
 /** 0167 · sir's Movie Merchandise catalogue. `sold` is raised by orders only. Functions only. */
@@ -8227,7 +8234,7 @@ export const librarySaves = pgTable('library_saves', {
   /** products | plan | mood */
   area: text('area').notNull(),
   folder: text('folder').notNull(),
-  /** listing | public_listing | shop_product | collection_look | collection_version | board */
+  /** listing | public_listing | shop_product | collection_look | collection_version | board | design_product (0180) */
   kind: text('kind').notNull(),
   refId: uuid('ref_id').notNull(),
   title: text('title').notNull(),
@@ -8238,6 +8245,33 @@ export const librarySaves = pgTable('library_saves', {
 }, (t) => [
   uniqueIndex('library_saves_once').on(t.orgId, t.kind, t.refId),
   index('library_saves_area_idx').on(t.orgId, t.area, t.createdAt),
+]);
+
+/* 0180 · sir's 7 December "Design customizations and styling": a studio's saved customisation of a product his CMS
+   publishes (a "Design customization" design). The product by id (NULL once deleted) and by what it was called; what is
+   placed on each side in `items` (app.customization_items_valid). */
+export const designCustomizations = pgTable('design_customizations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  productId: uuid('product_id').references(() => cmsDesigns.id, { onDelete: 'set null' }),
+  productTitle: text('product_title').notNull(),
+  name: text('name').notNull(),
+  garmentHex: text('garment_hex'),
+  fabric: text('fabric'),
+  pattern: text('pattern'),
+  patternHex: text('pattern_hex'),
+  items: jsonb('items').notNull(),
+  /** general | character */
+  madeFor: text('made_for').notNull(),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  scene: text('scene'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('design_customizations_org_idx').on(t.orgId, t.updatedAt),
 ]);
 
 /* 0178 · Plan a collection's "Save collection": a named copy of a production's looks as they were. */
