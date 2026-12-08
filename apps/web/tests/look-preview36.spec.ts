@@ -93,7 +93,9 @@ test.describe('the chrome as preview36 draws it', () => {
     // The Students workspace has preview36's band too: a page with no help says its descriptor, with preview36's fallback tiles.
     await page.goto('/students/assignments');
     await pageReady(page);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Assignments · Draft · parse scenes · plan costumes');
+    // Sir's head line: the name in the h1, the descriptor beside it (no side-menu group: the Students workspace is not in his menu).
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Assignments');
+    await expect(page.getByTestId('page-purpose')).toHaveText('Draft · parse scenes · plan costumes');
     const band = page.locator('[data-testid="section-guide"][data-sguide="student-assignments"]');
     await expect(band).toHaveAttribute('data-words', 'title');
     await expect(band.getByTestId('section-guide-line')).toHaveText('Draft · parse scenes · plan costumes');
