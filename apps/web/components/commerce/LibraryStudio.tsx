@@ -96,7 +96,7 @@ export function LibraryStudio({ startFolder }: { startFolder: string | null }): 
     <div className="sv-abp sv-sup sv-lbp sv-x2 sv-own" data-testid="library-page">
       <div className="sv-sp-head">
         <span className="sv-sp-logo"><StudioIcon n="book" s={26} sw={1.6} /></span>
-        <span className="sv-sp-title">My Library</span>
+        <h1 className="sv-sp-title">My Library</h1>
         <Link className="sv-x sv-sp-x" href="/studio/my-space">✕ Close</Link>
       </div>
       <div className="sv-lb-m" data-lb>

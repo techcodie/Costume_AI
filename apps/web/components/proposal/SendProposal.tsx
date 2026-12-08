@@ -97,7 +97,7 @@ export function SendProposal(props: SendProposalProps): React.ReactElement {
     <>
       <div className="sv-sp-head">
         <span className="sv-sp-logo"><StudioIcon n="send" s={26} sw={1.6} /></span>
-        <span className="sv-sp-title">Send proposal</span>
+        <h1 className="sv-sp-title">Send proposal</h1>
         <div className="sv-pr-hd">
           <div className="sv-pr-top">
             <div className="sv-pr-tabs" role="tablist" aria-label="Send proposal">

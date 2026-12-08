@@ -88,7 +88,7 @@ export default async function TailorRequestsPage({ searchParams }: {
       <div className="sv-abp sv-sup sv-tnp sv-own" data-testid="s7-tailor-page">
         <div className="sv-sp-head">
           <span className="sv-sp-logo"><StudioIcon n="users" s={12} sw={2} /></span>
-          <span className="sv-sp-title">Tailor Requests</span>
+          <h1 className="sv-sp-title">Tailor Requests</h1>
           <span className="sv-ms-sub">My Space · verified workshops, catalogues, patterns, quotes and orders</span>
           <Link className="sv-x sv-sp-x sv-a" href="/studio/my-space" data-testid="s7-tailor-close">✕ Close</Link>
         </div>

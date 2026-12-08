@@ -163,7 +163,7 @@ export function GigsStudio({ initialTab, startPosting, startOffering, me }: {
   const head = (
     <div className="sv-sp-head">
       <span className="sv-sp-logo"><StudioIcon n="brief" s={26} sw={1.6} /></span>
-      <span className="sv-sp-title">Freelance gigs</span>
+      <h1 className="sv-sp-title">Freelance gigs</h1>
       <div className="sv-gg-hb">
         <div className="sv-ld-cc sv-ld-big sv-gg-big">
           {([['jobs', 'Hiring', 'brief'], ['talent', 'Offering services', 'user'], ['mine', 'My gigs', 'star']] as const).map(([k, label, icon]) => (

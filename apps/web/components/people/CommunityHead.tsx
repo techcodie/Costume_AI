@@ -62,7 +62,7 @@ export function CommunityHead({ view, presence, guest = false }: { view: Communi
   return (
     <div className="sv-sp-head" data-testid="s7-community-head">
       <span className="sv-sp-logo"><StudioIcon n="users" s={26} sw={1.6} /></span>
-      <span className="sv-sp-title">Community</span>
+      <h1 className="sv-sp-title">Community</h1>
       <div className="sv-cu-hd">
         <div className="sv-cu-tabs" role="tablist" aria-label="Community">
           {tabs.map((t) => (
