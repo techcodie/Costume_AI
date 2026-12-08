@@ -85,7 +85,8 @@ test.describe('the chrome as preview36 draws it', () => {
     await expect(h1.locator('em')).toHaveCSS('color', await tokenRgb(page, '--highlight-title'));
     await expect(h1).toHaveCSS('font-size', '30px');
 
-    // The guide: its three tiles, with their words, at 1440px.
+    // The guide, opened from the head line's Guide (closed until then): its three tiles, with their words, at 1440px.
+    await page.getByTestId('page-guide-toggle').click();
     const tiles = page.locator('[data-testid="section-guide"][data-sguide="vendors"]').getByTestId('section-guide-tile');
     await expect(tiles).toHaveCount(3);
     await expect(tiles).toHaveText([/Catalogues/, /Send requests/, /Track orders/]);

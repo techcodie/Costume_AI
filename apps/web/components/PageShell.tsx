@@ -104,6 +104,7 @@ import { VerifyBanner } from './VerifyBanner';
 import { PageCrumbs, type CrumbProduction } from './PageCrumbs';
 import { PageTitles } from './PageTitles';
 import { ScriptsTab } from './ScriptsTab';
+import { GuideToggle } from './GuideToggle';
 import { PageResearchTag, SectionGuide } from './SectionGuide';
 import type { SidebarMe } from './Sidebar';
 import { StudioShell } from './studio/StudioShell';
@@ -382,6 +383,9 @@ export async function PageShell({
                 <PageTitles title={title} purpose={help?.purpose} persona={me?.persona ?? null} compact={{ group: studioPlace?.g.n ?? null }} />
                 <span className="sv-ms-sub page-head__crumb">{crumb}</span>
                 {action === undefined ? null : <div className="pageshell__actions">{action}</div>}
+                {/* The research tagged to this page, and the page's guide, closed unless opened (GuideToggle). */}
+                {guide === null ? null : <PageResearchTag page={active} member={member} />}
+                {guide === null || guide.title === '' ? null : <GuideToggle page={active} />}
                 <Link className="sv-x sv-sp-x sv-a" href={studioPlace === undefined ? '/' : `/studio/${studioPlace.g.slug}`} data-testid="page-close">✕ Close</Link>
               </header>
             </div>

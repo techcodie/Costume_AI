@@ -168,26 +168,48 @@ test.describe('the themes', () => {
  */
 
 test.describe("a page's guide", () => {
-  test('shows the page\'s one line, hides, stays hidden, and comes back from Help, under Support', async ({ page, context }) => {
+  test('is closed until the head line\'s Guide opens it; shows the page\'s one line, hides, stays as left, and comes back from Help, under Support', async ({ page, context }) => {
     const org = await seedOrg('guide-hide');
     await useSession(context, org);
     await page.goto('/designer/billing/sales');
     const guide = page.getByTestId('section-guide');
+    const toggle = page.getByTestId('page-guide-toggle');
+    // Closed by default (sir's 7 December pages carry only his head line): the band is there, and not shown.
+    await expect(guide).toHaveCount(1);
+    await expect(toggle).toBeEnabled();
+    await expect(toggle).toHaveAttribute('data-open', 'false');
+    await expect(guide).toBeHidden();
+    await toggle.click();
     await expect(guide).toBeVisible();
+    await expect(toggle).toHaveAttribute('data-open', 'true');
     // One line (preview36's compact banner): the first step here, all three in the Help panel. The band's only
     // list is preview36's three fallback tiles (the look as preview36 draws it) — no numbered step is in it.
     await expect(guide.getByTestId('section-guide-line')).toHaveText(HELP['billing']?.steps[0] ?? '(no first step)');
     await expect(guide.locator('li')).toHaveCount(3);
     await expect(guide.locator('li')).toHaveText([/Learn/, /Explore/, /Get going/]);
     await expect(guide.locator('ol')).toHaveCount(0);
+    // Opened, it stays open across a reload.
+    await page.reload();
+    await expect(page.getByTestId('section-guide')).toBeVisible();
+    // Its Hide closes it, and the head line's button follows.
     await page.getByTestId('section-guide-hide').click();
     await expect(guide).toBeHidden();
+    await expect(toggle).toHaveAttribute('data-open', 'false');
     await page.reload();
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByTestId('page-guide-toggle')).toBeEnabled();
     await expect(page.getByTestId('section-guide')).toBeHidden();
-    // Another page's guide is its own: hiding one hides only that one.
+    // Another page's guide is its own: opening one opens only that one.
+    await toggle.click();
+    await expect(guide).toBeVisible();
     await page.goto('/designer/inventory/master');
-    await expect(page.getByTestId('section-guide')).toBeVisible();
+    await expect(page.getByTestId('page-guide-toggle')).toBeEnabled();
+    await expect(page.getByTestId('section-guide')).toHaveCount(1);
+    await expect(page.getByTestId('section-guide')).toBeHidden();
+    await page.goto('/designer/billing/sales');
+    await expect(page.getByTestId('page-guide-toggle')).toBeEnabled();
+    await page.getByTestId('section-guide-hide').click();
+    await expect(page.getByTestId('section-guide')).toBeHidden();
     // It comes back from the page's Help, which the teacher's Support panel opens ("Help centre").
     await page.goto('/designer/billing/sales');
     await pageReady(page);
