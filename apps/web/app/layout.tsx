@@ -33,6 +33,8 @@ import './cms-site.css';
 import './studio-people.css';
 /* Sir's 7 December Design customizations and styling: our glue for his shop and design studio. */
 import './studio-s7-customize.css';
+/* Sir's 7 December Settings (his `.set` rules are in studio.css): our glue for his frame. */
+import './studio-s7-settings.css';
 
 import { Suspense } from 'react';
 

@@ -125,6 +125,8 @@ export const users = pgTable('users', {
   kycStatus: text('kyc_status').notNull().default('not_submitted'),
   /** 0172. A person's own ceiling on notes, set from sir's Notepad usage; NULL means none of their own. */
   notesLimit: integer('notes_limit'),
+  /** 0181. Sir's "What should we call you?": a short name for greetings; NULL uses the full name. */
+  callName: text('call_name'),
 }, (t) => [
   uniqueIndex('users_email_key').on(t.email),
 ]);

@@ -11216,6 +11216,21 @@ describe('sir’s CMS, the people (0165)', () => {
     await expectCheckViolation(name, () => sql`update users set ${sql(over)} where id = ${id}`);
   });
 
+  /* 0181 · sir's "What should we call you?": a blank name greets nobody and is refused; NULL is "not set". */
+  it.each([
+    ['users_call_name_usable', '   '],
+    ['users_call_name_usable', 'x'.repeat(61)],
+  ])('%s refuses %j', async (name, value) => {
+    const id = await person(`call-${value.length}-${Math.random().toString(36).slice(2)}@test`);
+    await expectCheckViolation(name, () => sql`update users set call_name = ${value} where id = ${id}`);
+  });
+  it('users_call_name_usable takes a short name, and NULL for none', async () => {
+    const id = await person(`call-ok-${Math.random().toString(36).slice(2)}@test`);
+    await sql`update users set call_name = 'Anu' where id = ${id}`;
+    await sql`update users set call_name = null where id = ${id}`;
+    expect((await sql<{ call_name: string | null }[]>`select call_name from users where id = ${id}`)[0]?.call_name).toBeNull();
+  });
+
   it('platform_settings_signups_approval takes true or false and nothing else', async () => {
     await expectCheckViolation('platform_settings_signups_approval', () => sql`update platform_settings set value = '"yes"'::jsonb where key = 'signups.needApproval'`);
     await expectCheckViolation('platform_settings_signups_approval', () => sql`update platform_settings set value = null where key = 'signups.needApproval'`);
@@ -15451,6 +15466,11 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'design_customizations_name_usable', 'design_customizations_product_title_usable', 'design_customizations_garment_hex_shape',
       'design_customizations_fabric_usable', 'design_customizations_pattern_whole', 'design_customizations_items_valid',
       'design_customizations_made_for_valid', 'design_customizations_character_made_for', 'design_customizations_scene_usable',
+      /*
+       * 0181 · Settings' "What should we call you?". The column is nullable and the CHECK opens on IS NULL, which is
+       * total: an unset name is admitted on purpose, and a blank or over-long one goes FALSE AND … = FALSE.
+       */
+      'users_call_name_usable',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

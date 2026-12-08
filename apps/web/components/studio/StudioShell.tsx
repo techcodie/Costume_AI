@@ -19,6 +19,7 @@ import { OPEN_CARE_EVENT, type CareContacts } from '../../lib/care';
 import { applyTheme, currentTheme, DEFAULT_THEME, restoreBootAttributes } from '../../lib/themes';
 import type { NavCounts } from '../../lib/nav';
 import { CODE_FRAME, addedKey, type Frame, type TopEntry } from '../../lib/site-menus';
+import { chooseStudioTone, onStudioPrefs, readStudioPrefs } from '../../lib/studio-prefs';
 import { STUDIO_ORDER, STUDIO_PATTERN, STUDIO_TOP, SV_COLOUR, type StudioGroup, type StudioMenu } from '../../lib/studio';
 import { useEvents } from '../../lib/use-events';
 import { Arr, BellPanel, LeadPanel, MixPanel, RegisterPanel, ResearchComposer, SearchPanel, SupportPanel } from './StudioPanels';
@@ -36,7 +37,6 @@ export type StudioBarItem =
 type Up = 'search' | 'bell' | 'support' | 'lead';
 type Tone = 'A' | 'B' | 'C';
 const TONE_CLASS: Record<Tone, string> = { A: '', B: 'sv-tone-w', C: 'sv-tone-g' };
-const TONE_KEY = 'studio.tone';
 const SIDE_KEY = 'studio.side';
 
 const read = (k: string): string | null => { try { return window.localStorage.getItem(k); } catch { return null; } };
@@ -73,6 +73,8 @@ export function StudioShell({
   const tbE = useRef<HTMLDivElement>(null);
   const pnRef = useRef<HTMLDivElement>(null);
   const [tone, setTone] = useState<Tone>('B');
+  /* His Settings › General › Reduce motion (lib/studio-prefs.ts): his `.reduce-motion` on the stage. */
+  const [still, setStill] = useState(false);
   const [sbOff, setSbOff] = useState(false);
   /* Opened by hand: on a narrow window the side menu starts folded (app/studio-app.css) until this is set. */
   const [sbOn, setSbOn] = useState(false);
@@ -107,10 +109,13 @@ export function StudioShell({
 
   useEffect(() => {
     setHydrated(true);
-    const t = read(TONE_KEY);
-    if (t === 'A' || t === 'B' || t === 'C') setTone(t);
+    const prefs = readStudioPrefs();
+    setTone(prefs.tone);
+    setStill(prefs.reduceMotion);
     if (read(SIDE_KEY) === 'off') setSbOff(true);
   }, []);
+  /* The same two, chosen on Settings (or in another tab): the stage follows at once. */
+  useEffect(() => onStudioPrefs((p) => { setTone(p.tone); setStill(p.reduceMotion); }), []);
 
   const say = useCallback((s: string) => {
     setToast(s);
@@ -221,7 +226,7 @@ export function StudioShell({
 
   const chooseTone = (t: Tone): void => {
     setTone(t);
-    write(TONE_KEY, t);
+    chooseStudioTone(t);
     say(t === 'B' ? 'White theme' : t === 'A' ? 'Cream theme' : 'Light grey theme');
   };
   const side = (off: boolean): void => { setSbOff(off); setSbOn(!off); write(SIDE_KEY, off ? 'off' : 'on'); };
@@ -333,7 +338,7 @@ export function StudioShell({
   };
   const shown = cur !== null || closing;
   const pnClass = `sv-pn${shown ? ' sv-show' : ''}${cur === 'rs' ? ' sv-cmpw' : shown ? ' sv-dd' : ''}${closing ? ' sv-closing' : ''}${pinned ? ' sv-pinned' : ''}`;
-  const stageClass = `sv-stage sv-var sv-v3 sv-sk-big sv-dk-mix${TONE_CLASS[tone] === '' ? '' : ` ${TONE_CLASS[tone]}`}${sbOff ? ' sv-sb-off' : ''}${sbOn ? ' sv-sb-on' : ''}`;
+  const stageClass = `sv-stage sv-var sv-v3 sv-sk-big sv-dk-mix${TONE_CLASS[tone] === '' ? '' : ` ${TONE_CLASS[tone]}`}${sbOff ? ' sv-sb-off' : ''}${sbOn ? ' sv-sb-on' : ''}${still ? ' sv-reduce-motion' : ''}`;
 
   return (
     <div className="sv-root">

@@ -102,7 +102,8 @@ test('a person’s KYC document reaches the queue, and the verdict is what their
   try {
     await useSession(own, person);
     const p = await own.newPage();
-    await p.goto('/settings');
+    // Sir's 7 December Settings keeps the KYC documents in its Privacy section.
+    await p.goto('/settings?tab=privacy');
     await expect(p.getByTestId('settings-kyc-status')).toHaveText('Not submitted. Upload your Aadhaar and PAN card to be verified.');
     await p.getByTestId('my-kyc-aadhaar').setInputFiles({ name: 'aadhaar.png', mimeType: 'image/png', buffer: PIXEL });
     await expect(p.getByTestId('settings-kyc-status')).toHaveText('Waiting for the CostumeAI team to check your documents.');

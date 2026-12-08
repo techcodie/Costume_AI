@@ -314,7 +314,8 @@ export async function PageShell({
   const roleLabel = roleDef === undefined ? 'Costume designer' : roleDef.label.charAt(0) + roleDef.label.slice(1).toLowerCase();
   /* The studio's plan beside Sign out ("Plus plan ›", Update 5 Prompt 11's chip): not for a guest — it is the studio's plan, not theirs. */
   const studioMe = me === null ? null : {
-    name: me.displayName?.trim() || me.email.split('@')[0] || me.email, roleLabel,
+    /* Sir's "What should we call you?" (Settings › General, 0181) names the workspace when it is set. */
+    name: me.callName?.trim() || me.displayName?.trim() || me.email.split('@')[0] || me.email, roleLabel,
     plan: me.role === 'guest' || usage === null ? null : { name: usage.plan.name },
   };
   const contacts = care.status === 'ready' ? care.contacts : null;
