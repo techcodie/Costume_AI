@@ -1,6 +1,8 @@
 /**
  * UPDATE 5 · PROMPT 16a — Settings as the studio's control room (D57), in a
- * fresh org.
+ * fresh org. Since sir's 7 December Settings, each tab lives in the section
+ * of his page that fits it: Overview and Productions in Usage, People and
+ * Activity in Team, Connections in Integrations, Data in Account.
  *
  * Asserted:
  *   - an owner sees the control room; a designer sees only their own
@@ -34,15 +36,14 @@ test('an owner runs the studio from Settings; a designer sees only their own pre
     return u?.id ?? '';
   });
   await useSession(context, org);
-  await page.goto('/settings');
-  await expect(page.getByTestId('control-room')).toBeVisible();
+  await page.goto('/settings?tab=usage');
+  await expect(page.getByTestId('ops-overview')).toBeVisible();
 
   // Overview: the productions count is the rows'.
   const active = await withOwner(async (sql) => Number((await sql<{ n: string }[]>`select count(*)::text as n from projects where org_id = ${org.orgId}::uuid and archived_at is null`)[0]?.n ?? '-1'));
   await expect(page.getByTestId('ops-productions')).toHaveText(String(active));
 
-  // Productions: archive the second film; it leaves the list the switcher reads, and waits under Archived.
-  await page.getByTestId('ops-tab-productions').click();
+  // Productions (Usage): archive the second film; it leaves the list the switcher reads, and waits under Archived.
   const row = page.locator(`[data-testid="ops-production"][data-project="${second}"]`);
   await expect(row).toHaveCount(1);
   await row.getByTestId('ops-archive').click();
@@ -52,15 +53,14 @@ test('an owner runs the studio from Settings; a designer sees only their own pre
   await page.locator(`[data-testid="ops-archived"][data-project="${second}"]`).getByTestId('ops-restore').click();
   await expect(page.locator(`[data-testid="ops-production"][data-project="${second}"]`)).toHaveCount(1);
 
-  // Activity: the studio's feed holds the archive and the restore, against that production.
-  await page.getByTestId('ops-tab-activity').click();
+  // Activity (Team): the studio's feed holds the archive and the restore, against that production.
+  await page.getByTestId('s7set-nav-team').click();
   const rows = page.getByTestId('ops-activity').locator(`[data-testid="activity-row"][data-kind="production"][data-identity="${second}"]`);
   await expect(rows).toHaveCount(2);
   await expect(rows.filter({ hasText: 'Archived the production Second film' })).toHaveCount(1);
   await expect(rows.filter({ hasText: 'Restored the production Second film' })).toHaveCount(1);
 
-  // People: removing a member needs the studio's name, typed.
-  await page.getByTestId('ops-tab-people').click();
+  // People (Team, already open): removing a member needs the studio's name, typed.
   const person = page.locator(`[data-testid="ops-person"][data-person="${member}"]`);
   await expect(person).toHaveCount(1);
   await person.getByTestId('ops-remove').click();
@@ -73,13 +73,13 @@ test('an owner runs the studio from Settings; a designer sees only their own pre
   await expect(page.locator(`[data-testid="ops-person"][data-person="${member}"]`)).toHaveCount(0);
 
   // Connections: by name, never a key; on this stack nothing paid is set up.
-  await page.getByTestId('ops-tab-connections').click();
+  await page.getByTestId('s7set-nav-integ').click();
   await expect(page.getByTestId('ops-service')).toHaveCount(6);
   await expect(page.locator('[data-testid="ops-service"][data-service="aiText"]').getByTestId('ops-service-state')).toHaveText(/^(Ready|Not set up yet — the platform team sets this|Turned off by the platform team)$/);
   await expect(page.getByTestId('ops-connections')).not.toContainText(/sk-|key_|secret/i);
 
-  // Data: export everything; the link is offered once it is ready.
-  await page.getByTestId('ops-tab-data').click();
+  // Data (Account): export everything; the link is offered once it is ready.
+  await page.getByTestId('s7set-nav-account').click();
   await page.getByTestId('ops-export').click();
   const exportRow = page.getByTestId('ops-export-row');
   await expect(exportRow).toHaveCount(1);
@@ -95,9 +95,15 @@ test('an owner runs the studio from Settings; a designer sees only their own pre
     const d = await seedOrg('control-room-designer');
     await useSession(designer, d);
     const dp = await designer.newPage();
-    await dp.goto('/settings');
+    await dp.goto('/settings?tab=billing');
     await expect(dp.getByTestId('settings-plan')).toBeVisible();
-    await expect(dp.getByTestId('control-room')).toHaveCount(0);
+    // Team shows who is in the studio, and none of the control room's People.
+    await dp.getByTestId('s7set-nav-team').click();
+    await expect(dp.getByTestId('s7set-members')).toBeVisible();
+    await expect(dp.getByTestId('ops-people')).toHaveCount(0);
+    await dp.getByTestId('s7set-nav-usage').click();
+    await expect(dp.getByTestId('s7set-meter-storage')).toBeVisible();
+    await expect(dp.getByTestId('ops-overview')).toHaveCount(0);
   } finally {
     await designer.close();
   }
