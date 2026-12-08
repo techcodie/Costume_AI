@@ -61,6 +61,12 @@ Every one of his 69 menu pages was screenshotted beside the app's at 1440x900, t
   - Demo Studio: the Send proposal demo shows the editor as built, and Proposal templates is a demo with steps (41 drawn, 3 Coming soon);
   - the demo's Tailor Requests directory has six workshops (tier U adds five, rated only by stored reviews);
   - Scene Research's story arc printed every scene's slug under the chart, and on a spec script they collided; labels now print where they fit, always for the chosen scene, and each column names its scene on hover.
+- **Third pass (8 December, sir: "the upper part of some pages takes half the screen"):** measured on all 69 pages, where a page's own work starts at 1440x900:
+  - his two many-page files are separate pages: Made to measure, Moodboards (Pinterest mood board), Community and Measurement library no longer carry a strip linking the other three, and Production houses, Budgeting and Size Universe no longer carry his three-module bar; each is reached from his menu like any other page;
+  - a page's guide band is closed until the head line's **Guide** opens it (remembered per page); the research tagged to a page shows in the head line; preview36's second heading under the head is a small label, not a second serif title;
+  - Scene Studio's head is tighter in his frame (title 30px, not 46; the ask box and figures with less padding), and a new mood board's name, character and Create are one row;
+  - a folded side-menu card keeps the open page's item in view;
+  - the effect, measured before and after the guide and strip changes: on 16 older pages the work starts at 277px, not 341px.
 - **Still different, and why:**
   - the crumbs row (Back · production · page) stays: it carries the production switcher his pages put inside themselves; seven specs and every production-scoped page read it;
   - the guide band under the head on older pages stays: it is his earlier design and each person can hide it;
