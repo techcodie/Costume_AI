@@ -73,8 +73,8 @@ test('the gold pill opens a dialog of every production — 205 of 205 — and ch
   await expect(page).toHaveURL(new RegExp(`/projects/${typed}/proposal$`));
   await expect(page.getByTestId('proposal')).toBeVisible();
 
-  // The deep link lists the same 205.
-  await page.goto('/designer/proposal');
+  // The deep link lists the same 205 (`?pick=1`: with none, the current production's proposal opens).
+  await page.goto('/designer/proposal?pick=1');
   await expect(page.getByTestId('proposal-pick')).toHaveCount(205);
   await expect(page.locator(`[data-testid="proposal-pick"][data-project="${newest}"]`)).toBeVisible();
   await expect(page.getByTestId('proposal-picker').getByTestId('proposal-new-project')).toHaveCount(0);

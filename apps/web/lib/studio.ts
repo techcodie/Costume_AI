@@ -66,7 +66,7 @@ export const SOON: Readonly<Record<string, SoonPage>> = {
  */
 export const SOON_BUILT: Readonly<Record<string, string>> = {
   'about-us': '/about', 'about-home': '/about', 'about-innovations': '/about/innovations', 'about-who-we-are': '/about/us#who',
-  'about-team': '/about/us#team', 'about-vision': '/about/us#vision', 'about-services': '/about/us#services',
+  'about-team': '/about/us#team', 'about-vision': '/about/us#vision', 'about-services': '/about/innovations',
   'about-faq': '/about/us#faq', 'about-contact': '/about/us#contact',
   'consult-us': '/consult', 'consult-design': '/consult/design', 'consult-merchandise': '/consult/merchandise',
   'consult-scripts': '/consult/scripts', 'consult-ai': '/consult/ai', 'consult-ask': '/consult/ask',
@@ -81,6 +81,8 @@ export const SOON_BUILT: Readonly<Record<string, string>> = {
   'merchandise-shop': '/merchandise/shop',
   // His Design Mapping, a module of his Scene Research (its design map itself is still Coming soon inside it).
   'design-mapping': '/scene-research?mod=design',
+  // His 7 December Demo Studio, built 8 December 2026 with every demo's words checked against the app.
+  'demo-studio': '/about/demo',
 };
 
 
@@ -97,7 +99,8 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
       item('Who are we', 'user', 'Our story and studio', '/about/us#who', 'about-who-we-are'),
       item('Team', 'users', 'The people behind CostumeAI', '/about/us#team', 'about-team'),
       item('Vision', 'eye', 'Where we are taking this', '/about/us#vision', 'about-vision'),
-      item('Services', 'spark', 'What we do for you', '/about/us#services', 'about-services'),
+      // His 7 December menu: Demo Studio in the place of Services.
+      item('Demo Studio', 'film', 'Watch the whole studio work, demo by demo', '/about/demo', 'about-demo'),
       item('FAQ', 'chat', 'Quick answers', '/about/us#faq', 'about-faq'),
       item('Contact us', 'chat', 'Call, WhatsApp or email', '/about/us#contact', 'about-contact'),
     ],
@@ -125,7 +128,7 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
   des: {
     k: 'des', n: 'Design Studio', i: 'pen', c: '#1a14b8', cap: 'Create looks, boards, fits and tech packs.', home: '/studio/design-studio',
     items: [
-      // His 4 December "Design customizations and styling" opens today's styling page until his new one is built.
+      // His 7 December Design customizations and styling: the shop of customisable products (the older workspace at ?tab=workspace).
       item('Design customizations and styling', 'box', 'Customise and style your looks', '/designer/styling', 'dh-styling'),
       item('Pinterest mood board', 'image', 'Write on the sheet, get a prompt', '/designer/moodboards', 'dh-moodboards'),
       item('Measurements library', 'layers', 'Saved body measurements', '/designer/measurements', 'dh-measurements'),
@@ -148,26 +151,27 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
     k: 'gig', n: 'Freelance gigs', i: 'brief', c: '#b3123f', cap: 'Post work, or pick it up.', home: '/gigs', openId: 'workspace-gigs',
     items: [
       item('Find work', 'search', 'Open requirements for costume crew', '/gigs', 'gigs'),
+      // His 7 December menu puts Leads second.
+      item('Leads', 'tag', 'Wish lists and real requirements', '/gigs?tab=leads', 'gigs'),
       item('Post a requirement', 'plus', 'Hire crew by role', '/gigs?post=1', 'gigs'),
-      item('Hire talent', 'users', 'People offering services', '/graphic-designers', 'graphic-designers'),
-      item('Offer your services', 'user', 'List your skills and rates', '/graphic-designers', 'graphic-designers'),
-      item('My gigs', 'star', 'Posted and applied', '/gigs', 'gigs'),
-      item('Leads', 'tag', 'Wish lists and real requirements', '/gigs', 'gigs'),
+      item('Hire talent', 'users', 'People offering services', '/gigs?tab=services', 'gigs'),
+      item('Offer your services', 'user', 'List your skills and rates', '/gigs?tab=services&offer=1', 'gigs'),
+      item('My gigs', 'star', 'Posted and applied', '/gigs?tab=mine', 'gigs'),
     ],
   },
   mkt: {
     k: 'mkt', n: 'Marketplace', i: 'store', c: '#9a4a0c', cap: 'Buy, sell and rent costumes and materials.', home: '/marketplace', openId: 'workspace-marketplace',
     items: [
-      item('Browse', 'bag', 'Costumes and materials', '/marketplace', 'marketplace'),
+      item('Browse', 'bag', 'Costumes and materials', '/marketplace?view=browse', 'marketplace'),
       item('Sell', 'tag', 'List a costume or fabric', '/marketplace?sell=1', 'marketplace'),
-      item('Rent', 'refresh', 'Short-term costume hire', '/marketplace', 'marketplace'),
+      item('Rent', 'refresh', 'Short-term costume hire', '/marketplace?mode=rent', 'marketplace'),
     ],
   },
   com: {
     k: 'com', n: 'Community', i: 'users', c: '#0b7285', cap: 'Designers, tailors and studios together.', home: '/graphic-designers', openId: 'workspace-graphic-designers',
     items: [
       item('Discussion room', 'chat', 'Ask and answer', '/discussion', 'discussion'),
-      item('Moodboards', 'image', 'Boards shared by others', '/graphic-designers', 'graphic-designers'),
+      item('Moodboards', 'image', 'Boards shared by others', '/moodboards', 'moodboards'),
       item('Designer directory', 'users', 'Find collaborators', '/graphic-designers', 'graphic-designers'),
       item('Size Universe', 'globe', 'Shared size charts', '/size-universe', 'size-universe'),
     ],
@@ -175,22 +179,18 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
   shop: {
     k: 'shop', n: 'Shop', i: 'cart', c: '#c2410c', cap: 'From verified vendors, straight to a purchase order.', home: '/shop', openId: 'workspace-shop',
     items: [
-      item('Fabrics', 'layers', 'Cotton, silk, brocade', '/shop?kind=fabric', 'shop'),
-      item('Trims & laces', 'tag', 'Borders, buttons, ribbons', '/shop', 'shop'),
-      item('Embroidery & zari', 'spark', 'Handwork and thread', '/shop?kind=embroidery', 'shop'),
-      item('Accessories', 'bag', 'Belts, bags, hats', '/shop', 'shop'),
-      item('Footwear', 'foot', 'Period and modern', '/shop', 'shop'),
-      item('Jewellery', 'gem', 'Costume and bridal', '/shop', 'shop'),
-      item('Costume rentals', 'refresh', 'Hire by the day', '/marketplace', 'marketplace'),
+      // His 7 December Shop: two kinds of seller in the place of the material categories.
+      item('Instagram sellers', 'spark', 'Independent makers who sell on Instagram', '/shop?tab=instagram', 'shop'),
+      item('Brands', 'tag', 'Labels and ateliers with their own storefronts', '/shop?tab=brands', 'shop'),
     ],
   },
   prop: {
     k: 'prop', n: 'Send proposal', i: 'send', c: '#475569', cap: 'Pitch your costume plan to a producer.', home: '/designer/proposal', openId: 'workspace-proposal',
     items: [
-      item('Prepare a proposal', 'pen', 'Start from a template', '/designer/proposal', 'designer-proposal'),
-      item('Templates', 'file', 'Film, series, ad', '/designer/proposal', 'designer-proposal'),
-      item('Sent', 'send', 'Awaiting reply', '/designer/proposal', 'designer-proposal'),
-      item('Drafts', 'list', 'Unfinished proposals', '/designer/proposal', 'designer-proposal'),
+      item('Prepare a proposal', 'pen', 'Start from a template', '/designer/proposal?tab=prep', 'designer-proposal'),
+      item('Templates', 'file', 'Film, series, ad', '/designer/proposal?tab=tpl', 'designer-proposal'),
+      item('Sent', 'send', 'Awaiting reply', '/designer/proposal?tab=send', 'designer-proposal'),
+      item('Drafts', 'list', 'Unfinished proposals', '/designer/proposal?tab=drf', 'designer-proposal'),
     ],
   },
 };
@@ -230,8 +230,8 @@ export const STUDIO_SIDE: readonly StudioGroup[] = [
       item('Tailor Requests', 'send', 'Inbox and quotes', '/tailor-requests', 'tailor-requests', 'tailorRequestsOpen'),
       item('Video transcription', 'play', 'Turn video into text', '/transcription', 'transcription'),
       item('Sizes & Measurements', 'ruler', 'Per actor', '/measurements', 'sizes'),
-      item('Size Universe', 'globe', 'Shared size charts', '/size-universe', 'size-universe'),
-      item('Budgeting', 'calc', 'Costs and approvals', '/budget/overview', 'budget-overview'),
+      // His Budgeting opens one production's budget (target, projection, allocation by head): our /budget, built from his design.
+      item('Budgeting', 'calc', 'Costs and approvals', '/budget', 'budget'),
       item('Schedules', 'cal', 'Fittings and shoots', '/schedules', 'schedules'),
       item('Call sheets', 'file', 'Daily sheets', '/call-sheets', 'call-sheets'),
       item('Inventory', 'box', 'Garments and stock', '/designer/inventory', 'inventory'),
@@ -301,11 +301,14 @@ export const STUDIO_SIDE: readonly StudioGroup[] = [
     items: [
       item('Production House Directory', 'building', 'Studios and producers', '/houses', 'houses', 'houses'),
       item('Tailor Network', 'users', 'Verified tailors', '/vendors', 'vendors', 'vendors'),
+      // His 7 December side menu moves Size Universe here from My Space.
+      item('Size Universe', 'globe', 'Shared size charts', '/size-universe', 'size-universe'),
       item('Articles & knowledge', 'open', 'Reading and references', '/designer/articles', 'dh-articles'),
       item('Clients', 'users', 'People you work for', '/designer/clients', 'dh-clients'),
       item('Vendors', 'store', 'Suppliers and orders', '/designer/vendors', 'dh-vendors'),
       item('Freelancers', 'brief', 'Hire and shortlist', '/graphic-designers', 'freelancers'),
       item('Image workspace', 'image', 'Images and albums', '/image-workspace', 'image-workspace'),
+      item('Website fonts', 'pen', 'Fonts used on every page', '/website-fonts', 'website-fonts'),
     ],
   },
 ];

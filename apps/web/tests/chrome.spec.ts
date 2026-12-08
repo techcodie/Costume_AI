@@ -78,7 +78,7 @@ test.describe('the sidebar', () => {
     for (const [key, href] of [
       ['designer', '/designer'], ['billing', '/designer/billing'], ['couriers', '/designer/couriers'],
       ['inventory', '/designer/inventory'], ['patterns', '/designer/patterns'],
-      ['content-studio', '/content-studio'], ['budget-overview', '/budget/overview'], ['report-library', '/reports'],
+      ['content-studio', '/content-studio'], ['budget', '/budget'], ['report-library', '/reports'],
       // Components is built since 2 December 2026 (the teacher's encyclopedia), Schedules since 3 December.
       ['schedules', '/schedules'], ['components', '/components'],
     ] as const) {
@@ -233,8 +233,12 @@ test.describe("the Menu bar's search, the breadcrumb and the context bar", () =>
     await expect(page.getByTestId('ctxbar')).toHaveCount(0);
 
     await page.getByTestId('pid-director').fill('M. Ferrante-Lowe');
+    /* The save's own answer, not a word on the page: "Saved" matched other text on /projects, so this went on to
+       /scene before the save had landed and the director was never there. */
+    const saved = page.waitForResponse((r) => r.request().method() !== 'GET' && new URL(r.url()).pathname.startsWith('/api/'));
     await page.getByTestId('pid-director-save').click();
-    await expect(page.getByText('Saved')).toBeVisible();
+    expect((await saved).ok(), 'the director save was refused').toBe(true);
+    await expect(page.getByTestId('pid-director-save')).toBeDisabled();
 
     await page.goto('/scene');
     await expect(page.getByTestId('ctxbar-members')).toHaveText(/Members\s*1/);

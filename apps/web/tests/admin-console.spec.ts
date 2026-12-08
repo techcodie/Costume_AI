@@ -94,7 +94,7 @@ test('a platform admin runs the service from one menu: counts, a reason for ever
   try {
     await useSession(other, studio);
     const op = await other.newPage();
-    await op.goto('/gigs');
+    await op.goto('/gigs?tab=leads');
     await expect(op.getByTestId('feature-off')).toHaveText(FEATURE_OFF);
     await expect(op.getByTestId('gigs-post')).toHaveCount(0);
 
@@ -114,7 +114,8 @@ test('a platform admin runs the service from one menu: counts, a reason for ever
     await op.goto('/settings');
     const mine = op.locator(`[data-testid="announcement"][data-announcement="${id}"]`);
     await expect(mine).toContainText('Maintenance on Sunday night');
-    await mine.getByTestId('announcement-dismiss').click();
+    // Its own timeout: a click that cannot land reports why, rather than running the test out of time.
+    await mine.getByTestId('announcement-dismiss').click({ timeout: 15_000 });
     await expect(mine).toHaveCount(0);
     // A second one, not dismissed, is waited for first: the list is read in the browser, so an absence means
     // nothing until the list has arrived.

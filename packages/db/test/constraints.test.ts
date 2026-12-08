@@ -8112,6 +8112,117 @@ describe('messaging (0124): every CHECK refuses its bad row, by name', () => {
   });
 });
 
+describe('the People pages (0177): every CHECK refuses its bad row, by name', () => {
+  const OTHER = 'c7c7c7c7-c7c7-4c7c-8c7c-c7c7c7c7c7c7';
+  const ids = { group: '', query: '', post: '', lead: '' };
+  const insert = (table: string, row: Record<string, unknown>) => () => sql`insert into ${sql(table)} ${sql(row as Record<string, string>)}`;
+  const one = async (q: Promise<{ id: string }[]>): Promise<string> => (await q)[0]?.id ?? '';
+  const fresh = (): string => globalThis.crypto.randomUUID();
+  beforeAll(async () => {
+    await sql`insert into orgs (id, org_id, name) values (${OTHER}, ${OTHER}, 'Other People Studio') on conflict do nothing`;
+    ids.group = await one(sql`insert into discussion_groups (org_id, project_id, name, created_by) values (${ORG}, ${projectId}, 'Studio huddle', ${userId}) returning id`);
+    ids.query = await one(sql`insert into discussion_queries (org_id, group_id, title, created_by) values (${ORG}, ${ids.group}, 'Where is the steamer?', ${userId}) returning id`);
+    ids.post = await one(sql`insert into forum_posts (country, poster_org_id, author_user_id, author_name, title) values ('IN', ${ORG}, ${userId}, 'Vesna', 'Zari in small lots') returning id`);
+    ids.lead = await one(sql`insert into leads (org_id, title, category, created_by) values (${ORG}, 'Dressers for a shoot', 'Other', ${userId}) returning id`);
+  });
+  const base: Record<string, () => Record<string, unknown>> = {
+    discussion_groups: () => ({ org_id: ORG, project_id: projectId, name: 'Fittings', created_by: userId }),
+    discussion_messages: () => ({ org_id: ORG, group_id: ids.group, author_id: userId, body: 'Fittings at eleven' }),
+    discussion_queries: () => ({ org_id: ORG, group_id: ids.group, title: 'Who has the cuff notes?', created_by: userId }),
+    discussion_query_replies: () => ({ org_id: ORG, query_id: ids.query, body: 'On the rail', by_user: userId }),
+    forum_posts: () => ({ country: 'IN', poster_org_id: ORG, author_user_id: userId, author_name: 'Vesna', title: 'A topic' }),
+    forum_replies: () => ({ post_id: ids.post, poster_org_id: OTHER, author_user_id: userId, author_name: 'Vesna', body: 'Following' }),
+    leads: () => ({ org_id: ORG, title: 'A requirement', category: 'Other', created_by: userId }),
+    public_leads: () => ({ poster_org_id: ORG, poster_name: 'Studio', title: 'A requirement', category: 'Other', status: 'open' }),
+  };
+  const CASES: [string, string, Record<string, unknown>][] = [
+    ['discussion_groups_description_usable', 'discussion_groups', { description: ' ' }],
+    ['discussion_messages_moodboard_named', 'discussion_messages', { moodboard_id: fresh() }],
+    ['discussion_messages_moodboard_title_usable', 'discussion_messages', { moodboard_title: ' ' }],
+    ['discussion_messages_has_content', 'discussion_messages', { body: null }],
+    ['discussion_queries_title_usable', 'discussion_queries', { title: ' ' }],
+    ['discussion_queries_body_usable', 'discussion_queries', { body: '' }],
+    ['discussion_queries_state_valid', 'discussion_queries', { state: 'closed' }],
+    ['discussion_queries_answered_dated', 'discussion_queries', { state: 'answered' }],
+    ['discussion_queries_moodboard_named', 'discussion_queries', { moodboard_id: fresh() }],
+    ['discussion_queries_moodboard_title_usable', 'discussion_queries', { moodboard_title: ' ' }],
+    ['discussion_query_replies_body_usable', 'discussion_query_replies', { body: ' ' }],
+    ['forum_posts_country_valid', 'forum_posts', { country: 'XX' }],
+    ['forum_posts_author_name_usable', 'forum_posts', { author_name: ' ' }],
+    ['forum_posts_author_role_usable', 'forum_posts', { author_role: ' ' }],
+    ['forum_posts_title_usable', 'forum_posts', { title: ' ' }],
+    ['forum_posts_body_usable', 'forum_posts', { body: '' }],
+    ['forum_replies_author_name_usable', 'forum_replies', { author_name: ' ' }],
+    ['forum_replies_body_usable', 'forum_replies', { body: ' ' }],
+    ['leads_role_valid', 'leads', { role: 'Juggler' }],
+    ['leads_engagement_valid', 'leads', { engagement: 'Per hour' }],
+    ['leads_crew_range', 'leads', { crew: 0 }],
+    ['leads_duration_usable', 'leads', { duration_text: ' ' }],
+    ['leads_start_usable', 'leads', { start_text: '' }],
+    ['leads_skills_bounded', 'leads', { skills: Array.from({ length: 13 }, (_, i) => `s${i}`) }],
+    ['leads_whatsapp_shape', 'leads', { whatsapp: '98765 43210' }],
+    ['public_leads_role_valid', 'public_leads', { role: 'Juggler' }],
+    ['public_leads_engagement_valid', 'public_leads', { engagement: 'Per hour' }],
+    ['public_leads_crew_range', 'public_leads', { crew: 501 }],
+    ['public_leads_duration_usable', 'public_leads', { duration_text: ' ' }],
+    ['public_leads_start_usable', 'public_leads', { start_text: ' ' }],
+    ['public_leads_skills_bounded', 'public_leads', { skills: Array.from({ length: 13 }, (_, i) => `s${i}`) }],
+    ['public_leads_whatsapp_shape', 'public_leads', { whatsapp: '+0123456789' }],
+    ['public_leads_poster_kind_valid', 'public_leads', { poster_kind: 'Circus' }],
+    ['public_leads_pictures_bounded', 'public_leads', { picture_keys: ['a', 'b', 'c'] }],
+  ];
+
+  /** A public copy needs a lead of its own: one copy per lead. */
+  const withLead = async (table: string, row: Record<string, unknown>): Promise<Record<string, unknown>> => (table === 'public_leads'
+    ? { ...row, lead_id: await one(sql`insert into leads (org_id, title, category, created_by) values (${ORG}, 'Fresh', 'Other', ${userId}) returning id`) }
+    : row);
+
+  it.each(CASES)('%s refuses its bad row', async (name, table, over) => {
+    const make = base[table];
+    if (make === undefined) throw new Error(`no base row for ${table}`);
+    await expectCheckViolation(name, insert(table, await withLead(table, { ...make(), ...over })));
+  });
+
+  it('a valid base row is accepted for every table, so each refusal above is the CHECK and not the base', async () => {
+    for (const [table, make] of Object.entries(base)) await expect(insert(table, await withLead(table, make()))()).resolves.toBeDefined();
+  });
+
+  it('a NULL decides nothing it should not: each nullable column is accepted empty, and a whole row is accepted', async () => {
+    // Every new column is nullable or defaulted, so a lead and a message written before 0177 still stand.
+    await expect(insert('leads', { ...base['leads']?.(), role: null, engagement: null, crew: null, duration_text: null, start_text: null, whatsapp: null })()).resolves.toBeDefined();
+    await expect(insert('leads', { ...base['leads']?.(), role: 'Dresser', engagement: 'Per day', crew: 6, duration_text: '3 days', start_text: 'Next week',
+      skills: ['Fast changes'], whatsapp: '+919876543210' })()).resolves.toBeDefined();
+    await expect(insert('leads', { ...base['leads']?.(), whatsapp: '00919876543210' })()).resolves.toBeDefined();
+    await expect(insert('discussion_messages', { ...base['discussion_messages']?.(), body: null, moodboard_title: 'Haveli at dusk' })()).resolves.toBeDefined();
+  });
+
+  it('a query is answered exactly when it says when', async () => {
+    await expect(insert('discussion_queries', { ...base['discussion_queries']?.(), state: 'answered', answered_at: new Date() })()).resolves.toBeDefined();
+    await expectCheckViolation('discussion_queries_answered_dated', insert('discussion_queries', { ...base['discussion_queries']?.(), state: 'open', answered_at: new Date() }));
+  });
+
+  it('a like, a mute and a saved requirement are each kept once per person', async () => {
+    const pub = await one(sql`insert into public_leads (lead_id, poster_org_id, poster_name, title, category, status)
+      values (${ids.lead}::uuid, ${ORG}, 'Studio', 'Dressers', 'Other', 'open') returning id`);
+    for (const [table, row, unique] of [
+      ['discussion_query_likes', { org_id: ORG, query_id: ids.query, user_id: userId }, 'discussion_query_likes_once'],
+      ['discussion_mutes', { org_id: ORG, group_id: ids.group, user_id: userId }, 'discussion_mutes_once'],
+      ['forum_likes', { org_id: ORG, post_id: ids.post, user_id: userId }, 'forum_likes_once'],
+      ['gig_saves', { org_id: ORG, user_id: userId, public_lead_id: pub }, 'gig_saves_once'],
+    ] as const) {
+      await insert(table, row)();
+      let caught: { code?: string; constraint_name?: string } | undefined;
+      try {
+        await insert(table, row)();
+      } catch (error) {
+        caught = error as { code?: string; constraint_name?: string };
+      }
+      expect(caught?.code, `a second ${table} row for one person was ACCEPTED`).toBe('23505');
+      expect(caught?.constraint_name).toBe(unique);
+    }
+  });
+});
+
 describe('portals (0125): every CHECK refuses its bad row, by name', () => {
   const ids = { costume: '', review: '', round: '', file: '', board: '' };
   let n = 0;
@@ -9105,6 +9216,248 @@ describe("billing's create forms (0134): every CHECK refuses its bad row, by nam
       insert into sales_bill_sends (org_id, sales_bill_id, mail_id, to_email, created_by) values (${ORG}, ${billId}, ${mailId}, ${to}, ${userId})`;
     await expect(send('accounts@lantern.test')()).resolves.toBeDefined();
     await expectCheckViolation('sales_bill_sends_to_shape', send('not an address'));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * 0176 — sir's 7 December Operations: his Inventory sheet and his Billing app
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe("sir's 7 December Operations (0176): every CHECK refuses its bad row, by name", () => {
+  let houseId = '';
+  let vendorId = '';
+  let fileId = '';
+  let productId = '';
+  let documentId = '';
+  let voucherId = '';
+  beforeAll(async () => {
+    const [h] = await sql<{ id: string }[]>`insert into production_houses (org_id, name, created_by) values (${ORG}, 'Lantern Pictures (0176)', ${userId}) returning id`;
+    houseId = h?.id ?? '';
+    const [v] = await sql<{ id: string }[]>`insert into vendors (org_id, name, created_by) values (${ORG}, 'Needle Row (0176)', ${userId}) returning id`;
+    vendorId = v?.id ?? '';
+    const [f] = await sql<{ id: string }[]>`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, 'picture', ${`orgs/${ORG}/0176-front.png`}, ${'d'.repeat(64)}, 10, 'image/png', 'front.png', ${userId}) returning id`;
+    fileId = f?.id ?? '';
+    const [p] = await sql<{ id: string }[]>`insert into catalogue_products (org_id, position, name, currency, created_by) values (${ORG}, 0, 'Raw silk', 'INR', ${userId}) returning id`;
+    productId = p?.id ?? '';
+    const [d] = await sql<{ id: string }[]>`
+      insert into bill_documents (org_id, doc_type, number, issued_on, gst_mode, round_off, ship_minor, discount_minor, template, status, currency, created_by)
+      values (${ORG}, 'invoice', 'INV-0176-0001', '2026-12-01', 'intra', true, 0, 0, 'reg', 'draft', 'INR', ${userId}) returning id`;
+    documentId = d?.id ?? '';
+    const [vc] = await sql<{ id: string }[]>`
+      insert into cash_vouchers (org_id, paid_on, paid_to, amount_minor, currency, pay_mode, purpose, created_by)
+      values (${ORG}, '2026-12-01', 'Courier', 50000, 'INR', 'Cheque', 'From an expense', ${userId}) returning id`;
+    voucherId = vc?.id ?? '';
+  });
+
+  const product = (over: Record<string, unknown>) => () => {
+    const r = { position: 1, category: 'Fabric', name: 'Cotton mulmul', brand: null, sku: null, hsn: '5208', quantity: '260', unit: 'mtr',
+      sizes: null, color: null, supplier: null, location: null, moq: '60', rate_minor: 14000, currency: 'INR', gst_rate: '5',
+      description: null, extra: '{}', ...over };
+    return sql`
+      insert into catalogue_products (org_id, position, category, name, brand, sku, hsn, quantity, unit, sizes, color, supplier, location, moq,
+        rate_minor, currency, gst_rate, description, extra, created_by)
+      values (${ORG}, ${r.position as number}, ${r.category as string | null}, ${r.name as string | null}, ${r.brand as string | null},
+        ${r.sku as string | null}, ${r.hsn as string | null}, ${r.quantity as string | null}, ${r.unit as string | null}, ${r.sizes as string | null},
+        ${r.color as string | null}, ${r.supplier as string | null}, ${r.location as string | null}, ${r.moq as string | null},
+        ${r.rate_minor as number | null}, ${r.currency as string}, ${r.gst_rate as string | null}, ${r.description as string | null},
+        ${r.extra as string}::text::jsonb, ${userId})`;
+  };
+
+  it('a catalogue row: a blank row of the sheet goes in, a whole one goes in, and each bad one is refused by name', async () => {
+    // His "+ Add row": every cell empty, which a sheet allows.
+    await expect(product({ category: null, name: null, hsn: null, quantity: null, unit: null, moq: null, rate_minor: null, gst_rate: null })()).resolves.toBeDefined();
+    await expect(product({ sku: 'FAB-MUL-0176', extra: '{"x_0a1b2c3d":"44 in"}' })()).resolves.toBeDefined();
+    await expectCheckViolation('catalogue_products_position_valid', product({ position: -1 }));
+    await expectCheckViolation('catalogue_products_name_usable', product({ name: '  ' }));
+    await expectCheckViolation('catalogue_products_labels_usable', product({ category: ' ' }));
+    await expectCheckViolation('catalogue_products_labels_usable', product({ supplier: '' }));
+    await expectCheckViolation('catalogue_products_labels_usable', product({ sku: 'S'.repeat(61) }));
+    await expectCheckViolation('catalogue_products_hsn_shape', product({ hsn: '52O8' }));
+    await expectCheckViolation('catalogue_products_hsn_shape', product({ hsn: '1' }));
+    await expectCheckViolation('catalogue_products_quantity_valid', product({ quantity: '-1' }));
+    await expectCheckViolation('catalogue_products_moq_valid', product({ moq: '-0.5' }));
+    await expectCheckViolation('catalogue_products_rate_valid', product({ rate_minor: -100 }));
+    await expectCheckViolation('catalogue_products_currency_shape', product({ currency: 'inr' }));
+    await expectCheckViolation('catalogue_products_gst_valid', product({ gst_rate: '101' }));
+    await expectCheckViolation('catalogue_products_gst_valid', product({ gst_rate: '-5' }));
+    await expectCheckViolation('catalogue_products_description_usable', product({ description: ' ' }));
+    await expectCheckViolation('catalogue_products_extra_object', product({ extra: '[]' }));
+    await expectCheckViolation('catalogue_products_extra_object', product({ extra: '"text"' }));
+  });
+
+  it("a product's picture is one of his five views", async () => {
+    const image = (view: string) => () => sql`
+      insert into catalogue_product_images (org_id, product_id, view, file_id, created_by) values (${ORG}, ${productId}, ${view}, ${fileId}, ${userId})`;
+    await expect(image('front')()).resolves.toBeDefined();
+    await expectCheckViolation('catalogue_product_images_view_valid', image('Front'));
+  });
+
+  it("the sheet's layout: his keys or a minted one, his kinds, a usable label", async () => {
+    const column = (over: Record<string, unknown>) => () => {
+      const r = { col_key: 'brand', label: 'Brand', kind: 't', width: 130, position: 2, ...over };
+      return sql`insert into catalogue_columns (org_id, col_key, label, kind, width, position)
+        values (${ORG}, ${r.col_key as string}, ${r.label as string}, ${r.kind as string}, ${r.width as number}, ${r.position as number})`;
+    };
+    await expect(column({})()).resolves.toBeDefined();
+    await expect(column({ col_key: 'x_0a1b2c3d', label: 'Fabric width', kind: 'n' })()).resolves.toBeDefined();
+    await expectCheckViolation('catalogue_columns_key_shape', column({ col_key: 'colour' }));
+    await expectCheckViolation('catalogue_columns_key_shape', column({ col_key: 'x_ZZ' }));
+    await expectCheckViolation('catalogue_columns_kind_valid', column({ col_key: 'sku', kind: 'z' }));
+    // A column a person adds is text or a number; a GST or computed column is his alone.
+    await expectCheckViolation('catalogue_columns_added_kind', column({ col_key: 'x_11111111', kind: 'g' }));
+    await expectCheckViolation('catalogue_columns_label_usable', column({ col_key: 'sku', label: ' ' }));
+    await expectCheckViolation('catalogue_columns_width_valid', column({ col_key: 'sku', width: 10 }));
+    await expectCheckViolation('catalogue_columns_position_valid', column({ col_key: 'sku', position: -1 }));
+  });
+
+  it('a locked sheet says when; an unlocked one names nobody', async () => {
+    const sheet = (locked: boolean, by: string | null, at: string | null) => async () => {
+      await sql`delete from catalogue_sheets where org_id = ${ORG}`;
+      return sql`insert into catalogue_sheets (org_id, locked, locked_by, locked_at) values (${ORG}, ${locked}, ${by}, ${at})`;
+    };
+    await expect(sheet(true, userId, '2026-12-08T10:00:00Z')()).resolves.toBeDefined();
+    await expect(sheet(false, null, null)()).resolves.toBeDefined();
+    await expectCheckViolation('catalogue_sheets_lock_is_whole', sheet(true, userId, null));
+    await expectCheckViolation('catalogue_sheets_lock_is_whole', sheet(false, userId, null));
+    await expectCheckViolation('catalogue_sheets_lock_is_whole', sheet(false, null, '2026-12-08T10:00:00Z'));
+  });
+
+  const doc = (over: Record<string, unknown>) => () => {
+    const r = { doc_type: 'invoice', number: `INV-T-${Math.random().toString(36).slice(2, 8)}`, issued_on: '2026-12-01', due_on: '2026-12-31',
+      reference: null, production_house_id: null, personal_client_id: null, vendor_id: null, party_name: 'Lantern Pictures',
+      party_person: null, party_email: null, party_phone: null, party_address: null, party_gstin: null, gst_mode: 'intra', round_off: true,
+      ship_label: null, ship_minor: 0, discount_minor: 0, notes: null, terms: null, bank_account_name: null, bank_branch: null,
+      bank_account_number: null, bank_ifsc: null, bank_upi: null, template: 'reg', status: 'sent', currency: 'INR', ...over };
+    return sql`
+      insert into bill_documents (org_id, doc_type, number, issued_on, due_on, reference, production_house_id, personal_client_id, vendor_id,
+        party_name, party_person, party_email, party_phone, party_address, party_gstin, gst_mode, round_off, ship_label, ship_minor, discount_minor,
+        notes, terms, bank_account_name, bank_branch, bank_account_number, bank_ifsc, bank_upi, template, status, currency, created_by)
+      values (${ORG}, ${r.doc_type as string}, ${r.number as string}, ${r.issued_on as string}, ${r.due_on as string | null}, ${r.reference as string | null},
+        ${r.production_house_id as string | null}, ${r.personal_client_id as string | null}, ${r.vendor_id as string | null},
+        ${r.party_name as string | null}, ${r.party_person as string | null}, ${r.party_email as string | null}, ${r.party_phone as string | null},
+        ${r.party_address as string | null}, ${r.party_gstin as string | null}, ${r.gst_mode as string}, ${r.round_off as boolean},
+        ${r.ship_label as string | null}, ${r.ship_minor as number}, ${r.discount_minor as number}, ${r.notes as string | null}, ${r.terms as string | null},
+        ${r.bank_account_name as string | null}, ${r.bank_branch as string | null}, ${r.bank_account_number as string | null},
+        ${r.bank_ifsc as string | null}, ${r.bank_upi as string | null}, ${r.template as string}, ${r.status as string}, ${r.currency as string}, ${userId})`;
+  };
+
+  it('a document: a whole one goes in, and each bad one is refused by the constraint that owns it', async () => {
+    await expect(doc({ production_house_id: houseId, party_gstin: '27AABCM1234F1Z5', party_email: 'accounts@lantern.test',
+      bank_account_number: '50100012345678', bank_ifsc: 'HDFC0000123', bank_upi: 'studio@hdfcbank', ship_label: 'Shipping & handling' })()).resolves.toBeDefined();
+    await expect(doc({ doc_type: 'purchase', vendor_id: vendorId })()).resolves.toBeDefined();
+    // A draft need not name anybody yet.
+    await expect(doc({ status: 'draft', party_name: null })()).resolves.toBeDefined();
+    await expectCheckViolation('bill_documents_type_valid', doc({ doc_type: 'receipt' }));
+    await expectCheckViolation('bill_documents_number_usable', doc({ number: ' ' }));
+    await expectCheckViolation('bill_documents_due_after_issue', doc({ due_on: '2026-11-30' }));
+    await expectCheckViolation('bill_documents_reference_usable', doc({ reference: '' }));
+    await expectCheckViolation('bill_documents_party_is_one', doc({ production_house_id: houseId, vendor_id: vendorId }));
+    // A sale is never to a workshop, a purchase never from a house.
+    await expectCheckViolation('bill_documents_party_side', doc({ vendor_id: vendorId }));
+    await expectCheckViolation('bill_documents_party_side', doc({ doc_type: 'debit', production_house_id: houseId }));
+    await expectCheckViolation('bill_documents_party_usable', doc({ party_name: '  ' }));
+    await expectCheckViolation('bill_documents_party_usable', doc({ party_address: ' ' }));
+    await expectCheckViolation('bill_documents_party_email_shape', doc({ party_email: 'accounts at lantern' }));
+    await expectCheckViolation('bill_documents_party_gstin_shape', doc({ party_gstin: '27AABCM1234F1Z' }));
+    await expectCheckViolation('bill_documents_sent_names_party', doc({ party_name: null }));
+    await expectCheckViolation('bill_documents_gst_mode_valid', doc({ gst_mode: 'vat' }));
+    await expectCheckViolation('bill_documents_amounts_valid', doc({ ship_minor: -1 }));
+    await expectCheckViolation('bill_documents_amounts_valid', doc({ discount_minor: -1 }));
+    await expectCheckViolation('bill_documents_footer_usable', doc({ notes: ' ' }));
+    await expectCheckViolation('bill_documents_footer_usable', doc({ bank_account_number: '12 34' }));
+    await expectCheckViolation('bill_documents_footer_usable', doc({ bank_upi: 'no-at-sign' }));
+    await expectCheckViolation('bill_documents_ifsc_shape', doc({ bank_ifsc: 'HDFC1000123' }));
+    await expectCheckViolation('bill_documents_template_valid', doc({ template: 'gold' }));
+    await expectCheckViolation('bill_documents_status_valid', doc({ status: 'paid' }));
+    await expectCheckViolation('bill_documents_currency_shape', doc({ currency: '₹' }));
+  });
+
+  it("a document's line says what it is or what it costs, with rates as entered", async () => {
+    let position = 0;
+    const line = (over: Record<string, unknown>) => () => {
+      position += 1;
+      const r: Record<string, unknown> = { position, name: 'Raw silk (per metre)', hsn: '5007', description: null, quantity: '60', unit: 'mtr',
+        rate_minor: 78000, discount_pct: '0', tax_pct: '5', ...over };
+      return sql`
+        insert into bill_document_lines (org_id, document_id, position, name, hsn, description, quantity, unit, rate_minor, discount_pct, tax_pct)
+        values (${ORG}, ${documentId}, ${r['position'] as number}, ${r['name'] as string | null}, ${r['hsn'] as string | null},
+          ${r['description'] as string | null}, ${r['quantity'] as string}, ${r['unit'] as string | null}, ${r['rate_minor'] as number},
+          ${r['discount_pct'] as string}, ${r['tax_pct'] as string | null})`;
+    };
+    await expect(line({})()).resolves.toBeDefined();
+    // No rate of tax given is a fact of its own, not a zero.
+    await expect(line({ tax_pct: null, name: null, rate_minor: 120000 })()).resolves.toBeDefined();
+    await expectCheckViolation('bill_document_lines_position_valid', line({ position: -1 }));
+    await expectCheckViolation('bill_document_lines_text_usable', line({ name: ' ' }));
+    await expectCheckViolation('bill_document_lines_text_usable', line({ unit: '' }));
+    await expectCheckViolation('bill_document_lines_hsn_shape', line({ hsn: 'HSN5007' }));
+    await expectCheckViolation('bill_document_lines_amounts_valid', line({ quantity: '-1' }));
+    await expectCheckViolation('bill_document_lines_amounts_valid', line({ rate_minor: -1 }));
+    await expectCheckViolation('bill_document_lines_discount_valid', line({ discount_pct: '120' }));
+    await expectCheckViolation('bill_document_lines_tax_valid', line({ tax_pct: '-1' }));
+    await expectCheckViolation('bill_document_lines_not_blank', line({ name: null, rate_minor: 0 }));
+  });
+
+  it('a bank account keeps four digits and an IFSC; a statement line is money in or out; a payment is above zero', async () => {
+    const account = (over: Record<string, unknown>) => () => {
+      const r = { name: 'Current account', account_last4: '5678', ifsc: 'HDFC0000123', ...over };
+      return sql`insert into bank_accounts (org_id, name, account_last4, ifsc, created_by)
+        values (${ORG}, ${r.name as string}, ${r.account_last4 as string | null}, ${r.ifsc as string | null}, ${userId})`;
+    };
+    await expect(account({})()).resolves.toBeDefined();
+    await expectCheckViolation('bank_accounts_name_usable', account({ name: ' ' }));
+    await expectCheckViolation('bank_accounts_last4_shape', account({ account_last4: '50100012345678' }));
+    await expectCheckViolation('bank_accounts_ifsc_shape', account({ ifsc: 'hdfc0000123' }));
+
+    const stmt = (over: Record<string, unknown>) => () => {
+      const r = { description: 'NEFT · LANTERN PICTURES', money_in_minor: 6000000, money_out_minor: 0, currency: 'INR', ...over };
+      return sql`insert into bank_statement_lines (org_id, line_on, description, money_in_minor, money_out_minor, currency, created_by)
+        values (${ORG}, '2026-12-04', ${r.description as string}, ${r.money_in_minor as number}, ${r.money_out_minor as number}, ${r.currency as string}, ${userId})
+        returning id`;
+    };
+    const [made] = await stmt({})();
+    await expect(stmt({ money_in_minor: 0, money_out_minor: 35400 })()).resolves.toBeDefined();
+    await expectCheckViolation('bank_statement_lines_description_usable', stmt({ description: ' ' }));
+    await expectCheckViolation('bank_statement_lines_one_way', stmt({ money_in_minor: 100, money_out_minor: 100 }));
+    await expectCheckViolation('bank_statement_lines_one_way', stmt({ money_in_minor: 0, money_out_minor: 0 }));
+    await expectCheckViolation('bank_statement_lines_currency_shape', stmt({ currency: 'Rs' }));
+
+    const pay = (amount: number) => () => sql`insert into bill_payments (org_id, document_id, amount_minor, paid_on, bank_line_id, created_by)
+      values (${ORG}, ${documentId}, ${amount}, '2026-12-04', ${(made as { id?: string } | undefined)?.id ?? null}, ${userId})`;
+    await expectCheckViolation('bill_payments_amount_positive', pay(0));
+    await expect(pay(6000000)()).resolves.toBeDefined();
+  });
+
+  it("his Add Expense: his categories and modes join 0134's, and his new fields are refused by name", async () => {
+    const expense = (over: Record<string, unknown>) => () => {
+      const r = { category: 'Travel', paid_by: 'Bank Transfer', production_house_id: null, vendor_id: null, gstin: null, department: null,
+        expense_type: null, gst_rate: null, ...over };
+      return sql`
+        insert into cash_expenses (org_id, spent_on, spent_at, vendor_name, category, amount_minor, currency, paid_by, production_house_id, vendor_id,
+          gstin, department, expense_type, gst_rate, voucher_id, created_by)
+        values (${ORG}, '2026-12-06', '14:30', 'Taxi to the fitting', ${r.category as string}, 120000, 'INR', ${r.paid_by as string},
+          ${r.production_house_id as string | null}, ${r.vendor_id as string | null}, ${r.gstin as string | null}, ${r.department as string | null},
+          ${r.expense_type as string | null}, ${r.gst_rate as string | null}, ${voucherId}, ${userId})`;
+    };
+    await expect(expense({ vendor_id: vendorId, gstin: '27AAHFM2345R1Z6', department: 'Wardrobe', expense_type: 'Fitting runs', gst_rate: '18' })()).resolves.toBeDefined();
+    await expect(expense({ category: 'Miscellaneous', paid_by: 'Cheque' })()).resolves.toBeDefined();
+    await expect(expense({ category: 'Fabric', paid_by: 'Other' })()).resolves.toBeDefined();
+    await expectCheckViolation('cash_expenses_category_valid', expense({ category: 'Catering' }));
+    await expectCheckViolation('cash_expenses_paid_by_valid', expense({ paid_by: 'Crypto' }));
+    await expectCheckViolation('cash_expenses_party_is_one', expense({ production_house_id: houseId, vendor_id: vendorId }));
+    await expectCheckViolation('cash_expenses_gstin_shape', expense({ gstin: 'GSTIN' }));
+    await expectCheckViolation('cash_expenses_extra_usable', expense({ department: ' ' }));
+    await expectCheckViolation('cash_expenses_extra_usable', expense({ expense_type: '' }));
+    await expectCheckViolation('cash_expenses_gst_rate_valid', expense({ gst_rate: '-1' }));
+  });
+
+  it("a voucher made from his expense takes his modes", async () => {
+    const voucher = (mode: string) => () => sql`
+      insert into cash_vouchers (org_id, paid_on, paid_to, amount_minor, currency, pay_mode, purpose, created_by)
+      values (${ORG}, '2026-12-06', 'Courier', 50000, 'INR', ${mode}, 'From an expense', ${userId})`;
+    await expect(voucher('Other')()).resolves.toBeDefined();
+    await expectCheckViolation('cash_vouchers_pay_mode_valid', voucher('Bank Transfer'));
   });
 });
 
@@ -10863,6 +11216,21 @@ describe('sir’s CMS, the people (0165)', () => {
     await expectCheckViolation(name, () => sql`update users set ${sql(over)} where id = ${id}`);
   });
 
+  /* 0181 · sir's "What should we call you?": a blank name greets nobody and is refused; NULL is "not set". */
+  it.each([
+    ['users_call_name_usable', '   '],
+    ['users_call_name_usable', 'x'.repeat(61)],
+  ])('%s refuses %j', async (name, value) => {
+    const id = await person(`call-${value.length}-${Math.random().toString(36).slice(2)}@test`);
+    await expectCheckViolation(name, () => sql`update users set call_name = ${value} where id = ${id}`);
+  });
+  it('users_call_name_usable takes a short name, and NULL for none', async () => {
+    const id = await person(`call-ok-${Math.random().toString(36).slice(2)}@test`);
+    await sql`update users set call_name = 'Anu' where id = ${id}`;
+    await sql`update users set call_name = null where id = ${id}`;
+    expect((await sql<{ call_name: string | null }[]>`select call_name from users where id = ${id}`)[0]?.call_name).toBeNull();
+  });
+
   it('platform_settings_signups_approval takes true or false and nothing else', async () => {
     await expectCheckViolation('platform_settings_signups_approval', () => sql`update platform_settings set value = '"yes"'::jsonb where key = 'signups.needApproval'`);
     await expectCheckViolation('platform_settings_signups_approval', () => sql`update platform_settings set value = null where key = 'signups.needApproval'`);
@@ -11399,6 +11767,246 @@ describe('scene research (0157)', () => {
     await expect(tone(alexei, null)()).resolves.toBeDefined();
     await expectCheckViolation('scene_research_characters_skin_tone_range', tone(await character(p, 'NADIA'), 7));
     await expect(tone(other, 2)()).rejects.toMatchObject({ code: '23503', constraint_name: 'scene_research_characters_character_fk' });
+  });
+});
+
+/*
+ * 0178 · SIR'S 7 DECEMBER STUDIO, COMMERCE: what a listing says, a rental
+ * booking's dates and money, an enquiry's kinds, how a brand sells, My
+ * Library's saved items, a saved collection, a pin's remark and plan slot.
+ * Each refusal is the offending row, named by the constraint that refused it;
+ * each block first shows a good row going in, so the refusal is the CHECK.
+ */
+describe('sir’s 7 December commerce (0178)', () => {
+  const OTHER = '44444444-4444-4444-8444-444444444178';
+  const J = (value: unknown) => ({ __json: value });
+  const insert = (table: string, row: Record<string, unknown>) => () => {
+    const full: Record<string, unknown> = { ...row };
+    for (const [k, v] of Object.entries(full)) {
+      if (v !== null && typeof v === 'object' && '__json' in v) full[k] = sql.json((v as { __json: never }).__json);
+    }
+    return sql`insert into ${sql(table)} ${sql(full as Record<string, string>)}`;
+  };
+  const ids = { listing: '', project: '', board: '', file: '' };
+  beforeAll(async () => {
+    await sql`insert into orgs (id, org_id, name) values (${OTHER}, ${OTHER}, 'Booking Studio') on conflict do nothing`;
+    const [l] = await sql<{ id: string }[]>`insert into market_listings (org_id, title, price_minor, currency, category, created_by, offer, deposit_minor, status)
+      values (${ORG}, 'Officer greatcoat', 150000, 'INR', 'period', ${userId}, 'rent', 800000, 'listed') returning id`;
+    ids.listing = l?.id ?? '';
+    const [p] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Saved collection') returning id`;
+    ids.project = p?.id ?? '';
+    const sha = 'cd'.repeat(32);
+    const [f] = await sql<{ id: string }[]>`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, 'picture', ${`orgs/${ORG}/org/${sha}`}, ${sha}, 10, 'image/png', 'pin.png', ${userId}) returning id`;
+    ids.file = f?.id ?? '';
+    const [b] = await sql<{ id: string }[]>`insert into reference_boards (org_id, name, created_by) values (${ORG}, 'Frost palette', ${userId}) returning id`;
+    ids.board = b?.id ?? '';
+  });
+
+  const listing = (over: Record<string, unknown>) => insert('market_listings', {
+    org_id: ORG, title: 'Court angarkha', price_minor: 220000, currency: 'INR', category: 'royal', created_by: userId, ...over });
+
+  it('a listing that is rent and sell carries both prices, and each of its words is checked', async () => {
+    await expect(listing({ offer: 'both', sale_price_minor: 2600000, deposit_minor: 900000, condition: 'like_new', era: 'Mughal era', pieces: 5,
+      past_use: 'Feature film, 2024', seller_kind: 'rental_house', shop_name: 'Kalakar Costumes', instagram: 'kalakar.costumes',
+      facebook: 'facebook.com/kalakar', youtube: 'youtube.com/@kalakar', website: 'https://kalakar.example' })()).resolves.toBeDefined();
+    await expectCheckViolation('market_listings_offer_valid', listing({ offer: 'swap' }));
+    await expectCheckViolation('market_listings_category_valid', listing({ category: 'vintage' }));
+    // Both needs its price to buy; rent or sell alone carries none.
+    await expectCheckViolation('market_listings_sale_price_valid', listing({ offer: 'both' }));
+    await expectCheckViolation('market_listings_sale_price_valid', listing({ offer: 'sell', sale_price_minor: 100 }));
+    await expectCheckViolation('market_listings_sale_price_valid', listing({ offer: 'both', sale_price_minor: -1 }));
+    // A deposit is held on a rental, never on a piece only for sale.
+    await expectCheckViolation('market_listings_deposit_valid', listing({ offer: 'sell', deposit_minor: 500000 }));
+    await expectCheckViolation('market_listings_deposit_valid', listing({ offer: 'rent', deposit_minor: -1 }));
+    await expectCheckViolation('market_listings_condition_valid', listing({ condition: 'mint' }));
+    await expectCheckViolation('market_listings_words_usable', listing({ era: '  ' }));
+    await expectCheckViolation('market_listings_words_usable', listing({ past_use: 'x'.repeat(201) }));
+    await expectCheckViolation('market_listings_words_usable', listing({ shop_name: ' ' }));
+    await expectCheckViolation('market_listings_pieces_valid', listing({ pieces: 0 }));
+    await expectCheckViolation('market_listings_seller_kind_valid', listing({ seller_kind: 'reseller' }));
+    await expectCheckViolation('market_listings_instagram_shape', listing({ instagram: '@kalakar costumes' }));
+    await expectCheckViolation('market_listings_links_usable', listing({ website: 'my site' }));
+    await expectCheckViolation('market_listings_links_usable', listing({ facebook: 'x' }));
+  });
+
+  it('a published copy may be rent and sell too, and nothing else new', async () => {
+    const [pl] = await sql<{ id: string }[]>`insert into public_listings (listing_id, poster_org_id, poster_name, title, price_minor, currency, category, offer, sale_price_minor)
+      values (${ids.listing}, ${ORG}, 'Constraint Co', 'Officer greatcoat', 150000, 'INR', 'period', 'both', 2600000)
+      on conflict (listing_id) do update set offer = 'both' returning id`;
+    await expectCheckViolation('public_listings_offer_valid', () => sql`update public_listings set offer = 'swap' where id = ${pl?.id ?? ''}`);
+  });
+
+  const booking = (over: Record<string, unknown>) => insert('listing_bookings', {
+    listing_id: ids.listing, poster_org_id: ORG, booker_org_id: OTHER, booker_user_id: userId, listing_title: 'Officer greatcoat',
+    starts_on: '2027-01-10', ends_on: '2027-01-12', days: 3, day_rate_minor: 150000, deposit_minor: 800000,
+    cover: true, cover_minor: 27000, fee_minor: 450000, total_minor: 1277000, currency: 'INR', ...over });
+
+  it('a booking: its days are the dates named and its money adds up', async () => {
+    await expect(booking({})()).resolves.toBeDefined();
+    await expect(booking({ cover: false, cover_minor: 0, total_minor: 1250000, status: 'accepted', decided_at: new Date() })()).resolves.toBeDefined();
+    await expectCheckViolation('listing_bookings_days_match', booking({ days: 2 }));
+    await expectCheckViolation('listing_bookings_days_match', booking({ starts_on: '2027-01-12', ends_on: '2027-01-10', days: -1 }));
+    // The fee is the days at the day rate; untaken cover is nothing; the total is fee, cover and deposit.
+    await expectCheckViolation('listing_bookings_money_adds_up', booking({ fee_minor: 400000, total_minor: 1227000 }));
+    await expectCheckViolation('listing_bookings_money_adds_up', booking({ cover: false }));
+    await expectCheckViolation('listing_bookings_money_adds_up', booking({ total_minor: 1 }));
+    await expectCheckViolation('listing_bookings_money_adds_up', booking({ deposit_minor: -1, total_minor: 476999 }));
+    await expectCheckViolation('listing_bookings_currency_shape', booking({ currency: 'rupees' }));
+    await expectCheckViolation('listing_bookings_title_usable', booking({ listing_title: ' ' }));
+    await expectCheckViolation('listing_bookings_message_usable', booking({ message: '  ' }));
+    await expectCheckViolation('listing_bookings_status_valid', booking({ status: 'paid', decided_at: new Date() }));
+    // A request is undecided; an answer has its time.
+    await expectCheckViolation('listing_bookings_decided_whole', booking({ decided_at: new Date() }));
+    await expectCheckViolation('listing_bookings_decided_whole', booking({ status: 'declined' }));
+  });
+
+  it('an enquiry may be a message or an offer, and nothing else new', async () => {
+    await expect(insert('listing_enquiries', { poster_org_id: ORG, enquirer_org_id: OTHER, enquirer_user_id: userId, listing_title: 'Greatcoat',
+      kind: 'offer', message: 'Offer: ₹20,000', contact_name: 'Asha', contact_email: 'asha@studio.test' })()).resolves.toBeDefined();
+    await expectCheckViolation('listing_enquiries_kind_valid', insert('listing_enquiries', { poster_org_id: ORG, enquirer_org_id: OTHER,
+      enquirer_user_id: userId, listing_title: 'Greatcoat', kind: 'barter', message: 'Swap?', contact_name: 'Asha', contact_email: 'asha@studio.test' }));
+    await expect(insert('market_enquiries', { org_id: ORG, listing_id: ids.listing, kind: 'message', message: 'Is the hem original?',
+      contact_name: 'Asha', contact_email: 'asha@studio.test', created_by: userId })()).resolves.toBeDefined();
+    await expectCheckViolation('market_enquiries_kind_valid', insert('market_enquiries', { org_id: ORG, listing_id: ids.listing, kind: 'barter',
+      message: 'Swap?', contact_name: 'Asha', contact_email: 'asha@studio.test', created_by: userId }));
+  });
+
+  it('a brand sells from its storefront or on Instagram, and an Instagram seller has its handle', async () => {
+    const brand = (over: Record<string, unknown>) => insert('cms_brands', { name: `Atelier ${Math.random().toString(36).slice(2, 9)}`, kind: 'brand', created_by: userId, ...over });
+    await expect(brand({ channel: 'instagram', instagram: 'loom.and.lore' })()).resolves.toBeDefined();
+    await expectCheckViolation('cms_brands_channel_valid', brand({ channel: 'tiktok' }));
+    await expectCheckViolation('cms_brands_instagram_shape', brand({ instagram: 'loom & lore' }));
+    await expectCheckViolation('cms_brands_instagram_seller_handle', brand({ channel: 'instagram' }));
+  });
+
+  it('a saved item is in one of his areas, in a named folder, with what it was called', async () => {
+    const save = (over: Record<string, unknown>) => insert('library_saves', { org_id: ORG, area: 'products', folder: 'Wishlist', kind: 'shop_product',
+      ref_id: randomUUID(), title: 'Zardozi panel', saved_by: userId, ...over });
+    await expect(save({ subtitle: 'Rangrez · ₹7,800', price_minor: 780000 })()).resolves.toBeDefined();
+    await expectCheckViolation('library_saves_area_valid', save({ area: 'attic' }));
+    await expectCheckViolation('library_saves_kind_valid', save({ kind: 'scene' }));
+    await expectCheckViolation('library_saves_folder_usable', save({ folder: '  ' }));
+    await expectCheckViolation('library_saves_folder_usable', save({ folder: 'x'.repeat(41) }));
+    await expectCheckViolation('library_saves_text_usable', save({ title: ' ' }));
+    await expectCheckViolation('library_saves_text_usable', save({ subtitle: ' ' }));
+    await expectCheckViolation('library_saves_price_valid', save({ price_minor: -1 }));
+  });
+
+  it('a saved collection is named, its budget sane and its looks a list', async () => {
+    const version = (over: Record<string, unknown>) => insert('collection_plan_versions', { org_id: ORG, project_id: ids.project, name: 'First pass',
+      looks: J([{ character: 'VESNA', description: 'Greatcoat' }]), created_by: userId, ...over });
+    await expect(version({ budget_minor: 180000000 })()).resolves.toBeDefined();
+    await expectCheckViolation('collection_plan_versions_name_usable', version({ name: ' ' }));
+    await expectCheckViolation('collection_plan_versions_budget_valid', version({ budget_minor: -1 }));
+    await expectCheckViolation('collection_plan_versions_looks_list', version({ looks: J([]) }));
+    await expectCheckViolation('collection_plan_versions_looks_list', version({ looks: J({ character: 'VESNA' }) }));
+  });
+
+  it('a pin’s remark is words or nothing, and its plan slot one of four', async () => {
+    const pin = (over: Record<string, unknown>) => insert('reference_board_items', { org_id: ORG, board_id: ids.board, kind: 'image', file_id: ids.file,
+      category: 'costume', points: J([]), brightness: 100, contrast: 100, saturation: 100, grayscale: false, created_by: userId, ...over });
+    await expect(pin({ remark: 'Keep this collar, narrower cuff.', plan_slot: 1 })()).resolves.toBeDefined();
+    await expectCheckViolation('reference_board_items_remark_usable', pin({ remark: '   ' }));
+    await expectCheckViolation('reference_board_items_plan_slot_valid', pin({ plan_slot: 5 }));
+    await expectCheckViolation('reference_board_items_plan_slot_valid', pin({ plan_slot: 0 }));
+  });
+});
+
+/*
+ * 0180 · SIR'S 7 DECEMBER "DESIGN CUSTOMIZATIONS AND STYLING": what a
+ * customisable product's card prints, a saved customisation, and the heart's
+ * new kind of saved item. Each block first shows a good row going in, so each
+ * refusal is the CHECK named, not a neighbour.
+ */
+describe('sir’s 7 December design customizations (0180)', () => {
+  const J = (value: unknown) => ({ __json: value });
+  const insert = (table: string, row: Record<string, unknown>) => () => {
+    const full: Record<string, unknown> = { ...row };
+    for (const [k, v] of Object.entries(full)) {
+      if (v !== null && typeof v === 'object' && '__json' in v) full[k] = sql.json((v as { __json: never }).__json);
+      else if (Array.isArray(v)) full[k] = sql.array(v as string[]);
+    }
+    return sql`insert into ${sql(table)} ${sql(full as Record<string, string>)}`;
+  };
+  const ids = { project: '', character: '', product: '' };
+  beforeAll(async () => {
+    const [p] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Customised') returning id`;
+    ids.project = p?.id ?? '';
+    const [c] = await sql<{ id: string }[]>`insert into characters (org_id, project_id, normalized, canonical_name) values (${ORG}, ${ids.project}, 'VESNA', 'Vesna') returning id`;
+    ids.character = c?.id ?? '';
+    const [d] = await sql<{ id: string }[]>`insert into cms_designs (title, category, price_rupees, status) values ('Mesh football tee', 'Design customization', 2290, 'Published') returning id`;
+    ids.product = d?.id ?? '';
+  });
+
+  const product = (over: Record<string, unknown>) => insert('cms_designs', { title: 'Contrast-trim polo', category: 'Design customization', price_rupees: 2390, status: 'Draft', ...over });
+
+  it('a product carries a description, its sizes, its five options, its fabrics and a minimum, each checked', async () => {
+    await expect(product({ description: 'Clean white polo with a coloured trim', sizes: ['S', 'M', 'L', 'XL'],
+      customise_with: ['Print', 'Embroidery', 'Text', 'Colours', 'Fabric'], fabrics: ['Cotton jersey', 'Linen canvas'], min_pieces: 1 })()).resolves.toBeDefined();
+    await expectCheckViolation('cms_designs_description_usable', product({ description: '   ' }));
+    await expectCheckViolation('cms_designs_description_usable', product({ description: 'x'.repeat(301) }));
+    await expectCheckViolation('cms_designs_sizes_valid', product({ sizes: [] }));
+    await expectCheckViolation('cms_designs_sizes_valid', product({ sizes: ['S', 's'] }));
+    await expectCheckViolation('cms_designs_sizes_valid', product({ sizes: [' M'] }));
+    await expectCheckViolation('cms_designs_sizes_valid', product({ sizes: ['x'.repeat(13)] }));
+    await expectCheckViolation('cms_designs_fabrics_valid', product({ fabrics: ['Cotton jersey', ''] }));
+    await expectCheckViolation('cms_designs_customise_with_valid', product({ customise_with: ['Print', 'Sequins'] }));
+    await expectCheckViolation('cms_designs_customise_with_valid', product({ customise_with: ['Print', 'Print'] }));
+    await expectCheckViolation('cms_designs_min_pieces_range', product({ min_pieces: 0 }));
+    // A NULL element is refused, not let through as UNKNOWN.
+    await expectCheckViolation('cms_designs_sizes_valid', () => sql`insert into cms_designs (title, category, sizes) values ('Polo', 'Design customization', array['S', null]::text[])`);
+    await expectCheckViolation('cms_designs_customise_with_valid', () => sql`insert into cms_designs (title, category, customise_with) values ('Polo', 'Design customization', array['Print', null]::text[])`);
+  });
+
+  const items = { front: [{ id: 1, k: 'art', a: 'star', x: 100, y: 92, s: 1.1, r: 0, m: 'print', c: '#e2703a' },
+    { id: 2, k: 'text', t: 'VESNA', f: 'serif', x: 100, y: 110, s: 1, r: -8, m: 'emb', c: '#1b3a5c' }],
+  back: [{ id: 3, k: 'img', file: '0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f', ar: 0.75, x: 100, y: 90, s: 1.4, r: 0, m: 'print' }] };
+  const design = (over: Record<string, unknown>) => insert('design_customizations', { org_id: ORG, product_id: ids.product, product_title: 'Mesh football tee',
+    name: 'Mesh football tee design', items: J(items), made_for: 'general', created_by: userId, updated_by: userId, ...over });
+
+  it('a saved customisation names itself, its colour, fabric, print and items, and who it is made for', async () => {
+    await expect(design({ garment_hex: '#7a1d3d', fabric: 'Wool melton', pattern: 'dots', pattern_hex: '#1b3a5c', made_for: 'character',
+      project_id: ids.project, character_id: ids.character, scene: 'Sc 12, frozen lake' })()).resolves.toBeDefined();
+    await expect(design({ items: J({ front: [], back: [] }) })()).resolves.toBeDefined();
+    await expectCheckViolation('design_customizations_name_usable', design({ name: '  ' }));
+    await expectCheckViolation('design_customizations_name_usable', design({ name: 'x'.repeat(121) }));
+    await expectCheckViolation('design_customizations_product_title_usable', design({ product_title: ' ' }));
+    await expectCheckViolation('design_customizations_garment_hex_shape', design({ garment_hex: 'teal' }));
+    await expectCheckViolation('design_customizations_fabric_usable', design({ fabric: ' ' }));
+    // Both or neither: a print with no colour, a colour with no print, and a print he never drew.
+    await expectCheckViolation('design_customizations_pattern_whole', design({ pattern: 'dots' }));
+    await expectCheckViolation('design_customizations_pattern_whole', design({ pattern_hex: '#1b3a5c' }));
+    await expectCheckViolation('design_customizations_pattern_whole', design({ pattern: 'paisley', pattern_hex: '#1b3a5c' }));
+    await expectCheckViolation('design_customizations_made_for_valid', design({ made_for: 'everyone' }));
+    await expectCheckViolation('design_customizations_character_made_for', design({ made_for: 'general', project_id: ids.project, character_id: ids.character }));
+    await expectCheckViolation('design_customizations_scene_usable', design({ scene: '   ' }));
+  });
+
+  it('items are his kinds on his stage, each id once, and nothing else', async () => {
+    const bad = (doc: unknown) => design({ items: J(doc) });
+    await expectCheckViolation('design_customizations_items_valid', bad([]));
+    await expectCheckViolation('design_customizations_items_valid', bad({ front: [] }));
+    await expectCheckViolation('design_customizations_items_valid', bad({ front: [], back: [], sleeve: [] }));
+    await expectCheckViolation('design_customizations_items_valid', bad({ front: [{ ...items.front[0], k: 'sticker' }], back: [] }));
+    await expectCheckViolation('design_customizations_items_valid', bad({ front: [{ ...items.front[0], a: 'skull' }], back: [] }));
+    await expectCheckViolation('design_customizations_items_valid', bad({ front: [{ ...items.front[0], m: 'foil' }], back: [] }));
+    await expectCheckViolation('design_customizations_items_valid', bad({ front: [{ ...items.front[0], s: 9 }], back: [] }));
+    await expectCheckViolation('design_customizations_items_valid', bad({ front: [{ ...items.front[0], c: 'orange' }], back: [] }));
+    await expectCheckViolation('design_customizations_items_valid', bad({ front: [{ ...items.front[1], t: 'x'.repeat(31) }], back: [] }));
+    await expectCheckViolation('design_customizations_items_valid', bad({ front: [{ ...items.front[1], f: 'gothic' }], back: [] }));
+    await expectCheckViolation('design_customizations_items_valid', bad({ front: [], back: [{ ...items.back[0], file: 'orgs/x/y' }] }));
+    await expectCheckViolation('design_customizations_items_valid', bad({ front: [], back: [{ ...items.back[0], ar: 0 }] }));
+    // A missing key is refused, not compared as UNKNOWN and admitted.
+    await expectCheckViolation('design_customizations_items_valid', bad({ front: [{ id: 1, k: 'art', a: 'star', y: 92, s: 1.1, r: 0, m: 'print' }], back: [] }));
+    await expectCheckViolation('design_customizations_items_valid', bad({ front: [{ ...items.front[0], extra: 1 }], back: [] }));
+    // The same id on the front and the back is two items with one name.
+    await expectCheckViolation('design_customizations_items_valid', bad({ front: [items.front[0]], back: [{ ...items.back[0], id: 1 }] }));
+  });
+
+  it('a product kept with the heart is a saved item of its own kind', async () => {
+    await expect(insert('library_saves', { org_id: ORG, area: 'products', folder: 'Favourites', kind: 'design_product', ref_id: ids.product,
+      title: 'Mesh football tee', saved_by: userId })()).resolves.toBeDefined();
   });
 });
 
@@ -12247,6 +12855,35 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['ownership_transfers', 'expires_at', 'ownership_transfers_expiry_after_start'],
     ['ownership_transfers', 'from_user_id', 'ownership_transfers_not_to_self'],
     ['ownership_transfers', 'to_user_id', 'ownership_transfers_not_to_self'],
+    // 0178: bare reads of these columns, sound only while each is NOT NULL.
+    ['market_listings', 'offer', 'market_listings_sale_price_valid'],
+    ['market_listings', 'offer', 'market_listings_deposit_valid'],
+    ['listing_bookings', 'starts_on', 'listing_bookings_days_match'],
+    ['listing_bookings', 'ends_on', 'listing_bookings_days_match'],
+    ['listing_bookings', 'days', 'listing_bookings_days_match'],
+    ['listing_bookings', 'day_rate_minor', 'listing_bookings_money_adds_up'],
+    ['listing_bookings', 'deposit_minor', 'listing_bookings_money_adds_up'],
+    ['listing_bookings', 'fee_minor', 'listing_bookings_money_adds_up'],
+    ['listing_bookings', 'cover', 'listing_bookings_money_adds_up'],
+    ['listing_bookings', 'cover_minor', 'listing_bookings_money_adds_up'],
+    ['listing_bookings', 'total_minor', 'listing_bookings_money_adds_up'],
+    ['listing_bookings', 'currency', 'listing_bookings_currency_shape'],
+    ['listing_bookings', 'listing_title', 'listing_bookings_title_usable'],
+    ['listing_bookings', 'status', 'listing_bookings_status_valid'],
+    ['listing_bookings', 'status', 'listing_bookings_decided_whole'],
+    ['cms_brands', 'channel', 'cms_brands_channel_valid'],
+    ['cms_brands', 'channel', 'cms_brands_instagram_seller_handle'],
+    ['library_saves', 'area', 'library_saves_area_valid'],
+    ['library_saves', 'kind', 'library_saves_kind_valid'],
+    ['library_saves', 'folder', 'library_saves_folder_usable'],
+    ['library_saves', 'title', 'library_saves_text_usable'],
+    ['collection_plan_versions', 'name', 'collection_plan_versions_name_usable'],
+    ['collection_plan_versions', 'looks', 'collection_plan_versions_looks_list'],
+    // 0180: bare reads of these columns, sound only while each is NOT NULL.
+    ['design_customizations', 'name', 'design_customizations_name_usable'],
+    ['design_customizations', 'product_title', 'design_customizations_product_title_usable'],
+    ['design_customizations', 'made_for', 'design_customizations_made_for_valid'],
+    ['design_customizations', 'items', 'design_customizations_items_valid'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -14349,6 +14986,29 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'purchase_orders_scene_key_is_derived',
       'sales_bill_sends_to_shape',
       /*
+       * 0176 · sir's 7 December Operations. Every nullable column is decided first (IS NULL OR …); the lock opens on the
+       * NOT NULL `locked` and its arms are IS [NOT] NULL, which is total; num_nonnulls is total; the party's side is two
+       * ORs over NOT NULL `doc_type` and IS NULL, so an unknown type is left to type_valid. 0134's category, paid_by and
+       * voucher pay_mode are replaced with wider lists, under their own names, still NOT NULL-first.
+       */
+      'catalogue_products_position_valid', 'catalogue_products_name_usable', 'catalogue_products_labels_usable',
+      'catalogue_products_hsn_shape', 'catalogue_products_quantity_valid', 'catalogue_products_moq_valid', 'catalogue_products_rate_valid',
+      'catalogue_products_currency_shape', 'catalogue_products_gst_valid', 'catalogue_products_description_usable',
+      'catalogue_products_extra_object', 'catalogue_product_images_view_valid',
+      'catalogue_columns_key_shape', 'catalogue_columns_kind_valid', 'catalogue_columns_added_kind', 'catalogue_columns_label_usable',
+      'catalogue_columns_width_valid', 'catalogue_columns_position_valid', 'catalogue_sheets_lock_is_whole',
+      'bill_documents_type_valid', 'bill_documents_number_usable', 'bill_documents_due_after_issue', 'bill_documents_reference_usable',
+      'bill_documents_party_is_one', 'bill_documents_party_side', 'bill_documents_party_usable', 'bill_documents_party_email_shape',
+      'bill_documents_party_gstin_shape', 'bill_documents_sent_names_party', 'bill_documents_gst_mode_valid', 'bill_documents_amounts_valid',
+      'bill_documents_footer_usable', 'bill_documents_ifsc_shape', 'bill_documents_template_valid', 'bill_documents_status_valid',
+      'bill_documents_currency_shape',
+      'bill_document_lines_position_valid', 'bill_document_lines_text_usable', 'bill_document_lines_hsn_shape',
+      'bill_document_lines_amounts_valid', 'bill_document_lines_discount_valid', 'bill_document_lines_tax_valid', 'bill_document_lines_not_blank',
+      'bank_accounts_name_usable', 'bank_accounts_last4_shape', 'bank_accounts_ifsc_shape',
+      'bank_statement_lines_description_usable', 'bank_statement_lines_one_way', 'bank_statement_lines_currency_shape',
+      'bill_payments_amount_positive',
+      'cash_expenses_party_is_one', 'cash_expenses_gstin_shape', 'cash_expenses_extra_usable', 'cash_expenses_gst_rate_valid',
+      /*
        * 0135 (Design Studio). `m2m_pin_orders_one_person` reads only
        * `IS [NOT] NULL`, which is total. `m2m_pin_orders_pins_usable` decides
        * NULL first (`pin_ids IS NOT NULL`), and `cardinality` of a non-null
@@ -14761,6 +15421,65 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'cms_menu_items_says_what', 'cms_menu_items_removed_is_code', 'cms_menu_items_page_is_added',
       'cms_banners_page_valid', 'cms_banners_title_usable', 'cms_banners_text_bounded', 'cms_banners_tint_hex',
       'cms_notices_kind_valid', 'cms_notices_title_usable', 'cms_notices_text_bounded', 'cms_notices_dates_ordered',
+      /*
+       * 0177 · the People pages. Every nullable column opens on IS NULL (a room's line, a mood board's id and title,
+       * a query's body and answer time, a forum role and body, every crew-requirement field, a poster's kind); every
+       * NOT NULL column a CHECK reads says IS NOT NULL first (a query's title and state, a reply's body, a forum
+       * post's country, name and title, the skills and pictures arrays). "Answered dated" compares two total
+       * booleans. One refusal test each above, and a test watching each NULL be accepted.
+       */
+      'discussion_groups_description_usable', 'discussion_messages_moodboard_named', 'discussion_messages_moodboard_title_usable',
+      'discussion_queries_title_usable', 'discussion_queries_body_usable', 'discussion_queries_state_valid', 'discussion_queries_answered_dated',
+      'discussion_queries_moodboard_named', 'discussion_queries_moodboard_title_usable', 'discussion_query_replies_body_usable',
+      'forum_posts_country_valid', 'forum_posts_author_name_usable', 'forum_posts_author_role_usable', 'forum_posts_title_usable',
+      'forum_posts_body_usable', 'forum_replies_author_name_usable', 'forum_replies_body_usable',
+      'leads_role_valid', 'leads_engagement_valid', 'leads_crew_range', 'leads_duration_usable', 'leads_start_usable', 'leads_skills_bounded',
+      'leads_whatsapp_shape', 'public_leads_role_valid', 'public_leads_engagement_valid', 'public_leads_crew_range', 'public_leads_duration_usable',
+      'public_leads_start_usable', 'public_leads_skills_bounded', 'public_leads_whatsapp_shape', 'public_leads_poster_kind_valid',
+      'public_leads_pictures_bounded',
+      /*
+       * 0178 · sir's 7 December commerce. Every bare predicate reads a NOT NULL column (pinned above): a listing's offer,
+       * every booking column but its message and decision, a brand's channel, a save's area, kind, folder and title, a
+       * saved collection's name and looks. Every nullable column opens on IS NULL (a sale price, a deposit, a condition,
+       * the listing's words, pieces, seller kind, handle and links, a booking's message, a handle, a subtitle, a price,
+       * a budget, a remark, a plan slot); "decided whole" and "Instagram seller has its handle" are IS [NOT] NULL, which
+       * is total; a saved collection's looks are judged through CASE on jsonb_typeof of a NOT NULL value.
+       */
+      'market_listings_sale_price_valid', 'market_listings_deposit_valid', 'market_listings_condition_valid', 'market_listings_words_usable',
+      'market_listings_pieces_valid', 'market_listings_seller_kind_valid', 'market_listings_instagram_shape', 'market_listings_links_usable',
+      'listing_bookings_days_match', 'listing_bookings_money_adds_up', 'listing_bookings_currency_shape', 'listing_bookings_title_usable',
+      'listing_bookings_message_usable', 'listing_bookings_status_valid', 'listing_bookings_decided_whole',
+      'cms_brands_channel_valid', 'cms_brands_instagram_shape', 'cms_brands_instagram_seller_handle',
+      'library_saves_area_valid', 'library_saves_kind_valid', 'library_saves_folder_usable', 'library_saves_text_usable', 'library_saves_price_valid',
+      'collection_plan_versions_name_usable', 'collection_plan_versions_budget_valid', 'collection_plan_versions_looks_list',
+      'reference_board_items_remark_usable', 'reference_board_items_plan_slot_valid',
+      /*
+       * 0180 · sir's 7 December design customizations. On cms_designs every new column is nullable and every CHECK opens
+       * on IS NULL; the word lists go through app.cms_words_valid, which is total (IS NOT NULL first, coalesce on the
+       * count, array_position for a NULL element). On design_customizations the name, product title, made_for and items
+       * are NOT NULL (pinned above); garment colour, fabric and scene open on IS NULL; the print's pair is IS [NOT] NULL
+       * on both arms, which is total; "character made for" opens on IS NULL. app.customization_items_valid compares
+       * every key with IS DISTINCT FROM, so a missing key is refused rather than UNKNOWN.
+       */
+      'cms_designs_description_usable', 'cms_designs_sizes_valid', 'cms_designs_fabrics_valid', 'cms_designs_customise_with_valid',
+      'cms_designs_min_pieces_range',
+      'design_customizations_name_usable', 'design_customizations_product_title_usable', 'design_customizations_garment_hex_shape',
+      'design_customizations_fabric_usable', 'design_customizations_pattern_whole', 'design_customizations_items_valid',
+      'design_customizations_made_for_valid', 'design_customizations_character_made_for', 'design_customizations_scene_usable',
+      /*
+       * 0181 · Settings' "What should we call you?". The column is nullable and the CHECK opens on IS NULL, which is
+       * total: an unset name is admitted on purpose, and a blank or over-long one goes FALSE AND … = FALSE.
+       */
+      'users_call_name_usable',
+      /*
+       * 0182 · sir's 7 December Send proposal. Every nullable column opens on IS NULL (a title, a template, the pages, a
+       * watermark); the pages are judged through CASE on jsonb_typeof, so a non-array is FALSE rather than an error;
+       * "saved whole" compares two IS NULLs, which are total; the signing checks are NOT NULL and say IS NOT NULL first
+       * (an array holding a NULL is not contained by the list, so it is refused too). One refusal test each below, and
+       * a test watching every NULL be accepted.
+       */
+      'proposals_title_usable', 'proposals_template_known', 'proposals_body_pages_list', 'proposals_body_saved_whole',
+      'proposals_watermark_known', 'proposals_signing_checks_known',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
@@ -14773,5 +15492,67 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       + 'NULL — a CHECK is satisfied by UNKNOWN, not only by TRUE — then add it '
       + 'to AUDITED with a test that watches it reject a row. See docs/parser-design.md §3.',
     ).toEqual([]);
+  });
+});
+
+describe("sir's 7 December Send proposal (0182): the edited document's columns refuse their bad rows, by name", () => {
+  let n = 0;
+  /** A fresh production and its proposal row for each case: proposals are one per production. */
+  const proposal = async (): Promise<string> => {
+    n += 1;
+    const [p] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, ${`Editor rig ${n}`}) returning id`;
+    const [pr] = await sql<{ id: string }[]>`insert into proposals (org_id, project_id, created_by) values (${ORG}, ${p?.id ?? ''}, ${userId}) returning id`;
+    return pr?.id ?? '';
+  };
+  const pages = (value: unknown) => JSON.stringify(value);
+
+  it('a title is words, up to 200 characters', async () => {
+    const id = await proposal();
+    await expectCheckViolation('proposals_title_usable', () => sql`update proposals set title = '  ' where id = ${id}`);
+    await expectCheckViolation('proposals_title_usable', () => sql`update proposals set title = ${'x'.repeat(201)} where id = ${id}`);
+  });
+
+  it('a template is one of his twelve', async () => {
+    const id = await proposal();
+    await expectCheckViolation('proposals_template_known', () => sql`update proposals set template_key = 'sitcom' where id = ${id}`);
+  });
+
+  it('the pages are a list of 1 to 60 strings, and nothing else', async () => {
+    const id = await proposal();
+    const set = (v: string) => () => sql`update proposals set body_pages = ${v}::text::jsonb, body_saved_at = now() where id = ${id}`;
+    await expectCheckViolation('proposals_body_pages_list', set(pages('<p>one page, not a list</p>')));
+    await expectCheckViolation('proposals_body_pages_list', set(pages({ page: '<p>x</p>' })));
+    await expectCheckViolation('proposals_body_pages_list', set(pages([])));
+    await expectCheckViolation('proposals_body_pages_list', set(pages(['<p>a</p>', 7])));
+    await expectCheckViolation('proposals_body_pages_list', set(pages(['<p>a</p>', null])));
+    await expectCheckViolation('proposals_body_pages_list', set(pages(Array.from({ length: 61 }, () => '<p>x</p>'))));
+    await expectCheckViolation('proposals_body_pages_list', set(pages(Array.from({ length: 12 }, () => 'x'.repeat(60000)))));
+  });
+
+  it('pages are saved with their time, and a time names pages', async () => {
+    const id = await proposal();
+    await expectCheckViolation('proposals_body_saved_whole', () => sql`update proposals set body_pages = ${pages(['<p>a</p>'])}::text::jsonb where id = ${id}`);
+    await expectCheckViolation('proposals_body_saved_whole', () => sql`update proposals set body_saved_at = now() where id = ${id}`);
+  });
+
+  it('a watermark is one of his four marks', async () => {
+    const id = await proposal();
+    await expectCheckViolation('proposals_watermark_known', () => sql`update proposals set watermark = 'TOP SECRET' where id = ${id}`);
+  });
+
+  it('the signing checks name only his six items, and hold no NULL', async () => {
+    const id = await proposal();
+    await expectCheckViolation('proposals_signing_checks_known', () => sql`update proposals set signing_checks = ${sql.array(['parties', 'lunch'])} where id = ${id}`);
+    await expectCheckViolation('proposals_signing_checks_known', () => sql`update proposals set signing_checks = array['gstin', null]::text[] where id = ${id}`);
+  });
+
+  it('every NULL the columns allow is accepted, and a whole document is accepted, so each refusal above is its CHECK', async () => {
+    const id = await proposal();
+    await expect(sql`update proposals set title = null, template_key = null, body_pages = null, body_saved_at = null, watermark = null where id = ${id}`).resolves.toBeDefined();
+    await expect(sql`update proposals set title = 'Monsoon Letters · costume proposal', template_key = 'film',
+      body_pages = ${pages(['<h1>Feature film proposal</h1>', '<h2>Terms</h2><p>x</p>'])}::text::jsonb, body_saved_at = now(),
+      watermark = 'DRAFT', signing_checks = ${sql.array(['parties', 'deposit'])} where id = ${id}`).resolves.toBeDefined();
+    const [row] = await sql<{ n: number }[]>`select jsonb_array_length(body_pages)::int as n from proposals where id = ${id}`;
+    expect(row?.n).toBe(2);
   });
 });

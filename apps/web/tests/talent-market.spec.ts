@@ -44,10 +44,16 @@ test('both workspace items are enabled and lead to their pages', async ({ page, 
   await page.getByTestId('menu-mkt').click();
   await page.getByTestId('workspace-marketplace').click();
   await expect(page).toHaveURL(/\/marketplace$/);
+  // His 7 December Market: it says, where it explains selling, that no payment is taken.
+  await expect(page.getByTestId('market-page')).toContainText('No payment is taken on CostumeAI yet');
+  // The studio view this page drew before is one address away, and says the same.
+  await page.goto('/marketplace?tab=studio');
   await expect(page.getByTestId('marketplace')).toContainText('no online payment');
+  await page.goto('/marketplace');
   // His menu's "Sell" opens the page with the listing form open; Browse opens it closed.
+  await expect(page.getByTestId('market-page')).toHaveAttribute('data-view', 'home');
   await expect(page.getByTestId('market-form')).toHaveCount(0);
-  await page.goto('/marketplace?sell=1');
+  await page.goto('/marketplace?tab=studio&sell=1');
   await expect(page.getByTestId('market-form')).toBeVisible();
 });
 
@@ -118,7 +124,7 @@ test('marketplace: the price sort follows the stored price; ♥ is per person; a
     (${org.orgId}, 'Brocade waistcoat', 450000, 'INR', 'period', 'listed', ${org.userId}::uuid),
     (${org.orgId}, 'Linen tunic', 120000, 'INR', 'modern', 'listed', ${org.userId}::uuid),
     (${org.orgId}, 'Zardozi lehenga', 950000, 'INR', 'bridal', 'listed', ${org.userId}::uuid)`);
-  await page.goto('/marketplace');
+  await page.goto('/marketplace?tab=studio');
   await expect(page.getByTestId('listing')).toHaveCount(3);
   // preview36's sort opens on "Price: Low to High", and the order follows the stored price from the start.
   await expect(page.getByTestId('market-sort')).toHaveValue('price_asc');
@@ -138,7 +144,7 @@ test('marketplace: the price sort follows the stored price; ♥ is per person; a
 
   const bo = await secondMember(browser, org);
   try {
-    await bo.page.goto('/marketplace');
+    await bo.page.goto('/marketplace?tab=studio');
     const waistcoat = bo.page.getByTestId('listing').filter({ hasText: 'Brocade waistcoat' });
     const lid = await waistcoat.getAttribute('data-listing');
     await bo.page.getByTestId(`save-${lid}`).click();
@@ -167,7 +173,8 @@ test('marketplace: the price sort follows the stored price; ♥ is per person; a
 test('at 390px nothing scrolls sideways on Graphic Designers and the Marketplace', async ({ page, context }) => {
   await signedIn(page, context, 'tm-390');
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const [route, ready] of [['/graphic-designers', 'talent'], ['/marketplace', 'marketplace'], ['/marketplace/inbox', 'market-inbox-list']] as const) {
+  for (const [route, ready] of [['/graphic-designers', 'talent'], ['/marketplace', 'market-page'], ['/marketplace?tab=studio', 'marketplace'],
+    ['/marketplace/inbox', 'market-inbox-list']] as const) {
     await page.goto(route);
     await expect(page.getByTestId(ready)).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

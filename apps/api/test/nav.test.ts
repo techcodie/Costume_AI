@@ -119,8 +119,9 @@ describe('GET /v1/me', () => {
     const r = await app.inject({ method: 'GET', url: '/v1/me', headers: as(alice, ORG_A) });
     expect(r.statusCode, r.body).toBe(200);
     // Update 5, Prompt 6 adds who they are as an account; a user made before accounts has no persona and no answers.
+    // 0181 adds what they asked to be called, null until they say (Settings › General).
     expect(r.json()).toEqual({
-      userId: alice, displayName: 'Alice Marlowe', email: 'alice@nav.test',
+      userId: alice, displayName: 'Alice Marlowe', callName: null, email: 'alice@nav.test',
       role: 'owner', orgName: 'Alpha Wardrobe',
       persona: null, verified: false, isPlatformAdmin: false, answers: {}, projectRoles: [],
     });

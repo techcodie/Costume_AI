@@ -31,7 +31,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
 import { NAV_TILES } from '../lib/nav-tiles';
 import { GROUPS } from '../lib/nav';
@@ -41,17 +41,6 @@ import { pageReady, seedOrg, useSession } from './fixtures';
 
 const APP = path.join(path.dirname(fileURLToPath(import.meta.url)), '../app');
 
-/** The custom property `name` as the page computed it, as the rgb() a computed colour is compared in. */
-async function tokenRgb(page: Page, name: string): Promise<string> {
-  return page.evaluate((n) => {
-    const probe = document.createElement('span');
-    probe.style.color = `var(${n})`;
-    document.body.append(probe);
-    const rgb = getComputedStyle(probe).color;
-    probe.remove();
-    return rgb;
-  }, name);
-}
 
 test.describe('the chrome as preview36 draws it', () => {
   test('every titled route is a page, and every sidebar item has its tile', () => {
@@ -79,13 +68,15 @@ test.describe('the chrome as preview36 draws it', () => {
     // The frame is the teacher's since 30 November (tests/studio-frame.spec.ts): the page is lit in his side menu.
     await expect(page.getByTestId('nav-vendors')).toHaveAttribute('aria-current', 'page');
 
-    // The title: preview36's name and its gold italic descriptor.
+    // The title, in sir's 7 December head line: preview36's name in his serif at his 26px (`.sv-msup .sv-sp-title`),
+    // and its descriptor beside it in his mono, after the side menu's group — not a gold italic inside the h1.
     const h1 = page.getByRole('heading', { level: 1 });
-    await expect(h1).toHaveText('Tailor Network · Workshops you work with');
-    await expect(h1.locator('em')).toHaveCSS('color', await tokenRgb(page, '--highlight-title'));
-    await expect(h1).toHaveCSS('font-size', '30px');
+    await expect(h1).toHaveText('Tailor Network');
+    await expect(h1).toHaveCSS('font-size', '26px');
+    await expect(page.getByTestId('page-purpose')).toHaveText('Resources · Workshops you work with');
 
-    // The guide: its three tiles, with their words, at 1440px.
+    // The guide, opened from the head line's Guide (closed until then): its three tiles, with their words, at 1440px.
+    await page.getByTestId('page-guide-toggle').click();
     const tiles = page.locator('[data-testid="section-guide"][data-sguide="vendors"]').getByTestId('section-guide-tile');
     await expect(tiles).toHaveCount(3);
     await expect(tiles).toHaveText([/Catalogues/, /Send requests/, /Track orders/]);
@@ -102,7 +93,9 @@ test.describe('the chrome as preview36 draws it', () => {
     // The Students workspace has preview36's band too: a page with no help says its descriptor, with preview36's fallback tiles.
     await page.goto('/students/assignments');
     await pageReady(page);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Assignments · Draft · parse scenes · plan costumes');
+    // Sir's head line: the name in the h1, the descriptor beside it (no side-menu group: the Students workspace is not in his menu).
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Assignments');
+    await expect(page.getByTestId('page-purpose')).toHaveText('Draft · parse scenes · plan costumes');
     const band = page.locator('[data-testid="section-guide"][data-sguide="student-assignments"]');
     await expect(band).toHaveAttribute('data-words', 'title');
     await expect(band.getByTestId('section-guide-line')).toHaveText('Draft · parse scenes · plan costumes');

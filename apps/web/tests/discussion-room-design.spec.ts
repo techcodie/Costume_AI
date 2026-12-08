@@ -45,7 +45,7 @@ test('the room opens on Create New Group: its type is kept, Quick add picks by r
   });
 
   await useSession(context, org);
-  await page.goto('/discussion');
+  await page.goto('/discussion?view=groups');
   await pageReady(page);
   const form = page.getByTestId('room-new-form');
   await expect(form.getByRole('heading', { name: 'Create New Group' })).toBeVisible();
@@ -125,7 +125,7 @@ test('each group says how long since its last message and how many are unread; o
   });
 
   await useSession(context, org);
-  await page.goto('/discussion');
+  await page.goto('/discussion?view=groups');
   await pageReady(page);
   const rowOf = (id: string) => page.locator(`[data-testid="room-group"][data-group="${id}"]`);
   await expect(rowOf(recent).getByTestId('room-group-when')).toHaveText('20m ago');
@@ -161,7 +161,7 @@ test('a guest, who cannot make a group, is not shown Create New Group', async ({
   const org = await seedOrg('room-design-guest');
   const guest = await guestOf(org, { name: 'Guest Director', persona: 'director', role: 'director' });
   await useSession(context, guest);
-  await page.goto('/discussion');
+  await page.goto('/discussion?view=groups');
   await pageReady(page);
   await expect(page.getByTestId('room-no-groups')).toBeVisible();
   await expect(page.getByTestId('room-new-form')).toHaveCount(0);

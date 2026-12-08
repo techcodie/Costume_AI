@@ -45,7 +45,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import {
-  expectBreakdown, fixturePath, openACostume, RECORD_ITEMS, seedLooks, seedOrg,
+  clickSideItem, expectBreakdown, fixturePath, openACostume, RECORD_ITEMS, seedLooks, seedOrg,
   setRates, useSession,
 } from './fixtures';
 
@@ -236,17 +236,18 @@ test.describe('the Budgeting page', () => {
    * working part.
    */
   // The plan (the design's Budget Calc) is at /budget/plan since the teacher's Budgeting page took /budget
-  // (2 December 2026). Prompt 2b took the Workspaces bar out; the sidebar's Budgeting opens the overview,
+  // (2 December 2026). His 7 December menu opens that page from the sidebar's Budgeting; it links to the overview,
   // whose first tabs are the overview itself and this production's Plan.
   test('the sidebar\'s Budgeting reaches the plan, and it is not disabled', async ({ page, context }) => {
     const org = await seedOrg('spend-nav');
     await useSession(context, org);
     await page.goto('/scene');
 
-    const item = page.getByTestId('nav-budget-overview');
-    await expect(item).toBeVisible({ timeout: 15_000 });
+    const item = page.getByTestId('nav-budget');
     await expect(item).toHaveAttribute('data-built', 'true');
-    await item.click();
+    await clickSideItem(page, 'budget');
+    await expect(page).toHaveURL(/\/budget$/);
+    await page.getByTestId('hb-budget-overview').click();
     await expect(page).toHaveURL(/\/budget\/overview/);
     await page.locator('[data-testid="budget-tab"][data-tab="plan"]').click();
     await expect(page).toHaveURL(/\/budget\/plan$/);

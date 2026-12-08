@@ -19,14 +19,29 @@ import './studio-pc.css';
 import './studio-pc-app.css';
 import './studio-ss.css';
 import './studio-ss-app.css';
+// Sir's 7 December commerce pages (Marketplace, Shop, My Library, Plan a collection, Pinterest mood board): their glue.
+import './studio-commerce.css';
+/* Sir's 7 December Operations: his Billing & Expenses and Inventory apps (copied, scripts/studio-css.mts, obl-/oin- prefixes), then our glue. */
+import './studio-obl.css';
+import './studio-oin.css';
+import './studio-s7-ops.css';
 /* Sir's 7 December CMS (copied, scripts/studio-css.mts, cms- prefix), then our glue for it. */
 import './cms.css';
 import './cms-app.css';
 import './cms-site.css';
+/* Sir's 7 December People pages (Discussion room, Tailor Requests, Freelance gigs): our glue for his frame. */
+import './studio-people.css';
+/* Sir's 7 December Design customizations and styling: our glue for his shop and design studio. */
+import './studio-s7-customize.css';
+/* Sir's 7 December Settings (his `.set` rules are in studio.css): our glue for his frame. */
+import './studio-s7-settings.css';
+/* Sir's 7 December Send proposal (his editor, his contract panel): our glue for his frame and his stored pages. */
+import './studio-s7-proposal.css';
 
 import { Suspense } from 'react';
 
 import { PageViewBeacon } from '../components/PageViewBeacon';
+import { SiteFonts } from '../components/SiteFonts';
 import { THEME_BOOT } from '../lib/themes';
 import { readSession } from '../lib/proxy';
 
@@ -87,7 +102,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           rel="stylesheet"
         />
       </head>
-      <body>{children}{signedIn ? <Suspense fallback={null}><PageViewBeacon /></Suspense> : null}</body>
+      <body>{children}<SiteFonts />{signedIn ? <Suspense fallback={null}><PageViewBeacon /></Suspense> : null}</body>
     </html>
   );
 }

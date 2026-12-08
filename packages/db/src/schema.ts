@@ -125,6 +125,8 @@ export const users = pgTable('users', {
   kycStatus: text('kyc_status').notNull().default('not_submitted'),
   /** 0172. A person's own ceiling on notes, set from sir's Notepad usage; NULL means none of their own. */
   notesLimit: integer('notes_limit'),
+  /** 0181. Sir's "What should we call you?": a short name for greetings; NULL uses the full name. */
+  callName: text('call_name'),
 }, (t) => [
   uniqueIndex('users_email_key').on(t.email),
 ]);
@@ -4843,6 +4845,22 @@ export const marketListings = pgTable('market_listings', {
   offer: text('offer').notNull().default('sell'),
   city: text('city'),
   views: integer('views').notNull().default(0),
+  /** 0178 · sir's 7 December "List an item": the price to buy when it is rent AND sell (the price is then the day rate). */
+  salePriceMinor: bigint('sale_price_minor', { mode: 'number' }),
+  /** 0178 · the refundable deposit held on a rental; NULL is not said (a booking is refused until it is). */
+  depositMinor: bigint('deposit_minor', { mode: 'number' }),
+  /** like_new | good | worn_in */
+  condition: text('condition'),
+  era: text('era'),
+  pieces: integer('pieces'),
+  pastUse: text('past_use'),
+  /** production_house | rental_house | private_seller */
+  sellerKind: text('seller_kind'),
+  shopName: text('shop_name'),
+  instagram: text('instagram'),
+  facebook: text('facebook'),
+  youtube: text('youtube'),
+  website: text('website'),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
   updatedAt,
@@ -5512,6 +5530,18 @@ export const proposals = pgTable('proposals', {
   decidedBy: uuid('decided_by'),
   /** 0168 · the first time the house opened the production in its portal while the proposal waited for it (sir's "Viewed"). */
   viewedAt: timestamp('viewed_at', { withTimezone: true }),
+  /** 0182 · sir's 7 December Send proposal: the proposal's own title. */
+  title: text('title'),
+  /** 0182 · the starting structure it began from (one of his twelve templates). */
+  templateKey: text('template_key'),
+  /** 0182 · the edited document, one HTML string per page (allowlisted by the API); NULL while it prints from the records. */
+  bodyPages: jsonb('body_pages'),
+  /** 0182 · when the document was last saved; NULL exactly when there is none. */
+  bodySavedAt: timestamp('body_saved_at', { withTimezone: true }),
+  /** 0182 · None / DRAFT / CONFIDENTIAL / FOR REVIEW, on every page. */
+  watermark: text('watermark'),
+  /** 0182 · his "Before you sign" items the designer ticked. */
+  signingChecks: text('signing_checks').array().notNull().default(sql`'{}'::text[]`),
   createdBy: uuid('created_by').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -5984,6 +6014,8 @@ export const discussionGroups = pgTable('discussion_groups', {
   clientId: text('client_id'),
   name: text('name').notNull(),
   kind: text('kind').notNull().default('custom'),
+  /** 0177 — what the room is for, in a line (sir's 7 December "What is it for?"). */
+  description: text('description'),
   createdBy: uuid('created_by').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -6009,6 +6041,9 @@ export const discussionMessages = pgTable('discussion_messages', {
   authorId: uuid('author_id').notNull(),
   body: text('body'),
   fileId: uuid('file_id'),
+  /** 0177 — a mood board shared in the chat: its id (NULL once the board is deleted) and its title when shared. */
+  moodboardId: uuid('moodboard_id'),
+  moodboardTitle: text('moodboard_title'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   editedAt: timestamp('edited_at', { withTimezone: true }),
 });
@@ -6042,6 +6077,90 @@ export const discussionReads = pgTable('discussion_reads', {
   groupId: uuid('group_id').notNull(),
   userId: uuid('user_id').notNull(),
   readAt: timestamp('read_at', { withTimezone: true }).notNull(),
+});
+
+/**
+ * 0177 — sir's 7 December room: a Queries tab beside the chat. A query is open
+ * or answered (answered exactly when `answered_at` is set), may be marked
+ * important, may carry a mood board, and has replies and likes. A person may
+ * mute a room: they are not notified of its messages.
+ */
+export const discussionQueries = pgTable('discussion_queries', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  groupId: uuid('group_id').notNull(),
+  title: text('title').notNull(),
+  body: text('body'),
+  state: text('state').notNull().default('open'),
+  important: boolean('important').notNull().default(false),
+  moodboardId: uuid('moodboard_id'),
+  moodboardTitle: text('moodboard_title'),
+  createdBy: uuid('created_by').notNull(),
+  createdAt,
+  answeredAt: timestamp('answered_at', { withTimezone: true }),
+});
+
+export const discussionQueryReplies = pgTable('discussion_query_replies', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  queryId: uuid('query_id').notNull(),
+  body: text('body').notNull(),
+  byUser: uuid('by_user').notNull(),
+  createdAt,
+});
+
+export const discussionQueryLikes = pgTable('discussion_query_likes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  queryId: uuid('query_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  createdAt,
+});
+
+export const discussionMutes = pgTable('discussion_mutes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  groupId: uuid('group_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  createdAt,
+});
+
+/**
+ * 0177 — the Global forum: open to every signed-in studio, by country. Posts
+ * and replies are published tables (one SELECT policy, written only by
+ * app.forum_post / app.forum_reply); a like is the liker's studio's own row,
+ * counted by app.forum_like_counts().
+ */
+export const forumPosts = pgTable('forum_posts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  country: text('country').notNull(),
+  posterOrgId: uuid('poster_org_id').notNull(),
+  authorUserId: uuid('author_user_id').notNull(),
+  authorName: text('author_name').notNull(),
+  authorRole: text('author_role'),
+  title: text('title').notNull(),
+  body: text('body'),
+  createdAt,
+  hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+});
+
+export const forumReplies = pgTable('forum_replies', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  postId: uuid('post_id').notNull(),
+  posterOrgId: uuid('poster_org_id').notNull(),
+  authorUserId: uuid('author_user_id').notNull(),
+  authorName: text('author_name').notNull(),
+  body: text('body').notNull(),
+  createdAt,
+  hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+});
+
+export const forumLikes = pgTable('forum_likes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  postId: uuid('post_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  createdAt,
 });
 
 /*
@@ -6145,6 +6264,9 @@ export const referenceBoardItems = pgTable('reference_board_items', {
   createdBy: uuid('created_by').notNull(),
   createdAt,
   updatedAt,
+  /** 0178 · sir's 7 December board: a remark on the enlarged pin, and its place (1–4) in Plan your mood board. */
+  remark: text('remark'),
+  planSlot: smallint('plan_slot'),
 });
 
 /*
@@ -6377,6 +6499,15 @@ export const leads = pgTable('leads', {
   contactEmail: text('contact_email'),
   contactPhone: text('contact_phone'),
   status: text('status').notNull().default('open'),
+  /** 0177 — a crew requirement (sir's 7 December Freelance gigs): the role it hires and how. */
+  role: text('role'),
+  engagement: text('engagement'),
+  crew: integer('crew'),
+  durationText: text('duration_text'),
+  startText: text('start_text'),
+  skills: text('skills').array().notNull().default(sql`'{}'::text[]`),
+  /** Written with + or 00, digits only; the poster fills it for applicants. */
+  whatsapp: text('whatsapp'),
   createdBy: uuid('created_by').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -6404,9 +6535,30 @@ export const publicLeads = pgTable('public_leads', {
   needs: text('needs').array().notNull().default(sql`'{}'::text[]`),
   deliverables: text('deliverables').array().notNull().default(sql`'{}'::text[]`),
   status: text('status').notNull(),
+  /** 0177 — a crew requirement (sir's 7 December Freelance gigs): the role it hires and how. */
+  role: text('role'),
+  engagement: text('engagement'),
+  crew: integer('crew'),
+  durationText: text('duration_text'),
+  startText: text('start_text'),
+  skills: text('skills').array().notNull().default(sql`'{}'::text[]`),
+  /** Written with + or 00, digits only; the poster fills it for applicants. */
+  whatsapp: text('whatsapp'),
+  /** 0177 — the poster studio's kind (orgs.house_type) and up to two reference pictures, copied at publishing. */
+  posterKind: text('poster_kind'),
+  pictureKeys: text('picture_keys').array().notNull().default(sql`'{}'::text[]`),
   publishedAt: timestamp('published_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+});
+
+/** 0177 — a crew requirement one person saved ("Saved to your dashboard"). */
+export const gigSaves = pgTable('gig_saves', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  publicLeadId: uuid('public_lead_id').notNull(),
+  createdAt,
 });
 
 export const leadApplications = pgTable('lead_applications', {
@@ -6475,6 +6627,19 @@ export const publicListings = pgTable('public_listings', {
   review: text('review').notNull().default('approved'),
   reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
   reviewedBy: uuid('reviewed_by'),
+  /** 0178 · the same words as the listing, copied by app.publish_listing. */
+  salePriceMinor: bigint('sale_price_minor', { mode: 'number' }),
+  depositMinor: bigint('deposit_minor', { mode: 'number' }),
+  condition: text('condition'),
+  era: text('era'),
+  pieces: integer('pieces'),
+  pastUse: text('past_use'),
+  sellerKind: text('seller_kind'),
+  shopName: text('shop_name'),
+  instagram: text('instagram'),
+  facebook: text('facebook'),
+  youtube: text('youtube'),
+  website: text('website'),
 });
 
 export const listingEnquiries = pgTable('listing_enquiries', {
@@ -6843,6 +7008,9 @@ export const cmsBrands = pgTable('cms_brands', {
   createdBy: uuid('created_by').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  /** 0178 · sir's Shop menu: brand (its own storefront) | instagram (an Instagram seller, with its handle). */
+  channel: text('channel').notNull().default('brand'),
+  instagram: text('instagram'),
 });
 
 /** 0168 · sir's Shop: the products. On the site when live and the brand is verified. No rating: the product has no reviews. Functions only. */
@@ -6962,6 +7130,13 @@ export const cmsDesigns = pgTable('cms_designs', {
   updatedBy: uuid('updated_by'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  /** 0180 · what sir's "Design customizations and styling" shop card prints; each NULL until an admin says it. */
+  description: text('description'),
+  sizes: text('sizes').array(),
+  /** 0180 · his five: Print, Embroidery, Text, Colours, Fabric. */
+  customiseWith: text('customise_with').array(),
+  fabrics: text('fabrics').array(),
+  minPieces: integer('min_pieces'),
 });
 
 /** 0167 · sir's Movie Merchandise catalogue. `sold` is raised by orders only. Functions only. */
@@ -7229,6 +7404,17 @@ export const cashExpenses = pgTable('cash_expenses', {
   projectId: uuid('project_id').references(() => projects.id, { onDelete: 'cascade' }),
   sceneKey: text('scene_key'),
   characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  /* 0176 · sir's 7 December Add Expense: the time, who from the directory, the GSTIN, his additional details,
+     the rate of GST the person chose, and the voucher made from it. */
+  spentAt: time('spent_at'),
+  productionHouseId: uuid('production_house_id').references(() => productionHouses.id, { onDelete: 'set null' }),
+  personalClientId: uuid('personal_client_id').references(() => personalClients.id, { onDelete: 'set null' }),
+  vendorId: uuid('vendor_id').references(() => vendors.id, { onDelete: 'set null' }),
+  gstin: text('gstin'),
+  department: text('department'),
+  expenseType: text('expense_type'),
+  gstRate: numeric('gst_rate', { precision: 5, scale: 2 }),
+  voucherId: uuid('voucher_id'),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
 });
@@ -8020,4 +8206,268 @@ export const designAnatomy = pgTable('design_anatomy', {
 }, (t) => [
   primaryKey({ name: 'design_anatomy_pkey', columns: [t.projectId, t.genre, t.segment] }),
   index('design_anatomy_org_project_idx').on(t.orgId, t.projectId),
+]);
+
+/* 0178 · sir's 7 December Marketplace: a rental request on a listing, by another studio or another member of the
+   seller's own. The money is the database's (app.market_request_booking), from the listing's day rate and deposit and
+   app.market_rental_rules(); booked dates are the accepted ones. Either party reads it; only the functions write it. */
+export const listingBookings = pgTable('listing_bookings', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  num: integer('num').notNull().generatedAlwaysAsIdentity({ startWith: 1001 }),
+  listingId: uuid('listing_id').notNull().references(() => marketListings.id, { onDelete: 'cascade' }),
+  posterOrgId: uuid('poster_org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  bookerOrgId: uuid('booker_org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  bookerUserId: uuid('booker_user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  listingTitle: text('listing_title').notNull(),
+  startsOn: date('starts_on').notNull(),
+  endsOn: date('ends_on').notNull(),
+  days: integer('days').notNull(),
+  dayRateMinor: bigint('day_rate_minor', { mode: 'number' }).notNull(),
+  depositMinor: bigint('deposit_minor', { mode: 'number' }).notNull(),
+  cover: boolean('cover').notNull().default(false),
+  coverMinor: bigint('cover_minor', { mode: 'number' }).notNull().default(0),
+  feeMinor: bigint('fee_minor', { mode: 'number' }).notNull(),
+  totalMinor: bigint('total_minor', { mode: 'number' }).notNull(),
+  currency: text('currency').notNull(),
+  message: text('message'),
+  /** requested | accepted | declined | cancelled */
+  status: text('status').notNull().default('requested'),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+  decidedBy: uuid('decided_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('listing_bookings_listing_idx').on(t.listingId, t.status, t.startsOn),
+  index('listing_bookings_booker_idx').on(t.bookerOrgId, t.createdAt),
+]);
+
+/* 0178 · My Library's saved items: a product, a listing, a look or a saved collection, kept by the studio in a folder
+   it names, inside one of his three areas (Saved products, Movie collection planner, Mood boards). */
+export const librarySaves = pgTable('library_saves', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  /** products | plan | mood */
+  area: text('area').notNull(),
+  folder: text('folder').notNull(),
+  /** listing | public_listing | shop_product | collection_look | collection_version | board | design_product (0180) */
+  kind: text('kind').notNull(),
+  refId: uuid('ref_id').notNull(),
+  title: text('title').notNull(),
+  subtitle: text('subtitle'),
+  priceMinor: bigint('price_minor', { mode: 'number' }),
+  savedBy: uuid('saved_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex('library_saves_once').on(t.orgId, t.kind, t.refId),
+  index('library_saves_area_idx').on(t.orgId, t.area, t.createdAt),
+]);
+
+/* 0180 · sir's 7 December "Design customizations and styling": a studio's saved customisation of a product his CMS
+   publishes (a "Design customization" design). The product by id (NULL once deleted) and by what it was called; what is
+   placed on each side in `items` (app.customization_items_valid). */
+export const designCustomizations = pgTable('design_customizations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  productId: uuid('product_id').references(() => cmsDesigns.id, { onDelete: 'set null' }),
+  productTitle: text('product_title').notNull(),
+  name: text('name').notNull(),
+  garmentHex: text('garment_hex'),
+  fabric: text('fabric'),
+  pattern: text('pattern'),
+  patternHex: text('pattern_hex'),
+  items: jsonb('items').notNull(),
+  /** general | character */
+  madeFor: text('made_for').notNull(),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  scene: text('scene'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('design_customizations_org_idx').on(t.orgId, t.updatedAt),
+]);
+
+/* 0178 · Plan a collection's "Save collection": a named copy of a production's looks as they were. */
+export const collectionPlanVersions = pgTable('collection_plan_versions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  budgetMinor: bigint('budget_minor', { mode: 'number' }),
+  looks: jsonb('looks').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('collection_plan_versions_project_idx').on(t.projectId, t.createdAt),
+]);
+
+/* 0176 · sir's 7 December Operations: his Inventory sheet and his Billing & Expenses app. One catalogue serves both
+   pages (Billing's products are the sheet's rows). Every cell may be empty, as a sheet's can; a NULL quantity is a
+   product nobody counts. A column a person adds keeps its values in `extra` under its key. */
+export const catalogueProducts = pgTable('catalogue_products', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  position: integer('position').notNull(),
+  category: text('category'),
+  name: text('name'),
+  brand: text('brand'),
+  sku: text('sku'),
+  hsn: text('hsn'),
+  quantity: numeric('quantity', { precision: 12, scale: 3 }),
+  unit: text('unit'),
+  sizes: text('sizes'),
+  color: text('color'),
+  supplier: text('supplier'),
+  location: text('location'),
+  moq: numeric('moq', { precision: 12, scale: 3 }),
+  /** His "Price before GST" (Billing's "Rate"). */
+  rateMinor: bigint('rate_minor', { mode: 'number' }),
+  currency: text('currency').notNull(),
+  /** The rate of GST the person entered; nothing chooses one. */
+  gstRate: numeric('gst_rate', { precision: 5, scale: 2 }),
+  description: text('description'),
+  extra: jsonb('extra').notNull().default(sql`'{}'::jsonb`),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('catalogue_products_order').on(t.orgId, t.position, t.createdAt),
+]);
+
+/** His "Product visual": one picture per view (front, back, side, care, other), an org_files row. */
+export const catalogueProductImages = pgTable('catalogue_product_images', {
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  productId: uuid('product_id').notNull().references(() => catalogueProducts.id, { onDelete: 'cascade' }),
+  view: text('view').notNull(),
+  fileId: uuid('file_id').notNull().references(() => orgFiles.id, { onDelete: 'restrict' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  primaryKey({ name: 'catalogue_product_images_pkey', columns: [t.productId, t.view] }),
+]);
+
+/** The sheet's layout once a person changed it; an org with no rows has his. */
+export const catalogueColumns = pgTable('catalogue_columns', {
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  /** His keys (cat, name, brand, …) or x_<8 hex> for a column a person added. */
+  colKey: text('col_key').notNull(),
+  label: text('label').notNull(),
+  /** t text · n number · g GST rate · c his computed price. */
+  kind: text('kind').notNull(),
+  width: integer('width').notNull(),
+  position: integer('position').notNull(),
+  updatedAt,
+}, (t) => [
+  primaryKey({ name: 'catalogue_columns_pkey', columns: [t.orgId, t.colKey] }),
+]);
+
+/** Whether the sheet is locked; the API refuses every catalogue write while it is. */
+export const catalogueSheets = pgTable('catalogue_sheets', {
+  orgId: uuid('org_id').primaryKey().references(() => orgs.id, { onDelete: 'cascade' }),
+  locked: boolean('locked').notNull().default(false),
+  lockedBy: uuid('locked_by').references(() => users.id, { onDelete: 'set null' }),
+  lockedAt: timestamp('locked_at', { withTimezone: true }),
+  updatedAt,
+});
+
+/** His five documents: tax invoice, quotation, credit note (sales); purchase invoice, debit note (purchases).
+ *  The party is stored as typed, with the directory row it was picked from. Totals are computed from the lines. */
+export const billDocuments = pgTable('bill_documents', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  docType: text('doc_type').notNull(),
+  number: text('number').notNull(),
+  issuedOn: date('issued_on').notNull(),
+  dueOn: date('due_on'),
+  reference: text('reference'),
+  productionHouseId: uuid('production_house_id').references(() => productionHouses.id, { onDelete: 'set null' }),
+  personalClientId: uuid('personal_client_id').references(() => personalClients.id, { onDelete: 'set null' }),
+  vendorId: uuid('vendor_id').references(() => vendors.id, { onDelete: 'set null' }),
+  partyName: text('party_name'),
+  partyPerson: text('party_person'),
+  partyEmail: text('party_email'),
+  partyPhone: text('party_phone'),
+  partyAddress: text('party_address'),
+  partyGstin: text('party_gstin'),
+  /** intra (CGST + SGST) · inter (IGST) · none. */
+  gstMode: text('gst_mode').notNull(),
+  roundOff: boolean('round_off').notNull(),
+  shipLabel: text('ship_label'),
+  shipMinor: bigint('ship_minor', { mode: 'number' }).notNull(),
+  discountMinor: bigint('discount_minor', { mode: 'number' }).notNull(),
+  notes: text('notes'),
+  terms: text('terms'),
+  bankAccountName: text('bank_account_name'),
+  bankBranch: text('bank_branch'),
+  bankAccountNumber: text('bank_account_number'),
+  bankIfsc: text('bank_ifsc'),
+  bankUpi: text('bank_upi'),
+  /** reg · red · min — his three designs; switching never changes a value. */
+  template: text('template').notNull(),
+  /** draft · sent. Paid, partial and overdue are computed from payments and the due date. */
+  status: text('status').notNull(),
+  currency: text('currency').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('bill_documents_by_day').on(t.orgId, t.issuedOn, t.createdAt),
+]);
+
+export const billDocumentLines = pgTable('bill_document_lines', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  documentId: uuid('document_id').notNull().references(() => billDocuments.id, { onDelete: 'cascade' }),
+  position: integer('position').notNull(),
+  name: text('name'),
+  hsn: text('hsn'),
+  description: text('description'),
+  quantity: numeric('quantity', { precision: 12, scale: 3 }).notNull(),
+  unit: text('unit'),
+  rateMinor: bigint('rate_minor', { mode: 'number' }).notNull(),
+  discountPct: numeric('discount_pct', { precision: 5, scale: 2 }).notNull(),
+  /** As entered; NULL is a line with no rate of tax given. */
+  taxPct: numeric('tax_pct', { precision: 5, scale: 2 }),
+});
+
+/** His "Add bank": a name, the last four digits (all the page shows, so all that is kept), an IFSC. */
+export const bankAccounts = pgTable('bank_accounts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  accountLast4: text('account_last4'),
+  ifsc: text('ifsc'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+});
+
+/** His statement lines. Open, matched or ignored is derived: matched when a payment names the line. */
+export const bankStatementLines = pgTable('bank_statement_lines', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  lineOn: date('line_on').notNull(),
+  description: text('description').notNull(),
+  moneyInMinor: bigint('money_in_minor', { mode: 'number' }).notNull(),
+  moneyOutMinor: bigint('money_out_minor', { mode: 'number' }).notNull(),
+  currency: text('currency').notNull(),
+  ignoredAt: timestamp('ignored_at', { withTimezone: true }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  index('bank_statement_lines_by_day').on(t.orgId, t.lineOn, t.createdAt),
+]);
+
+/** What was paid against a document, one row per payment; "paid" is their sum. */
+export const billPayments = pgTable('bill_payments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  documentId: uuid('document_id').notNull().references(() => billDocuments.id, { onDelete: 'cascade' }),
+  amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+  paidOn: date('paid_on').notNull(),
+  bankLineId: uuid('bank_line_id').references(() => bankStatementLines.id, { onDelete: 'cascade' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  index('bill_payments_by_document').on(t.documentId),
 ]);

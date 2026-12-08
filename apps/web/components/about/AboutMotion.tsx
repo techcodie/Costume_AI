@@ -14,7 +14,7 @@
 import Link from 'next/link';
 import { Children, useEffect, useRef, useState } from 'react';
 
-import { ABOUT_NAV, ABOUT_WORDS, INNOVATIONS } from '../../lib/about';
+import { ABOUT_NAV, ABOUT_WORDS } from '../../lib/about';
 
 const still = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -142,8 +142,9 @@ export function AboutNav({ current }: { current: string }): React.ReactElement {
     return () => window.removeEventListener('resize', measure);
   }, []);
   useEffect(() => {
-    if (current === 'home' || current === 'inn') return;
-    const ids = ['who', 'team', 'vision', 'services', 'faq', 'contact'];
+    /* Only /about/us is one page of sections; Home, Innovations and Demo Studio light their own link. */
+    if (current === 'home' || current === 'inn' || current === 'demo') return;
+    const ids = ['who', 'team', 'vision', 'faq', 'contact'];
     const onScroll = (): void => {
       let cur = 'who';
       const line = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--about-top') || '0') + 90;
@@ -181,19 +182,5 @@ export function CastSteps({ steps }: { steps: readonly { b: string; small: strin
         <li key={s.b} className={i < k ? 'sv-done' : i === k ? 'sv-cur' : undefined}><i /><div><b>{s.b}</b><small>{s.small}</small></div></li>
       ))}
     </ol>
-  );
-}
-
-/** His jump chips above the innovations: each scrolls to its idea. */
-export function JumpChips(): React.ReactElement {
-  return (
-    <div className="sv-in-jump sv-rv sv-d3">
-      {INNOVATIONS.map((f) => (
-        <button key={f.id} type="button" style={{ '--sv-c': f.colour } as React.CSSProperties} data-testid="about-jump" data-idea={f.id}
-          onClick={() => document.getElementById(`in-${f.id}`)?.scrollIntoView({ behavior: still() ? 'auto' : 'smooth', block: 'start' })}>
-          <b>{f.no}</b>{f.title}
-        </button>
-      ))}
-    </div>
   );
 }

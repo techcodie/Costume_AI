@@ -1,0 +1,81 @@
+/*
+ * THE GLUE BETWEEN SIR'S 7 DECEMBER OPERATIONS APPS AND THE APP.
+ *
+ * app/studio-obl.css (his "Billing & Expenses") and app/studio-oin.css (his
+ * "Inventory") are his own stylesheets, copied by scripts/studio-css.mts and
+ * never edited by hand. His studio file drew each app in an iframe under his
+ * page head (`.bill-pg`); here the app is the page, in his frame. Every rule
+ * below exists only to seat his apps there: none changes a value of his.
+ *
+ * @prefix s7o — this file's own classes.
+ */
+
+/* His page brings its own margins; the frame's main does not add a second set. */
+.sv-main:has(> .sv-bill-pg) { padding: 0 0 100px; }
+
+/* His page is a layer over his stage (.abp: absolute, scrolling itself). Here it is the page, in the flow. */
+.sv-root .sv-abp.sv-bill-pg { position: relative; inset: auto; z-index: auto; overflow: visible; animation: none; }
+
+/* His head's line beside the title, as his `style` attribute wrote it. */
+.s7o-sub { font: 500 11px var(--sv-fm); color: #6b6f7a; }
+
+/* His iframe was sized to the window; the app here is as tall as it is. */
+.sv-bill-pg .s7o-frame { height: auto; overflow: visible; }
+
+/* A line under his sheet, in his own crumb's type (Inventory: stock at the workshops). */
+.s7o-note { margin: 0; padding: 0 24px 40px; font: 500 11px 'JetBrains Mono', ui-monospace, monospace; color: #6b6f7a; }
+.s7o-note a { color: #1a1a1a; text-decoration: underline; }
+
+/* His editor's live preview sticks below the frame's own sticky bars (studio-app.css: --sv-bar-h + the menu row). */
+.sv-root .obl-sticky { top: calc(var(--sv-bar-h) + 70px); }
+
+/* His toast and dialogs sit above the frame's sticky bars and its side menu. */
+.sv-root .obl-toast, .sv-root .oin-toast { z-index: 60; }
+.sv-root .obl-mo, .sv-root .oin-mo { z-index: 55; }
+
+/* A button he dims when the sheet is locked is a button that cannot be pressed. */
+.oin-root button:disabled, .obl-root button:disabled { cursor: not-allowed; }
+
+/* His one-column layouts below 1100px are `1fr`, whose floor is the widest thing inside — his 794px invoice page, so
+   the editor ran off a phone. The same single column, with a floor of nothing. */
+@media (max-width: 1100px) {
+  .obl-ed, .obl-exg, .obl-g2 { grid-template-columns: minmax(0, 1fr) !important; }
+}
+
+/* ── a phone's width ──
+   His title and line wrap rather than run off the edge (as Plan a collection's glue does); a table too wide for
+   the screen scrolls inside its box rather than being clipped by his rounded box (`overflow: hidden`); his money
+   tiles take their share of the width, and a long figure wraps. */
+@media (max-width: 760px) {
+  .sv-bill-pg .sv-sp-head { flex-wrap: wrap !important; }
+  .sv-bill-pg .sv-sp-title { white-space: normal; font-size: 22px !important; }
+  .sv-bill-pg .s7o-sub { flex-basis: 100%; }
+  .obl-wrap, .oin-wrap { padding-left: 16px !important; padding-right: 16px !important; }
+  .obl-bx:has(> .obl-tb), .oin-bx:has(> .oin-tb), .obl-bx:has(> table), .oin-mo table { overflow-x: auto; }
+  .obl-kp, .obl-kp.obl-k4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .obl-kpi b, .oin-kpi b { overflow-wrap: anywhere; }
+  .obl-act { grid-template-columns: minmax(0, 1fr); }
+  .obl-fg.obl-c3, .obl-fg.obl-c4, .oin-fg.oin-c3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .obl-item .obl-l3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .obl-item .obl-l1 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 28px; }
+  .obl-sum3, .obl-tpls { grid-template-columns: minmax(0, 1fr); }
+  .obl-tot { flex-wrap: wrap; gap: 12px; }
+  .obl-search, .oin-sr { min-width: 0; max-width: 100% !important; flex: 1 1 100%; }
+  .obl-sub { width: auto; overflow-x: auto; }
+}
+
+/* ── printing ──
+   "Download PDF" (Billing) prints his live preview, and "Save as PDF" (Inventory) prints his sheet or his grouped
+   table, as his own print rules do. His rules hide `body *`, which in the app would be every page's body; here only
+   a page that holds his preview or his sheet is narrowed, to that and the boxes it sits in. */
+@media print {
+  body:has(.obl-pvs) *:not(:has(.obl-pvs)):not(.obl-pvs):not(.obl-pvs *),
+  body:has(.oin-gw, .oin-gw2) *:not(:has(.oin-gw, .oin-gw2)):not(.oin-gw):not(.oin-gw *):not(.oin-gw2):not(.oin-gw2 *) { display: none !important; }
+  body:has(.obl-pvs) *:has(.obl-pvs), body:has(.oin-gw, .oin-gw2) *:has(.oin-gw, .oin-gw2) {
+    position: static !important; inset: auto !important; margin: 0 !important; padding: 0 !important; border: 0 !important;
+    height: auto !important; max-height: none !important; overflow: visible !important; transform: none !important;
+    background: none !important; box-shadow: none !important; display: block !important;
+  }
+  body:has(.obl-pvs) .obl-pvs { position: static !important; transform: none !important; }
+  body:has(.oin-gw, .oin-gw2) .oin-gw, body:has(.oin-gw2) .oin-gw2 { position: static !important; }
+}

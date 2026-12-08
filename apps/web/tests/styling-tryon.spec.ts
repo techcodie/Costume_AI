@@ -31,7 +31,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 test('the garment hangs on the drawn body, follows the build, and keeps its colour and see-through', async ({ page, context }) => {
   const org = await seedOrg('styling-tryon');
   await useSession(context, org);
-  await page.goto('/designer/styling');
+  await page.goto('/designer/styling?tab=workspace');
   await pageReady(page);
 
   const preview = page.getByTestId('styling-preview');
@@ -137,7 +137,7 @@ test('a mood board picture dragged onto the figure is laid on the garment', asyn
    * fully in view first, so that condition cannot come back unnoticed.
    */
   await page.setViewportSize({ width: 1280, height: 1100 });
-  await page.goto('/designer/styling');
+  await page.goto('/designer/styling?tab=workspace');
   await pageReady(page);
   const pick = page.getByTestId('styling-board-image');
   const stage = page.getByTestId('styling-tryon-stage');
@@ -153,7 +153,7 @@ test('a mood board picture dragged onto the figure is laid on the garment', asyn
 test('3D design & styling: the figure turns to front, side and back, and the page says it is drawn from three sides', async ({ page, context }) => {
   const org = await seedOrg('styling-turn');
   await useSession(context, org);
-  await page.goto('/designer/styling');
+  await page.goto('/designer/styling?tab=workspace');
   await pageReady(page);
   // preview36's label in the sidebar, and its head and line on the page.
   await expect(page.getByTestId('nav-dh-styling')).toContainText('Design customizations and styling');

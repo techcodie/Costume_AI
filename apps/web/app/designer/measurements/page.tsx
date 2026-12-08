@@ -10,14 +10,12 @@
 import { DesignerFrame } from '../../../components/DesignerFrame';
 import { MeasurementLibraryStudio } from '../../../components/MeasurementLibraryStudio';
 import { MeasureGuide } from '../../../components/our-content/MeasureGuide';
-import { StudioTabs } from '../../../components/StudioTabs';
 
 export const dynamic = 'force-dynamic';
 
 export default async function Page(): Promise<React.ReactElement> {
   return (
     <DesignerFrame active="measurements" title={<>Measurement Library <em>· Sizes and fit</em></>} crumb="Every character in one place, with size guidance for the workroom">
-      <StudioTabs current="library" />
       <MeasureGuide />
       <MeasurementLibraryStudio />
     </DesignerFrame>

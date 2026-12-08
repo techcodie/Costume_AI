@@ -99,7 +99,7 @@ test('the workshop narrows its inbox by status, production and words — and the
 test('a production’s tiles narrow Tailor Requests, and pressing one on the board opens the list', async ({ context, page }) => {
   const w = await workshopIn(context, 'filter-member');
   const ids = await threeRequests(w);
-  await page.goto('/tailor-requests');
+  await page.goto('/tailor-requests?tab=requests');
   await expect(page.getByTestId('tailor-requests')).toHaveAttribute('data-phase', 'ready');
   expect(await cardIds(page, 3)).toEqual(sorted(ids.coat, ids.vest, ids.rain));
 
@@ -125,7 +125,7 @@ test('a production’s tiles narrow Tailor Requests, and pressing one on the boa
 
 test('Tailor Requests has preview36’s head and three tabs; the Gallery asks whose, then opens that workshop’s catalogue', async ({ page, context }) => {
   const w = await workshopIn(context, 'trq-gallery');
-  await page.goto('/tailor-requests');
+  await page.goto('/tailor-requests?tab=requests');
   await expect(page.getByTestId('tailor-requests')).toHaveAttribute('data-phase', 'ready');
   await expect(page.getByTestId('trq-head').getByRole('heading', { level: 2 })).toHaveText('Tailor requests');
   await expect(page.getByRole('tablist', { name: 'Views' }).getByRole('tab')).toHaveText([/^Requests/, 'Gallery', 'Orders board']);

@@ -76,7 +76,13 @@ function usePickerRows(active: boolean): { read: Read; reload: () => void } {
  * The grid of every production, then "＋ New project first" — as a last card, or (`newCard={false}`) not at all,
  * for a caller that puts it in its foot beside Cancel, as preview36's picker does (`NewProjectFirst`).
  */
-export function ProposalPickerGrid({ active = true, onPick, newCard = true }: { active?: boolean; onPick?: () => void; newCard?: boolean }): React.ReactElement {
+export function ProposalPickerGrid({ active = true, onPick, newCard = true, hrefOf }: {
+  active?: boolean;
+  onPick?: () => void;
+  newCard?: boolean;
+  /** Where choosing a production goes; its proposal tab when not given. Sir's 7 December Send proposal opens its editor instead. */
+  hrefOf?: (projectId: string) => string;
+}): React.ReactElement {
   const { read, reload } = usePickerRows(active);
   if (read.state === 'loading') return <p className="know__hint" aria-live="polite" data-testid="proposal-picker-loading">Reading your productions…</p>;
   if (read.state === 'failed') {
@@ -91,7 +97,7 @@ export function ProposalPickerGrid({ active = true, onPick, newCard = true }: { 
     <ul className="ppk__grid" data-testid="proposal-picker" data-count={read.rows.length}>
       {read.rows.map((p) => (
         <li key={p.id}>
-          <Link className="ppk__card" href={hrefFor('production', p.id, { view: 'proposal' })} onClick={onPick} data-testid="proposal-pick" data-project={p.id}>
+          <Link className="ppk__card" href={hrefOf === undefined ? hrefFor('production', p.id, { view: 'proposal' }) : hrefOf(p.id)} onClick={onPick} data-testid="proposal-pick" data-project={p.id}>
             <span className="prj__tag ppk__type">{p.typeLabel ?? 'Type not set'}</span>
             <b className="ppk__title">{p.title}</b>
             <small className="ppk__meta">

@@ -43,7 +43,8 @@ test('a freelancer publishes; a studio finds, opens, hires; the freelancer accep
   try {
     const f = free.page;
     await openCommunity(f);
-    await expect(f.getByTestId('mtm-mod-community')).toHaveAttribute('aria-current', 'page');
+    // Its own page (the top menu's Community), not one tab of his four-page file.
+    await expect(f.getByTestId('mtm-mods')).toHaveCount(0);
     await expect(f.getByTestId('cm-own')).toHaveAttribute('data-state', 'none');
     await f.getByTestId('cm-own-edit').click();
     const editor = f.getByTestId('cm-editor');

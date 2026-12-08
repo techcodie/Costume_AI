@@ -26,7 +26,8 @@ test.describe('his production house directory', () => {
     await page.goto('/houses');
     await pageReady(page);
     await expect(page.getByTestId('hb-houses')).toBeVisible();
-    await expect(page.getByTestId('hb-mod-houses')).toHaveAttribute('aria-current', 'page');
+    // Its own page under Resources, not one module of his three-page file: no Houses · Budgeting · Size Universe bar.
+    await expect(page.getByTestId('hb-mod-houses')).toHaveCount(0);
 
     await page.getByTestId('hb-house-add').click();
     const form = page.getByTestId('hb-house-form');
@@ -106,7 +107,7 @@ test.describe('his budgeting', () => {
     await uploadScript(page);
     await page.goto(`/budget?project=${org.projectId}`);
     await expect(page.getByTestId('hb-budget')).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
-    await expect(page.getByTestId('hb-mod-budget')).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('hb-mod-budget')).toHaveCount(0);
 
     // No target, no currency: nothing is defaulted. The first target names its currency.
     await page.getByTestId('hb-target-currency').selectOption('INR');

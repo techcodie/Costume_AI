@@ -19,7 +19,6 @@ import { sceneLabel } from '../../lib/entities';
 import { HB, PAL, inr, monthLabel, pc, short } from '../../lib/hb';
 import { CATEGORIES, CATEGORY_LABEL, type Workspace } from '../../lib/budget-workspace';
 import { CostumesTab, MiscTab, MonthTab, OverviewTab, RateTab, TeamTab, type Act, type Ctx } from './BudgetTabs';
-import { HbTop } from './HbTop';
 import { NumIn } from './HbInputs';
 
 type Tab = 'overview' | 'costumes' | 'rate' | 'team' | 'misc' | 'month';
@@ -68,7 +67,6 @@ export function BudgetWorkspace({ projects, projectId }: { projects: { id: strin
   if (ws === 'loading' || ws === 'failed' || ws === 'missing') {
     return (
       <div className="hb-root hb-own" data-testid="hb-budget" data-state={ws}>
-        <HbTop mod="budget" />
         <div className="hb-wrap"><div className="hb-card"><div className="hb-empty">
           {ws === 'loading' ? 'Reading the budget…' : ws === 'missing' ? 'This production is not one of this studio’s.' : 'The budget could not be read just now.'}
         </div>{ws === 'failed' ? <button type="button" className="hb-btn" onClick={() => { setWs('loading'); void read(); }}>Try again</button> : null}</div></div>
@@ -98,7 +96,6 @@ export function BudgetWorkspace({ projects, projectId }: { projects: { id: strin
 
   return (
     <div className="hb-root hb-own" data-testid="hb-budget" data-state="ready" data-project={ws.project.id}>
-      <HbTop mod="budget" />
       <div className="hb-wrap">
         <div className="hb-hdr">
           <div><h1 className="hb-ttl">Budgeting · {ws.project.title}</h1>
@@ -109,6 +106,8 @@ export function BudgetWorkspace({ projects, projectId }: { projects: { id: strin
               onChange={(e) => router.push(`/budget?project=${e.target.value}`)}>
               {projects.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
             </select>
+            {/* His Budgeting is one production's; the menu opens it, so every production's figures and the plan are one link away. */}
+            <Link href="/budget/overview" className="hb-sub" style={{ display: 'block', marginTop: 6, textAlign: 'right' }} data-testid="hb-budget-overview">Across productions and the plan →</Link>
           </div>
         </div>
 

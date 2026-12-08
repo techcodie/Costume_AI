@@ -14,7 +14,7 @@
 
 /* His top bar is sticky to HIS window. Inside the frame it scrolls with the page, so it never slides under the frame's own sticky bars; his scene rail keeps clear of them. */
 .sv-root .sr-top { position: static; }
-.sv-root .sr-rail { top: 140px; max-height: calc(100vh - 160px); }
+.sv-root .sr-rail { top: calc(var(--sv-bar-h) + 74px); max-height: calc(100vh - var(--sv-bar-h) - 94px); }
 
 /* A link where he drew a clickable row or a button: a button's defaults, at zero specificity, so every rule of his wins. */
 :where(.sr-a) { text-decoration: none; color: inherit; cursor: pointer; }

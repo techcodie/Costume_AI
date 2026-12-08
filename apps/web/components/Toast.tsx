@@ -60,6 +60,9 @@ const NOT_A_SAVE = [
   // as a page loaded.
   /^\/api\/me\/recent$/,
   /^\/api\/me\/preferences\/ask\.seen$/,
+  // Sir's CMS usage analytics: every page reports itself once it is open (PageViewBeacon). It put "Saved" on
+  // every page as it loaded.
+  /^\/api\/events\/page$/,
 ];
 
 function isSave(url: URL, method: string): boolean {

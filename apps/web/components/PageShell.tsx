@@ -91,6 +91,7 @@
  * session's project BY ID. A failed read leaves the name off rather than
  * guessing one — the crumb then starts at the section.
  */
+import Link from 'next/link';
 import { CareProvider } from './CareContext';
 import { AnnouncementBanner } from './AnnouncementBanner';
 import { ContextBar, type ContextBarFacts } from './ContextBar';
@@ -103,6 +104,7 @@ import { VerifyBanner } from './VerifyBanner';
 import { PageCrumbs, type CrumbProduction } from './PageCrumbs';
 import { PageTitles } from './PageTitles';
 import { ScriptsTab } from './ScriptsTab';
+import { GuideToggle } from './GuideToggle';
 import { PageResearchTag, SectionGuide } from './SectionGuide';
 import type { SidebarMe } from './Sidebar';
 import { StudioShell } from './studio/StudioShell';
@@ -120,6 +122,7 @@ import { navItem, nextOnPath, sidebarKeyFor, studentPageName, type NavCounts } f
 import { ROLE_MENUS, ROLE_SIDEBARS, currentSidebarKey, isGuest, litRoleItem, menuFor, sidebarFor, visibleNavKeys } from '../lib/role-nav';
 import { ROLES } from '../lib/roles';
 import { STUDIO_SIDE } from '../lib/studio';
+import { StudioIcon } from './studio/StudioIcon';
 import { applyToRoleBar, applyToRoleGroups, arrangeSide, frameOf } from '../lib/site-menus';
 import { readSiteMenus } from '../lib/site-server';
 import { toStudioBar, toStudioGroups } from '../lib/studio-roles';
@@ -273,6 +276,9 @@ export async function PageShell({
   /* A Students page with a name of its own under the item it lights (Instructor Feedback under Assignments). */
   const studentLeaf = studentItem !== undefined && studentItem !== sec?.name ? studentItem : undefined;
   const last = item ?? tabName ?? studentLeaf;
+  /* Sir's side-menu item for this page, and its group: his head line's icon, the group in its descriptor, and where ✕ Close goes. */
+  const studioPlaces = STUDIO_SIDE.flatMap((g) => g.items.map((i) => ({ g, i })));
+  const studioPlace = studioPlaces.find((x) => x.i.key === active) ?? studioPlaces.find((x) => x.i.key === lit);
   const next = workspace === 'designer' ? nextOnPath(active) : undefined;
   /*
    * preview36's section guide, on Designer pages that have help, and on every
@@ -309,7 +315,8 @@ export async function PageShell({
   const roleLabel = roleDef === undefined ? 'Costume designer' : roleDef.label.charAt(0) + roleDef.label.slice(1).toLowerCase();
   /* The studio's plan beside Sign out ("Plus plan ›", Update 5 Prompt 11's chip): not for a guest — it is the studio's plan, not theirs. */
   const studioMe = me === null ? null : {
-    name: me.displayName?.trim() || me.email.split('@')[0] || me.email, roleLabel,
+    /* Sir's "What should we call you?" (Settings › General, 0181) names the workspace when it is set. */
+    name: me.callName?.trim() || me.displayName?.trim() || me.email.split('@')[0] || me.email, roleLabel,
     plan: me.role === 'guest' || usage === null ? null : { name: usage.plan.name },
   };
   const contacts = care.status === 'ready' ? care.contacts : null;
@@ -323,6 +330,12 @@ export async function PageShell({
         me={studioMe}
         groups={groups}
         bar={bar}
+        /* GLOBAL FOR THE SAME REASON AS THE DEV SHIM'S. An org filled by scripts/seed-demo.mts says so on every page,
+           in his top bar (sir's page heads say "sample data" in a word, not in a strip); a calm plan notice sits beside it. */
+        notice={<>
+          <DemoBanner compact />
+          {usage?.banner != null && usage.banner.tone === 'info' && me !== null && me.role !== 'guest' ? <PlanBanner banner={usage.banner} compact /> : null}
+        </>}
         counts={counts}
         menuCounts={student === null ? menuCounts : { ...menuCounts, 'student-chat': student.unread === 0 ? null : student.unread }}
         care={contacts}
@@ -349,14 +362,10 @@ export async function PageShell({
               server says the shim is live, so it costs a production build
               nothing. */}
           <DevBanner />
-          {/* GLOBAL FOR THE SAME REASON. An org filled by scripts/seed-demo.mts
-              says so on every page or it is a lie on the ones it does not. Reads
-              orgs.source from the server and renders null for every real org. */}
-          <DemoBanner />
           {/* Update 5, Prompt 16b: the platform's one announcement, for everyone signed in. */}
           {me === null ? null : <AnnouncementBanner />}
           {/* Update 5, Prompt 11: the plan's banner — the trial's days, a failed payment, read-only. Not for a guest: it is the studio's plan, not theirs. */}
-          {usage?.banner == null || me === null || me.role === 'guest' ? null : <div className="pageshell__notices"><PlanBanner banner={usage.banner} /></div>}
+          {usage?.banner == null || usage.banner.tone === 'info' || me === null || me.role === 'guest' ? null : <div className="pageshell__notices"><PlanBanner banner={usage.banner} /></div>}
           {me !== null && me.verified === false && me.persona != null ? <VerifyBanner email={me.email} /> : null}
           {bare && !keepCrumbs ? null : <PageCrumbs
             production={production}
@@ -365,16 +374,22 @@ export async function PageShell({
             workspaceRoot="/"
             aside={students && !studentAccount ? <CornerSwitch workspace={workspace} /> : undefined}
           />}
-          {bare ? null : <header className="page-head pageshell__head">
-            <div className="pageshell__titles">
-              {/* preview36's "<name> · <descriptor>" where lib/page-titles.ts lists the route; the page's own title elsewhere. */}
-              <PageTitles title={title} purpose={help?.purpose} persona={me?.persona ?? null} />
-              <div className="page-head__crumb">{crumb}</div>
+          {/* Sir's 7 December head line on every page that does not draw its own: his icon tile, the title in his serif,
+              "group · descriptor" in his mono, the page's actions, and ✕ Close to the group — in his classes (.sv-sup). */}
+          {bare ? null : (
+            <div className="sv-sup sv-msup sv-own pageshell__svhead">
+              <header className="sv-sp-head page-head pageshell__head">
+                <span className="sv-sp-logo" aria-hidden="true"><StudioIcon n={studioPlace?.i.icon ?? 'layers'} s={12} sw={1.8} /></span>
+                <PageTitles title={title} purpose={help?.purpose} persona={me?.persona ?? null} compact={{ group: studioPlace?.g.n ?? null }} />
+                <span className="sv-ms-sub page-head__crumb">{crumb}</span>
+                {action === undefined ? null : <div className="pageshell__actions">{action}</div>}
+                {/* The research tagged to this page, and the page's guide, closed unless opened (GuideToggle). */}
+                {guide === null ? null : <PageResearchTag page={active} member={member} />}
+                {guide === null || guide.title === '' ? null : <GuideToggle page={active} />}
+                <Link className="sv-x sv-sp-x sv-a" href={studioPlace === undefined ? '/' : `/studio/${studioPlace.g.slug}`} data-testid="page-close">✕ Close</Link>
+              </header>
             </div>
-            {action === undefined ? null : (
-              <div className="pageshell__actions">{action}</div>
-            )}
-          </header>}
+          )}
           {bare || guide === null || guide.title === '' ? null : <SectionGuide page={active} title={guide.title} steps={guide.steps} member={member} />}
           {/* A page that draws its own head keeps the band's research tag, under its crumbs. */}
           {bare && keepCrumbs && guide !== null ? <PageResearchTag page={active} member={member} /> : null}

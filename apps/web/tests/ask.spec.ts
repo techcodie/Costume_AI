@@ -39,7 +39,7 @@ test('Ask answers from the app’s guides, sends to the team, and takes a spoken
   });
 
   // The page's guide and Help both open Ask with the page you came from.
-  await page.goto('/gigs');
+  await page.goto('/gigs?tab=leads');
   await expect(page.getByTestId('section-guide-ask')).toHaveAttribute('href', '/ask?from=gigs');
   await openHelp(page);
   await page.getByTestId('help-ask').click();

@@ -24,7 +24,6 @@ import {
   HOUSE_CATEGORIES, HOUSE_TIERS, PAL, houseColour, houseStats, initials, pc, short, tierLabel,
   type DirectoryHouse, type HouseStats, type ProductionFigures,
 } from '../../lib/hb';
-import { HbTop } from './HbTop';
 import { hrefFor } from '../../lib/entities';
 
 type Load = { state: 'loading' } | { state: 'failed' } | { state: 'ready'; houses: DirectoryHouse[]; figures: Map<string, ProductionFigures>; retired: number };
@@ -229,7 +228,6 @@ export function HouseDirectory({ initial }: { initial?: DirectoryRead }): React.
 
   return (
     <div className="hb-root hb-own" data-testid="hb-houses">
-      <HbTop mod="houses" />
       <div className="hb-wrap">
         <div className="hb-hdr">
           <div><h1 className="hb-ttl">Production House Directory</h1><div className="hb-sub">Studios and producers you work with — add once, link to any project.</div></div>

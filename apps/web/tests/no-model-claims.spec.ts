@@ -113,8 +113,11 @@ const ROUTES = [
   '/designer/brands', '/designer/shops', '/designer/articles',
   '/designer/billing', '/designer/billing/sales', '/designer/billing/orders', '/designer/billing/vouchers',
   '/designer/billing/expenses', '/designer/vendors', '/designer/couriers', '/designer/inventory', '/designer/patterns',
+  '/designer/billing/purchase', '/designer/inventory/master',
   // Prompt 7.
   '/designer/moodboards', '/designer/made-to-measure', '/designer/measurements', '/designer/styling', '/designer/tech-packs',
+  // Sir's 7 December Design customizations and styling took /designer/styling; the try-on it drew before moved here.
+  '/designer/styling?tab=workspace',
   // Prompt 11.
   '/content-studio', '/reports', '/budget/overview',
   // Prompt 10.

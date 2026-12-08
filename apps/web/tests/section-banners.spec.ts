@@ -24,18 +24,19 @@ const ROUTE: Record<string, string> = {
   vendors: '/vendors',
   patterns: '/designer/patterns',
   'dh-articles': '/designer/articles',
-  shop: '/shop',
-  discussion: '/discussion',
-  'graphic-designers': '/graphic-designers',
-  marketplace: '/marketplace',
+  // 7 December 2026: his Shop and Marketplace draw their own heads; the views these banners describe (the workshop
+  // catalogues with their cart and purchase orders, the studio's own listings) are kept, with their bands, here.
+  shop: '/shop?tab=workshops',
+  marketplace: '/marketplace?tab=studio',
   content: '/content',
 };
 
 test('each kept banner shows the HTML’s title, sentence and three tiles; the rest keep their steps', async ({ page, context }) => {
   // Every kept banner has a page to be checked on: none is listed and never looked at — except a page the
   // teacher's design now heads itself (2 December 2026: the Production House Directory, Projects and
-  // Characters), whose banner sentence still serves the sign-in (lib/sign-in.ts) and is drawn on no page.
-  const HEADED_BY_HIS_DESIGN = new Set(['houses', 'projects', 'characters']);
+  // Characters; 7 December 2026: the Community's Discussion room and Designer directory), whose banner sentence
+  // still serves the sign-in (lib/sign-in.ts) and is drawn on no page.
+  const HEADED_BY_HIS_DESIGN = new Set(['houses', 'projects', 'characters', 'discussion', 'graphic-designers']);
   expect(Object.keys(SECTION_BANNERS).filter((k) => !HEADED_BY_HIS_DESIGN.has(k)).sort()).toEqual(Object.keys(ROUTE).sort());
   const org = await seedOrg('section-banners');
   await useSession(context, org);
@@ -58,7 +59,7 @@ test('each kept banner shows the HTML’s title, sentence and three tiles; the r
   // A page whose HTML banner is not true of it says where to start, in one line; the three steps are the Help panel's.
   const steps = HELP['billing']?.steps;
   expect(steps, 'Billing has help').toBeDefined();
-  await page.goto('/designer/billing');
+  await page.goto('/designer/billing/sales');
   const billing = page.locator('[data-testid="section-guide"][data-sguide="billing"]');
   await expect(billing).toHaveAttribute('data-words', 'help');
   await expect(billing.getByTestId('section-guide-line')).toHaveText(steps?.[0] ?? '(no first step)');

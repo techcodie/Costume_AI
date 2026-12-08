@@ -77,7 +77,7 @@ async function seedBilling(page: Page, org: Seeded): Promise<{ sentPo: string; c
 test.describe('Billing, as preview36 draws it', () => {
   test('the head, the four tiles from saved rows, and six tabs counting what each lists', async ({ page, context }) => {
     const org = await signedIn(page, context, 'p36-bill');
-    await page.goto('/designer/billing');
+    await page.goto('/designer/billing/purchase');
     await pageReady(page);
     await seedBilling(page, org);
     await page.reload();
@@ -108,7 +108,7 @@ test.describe('Billing, as preview36 draws it', () => {
 
   test('each tab\'s one action sits in the head: the purchase chooser, and the forms\' own toggles', async ({ page, context }) => {
     await signedIn(page, context, 'p36-bill-act');
-    await page.goto('/designer/billing');
+    await page.goto('/designer/billing/purchase');
     await pageReady(page);
     const head = page.getByTestId('billing-head');
     // Purchase bills: preview36's "＋ New purchase bill" chooser — upload a paper bill, or record one on a costume's budget line.
@@ -140,7 +140,7 @@ test.describe('Billing, as preview36 draws it', () => {
   test('a list that could not be read says so on its tile, rather than waiting forever or reading as none', async ({ page, context }) => {
     await signedIn(page, context, 'p36-bill-unread');
     await page.route('**/api/cash-vouchers', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'down' }) }));
-    await page.goto('/designer/billing');
+    await page.goto('/designer/billing/purchase');
     await pageReady(page);
     // Money out needs the vouchers; it cannot be summed without them.
     await expect(page.getByTestId('billing-tile-money-out')).toHaveText('Money outCould not be read');
@@ -154,7 +154,7 @@ test.describe('Billing, as preview36 draws it', () => {
 
   test('a fresh org: a money tile says nothing is recorded; a count read as nothing is a 0', async ({ page, context }) => {
     await signedIn(page, context, 'p36-bill-fresh');
-    await page.goto('/designer/billing');
+    await page.goto('/designer/billing/purchase');
     await pageReady(page);
     await expect(page.getByTestId('billing-tile-money-out')).toHaveText('Money outNone yet');
     await expect(page.getByTestId('billing-tile-sales')).toHaveText('SalesNone yet');
@@ -197,7 +197,7 @@ test('Courier Partners: preview36\'s head, the banner, then shipments as one-lin
 
 test('Inventory: Master Inventory with its count, every category tab counted, the status on each card, and the restock line', async ({ page, context }) => {
   await signedIn(page, context, 'p36-inv');
-  await page.goto('/designer/inventory');
+  await page.goto('/designer/inventory/master');
   await pageReady(page);
   for (const item of [
     { name: 'Charcoal wool, 14 oz', category: 'fabric', unit: 'm', onHand: 18, reorderLevel: 5, note: 'Heavy 60in' },

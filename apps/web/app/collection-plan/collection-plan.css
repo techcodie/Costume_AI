@@ -27,10 +27,25 @@
   .sv-pcp .sv-ms-sub { flex-basis: 100%; margin-left: 0; white-space: normal; }
 }
 
-/* HIS SIX FIGURES AT A PHONE'S WIDTH (the hand-over's screenshots, 4 December 2026). His columns are `1fr`, whose floor
+/* HIS SEVEN FIGURES (7 December; six on 4 December) AT A PHONE'S WIDTH (the hand-over's screenshots, 4 December 2026). His columns are `1fr`, whose floor
    is the figure's own width, and three figures like "₹17,14,000" are wider than a phone: the third column was cut off.
    Each column takes its share of the width instead, two a row on a phone, and a figure too long even for that wraps. */
-.sv-pcp .sv-pc-st { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.sv-pcp .sv-pc-st { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .sv-pcp .sv-pc-st b { overflow-wrap: anywhere; }
+@media (max-width: 1200px) { .sv-pcp .sv-pc-st { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 1000px) { .sv-pcp .sv-pc-st { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .sv-pcp .sv-pc-st { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* 7 December: a portrait with no photo is his illustrated one, drawn as an SVG the size of his photo. */
+.sv-pcp .sv-pc-lk > svg { width: 64px; height: 76px; border-radius: 10px; }
+.sv-pcp .sv-pc-t { text-decoration: none; }
+.sv-pcp .sv-pc-svc .sv-ac { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.sv-pcp .sv-pc-mc .sv-pc-mh { display: flex; align-items: baseline; gap: 10px; padding: 16px 20px; border-bottom: 1px solid #e3dfd2; }
+.sv-pcp .sv-pc-mc .sv-pc-mb2 { padding: 16px 20px; overflow: auto; }
+.sv-pcp .sv-pc-mc .sv-pc-f input, .sv-pcp .sv-pc-mc .sv-pc-f select { font: 500 14px var(--sv-fb); text-transform: none; letter-spacing: 0; padding: 9px 12px; border: 1px solid #d9d4c4; border-radius: 10px; color: #1a1a1a; background: #fff; }
+.sv-pcp .sv-pc-mc .sv-pc-fm2 { display: grid; gap: 14px; grid-column: 1 / -1; }
+.sv-pcp .sv-pc-ms { columns: 3 180px; column-gap: 12px; }
+.sv-pcp .sv-pc-ms figure { margin: 0 0 12px; break-inside: avoid; }
+.sv-pcp .sv-pc-ms img { width: 100%; border-radius: 12px; display: block; }
+.sv-pcp .sv-pc-ms figcaption { font: 600 12px var(--sv-fb); margin-top: 4px; }
+@media (max-width: 760px) { .sv-pcp .sv-pc-mc .sv-pc-fm, .sv-pcp .sv-pc-mc .sv-pc-fm2 { grid-template-columns: 1fr !important; } }

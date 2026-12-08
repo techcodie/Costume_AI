@@ -7,8 +7,10 @@
  *
  *   POST   /v1/admin/cms/images                 {dataUrl, purpose}: one JPG, PNG or WebP, 8 MB at most → {sha, key, url}
  *   GET    /v1/admin/cms/designs                his Design Studio library
- *   POST   /v1/admin/cms/designs                {title, cat, price, status, image?}
- *   PUT    /v1/admin/cms/designs/:id            the same fields
+ *   POST   /v1/admin/cms/designs                {title, cat, price, status, image?, shop?}
+ *   PUT    /v1/admin/cms/designs/:id            the same fields. `shop` (0180) is what the Design customizations
+ *                                                shop card prints: {description, sizes, customiseWith, fabrics,
+ *                                                minPieces}; left out, a design keeps the ones it has
  *   POST   /v1/admin/cms/designs/status         {ids, status}: Publish, Unpublish, and his bulk actions
  *   DELETE /v1/admin/cms/designs/:id
  *   …/merch and …/components                    the same five, with their own fields
@@ -26,6 +28,7 @@
  * What users read, inside their studio (published rows only):
  *
  *   GET    /v1/design-library                   published designs
+ *   (the published "Design customization" designs are the shop of routes/design-customizations.ts)
  *   GET    /v1/design-library/:id/file          a FREE design's file, as a download, and the download counted
  *   GET    /v1/merch-catalogue                  Live merchandise
  *   GET    /v1/platform-components?group=       published components of one of his five groups
@@ -131,8 +134,14 @@ export function registerCmsContent(app: FastifyInstance, orgRoute: OrgRouteWrapp
     if (Number.isNaN(d.price)) return reply.code(400).send({ error: 'The price is in whole rupees: 0 for free, at most 1,00,00,000.' });
     const img = d.image;
     if (img === undefined) return reply.code(400).send({ error: 'That image was not uploaded. Choose it again.' });
+    // 0180: the shop card's details, checked word by word in the database; absent keeps what the design has.
+    const shop = bodyOf(request)['shop'];
+    if (shop !== undefined && shop !== null && (typeof shop !== 'object' || Array.isArray(shop))) {
+      return reply.code(400).send({ error: 'The shop details are a set of fields.' });
+    }
     const v = await cms(tx, request, reply, async (sp) => (await sp<{ v: string }[]>`
-      select app.cms_design_save(${target}::uuid, ${d.title}, ${d.cat}, ${d.price}, ${d.status}, ${img}) as v`)[0]?.v ?? null);
+      select app.cms_design_save(${target}::uuid, ${d.title}, ${d.cat}, ${d.price}, ${d.status}, ${img},
+        ${shop == null ? null : sp.json(shop as never)}::jsonb) as v`)[0]?.v ?? null);
     if (isReply(v)) return v;
     return reply.code(target === null ? 201 : 200).send({ id: v });
   });

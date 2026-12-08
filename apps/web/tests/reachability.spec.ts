@@ -63,13 +63,13 @@ test.describe('what a person can now reach', () => {
     await page.getByTestId('menu-library').click();
     await expect(page.getByTestId('menu-lib-open')).toHaveAttribute('href', '/library');
     await page.keyboard.press('Escape');
-    await page.goto('/designer/styling');
+    await page.goto('/designer/styling?tab=workspace');
     await expect(page.getByTestId('styling-tab-embroidery')).toHaveAttribute('href', '/embroidery');
     await page.goto('/moodboards');
     await expect(page.getByTestId('mood-tab-requests')).toHaveAttribute('href', '/design-requests');
     // And back: each tab page names its parent's tab, and lights its parent in the sidebar.
     await page.goto('/embroidery');
-    await expect(page.getByTestId('styling-tab-styling')).toHaveAttribute('href', '/designer/styling');
+    await expect(page.getByTestId('styling-tab-styling')).toHaveAttribute('href', '/designer/styling?tab=workspace');
     await expect(page.getByTestId('nav-dh-styling')).toHaveAttribute('aria-current', 'page');
     await page.goto('/design-requests');
     await expect(page.getByTestId('mood-tab-boards')).toHaveAttribute('href', '/moodboards');
@@ -92,7 +92,7 @@ test.describe('what a person can now reach', () => {
      * builds its route.
      */
     await page.goto('/scene');
-    for (const [key, href] of [['content-studio', '/content-studio'], ['budget-overview', '/budget/overview'], ['report-library', '/reports']] as const) {
+    for (const [key, href] of [['content-studio', '/content-studio'], ['budget', '/budget'], ['report-library', '/reports']] as const) {
       const item = page.getByTestId(`nav-${key}`);
       await expect(item, `nav-${key} should be built`).toHaveAttribute('data-built', 'true');
       await expect(item).toHaveAttribute('href', href);
@@ -404,8 +404,12 @@ const SIGNED_OUT_OFFERS_FORM = [
   // Designer Home (Prompt 6).
   '/designer/billing', '/designer/billing/sales', '/designer/billing/orders', '/designer/billing/vouchers',
   '/designer/billing/expenses', '/designer/vendors', '/designer/couriers', '/designer/inventory', '/designer/patterns',
+  // Sir's 7 December Billing and Inventory took /designer/billing and /designer/inventory; what they drew before moved here.
+  '/designer/billing/purchase', '/designer/inventory/master',
   // Prompt 7.
   '/designer/moodboards', '/designer/made-to-measure', '/designer/measurements', '/designer/styling', '/designer/tech-packs',
+  // Sir's 7 December Design customizations and styling took /designer/styling; the try-on it drew before moved here.
+  '/designer/styling?tab=workspace',
   // Prompt 11.
   '/content-studio', '/reports', '/budget/overview',
   // Prompt 10.
@@ -460,6 +464,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/admin/storage', '/admin/ai', '/admin/logs',
   // Sir's CMS, what the studio sees of it: the Design Studio library (0167) and the platform's merchandise shop (0168).
   '/design-library', '/merchandise/shop',
+  // Sir's 7 December Studio file: Website fonts, under Resources.
+  '/website-fonts',
 ];
 
 /*
@@ -762,6 +768,8 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       /* The teacher's About us pages (30 November file, built 2 December 2026) are public, like the policies:
          they never offer the sign-in form. teacher-about.spec.ts opens all three with no session. */
       '/about', '/about/innovations', '/about/us',
+      /* His 7 December Demo Studio is one more About page, public like them: s7-demo-studio.spec.ts opens it with no session. */
+      '/about/demo',
       /* The teacher's group pages and Coming soon: scanned above as /studio/my-space and /soon/schedules. */
       '/studio/[group]', '/soon/[slug]',
       // Update 5, Prompt 8: scanned above with a placeholder id.

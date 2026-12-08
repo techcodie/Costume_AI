@@ -11,14 +11,12 @@
 import { DesignerFrame } from '../../../components/DesignerFrame';
 import { MadeToMeasureStudio } from '../../../components/MadeToMeasureStudio';
 import { MeasureGuide } from '../../../components/our-content/MeasureGuide';
-import { StudioTabs } from '../../../components/StudioTabs';
 
 export const dynamic = 'force-dynamic';
 
 export default async function Page(): Promise<React.ReactElement> {
   return (
     <DesignerFrame active="made-to-measure" title={<>Made to <em>Measure</em></>}>
-      <StudioTabs current="mtm" />
       <MeasureGuide />
       <MadeToMeasureStudio />
     </DesignerFrame>

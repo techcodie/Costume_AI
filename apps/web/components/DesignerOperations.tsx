@@ -59,7 +59,7 @@ function State({ failed, empty, testid, children }: { failed: boolean; empty: bo
 /* ── the tab bar: tabs are URLs ─────────────────────────────────────────── */
 
 export const BILLING_TABS = [
-  { key: 'purchase', label: 'Purchase bills', href: '/designer/billing' },
+  { key: 'purchase', label: 'Purchase bills', href: '/designer/billing/purchase' },
   { key: 'sales', label: 'Sales bills', href: '/designer/billing/sales' },
   { key: 'orders', label: 'Purchase orders', href: '/designer/billing/orders' },
   { key: 'vouchers', label: 'Vouchers', href: '/designer/billing/vouchers' },

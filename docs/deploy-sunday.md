@@ -121,6 +121,8 @@ Then, in a browser at https://costumedesigner.live:
 
 ## 7 · If anything is wrong: put the old folder back
 
+> **Correction, 8 December 2026: the folder swap below is not enough by itself.** The old API compares the database with the migrations it ships. When it finds migrations it does not know, it refuses to start with `MIGRATION DRIFT … database has … applied`. This was measured in the 8 December rehearsal. Copy the new migration files into the old folder before swapping; `docs/deploy-8-dec.md` step 9 has the commands.
+
 ```sh
 cd /opt/costume-ai
 ls -d app-prev-*            # the newest is the one step 6 made

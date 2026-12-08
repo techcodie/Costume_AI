@@ -1,0 +1,99 @@
+/*
+ * THE GLUE BETWEEN SIR'S 7 DECEMBER SETTINGS AND THE APP.
+ *
+ * His rules are app/studio.css (`.set …`, `.sup …`, copied by scripts/studio-css.mts, never edited by
+ * hand). His Settings is a layer over his stage (`.abp`, absolute and scrolling itself); here it is
+ * the page, in his frame. Every rule below seats it there, or draws a piece the app has and his file
+ * does not (a save's sentence, a file picker, the Plans page's button inside his plan card), in his
+ * own values. None changes a value of his.
+ *
+ * @prefix s7set — this file's own classes (components/settings/*).
+ */
+
+/* His panel brings its own margins; the frame's main does not add a second set. */
+.sv-main:has(> .s7set) { padding: 0 0 100px; }
+
+/* A layer over his stage there; the page, in the flow, here. */
+.sv-root .sv-abp.s7set { position: relative; inset: auto; z-index: auto; overflow: visible; animation: none; }
+
+/* His head sticks at the top of his layer; here, flush under the frame's own sticky bar and its 56px menu row (studio-app.css: --sv-bar-h), so no strip of the form shows between them. */
+.sv-root .s7set .sv-sp-head { top: calc(var(--sv-bar-h) + 56px); }
+/* His list sticks below his head (his 90px over an 85px head), so here below both. */
+.sv-root .s7set .sv-st-nav { top: calc(var(--sv-bar-h) + 141px); height: calc(100dvh - var(--sv-bar-h) - 161px); }
+
+/* The platform console's link, for a platform administrator, beside his title. */
+.s7set .s7set-console { margin-left: 12px; }
+
+/* A failed read of who is asking, and a hand-over to accept, in his card's padding. */
+.s7set .s7set-failed { padding: 28px 40px; }
+.s7set .s7set-failed b { font: 700 16px var(--sv-fb); display: block; }
+.s7set .s7set-failed p { font: 400 13px/1.5 var(--sv-fb); color: #6b6659; margin-top: 4px; }
+.s7set .s7set-accept { padding: 18px 40px 0; }
+
+/* What a save said: his note's type, quietly green, or his danger red when it was refused. */
+.s7set .s7set-said { font: 500 12.5px/1.45 var(--sv-fb); color: #0a6b4a; margin: 10px 2px 0; }
+.s7set .s7set-bad { color: #c0152f; }
+.s7set .s7set-said-in { display: block; margin: 4px 0 0; }
+.s7set .sv-st-sv.s7set-sv { align-items: center; gap: 14px; }
+.s7set .sv-st-sv.s7set-sv .s7set-said { margin: 0; }
+
+/* Two fields stacked in one row (a password's two, the closure's name and reason). */
+.s7set .s7set-fields { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
+.s7set .s7set-pw { align-items: flex-start; }
+.s7set .s7set-w200 { width: 200px; min-width: 0; }
+.s7set .s7set-other { width: 150px; }
+
+/* A button that reads as his `st-a` link (Remove, Revoke): his link's type, no button chrome. */
+.s7set button.s7set-link { font: 600 12.5px var(--sv-fb); color: #7a3cff; border-bottom: 1.5px dotted currentColor; padding: 0; background: none; cursor: pointer; }
+
+/* A file picker drawn as his ghost button: the input covers it, so a click anywhere on it opens the picker. */
+.s7set .s7set-file { position: relative; overflow: hidden; }
+.s7set .s7set-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
+
+/* The fake-provider warning, in his danger red, as the page's most consequential sentence. */
+/* (Written against his `.set .st-row small` and `.set .st-row b`, which they would otherwise lose to.) */
+.s7set .sv-st-row small.s7set-warn { font: 600 12.5px/1.5 var(--sv-fb); color: #c0152f; max-width: none; margin: 0; }
+.s7set .sv-st-row b.s7set-inline { display: inline; font: inherit; font-weight: 700; }
+
+/* A card heading that sits in his plan row's own head (his `style="margin:0"`). */
+.s7set .sv-st-h.s7set-h0 { margin: 0; }
+.s7set .s7set-gap { margin-bottom: 4px; }
+
+/* The Plans & pricing link in his plan card's button row, as his white button there. */
+.s7set .sv-sb-ba .s7set-ba { display: inline-flex; gap: 7px; align-items: center; border: 0; border-radius: 8px; padding: 10px 14px; font: 700 12.5px var(--sv-fb); background: #fff; color: #14213f; text-decoration: none; }
+.s7set .sv-sb-wal button.sv-sb-lk { border: 0; background: none; padding: 14px 0 0; text-align: left; }
+
+/* Cancel at the end of the period, opened inside his plan card. */
+.s7set .s7set-confirm { margin-top: 14px; padding: 14px 16px; border-radius: 12px; background: rgba(255, 255, 255, .12); }
+.s7set .s7set-confirm b { font: 700 14px var(--sv-fb); display: block; color: #fff; }
+.s7set .s7set-confirm p { font: 400 12.5px/1.5 var(--sv-fb); margin: 6px 0 0; }
+.s7set .s7set-confirm .s7set-bad { color: #ffd2d8; }
+
+/* The Plans page's button (PlanChoose) in his plan card, drawn as his `sb-cb`: his navy to choose, his sand for "Your plan". */
+.s7set .s7set-choose { display: flex; flex-direction: column; gap: 6px; }
+.s7set .s7set-choose .plan__go { width: 100%; border: 0; border-radius: 9px; padding: 11px; font: 700 13px var(--sv-fb); cursor: pointer; background: #1b3a5c; color: #fff; box-shadow: none; }
+.s7set .s7set-choose .plan__go:disabled { background: #efece0; color: #6b6659; cursor: not-allowed; }
+.s7set .s7set-choose .plan__why { font: 400 11.5px/1.45 var(--sv-fb); color: #6b6659; margin: 0; }
+.s7set .s7set-choose .plan__confirm { margin-top: 6px; padding: 12px; border-radius: 12px; background: #faf8f1; box-shadow: inset 0 0 0 1.5px #d9d6cc; font: 400 12.5px/1.45 var(--sv-fb); }
+
+/* The activity feed inside his card. */
+.s7set .s7set-feed { padding: 14px 20px; }
+
+/* AT A PHONE'S WIDTH: his list becomes a row above the form, and a row's control goes under its words. */
+@media (max-width: 860px) {
+  .sv-root .s7set .sv-st-w { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .sv-root .s7set .sv-st-nav { position: static; height: auto; min-height: 0; flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid #d9d6cc; padding: 12px 16px; }
+  .sv-root .s7set .sv-st-nav button { padding: 8px 12px; }
+  .sv-root .s7set .sv-st-who { display: none; }
+  .sv-root .s7set .sv-st-m { padding: 20px 16px 80px; max-width: none; }
+  .s7set .sv-st-row { flex-wrap: wrap; }
+  .s7set .sv-st-c { flex: 1 1 100%; flex-wrap: wrap; }
+  .s7set .sv-st-in { min-width: 0; width: 100%; }
+  .s7set .sv-st-in.sv-sm { width: auto; }
+  .s7set .sv-sb-hero, .s7set .sv-sb-plans, .s7set .sv-sb-bd { grid-template-columns: minmax(0, 1fr); }
+  .s7set .sv-sb-iv .sv-sb-ir { grid-template-columns: 34px minmax(0, 1fr) auto; }
+  .s7set .sv-sb-cmp { overflow-x: auto; }
+  /* The frame's own bars are not the same height on a phone, so his head scrolls with the page here. */
+  .sv-root .s7set .sv-sp-head { position: static; flex-wrap: wrap; padding: 12px 16px; }
+  .s7set .s7set-failed, .s7set .s7set-accept { padding-left: 16px; padding-right: 16px; }
+}

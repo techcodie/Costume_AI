@@ -253,7 +253,7 @@ export const ENTITY_KINDS: Readonly<Record<EntityKey, EntityKind>> = {
   'inventory-item': kind({
     kind: 'inventory-item', noun: ['Inventory item', 'Inventory'], icon: 'inventory', identity: 'uuid',
     parent: { kind: 'vendor', required: false },
-    href: (id, vendor) => (vendor === undefined ? `/designer/inventory?item=${e(id)}` : `/vendors/${e(vendor)}/inventory?item=${e(id)}`),
+    href: (id, vendor) => (vendor === undefined ? `/designer/inventory/master?item=${e(id)}` : `/vendors/${e(vendor)}/inventory?item=${e(id)}`),
   }),
   quote: kind({
     kind: 'quote', noun: ['Quote', 'Quotes'], icon: 'budget', identity: 'uuid',

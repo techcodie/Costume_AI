@@ -1,7 +1,10 @@
 /**
- * PLAN A COLLECTION FOR A MOVIE (My Space) — the teacher's 4 December 2026
- * page, in his panel (components/plan/CollectionPlan.tsx), on the API's rows
- * (0160; apps/api/src/routes/collection-plans.ts).
+ * PLAN A COLLECTION FOR A MOVIE (My Space) — the teacher's 7 December 2026
+ * page, redrawn in his new markup (components/plan/CollectionStudio.tsx), on
+ * the API's rows (0160; apps/api/src/routes/collection-plans.ts) and what
+ * Scene Studio passed over and the saved collections (0178). His 4 December
+ * panel (components/plan/CollectionPlan.tsx) is no longer drawn: his 7
+ * December stylesheet dropped its layout.
  *
  * `?project=` chooses the production, as his page's own picker does; without
  * it, the production the session is in. Choosing one here reads it; it does
@@ -11,7 +14,7 @@ import Link from 'next/link';
 
 import { PageShell } from '../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
-import { CollectionPlan } from '../../components/plan/CollectionPlan';
+import { CollectionStudio } from '../../components/plan/CollectionStudio';
 import { StudioIcon } from '../../components/studio/StudioIcon';
 import type { PlanAnswer } from '../../lib/collection-plan';
 import { apiFetch, readSession } from '../../lib/proxy';
@@ -56,11 +59,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
         <div className="sv-sp-head">
           <span className="sv-sp-logo"><StudioIcon n="layers" s={12} sw={2} /></span>
           <h1 className="sv-sp-title">{TITLE}</h1>
-          <span className="sv-ms-sub">Looks, characters, cost and progress for one film, in one place</span>
+          <span className="sv-ms-sub">Scenes, characters and looks for one film, in one place</span>
           <Link className="sv-x sv-sp-x sv-a" href="/studio/my-space" data-testid="pcol-close">✕ Close</Link>
         </div>
         <div className="sv-mm-b sv-pcb">
-          <CollectionPlan key={chosen.id} projects={projects} projectId={chosen.id} projectTitle={chosen.title} initial={read.body} canWrite={canWrite} />
+          <CollectionStudio key={chosen.id} projects={projects} projectId={chosen.id} projectTitle={chosen.title} initial={read.body} canWrite={canWrite} />
         </div>
       </div>
     </PageShell>

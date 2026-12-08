@@ -553,7 +553,14 @@ test.describe('navigation', () => {
     // Content Studio Video Analysis (both Coming soon, by name). The review this
     // forced: the new page renders and both unbuilt items say Coming soon
     // (studio-frame.spec.ts, content-studio-menu.spec.ts). 52 + 1 = 53.
-    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(53);
+    //
+    // FIFTY-FIVE since sir's 7 December files: Design Studio gains Design Studio
+    // library (his CMS's catalogue, /design-library) and Resources gains Website
+    // fonts (/website-fonts); Size Universe moves from My Space to Resources,
+    // which changes no count. The review this forced: both new pages render
+    // (reachability.spec.ts lists them, s7-fonts.spec.ts uses the second).
+    // 54 + 1 = 55.
+    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(55);
 
     const scene = page.getByTestId('nav-scene');
     await expect(scene).toHaveAttribute('data-built', 'true');

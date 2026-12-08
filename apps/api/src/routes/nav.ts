@@ -48,8 +48,8 @@ export interface NavCounts {
 
 export function registerNav(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
   app.get('/v1/me', orgRoute(async ({ tx, membership }) => {
-    const [row] = await tx<{ email: string; display_name: string | null; org_name: string | null }[]>`
-      select u.email, u.display_name,
+    const [row] = await tx<{ email: string; display_name: string | null; call_name: string | null; org_name: string | null }[]>`
+      select u.email, u.display_name, u.call_name,
              (select name from orgs where id = ${membership.orgId}::uuid) as org_name
       from users u
       where u.id = ${membership.userId}::uuid`;
@@ -64,6 +64,8 @@ export function registerNav(app: FastifyInstance, orgRoute: OrgRouteWrapper): vo
     return {
       userId: membership.userId,
       displayName: row.display_name,
+      // 0181 · what they asked to be called (Settings › General), for greetings; null uses the name above.
+      callName: row.call_name,
       email: row.email,
       role: membership.role,
       orgName: row.org_name,

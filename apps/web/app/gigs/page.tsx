@@ -1,11 +1,22 @@
 /**
- * FREELANCE GIGS — THE LEADS BOARD (preview36 layer 34): every studio's
- * leads, shared since Update 5, Prompt 9 (D15). Posting publishes at once
- * (components/GigsBoard.tsx). Your name and email start the contact, which
- * stays with your studio. `?post=1` — the care strip's "Post a lead" (Update 5,
- * Prompt 12) — opens the form.
+ * FREELANCE GIGS — sir's 7 December page (components/people/GigsStudio.tsx):
+ * Hiring, Offering services and My gigs as photo cards, on the shared crew
+ * requirements and the published portfolios (0126, 0143, 0177).
+ *
+ *   /gigs                      Hiring
+ *   /gigs?tab=services         Offering services            (&offer=1 opens "Offer your services")
+ *   /gigs?tab=mine             My gigs
+ *   /gigs?post=1               Hiring, with "Post a requirement" open
+ *   /gigs?tab=leads            THE LEADS BOARD (preview36 layer 34, components/GigsBoard.tsx): every
+ *                              studio's leads — his "Leads", a page of its own beside Freelance gigs
+ *                              (&post=1 opens "Post a lead")
+ *
+ * The top bar's quick "Post a lead" arrives with what it already said
+ * (`?post=1&need=&budget=&note=&kind=`), and a lead's link with `?lead=`: both
+ * are the Leads board's, so they open it.
  */
 import { GigsBoard, type LeadPrefill } from '../../components/GigsBoard';
+import { GigsStudio, type GigTab } from '../../components/people/GigsStudio';
 import { GIG_CATEGORIES } from '../../lib/gigs';
 import { PageShell } from '../../components/PageShell';
 import { NoSession } from '../../components/StatePanels';
@@ -18,8 +29,10 @@ const NEED_CATEGORY: Readonly<Record<string, string>> = {
   Tailor: 'Tailors', 'Pattern maker': 'Pattern makers', Stylist: 'Stylists', Illustrator: 'Illustrators', 'Embroidery artist': 'Other',
 };
 
+interface Query { post?: string; need?: string; budget?: string; note?: string; kind?: string; tab?: string; offer?: string; lead?: string }
+
 /** `?need=&budget=&note=&kind=` — what the top bar's "Post a lead" already said; the full form starts from it. */
-function prefillOf(q: { need?: string; budget?: string; note?: string; kind?: string }): LeadPrefill | undefined {
+function prefillOf(q: Query): LeadPrefill | undefined {
   const need = q.need?.slice(0, 60).trim() ?? '';
   if (need === '' && (q.budget ?? '') === '' && (q.note ?? '') === '') return undefined;
   const category = NEED_CATEGORY[need] ?? 'Other';
@@ -32,15 +45,25 @@ function prefillOf(q: { need?: string; budget?: string; note?: string; kind?: st
   };
 }
 
-export default async function Gigs({ searchParams }: { searchParams: Promise<{ post?: string; need?: string; budget?: string; note?: string; kind?: string }> }): Promise<React.ReactElement> {
+export default async function Gigs({ searchParams }: { searchParams: Promise<Query> }): Promise<React.ReactElement> {
   const session = await readSession();
+  const q = await searchParams;
   const title = <>Freelance <em>gigs</em></>;
   if (session === null) return <PageShell active="gigs" title={title} crumb="Not signed in"><NoSession /></PageShell>;
   const me = await apiFetch<{ displayName: string | null; email: string }>(session, '/v1/me').catch(() => null);
   const who = me?.ok === true ? { name: me.body.displayName ?? '', email: me.body.email } : { name: '', email: '' };
+  const prefill = prefillOf(q);
+  if (q.tab === 'leads' || prefill !== undefined || typeof q.lead === 'string') {
+    return (
+      <PageShell active="gigs" title={<>Freelance gigs <em>· Leads</em></>} crumb="Wish lists and real requirements">
+        <GigsBoard orgId={session.orgId} me={who} startPosting={q.post === '1'} prefill={prefill} />
+      </PageShell>
+    );
+  }
+  const tab: GigTab = q.tab === 'services' ? 'talent' : q.tab === 'mine' ? 'mine' : 'jobs';
   return (
-    <PageShell active="gigs" title={title} crumb="Post what you need">
-      <GigsBoard orgId={session.orgId} me={who} startPosting={(await searchParams).post === '1'} prefill={prefillOf(await searchParams)} />
+    <PageShell active="gigs" title={title} crumb="Costume crew, on demand" bare keepCrumbs>
+      <GigsStudio initialTab={tab} startPosting={q.post === '1'} startOffering={q.offer === '1'} me={{ name: who.name === '' ? who.email : who.name }} />
     </PageShell>
   );
 }

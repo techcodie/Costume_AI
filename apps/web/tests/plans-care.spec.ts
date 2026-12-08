@@ -68,8 +68,10 @@ test('plans are priced beside your real use; care shows the platform’s details
   await page.goto('/gigs');
   await openHelp(page);
   await expect(page.getByTestId('help-care')).toHaveAttribute('href', '/care');
-  await page.goto('/settings');
-  await expect(page.getByTestId('settings-plan-now')).toHaveText('Plus — trial, 14 days left. Plans & pricing · Billing');
+  // Sir's 7 December Settings: the plan is his Plan & billing section's current-plan card.
+  await page.goto('/settings?tab=billing');
+  await expect(page.getByTestId('s7set-plan-name')).toHaveText('Plus');
+  await expect(page.getByTestId('settings-plan-now')).toHaveText('Trial · 14 days left');
   await page.getByTestId('settings-plans-link').click();
   await expect(page).toHaveURL(/\/plans$/);
 });

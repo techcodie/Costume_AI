@@ -52,9 +52,18 @@ function useDemoOrg(): DemoOrg | null {
   return state;
 }
 
-export function DemoBanner(): React.ReactElement | null {
+export function DemoBanner({ compact = false }: { compact?: boolean }): React.ReactElement | null {
   const org = useDemoOrg();
   if (org === null || !org.demo) return null;
+  /* In the top bar: sir's own page heads say "sample data" in a word, not in a strip over the page. */
+  if (compact) {
+    return (
+      <span className="demo-notice" role="note" data-testid="demo-banner"
+        title={`Every figure on every screen is demo data entered by a script, not a real production’s.${org.name === null ? '' : ` Org ${org.name}, source = demo.`}`}>
+        Sample data
+      </span>
+    );
+  }
   return (
     <div className="demo-banner" role="note" data-testid="demo-banner">
       <b>SAMPLE DATA</b>

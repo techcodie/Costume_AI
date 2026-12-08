@@ -65,6 +65,7 @@ import { registerProductionRecords } from './routes/production-records.js';
 import { registerKnowledge } from './routes/knowledge.js';
 import { registerInvitations } from './routes/invitations.js';
 import { registerDiscussion } from './routes/discussion.js';
+import { registerPeopleStudio } from './routes/people-studio.js';
 import { registerMadeToMeasure } from './routes/made-to-measure.js';
 import { registerMeasurementLibrary } from './routes/measurement-library.js';
 import { registerCommunity } from './routes/community.js';
@@ -84,6 +85,7 @@ import { readWebSearchConfig, type WebSearchConfig } from './research/web.js';
 import { defaultNetDeps } from './moodboards/link-import/net.js';
 import { registerResearchTags } from './routes/research-tags.js';
 import { registerProposalFigures, registerProposalReads } from './routes/proposal-reads.js';
+import { registerProposalEditor } from './routes/proposal-editor.js';
 import { registerScriptShelf } from './routes/script-shelf.js';
 import { registerSizeUniverse } from './routes/size-universe.js';
 import { registerAsk } from './routes/ask.js';
@@ -103,6 +105,8 @@ import { registerCmsMessaging } from './routes/cms-messaging.js';
 import { registerCmsPeople } from './routes/cms-people.js';
 import { registerCmsSystem } from './routes/cms-system.js';
 import { registerCmsCommerce } from './routes/cms-commerce.js';
+import { registerCommerceStudio } from './routes/commerce-studio.js';
+import { registerDesignCustomizations } from './routes/design-customizations.js';
 import { registerCmsSite } from './routes/cms-site.js';
 import { registerOrgConsole } from './routes/org-console.js';
 import { registerOrgData } from './routes/org-data.js';
@@ -151,6 +155,8 @@ import { registerPortalHouse } from './routes/portal-house.js';
 import { registerBilling } from './routes/billing.js';
 // PROPOSAL — Billing's create forms (preview36 completion). Migration 0134.
 import { registerBillingForms } from './routes/billing-forms.js';
+import { registerCatalogue } from './routes/catalogue.js';
+import { registerLedger } from './routes/ledger.js';
 import { registerDesignerCreate } from './routes/designer-create.js';
 import { registerCharacterProfiles } from './routes/character-profiles.js';
 import { registerStudents } from './routes/students.js';
@@ -961,6 +967,9 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerDesignerHome(app, orgRoute, storage);
   registerBilling(app, orgRoute);
   registerBillingForms(app, orgRoute, storage);
+  // Sir's 7 December Operations (0176): his Inventory sheet and his Billing & Expenses app.
+  registerCatalogue(app, orgRoute);
+  registerLedger(app, orgRoute);
   registerCharacterProfiles(app, orgRoute, storage);
   registerStudents(app, orgRoute, storage);
   // The students section as preview36 draws it: an assignment's draft, its parsed scenes and the costume plan (0139).
@@ -1034,6 +1043,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   // The teacher's Measurement Library (27 November 2026, 0142): size profiles, project sets, the size chart, the training video.
   registerMeasurementLibrary(app, orgRoute);
   registerCommunity(app, orgRoute, storage);
+  // 0177 · sir's 7 December People pages: who is active now, the Global forum, the tailor directory, crew requirements.
+  registerPeopleStudio(app, orgRoute, storage);
   registerMessaging(app, orgRoute, events, { publicUrl: options.publicUrl ?? 'http://localhost:3000' });
   // 0152 · the teacher's Consult us, and a person's own call requests; 0153 · his Notepad.
   registerConsult(app, orgRoute);
@@ -1073,6 +1084,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   // Update 5, Prompt 13: read-only proposal aggregates (the picker; the proposal's own figures).
   registerProposalReads(app, orgRoute);
   registerProposalFigures(app, orgRoute);
+  // Sir's 7 December Send proposal: the edited document (0182).
+  registerProposalEditor(app, orgRoute);
   // Update 5, Prompt 13c: the Scripts tab's shelf — every production with its scripts.
   registerScriptShelf(app, orgRoute);
   // Update 5, Prompt 13f: Size Universe — every character's recorded sizes.
@@ -1113,6 +1126,10 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerCmsPeople(app, orgRoute, { publicUrl: options.publicUrl ?? 'http://localhost:3000', sessions, storage });
   registerCmsContent(app, orgRoute, storage);
   registerCmsCommerce(app, orgRoute);
+  // Sir's 7 December Studio, commerce (0178): the Marketplace's bookings, My Library, Share to team, the Shop's sellers.
+  registerCommerceStudio(app, orgRoute, { storage, events, publicUrl: options.publicUrl ?? 'http://localhost:3000' });
+  // Sir's 7 December Design customizations and styling (0180): the shop, the productions it is made for, saved designs.
+  registerDesignCustomizations(app, orgRoute, storage);
   registerCmsSite(app, orgRoute, sql, { storage });
   // Update 5, Prompt 16a: the studio's control room.
   const presence = presenceFrom(options.environment ?? process.env, {

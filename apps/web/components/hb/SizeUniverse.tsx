@@ -17,7 +17,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { HB } from '../../lib/hb';
 import { KB, KB_GROUPS, type KbDrawing } from '../../lib/size-universe-kb';
-import { HbTop } from './HbTop';
 
 type Gender = 'women' | 'men' | 'kids';
 interface Vocabulary {
@@ -107,7 +106,6 @@ export function SizeUniverse(): React.ReactElement {
 
   return (
     <div className="hb-root hb-own" data-testid="hb-size" data-state={typeof voc === 'string' ? voc : 'ready'}>
-      <HbTop mod="size" />
       <div className="hb-wrap">
         <div className="hb-hdr">
           <div><h1 className="hb-ttl">Size Universe</h1><div className="hb-sub">Country-wise size charts by gender and category — with a measurement guide.</div></div>

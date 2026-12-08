@@ -57,12 +57,16 @@
  * through. His dropdowns, small panels and chat corner are held to the
  * window the same way (components/studio/StudioShell.tsx places them).
  */
+/* His top bar's height, and every sticky offset below it is written from it. His 7 December stylesheet slimmed the
+   bar from 66px to 46px (`.sv-tb{height:46px!important}`); offsets left at 66px pushed the menu row 20px down over
+   the page's first band (an announcement's Dismiss could not be clicked) and left a 20px gap above it. */
+.sv-root { --sv-bar-h: 46px; }
 .sv-root .sv-stage { height: auto !important; min-height: 100dvh; overflow: visible; }
 .sv-root .sv-tb { position: sticky; top: 0; z-index: 40; background-color: var(--sv-bg); }
 .sv-root .sv-body { align-items: flex-start; }
-.sv-root .sv-sb { position: sticky; top: 66px; height: calc(100dvh - 66px); }
-.sv-root .sv-rt { min-height: calc(100dvh - 66px); }
-.sv-root .sv-mrow { position: sticky; top: 66px; z-index: 35; background-color: var(--sv-bg); }
+.sv-root .sv-sb { position: sticky; top: var(--sv-bar-h); height: calc(100dvh - var(--sv-bar-h)); }
+.sv-root .sv-rt { min-height: calc(100dvh - var(--sv-bar-h)); }
+.sv-root .sv-mrow { position: sticky; top: var(--sv-bar-h); z-index: 35; background-color: var(--sv-bg); }
 .sv-root .sv-main { overflow: visible; }
 .sv-root .sv-pn { position: fixed; z-index: 45; }
 .sv-root .sv-up { position: fixed; z-index: 50; }
@@ -186,3 +190,46 @@
 @media (max-width: 480px) {
   .sv-abp .sv-ab-tm { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Sir's 7 December top bar: the calm notices (sample data, a trial's days) beside the bell, in his mono capitals,
+   instead of strips over the page (components/studio/StudioShell.tsx `notice`). Never hidden: the demo marker is on
+   every page or it is a lie on the ones it is not. */
+.sv-root .sv-tbn { display: flex; align-items: center; gap: 6px; margin-right: 6px; min-width: 0; }
+.sv-root .plan-notice, .sv-root .demo-notice {
+  font: 600 10px var(--sv-fm); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap;
+  padding: 4px 9px; border-radius: 999px; text-decoration: none; line-height: 1.2;
+}
+.sv-root .demo-notice { color: #7a5a0a; background: #fff4d6; border: 1px solid #f0d58c; cursor: help; }
+.sv-root .plan-notice { color: #3c3a8a; background: #efedff; border: 1px solid #d4cff7; }
+.sv-root .plan-notice:hover { background: #e4e0ff; }
+@media (max-width: 760px) {
+  .sv-root .plan-notice, .sv-root .demo-notice { padding: 3px 6px; font-size: 9px; letter-spacing: .04em; }
+}
+
+/* Sir's head line on the pages that do not draw their own (components/PageShell.tsx `pageshell__svhead`): his panel's
+   head, with its sizes and fonts as he wrote them, set in the page rather than stuck over it. */
+.pageshell__svhead { margin: 0 0 14px; }
+.pageshell__svhead .sv-sp-head {
+  position: static; padding: 4px 0 12px; background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none;
+  border-bottom: 1px solid rgba(26, 20, 58, .08); flex-wrap: wrap; row-gap: 8px;
+}
+.pageshell__svhead .page-head__crumb:empty { display: none; }
+.pageshell__svhead .pageshell__actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.pageshell__svhead .pageshell__actions ~ .sv-sp-x { margin-left: 0; }
+/* The page's guide, closed unless opened (components/GuideToggle.tsx), and its tagged research, beside ✕ Close: a quiet
+   pill in his mono, so the head stays his one line. */
+.pageshell__svhead .sv-gd-t {
+  width: auto; height: auto; margin-left: auto; padding: 7px 12px; border-radius: 999px; border: 1px solid rgba(26, 20, 58, .14);
+  background: transparent; color: var(--sv-mut); font: 600 11px var(--sv-fm); letter-spacing: .04em; cursor: pointer;
+}
+.pageshell__svhead .sv-gd-t[aria-pressed="true"] { background: rgba(26, 20, 58, .06); color: var(--sv-ink); }
+.pageshell__svhead .sv-gd-t ~ .sv-sp-x, .pageshell__svhead .pageshell__actions ~ .sv-gd-t { margin-left: 0; }
+.pageshell__svhead .pageshell__actions ~ .sv-gd-t { margin-left: 0; }
+.pageshell__svhead .pageshell__research { margin: 0 !important; }
+.pageshell__svhead .pageshell__research:not([style*="contents"]) { margin-left: auto !important; }
+.pageshell__svhead .pageshell__research:not([style*="contents"]) ~ .sv-gd-t { margin-left: 0; }
+/* preview36's second heading (components/SectionHead.tsx) under his head line: the head already names the page, so
+   it is a small label with its line and its action, not a second serif title with a rule. */
+.sv-root .pageshell__svhead ~ * .pv-head__title, .sv-root .pageshell__svhead ~ .pv-head .pv-head__title { font: 700 15px/1.3 var(--sv-fb); color: var(--sv-ink); }
+.sv-root .pageshell__svhead ~ * .pv-head__title::after, .sv-root .pageshell__svhead ~ .pv-head .pv-head__title::after { display: none; }
+.sv-root .pageshell__svhead ~ * .pv-head__line, .sv-root .pageshell__svhead ~ .pv-head .pv-head__line { margin-top: 2px; }

@@ -62,13 +62,14 @@ test('the Operations entries and Vendors are reachable from the sidebar', async 
   }
   await clickSideItem(page, 'billing');
   await expect(page.getByTestId('nav-billing')).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByTestId('billing-tab-purchase')).toHaveAttribute('aria-current', 'page');
+  // Sir's 7 December Billing & Expenses app is the page now; its Overview tab is the one open.
+  await expect(page.getByTestId('s7-bill-tab-home')).toHaveAttribute('aria-selected', 'true');
 });
 
 test.describe('billing', () => {
   test('a fresh org: the summary, the lists and expenses say nothing is recorded — no zeros', async ({ page, context }) => {
     await signedIn(page, context, 'dop-fresh');
-    await page.goto('/designer/billing');
+    await page.goto('/designer/billing/purchase');
     // preview36's tiles head every tab; a money tile with nothing recorded says so.
     await expect(page.getByTestId('billing-tile-money-out')).toContainText('None yet');
     await expect(page.getByTestId('purchase-bills-empty')).toBeVisible();
@@ -82,7 +83,7 @@ test.describe('billing', () => {
   test('purchase bills: overdue and pending from the dates; Mark paid moves one, by id; the voucher link names the script', async ({ page, context }) => {
     const org = await signedIn(page, context, 'dop-purchase');
     const { scriptId, overdueId, pendingId } = await seedBills(org);
-    await page.goto('/designer/billing');
+    await page.goto('/designer/billing/purchase');
     await expect(page.getByTestId('purchase-bill')).toHaveCount(2);
     await expect(page.locator(`[data-testid="purchase-bill"][data-bill="${overdueId}"]`)).toHaveAttribute('data-status', 'overdue');
     await expect(page.locator(`[data-testid="purchase-bill"][data-bill="${pendingId}"]`)).toHaveAttribute('data-status', 'pending');
@@ -216,7 +217,7 @@ test('couriers: Shiprocket is not connected, and shipments from every production
 
 test('inventory and patterns render the org-wide boards', async ({ page, context }) => {
   await signedIn(page, context, 'dop-boards');
-  await page.goto('/designer/inventory');
+  await page.goto('/designer/inventory/master');
   await expect(page.getByTestId('inventory')).toBeVisible();
   await page.goto('/designer/patterns');
   await expect(page.getByTestId('patterns')).toBeVisible();
@@ -226,8 +227,8 @@ test('at 390px nothing scrolls sideways on the Operations screens', async ({ pag
   const org = await signedIn(page, context, 'dop-390');
   await seedBills(org);
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const route of ['/designer/billing', '/designer/billing/sales', '/designer/billing/orders', '/designer/billing/vouchers',
-    '/designer/billing/expenses', '/designer/vendors', '/designer/couriers', '/designer/inventory', '/designer/patterns']) {
+  for (const route of ['/designer/billing/purchase', '/designer/billing/sales', '/designer/billing/orders', '/designer/billing/vouchers',
+    '/designer/billing/expenses', '/designer/vendors', '/designer/couriers', '/designer/inventory/master', '/designer/patterns']) {
     await page.goto(route);
     await expect(page.getByTestId('designer-home')).toBeVisible();
     await expect(page.getByTestId('billing-tiles').or(page.getByTestId('designer-vendors')).or(page.getByTestId('shipments-across'))

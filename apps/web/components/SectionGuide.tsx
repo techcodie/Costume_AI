@@ -25,15 +25,17 @@
  *
  * ── HIDING ──
  *
- * Hide is remembered in this browser, per page. `THEME_BOOT` sets
- * `data-guides-hidden` on <html> before the first paint and the rule below
- * hides this banner, so a hidden guide does not flash on load. The Help panel
- * brings it back.
+ * Closed unless opened (8 December 2026): sir's 7 December pages carry only his
+ * head line, and this band under it pushed a page's work down. The head line's
+ * Guide button (GuideToggle) opens it and Hide closes it, remembered in this
+ * browser per page; `THEME_BOOT` sets `data-guides-shown` on <html> before the
+ * first paint, so an open guide does not flash in. The Help panel opens it too.
  *
  * ── RESEARCH TAGGED TO THIS PAGE (Update 5, Prompt 13a) ──
  *
- * Research saved from the Menu bar's panel and tagged to this page shows here
- * as "Research · N", leading to it in the knowledge base. Nothing is shown
+ * Research saved from the Menu bar's panel and tagged to this page shows in
+ * the page's head line (PageResearchTag, below), open guide or closed, as
+ * "Research · N", leading to it in the knowledge base. Nothing is shown
  * while there is none. A page that cannot be tagged (404) or a role that
  * cannot read research (403) shows nothing; any other failed read says so.
  */
@@ -107,18 +109,16 @@ export function PageResearchTag({ page, member = true }: { page: string; member?
   );
 }
 
-export function SectionGuide({ page, title, steps, member = true }: {
-  /** The page key; also the token in `data-guides-hidden`. */
+export function SectionGuide({ page, title, steps }: {
+  /** The page key; also the token in `data-guides-shown`. */
   page: string;
   title: string;
   steps: readonly string[];
-  /** False for a guest, whose token cannot read research (D32): nothing is asked. */
+  /** Kept for callers; the research it asked about is the head line's now (PageResearchTag). */
   member?: boolean;
 }): React.ReactElement {
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => { setHydrated(true); }, []);
-  const at = navItem(page);
-  const tagged = useTagged(page, member && at !== undefined && at.href !== undefined && !at.href.startsWith('/admin'));
   const banner = SECTION_BANNERS[page];
   const shownTitle = banner?.title ?? title;
   /* One sentence: the HTML's where it is true, else where to start (the Help panel keeps all three steps), else —
@@ -133,20 +133,12 @@ export function SectionGuide({ page, title, steps, member = true }: {
       aria-label={`Guide: ${shownTitle}`}
       data-testid="section-guide"
       data-words={words}
-      /* Whether the band has asked about tagged research yet, so a test waits for the answer instead of reading an absence too early. */
-      data-research={tagged.state === 'ok' ? (tagged.count > 0 ? 'tagged' : 'none') : tagged.state}
     >
-      <style>{`html[data-guides-hidden~="${page}"] .sguide[data-sguide="${page}"]{display:none}`}</style>
+      <style>{`html:not([data-guides-shown~="${page}"]) .sguide[data-sguide="${page}"]{display:none}`}</style>
       <b className="sguide__title">{shownTitle}</b>
       <p className="sguide__line" data-testid="section-guide-line">{line}</p>
       <div className="sguide__acts">
-        {tagged.state === 'ok' && tagged.count > 0 ? (
-          <a className="sguide__research" href={researchHref({ kind: 'menu', ref: page })} data-testid="section-guide-research" data-count={tagged.count}>
-            🏷 Research · {tagged.count}
-          </a>
-        ) : tagged.state === 'unread' ? (
-          <span className="sguide__research" role="status" data-testid="section-guide-research-unread">Research tagged here could not be read</span>
-        ) : null}
+        {/* Research tagged to the page is in the head line (PageResearchTag), open or closed. */}
         {/* preview36's banner carried "Ask Costume AI": the helper, as a page, from here. */}
         {page === 'ask' ? null : (
           <a className="sguide__hide sguide__ask" href={`/ask?from=${encodeURIComponent(page)}`} data-testid="section-guide-ask">✦ Ask Costume AI</a>

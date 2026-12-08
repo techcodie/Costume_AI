@@ -208,7 +208,9 @@ describe('the enforcement flags themselves', () => {
      *
      * A write policy on any of them, or a widened read, fails HERE.
      */
-    const PUBLISHED = ['public_leads', 'public_profiles', 'public_listings', 'public_catalogue_items', 'public_portfolios'];
+    const PUBLISHED = ['public_leads', 'public_profiles', 'public_listings', 'public_catalogue_items', 'public_portfolios',
+      // 0177 · the Global forum: a discussion and its replies, by every studio, written only by app.forum_post / app.forum_reply.
+      'forum_posts', 'forum_replies'];
     /*
      * 0143 · the Community's portfolios. A published portfolio's works and its reviews
      * have no hidden_at of their own: they are read only while their portfolio is
@@ -231,6 +233,8 @@ describe('the enforcement flags themselves', () => {
       hire_requests: ['poster_org_id', 'requester_org_id'],
       portfolio_requests: ['poster_org_id', 'requester_org_id'],
       listing_enquiries: ['poster_org_id', 'enquirer_org_id'],
+      // 0178 · a rental request: the listing's studio and the studio that asked.
+      listing_bookings: ['poster_org_id', 'booker_org_id'],
     };
     const quals = await app.db.execute<{ tablename: string; qual: string }>(sql`
       select tablename, qual from pg_policies where schemaname = 'public'`);

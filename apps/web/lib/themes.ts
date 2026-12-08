@@ -67,29 +67,40 @@ export const THEME_STORAGE_KEY = 'costume-theme';
 export const NAV_RAIL_STORAGE_KEY = 'costume-nav-rail';
 /** Sidebar groups the viewer folded, by slug, space-separated. */
 export const NAV_FOLDS_STORAGE_KEY = 'costume-nav-folds';
-/** Pages whose guide the viewer hid, by page key, space-separated. */
-export const GUIDES_HIDDEN_STORAGE_KEY = 'costume-guides-hidden';
+/**
+ * Pages whose guide the viewer opened, by page key, space-separated. A guide is CLOSED unless opened (8 December
+ * 2026): sir's 7 December pages carry only his head line, and the band stacked under it, with the crumbs and the
+ * head, pushed a page's own work below the middle of the screen. The head line's Guide button opens it.
+ */
+export const GUIDES_SHOWN_STORAGE_KEY = 'costume-guides-shown';
 export const THEME_FONT_LINK_ID = 'theme-fonts';
 
-/** The pages whose guide is hidden, as the boot script set them on <html>. */
-export function hiddenGuides(): Set<string> {
-  const raw = document.documentElement.getAttribute('data-guides-hidden') ?? '';
+/** The pages whose guide is open, as the boot script set them on <html>. */
+export function shownGuides(): Set<string> {
+  const raw = document.documentElement.getAttribute('data-guides-shown') ?? '';
   return new Set(raw.split(' ').filter((s) => s !== ''));
 }
 
-/** Hides or shows one page's guide now, and remembers it where storage allows. */
-export function setGuideHidden(page: string, hidden: boolean): void {
-  const pages = hiddenGuides();
-  if (hidden) pages.add(page); else pages.delete(page);
+/** Opens or closes one page's guide now, and remembers it where storage allows. */
+export function setGuideShown(page: string, shown: boolean): void {
+  const pages = shownGuides();
+  if (shown) pages.add(page); else pages.delete(page);
   const value = [...pages].join(' ');
-  if (value === '') document.documentElement.removeAttribute('data-guides-hidden');
-  else document.documentElement.setAttribute('data-guides-hidden', value);
+  if (value === '') document.documentElement.removeAttribute('data-guides-shown');
+  else document.documentElement.setAttribute('data-guides-shown', value);
   try {
-    if (value === '') window.localStorage.removeItem(GUIDES_HIDDEN_STORAGE_KEY);
-    else window.localStorage.setItem(GUIDES_HIDDEN_STORAGE_KEY, value);
+    if (value === '') window.localStorage.removeItem(GUIDES_SHOWN_STORAGE_KEY);
+    else window.localStorage.setItem(GUIDES_SHOWN_STORAGE_KEY, value);
   } catch {
-    /* Storage refused: hidden for this page view, not remembered. */
+    /* Storage refused: open for this page view, not remembered. */
   }
+  // The head line's Guide button follows a change made elsewhere (the band's Hide, the Help panel).
+  window.dispatchEvent(new CustomEvent('costume-guides', { detail: { page, shown } }));
+}
+
+/** Hide (true) or bring back (false) one page's guide: the band's Hide and the Help panel's "Show this page's guide". */
+export function setGuideHidden(page: string, hidden: boolean): void {
+  setGuideShown(page, !hidden);
 }
 
 export function themeByKey(key: string | null | undefined): Theme | undefined {
@@ -111,7 +122,7 @@ if(t&&Object.prototype.hasOwnProperty.call(fonts,t)){d.setAttribute('data-theme'
 var l=document.createElement('link');l.rel='stylesheet';l.id=${JSON.stringify(THEME_FONT_LINK_ID)};l.href=fonts[t];document.head.appendChild(l);}
 if(ls.getItem(${JSON.stringify(NAV_RAIL_STORAGE_KEY)})==='1')d.setAttribute('data-nav','rail');
 var f=ls.getItem(${JSON.stringify(NAV_FOLDS_STORAGE_KEY)});if(f&&/^[a-z -]+$/.test(f))d.setAttribute('data-nav-folds',f);
-var g=ls.getItem(${JSON.stringify(GUIDES_HIDDEN_STORAGE_KEY)});if(g&&/^[a-z0-9 -]+$/.test(g))d.setAttribute('data-guides-hidden',g);
+var g=ls.getItem(${JSON.stringify(GUIDES_SHOWN_STORAGE_KEY)});if(g&&/^[a-z0-9 -]+$/.test(g))d.setAttribute('data-guides-shown',g);
 }catch(e){}})();`;
 
 /**
@@ -146,8 +157,8 @@ export function restoreBootAttributes(): void {
     if (ls.getItem(NAV_RAIL_STORAGE_KEY) === '1' && d.getAttribute('data-nav') === null) d.setAttribute('data-nav', 'rail');
     const folds = ls.getItem(NAV_FOLDS_STORAGE_KEY);
     if (folds !== null && /^[a-z -]+$/.test(folds) && d.getAttribute('data-nav-folds') === null) d.setAttribute('data-nav-folds', folds);
-    const guides = ls.getItem(GUIDES_HIDDEN_STORAGE_KEY);
-    if (guides !== null && /^[a-z0-9 -]+$/.test(guides) && d.getAttribute('data-guides-hidden') === null) d.setAttribute('data-guides-hidden', guides);
+    const guides = ls.getItem(GUIDES_SHOWN_STORAGE_KEY);
+    if (guides !== null && /^[a-z0-9 -]+$/.test(guides) && d.getAttribute('data-guides-shown') === null) d.setAttribute('data-guides-shown', guides);
   } catch {
     /* Storage refused: the page shows the defaults, as the boot script would have. */
   }

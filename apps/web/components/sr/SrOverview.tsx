@@ -41,6 +41,16 @@ function ArcChart(): React.ReactElement {
   const target = film.targetSaturation === null ? [] : runs(S.map((s, i) => { const v = film.targetSaturation?.[s.key]; return v === undefined ? null : [X(i), yS(v)]; }));
   const idx = (k: string | null): number => (k === null ? -1 : S.findIndex((s) => s.key === k));
   const hi = idx(data.story.hingeKey); const ei = idx(data.story.endingKey);
+  /* A scene's label is its printed number, else its slug and page (never a position), so on a spec script a label
+     is far wider than its column and every one collided. Labels are printed whole, every `every`-th scene so the
+     longest fits (JetBrains Mono at 11px is 6.6 units a character), and always for the chosen scene; each column
+     names its scene on hover. */
+  const wide = (label: string): number => label.length * 6.6;
+  // Half as much again: a label near either edge is anchored inward, so it can reach a whole width toward its neighbour.
+  const every = Math.max(1, Math.ceil((Math.max(1, ...S.map((s) => wide(s.label))) * 1.5 + 12) / cw));
+  const sel = idx(scene.key);
+  const labelled = (i: number): boolean => i === sel || (i % every === 0 && (sel < 0 || Math.abs(i - sel) >= every));
+  const anchor = (i: number, label: string): 'start' | 'middle' | 'end' => (X(i) - wide(label) / 2 < 4 ? 'start' : X(i) + wide(label) / 2 > W - 4 ? 'end' : 'middle');
   const shape = data.vocab.shapes.find((x) => x.key === data.story.shape);
   return (
     <svg className="sr-chart" viewBox={`0 0 ${W} ${H}`} style={{ width: '100%' }} data-testid="sr-arc">
@@ -61,10 +71,10 @@ function ArcChart(): React.ReactElement {
         return (
           <g key={s.key}>
             <rect x={pl + i * cw} y={pt - 20} width={cw} height={H - pt - pb + 20} fill={on ? SR_COLOUR.pri : 'transparent'} opacity={on ? 0.07 : 1}
-              style={{ cursor: 'pointer' }} onClick={() => go(tab, s.key)} data-testid="sr-arc-scene" data-scene={s.key} />
+              style={{ cursor: 'pointer' }} onClick={() => go(tab, s.key)} data-testid="sr-arc-scene" data-scene={s.key}><title>{s.label}</title></rect>
             {s.input.tension === null ? null
               : <circle cx={X(i)} cy={yT(s.input.tension)} r={on ? 7 : 5} fill={e?.colour ?? SR_COLOUR.hollow} stroke={SR_COLOUR.white} strokeWidth="2" style={{ pointerEvents: 'none' }} />}
-            <text x={X(i)} y={H - 12} textAnchor="middle" style={on ? { fill: SR_COLOUR.pri, fontWeight: 600 } : undefined}>{s.label}</text>
+            {labelled(i) ? <text x={X(i)} y={H - 12} textAnchor={anchor(i, s.label)} style={on ? { fill: SR_COLOUR.pri, fontWeight: 600 } : undefined}>{s.label}</text> : null}
           </g>
         );
       })}

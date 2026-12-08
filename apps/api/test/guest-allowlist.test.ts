@@ -34,8 +34,12 @@ const GUEST_ROUTES = [
   // preview36 completion adds Customer care (/v1/care, its two requests, the training videos), the state of
   // a mail the guest sent (/v1/mail/:id/status), the productions they are on (/v1/portal/productions) and
   // the studio they are in (/v1/orgs/current, which the demo banner asks on every page).
+  // 0177 · sir's 7 December room: a guest in a room asks, replies to, likes and answers its queries and mutes it —
+  // only in the rooms they are in (groupFor), and a guest shares none of the studio's mood boards.
   'DELETE /v1/auth/sessions/:id',
   'DELETE /v1/discussion/groups/:id',
+  'DELETE /v1/discussion/groups/:id/mute',
+  'DELETE /v1/discussion/queries/:id/like',
   'DELETE /v1/portal/me/gallery/:id',
   'GET /v1/announcement',
   'GET /v1/auth/sessions',
@@ -45,6 +49,7 @@ const GUEST_ROUTES = [
   'GET /v1/care/training-videos',
   'GET /v1/care/training-videos/:id/url',
   'GET /v1/discussion/groups/:id/messages',
+  'GET /v1/discussion/groups/:id/queries',
   'GET /v1/discussion/projects/:projectId',
   'GET /v1/events',
   'GET /v1/features',
@@ -79,6 +84,7 @@ const GUEST_ROUTES = [
   'GET /v1/portal/reviews',
   'GET /v1/roles',
   'PATCH /v1/discussion/groups/:id',
+  'PATCH /v1/discussion/queries/:id',
   'POST /v1/announcement/dismiss',
   'POST /v1/auth/demo',
   'POST /v1/auth/forgot',
@@ -93,10 +99,12 @@ const GUEST_ROUTES = [
   'POST /v1/care/calls',
   'POST /v1/care/messages',
   'POST /v1/discussion/groups/:id/messages',
+  'POST /v1/discussion/groups/:id/queries',
   'POST /v1/discussion/groups/:id/read',
   'POST /v1/discussion/messages/:id/comments',
   'POST /v1/discussion/messages/:id/decisions',
   'POST /v1/discussion/projects/:projectId/groups',
+  'POST /v1/discussion/queries/:id/replies',
   'POST /v1/events/page', // 0165 · sir's CMS: the person's own place, phone and KYC, and a page they opened
   'POST /v1/files/confirm',
   'POST /v1/files/presign',
@@ -110,6 +118,8 @@ const GUEST_ROUTES = [
   'POST /v1/portal/me/boards/:id/images',
   'POST /v1/portal/me/gallery',
   'POST /v1/portal/me/measurements/:id/share',
+  'PUT /v1/discussion/groups/:id/mute',
+  'PUT /v1/discussion/queries/:id/like',
   'PUT /v1/look-reviews/costumes/:costumeId/picture',
   'PUT /v1/me/place', // 0165 · sir's CMS: the person's own place, phone and KYC, and a page they opened
   'PUT /v1/notifications/prefs',

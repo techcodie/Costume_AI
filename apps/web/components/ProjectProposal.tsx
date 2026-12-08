@@ -48,6 +48,7 @@ import { MailState } from './MailState';
 import { RecordNote } from './RecordNote';
 import { ServerImage } from './ServerMedia';
 import { hrefFor } from '../lib/entities';
+import { ProposalPages } from './proposal/ProposalPages';
 
 /* ── dates: read on the client after it mounts, so the server's clock and
       time zone never disagree with the reader's ── */
@@ -86,6 +87,22 @@ function KeptWaiting({ state }: { state: ReadState }): React.ReactElement | null
   if (state === 'loading') return <p className="prop__note" aria-live="polite">Reading the proposal…</p>;
   if (state === 'unavailable') return <p className="prop__note" role="alert" data-testid="preview-refused">The proposal could not be read — refresh to try again.</p>;
   return null;
+}
+
+/**
+ * Sir's 7 December Send proposal keeps an edited document beside the record
+ * (0182, written only by PATCH …/proposal). When there is one, it is what is
+ * printed and sent; this tab says so and links to it.
+ */
+interface EditedDocument { body: string[]; savedAt: string | null; watermark: string | null }
+function editedOf(doc: ProposalDoc): EditedDocument | null {
+  const d = doc as ProposalDoc & { body?: unknown; bodySavedAt?: unknown; watermark?: unknown };
+  if (!Array.isArray(d.body) || !d.body.every((x): x is string => typeof x === 'string')) return null;
+  return {
+    body: d.body,
+    savedAt: typeof d.bodySavedAt === 'string' ? d.bodySavedAt : null,
+    watermark: typeof d.watermark === 'string' ? d.watermark : null,
+  };
 }
 
 /** The proposal's own record, and the team and details it shows. */
@@ -148,6 +165,17 @@ export function ProposalBuilder({ data }: { data: ProposalData }): React.ReactEl
       <div className="prj__row-head">
         <RecordNote state={docState} what="The proposal" />
       </div>
+      {ready ? (() => {
+        const edited = editedOf(doc);
+        const editor = `/designer/proposal?project=${encodeURIComponent(data.project.id)}&tab=prep`;
+        return (
+          <p className="prop__note" data-testid="proposal-editor-link" data-edited={edited !== null}>
+            {edited === null
+              ? <>Lay it out page by page, from a template, in <Link href={editor}>Send proposal</Link>.</>
+              : <>The printed and sent proposal is the document edited in <Link href={editor}>Send proposal</Link>{edited.savedAt === null ? '' : `, saved ${new Date(edited.savedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`}. What is below is the production&rsquo;s records it was filled from.</>}
+          </p>
+        );
+      })() : null}
       <div className="prop__bar">
         <div className="prop__chips" role="group" aria-label="Sections in the proposal">
           {PROPOSAL_SECTIONS.map((s) => (
@@ -235,6 +263,23 @@ export function ProposalSheet({ data }: { data: ProposalData }): React.ReactElem
   const kept = useKept(data.project.id);
   useEffect(() => { document.title = `${data.project.title} — costume design proposal`; }, [data.project.title]);
   const ours = data.scenes.state === 'ok' && data.scenes.value.scenes.some((s) => s.ours) && !kept.doc.off.includes('scenes');
+  const edited = kept.docState === 'ready' ? editedOf(kept.doc) : null;
+  if (edited !== null) {
+    const images = data.images.state === 'ok' ? data.images.value.map((i) => ({ id: i.id, url: i.url, label: i.note ?? i.board })) : [];
+    return (
+      <main className="print-sheet pvw__sheet prop__sheet" data-testid="proposal-sheet" data-edited="true">
+        <div className="pvw__sheet-bar no-print">
+          <button type="button" className="button button--primary" onClick={() => window.print()}>Print or save as PDF</button>
+          <a className="button button--ghost" href={`/designer/proposal?project=${encodeURIComponent(data.project.id)}&tab=prep`}>Back to the proposal</a>
+        </div>
+        <ProposalPages pages={edited.body} images={images} watermark={edited.watermark} />
+        <p className="pvw__sheet-foot">
+          The proposal as edited in Send proposal{edited.savedAt === null ? '' : ` and saved ${new Date(edited.savedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}`}.
+          {' '}Figures in it were filled from the production&rsquo;s records when they were put in; later changes to those records do not change it.
+        </p>
+      </main>
+    );
+  }
   return (
     <main className="print-sheet pvw__sheet prop__sheet" data-testid="proposal-sheet">
       <div className="pvw__sheet-bar no-print">

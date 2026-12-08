@@ -47,7 +47,7 @@ test('moodboards: the teacher’s Moodboard Studio holds the designer’s own bo
   });
   const made = await page.request.post('/api/reference-boards', { data: { name: 'Lead — palette and texture', projectLabel: 'Second Feature' } });
   const board = (await made.json()) as { id: string };
-  await page.goto('/designer/moodboards');
+  await page.goto('/designer/moodboards?tab=reference');
   await expect(page.locator(`[data-testid="mtm-mood-card"][data-board="${board.id}"]`)).toContainText('Lead — palette and texture');
   await expect(page.getByTestId('mtm-mood-card')).toHaveCount(1);
   await expect(page.getByTestId('mtm-moods')).not.toContainText('Dragutin palette');
@@ -68,7 +68,7 @@ test.describe('measurement library', () => {
     const { characterId, performerId } = await people(org);
     await page.goto('/designer/measurements');
     await pageReady(page);
-    await expect(page.getByTestId('mtm-mod-library')).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('mtm-mods')).toHaveCount(0);
     await expect(page.locator(`[data-testid="ml-card"][data-person="character:${characterId}"] [data-testid="ml-card-measured"]`)).toContainText('0 of 32 measured');
     await expect(page.locator(`[data-testid="ml-card"][data-person="character:${characterId}"] [data-testid="ml-card-size"]`)).toContainText('to measure');
 
@@ -180,7 +180,7 @@ test('the measurement library: an actor’s reference image is added and listed'
 
 test('styling: the preview renders, says it is drawn from three sides and is not a 3D render, and a try-on saves', async ({ page, context }) => {
   await signedIn(page, context, 'dcr-styling');
-  await page.goto('/designer/styling');
+  await page.goto('/designer/styling?tab=workspace');
   await pageReady(page);
   await expect(page.getByTestId('styling-preview')).toContainText('Drawn from three sides');
   await expect(page.getByTestId('styling-preview')).toContainText('not a 3D render');
@@ -209,7 +209,7 @@ test('tech packs: a chosen design, assigned and sent; the flow moves forward; th
     await sql`insert into character_measurements (character_id, org_id, project_id, chest_cm, preferred_unit) values (${characterId}, ${org.orgId}, ${org.projectId}, 92, 'cm')`;
   });
   // A styling save to choose, made through the screen that makes them.
-  await page.goto('/designer/styling');
+  await page.goto('/designer/styling?tab=workspace');
   await pageReady(page);
   await page.getByTestId('styling-upload').setInputFiles({ name: 'look.png', mimeType: 'image/png', buffer: PNG });
   await page.getByTestId('styling-title').fill('Lead coat look');
@@ -313,8 +313,8 @@ test('at 390px nothing scrolls sideways on the Create screens', async ({ page, c
   const org = await signedIn(page, context, 'dcr-390');
   await people(org);
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const [route, ready] of [['/designer/moodboards', 'mtm-moods'], ['/designer/made-to-measure', 'mtm-studio'],
-    ['/designer/measurements', 'ml-summary'], ['/designer/styling', 'styling'], ['/designer/tech-packs', 'tech-packs']] as const) {
+  for (const [route, ready] of [['/designer/moodboards?tab=reference', 'mtm-moods'], ['/designer/made-to-measure', 'mtm-studio'],
+    ['/designer/measurements', 'ml-summary'], ['/designer/styling?tab=workspace', 'styling'], ['/designer/tech-packs', 'tech-packs']] as const) {
     await page.goto(route);
     await expect(page.getByTestId(ready)).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

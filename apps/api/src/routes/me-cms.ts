@@ -1,8 +1,8 @@
 /**
  * WHAT A PERSON GIVES SIR'S CMS ABOUT THEMSELVES (0165), and nothing about anybody else:
  *
- *   GET  /v1/me/place     their phone, country, state and city
- *   PUT  /v1/me/place     {phone, country, state, city}
+ *   GET  /v1/me/place     their phone, country, state and city; their short name and when their password was set (0181)
+ *   PUT  /v1/me/place     {phone, country, state, city, callName?}: callName left out is left as it is
  *   GET  /v1/me/kyc         their KYC state and which documents are in
  *   POST /v1/me/kyc         {kind: 'aadhaar' | 'pan', dataUrl}: one picture or PDF, 5 MB at most
  *   POST /v1/events/page    {path}: a page they opened, for his Usage analytics
@@ -23,6 +23,9 @@ const KINDS = new Set(['aadhaar', 'pan']);
 const TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
 export const KYC_MAX_BYTES = 5 * 1024 * 1024;
 const PHONE = /^\+?[0-9][0-9 ()-]{5,22}$/;
+/** 0181 · sir's "What should we call you?": 60 characters at most (users_call_name_usable). */
+export const CALL_NAME_MAX = 60;
+export const CALL_NAME_REFUSED = `What we call you is ${CALL_NAME_MAX} characters at most.`;
 
 const place = (v: unknown): string | null | undefined => {
   if (v === undefined) return undefined;
@@ -39,7 +42,12 @@ export function registerMeCms(app: FastifyInstance, orgRoute: OrgRouteWrapper, s
     if (phone === undefined || (phone !== null && !PHONE.test(phone))) return reply.code(400).send({ error: 'Write the phone number with digits, and a + for the country code.' });
     const country = place(b['country']), state = place(b['state']), city = place(b['city']);
     if (country === undefined || state === undefined || city === undefined) return reply.code(400).send({ error: 'Country, state and city are 80 characters at most.' });
+    const raw = b['callName'];
+    const call = raw === undefined ? undefined : raw === null ? null : typeof raw === 'string' && raw.trim().length <= CALL_NAME_MAX ? raw.trim() : false;
+    if (call === false) return reply.code(400).send({ error: CALL_NAME_REFUSED });
     await tx`select app.me_set_profile(${phone}, ${country}, ${state}, ${city})`;
+    // Blank or null clears it (the full name is used again); left out, it is not touched.
+    if (call !== undefined) await tx`select app.me_set_call_name(${call})`;
     return { saved: true };
   }));
 

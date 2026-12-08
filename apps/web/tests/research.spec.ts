@@ -237,15 +237,14 @@ test('the bar’s Costume AI Research opens his box under the menu and asks the 
   await expect(page.getByTestId('kb-research-article')).toHaveCount(1);
   await expect(page.getByTestId('kb-research-article')).toContainText('selvedge denim');
 
-  // The page tag shows on that page's guide band.
+  // The page tag shows in that page's head (with the guide band closed, as every band is until opened).
   await page.goto('/characters');
   await expect(page.getByTestId('section-guide-research')).toHaveText('🏷 Research · 1');
   // (Characters draws the teacher's own head, so the tag sits under its crumbs rather than on a band.)
   await expect(page.getByTestId('page-research')).toHaveAttribute('data-research', 'tagged');
-  // And a page with nothing tagged shows nothing there, once the band has asked.
+  // And a page with nothing tagged shows nothing there, once its head has asked.
   await page.goto('/vendors');
-  await expect(page.getByTestId('section-guide')).toBeVisible();
-  await expect(page.getByTestId('section-guide')).toHaveAttribute('data-research', 'none');
+  await expect(page.getByTestId('page-research')).toHaveAttribute('data-research', 'none');
   await expect(page.getByTestId('section-guide-research')).toHaveCount(0);
 
   // The chips remember across pages: Research opens with your question.

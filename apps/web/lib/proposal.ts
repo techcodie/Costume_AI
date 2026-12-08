@@ -73,6 +73,8 @@ export interface ProposalData {
   project: { id: string; title: string; typeLabel: string | null; genre: string[]; director: string | null; coverUrl: string | null };
   /** The signed-in member's name, as "Prepared by". */
   preparedBy: string | null;
+  /** The studio's name (the organisation), for sir's 7 December Send proposal; null when it could not be read. */
+  studio: string | null;
   house: Part<{ id: string; name: string; place: string }>;
   cast: Part<ProposalCharacter[]>;
   scenes: Part<{ scriptName: string; scenes: ProposalScene[] }>;
@@ -110,7 +112,7 @@ interface BoardRead { name: string; images: { id: string; url: string | null; av
 
 export async function loadProposal(session: Session, p: ProjectSummary): Promise<ProposalData> {
   const [me, houses, characters, actors, scripts, requests, boards, palette, figuresRead] = await Promise.all([
-    get<{ displayName: string | null; email: string }>(session, '/v1/me'),
+    get<{ displayName: string | null; email: string; orgName: string | null }>(session, '/v1/me'),
     p.houseId === null ? Promise.resolve(null) : loadHouses(session),
     loadCharacters(session, p.id),
     loadActors(session),
@@ -195,6 +197,7 @@ export async function loadProposal(session: Session, p: ProjectSummary): Promise
   return {
     project: { id: p.id, title: p.title, typeLabel: p.contentLabel, genre: p.genre, director: p.director, coverUrl: p.coverUrl },
     preparedBy: me === null ? null : me.displayName ?? me.email,
+    studio: me?.orgName ?? null,
     house, cast, scenes, budget, tailors, images, palette: paletteWords, figures,
   };
 }
