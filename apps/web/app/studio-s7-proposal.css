@@ -74,22 +74,21 @@
   .s7p-print .s7p-print-pg { box-shadow: none; border-radius: 0; break-after: page; page-break-after: always; min-height: 0; }
 }
 
-/* ── narrower than his 1440px ── */
+/* ── narrower than his 1440px: the app's breakpoints (globals.css's chosen four), 1280 for a two-pane editor ──
+   Beside the app's sidebar his two panes no longer fit an A4 page: the panel goes under the pages. */
 @media (max-width: 1280px) {
   .sv-pr-tb { border-radius: 26px; }
   .sv-pr-tb .sv-r { flex-wrap: wrap; row-gap: 4px; }
   .sv-prp .sv-sp-head { flex-wrap: wrap; }
-}
-@media (max-width: 1000px) {
   .sv-pr-ed { grid-template-columns: minmax(0, 1fr); }
-  .sv-pr-side { grid-column: 1; grid-row: 20; }
+  .sv-pr-side { grid-column: 1; grid-row: 10; }
   .sv-pr-sd { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ── a phone's width ──
    His title, tabs and pills wrap rather than run off the edge; a page is as wide as the screen allows, at A4's
    proportion, and the paging follows; his three meta fields stack. */
-@media (max-width: 640px) {
+@media (max-width: 700px) {
   .sv-prp .sv-pr-m { padding: 10px 16px 30px; }
   .sv-pr-tb { grid-template-columns: minmax(0, 1fr); }
   .sv-pr-ct { flex: 1 1 100%; flex-wrap: wrap; }
