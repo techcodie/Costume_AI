@@ -78,7 +78,7 @@ test.describe('the sidebar', () => {
     for (const [key, href] of [
       ['designer', '/designer'], ['billing', '/designer/billing'], ['couriers', '/designer/couriers'],
       ['inventory', '/designer/inventory'], ['patterns', '/designer/patterns'],
-      ['content-studio', '/content-studio'], ['budget-overview', '/budget/overview'], ['report-library', '/reports'],
+      ['content-studio', '/content-studio'], ['budget', '/budget'], ['report-library', '/reports'],
       // Components is built since 2 December 2026 (the teacher's encyclopedia), Schedules since 3 December.
       ['schedules', '/schedules'], ['components', '/components'],
     ] as const) {
