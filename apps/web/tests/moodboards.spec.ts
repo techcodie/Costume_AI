@@ -577,7 +577,8 @@ test.describe('category deep-linking (?category=)', () => {
     expect(characterId).not.toBe('');
 
     await page.goto('/scene');
-    await expect(page.getByTestId('nav-sizes')).toBeVisible();
+    // The side menu is drawn: the open page's item, which a folded card keeps in view.
+    await expect(page.getByTestId('nav-scene')).toBeVisible();
 
     await openMoodboards(page);
     await page.getByTestId('moodboards-new-name').fill('History board');

@@ -448,8 +448,10 @@ export function StudioShell({
               <Link href="/projects/new" className="sv-newp sv-a" data-testid="sidebar-new-project">+ New Project</Link>
               {groups.map((g, gi) => {
                 /* His side menu stays folded to three items whatever page is open (7 December): a group opens only when
-                   somebody asks it to. The open page is still marked, and its group's card is lit. */
+                   somebody asks it to. The open page is still marked, its group's card is lit, and — folded or not — its
+                   item stays in view, so the menu always shows where you are; "+N more" counts only what is hidden. */
                 const expanded = open[g.slug] ?? false;
+                const hiddenWhenShut = g.items.filter((i, x) => x > 2 && i.key !== lit).length;
                 return (
                   <div key={g.slug} className={`sv-bg${expanded ? '' : ' sv-shut'}`} style={{ '--sv-c': g.c, '--sv-bgc': g.bg } as React.CSSProperties}
                     data-testid={`sidebar-group-${g.slug}`}>
@@ -467,16 +469,16 @@ export function StudioShell({
                     <span className="sv-inside"><i>{g.items.length}</i> subjects inside</span>
                     <div className="sv-tg3">
                       {g.items.map((i, x) => (
-                        <Link key={i.key} href={i.href} className={`sv-it sv-a${x > 2 ? ' sv-xt' : ''}${i.key === lit ? ' sv-act' : ''}`}
+                        <Link key={i.key} href={i.href} className={`sv-it sv-a${x > 2 && i.key !== lit ? ' sv-xt' : ''}${i.key === lit ? ' sv-act' : ''}`}
                           data-side={`${g.n}|${i.label}`} data-testid={`nav-${i.key}`} aria-current={i.key === lit ? 'page' : undefined}
                           data-built={i.href.startsWith('/soon/') ? 'false' : 'true'}>
                           {i.label}<Arr s={11} />
                         </Link>
                       ))}
-                      {g.items.length > 3 ? (
+                      {hiddenWhenShut > 0 ? (
                         <button type="button" disabled={!hydrated} className="sv-more" data-tgl="" aria-expanded={expanded} data-testid={`sidebar-fold-${g.slug}`}
                           onClick={() => setOpen((o) => ({ ...o, [g.slug]: !expanded }))}>
-                          <span className="sv-pl">+{g.items.length - 3} more</span><span className="sv-m">− Show less</span>
+                          <span className="sv-pl">+{hiddenWhenShut} more</span><span className="sv-m">− Show less</span>
                         </button>
                       ) : null}
                     </div>
