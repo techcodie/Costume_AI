@@ -131,7 +131,7 @@ export function SendProposal(props: SendProposalProps): React.ReactElement {
 
           {props.open === null ? (
             tab === 'prep' ? (
-              <section className="s7p-pick" aria-label="Pick the project" data-testid="proposal-prep-pick">
+              <section className="s7p-pick mpg-prop mpg-prop--page" aria-label="Pick the project" data-testid="proposal-prep-pick">
                 <p className="ppk__line">
                   {props.template === null ? '' : `${templateOf(props.template)?.name ?? ''} template: `}
                   Pick the project — the proposal builds itself from its characters, team, references, tailors, scenes and budget.
@@ -162,7 +162,7 @@ export function SendProposal(props: SendProposalProps): React.ReactElement {
           {tab === 'tpl' ? <TemplatesView drafts={drafts} unread={rows === null} onTemplate={chooseTemplate} currentKey={record?.templateKey ?? null} /> : null}
           {tab === 'send' ? (
             <SendView
-              key={openId ?? 'none'}
+              key={`send-${openId ?? 'none'}`}
               open={props.open}
               record={record}
               productions={props.productions}
