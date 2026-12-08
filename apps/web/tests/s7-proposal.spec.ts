@@ -30,6 +30,23 @@ import { withOwner } from './moodboard-helpers';
 const pageNo = (page: Page, n: number) => page.locator(`[data-testid="proposal-page"][data-page="${n}"]`);
 const clause = (page: Page, id: string) => page.locator(`[data-testid="proposal-clause"][data-clause="${id}"]`);
 
+/**
+ * The caret to the end of an editable element. Not the End key: on macOS End
+ * scrolls the document and leaves the caret where the click put it, so the
+ * typing landed mid-word ("Feature film propo in monsoon greyssal").
+ */
+async function caretToEnd(page: Page, selector: ReturnType<Page['locator']>): Promise<void> {
+  await selector.click();
+  await selector.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    range.collapse(false);
+    const sel = window.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+  });
+}
+
 async function openEditor(page: Page, org: Seeded): Promise<void> {
   await page.goto(`/designer/proposal?project=${org.projectId}`);
   await pageReady(page);
@@ -99,8 +116,7 @@ test('typing and Save draft store the pages; the printed proposal is that docume
   const title = page.getByTestId('proposal-title');
   await title.fill('');
   await title.pressSequentially('Monsoon pitch for Harbour');
-  await pageNo(page, 1).locator('h1').click();
-  await page.keyboard.press('End');
+  await caretToEnd(page, pageNo(page, 1).locator('h1'));
   await page.keyboard.type(' in monsoon greys');
   await expect(pageNo(page, 1).locator('h1')).toHaveText('Feature film proposal in monsoon greys');
 

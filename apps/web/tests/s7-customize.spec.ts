@@ -13,6 +13,13 @@ import { expect, test } from '@playwright/test';
 import { pageReady, seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 
+/**
+ * `text[]`'s type oid. These inserts are the first query on a fresh connection,
+ * before postgres.js has read the server's array types, so an untyped
+ * `sql.array` is sent as "S,M,L" and refused as a malformed array literal.
+ */
+const TEXT_ARRAY = 1009;
+
 test('Design customizations and styling: the shop, the heart, the studio, a saved design', async ({ page, context }) => {
   test.setTimeout(120_000);
   const org = await seedOrg('s7-customize');
@@ -22,11 +29,11 @@ test('Design customizations and styling: the shop, the heart, the studio, a save
     const [tee] = await sql<{ id: string }[]>`
       insert into cms_designs (title, category, price_rupees, status, description, sizes, customise_with, fabrics, min_pieces)
       values (${`Mesh football tee ${tag}`}, 'Design customization', 2290, 'Published', 'Breathable mesh jersey with a sporty fit',
-        ${sql.array(['S', 'M', 'L', 'XL', 'XXL'])}::text[], ${sql.array(['Print', 'Embroidery', 'Text', 'Colours', 'Fabric'])}::text[],
-        ${sql.array(['Cotton jersey', 'Wool melton'])}::text[], 1) returning id`;
+        ${sql.array(['S', 'M', 'L', 'XL', 'XXL'], TEXT_ARRAY)}, ${sql.array(['Print', 'Embroidery', 'Text', 'Colours', 'Fabric'], TEXT_ARRAY)},
+        ${sql.array(['Cotton jersey', 'Wool melton'], TEXT_ARRAY)}, 1) returning id`;
     const [polo] = await sql<{ id: string }[]>`
       insert into cms_designs (title, category, price_rupees, status, sizes, customise_with)
-      values (${`Contrast-trim polo ${tag}`}, 'Design customization', 2390, 'Published', ${sql.array(['S', 'M', 'L'])}::text[], ${sql.array(['Print', 'Colours'])}::text[]) returning id`;
+      values (${`Contrast-trim polo ${tag}`}, 'Design customization', 2390, 'Published', ${sql.array(['S', 'M', 'L'], TEXT_ARRAY)}, ${sql.array(['Print', 'Colours'], TEXT_ARRAY)}) returning id`;
     const [vesna] = await sql<{ id: string }[]>`
       insert into characters (org_id, project_id, normalized, canonical_name, scene_count)
       values (${org.orgId}::uuid, ${org.projectId}::uuid, 'VESNA', 'VESNA', 9) returning id`;
