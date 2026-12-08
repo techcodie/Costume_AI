@@ -1,80 +1,77 @@
 /**
- * SETTINGS. PROPOSAL — endpoint in `apps/api/src/routes/settings.ts`.
+ * SETTINGS — sir's 7 December 2026 page (his side menu's footer item, "Settings — Account, team,
+ * billing, preferences"): his head ("CS Settings ✕ Close"), his eight sections on the left and the
+ * chosen one's form on the right (components/settings/SettingsStudio.tsx).
  *
- * This is the only sidebar item the approved prototype never designed: its link
- * fires `notify('Settings opened')` and nothing else. So this page was designed
- * rather than implemented, by enumerating what configuration ACTUALLY EXISTS
- * and refusing the rest — see `components/SettingsPanel.tsx` for the two
- * candidates that did not survive that check.
+ * Every field is a setting the app already keeps, gathered here from where it lived: the profile and
+ * place (0165) and the short name (0181), the account's password and sessions (/account), the plan,
+ * billing profile and invoices (/plans, /account/billing), the usage figures (GET /v1/usage), the
+ * notification choices (/account/notifications), the Pinterest connection, and — for the studio's
+ * owners and admins — every tab of the control room (Update 5, Prompt 16a), each in the section that
+ * fits it. Those pages stay at their addresses.
  *
- * UPDATE 5, PROMPT 16a (D57): for the studio's owners and admins this page is
- * the studio's control room (components/ControlRoom.tsx) — Overview, People,
- * Productions, Data, Connections, Branding and, for the owner, Close the
- * studio — above their own preferences. Everyone else sees only their own
- * preferences, as before. A platform administrator also finds the platform
- * console here.
- *
- * The plan and the role are two more read-only facts (Update 4, Phase 8):
- * there is no plan to choose, since none is priced or limits anything yet
- * (D14), and every account is the same kind (D17). The page says so beside
- * the way to Plans & pricing and to the roles.
+ * Read on the server: who is asking, the plan and its usage, and the plans' prices. A failed read of
+ * who is asking says so (`cfg-failed`) rather than drawing a page of empty fields.
  */
 import Link from 'next/link';
 
-import { ControlRoom, HandOverAccept } from '../../components/ControlRoom';
-import { NoSession } from '../../components/StatePanels';
-import { SettingsPanel } from '../../components/SettingsPanel';
-import { SchoolFields } from '../../components/StudentsWorkspace';
-import { MyPlaceAndKyc } from '../../components/MyPlaceAndKyc';
+import { HandOverAccept } from '../../components/ControlRoom';
 import { PageShell } from '../../components/PageShell';
+import { NoSession } from '../../components/StatePanels';
+import { SettingsStudio } from '../../components/settings/SettingsStudio';
+import type { PlansAnswer, UsageAnswer } from '../../lib/plans';
 import { apiFetch, readSession } from '../../lib/proxy';
-import type { UsageAnswer } from '../../lib/plans';
+import { ROLES } from '../../lib/roles';
+import { sectionOf } from '../../lib/settings-studio';
 
 export const dynamic = 'force-dynamic';
 
+interface Me { displayName: string | null; email: string; role: string; orgName: string | null; persona: string | null; verified: boolean; isPlatformAdmin: boolean }
+
+/** "Costume designer": the role's label as his pill and the side menu write it. */
+function roleLabelOf(persona: string | null): string | null {
+  const def = ROLES.find((r) => r.key === persona);
+  return def === undefined ? null : def.label.charAt(0) + def.label.slice(1).toLowerCase();
+}
+
 export default async function Settings({ searchParams }: { searchParams: Promise<{ tab?: string | string[]; accept?: string | string[] }> }): Promise<React.ReactElement> {
   const session = await readSession();
-  const usage = session === null ? null : await apiFetch<UsageAnswer>(session, '/v1/usage').then((r) => (r.ok ? r.body : null)).catch(() => null);
-  const me = session === null ? null : await apiFetch<{ role: string; orgName: string | null; isPlatformAdmin: boolean }>(session, '/v1/me').then((r) => (r.ok ? r.body : null)).catch(() => null);
-  const controls = me !== null && (me.role === 'owner' || me.role === 'admin');
+  if (session === null) return <PageShell active="settings" title="Settings" crumb="Not signed in"><NoSession /></PageShell>;
   const { tab, accept } = await searchParams;
+  const [meRead, usageRead, plansRead, overviewRead] = await Promise.all([
+    apiFetch<Me>(session, '/v1/me').catch(() => null),
+    apiFetch<UsageAnswer>(session, '/v1/usage').catch(() => null),
+    apiFetch<PlansAnswer>(session, '/v1/billing/plans').catch(() => null),
+    apiFetch<{ projects: { id: string; title: string }[] }>(session, '/v1/projects/overview').catch(() => null),
+  ]);
+  const me = meRead?.ok === true ? meRead.body : null;
+  const project = overviewRead?.ok === true ? overviewRead.body.projects.find((p) => p.id === session.projectId) ?? null : null;
 
   return (
-    <PageShell
-      active="settings"
-      title={<>Set<em>tings</em></>}
-      crumb={session === null ? 'Not signed in' : controls ? 'The studio’s control room, and your own preferences' : 'Your own preferences: what is configured, and what is not'}
-    >
-      {session === null ? <NoSession /> : (
-        <>
-          {me?.isPlatformAdmin === true ? (
-            <p className="know__hint" data-testid="settings-console-link">You run the platform too: <Link href="/admin">the platform console</Link>.</p>
-          ) : null}
-          {typeof accept === 'string' && accept !== '' ? <HandOverAccept token={accept} /> : null}
-          {controls ? <ControlRoom studio={me?.orgName ?? ''} role={me?.role ?? ''} initialTab={typeof tab === 'string' ? tab : null} /> : null}
-          {controls ? <h2 className="iws__title" data-testid="settings-preferences">Your own preferences</h2> : null}
-          <SettingsPanel />
-          <SchoolFields />
-          <MyPlaceAndKyc />
-          <section className="plan__settings" aria-label="Plan" data-testid="settings-plan">
-            <h3 className="iws__title">Plan</h3>
-            <p data-testid="settings-plan-now">
-              {usage === null ? 'Your plan could not be read.'
-                : `${usage.plan.name}${usage.status === 'trialing' && usage.trialDaysLeft !== null ? ` — trial, ${usage.trialDaysLeft} ${usage.trialDaysLeft === 1 ? 'day' : 'days'} left` : ''}${usage.readOnly ? ' — read-only' : ''}.`}{' '}
-              <Link href="/plans" data-testid="settings-plans-link">Plans &amp; pricing</Link> ·{' '}
-              <Link href="/account/billing" data-testid="settings-billing-link">Billing</Link>
-            </p>
-          </section>
-          <section className="plan__settings" aria-label="Your role" data-testid="settings-role">
-            <h3 className="iws__title">Your role</h3>
-            <p>
-              Your account was made as one of the eight roles, and the sidebar shows what that role uses.{' '}
-              <Link href="/account" data-testid="settings-account-link">Your account and answers</Link> ·{' '}
-              <Link href="/roles" data-testid="settings-roles-link">Who uses Costume AI</Link>
-            </p>
-          </section>
-        </>
-      )}
+    <PageShell active="settings" title="Settings" crumb={me === null ? 'Could not be read' : 'Account, team, billing, preferences'} bare keepCrumbs>
+      <div className="sv-abp sv-sup sv-set sv-own s7set" data-testid="settings-root">
+        <div className="sv-sp-head">
+          <span className="sv-sp-logo">CS</span>
+          <h1 className="sv-sp-title">Settings</h1>
+          {me?.isPlatformAdmin === true ? <Link className="sv-st-a s7set-console" href="/admin" data-testid="settings-console-link">The platform console</Link> : null}
+          <Link className="sv-x sv-sp-x sv-a" href="/" data-testid="s7set-close">✕ Close</Link>
+        </div>
+        {typeof accept === 'string' && accept !== '' ? <div className="s7set-accept"><HandOverAccept token={accept} /></div> : null}
+        {me === null ? (
+          <div className="s7set-failed" role="alert" data-testid="cfg-failed">
+            <b>The settings could not be read</b>
+            <p>This is a failed request, not a production with nothing configured. Reload the page.</p>
+          </div>
+        ) : (
+          <SettingsStudio
+            me={{ name: me.displayName ?? '', email: me.email, verified: me.verified, role: me.role, roleLabel: roleLabelOf(me.persona), studio: me.orgName ?? '', student: me.persona === 'student' }}
+            initial={sectionOf(typeof tab === 'string' ? tab : null)}
+            usage={usageRead?.ok === true ? usageRead.body : null}
+            plans={plansRead?.ok === true ? plansRead.body : null}
+            production={project === null ? null : { id: project.id, title: project.title }}
+          />
+        )}
+      </div>
     </PageShell>
   );
 }

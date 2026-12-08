@@ -31,6 +31,8 @@ import './cms-app.css';
 import './cms-site.css';
 /* Sir's 7 December People pages (Discussion room, Tailor Requests, Freelance gigs): our glue for his frame. */
 import './studio-people.css';
+/* Sir's 7 December Settings (his `.set` rules are in studio.css): our glue for his frame. */
+import './studio-s7-settings.css';
 
 import { Suspense } from 'react';
 
