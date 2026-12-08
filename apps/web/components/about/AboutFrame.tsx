@@ -27,12 +27,15 @@ export async function readAboutCare(): Promise<{ contacts: CareContacts | null; 
   return { contacts: await readPublicCare(), signedIn: (await readSession()) !== null };
 }
 
-export function AboutFrame({ current, title, children }: { current: string; title: string; children: React.ReactNode }): React.ReactElement {
+export async function AboutFrame({ current, title, children }: { current: string; title: string; children: React.ReactNode }): Promise<React.ReactElement> {
+  /* Where ✕ Close goes when this tab has no page to go back to: a member's home (`/` routes them there), or the
+     sign-in for a visitor, because a visitor's `/` is this page. */
+  const closeTo = (await readSession()) === null ? '/sign-in' : '/';
   return (
     <PageShell active="about" title={title} crumb="About us" bare>
       <Reveal className="sv-abp sv-own" testId="about-page">
         <div data-about={current}>
-          <AboutNav current={current} />
+          <AboutNav current={current} closeTo={closeTo} />
           {children}
           <div className="sv-ab-foot">© CostumeAI Studio · Designer House</div>
         </div>

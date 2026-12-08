@@ -38,22 +38,31 @@ function useStep(n: number, ms: number): number {
   return k;
 }
 
-/** Types each line in turn, then holds it; still, the first line whole. */
+/**
+ * Types each line in turn, then holds it; still, the first line whole.
+ *
+ * The effect restarts on the lines' TEXT, never on the array's identity. It sets state as it starts, so an array
+ * built during render (`xs.map(...)` at the call site) restarted it on every render: it re-rendered forever, typed
+ * nothing, and kept React too busy to ever finish a page change. Every link on Innovations, ✕ Close included, did
+ * nothing (sir, 9 December 2026: "it further doesn't get closed").
+ */
 function useTyped(lines: readonly string[], speed: number, hold: number): { text: string; line: number; done: boolean } {
   const [state, setState] = useState({ line: 0, chars: lines[0]?.length ?? 0 });
+  const text = JSON.stringify(lines);
   useEffect(() => {
     if (still()) return;
+    const all = JSON.parse(text) as string[];
     let line = 0, chars = 0;
     let timer = 0;
     const tick = (): void => {
-      const full = lines[line] ?? '';
+      const full = all[line] ?? '';
       if (chars < full.length) { chars += 1; setState({ line, chars }); timer = window.setTimeout(tick, speed); return; }
-      timer = window.setTimeout(() => { line = (line + 1) % lines.length; chars = 0; setState({ line, chars }); tick(); }, hold);
+      timer = window.setTimeout(() => { line = (line + 1) % all.length; chars = 0; setState({ line, chars }); tick(); }, hold);
     };
     setState({ line: 0, chars: 0 });
     timer = window.setTimeout(tick, speed);
     return () => window.clearTimeout(timer);
-  }, [lines, speed, hold]);
+  }, [text, speed, hold]);
   const full = lines[state.line] ?? '';
   return { text: full.slice(0, state.chars), line: state.line, done: state.chars >= full.length };
 }
@@ -148,8 +157,9 @@ const BOOK_Q: readonly (readonly [string, readonly string[]])[] = [
   ['Victorian bustle silhouette references', ['Costume history', 'Dress and society', 'Period tailoring']],
   ['Dyeing methods for natural indigo', ['Textile traditions', 'Craft of dyeing', 'Costume history']],
 ];
+const BOOK_LINES = BOOK_Q.map((q) => q[0]);
 function Books(): React.ReactElement {
-  const t = useTyped(BOOK_Q.map((q) => q[0]), 36, 4300);
+  const t = useTyped(BOOK_LINES, 36, 4300);
   const rows = BOOK_Q[t.line]?.[1] ?? [];
   return (
     <div className="sv-vz">
