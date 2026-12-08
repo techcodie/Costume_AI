@@ -69,7 +69,7 @@ test('Moodboards, Made to measure, the Measurements Library, the merchandise stu
   await expect(page.locator('[data-testid="merch-template"][data-type="tshirt"] [data-testid="merch-template-version"]')).toHaveCount(1);
   expect(await overflowOf(page), 'the merchandise studio').toBeLessThanOrEqual(0);
 
-  await page.goto('/designer/styling');
+  await page.goto('/designer/styling?tab=workspace');
   await expect(page.getByTestId('styling-tryon-garment')).toBeVisible();
   expect(await overflowOf(page), 'the try-on').toBeLessThanOrEqual(0);
 });

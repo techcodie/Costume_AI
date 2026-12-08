@@ -31,6 +31,8 @@ import './cms-app.css';
 import './cms-site.css';
 /* Sir's 7 December People pages (Discussion room, Tailor Requests, Freelance gigs): our glue for his frame. */
 import './studio-people.css';
+/* Sir's 7 December Design customizations and styling: our glue for his shop and design studio. */
+import './studio-s7-customize.css';
 
 import { Suspense } from 'react';
 

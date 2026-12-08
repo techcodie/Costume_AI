@@ -1,0 +1,50 @@
+/*
+ * THE GLUE BETWEEN SIR'S 7 DECEMBER "DESIGN CUSTOMIZATIONS AND STYLING" (.sv-dcs, components/customize/) AND THE APP.
+ *
+ * His rules are app/studio.css (copied by scripts/studio-css.mts, never edited by hand). His page is a layer over his
+ * stage (.abp: absolute, scrolling itself) sized for his own sidebar; here it is the page, in the flow, in a main
+ * column that already leaves the sidebar out. The rest is for what the app adds that his file has no rule for (a tool
+ * the product is not offered with, the picture drawn off screen for a pin, a refusal's sentence) and the phone width.
+ */
+
+.sv-main:has(> .sv-dcs) { padding: 0 0 100px; }
+.sv-root .sv-abp.sv-dcs { position: relative; inset: auto; z-index: auto; overflow: visible; animation: none; }
+.sv-dcs.sv-dsp { max-width: 100%; }
+/* His page sets its body's width inline (min(1900px, 100vw − 320px)); ours is the column's. */
+.sv-dcs .sv-mm-b { max-width: min(1900px, 100%); }
+
+/* A tool, a chip or a button the product is not offered with: drawn, and plainly not for use. */
+.sv-dcs .sv-ds-rail button:disabled, .sv-dcs .sv-dsp-sg button:disabled, .sv-dcs .sv-dsb:disabled { opacity: .35; cursor: not-allowed; }
+.sv-dcs .sv-dsc-go:disabled { opacity: .5; cursor: not-allowed; background: linear-gradient(#5a5a5a, #3a3a3a); }
+.sv-dcs .sv-dsc-go:disabled::after { display: none; }
+
+/* His dialogs' footers and refusals. */
+.sv-dcs .sv-dsmo-f { justify-content: flex-end; }
+.sv-dcs .sv-mk-err { color: #a33a52; font: 500 12.5px var(--sv-fb); margin: 4px 0 0; }
+.sv-dcs .sv-dsmo label.sv-ck small { font: 500 11px var(--sv-fb); color: #8a8a8a; }
+.sv-dcs .sv-dsmo label.sv-ck:has(input:disabled) { opacity: .6; }
+
+/* The picture a pin carries is drawn at full size, out of sight, so its pictures load before it is painted. */
+.sv-dcs-offscreen { position: absolute; left: -10000px; top: 0; width: 400px; height: 400px; overflow: hidden; pointer-events: none; }
+.sv-dcs-offscreen svg { width: 400px; height: 400px; }
+
+/* A saved product the platform took down: its name, and a way to take it out of the folder. */
+.sv-dcs [data-testid='dcs-card-gone'] .sv-dsc-b { padding: 16px 12px; }
+
+/* At a phone's width the studio's four columns stack, the rail scrolls sideways, and the cards take the width. */
+@media (max-width: 760px) {
+  /* His head keeps one line on a wide screen; on a phone the title wraps and the line under it takes its own row. */
+  .sv-dcs .sv-sp-head { flex-wrap: wrap !important; padding: 6px 16px 4px !important; }
+  .sv-dcs .sv-sp-title { white-space: normal !important; font-size: 22px !important; }
+  .sv-dcs .sv-ms-sub { flex: 1 1 100% !important; order: 3; white-space: normal !important; margin-left: 0 !important; }
+  .sv-dcs .sv-mm-b { padding: 12px 16px 60px; }
+  .sv-dcs .sv-mm-tabs { padding: 7px 16px; }
+  .sv-dcs .sv-dsg { grid-template-columns: 1fr !important; }
+  .sv-dcs .sv-ds-top { padding: 10px 16px; }
+  .sv-dcs .sv-ds-name { width: 100%; }
+  .sv-dcs .sv-ds-w { grid-template-columns: 1fr !important; min-height: 0; }
+  .sv-dcs .sv-ds-rail { flex-direction: row; overflow-x: auto; border-right: 0; }
+  .sv-dcs .sv-ds-rail button { flex: 0 0 76px; }
+  .sv-dcs .sv-ds-pn, .sv-dcs .sv-ds-in { max-height: none; grid-column: auto; border: 0; }
+  .sv-dcs .sv-ds-cv { padding: 10px; }
+}

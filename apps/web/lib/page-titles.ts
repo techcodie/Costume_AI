@@ -76,8 +76,9 @@ export const PAGE_TITLES: Readonly<Record<string, PageTitle>> = {
   '/moodboards': t('Moodboards', 'Reference boards'),
   '/designer/moodboards': t('Moodboards', 'Reference boards'),
   '/designer/made-to-measure': t('Made to Measure', 'Create'),
-  /* preview36: "3D Design & Styling". The try-on is flat (D45). */
-  '/designer/styling': t('Design & Styling', 'Create'),
+  /* Sir's 7 December "Design customizations and styling": his shop and design studio. (The flat try-on, preview36's
+     "3D Design & Styling" (D45), is the same address's ?tab=workspace.) */
+  '/designer/styling': t('Design customizations and styling', 'Design Studio'),
   '/designer/tech-packs': t('Tech Pack Creator', 'Create'),
   '/designer/measurements': t('Measurement Library', 'Sizes and fit'),
   '/embroidery': t('Embroidery Studio', 'Create'),

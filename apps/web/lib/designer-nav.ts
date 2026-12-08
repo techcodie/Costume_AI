@@ -34,7 +34,8 @@ export const DESIGNER_GROUPS: DesignerGroup[] = [
     { key: 'moodboards', label: 'Pinterest board', href: '/designer/moodboards' },
     { key: 'made-to-measure', label: 'Made to Measure', href: '/designer/made-to-measure' },
     { key: 'measurements', label: 'Measurements Library', href: '/designer/measurements' },
-    { key: 'styling', label: '3D Design & Styling', href: '/designer/styling' },
+    // /designer/styling is sir's 7 December Design customizations and styling; the try-on workspace is its ?tab=workspace.
+    { key: 'styling', label: '3D Design & Styling', href: '/designer/styling?tab=workspace' },
     { key: 'tech-packs', label: 'Tech Pack Creator', href: '/designer/tech-packs' },
   ] },
   { label: 'Operations', entries: [
@@ -93,9 +94,11 @@ export const KNOWLEDGE_TABS = [
  * the page it belongs to: it puts embroidery on a costume, as Design &
  * styling puts a print or a picture on one. Each tab is its own page; the
  * sidebar's 3D design & styling stays current on both (`also` in lib/nav.ts).
+ * Sir's 7 December "Design customizations and styling" took /designer/styling;
+ * the try-on workspace is its `?tab=workspace`.
  */
 export const STYLING_TABS = [
-  { key: 'styling', label: '3D design & styling', href: '/designer/styling' },
+  { key: 'styling', label: '3D design & styling', href: '/designer/styling?tab=workspace' },
   { key: 'embroidery', label: 'Embroidery Studio', href: '/embroidery' },
 ] as const;
 
