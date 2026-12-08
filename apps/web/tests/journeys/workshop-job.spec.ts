@@ -81,6 +81,10 @@ test('J.4 a workshop’s job: the fit card, a quote, a changed chest sent again,
 
   // 1 · The designer sends a request about VESNA's costume change; the workshop receives it with its fit card.
   await page.goto('/tailor-requests');
+  // Sir's Tailor Requests (7 December 2026) opens on his Directory: the inbox and its form are under Send requests.
+  await page.locator('[data-testid="s7-tailor-pill"][data-pill="req"]').click();
+  await page.getByTestId('s7-tailor-inbox').click();
+  await expect(page).toHaveURL(/\/tailor-requests\?tab=requests$/);
   await expect(page.getByTestId('new-request-open')).toBeEnabled();
   await page.getByTestId('new-request-open').click();
   await expect(page.locator(`[data-testid="new-request-vendor"] option[value="${vendorId}"]`)).toBeAttached();

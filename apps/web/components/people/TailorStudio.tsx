@@ -22,6 +22,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 
+import { hrefFor } from '../../lib/entities';
 import { REQUEST_KIND_LABEL, agoOf, initialsOf, people, rupees, workshopHash } from '../../lib/people';
 import { StudioIcon } from '../studio/StudioIcon';
 
@@ -123,8 +124,8 @@ export function TailorStudio({ pill, compose }: {
               </div>
             ) : null}
             {listed.map((w) => (
-              <article key={w.id} className="sv-tn-tc" role="link" tabIndex={0} onClick={() => router.push(`/vendors/${encodeURIComponent(w.id)}`)}
-                onKeyDown={(e) => { if (e.key === 'Enter') router.push(`/vendors/${encodeURIComponent(w.id)}`); }}
+              <article key={w.id} className="sv-tn-tc" role="link" tabIndex={0} onClick={() => router.push(hrefFor('vendor', w.id))}
+                onKeyDown={(e) => { if (e.key === 'Enter') router.push(hrefFor('vendor', w.id)); }}
                 data-testid="s7-tailor-card" data-vendor={w.id} aria-label={w.name}>
                 <div className="sv-tn-av" style={{ background: `hsl(${workshopHash(w.name) % 360} 32% 30%)` }}>{initialsOf(w.name)}</div>
                 <div className="sv-tn-tb">
@@ -178,7 +179,7 @@ export function TailorStudio({ pill, compose }: {
           ) : (
             <div className="sv-tn-lg">
               {(activity?.sent ?? []).map((l) => (
-                <Link key={l.id} className="sv-tn-lr" href={`/tailor-requests/${encodeURIComponent(l.id)}`} data-testid="s7-tailor-sent" data-request={l.id}>
+                <Link key={l.id} className="sv-tn-lr" href={hrefFor('tailor-request', l.id)} data-testid="s7-tailor-sent" data-request={l.id}>
                   <span className="sv-ty">{REQUEST_KIND_LABEL[l.kind] ?? l.kind}</span>
                   <div><b>{l.subject}</b><small>to {l.vendorName} · {l.projectTitle} · {label(l.status)}</small></div>
                   <em>{agoOf(l.at, now)}</em>
@@ -195,7 +196,7 @@ export function TailorStudio({ pill, compose }: {
           {activity !== null && activity.orders.length === 0 ? <div className="sv-tn-e">No orders placed yet.</div> : (
             <div className="sv-tn-lg">
               {(activity?.orders ?? []).map((o) => (
-                <Link key={o.id} className="sv-tn-lr" href={`/vendors/${encodeURIComponent(o.vendorId)}`} data-testid="s7-tailor-order" data-order={o.id}>
+                <Link key={o.id} className="sv-tn-lr" href={hrefFor('vendor', o.vendorId)} data-testid="s7-tailor-order" data-order={o.id}>
                   <span className="sv-ty">{o.reference}</span>
                   <div><b>{o.title}</b><small>{o.vendorName} · {o.projectTitle}{o.dueOn === null ? '' : ` · due ${o.dueOn}`} · {label(o.status)}</small></div>
                   <em>{o.lines === 0 ? 'No lines yet' : rupees(o.totalMinor, o.currency)}</em>
@@ -207,7 +208,7 @@ export function TailorStudio({ pill, compose }: {
           {activity !== null && activity.shipments.length === 0 ? <div className="sv-tn-e">No shipments yet.</div> : (
             <div className="sv-tn-lg">
               {(activity?.shipments ?? []).map((s) => (
-                <Link key={s.id} className="sv-tn-lr" href={`/vendors/${encodeURIComponent(s.vendorId)}/shipping`} data-testid="s7-tailor-shipment" data-shipment={s.id}>
+                <Link key={s.id} className="sv-tn-lr" href={hrefFor('vendor', s.vendorId, { view: 'shipping' })} data-testid="s7-tailor-shipment" data-shipment={s.id}>
                   <span className={`sv-ty${s.status === 'delivered' ? ' sv-ok' : ''}`}>{label(s.status)}</span>
                   <div><b>{s.title}</b><small>{s.vendorName}{s.courier === null ? '' : ` · ${s.courier}`}{s.trackingRef === null ? '' : ` ${s.trackingRef}`} · {s.projectTitle}</small></div>
                   <em>{s.deliveredOn !== null ? `delivered ${s.deliveredOn}` : s.dueOn === null ? '' : `due ${s.dueOn}`}</em>

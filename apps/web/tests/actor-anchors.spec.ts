@@ -46,12 +46,22 @@ const REFERENCE_PNG = Buffer.from(
 );
 
 /** Where a locator's centre sits inside the image, as a 0..1 fraction of the
- * image's own rendered box. Screen-derived on purpose — see the file header. */
+ * image's own rendered box. Screen-derived on purpose — see the file header.
+ *
+ * Both boxes are read in ONE script, so in one frame. Two separate reads let
+ * the page's entry rise (a 10px slide after a reload) move the image between
+ * them, and the mark read as drawn up to 0.008 away from where it is stored. */
 async function fractionWithinImage(page: Page, marker: Locator): Promise<{ x: number; y: number }> {
-  const image = page.getByTestId('actor-image');
-  const imageBox = await image.boundingBox();
-  const markerBox = await marker.boundingBox();
-  if (imageBox === null || markerBox === null) throw new Error('image or marker has no box');
+  await expect(page.getByTestId('actor-image')).toBeVisible();
+  const boxes = await marker.evaluate((el) => {
+    const img = document.querySelector('[data-testid="actor-image"]');
+    if (img === null) return null;
+    const m = el.getBoundingClientRect();
+    const i = img.getBoundingClientRect();
+    return { m: { x: m.x, y: m.y, width: m.width, height: m.height }, i: { x: i.x, y: i.y, width: i.width, height: i.height } };
+  });
+  if (boxes === null) throw new Error('image or marker has no box');
+  const { m: markerBox, i: imageBox } = boxes;
   return {
     x: (markerBox.x + markerBox.width / 2 - imageBox.x) / imageBox.width,
     y: (markerBox.y + markerBox.height / 2 - imageBox.y) / imageBox.height,

@@ -15,6 +15,7 @@ import Link from 'next/link';
 import { Children, useEffect, useRef, useState } from 'react';
 
 import { ABOUT_NAV, ABOUT_WORDS } from '../../lib/about';
+import { readReturnTo } from '../VisitRecorder';
 
 const still = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -127,8 +128,15 @@ export function Slider({ id, children, controlsStyle }: { id: string; children: 
  * His sticky sub-nav, as links. On the overview page the section in view is
  * lit (`aria-current`), as his scroll handler lit it; elsewhere the page's own.
  */
-export function AboutNav({ current }: { current: string }): React.ReactElement {
+export function AboutNav({ current, closeTo }: { current: string; closeTo: string }): React.ReactElement {
   const [lit, setLit] = useState(current);
+  /*
+   * ✕ Close goes back to the page this tab was on before About (components/VisitRecorder.tsx). With none, it goes to
+   * `closeTo`: a member's home, or the sign-in for a visitor. Never `/`, which for a visitor IS About, and closing
+   * would open the same page again.
+   */
+  const [back, setBack] = useState(closeTo);
+  useEffect(() => { setBack(readReturnTo() ?? closeTo); }, [closeTo]);
   /* His nav sticks to the top of his overlay; here it sticks under the frame's own sticky bars, so it measures them. */
   useEffect(() => {
     const measure = (): void => {
@@ -162,7 +170,7 @@ export function AboutNav({ current }: { current: string }): React.ReactElement {
         <Link key={x.key} href={x.href} className={`sv-l${x.key === lit ? ' sv-on' : ''}`} aria-current={x.key === lit ? 'location' : undefined}
           data-testid="about-nav-link" data-section={x.key}>{x.label}</Link>
       ))}
-      <Link href="/" className="sv-x sv-l" data-testid="about-close">✕ Close</Link>
+      <Link href={back} className="sv-x sv-l" data-testid="about-close">✕ Close</Link>
     </nav>
   );
 }

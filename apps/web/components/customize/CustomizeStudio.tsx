@@ -150,7 +150,7 @@ export function CustomizeStudio({ initialProducts, productions, startView, start
   const head = (
     <div className="sv-sp-head">
       <span className="sv-sp-logo"><Ico n="palette" s={12} w={2} /></span>
-      <span className="sv-sp-title">Design customizations and styling</span>
+      <h1 className="sv-sp-title">Design customizations and styling</h1>
       <span className="sv-ms-sub">Pick a product, customize it in the studio, then save it or pin it to a mood board</span>
       <Link className="sv-x sv-sp-x" href="/studio/design-studio" data-testid="dcs-close">✕ Close</Link>
     </div>

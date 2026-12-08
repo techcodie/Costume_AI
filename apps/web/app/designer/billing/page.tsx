@@ -31,7 +31,7 @@ export default async function Billing(): Promise<React.ReactElement> {
       <div className="sv-abp sv-sup sv-lbp sv-x2 sv-bill-pg sv-own" data-testid="s7-billing-page">
         <div className="sv-sp-head">
           <span className="sv-sp-logo"><StudioIcon n="calc" s={26} sw={1.6} /></span>
-          <span className="sv-sp-title">Billing</span>
+          <h1 className="sv-sp-title">Billing</h1>
           <span className="s7o-sub">Invoices, expenses, products and bank in one place</span>
           <Link className="sv-x sv-sp-x" href="/studio/operations" data-testid="s7-billing-close">✕ Close</Link>
         </div>

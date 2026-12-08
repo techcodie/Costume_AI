@@ -32,6 +32,7 @@ async function settle(page: Page): Promise<void> {
 }
 
 /** What the motion probes read: the animations named on the page's head and body, a digit's, the shimmer layer's display. */
+/* The head is sir's 7 December head line (`.pageshell__svhead`) on a PageShell page, and `.pageshell__head` on the tailor's own shell. */
 async function probes(page: Page): Promise<{ head: string; body: string; roll: string; land: string; shimmer: string }> {
   return page.evaluate(() => {
     const style = (selector: string, pseudo: string | null = null): CSSStyleDeclaration | null => {
@@ -39,8 +40,8 @@ async function probes(page: Page): Promise<{ head: string; body: string; roll: s
       return el === null ? null : getComputedStyle(el, pseudo);
     };
     return {
-      head: style('main#main > .pageshell__head')?.animationName ?? '(no page head)',
-      body: style('main#main > .pageshell__head ~ *')?.animationName ?? '(no page body)',
+      head: style('main#main > :is(.pageshell__head, .pageshell__svhead)')?.animationName ?? '(no page head)',
+      body: style('main#main > :is(.pageshell__head, .pageshell__svhead) ~ *')?.animationName ?? '(no page body)',
       roll: ((c) => (c === undefined ? '(no digit)' : c === 'none' ? 'none' : 'drawn'))(style('[data-testid="designer-tile-productions"] .tally__d', '::before')?.content),
       land: style('[data-testid="designer-tile-productions"] .tally__g')?.animationName ?? '(no digit)',
       // The app's own primary button on the page. The teacher's frame draws its "+ New Project" as he drew it, without the shimmer.

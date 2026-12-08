@@ -12,6 +12,28 @@ import { useEffect } from 'react';
 
 export const LAST_VISIT_KEY = 'costumeai.lastVisit';
 
+/**
+ * Where About's ✕ Close returns to: the last page in THIS tab that was not an About page. The value is kept per tab
+ * in sessionStorage, because Close means "back to what I was doing here", not to a page from another visit. Sir's
+ * file opens About over the workspace, and closing it leaves you where you were.
+ */
+export const RETURN_KEY = 'costumeai.returnTo';
+
+/** True for an About page, which Close must never return to. */
+function isAbout(path: string): boolean {
+  return path === '/about' || path.startsWith('/about/') || path.startsWith('/about?') || path.startsWith('/about#');
+}
+
+/** The page About's Close returns to, or null. Only a same-site path is accepted: never `//host` or a scheme. */
+export function readReturnTo(): string | null {
+  try {
+    const v = window.sessionStorage.getItem(RETURN_KEY);
+    return v !== null && v.startsWith('/') && !v.startsWith('//') && !isAbout(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
 export interface LastVisit { path: string; title: string; at: string }
 
 export function readLastVisit(): LastVisit | null {
@@ -31,8 +53,13 @@ export function VisitRecorder(): null {
   const pathname = usePathname();
   const params = useSearchParams();
   useEffect(() => {
-    if (pathname === '/dashboard' || pathname === '/') return;
     const query = params.toString();
+    if (pathname !== '/' && !isAbout(pathname)) {
+      try {
+        window.sessionStorage.setItem(RETURN_KEY, query === '' ? pathname : `${pathname}?${query}`);
+      } catch { /* storage unavailable: Close falls back to its own address */ }
+    }
+    if (pathname === '/dashboard' || pathname === '/') return;
     const title = document.querySelector('h1')?.textContent?.trim() ?? pathname;
     try {
       window.localStorage.setItem(LAST_VISIT_KEY, JSON.stringify({

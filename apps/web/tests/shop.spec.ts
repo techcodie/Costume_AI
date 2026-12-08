@@ -42,6 +42,9 @@ test('catalogue pieces at their recorded charge, saved, carted and raised as a p
   await page.getByTestId('menu-shop').click();
   await page.getByTestId('workspace-shop').click();
   await expect(page).toHaveURL(/\/shop$/);
+  // His 7 December Shop opens on his storefront; the workshops' catalogues are its link "here".
+  await page.getByTestId('shop-workshops-link').click();
+  await expect(page).toHaveURL(/\/shop\?tab=workshops$/);
   await expect(page.getByTestId('shop-piece')).toHaveCount(2);
   await expect(page.getByTestId('shop-left-out')).toContainText('1 vendor your team marked');
   const priced = page.locator(`[data-testid="shop-piece"][data-piece="${ids.priced}"]`);
@@ -87,7 +90,7 @@ test('catalogue pieces at their recorded charge, saved, carted and raised as a p
   try {
     await useSession(other, org);
     const elsewhere = await other.newPage();
-    await elsewhere.goto('/shop');
+    await elsewhere.goto('/shop?tab=workshops');
     await expect(elsewhere.locator(`[data-testid="shop-cart-line"][data-piece="${ids.priced}"]`)).toContainText('× 3');
   } finally {
     await other.close();

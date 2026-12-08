@@ -2,8 +2,9 @@
  * SIZE UNIVERSE (preview36 `size-universe`; D21) — Update 5, Prompt 13f.
  *
  * What is asserted, in a fresh organisation:
- *   - it sits in My Space right after Sizes & Measurements — in the inventory
- *     and in the rendered sidebar — and every role sees it, a tailor too;
+ *   - it sits in My Space right after Sizes & Measurements in the inventory
+ *     (lib/nav.ts), in Resources right after Tailor Network in a designer's
+ *     side menu (sir's 7 December file), and every role sees it, a tailor too;
  *   - the banner is "Size guides · Body types · Conversions";
  *   - every table shown names its source: the count of sources equals the
  *     count of tables, and every listed table has a name, number and year.
@@ -25,7 +26,7 @@ import { SIZE_TABLES, hasSource } from '../lib/size-systems';
 import { seedOrg, signToken, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 
-test('Size Universe: after Sizes & Measurements for every role; its tables name their sources; the cast’s sizes are the records', async ({ page, context, browser }) => {
+test('Size Universe: in every role’s menu, where sir puts it; its tables name their sources; the cast’s sizes are the records', async ({ page, context, browser }) => {
   // Every table that is listed names its standard: name, number and year.
   for (const t of SIZE_TABLES) expect(hasSource(t), `${t.id} has no complete source`).toBe(true);
 
@@ -57,10 +58,12 @@ test('Size Universe: after Sizes & Measurements for every role; its tables name 
     return his !== null && systems !== null && (his.compareDocumentPosition(systems) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
   }), 'his charts come before the size systems').toBe(true);
   await expect(page.getByTestId('nav-size-universe')).toHaveAttribute('aria-current', 'page');
-  // Right after Sizes & Measurements in the sidebar as drawn.
+  // In the sidebar as drawn. A designer's side menu is sir's (lib/studio.ts), and his 7 December menu moves Size
+  // Universe from My Space to Resources, right after Tailor Network. The other roles' lists (lib/nav.ts, checked
+  // above) keep it after Sizes & Measurements.
   const order = await page.locator('[data-testid^="nav-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')));
-  expect(order.indexOf('nav-size-universe')).toBe(order.indexOf('nav-sizes') + 1);
-  expect(order.indexOf('nav-sizes')).toBeGreaterThanOrEqual(0);
+  expect(order.indexOf('nav-vendors')).toBeGreaterThanOrEqual(0);
+  expect(order.indexOf('nav-size-universe')).toBe(order.indexOf('nav-vendors') + 1);
   // One page heading: his.
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Size Universe');
 

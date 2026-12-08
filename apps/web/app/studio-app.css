@@ -91,8 +91,10 @@
  */
 .sv-mrow .sv-cl { overflow-x: auto; scrollbar-width: thin; }
 .sv-mrow .sv-cluster { width: max-content; min-width: 100%; justify-content: safe center; }
-/* His top bar's row of utilities, the same way, where the window is narrower than it. */
-@media (max-width: 1280px) {
+/* His top bar's row of utilities, the same way, where the window is narrower than it. That is below about 1500px,
+   as for his menu row: a 1366px laptop (with Windows' 17px scrollbar, 1349) ran it off the edge, the bell and the plan
+   notice past the window (sir, 9 December 2026: "UI is bit breaking here"). */
+@media (max-width: 1500px) {
   .sv-tb .sv-tbr { min-width: 0; overflow-x: auto; scrollbar-width: thin; }
 }
 
@@ -227,6 +229,10 @@
 .pageshell__svhead .sv-gd-t ~ .sv-sp-x, .pageshell__svhead .pageshell__actions ~ .sv-gd-t { margin-left: 0; }
 .pageshell__svhead .pageshell__actions ~ .sv-gd-t { margin-left: 0; }
 .pageshell__svhead .pageshell__research { margin: 0 !important; }
+/* A page that draws sir's head itself names itself with his title, so his title is the page's h1. These declarations
+   give the h1 the look the span it replaced already had. They have no specificity, so every rule of his that sizes
+   `.sv-sp-title` still wins. */
+:where(h1.sv-sp-title) { margin: 0; font-size: inherit; font-weight: inherit; }
 .pageshell__svhead .pageshell__research:not([style*="contents"]) { margin-left: auto !important; }
 .pageshell__svhead .pageshell__research:not([style*="contents"]) ~ .sv-gd-t { margin-left: 0; }
 /* preview36's second heading (components/SectionHead.tsx) under his head line: the head already names the page, so

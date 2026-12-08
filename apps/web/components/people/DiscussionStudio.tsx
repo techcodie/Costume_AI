@@ -26,6 +26,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { hrefFor } from '../../lib/entities';
 import { uploadFile } from '../../lib/files';
 import { agoOf, clockOf, countryCode, dayOf, firstName, hueHash, initialsOf, people } from '../../lib/people';
 import { useEvents } from '../../lib/use-events';
@@ -569,7 +570,7 @@ function Bubble({ m, mine, first, active, onChanged }: { m: Message; mine: boole
         {m.moodboard === null ? null : m.moodboard.id === null ? (
           <span className="sv-wa-at" data-testid="s7-message-board"><b>{m.moodboard.title}</b><small>Mood board · since removed</small></span>
         ) : (
-          <Link className="sv-wa-at" href={`/moodboards?board=${encodeURIComponent(m.moodboard.id)}`} data-testid="s7-message-board"><b>{m.moodboard.title}</b><small>Mood board</small></Link>
+          <Link className="sv-wa-at" href={hrefFor('moodboard', m.moodboard.id)} data-testid="s7-message-board"><b>{m.moodboard.title}</b><small>Mood board</small></Link>
         )}
         {m.fileId !== '' && m.fileKind !== 'document' ? (
           <>
@@ -640,7 +641,7 @@ function QueriesBody({ room, queries, boards, me, active, now, canQuery, openQ, 
   };
   const board = (b: Query['moodboard']): React.ReactNode => (b === null ? null : b.id === null
     ? <span className="sv-att sv-sm"><b>{b.title}</b></span>
-    : <Link className="sv-att sv-sm" href={`/moodboards?board=${encodeURIComponent(b.id)}`}><b>{b.title}</b></Link>);
+    : <Link className="sv-att sv-sm" href={hrefFor('moodboard', b.id)}><b>{b.title}</b></Link>);
 
   if (openQ !== undefined) {
     return (

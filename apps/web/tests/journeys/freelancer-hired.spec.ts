@@ -100,6 +100,9 @@ test('J.5 a freelancer is hired: a profile published, a lead found from the pale
     const poster = await seedOrg('j5-poster');
     await useSession(context, poster);
     await page.goto('/gigs');
+    // Sir's Freelance gigs (7 December 2026) opens on Find work; the Leads board is one click on.
+    await page.getByTestId('s7-gigs-leads').click();
+    await expect(page).toHaveURL(/\/gigs\?tab=leads$/);
     // The board's own read has finished — its grid or its empty notice, exactly one — so React is running.
     await expect(page.locator('[data-testid="gigs-grid"], [data-testid="gigs-empty"]')).toHaveCount(1, { timeout: 30_000 });
     await page.getByTestId('gigs-post').click();
@@ -141,6 +144,8 @@ test('J.5 a freelancer is hired: a profile published, a lead found from the pale
     // The freelancer sees the hire on the board, from the Menu bar.
     await fromMenu(f, 'gigs');
     await expect(f).toHaveURL(/\/gigs$/);
+    await f.getByTestId('s7-gigs-leads').click();
+    await expect(f).toHaveURL(/\/gigs\?tab=leads$/);
     await expect(f.locator(`[data-testid="gig"][data-gig="${leadId}"]`)).toContainText('Applied · Hired');
   } finally {
     await freelancer.close();

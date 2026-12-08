@@ -5,7 +5,7 @@
  * Menu bar, never both — and detail pages light up their list's section.
  * Asserted by test id and `aria-current`, never by position in the rail.
  */
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import { GROUPS } from '../lib/nav';
 import { seedOrg, useSession } from './fixtures';
@@ -114,6 +114,19 @@ test.describe("the navigation is the design's", () => {
     ['/graphic-designers', 'freelancers'],
   ];
 
+  /*
+   * Sir's own pages draw his head themselves, with ✕ Close and no breadcrumbs (PageShell `bare`, his 7 December
+   * file). On those, a visible h1 is what shows the page rendered. Everywhere else the breadcrumbs name the section.
+   */
+  const OWN_HEAD: ReadonlySet<string> = new Set(['/designer/styling', '/designer/moodboards', '/library', '/marketplace']);
+  const rendered = async (page: Page, route: string): Promise<void> => {
+    if (OWN_HEAD.has(route)) {
+      await expect(page.getByRole('heading', { level: 1 }).filter({ visible: true }), `${route} names itself`).not.toHaveCount(0);
+    } else {
+      await expect(page.getByTestId('breadcrumbs'), `${route} has its breadcrumbs`).toBeVisible();
+    }
+  };
+
   test('every route lights exactly one item, and it is the right one', async ({ page, context }) => {
     const org = await seedOrg('nav-lit');
     await useSession(context, org);
@@ -122,14 +135,14 @@ test.describe("the navigation is the design's", () => {
       const lit = page.locator('[data-testid="sidebar"] [aria-current="page"]');
       await expect(lit, `${route} should light exactly one item`).toHaveCount(1);
       await expect(lit, `${route} should light nav-${key}`).toHaveAttribute('data-testid', `nav-${key}`);
-      // The breadcrumb names the same section the nav lit.
-      await expect(page.getByTestId('breadcrumbs')).toBeVisible();
+      // The breadcrumb names the same section the nav lit (sir's own pages name themselves).
+      await rendered(page, route);
       // And nothing in the Menu bar claims a sidebar page.
       await expect(page.locator('[data-testid="menubar"] [aria-current="page"]'), `${route} lights no Menu item`).toHaveCount(0);
     }
     for (const [route, key] of MENU_PAGES) {
       await page.goto(route);
-      await expect(page.getByTestId('breadcrumbs')).toBeVisible();
+      await rendered(page, route);
       await expect(page.locator('[data-testid="menubar"] [aria-current="page"]'), `${route} lights nothing in the bar`).toHaveCount(0);
       const lit = page.locator('[data-testid="sidebar"] [aria-current="page"]');
       if (key === null) await expect(lit, `${route} lights no side item`).toHaveCount(0);

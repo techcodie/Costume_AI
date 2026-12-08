@@ -50,6 +50,8 @@ test('community, marketplace and shop cross studios only when published; a repor
     await expect(bp.getByTestId('community-shared')).toBeVisible();
     await expect(bp.locator('[data-testid="public-profile"]').filter({ hasText: 'Master Rafiq' })).toHaveCount(0);
 
+    // Sir's 7 December Marketplace and Shop open on his storefronts; the studio's publishing and the shared
+    // boards are their `?tab=studio` and `?tab=workshops` views.
     // A publishes the freelancer, the listing (after listing it) and the workshop piece.
     await page.goto('/graphic-designers');
     const talentRow = page.locator(`[data-testid="publish-row"][data-item="${ids.talent}"]`);
@@ -57,7 +59,7 @@ test('community, marketplace and shop cross studios only when published; a repor
     await talentRow.getByTestId('publish-go').click();
     await expect(talentRow).toHaveAttribute('data-state', 'published');
 
-    await page.goto('/marketplace');
+    await page.goto('/marketplace?tab=studio');
     const listingRow = page.locator(`[data-testid="publish-row"][data-item="${ids.listing}"]`);
     await expect(listingRow.getByTestId('publish-go')).toBeDisabled();
     await withOwner((sql) => sql`update market_listings set status = 'listed' where id = ${ids.listing}::uuid`);
@@ -65,7 +67,7 @@ test('community, marketplace and shop cross studios only when published; a repor
     await listingRow.getByTestId('publish-go').click();
     await expect(listingRow).toHaveAttribute('data-state', 'published');
 
-    await page.goto('/shop');
+    await page.goto('/shop?tab=workshops');
     const pieceRow = page.locator(`[data-testid="publish-row"][data-item="${ids.item}"]`);
     await pieceRow.getByTestId('publish-go').click();
     await expect(pieceRow).toHaveAttribute('data-state', 'published');
@@ -85,19 +87,19 @@ test('community, marketplace and shop cross studios only when published; a repor
     expect((await mailTo(freelancerEmail))?.ReplyTo?.[0]?.Address).toBe(`share-b-${b.orgId}@e2e.test`);
 
     // B enquires about the listing; A sees who asked.
-    await bp.goto('/marketplace');
+    await bp.goto('/marketplace?tab=studio');
     const listing = bp.locator('[data-testid="public-listing"]').filter({ hasText: 'Film-used sherwani' });
     await expect(listing).toHaveCount(1);
     await listing.getByTestId('enquire-open').click();
     await listing.getByTestId('enquire-message').pressSequentially('Still for sale?');
     await listing.getByTestId('enquire-send').click();
     await expect(listing.getByTestId('enquire-said')).toContainText('Sent to');
-    await page.goto('/marketplace');
+    await page.goto('/marketplace?tab=studio');
     await expect(page.getByTestId('public-enquiry')).toHaveCount(1);
     await expect(page.getByTestId('public-enquiry')).toContainText(`share-b-${b.orgId}@e2e.test`);
 
     // B adds the workshop to its network, once.
-    await bp.goto('/shop');
+    await bp.goto('/shop?tab=workshops');
     const piece = bp.locator('[data-testid="public-piece"]').filter({ hasText: 'Hand-embroidered yoke' });
     await expect(piece).toHaveCount(1);
     await piece.getByTestId('piece-network').click();

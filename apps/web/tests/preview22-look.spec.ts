@@ -37,6 +37,8 @@ interface Offender { rule: string; text: string; cls: string }
  * The teacher's 2 December designs (Projects, Characters, Scene Studio, Houses, Budgeting, Size Universe)
  * set their own labels — monospace capitals — and his file is the final word on those screens, so markup
  * inside his design roots is counted as `teacher` and not held to this rule. Everything around it still is.
+ * His 7 December head line (`.pageshell__svhead`, on every PageShell page) is one of those roots: its
+ * "group · descriptor" line is his mono by design. Only the head line: the pages under it are still held to the rule.
  */
 async function labelOffenders(page: Page): Promise<{ scanned: number; teacher: number; offenders: Offender[] }> {
   return page.evaluate(() => {
@@ -52,7 +54,7 @@ async function labelOffenders(page: Page): Promise<{ scanned: number; teacher: n
       const box = el.getBoundingClientRect();
       const cs = getComputedStyle(el);
       if (box.width === 0 || box.height === 0 || cs.visibility === 'hidden' || cs.display === 'none') continue;
-      if (el.closest('.ss-own, .pc-own, .hb-own') !== null) { teacher += 1; continue; }
+      if (el.closest('.ss-own, .pc-own, .hb-own, .pageshell__svhead') !== null) { teacher += 1; continue; }
       scanned += 1;
       const mono = /mono/i.test(cs.fontFamily);
       const upper = cs.textTransform === 'uppercase';
@@ -77,7 +79,7 @@ async function withBreakdown(page: Page, label: string, context: import('@playwr
 
 test.describe("the approved design's look", () => {
   /* The page's own look is preview22's; the frame around it is the teacher's (30 November 2026), in his colours. */
-  test('colours and type: cream ground, his frame in his colours, Fraunces titles', async ({ page, context }) => {
+  test('colours and type: cream ground, his frame in his colours, his serif titles', async ({ page, context }) => {
     const org = await seedOrg('look-colours');
     await useSession(context, org);
     // A page the frame titles: Characters draws the teacher's own head (in his display face) since 2 December 2026.
@@ -103,7 +105,8 @@ test.describe("the approved design's look", () => {
     });
     expect(style.body).toBe('rgb(239, 232, 216)');
     expect(style.frame, 'the frame is painted in his ground').toBe(style.hisBg);
-    expect(style.h1.startsWith('Fraunces'), `h1 is set in ${style.h1}`).toBe(true);
+    // Since 7 December 2026 the title is his head line's (`.sv-sup .sv-sp-title`), in his serif, not preview22's Fraunces.
+    expect(style.h1, `h1 is set in ${style.h1}`).toMatch(/^"?Instrument Serif"?,/);
     const primary = page.getByTestId('sidebar-new-project');
     await expect(primary).toBeVisible();
     expect(await primary.evaluate((el) => getComputedStyle(el).backgroundColor), '+ New Project is his ink').toBe(style.hisInk);
