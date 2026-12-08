@@ -521,10 +521,6 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     // leak; `set_config(..., true)` prevents it, and this makes the pool's
     // reuse behaviour explicit rather than incidental.
     idle_timeout: 30,
-    // While the database refuses connections, a query waits this long for one before failing. The driver's default
-    // is 30 s, and ten pooled waits of 30 s stacked every request behind them, so a short outage left pages hanging for
-    // minutes after it ended (tests/unreadable-is-not-empty.spec.ts). A local database connects in milliseconds.
-    connect_timeout: 5,
   });
   app.decorate('rawPoolForFailClosedProofOnly', sql);
   app.addHook('onClose', async () => {
