@@ -16,10 +16,10 @@
 /* A layer over his stage there; the page, in the flow, here. */
 .sv-root .sv-abp.s7set { position: relative; inset: auto; z-index: auto; overflow: visible; animation: none; }
 
-/* His head sticks at the top of his layer; here, under the frame's own sticky bar and menu row (studio-app.css: 66px + the row). */
-.sv-root .s7set .sv-sp-head { top: 136px; }
+/* His head sticks at the top of his layer; here, flush under the frame's own sticky bar and its 56px menu row (studio-app.css: --sv-bar-h), so no strip of the form shows between them. */
+.sv-root .s7set .sv-sp-head { top: calc(var(--sv-bar-h) + 56px); }
 /* His list sticks below his head (his 90px over an 85px head), so here below both. */
-.sv-root .s7set .sv-st-nav { top: 221px; height: calc(100dvh - 241px); }
+.sv-root .s7set .sv-st-nav { top: calc(var(--sv-bar-h) + 141px); height: calc(100dvh - var(--sv-bar-h) - 161px); }
 
 /* The platform console's link, for a platform administrator, beside his title. */
 .s7set .s7set-console { margin-left: 12px; }

@@ -57,12 +57,16 @@
  * through. His dropdowns, small panels and chat corner are held to the
  * window the same way (components/studio/StudioShell.tsx places them).
  */
+/* His top bar's height, and every sticky offset below it is written from it. His 7 December stylesheet slimmed the
+   bar from 66px to 46px (`.sv-tb{height:46px!important}`); offsets left at 66px pushed the menu row 20px down over
+   the page's first band (an announcement's Dismiss could not be clicked) and left a 20px gap above it. */
+.sv-root { --sv-bar-h: 46px; }
 .sv-root .sv-stage { height: auto !important; min-height: 100dvh; overflow: visible; }
 .sv-root .sv-tb { position: sticky; top: 0; z-index: 40; background-color: var(--sv-bg); }
 .sv-root .sv-body { align-items: flex-start; }
-.sv-root .sv-sb { position: sticky; top: 66px; height: calc(100dvh - 66px); }
-.sv-root .sv-rt { min-height: calc(100dvh - 66px); }
-.sv-root .sv-mrow { position: sticky; top: 66px; z-index: 35; background-color: var(--sv-bg); }
+.sv-root .sv-sb { position: sticky; top: var(--sv-bar-h); height: calc(100dvh - var(--sv-bar-h)); }
+.sv-root .sv-rt { min-height: calc(100dvh - var(--sv-bar-h)); }
+.sv-root .sv-mrow { position: sticky; top: var(--sv-bar-h); z-index: 35; background-color: var(--sv-bg); }
 .sv-root .sv-main { overflow: visible; }
 .sv-root .sv-pn { position: fixed; z-index: 45; }
 .sv-root .sv-up { position: fixed; z-index: 50; }

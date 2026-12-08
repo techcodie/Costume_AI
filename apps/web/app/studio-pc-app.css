@@ -15,8 +15,8 @@
 /* His background is fixed to HIS window; inside the frame it scrolls with the page it colours. */
 .sv-root .pc-root { background-attachment: scroll; min-height: 0; }
 
-/* His sticky summary keeps clear of the frame's own sticky bars (studio-app.css: 66px + the menu row). */
-.sv-root .pc-sum { top: 136px; }
+/* His sticky summary keeps clear of the frame's own sticky bars (studio-app.css: the bar, --sv-bar-h, and the menu row). */
+.sv-root .pc-sum { top: calc(var(--sv-bar-h) + 70px); }
 
 /* A link where he drew a card or a button: a button's defaults, at zero specificity, so every rule of his wins. */
 :where(.pc-a) { text-decoration: none; color: inherit; cursor: pointer; }

@@ -26,8 +26,8 @@
 .s7o-note { margin: 0; padding: 0 24px 40px; font: 500 11px 'JetBrains Mono', ui-monospace, monospace; color: #6b6f7a; }
 .s7o-note a { color: #1a1a1a; text-decoration: underline; }
 
-/* His editor's live preview sticks below the frame's own sticky bars (studio-app.css: 66px + the menu row). */
-.sv-root .obl-sticky { top: 136px; }
+/* His editor's live preview sticks below the frame's own sticky bars (studio-app.css: --sv-bar-h + the menu row). */
+.sv-root .obl-sticky { top: calc(var(--sv-bar-h) + 70px); }
 
 /* His toast and dialogs sit above the frame's sticky bars and its side menu. */
 .sv-root .obl-toast, .sv-root .oin-toast { z-index: 60; }
