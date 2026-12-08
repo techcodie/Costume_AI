@@ -217,10 +217,11 @@
 .pageshell__svhead .pageshell__actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
 .pageshell__svhead .pageshell__actions ~ .sv-sp-x { margin-left: 0; }
 /* The page's guide, closed unless opened (components/GuideToggle.tsx), and its tagged research, beside ✕ Close: a quiet
-   pill in his mono, so the head stays his one line. */
+   pill in his mono, so the head stays his one line. Its words are a deeper grey than his --sv-mut: at 11px they need
+   4.5:1, and --sv-mut falls short of that on the page's off-white grounds. */
 .pageshell__svhead .sv-gd-t {
   width: auto; height: auto; margin-left: auto; padding: 7px 12px; border-radius: 999px; border: 1px solid rgba(26, 20, 58, .14);
-  background: transparent; color: var(--sv-mut); font: 600 11px var(--sv-fm); letter-spacing: .04em; cursor: pointer;
+  background: transparent; color: #4f4e66; font: 600 11px var(--sv-fm); letter-spacing: .04em; cursor: pointer;
 }
 .pageshell__svhead .sv-gd-t[aria-pressed="true"] { background: rgba(26, 20, 58, .06); color: var(--sv-ink); }
 .pageshell__svhead .sv-gd-t ~ .sv-sp-x, .pageshell__svhead .pageshell__actions ~ .sv-gd-t { margin-left: 0; }
