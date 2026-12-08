@@ -28,26 +28,45 @@ Status key: **built** (works on real data, tested), **next** (being built), **to
 | His page | What is new in 7 December | Group | Status |
 |---|---|---|---|
 | The frame | the new stylesheet, the menu above | Frame | built |
-| About us | the "today / organised / growing" model redrawn with icons; reworded copy; the "16 Ideas" banner | About | todo |
+| About us | the "today / organised / growing" model redrawn with icons; reworded copy; the "16 Ideas" banner | About | built (every About claim checked against the app; his role-credited quotes shown as problems, not quotations) |
 | Demo Studio | 44 animated demos in 11 modules (41 named, 3 from his Components helper; his menu says 39). Each demo's words checked against the app at HEAD on 8 December and reworded to what it does: 40 drawn with a stage of sample content labelled "Demo · sample project" and an Open to the real page, 4 Coming soon with one honest line (Leads pipeline, Wish list, Proposal templates, MOU) | Frame | built (`/about/demo`, `lib/demo-studio.ts`, `components/about/demo/`) |
 | Website fonts | every font on the site, area by area, with a replacement to try across the site | Frame | built |
-| Resources | his card grid gains Size Universe and Website fonts | Frame | todo |
-| Billing | his new Billing & Expenses app: sales (tax invoice, quotation, credit note), purchases (purchase invoice, debit note), expenses, products, cash and bank, reports, HSN codes | Operations | todo |
-| Inventory | his new Inventory app: a catalogue sheet (category, product, brand, SKU, HSN, quantity, sizes), stock by admin, supplier, brand and category; lock the sheet; import and export | Operations | todo |
-| Discussion room | chat rooms: a global forum and the team's own rooms, threads, unread counts | People | todo |
-| Tailor Requests | a tailor directory with cards, catalogues, sending requests, tracking orders | People | todo |
-| Freelance gigs | photo cards for crew and for requirements; profiles with references | People | todo |
+| Resources | his card grid gains Size Universe and Website fonts | Frame | built (from his side menu) |
+| Billing | his new Billing & Expenses app: sales (tax invoice, quotation, credit note), purchases (purchase invoice, debit note), expenses, products, cash and bank, reports, HSN codes | Operations | built (0176; GST is the rate typed on each line; nothing is emailed) |
+| Inventory | his new Inventory app: a catalogue sheet (category, product, brand, SKU, HSN, quantity, sizes), stock by admin, supplier, brand and category; lock the sheet; import and export | Operations | built (0176; the lock is the server's; Excel export is a real .xlsx) |
+| Discussion room | chat rooms: a global forum and the team's own rooms, threads, unread counts | People | built (0177; "active now" is a session seen in the last 5 minutes) |
+| Tailor Requests | a tailor directory with cards, catalogues, sending requests, tracking orders | People | built (ratings from reviews, orders from purchase orders) |
+| Freelance gigs | photo cards for crew and for requirements; profiles with references | People | built (0177 crew requirements; WhatsApp only to a stored number) |
 | Marketplace | "CostumeAI Market": rent or buy, a booking with dates, a refundable deposit and damage cover; list an item; my listings; rental terms | Commerce | built (0178 `listing_bookings`; the studio view at `?tab=studio`) |
 | Shop | Instagram sellers and Brands | Commerce | built (`?tab=instagram`, `?tab=brands`; 0178 `cms_brands.channel`; workshop catalogues at `?tab=workshops`) |
 | My Library | folders of everything uploaded, saved or made, with storage used | Commerce | built (0178 `library_saves`; the preview36 folders at `?tab=saved`) |
 | Plan a collection | redrawn: looks in the collection from Scene Studio; share to the team or WhatsApp; save to My Library | Commerce | built (0178 `collection_plan_versions`) |
 | Pinterest mood board | open a board: every pin, enlarged, with a remark, pushed to the plan | Commerce | built (0178 pin `remark`, `plan_slot`; the 26 November boards at `?tab=reference`) |
 
+## Compared with his design, page by page (8 December)
+
+Every one of his 69 menu pages was screenshotted beside the app's at 1440x900, the app with the demo seed loaded. What that found and what changed:
+
+- **His prototype opens a group's hub for many items it has not drawn** (Designer House, Sizes & Measurements, Schedules, Call sheets, Inventory under My Space; Measurements library, Made to measure, Tech pack, My Canvas, Mood board under Design Studio; most of Content Studio, Operations and Resources). The app has a working page for each; there is nothing of his to match.
+- **The frame.** Pages built before his studio frame drew an older big title and a strip of notices above the page. They now draw his head line (icon tile, serif title, "group · descriptor", ✕ Close); the side menu stays folded to three items as his does; "Sample data" and a trial's days sit in his top bar; a stray "Saved" toast on every page load is gone.
+- **Pictures.** His pages are full of photographs. Pictures are never committed, so the demo seed now loads his own from his file at seed time (tier T: the poster, the cast's faces, freelancers' faces and workroom photos, a few garments with no brand mark), and fills his 7 December pages with sample rows (tier U).
+- **Menu.** Budgeting opens one production's budget, his page; it links to every production's and the plan.
+- **Rebuilt to his design:** Design customizations and styling (his shop of customisable garments), Settings (his left list of sections), Send proposal (his document editor with the compliance checklist).
+- **Still different, and why:**
+  - the crumbs row (Back · production · page) stays: it carries the production switcher his pages put inside themselves; seven specs and every production-scoped page read it;
+  - the guide band under the head on older pages stays: it is his earlier design and each person can hide it;
+  - Scene Studio keeps the upload control and the note on what the parser counts (and what a model does not) above the scene cards, where his cards come first;
+  - Size Universe's chart builder and Movie Merchandise's Shop designs show what sir's CMS has published: nothing until an admin publishes his size charts and designs.
+
+## Showing it on the live site
+
+The designer demo sign-in is the development studio, which `pnpm demo:login` fills with the demo seed. After deploying, run it again on the server; for tier T, upload his file and set `DEMO_PICTURES_FROM` to its path (without it the tier says so and skips).
+
 ## Who builds what
 
 | Group | Branch | Migration |
 |---|---|---|
-| Frame, Website fonts, Resources, Demo Studio, joining | `web/studio-7-dec` | 0175 |
+| Frame, Website fonts, Resources, Demo Studio, joining | `web/studio-7-dec` | 0179 |
 | About us | `web/s7-about` | none |
 | Operations: Billing, Inventory | `web/s7-operations` | 0176 |
 | People: Discussion room, Tailor Requests, Freelance gigs | `web/s7-people` | 0177 |
