@@ -37,6 +37,11 @@
  *    studio's marketplace, which a demo seed does not do on its own.
  *  - MY LIBRARY: four saves in two of his folders (Saved products, Movie
  *    collection planner), their words read from the things saved.
+ *  - TAILOR REQUESTS: five more sample workshops beside tier F's, each with a
+ *    city and what it makes, so his directory has cards to filter. A rating is
+ *    the average of stored reviews, one per studio member (the table allows no
+ *    more); no orders are made up, so their cards say none. Nothing is marked
+ *    preferred or verified.
  *
  * Money is paise with INR beside it. Dates are relative to the day the tier
  * first runs. Idempotent: rows with no natural key carry fixed `dec0de01-…`
@@ -78,6 +83,7 @@ const U = {
   bank: uid(1281),
   bankLines: [uid(1282), uid(1283), uid(1284), uid(1285)],
   payment: uid(1286),
+  workshops: [uid(1301), uid(1302), uid(1303), uid(1304), uid(1305)],
 } as const;
 
 const HOUSE = { pravah: uid(101), vesna: uid(102), pravahAds: uid(105) } as const;
@@ -231,6 +237,19 @@ const PRODUCTS: readonly (readonly [string, string, string, string, string, numb
   ['Accessories', 'Felt cap', VENDOR.rentals, 'ACC-CAP-010', '6505', 3, 'pcs', 'S, M, L', 'Grey', 'Shelf C1', 10, 65_000, 5],
   ['Accessories', 'Leather belt, tan', VENDOR.rentals, 'ACC-BLT-011', '4203', 28, 'pcs', 'S, M, L', 'Tan', 'Shelf C2', 10, 85_000, 12],
   ['Accessories', 'Wool gloves', VENDOR.factory, 'ACC-GLV-012', '6116', 40, 'pairs', 'S, M, L', 'Charcoal', 'Shelf C3', 20, 42_000, 5],
+];
+
+/* ── Tailor Requests: [name, city, what it makes, its line, reviews as [member, rating, comment]] ── */
+const WORKSHOPS: readonly (readonly [string, string, string, string, readonly (readonly [Who, number, string | null])[]])[] = [
+  ['Noor Tailoring House', 'Lucknow', 'Chikankari kurtas and angrakhas, hand-finished.', 'Fine hand finishing for period and festive wear',
+    [['mira', 5, 'Neat chikan work, on time for the fitting.'], ['rhea', 4, null]]],
+  ['Saffron Stitch Works', 'Jaipur', 'Lehengas, bandhgalas and block-printed linings.', 'Rajasthani cuts and block prints',
+    [['neha', 5, 'Patient with three rounds of changes.']]],
+  ['Kaveri Couture', 'Chennai', 'Silk blouses, half-sarees and period day wear.', 'Silk tailoring for film and stage',
+    [['mira', 4, 'Good silk handling; quote took a week.'], ['neha', 5, null]]],
+  ['Harbour Line Menswear', 'Kolkata', 'Suits, sherwanis and uniforms, cut to a measurement card.', 'Menswear cut to your card', []],
+  ['Lotus Zari Studio', 'Varanasi', 'Zari borders and hand embroidery on silk.', 'Hand zari for close-ups',
+    [['rhea', 5, 'Borders read beautifully on camera.']]],
 ];
 
 /* ── Marketplace: [tier N's title, its price as tier N wrote it, day rate, deposit] — all paise ── */
@@ -556,6 +575,22 @@ export async function tierU(
             await tx`select app.market_decide_booking(${b.id}::uuid, true)`;
           }
         }
+      }
+    }
+
+    /* ── Tailor Requests: five more workshops in the directory, rated only by stored reviews ── */
+    for (const [i, [name, city, speciality, tagline, reviews]] of WORKSHOPS.entries()) {
+      const w = await tx`insert into vendors (id, org_id, name, kind, city, speciality, tagline, notes, created_by)
+        values (${U.workshops[i] ?? ''}::uuid, ${DEV.orgId}::uuid, ${name}, 'tailor', ${city}, ${speciality}, ${tagline}, 'Seeded demo workshop.', ${DEV.userId}::uuid)
+        on conflict (id) do nothing returning id`;
+      add('vendors', w.length);
+      if (w.length === 0) continue; // already seeded, with its reviews
+      for (const [who, rating, comment] of reviews) {
+        const p = person(who);
+        if (p === undefined) continue;
+        const r = await tx`insert into reviews (org_id, vendor_id, rating, comment, created_by)
+          values (${DEV.orgId}::uuid, ${U.workshops[i] ?? ''}::uuid, ${rating}, ${comment}, ${p.id}::uuid) on conflict do nothing returning id`;
+        add('reviews', r.length);
       }
     }
 
