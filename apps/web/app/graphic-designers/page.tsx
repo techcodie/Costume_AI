@@ -17,7 +17,6 @@ import { HireRequests } from '../../components/HireRequests';
 import { CommunityShared } from '../../components/SharedBoards';
 import { PageShell } from '../../components/PageShell';
 import { NoSession } from '../../components/StatePanels';
-import { StudioTabs } from '../../components/StudioTabs';
 import { readSession } from '../../lib/proxy';
 import { TalentLibrary } from '../../components/TalentMarket';
 
@@ -37,7 +36,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
           {/* Sir's 7 December Community: this is its Designer directory, under his header and its three tabs. */}
           <CommunityDirectoryHead />
           <div className="s7-dir-body">
-            <StudioTabs current="community" />
             <CommunityStudio />
             {/* First of the older surfaces, where nothing loading above can push it away; it draws nothing when there is no request. */}
             <HireRequests asked={asked} />

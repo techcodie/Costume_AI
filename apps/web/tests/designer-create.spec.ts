@@ -68,7 +68,7 @@ test.describe('measurement library', () => {
     const { characterId, performerId } = await people(org);
     await page.goto('/designer/measurements');
     await pageReady(page);
-    await expect(page.getByTestId('mtm-mod-library')).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('mtm-mods')).toHaveCount(0);
     await expect(page.locator(`[data-testid="ml-card"][data-person="character:${characterId}"] [data-testid="ml-card-measured"]`)).toContainText('0 of 32 measured');
     await expect(page.locator(`[data-testid="ml-card"][data-person="character:${characterId}"] [data-testid="ml-card-size"]`)).toContainText('to measure');
 

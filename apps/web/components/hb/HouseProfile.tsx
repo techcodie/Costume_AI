@@ -17,7 +17,6 @@ import {
   PAL, PROFILE_TABS, houseColour, houseStats, initials, inr, pc, short, tierLabel,
   type DirectoryHouse, type HouseStats, type ProductionFigures, type ProfileTab,
 } from '../../lib/hb';
-import { HbTop } from './HbTop';
 import { hrefFor } from '../../lib/entities';
 import { HousePeople } from '../HouseProfileKept';
 import { BarRow, HouseForm } from './HouseDirectory';
@@ -75,7 +74,6 @@ export function HouseProfile({ houseId, tab, workshops }: { houseId: string; tab
   if (load.state !== 'ready') {
     return (
       <div className="hb-root hb-own" data-testid="hb-house-profile" data-state={load.state}>
-        <HbTop mod="houses" />
         <div className="hb-wrap">
           <Link href="/houses" className="hb-btn hb-g hb-a">← Directory</Link>
           <div className="hb-card" style={{ marginTop: 14 }} data-testid={load.state === 'missing' ? 'house-not-found' : undefined}><div className="hb-empty">
@@ -204,7 +202,6 @@ export function HouseProfile({ houseId, tab, workshops }: { houseId: string; tab
 
   return (
     <div className="hb-root hb-own" data-testid="hb-house-profile" data-state="ready" data-house={h.id}>
-      <HbTop mod="houses" />
       <div className="hb-wrap">
         <Link href="/houses" className="hb-btn hb-g hb-a">← Directory</Link>
         <div className="hb-hdr" style={{ marginTop: 10 }}>

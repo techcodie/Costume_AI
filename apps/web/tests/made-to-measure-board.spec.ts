@@ -61,9 +61,8 @@ test('a client is added on the board and taken through the seven steps, each kep
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/designer/made-to-measure');
   await pageReady(page);
-  // The design's two tabs, this one lit; its bar and its board.
-  await expect(page.getByTestId('mtm-mod-mtm')).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByTestId('mtm-mod-mood')).toHaveAttribute('href', '/designer/moodboards');
+  // Its own page under Design Studio, not one tab of his four-page file: no strip of the other three; its bar and its board.
+  await expect(page.getByTestId('mtm-mods')).toHaveCount(0);
   await expect(page.getByTestId('mtm-board').getByRole('heading', { name: 'Made to Measure Board' })).toBeVisible();
   await expect(page.getByTestId('mtm-card')).toHaveCount(0);
 
@@ -192,7 +191,7 @@ test('moodboards: a board is made and tagged, filled with pictures and a pin, a 
   const client = (await (await page.request.post('/api/personal-clients', { data: { name: 'DRAGUTIN MILOSAVLJEVIC' } })).json()) as { item: { id: string } };
   await page.goto('/designer/moodboards?tab=reference');
   await pageReady(page);
-  await expect(page.getByTestId('mtm-mod-mood')).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByTestId('mtm-mods')).toHaveCount(0);
   await expect(page.getByTestId('mtm-mood-summary')).toHaveText('0 boards · 0 images · 0 from Pinterest');
 
   await page.getByTestId('mtm-mood-new').click();

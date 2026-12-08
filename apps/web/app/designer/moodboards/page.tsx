@@ -11,7 +11,6 @@ import { DesignerFrame } from '../../../components/DesignerFrame';
 import { PageShell } from '../../../components/PageShell';
 import { ReferenceBoards } from '../../../components/ReferenceBoards';
 import { NoSession } from '../../../components/StatePanels';
-import { StudioTabs } from '../../../components/StudioTabs';
 import { PinterestBoards } from '../../../components/commerce/PinterestBoards';
 import { readSession } from '../../../lib/proxy';
 import { productionsForPickers } from '../projects';
@@ -26,7 +25,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
   if (tab === 'reference') {
     return (
       <DesignerFrame active="moodboards" title={<>Moodboards · <em>Reference boards</em></>} crumb="Own boards and Pinterest references, tagged to project, movie and scene">
-        <StudioTabs current="mood" />
         <ReferenceBoards productions={productions.map((p) => p.title)} />
       </DesignerFrame>
     );
