@@ -5528,6 +5528,18 @@ export const proposals = pgTable('proposals', {
   decidedBy: uuid('decided_by'),
   /** 0168 · the first time the house opened the production in its portal while the proposal waited for it (sir's "Viewed"). */
   viewedAt: timestamp('viewed_at', { withTimezone: true }),
+  /** 0182 · sir's 7 December Send proposal: the proposal's own title. */
+  title: text('title'),
+  /** 0182 · the starting structure it began from (one of his twelve templates). */
+  templateKey: text('template_key'),
+  /** 0182 · the edited document, one HTML string per page (allowlisted by the API); NULL while it prints from the records. */
+  bodyPages: jsonb('body_pages'),
+  /** 0182 · when the document was last saved; NULL exactly when there is none. */
+  bodySavedAt: timestamp('body_saved_at', { withTimezone: true }),
+  /** 0182 · None / DRAFT / CONFIDENTIAL / FOR REVIEW, on every page. */
+  watermark: text('watermark'),
+  /** 0182 · his "Before you sign" items the designer ticked. */
+  signingChecks: text('signing_checks').array().notNull().default(sql`'{}'::text[]`),
   createdBy: uuid('created_by').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
