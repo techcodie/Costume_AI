@@ -37,6 +37,9 @@
 .sv-mk-ov .sv-mk-err, .sv-shr-m .sv-mk-err { color: #a33a52; font: 500 12.5px var(--sv-fb); margin: 8px 0 0; }
 .sv-mkp .sv-pd-tabs .sv-pv-soc { list-style: none; padding: 0; }
 .sv-mkp .sv-mk-card { cursor: pointer; }
+/* His brand's gold word (#e0a100 on his white, 2.3:1) is darkened to the same gold at 3.9:1, so the large bold word
+   passes contrast (3:1) on the one place in his file where it is text rather than an accent. */
+.sv-mkp .sv-mk-brand b { color: #a87800; }
 
 /* At a phone's width his nav wraps rather than running off the edge, and his two columns stack. */
 @media (max-width: 760px) {

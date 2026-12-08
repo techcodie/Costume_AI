@@ -56,7 +56,8 @@ test.describe("the navigation is the design's", () => {
    * Sidebar routes light exactly one sidebar item. A page that became a tab
    * lights its parent: Cast & Mood lights Characters, the Costume Workspace
    * lights Scene Studio, Summary and Revision History light Reports, the
-   * budget plan lights Budgeting.
+   * budget plan lights Budgeting. His 7 December side menu's Budgeting is the
+   * item `budget` (it opens /budget), so every budget page lights that.
    */
   const LIT: readonly (readonly [string, string])[] = [
     ['/dashboard', 'designer'],
@@ -75,9 +76,9 @@ test.describe("the navigation is the design's", () => {
     ['/summary', 'report-library'],
     ['/history', 'report-library'],
     ['/reports', 'report-library'],
-    ['/budget', 'budget-overview'],
-    ['/budget/actuals', 'budget-overview'],
-    ['/budget/overview', 'budget-overview'],
+    ['/budget', 'budget'],
+    ['/budget/actuals', 'budget'],
+    ['/budget/overview', 'budget'],
     ['/projects', 'projects'],
     ['/settings', 'settings'],
     ['/designer', 'designer'],

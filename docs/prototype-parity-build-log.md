@@ -5881,6 +5881,11 @@ included; the web logged nothing structured. Deploy files: the development `dock
   `security-pass.spec.ts` fails if a third appears. Other raw-HTML sinks searched (`innerHTML =`,
   `outerHTML`, `insertAdjacentHTML`, `document.write`): none; one `srcdoc` (the research print), every
   value through `escapeHtml` (`lib/research.ts`), and the frame inherits the page's policy.
+  *8 December 2026:* a third use, `components/proposal/ProposalPages.tsx` (sir's proposal editor, PR #64), was
+  reviewed and admitted. Each page it draws is `cleanPage`'s output (`lib/proposal-page.ts`): rebuilt node by
+  node from `PAGE_TAGS`, the same list the API admits when it stores a page. Only allowed tags and tested
+  attribute values survive. Scripts, styles and frames are dropped, links must be http(s) or mailto, and a
+  picture's address is the production's own image or a fixed data URI.
 - **Requests.** Cookies are HttpOnly and SameSite=**Strict**, not Lax — the pack calls Lax today's rule;
   the code and `sign-in.spec.ts` say Strict, and Strict refuses everything Lax does, so it stays (the
   cost: a link followed from another site opens signed out until the next page). Secure by transport:
