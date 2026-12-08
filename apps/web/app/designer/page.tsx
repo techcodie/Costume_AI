@@ -102,7 +102,7 @@ export default async function DesignerOverview(
       read(() => apiFetch<Overview>(session, `/v1/designer/overview?projectId=${session.projectId}`)),
       read(() => apiFetch<{ events: Event[] }>(session, '/v1/activity')),
       read(() => apiFetch<{ counts: NavCounts }>(session, `/v1/nav-counts?projectId=${session.projectId}`)),
-      read(() => apiFetch<{ displayName: string | null; email: string }>(session, '/v1/me')),
+      read(() => apiFetch<{ displayName: string | null; callName?: string | null; email: string }>(session, '/v1/me')),
       read(() => apiFetch<NeedsMe>(session, '/v1/needs-me')),
       read(() => apiFetch<{ bills: PurchaseBill[] }>(session, '/v1/purchase-bills')),
       read(() => apiFetch<{ bills: SalesBill[] }>(session, '/v1/sales-bills')),
@@ -112,7 +112,8 @@ export default async function DesignerOverview(
     overview = o;
     events = a?.events ?? null;
     counts = c?.counts ?? null;
-    if (me !== null) name = me.displayName ?? me.email;
+    // Sir's "What should we call you?" (Settings › General, 0181) greets, when it is set.
+    if (me !== null) name = me.callName ?? me.displayName ?? me.email;
     needs = n !== null && Array.isArray(n.sources) ? n : null;
     purchase = pb !== null && Array.isArray(pb.bills) ? pb.bills : null;
     sales = sb !== null && Array.isArray(sb.bills) ? sb.bills : null;

@@ -100,6 +100,8 @@ function writeRail(rail: boolean): void {
 export interface SidebarMe {
   userId: string;
   displayName: string | null;
+  /** 0181: what they asked to be called (Settings › General), for greetings; null or absent uses the name. */
+  callName?: string | null;
   email: string;
   role: string;
   orgName: string | null;
