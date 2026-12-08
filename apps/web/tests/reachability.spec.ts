@@ -63,13 +63,13 @@ test.describe('what a person can now reach', () => {
     await page.getByTestId('menu-library').click();
     await expect(page.getByTestId('menu-lib-open')).toHaveAttribute('href', '/library');
     await page.keyboard.press('Escape');
-    await page.goto('/designer/styling');
+    await page.goto('/designer/styling?tab=workspace');
     await expect(page.getByTestId('styling-tab-embroidery')).toHaveAttribute('href', '/embroidery');
     await page.goto('/moodboards');
     await expect(page.getByTestId('mood-tab-requests')).toHaveAttribute('href', '/design-requests');
     // And back: each tab page names its parent's tab, and lights its parent in the sidebar.
     await page.goto('/embroidery');
-    await expect(page.getByTestId('styling-tab-styling')).toHaveAttribute('href', '/designer/styling');
+    await expect(page.getByTestId('styling-tab-styling')).toHaveAttribute('href', '/designer/styling?tab=workspace');
     await expect(page.getByTestId('nav-dh-styling')).toHaveAttribute('aria-current', 'page');
     await page.goto('/design-requests');
     await expect(page.getByTestId('mood-tab-boards')).toHaveAttribute('href', '/moodboards');
@@ -408,6 +408,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/designer/billing/purchase', '/designer/inventory/master',
   // Prompt 7.
   '/designer/moodboards', '/designer/made-to-measure', '/designer/measurements', '/designer/styling', '/designer/tech-packs',
+  // Sir's 7 December Design customizations and styling took /designer/styling; the try-on it drew before moved here.
+  '/designer/styling?tab=workspace',
   // Prompt 11.
   '/content-studio', '/reports', '/budget/overview',
   // Prompt 10.

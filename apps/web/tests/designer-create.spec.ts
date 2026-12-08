@@ -180,7 +180,7 @@ test('the measurement library: an actor’s reference image is added and listed'
 
 test('styling: the preview renders, says it is drawn from three sides and is not a 3D render, and a try-on saves', async ({ page, context }) => {
   await signedIn(page, context, 'dcr-styling');
-  await page.goto('/designer/styling');
+  await page.goto('/designer/styling?tab=workspace');
   await pageReady(page);
   await expect(page.getByTestId('styling-preview')).toContainText('Drawn from three sides');
   await expect(page.getByTestId('styling-preview')).toContainText('not a 3D render');
@@ -209,7 +209,7 @@ test('tech packs: a chosen design, assigned and sent; the flow moves forward; th
     await sql`insert into character_measurements (character_id, org_id, project_id, chest_cm, preferred_unit) values (${characterId}, ${org.orgId}, ${org.projectId}, 92, 'cm')`;
   });
   // A styling save to choose, made through the screen that makes them.
-  await page.goto('/designer/styling');
+  await page.goto('/designer/styling?tab=workspace');
   await pageReady(page);
   await page.getByTestId('styling-upload').setInputFiles({ name: 'look.png', mimeType: 'image/png', buffer: PNG });
   await page.getByTestId('styling-title').fill('Lead coat look');
@@ -314,7 +314,7 @@ test('at 390px nothing scrolls sideways on the Create screens', async ({ page, c
   await people(org);
   await page.setViewportSize({ width: 390, height: 844 });
   for (const [route, ready] of [['/designer/moodboards?tab=reference', 'mtm-moods'], ['/designer/made-to-measure', 'mtm-studio'],
-    ['/designer/measurements', 'ml-summary'], ['/designer/styling', 'styling'], ['/designer/tech-packs', 'tech-packs']] as const) {
+    ['/designer/measurements', 'ml-summary'], ['/designer/styling?tab=workspace', 'styling'], ['/designer/tech-packs', 'tech-packs']] as const) {
     await page.goto(route);
     await expect(page.getByTestId(ready)).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
