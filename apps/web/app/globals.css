@@ -7744,6 +7744,10 @@ th.spec-table__base-col { background: var(--rule-strong); }
   padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md);
 }
 .moodboards__create-row { display: flex; align-items: flex-end; gap: var(--space-lg); flex-wrap: wrap; }
+/* Name, character and Create on ONE row: the global `.field--wide` (width 100%) put each on a line of its own, and the
+   form took the top of the page (8 December 2026). It still wraps on a narrow screen. */
+.moodboards__create-row .field--wide { width: auto; flex: 2 1 260px; }
+.moodboards__create { padding: var(--space-md) var(--space-lg); gap: var(--space-sm); }
 
 .moodboards__orphan-count {
   font-family: var(--font-mono); font-size: var(--size-micro); color: var(--warn-ink);

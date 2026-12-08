@@ -20,6 +20,20 @@
 .ss-ab a:hover { background: #efe7ff; }
 .ss-hero { margin-bottom: 4px; }
 .ss-hero .ss-top { margin-bottom: 18px; }
+/* In his frame the head line, crumbs and menu row already sit above this head, so it is drawn tighter (8 December
+   2026: sir found the top of some pages took half the screen): his title at 30px, not 46; the ask box, its hints and
+   his bar of figures with less padding. Nothing in it is removed. */
+.sv-root .ss-hero .ss-wrap { padding-top: 10px; }
+.sv-root .ss-hero .ss-top { margin-bottom: 10px; align-items: center; }
+.sv-root .ss-hero .ss-top h1 { font-size: 30px; }
+.sv-root .ss-hero .ss-cmp { margin-bottom: 10px; }
+.sv-root .ss-hero .ss-bx { padding: 8px 12px; border-radius: 16px; }
+.sv-root .ss-hero .ss-bx textarea { padding: 2px 6px 6px; min-height: 26px; }
+.sv-root .ss-hero .ss-hints { margin-top: 8px; }
+.sv-root .ss-hero .ss-ab { margin-bottom: 8px; }
+.sv-root .ss-hero .ss-ab a { padding: 6px 12px; }
+.sv-root .ss-hero .ss-ab b { font-size: 18px; }
+.sv-root .ss-hero + .ss-wrap { padding-top: 8px; }
 
 /*
  * HIS SCENE CARDS (his `s2`), drawn over the studio's own `.scene-card`: a white
