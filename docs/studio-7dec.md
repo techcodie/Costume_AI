@@ -55,6 +55,12 @@ Every one of his 69 menu pages was screenshotted beside the app's at 1440x900, t
 - **Pictures.** His pages are full of photographs. Pictures are never committed, so the demo seed now loads his own from his file at seed time (tier T: the poster, the cast's faces, freelancers' faces and workroom photos, a few garments with no brand mark), and fills his 7 December pages with sample rows (tier U).
 - **Menu.** Budgeting opens one production's budget, his page; it links to every production's and the plan.
 - **Rebuilt to his design:** Design customizations and styling (his shop of customisable garments, 0180), Settings (his left list of eight sections, 0181), Send proposal (his document editor with the compliance checklist, 0182).
+- **Second pass (8 December):**
+  - his top bar is 46px in his 7 December stylesheet; the frame's sticky menu row and side menu still sat at the old 66px, so the row covered the first 20px of every page (an announcement's Dismiss could not be clicked) and left a gap above it. Every sticky offset is now written from one value (`--sv-bar-h`);
+  - Send proposal opens on the current production's proposal, as his page opens in the editor; `?pick=1` lists every production;
+  - Demo Studio: the Send proposal demo shows the editor as built, and Proposal templates is a demo with steps (41 drawn, 3 Coming soon);
+  - the demo's Tailor Requests directory has six workshops (tier U adds five, rated only by stored reviews);
+  - Scene Research's story arc printed every scene's slug under the chart, and on a spec script they collided; labels now print where they fit, always for the chosen scene, and each column names its scene on hover.
 - **Still different, and why:**
   - the crumbs row (Back · production · page) stays: it carries the production switcher his pages put inside themselves; seven specs and every production-scoped page read it;
   - the guide band under the head on older pages stays: it is his earlier design and each person can hide it;
