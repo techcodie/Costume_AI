@@ -409,6 +409,12 @@ const NOT_A_TOKEN: ReadonlyArray<readonly [string, string]> = [
   ['components/about/demo/stages-ss.tsx', '#cfc9ff'],
   ['components/about/demo/stages-ss.tsx', '#f7f5ff'],
   ['components/about/demo/stages-ss.tsx', '#fff5f6'],
+  /* Sir's 7 December Send proposal: his score ring (`ring()`), its three level colours, its track and its figure, as he drew them. */
+  ['components/proposal/ProposalSide.tsx', '#0f8f57'],
+  ['components/proposal/ProposalSide.tsx', '#1a1a1a'],
+  ['components/proposal/ProposalSide.tsx', '#d6336c'],
+  ['components/proposal/ProposalSide.tsx', '#d98a00'],
+  ['components/proposal/ProposalSide.tsx', '#eee9dc'],
 ];
 
 function tsxFiles(dir: string, found: string[] = []): string[] {

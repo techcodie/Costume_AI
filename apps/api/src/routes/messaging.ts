@@ -9,7 +9,7 @@
  *   POST /v1/care/messages                       {subject, body, contact, page} → the care address, Reply-To the person
  *   POST /v1/care/calls                          {topic, date, time, minutes, timeZone, name, email, page} → the care address and the requester, each with an .ics
  *   GET  /v1/talent/:id/messages                 POST /v1/talent/:id/messages {body} → the freelancer's email, Reply-To the sender
- *   POST /v1/projects/:id/proposal/send          → the house contact's email; the proposal is sent when the mail is
+ *   POST /v1/projects/:id/proposal/send          {message?} → the house contact's email; the proposal is sent when the mail is
  *
  * Every send answers with the mail's id; the screen asks `/v1/mail/:id/status`
  * and says queued, sent or failed — never "sent" before it was.
@@ -258,13 +258,22 @@ export function registerMessaging(app: FastifyInstance, orgRoute: OrgRouteWrappe
     const [house] = await tx<{ name: string; email: string | null; contact: string | null }[]>`
       select h.name, hp.email, hp.contact_name as contact from production_houses h left join house_profiles hp on hp.house_id = h.id where h.id = ${p.production_house_id}::uuid`;
     if (house?.email == null) return reply.code(409).send({ error: `${house?.name ?? 'The house'} has no contact email. Add one to its profile, then send.` });
+    // Sir's 7 December Send proposal has a Message box: the designer's own words, in the same mail, above the link.
+    const rawMessage = (request.body as { message?: unknown } | null)?.message;
+    if (rawMessage !== undefined && rawMessage !== null && typeof rawMessage !== 'string') return reply.code(400).send({ error: 'message must be text' });
+    const message = typeof rawMessage === 'string' ? rawMessage.trim() : '';
+    if (message.length > 2000) return reply.code(400).send({ error: 'message may be at most 2000 characters' });
     const [me] = await tx<{ email: string; name: string }[]>`select email, coalesce(display_name, email) as name from users where id = ${membership.userId}::uuid`;
     const mailId = await enqueueMail(tx, membership, {
       to: house.email, kind: 'notify', replyTo: me?.email ?? null,
       ...layout({
         subject: `Costume design proposal — ${p.title}`,
         heading: `${me?.name ?? 'Your costume designer'} sends the proposal for ${p.title}`,
-        paragraphs: [`${house.contact === null ? 'Hello' : `Dear ${house.contact}`},`, 'The costume design proposal is ready. Reply to this mail with any questions.'],
+        paragraphs: [
+          `${house.contact === null ? 'Hello' : `Dear ${house.contact}`},`,
+          ...(message === '' ? [] : [message]),
+          'The costume design proposal is ready. Reply to this mail with any questions.',
+        ],
         button: { label: 'Open the proposal', href: `${options.publicUrl}/projects/${id}/proposal/print` },
       }),
     });

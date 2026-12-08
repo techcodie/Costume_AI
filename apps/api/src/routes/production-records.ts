@@ -348,15 +348,19 @@ export async function settleProposalSend(tx: OrgTx, projectId: string): Promise<
   return { mailId: p.send_mail_id, state: mail.status, error: mail.last_error };
 }
 
-async function readProposal(tx: OrgTx, projectId: string): Promise<Record<string, unknown> | null> {
+export async function readProposal(tx: OrgTx, projectId: string): Promise<Record<string, unknown> | null> {
   const sending = await settleProposalSend(tx, projectId);
   const row = await readProposalRow(tx, projectId);
   return row === null ? null : { ...row, sending };
 }
 
 async function readProposalRow(tx: OrgTx, projectId: string): Promise<Record<string, unknown> | null> {
-  const [p] = await tx<{ id: string; intro: string | null; sections_off: string[]; status: string; sent_at: Date | null }[]>`
-    select id, intro, sections_off, status, sent_at from proposals where project_id = ${projectId}::uuid`;
+  const [p] = await tx<{
+    id: string; intro: string | null; sections_off: string[]; status: string; sent_at: Date | null;
+    title: string | null; template_key: string | null; body_pages: unknown; body_saved_at: Date | null; watermark: string | null; signing_checks: string[];
+  }[]>`
+    select id, intro, sections_off, status, sent_at, title, template_key, body_pages, body_saved_at, watermark, signing_checks
+    from proposals where project_id = ${projectId}::uuid`;
   if (p === undefined) return null;
   const steps = await tx<{ client_id: string; when_text: string | null; what: string | null; detail: string | null }[]>`
     select client_id, when_text, what, detail from proposal_timeline_steps where proposal_id = ${p.id}::uuid order by position, created_at, id`;
@@ -367,6 +371,14 @@ async function readProposalRow(tx: OrgTx, projectId: string): Promise<Record<str
     timeline: steps.map((s) => ({ id: s.client_id, when: s.when_text ?? '', what: s.what ?? '', detail: s.detail ?? '' })),
     sentOn: p.sent_at === null ? '' : new Date(p.sent_at).toISOString().slice(0, 10),
     status: p.status,
+    // 0182 · sir's 7 December Send proposal: the edited document, written only by routes/proposal-editor.ts.
+    // The save above never touches these, so a save from the records tab cannot put back an older document.
+    title: p.title,
+    templateKey: p.template_key,
+    body: Array.isArray(p.body_pages) ? p.body_pages : null,
+    bodySavedAt: p.body_saved_at === null ? null : new Date(p.body_saved_at).toISOString(),
+    watermark: p.watermark,
+    signingChecks: p.signing_checks,
   };
 }
 

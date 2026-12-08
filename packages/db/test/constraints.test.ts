@@ -15471,6 +15471,15 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        * total: an unset name is admitted on purpose, and a blank or over-long one goes FALSE AND … = FALSE.
        */
       'users_call_name_usable',
+      /*
+       * 0182 · sir's 7 December Send proposal. Every nullable column opens on IS NULL (a title, a template, the pages, a
+       * watermark); the pages are judged through CASE on jsonb_typeof, so a non-array is FALSE rather than an error;
+       * "saved whole" compares two IS NULLs, which are total; the signing checks are NOT NULL and say IS NOT NULL first
+       * (an array holding a NULL is not contained by the list, so it is refused too). One refusal test each below, and
+       * a test watching every NULL be accepted.
+       */
+      'proposals_title_usable', 'proposals_template_known', 'proposals_body_pages_list', 'proposals_body_saved_whole',
+      'proposals_watermark_known', 'proposals_signing_checks_known',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
@@ -15483,5 +15492,67 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       + 'NULL — a CHECK is satisfied by UNKNOWN, not only by TRUE — then add it '
       + 'to AUDITED with a test that watches it reject a row. See docs/parser-design.md §3.',
     ).toEqual([]);
+  });
+});
+
+describe("sir's 7 December Send proposal (0182): the edited document's columns refuse their bad rows, by name", () => {
+  let n = 0;
+  /** A fresh production and its proposal row for each case: proposals are one per production. */
+  const proposal = async (): Promise<string> => {
+    n += 1;
+    const [p] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, ${`Editor rig ${n}`}) returning id`;
+    const [pr] = await sql<{ id: string }[]>`insert into proposals (org_id, project_id, created_by) values (${ORG}, ${p?.id ?? ''}, ${userId}) returning id`;
+    return pr?.id ?? '';
+  };
+  const pages = (value: unknown) => JSON.stringify(value);
+
+  it('a title is words, up to 200 characters', async () => {
+    const id = await proposal();
+    await expectCheckViolation('proposals_title_usable', () => sql`update proposals set title = '  ' where id = ${id}`);
+    await expectCheckViolation('proposals_title_usable', () => sql`update proposals set title = ${'x'.repeat(201)} where id = ${id}`);
+  });
+
+  it('a template is one of his twelve', async () => {
+    const id = await proposal();
+    await expectCheckViolation('proposals_template_known', () => sql`update proposals set template_key = 'sitcom' where id = ${id}`);
+  });
+
+  it('the pages are a list of 1 to 60 strings, and nothing else', async () => {
+    const id = await proposal();
+    const set = (v: string) => () => sql`update proposals set body_pages = ${v}::text::jsonb, body_saved_at = now() where id = ${id}`;
+    await expectCheckViolation('proposals_body_pages_list', set(pages('<p>one page, not a list</p>')));
+    await expectCheckViolation('proposals_body_pages_list', set(pages({ page: '<p>x</p>' })));
+    await expectCheckViolation('proposals_body_pages_list', set(pages([])));
+    await expectCheckViolation('proposals_body_pages_list', set(pages(['<p>a</p>', 7])));
+    await expectCheckViolation('proposals_body_pages_list', set(pages(['<p>a</p>', null])));
+    await expectCheckViolation('proposals_body_pages_list', set(pages(Array.from({ length: 61 }, () => '<p>x</p>'))));
+    await expectCheckViolation('proposals_body_pages_list', set(pages(Array.from({ length: 12 }, () => 'x'.repeat(60000)))));
+  });
+
+  it('pages are saved with their time, and a time names pages', async () => {
+    const id = await proposal();
+    await expectCheckViolation('proposals_body_saved_whole', () => sql`update proposals set body_pages = ${pages(['<p>a</p>'])}::text::jsonb where id = ${id}`);
+    await expectCheckViolation('proposals_body_saved_whole', () => sql`update proposals set body_saved_at = now() where id = ${id}`);
+  });
+
+  it('a watermark is one of his four marks', async () => {
+    const id = await proposal();
+    await expectCheckViolation('proposals_watermark_known', () => sql`update proposals set watermark = 'TOP SECRET' where id = ${id}`);
+  });
+
+  it('the signing checks name only his six items, and hold no NULL', async () => {
+    const id = await proposal();
+    await expectCheckViolation('proposals_signing_checks_known', () => sql`update proposals set signing_checks = ${sql.array(['parties', 'lunch'])} where id = ${id}`);
+    await expectCheckViolation('proposals_signing_checks_known', () => sql`update proposals set signing_checks = array['gstin', null]::text[] where id = ${id}`);
+  });
+
+  it('every NULL the columns allow is accepted, and a whole document is accepted, so each refusal above is its CHECK', async () => {
+    const id = await proposal();
+    await expect(sql`update proposals set title = null, template_key = null, body_pages = null, body_saved_at = null, watermark = null where id = ${id}`).resolves.toBeDefined();
+    await expect(sql`update proposals set title = 'Monsoon Letters · costume proposal', template_key = 'film',
+      body_pages = ${pages(['<h1>Feature film proposal</h1>', '<h2>Terms</h2><p>x</p>'])}::text::jsonb, body_saved_at = now(),
+      watermark = 'DRAFT', signing_checks = ${sql.array(['parties', 'deposit'])} where id = ${id}`).resolves.toBeDefined();
+    const [row] = await sql<{ n: number }[]>`select jsonb_array_length(body_pages)::int as n from proposals where id = ${id}`;
+    expect(row?.n).toBe(2);
   });
 });

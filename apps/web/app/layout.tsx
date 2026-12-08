@@ -35,6 +35,8 @@ import './studio-people.css';
 import './studio-s7-customize.css';
 /* Sir's 7 December Settings (his `.set` rules are in studio.css): our glue for his frame. */
 import './studio-s7-settings.css';
+/* Sir's 7 December Send proposal (his editor, his contract panel): our glue for his frame and his stored pages. */
+import './studio-s7-proposal.css';
 
 import { Suspense } from 'react';
 
