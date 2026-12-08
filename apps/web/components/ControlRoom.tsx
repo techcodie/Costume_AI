@@ -82,7 +82,7 @@ export function ControlRoom({ studio, role, initialTab }: { studio: string; role
 }
 
 /** A record link from the server's reference, through the registry; null when the reference is not one it can link. */
-function linkFor(ref: { kind: string; id: string; parent: string | null } | null): string | null {
+export function linkFor(ref: { kind: string; id: string; parent: string | null } | null): string | null {
   if (ref === null || !isEntityKey(ref.kind)) return null;
   try {
     return hrefFor(ref.kind, ref.id, ref.parent === null ? {} : { parent: ref.parent });
