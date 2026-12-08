@@ -11,6 +11,11 @@
  * (a free design's file, from the Studio's Design Studio library); Images
  * counts the pictures the designs carry. Users see a design once it is
  * Published.
+ *
+ * A "Design customization" design is a product of the Studio's Design
+ * customizations and styling shop (0180): its upload form and its Shop details
+ * keep what the shop card prints — a description, the sizes, what it can be
+ * customised with, the fabrics it comes in and a minimum order.
  */
 import { useState } from 'react';
 
@@ -25,6 +30,28 @@ import { DSC, uploadCmsImage, type DesignRow } from '../content';
 import { ago, colAt, cx, fmt, hue, inr, sum } from '../format';
 import { ConfirmBox, FormModal, useLayer } from '../layer';
 import { PageBar } from '../PageBar';
+import { OPTIONS, wordList } from '../../../lib/customize';
+
+/** What the Design customizations shop card prints (0180), as GET /api/admin/cms/designs answers it. */
+type ShopFields = { description?: string | null; sizes?: string[] | null; customiseWith?: string[] | null; fabrics?: string[] | null; minPieces?: number | null };
+const SHOP_CAT = 'Design customization';
+const SHOP_FIELDS = [
+  { k: 'description', l: 'Shop description (Design customization)', t: 'textarea' as const, ph: 'e.g. Breathable mesh jersey with a sporty fit' },
+  { k: 'sizes', l: 'Sizes, separated by commas', half: true, ph: 'S, M, L, XL, XXL' },
+  { k: 'fabrics', l: 'Fabrics it comes in, separated by commas', half: true, ph: 'Cotton jersey, Wool melton' },
+  { k: 'minPieces', l: 'Minimum order in pieces (0 if none)', t: 'number' as const, half: true },
+  ...OPTIONS.map((o) => ({ k: `with${o.key}`, l: `Customise with ${o.key}`, t: 'toggle' as const, half: true })),
+];
+/** The form's values as the shop details the API keeps; a list left empty is "not said". */
+const shopOf = (o: Record<string, unknown>): ShopFields => {
+  const min = Number(o['minPieces']);
+  const withs = OPTIONS.filter((x) => o[`with${x.key}`] === true).map((x) => x.key);
+  return {
+    description: String(o['description'] ?? '').trim() === '' ? null : String(o['description']).trim(),
+    sizes: wordList(String(o['sizes'] ?? '')), fabrics: wordList(String(o['fabrics'] ?? '')),
+    minPieces: Number.isInteger(min) && min > 0 ? min : null, customiseWith: withs.length === 0 ? null : withs,
+  };
+};
 
 export function DesignStudioPage(): React.ReactElement {
   const [load, reload] = useRead<{ rows: DesignRow[] }>('/api/admin/cms/designs');
@@ -52,9 +79,10 @@ export function DesignStudioPage(): React.ReactElement {
       fields={[
         { k: 'title', l: 'Title', half: true }, { k: 'cat', l: 'Category', t: 'select', o: DSC, half: true },
         { k: 'price', l: 'Price in rupees (0 for free)', t: 'number', half: true }, { k: 'status', l: 'Status', t: 'select', o: ['Published', 'Draft', 'In review'], half: true },
-        { k: 'img', l: 'Design image', t: 'file' },
+        { k: 'img', l: 'Design image (for a Design customization, a cut-out PNG or WebP takes colours on the garment only)', t: 'file' },
+        ...SHOP_FIELDS,
       ]}
-      vals={{ status: 'Draft', cat: DSC[0], price: 0 }}
+      vals={{ status: 'Draft', cat: DSC[0], price: 0, ...Object.fromEntries(OPTIONS.map((x) => [`with${x.key}`, true])) }}
       save={async (o) => {
         if (String(o['title'] ?? '').trim() === '') return 'Add a title';
         let image: string | null = null;
@@ -63,8 +91,23 @@ export function DesignStudioPage(): React.ReactElement {
           if (up.error !== null) return up.error;
           image = up.sha;
         }
-        const r = await send('/api/admin/cms/designs', 'POST', { title: o['title'], cat: o['cat'], price: Number(o['price']), status: o['status'], image });
+        const r = await send('/api/admin/cms/designs', 'POST', { title: o['title'], cat: o['cat'], price: Number(o['price']), status: o['status'], image,
+          ...(o['cat'] === SHOP_CAT ? { shop: shopOf(o) } : {}) });
         if (r.error !== null) return r.error;
+        toast('Saved');
+        done();
+        return null;
+      }} />,
+  );
+  // The shop card's details of a Design customization product (0180), edited on their own.
+  const shopDetails = (r: DesignRow & ShopFields): void => open(
+    <FormModal title="Shop details" sub={`${r.title} · what the Design customizations shop card prints`} label="Save" testId="cms-design-shop-form"
+      fields={SHOP_FIELDS}
+      vals={{ description: r.description ?? '', sizes: (r.sizes ?? []).join(', '), fabrics: (r.fabrics ?? []).join(', '), minPieces: r.minPieces ?? 0,
+        ...Object.fromEntries(OPTIONS.map((x) => [`with${x.key}`, (r.customiseWith ?? []).includes(x.key)])) }}
+      save={async (o) => {
+        const x = await send(`/api/admin/cms/designs/${r.id}`, 'PUT', { title: r.title, cat: r.cat, price: r.price, status: r.status, image: null, shop: shopOf(o) });
+        if (x.error !== null) return x.error;
         toast('Saved');
         done();
         return null;
@@ -98,6 +141,7 @@ export function DesignStudioPage(): React.ReactElement {
         onRow={edit}
         actions={[
           { l: 'Edit card', i: 'pen', fn: edit },
+          { l: 'Shop details', i: 'pen', fn: (r) => shopDetails(r as DesignRow & ShopFields), if: (r) => r.cat === SHOP_CAT },
           { l: 'Publish', c: 'ok', fn: (r) => void setStatus([r.id], 'Published', () => 'Published'), if: (r) => r.status !== 'Published' },
           { l: 'Unpublish', fn: (r) => void setStatus([r.id], 'Draft', () => 'Moved to draft'), if: (r) => r.status === 'Published' },
           { l: 'Delete', c: 'no', i: 'trash', ico: true, fn: remove },
