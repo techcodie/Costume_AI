@@ -160,3 +160,16 @@ test('the Research box asks the Research page', async ({ page, context }) => {
   await page.getByTestId('research-composer-run').click();
   await expect(page).toHaveURL(/\/research\?q=Mughal\+court\+dress|\/research\?q=Mughal%20court%20dress/);
 });
+
+test('on a 1366px laptop his top bar stays inside the window, and its bell still opens', async ({ page, context }) => {
+  const org = await seedOrg('studio-bar-1366');
+  await useSession(context, org);
+  // 1349 is a 1366px screen less Windows' 17px scrollbar, the width sir's window gives the page.
+  await page.setViewportSize({ width: 1349, height: 768 });
+  await page.goto('/designer');
+  await pageReady(page);
+  await expect(page.getByTestId('bell-button')).toBeAttached();
+  await expect.poll(() => cutOffAtRight(page, '.sv-tb')).toEqual([]);
+  await page.getByTestId('bell-button').click();
+  await expect(page.getByTestId('bell-panel')).toBeVisible();
+});

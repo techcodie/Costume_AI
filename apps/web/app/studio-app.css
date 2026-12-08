@@ -91,8 +91,10 @@
  */
 .sv-mrow .sv-cl { overflow-x: auto; scrollbar-width: thin; }
 .sv-mrow .sv-cluster { width: max-content; min-width: 100%; justify-content: safe center; }
-/* His top bar's row of utilities, the same way, where the window is narrower than it. */
-@media (max-width: 1280px) {
+/* His top bar's row of utilities, the same way, where the window is narrower than it. That is below about 1500px,
+   as for his menu row: a 1366px laptop (with Windows' 17px scrollbar, 1349) ran it off the edge, the bell and the plan
+   notice past the window (sir, 9 December 2026: "UI is bit breaking here"). */
+@media (max-width: 1500px) {
   .sv-tb .sv-tbr { min-width: 0; overflow-x: auto; scrollbar-width: thin; }
 }
 
