@@ -42,6 +42,7 @@ Status key: **built** (works on real data, tested), **next** (being built), **to
 | My Library | folders of everything uploaded, saved or made, with storage used | Commerce | built (0178 `library_saves`; the preview36 folders at `?tab=saved`) |
 | Plan a collection | redrawn: looks in the collection from Scene Studio; share to the team or WhatsApp; save to My Library | Commerce | built (0178 `collection_plan_versions`) |
 | Pinterest mood board | open a board: every pin, enlarged, with a remark, pushed to the plan | Commerce | built (0178 pin `remark`, `plan_slot`; the 26 November boards at `?tab=reference`) |
+| Design customizations and styling | a shop of garments to customise (photo, Customize with, price per piece, sizes, Make for), his design studio (garment, fabric, colours, prints, artwork, upload, text, embroidery, edit; front and back), Saved by folder, My designs | Customize | built (`/designer/styling`; 0180 shop fields on `cms_designs`, `design_customizations`, the `design_product` save; the try-on workspace at `?tab=workspace`) |
 
 ## Who builds what
 
@@ -52,6 +53,7 @@ Status key: **built** (works on real data, tested), **next** (being built), **to
 | Operations: Billing, Inventory | `web/s7-operations` | 0176 |
 | People: Discussion room, Tailor Requests, Freelance gigs | `web/s7-people` | 0177 |
 | Commerce: Marketplace, Shop, My Library, Plan a collection, Pinterest | `web/s7-commerce` | 0178 |
+| Customize: Design customizations and styling | `web/s7-customize` | 0180 |
 
 The rules are the ones `docs/cms.md` sets under "Adding to the CMS": his look exactly, every figure read from the database, rows keyed by identity, a refusal test for every CHECK, and a browser spec per group.
 
@@ -90,6 +92,12 @@ Collected as the groups found them.
 - Should a credit or debit note name the invoice it corrects?
 - Document numbers restart each calendar year (INV-2026-0001). Follow the financial year (April) instead?
 - The seller's name, address and GSTIN come from Account › Billing. Is that the right place?
+### Customize (Design customizations and styling)
+- His studio charges ₹120 a print, ₹250 an embroidery, ₹300 an all-over print and a surcharge per fabric. Should each product in the CMS carry its own charges, so the studio can total a price? Today it shows the product's price "from" and says the workshop quotes the rest.
+- Should "Ship to merchandise" turn a saved design into a Movie Merchandise product of the production it is made for? Merchandise draws its own garments (T-shirt, hoodie, cap…), not a photographed blazer, so it is drawn and disabled.
+- Should the shop's products also appear in the Design Studio library (they do today, as every published design does), or only here?
+- Should saved designs be the studio's (as now: everyone in the studio sees them) or each person's own?
+- His product pictures are cut-outs, so a colour tints only the cloth. Should the CMS ask for a transparent PNG for these products (it says so; it does not refuse a JPG)?
 ### About
 - Will real interviews (names and permission) replace the problem and change cards, so they can be shown as quotes?
 - Will a pilot production measure hours saved, so the banner's Impact view can show real figures?
