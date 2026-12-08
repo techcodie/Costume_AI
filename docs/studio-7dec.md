@@ -51,7 +51,7 @@ Every one of his 69 menu pages was screenshotted beside the app's at 1440x900, t
 - **The frame.** Pages built before his studio frame drew an older big title and a strip of notices above the page. They now draw his head line (icon tile, serif title, "group · descriptor", ✕ Close); the side menu stays folded to three items as his does; "Sample data" and a trial's days sit in his top bar; a stray "Saved" toast on every page load is gone.
 - **Pictures.** His pages are full of photographs. Pictures are never committed, so the demo seed now loads his own from his file at seed time (tier T: the poster, the cast's faces, freelancers' faces and workroom photos, a few garments with no brand mark), and fills his 7 December pages with sample rows (tier U).
 - **Menu.** Budgeting opens one production's budget, his page; it links to every production's and the plan.
-- **Rebuilt to his design:** Design customizations and styling (his shop of customisable garments), Settings (his left list of sections), Send proposal (his document editor with the compliance checklist).
+- **Being rebuilt to his design** (not merged yet): Design customizations and styling (his shop of customisable garments), Settings (his left list of sections), Send proposal (his document editor with the compliance checklist).
 - **Still different, and why:**
   - the crumbs row (Back · production · page) stays: it carries the production switcher his pages put inside themselves; seven specs and every production-scoped page read it;
   - the guide band under the head on older pages stays: it is his earlier design and each person can hide it;
