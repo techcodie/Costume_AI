@@ -187,10 +187,10 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
   prop: {
     k: 'prop', n: 'Send proposal', i: 'send', c: '#475569', cap: 'Pitch your costume plan to a producer.', home: '/designer/proposal', openId: 'workspace-proposal',
     items: [
-      item('Prepare a proposal', 'pen', 'Start from a template', '/designer/proposal', 'designer-proposal'),
-      item('Templates', 'file', 'Film, series, ad', '/designer/proposal', 'designer-proposal'),
-      item('Sent', 'send', 'Awaiting reply', '/designer/proposal', 'designer-proposal'),
-      item('Drafts', 'list', 'Unfinished proposals', '/designer/proposal', 'designer-proposal'),
+      item('Prepare a proposal', 'pen', 'Start from a template', '/designer/proposal?tab=prep', 'designer-proposal'),
+      item('Templates', 'file', 'Film, series, ad', '/designer/proposal?tab=tpl', 'designer-proposal'),
+      item('Sent', 'send', 'Awaiting reply', '/designer/proposal?tab=send', 'designer-proposal'),
+      item('Drafts', 'list', 'Unfinished proposals', '/designer/proposal?tab=drf', 'designer-proposal'),
     ],
   },
 };

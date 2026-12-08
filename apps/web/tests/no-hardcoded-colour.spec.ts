@@ -415,6 +415,36 @@ const NOT_A_TOKEN: ReadonlyArray<readonly [string, string]> = [
   ['components/proposal/ProposalSide.tsx', '#d6336c'],
   ['components/proposal/ProposalSide.tsx', '#d98a00'],
   ['components/proposal/ProposalSide.tsx', '#eee9dc'],
+  /* Sir's 7 December Design customizations and styling: his sixteen garment colours, his print artworks and the studio's
+     drawing colours, copied from his customisation studio as he drew them. A product's colour choices, not the app's design system. */
+  ['components/customize/CustomizeStudio.tsx', '#111111'],
+  ['components/customize/CustomizeStudio.tsx', '#1b3a5c'],
+  ['components/customize/CustomizeStudio.tsx', '#9a9a9a'],
+  ['components/customize/CustomizeStudio.tsx', '#d9dee6'],
+  ['components/customize/CustomizeStudio.tsx', '#e0b45a'],
+  ['components/customize/CustomizeStudio.tsx', '#e2703a'],
+  ['components/customize/CustomizeStudio.tsx', '#eef0f3'],
+  ['components/customize/CustomizeStudio.tsx', '#f3ead6'],
+  ['components/customize/CustomizeStudio.tsx', '#ffffff'],
+  ['components/customize/garment.tsx', '#111111'],
+  ['components/customize/garment.tsx', '#8a8a8a'],
+  ['components/customize/garment.tsx', '#ec7aa0'],
+  /* Sir's 7 December Settings: his usage meters' colours (one per meter, red when high) and his plan cards' gradients
+     (Plus, Gold, Platinum), as he drew them. */
+  ['components/settings/Billing.tsx', '#0e6a68'],
+  ['components/settings/Billing.tsx', '#14506a'],
+  ['components/settings/Billing.tsx', '#1b3a5c'],
+  ['components/settings/Billing.tsx', '#3a2a12'],
+  ['components/settings/Billing.tsx', '#3b4a5e'],
+  ['components/settings/Billing.tsx', '#5d7088'],
+  ['components/settings/Billing.tsx', '#8a5a14'],
+  ['components/settings/Billing.tsx', '#c48a2c'],
+  ['components/settings/Usage.tsx', '#0b7285'],
+  ['components/settings/Usage.tsx', '#0f8f57'],
+  ['components/settings/Usage.tsx', '#1b3a5c'],
+  ['components/settings/Usage.tsx', '#9b5fc0'],
+  ['components/settings/Usage.tsx', '#b3123f'],
+  ['components/settings/Usage.tsx', '#c0152f'],
 ];
 
 function tsxFiles(dir: string, found: string[] = []): string[] {

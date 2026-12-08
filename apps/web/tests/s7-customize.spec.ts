@@ -22,11 +22,11 @@ test('Design customizations and styling: the shop, the heart, the studio, a save
     const [tee] = await sql<{ id: string }[]>`
       insert into cms_designs (title, category, price_rupees, status, description, sizes, customise_with, fabrics, min_pieces)
       values (${`Mesh football tee ${tag}`}, 'Design customization', 2290, 'Published', 'Breathable mesh jersey with a sporty fit',
-        ${sql.array(['S', 'M', 'L', 'XL', 'XXL'])}, ${sql.array(['Print', 'Embroidery', 'Text', 'Colours', 'Fabric'])},
-        ${sql.array(['Cotton jersey', 'Wool melton'])}, 1) returning id`;
+        ${sql.array(['S', 'M', 'L', 'XL', 'XXL'])}::text[], ${sql.array(['Print', 'Embroidery', 'Text', 'Colours', 'Fabric'])}::text[],
+        ${sql.array(['Cotton jersey', 'Wool melton'])}::text[], 1) returning id`;
     const [polo] = await sql<{ id: string }[]>`
       insert into cms_designs (title, category, price_rupees, status, sizes, customise_with)
-      values (${`Contrast-trim polo ${tag}`}, 'Design customization', 2390, 'Published', ${sql.array(['S', 'M', 'L'])}, ${sql.array(['Print', 'Colours'])}) returning id`;
+      values (${`Contrast-trim polo ${tag}`}, 'Design customization', 2390, 'Published', ${sql.array(['S', 'M', 'L'])}::text[], ${sql.array(['Print', 'Colours'])}::text[]) returning id`;
     const [vesna] = await sql<{ id: string }[]>`
       insert into characters (org_id, project_id, normalized, canonical_name, scene_count)
       values (${org.orgId}::uuid, ${org.projectId}::uuid, 'VESNA', 'VESNA', 9) returning id`;
