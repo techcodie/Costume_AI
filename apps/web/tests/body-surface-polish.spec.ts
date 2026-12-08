@@ -26,12 +26,24 @@ const GRID_HEIGHT = 56;
 
 interface Coords { startX: number; startY: number; endX: number; endY: number }
 
+/*
+ * A click lands on a WHOLE pixel. Chromium reports a click's clientX/Y truncated, and the canvas can sit at a fractional
+ * offset (since sir's 7 December head line its top is at y = 564.578, measured). Aimed at the exact grid point, the
+ * click arrived up to a pixel short of it, and the canvas, which rounds to a tenth of a square, recorded 3.9 for 4. So
+ * the click aims at the whole pixel nearest the point, a quarter of a pixel in. That pixel is within half a pixel of
+ * the point, which rounds back to the point only while a tenth of a square is wider than a pixel. Asserted, not assumed.
+ */
 async function gridClick(page: Page, gx: number, gy: number): Promise<void> {
   const canvas = page.getByTestId('measurement-canvas-front');
   const box = await canvas.boundingBox();
   if (box === null) throw new Error('front canvas not found');
-  await canvas.click({ position: { x: (gx / GRID_WIDTH) * box.width, y: (gy / GRID_HEIGHT) * box.height } });
+  const perSquare = Math.min(box.width / GRID_WIDTH, box.height / GRID_HEIGHT);
+  expect(perSquare / 10, 'a tenth of a square is under a pixel, so no whole-pixel click can hit a grid point').toBeGreaterThan(1);
+  const x = Math.round(box.x + (gx / GRID_WIDTH) * box.width) + 0.25;
+  const y = Math.round(box.y + (gy / GRID_HEIGHT) * box.height) + 0.25;
+  await canvas.click({ position: { x: x - box.x, y: y - box.y } });
 }
+
 
 async function rig(page: Page): Promise<string> {
   await page.goto('/measurements/specs');

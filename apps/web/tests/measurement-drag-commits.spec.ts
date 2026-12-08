@@ -33,12 +33,24 @@ const GRID_HEIGHT = 56;
 
 interface Coords { startX: number; startY: number; endX: number; endY: number }
 
+/*
+ * A click lands on a WHOLE pixel. Chromium reports a click's clientX/Y truncated, and the canvas can sit at a fractional
+ * offset (since sir's 7 December head line its top is at y = 564.578, measured). Aimed at the exact grid point, the
+ * click arrived up to a pixel short of it, and the canvas, which rounds to a tenth of a square, recorded 3.9 for 4. So
+ * the click aims at the whole pixel nearest the point, a quarter of a pixel in. That pixel is within half a pixel of
+ * the point, which rounds back to the point only while a tenth of a square is wider than a pixel. Asserted, not assumed.
+ */
 async function gridClick(page: Page, gx: number, gy: number): Promise<void> {
   const canvas = page.getByTestId('measurement-canvas-front');
   const box = await canvas.boundingBox();
   if (box === null) throw new Error('front canvas not found');
-  await canvas.click({ position: { x: (gx / GRID_WIDTH) * box.width, y: (gy / GRID_HEIGHT) * box.height } });
+  const perSquare = Math.min(box.width / GRID_WIDTH, box.height / GRID_HEIGHT);
+  expect(perSquare / 10, 'a tenth of a square is under a pixel, so no whole-pixel click can hit a grid point').toBeGreaterThan(1);
+  const x = Math.round(box.x + (gx / GRID_WIDTH) * box.width) + 0.25;
+  const y = Math.round(box.y + (gy / GRID_HEIGHT) * box.height) + 0.25;
+  await canvas.click({ position: { x: x - box.x, y: y - box.y } });
 }
+
 
 /** A fresh specification with one measurement A–B from (2,4) to (12,4). */
 async function rig(page: Page): Promise<string> {
@@ -134,8 +146,21 @@ test.describe('a drag commits, whatever happens to the canvas in between', () =>
     const specId = await rig(page);
     const before = await stored(page, specId);
 
+    /* The whole gesture stays inside the viewport. While the button is held past its edge, Chromium scrolls the page
+       by itself, about 330px every 100ms for as long as the button is down (measured). The canvas then moves under a
+       pointer that has not moved. Since sir's 7 December head line the canvas starts low enough that (22, 8) fell 5px
+       below a 720px viewport, and the run went red by a varying few squares. So grid row 6 goes mid-viewport first,
+       and both ends of the drag are checked to be on screen. */
+    await page.evaluate(() => {
+      const r = document.querySelector('[data-testid="measurement-canvas-front"]')?.getBoundingClientRect();
+      if (r !== undefined) window.scrollBy({ top: r.top + (r.height * 6) / 56 - window.innerHeight / 2, behavior: 'instant' });
+    });
     const b = await markerB(page);
     const to = await pixelOf(page, 22, 8);
+    const view = page.viewportSize();
+    if (view === null) throw new Error('the page has no viewport');
+    expect(b.y, 'marker B is on screen, below the 46px bar').toBeGreaterThan(60);
+    expect(to.y, 'the drop point is on screen').toBeLessThan(view.height - 40);
     await page.mouse.move(b.x, b.y);
     await page.mouse.down();
     await page.mouse.move(to.x, to.y, { steps: 6 });
