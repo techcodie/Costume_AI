@@ -437,7 +437,7 @@ export function StudioShell({
                   <span className="sv-bn" data-bn="" data-testid="sidebar-profile-name">{me === null ? 'Guest workspace' : `${me.name}'s workspace`}</span>
                   <small className="sv-bwho" data-bwho="">
                     {me === null
-                      ? <><span className="sv-bw-r">Not signed in</span><Link href="/sign-in" className="sv-l"><u data-auth="login">Login</u></Link></>
+                      ? <><span className="sv-bw-r">Not signed in</span><Link href="/sign-in" className="sv-l" data-testid="sidebar-sign-in"><u data-auth="login">Login</u></Link></>
                       : <><span className="sv-bw-r">{me.roleLabel}</span><u data-signout="" role="button" tabIndex={0} onClick={signOut}
                           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') signOut(); }} data-testid="sidebar-sign-out">Sign out</u>
                           {me.plan === null ? null : <Link href="/plans" className="sv-l" data-testid="plan-chip"><u>{me.plan.name} plan ›</u></Link>}</>}

@@ -93,10 +93,15 @@ test.describe('every role, in the teacher\'s frame', () => {
     });
   }
 
-  test('signed out, / is the sign-in, with nowhere to go back to', async ({ browser }) => {
+  /* The teacher's page first, then the sign-in (8 December 2026): his 7 December file opens on About us · Home. */
+  test('signed out, / is the About page first, and its Login is the sign-in with nowhere to go back to', async ({ browser }) => {
     const { page, close } = await browserFor(browser, null);
     try {
       await page.goto('/');
+      await expect(page).toHaveURL(/\/about$/);
+      await expect(page.getByTestId('about-page')).toBeVisible();
+      await expect(page.getByTestId('sidebar-profile-name')).toHaveText('Guest workspace');
+      await page.getByTestId('sidebar-sign-in').click();
       await expect(page).toHaveURL(/\/sign-in$/);
       await expect(page.getByTestId('account-form')).toBeVisible();
     } finally {

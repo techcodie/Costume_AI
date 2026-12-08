@@ -160,8 +160,11 @@ test.describe('accounts for the eight roles', () => {
         await expect(page).toHaveURL(/\/sign-in/);
         await page.goto('/home');
         await expect(page.getByTestId('no-session')).toBeVisible();
-        // Signed out, `/` is the sign-in; with no `next`, signing in opens the role's own home.
+        // Signed out, `/` is the teacher's About page first. Its Login is the sign-in with no `next`,
+        // so signing in opens the role's own home.
         await page.goto('/');
+        await expect(page).toHaveURL(/\/about$/);
+        await page.getByTestId('sidebar-sign-in').click();
         await expect(page).toHaveURL(/\/sign-in$/);
         // The roles come first since Prompt 18; the account, not the card, decides where it lands.
         await hydratedForm(page, 'roles');
