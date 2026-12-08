@@ -121,9 +121,15 @@ test('Prepare a proposal: from the tab row and Send proposal, pick a production 
   await page.reload();
   await expect(page.getByTestId('proposal-status')).toHaveText(/^Sent \d/);
 
-  // The teacher's Send proposal (30 November 2026) opens the same picker as a page, which says where it stands.
+  // The teacher's Send proposal (7 December 2026) opens as a page straight onto the current production, and its
+  // Sent tab says where the proposal stands.
   await page.getByTestId('menu-prop').click();
   await page.getByTestId('workspace-proposal').click();
   await expect(page).toHaveURL(/\/designer\/proposal$/);
+  await expect(page.getByTestId('proposal-editor')).toHaveAttribute('data-project', org.projectId);
+  await page.getByTestId('proposal-tab-send').click();
+  await expect(page.locator(`[data-testid="proposal-sent-row"][data-project="${org.projectId}"]`)).toHaveAttribute('data-status', 'sent');
+  // Its picker, `?pick=1`, still says the same where it lists every production.
+  await page.goto('/designer/proposal?pick=1');
   await expect(page.locator(`[data-testid="proposal-pick"][data-project="${org.projectId}"]`).getByTestId('proposal-standing')).toHaveText(/^Sent \d/);
 });
