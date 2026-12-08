@@ -43,6 +43,7 @@ Status key: **built** (works on real data, tested), **next** (being built), **to
 | Plan a collection | redrawn: looks in the collection from Scene Studio; share to the team or WhatsApp; save to My Library | Commerce | built (0178 `collection_plan_versions`) |
 | Pinterest mood board | open a board: every pin, enlarged, with a remark, pushed to the plan | Commerce | built (0178 pin `remark`, `plan_slot`; the 26 November boards at `?tab=reference`) |
 | Design customizations and styling | a shop of garments to customise (photo, Customize with, price per piece, sizes, Make for), his design studio (garment, fabric, colours, prints, artwork, upload, text, embroidery, edit; front and back), Saved by folder, My designs | Customize | built (`/designer/styling`; 0180 shop fields on `cms_designs`, `design_customizations`, the `design_product` save; the try-on workspace at `?tab=workspace`) |
+| Settings | his left list of eight sections: General (with what the studio calls you), Account, Plan & billing, Usage, Team, Privacy, Notifications, Integrations | Settings | built (0181 `call_name`; a connection the app does not have yet says "Not connected yet") |
 | Send proposal | a paged A4 proposal editor (his toolbar, his paging), Compliance overview with a score ring, a contract checklist, a template library; tabs Prepare a proposal · Templates · Send · Drafts | Proposal | built (0182 the edited document on `proposals`; `/designer/proposal?tab=&project=`; the house's printed link is the saved document) |
 
 ## Compared with his design, page by page (8 December)
@@ -74,6 +75,7 @@ The designer demo sign-in is the development studio, which `pnpm demo:login` fil
 | People: Discussion room, Tailor Requests, Freelance gigs | `web/s7-people` | 0177 |
 | Commerce: Marketplace, Shop, My Library, Plan a collection, Pinterest | `web/s7-commerce` | 0178 |
 | Customize: Design customizations and styling | `web/s7-customize` | 0180 |
+| Settings | `web/s7-settings` | 0181 |
 | Proposal: Send proposal | `web/s7-proposal` | 0182 |
 
 The rules are the ones `docs/cms.md` sets under "Adding to the CMS": his look exactly, every figure read from the database, rows keyed by identity, a refusal test for every CHECK, and a browser spec per group.
@@ -125,6 +127,19 @@ Collected as the groups found them.
 - Should "Find designers in {city}" filter the directory by city?
 - Does he want a look book feature? His model and cast panel name one; the app reviews looks one by one.
 - Is "Transcripts for YouTube links" acceptable in place of "Scripts from YouTube links"? YouTube's terms forbid downloading the video.
+### Demo Studio
+- His Components demos showed hours, cost and era per type. Should types carry those fields, or is "pictures your studio adds" enough?
+- Leads: should the admin CMS's New → Won pipeline become a designer's own board?
+- Wish list: one list across shop, marketplace and freelancers with a running total? Today saves are separate.
+- Should Proposal templates and an MOU draft be built as their own pages? Neither existed when the demos were written.
+### Settings
+- Should a person be able to change their own role, as his "Change role" link suggests?
+- Hindi and Marathi interface: wanted? Today the app is English only.
+- WhatsApp, Google Drive and Google Calendar: which should be connected first?
+- Should the team have seat limits per plan ("5 of 5 seats")?
+- Two-step verification, Google sign-in, changing e-mail, deleting one's own account: needed?
+- His privacy switches (training on projects, history, retention, marketing consent, public profile): which should be stored?
+- Credit wallet and top-up packs, and yearly prices: are these planned?
 ### Send proposal
 - His AI chips are filled from the production's records here (introduction, budget table, dates), and no model writes. Does he want a model to draft proposal text, with the cost shown before it runs?
 - The clause starter texts are plain starting words with blanks where his figures were (advance %, kill fee, arbitration city). Should a lawyer write the studio's standard clauses?
