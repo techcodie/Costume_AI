@@ -105,6 +105,7 @@ import { registerCmsPeople } from './routes/cms-people.js';
 import { registerCmsSystem } from './routes/cms-system.js';
 import { registerCmsCommerce } from './routes/cms-commerce.js';
 import { registerCommerceStudio } from './routes/commerce-studio.js';
+import { registerDesignCustomizations } from './routes/design-customizations.js';
 import { registerCmsSite } from './routes/cms-site.js';
 import { registerOrgConsole } from './routes/org-console.js';
 import { registerOrgData } from './routes/org-data.js';
@@ -1124,6 +1125,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerCmsCommerce(app, orgRoute);
   // Sir's 7 December Studio, commerce (0178): the Marketplace's bookings, My Library, Share to team, the Shop's sellers.
   registerCommerceStudio(app, orgRoute, { storage, events, publicUrl: options.publicUrl ?? 'http://localhost:3000' });
+  // Sir's 7 December Design customizations and styling (0180): the shop, the productions it is made for, saved designs.
+  registerDesignCustomizations(app, orgRoute, storage);
   registerCmsSite(app, orgRoute, sql, { storage });
   // Update 5, Prompt 16a: the studio's control room.
   const presence = presenceFrom(options.environment ?? process.env, {

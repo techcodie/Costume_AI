@@ -15,6 +15,7 @@
  *   GET  /v1/library/folders/:key               a folder's newest 200 entries
  *   GET  /v1/library/saves?area=                saved items and their folders
  *   POST /v1/library/saves                      {kind, refId, folder} save (or move) a thing; its words are read from the thing
+ *                                               (kind design_product, 0180: the heart on Design customizations and styling)
  *   DELETE /v1/library/saves/:kind/:refId
  * Share to team:
  *   GET  /v1/share/team                         the studio's other members, to choose from
@@ -278,7 +279,7 @@ const FOLDERS: readonly FolderSpec[] = [
     sql: `select count(*)::int n, null::bigint bytes, max(created_at) last, (array_agg(folder || ' · ' || title order by created_at desc))[1:3] recent from library_saves where area = 'products'`,
     list: `select id, folder || ' · ' || title as name, 'Saved' as source, null::bigint as bytes, created_at as at,
              case kind when 'listing' then '/marketplace?item=own.' || ref_id when 'public_listing' then '/marketplace?item=pub.' || ref_id
-                       when 'shop_product' then '/shop?product=' || ref_id end as href
+                       when 'shop_product' then '/shop?product=' || ref_id when 'design_product' then '/designer/styling?view=saved' end as href
            from library_saves where area = 'products' order by created_at desc, id desc limit 200` },
   { key: 'collection-planner', name: 'Movie collection planner', group: 'Design', icon: 'layers', hint: 'Push a look from the planner',
     sql: `select count(*)::int n, null::bigint bytes, max(created_at) last, (array_agg(folder || ' · ' || title order by created_at desc))[1:3] recent from library_saves where area = 'plan'`,
@@ -303,10 +304,12 @@ const FOLDERS: readonly FolderSpec[] = [
 export const LIBRARY_FOLDER_KEYS = FOLDERS.map((f) => f.key);
 
 /* ══ saved items ══ */
-const SAVE_KINDS = ['listing', 'public_listing', 'shop_product', 'collection_look', 'collection_version', 'board'] as const;
+// design_product (0180): a published "Design customization" product, kept with the heart on Design customizations and styling.
+const SAVE_KINDS = ['listing', 'public_listing', 'shop_product', 'collection_look', 'collection_version', 'board', 'design_product'] as const;
 type SaveKind = (typeof SAVE_KINDS)[number];
 const AREA_OF: Record<SaveKind, 'products' | 'plan' | 'mood'> = {
   listing: 'products', public_listing: 'products', shop_product: 'products', collection_look: 'plan', collection_version: 'plan', board: 'mood',
+  design_product: 'products',
 };
 
 /** What a saved thing is called, read from the thing itself; null when the person cannot see it. */
@@ -323,6 +326,11 @@ async function savedWords(tx: OrgTx, kind: SaveKind, id: string): Promise<{ titl
     const [r] = await tx<{ v: { products: { id: string; name: string; brand: string; priceMinor: number }[] } }[]>`select app.shop_storefront() as v`;
     const p = (r?.v.products ?? []).find((x) => x.id === id);
     return p === undefined ? null : { title: p.name, subtitle: `Shop · ${p.brand}`, priceMinor: p.priceMinor };
+  }
+  if (kind === 'design_product') {
+    const [r] = await tx<{ v: { id: string; title: string; price: number }[] }[]>`select app.our_customizables() as v`;
+    const p = (r?.v ?? []).find((x) => x.id === id);
+    return p === undefined ? null : { title: p.title, subtitle: 'Design customization', priceMinor: p.price * 100 };
   }
   if (kind === 'collection_look') {
     const [r] = await tx<{ description: string | null; name: string | null; title: string; cost_minor: string }[]>`
