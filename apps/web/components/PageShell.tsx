@@ -307,10 +307,13 @@ export async function PageShell({
   const groups = ownSide ? applyToRoleGroups(toStudioGroups(sidebarFor(persona, me?.role)), site) : arrangeSide(STUDIO_SIDE, site);
   const bar = guest || (persona !== null && ROLE_MENUS[persona] !== undefined) ? applyToRoleBar(toStudioBar(menuFor(persona, me?.role)), site) : null;
   const visible = visibleNavKeys(persona, me?.role);
-  /* The item a page lights: its own key, or the sidebar key it falls under. His side menu names two pages anew. */
-  const studioLit = ownSide
-    ? currentSidebarKey(persona, me?.role, active) ?? active
-    : ({ 'graphic-designers': 'freelancers', 'ai-research': 'scene-research' } as Record<string, string>)[active] ?? sidebarKeyFor(active) ?? active;
+  /* The item a page lights: its own key, or the sidebar key it falls under. His side menu names three pages anew:
+     Freelancers, Scene Research, and Budgeting, whose item is `budget` (it opens /budget, 7 December) while
+     lib/nav.ts files every budget page under `budget-overview`. So the rename applies after that mapping too, or a
+     budget page lights nothing. */
+  const renamed: Record<string, string> = { 'graphic-designers': 'freelancers', 'ai-research': 'scene-research', 'budget-overview': 'budget' };
+  const filed = renamed[active] ?? sidebarKeyFor(active) ?? active;
+  const studioLit = ownSide ? currentSidebarKey(persona, me?.role, active) ?? active : renamed[filed] ?? filed;
   const roleDef = ROLES.find((r) => r.key === (persona ?? 'designer'));
   const roleLabel = roleDef === undefined ? 'Costume designer' : roleDef.label.charAt(0) + roleDef.label.slice(1).toLowerCase();
   /* The studio's plan beside Sign out ("Plus plan ›", Update 5 Prompt 11's chip): not for a guest — it is the studio's plan, not theirs. */
