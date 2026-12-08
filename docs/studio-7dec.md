@@ -114,7 +114,7 @@ Collected as the groups found them.
 - Should Marketplace owners be verified before "Verified ✓" shows on them?
 - Shop: does CostumeAI take a commission, and should buyers pay Instagram sellers through CostumeAI?
 - Should brands mark themselves as Instagram sellers, or only the admin team (the CMS form now has Sells on and the handle)?
-- Should his WhatsApp number +91-9730093536 be printed on the Marketplace and Shop pages?
+- Should the WhatsApp number in his design be printed on the Marketplace and Shop pages?
 - Should Shop products carry fabric, colour and embroidery options with prices, ratings and reviews, and a multi-item cart?
 - Plan a collection: build his look workspace (story days, palette, lookbook document) and stored look numbers next?
 - Pinterest: apply for a real Pinterest connection so pins can be imported?
