@@ -243,5 +243,9 @@ test('dangerouslySetInnerHTML appears only where the build log justifies it', ()
     .sort();
   // app/layout.tsx: THEME_BOOT, a fixed string from lib/themes.ts, carrying the nonce.
   // components/GarmentThumbnail.tsx: merchGarmentSvg's markup; every colour in it is re-emitted by `shade` as #rrggbb.
-  expect(uses).toEqual(['app/layout.tsx', 'components/GarmentThumbnail.tsx']);
+  // components/proposal/ProposalPages.tsx (8 December 2026, sir's proposal editor): each page is `cleanPage`'s
+  //   output (lib/proposal-page.ts), rebuilt node by node from PAGE_TAGS, so only allowed tags and tested
+  //   attribute values survive, scripts and frames are dropped, links are http(s) or mailto, and a picture's
+  //   address is the production's own image or a fixed data URI. The API admits the same list when it stores one.
+  expect(uses).toEqual(['app/layout.tsx', 'components/GarmentThumbnail.tsx', 'components/proposal/ProposalPages.tsx']);
 });
