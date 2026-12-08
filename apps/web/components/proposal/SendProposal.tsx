@@ -374,7 +374,7 @@ function DraftsView({ drafts, unread, onChanged }: { drafts: ProposalRow[]; unre
           const hasDoc = d.pages !== null;
           return (
             <div className="sv-pr-dc" key={d.projectId} data-testid="proposal-draft" data-project={d.projectId}>
-              <Link className="sv-pr-dp" href={address({ project: d.projectId, tab: 'prep' })} aria-label={`Edit ${proposalTitle(d)}`}><Mini colour={t?.colour ?? '#f4e9d5'} /></Link>
+              <Link className="sv-pr-dp" href={address({ project: d.projectId, tab: 'prep' })} aria-label={`Edit ${proposalTitle(d)}`}><Mini colour={t?.colour ?? null} /></Link>
               <div className="sv-pr-dm">
                 <b title={proposalTitle(d)}>{proposalTitle(d)}</b>
                 <small>

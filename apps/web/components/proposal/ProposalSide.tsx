@@ -236,9 +236,9 @@ function TemplateList({ templateKey, onTemplate, locked }: SideProps): React.Rea
   );
 }
 
-/** His `mini`: a template's small page. */
-export function Mini({ colour }: { colour: string }): React.ReactElement {
-  return <span className="sv-pr-mini" style={{ background: colour }} aria-hidden="true"><i /><i /><i className="sv-s" /><i /><i className="sv-s" /></span>;
+/** His `mini`: a template's small page, in the template's colour (none for a proposal that began from no template). */
+export function Mini({ colour }: { colour: string | null }): React.ReactElement {
+  return <span className="sv-pr-mini" style={colour === null ? undefined : { background: colour }} aria-hidden="true"><i /><i /><i className="sv-s" /><i /><i className="sv-s" /></span>;
 }
 
 /** His `viewFind`. */
