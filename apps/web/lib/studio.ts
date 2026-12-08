@@ -128,7 +128,7 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
   des: {
     k: 'des', n: 'Design Studio', i: 'pen', c: '#1a14b8', cap: 'Create looks, boards, fits and tech packs.', home: '/studio/design-studio',
     items: [
-      // His 4 December "Design customizations and styling" opens today's styling page until his new one is built.
+      // His 7 December Design customizations and styling: the shop of customisable products (the older workspace at ?tab=workspace).
       item('Design customizations and styling', 'box', 'Customise and style your looks', '/designer/styling', 'dh-styling'),
       item('Pinterest mood board', 'image', 'Write on the sheet, get a prompt', '/designer/moodboards', 'dh-moodboards'),
       item('Measurements library', 'layers', 'Saved body measurements', '/designer/measurements', 'dh-measurements'),
