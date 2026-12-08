@@ -42,6 +42,7 @@ Status key: **built** (works on real data, tested), **next** (being built), **to
 | My Library | folders of everything uploaded, saved or made, with storage used | Commerce | built (0178 `library_saves`; the preview36 folders at `?tab=saved`) |
 | Plan a collection | redrawn: looks in the collection from Scene Studio; share to the team or WhatsApp; save to My Library | Commerce | built (0178 `collection_plan_versions`) |
 | Pinterest mood board | open a board: every pin, enlarged, with a remark, pushed to the plan | Commerce | built (0178 pin `remark`, `plan_slot`; the 26 November boards at `?tab=reference`) |
+| Send proposal | a paged A4 proposal editor (his toolbar, his paging), Compliance overview with a score ring, a contract checklist, a template library; tabs Prepare a proposal · Templates · Send · Drafts | Proposal | built (0182 the edited document on `proposals`; `/designer/proposal?tab=&project=`; the house's printed link is the saved document) |
 
 ## Who builds what
 
@@ -52,6 +53,7 @@ Status key: **built** (works on real data, tested), **next** (being built), **to
 | Operations: Billing, Inventory | `web/s7-operations` | 0176 |
 | People: Discussion room, Tailor Requests, Freelance gigs | `web/s7-people` | 0177 |
 | Commerce: Marketplace, Shop, My Library, Plan a collection, Pinterest | `web/s7-commerce` | 0178 |
+| Proposal: Send proposal | `web/s7-proposal` | 0182 |
 
 The rules are the ones `docs/cms.md` sets under "Adding to the CMS": his look exactly, every figure read from the database, rows keyed by identity, a refusal test for every CHECK, and a browser spec per group.
 
@@ -96,3 +98,12 @@ Collected as the groups found them.
 - Should "Find designers in {city}" filter the directory by city?
 - Does he want a look book feature? His model and cast panel name one; the app reviews looks one by one.
 - Is "Transcripts for YouTube links" acceptable in place of "Scripts from YouTube links"? YouTube's terms forbid downloading the video.
+### Send proposal
+- His AI chips are filled from the production's records here (introduction, budget table, dates), and no model writes. Does he want a model to draft proposal text, with the cost shown before it runs?
+- The clause starter texts are plain starting words with blanks where his figures were (advance %, kill fee, arbitration city). Should a lawyer write the studio's standard clauses?
+- Should a proposal go to people other than the production house (directors, team, community, as his Send tab lists)? Today it goes only to the house's contact.
+- His Send attaches a PDF or Word file; the app mails a link to the printed proposal. Attach the file as well?
+- Should downloads be counted ("9 downloaded")? Nothing records them today.
+- Should per-person access (edit, comment, view) be built for a proposal, as his Access panel shows?
+- His Approvals named people who sign off inside the studio; the app shows the real steps (saved, sent, opened, decided). Does he want an internal sign-off before sending?
+- Upload a proposal: should an uploaded PDF or Word file be sendable to the house too?
