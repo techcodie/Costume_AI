@@ -946,39 +946,6 @@ export function formatCounts(c: Counts): string {
     .join('\n');
 }
 
-/* ── CLI · `pnpm seed:demo [--no-analyse]` ─────────────────────────────────── */
-
-const invokedDirectly = process.argv[1] !== undefined
-  && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-
-if (invokedDirectly) {
-  const pgPort = process.env['POSTGRES_PORT'] ?? '5432';
-  const ownerUrl = process.env['DATABASE_URL']
-    ?? `postgres://costume:costume@localhost:${pgPort}/costume`;
-  const minioPort = process.env['MINIO_PORT'] ?? '9000';
-  const storageConfig: StorageConfig = {
-    endpoint: process.env['S3_ENDPOINT'] ?? `http://localhost:${minioPort}`,
-    region: process.env['S3_REGION'] ?? 'us-east-1',
-    bucket: process.env['S3_BUCKET'] ?? 'costume-dev',
-    accessKeyId: process.env['S3_ACCESS_KEY_ID'] ?? 'costume',
-    secretAccessKey: process.env['S3_SECRET_ACCESS_KEY'] ?? 'costume-secret',
-  };
-  const analyse = !process.argv.includes('--no-analyse');
-
-  const { migrate, assertDatabaseReachable } = await import('@costume/db');
-  const { ensureBucket } = await import('@costume/api');
-
-  process.stdout.write(`demo seed → ${ownerUrl.replace(/\/\/[^@]*@/, '//…@')}\n`);
-  await assertDatabaseReachable(ownerUrl);
-  const applied = await migrate(ownerUrl);
-  if (applied.length > 0) process.stdout.write(`  applied ${applied.length} migration(s)\n`);
-  await ensureBucket(storageConfig);
-
-  const webPort = process.env['WEB_PORT'];
-  const result = await seedDemo(ownerUrl, storageConfig, { analyse, ...(webPort === undefined ? {} : { webOrigin: `http://localhost:${webPort}` }) });
-  process.stdout.write('\nrows for the demo org, read from the database:\n');
-  process.stdout.write(`${formatCounts(result)}\n`);
-}
 
 
 /* ── TIER G · the Tailor Network (prototype parity, Prompt 3) ───────────────── */
@@ -3027,4 +2994,39 @@ async function tierT(
   log(`  tier T  ${total} of sir's pictures placed from his design file — cover ${placed.cover} · cast ${placed.cast} · actors ${placed.actors} · `
     + `freelancer faces ${placed.faces} · workroom photos ${placed.workrooms} · designers' pieces ${placed.designers} · listing ${placed.listing} · `
     + `closet ${placed.closet} · catalogue ${placed.catalogue}${tail}`);
+}
+
+/* ── CLI · `pnpm seed:demo [--no-analyse]` — LAST in the file: a top-level await above a `const` reads it before
+   it is set (tier T's SIR_PICTURES did, and every run stopped there) ─────────────────────────────────── */
+
+const invokedDirectly = process.argv[1] !== undefined
+  && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (invokedDirectly) {
+  const pgPort = process.env['POSTGRES_PORT'] ?? '5432';
+  const ownerUrl = process.env['DATABASE_URL']
+    ?? `postgres://costume:costume@localhost:${pgPort}/costume`;
+  const minioPort = process.env['MINIO_PORT'] ?? '9000';
+  const storageConfig: StorageConfig = {
+    endpoint: process.env['S3_ENDPOINT'] ?? `http://localhost:${minioPort}`,
+    region: process.env['S3_REGION'] ?? 'us-east-1',
+    bucket: process.env['S3_BUCKET'] ?? 'costume-dev',
+    accessKeyId: process.env['S3_ACCESS_KEY_ID'] ?? 'costume',
+    secretAccessKey: process.env['S3_SECRET_ACCESS_KEY'] ?? 'costume-secret',
+  };
+  const analyse = !process.argv.includes('--no-analyse');
+
+  const { migrate, assertDatabaseReachable } = await import('@costume/db');
+  const { ensureBucket } = await import('@costume/api');
+
+  process.stdout.write(`demo seed → ${ownerUrl.replace(/\/\/[^@]*@/, '//…@')}\n`);
+  await assertDatabaseReachable(ownerUrl);
+  const applied = await migrate(ownerUrl);
+  if (applied.length > 0) process.stdout.write(`  applied ${applied.length} migration(s)\n`);
+  await ensureBucket(storageConfig);
+
+  const webPort = process.env['WEB_PORT'];
+  const result = await seedDemo(ownerUrl, storageConfig, { analyse, ...(webPort === undefined ? {} : { webOrigin: `http://localhost:${webPort}` }) });
+  process.stdout.write('\nrows for the demo org, read from the database:\n');
+  process.stdout.write(`${formatCounts(result)}\n`);
 }
