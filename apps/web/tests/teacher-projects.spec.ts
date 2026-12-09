@@ -11,7 +11,7 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { cutOffAtRight } from './cut-off';
+import { cutOffAtRight, squeezedText } from './cut-off';
 import { expectBreakdown, fixturePath, pageReady, seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 
@@ -207,3 +207,25 @@ test('a production’s page at a phone’s width: the title clears its tags, and
     return Math.min(...tags.map((t) => Math.round(title.y - ((t?.y ?? 0) + (t?.height ?? 0)))));
   }).toBeGreaterThanOrEqual(0);
 });
+
+/* On a 1366px laptop the question column had 295px beside the side menu, and his kinds of work stood three a row in
+   78px cards, "Fashion / product shoot" four lines tall (the UI sweep, 9 December 2026). Each of the sixteen holds its
+   name in two lines at most, at the width a laptop gives the page and at the edge of his own breakpoint. */
+for (const width of [1349, 1263]) {
+  test(`the wizard's kinds of work at ${width}px: every name in two lines at most`, async ({ page, context }) => {
+    const org = await seedOrg(`pc-wizard-${width}`);
+    await useSession(context, org);
+    await page.setViewportSize({ width, height: 768 });
+    await page.goto('/projects/new');
+    await pageReady(page);
+    const names = page.locator('[data-testid="pcw-type"] b');
+    await expect(names).toHaveCount(16);
+    await expect.poll(() => names.evaluateAll((bs) => bs.filter((b) => {
+      const s = getComputedStyle(b);
+      const line = Number.isNaN(parseFloat(s.lineHeight)) ? parseFloat(s.fontSize) * 1.2 : parseFloat(s.lineHeight);
+      return b.getBoundingClientRect().height > line * 2.5;
+    }).map((b) => b.textContent))).toEqual([]);
+    await expect.poll(() => squeezedText(page, 'main#main')).toEqual([]);
+    await expect.poll(() => cutOffAtRight(page, 'main#main')).toEqual([]);
+  });
+}
