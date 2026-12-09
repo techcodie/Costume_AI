@@ -25,6 +25,7 @@ import {
   type DirectoryHouse, type HouseStats, type ProductionFigures,
 } from '../../lib/hb';
 import { hrefFor } from '../../lib/entities';
+import { plural } from '../../lib/sizes';
 
 type Load = { state: 'loading' } | { state: 'failed' } | { state: 'ready'; houses: DirectoryHouse[]; figures: Map<string, ProductionFigures>; retired: number };
 type View = 'grid' | 'cat' | 'table';
@@ -163,7 +164,7 @@ export function HouseDirectory({ initial }: { initial?: DirectoryRead }): React.
               <div className="hb-empty" style={{ padding: '2px 0' }}>{s.mixed ? 'Its productions budget in more than one currency.' : s.unreadable > 0 ? 'A budget could not be read just now.' : 'No target set yet — open the budget to set one.'}</div>
             )}
             <div className="hb-row hb-mono" style={{ fontSize: 11, color: 'var(--hb-mut)' }}>
-              <span>{h.payDays !== null ? `Pays in ~${h.payDays} days` : 'Payment time unknown'}</span><span className="hb-sp" /><span>{s.costumes} costumes</span>
+              <span>{h.payDays !== null ? `Pays in ~${h.payDays} days` : 'Payment time unknown'}</span><span className="hb-sp" /><span>{plural(s.costumes, 'costume')}</span>
             </div>
           </>
         ) : <div className="hb-empty" style={{ padding: '2px 0' }}>No projects with you yet — add one to start a budget.</div>}
@@ -291,7 +292,7 @@ function Kpis({ houses, stats }: { houses: DirectoryHouse[]; stats: Map<string, 
   return (
     <div className="hb-kpis" data-testid="hb-house-kpis">
       <div className="hb-kpi"><div className="hb-l">Production houses</div><div className="hb-v" data-testid="hb-kpi-houses">{houses.length}</div><div className="hb-n">{active} active · {houses.length - active} prospects</div></div>
-      <div className="hb-kpi"><div className="hb-l">Projects</div><div className="hb-v">{all.reduce((n, s) => n + s.n, 0)}</div><div className="hb-n">{all.reduce((n, s) => n + s.scenes, 0)} scenes · {all.reduce((n, s) => n + s.chars, 0)} characters</div></div>
+      <div className="hb-kpi"><div className="hb-l">Projects</div><div className="hb-v">{all.reduce((n, s) => n + s.n, 0)}</div><div className="hb-n">{plural(all.reduce((n, s) => n + s.scenes, 0), 'scene')} · {plural(all.reduce((n, s) => n + s.chars, 0), 'character')}</div></div>
       <div className="hb-kpi"><div className="hb-l">Total target budget</div><div className="hb-v">{cur !== null && target > 0 ? short(target, cur) : '—'}</div>
         <div className="hb-n">{many ? 'in more than one currency' : cur !== null && plan > 0 ? `${short(plan, cur)} planned` : 'no targets set yet'}</div></div>
       <div className="hb-kpi"><div className="hb-l">Paid so far</div><div className="hb-v">{cur !== null ? short(paid, cur) : '—'}</div>

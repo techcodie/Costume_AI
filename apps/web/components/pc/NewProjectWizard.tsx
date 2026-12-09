@@ -37,6 +37,7 @@ import { saveRecord } from '../../lib/use-record';
 import { blankDraft, detailsFrom, wardrobeRupees, type Draft } from '../../lib/pc-brief';
 import { newId } from '../../lib/new-id';
 import { hrefFor } from '../../lib/entities';
+import { plural } from '../../lib/sizes';
 
 export interface WizardHouse { id: string; name: string; city: string | null }
 
@@ -414,7 +415,7 @@ export function NewProjectWizard({ houses, initialType, initialHouseId, today, e
           <div className="pc-fld"><textarea aria-label="Remarks" value={d.remarks} onChange={(e) => set('remarks', e.target.value)} data-testid="pcw-remarks"
             placeholder="e.g. Period accuracy matters more than budget. Lead actor is travelling until January." /></div>
           <div className="pc-mono pc-mut" style={{ fontSize: 12, margin: '6px 0 14px' }}>
-            {[d.type, d.title, d.genre, d.lang, d.era, d.house, d.city, d.director, d.lead, d.email, d.phone, d.wa, d.fitting, d.shoot].filter((x) => x !== '').length} answers · {d.members.length} members · {d.cast.length} cast</div>
+            {plural([d.type, d.title, d.genre, d.lang, d.era, d.house, d.city, d.director, d.lead, d.email, d.phone, d.wa, d.fitting, d.shoot].filter((x) => x !== '').length, 'answer')} · {plural(d.members.length, 'member')} · {d.cast.length} cast</div>
           <button type="button" className="pc-pri" style={{ width: '100%', marginBottom: 8 }} onClick={() => { void create(); }} disabled={saving} data-testid="pcw-create">{saving ? 'Saving…' : edit === null ? 'Create project' : 'Save the brief'}</button>
           <button type="button" style={{ width: '100%', marginBottom: 8 }} onClick={() => window.print()} data-testid="pcw-brief-pdf">⬇ Download brief (PDF)</button>
           <button type="button" className="pc-ghost" style={{ width: '100%' }} onClick={() => setStep(5)}>← Back</button>

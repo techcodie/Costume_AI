@@ -35,6 +35,7 @@ import { Fragment, useMemo, useState } from 'react';
 import type { BudgetResponse, CostumeView, LookEstimate } from '../lib/api';
 import { approx, money } from '../lib/money';
 import { MOOD } from '../lib/tokens';
+import { plural } from '../lib/sizes';
 
 /**
  * Where the money is, as the mock's donut.
@@ -996,7 +997,7 @@ export function BudgetPanel({
                           <>Worn in 1 scene, so the whole estimate sits there. Nothing to allocate.</>
                         ) : (
                           <>
-                            Worn in {c.sceneCount} scenes —{' '}
+                            Worn in {plural(c.sceneCount, 'scene')} —{' '}
                             <b>{approx(Math.floor(c.total / c.sceneCount), currency)}</b>{' '}
                             allocated per scene. An allocation, not a per-scene cost.
                           </>
