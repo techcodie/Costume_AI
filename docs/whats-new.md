@@ -9,12 +9,13 @@ lines.
 
 ## December 2026
 
+- Video Analysis, in Content Studio: add a video (an uploaded file plays in your browser and only its name is saved) or a YouTube link, then its transcript: paste it, import a .srt, .vtt or .txt file, bring one from Video transcription, or listen while it plays. The page counts the words, lines, length and pace, who speaks and how much from the names in your transcript, and the garments it mentions, and says these are counted from your text. A model writes an analysis (summary, themes, tone, structure, key moments and notes for the costume designer), an estimate of how many people speak, shown beside your own count, and a new script in the format you choose, revised with your remarks; each says which model wrote it and when. Analyses are saved for the studio. Garments seen on screen are not read yet.
 - Characters are photo cards: the character's photo across the top (or their initial), their standing, the phone from their Identity tab with a WhatsApp button when the number has its country code, their production, and how many scenes, costumes and measurements they have. "Add cast photos" takes a zip, a folder or photos and matches each file to a character by its name; you see the matches before anything is saved.
 - A production's poster is the cover of its page, with its kind of work, its status and its name on it, and a strip across the top of its card on Projects. Add or change it under the cover.
 - Plan a collection for movie, in My Space: the looks a film needs, each with its character or the ensemble, the scene, the look, the garments, the cost and how far along it is. The page adds up the looks, characters, garments, planned cost, the budget left and how many are ready, and downloads the plan as a spreadsheet.
 - The Notepad, in the top bar: write or dictate a note (dictation needs a browser that offers it), tag it with a production, a character or a mood board, and see it as bullet points, a checklist or a document made from your own words. Open a note to change it, copy it, download it, print it, pin it or share it with the team.
 - Movie Merchandise has four tabs: Shop designs (coming soon), My selected movie merchandise, My movie merchandise library and Plan your movie merchandise. Select a design in your library and it collects on My selected.
-- The menus follow the 4 December design: Movie Merchandise, Design customizations and styling, Pinterest mood board and Plan a collection for movie. Design Mapping, Video Analysis and Shop designs say Coming soon.
+- The menus follow the 4 December design: Movie Merchandise, Design customizations and styling, Pinterest mood board and Plan a collection for movie. Design Mapping and Shop designs say Coming soon.
 - In the Shop menu, Fabrics and Embroidery & zari open the Shop on that kind.
 
 ## November 2026

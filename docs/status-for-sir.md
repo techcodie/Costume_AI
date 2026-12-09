@@ -26,7 +26,7 @@ Every page was also photographed at a phone's width. Where a phone cut something
 ## Works in part
 
 - **Design Mapping.** Everything above works. The design map itself (rays with colours, pictures and notes for each character and scene) says "Coming soon".
-- **Video Analysis.** Turning a video or a recording into text works. Counting speakers, listing garments and writing a script from it are not built; the menu item says "Coming soon". On the live site, video also needs one program installed on the server.
+- **Video Analysis.** Your six steps work: the video or YouTube link, the transcript, the analysis, the speakers, the garments and the script. Words, speakers and garments are counted from the transcript, and the page says so. The analysis, the speaker estimate and the script are written by an AI model, and each says which one and when; the estimate sits next to your own speaker count and never replaces it. Not built: garments seen on screen, which needs the video's pictures read by a model. On the live site, transcribing a video still needs one program installed on the server.
 - **Pinterest mood board.** Boards, Pinterest import and making images work. Your new three steps (a plan sheet, then a prompt, then images) are not built yet.
 - **Movie Merchandise ▸ Shop designs** says "Coming soon" until we have your real products. The products in your file are examples.
 - **Notepad.** Attaching a file is not in yet. Table and Summary are left out: they would need an AI to write them, and the other three forms come only from your own words.
