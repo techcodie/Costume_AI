@@ -79,7 +79,7 @@ export const SOON_BUILT: Readonly<Record<string, string>> = {
   'merchandise-selected': '/merchandise/selected',
   // His Shop designs: the catalogue sir's CMS publishes (Movie Merchandise).
   'merchandise-shop': '/merchandise/shop',
-  // His Design Mapping, a module of his Scene Research (its design map itself is still Coming soon inside it).
+  // His Design Mapping, a module of his Scene Research, its design map included (0184).
   'design-mapping': '/scene-research?mod=design',
   // His 7 December Demo Studio, built 8 December 2026 with every demo's words checked against the app.
   'demo-studio': '/about/demo',

@@ -8,16 +8,18 @@
  * What a designer writes is stored (0163) and every write takes the API's whole answer back, as the rest of Scene
  * Research does: an answer per scene, an activity ticked, a genre segment rewritten. His framework's words are his
  * (lib/design-mapping-content.ts). The design map, his editor of rays, pictures and notes per character and scene,
- * is not built yet and says so.
+ * keeps each centre's rays (0184).
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
-  DESIGN_COLOUR, DESIGN_GENRES, DESIGN_LOOPS, DESIGN_PSYCHOLOGY, DESIGN_QUESTIONS, DESIGN_RAY_COLOURS, DESIGN_STAGES,
+  DESIGN_COLOUR, DESIGN_GENRES, DESIGN_LOOPS, DESIGN_MAP_COLOUR, DESIGN_MAP_IDEAS, DESIGN_MAP_LENGTHS, DESIGN_MAP_LIMITS, DESIGN_MAP_MARKERS,
+  DESIGN_PSYCHOLOGY, DESIGN_QUESTIONS, DESIGN_RAY_COLOURS, DESIGN_STAGES,
   type DesignSub, type Evidence, type StageKey,
 } from '../../lib/design-mapping-content';
-import { BEST_NEEDS, bestTestScene, segmentsOf } from '../../lib/design-mapping';
-import { barLabel, type SceneKey } from '../../lib/scene-research';
+import { BEST_NEEDS, bestTestScene, mapCentreView, mapDraft, segmentsOf, type MapCentreView } from '../../lib/design-mapping';
+import { barLabel, type DesignMapRay, type MapCentre, type MapMarker, type MapRay, type SceneKey } from '../../lib/scene-research';
+import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../../lib/upload';
 import { SR_REGIONS, type SrTab } from '../../lib/scene-research-content';
 import { useSr } from './SrContext';
 
@@ -52,19 +54,369 @@ function useDraft(stored: string, key: string): [string, (v: string) => void, ()
 
 /* ── 01 · design map ─────────────────────────────────────────────────────── */
 
-function DesignMap({ onLeave }: { onLeave: Leave }): React.ReactElement {
+const keyOf = (c: MapCentre): string => (c.kind === 'character' ? `c:${c.id}` : `s:${c.key}`);
+const cut = (t: string, n: number): string => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
+const pictureUrl = (sha: string): string => `/api/design-map-image/${sha}`;
+const bare = (r: DesignMapRay): MapRay => ({ id: r.id, idea: r.idea, colour: r.colour, marker: r.marker, length: r.length, palette: r.palette, images: r.images, note: r.note });
+/** His drawing: 900 × 640, the centre at 450, 320. */
+const MW = 900;
+const MH = 640;
+const MX = 450;
+const MY = 320;
+
+/** His markers at the end of a ray (his mark()). */
+function Marker({ m, x, y, c, t }: { m: MapMarker; x: number; y: number; c: string; t: number }): React.ReactElement {
+  if (m === 'diamond') return <rect x={x - 7} y={y - 7} width={14} height={14} fill={c} transform={`rotate(45 ${x} ${y})`} />;
+  if (m === 'square') return <rect x={x - 7} y={y - 7} width={14} height={14} fill={c} />;
+  if (m === 'star') {
+    const pts = Array.from({ length: 10 }, (_, i) => {
+      const r = i % 2 === 1 ? 4.5 : 10;
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      return `${(x + r * Math.cos(a)).toFixed(1)},${(y + r * Math.sin(a)).toFixed(1)}`;
+    });
+    return <polygon points={pts.join(' ')} fill={c} />;
+  }
+  if (m === 'arrow') return <polygon points={`${x + 12},${y} ${x - 6},${y - 8} ${x - 6},${y + 8}`} fill={c} transform={`rotate(${(t * 180) / Math.PI} ${x} ${y})`} />;
+  return <circle cx={x} cy={y} r={7} fill={c} />;
+}
+
+/** His map (his dmSvg): each idea a ray from the centre, its card at the end with its colours and pictures. */
+function MapDrawing({ rays, sel, view, stored, onSel }: {
+  rays: MapRay[]; sel: string | null; view: MapCentreView; stored: ReadonlySet<string>; onSel: (id: string) => void;
+}): React.ReactElement {
+  const n = rays.length;
+  const centreColour = view.colour ?? DESIGN_COLOUR.unset;
   return (
-    <div className="sr-card sr-h" data-testid="dm-map">
-      <div className="sr-row"><h3>Design map</h3><span className="sr-sp" /><span className="sr-chip sr-och">Coming soon</span></div>
-      <p style={{ margin: '8px 0' }}>
-        His design map, a map of rays for each character and scene (colour story, silhouette, fabric, planted detail,
-        era) with palettes, pictures and notes, is not built yet.
-      </p>
-      <p className="sr-note" style={{ margin: 0 }}>
-        Meanwhile the costume colours, silhouettes and fabrics a scene uses are set on its sheet in Scene Research.
-      </p>
-      <div className="sr-row" style={{ marginTop: 10 }}>
-        <button type="button" className="sr-btn sr-s" onClick={() => onLeave('garment')} data-testid="dm-map-garment">Open Garment strategy</button>
+    <svg viewBox={`0 0 ${MW} ${MH}`} style={{ width: '100%', background: DESIGN_COLOUR.white, borderRadius: 10, display: 'block' }} data-testid="dm-map-svg">
+      <defs>
+        <radialGradient id="dm-cg"><stop offset="0" stopColor={DESIGN_MAP_COLOUR.centreIn} /><stop offset="1" stopColor={DESIGN_MAP_COLOUR.centreOut} /></radialGradient>
+      </defs>
+      <circle cx={MX} cy={MY} r={320} fill="none" stroke={DESIGN_MAP_COLOUR.ring} strokeDasharray="3 7" />
+      <circle cx={MX} cy={MY} r={196} fill="none" stroke={DESIGN_MAP_COLOUR.ring} strokeDasharray="3 7" />
+      {rays.map((r, i) => {
+        const t = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+        const cos = Math.cos(t);
+        const sin = Math.sin(t);
+        const L = 130 + r.length * 52;
+        const ex = MX + L * cos;
+        const ey = MY + L * sin * 0.98;
+        const on = r.id === sel;
+        const cw = 170;
+        const ch = 26 + (r.palette.length > 0 ? 22 : 0) + (r.images.length > 0 ? 42 : 0);
+        const bx = Math.max(6, Math.min(MW - cw - 6, ex - cw / 2 + (Math.abs(sin) <= 0.3 ? (cos > 0 ? cw / 2 + 16 : -cw / 2 - 16) : 0)));
+        const by = Math.max(6, Math.min(MH - ch - 6, ey + (sin > 0.3 ? 14 : sin < -0.3 ? -ch - 14 : -ch / 2)));
+        return (
+          <g key={r.id} role="button" tabIndex={0} aria-pressed={on} aria-label={`Edit the idea ${r.idea}`} data-testid="dm-ray" data-ray={r.id}
+            style={{ cursor: 'pointer' }} onClick={() => onSel(r.id)}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSel(r.id); } }}>
+            {/* A wide, unpainted twin of the line, so the ray answers a click near it and not only on its 3px. */}
+            <line x1={MX + 112 * cos} y1={MY + 112 * sin} x2={ex} y2={ey} stroke="transparent" strokeWidth={18} pointerEvents="stroke" />
+            <line x1={MX + 112 * cos} y1={MY + 112 * sin} x2={ex} y2={ey} stroke={r.colour} strokeWidth={on ? 5 : 3} opacity={on ? 1 : 0.8} />
+            <Marker m={r.marker} x={ex} y={ey} c={r.colour} t={t} />
+            <g transform={`translate(${bx},${by})`} data-part="card">
+              <rect width={cw} height={ch} rx={10} fill={DESIGN_COLOUR.white} stroke={on ? DESIGN_COLOUR.ink : r.colour} strokeWidth={on ? 3 : 1.6} />
+              <text x={cw / 2} y={19} textAnchor="middle" style={{ font: '600 13px Inter', fill: DESIGN_COLOUR.ink }}>{cut(r.idea, 22)}</text>
+              {/* A ray's colours are an ordered list of values with no identity of their own; the place is the key. */}
+              {r.palette.slice(0, 8).map((c, j) => <rect key={j} x={12 + j * 18} y={28} width={16} height={16} rx={3} fill={c} stroke={DESIGN_MAP_COLOUR.swatchEdge} />)}
+              {/* A picture is served once a stored ray shows it; until its save lands it is a blank frame, not a broken one. */}
+              {r.images.slice(0, 3).map((im, j) => (stored.has(im.sha256)
+                ? <image key={im.sha256} href={pictureUrl(im.sha256)} x={12 + j * 50} y={r.palette.length > 0 ? 50 : 30} width={44} height={36} preserveAspectRatio="xMidYMid slice" />
+                : <rect key={im.sha256} x={12 + j * 50} y={r.palette.length > 0 ? 50 : 30} width={44} height={36} rx={4} fill={DESIGN_COLOUR.unset} />))}
+            </g>
+          </g>
+        );
+      })}
+      <circle cx={MX} cy={MY} r={88} fill="url(#dm-cg)" stroke={centreColour} strokeWidth={6} />
+      {view.ring.map((c, i, a) => {
+        const t = -Math.PI / 2 + (i * 2 * Math.PI) / a.length;
+        return <circle key={i} cx={MX + 96 * Math.cos(t)} cy={MY + 96 * Math.sin(t)} r={9} fill={c} stroke={DESIGN_COLOUR.white} strokeWidth={2.5} />;
+      })}
+      {view.skin !== null || view.sub.startsWith('On screen')
+        ? <><circle cx={MX} cy={MY - 30} r={16} fill={view.skin ?? DESIGN_COLOUR.unset} /><rect x={MX - 26} y={MY - 8} width={52} height={44} rx={14} fill={centreColour} /></>
+        : <rect x={MX - 30} y={MY - 34} width={60} height={40} rx={8} fill={centreColour} />}
+      <text x={MX} y={MY + 56} textAnchor="middle" style={{ font: '600 15px Antonio', letterSpacing: '.06em', fill: DESIGN_COLOUR.ink }} data-testid="dm-map-centre">{cut(view.name, 26)}</text>
+      <text x={MX} y={MY + 72} textAnchor="middle" style={{ font: "500 10px 'JetBrains Mono'", fill: DESIGN_MAP_COLOUR.sub }}>{cut(view.sub, 26)}</text>
+    </svg>
+  );
+}
+
+/**
+ * His design map: a centre (a character, or a scene), and around it one ray per idea, each with its line colour,
+ * marker, length, colours, up to three pictures and a note. A centre nobody has mapped shows his starting rays, filled
+ * from what this production has and marked as a draft; the first change saves it. Every change saves the centre's
+ * whole list (0184) — a list, so an edit made while an earlier one is still on its way carries that one with it.
+ */
+function DesignMap(): React.ReactElement {
+  const { data, scene, readOnly, saveMap, saving } = useSr();
+  const first = data.characters[0];
+  const [picked, setPicked] = useState<MapCentre>(first === undefined ? { kind: 'scene', key: scene.key } : { kind: 'character', id: first.id });
+  const centre: MapCentre = (picked.kind === 'character' ? data.characters.some((c) => c.id === picked.id) : data.scenes.some((s) => s.key === picked.key))
+    ? picked : { kind: 'scene', key: scene.key };
+  const ck = keyOf(centre);
+
+  // What was changed here and not yet answered for, per centre; 'draft' after a reset, until the next change.
+  const [local, setLocal] = useState<ReadonlyMap<string, MapRay[] | 'draft'>>(new Map());
+  const localRef = useRef(local);
+  const putLocal = (k: string, v: MapRay[] | 'draft'): void => {
+    const m = new Map(localRef.current);
+    m.set(k, v);
+    localRef.current = m;
+    setLocal(m);
+  };
+  // A draft's ids are minted in the browser. Drawn on the server too, the page would show the server's ids while the
+  // browser saved under its own, so the map is drawn once the page is running here.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
+  const [selected, setSelected] = useState<ReadonlyMap<string, string>>(new Map());
+  const [blank, setBlank] = useState(false);
+  const [picture, setPicture] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  // A draft's ids are minted once per centre, so its rays are the same rays from one drawing to the next.
+  const draftIds = useRef(new Map<string, string[]>());
+  const draftOf = (k: string, c: MapCentre): MapRay[] => {
+    const d = mapDraft(c, dataRef.current);
+    const ids = [...(draftIds.current.get(k) ?? [])];
+    while (ids.length < d.length) ids.push(crypto.randomUUID());
+    draftIds.current.set(k, ids);
+    return d.map((r, i) => ({ ...r, id: ids[i] ?? '' }));
+  };
+  const savedOf = (k: string): MapRay[] => dataRef.current.design.map.filter((r) => keyOf(r.centre) === k).map(bare);
+  const raysOf = (k: string, c: MapCentre): MapRay[] => {
+    const l = localRef.current.get(k);
+    if (l === 'draft') return draftOf(k, c);
+    if (l !== undefined) return l;
+    const s = savedOf(k);
+    return s.length > 0 ? s : draftOf(k, c);
+  };
+  const rays = mounted ? raysOf(ck, centre) : [];
+  const l = local.get(ck);
+  const isDraft = l === 'draft' || (l === undefined && savedOf(ck).length === 0);
+
+  // Saving: a typed change waits a moment, a click goes at once, and both send the centre's whole list.
+  const saveRef = useRef(saveMap);
+  saveRef.current = saveMap;
+  const pending = useRef<{ centre: MapCentre; rays: MapRay[] } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flush = useCallback((): void => {
+    if (timer.current !== null) { clearTimeout(timer.current); timer.current = null; }
+    const p = pending.current;
+    if (p === null) return;
+    // The API refuses an idea with no name; it waits here until it has one, rather than failing on every pause.
+    if (p.rays.some((r) => r.idea.trim() === '')) { setBlank(true); return; }
+    setBlank(false);
+    pending.current = null;
+    saveRef.current(p.centre, p.rays);
+  }, []);
+  useEffect(() => flush, [flush]);
+
+  const edit = (k: string, c: MapCentre, change: (rs: MapRay[]) => MapRay[], now: boolean): void => {
+    if (readOnly) return;
+    if (pending.current !== null && keyOf(pending.current.centre) !== k) flush();
+    const next = change(raysOf(k, c));
+    putLocal(k, next);
+    pending.current = { centre: c, rays: next };
+    if (timer.current !== null) clearTimeout(timer.current);
+    if (now) flush(); else timer.current = setTimeout(flush, 600);
+  };
+  const editRay = (id: string, patch: Partial<MapRay>, now: boolean): void => {
+    edit(ck, centre, (rs) => rs.map((x) => (x.id === id ? { ...x, ...patch } : x)), now);
+  };
+  const choose = (c: MapCentre): void => { flush(); setPicked(c); setPicture({ busy: false, error: null }); };
+
+  const selId = selected.get(ck);
+  const r = rays.find((x) => x.id === selId) ?? rays[0];
+  const select = (id: string): void => { const m = new Map(selected); m.set(ck, id); setSelected(m); };
+  const view = mapCentreView(centre, data, scene);
+  // The pictures a stored ray shows: the only ones the API will serve, so the only ones drawn.
+  const stored = new Set(data.design.map.flatMap((x) => x.images.map((im) => im.sha256)));
+  const used = new Set(rays.map((x) => x.idea));
+
+  const add = (idea: string): void => {
+    const id = crypto.randomUUID();
+    edit(ck, centre, (rs) => [...rs, {
+      id, idea, colour: DESIGN_RAY_COLOURS[rs.length % DESIGN_RAY_COLOURS.length] ?? DESIGN_MAP_COLOUR.added,
+      marker: DESIGN_MAP_MARKERS[rs.length % DESIGN_MAP_MARKERS.length] ?? 'dot', length: 2 + (rs.length % 2), palette: [], images: [], note: '',
+    }], true);
+    select(id);
+  };
+  const addPicture = async (file: File, rayId: string): Promise<void> => {
+    const k = ck;
+    const c = centre;
+    setPicture({ busy: true, error: null });
+    const up = await uploadFile(file, IMAGE_TYPES, MAX_IMAGE_BYTES);
+    if ('error' in up) { setPicture({ busy: false, error: up.error }); return; }
+    edit(k, c, (rs) => rs.map((x) => (x.id === rayId && x.images.length < DESIGN_MAP_LIMITS.pictures && !x.images.some((im) => im.sha256 === up.sha256)
+      ? { ...x, images: [...x.images, { sha256: up.sha256, mediaType: up.mediaType }] } : x)), true);
+    setPicture({ busy: false, error: null });
+  };
+
+  const scenePicked = centre.kind === 'scene' ? centre.key : '';
+  if (!mounted) return <div data-testid="dm-map" data-ready="false"><p className="sr-note">Drawing the map…</p></div>;
+  return (
+    <div data-testid="dm-map" data-ready="true" data-centre={ck}>
+      <div className="sr-row" style={{ flexWrap: 'wrap', marginBottom: 12, gap: 8 }}>
+        <span className="sr-cap">Centre</span>
+        {data.characters.length <= 10
+          ? (
+            <div className="sr-seg" style={{ flexWrap: 'wrap' }} data-testid="dm-map-characters">
+              {data.characters.map((c) => (
+                <button key={c.id} type="button" className={ck === `c:${c.id}` ? 'sr-on' : ''} aria-pressed={ck === `c:${c.id}`}
+                  data-character={c.id} onClick={() => choose({ kind: 'character', id: c.id })}>{c.name}</button>
+              ))}
+            </div>
+          ) : (
+            <select className="sr-in" style={{ width: 'auto' }} aria-label="Character at the centre" data-testid="dm-map-character"
+              value={centre.kind === 'character' ? centre.id : ''} onChange={(e) => { if (e.target.value !== '') choose({ kind: 'character', id: e.target.value }); }}>
+              <option value="">Pick a character…</option>
+              {data.characters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          )}
+        <span className="sr-cap">or scene</span>
+        <select className="sr-in" style={{ width: 'auto', maxWidth: 320 }} aria-label="Scene at the centre" data-testid="dm-map-scene"
+          value={scenePicked} onChange={(e) => { if (e.target.value !== '') choose({ kind: 'scene', key: e.target.value }); }}>
+          <option value="">Pick a scene…</option>
+          {data.scenes.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+        </select>
+        <button type="button" className="sr-btn sr-s" data-testid="dm-map-current" onClick={() => choose({ kind: 'scene', key: scene.key })}>Use the scene on the left</button>
+        <span className="sr-sp" />
+        {readOnly || isDraft ? null : (
+          <button type="button" className="sr-btn sr-s" data-testid="dm-map-reset"
+            onClick={() => { flush(); putLocal(ck, 'draft'); pending.current = null; setBlank(false); saveRef.current(centre, []); }}>Reset this map</button>
+        )}
+      </div>
+      <div className="sr-grid" style={{ gridTemplateColumns: 'minmax(0,1.5fr) minmax(0,1fr)', gap: 16 }}>
+        <div className="sr-card sr-h" style={{ padding: 10 }}>
+          <div className="sr-row" style={{ padding: '2px 6px 8px', flexWrap: 'wrap' }}>
+            <h3>Design map</h3>
+            {isDraft
+              ? <span className="sr-chip sr-och" style={{ marginLeft: 8, whiteSpace: 'normal' }} data-testid="dm-map-draft">Draft from this production&apos;s {centre.kind === 'character' ? 'costumes' : 'scene sheet'} — saved on your first change</span>
+              : null}
+            <span className="sr-sp" />
+            <span className="sr-note">{saving ? 'Saving…' : 'Click an idea to edit it. Each ray is one idea.'}</span>
+          </div>
+          {rays.length === 0
+            ? <div className="sr-empty" data-testid="dm-map-empty">No ideas on this map. Add one on the right.</div>
+            : <MapDrawing rays={rays} sel={r?.id ?? null} view={view} stored={stored} onSel={select} />}
+        </div>
+        <div style={{ display: 'grid', gap: 12, alignContent: 'start' }}>
+          {readOnly ? null : (
+            <div className="sr-card">
+              <div className="sr-cap" style={{ marginBottom: 6 }}>Add an idea (a new ray)</div>
+              {rays.length >= DESIGN_MAP_LIMITS.rays
+                ? <p className="sr-note" style={{ margin: 0 }}>A map holds {DESIGN_MAP_LIMITS.rays} ideas. Delete one to add another.</p>
+                : (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }} data-testid="dm-map-add">
+                    {DESIGN_MAP_IDEAS.filter((x) => !used.has(x)).map((x) => (
+                      <button key={x} type="button" className="sr-chip sr-chipb" onClick={() => add(x)}>+ {x}</button>
+                    ))}
+                    <button type="button" className="sr-chip sr-chipb sr-on" onClick={() => add('New idea')}>+ Blank idea</button>
+                  </div>
+                )}
+            </div>
+          )}
+          {r === undefined
+            ? <div className="sr-card sr-empty">Add an idea to begin.</div>
+            : (
+              <div className="sr-card" data-testid="dm-map-editor" data-ray={r.id}>
+                <div className="sr-row"><h3>Edit idea</h3><span className="sr-sp" />
+                  {readOnly ? null : (
+                    <button type="button" className="sr-btn sr-s" data-testid="dm-map-delete"
+                      onClick={() => edit(ck, centre, (rs) => rs.filter((x) => x.id !== r.id), true)}>Delete</button>
+                  )}
+                </div>
+                <div className="sr-fld">
+                  <label htmlFor="dm-idea">Idea</label>
+                  <input id="dm-idea" className="sr-in" value={r.idea} maxLength={DESIGN_MAP_LIMITS.idea} disabled={readOnly} data-testid="dm-map-idea"
+                    onChange={(e) => editRay(r.id, { idea: e.target.value }, false)} onBlur={flush} />
+                  {blank ? <span className="sr-note" role="status" data-testid="dm-map-blank">Give the idea a name; the map is saved once it has one.</span> : null}
+                </div>
+                <div className="sr-grid sr-g3">
+                  <div className="sr-fld">
+                    <label htmlFor="dm-colour">Line colour</label>
+                    <input id="dm-colour" type="color" className="sr-in" style={{ padding: 2, height: 34 }} value={r.colour} disabled={readOnly} data-testid="dm-map-colour"
+                      onChange={(e) => editRay(r.id, { colour: e.target.value.toLowerCase() }, false)} onBlur={flush} />
+                  </div>
+                  <div className="sr-fld">
+                    <label htmlFor="dm-marker">Marker</label>
+                    <select id="dm-marker" className="sr-in" value={r.marker} disabled={readOnly} data-testid="dm-map-marker"
+                      onChange={(e) => editRay(r.id, { marker: e.target.value as MapMarker }, true)}>
+                      {DESIGN_MAP_MARKERS.map((m) => <option key={m} value={m}>{m}</option>)}
+                    </select>
+                  </div>
+                  <div className="sr-fld">
+                    <label id="dm-length">Length</label>
+                    <div className="sr-seg" role="group" aria-labelledby="dm-length">
+                      {DESIGN_MAP_LENGTHS.map((n) => (
+                        <button key={n} type="button" className={r.length === n ? 'sr-on' : ''} aria-pressed={r.length === n} disabled={readOnly}
+                          onClick={() => editRay(r.id, { length: n }, true)}>{n}</button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <div className="sr-cap" style={{ margin: '4px 0 6px' }}>Colours</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }} data-testid="dm-map-palette">
+                  {/* An ordered list of values with no identity of their own: the place is the key, and nothing here is typed into. */}
+                  {r.palette.map((c, i) => (
+                    <span key={i} style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                      <input type="color" aria-label={`Colour ${i + 1} of the idea`} value={c} disabled={readOnly} style={{ width: 34, height: 30, padding: 0, border: 0, background: 'none' }}
+                        onChange={(e) => editRay(r.id, { palette: r.palette.map((x, j) => (j === i ? e.target.value.toLowerCase() : x)) }, false)} onBlur={flush} />
+                      {readOnly ? null : (
+                        <button type="button" className="sr-btn sr-s" title="Remove colour" aria-label={`Remove colour ${i + 1}`}
+                          onClick={() => editRay(r.id, { palette: r.palette.filter((_, j) => j !== i) }, true)}>×</button>
+                      )}
+                    </span>
+                  ))}
+                  {readOnly ? null : (
+                    <>
+                      {r.palette.length < DESIGN_MAP_LIMITS.colours
+                        ? <button type="button" className="sr-btn sr-s sr-p" onClick={() => editRay(r.id, { palette: [...r.palette, DESIGN_MAP_COLOUR.added] }, true)}>+ Colour</button>
+                        : null}
+                      <button type="button" className="sr-btn sr-s" disabled={view.ring.length === 0}
+                        title={view.ring.length === 0 ? 'No costume colours are set for this centre yet' : undefined}
+                        onClick={() => editRay(r.id, { palette: view.ring.slice(0, DESIGN_MAP_LIMITS.colours) }, true)}>From looks</button>
+                    </>
+                  )}
+                </div>
+                <div className="sr-cap" style={{ margin: '12px 0 6px' }}>Reference images (up to {DESIGN_MAP_LIMITS.pictures})</div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }} data-testid="dm-map-pictures">
+                  {r.images.map((im, i) => (
+                    <span key={im.sha256} style={{ position: 'relative' }}>
+                      {stored.has(im.sha256)
+                        // eslint-disable-next-line @next/next/no-img-element -- a stored picture through our own proxy, not an optimisable asset
+                        ? <img src={pictureUrl(im.sha256)} alt={`Reference ${i + 1} for ${r.idea}`} style={{ width: 78, height: 64, objectFit: 'cover', borderRadius: 6, display: 'block' }} />
+                        : <span className="sr-note" data-testid="dm-map-picture-saving" style={{ width: 78, height: 64, borderRadius: 6, display: 'grid', placeItems: 'center', background: 'var(--sr-shade2)' }}>Saving…</span>}
+                      {readOnly ? null : (
+                        <button type="button" className="sr-btn sr-s" aria-label={`Remove reference ${i + 1}`} style={{ position: 'absolute', top: 2, right: 2, padding: '1px 6px' }}
+                          onClick={() => editRay(r.id, { images: r.images.filter((x) => x.sha256 !== im.sha256) }, true)}>×</button>
+                      )}
+                    </span>
+                  ))}
+                  {readOnly || r.images.length >= DESIGN_MAP_LIMITS.pictures ? null : (
+                    <label className="sr-btn sr-s sr-p" style={{ cursor: picture.busy ? 'progress' : 'pointer' }}>
+                      {picture.busy ? 'Uploading…' : '+ Add image'}
+                      <input type="file" accept={IMAGE_TYPES.join(',')} style={{ display: 'none' }} disabled={picture.busy} data-testid="dm-map-picture"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = '';
+                          if (f !== undefined) void addPicture(f, r.id);
+                        }} />
+                    </label>
+                  )}
+                </div>
+                {picture.error === null ? null : <p className="sr-note" role="alert" style={{ color: 'var(--sr-bad)', margin: '6px 0 0' }}>{picture.error}</p>}
+                <div className="sr-fld" style={{ marginTop: 12 }}>
+                  <label htmlFor="dm-note">Notes</label>
+                  <textarea id="dm-note" className="sr-in" rows={4} value={r.note} maxLength={DESIGN_MAP_LIMITS.note} disabled={readOnly} data-testid="dm-map-note"
+                    onChange={(e) => editRay(r.id, { note: e.target.value }, false)} onBlur={flush} />
+                </div>
+              </div>
+            )}
+        </div>
+      </div>
+      <div className="sr-note" style={{ marginTop: 10 }}>
+        {readOnly ? 'This production is archived: its maps can be read, not changed.' : 'Every change is saved for this production, pictures included.'}
       </div>
     </div>
   );
@@ -428,7 +780,7 @@ export function DesignModule({ sub, onSub, onLeave }: { sub: DesignSub; onSub: (
   return (
     <div data-testid="dm-module" data-sub={sub}>
       <div className="sr-note sr-dtnote" style={{ marginBottom: 12 }}>Design mapping is its own framework, separate from the scene analysis. Scene-specific parts use the scene chosen on the left.</div>
-      {sub === 'map' ? <DesignMap onLeave={onLeave} />
+      {sub === 'map' ? <DesignMap />
         : sub === 'process' ? <ProcessLoop onSub={onSub} />
           : sub === 'questions' ? <SevenQuestions />
             : sub === 'anatomy' ? <FilmAnatomy />

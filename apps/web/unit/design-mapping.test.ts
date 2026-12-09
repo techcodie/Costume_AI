@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { DESIGN_GENRES, DESIGN_PSYCHOLOGY } from '../lib/design-mapping-content';
-import { bestTestScene, saturation, segmentsOf } from '../lib/design-mapping';
+import { bestTestScene, mapCentreView, mapDraft, saturation, segmentsOf } from '../lib/design-mapping';
 import type { SceneResearch, SrScene } from '../lib/scene-research';
 
 const KEY = (n: number): string => `p:${String(n).repeat(32)}`;
@@ -91,5 +91,57 @@ describe('saturation', () => {
   it('is 0 for a grey and 1 for a pure colour', () => {
     expect(saturation('#808080')).toBe(0);
     expect(saturation('#ff0000')).toBe(1);
+  });
+});
+
+describe('the design map\'s starting rays', () => {
+  const vocab = { emotions: [{ key: 'grief', label: 'Grief', colour: '#445566' }], intents: [{ key: 'loss', label: 'Loss' }], skinTones: ['#f1d3b6', '#e0b48f'] };
+  const base = (over: Partial<SceneResearch> = {}): SceneResearch => ({
+    characters: [{ id: 'c0', name: 'VESNA', skinTone: 2 }], costumes: [], scenes: [scene(1, { costumes: [] })],
+    analysis: { scenes: {}, film: {} }, vocab, ...over,
+  } as unknown as SceneResearch);
+
+  it('says what is not set rather than inventing it, for a character with no costume', () => {
+    const d = mapDraft({ kind: 'character', id: 'c0' }, base());
+    expect(d.map((r) => r.idea)).toEqual(['Colour story', 'Silhouette', 'Fabric and texture', 'Planted detail', 'Era and reference']);
+    expect(d.map((r) => r.note)).toEqual(['No costume is made for this character yet.', 'No silhouette is set on the costumes yet.',
+      'No fabric is set on the costumes yet.', 'No detail planted yet.', 'Add reference images and notes.']);
+    expect(d.every((r) => r.palette.length === 0 && r.images.length === 0)).toBe(true);
+  });
+
+  it('fills a character\'s rays from the costumes\' own colours, silhouettes, fabrics and motifs, each once', () => {
+    const attrs = (colour: string, accent: string | null, fabric: string | null, motif: string | null) =>
+      ({ colour, accent, silhouette: 'structured', texture: null, motif, fabric });
+    const data = base({ costumes: [
+      { id: 'k1', characterId: 'c0', name: 'Greatcoat', attrs: attrs('#334455', '#aa2200', 'Wool melton', 'brass button') },
+      { id: 'k2', characterId: 'c0', name: 'Nightdress', attrs: attrs('#334455', null, null, null) },
+      { id: 'k3', characterId: 'c9', name: 'Not hers', attrs: attrs('#ffffff', null, 'Silk', null) },
+    ] } as unknown as Partial<SceneResearch>);
+    const d = mapDraft({ kind: 'character', id: 'c0' }, data);
+    expect(d[0]).toMatchObject({ palette: ['#334455', '#aa2200'], note: 'Looks used: Greatcoat, Nightdress.' });
+    expect(d[1]?.note).toBe('Silhouettes: structured.');
+    expect(d[2]?.note).toBe('Wool melton.');
+    expect(d[3]).toMatchObject({ palette: ['#aa2200'], note: 'brass button.' });
+    expect(mapCentreView({ kind: 'character', id: 'c0' }, data, data.scenes[0] as SrScene)).toEqual({
+      name: 'VESNA', sub: 'On screen in 1 scene', colour: '#334455', skin: '#e0b48f', ring: ['#334455', '#aa2200'],
+    });
+  });
+
+  it('drafts a scene from its sheet, and names a spec script\'s scene by its slug, never by a position', () => {
+    const s = scene(1);
+    s.input = { ...s.input, emotion: 'grief', intent: 'loss', light: 'one lamp', setColour: '#202020' };
+    const data = base({ scenes: [s] });
+    const d = mapDraft({ kind: 'scene', key: s.key }, data);
+    expect(d.map((r) => [r.idea, r.note])).toEqual([
+      ['Mood: Grief', 'Loss'],
+      ['Location', 'INT. WAR ROOM - NIGHT · one lamp'],
+      ['Light', 'one lamp. In low light separate by value, not hue.'],
+      ['Costume jobs', 'No garment jobs are worked out for this scene yet.'],
+    ]);
+    expect(d[0]?.palette).toEqual(['#445566', '#202020']);
+    const v = mapCentreView({ kind: 'scene', key: s.key }, data, s);
+    expect(v.name).toBe('SCENE');
+    expect(v.sub).toBe('INT. WAR ROOM - NIGHT');
+    expect(mapDraft({ kind: 'scene', key: 'p:gone' }, data)).toEqual([]);
   });
 });
