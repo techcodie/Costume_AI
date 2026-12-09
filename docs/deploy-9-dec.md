@@ -3,7 +3,7 @@
 For the deploy after 9 December 2026. It takes the live site from main `73db92a5` (deployed 8 December) to the main that holds:
 
 - PR #68, the UI sweep;
-- the pull request from `web/sir-pages-left`:
+- PR #69, from `web/sir-pages-left`:
   - his Design Mapping map, Video analysis and the three Demo Studio demos (Leads, Wish list, MOU drafter);
   - sample rows for the demo pages that opened empty.
 
@@ -21,7 +21,7 @@ Where a step quotes output, that is what the rehearsal printed.
 
 ## Before you start
 
-- **Merge the pull request first** (GitHub ▸ the pull request ▸ *Squash and merge*). The server clones `main`.
+- **Merge PR #69 first** (GitHub ▸ the pull request ▸ *Squash and merge*). The server clones `main`.
 - **No new settings are needed, and no new packages.** The lockfile and every `package.json` are unchanged since `73db92a5`. No setting is read that the server's `.env` lacks.
 - **The database needs 5 migrations, `0183` to `0187`:**
   - `0183` Video analysis.
@@ -77,7 +77,7 @@ git -C app-new log --oneline -1
 git -C app-new status --short | wc -l
 ```
 
-**When it worked:** the second-to-last line is the squash commit of this pull request (see "The commit" at the end), and the last line is `0`.
+**When it worked:** the second-to-last line ends in `(#69)`, and the last line is `0`, so nothing is missing from the copy.
 
 **If the clone is refused, upload the code instead:**
 1. Upload `costume-ai-9-dec.tar.gz` from the Mac's Desktop to `/opt/costume-ai/` with hPanel's File Manager. It holds the same files as the squash commit.
@@ -254,7 +254,3 @@ sleep 5; pm2 ls | grep costume
 ```sh
 docker compose -f compose.yml exec -T postgres pg_restore -U costume -d costume --clean --if-exists < backup-<stamp>.dump
 ```
-
-## The commit
-
-Filled in when the pull request is merged.
