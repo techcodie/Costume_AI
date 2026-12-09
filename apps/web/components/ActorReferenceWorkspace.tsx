@@ -3369,9 +3369,6 @@ export function ActorReferenceWorkspace({
               accept="image/*"
               className="visually-hidden"
               data-testid={`actor-photo-input-${view}`}
-              // Its Upload button is the control: hidden, the input was a second, unnamed stop for the keyboard and a screen reader.
-              tabIndex={-1}
-              aria-hidden="true"
               onChange={(e) => {
                 const file = e.target.files?.[0];
                 e.target.value = '';
