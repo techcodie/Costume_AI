@@ -106,6 +106,10 @@ test('a page published from his editor shows at its address, signed out, and the
     await body.fill('');
     await body.pressSequentially(sentence);
     await expect(page.getByTestId('pe-preview')).toContainText(sentence);
+    // On the site the hero's title is the page's h1; in the preview the editor's title is, so the hero is an h2 there.
+    await expect(page.getByTestId('pe-preview').locator('[data-block="hero"]')).toHaveCount(1);
+    await expect(page.getByTestId('pe-preview').locator('h1')).toHaveCount(0);
+    await expect(page.locator('h1')).toHaveCount(1);
     await page.getByTestId('pe-publish').click();
     await expect(page.getByTestId('cms-toast').filter({ hasText: `${title} published` })).toHaveCount(1);
     await expect(page.getByTestId('pe-status')).toHaveText('Published');
