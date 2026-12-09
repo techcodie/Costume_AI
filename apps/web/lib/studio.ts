@@ -54,11 +54,10 @@ export interface SoonPage { title: string; where: string; caption: string }
 
 /**
  * Every page the teacher drew that the app has not built. Each link to one says "Coming soon" rather than going
- * nowhere. Empty from 3 December 2026 until his 4 December file drew these.
+ * nowhere. Empty from 3 December 2026 until his 4 December file drew these; empty again from 9 December 2026,
+ * when his Video Analysis, the last of them, was built.
  */
-export const SOON: Readonly<Record<string, SoonPage>> = {
-  'video-analysis': { title: 'Video Analysis', where: 'Content Studio', caption: 'A video’s transcript, its speakers, the garments in it, and a script from it. Video transcription is built today.' },
-};
+export const SOON: Readonly<Record<string, SoonPage>> = {};
 
 /**
  * The Coming soon addresses that are built now, and the page each became: an old link or bookmark to
@@ -83,6 +82,8 @@ export const SOON_BUILT: Readonly<Record<string, string>> = {
   'design-mapping': '/scene-research?mod=design',
   // His 7 December Demo Studio, built 8 December 2026 with every demo's words checked against the app.
   'demo-studio': '/about/demo',
+  // His Video Analysis (his 4 and 7 December files), built 9 December 2026.
+  'video-analysis': '/video-analysis',
 };
 
 
@@ -262,7 +263,8 @@ export const STUDIO_SIDE: readonly StudioGroup[] = [
       item('Content types', 'layers', 'Film, series, ads, events and more', '/content', 'content'),
       /* His Scene Research tool (3 December 2026; his 4 December line). Costume AI Research stays in the top menu. */
       item('Scene Research', 'globe', 'Story, brain and garments', '/scene-research', 'scene-research'),
-      item('Video Analysis', 'play', 'Transcribe, analyse, script', '/soon/video-analysis', 'video-analysis'),
+      /* His Video Analysis (7 December): a video's transcript, what is counted from it, a model's reading beside the counts, a script from it. */
+      item('Video Analysis', 'play', 'Transcribe, analyse, script', '/video-analysis', 'video-analysis'),
       item('Scene Analysis', 'search', 'Costume needs per scene', '/scene', 'scene-analysis'),
       item('Write Your Own Scenes', 'pen', 'Draft scenes', '/write-scenes', 'write-scenes'),
       item('Audio transcriptions', 'wave', 'From recordings', '/transcription/audio', 'audio-transcriptions'),

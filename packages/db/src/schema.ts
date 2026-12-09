@@ -8501,3 +8501,36 @@ export const billPayments = pgTable('bill_payments', {
 }, (t) => [
   index('bill_payments_by_document').on(t.documentId),
 ]);
+
+/*
+ * 0183 · sir's 7 December Video Analysis: one analysis of a video, studio-level (no production). The video is never
+ * stored — a file is played in the browser and only its name is kept; a YouTube video is kept as its id. The model's
+ * analysis and its speaker estimate carry who wrote them ({result, by}); the speakers and garments COUNTED from the
+ * transcript are not stored, they are counted from the text each time. `garments` is the model's reading of frames,
+ * NULL until the app's models can read pictures.
+ */
+export const videoAnalyses = pgTable('video_analyses', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  title: text('title'),
+  /** none | file | youtube */
+  sourceKind: text('source_kind').notNull().default('none'),
+  youtubeId: text('youtube_id'),
+  /** The uploaded file's name only; the video is never stored. */
+  fileName: text('file_name'),
+  transcript: text('transcript').notNull().default(''),
+  analysis: jsonb('analysis'),
+  speakers: jsonb('speakers'),
+  garments: jsonb('garments'),
+  script: text('script'),
+  /** NULL: written by a person. Otherwise the model that wrote it, when, in which format, and whether it was edited since. */
+  scriptBy: jsonb('script_by'),
+  format: text('format').notNull().default('Web series episode'),
+  remarks: text('remarks'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('video_analyses_org_idx').on(t.orgId, t.updatedAt),
+]);

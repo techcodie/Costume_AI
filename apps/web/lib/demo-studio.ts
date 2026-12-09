@@ -72,8 +72,8 @@ export const DEMO_GROUPS = [
   /* His Scene Studio menu named parts it does not have ("Reference garments", "Design by scene"); these are its own views. */
   { key: 'ss', name: 'Scene Studio', colour: '#b4271f', icon: 'film', side: ['Upload script', 'Contact sheet', 'Character scripts', 'Costume flow', 'Costume workspace', 'Design requests', 'Budget'] },
   { key: 'ds', name: 'Design Studio', colour: '#c2410c', icon: 'pen', side: ['Design customizations and styling', 'Pinterest mood board', 'Measurements library', 'Made to measure', 'Tech pack creator', 'My Canvas', 'Movie Merchandise', 'Mood board', 'Design Mapping'] },
-  /* Video Analysis is Coming soon (lib/studio.ts SOON), so the drawn menu leaves it out. */
-  { key: 'cs', name: 'Content Studio', colour: '#b4531f', icon: 'file', side: ['Content types', 'Scene Research', 'Scene Analysis', 'Write Your Own Scenes', 'Audio transcriptions'] },
+  /* His order: Video Analysis after Scene Research (built 9 December 2026; it was Coming soon and left out until then). */
+  { key: 'cs', name: 'Content Studio', colour: '#b4531f', icon: 'file', side: ['Content types', 'Scene Research', 'Video Analysis', 'Scene Analysis', 'Write Your Own Scenes', 'Audio transcriptions'] },
   { key: 'op', name: 'Operations', colour: '#0b7285', icon: 'calc', side: ['Billing', 'Vouchers', 'Purchase invoices', 'Tax invoices', 'Inventory', 'Courier Partners', 'Reports', 'Production House Directory', 'Clients', 'Vendors'] },
   { key: 'cp', name: 'Components', colour: '#b3123f', icon: 'shirt', side: ['Types of garments', 'Types of embroideries', 'Types of prints', 'Accessories', 'Types of fabrics', 'Footwear & headwear', 'Jewellery & ornaments', 'Colours & dyes'] },
   { key: 'sh', name: 'Shop and Marketplace', colour: '#0f8f57', icon: 'cart', side: ['Instagram sellers', 'Brands', 'Browse', 'Sell', 'Rent'] },

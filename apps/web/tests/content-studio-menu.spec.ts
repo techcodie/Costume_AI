@@ -14,7 +14,7 @@ import { expect, test } from '@playwright/test';
 import { guestOf } from './journeys/people';
 import { clickSideItem, pageReady, seedOrg, useSession } from './fixtures';
 
-test('Content Studio is a side-menu card: Scene Analysis opens Scene Studio, and its two unbuilt pages say Coming soon', async ({ page, context }) => {
+test('Content Studio is a side-menu card: Scene Analysis opens Scene Studio, and every page of it is built', async ({ page, context }) => {
   const org = await seedOrg('content-studio-menu');
   await useSession(context, org);
   await page.goto('/designer');
@@ -33,15 +33,13 @@ test('Content Studio is a side-menu card: Scene Analysis opens Scene Studio, and
   await page.goto('/studio/content-studio');
   await pageReady(page);
   await expect(page.getByTestId('studio-hub-content-studio')).toBeVisible();
-  // Built since 3 December 2026: neither card says Coming soon, and each opens its page.
-  for (const key of ['write-scenes', 'audio-transcriptions']) {
+  // Built since 3 December 2026, and Video Analysis since 9 December: no card says Coming soon, and each opens its page.
+  for (const key of ['write-scenes', 'audio-transcriptions', 'video-analysis']) {
     await expect(page.getByTestId(`studio-card-${key}`)).toBeVisible();
     await expect(page.getByTestId(`studio-card-${key}`).getByTestId('studio-card-soon')).toHaveCount(0);
   }
   await expect(page.getByTestId('studio-card-audio-transcriptions')).toHaveAttribute('href', '/transcription/audio');
-  // His 4 December Video Analysis is not built yet: its card says Coming soon, and opens the page that says so.
-  await expect(page.getByTestId('studio-card-video-analysis').getByTestId('studio-card-soon')).toHaveCount(1);
-  await expect(page.getByTestId('studio-card-video-analysis')).toHaveAttribute('href', '/soon/video-analysis');
+  await expect(page.getByTestId('studio-card-video-analysis')).toHaveAttribute('href', '/video-analysis');
   await page.getByTestId('studio-card-write-scenes').click();
   await expect(page).toHaveURL(/\/write-scenes$/);
 });

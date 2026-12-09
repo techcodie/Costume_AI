@@ -378,8 +378,8 @@ const SIGNED_OUT_OFFERS_FORM = [
      the Notepad, Write Your Own Scenes and Audio transcriptions. */
   '/schedules', '/call-sheets', `/call-sheets/${NOWHERE_ID}`, '/consult', '/consult/design', '/notes',
   '/write-scenes', '/transcription/audio',
-  /* His Scene Research tool (3 December 2026). */
-  '/scene-research',
+  /* His Scene Research tool (3 December 2026), and his Video Analysis (7 December file, built 9 December 2026). */
+  '/scene-research', '/video-analysis',
   /* His 4 December "Plan a collection for movie" (My Space). */
   '/collection-plan',
   /* His 4 December Movie Merchandise tab "My selected movie merchandise". */
