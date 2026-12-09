@@ -352,6 +352,7 @@ export async function PageShell({
           support: care.status !== 'off',
           settings: visible === null || visible.has('settings'),
           help: help !== undefined,
+          newProject: !guest,
         }}
         chat={me === null || me.role === 'guest' || active === 'ask' ? null : {
           page: active,
