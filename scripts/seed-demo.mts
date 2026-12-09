@@ -71,7 +71,7 @@ import {
 import { seed, DEV } from './seed.mts';
 import { tierS } from './seed-community.mts';
 import { tierU } from './seed-studio-pages.mts';
-import { tierV } from './seed-demo-fill.mts';
+import { shelfDeps, tierV } from './seed-demo-fill.mts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -188,7 +188,7 @@ async function api() {
       '      pnpm build\n',
     );
   }
-  const [core, persist, orgContext, budget, sceneDto, store, analyse, ledger, gigs, schedules, records, taxonomy, sizes] = await Promise.all([
+  const [core, persist, orgContext, budget, sceneDto, store, analyse, ledger, gigs, schedules, records] = await Promise.all([
     import('@costume/api'),
     import('@costume/api/dist/persist.js'),
     import('@costume/api/dist/org-context.js'),
@@ -200,10 +200,8 @@ async function api() {
     import('@costume/api/dist/routes/people-studio.js'),
     import('@costume/api/dist/routes/schedules.js'),
     import('@costume/api/dist/routes/production-records.js'),
-    import('@costume/api/dist/component-taxonomy.js'),
-    import('@costume/api/dist/size-universe/template.js'),
   ]);
-  return { core, persist, orgContext, budget, sceneDto, store, analyse, ledger, gigs, schedules, records, taxonomy, sizes };
+  return { core, persist, orgContext, budget, sceneDto, store, analyse, ledger, gigs, schedules, records };
 }
 
 export async function seedDemo(
@@ -218,7 +216,7 @@ export async function seedDemo(
   await seed(ownerUrl);
 
   const sql = postgres(ownerUrl, { max: 1, onnotice: () => {} });
-  const { core, persist, orgContext, budget, sceneDto, store, analyse, ledger, gigs, schedules, records, taxonomy, sizes } = await api();
+  const { core, persist, orgContext, budget, sceneDto, store, analyse, ledger, gigs, schedules, records } = await api();
   const storage = core.createS3Storage(storageConfig);
 
   try {
@@ -254,9 +252,7 @@ export async function seedDemo(
         const { sending: _sending, ...snapshot } = read;
         return snapshot;
       },
-      subjects: taxonomy.COMPONENT_SUBJECTS,
-      startingValue: (measure, size) => (sizes.isMeasure(measure) ? sizes.startingValue('IN', 'women', measure, size) : null),
-      measuresOf: (gender, category) => sizes.categoryOf(gender, category)?.[3] ?? null,
+      ...(await shelfDeps()),
     }, log);
     await tierS(sql, storage, core, leads, log);
     await tierT(sql, storage, core, log);

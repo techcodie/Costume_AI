@@ -40,6 +40,9 @@
  *    them.
  *  - CHARACTER PAGES: drawn gallery pictures and hair & makeup looks for the
  *    three leads.
+ *  - THE ROLE STUDIOS: the freelancer's and the tailor's own studios get the
+ *    studio-level part of the same shelf (`ownStudioShelf`, called from
+ *    demo-roles.mts, which makes those studios) — nothing that needs a script.
  *
  * NOT WRITTEN, ON PURPOSE: a transcript, a video or a recording (no honest
  * media to attach), an inspiration link (it would be an invented URL), a mood
@@ -265,28 +268,142 @@ const REFERENCES: readonly (readonly [string, string, () => Buffer])[] = [
   ['Braid and buttons', 'Gilt buttons on navy for the uniform coats.', () => swatchTile(C('#1f2a44'), 'twill', C('#c8a14a'), true)],
 ];
 
-/* ── the run ── */
+/** Studio stock with no workshop: [name, category, unit, on hand, reorder at, where]. */
+const STOCK: readonly (readonly [string, string, string, number, number | null, string])[] = [
+  ['Charcoal melton (studio stock)', 'fabric', 'm', 18, 6, 'Rack B, bolt 3'],
+  ['Horn buttons, 24 mm', 'button', 'pc', 120, 40, 'Drawer 12'],
+  ['Brass hooks and bars', 'trim', 'pk', 6, 2, 'Drawer 7'],
+  ['Knitted shawls, bone', 'accessory', 'pc', 9, null, 'Rail 4'],
+];
+
+/* ── the shelf every studio keeps, whatever its productions: written for the demo studio and the role studios ── */
 
 interface Pic { key: string; sha: string; size: number }
+interface Shelf { components: Pic[]; refs: Pic[]; bills: Pic[] }
+/** One studio's writes: its org and the person writing, the counters, and the fixed ids of its rows. */
+interface Ctx {
+  tx: postgres.TransactionSql; orgId: string; userId: string;
+  add(table: string, n: number): void; missing: string[];
+  ids: { kbFolder(k: number): string; kbArticle(k: number): string; ref(k: number): string; refFile(k: number): string; stock(k: number): string };
+}
+type SizeDeps = Pick<FillDeps, 'measuresOf' | 'startingValue'>;
+
+/** Pictures are stored before any transaction: a PUT is not something a rollback undoes. Same drawing, same key. */
+async function storer(storage: Storage, core: Core, orgId: string): Promise<(bytes: Buffer, project: string) => Promise<Pic>> {
+  return async (bytes, project) => {
+    const sha = createHash('sha256').update(bytes).digest('hex');
+    const key = core.storageKeyFor(orgId, project, sha);
+    await storage.put(key, new Uint8Array(bytes), 'image/png');
+    return { key, sha, size: bytes.length };
+  };
+}
+
+async function storeShelf(store: (bytes: Buffer, project: string) => Promise<Pic>, projectId: string): Promise<Shelf> {
+  const shelf: Shelf = { components: [], refs: [], bills: [] };
+  // A component picture is attached to a production, as the components route attaches it.
+  for (const [, , draw] of COMPONENTS) shelf.components.push(await store(draw(), projectId));
+  for (const [, , draw] of REFERENCES) shelf.refs.push(await store(draw(), 'org'));
+  for (let k = 0; k < 3; k += 1) shelf.bills.push(await store(billCard(C(['#f7f3ea', '#fbf7ee', '#f2efe6'][k] ?? '#f7f3ea'), C('#2a2a2a'), 4 + k * 2), 'org'));
+  return shelf;
+}
+
+async function writeComponents(c: Ctx, subjects: readonly Subject[], pics: readonly Pic[]): Promise<void> {
+  const { tx } = c;
+  for (const [i, [slug, type, , caption]] of COMPONENTS.entries()) {
+    const subject = subjects.find((s) => s.slug === slug);
+    const category = subject?.categories[0];
+    const tab = category?.tabs[0];
+    const pic = pics[i];
+    if (subject === undefined || category === undefined || tab === undefined || !tab.types.includes(type) || pic === undefined) {
+      c.missing.push(`the component type ${slug} › ${type}`);
+      continue;
+    }
+    const r = await tx`
+      insert into component_pictures (org_id, subject, category, tab, type, caption, tags, storage_key, sha256, media_type, byte_size, created_by)
+      values (${c.orgId}::uuid, ${slug}, ${category.name}, ${tab.name}, ${type}, ${caption}, ${['drawn']}::text[],
+              ${pic.key}, ${pic.sha}, 'image/png', ${pic.size}, ${c.userId}::uuid)
+      on conflict (org_id, subject, category, tab, type, sha256) do nothing returning id`;
+    c.add('component_pictures', r.length);
+  }
+}
+
+/** The knowledge folders and articles; returns the articles written in this run, by their place in ARTICLES. */
+async function writeKnowledge(c: Ctx): Promise<Set<number>> {
+  const { tx } = c;
+  const fresh = new Set<number>();
+  for (const [k, [name, category]] of FOLDERS.entries()) {
+    const r = await tx`insert into kb_folders (id, org_id, client_id, position, name, category, created_by)
+      values (${c.ids.kbFolder(k)}::uuid, ${c.orgId}::uuid, ${c.ids.kbFolder(k)}, ${k}, ${name}, ${category}, ${c.userId}::uuid)
+      on conflict (org_id, client_id) do nothing returning id`;
+    c.add('kb_folders', r.length);
+  }
+  for (const [k, [folder, title, tags, body]] of ARTICLES.entries()) {
+    const [f] = await tx<{ id: string }[]>`select id::text from kb_folders where org_id = ${c.orgId}::uuid and client_id = ${c.ids.kbFolder(folder)}`;
+    if (f === undefined) { c.missing.push(`the knowledge folder ${folder}`); continue; }
+    const r = await tx<{ id: string }[]>`insert into kb_articles (id, org_id, folder_id, client_id, position, title, body, tags, created_by)
+      values (${c.ids.kbArticle(k)}::uuid, ${c.orgId}::uuid, ${f.id}::uuid, ${c.ids.kbArticle(k)}, ${k}, ${title}, ${body}, ${[...tags]}::text[], ${c.userId}::uuid)
+      on conflict (org_id, client_id) do nothing returning id::text`;
+    c.add('kb_articles', r.length);
+    if (r.length > 0) fresh.add(k);
+  }
+  return fresh;
+}
+
+async function writeReferences(c: Ctx, pics: readonly Pic[]): Promise<void> {
+  const { tx } = c;
+  for (const [k, [title, refNote]] of REFERENCES.entries()) {
+    const pic = pics[k];
+    if (pic === undefined) continue;
+    const f = await tx`insert into org_files (id, org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${c.ids.refFile(k)}::uuid, ${c.orgId}::uuid, 'picture', ${pic.key}, ${pic.sha}, ${pic.size}, 'image/png',
+              ${`${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`}, ${c.userId}::uuid)
+      on conflict (id) do nothing returning id`;
+    c.add('org_files', f.length);
+    const r = await tx`insert into reference_pictures (org_id, client_id, position, title, note, file_id, created_by)
+      values (${c.orgId}::uuid, ${c.ids.ref(k)}, ${k}, ${title}, ${refNote}, ${c.ids.refFile(k)}::uuid, ${c.userId}::uuid)
+      on conflict (org_id, client_id) do nothing returning id`;
+    c.add('reference_pictures', r.length);
+  }
+}
+
+async function writeStock(c: Ctx): Promise<void> {
+  for (const [k, [name, category, unit, onHand, reorder, place]] of STOCK.entries()) {
+    const r = await c.tx`insert into inventory_items (id, org_id, name, category, unit, on_hand, received, reorder_level, location_note, created_by)
+      values (${c.ids.stock(k)}::uuid, ${c.orgId}::uuid, ${name}, ${category}, ${unit}, ${onHand}, ${onHand}, ${reorder}, ${place}, ${c.userId}::uuid)
+      on conflict (id) do nothing returning id`;
+    c.add('inventory_items', r.length);
+  }
+}
+
+/** Women's tops for India in the Size Universe, filled as "Start from these" fills a chart: starting values, marked as such. */
+async function writeSizeChart(c: Ctx, deps: SizeDeps): Promise<void> {
+  const measures = deps.measuresOf('women', 'Tops');
+  if (measures === null) { c.missing.push('the Size Universe category Tops'); return; }
+  const [chart] = await c.tx<{ id: string }[]>`insert into size_universe_charts (org_id, country, gender, category, created_by)
+    values (${c.orgId}::uuid, 'IN', 'women', 'Tops', ${c.userId}::uuid)
+    on conflict (org_id, country, gender, category) do nothing returning id::text`;
+  if (chart === undefined) return; // a chart somebody already started is left as it is
+  c.add('size_universe_charts', 1);
+  for (const m of measures) {
+    for (let size = 0; size < 8; size += 1) {
+      const v = deps.startingValue(m, size);
+      if (v === null) continue;
+      await c.tx`insert into size_universe_values (chart_id, org_id, measure, size_index, value_cm, source, updated_by)
+        values (${chart.id}::uuid, ${c.orgId}::uuid, ${m}, ${size}, ${v}, 'start', ${c.userId}::uuid)`;
+      c.add('size_universe_values', 1);
+    }
+  }
+}
+
+/* ── the run ── */
 
 export async function tierV(sql: postgres.Sql, storage: Storage, core: Core, deps: FillDeps, log: Log): Promise<void> {
   const made: Record<string, number> = {};
   const add = (table: string, n: number): void => { if (n > 0) made[table] = (made[table] ?? 0) + n; };
   const missing: string[] = [];
 
-  // Pictures are stored before the transaction: a PUT is not something a rollback undoes. Same drawing, same key.
-  const store = async (bytes: Buffer, project: string): Promise<Pic> => {
-    const sha = createHash('sha256').update(bytes).digest('hex');
-    const key = core.storageKeyFor(DEV.orgId, project, sha);
-    await storage.put(key, new Uint8Array(bytes), 'image/png');
-    return { key, sha, size: bytes.length };
-  };
-  const componentPics: Pic[] = [];
-  for (const [, , draw] of COMPONENTS) componentPics.push(await store(draw(), DEV.projectId));
-  const refPics: Pic[] = [];
-  for (const [, , draw] of REFERENCES) refPics.push(await store(draw(), 'org'));
-  const billPics: Pic[] = [];
-  for (let k = 0; k < 3; k += 1) billPics.push(await store(billCard(C(['#f7f3ea', '#fbf7ee', '#f2efe6'][k] ?? '#f7f3ea'), C('#2a2a2a'), 4 + k * 2), 'org'));
+  const store = await storer(storage, core, DEV.orgId);
+  const shelf = await storeShelf(store, DEV.projectId);
   const reviewPics = [
     await store(garmentCard({ garment: 'greatcoat', cloth: C('#2f3a4a'), weave: 'twill' }), PROJECT.winter),
     await store(garmentCard({ garment: 'dress', cloth: C('#5a6b7a'), weave: 'linen', trim: C('#b93c26') }), PROJECT.winter),
@@ -320,24 +437,13 @@ export async function tierV(sql: postgres.Sql, storage: Storage, core: Core, dep
       select id::text, director from projects where id = any(${Object.values(PROJECT)}::uuid[]) and archived_at is null`).map((p) => [p.id, p.director]));
     const projects = new Set(directors.keys());
     for (const [name, p] of Object.entries(PROJECT)) if (!projects.has(p)) missing.push(`the production ${name}`);
+    const ctx: Ctx = {
+      tx, orgId: DEV.orgId, userId: DEV.userId, add, missing,
+      ids: { kbFolder: V.kbFolders, kbArticle: V.kbArticles, ref: V.refs, refFile: V.refFiles, stock: V.stock },
+    };
 
     /* ── the components encyclopedia ── */
-    for (const [i, [slug, type, , caption]] of COMPONENTS.entries()) {
-      const subject = deps.subjects.find((s) => s.slug === slug);
-      const category = subject?.categories[0];
-      const tab = category?.tabs[0];
-      const pic = componentPics[i];
-      if (subject === undefined || category === undefined || tab === undefined || !tab.types.includes(type) || pic === undefined) {
-        missing.push(`the component type ${slug} › ${type}`);
-        continue;
-      }
-      const r = await tx`
-        insert into component_pictures (org_id, subject, category, tab, type, caption, tags, storage_key, sha256, media_type, byte_size, created_by)
-        values (${DEV.orgId}::uuid, ${slug}, ${category.name}, ${tab.name}, ${type}, ${caption}, ${['drawn']}::text[],
-                ${pic.key}, ${pic.sha}, 'image/png', ${pic.size}, ${DEV.userId}::uuid)
-        on conflict (org_id, subject, category, tab, type, sha256) do nothing returning id`;
-      add('component_pictures', r.length);
-    }
+    await writeComponents(ctx, deps.subjects, shelf.components);
 
     /* ── actors for the characters with none, and their families ── */
     for (const [k, [name, actor]] of ACTORS.entries()) {
@@ -477,38 +583,15 @@ export async function tierV(sql: postgres.Sql, storage: Storage, core: Core, dep
     }
 
     /* ── knowledge: folders, articles, research tagged to the production ── */
-    for (const [k, [name, category]] of FOLDERS.entries()) {
-      const r = await tx`insert into kb_folders (id, org_id, client_id, position, name, category, created_by)
-        values (${V.kbFolders(k)}::uuid, ${DEV.orgId}::uuid, ${V.kbFolders(k)}, ${k}, ${name}, ${category}, ${DEV.userId}::uuid)
-        on conflict (org_id, client_id) do nothing returning id`;
-      add('kb_folders', r.length);
-    }
-    for (const [k, [folder, title, tags, body, tagged]] of ARTICLES.entries()) {
-      const [f] = await tx<{ id: string }[]>`select id::text from kb_folders where org_id = ${DEV.orgId}::uuid and client_id = ${V.kbFolders(folder)}`;
-      if (f === undefined) { missing.push(`the knowledge folder ${folder}`); continue; }
-      const r = await tx<{ id: string }[]>`insert into kb_articles (id, org_id, folder_id, client_id, position, title, body, tags, created_by)
-        values (${V.kbArticles(k)}::uuid, ${DEV.orgId}::uuid, ${f.id}::uuid, ${V.kbArticles(k)}, ${k}, ${title}, ${body}, ${[...tags]}::text[], ${DEV.userId}::uuid)
-        on conflict (org_id, client_id) do nothing returning id::text`;
-      add('kb_articles', r.length);
-      if (r.length === 0 || !tagged) continue;
+    const fresh = await writeKnowledge(ctx);
+    for (const [k, [, , , , tagged]] of ARTICLES.entries()) {
+      if (!fresh.has(k) || !tagged) continue;
       const t = await tx`insert into research_tags (org_id, article_id, tag_kind, tag_ref, project_id, created_by)
         values (${DEV.orgId}::uuid, ${V.kbArticles(k)}::uuid, 'project', ${PROJECT.winter}, ${PROJECT.winter}::uuid, ${DEV.userId}::uuid)
         on conflict do nothing returning id`;
       add('research_tags', t.length);
     }
-    for (const [k, [title, refNote]] of REFERENCES.entries()) {
-      const pic = refPics[k];
-      if (pic === undefined) continue;
-      const f = await tx`insert into org_files (id, org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
-        values (${V.refFiles(k)}::uuid, ${DEV.orgId}::uuid, 'picture', ${pic.key}, ${pic.sha}, ${pic.size}, 'image/png',
-                ${`${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`}, ${DEV.userId}::uuid)
-        on conflict (id) do nothing returning id`;
-      add('org_files', f.length);
-      const r = await tx`insert into reference_pictures (org_id, client_id, position, title, note, file_id, created_by)
-        values (${DEV.orgId}::uuid, ${V.refs(k)}, ${k}, ${title}, ${refNote}, ${V.refFiles(k)}::uuid, ${DEV.userId}::uuid)
-        on conflict (org_id, client_id) do nothing returning id`;
-      add('reference_pictures', r.length);
-    }
+    await writeReferences(ctx, shelf.refs);
 
     /* ── proposals: The Long Winter's sent on a date, Monsoon Diaries' a draft ── */
     const intro = 'A costume plan for The Long Winter: a winter palette of slate, oxblood and bone, heavy wool for the exteriors, and a build-and-rent mix that keeps the leads in made-to-measure coats.';
@@ -734,7 +817,7 @@ export async function tierV(sql: postgres.Sql, storage: Storage, core: Core, dep
       ['sales', 'Studio Pravah', 'Advance received', -20, 300_000_00, 'Other', 'Bank transfer'],
     ];
     for (const [k, [kind, party, reference, days, amount, category, mode]] of bills.entries()) {
-      const pic = billPics[k];
+      const pic = shelf.bills[k];
       if (pic === undefined) continue;
       const name = `${kind}-bill-${k + 1}.png`;
       const [exists] = await tx<{ id: string }[]>`select id::text from paper_bills where org_id = ${DEV.orgId}::uuid and client_id = ${V.bills(k)}`;
@@ -780,40 +863,10 @@ export async function tierV(sql: postgres.Sql, storage: Storage, core: Core, dep
     }
 
     /* ── stock the studio keeps itself, with no workshop ── */
-    const stock: readonly (readonly [string, string, string, number, number | null, string])[] = [
-      ['Charcoal melton (studio stock)', 'fabric', 'm', 18, 6, 'Rack B, bolt 3'],
-      ['Horn buttons, 24 mm', 'button', 'pc', 120, 40, 'Drawer 12'],
-      ['Brass hooks and bars', 'trim', 'pk', 6, 2, 'Drawer 7'],
-      ['Knitted shawls, bone', 'accessory', 'pc', 9, null, 'Rail 4'],
-    ];
-    for (const [k, [name, category, unit, onHand, reorder, place]] of stock.entries()) {
-      const r = await tx`insert into inventory_items (id, org_id, name, category, unit, on_hand, received, reorder_level, location_note, created_by)
-        values (${V.stock(k)}::uuid, ${DEV.orgId}::uuid, ${name}, ${category}, ${unit}, ${onHand}, ${onHand}, ${reorder}, ${place}, ${DEV.userId}::uuid)
-        on conflict (id) do nothing returning id`;
-      add('inventory_items', r.length);
-    }
+    await writeStock(ctx);
 
     /* ── the Size Universe: women's tops for India, started from sir's starting values ── */
-    const measures = deps.measuresOf('women', 'Tops');
-    if (measures === null) missing.push('the Size Universe category Tops');
-    else {
-      const chart = await tx<{ id: string }[]>`insert into size_universe_charts (org_id, country, gender, category, created_by)
-        values (${DEV.orgId}::uuid, 'IN', 'women', 'Tops', ${DEV.userId}::uuid)
-        on conflict (org_id, country, gender, category) do nothing returning id::text`;
-      add('size_universe_charts', chart.length);
-      const [c] = chart.length > 0 ? chart : [];
-      if (c !== undefined) {
-        for (const m of measures) {
-          for (let size = 0; size < 8; size += 1) {
-            const v = deps.startingValue(m, size);
-            if (v === null) continue;
-            await tx`insert into size_universe_values (chart_id, org_id, measure, size_index, value_cm, source, updated_by)
-              values (${c.id}::uuid, ${DEV.orgId}::uuid, ${m}, ${size}, ${v}, 'start', ${DEV.userId}::uuid)`;
-            add('size_universe_values', 1);
-          }
-        }
-      }
-    }
+    await writeSizeChart(ctx, deps);
 
     /* ── character pages: gallery pictures and hair & makeup looks for the leads ── */
     const looks: readonly (readonly [string, string, string, string, string, string, string, string])[] = [
@@ -868,3 +921,193 @@ export async function tierV(sql: postgres.Sql, storage: Storage, core: Core, dep
   if (total === 0) { log(`  tier V  already in place — nothing changed${tail}`); return; }
   log(`  tier V  ${total} rows for the pages that opened empty — ${Object.entries(made).map(([t, n]) => `${t} ${n}`).join(' · ')}${tail}`);
 }
+
+/* ── the role studios: the same shelf for the freelancer's and the tailor's own studios ── */
+
+/** The taxonomy and the Size Universe template, read from the API's build — the one copy of each. */
+export async function shelfDeps(): Promise<Pick<FillDeps, 'subjects' | 'measuresOf' | 'startingValue'>> {
+  const [taxonomy, sizes] = await Promise.all([
+    import('@costume/api/dist/component-taxonomy.js'),
+    import('@costume/api/dist/size-universe/template.js'),
+  ]);
+  return {
+    subjects: taxonomy.COMPONENT_SUBJECTS,
+    startingValue: (measure, size) => (sizes.isMeasure(measure) ? sizes.startingValue('IN', 'women', measure, size) : null),
+    measuresOf: (gender, category) => sizes.categoryOf(gender, category)?.[3] ?? null,
+  };
+}
+
+/** A role's own studio as demo-roles.mts makes it, and what its shelf says about the work it does. */
+export interface OwnStudio {
+  orgId: string; projectId: string; label: string;
+  /** The first of the 45 fixed ids this studio's rows take, in 1850–1999. */
+  base: number;
+  /** The house it works for: [name, about, contact, contact's role, formats]. */
+  house: readonly [string, string, string, string, readonly string[]];
+  /** Who works with the studio's owner on its production: [name, role, department]. */
+  crew: readonly (readonly [string, string, string])[];
+  /** Its merchandise: [collection, description, [product type, name][]]. */
+  merch: readonly [string, string, readonly (readonly [string, string])[]];
+}
+
+/**
+ * The studio-level shelf for a role's own studio: component pictures, knowledge
+ * articles, reference pictures, stock, a Size Universe chart, a little billing,
+ * the house it works for (with its production linked to it when unlinked), a
+ * team and a merchandise collection for its one production, and a design
+ * request. Nothing that needs a script: the studio's production has none, and
+ * its pages say so honestly.
+ */
+export async function ownStudioShelf(
+  sql: postgres.Sql, storage: Storage, core: Core, studio: OwnStudio,
+  deps: Pick<FillDeps, 'subjects' | 'measuresOf' | 'startingValue'>, log: Log,
+): Promise<void> {
+  const made: Record<string, number> = {};
+  const add = (table: string, n: number): void => { if (n > 0) made[table] = (made[table] ?? 0) + n; };
+  const missing: string[] = [];
+  const id = (k: number): string => uid(studio.base + k);
+  if (studio.base < 1850 || studio.base + 44 > 1999) throw new Error(`impossible: ${studio.label}'s ids ${studio.base}+44 leave tier V's range`);
+
+  // The studio's owner: the one admin demo-roles.mts gives it.
+  const [owner] = await sql<{ id: string; name: string | null }[]>`
+    select m.user_id::text as id, u.display_name as name from memberships m join users u on u.id = m.user_id
+    join projects p on p.org_id = m.org_id and p.id = ${studio.projectId}::uuid
+    where m.org_id = ${studio.orgId}::uuid and m.role = 'admin'`;
+  if (owner === undefined) { log(`  tier V  ${studio.label}: no such studio yet — run demo-roles first; nothing written`); return; }
+
+  const shelf = await storeShelf(await storer(storage, core, studio.orgId), studio.projectId);
+
+  await sql.begin(async (tx) => {
+    await tx`select set_config('app.current_org', ${studio.orgId}, true)`;
+    await tx`select set_config('app.current_user', ${owner.id}, true)`;
+    const day = (days: number) => tx`(app.cms_today() + ${days}::int)`;
+    const ctx: Ctx = {
+      tx, orgId: studio.orgId, userId: owner.id, add, missing,
+      ids: { kbFolder: (k) => id(k), kbArticle: (k) => id(3 + k), ref: (k) => id(9 + k), refFile: (k) => id(15 + k), stock: (k) => id(21 + k) },
+    };
+    await writeComponents(ctx, deps.subjects, shelf.components);
+    await writeKnowledge(ctx);
+    await writeReferences(ctx, shelf.refs);
+    await writeStock(ctx);
+    await writeSizeChart(ctx, deps);
+
+    /* ── billing ── */
+    const vouchers: readonly (readonly [number, string, number, string, string])[] = [
+      [-7, 'Auto fare, market run', 380_00, 'UPI', 'Swatches and trims for the first fitting'],
+      [-2, 'Tea and snacks, fitting day', 640_00, 'Cash', 'Fitting day'],
+    ];
+    for (const [k, [days, paidTo, amount, mode, purpose]] of vouchers.entries()) {
+      const r = await tx`insert into cash_vouchers (id, org_id, paid_on, paid_to, amount_minor, currency, pay_mode, purpose, project_id, created_by)
+        values (${id(25 + k)}::uuid, ${studio.orgId}::uuid, ${day(days)}, ${paidTo}, ${amount}, 'INR', ${mode}, ${purpose}, ${studio.projectId}::uuid, ${owner.id}::uuid)
+        on conflict (id) do nothing returning id`;
+      add('cash_vouchers', r.length);
+    }
+    const expenses: readonly (readonly [number, string, string, number, string, string])[] = [
+      [-10, 'Cloth market stall', 'Fabric', 12_600_00, 'UPI', 'Cotton and mulmul for samples'],
+      [-6, 'Button and trim stall', 'Trims', 1_450_00, 'Cash', 'Buttons, hooks and lace'],
+      [-3, 'Studio courier', 'Shipping', 900_00, 'Card', 'Samples to the client and back'],
+    ];
+    for (const [k, [days, vendorName, category, amount, paidBy, purpose]] of expenses.entries()) {
+      const r = await tx`insert into cash_expenses (id, org_id, spent_on, vendor_name, category, amount_minor, currency, paid_by, purpose, project_id, created_by)
+        values (${id(27 + k)}::uuid, ${studio.orgId}::uuid, ${day(days)}, ${vendorName}, ${category}, ${amount}, 'INR', ${paidBy}, ${purpose},
+                ${studio.projectId}::uuid, ${owner.id}::uuid)
+        on conflict (id) do nothing returning id`;
+      add('cash_expenses', r.length);
+    }
+    const statement = await tx`insert into bank_statements (org_id, client_id, position, bank, last4, from_on, to_on, created_by)
+      values (${studio.orgId}::uuid, ${id(30)}, 0, 'Current account', '3307', ${day(-30)}, ${day(-1)}, ${owner.id}::uuid)
+      on conflict (org_id, client_id) do nothing returning id`;
+    add('bank_statements', statement.length);
+    const bills: readonly (readonly ['purchase' | 'sales', string, string, number, number, string, string])[] = [
+      ['purchase', 'Cloth market stall', 'Counter bill 1142', -10, 12_600_00, 'Fabric', 'UPI'],
+      ['sales', studio.house[0], 'Advance received', -14, 45_000_00, 'Other', 'Bank transfer'],
+    ];
+    for (const [k, [kind, party, reference, days, amount, category, mode]] of bills.entries()) {
+      const pic = shelf.bills[k];
+      if (pic === undefined) continue;
+      const [exists] = await tx<{ id: string }[]>`select id::text from paper_bills where org_id = ${studio.orgId}::uuid and client_id = ${id(31 + k)}`;
+      if (exists !== undefined) continue;
+      const name = `${kind}-bill-${k + 1}.png`;
+      const f = await tx`insert into org_files (id, org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+        values (${id(33 + k)}::uuid, ${studio.orgId}::uuid, 'picture', ${pic.key}, ${pic.sha}, ${pic.size}, 'image/png', ${name}, ${owner.id}::uuid)
+        on conflict (id) do nothing returning id`;
+      add('org_files', f.length);
+      await tx`insert into paper_bills (org_id, client_id, position, kind, party, reference, bill_on, amount_minor, currency, category, pay_mode, project_id, file_id, file_name, created_by)
+        values (${studio.orgId}::uuid, ${id(31 + k)}, ${k}, ${kind}, ${party}, ${reference}, ${day(days)}, ${amount}, 'INR', ${category}, ${mode},
+                ${studio.projectId}::uuid, ${id(33 + k)}::uuid, ${name}, ${owner.id}::uuid)`;
+      add('paper_bills', 1);
+    }
+
+    /* ── the house it works for, and its production linked to it where unlinked ── */
+    const [houseName, about, contact, contactRole, formats] = studio.house;
+    const house = await tx`insert into production_houses (id, org_id, name, city, tier, pay_days, created_by)
+      values (${id(35)}::uuid, ${studio.orgId}::uuid, ${houseName}, 'Mumbai', 'boutique', 30, ${owner.id}::uuid)
+      on conflict do nothing returning id`;
+    add('production_houses', house.length);
+    if (house.length > 0) {
+      const p = await tx`insert into house_profiles (org_id, client_id, house_id, about, contact_name, contact_role, email, formats, created_by)
+        values (${studio.orgId}::uuid, ${id(35)}, ${id(35)}::uuid, ${about}, ${contact}, ${contactRole},
+                ${`${contact.split(' ')[0]?.toLowerCase() ?? 'office'}@demo.example`}, ${[...formats]}::text[], ${owner.id}::uuid)
+        on conflict do nothing returning id`;
+      add('house_profiles', p.length);
+      const linked = await tx`update projects set production_house_id = ${id(35)}::uuid, production_house = ${houseName}
+        where id = ${studio.projectId}::uuid and production_house_id is null and production_house is null returning id`;
+      add('projects (linked to the house)', linked.length);
+    }
+
+    /* ── its production's team: the owner first, the others reporting to them ── */
+    const team: readonly (readonly [string, string, string])[] = [[owner.name ?? studio.label, 'Lead', 'Costume'], ...studio.crew];
+    for (const [k, [name, role, department]] of team.entries()) {
+      const r = await tx`insert into project_team_members (id, org_id, project_id, client_id, position, name, role, department, city, reports_to, created_by)
+        values (${id(36 + k)}::uuid, ${studio.orgId}::uuid, ${studio.projectId}::uuid, ${id(36 + k)}, ${k}, ${name}, ${role}, ${department}, 'Mumbai',
+                ${k === 0 ? null : id(36)}::uuid, ${owner.id}::uuid)
+        on conflict (org_id, client_id) do nothing returning id`;
+      add('project_team_members', r.length);
+    }
+
+    /* ── merchandise and a design request for its production ── */
+    const [collectionName, description, products] = studio.merch;
+    const collection = await tx`insert into merchandise_collections (id, org_id, project_id, name, description, created_by)
+      values (${id(39)}::uuid, ${studio.orgId}::uuid, ${studio.projectId}::uuid, ${collectionName}, ${description}, ${owner.id}::uuid)
+      on conflict (id) do nothing returning id`;
+    add('merchandise_collections', collection.length);
+    if (collection.length > 0) {
+      for (const [k, [type, name]] of products.slice(0, 2).entries()) {
+        await tx`insert into merchandise_products (id, org_id, collection_id, product_type, name, created_by)
+          values (${id(40 + k)}::uuid, ${studio.orgId}::uuid, ${id(39)}::uuid, ${type}, ${name}, ${owner.id}::uuid)`;
+        add('merchandise_products', 1);
+        await tx`insert into merchandise_designs (id, org_id, product_id, name, garment_color_hex, config, created_by)
+          values (${id(42 + k)}::uuid, ${studio.orgId}::uuid, ${id(40 + k)}::uuid, ${`${name}, first draft`}, ${k === 0 ? '#ece4d4' : '#2f3a4a'}, '{}'::jsonb, ${owner.id}::uuid)`;
+        add('merchandise_designs', 1);
+      }
+    }
+    const request = await tx`insert into design_requests (id, org_id, project_id, requested_changes, created_by)
+      values (${id(44)}::uuid, ${studio.orgId}::uuid, ${studio.projectId}::uuid,
+              'Try the palette from the reference pictures — bone ground, slate type — and send two versions.', ${owner.id}::uuid)
+      on conflict (id) do nothing returning id`;
+    add('design_requests', request.length);
+  });
+
+  const total = Object.values(made).reduce((a, b) => a + b, 0);
+  const tail = missing.length > 0 ? ` · not found: ${[...new Set(missing)].join('; ')}` : '';
+  if (total === 0) { log(`  tier V  ${studio.label}: already in place — nothing changed${tail}`); return; }
+  log(`  tier V  ${studio.label}: ${total} rows — ${Object.entries(made).map(([t, n]) => `${t} ${n}`).join(' · ')}${tail}`);
+}
+
+/** What the freelancer's and the tailor's own studios keep. Invented names; ids 1850–1894 and 1925–1969. */
+export const ROLE_SHELVES = {
+  freelancer: {
+    base: 1850,
+    house: ['Bluebell Pictures', 'An independent house making period shorts and one feature a year; it books the studio for posters and title cards.',
+      'Meera Pillai', 'Producer', ['Feature Film', 'Ad Film']],
+    crew: [['Kiran Mehta', 'Lettering artist', 'Art'], ['Zoya Khan', 'Print production', 'Art']],
+    merch: ['Title cards and posters', 'Hand-lettered title cards and a poster set for the premiere.', [['poster', 'Premiere poster'], ['tshirt', 'Crew tee']]],
+  },
+  tailor: {
+    base: 1925,
+    house: ['Marigold Weddings', 'A wedding and events house that books the workshop for bridal and family outfits.',
+      'Anita Malhotra', 'Wedding planner', ['Wedding', 'Live & Events']],
+    crew: [['Ravi Kumar', 'Cutter', 'Costume'], ['Salma Begum', 'Finisher', 'Costume']],
+    merch: ['Workshop gifts', 'Totes and mugs for regular clients.', [['bag', 'Workshop tote'], ['mug', 'Workshop mug']]],
+  },
+} as const satisfies Record<string, Omit<OwnStudio, 'orgId' | 'projectId' | 'label'>>;

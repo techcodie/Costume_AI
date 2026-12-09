@@ -24,6 +24,12 @@
  * at DEMO_ROLES_DOMAIN (default costumeai.studio), all with DEMO_ROLES_PASSWORD.
  * Run it again to change the password; nothing is added twice.
  *
+ * The freelancer's and the tailor's own studios then get the shelf every
+ * studio keeps (tier V, `seed-demo-fill.mts`): drawn component pictures,
+ * articles, references, stock, a size chart, a little billing, the house they
+ * work for, a team and a merchandise collection. Its pictures are drawn and
+ * stored, so this needs the same S3 settings as `demo:login`.
+ *
  * ── WHAT IT REFUSES ──
  *
  * - While no account has a password, as `demo:login` does: the API is waiting
@@ -41,10 +47,12 @@ import process from 'node:process';
 
 import postgres from 'postgres';
 
+import { createS3Storage, storageKeyFor } from '@costume/api';
 import { hashPassword } from '@costume/api/dist/auth/credential.js';
 
 import { DEV } from './seed.mts';
 import { DEMO } from './seed-demo.mts';
+import { ROLE_SHELVES, ownStudioShelf, shelfDeps } from './seed-demo-fill.mts';
 
 class Refused extends Error {}
 
@@ -181,6 +189,21 @@ async function main(): Promise<void> {
 
     for (const line of made) process.stdout.write(`demo role sign-in: ${line}\n`);
     process.stdout.write('every one of them sees sample data only\n');
+
+    // The same storage settings, and the same defaults, as demo-login.mts.
+    const storage = createS3Storage({
+      endpoint: process.env['S3_ENDPOINT'] ?? `http://localhost:${process.env['MINIO_PORT'] ?? '9000'}`,
+      region: process.env['S3_REGION'] ?? 'us-east-1',
+      bucket: process.env['S3_BUCKET'] ?? 'costume-dev',
+      accessKeyId: process.env['S3_ACCESS_KEY_ID'] ?? 'costume',
+      secretAccessKey: process.env['S3_SECRET_ACCESS_KEY'] ?? 'costume-secret',
+    });
+    const deps = await shelfDeps();
+    for (const role of ['freelancer', 'tailor'] as const) {
+      const own = OWN[role];
+      await ownStudioShelf(sql, storage, { storageKeyFor }, { orgId: own.orgId, projectId: own.projectId, label: own.name, ...ROLE_SHELVES[role] }, deps,
+        (line) => process.stdout.write(`${line}\n`));
+    }
   } finally {
     await sql.end({ timeout: 5 });
   }
