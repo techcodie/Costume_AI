@@ -370,6 +370,17 @@ describe('his design map', () => {
     expect(around(centre, await saved({ centre, rays: [] }))).toEqual([]);
   });
 
+  it('takes two saves of one centre sent together, one after the other, never both deleting and both inserting', async () => {
+    const centre = { kind: 'scene', key: KEYS[1] ?? '' };
+    const a = ray({ idea: 'Movement' });
+    const b = ray({ idea: 'Wear and age' });
+    const sends = await Promise.all([1, 2, 3, 4].map((n) => put({ centre, rays: [{ ...a, note: `save ${n}` }, b] })));
+    expect(sends.map((r) => r.statusCode)).toEqual([200, 200, 200, 200]);
+    const rows = await owner<{ id: string }[]>`select id::text from design_map_rays where scene_key = ${KEYS[1] ?? ''} order by position`;
+    expect(rows.map((r) => r.id)).toEqual([a.id, b.id]);
+    await saved({ centre, rays: [] });
+  });
+
   it('refuses a bad ray by name and writes nothing', async () => {
     const centre = { kind: 'character', id: drag };
     const before = await owner`select id from design_map_rays where character_id = ${drag}::uuid`;

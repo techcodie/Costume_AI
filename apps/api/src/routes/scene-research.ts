@@ -629,6 +629,9 @@ export function registerSceneResearch(app: FastifyInstance, orgRoute: OrgRouteWr
         position: i, idea, colour, marker, length, palette, images: tx.json(images), note, updated_by: userId,
       });
     }
+    // One production's map saves one at a time: the page sends a centre's whole list on every change, and two saves
+    // in flight together would both delete the old rows and then both insert the same ids.
+    await tx`select pg_advisory_xact_lock(hashtextextended(${`design_map:${l.production.id}`}, 0))`;
     // An id already used by a ray around ANOTHER centre is a different ray: refused, never moved.
     if (seen.size > 0) {
       // The id is the table's primary key, so any production's ray counts; NULL comparisons go FALSE inside AND.
