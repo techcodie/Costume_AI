@@ -167,13 +167,18 @@ async function delivered(tx: OrgTx, m: Membership): Promise<NeedSource> {
   return toSource('delivered', rows);
 }
 
+/* The studio's applications are the studio's: a guest (a production house, a director) was shown applicant names on
+   leads it never posted, each opening a lead page closed to it (the UI sweep, 9 December 2026). A guest keeps only its
+   own unaccepted invitations. */
+const studioWide = (m: Membership): boolean => m.role !== 'guest' && m.role !== 'viewer';
+
 async function applications(tx: OrgTx, m: Membership): Promise<NeedSource> {
   const rows = await tx<Row[]>`
     with waiting as (
       select a.id::text as key, a.applicant_name || ' applied' as what, a.lead_title as label,
         'lead' as kind, l.id::text as id, null::text as parent, null::text as "where", a.created_at as since
       from lead_applications a join public_leads l on l.id = a.public_lead_id
-      where a.poster_org_id = app.current_org() and a.status = 'new'
+      where ${studioWide(m)}::boolean and a.poster_org_id = app.current_org() and a.status = 'new'
         -- Prompt 16b: a disabled person's application waits for nobody.
         and not app.user_disabled(a.applicant_user_id)
       union all
@@ -272,7 +277,9 @@ async function techPacks(tx: OrgTx, m: Membership): Promise<NeedSource> {
  * A hire request has no entity kind of its own, so `kind` stays null; its `id` is the request's, which the
  * page opens it by (before the deploy, 23 November 2026: it was null, and the item had nothing to open).
  */
-async function hires(tx: OrgTx): Promise<NeedSource> {
+async function hires(tx: OrgTx, m: Membership): Promise<NeedSource> {
+  // The studio's published profile is the studio's: a guest is not who is wanted.
+  if (!studioWide(m)) return { key: 'hires', count: 0, items: [] };
   const rows = await tx<Row[]>`
     select h.id::text as key, h.requester_name || ' wants to hire you' as what, h.profile_name as label, null::text as kind,
       h.id::text as id, null::text as parent, null::text as "where", h.created_at as since, count(*) over ()::int as total
@@ -293,7 +300,7 @@ export function registerNeedsMe(app: FastifyInstance, orgRoute: OrgRouteWrapper,
       ['mail', (sp) => mail(sp, membership)],
       ['plan', (sp) => plan(sp, membership, now())],
       ['proposals', (sp) => proposals(sp, membership)],
-      ['hires', (sp) => hires(sp)],
+      ['hires', (sp) => hires(sp, membership)],
       ['techpacks', (sp) => techPacks(sp, membership)],
     ];
     const sources: NeedSource[] = [];
