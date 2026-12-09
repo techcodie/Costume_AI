@@ -236,3 +236,25 @@ test('on a laptop the ideas banner keeps each list row inside its box', async ({
   await expect(rows).not.toHaveCount(0);
   await expect.poll(outside).toEqual([]);
 });
+
+/*
+ * A SIGNED-OUT VISITOR IS NOT REFUSED (the UI sweep, 9 December 2026). Every public page asked whether its studio was a
+ * demo one, opened the live-updates stream and re-read the bell every 30 seconds, each answered 401 — on every page,
+ * for every visitor sir sends the link to. Each is waited for, then the network left to settle, so a refused request
+ * that is still made is recorded before the list is read.
+ */
+test('a signed-out visitor’s public pages ask the server for nothing it refuses', async ({ page }) => {
+  const refused: string[] = [];
+  page.on('response', (r) => {
+    const path = new URL(r.url()).pathname;
+    if (path.startsWith('/api/') && (r.status() === 401 || r.status() === 403)) refused.push(`${r.status()} ${path}`);
+  });
+  for (const path of ['/about', '/about/us', '/plans']) {
+    const demo = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/demo-org');
+    await page.goto(path);
+    await pageReady(page);
+    expect((await demo).status(), `${path}: is this a demo studio`).toBe(200);
+    await page.waitForLoadState('networkidle');
+  }
+  expect(refused).toEqual([]);
+});

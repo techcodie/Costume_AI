@@ -129,7 +129,9 @@ export function StudioShell({
     setUnread(r !== null && r.ok ? ((await r.json()) as { count: number }).count : null);
   }, []);
   useEffect(() => { if (me !== null) void readUnread(); }, [me, readUnread]);
-  useEvents(['notification'], () => { void readUnread(); });
+  /* Signed out, there are no notifications to hear of: the stream and its 30-second re-read were each refused (401),
+     every few seconds, on every public page (the UI sweep, 9 December 2026). */
+  useEvents(me === null ? [] : ['notification'], () => { void readUnread(); });
 
   /*
    * What is open, mirrored for the handlers below. AN UPDATER FUNCTION MUST BE PURE: React calls it

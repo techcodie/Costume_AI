@@ -17,7 +17,9 @@ import { apiFetch, readSession } from '../../../lib/proxy';
 
 export async function GET(): Promise<Response> {
   const session = await readSession();
-  if (session === null) return NextResponse.json({ error: 'no session' }, { status: 401 });
+  /* Nobody signed in is in no studio, so in no demo one: said, not refused, or every visitor to a public page (About,
+     sign-in, plans) logged a 401 in the browser on every page (the UI sweep, 9 December 2026). */
+  if (session === null) return NextResponse.json({ demo: false, name: null });
   const result = await apiFetch<{ id: string; name: string; source?: string }>(
     session, '/v1/orgs/current',
   );
