@@ -4,8 +4,10 @@
  * A note is tagged to a production and a character (no scene), its checklist
  * boxes are drawn, not ticked, and nothing says "synced". A proposal is
  * assembled from the production's records, with no "Draft with AI", and it
- * goes to the production house. His template library is the app's twelve;
- * his MOU is not built and has no stage (lib/demo-studio.ts).
+ * goes to the production house. His template library is the app's twelve.
+ * His MOU (0187) is drafted from the studio's templates, not by a model: the
+ * agreement is picked, the terms typed, five clauses drawn with a term left
+ * out marked to be agreed, one clause edited and marked so, and shared.
  */
 import { TEMPLATES } from '../../../lib/proposal-editor';
 
@@ -132,6 +134,64 @@ export function PpTemplates(): React.ReactElement {
         <div style={{ marginTop: 4 }}>Period research and reference dossier · Fabric and trim authentication · Cast: 6 characters</div>
       </S>
       <S className="sv-row" s="3" style={{ gap: 8 }}><Btn colour="#0e7490" c="3" h="3">Save draft</Btn><span className="sv-sm">Nothing is stored until you save</span></S>
+    </div>
+  );
+}
+
+/* A sample MOU: his three agreements, his five clauses, and the words the templates draw from the sample terms. */
+const MOU_KINDS = ['Designer ↔ Production house', 'Tailor ↔ Designer', 'Vendor supply'] as const;
+const MOU_TERMS = [['Fee', '₹4,50,000'], ['Advance', '30%'], ['Delivered by', '12 March'], ['If it slips', '1% a day, up to 10%']] as const;
+const MOU_CLAUSES = [
+  ['PARTIES', 'Saffron Lane Studio (“Designer”) and Northlight Films (“Production House”), for the production The Long Winter.'],
+  ['SCOPE OF WORK', 'The Designer will design the costumes and see them made: forty period costumes for the lead cast.'],
+  ['FEE AND PAYMENT', '30% of the fee (₹1,35,000) is paid as an advance before work starts, and the balance (₹3,15,000) within [to be agreed] days of delivery.'],
+  ['TIMELINE AND DELIVERY', 'Work starts on 4 January and is delivered by 12 March. After a grace period of 3 days, the fee is reduced by 1% for each day of delay, up to 10%.'],
+  ['CONFIDENTIALITY', 'Both parties keep the script and the designs confidential, and use them only for this work.'],
+] as const;
+
+export function PpMou(): React.ReactElement {
+  return (
+    <div className="sv-g2" style={{ gridTemplateColumns: '230px 1fr', height: 490 }}>
+      <div className="sv-col" style={{ gap: 10 }}>
+        <div className="sv-c">
+          <Lb>THE AGREEMENT</Lb>
+          {MOU_KINDS.map((k, i) => (
+            <S key={k} className="sv-in" h={i === 0 ? '0' : undefined} c={i === 0 ? '0' : undefined}
+              style={css({ minHeight: 28, marginTop: 6, ...(i === 0 ? { background: '#0e7490', color: '#fff' } : {}) })}><span className="sv-sm" style={i === 0 ? { color: '#fff' } : undefined}>{k}</span></S>
+          ))}
+        </div>
+        <S className="sv-c" s="1" h="1">
+          <Lb>THE TERMS</Lb>
+          <div className="sv-in" style={{ minHeight: 44, alignItems: 'flex-start', marginTop: 6 }}><Typed at={1} text="Forty period costumes for the lead cast, fitted, one spare set each." /></div>
+          {MOU_TERMS.map(([k, v]) => <div key={k} className="sv-row" style={{ justifyContent: 'space-between', marginTop: 6 }}><span className="sv-sm">{k}</span><b className="sv-sm" style={{ color: '#1f1b2e' }}>{v}</b></div>)}
+        </S>
+        <S className="sv-c sv-t" s="4" style={css({ '--sv-c': '#0f8f57' })}>
+          <Lb>SHARE WITHIN THE TEAM</Lb>
+          <div className="sv-row" style={{ gap: 6, marginTop: 6 }}><Tg col="#7a3cff">Asha</Tg><Tg col="#c2410c">Ravi</Tg></div>
+          <Btn tone="c1" colour="#0f8f57" c="4" h="4" style={{ width: '100%', marginTop: 8 }}>Share for review</Btn>
+        </S>
+      </div>
+      <div className="sv-col" style={{ background: '#eef2f5', padding: 14, gap: 8, overflow: 'hidden' }}>
+        <S className="sv-c" s="2" style={{ background: '#fff', padding: '14px 20px', font: '400 11.5px/1.55 var(--sv-fb)' }}>
+          <div className="sv-tt" style={{ fontSize: 18 }}>Saffron Lane Studio and Northlight Films · MOU</div>
+          <div className="sv-sm" style={{ color: '#d98a00' }}>One term is still to be agreed</div>
+          {MOU_CLAUSES.map(([heading, body], i) => (
+            <S key={heading} s="2" style={css({ marginTop: 8, transitionDelay: `${i * 0.15}s` })}>
+              <div className="sv-row" style={{ gap: 8 }}>
+                <Lb>{heading}</Lb>
+                {heading === 'CONFIDENTIALITY' ? <Tg col="#d98a00" s="3">Edited</Tg> : null}
+              </div>
+              {heading === 'CONFIDENTIALITY' ? (
+                <>
+                  <S as="span" v="2" style={css({ color: '#1f1b2e' })}>{body}</S>
+                  <S as="span" v="3-" h="3" c="3" style={css({ color: '#1f1b2e' })}>Both parties keep the script and the designs confidential for two years; the Designer may show them in a portfolio after release.</S>
+                </>
+              ) : <div style={{ color: '#1f1b2e' }}>{body}</div>}
+            </S>
+          ))}
+        </S>
+        <div className="sv-sm" style={{ color: '#8a8576' }}>Drafts are for review. Have a lawyer check any agreement before it is signed.</div>
+      </div>
     </div>
   );
 }

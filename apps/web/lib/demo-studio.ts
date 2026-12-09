@@ -5,9 +5,11 @@
  *
  * His file draws 44 demos in 11 modules. Each keeps his module, his tab and
  * his title. His sentences said a great deal the app does not do (a model
- * reading the story, a wish list with a running total, an MOU drafted
- * clause by clause), so each demo's text and steps were checked against the
- * code on 8 December 2026 and reworded to the smallest true sentence:
+ * reading the story, for one), so each demo's text and steps were checked
+ * against the code on 8 December 2026 and reworded to the smallest true
+ * sentence. His Leads, Wish list and MOU were built on 9 December (0185–0187)
+ * and say his own words; his "MOU with AI" is named "MOU drafter", because
+ * templates in code draft it and no model does:
  *
  *   - `built` and `partly`: the feature is there; the words say only what it
  *     does, and the demo has a drawn stage (components/about/demo/stages*.tsx)
@@ -80,8 +82,8 @@ export const DEMO_GROUPS = [
   { key: 'co', name: 'Community', colour: '#2563eb', icon: 'users', side: ['Discussion room', 'Moodboards', 'Designer directory', 'Size Universe'] },
   { key: 'gg', name: 'Freelance gigs', colour: '#a21caf', icon: 'send', side: ['Find work', 'Leads', 'Hire talent', 'My gigs', 'Post a requirement', 'Offer your services', 'Wish list'] },
   { key: 'ai', name: 'Costume AI research', colour: '#b3123f', icon: 'spark', side: ['Costume AI research', 'Image output', 'Library', 'Closet', 'Articles & knowledge'] },
-  /* MOU with AI and a team inbox are not built. */
-  { key: 'pp', name: 'Notepad and proposals', colour: '#0e7490', icon: 'notepad', side: ['Notepad', 'Send proposal', 'Proposal templates'] },
+  /* His team inbox is not built. His "MOU with AI" is the MOU drafter: templates, not a model, draft it. */
+  { key: 'pp', name: 'Notepad and proposals', colour: '#0e7490', icon: 'notepad', side: ['Notepad', 'Send proposal', 'Proposal templates', 'MOU drafter'] },
 ] as const satisfies readonly DemoGroup[];
 
 const step = (title: string, line: string): DemoStep => ({ title, line });
@@ -591,9 +593,17 @@ const DEMO_LIST = [
     open: { href: '/designer/proposal?tab=tpl', label: 'Proposal templates' },
   },
   {
-    id: 'pp-mou', group: 'pp', tab: 'MOU with AI', title: 'MOU with AI', status: 'soon', where: 'Send proposal → MOU with AI',
-    text: 'Drafting an MOU is not built yet: the studio does not draft agreements.',
-    near: null,
+    /* His tab said "MOU with AI". No model drafts it — the studio's templates do — so it is named for what it is. */
+    id: 'pp-mou', group: 'pp', tab: 'MOU drafter', title: 'MOU drafter', status: 'built', side: 'MOU drafter', where: 'Send proposal → MOU drafter',
+    text: 'Describe the deal in your own words. The studio drafts the MOU clause by clause for you to review.',
+    steps: [
+      step('Pick the agreement', 'Designer and production house, tailor and designer, or a vendor’s supply.'),
+      step('Tell the studio the terms', 'The parties, the work, the fee and the advance, the dates, the delivery, and what happens if it slips.'),
+      step('Clauses are drafted', 'Parties, scope of work, fee and payment, timeline and delivery, confidentiality: from the studio’s templates, with a term left out marked to be agreed.'),
+      step('Review and edit', 'Change a clause in your own words; it is marked edited, new terms leave it as you wrote it, and the rest stay in order.'),
+      step('Share within the team', 'Pick teammates: each is notified with a link to read the draft. Have a lawyer check it before anyone signs.'),
+    ],
+    open: { href: '/designer/mou', label: 'MOU drafter' },
   },
 ] as const satisfies readonly Demo[];
 

@@ -194,6 +194,8 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
       item('Templates', 'file', 'Film, series, ad', '/designer/proposal?tab=tpl', 'designer-proposal'),
       item('Sent', 'send', 'Awaiting reply', '/designer/proposal?tab=send', 'designer-proposal'),
       item('Drafts', 'list', 'Unfinished proposals', '/designer/proposal?tab=drf', 'designer-proposal'),
+      // His "MOU with AI" (0187): drafted clause by clause from the studio's templates, so named for what does it.
+      item('MOU drafter', 'notepad', 'An agreement, clause by clause, to review', '/designer/mou', 'mou'),
     ],
   },
 };

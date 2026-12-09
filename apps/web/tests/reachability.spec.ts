@@ -466,9 +466,10 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/design-library', '/merchandise/shop',
   // Sir's 7 December Studio file: Website fonts, under Resources.
   '/website-fonts',
-  // Sir's 7 December Demo Studio's last three: Leads (0185), Wish list (0186).
+  // Sir's 7 December Demo Studio's last three: Leads (0185), Wish list (0186), MOU drafter (0187).
   '/leads',
   '/wishlist',
+  '/designer/mou',
 ];
 
 /*
