@@ -15587,6 +15587,27 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'design_map_rays_idea_usable', 'design_map_rays_colour_hex', 'design_map_rays_marker_valid',
       'design_map_rays_length_range', 'design_map_rays_palette_valid', 'design_map_rays_images_valid',
       'design_map_rays_note_bounded',
+      /*
+       * 0185 · sir's 7 December Leads pipeline. The NOT NULL title, client and stage each say IS NOT NULL first, so
+       * none leans on a NOT NULL elsewhere; "value whole" is both IS NULL or both IS NOT NULL then the comparisons,
+       * so a value with no currency (or a currency with no value) is FALSE, not UNKNOWN; the note and each contact
+       * field open on IS NULL. One refusal test each below, and a test watching every NULL be accepted.
+       */
+      'pipeline_leads_title_usable', 'pipeline_leads_client_usable', 'pipeline_leads_stage_valid', 'pipeline_leads_value_whole',
+      'pipeline_leads_note_usable', 'pipeline_leads_contact_usable',
+      /*
+       * 0186 · sir's Wish list, moved to a production's budget. The source key opens on IS NULL — every row a person
+       * typed has none — and a non-NULL key must match its whole shape, so a key naming no kind or no id is FALSE.
+       */
+      'budget_misc_source_key_shape',
+      /*
+       * 0187 · sir's 7 December MOU drafts. Every NOT NULL column a CHECK reads says IS NOT NULL first, so none leans
+       * on a NOT NULL elsewhere; "edit whole" decides edited, edited_by and edited_at in each arm, so an edited clause
+       * with nobody named (or a drafted one naming somebody) is FALSE, not UNKNOWN. One refusal test each below.
+       */
+      'mou_drafts_kind_valid', 'mou_drafts_title_usable', 'mou_drafts_terms_object',
+      'mou_clauses_key_valid', 'mou_clauses_position_valid', 'mou_clauses_heading_usable', 'mou_clauses_body_usable',
+      'mou_clauses_edit_whole',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
@@ -15769,5 +15790,130 @@ describe("sir's 7 December Video Analysis (0183): each column refuses its bad ro
     await expect(sql`update video_analyses set source_kind = 'file', youtube_id = null, file_name = 'take-2.mp4' where id = ${id}`).resolves.toBeDefined();
     const [row] = await sql<{ kind: string; file: string | null }[]>`select source_kind as kind, file_name as file from video_analyses where id = ${id}`;
     expect(row).toEqual({ kind: 'file', file: 'take-2.mp4' });
+  });
+});
+
+describe("sir's 7 December Leads pipeline (0185): a lead refuses its bad rows, by name", () => {
+  /** A whole lead, as the API writes one; each case changes one thing. */
+  const lead = (over: Record<string, unknown> = {}) => () => sql`insert into pipeline_leads ${sql({
+    org_id: ORG, title: 'Feature film · period costumes', client: 'Northlight Films', value_minor: 45000000, currency: 'INR',
+    stage: 'new', stage_changed_at: new Date(), note: null, contact_name: null, contact_phone: null, contact_email: null,
+    created_by: userId, ...over,
+  } as Record<string, string>)}`;
+
+  it('a title and a client are words, up to 120 characters', async () => {
+    await expectCheckViolation('pipeline_leads_title_usable', lead({ title: '   ' }));
+    await expectCheckViolation('pipeline_leads_title_usable', lead({ title: 'x'.repeat(121) }));
+    await expectCheckViolation('pipeline_leads_client_usable', lead({ client: '' }));
+    await expectCheckViolation('pipeline_leads_client_usable', lead({ client: 'y'.repeat(121) }));
+  });
+
+  it('a stage is one of his four columns, or lost', async () => {
+    await expectCheckViolation('pipeline_leads_stage_valid', lead({ stage: 'negotiation' }));
+    await expectCheckViolation('pipeline_leads_stage_valid', lead({ stage: 'Won' }));
+  });
+
+  it('a value is money in a currency: never one without the other, never negative, never an odd currency', async () => {
+    await expectCheckViolation('pipeline_leads_value_whole', lead({ currency: null }));
+    await expectCheckViolation('pipeline_leads_value_whole', lead({ value_minor: null }));
+    await expectCheckViolation('pipeline_leads_value_whole', lead({ value_minor: -1 }));
+    await expectCheckViolation('pipeline_leads_value_whole', lead({ currency: 'inr' }));
+    await expectCheckViolation('pipeline_leads_value_whole', lead({ value_minor: 100000000000001 }));
+  });
+
+  it('a note and the contact fields are words, a phone is digits, an email has its @', async () => {
+    await expectCheckViolation('pipeline_leads_note_usable', lead({ note: '  ' }));
+    await expectCheckViolation('pipeline_leads_note_usable', lead({ note: 'n'.repeat(2001) }));
+    await expectCheckViolation('pipeline_leads_contact_usable', lead({ contact_name: ' ' }));
+    await expectCheckViolation('pipeline_leads_contact_usable', lead({ contact_phone: 'call me' }));
+    await expectCheckViolation('pipeline_leads_contact_usable', lead({ contact_email: 'producer.northlight' }));
+  });
+
+  it('every NULL the columns allow is accepted, and a whole lead is accepted, so each refusal above is its CHECK', async () => {
+    await expect(lead({ value_minor: null, currency: null })()).resolves.toBeDefined();
+    await expect(lead({ stage: 'won', note: 'Asked for two looks per character', contact_name: 'Asha Rao', contact_phone: '+91 98765 43210',
+      contact_email: 'asha@northlight.example' })()).resolves.toBeDefined();
+    const [row] = await sql<{ n: number }[]>`select count(*)::int as n from pipeline_leads where org_id = ${ORG}`;
+    expect(row?.n).toBe(2);
+  });
+});
+
+describe("sir's 7 December Wish list, moved to a budget (0186): the item a budget row came from", () => {
+  const ITEM = '5f0c8c1e-7a2b-4c3d-9e8f-0a1b2c3d4e5f';
+  const row = (sourceKey: string | null, description = 'Banarasi silk, six metres') => () => sql`
+    insert into budget_misc (org_id, project_id, month, category, description, vendor, amount_minor, currency, created_by, source_key)
+    values (${ORG}, ${projectId}, 1, 'other', ${description}, 'Weavers Row', 1250000, 'INR', ${userId}, ${sourceKey})`;
+
+  it('a source key names one of the four product kinds and the thing\'s own id, whole', async () => {
+    await expectCheckViolation('budget_misc_source_key_shape', row(''));
+    await expectCheckViolation('budget_misc_source_key_shape', row(`wish:board:${ITEM}`));
+    await expectCheckViolation('budget_misc_source_key_shape', row(`wish:listing:${ITEM.toUpperCase()}`));
+    await expectCheckViolation('budget_misc_source_key_shape', row(`wish:listing:${ITEM} `));
+    await expectCheckViolation('budget_misc_source_key_shape', row('wish:shop_product:not-an-id'));
+    await expectCheckViolation('budget_misc_source_key_shape', row(`listing:${ITEM}`));
+  });
+
+  it('a typed row has no key, and a moved row is accepted, so each refusal above is its CHECK', async () => {
+    await expect(row(null)()).resolves.toBeDefined();
+    await expect(row(null)()).resolves.toBeDefined();
+    await expect(row(`wish:design_product:${ITEM}`)()).resolves.toBeDefined();
+  });
+
+  it('the same item moved to the same production twice is refused by the index, by name', async () => {
+    await expect(row(`wish:public_listing:${ITEM}`)()).resolves.toBeDefined();
+    let caught: unknown;
+    try { await row(`wish:public_listing:${ITEM}`, 'Banarasi silk, moved again')(); } catch (e) { caught = e; }
+    const e = caught as { code?: string; constraint_name?: string } | undefined;
+    expect(e?.code, 'the second move was ACCEPTED').toBe('23505');
+    expect(e?.constraint_name).toBe('budget_misc_source_once');
+    const [n] = await sql<{ n: number }[]>`select count(*)::int as n from budget_misc where source_key = ${`wish:public_listing:${ITEM}`}`;
+    expect(n?.n).toBe(1);
+  });
+});
+
+describe("sir's 7 December MOU (0187): a draft and its clauses refuse their bad rows, by name", () => {
+  const draft = (over: Record<string, unknown> = {}) => () => sql`insert into mou_drafts ${sql({
+    org_id: ORG, kind: 'designer_house', title: 'Monsoon Letters · costume design', terms: sql.json({ partyA: 'Saffron Lane Studio' }),
+    created_by: userId, ...over,
+  } as Record<string, string>)} returning id`;
+  const draftId = async (): Promise<string> => ((await draft()()) as unknown as { id: string }[])[0]?.id ?? '';
+  const clause = (draft: string, over: Record<string, unknown> = {}) => () => sql`insert into mou_clauses ${sql({
+    org_id: ORG, draft_id: draft, key: 'parties', position: 0, heading: 'Parties', body: 'This memorandum is made between the two parties.',
+    edited: false, edited_by: null, edited_at: null, ...over,
+  } as Record<string, string>)}`;
+
+  it('a draft is one of his three agreements, has a title, and keeps its terms as one object', async () => {
+    await expectCheckViolation('mou_drafts_kind_valid', draft({ kind: 'employment' }));
+    await expectCheckViolation('mou_drafts_title_usable', draft({ title: '  ' }));
+    await expectCheckViolation('mou_drafts_title_usable', draft({ title: 't'.repeat(161) }));
+    await expectCheckViolation('mou_drafts_terms_object', draft({ terms: sql.json(['fee']) }));
+    await expectCheckViolation('mou_drafts_terms_object', draft({ terms: sql.json('fee') }));
+  });
+
+  it('a clause is one of his five, in one of five places, with a heading and words', async () => {
+    const id = await draftId();
+    await expectCheckViolation('mou_clauses_key_valid', clause(id, { key: 'termination' }));
+    await expectCheckViolation('mou_clauses_position_valid', clause(id, { position: 5 }));
+    await expectCheckViolation('mou_clauses_position_valid', clause(id, { position: -1 }));
+    await expectCheckViolation('mou_clauses_heading_usable', clause(id, { heading: '' }));
+    await expectCheckViolation('mou_clauses_body_usable', clause(id, { body: '   ' }));
+    await expectCheckViolation('mou_clauses_body_usable', clause(id, { body: 'b'.repeat(6001) }));
+  });
+
+  it('an edited clause names who and when; a drafted one names nobody', async () => {
+    const id = await draftId();
+    await expectCheckViolation('mou_clauses_edit_whole', clause(id, { edited: true }));
+    await expectCheckViolation('mou_clauses_edit_whole', clause(id, { edited: true, edited_by: userId }));
+    await expectCheckViolation('mou_clauses_edit_whole', clause(id, { edited: false, edited_by: userId, edited_at: new Date() }));
+    await expectCheckViolation('mou_clauses_edit_whole', clause(id, { edited: false, edited_at: new Date() }));
+  });
+
+  it('a whole draft, a drafted clause and an edited one are accepted, so each refusal above is its CHECK', async () => {
+    const id = await draftId();
+    await expect(clause(id)()).resolves.toBeDefined();
+    await expect(clause(id, { key: 'fee', position: 2, heading: 'Fee and payment', body: 'The fee is paid in two parts.',
+      edited: true, edited_by: userId, edited_at: new Date() })()).resolves.toBeDefined();
+    const [n] = await sql<{ n: number }[]>`select count(*)::int as n from mou_clauses where draft_id = ${id}`;
+    expect(n?.n).toBe(2);
   });
 });

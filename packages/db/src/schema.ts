@@ -2975,8 +2975,12 @@ export const budgetMisc = pgTable('budget_misc', {
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
   updatedAt,
+  /** 0186 · sir's Wish list: the item a row was moved from, wish:<kind>:<uuid>; NULL for a row a person typed. */
+  sourceKey: text('source_key'),
 }, (t) => [
   index('budget_misc_project_idx').on(t.projectId),
+  uniqueIndex('budget_misc_source_once').on(t.projectId, t.sourceKey).where(sql`${t.sourceKey} is not null`),
+  check('budget_misc_source_key_shape', sql`${t.sourceKey} is null or ${t.sourceKey} ~ '^wish:(listing|public_listing|shop_product|design_product):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'`),
   check('budget_misc_month_in_range', sql`${t.month} between 1 and 36`),
   check('budget_misc_category_valid', sql`${t.category} in ('transport','courier','fittings','laundry','packaging','permits','crew','other')`),
   check('budget_misc_description_usable', sql`btrim(${t.description}) <> '' and length(${t.description}) <= 200`),
@@ -8533,4 +8537,89 @@ export const videoAnalyses = pgTable('video_analyses', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   index('video_analyses_org_idx').on(t.orgId, t.updatedAt),
+]);
+
+/*
+ * 0185 · sir's 7 December Leads: a studio's own pipeline, from first contact to a signed job. Not the shared board
+ * of Freelance gigs (`leads`, 0126) and not the platform's CMS pipeline (`cms_leads`, 0168). A value is money in a
+ * currency, both or neither: a lead nobody has priced yet is counted as "no value yet", never as zero.
+ */
+export const pipelineLeads = pgTable('pipeline_leads', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  client: text('client').notNull(),
+  valueMinor: bigint('value_minor', { mode: 'number' }),
+  currency: text('currency'),
+  /** new | contacted | quoted | won | lost */
+  stage: text('stage').notNull(),
+  /** When it last moved; "Won this month" reads it. Written by the API on every insert and move. */
+  stageChangedAt: timestamp('stage_changed_at', { withTimezone: true }).notNull(),
+  note: text('note'),
+  contactName: text('contact_name'),
+  contactPhone: text('contact_phone'),
+  contactEmail: text('contact_email'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('pipeline_leads_board_idx').on(t.orgId, t.stage, t.stageChangedAt),
+]);
+
+/*
+ * 0187 · sir's 7 December MOU: a draft agreement, its five clauses in his order, and who it was shared with. The
+ * clauses are drafted by the API from fixed templates (apps/api/src/mou/draft.ts); `edited` marks a clause a person
+ * changed, which a change of terms never redrafts.
+ */
+export const mouDrafts = pgTable('mou_drafts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  /** designer_house | tailor_designer | vendor_supply */
+  kind: text('kind').notNull(),
+  title: text('title').notNull(),
+  terms: jsonb('terms').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('mou_drafts_org_idx').on(t.orgId, t.updatedAt),
+  check('mou_drafts_kind_valid', sql`${t.kind} is not null and ${t.kind} in ('designer_house', 'tailor_designer', 'vendor_supply')`),
+  check('mou_drafts_title_usable', sql`${t.title} is not null and btrim(${t.title}) <> '' and length(${t.title}) <= 160`),
+  check('mou_drafts_terms_object', sql`${t.terms} is not null and jsonb_typeof(${t.terms}) = 'object'`),
+]);
+
+export const mouClauses = pgTable('mou_clauses', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  draftId: uuid('draft_id').notNull().references(() => mouDrafts.id, { onDelete: 'cascade' }),
+  /** parties | scope | fee | timeline | confidentiality */
+  key: text('key').notNull(),
+  position: integer('position').notNull(),
+  heading: text('heading').notNull(),
+  body: text('body').notNull(),
+  edited: boolean('edited').notNull(),
+  editedBy: uuid('edited_by').references(() => users.id, { onDelete: 'restrict' }),
+  editedAt: timestamp('edited_at', { withTimezone: true }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  uniqueIndex('mou_clauses_one_key').on(t.draftId, t.key),
+  uniqueIndex('mou_clauses_one_position').on(t.draftId, t.position),
+  check('mou_clauses_key_valid', sql`${t.key} is not null and ${t.key} in ('parties', 'scope', 'fee', 'timeline', 'confidentiality')`),
+  check('mou_clauses_position_valid', sql`${t.position} is not null and ${t.position} between 0 and 4`),
+  check('mou_clauses_heading_usable', sql`${t.heading} is not null and btrim(${t.heading}) <> '' and length(${t.heading}) <= 120`),
+  check('mou_clauses_body_usable', sql`${t.body} is not null and btrim(${t.body}) <> '' and length(${t.body}) <= 6000`),
+  check('mou_clauses_edit_whole', sql`(${t.edited} is not null and ${t.edited} = false and ${t.editedBy} is null and ${t.editedAt} is null)
+    or (${t.edited} is not null and ${t.edited} = true and ${t.editedBy} is not null and ${t.editedAt} is not null)`),
+]);
+
+export const mouShares = pgTable('mou_shares', {
+  draftId: uuid('draft_id').notNull().references(() => mouDrafts.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  sharedBy: uuid('shared_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  sharedAt: timestamp('shared_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ name: 'mou_shares_pk', columns: [t.draftId, t.userId] }),
+  index('mou_shares_user_idx').on(t.userId),
 ]);

@@ -5,9 +5,11 @@
  *
  * His file draws 44 demos in 11 modules. Each keeps his module, his tab and
  * his title. His sentences said a great deal the app does not do (a model
- * reading the story, a wish list with a running total, an MOU drafted
- * clause by clause), so each demo's text and steps were checked against the
- * code on 8 December 2026 and reworded to the smallest true sentence:
+ * reading the story, for one), so each demo's text and steps were checked
+ * against the code on 8 December 2026 and reworded to the smallest true
+ * sentence. His Leads, Wish list and MOU were built on 9 December (0185–0187)
+ * and say his own words; his "MOU with AI" is named "MOU drafter", because
+ * templates in code draft it and no model does:
  *
  *   - `built` and `partly`: the feature is there; the words say only what it
  *     does, and the demo has a drawn stage (components/about/demo/stages*.tsx)
@@ -78,11 +80,10 @@ export const DEMO_GROUPS = [
   { key: 'cp', name: 'Components', colour: '#b3123f', icon: 'shirt', side: ['Types of garments', 'Types of embroideries', 'Types of prints', 'Accessories', 'Types of fabrics', 'Footwear & headwear', 'Jewellery & ornaments', 'Colours & dyes'] },
   { key: 'sh', name: 'Shop and Marketplace', colour: '#0f8f57', icon: 'cart', side: ['Instagram sellers', 'Brands', 'Browse', 'Sell', 'Rent'] },
   { key: 'co', name: 'Community', colour: '#2563eb', icon: 'users', side: ['Discussion room', 'Moodboards', 'Designer directory', 'Size Universe'] },
-  /* His Wish list is not built. */
-  { key: 'gg', name: 'Freelance gigs', colour: '#a21caf', icon: 'send', side: ['Find work', 'Leads', 'Hire talent', 'My gigs', 'Post a requirement', 'Offer your services'] },
+  { key: 'gg', name: 'Freelance gigs', colour: '#a21caf', icon: 'send', side: ['Find work', 'Leads', 'Hire talent', 'My gigs', 'Post a requirement', 'Offer your services', 'Wish list'] },
   { key: 'ai', name: 'Costume AI research', colour: '#b3123f', icon: 'spark', side: ['Costume AI research', 'Image output', 'Library', 'Closet', 'Articles & knowledge'] },
-  /* MOU with AI and a team inbox are not built. */
-  { key: 'pp', name: 'Notepad and proposals', colour: '#0e7490', icon: 'notepad', side: ['Notepad', 'Send proposal', 'Proposal templates'] },
+  /* His team inbox is not built. His "MOU with AI" is the MOU drafter: templates, not a model, draft it. */
+  { key: 'pp', name: 'Notepad and proposals', colour: '#0e7490', icon: 'notepad', side: ['Notepad', 'Send proposal', 'Proposal templates', 'MOU drafter'] },
 ] as const satisfies readonly DemoGroup[];
 
 const step = (title: string, line: string): DemoStep => ({ title, line });
@@ -476,14 +477,26 @@ const DEMO_LIST = [
     open: { href: '/gigs', label: 'Find work' },
   },
   {
-    id: 'gg-leads', group: 'gg', tab: 'Leads', title: 'Leads', status: 'soon', where: 'Freelance gigs → Leads',
-    text: 'A pipeline that takes a lead from first contact to a signed job is not built yet. Today Leads is a shared board: post a lead, apply to one, and see who applied.',
-    near: { href: '/gigs?tab=leads', label: 'the Leads board' },
+    id: 'gg-leads', group: 'gg', tab: 'Leads', title: 'Leads', status: 'built', side: 'Leads', where: 'Freelance gigs → Leads',
+    text: 'Every enquiry and opportunity on one board, from first contact to a signed job.',
+    steps: [
+      step('Every lead, one board', 'New, contacted, quoted and won, with the leads that went nowhere kept below as lost.'),
+      step('A new lead arrives', 'A production house asks for a quote: add it with its value, or leave the value until there is one.'),
+      step('Move it forward', 'Drag it to the next column as things progress, or use its Back and Next buttons.'),
+      step('See what is won', 'Each column’s total and Won this month are added up from your leads as you close work.'),
+    ],
+    open: { href: '/leads', label: 'Leads' },
   },
   {
-    id: 'gg-wishlist', group: 'gg', tab: 'Wish list', title: 'Wish list', status: 'soon', where: 'Freelance gigs → Wish list',
-    text: 'One wish list with a running total is not built yet. Today shop products and marketplace listings save to My Library, in a folder such as Wishlist.',
-    near: { href: '/library?folder=saved-products', label: 'Saved products' },
+    id: 'gg-wishlist', group: 'gg', tab: 'Wish list', title: 'Wish list', status: 'built', side: 'Wish list', where: 'Freelance gigs → Wish list',
+    text: 'Heart anything in the shop, marketplace or gigs. Your wish list gathers it with a running total.',
+    steps: [
+      step('Heart what you like', 'A piece in the Shop or the Marketplace, a design customization, or a gig on Find work.'),
+      step('One list for everything', 'Everything hearted, newest first, each with its price as the seller set it now.'),
+      step('A running total', 'Added up from what can be bought; a gig’s pay or a day’s rent is shown and counted aside, never as nought.'),
+      step('Move it to the project', 'Pick items and a production: each lands once in its budget, and you are told how many were added.'),
+    ],
+    open: { href: '/wishlist', label: 'Wish list' },
   },
 
   /* ---- Costume AI research ---- */
@@ -580,9 +593,17 @@ const DEMO_LIST = [
     open: { href: '/designer/proposal?tab=tpl', label: 'Proposal templates' },
   },
   {
-    id: 'pp-mou', group: 'pp', tab: 'MOU with AI', title: 'MOU with AI', status: 'soon', where: 'Send proposal → MOU with AI',
-    text: 'Drafting an MOU is not built yet: the studio does not draft agreements.',
-    near: null,
+    /* His tab said "MOU with AI". No model drafts it — the studio's templates do — so it is named for what it is. */
+    id: 'pp-mou', group: 'pp', tab: 'MOU drafter', title: 'MOU drafter', status: 'built', side: 'MOU drafter', where: 'Send proposal → MOU drafter',
+    text: 'Describe the deal in your own words. The studio drafts the MOU clause by clause for you to review.',
+    steps: [
+      step('Pick the agreement', 'Designer and production house, tailor and designer, or a vendor’s supply.'),
+      step('Tell the studio the terms', 'The parties, the work, the fee and the advance, the dates, the delivery, and what happens if it slips.'),
+      step('Clauses are drafted', 'Parties, scope of work, fee and payment, timeline and delivery, confidentiality: from the studio’s templates, with a term left out marked to be agreed.'),
+      step('Review and edit', 'Change a clause in your own words; it is marked edited, new terms leave it as you wrote it, and the rest stay in order.'),
+      step('Share within the team', 'Pick teammates: each is notified with a link to read the draft. Have a lawyer check it before anyone signs.'),
+    ],
+    open: { href: '/designer/mou', label: 'MOU drafter' },
   },
 ] as const satisfies readonly Demo[];
 

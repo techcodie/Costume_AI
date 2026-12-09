@@ -92,7 +92,7 @@ const projectIdOf = (request: FastifyRequest): string | null => {
  * read-only everywhere (0133); budget_lines and budget_plans carry no project_id for its trigger to
  * see, so it is refused here, for every write, in the one sentence the app uses for it.
  */
-async function draftOf(tx: OrgTx, projectId: string): Promise<{ scriptId: string | null; locked: { by: string | null } | null; archived: boolean } | null> {
+export async function draftOf(tx: OrgTx, projectId: string): Promise<{ scriptId: string | null; locked: { by: string | null } | null; archived: boolean } | null> {
   const prod = await productionOf(tx, projectId);
   if (prod === null) return null;
   const [own] = await tx<{ locked_at: string | null; email: string | null }[]>`
@@ -107,7 +107,7 @@ async function draftOf(tx: OrgTx, projectId: string): Promise<{ scriptId: string
 }
 
 
-const refuseLocked = (reply: DeferredReply, by: string | null): DeferredReply =>
+export const refuseLocked = (reply: DeferredReply, by: string | null): DeferredReply =>
   reply.code(409).send({ error: 'the budget is locked', detail: `Locked by ${by ?? 'someone'}. Unlock it to change the plan.` });
 
 /** The workspace, re-read after a write. A production that vanished mid-request is impossible here: it was read above. */
@@ -118,7 +118,7 @@ async function answer(tx: OrgTx, projectId: string): Promise<Workspace> {
 }
 
 /** The currency every money row of this production is written in: the plan's, else the rate card's, else its own (0145). */
-async function currencyOf(tx: OrgTx, projectId: string, scriptId: string | null): Promise<string | null> {
+export async function currencyOf(tx: OrgTx, projectId: string, scriptId: string | null): Promise<string | null> {
   if (scriptId !== null) {
     const [p] = await tx<{ currency: string }[]>`select currency from budget_plans where script_id = ${scriptId}::uuid`;
     if (p !== undefined) return p.currency;
@@ -149,7 +149,7 @@ async function lockedUsers(tx: OrgTx, garmentId: string): Promise<string[]> {
   return rows.map((r) => r.title);
 }
 
-const NO_CURRENCY = { error: 'this production has no currency yet', detail: 'Set the target budget, with its currency, first.' };
+export const NO_CURRENCY = { error: 'this production has no currency yet', detail: 'Set the target budget, with its currency, first.' };
 
 export function registerBudgetWorkspace(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
   /** GET /v1/projects/:id/budget-workspace — the production's whole budget, computed. */
