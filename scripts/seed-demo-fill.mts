@@ -121,6 +121,9 @@ const V = {
   looks: (k: number): string => uid(1800 + k),
   stock: (k: number): string => uid(1820 + k),
   families: (k: number): string => uid(1830 + k),
+  pipeline: (k: number): string => uid(1900 + k),
+  mou: uid(1920),
+  mouClauses: (k: number): string => uid(1921 + k),
 } as const;
 
 const PROJECT = { winter: DEV.projectId, monsoon: uid(1001), brave: uid(1002) } as const;
@@ -916,10 +919,75 @@ export async function tierV(sql: postgres.Sql, storage: Storage, core: Core, dep
     }
   }
 
+  // Sir's Leads board (0185). Invented leads, one in each of his columns, one with no value yet (counted, never added
+  // as zero) and one lost; the won one moves on the day this runs, so "Won this month" has it. The board is the
+  // studio's, so the studio's owner adds them. The MOU draft is `demoMou` below: it needs the demo sign-in's own id.
+  await sql.begin(async (tx) => {
+    await tx`select set_config('app.current_org', ${DEV.orgId}, true)`;
+    await tx`select set_config('app.current_user', ${DEV.userId}, true)`;
+    const leads: [string, string, number | null, string, number, string | null, string | null][] = [
+      ['Period feature · 1940s wardrobe', 'Riverbank Pictures', 6_50_000_00, 'new', 1, null, null],
+      ['Theatre revival · ensemble of twelve', 'Old Fort Players', null, 'new', 2, 'Waiting on the cast list before pricing', null],
+      ['Music video · two looks', 'Bluebird Records', 1_20_000_00, 'contacted', 6, null, 'Neha Kapoor'],
+      ['Web series season two · lead cast', 'Kite Street Studios', 9_80_000_00, 'quoted', 4, 'Quote sent with two options', 'Arjun Mehta'],
+      ['Wedding film · bridal party', 'Marigold Events', 2_40_000_00, 'won', 0, null, null],
+      ['Ad film · three looks', 'Saffron Lane Ads', 85_000_00, 'lost', 20, 'Went with an in-house stylist', null],
+    ];
+    for (const [k, [title, client, value, stage, daysAgo, note, contact]] of leads.entries()) {
+      const r = await tx`insert into pipeline_leads (id, org_id, title, client, value_minor, currency, stage, stage_changed_at, note, contact_name, created_by)
+        values (${V.pipeline(k)}::uuid, ${DEV.orgId}::uuid, ${title}, ${client}, ${value}, ${value === null ? null : 'INR'}, ${stage},
+                now() - make_interval(days => ${daysAgo}), ${note}, ${contact}, ${DEV.userId}::uuid)
+        on conflict (id) do nothing returning id`;
+      add('pipeline_leads', r.length);
+    }
+  });
+
   const total = Object.values(made).reduce((a, b) => a + b, 0);
   const tail = missing.length > 0 ? ` · not found: ${[...new Set(missing)].join('; ')}` : '';
   if (total === 0) { log(`  tier V  already in place — nothing changed${tail}`); return; }
   log(`  tier V  ${total} rows for the pages that opened empty — ${Object.entries(made).map(([t, n]) => `${t} ${n}`).join(' · ')}${tail}`);
+}
+
+/**
+ * Sir's MOU drafter (0187): one draft, authored by the DEMO SIGN-IN itself. A draft is read only by its author and the
+ * people it is shared with, so a draft by the studio's owner would be invisible to the person who signs in. Called by
+ * `demo-login` once that account exists. The clauses come from the API's own drafter — the same words the page drafts —
+ * and the confidentiality term is left open, so the page shows what an open term looks like. A second run adds nothing.
+ */
+export async function demoMou(sql: postgres.Sql, authorId: string, log: Log): Promise<void> {
+  const { draftClauses } = await import('@costume/api/dist/mou/draft.js');
+  const made = await sql.begin(async (tx) => {
+    await tx`select set_config('app.current_org', ${DEV.orgId}, true)`;
+    await tx`select set_config('app.current_user', ${authorId}, true)`;
+    const [names] = await tx<{ studio: string; production: string; house: string | null }[]>`
+      select o.name as studio, p.title as production, coalesce(h.name, p.production_house) as house
+      from projects p join orgs o on o.id = p.org_id left join production_houses h on h.id = p.production_house_id
+      where p.id = ${PROJECT.winter}::uuid`;
+    if (names === undefined) return 'not found: The Long Winter';
+    const iso = (days: number): string => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+    const terms = {
+      partyA: names.studio, partyB: names.house, production: names.production,
+      work: 'costume design for the principal cast, from first fitting to the last day of the shoot',
+      deliverables: 'design boards, fitting notes and the finished costumes for every principal character',
+      feeMinor: 12_00_000_00, currency: 'INR', advancePct: 40, paymentDays: 30,
+      startOn: iso(14), deliverOn: iso(75), deliveryPlace: "the production's wardrobe store",
+      graceDays: 7, latePctPerDay: null, lateCapPct: null,
+      confidentialityYears: null,
+    };
+    const d = await tx`insert into mou_drafts (id, org_id, kind, title, terms, created_by)
+      values (${V.mou}::uuid, ${DEV.orgId}::uuid, 'designer_house', ${`${names.production} · costume design`}, ${tx.json(terms)}, ${authorId}::uuid)
+      on conflict (id) do nothing returning id`;
+    if (d.length === 0) return 'already in place — nothing changed';
+    let clauses = 0;
+    for (const c of draftClauses('designer_house', terms)) {
+      const r = await tx`insert into mou_clauses (id, org_id, draft_id, key, position, heading, body, edited, edited_by, edited_at)
+        values (${V.mouClauses(c.position)}::uuid, ${DEV.orgId}::uuid, ${V.mou}::uuid, ${c.key}, ${c.position}, ${c.heading}, ${c.body}, false, null, null)
+        on conflict (id) do nothing returning id`;
+      clauses += r.length;
+    }
+    return `1 draft · ${clauses} clauses, authored by the demo sign-in`;
+  });
+  log(`  tier V  MOU drafter: ${made}`);
 }
 
 /* ── the role studios: the same shelf for the freelancer's and the tailor's own studios ── */

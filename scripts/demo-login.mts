@@ -66,6 +66,7 @@ import { hashPassword } from '@costume/api/dist/auth/credential.js';
 
 import { DEV, seed } from './seed.mts';
 import { seedDemo } from './seed-demo.mts';
+import { demoMou } from './seed-demo-fill.mts';
 import { STUDENT_DEMO, seedStudentContent, seedStudentDraft, seedStudentStudio } from './seed-demo-student.mts';
 
 class Refused extends Error {}
@@ -183,7 +184,14 @@ async function main(): Promise<void> {
       webOrigin: process.env['PUBLIC_WEB_URL'] ?? 'http://localhost:3000',
     });
     // 3: the demo account — a separate person, an admin of the demo studio.
-    await account(ownerUrl, designer, 'designer');
+    const designerId = await account(ownerUrl, designer, 'designer');
+    // 4: the one sample that must be the demo account's own: an MOU draft is read only by its author.
+    const sql3 = postgres(ownerUrl, { max: 1, onnotice: () => {} });
+    try {
+      await demoMou(sql3, designerId, log);
+    } finally {
+      await sql3.end({ timeout: 5 });
+    }
     log(`demo sign-in: ${designer.email} signs in to "${DEV.orgName}" (every figure marked as sample data)`);
   }
 
