@@ -82,7 +82,8 @@ export function EntityChip({ kind, identity, label, parent = null, removed = fal
     return <span className="echip echip--unread" data-state="invalid" {...common}><NavIcon name={k.icon} />{read.label}</span>;
   }
   return (
-    <Link className="echip" href={href} data-state="linked" {...common}>
+    // The label ends in "…" where the chip is narrow (a scene's long slug on a phone): the whole of it on hover.
+    <Link className="echip" href={href} data-state="linked" title={read.label} {...common}>
       <NavIcon name={k.icon} />
       <span className="echip__label">{read.label}</span>
     </Link>
