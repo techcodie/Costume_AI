@@ -15493,6 +15493,14 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        * typed has none — and a non-NULL key must match its whole shape, so a key naming no kind or no id is FALSE.
        */
       'budget_misc_source_key_shape',
+      /*
+       * 0187 · sir's 7 December MOU drafts. Every NOT NULL column a CHECK reads says IS NOT NULL first, so none leans
+       * on a NOT NULL elsewhere; "edit whole" decides edited, edited_by and edited_at in each arm, so an edited clause
+       * with nobody named (or a drafted one naming somebody) is FALSE, not UNKNOWN. One refusal test each below.
+       */
+      'mou_drafts_kind_valid', 'mou_drafts_title_usable', 'mou_drafts_terms_object',
+      'mou_clauses_key_valid', 'mou_clauses_position_valid', 'mou_clauses_heading_usable', 'mou_clauses_body_usable',
+      'mou_clauses_edit_whole',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
@@ -15645,5 +15653,52 @@ describe("sir's 7 December Wish list, moved to a budget (0186): the item a budge
     expect(e?.constraint_name).toBe('budget_misc_source_once');
     const [n] = await sql<{ n: number }[]>`select count(*)::int as n from budget_misc where source_key = ${`wish:public_listing:${ITEM}`}`;
     expect(n?.n).toBe(1);
+  });
+});
+
+describe("sir's 7 December MOU (0187): a draft and its clauses refuse their bad rows, by name", () => {
+  const draft = (over: Record<string, unknown> = {}) => () => sql`insert into mou_drafts ${sql({
+    org_id: ORG, kind: 'designer_house', title: 'Monsoon Letters · costume design', terms: sql.json({ partyA: 'Saffron Lane Studio' }),
+    created_by: userId, ...over,
+  } as Record<string, string>)} returning id`;
+  const draftId = async (): Promise<string> => ((await draft()()) as unknown as { id: string }[])[0]?.id ?? '';
+  const clause = (draft: string, over: Record<string, unknown> = {}) => () => sql`insert into mou_clauses ${sql({
+    org_id: ORG, draft_id: draft, key: 'parties', position: 0, heading: 'Parties', body: 'This memorandum is made between the two parties.',
+    edited: false, edited_by: null, edited_at: null, ...over,
+  } as Record<string, string>)}`;
+
+  it('a draft is one of his three agreements, has a title, and keeps its terms as one object', async () => {
+    await expectCheckViolation('mou_drafts_kind_valid', draft({ kind: 'employment' }));
+    await expectCheckViolation('mou_drafts_title_usable', draft({ title: '  ' }));
+    await expectCheckViolation('mou_drafts_title_usable', draft({ title: 't'.repeat(161) }));
+    await expectCheckViolation('mou_drafts_terms_object', draft({ terms: sql.json(['fee']) }));
+    await expectCheckViolation('mou_drafts_terms_object', draft({ terms: sql.json('fee') }));
+  });
+
+  it('a clause is one of his five, in one of five places, with a heading and words', async () => {
+    const id = await draftId();
+    await expectCheckViolation('mou_clauses_key_valid', clause(id, { key: 'termination' }));
+    await expectCheckViolation('mou_clauses_position_valid', clause(id, { position: 5 }));
+    await expectCheckViolation('mou_clauses_position_valid', clause(id, { position: -1 }));
+    await expectCheckViolation('mou_clauses_heading_usable', clause(id, { heading: '' }));
+    await expectCheckViolation('mou_clauses_body_usable', clause(id, { body: '   ' }));
+    await expectCheckViolation('mou_clauses_body_usable', clause(id, { body: 'b'.repeat(6001) }));
+  });
+
+  it('an edited clause names who and when; a drafted one names nobody', async () => {
+    const id = await draftId();
+    await expectCheckViolation('mou_clauses_edit_whole', clause(id, { edited: true }));
+    await expectCheckViolation('mou_clauses_edit_whole', clause(id, { edited: true, edited_by: userId }));
+    await expectCheckViolation('mou_clauses_edit_whole', clause(id, { edited: false, edited_by: userId, edited_at: new Date() }));
+    await expectCheckViolation('mou_clauses_edit_whole', clause(id, { edited: false, edited_at: new Date() }));
+  });
+
+  it('a whole draft, a drafted clause and an edited one are accepted, so each refusal above is its CHECK', async () => {
+    const id = await draftId();
+    await expect(clause(id)()).resolves.toBeDefined();
+    await expect(clause(id, { key: 'fee', position: 2, heading: 'Fee and payment', body: 'The fee is paid in two parts.',
+      edited: true, edited_by: userId, edited_at: new Date() })()).resolves.toBeDefined();
+    const [n] = await sql<{ n: number }[]>`select count(*)::int as n from mou_clauses where draft_id = ${id}`;
+    expect(n?.n).toBe(2);
   });
 });
