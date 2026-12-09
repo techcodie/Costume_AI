@@ -89,7 +89,10 @@ export function CharacterFrame({ page, tab, children }: { page: Ready; tab: stri
         {/* The guided path's next step for this character (Update 5): measure them, then plan their costumes. */}
         <div style={{ margin: '12px 0' }}><NextStep kind="character" id={c.id} /></div>
         <RecordVisit kind="character" id={c.id} />
-        <div className="pc-two" style={WIDE.has(tab) ? { gridTemplateColumns: '1fr' } : undefined}>
+        {/* minmax(0, 1fr), not 1fr: a bare 1fr grows to its widest child, and this inline style outranks the phone rule
+            that keeps .pc-two inside the window, so on a phone the pass card's buttons ran 44px past the edge (the UI
+            sweep, 9 December 2026). */}
+        <div className="pc-two" style={WIDE.has(tab) ? { gridTemplateColumns: 'minmax(0, 1fr)' } : undefined}>
           <div>
             {children}
             {/* His wide tabs draw no rail; what this character is connected to (scenes, co-stars, tailor requests) moves under the tab rather than going. */}

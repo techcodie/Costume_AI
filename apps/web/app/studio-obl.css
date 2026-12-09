@@ -225,4 +225,6 @@ textarea.obl-in{resize:vertical;min-height:64px}
 .obl-tot{background:#1a1a1a}
 .obl-tpl.obl-on{box-shadow:inset 0 0 0 2px #1a1a1a}
 .obl-hb .obl-ic,.obl-hb h1,.obl-hb small{display:none}
+/* Phone: the period, Catalog and Inventory in one row ran Inventory past the edge (the UI sweep, 9 December 2026). */
+@media(max-width:600px){.obl-hb{flex-wrap:wrap;gap:8px}.obl-hb .obl-sp{display:none}}
 .obl-root{background:#fff}

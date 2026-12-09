@@ -89,6 +89,11 @@
   .sv-cup.sv-wa-mode { overflow: auto; }
   .sv-cup .sv-cu-hd { flex-wrap: wrap; }
   .sv-cup .sv-cu-tabs { overflow-x: auto; max-width: 100%; }
+  /* His head row does not wrap, so beside the logo and title his tabs and counts had 0px: the title ran under ✕ Close
+     and the counts past the edge (the UI sweep, 9 December 2026). They take a row of their own. */
+  .sv-cup .sv-sp-head { flex-wrap: wrap; }
+  .sv-cup .sv-cu-hd { flex: 1 1 100%; }
+  .sv-cup .sv-cu-on { flex-wrap: wrap; }
   .sv-cup .sv-wa, .sv-cup .sv-wa.sv-ii { grid-template-columns: minmax(0, 1fr); height: auto; }
   .sv-cup .sv-wa-l { max-height: 280px; border-right: 0; border-bottom: 1px solid #ece9df; }
   .sv-cup .sv-wa-c { min-height: 520px; }

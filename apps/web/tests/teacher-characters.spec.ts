@@ -137,6 +137,9 @@ test('the profile’s tabs save to the rows: identity, questions, measurements, 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => page.getByTestId('pc-identity').evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(1);
   await expect.poll(() => cutOffAtRight(page, '[data-testid="pc-identity"]')).toEqual([]);
+  // And the frame around it: its wide tabs set one column inline as `1fr`, which grows to its widest child, so the
+  // pass card's buttons ran past the edge (the UI sweep, 9 December 2026).
+  await expect.poll(() => cutOffAtRight(page, 'main#main')).toEqual([]);
   await page.setViewportSize({ width: 1280, height: 800 });
 
   await tab(page, 'measurements').click();
