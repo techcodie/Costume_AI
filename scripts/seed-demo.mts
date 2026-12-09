@@ -71,6 +71,7 @@ import {
 import { seed, DEV } from './seed.mts';
 import { tierS } from './seed-community.mts';
 import { tierU } from './seed-studio-pages.mts';
+import { tierV } from './seed-demo-fill.mts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -187,7 +188,7 @@ async function api() {
       '      pnpm build\n',
     );
   }
-  const [core, persist, orgContext, budget, sceneDto, store, analyse, ledger, gigs] = await Promise.all([
+  const [core, persist, orgContext, budget, sceneDto, store, analyse, ledger, gigs, schedules, records, taxonomy, sizes] = await Promise.all([
     import('@costume/api'),
     import('@costume/api/dist/persist.js'),
     import('@costume/api/dist/org-context.js'),
@@ -197,8 +198,12 @@ async function api() {
     import('@costume/api/dist/analyse.js'),
     import('@costume/api/dist/ledger-math.js'),
     import('@costume/api/dist/routes/people-studio.js'),
+    import('@costume/api/dist/routes/schedules.js'),
+    import('@costume/api/dist/routes/production-records.js'),
+    import('@costume/api/dist/component-taxonomy.js'),
+    import('@costume/api/dist/size-universe/template.js'),
   ]);
-  return { core, persist, orgContext, budget, sceneDto, store, analyse, ledger, gigs };
+  return { core, persist, orgContext, budget, sceneDto, store, analyse, ledger, gigs, schedules, records, taxonomy, sizes };
 }
 
 export async function seedDemo(
@@ -213,7 +218,7 @@ export async function seedDemo(
   await seed(ownerUrl);
 
   const sql = postgres(ownerUrl, { max: 1, onnotice: () => {} });
-  const { core, persist, orgContext, budget, sceneDto, store, analyse, ledger, gigs } = await api();
+  const { core, persist, orgContext, budget, sceneDto, store, analyse, ledger, gigs, schedules, records, taxonomy, sizes } = await api();
   const storage = core.createS3Storage(storageConfig);
 
   try {
@@ -235,6 +240,24 @@ export async function seedDemo(
     await tierP(sql, storage, core, scriptId, leads, log);
     await tierQ(sql, leads, options.webOrigin ?? null, log);
     await tierR(sql, storage, core, log);
+    // Tier V runs before S, T and U, which write none of its tables, so tier T gives the actors V casts their
+    // faces in the same run rather than the next. It reads through the API's own code — the schedule route's scene
+    // list, the records tab's proposal snapshot, the components taxonomy and the Size Universe template — never retyped.
+    const asDesigner = <T,>(fn: (tx: Parameters<Parameters<typeof orgContext.withOrgContext>[3]>[0]) => Promise<T>): Promise<T> =>
+      orgContext.withOrgContext(sql, DEV.userId, DEV.orgId, fn);
+    await tierV(sql, storage, core, {
+      draftScenes: async (projectId) => (await asDesigner((tx) => schedules.draftScenesOf(tx, projectId))).scenes,
+      proposalSnapshot: async (projectId) => {
+        const read = await asDesigner((tx) => records.readProposal(tx, projectId));
+        if (read === null) return null;
+        // `readProposal` adds the live send state; a kept version is the proposal without it, as the route keeps it.
+        const { sending: _sending, ...snapshot } = read;
+        return snapshot;
+      },
+      subjects: taxonomy.COMPONENT_SUBJECTS,
+      startingValue: (measure, size) => (sizes.isMeasure(measure) ? sizes.startingValue('IN', 'women', measure, size) : null),
+      measuresOf: (gender, category) => sizes.categoryOf(gender, category)?.[3] ?? null,
+    }, log);
     await tierS(sql, storage, core, leads, log);
     await tierT(sql, storage, core, log);
     await tierU(sql, storage, core, ledger, gigs.categoryOfRole, log);
