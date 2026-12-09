@@ -88,6 +88,7 @@ import { registerProposalFigures, registerProposalReads } from './routes/proposa
 import { registerProposalEditor } from './routes/proposal-editor.js';
 import { registerPipelineLeads } from './routes/pipeline-leads.js';
 import { registerWishList } from './routes/wishlist.js';
+import { registerMou } from './routes/mou.js';
 import { registerScriptShelf } from './routes/script-shelf.js';
 import { registerSizeUniverse } from './routes/size-universe.js';
 import { registerAsk } from './routes/ask.js';
@@ -1091,6 +1092,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   // Sir's 7 December Leads (0185): a studio's own pipeline, from first contact to a signed job.
   registerPipelineLeads(app, orgRoute);
   registerWishList(app, orgRoute);
+  registerMou(app, orgRoute, { events, publicUrl: options.publicUrl ?? 'http://localhost:3000' });
   // Update 5, Prompt 13c: the Scripts tab's shelf — every production with its scripts.
   registerScriptShelf(app, orgRoute);
   // Update 5, Prompt 13f: Size Universe — every character's recorded sizes.
