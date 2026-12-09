@@ -258,3 +258,23 @@ test('a signed-out visitor’s public pages ask the server for nothing it refuse
   }
   expect(refused).toEqual([]);
 });
+
+test('on a phone Innovations keeps its headline, its carousel and its three-step row inside the window', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, '/about/innovations');
+  await expect(page.getByTestId('about-changes').getByTestId('about-change')).toHaveCount(CHANGES.length);
+  // The banner's one column took the carousel's own width, every slide side by side, and the headline, the quote
+  // and ‹ › ran about 510px past the edge (the UI sweep, 9 December 2026). A missing element counts as cut off.
+  await expect.poll(() => page.evaluate(() => {
+    const edge = document.documentElement.clientWidth;
+    return ['[data-testid="about-built-to-change"] h2', '[data-testid="about-changes"]', '[data-testid="about-changes-next"]']
+      .filter((s) => { const e = document.querySelector(s); return e === null || e.getBoundingClientRect().right > edge + 1; });
+  })).toEqual([]);
+  // Scenes → Characters → Looks: "Characters" at 26px pushed the last card 100px past its box.
+  const row = page.locator('.sv-vzx-fl').first();
+  await expect(row).toBeVisible();
+  await expect.poll(() => row.evaluate((r) => {
+    const edge = r.getBoundingClientRect().right;
+    return Array.from(r.children).filter((c) => c.getBoundingClientRect().right > edge + 1).map((c) => c.textContent);
+  })).toEqual([]);
+});
