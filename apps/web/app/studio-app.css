@@ -91,11 +91,53 @@
  */
 .sv-mrow .sv-cl { overflow-x: auto; scrollbar-width: thin; }
 .sv-mrow .sv-cluster { width: max-content; min-width: 100%; justify-content: safe center; }
-/* His top bar's row of utilities, the same way, where the window is narrower than it. That is below about 1500px,
-   as for his menu row: a 1366px laptop (with Windows' 17px scrollbar, 1349) ran it off the edge, the bell and the plan
-   notice past the window (sir, 9 December 2026: "UI is bit breaking here"). */
-@media (max-width: 1500px) {
-  .sv-tb .sv-tbr { min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+/* HIS TOP BAR'S ROW OF UTILITIES, WHERE THE WINDOW IS NARROWER THAN ITS WORDS. With its words, the sample-data marker
+   and a trial's days, his row needs a window of about 1600px. Narrower, every piece in it was squeezed: on a 1366px
+   laptop (1349 with Windows' scrollbar) the search button shrank to a sliver and the bell slid over the trial's notice
+   (sir, 9 December 2026: "UI is bit breaking here"), and at 1519px the bell was past the window's edge (the UI sweep,
+   the same day). So nothing in the row shrinks any more, and it makes room in steps:
+   - below 1640px his quiet utilities show their icons only, as his own fourth variant draws them (`.sv-v4 .sv-uu`),
+     with the word as a tooltip, kept out of the button's name, which is the word already. His two loud ones keep
+     their words: they share one icon, a plus, and only the word tells Post a lead from Register;
+   - below 1300px the loud ones too;
+   - below 1140px (a tablet, a phone) the row scrolls; not before, because a scrolling row clips the tooltips under it.
+   The trial's sentence is the one piece that may give way, should a role's row be longer still: it ends in "…" and is
+   whole in its tooltip and on Plans & pricing. The sample-data marker is always whole. */
+@media (max-width: 1640px) {
+  .sv-tb .sv-tbr { min-width: 0; }
+  .sv-tb .sv-tbr > * { flex-shrink: 0; }
+  .sv-tb .sv-tbr > .sv-tbn { display: contents; }
+  .sv-root .sv-tbn > .plan-notice { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .sv-root .sv-tbn > .demo-notice { flex-shrink: 0; }
+  .sv-tb .sv-tbr > .sv-tbn > :last-child { margin-right: 6px; }
+  .sv-tb .sv-uu > :is(button, a):not(.sv-ub-l) .sv-ul {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  .sv-tb .sv-uu > :is(button, a) { position: relative; padding: 0 11px; }
+  .sv-tb .sv-uu > :is(button, a):not(.sv-ub-l) { gap: 4px; }
+  .sv-tb .sv-uu > :is(button, a):not(.sv-ub-l)::after {
+    content: attr(data-tip) / ""; position: absolute; top: 40px; right: 0; z-index: 2; background: #16143a; color: #fff;
+    font: 500 11px var(--sv-fb); letter-spacing: normal; text-transform: none; padding: 5px 9px; border-radius: 7px;
+    white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .15s;
+  }
+  .sv-tb .sv-uu > :is(button, a):is(:hover, :focus-visible)::after { opacity: 1; }
+}
+@media (max-width: 1299px) {
+  .sv-tb .sv-uu > .sv-ub-l .sv-ul {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  .sv-tb .sv-uu > .sv-ub-l { gap: 4px; }
+  .sv-tb .sv-uu > .sv-ub-l::after {
+    content: attr(data-tip) / ""; position: absolute; top: 40px; right: 0; z-index: 2; background: #16143a; color: #fff;
+    font: 500 11px var(--sv-fb); letter-spacing: normal; text-transform: none; padding: 5px 9px; border-radius: 7px;
+    white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .15s;
+  }
+}
+@media (max-width: 1139px) {
+  /* A trial's days are a count: rather than end it in "…" where a "14" could read as "1", the row scrolls. */
+  .sv-tb .sv-tbr { overflow-x: auto; scrollbar-width: thin; }
+  .sv-root .sv-tbn > .plan-notice { flex-shrink: 0; }
+  .sv-tb .sv-uu > :is(button, a)::after { display: none; }
 }
 
 /*

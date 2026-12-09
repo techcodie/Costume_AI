@@ -173,3 +173,40 @@ test('on a 1366px laptop his top bar stays inside the window, and its bell still
   await page.getByTestId('bell-button').click();
   await expect(page.getByTestId('bell-panel')).toBeVisible();
 });
+
+/* Inside the window was not enough: at 1349 the bell slid over the trial's notice and the search button shrank to a
+   sliver, and at 1519 the bell was past the edge (the UI sweep, 9 December 2026). At each width a laptop gives the
+   page, nothing in the row lies over anything else, nothing is squeezed, and every utility keeps its name. */
+for (const width of [1519, 1349, 1263]) {
+  test(`at ${width}px his top bar's pieces stand side by side, none squeezed or covered`, async ({ page, context }) => {
+    const org = await seedOrg(`studio-bar-${width}`);
+    await useSession(context, org);
+    await page.setViewportSize({ width, height: 768 });
+    await page.goto('/designer');
+    await pageReady(page);
+    await expect(page.getByTestId('plan-banner')).toBeVisible();
+    const row = page.locator('.sv-tb .sv-tbr');
+    await expect(row.locator('.sv-uu > *')).toHaveCount(6);
+    const laid = (): Promise<string[]> => row.evaluate((tbr) => {
+      const items = Array.from(tbr.querySelectorAll(':scope > :not(.sv-tbn), :scope > .sv-tbn > *'));
+      const edge = document.documentElement.clientWidth;
+      const out: string[] = [];
+      const name = (e: Element): string => e.getAttribute('data-testid') ?? e.className;
+      for (const [i, a] of items.entries()) {
+        const ra = a.getBoundingClientRect();
+        if (ra.right > edge) out.push(`${name(a)} ends ${Math.round(ra.right - edge)}px past the window`);
+        if (a.scrollWidth > a.clientWidth + 1) out.push(`${name(a)} squeezed`);
+        for (const b of items.slice(i + 1)) {
+          const rb = b.getBoundingClientRect();
+          if (ra.right > rb.left + 0.5 && rb.right > ra.left + 0.5) out.push(`${name(a)} over ${name(b)}`);
+        }
+      }
+      return out;
+    });
+    await expect.poll(laid).toEqual([]);
+    expect(await page.getByTestId('studio-search').evaluate((b) => b.getBoundingClientRect().width)).toBeGreaterThanOrEqual(38);
+    for (const n of ['Support', 'Post a lead', 'Send proposal', 'My Library', 'Notepad', 'Register']) {
+      await expect(row.getByRole('button', { name: n, exact: true })).toBeVisible();
+    }
+  });
+}
