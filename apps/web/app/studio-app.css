@@ -282,3 +282,9 @@
 .sv-root .pageshell__svhead ~ * .pv-head__title, .sv-root .pageshell__svhead ~ .pv-head .pv-head__title { font: 700 15px/1.3 var(--sv-fb); color: var(--sv-ink); }
 .sv-root .pageshell__svhead ~ * .pv-head__title::after, .sv-root .pageshell__svhead ~ .pv-head .pv-head__title::after { display: none; }
 .sv-root .pageshell__svhead ~ * .pv-head__line, .sv-root .pageshell__svhead ~ .pv-head .pv-head__line { margin-top: 2px; }
+
+/* THE SIDE MENU'S ACCOUNT LINE: the role, Sign out and the plan in one row of about 255px, in a menu with 230px for
+   them. Each squeezed instead: "Sign out" broke over two lines and the plan's "›" stood on a line of its own, on every
+   page (the UI sweep, 9 December 2026). Each stays whole, and whatever does not fit moves to a second line. */
+.sv-sb .sv-brand .sv-bwho { flex-wrap: wrap; row-gap: 5px; }
+.sv-sb .sv-brand .sv-bwho > * { white-space: nowrap; }

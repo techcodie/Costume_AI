@@ -210,3 +210,21 @@ for (const width of [1519, 1349, 1263]) {
     }
   });
 }
+
+/* The side menu's account line squeezed its three pieces: "Sign out" broke over two lines and the plan's "›" stood on a
+   line of its own (the UI sweep, 9 December 2026). Each piece is one line. */
+test('the side menu names the role, Sign out and the plan, each on one line', async ({ page, context }) => {
+  const org = await seedOrg('studio-account-line');
+  await useSession(context, org);
+  await page.setViewportSize({ width: 1349, height: 768 });
+  await page.goto('/designer');
+  await pageReady(page);
+  await expect(page.getByTestId('plan-chip')).toBeVisible();
+  const pieces = page.locator('.sv-sb .sv-bwho > *');
+  await expect(pieces).toHaveCount(3);
+  await expect.poll(() => pieces.evaluateAll((ps) => ps.filter((p) => {
+    const s = getComputedStyle(p);
+    const line = Number.isNaN(parseFloat(s.lineHeight)) ? parseFloat(s.fontSize) * 1.4 : parseFloat(s.lineHeight);
+    return p.getBoundingClientRect().height > line * 1.6;
+  }).map((p) => p.textContent))).toEqual([]);
+});
