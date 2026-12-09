@@ -65,6 +65,8 @@ export interface FakeDraw {
   citeLabel?: string;
   /** For `ask_reply`: the whole answer, in place of the one drawn from the guide. */
   reply?: { answer: string; covered: boolean; goTo: string };
+  /** For `video_speakers`: the count to answer, whatever is listed — a test of the refusal of a mismatch. */
+  speakerCount?: number;
 }
 
 export interface FakeJsonPlan {
@@ -225,6 +227,75 @@ function askReply(draw: FakeDraw, system: string, user: string): Record<string, 
   return { answer: `FAKE REPLY, no model ran. From the guide: ${hit.replace(/^-\s*/, '').slice(0, 400)}`, covered: true, goTo: path };
 }
 
+/** The material between `<<<NAME` and `NAME>>>` in a video message (video-analysis.ts `fenced`), or ''. */
+function fencedIn(user: string, name: string): string {
+  const start = user.indexOf(`<<<${name}\n`);
+  if (start < 0) return '';
+  const from = start + name.length + 4;
+  const end = user.indexOf(`\n${name}>>>`, from);
+  return end < 0 ? '' : user.slice(from, end);
+}
+
+/** A leading [mm:ss] or [h:mm:ss] on a transcript line, as the page writes and reads it. */
+const FAKE_TIME = /^\s*\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s*/;
+/** A speaker's label after the time: "VESNA: …", at most three words. */
+const FAKE_LABEL = /^([A-Z0-9][^:[\]]{0,28}):\s+/;
+
+/**
+ * A `video_analysis` answer, from the transcript the message carries: how many
+ * lines it has and its first line, with every sentence saying no model ran.
+ */
+function videoAnalysisAnswer(user: string): Record<string, unknown> {
+  const lines = fencedIn(user, 'TRANSCRIPT').split('\n').map((l) => l.trim()).filter((l) => l !== '');
+  const first = lines[0] ?? '';
+  const at = FAKE_TIME.exec(first)?.[1] ?? 'opening';
+  const said = first.replace(FAKE_TIME, '').slice(0, 80);
+  return {
+    summary: `FAKE ANALYSIS, no model ran: a transcript of ${lines.length} line${lines.length === 1 ? '' : 's'}.`,
+    tone: 'FAKE tone', form: 'FAKE form', audience: 'FAKE audience',
+    themes: [{ title: 'FAKE theme', note: 'No model ran, so this is not a theme of the video.' }],
+    structure: [{ label: 'Opening', at, note: 'FAKE: where the transcript begins.' }],
+    moments: [{ at, what: `FAKE: the first line, "${said}".` }],
+    costume: ['FAKE: no model ran, so this is not a note about the costumes.'],
+  };
+}
+
+/**
+ * A `video_speakers` answer: one speaker per distinct label in the transcript
+ * (a line "VESNA: …" names VESNA), or one voice when none is labelled — so the
+ * page's two columns can be compared, and every reason says it is the fake.
+ */
+function videoSpeakersAnswer(draw: FakeDraw, user: string): Record<string, unknown> {
+  const labels: string[] = [];
+  for (const raw of fencedIn(user, 'TRANSCRIPT').split('\n')) {
+    const label = FAKE_LABEL.exec(raw.trim().replace(FAKE_TIME, ''))?.[1]?.trim();
+    if (label !== undefined && label.split(/\s+/).length <= 3 && !labels.includes(label)) labels.push(label);
+  }
+  const names = labels.length === 0 ? ['Voice 1'] : labels.slice(0, 12);
+  return {
+    count: draw.speakerCount ?? names.length,
+    confidence: 'low',
+    speakers: names.map((label) => ({ label, role: 'FAKE role', evidence: 'FAKE ESTIMATE, no model ran: read from the labels in the transcript.' })),
+  };
+}
+
+/** A `video_script` answer that repeats what it was asked for, so a test can see the format and the remarks arrive. */
+function videoScriptAnswer(user: string): Record<string, unknown> {
+  const field = (name: string): string => new RegExp(`^${name}: (.*)$`, 'm').exec(user)?.[1] ?? '';
+  const lines = fencedIn(user, 'TRANSCRIPT').split('\n').filter((l) => l.trim() !== '').length;
+  const revising = user.includes('<<<CURRENT SCRIPT\n');
+  return {
+    script: [
+      'FAKE SCRIPT, no model ran.',
+      `Format: ${field('FORMAT')}`,
+      `Remarks: ${field('REMARKS')}`,
+      revising ? 'Revised from the current script.' : 'Written new.',
+      `Transcript lines read: ${lines}.`,
+      '[FAKE costume note: nothing here was written by a model.]',
+    ].join('\n'),
+  };
+}
+
 export interface FakeJsonResult {
   json: unknown;
   inputTokens: number;
@@ -265,6 +336,12 @@ export function fakeCompleteJson(input: { schemaName: string; system?: string; u
       return { json: researchAnswer(draw, input.user ?? ''), ...shared };
     case 'ask_reply':
       return { json: askReply(draw, input.system ?? '', input.user ?? ''), ...shared };
+    case 'video_analysis':
+      return { json: videoAnalysisAnswer(input.user ?? ''), ...shared };
+    case 'video_speakers':
+      return { json: videoSpeakersAnswer(draw, input.user ?? ''), ...shared };
+    case 'video_script':
+      return { json: videoScriptAnswer(input.user ?? ''), ...shared };
     default:
       throw new Error(
         `fakeCompleteJson has no answer for schema "${input.schemaName}". `
