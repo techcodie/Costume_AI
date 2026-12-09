@@ -2975,8 +2975,12 @@ export const budgetMisc = pgTable('budget_misc', {
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
   updatedAt,
+  /** 0186 · sir's Wish list: the item a row was moved from, wish:<kind>:<uuid>; NULL for a row a person typed. */
+  sourceKey: text('source_key'),
 }, (t) => [
   index('budget_misc_project_idx').on(t.projectId),
+  uniqueIndex('budget_misc_source_once').on(t.projectId, t.sourceKey).where(sql`${t.sourceKey} is not null`),
+  check('budget_misc_source_key_shape', sql`${t.sourceKey} is null or ${t.sourceKey} ~ '^wish:(listing|public_listing|shop_product|design_product):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'`),
   check('budget_misc_month_in_range', sql`${t.month} between 1 and 36`),
   check('budget_misc_category_valid', sql`${t.category} in ('transport','courier','fittings','laundry','packaging','permits','crew','other')`),
   check('budget_misc_description_usable', sql`btrim(${t.description}) <> '' and length(${t.description}) <= 200`),
