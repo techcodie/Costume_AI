@@ -12884,6 +12884,10 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['design_customizations', 'product_title', 'design_customizations_product_title_usable'],
     ['design_customizations', 'made_for', 'design_customizations_made_for_valid'],
     ['design_customizations', 'items', 'design_customizations_items_valid'],
+    // 0183: bare reads of these columns, sound only while each is NOT NULL (each CHECK also says IS NOT NULL first).
+    ['video_analyses', 'source_kind', 'video_analyses_source_whole'],
+    ['video_analyses', 'transcript', 'video_analyses_transcript_size'],
+    ['video_analyses', 'format', 'video_analyses_format_known'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -15480,6 +15484,19 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        */
       'proposals_title_usable', 'proposals_template_known', 'proposals_body_pages_list', 'proposals_body_saved_whole',
       'proposals_watermark_known', 'proposals_signing_checks_known',
+      /*
+       * 0183 · sir's 7 December Video Analysis. Every nullable column opens on IS NULL (a title, a YouTube id, a file
+       * name, the three jsonb answers, the script, its provenance, the remarks); the NOT NULL ones (source kind,
+       * transcript, format, pinned above) say IS NOT NULL first anyway. "Source whole" compares a NOT NULL equality
+       * with IS NOT NULL, both total. The jsonb shapes go through CASE on jsonb_typeof and compare each key's type with
+       * IS NOT DISTINCT FROM, which is total, so a missing key is FALSE, not UNKNOWN. "Provenance needs a script" is
+       * two IS [NOT] NULLs. One refusal test each below, and a test watching every NULL be accepted.
+       */
+      'video_analyses_title_usable', 'video_analyses_source_kind_known', 'video_analyses_youtube_id_shape',
+      'video_analyses_file_name_usable', 'video_analyses_source_whole', 'video_analyses_transcript_size',
+      'video_analyses_analysis_shape', 'video_analyses_speakers_shape', 'video_analyses_garments_shape',
+      'video_analyses_script_usable', 'video_analyses_script_by_shape', 'video_analyses_script_by_needs_script',
+      'video_analyses_format_known', 'video_analyses_remarks_usable',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
@@ -15554,5 +15571,113 @@ describe("sir's 7 December Send proposal (0182): the edited document's columns r
       watermark = 'DRAFT', signing_checks = ${sql.array(['parties', 'deposit'])} where id = ${id}`).resolves.toBeDefined();
     const [row] = await sql<{ n: number }[]>`select jsonb_array_length(body_pages)::int as n from proposals where id = ${id}`;
     expect(row?.n).toBe(2);
+  });
+});
+
+describe("sir's 7 December Video Analysis (0183): each column refuses its bad rows, by name", () => {
+  /** A fresh analysis for each case: nothing but its org and who made it, every other column at its default. */
+  const analysis = async (): Promise<string> => {
+    const [r] = await sql<{ id: string }[]>`insert into video_analyses (org_id, created_by, updated_by) values (${ORG}, ${userId}, ${userId}) returning id`;
+    return r?.id ?? '';
+  };
+  const answer = JSON.stringify({ result: { summary: 'x' }, by: { model: 'fake', at: '2026-12-09T00:00:00Z' } });
+
+  it('a title is words, up to 200 characters', async () => {
+    const id = await analysis();
+    await expectCheckViolation('video_analyses_title_usable', () => sql`update video_analyses set title = '  ' where id = ${id}`);
+    await expectCheckViolation('video_analyses_title_usable', () => sql`update video_analyses set title = ${'x'.repeat(201)} where id = ${id}`);
+  });
+
+  it('a source is none, a file or a YouTube video', async () => {
+    const id = await analysis();
+    await expectCheckViolation('video_analyses_source_kind_known', () => sql`update video_analyses set source_kind = 'vimeo' where id = ${id}`);
+  });
+
+  it('a YouTube id is eleven of its characters, never a link', async () => {
+    const id = await analysis();
+    for (const bad of ['short', 'https://youtu.be/abcdefghijk', 'abcdefghij!']) {
+      await expectCheckViolation('video_analyses_youtube_id_shape', () => sql`update video_analyses set source_kind = 'youtube', youtube_id = ${bad} where id = ${id}`);
+    }
+  });
+
+  it('a file is kept by its name only: words, no path, up to 255 characters', async () => {
+    const id = await analysis();
+    for (const bad of ['  ', 'clips/take-2.mp4', 'C:\\clips\\take-2.mp4', `${'x'.repeat(252)}.mp4`]) {
+      await expectCheckViolation('video_analyses_file_name_usable', () => sql`update video_analyses set source_kind = 'file', file_name = ${bad} where id = ${id}`);
+    }
+  });
+
+  it('the source kind and its id or name come together, and only the one', async () => {
+    const id = await analysis();
+    const set = (kind: string, yt: string | null, file: string | null) => () =>
+      sql`update video_analyses set source_kind = ${kind}, youtube_id = ${yt}, file_name = ${file} where id = ${id}`;
+    await expectCheckViolation('video_analyses_source_whole', set('youtube', null, null));
+    await expectCheckViolation('video_analyses_source_whole', set('file', null, null));
+    await expectCheckViolation('video_analyses_source_whole', set('none', 'abcdefghijk', null));
+    await expectCheckViolation('video_analyses_source_whole', set('none', null, 'take-2.mp4'));
+    await expectCheckViolation('video_analyses_source_whole', set('youtube', 'abcdefghijk', 'take-2.mp4'));
+  });
+
+  it('a transcript is at most 200,000 characters', async () => {
+    const id = await analysis();
+    await expectCheckViolation('video_analyses_transcript_size', () => sql`update video_analyses set transcript = ${'x'.repeat(200_001)} where id = ${id}`);
+  });
+
+  it.each(['analysis', 'speakers', 'garments'] as const)('%s is an object holding its result and who wrote it, and nothing else', async (column) => {
+    const id = await analysis();
+    const name = `video_analyses_${column}_shape`;
+    const set = (v: string) => () => sql`update video_analyses set ${sql(column)} = ${v}::text::jsonb where id = ${id}`;
+    await expectCheckViolation(name, set('[]'));
+    await expectCheckViolation(name, set('"the answer"'));
+    await expectCheckViolation(name, set(JSON.stringify({ result: { summary: 'x' } })));
+    await expectCheckViolation(name, set(JSON.stringify({ by: { model: 'fake' } })));
+    await expectCheckViolation(name, set(JSON.stringify({ result: ['x'], by: { model: 'fake' } })));
+    await expectCheckViolation(name, set(JSON.stringify({ result: { summary: 'x'.repeat(200_000) }, by: { model: 'fake' } })));
+  });
+
+  it('a script is words, up to 100,000 characters', async () => {
+    const id = await analysis();
+    await expectCheckViolation('video_analyses_script_usable', () => sql`update video_analyses set script = '  ' where id = ${id}`);
+    await expectCheckViolation('video_analyses_script_usable', () => sql`update video_analyses set script = ${'x'.repeat(100_001)} where id = ${id}`);
+  });
+
+  it('who wrote the script names the model, when, and whether it was edited', async () => {
+    const id = await analysis();
+    const set = (v: string) => () => sql`update video_analyses set script = 'INT. ROOM - NIGHT', script_by = ${v}::text::jsonb where id = ${id}`;
+    await expectCheckViolation('video_analyses_script_by_shape', set('[]'));
+    await expectCheckViolation('video_analyses_script_by_shape', set(JSON.stringify({ model: 'fake', at: '2026-12-09T00:00:00Z' })));
+    await expectCheckViolation('video_analyses_script_by_shape', set(JSON.stringify({ model: 7, at: '2026-12-09T00:00:00Z', edited: false })));
+    await expectCheckViolation('video_analyses_script_by_shape', set(JSON.stringify({ model: 'fake', at: '2026-12-09T00:00:00Z', edited: 'no' })));
+  });
+
+  it('there is no author of a script that is not there', async () => {
+    const id = await analysis();
+    await expectCheckViolation('video_analyses_script_by_needs_script', () => sql`update video_analyses set script = null,
+      script_by = ${JSON.stringify({ model: 'fake', at: '2026-12-09T00:00:00Z', edited: false })}::text::jsonb where id = ${id}`);
+  });
+
+  it('a format is one of his nine', async () => {
+    const id = await analysis();
+    await expectCheckViolation('video_analyses_format_known', () => sql`update video_analyses set format = 'Sitcom' where id = ${id}`);
+  });
+
+  it('remarks are words, up to 4,000 characters', async () => {
+    const id = await analysis();
+    await expectCheckViolation('video_analyses_remarks_usable', () => sql`update video_analyses set remarks = '  ' where id = ${id}`);
+    await expectCheckViolation('video_analyses_remarks_usable', () => sql`update video_analyses set remarks = ${'x'.repeat(4001)} where id = ${id}`);
+  });
+
+  it('every NULL the columns allow is accepted, and a whole analysis is accepted, so each refusal above is its CHECK', async () => {
+    const id = await analysis();
+    await expect(sql`update video_analyses set title = null, youtube_id = null, file_name = null, analysis = null, speakers = null,
+      garments = null, script = null, script_by = null, remarks = null, source_kind = 'none', transcript = '' where id = ${id}`).resolves.toBeDefined();
+    await expect(sql`update video_analyses set title = 'Costume test, act two', source_kind = 'youtube', youtube_id = 'abc_DEF-123',
+      transcript = '[00:03] VESNA: The coat again.', analysis = ${answer}::text::jsonb, speakers = ${answer}::text::jsonb,
+      garments = ${answer}::text::jsonb, script = 'INT. ROOM - NIGHT',
+      script_by = ${JSON.stringify({ model: 'fake', at: '2026-12-09T00:00:00Z', edited: true })}::text::jsonb,
+      format = 'Short film', remarks = 'Keep it to two speakers.' where id = ${id}`).resolves.toBeDefined();
+    await expect(sql`update video_analyses set source_kind = 'file', youtube_id = null, file_name = 'take-2.mp4' where id = ${id}`).resolves.toBeDefined();
+    const [row] = await sql<{ kind: string; file: string | null }[]>`select source_kind as kind, file_name as file from video_analyses where id = ${id}`;
+    expect(row).toEqual({ kind: 'file', file: 'take-2.mp4' });
   });
 });
