@@ -8471,3 +8471,30 @@ export const billPayments = pgTable('bill_payments', {
 }, (t) => [
   index('bill_payments_by_document').on(t.documentId),
 ]);
+
+/*
+ * 0185 · sir's 7 December Leads: a studio's own pipeline, from first contact to a signed job. Not the shared board
+ * of Freelance gigs (`leads`, 0126) and not the platform's CMS pipeline (`cms_leads`, 0168). A value is money in a
+ * currency, both or neither: a lead nobody has priced yet is counted as "no value yet", never as zero.
+ */
+export const pipelineLeads = pgTable('pipeline_leads', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  client: text('client').notNull(),
+  valueMinor: bigint('value_minor', { mode: 'number' }),
+  currency: text('currency'),
+  /** new | contacted | quoted | won | lost */
+  stage: text('stage').notNull(),
+  /** When it last moved; "Won this month" reads it. Written by the API on every insert and move. */
+  stageChangedAt: timestamp('stage_changed_at', { withTimezone: true }).notNull(),
+  note: text('note'),
+  contactName: text('contact_name'),
+  contactPhone: text('contact_phone'),
+  contactEmail: text('contact_email'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('pipeline_leads_board_idx').on(t.orgId, t.stage, t.stageChangedAt),
+]);

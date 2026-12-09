@@ -15480,6 +15480,14 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        */
       'proposals_title_usable', 'proposals_template_known', 'proposals_body_pages_list', 'proposals_body_saved_whole',
       'proposals_watermark_known', 'proposals_signing_checks_known',
+      /*
+       * 0185 · sir's 7 December Leads pipeline. The NOT NULL title, client and stage each say IS NOT NULL first, so
+       * none leans on a NOT NULL elsewhere; "value whole" is both IS NULL or both IS NOT NULL then the comparisons,
+       * so a value with no currency (or a currency with no value) is FALSE, not UNKNOWN; the note and each contact
+       * field open on IS NULL. One refusal test each below, and a test watching every NULL be accepted.
+       */
+      'pipeline_leads_title_usable', 'pipeline_leads_client_usable', 'pipeline_leads_stage_valid', 'pipeline_leads_value_whole',
+      'pipeline_leads_note_usable', 'pipeline_leads_contact_usable',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
@@ -15553,6 +15561,51 @@ describe("sir's 7 December Send proposal (0182): the edited document's columns r
       body_pages = ${pages(['<h1>Feature film proposal</h1>', '<h2>Terms</h2><p>x</p>'])}::text::jsonb, body_saved_at = now(),
       watermark = 'DRAFT', signing_checks = ${sql.array(['parties', 'deposit'])} where id = ${id}`).resolves.toBeDefined();
     const [row] = await sql<{ n: number }[]>`select jsonb_array_length(body_pages)::int as n from proposals where id = ${id}`;
+    expect(row?.n).toBe(2);
+  });
+});
+
+describe("sir's 7 December Leads pipeline (0185): a lead refuses its bad rows, by name", () => {
+  /** A whole lead, as the API writes one; each case changes one thing. */
+  const lead = (over: Record<string, unknown> = {}) => () => sql`insert into pipeline_leads ${sql({
+    org_id: ORG, title: 'Feature film · period costumes', client: 'Northlight Films', value_minor: 45000000, currency: 'INR',
+    stage: 'new', stage_changed_at: new Date(), note: null, contact_name: null, contact_phone: null, contact_email: null,
+    created_by: userId, ...over,
+  } as Record<string, string>)}`;
+
+  it('a title and a client are words, up to 120 characters', async () => {
+    await expectCheckViolation('pipeline_leads_title_usable', lead({ title: '   ' }));
+    await expectCheckViolation('pipeline_leads_title_usable', lead({ title: 'x'.repeat(121) }));
+    await expectCheckViolation('pipeline_leads_client_usable', lead({ client: '' }));
+    await expectCheckViolation('pipeline_leads_client_usable', lead({ client: 'y'.repeat(121) }));
+  });
+
+  it('a stage is one of his four columns, or lost', async () => {
+    await expectCheckViolation('pipeline_leads_stage_valid', lead({ stage: 'negotiation' }));
+    await expectCheckViolation('pipeline_leads_stage_valid', lead({ stage: 'Won' }));
+  });
+
+  it('a value is money in a currency: never one without the other, never negative, never an odd currency', async () => {
+    await expectCheckViolation('pipeline_leads_value_whole', lead({ currency: null }));
+    await expectCheckViolation('pipeline_leads_value_whole', lead({ value_minor: null }));
+    await expectCheckViolation('pipeline_leads_value_whole', lead({ value_minor: -1 }));
+    await expectCheckViolation('pipeline_leads_value_whole', lead({ currency: 'inr' }));
+    await expectCheckViolation('pipeline_leads_value_whole', lead({ value_minor: 100000000000001 }));
+  });
+
+  it('a note and the contact fields are words, a phone is digits, an email has its @', async () => {
+    await expectCheckViolation('pipeline_leads_note_usable', lead({ note: '  ' }));
+    await expectCheckViolation('pipeline_leads_note_usable', lead({ note: 'n'.repeat(2001) }));
+    await expectCheckViolation('pipeline_leads_contact_usable', lead({ contact_name: ' ' }));
+    await expectCheckViolation('pipeline_leads_contact_usable', lead({ contact_phone: 'call me' }));
+    await expectCheckViolation('pipeline_leads_contact_usable', lead({ contact_email: 'producer.northlight' }));
+  });
+
+  it('every NULL the columns allow is accepted, and a whole lead is accepted, so each refusal above is its CHECK', async () => {
+    await expect(lead({ value_minor: null, currency: null })()).resolves.toBeDefined();
+    await expect(lead({ stage: 'won', note: 'Asked for two looks per character', contact_name: 'Asha Rao', contact_phone: '+91 98765 43210',
+      contact_email: 'asha@northlight.example' })()).resolves.toBeDefined();
+    const [row] = await sql<{ n: number }[]>`select count(*)::int as n from pipeline_leads where org_id = ${ORG}`;
     expect(row?.n).toBe(2);
   });
 });
