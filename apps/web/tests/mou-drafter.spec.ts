@@ -41,6 +41,7 @@ test('MOU drafter: pick, describe, draft, edit, redraft and share within the tea
   await page.getByTestId('mou-party-b').pressSequentially('Northlight Films', { delay: 5 });
   await expect(page.getByTestId('mou-party-b')).toHaveValue('Northlight Films');
   await page.getByTestId('mou-work').pressSequentially('forty period costumes for the lead cast', { delay: 5 });
+  await page.getByTestId('mou-deliverables').pressSequentially('Forty costumes, fitted, with one spare set each', { delay: 5 });
   await page.getByTestId('mou-fee').pressSequentially('4,50,000', { delay: 5 });
   await page.getByTestId('mou-advance').pressSequentially('30', { delay: 5 });
   await page.getByTestId('mou-pay-days').pressSequentially('15', { delay: 5 });
