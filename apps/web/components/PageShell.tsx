@@ -384,8 +384,7 @@ export async function PageShell({
             <div className="sv-sup sv-msup sv-own pageshell__svhead">
               <header className="sv-sp-head page-head pageshell__head">
                 <span className="sv-sp-logo" aria-hidden="true"><StudioIcon n={studioPlace?.i.icon ?? 'layers'} s={12} sw={1.8} /></span>
-                <PageTitles title={title} purpose={help?.purpose} persona={me?.persona ?? null} compact={{ group: studioPlace?.g.n ?? null }} />
-                <span className="sv-ms-sub page-head__crumb">{crumb}</span>
+                <PageTitles title={title} purpose={help?.purpose} persona={me?.persona ?? null} compact={{ group: studioPlace?.g.n ?? null, crumb }} />
                 {action === undefined ? null : <div className="pageshell__actions">{action}</div>}
                 {/* The research tagged to this page, and the page's guide, closed unless opened (GuideToggle). */}
                 {guide === null ? null : <PageResearchTag page={active} member={member} />}

@@ -228,3 +228,41 @@ test('the side menu names the role, Sign out and the plan, each on one line', as
     return p.getBoundingClientRect().height > line * 1.6;
   }).map((p) => p.textContent))).toEqual([]);
 });
+
+test('on a phone the page head keeps its captions whole, and says a line once', async ({ page, context }) => {
+  const org = await seedOrg('studio-head-phone');
+  await useSession(context, org);
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const path of ['/care', '/roles', '/plans']) {
+    await page.goto(path);
+    await pageReady(page);
+    const captions = page.locator('.pageshell__svhead .sv-sp-head > .sv-ms-sub:not(:empty)');
+    await expect(captions.first()).toBeVisible();
+    // Each caption shows every letter: before, two shared ~20px beside the title and read "W…" and "N…".
+    await expect.poll(() => captions.evaluateAll((cs) => cs.filter((c) => c.scrollWidth > c.clientWidth + 1).map((c) => `${path}: ${c.textContent}`))).toEqual([]);
+  }
+  // /roles printed its purpose twice, once as the line under the title and once as the crumb.
+  await page.goto('/roles');
+  await pageReady(page);
+  await expect(page.locator('.pageshell__svhead').getByText('Eight roles, and where each starts', { exact: true })).toHaveCount(1);
+});
+
+test('on a phone the pages drawn beside his side menu fill the window, and their head rows stay inside it', async ({ page, context }) => {
+  const org = await seedOrg('studio-phone-bodies');
+  await useSession(context, org);
+  await page.setViewportSize({ width: 390, height: 844 });
+  // Mood boards took the side menu's 330px off the window, which a phone has folded away: its body was 60px wide and
+  // its intro one word a line (the UI sweep, 9 December 2026).
+  await page.goto('/designer/moodboards');
+  await pageReady(page);
+  const body = page.locator('.sv-mbb[data-body]');
+  await expect(body).toBeVisible();
+  await expect.poll(() => body.evaluate((b) => b.getBoundingClientRect().width / document.documentElement.clientWidth)).toBeGreaterThan(0.85);
+  // Community's head did not wrap, so its counts ran past the edge; Billing's period, Catalog and Inventory, too.
+  for (const [path, inHead] of [['/graphic-designers', '.sv-cu-on'], ['/designer/billing', '.obl-hb .obl-pill']] as const) {
+    await page.goto(path);
+    await pageReady(page);
+    await expect(page.locator(inHead).first()).toBeVisible();
+    await expect.poll(() => cutOffAtRight(page, 'main#main')).toEqual([]);
+  }
+});
