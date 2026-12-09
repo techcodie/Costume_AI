@@ -94,7 +94,7 @@ interface Ai {
   errors: { transcription: { failed: number; all: number }; analysis: { failed: number; all: number; latencyMs: number | null } };
   since: string | null; people: { id: string; name: string; role: string; plan: string; planKey: string | null; req: number; images: number }[]; plans: Plan[];
 }
-const KIND_WORDS: Record<string, string> = { analysis: 'Scene analysis', look: 'Costume looks', image: 'Image generation', attribute_choice: 'Garment attributes', research: 'Scene research', ask: 'Costume AI chat', transcription: 'Transcription' };
+const KIND_WORDS: Record<string, string> = { analysis: 'Scene analysis', look: 'Costume looks', image: 'Image generation', attribute_choice: 'Garment attributes', research: 'Scene research', ask: 'Costume AI chat', transcription: 'Transcription', video_analysis: 'Video analysis' };
 
 export function AiPage(): React.ReactElement {
   const [load] = useRead<Ai>('/api/admin/cms/ai');
