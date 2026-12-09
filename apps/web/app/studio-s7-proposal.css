@@ -74,6 +74,14 @@
   .s7p-print .s7p-print-pg { box-shadow: none; border-radius: 0; break-after: page; page-break-after: always; min-height: 0; }
 }
 
+/* His v3 ribbon is one row that never wraps (`.sv-pr-tb .sv-r{flex-wrap:nowrap}`), about 1200px of it, in a grid
+   column sized to it. Beside the side menu that needs a window of about 1570px: on a 1366px laptop it ran 175px past
+   the edge, Docs & access and From the project out of reach (the UI sweep, 9 December 2026). Narrower, it wraps. */
+@media (max-width: 1580px) {
+  .sv-pr-tb { grid-template-columns: minmax(0, 1fr); border-radius: 26px; }
+  .sv-pr-tb .sv-r { flex-wrap: wrap; row-gap: 4px; }
+}
+
 /* ── narrower than his 1440px: the app's breakpoints (globals.css's chosen four), 1280 for a two-pane editor ──
    Beside the app's sidebar his two panes no longer fit an A4 page: the panel goes under the pages. */
 @media (max-width: 1280px) {

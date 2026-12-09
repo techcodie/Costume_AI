@@ -274,3 +274,23 @@ test('Templates: one fills the open production’s document from its records', a
   await expect(page.getByTestId('proposal-title')).toHaveValue('s7-prop-tpl Feature · ad film');
   await expect(page.getByTestId('proposal-pages')).not.toContainText('₹');
 });
+
+/* His ribbon is one row about 1200px long, and beside the side menu on a 1366px laptop it ran 175px past the window's
+   edge: Docs & access half gone, From the project out of reach (the UI sweep, 9 December 2026). Every control in it is
+   inside the window, at a laptop's width and at the edge where it starts to wrap. */
+for (const width of [1349, 1519]) {
+  test(`at ${width}px every control of the ribbon is inside the window`, async ({ page, context }) => {
+    const org = await seedOrg(`s7-prop-ribbon-${width}`);
+    await useSession(context, org);
+    await page.setViewportSize({ width, height: 800 });
+    await openEditor(page, org);
+    const controls = page.locator('.sv-pr-tb').locator('button, select');
+    await expect(page.getByTestId('proposal-fill-pill')).toBeVisible();
+    await expect(page.getByTestId('proposal-group-2')).toBeVisible();
+    await expect.poll(() => controls.evaluateAll((cs) => {
+      const edge = document.documentElement.clientWidth;
+      return cs.filter((c) => c.getBoundingClientRect().right > edge).map((c) => c.getAttribute('aria-label') ?? c.textContent);
+    })).toEqual([]);
+    expect(await controls.count()).toBeGreaterThan(15);
+  });
+}
