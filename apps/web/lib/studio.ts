@@ -151,8 +151,9 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
     k: 'gig', n: 'Freelance gigs', i: 'brief', c: '#b3123f', cap: 'Post work, or pick it up.', home: '/gigs', openId: 'workspace-gigs',
     items: [
       item('Find work', 'search', 'Open requirements for costume crew', '/gigs', 'gigs'),
-      // His 7 December menu puts Leads second.
-      item('Leads', 'tag', 'Wish lists and real requirements', '/gigs?tab=leads', 'gigs'),
+      // His 7 December menu puts Leads second: his pipeline, from first contact to a signed job (0185). The shared
+      // board where studios post requirements stays at /gigs?tab=leads, linked from Find work and from Leads.
+      item('Leads', 'tag', 'Enquiries, from first contact to a signed job', '/leads', 'leads'),
       item('Post a requirement', 'plus', 'Hire crew by role', '/gigs?post=1', 'gigs'),
       item('Hire talent', 'users', 'People offering services', '/gigs?tab=services', 'gigs'),
       item('Offer your services', 'user', 'List your skills and rates', '/gigs?tab=services&offer=1', 'gigs'),

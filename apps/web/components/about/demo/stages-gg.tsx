@@ -3,10 +3,11 @@
  * Freelance gigs' demo stages (his `D('gg', …)`), with sample content. An
  * application is a name and a message, never a rate or a city; nothing
  * matches gigs to a person; an applicant sees the status on the card, not a
- * notification. His Leads pipeline and Wish list are not built and have no
- * stage (lib/demo-studio.ts).
+ * notification. His Leads is a studio's own pipeline (0185): four columns,
+ * a card moved by its lead, each column's total and Won this month added up
+ * from the leads; a lead with no value says so.
  */
-import { Av, Btn, Count, Lb, S, Tg, Tile, Typed, css } from './stage';
+import { Av, Btn, Count, Head, Lb, S, Tg, Tile, Typed, css } from './stage';
 
 const APPLICANTS = [['Lakshmi Works', 'Done zardozi on period coats before.', '#7a3cff'], ['Hasan Karigar', 'Free from the second week.', '#c2410c'], ['Zari House', 'Two of us can start.', '#0f8f57']] as const;
 
@@ -62,6 +63,50 @@ export function GgFind(): React.ReactElement {
           <div className="sv-row"><span className="sv-h sv-fx">Your applications · Stitch 10 officer coats</span><Tg col="#0f8f57">Hired</Tg></div>
         </S>
       </div>
+    </div>
+  );
+}
+
+/* His Leads board: New, Contacted, Quoted and Won, a card that moves along them, and Won this month adding up. */
+const LEAD_COLS = [['New', '#7a3cff'], ['Contacted', '#c2410c'], ['Quoted', '#1c2b4a'], ['Won', '#0f8f57']] as const;
+const STANDING: Readonly<Record<string, readonly (readonly [string, string, string])[]>> = {
+  New: [['Ad film', 'Kesar Foods', '₹1,20,000']],
+  Contacted: [['Web series', 'Monsoon Originals', 'No value yet']],
+  Quoted: [],
+  Won: [['Music video', 'Raag Records', '₹4,50,000']],
+};
+/** The lead the demo follows: in New when it arrives, then Quoted, then Won. */
+const ARRIVES: Readonly<Record<string, string>> = { New: '1', Quoted: '2', Won: '3-' };
+
+export function GgLeads(): React.ReactElement {
+  return (
+    <div className="sv-col" style={{ height: 490, gap: 12 }}>
+      <Head l="FREELANCE GIGS" t="Leads" r={(
+        <S as="span" className="sv-row" s="3" style={{ gap: 8 }}><Lb>WON THIS MONTH</Lb><Count at={3} from={450000} to={650000} pre="₹" /></S>
+      )} />
+      <div className="sv-g3" style={{ gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, flex: 1 }}>
+        {LEAD_COLS.map(([col, colour], i) => (
+          <S key={col} className="sv-c sv-col" s="0" style={css({ gap: 8, transitionDelay: `${i * 0.12}s` })}>
+            <div className="sv-row" style={{ justifyContent: 'space-between' }}><Lb style={{ '--sv-c': colour }}>{col.toUpperCase()}</Lb><Tg col={colour}>{col}</Tg></div>
+            {(STANDING[col] ?? []).map(([title, client, value]) => (
+              <div key={title} className="sv-c sv-t" style={css({ '--sv-c': colour })}>
+                <div className="sv-h" style={{ fontSize: 12 }}>{title} · {client}</div>
+                <div className={value.startsWith('₹') ? 'sv-mono' : 'sv-sm'}>{value}</div>
+              </div>
+            ))}
+            {ARRIVES[col] === undefined ? null : (
+              <S className="sv-c sv-t" v={ARRIVES[col]} h={col === 'Quoted' ? '2' : undefined} c={col === 'Quoted' ? '2' : col === 'New' ? '1' : undefined}
+                style={css({ '--sv-c': '#a21caf' })}>
+                <div className="sv-h" style={{ fontSize: 12 }}>{col === 'New' ? <Typed at={1} text="Feature film · Northlight Films" /> : 'Feature film · Northlight Films'}</div>
+                <div className="sv-mono">₹2,00,000</div>
+              </S>
+            )}
+          </S>
+        ))}
+      </div>
+      <S className="sv-row" s="2" style={{ gap: 8 }}>
+        <Btn tone="l" c="2">Quoted →</Btn><span className="sv-sm">Drag a card to the next column, or use its buttons</span>
+      </S>
     </div>
   );
 }

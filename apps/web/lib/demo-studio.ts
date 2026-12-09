@@ -476,9 +476,15 @@ const DEMO_LIST = [
     open: { href: '/gigs', label: 'Find work' },
   },
   {
-    id: 'gg-leads', group: 'gg', tab: 'Leads', title: 'Leads', status: 'soon', where: 'Freelance gigs → Leads',
-    text: 'A pipeline that takes a lead from first contact to a signed job is not built yet. Today Leads is a shared board: post a lead, apply to one, and see who applied.',
-    near: { href: '/gigs?tab=leads', label: 'the Leads board' },
+    id: 'gg-leads', group: 'gg', tab: 'Leads', title: 'Leads', status: 'built', side: 'Leads', where: 'Freelance gigs → Leads',
+    text: 'Every enquiry and opportunity on one board, from first contact to a signed job.',
+    steps: [
+      step('Every lead, one board', 'New, contacted, quoted and won, with the leads that went nowhere kept below as lost.'),
+      step('A new lead arrives', 'A production house asks for a quote: add it with its value, or leave the value until there is one.'),
+      step('Move it forward', 'Drag it to the next column as things progress, or use its Back and Next buttons.'),
+      step('See what is won', 'Each column’s total and Won this month are added up from your leads as you close work.'),
+    ],
+    open: { href: '/leads', label: 'Leads' },
   },
   {
     id: 'gg-wishlist', group: 'gg', tab: 'Wish list', title: 'Wish list', status: 'soon', where: 'Freelance gigs → Wish list',

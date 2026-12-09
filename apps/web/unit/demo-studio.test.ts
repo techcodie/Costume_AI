@@ -132,7 +132,7 @@ describe('the modules and the demos', () => {
   });
   it('a Coming soon demo has no steps and no stage, and says it is not built', () => {
     const soon = DEMOS.filter((d) => d.status === 'soon');
-    expect(soon.map((d) => d.id).sort()).toEqual(['gg-leads', 'gg-wishlist', 'pp-mou']);
+    expect(soon.map((d) => d.id).sort()).toEqual(['gg-wishlist', 'pp-mou']);
     for (const d of soon) {
       expect('steps' in d, d.id).toBe(false);
       expect(Object.keys(STAGES), d.id).not.toContain(d.id);
