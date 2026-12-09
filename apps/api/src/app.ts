@@ -86,6 +86,7 @@ import { defaultNetDeps } from './moodboards/link-import/net.js';
 import { registerResearchTags } from './routes/research-tags.js';
 import { registerProposalFigures, registerProposalReads } from './routes/proposal-reads.js';
 import { registerProposalEditor } from './routes/proposal-editor.js';
+import { registerPipelineLeads } from './routes/pipeline-leads.js';
 import { registerScriptShelf } from './routes/script-shelf.js';
 import { registerSizeUniverse } from './routes/size-universe.js';
 import { registerAsk } from './routes/ask.js';
@@ -1086,6 +1087,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerProposalFigures(app, orgRoute);
   // Sir's 7 December Send proposal: the edited document (0182).
   registerProposalEditor(app, orgRoute);
+  // Sir's 7 December Leads (0185): a studio's own pipeline, from first contact to a signed job.
+  registerPipelineLeads(app, orgRoute);
   // Update 5, Prompt 13c: the Scripts tab's shelf — every production with its scripts.
   registerScriptShelf(app, orgRoute);
   // Update 5, Prompt 13f: Size Universe — every character's recorded sizes.
