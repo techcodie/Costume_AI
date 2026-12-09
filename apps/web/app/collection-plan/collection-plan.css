@@ -29,10 +29,13 @@
 
 /* HIS SEVEN FIGURES (7 December; six on 4 December) AT A PHONE'S WIDTH (the hand-over's screenshots, 4 December 2026). His columns are `1fr`, whose floor
    is the figure's own width, and three figures like "₹17,14,000" are wider than a phone: the third column was cut off.
-   Each column takes its share of the width instead, two a row on a phone, and a figure too long even for that wraps. */
+   Each column takes its share of the width instead, two a row on a phone, and a figure too long even for that wraps.
+   SEVEN A ROW ONLY WHERE SEVEN FIT (9 December 2026). Beside the side menu the row is the window less 338px, and a figure
+   like "₹15,80,000" is 122px at his 22px, in a tile that pads 14px each side: seven need a row of about 1306px, a window
+   of about 1650px. On a 1366px laptop each tile had 106px, and his rupee figures broke in the middle of the number. */
 .sv-pcp .sv-pc-st { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .sv-pcp .sv-pc-st b { overflow-wrap: anywhere; }
-@media (max-width: 1200px) { .sv-pcp .sv-pc-st { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 1650px) { .sv-pcp .sv-pc-st { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 1000px) { .sv-pcp .sv-pc-st { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .sv-pcp .sv-pc-st { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 

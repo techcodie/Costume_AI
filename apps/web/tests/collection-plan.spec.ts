@@ -131,6 +131,18 @@ test('plan a collection: budget, looks, totals from the rows, the download, and 
   await expect(page.locator(`[data-testid="pcol-look"][data-look="${firstId}"]`)).toContainText('Officer greatcoat, frozen lake');
   await expect(page.getByTestId('pcol-notes')).toHaveValue('Wool, fur and one ember accent.');
 
+  // At a 1366px laptop's width (1349 less Windows' scrollbar): every one of the seven figures stays on one line. They
+  // broke mid-number there ("₹17,14,00" over "0") while the row tried to hold all seven.
+  await page.setViewportSize({ width: 1349, height: 768 });
+  const figures = page.locator('.sv-pc-st b');
+  await expect(figures).toHaveCount(7);
+  await expect(page.getByTestId('pcol-left')).toContainText('₹');
+  await expect.poll(() => figures.evaluateAll((bs) => bs.filter((b) => {
+    const s = getComputedStyle(b);
+    const line = Number.isNaN(parseFloat(s.lineHeight)) ? parseFloat(s.fontSize) * 1.3 : parseFloat(s.lineHeight);
+    return b.getBoundingClientRect().height > line * 1.5;
+  }).map((b) => b.textContent))).toEqual([]);
+
   // At a phone's width: nothing scrolls sideways, and nothing is cut off at the right edge.
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator(`[data-testid="pcol-look"][data-look="${firstId}"]`)).toBeVisible();
