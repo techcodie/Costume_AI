@@ -19,6 +19,7 @@ import { ConnectedPanel } from '../ConnectedPanel';
 import { NextStep } from '../NextStep';
 import { RecordVisit } from '../RecordVisit';
 import { AvatarEdit, CopySpec, IdCard, PdfButton, ShareLink } from './CharacterActions';
+import { plural } from '../../lib/sizes';
 
 type Ready = Extract<PcCharacterPage, { state: 'ready' }>;
 
@@ -88,7 +89,10 @@ export function CharacterFrame({ page, tab, children }: { page: Ready; tab: stri
         {/* The guided path's next step for this character (Update 5): measure them, then plan their costumes. */}
         <div style={{ margin: '12px 0' }}><NextStep kind="character" id={c.id} /></div>
         <RecordVisit kind="character" id={c.id} />
-        <div className="pc-two" style={WIDE.has(tab) ? { gridTemplateColumns: '1fr' } : undefined}>
+        {/* minmax(0, 1fr), not 1fr: a bare 1fr grows to its widest child, and this inline style outranks the phone rule
+            that keeps .pc-two inside the window, so on a phone the pass card's buttons ran 44px past the edge (the UI
+            sweep, 9 December 2026). */}
+        <div className="pc-two" style={WIDE.has(tab) ? { gridTemplateColumns: 'minmax(0, 1fr)' } : undefined}>
           <div>
             {children}
             {/* His wide tabs draw no rail; what this character is connected to (scenes, co-stars, tailor requests) moves under the tab rather than going. */}
@@ -99,7 +103,7 @@ export function CharacterFrame({ page, tab, children }: { page: Ready; tab: stri
               <div className="pc-lab" style={{ fontSize: 12, marginBottom: 10 }}>Connected</div>
               <section><div className="pc-lab">Productions <span className="pc-tg">1</span></div>
                 <div style={{ marginBottom: 8 }}><Link href={hrefFor('production', page.production.id)} className="pc-a"><b style={{ fontWeight: 500 }}>{page.production.title}</b></Link>
-                  <div className="pc-mono pc-mut" style={{ fontSize: 11.5 }}>{c.sceneCount} scenes · {c.costumeCount} costumes</div></div></section>
+                  <div className="pc-mono pc-mut" style={{ fontSize: 11.5 }}>{plural(c.sceneCount, 'scene')} · {plural(c.costumeCount, 'costume')}</div></div></section>
               <section><div className="pc-lab">Actor</div>{page.actors.length > 0 ? page.actors.map((a) => a.name).join(', ') : <span className="pc-mut">None yet</span>}</section>
               <section><div className="pc-lab">Moodboard <span className="pc-tg">{page.references?.length ?? 0}</span></div>
                 {(page.references ?? []).length === 0 ? <span className="pc-mut">None yet</span>

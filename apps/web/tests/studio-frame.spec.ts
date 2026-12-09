@@ -173,3 +173,96 @@ test('on a 1366px laptop his top bar stays inside the window, and its bell still
   await page.getByTestId('bell-button').click();
   await expect(page.getByTestId('bell-panel')).toBeVisible();
 });
+
+/* Inside the window was not enough: at 1349 the bell slid over the trial's notice and the search button shrank to a
+   sliver, and at 1519 the bell was past the edge (the UI sweep, 9 December 2026). At each width a laptop gives the
+   page, nothing in the row lies over anything else, nothing is squeezed, and every utility keeps its name. */
+for (const width of [1519, 1349, 1263]) {
+  test(`at ${width}px his top bar's pieces stand side by side, none squeezed or covered`, async ({ page, context }) => {
+    const org = await seedOrg(`studio-bar-${width}`);
+    await useSession(context, org);
+    await page.setViewportSize({ width, height: 768 });
+    await page.goto('/designer');
+    await pageReady(page);
+    await expect(page.getByTestId('plan-banner')).toBeVisible();
+    const row = page.locator('.sv-tb .sv-tbr');
+    await expect(row.locator('.sv-uu > *')).toHaveCount(6);
+    const laid = (): Promise<string[]> => row.evaluate((tbr) => {
+      const items = Array.from(tbr.querySelectorAll(':scope > :not(.sv-tbn), :scope > .sv-tbn > *'));
+      const edge = document.documentElement.clientWidth;
+      const out: string[] = [];
+      const name = (e: Element): string => e.getAttribute('data-testid') ?? e.className;
+      for (const [i, a] of items.entries()) {
+        const ra = a.getBoundingClientRect();
+        if (ra.right > edge) out.push(`${name(a)} ends ${Math.round(ra.right - edge)}px past the window`);
+        if (a.scrollWidth > a.clientWidth + 1) out.push(`${name(a)} squeezed`);
+        for (const b of items.slice(i + 1)) {
+          const rb = b.getBoundingClientRect();
+          if (ra.right > rb.left + 0.5 && rb.right > ra.left + 0.5) out.push(`${name(a)} over ${name(b)}`);
+        }
+      }
+      return out;
+    });
+    await expect.poll(laid).toEqual([]);
+    expect(await page.getByTestId('studio-search').evaluate((b) => b.getBoundingClientRect().width)).toBeGreaterThanOrEqual(38);
+    for (const n of ['Support', 'Post a lead', 'Send proposal', 'My Library', 'Notepad', 'Register']) {
+      await expect(row.getByRole('button', { name: n, exact: true })).toBeVisible();
+    }
+  });
+}
+
+/* The side menu's account line squeezed its three pieces: "Sign out" broke over two lines and the plan's "›" stood on a
+   line of its own (the UI sweep, 9 December 2026). Each piece is one line. */
+test('the side menu names the role, Sign out and the plan, each on one line', async ({ page, context }) => {
+  const org = await seedOrg('studio-account-line');
+  await useSession(context, org);
+  await page.setViewportSize({ width: 1349, height: 768 });
+  await page.goto('/designer');
+  await pageReady(page);
+  await expect(page.getByTestId('plan-chip')).toBeVisible();
+  const pieces = page.locator('.sv-sb .sv-bwho > *');
+  await expect(pieces).toHaveCount(3);
+  await expect.poll(() => pieces.evaluateAll((ps) => ps.filter((p) => {
+    const s = getComputedStyle(p);
+    const line = Number.isNaN(parseFloat(s.lineHeight)) ? parseFloat(s.fontSize) * 1.4 : parseFloat(s.lineHeight);
+    return p.getBoundingClientRect().height > line * 1.6;
+  }).map((p) => p.textContent))).toEqual([]);
+});
+
+test('on a phone the page head keeps its captions whole, and says a line once', async ({ page, context }) => {
+  const org = await seedOrg('studio-head-phone');
+  await useSession(context, org);
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const path of ['/care', '/roles', '/plans']) {
+    await page.goto(path);
+    await pageReady(page);
+    const captions = page.locator('.pageshell__svhead .sv-sp-head > .sv-ms-sub:not(:empty)');
+    await expect(captions.first()).toBeVisible();
+    // Each caption shows every letter: before, two shared ~20px beside the title and read "W…" and "N…".
+    await expect.poll(() => captions.evaluateAll((cs) => cs.filter((c) => c.scrollWidth > c.clientWidth + 1).map((c) => `${path}: ${c.textContent}`))).toEqual([]);
+  }
+  // /roles printed its purpose twice, once as the line under the title and once as the crumb.
+  await page.goto('/roles');
+  await pageReady(page);
+  await expect(page.locator('.pageshell__svhead').getByText('Eight roles, and where each starts', { exact: true })).toHaveCount(1);
+});
+
+test('on a phone the pages drawn beside his side menu fill the window, and their head rows stay inside it', async ({ page, context }) => {
+  const org = await seedOrg('studio-phone-bodies');
+  await useSession(context, org);
+  await page.setViewportSize({ width: 390, height: 844 });
+  // Mood boards took the side menu's 330px off the window, which a phone has folded away: its body was 60px wide and
+  // its intro one word a line (the UI sweep, 9 December 2026).
+  await page.goto('/designer/moodboards');
+  await pageReady(page);
+  const body = page.locator('.sv-mbb[data-body]');
+  await expect(body).toBeVisible();
+  await expect.poll(() => body.evaluate((b) => b.getBoundingClientRect().width / document.documentElement.clientWidth)).toBeGreaterThan(0.85);
+  // Community's head did not wrap, so its counts ran past the edge; Billing's period, Catalog and Inventory, too.
+  for (const [path, inHead] of [['/graphic-designers', '.sv-cu-on'], ['/designer/billing', '.obl-hb .obl-pill']] as const) {
+    await page.goto(path);
+    await pageReady(page);
+    await expect(page.locator(inHead).first()).toBeVisible();
+    await expect.poll(() => cutOffAtRight(page, 'main#main')).toEqual([]);
+  }
+});

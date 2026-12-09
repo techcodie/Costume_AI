@@ -149,6 +149,19 @@ describe('Needs you lists exactly what is waiting', () => {
     expect(keys(n, 'proposals')).toEqual([ids['proposal']]);
   });
 
+  it('a guest is not shown the studio’s applications or hire requests, which are the studio’s (the UI sweep)', async () => {
+    // The designer sees both, so the seed has them; a guest of the same studio sees neither.
+    const designer = await needs('alice');
+    expect(keys(designer, 'applications')).toContain(ids['application']);
+    expect(keys(designer, 'hires')).toEqual([ids['hire']]);
+    for (const guest of ['dan', 'hugo']) {
+      const n = await needs(guest);
+      expect(n.failed).toEqual([]);
+      expect(keys(n, 'applications'), guest).not.toContain(ids['application']);
+      expect(keys(n, 'hires'), guest).toEqual([]);
+    }
+  });
+
   it('a source that fails is named, and the others still answer', async () => {
     await owner`revoke select on mail_outbox from costume_app`;
     try {

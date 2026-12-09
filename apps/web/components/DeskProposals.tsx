@@ -21,6 +21,7 @@ import { deskJson, type DeskMe, type Production, type Proposal } from '../lib/de
 import { money } from '../lib/money';
 import type { RequestCard } from '../lib/tailor-requests';
 import { Monogram } from './Monogram';
+import { plural } from '../lib/sizes';
 
 type Phase = 'loading' | 'ready' | 'failed';
 interface LineDraft { rid: string; style: string; quantity: string; rate: string }
@@ -275,7 +276,7 @@ export function DeskProposals({ me }: { me: DeskMe }): React.ReactElement {
             <button key={p.id} type="button" className="desk__card" data-testid="desk-proposal" data-proposal={p.id} onClick={() => setOpen(p.id)}>
               <span className="desk__card-head">
                 <span className={`tsend__badge${p.status === 'sent' ? ' is-ok' : ' is-ochre'}`}>{p.status === 'sent' ? 'Sent' : 'Draft'}</span>
-                <small>{p.deliveryDays} days</small>
+                <small>{plural(p.deliveryDays, 'day')}</small>
               </span>
               <b className="desk__card-title">{p.title}</b>
               <small>{p.clientName}{p.production === null ? '' : ` · ${p.production}`}</small>

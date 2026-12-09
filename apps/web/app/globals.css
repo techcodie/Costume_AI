@@ -1338,7 +1338,9 @@ a.button {
   grid-template-columns: minmax(180px, 1fr) minmax(240px, 1.2fr) minmax(280px, 1.4fr);
   align-items: start;
 }
-@media (max-width: 1280px) { .editor__panes { grid-template-columns: 1fr; } }
+/* minmax(0, 1fr): a bare 1fr grows to its widest child, and on a phone the three panes ran past their frame (the UI
+   sweep, 9 December 2026). */
+@media (max-width: 1280px) { .editor__panes { grid-template-columns: minmax(0, 1fr); } }
 
 .editor__list { display: flex; flex-direction: column; gap: var(--space-sm); }
 .editor__empty {
@@ -2573,7 +2575,9 @@ th.spec-table__base-col { background: var(--rule-strong); }
   display: flex; align-items: center; gap: var(--space-lg); margin-bottom: var(--space-lg); flex-wrap: wrap;
   padding-bottom: var(--space-md); border-bottom: 1px solid var(--rule-soft);
 }
-.canvas-toolbar__group { display: flex; align-items: center; gap: var(--space-sm); }
+/* Wraps: on a phone Select, Measure, the tag picker and Grid did not fit one row and Grid was cut at the edge (the UI
+   sweep, 9 December 2026). */
+.canvas-toolbar__group { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
 .canvas-toolbar__divider { width: 1px; align-self: stretch; min-height: 22px; background: var(--rule-soft); }
 .canvas-toolbar__spacer { flex: 1 1 auto; min-width: var(--space-lg); }
 .canvas-toolbar__auto-scale {

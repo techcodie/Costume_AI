@@ -15,6 +15,7 @@ import {
 } from '../../lib/budget-workspace';
 import { BarRow } from './HouseDirectory';
 import { NumIn, SelectIn, TextIn } from './HbInputs';
+import { plural } from '../../lib/sizes';
 
 export type Act = (method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, body?: unknown) => Promise<boolean>;
 
@@ -338,7 +339,7 @@ export function CostumesTab({ c }: { c: Ctx }): React.ReactElement {
             <span className={`hb-caret${open ? ' hb-o' : ''}`}>▶</span>
             <div className="hb-av" style={{ width: 34, height: 34, fontSize: 14, background: col }} aria-hidden="true">{initials(ch.name)}</div>
             <div style={{ flex: 1, minWidth: 0 }}><b style={{ fontFamily: 'Antonio', fontSize: 16, letterSpacing: '.04em' }}>{ch.name}</b> <span className="hb-chip">{STANDING_LABEL[ch.standing] ?? ch.standing}</span>
-              <div className="hb-mono" style={{ fontSize: 10.5, color: 'var(--hb-mut)' }}>{l.length} costumes · {l.filter((x) => !isEst(x)).length} planned line by line</div></div>
+              <div className="hb-mono" style={{ fontSize: 10.5, color: 'var(--hb-mut)' }}>{plural(l.length, 'costume')} · {l.filter((x) => !isEst(x)).length} planned line by line</div></div>
             <div style={{ width: 120 }}><div className="hb-bar"><i style={{ width: `${pc(tot, total)}%`, background: col }} /></div></div>
             <span className="hb-mono" style={{ minWidth: 84, textAlign: 'right' }}>{s(tot)}</span>
           </div>

@@ -22,8 +22,9 @@ export function PageTitles({ title, purpose, persona, compact }: {
   title: React.ReactNode;
   purpose?: string;
   persona: string | null;
-  /** Sir's 7 December head line: the title in his serif, then "group · descriptor" in his mono (lib/studio.ts's group). */
-  compact?: { group: string | null };
+  /** Sir's 7 December head line: the title in his serif, then "group · descriptor" in his mono (lib/studio.ts's group),
+      then the page's crumb. */
+  compact?: { group: string | null; crumb?: React.ReactNode };
 }): React.ReactElement {
   const pathname = usePathname();
   const own = titleFor(pathname ?? '', persona);
@@ -34,6 +35,9 @@ export function PageTitles({ title, purpose, persona, compact }: {
       <>
         <h1 className="sv-sp-title page-head__title" data-title={own === null ? 'own' : 'preview36'}>{own === null ? title : own.name}</h1>
         {sub === '' ? null : <span className="sv-ms-sub" data-testid="page-purpose">{sub}</span>}
+        {/* A crumb that repeats the line before it is left out: /roles printed "Eight roles, and where each starts"
+            twice side by side (the UI sweep, 9 December 2026). The span stays, empty, and the head hides it. */}
+        <span className="sv-ms-sub page-head__crumb">{compact.crumb === said || compact.crumb === sub ? null : compact.crumb}</span>
       </>
     );
   }

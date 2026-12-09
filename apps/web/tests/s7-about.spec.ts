@@ -214,3 +214,67 @@ test('no role-credited quotation, and no claim that a model builds the breakdown
   }
   expect(scanned).toBe(3);
 });
+
+/* The first idea's list was one column as wide as its widest row: 248px in a 199px box on a 1366px laptop, every row
+   running under the idea's picture with its name cut at the edge (the UI sweep, 9 December 2026). Every row stays
+   inside its box. */
+test('on a laptop the ideas banner keeps each list row inside its box', async ({ page }) => {
+  await page.setViewportSize({ width: 1349, height: 800 });
+  await open(page, '/about/innovations');
+  const banner = page.getByTestId('about-ideas-banner');
+  const rows = banner.locator('.ibx-vmain .ibx-row');
+  await expect(rows.first()).toBeVisible();
+  const outside = (): Promise<string[]> => banner.locator('.ibx-vmain').evaluate((box) => {
+    const b = box.getBoundingClientRect();
+    return Array.from(box.querySelectorAll('.ibx-row')).filter((r) => {
+      const x = r.getBoundingClientRect();
+      return x.left < b.left - 0.5 || x.right > b.right + 0.5;
+    }).map((r) => r.textContent ?? '');
+  });
+  // The first idea's list is the one that ran over: the longest names among them.
+  await expect(banner.getByTestId('about-banner-stage')).toHaveAttribute('data-idea', BANNER_IDEAS[0]?.id ?? '');
+  await expect(rows).not.toHaveCount(0);
+  await expect.poll(outside).toEqual([]);
+});
+
+/*
+ * A SIGNED-OUT VISITOR IS NOT REFUSED (the UI sweep, 9 December 2026). Every public page asked whether its studio was a
+ * demo one, opened the live-updates stream and re-read the bell every 30 seconds, each answered 401 — on every page,
+ * for every visitor sir sends the link to. Each is waited for, then the network left to settle, so a refused request
+ * that is still made is recorded before the list is read.
+ */
+test('a signed-out visitor’s public pages ask the server for nothing it refuses', async ({ page }) => {
+  const refused: string[] = [];
+  page.on('response', (r) => {
+    const path = new URL(r.url()).pathname;
+    if (path.startsWith('/api/') && (r.status() === 401 || r.status() === 403)) refused.push(`${r.status()} ${path}`);
+  });
+  for (const path of ['/about', '/about/us', '/plans']) {
+    const demo = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/demo-org');
+    await page.goto(path);
+    await pageReady(page);
+    expect((await demo).status(), `${path}: is this a demo studio`).toBe(200);
+    await page.waitForLoadState('networkidle');
+  }
+  expect(refused).toEqual([]);
+});
+
+test('on a phone Innovations keeps its headline, its carousel and its three-step row inside the window', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, '/about/innovations');
+  await expect(page.getByTestId('about-changes').getByTestId('about-change')).toHaveCount(CHANGES.length);
+  // The banner's one column took the carousel's own width, every slide side by side, and the headline, the quote
+  // and ‹ › ran about 510px past the edge (the UI sweep, 9 December 2026). A missing element counts as cut off.
+  await expect.poll(() => page.evaluate(() => {
+    const edge = document.documentElement.clientWidth;
+    return ['[data-testid="about-built-to-change"] h2', '[data-testid="about-changes"]', '[data-testid="about-changes-next"]']
+      .filter((s) => { const e = document.querySelector(s); return e === null || e.getBoundingClientRect().right > edge + 1; });
+  })).toEqual([]);
+  // Scenes → Characters → Looks: "Characters" at 26px pushed the last card 100px past its box.
+  const row = page.locator('.sv-vzx-fl').first();
+  await expect(row).toBeVisible();
+  await expect.poll(() => row.evaluate((r) => {
+    const edge = r.getBoundingClientRect().right;
+    return Array.from(r.children).filter((c) => c.getBoundingClientRect().right > edge + 1).map((c) => c.textContent);
+  })).toEqual([]);
+});

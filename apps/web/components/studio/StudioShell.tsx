@@ -58,7 +58,7 @@ export function StudioShell({
   /** This page's own key: a role's own bar marks its link (his bar has no such mark). */
   active: string;
   /** Which of his top-bar utilities this account can use. */
-  show: { lead: boolean; library: boolean; proposal: boolean; support: boolean; settings: boolean; help: boolean };
+  show: { lead: boolean; library: boolean; proposal: boolean; support: boolean; settings: boolean; help: boolean; newProject: boolean };
   /** His "Ask Costume AI" corner, where this account has one: the page it answers about, and who asks. */
   chat: { page: string; pageName: string; me: { name: string; email: string } } | null;
   /** His top bar and utility links as sir's CMS arranges them (lib/site-menus.ts); the code's when nothing is stored. */
@@ -129,7 +129,9 @@ export function StudioShell({
     setUnread(r !== null && r.ok ? ((await r.json()) as { count: number }).count : null);
   }, []);
   useEffect(() => { if (me !== null) void readUnread(); }, [me, readUnread]);
-  useEvents(['notification'], () => { void readUnread(); });
+  /* Signed out, there are no notifications to hear of: the stream and its 30-second re-read were each refused (401),
+     every few seconds, on every public page (the UI sweep, 9 December 2026). */
+  useEvents(me === null ? [] : ['notification'], () => { void readUnread(); });
 
   /*
    * What is open, mirrored for the handlers below. AN UPDATER FUNCTION MUST BE PURE: React calls it
@@ -445,7 +447,12 @@ export function StudioShell({
                 </div>
                 <button type="button" disabled={!hydrated} className="sv-x" data-sbclose="" title="Collapse" aria-label="Collapse" onClick={() => side(true)}><StudioIcon n="close" s={14} /></button>
               </div>
-              <Link href="/projects/new" className="sv-newp sv-a" data-testid="sidebar-new-project">+ New Project</Link>
+              {/* A guest starts no production (the API refuses them one), so a guest has no New Project: it opened a form
+                  that could not save, whose Cancel led into the studio's own pages (the UI sweep, 9 December 2026). An
+                  empty, hidden stand-in keeps his cards the 3rd to 8th children, which his grey tone colours by. */}
+              {show.newProject
+                ? <Link href="/projects/new" className="sv-newp sv-a" data-testid="sidebar-new-project">+ New Project</Link>
+                : <span hidden />}
               {groups.map((g, gi) => {
                 /* His side menu stays folded to three items whatever page is open (7 December): a group opens only when
                    somebody asks it to. The open page is still marked, its group's card is lit, and — folded or not — its

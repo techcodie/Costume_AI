@@ -13,6 +13,7 @@ import { PrintButton } from '../../../../components/hb/PrintButton';
 import { NoSessionPrint } from '../../../../components/StatePanels';
 import { PC_MEASURE_GROUPS, PC_OTHER, inrMinor } from '../../../../lib/pc';
 import { loadPcCharacter } from '../../../../lib/pc-character';
+import { plural } from '../../../../lib/sizes';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,7 +44,7 @@ export default async function Spec({ params, searchParams }: { params: Promise<{
         <div className="pc-row"><div>
           <div className="pc-lab">{page.production.title} · costume spec</div>
           <h1 style={{ fontSize: 40 }}>{c.name}</h1>
-          <div className="pc-mono pc-mut">{page.actors.length > 0 ? page.actors.map((a) => a.name).join(', ') : 'No actor linked'} · {c.sceneCount} scenes · {c.costumeCount} costumes · {c.measured}/{page.measureTotal} measured</div>
+          <div className="pc-mono pc-mut">{page.actors.length > 0 ? page.actors.map((a) => a.name).join(', ') : 'No actor linked'} · {plural(c.sceneCount, 'scene')} · {plural(c.costumeCount, 'costume')} · {c.measured}/{page.measureTotal} measured</div>
         </div></div>
 
         <h3 style={{ fontSize: 22, marginTop: 22 }}>Contact</h3>

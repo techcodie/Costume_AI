@@ -26,6 +26,7 @@ import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../../lib/upload';
 import { StudioIcon } from '../studio/StudioIcon';
 import { SaveDialog, ShareDialog, ShareGlyph, say, type SaveTarget, type ShareTarget } from './Dialogs';
 import { FacebookMark, InstagramMark, PicturePlace, PinMark, YouTubeMark } from './glyphs';
+import { plural } from '../../lib/sizes';
 
 export interface MarketItem {
   key: string; source: 'own' | 'shared'; listingId: string | null; publicId: string | null;
@@ -537,7 +538,7 @@ function Item({ itemKey, rules, all, go, cardOf, onSave, onShare, onChanged }: {
               </>
             ) : (
               <>
-                <div className="sv-mk-pr2"><b>{inr(l.priceMinor)}</b><small>per day · minimum {minDays} days · {l.depositMinor === null ? 'deposit not set yet' : `deposit ${inr(l.depositMinor)} (refundable)`}</small></div>
+                <div className="sv-mk-pr2"><b>{inr(l.priceMinor)}</b><small>per day · minimum {plural(minDays, 'day')} · {l.depositMinor === null ? 'deposit not set yet' : `deposit ${inr(l.depositMinor)} (refundable)`}</small></div>
                 <div className="sv-mk-cal" data-testid="market-calendar">
                   <div className="sv-mk-ch">
                     <button type="button" onClick={() => setMonth((m) => Math.max(0, m - 1))} disabled={month <= 0} aria-label="Previous month">‹</button>
@@ -595,7 +596,7 @@ function Item({ itemKey, rules, all, go, cardOf, onSave, onShare, onChanged }: {
               {read.bookings.length === 0 ? <p className="sv-pd-note">No requests yet.</p> : read.bookings.map((b) => (
                 <div key={b.id} className="sv-mk-rq" data-booking={b.id} data-status={b.status}>
                   <b>{b.bookerName ?? 'Someone'}{b.bookerStudio === null ? '' : ` · ${b.bookerStudio}`}</b>
-                  <small>{b.startsOn} to {b.endsOn} · {b.days} days · {inr(b.totalMinor)}{b.cover ? ' · with cover' : ''} · {STATUS_WORD[b.status] ?? b.status}</small>
+                  <small>{b.startsOn} to {b.endsOn} · {plural(b.days, 'day')} · {inr(b.totalMinor)}{b.cover ? ' · with cover' : ''} · {STATUS_WORD[b.status] ?? b.status}</small>
                   {b.message === null ? null : <p>{b.message}</p>}
                   {b.status === 'requested' ? (
                     <div className="sv-mk-act">
@@ -624,7 +625,7 @@ function Item({ itemKey, rules, all, go, cardOf, onSave, onShare, onChanged }: {
           <div>
             {rules === null ? <p role="alert">The rental terms could not be read just now.</p> : (
               <table><tbody>
-                <tr><td>Minimum rental</td><td>{rules.minDays} days</td></tr>
+                <tr><td>Minimum rental</td><td>{plural(rules.minDays, 'day')}</td></tr>
                 <tr><td>Deposit</td><td>{l.depositMinor === null ? 'Not set yet' : `${inr(l.depositMinor)} (refundable)`}</td></tr>
                 <tr><td>Late return</td><td>{rules.lateDayRateTimes}x day rate per extra day</td></tr>
                 <tr><td>Damage</td><td>Assessed on return. Optional cover ({rules.coverPercent}%) covers minor wear.</td></tr>

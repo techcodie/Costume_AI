@@ -2403,6 +2403,9 @@ export function MeasurementSpecEditor({
                     accept="image/*"
                     className="visually-hidden"
                     data-testid={`sketch-image-input-${view}`}
+                    // Its Upload button is the control: hidden, the input was a second, unnamed stop for the keyboard and a screen reader.
+                    tabIndex={-1}
+                    aria-hidden="true"
                     disabled={locked}
                     onChange={(e) => {
                       const file = e.target.files?.[0];

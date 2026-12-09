@@ -22,6 +22,8 @@ export function useEvents(types: readonly string[], onChange: (type: string, pay
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const wanted = key.split('|').filter((t) => t !== '');
+    // Nothing asked for, nothing opened: no stream, no reconnects, no polling (a signed-out page asks for nothing).
+    if (wanted.length === 0) return;
     let source: EventSource | null = null;
     let poll: ReturnType<typeof setInterval> | null = null;
     let retry: ReturnType<typeof setTimeout> | null = null;

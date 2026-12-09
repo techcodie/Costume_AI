@@ -84,9 +84,19 @@ test('a room is made, opened and written in; another member\'s message is unread
       and m.created_at > coalesce((select read_at from discussion_reads r where r.group_id = ${id}::uuid and r.user_id = ${org.userId}::uuid), '-infinity')`)[0]?.n ?? -1);
   expect(unread).toBe(2);
   await expect(row.getByTestId('s7-room-unread')).toHaveText(String(unread));
+  // Every word the toast shows from here on, however briefly.
+  await page.evaluate(() => {
+    const w = window as unknown as { toastsSeen: string[] };
+    w.toastsSeen = [];
+    const t = document.querySelector('[data-testid="toast"]');
+    if (t !== null) new MutationObserver(() => { const s = (t.textContent ?? '').trim(); if (s !== '') w.toastsSeen.push(s); }).observe(t, { childList: true, subtree: true, characterData: true });
+  });
   await row.click();
   await expect(page.locator(`[data-testid="s7-room-open"][data-room="${id}"][data-hydrated="true"]`)).toBeVisible();
   await expect(row).toHaveAttribute('data-unread', '0');
+  // Opening a room marks it read; nobody saved anything, so nothing says "Saved". The toast fires before the read's
+  // answer reaches the room, so by the badge clearing it would already have been seen.
+  expect(await page.evaluate(() => (window as unknown as { toastsSeen: string[] }).toastsSeen)).toEqual([]);
   await page.reload();
   await expect(page.locator(`[data-testid="s7-room"][data-room="${id}"]`)).toHaveAttribute('data-unread', '0');
 });

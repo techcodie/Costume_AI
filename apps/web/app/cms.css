@@ -35,6 +35,7 @@
 .cms-pepv section,.cms-pepv figure{padding:22px 24px;margin:0;border-bottom:1px solid #f1eee4}
 .cms-pepv h1{font:700 30px/1.1 var(--cms-fh);letter-spacing:.02em;text-transform:uppercase;margin:0 0 8px}
 .cms-pepv h2{font:700 19px var(--cms-fh);letter-spacing:.05em;text-transform:uppercase;margin:0 0 10px}
+.cms-pepv h2[data-hero]{font:700 30px/1.1 var(--cms-fh);letter-spacing:.02em;text-transform:uppercase;margin:0 0 8px}
 .cms-pepv p{margin:0 0 10px;font:500 13px/1.6 var(--cms-fb);color:#4f4a3e}
 .cms-pv-hero{display:grid;grid-template-columns:1.1fr 1fr;gap:18px;align-items:center;background:linear-gradient(135deg,#efe9ff,#fff4ea)}
 .cms-pepv img{width:100%;border-radius:12px;display:block;max-height:240px;object-fit:cover}

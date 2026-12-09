@@ -51,8 +51,11 @@ const NOT_A_SAVE = [
   // own cost; marking comments read fires on its own whenever a panel opens;
   // connecting or disconnecting Pinterest links an account, like signing in.
   /\/edits$/,
-  /\/threads\/read$/,
   /^\/api\/pinterest\//,
+  // Marking something read is not a save, wherever it is: a mood board's comment thread, a Discussion room (it
+  // marks the room read as it opens, and again each time somebody else posts, so "Saved" came up while the
+  // person only sat in the room, 9 December 2026), a student's chat thread, the bell's mark-all-read.
+  /\/read$/,
   // Writes a page makes by itself, which nobody asked to save (the look, more
   // cinematic and calmer — 23 Nov 2026): opening a record puts it in your
   // recent items (RecordVisit), and the helper notes the sections it has

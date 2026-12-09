@@ -25,6 +25,7 @@ import { ENSEMBLE, LOOK_STATUS, budgetFill, inr, lookWho, minorToRupees, planCsv
 import { SaveDialog, ShareDialog, ShareGlyph, say, type SaveTarget, type ShareTarget } from '../commerce/Dialogs';
 import { Glyph } from '../commerce/glyphs';
 import { StudioIcon } from '../studio/StudioIcon';
+import { plural } from '../../lib/sizes';
 
 interface Studio { scriptCount: number; scenes: number; locations: number; characters: { id: string; name: string; photoUrl: string | null; scenes: number }[]; costumeChanges: number }
 interface Version { id: string; name: string; budgetMinor: number | null; looks: { character: string | null; description: string | null }[]; savedAt: string | null; savedBy: string }
@@ -153,7 +154,7 @@ export function CollectionStudio({ projects, projectId, projectTitle, initial, c
         {noScript || st === null ? (
           <div><b>Nothing passed over from Scene Studio yet</b><small>Upload this film&rsquo;s script in Scene Studio: its scenes and characters arrive here, so each look begins with real context.</small></div>
         ) : (
-          <div><b>Imported from Scene Studio</b><small>{st.scenes} scenes · {st.characters.length} characters · {st.costumeChanges} costume changes. Pick a character to read their scenes and plan their looks.</small></div>
+          <div><b>Imported from Scene Studio</b><small>{plural(st.scenes, 'scene')} · {plural(st.characters.length, 'character')} · {plural(st.costumeChanges, 'costume change')}. Pick a character to read their scenes and plan their looks.</small></div>
         )}
         {noScript ? <Link className="sv-mmb sv-dk" href={`/scene?project=${pid}`}>Open Scene Studio</Link> : <Link className="sv-mmb sv-dk" href="/characters">Open characters</Link>}
       </div>
@@ -198,7 +199,7 @@ export function CollectionStudio({ projects, projectId, projectTitle, initial, c
                 <small>{v.savedAt === null ? '' : new Date(v.savedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} · {v.savedBy}</small>
                 <div className="sv-ac">
                   <button type="button" className="sv-mmb" onClick={() => setSave({ kind: 'collection_version', refId: v.id, area: 'plan', name: v.name, what: projectTitle })}>Save to My Library</button>
-                  <button type="button" className="sv-mmb" onClick={() => setShare({ title: v.name, subtitle: `${projectTitle} · ${v.looks.length} looks`, kind: 'Plan a collection', link: `/collection-plan?project=${pid}` })}><ShareGlyph s={13} /> Share</button>
+                  <button type="button" className="sv-mmb" onClick={() => setShare({ title: v.name, subtitle: `${projectTitle} · ${plural(v.looks.length, 'look')}`, kind: 'Plan a collection', link: `/collection-plan?project=${pid}` })}><ShareGlyph s={13} /> Share</button>
                   {canWrite ? <button type="button" className="sv-mmb sv-ghost" aria-label={`Delete ${v.name}`} onClick={() => {
                     void call(`/api/collection-versions/${encodeURIComponent(v.id)}`, 'DELETE').then(async (r) => { if (!r.ok) { failed('Deleting the saved collection', r.error); return; } await loadSide(); });
                   }}><Glyph n="trash" s={13} /></button> : null}

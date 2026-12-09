@@ -48,7 +48,9 @@ export function CmsBlocks({ blocks, site }: { blocks: readonly KeyedBlock[]; sit
         if (b.t === 'hero') {
           return (
             <section key={key} className={cx(site && b.img === '' ? 'pv-hero noimg' : 'pv-hero')} data-block="hero">
-              <div><h1>{b.title}</h1><Lines text={b.sub} /><Button label={b.btn} link={b.link} site={site} /></div>
+              {/* On the site the hero's title is the page's; in the page editor's preview the editor's title is, so there it
+                  is an h2 drawn the same (one h1 a page; the UI sweep, 9 December 2026). */}
+              <div>{site ? <h1>{b.title}</h1> : <h2 data-hero="">{b.title}</h2>}<Lines text={b.sub} /><Button label={b.btn} link={b.link} site={site} /></div>
               <Picture src={b.img} alt="" site={site} />
             </section>
           );

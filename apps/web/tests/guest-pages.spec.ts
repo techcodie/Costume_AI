@@ -18,6 +18,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { EVERY_ROLE_TOOLS, sidebarFor } from '../lib/role-nav';
+import { STUDIO_SIDE } from '../lib/studio';
+import { toStudioGroups } from '../lib/studio-roles';
 import { pageReady, seedOrg, type Seeded } from './fixtures';
 import { browserFor, guestOf, memberOf } from './journeys/people';
 import { withOwner } from './moodboard-helpers';
@@ -75,6 +77,8 @@ test.describe('a guest is offered only what a guest can use', () => {
         for (const studio of ['projects', 'scene', 'characters', 'sizes', 'transcription', 'image-workspace', 'dh-articles']) {
           await expect(page.getByTestId(`nav-${studio}`), `${studio} offered to a ${persona} guest`).toHaveCount(0);
         }
+        // A guest starts no production: New Project opened a form that could not save (the UI sweep, 9 December 2026).
+        await expect(page.getByTestId('sidebar-new-project'), `New Project offered to a ${persona} guest`).toHaveCount(0);
         await eachOpens(page, links);
       } finally { await close(); }
     });
@@ -203,5 +207,40 @@ test('a production house that opens a production’s own pages is told they are 
     await page.getByTestId('project-no-access-way').click();
     await expect(page).toHaveURL(new RegExp(`/portal/house/${org.projectId}$`));
     await expect(page.getByTestId('house-tab-looks')).toBeVisible();
+  } finally { await close(); }
+});
+
+/*
+ * A GUEST'S GROUP PAGE IS ITS SIDE MENU'S CARD (the UI sweep, 9 December 2026). A production house invited to a
+ * studio has two subjects in its side menu's My Space, and the card's title opened a page listing the designer's
+ * fourteen tools, each one refused. The page now holds the account's own subjects, and a group of his the account
+ * has nothing in is not a page. The subjects are read from the role table (lib/role-nav.ts), never a copy.
+ */
+test('a production guest’s My Space page holds its side menu’s subjects, and none of the studio’s', async ({ browser }) => {
+  test.setTimeout(150_000);
+  const org = await seedOrg('guest-hub');
+  const who = await guestOf(org, { name: 'Guest Hub', persona: 'production', role: 'production_house' });
+  const groups = toStudioGroups(sidebarFor('production', 'guest'));
+  const mine = (groups.find((g) => g.slug === 'my-space')?.items ?? []).map((i) => i.key).sort();
+  expect(mine, 'the role table gives this guest nothing in My Space').not.toEqual([]);
+  const empty = STUDIO_SIDE.filter((s) => s.hub !== false && !groups.some((g) => g.slug === s.slug && g.items.length > 0)).map((s) => s.slug);
+  expect(empty, 'every group of his has something for this guest, so there is nothing to refuse').not.toEqual([]);
+  const { page, close } = await browserFor(browser, who);
+  try {
+    await page.goto('/studio/my-space');
+    await pageReady(page);
+    await expect(page.getByTestId('studio-hub-my-space')).toBeVisible();
+    const cards = page.locator('[data-testid="studio-hub-my-space"] a[data-testid^="studio-card-"]');
+    await expect(cards).toHaveCount(mine.length);
+    const links = await cards.evaluateAll((els) => els.map((e) => ({ key: (e.getAttribute('data-testid') ?? '').replace(/^studio-card-/, ''), href: e.getAttribute('href') ?? '' })));
+    expect(links.map((l) => l.key).sort()).toEqual(mine);
+    await expect(page.getByTestId('studio-card-projects'), 'the studio’s Projects offered to a guest').toHaveCount(0);
+    // The kinds of production to start one with: a guest starts none.
+    await expect(page.getByTestId('studio-content-types')).toHaveCount(0);
+    for (const slug of empty) {
+      const r = await page.goto(`/studio/${slug}`);
+      expect(r?.status(), `/studio/${slug}, where this guest has nothing, is drawn as a page`).toBe(404);
+    }
+    await eachOpens(page, links);
   } finally { await close(); }
 });

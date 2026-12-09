@@ -20,6 +20,7 @@ import { HB, PAL, inr, monthLabel, pc, short } from '../../lib/hb';
 import { CATEGORIES, CATEGORY_LABEL, type Workspace } from '../../lib/budget-workspace';
 import { CostumesTab, MiscTab, MonthTab, OverviewTab, RateTab, TeamTab, type Act, type Ctx } from './BudgetTabs';
 import { NumIn } from './HbInputs';
+import { plural } from '../../lib/sizes';
 
 type Tab = 'overview' | 'costumes' | 'rate' | 'team' | 'misc' | 'month';
 type By = 'category' | 'character' | 'scene' | 'location' | 'month';
@@ -91,7 +92,7 @@ export function BudgetWorkspace({ projects, projectId }: { projects: { id: strin
     ['team', 'Team & salaries', ws.team.length], ['misc', 'Miscellaneous', ws.misc.length], ['month', 'Monthly plan', ws.settings.months],
   ];
   const goalBps = ws.settings.savingsGoalBps;
-  const subline = [ws.project.house?.name ?? '—', ws.project.contentLabel ?? 'No format set', `${ws.scenes.length} scenes`, `${ws.characters.length} characters`,
+  const subline = [ws.project.house?.name ?? '—', ws.project.contentLabel ?? 'No format set', plural(ws.scenes.length, 'scene'), plural(ws.characters.length, 'character'),
     ws.project.status === null ? null : ws.project.status.replace(/_/g, '-').replace(/^./, (x) => x.toUpperCase())].filter((x): x is string => x !== null).join(' · ');
 
   return (
@@ -140,7 +141,7 @@ export function BudgetWorkspace({ projects, projectId }: { projects: { id: strin
           <div className="hb-kpi"><div className="hb-l">Paid so far</div><div className="hb-v">{s(t.paidMinor)}</div>
             <div className="hb-n">{ws.invoices} invoice{ws.invoices === 1 ? '' : 's'} · {pc(t.paidMinor, t.totalMinor)}%</div></div>
           <div className="hb-kpi"><div className="hb-l">Total garments</div><div className="hb-v">{t.pieces}</div>
-            <div className="hb-n">{ws.costumes.length} costumes · {t.sets} sets{t.pieces > 0 ? ` · ${s(t.costumesMinor / t.pieces)} / piece` : ''}</div></div>
+            <div className="hb-n">{plural(ws.costumes.length, 'costume')} · {plural(t.sets, 'set')}{t.pieces > 0 ? ` · ${s(t.costumesMinor / t.pieces)} / piece` : ''}</div></div>
         </div>
 
         <div className="hb-bgrid">

@@ -194,3 +194,24 @@ test('at 390px nothing scrolls sideways on the Students tabs', async ({ page, co
     expect(overflow, `horizontal overflow on ${route}`).toBeLessThanOrEqual(0);
   }
 });
+
+/* A student's side menu has three groups of their own, Learn, Library and My work, and each card's title linked to
+   /studio/<group>, a page that knows only the teacher's six groups: three 404s (the UI sweep, 9 December 2026). Every
+   card title that is a link opens a page, and a group of a student's own names itself without one. */
+test('every card title in a student’s side menu that is a link opens a page', async ({ page, context }) => {
+  const org = await seedOrg('stw-hubs');
+  await withSql((sql) => sql`update users set persona = 'student' where id = ${org.userId}::uuid`);
+  await useSession(context, org);
+  await page.goto('/students/assignments');
+  await expect(page.getByTestId('sidebar-group-learn')).toBeVisible();
+  for (const own of ['learn', 'library', 'my-work']) {
+    await expect(page.getByTestId(`sidebar-hub-${own}`)).not.toHaveAttribute('href', /.*/);
+  }
+  const linked = page.locator('a[data-testid^="sidebar-hub-"]');
+  await expect(linked).not.toHaveCount(0);
+  const hrefs = await linked.evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? ''));
+  for (const href of hrefs) {
+    const res = await page.request.get(href);
+    expect(res.status(), href).toBe(200);
+  }
+});

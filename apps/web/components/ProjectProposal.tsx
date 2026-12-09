@@ -636,6 +636,7 @@ function References({ data, doc, edit }: {
                       onClick={() => toggle(img.id)}
                       data-testid="proposal-ref-pick"
                       data-image={img.id}
+                      title={img.note ?? img.board}
                     >
                       <img src={img.url} alt="" />
                       <small>{img.note ?? img.board}</small>

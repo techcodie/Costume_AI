@@ -135,6 +135,9 @@
 
 /* his moving pictures */
 .sv-abp .ibx-lines { display: grid; gap: 5px; align-content: center; height: 100%; }
+/* One column the box's width: sized to its widest row it was 248px in a 199px box at a 1366px laptop, and every row ran
+   under the idea's picture, its name cut at the edge (the UI sweep, 9 December 2026). A long name now ends in "…". */
+.sv-abp .ibx-lines { grid-template-columns: minmax(0, 1fr); }
 .sv-abp .ibx-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: #fff; border-radius: 10px; padding: 0 11px; height: 28px; font: 500 12px var(--sv-fb); box-shadow: 0 0 0 1px #e8e4d8; animation: ibx-rise .5s both; animation-delay: calc(var(--i, 0) * .09s); }
 .sv-abp .ibx-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sv-abp .ibx-row em, .sv-abp .ibx-tl em { font: 500 10.5px var(--sv-fm); font-style: normal; color: var(--acc); background: color-mix(in srgb, var(--acc) 12%, #fff); padding: 3px 8px; border-radius: 6px; white-space: nowrap; }

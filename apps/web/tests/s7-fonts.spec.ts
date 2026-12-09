@@ -19,6 +19,9 @@ test('replacing Inter with Manrope changes every page in this browser, until Res
   await useSession(context, org);
   await page.goto('/website-fonts');
   await expect(page.locator('[data-testid="fonts"][data-hydrated="true"]')).toBeVisible();
+  // One h1 a page: the head's "Website fonts"; the hero's line under it is not a second one.
+  await expect(page.getByRole('heading', { level: 2, name: 'Every font on the site, category by category' })).toBeVisible();
+  await expect(page.locator('h1')).toHaveCount(1);
 
   // Used fonts: the four house faces, none replaced yet.
   await expect(page.getByTestId('fonts-face')).toHaveCount(4);
