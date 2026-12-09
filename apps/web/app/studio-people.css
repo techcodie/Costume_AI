@@ -100,3 +100,8 @@
   .sv-ggp .sv-pf-bk { grid-template-columns: minmax(0, 1fr); }
   .s7-dir-body { padding: 12px 16px 40px; }
 }
+
+/* A GIG CARD'S TAGS: his row is one line with the overflow cut (`.sv-tc-bd .sv-gg-sk{flex-wrap:nowrap;overflow:hidden}`),
+   so a third tag beside the duration was cut mid-word, "Quick cha" (the UI sweep, 9 December 2026). They wrap. */
+.sv-tc-bd .sv-tc-tg { align-items: flex-start; }
+.sv-tc-bd .sv-gg-sk { flex-wrap: wrap; row-gap: 5px; overflow: visible; }

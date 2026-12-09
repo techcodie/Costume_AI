@@ -113,3 +113,44 @@ test('a requirement with no WhatsApp number says so, and offers the dashboard', 
   await page.locator('[data-testid="s7-gigs-role"][data-role="Cutter and pattern maker"]').click();
   await expect(card).toBeVisible();
 });
+
+/* His card holds its tags on one line and cut the rest, so a third tag beside the duration read "Quick cha" on a 1366px
+   laptop (the UI sweep, 9 December 2026). Every tag is whole: none cut by its row, none under the duration. */
+test('on a laptop a requirement card shows every tag whole, beside its duration', async ({ page, context }) => {
+  const org = await seedOrg('s7-gigs-tags');
+  await useSession(context, org);
+  await page.setViewportSize({ width: 1349, height: 800 });
+  await page.goto('/gigs');
+  await pageReady(page);
+  await expect(page.locator('[data-testid="s7-gigs"][data-hydrated="true"]')).toBeVisible();
+  await page.getByTestId('s7-gigs-post').click();
+  const form = page.getByTestId('s7-gig-post');
+  await form.getByTestId('s7-post-title').pressSequentially('Dressers for a winter exterior unit');
+  await form.getByTestId('s7-post-crew').fill('');
+  await form.getByTestId('s7-post-crew').pressSequentially('6');
+  await form.getByTestId('s7-post-duration').pressSequentially('8 weeks');
+  await form.getByTestId('s7-post-skills').pressSequentially('Quick changes and continuity, Ageing');
+  await form.getByTestId('s7-post-whatsapp').pressSequentially('+91 98765 43210');
+  await form.getByTestId('s7-gig-post-ok').click();
+  await expect(form).toHaveCount(0);
+  const [row] = await withOwner((sql) => sql<{ id: string }[]>`
+    select p.id from public_leads p join leads l on l.id = p.lead_id where l.org_id = ${org.orgId}::uuid`);
+  const card = page.locator(`[data-testid="s7-gig"][data-gig="${row?.id ?? ''}"]`);
+  const tags = card.locator('.sv-tc-tg .sv-gg-sk span');
+  await expect(tags).toHaveCount(3);
+  await expect(tags.last()).toHaveText('Quick changes and continuity');
+  await expect.poll(() => card.locator('.sv-tc-tg').evaluate((tg) => {
+    const row = tg.querySelector('.sv-gg-sk');
+    const du = tg.querySelector('.sv-tc-du');
+    if (row === null || du === null) return ['no tags or no duration'];
+    const shown = row.getBoundingClientRect();
+    const d = du.getBoundingClientRect();
+    return Array.from(row.querySelectorAll('span')).flatMap((s) => {
+      const r = s.getBoundingClientRect();
+      const out: string[] = [];
+      if (getComputedStyle(row).overflowX !== 'visible' && r.right > shown.right + 0.5) out.push(`${s.textContent ?? ''} cut by its row`);
+      if (r.right > d.left + 0.5 && d.right > r.left + 0.5 && r.bottom > d.top + 0.5 && d.bottom > r.top + 0.5) out.push(`${s.textContent ?? ''} under the duration`);
+      return out;
+    });
+  })).toEqual([]);
+});
