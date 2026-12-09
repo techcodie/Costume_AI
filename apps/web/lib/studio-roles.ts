@@ -33,6 +33,9 @@ export function toStudioGroups(groups: readonly NavGroup[]): StudioGroup[] {
       bg: his?.bg ?? pastel.bg,
       cap: his?.cap ?? '',
       items: g.items.flatMap((i) => (i.href === undefined ? [] : [{ label: i.name, icon: 'arrow' as const, caption: '', href: i.href, key: i.key }])),
+      /* A role's own group (a student's Learn, Library, My work) has no hub page of his: /studio/<slug> knows only his
+         six, so its title linked to a 404 (the UI sweep, 9 December 2026). Its title is not a link, as for a CMS group. */
+      ...(his === undefined ? { hub: false as const } : {}),
     };
   });
 }
