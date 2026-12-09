@@ -158,7 +158,7 @@ function weave(kind: Weave, base: RGB, accent: RGB): (x: number, y: number) => R
 
 export type Garment =
   | 'coat' | 'greatcoat' | 'dress' | 'gown' | 'jacket' | 'waistcoat' | 'kurta' | 'cape' | 'trousers'
-  | 'blouse' | 'tunic' | 'tee' | 'suit' | 'sweater' | 'raincoat' | 'spencer' | 'sherwani';
+  | 'blouse' | 'tunic' | 'tee' | 'suit' | 'sweater' | 'raincoat' | 'spencer' | 'sherwani' | 'shirt';
 
 export interface Look { garment: Garment; cloth: RGB; trim?: RGB; weave?: Weave }
 
@@ -301,6 +301,17 @@ function drawGarment(cv: Draw, t: Tx, look: Look): void {
       line(38, 20, 38, 134, 0.7, shade(cloth, -0.25)); line(62, 20, 62, 134, 0.7, shade(cloth, -0.25));
       break;
     }
+    case 'shirt': {
+      // A collared shirt: long sleeves, a button stand, two collar points.
+      sleeve(29, 82, 12, 31);
+      const body: Pt[] = [[40, 8], [60, 8], [72, 14], [73, 50], [72, 98], [28, 98], [27, 50], [28, 14]];
+      fill(body, cloth, 1, true);
+      fill([[40, 8], [50, 18], [44, 22], [37, 12]], shade(cloth, -0.12)); fill(mirror([[40, 8], [50, 18], [44, 22], [37, 12]]), shade(cloth, -0.12));
+      line(50, 18, 50, 96, 1.6, shade(cloth, -0.1));
+      for (const y of [26, 40, 54, 68, 82]) dot(50, y, 1.1, look.trim ?? shade(cloth, -0.45));
+      fill([[32, 30], [42, 30], [42, 38], [32, 38]], shade(cloth, -0.06));
+      break;
+    }
     case 'tee': case 'sweater': {
       const L: Pt[] = garment === 'tee' ? [[32, 14], [16, 22], [22, 40], [32, 34]] : [[32, 14], [18, 20], [12, 86], [22, 88], [31, 30]];
       fill(L, dark, 1, true); fill(mirror(L), dark, 1, true);
@@ -326,7 +337,7 @@ const PAPER_BOTTOM: RGB = hex('#e9dfcb');
 const EXTENT: Record<Garment, readonly [number, number]> = {
   coat: [2, 132], greatcoat: [2, 132], raincoat: [2, 132], sherwani: [3, 118], dress: [5, 128], gown: [12, 136],
   jacket: [2, 86], tunic: [2, 92], suit: [2, 138], spencer: [2, 86], waistcoat: [6, 82], kurta: [3, 138], cape: [4, 112],
-  trousers: [10, 136], blouse: [8, 60], tee: [8, 96], sweater: [8, 96],
+  trousers: [10, 136], blouse: [8, 60], tee: [8, 96], sweater: [8, 96], shirt: [8, 98],
 };
 
 /** The transform that fits a garment in a frame of width w and height h, centred, with room for its shadow. */
@@ -465,5 +476,192 @@ export function formCard(look: Look): Buffer {
   cv.rect(117, bottom - 4, 6, 300 - bottom, INK, 0.8);
   cv.poly([[84, 300], [156, 300], [150, 308], [90, 308]], INK, 0.8);
   drawGarment(cv, t, look);
+  return cv.png();
+}
+
+/* ── tier V: the components encyclopedia, a paper bill ── */
+
+export type Motif = 'butti' | 'lattice' | 'dots' | 'border' | 'vine' | 'stripe' | 'mesh';
+
+/** A motif repeated over cloth: a printed or embroidered surface, drawn per sample. */
+function motif(kind: Motif, ground: RGB, ink: RGB): (x: number, y: number) => RGB {
+  const cell = (v: number, n: number): number => ((v % n) + n) % n;
+  switch (kind) {
+    case 'butti': return (x, y) => {
+      // A five-petal flower in every other cell of a staggered grid.
+      const row = Math.floor(y / 34); const dx = cell(x + (row % 2) * 17, 34) - 17; const dy = cell(y, 34) - 17;
+      const r = Math.hypot(dx, dy); const a = Math.atan2(dy, dx);
+      if (r < 2.4) return shade(ink, 0.35);
+      return r < 9 * (0.55 + 0.45 * Math.cos(5 * a)) ? ink : ground;
+    };
+    case 'lattice': return (x, y) => {
+      const d1 = cell(x + y, 30); const d2 = cell(x - y, 30);
+      if ((d1 < 2 || d2 < 2)) return ink;
+      const cx = cell(x, 30) - 15; const cy = cell(y + 15, 30) - 15;
+      return cx * cx + cy * cy < 10 ? shade(ink, 0.3) : ground;
+    };
+    case 'dots': return (x, y) => {
+      const row = Math.floor(y / 16); const dx = cell(x + (row % 2) * 8, 16) - 8; const dy = cell(y, 16) - 8;
+      const r2 = dx * dx + dy * dy;
+      return r2 < 5 ? shade(ink, 0.4) : r2 < 12 ? ink : ground;
+    };
+    case 'border': return (x, y) => {
+      const band = cell(y, 60);
+      if (band < 4 || (band > 26 && band < 30)) return ink;
+      if (band >= 4 && band <= 26) { const t = cell(x, 22); return Math.abs(t - 11) < (band - 4) / 2 ? shade(ink, 0.2) : ground; }
+      return ground;
+    };
+    case 'vine': return (x, y) => {
+      const row = cell(y, 48) - 24; const wave = 8 * Math.sin(x / 11);
+      if (Math.abs(row - wave) < 1.6) return ink;
+      const lx = cell(x, 22) - 11; const ly = row - wave - 6 * Math.sign(Math.sin(x / 22));
+      return (lx * lx) / 30 + (ly * ly) / 9 < 1 ? shade(ink, 0.15) : ground;
+    };
+    case 'stripe': return (x) => (cell(x, 26) < 9 ? ink : cell(x, 26) < 11 ? shade(ink, 0.4) : ground);
+    case 'mesh': return (x, y) => ((cell(x, 9) < 1.2 || cell(y, 9) < 1.2) ? ink : ground);
+    default: return () => ground;
+  }
+}
+
+/** A swatch carrying a motif — a print or a piece of embroidery — folded at one corner. 400 × 300. */
+export function patternCard(ground: RGB, ink: RGB, kind: Motif): Buffer {
+  const cv = new Canvas(400, 300, PAPER_TOP);
+  cv.vgrad(PAPER_TOP, PAPER_BOTTOM);
+  cv.poly([[96, 40], [304, 40], [304, 216], [262, 258], [96, 258]], shade(PAPER_BOTTOM, -0.16), 0.6);
+  cv.poly([[90, 34], [298, 34], [298, 210], [256, 252], [90, 252]], ground, 1, motif(kind, ground, ink));
+  cv.poly([[256, 252], [298, 210], [262, 216]], shade(ground, -0.25));
+  return cv.png();
+}
+
+export type Bag = 'clutch' | 'potli' | 'tote' | 'backpack' | 'sling';
+
+/** A bag on paper, with its shadow. 400 × 300. */
+export function bagCard(kind: Bag, cloth: RGB, accent: RGB = GOLD): Buffer {
+  const cv = new Canvas(400, 300, PAPER_TOP);
+  cv.vgrad(PAPER_TOP, PAPER_BOTTOM);
+  const dark = shade(cloth, -0.3);
+  cv.ellipse(200, 262, 110, 9, shade(PAPER_BOTTOM, -0.14), 0.9);
+  switch (kind) {
+    case 'clutch':
+      cv.poly([[110, 130], [290, 130], [296, 240], [104, 240]], cloth, 1, weave('silk', cloth, accent));
+      cv.poly([[110, 130], [290, 130], [200, 196]], dark);
+      cv.ellipse(200, 190, 9, 9, accent);
+      break;
+    case 'potli':
+      cv.poly([[170, 96], [230, 96], [276, 200], [124, 200]], cloth, 1, weave('velvet', cloth, accent));
+      cv.ellipse(200, 204, 78, 44, cloth, 1);
+      for (let i = 0; i < 6; i += 1) cv.line(176 + i * 10, 98, 160 + i * 16, 150, 1.5, dark, 0.7);
+      cv.line(168, 104, 232, 104, 4, accent);
+      cv.line(180, 104, 160, 60, 2, accent); cv.line(220, 104, 240, 60, 2, accent);
+      for (const x of [150, 175, 200, 225, 250]) cv.ellipse(x, 216, 4, 4, accent);
+      break;
+    case 'tote':
+      cv.line(150, 110, 170, 40, 6, dark); cv.line(170, 40, 230, 40, 6, dark); cv.line(230, 40, 250, 110, 6, dark);
+      cv.poly([[118, 106], [282, 106], [300, 250], [100, 250]], cloth, 1, weave('linen', cloth, accent));
+      cv.poly([[118, 106], [282, 106], [284, 120], [116, 120]], dark);
+      break;
+    case 'backpack':
+      cv.line(170, 70, 170, 40, 5, dark); cv.line(170, 40, 230, 40, 5, dark); cv.line(230, 40, 230, 70, 5, dark);
+      cv.poly([[130, 70], [270, 70], [282, 250], [118, 250]], cloth, 1, weave('twill', cloth, accent));
+      cv.poly([[150, 160], [250, 160], [254, 236], [146, 236]], shade(cloth, -0.12));
+      cv.line(150, 160, 250, 160, 2, accent);
+      cv.poly([[130, 70], [270, 70], [264, 112], [136, 112]], shade(cloth, -0.18));
+      break;
+    case 'sling':
+      cv.line(120, 40, 250, 160, 5, dark);
+      cv.poly([[200, 150], [300, 150], [304, 236], [196, 236]], cloth, 1, weave('twill', cloth, accent));
+      cv.poly([[200, 150], [300, 150], [300, 186], [200, 186]], dark);
+      cv.ellipse(250, 186, 6, 6, accent);
+      break;
+    default: break;
+  }
+  return cv.png();
+}
+
+export type Shoe = 'jutti' | 'mojari' | 'kolhapuri' | 'paduka';
+
+/** A shoe in side view on paper. 400 × 300. */
+export function footwearCard(kind: Shoe, cloth: RGB, accent: RGB = GOLD): Buffer {
+  const cv = new Canvas(400, 300, PAPER_TOP);
+  cv.vgrad(PAPER_TOP, PAPER_BOTTOM);
+  const sole = hex('#5a3a22');
+  cv.ellipse(200, 236, 150, 10, shade(PAPER_BOTTOM, -0.14), 0.9);
+  switch (kind) {
+    case 'jutti': case 'mojari': {
+      cv.poly([[60, 222], [330, 222], [340, 232], [64, 234]], sole);
+      const vamp: Pt[] = kind === 'mojari'
+        ? [[70, 222], [76, 170], [130, 160], [250, 178], [318, 206], [344, 184], [352, 192], [330, 222]]
+        : [[70, 222], [76, 170], [130, 160], [250, 178], [330, 210], [334, 222]];
+      cv.poly(vamp, cloth, 1, weave('velvet', cloth, accent));
+      cv.poly([[78, 176], [130, 166], [140, 196], [84, 206]], shade(cloth, -0.35));
+      for (let i = 0; i < 7; i += 1) cv.ellipse(170 + i * 20, 186 + i * 4, 4, 4, accent);
+      cv.line(160, 200, 320, 214, 1.5, accent, 0.8);
+      break;
+    }
+    case 'kolhapuri':
+      cv.poly([[50, 216], [350, 210], [352, 226], [50, 232]], hex('#a0703a'), 1, weave('twill', hex('#a0703a'), sole));
+      cv.line(250, 214, 210, 170, 10, cloth); cv.line(210, 170, 160, 214, 10, cloth);
+      cv.line(150, 190, 240, 190, 12, cloth);
+      cv.line(290, 212, 280, 186, 4, accent); cv.ellipse(280, 184, 6, 6, accent);
+      break;
+    case 'paduka':
+      cv.poly([[56, 214], [344, 214], [350, 236], [50, 236]], hex('#8a5a32'), 1, weave('twill', hex('#8a5a32'), sole));
+      cv.line(290, 214, 290, 176, 7, sole);
+      cv.ellipse(290, 170, 14, 12, accent);
+      break;
+    default: break;
+  }
+  return cv.png();
+}
+
+export type Necklace = 'temple' | 'kundan' | 'polki' | 'meenakari';
+
+/** A necklace laid on velvet: beads and stones along an arc, with a pendant. 400 × 300. */
+export function jewelleryCard(kind: Necklace): Buffer {
+  const velvet = hex(kind === 'polki' ? '#2f2a3e' : kind === 'meenakari' ? '#1f3a34' : '#4a1f26');
+  const cv = new Canvas(400, 300, velvet);
+  cv.vgrad(shade(velvet, 0.12), shade(velvet, -0.2));
+  const gold = hex('#d4ab52');
+  const stones: Record<Necklace, readonly RGB[]> = {
+    temple: [gold, shade(gold, -0.15)],
+    kundan: [hex('#f4f1e6'), hex('#b8263a'), hex('#f4f1e6')],
+    polki: [hex('#ece6d4'), hex('#2f7a4a')],
+    meenakari: [hex('#c0392b'), hex('#1e6f5c'), hex('#2b4f9a')],
+  };
+  const set = stones[kind];
+  const n = 15;
+  for (let i = 0; i < n; i += 1) {
+    const t = Math.PI * (0.12 + (0.76 * i) / (n - 1));
+    const x = 200 - Math.cos(t) * 140; const y = 40 + Math.sin(t) * 150;
+    const big = kind === 'temple' ? 11 : 9;
+    cv.ellipse(x + 2, y + 3, big, big, shade(velvet, -0.4), 0.6);
+    cv.ellipse(x, y, big, big, gold);
+    cv.ellipse(x, y, big - 3.5, big - 3.5, set[i % set.length] ?? gold);
+    if (kind === 'temple') cv.ellipse(x - 2, y - 2, 3, 3, shade(gold, 0.4));
+  }
+  // The pendant at the foot of the arc.
+  cv.poly([[200, 196], [226, 226], [200, 270], [174, 226]], gold);
+  cv.poly([[200, 208], [216, 226], [200, 254], [184, 226]], set[1] ?? gold);
+  cv.ellipse(200, 278, 6, 6, kind === 'temple' ? gold : hex('#efe9da'));
+  return cv.png();
+}
+
+/** A paper bill or receipt, drawn: a header band, ruled lines and a total box. No words — an illustration. 240 × 320. */
+export function billCard(paper: RGB, ink: RGB, rows: number): Buffer {
+  const cv = new Canvas(240, 320, shade(paper, -0.25));
+  cv.vgrad(shade(paper, -0.18), shade(paper, -0.3));
+  cv.poly([[28, 22], [216, 18], [220, 300], [24, 304]], shade(paper, -0.4), 0.4);
+  cv.rect(22, 14, 194, 284, paper);
+  cv.rect(36, 30, 90, 10, ink, 0.85);
+  cv.rect(36, 46, 60, 5, ink, 0.4);
+  cv.rect(150, 30, 52, 18, ink, 0.25);
+  for (let i = 0; i < Math.max(2, Math.min(10, rows)); i += 1) {
+    const y = 76 + i * 18;
+    cv.rect(36, y, 100 - (i % 3) * 14, 5, ink, 0.5);
+    cv.rect(164, y, 38, 5, ink, 0.5);
+    cv.line(36, y + 11, 202, y + 11, 0.6, ink, 0.18);
+  }
+  cv.rect(130, 262, 72, 20, ink, 0.12);
+  cv.rect(140, 269, 52, 6, ink, 0.7);
   return cv.png();
 }

@@ -120,6 +120,12 @@ email that belongs to an account outside the demo studios. Nothing is added twic
 DEMO_ROLES_PASSWORD='<twelve or more characters>' pnpm demo:roles     # with DATABASE_URL set
 ```
 
+It also gives the freelancer's and the tailor's own studios their sample shelf (component pictures,
+articles, references, stock, a size chart, billing, a house, a team, merchandise). Those pictures are drawn
+and stored, so it needs the same S3 settings as `demo:login` above — on the server, pass the same four
+`-e S3_…` values to the same `migrate` container, running `scripts/demo-roles.mts` with
+`-e DEMO_ROLES_PASSWORD=…`.
+
 A server that sets `OPEN_ACCESS=1` (a local patch some deployments carry, not in this repository) signs every
 visitor in as the owner and ignores sign-ins, so none of the demo accounts takes effect until it is off.
 
