@@ -15,6 +15,7 @@ import {
   VA_FORMATS, dayOf, fmtTime, importCaptions, mostTalkative, writtenBy, youTubeIdOf,
   type RunBy, type ScriptBy, type ScriptInput, type TranscriptSource,
 } from '../../lib/video-analysis';
+import { SR_COLOUR } from '../../lib/scene-research-content';
 import { VA_COPY, VA_EXAMPLE, VA_INPUTS, VA_STEP_NOTES } from '../../lib/video-analysis-content';
 import { toast } from '../Toast';
 import { call } from './call';
@@ -301,7 +302,7 @@ export function TranscriptStep({ api }: { api: VaApi }): React.ReactElement {
           <button type="button" className="sr-btn sr-s" disabled={draft.transcript === ''} onClick={() => copy(draft.transcript)}>Copy</button>
         </div>
         {sources === null && sourcesProblem === null ? null : (
-          <div className="sr-card" style={{ background: '#fff', margin: '10px 0', padding: 12 }} data-testid="va-sources">
+          <div className="sr-card" style={{ background: SR_COLOUR.white, margin: '10px 0', padding: 12 }} data-testid="va-sources">
             <div className="sr-row"><div className="sr-cap">Transcripts in Video transcription</div><span className="sr-sp" />
               <button type="button" className="sr-btn sr-s" onClick={() => { setSources(null); setSourcesProblem(null); }}>Close</button></div>
             {sourcesProblem !== null ? <p className="sr-note" role="alert" style={{ color: 'var(--sr-bad)' }}>{sourcesProblem}</p>
@@ -342,7 +343,7 @@ export function TranscriptStep({ api }: { api: VaApi }): React.ReactElement {
             <svg viewBox={`0 0 ${S.perMinute.length * 12} 50`} style={{ width: '100%', height: 60 }} role="img"
               aria-label={`Words said in each minute: ${S.perMinute.join(', ')}`} data-testid="va-per-minute">
               {S.perMinute.map((w, m) => (
-                <rect key={m} x={m * 12} y={50 - (w / most) * 46} width={10} height={(w / most) * 46} fill="#4a3a8a" opacity={0.75} />
+                <rect key={m} x={m * 12} y={50 - (w / most) * 46} width={10} height={(w / most) * 46} fill={SR_COLOUR.pri} opacity={0.75} />
               ))}
             </svg>
           </>

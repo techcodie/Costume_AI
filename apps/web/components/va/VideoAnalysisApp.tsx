@@ -15,6 +15,7 @@ import {
   VA_STEPS, bodyOf, draftDiffers, draftOf, transcriptStats,
   type DraftFields, type SavedAnalysis, type SavedAnalysisItem, type ScriptInput, type VaStep,
 } from '../../lib/video-analysis';
+import { SR_COLOUR } from '../../lib/scene-research-content';
 import { VA_COPY, VA_MODULES } from '../../lib/video-analysis-content';
 import { call } from './call';
 import { AnalysisStep, GarmentsStep, ScriptStep, SourceStep, SpeakersStep, TranscriptStep } from './VaSteps';
@@ -239,7 +240,7 @@ export function VideoAnalysisApp({ initialItems, initial, missing, step: step0, 
             {saved === null ? null : confirmDelete ? (
               <span className="sr-row" style={{ gap: 6 }}>
                 <span className="sr-note">Delete this analysis?</span>
-                <button type="button" className="sr-btn sr-s" style={{ background: 'var(--sr-bad)', color: '#fff' }} disabled={busy.del === true}
+                <button type="button" className="sr-btn sr-s" style={{ background: 'var(--sr-bad)', color: SR_COLOUR.white }} disabled={busy.del === true}
                   onClick={() => { void remove(); }} data-testid="va-delete-yes">Delete</button>
                 <button type="button" className="sr-btn sr-s" onClick={() => setConfirmDelete(false)} data-testid="va-delete-no">Keep it</button>
               </span>
