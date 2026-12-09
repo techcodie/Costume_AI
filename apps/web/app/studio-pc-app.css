@@ -131,10 +131,13 @@ a.pc-tcard { display: block; color: var(--pc-ink); }
 @media (max-width: 1100px) { .pc-two.pc-two-id { grid-template-columns: minmax(0, 1fr); } }
 
 /* NEW PROJECT ON A LAPTOP (the UI sweep, 9 December 2026). His wizard is three columns, the brief's preview 46% of the
-   page and at least 400px, until a 1250px WINDOW; but beside the side menu (290px) the page is 290px narrower than the
-   window, so on a 1366px laptop the question column had 295px and his kinds of work stood three a row in 78px cards,
-   "Fashion / product shoot" four lines tall. Up to a window of 1540px (1250 plus the side menu) the preview is 300px,
-   as on his last step (.pc-w6), and the question has the rest. */
+   page and at least 400px, until a 1250px WINDOW, where the preview moves below the questions; but beside the side
+   menu (290px) the page is 290px narrower than the window, so on a 1366px laptop the question column had 295px and his
+   kinds of work stood three a row in 78px cards, "Fashion / product shoot" four lines tall. His narrow layout applies
+   up to a window of 1540px (1250 plus the side menu). A 300px preview kept beside the questions was tried and still
+   left 365px at 1280, three lines a name. */
 @media (min-width: 1251px) and (max-width: 1540px) {
-  .pc-wiz { grid-template-columns: 200px minmax(0, 1fr) 300px !important; }
+  .pc-wiz, .pc-wiz.pc-w6 { grid-template-columns: 190px minmax(0, 1fr) !important; }
+  .pc-wiz .pc-card.pc-sum { grid-column: 1 / -1; }
 }
+
