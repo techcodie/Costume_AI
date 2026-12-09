@@ -214,3 +214,25 @@ test('no role-credited quotation, and no claim that a model builds the breakdown
   }
   expect(scanned).toBe(3);
 });
+
+/* The first idea's list was one column as wide as its widest row: 248px in a 199px box on a 1366px laptop, every row
+   running under the idea's picture with its name cut at the edge (the UI sweep, 9 December 2026). Every row stays
+   inside its box. */
+test('on a laptop the ideas banner keeps each list row inside its box', async ({ page }) => {
+  await page.setViewportSize({ width: 1349, height: 800 });
+  await open(page, '/about/innovations');
+  const banner = page.getByTestId('about-ideas-banner');
+  const rows = banner.locator('.ibx-vmain .ibx-row');
+  await expect(rows.first()).toBeVisible();
+  const outside = (): Promise<string[]> => banner.locator('.ibx-vmain').evaluate((box) => {
+    const b = box.getBoundingClientRect();
+    return Array.from(box.querySelectorAll('.ibx-row')).filter((r) => {
+      const x = r.getBoundingClientRect();
+      return x.left < b.left - 0.5 || x.right > b.right + 0.5;
+    }).map((r) => r.textContent ?? '');
+  });
+  // The first idea's list is the one that ran over: the longest names among them.
+  await expect(banner.getByTestId('about-banner-stage')).toHaveAttribute('data-idea', BANNER_IDEAS[0]?.id ?? '');
+  await expect(rows).not.toHaveCount(0);
+  await expect.poll(outside).toEqual([]);
+});
