@@ -418,7 +418,7 @@ export function MyGallery({ kinds, student = false }: { kinds: string[]; student
     <div className="ptl" data-testid="me-gallery">
       <section className="iws__panel" aria-label="Add a picture">
         <h3 className="iws__title">Add a picture</h3>
-        <input type="file" accept="image/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} data-testid="gallery-file" />
+        <input type="file" accept="image/*" aria-label="The picture" onChange={(e) => setFile(e.target.files?.[0] ?? null)} data-testid="gallery-file" />
         <label className="gig__field"><span>Kind</span>
           <select className="phx__input" value={form.kind} onChange={(e) => setForm((f) => ({ ...f, kind: e.target.value }))} data-testid="gallery-kind">
             {kinds.map((k) => <option key={k} value={k}>{k}</option>)}
