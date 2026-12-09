@@ -174,7 +174,17 @@ export interface DesignData {
   answers: Record<SceneKey, Partial<Record<string, string>>>;
   process: string[];
   anatomy: { genre: string; segment: number; name: string | null; note: string | null; weight: number | null; colour: string | null }[];
+  /** His design map (0184): every centre's rays, each centre's in its order around the centre. */
+  map: DesignMapRay[];
 }
+
+/** A design map's centre: a character by id (kept across re-parse), or a scene by its key — never a row id. */
+export type MapCentre = { kind: 'character'; id: string } | { kind: 'scene'; key: SceneKey };
+export type MapMarker = 'dot' | 'diamond' | 'square' | 'star' | 'arrow';
+export interface MapPicture { sha256: string; mediaType: string }
+/** One idea on the map: a ray. Its id is minted when the idea is added and never changes with its words. */
+export interface MapRay { id: string; idea: string; colour: Hex; marker: MapMarker; length: number; palette: Hex[]; images: MapPicture[]; note: string }
+export interface DesignMapRay extends MapRay { centre: MapCentre }
 
 /** His palette suggestion for one character in one scene: Base, Support, Neutral, Accent (and Collar when the base is too close to the skin). */
 export interface SrSuggestion { role: 'Base' | 'Support' | 'Neutral' | 'Accent' | 'Collar'; hex: Hex; why: string }
@@ -187,6 +197,8 @@ export interface SrSuggestion { role: 'Base' | 'Support' | 'Neutral' | 'Accent' 
  *   PUT  /v1/scene-research/costumes/:id?script=<id>  Partial<SrCostume['attrs']> → SceneResearch
  *   PUT  /v1/scene-research/characters/:id?script=<id> { skinTone }           → SceneResearch
  *   GET  /v1/scene-research/suggest?script=<id>&scene=<key>&character=<id>  → { suggestions: SrSuggestion[] | null, needs: string[] }
+ *   PUT  /v1/scene-research/design/map?script=<id>    { centre: MapCentre, rays: MapRay[] }   → SceneResearch (one centre's list, whole)
+ *   GET  /v1/scene-research/design/map/image/:sha256   a ray's picture (the page reaches it through app/api/design-map-image/[sha])
  * Every PUT validates the whole body before writing; an archived production answers 409.
  */
 

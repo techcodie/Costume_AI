@@ -86,6 +86,9 @@ import { defaultNetDeps } from './moodboards/link-import/net.js';
 import { registerResearchTags } from './routes/research-tags.js';
 import { registerProposalFigures, registerProposalReads } from './routes/proposal-reads.js';
 import { registerProposalEditor } from './routes/proposal-editor.js';
+import { registerPipelineLeads } from './routes/pipeline-leads.js';
+import { registerWishList } from './routes/wishlist.js';
+import { registerMou } from './routes/mou.js';
 import { registerScriptShelf } from './routes/script-shelf.js';
 import { registerSizeUniverse } from './routes/size-universe.js';
 import { registerAsk } from './routes/ask.js';
@@ -174,6 +177,7 @@ import { registerTailorEnter } from './routes/tailor-enter.js';
 import { registerWorkshopAccount } from './routes/workshop-account.js';
 import { claimDesk, desksOf, requestsOf, touchLink } from './tailor/desk-claims.js';
 import { registerVendorAccess } from './routes/vendor-access.js';
+import { registerVideoAnalyses } from './routes/video-analyses.js';
 import {
   createS3Storage, StorageObjectMissingError, type Storage, type StorageConfig,
 } from './storage.js';
@@ -1027,7 +1031,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerMail(app, orgRoute, options.mail != null);
   registerSchedules(app, orgRoute, options.mail != null);
   // The teacher's Scene Research — the brain of Content Studio (3 December 2026).
-  registerSceneResearch(app, orgRoute);
+  registerSceneResearch(app, orgRoute, storage);
   const events = options.redisUrl === undefined || options.redisUrl === '' ? null : createEventBus(options.redisUrl);
   if (events !== null) {
     app.decorate('events', events);
@@ -1086,12 +1090,18 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerProposalFigures(app, orgRoute);
   // Sir's 7 December Send proposal: the edited document (0182).
   registerProposalEditor(app, orgRoute);
+  // Sir's 7 December Leads (0185): a studio's own pipeline, from first contact to a signed job.
+  registerPipelineLeads(app, orgRoute);
+  registerWishList(app, orgRoute);
+  registerMou(app, orgRoute, { events, publicUrl: options.publicUrl ?? 'http://localhost:3000' });
   // Update 5, Prompt 13c: the Scripts tab's shelf — every production with its scripts.
   registerScriptShelf(app, orgRoute);
   // Update 5, Prompt 13f: Size Universe — every character's recorded sizes.
   registerSizeUniverse(app, orgRoute);
   // Update 5, Prompt 10: the Costume AI helper, answering from the app's guides.
   registerAsk(app, orgRoute);
+  // Sir's 7 December Video Analysis (0183): saved analyses, the model's three runs, and transcripts to import.
+  registerVideoAnalyses(app, orgRoute);
   // Update 5, Prompt 10: a picture drawn from an Image workspace brief.
   registerImageGenerations(app, orgRoute, storage);
   // preview36 completion: the AI hairstyle generator, through the same image generation and monthly allowance.

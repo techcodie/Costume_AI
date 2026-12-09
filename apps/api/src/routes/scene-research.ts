@@ -8,6 +8,8 @@
  *   PUT  /v1/scene-research/costumes/:id?script=<id>  Partial<attrs>      (:id is the costume's change key)
  *   PUT  /v1/scene-research/characters/:id?script=<id> { skinTone }
  *   GET  /v1/scene-research/suggest?script=<id>&scene=<key>&character=<id>
+ *   PUT  /v1/scene-research/design/map?script=<id>    { centre, rays }  his design map: one centre's rays, whole
+ *   GET  /v1/scene-research/design/map/image/:sha256  a ray's picture, inline (the production is ?projectId=)
  *
  * `?projectId=` is the production you are in — the web proxy stamps it on every request — and the script is the
  * one named, or the production's newest parsed draft.
@@ -30,11 +32,13 @@ import { ARCHIVED_SENTENCE, type OrgRouteWrapper } from '../app.js';
 import { breakdownKeyOf } from '../breakdown/keys.js';
 import { deriveCostumes, type Costume } from '../budget/costumes.js';
 import { userBoundaries } from '../budget/service.js';
-import { UUID, unknownFields } from '../library.js';
+import { UUID, attachImage, unknownFields } from '../library.js';
 import type { OrgTx } from '../org-context.js';
 import { loadBreakdown } from '../scene-dto.js';
+import { storageKeyFor, type Storage } from '../storage.js';
 import {
-  DESIGN_ACTIVITY, DESIGN_GENRES, DESIGN_QUESTIONS, draftAnswers, readDesign, type DesignData,
+  DESIGN_ACTIVITY, DESIGN_GENRES, DESIGN_QUESTIONS, MAP_MARKERS, MAP_MAX_COLOURS, MAP_MAX_IMAGES, MAP_MAX_RAYS, draftAnswers,
+  readDesign, type DesignData, type MapCentre,
 } from '../scene-research/design.js';
 import {
   EMPTY_INPUT, analyseAll, suggest,
@@ -343,7 +347,7 @@ const has = (b: Record<string, unknown>, k: string): boolean => Object.prototype
 
 /* ── routes ───────────────────────────────────────────────────────────────── */
 
-export function registerSceneResearch(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
+export function registerSceneResearch(app: FastifyInstance, orgRoute: OrgRouteWrapper, storage: Storage): void {
   /** Load, refuse an archived production, validate the body against what was loaded, then write. */
   const write = (run: (tx: OrgTx, l: Loaded, body: Record<string, unknown>, userId: string, params: Record<string, string>) => Promise<void>) =>
     orgRoute(async ({ tx, membership, request, reply }) => {
@@ -550,6 +554,121 @@ export function registerSceneResearch(app: FastifyInstance, orgRoute: OrgRouteWr
       await tx`insert into design_answers ${tx({ org_id: org, project_id: l.production.id, scene_key: key, question, answer, updated_by: userId })}
         on conflict (project_id, scene_key, question) do nothing`;
     }
+  }));
+
+  /**
+   * HIS DESIGN MAP: one centre's rays, written whole — the list is the order around the centre, so a ray added,
+   * moved, edited or deleted is one save of the centre's list. A ray's id is minted by the page when the idea is
+   * added and kept from then on, so the ray is the same ray however its words change. Pictures are uploaded
+   * first (lib/upload.ts) and named here by their sha256; each must be readable in the production's storage.
+   */
+  app.put('/v1/scene-research/design/map', write(async (tx, l, b, userId) => {
+    const bad = unknownFields(b, ['centre', 'rays']);
+    if (bad.length > 0) refuse(`unknown field(s): ${bad.join(', ')}`);
+    const c = objectBody(b['centre']);
+    let centre: MapCentre;
+    if (c['kind'] === 'character') {
+      const id = c['id'];
+      if (typeof id !== 'string' || !UUID.test(id)) return refuse('a character centre is named by the character\'s id');
+      if (!l.body.characters.some((x) => x.id === id)) throw new NotFound('That character is not in this draft.');
+      centre = { kind: 'character', id };
+    } else if (c['kind'] === 'scene') {
+      const key = c['key'];
+      if (typeof key !== 'string' || !SCENE_KEY.test(key)) return refuse('a scene centre is named by its key (p:, m: or a:)');
+      if (!l.castOf.has(key)) throw new NotFound('That scene is not in this draft.');
+      centre = { kind: 'scene', key };
+    } else {
+      return refuse('centre.kind must be character or scene');
+    }
+    const extra = unknownFields(c, centre.kind === 'character' ? ['kind', 'id'] : ['kind', 'key']);
+    if (extra.length > 0) refuse(`unknown field(s) in centre: ${extra.join(', ')}`);
+    const list = b['rays'];
+    if (!Array.isArray(list)) return refuse('rays must be a list');
+    if (list.length > MAP_MAX_RAYS) refuse(`a map has at most ${MAP_MAX_RAYS} rays`);
+    const org = await orgOf(tx, l.production.id);
+    const seen = new Set<string>();
+    const rows: Record<string, unknown>[] = [];
+    for (const [i, raw] of list.entries()) {
+      const r = objectBody(raw);
+      const at = `ray ${i + 1}`;
+      const unknownRay = unknownFields(r, ['id', 'idea', 'colour', 'marker', 'length', 'palette', 'images', 'note']);
+      if (unknownRay.length > 0) refuse(`unknown field(s) in ${at}: ${unknownRay.join(', ')}`);
+      const id = r['id'];
+      if (typeof id !== 'string' || !UUID.test(id)) return refuse(`${at} needs its id`);
+      if (seen.has(id.toLowerCase())) refuse(`${at} repeats the id of another ray`);
+      seen.add(id.toLowerCase());
+      const idea = textOrNull(r['idea'], `${at}'s idea`, 60);
+      if (idea === null) return refuse(`${at} needs an idea`);
+      const colour = hexOrNull(r['colour'], `${at}'s colour`);
+      if (colour === null) return refuse(`${at} needs a colour`);
+      const marker = oneOf(r['marker'], `${at}'s marker`, MAP_MARKERS);
+      if (marker === null) return refuse(`${at} needs a marker`);
+      const length = intOrNull(r['length'], `${at}'s length`, 1, 4);
+      if (length === null) return refuse(`${at} needs a length`);
+      const paletteRaw = r['palette'] ?? [];
+      if (!Array.isArray(paletteRaw) || paletteRaw.length > MAP_MAX_COLOURS) return refuse(`${at}'s colours are a list of at most ${MAP_MAX_COLOURS}`);
+      const palette = paletteRaw.map((h, j) => {
+        const v = hexOrNull(h, `${at}'s colour ${j + 1}`);
+        return v === null ? refuse(`${at}'s colour ${j + 1} is empty`) : v;
+      });
+      const imagesRaw = r['images'] ?? [];
+      if (!Array.isArray(imagesRaw) || imagesRaw.length > MAP_MAX_IMAGES) return refuse(`${at}'s pictures are a list of at most ${MAP_MAX_IMAGES}`);
+      const images: { sha256: string; mediaType: string }[] = [];
+      for (const im of imagesRaw) {
+        const o = objectBody(im);
+        const extraIm = unknownFields(o, ['sha256', 'mediaType']);
+        if (extraIm.length > 0) refuse(`unknown field(s) in a picture of ${at}: ${extraIm.join(', ')}`);
+        const got = await attachImage(tx, storage, org, l.production.id, o);
+        if ('error' in got) return refuse(`${at}: ${got.error}`);
+        images.push({ sha256: got.image.sha256, mediaType: got.image.mediaType });
+      }
+      const note = r['note'] === undefined ? '' : textOrNull(r['note'], `${at}'s note`, 2000) ?? '';
+      rows.push({
+        id: id.toLowerCase(), org_id: org, project_id: l.production.id, centre_kind: centre.kind,
+        character_id: centre.kind === 'character' ? centre.id : null, scene_key: centre.kind === 'scene' ? centre.key : null,
+        position: i, idea, colour, marker, length, palette, images: tx.json(images), note, updated_by: userId,
+      });
+    }
+    // One production's map saves one at a time: the page sends a centre's whole list on every change, and two saves
+    // in flight together would both delete the old rows and then both insert the same ids.
+    await tx`select pg_advisory_xact_lock(hashtextextended(${`design_map:${l.production.id}`}, 0))`;
+    // An id already used by a ray around ANOTHER centre is a different ray: refused, never moved.
+    if (seen.size > 0) {
+      // The id is the table's primary key, so any production's ray counts; NULL comparisons go FALSE inside AND.
+      const taken = centre.kind === 'character'
+        ? await tx<{ id: string }[]>`select id from design_map_rays where id in ${tx([...seen])}
+            and not (project_id = ${l.production.id}::uuid and centre_kind = 'character' and character_id = ${centre.id}::uuid)`
+        : await tx<{ id: string }[]>`select id from design_map_rays where id in ${tx([...seen])}
+            and not (project_id = ${l.production.id}::uuid and centre_kind = 'scene' and scene_key = ${centre.key})`;
+      if (taken.length > 0) refuse('a ray of this list belongs to another centre of the map');
+    }
+    if (centre.kind === 'character') {
+      await tx`delete from design_map_rays where project_id = ${l.production.id}::uuid and centre_kind = 'character' and character_id = ${centre.id}::uuid`;
+    } else {
+      await tx`delete from design_map_rays where project_id = ${l.production.id}::uuid and centre_kind = 'scene' and scene_key = ${centre.key}`;
+    }
+    for (const row of rows) await tx`insert into design_map_rays ${tx(row)}`;
+  }));
+
+  /** A ray's picture, inline: only one a ray of this production names, with the type it was kept as. */
+  app.get('/v1/scene-research/design/map/image/:sha', orgRoute(async ({ tx, membership, request, reply }) => {
+    const sha = ((request.params as { sha?: string }).sha ?? '').toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(sha)) return reply.code(400).send({ error: 'name the picture by its sha256' });
+    const q = (request.query ?? {}) as Record<string, unknown>;
+    const projectId = typeof q['projectId'] === 'string' && UUID.test(q['projectId']) ? q['projectId'] : null;
+    if (projectId === null) return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    const [hit] = await tx<{ media_type: string }[]>`
+      select e.v ->> 'mediaType' as media_type
+      from design_map_rays r, jsonb_array_elements(r.images) as e(v)
+      where r.project_id = ${projectId}::uuid and e.v ->> 'sha256' = ${sha}
+      limit 1`;
+    if (hit === undefined) return reply.code(404).send({ error: 'no ray of this production shows that picture' });
+    const bytes = await storage.get(storageKeyFor(membership.orgId, projectId, sha));
+    reply.header('content-type', hit.media_type);
+    reply.header('x-content-type-options', 'nosniff');
+    reply.header('content-security-policy', "default-src 'none'; sandbox");
+    reply.header('cache-control', 'private, max-age=31536000, immutable');
+    return reply.code(200).send(Buffer.from(bytes));
   }));
 
   /** One of his design-thinking activities, done or not. */

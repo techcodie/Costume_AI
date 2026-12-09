@@ -55,6 +55,8 @@ const tabsFor = (media: TranscriptMedia) => [
 /** The items a page lists: Audio transcriptions its recordings, Video transcription its videos and links. */
 const itemsOf = (doc: TranscriptionDoc, media: TranscriptMedia): TranscriptVideo[] => doc.videos.filter((v) => isAudio(v) === (media === 'audio'));
 const dayOf = (iso: string): string => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+/* Sir's Video Analysis (Content Studio, 9 December 2026) brings a saved transcript into a new analysis, by its id. */
+const analyseHref = (id: string): string => `/video-analysis?transcript=${encodeURIComponent(id)}`;
 
 export function TranscriptionDesk({ orgId, tab, transcriptId, media = 'video', initialLink = '' }: {
   orgId: string;
@@ -253,6 +255,7 @@ function Transcripts({ transcripts, media }: { transcripts: Transcript[]; media:
                   <Link href={`${base}?transcript=${encodeURIComponent(t.id)}`}><b>{t.title}</b></Link>
                   <small>{t.lines.length} line{t.lines.length === 1 ? '' : 's'} · {dayOf(t.updatedAt)}</small>
                   <Link className="room__link" href={`/transcription/print?transcript=${encodeURIComponent(t.id)}`}>Print</Link>
+                  <Link className="room__link" href={analyseHref(t.id)} data-testid="vtr-analyse">Analyse in Video Analysis</Link>
                 </li>
               ))}
           </ul>
@@ -364,6 +367,7 @@ function TranscriptEditor({ doc, transcript: t, write, state, reload }: {
               </button>
             )}
             <Link className="button button--primary button--sm" href={`/transcription/print?transcript=${encodeURIComponent(t.id)}`} data-testid="transcript-print">Print or save as PDF</Link>
+            <Link className="button button--ghost button--sm" href={analyseHref(t.id)} data-testid="transcript-analyse">Analyse in Video Analysis</Link>
           </div>
           <label className="gig__field"><span>Paste a transcript</span>
             <textarea className="phx__input" rows={4} placeholder={'0:00\nWelcome to the fitting…'} value={paste} onChange={(e) => setPaste(e.target.value)} data-testid="transcript-paste" /></label>

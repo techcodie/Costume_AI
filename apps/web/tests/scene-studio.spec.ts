@@ -559,7 +559,8 @@ test.describe('navigation', () => {
     // fonts (/website-fonts); Size Universe moves from My Space to Resources,
     // which changes no count. The review this forced: both new pages render
     // (reachability.spec.ts lists them, s7-fonts.spec.ts uses the second).
-    // 54 + 1 = 55.
+    // 54 + 1 = 55. Video Analysis was built on 9 December 2026, which flips its
+    // data-built and changes no count.
     await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(55);
 
     const scene = page.getByTestId('nav-scene');

@@ -2,7 +2,8 @@
  * HIS DESIGN MAPPING (the teacher's 4 December Scene Research, its second module: "Design thinking, idea maps and
  * psychology"), opened from his menu: the process loop's ticks, the seven questions per scene with his draft of the
  * empty ones, a genre segment rewritten for the production, his psychology, and the match table's test scenes from
- * what is set. Every claim is checked against the rows (0163), not only the screen. The design map is Coming soon.
+ * what is set. Every claim is checked against the rows (0163), not only the screen. The design map has its own spec
+ * (design-map.spec.ts).
  */
 import { randomBytes } from 'node:crypto';
 
@@ -50,7 +51,7 @@ const open = async (page: Page, sub: string, scene?: string): Promise<void> => {
 };
 const saved = async (page: Page): Promise<void> => { await expect(page.getByTestId('sr-page')).toHaveAttribute('data-saving', 'false'); };
 
-test('his menu opens Design Mapping: his title, his six sub-tabs, and the design map says Coming soon', async ({ page, context }) => {
+test('his menu opens Design Mapping: his title, his six sub-tabs, and the design map draws', async ({ page, context }) => {
   const org = await seedOrg('dm-menu');
   await useSession(context, org);
   await seedScript(org);
@@ -62,10 +63,11 @@ test('his menu opens Design Mapping: his title, his six sub-tabs, and the design
   await expect(page.getByTestId('sr-page')).toHaveAttribute('data-mod', 'design');
   await expect(page.getByTestId('sr-module-title')).toHaveText('Design Mapping');
   for (const k of ['map', 'process', 'questions', 'anatomy', 'psych', 'match']) await expect(page.getByTestId(`dm-sub-${k}`)).toBeVisible();
-  // The loop opens first; the design map is his first tab, and is not built.
+  // The loop opens first; the design map is his first tab.
   await expect(page.getByTestId('dm-module')).toHaveAttribute('data-sub', 'process');
   await page.getByTestId('dm-sub-map').click();
-  await expect(page.getByTestId('dm-map')).toContainText('Coming soon');
+  await expect(page.getByTestId('dm-map-svg')).toBeVisible();
+  await expect(page.getByTestId('dm-map')).not.toContainText('Coming soon');
   await expect(page).toHaveURL(/sub=map/);
 });
 

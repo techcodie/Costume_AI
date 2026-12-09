@@ -48,3 +48,9 @@
    line beside the place, at every width, and ran under it. It takes a line of its own above the place. */
 .sr-sc { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .sr-sc .sr-n { font-size: 12px; line-height: 1.25; overflow-wrap: anywhere; }
+
+/* Sir's Video Analysis (7 December): his module switch is three links here (each module is its own address),
+   drawn with his segment buttons' own values. */
+:where(.sr-seg) a { border: 0; background: transparent; font: 500 12px Inter; padding: 5px 11px; border-radius: 5px; cursor: pointer; color: var(--sr-mut); text-decoration: none; }
+:where(.sr-seg) a.sr-on { background: #fff; color: var(--sr-pri); box-shadow: 0 1px 2px #0001; }
+.sr-mods a { font: 600 13px Inter; padding: 8px 16px; }

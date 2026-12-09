@@ -20,7 +20,7 @@ import { completeJsonAnthropic, type Effort, type StructuredCallResult } from '.
 
 export interface Capability {
   /** The name the pack and the build log use. */
-  name: 'research.answer' | 'ask.reply';
+  name: 'research.answer' | 'ask.reply' | 'video.analysis' | 'video.speakers' | 'video.script';
   model: string;
   effort: Effort;
   /** A hard limit on thinking plus the answer (thinking counts toward it). */

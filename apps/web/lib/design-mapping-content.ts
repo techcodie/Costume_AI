@@ -18,6 +18,17 @@ export const DESIGN_MODULE = { title: 'Design Mapping', sub: 'Design thinking, i
 /** His ray colours, which also mark his seven questions. */
 export const DESIGN_RAY_COLOURS: readonly string[] = ["#4a3a8a","#b9822a","#2a8f8a","#c2415a","#6a5aa8","#d1773b","#5f7fb0","#8a9a4f"];
 
+/** His design map's markers at the end of a ray, and his "Add an idea" list, in his order. */
+export const DESIGN_MAP_MARKERS = ['dot', 'diamond', 'square', 'star', 'arrow'] as const;
+export const DESIGN_MAP_IDEAS: readonly string[] = ['Silhouette', 'Colour story', 'Fabric and texture', 'Era and reference', 'Motif', 'Movement', 'Wear and age', 'Light response'];
+/** His lengths (the API keeps 1–4; his buttons offer three), and the API's limits. */
+export const DESIGN_MAP_LENGTHS = [1, 2, 3] as const;
+export const DESIGN_MAP_LIMITS = { rays: 16, colours: 8, pictures: 3, idea: 60, note: 2000 } as const;
+/** His map's drawing colours: the dashed rings, the centre's gradient, the centre's second line, a colour added by hand. */
+export const DESIGN_MAP_COLOUR = {
+  ring: '#f0edf7', centreIn: '#faf7ff', centreOut: '#f1eef9', sub: '#7a7590', swatchEdge: '#00000022', added: '#b9822a',
+} as const;
+
 export type StageKey = 'emp' | 'def' | 'ide' | 'pro' | 'tes';
 export interface DesignStage { k: StageKey; n: string; c: string; d: string; cos: string; acts: readonly string[] }
 /** His five stages of design thinking, for costume, each with its four activities. */

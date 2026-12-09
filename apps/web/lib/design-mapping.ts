@@ -7,8 +7,8 @@
  * inputs nobody has set picks nothing, and the page says what it needs. A rule about his sample film's own people
  * ("isolation") has no counterpart, so it picks nothing either. Ties go to the earlier scene.
  */
-import type { Genre, GenreSegment } from './design-mapping-content';
-import type { DesignData, SceneResearch, SrCostume, SrScene } from './scene-research';
+import { DESIGN_RAY_COLOURS, type Genre, type GenreSegment } from './design-mapping-content';
+import { barLabel, type DesignData, type Hex, type MapCentre, type MapRay, type SceneResearch, type SrCostume, type SrScene } from './scene-research';
 
 /** His genre's segments, each with this production's name, note, share and colour where it rewrote them. */
 export function segmentsOf(genre: Genre, rewrites: DesignData['anatomy']): GenreSegment[] {
@@ -86,4 +86,77 @@ export function bestTestScene(id: string, data: SceneResearch): SrScene | null {
     if (v !== null && (best === null ? v > 0 || id === 'figure' : v > top)) { best = s; top = v; }
   });
   return best;
+}
+
+/* ── his design map ──────────────────────────────────────────────────────── */
+
+const uniq = <T,>(xs: readonly (T | null | undefined)[]): T[] => [...new Set(xs.filter((x): x is T => x !== null && x !== undefined && x !== ''))];
+const ray = (i: number, idea: string, palette: Hex[], note: string, length: number): Omit<MapRay, 'id'> =>
+  ({ idea, colour: DESIGN_RAY_COLOURS[i] ?? DESIGN_RAY_COLOURS[0] ?? '', marker: 'dot', length, palette, images: [], note });
+/** A list in words, the first few by name and the rest counted: "A, B, C and 4 more". */
+const named = (xs: string[], n = 6): string => (xs.length <= n ? xs.join(', ') : `${xs.slice(0, n).join(', ')} and ${xs.length - n} more`);
+
+/**
+ * His starting map for a centre that has none saved — his own rays (his dmSeed), each filled only from what this
+ * production has: the character's costumes, or the scene's sheet, looks and garment jobs. Where nothing is set the
+ * ray says so rather than inventing a word. Shown as a draft, and saved only when somebody changes it.
+ */
+export function mapDraft(centre: MapCentre, data: SceneResearch): Omit<MapRay, 'id'>[] {
+  if (centre.kind === 'character') {
+    const looks = data.costumes.filter((c) => c.characterId === centre.id);
+    const cols = uniq(looks.map((l) => l.attrs.colour));
+    const acc = uniq(looks.map((l) => l.attrs.accent));
+    const sils = uniq(looks.map((l) => l.attrs.silhouette));
+    const fabs = uniq(looks.map((l) => l.attrs.fabric));
+    const motifs = uniq(looks.map((l) => l.attrs.motif));
+    return [
+      ray(0, 'Colour story', uniq([...cols, ...acc]).slice(0, 6),
+        looks.length > 0 ? `Looks used: ${named(looks.map((l) => l.name))}.` : 'No costume is made for this character yet.', 2),
+      ray(1, 'Silhouette', [], sils.length > 0 ? `Silhouettes: ${sils.join(', ')}.` : 'No silhouette is set on the costumes yet.', 3),
+      ray(2, 'Fabric and texture', [], fabs.length > 0 ? `${fabs.join('; ')}.` : 'No fabric is set on the costumes yet.', 2),
+      ray(3, 'Planted detail', acc.slice(0, 2), motifs.length > 0 ? `${motifs.join(', ')}.` : 'No detail planted yet.', 3),
+      ray(4, 'Era and reference', [], 'Add reference images and notes.', 2),
+    ];
+  }
+  const sc = data.scenes.find((s) => s.key === centre.key);
+  if (sc === undefined) return [];
+  const inp = sc.input;
+  const emo = data.vocab.emotions.find((e) => e.key === inp.emotion);
+  const intent = data.vocab.intents.find((x) => x.key === inp.intent)?.label ?? null;
+  const worn = uniq(sc.looks.map((l) => data.costumes.find((c) => c.id === l.costumeId)?.attrs.colour));
+  const jobs = data.analysis.scenes[sc.key]?.jobs ?? [];
+  return [
+    ray(0, emo === undefined ? 'Mood' : `Mood: ${emo.label}`, uniq([emo?.colour, inp.setColour]),
+      intent ?? (emo === undefined ? 'No emotion is set on the scene sheet yet.' : 'No intent is set on the scene sheet yet.'), 2),
+    ray(1, 'Location', uniq([inp.setColour]), [sc.slug, inp.light].filter((x) => x !== null && x !== '').join(' · '), 3),
+    ray(2, 'Light', [], `${inp.light === null || inp.light === '' ? 'No light is set on the scene sheet yet' : inp.light}. In low light separate by value, not hue.`, 2),
+    ray(3, 'Costume jobs', worn, jobs.length > 0 ? `${jobs.map((j) => j.title).join('; ')}.` : 'No garment jobs are worked out for this scene yet.', 3),
+  ];
+}
+
+/** What the centre of the map shows: a name, a second line, its colour, a skin tone for a character, and its ring of colours. */
+export interface MapCentreView { name: string; sub: string; colour: Hex | null; skin: Hex | null; ring: Hex[] }
+
+export function mapCentreView(centre: MapCentre, data: SceneResearch, current: SrScene): MapCentreView {
+  if (centre.kind === 'character') {
+    const ch = data.characters.find((c) => c.id === centre.id);
+    const looks = data.costumes.filter((c) => c.characterId === centre.id);
+    const here = current.looks.find((l) => l.characterId === centre.id)?.costumeId ?? null;
+    const colour = (here === null ? undefined : data.costumes.find((c) => c.id === here)?.attrs.colour) ?? uniq(looks.map((l) => l.attrs.colour))[0] ?? null;
+    const scenes = data.scenes.filter((s) => s.characters.some((c) => c.id === centre.id)).length;
+    return {
+      name: ch?.name ?? '', sub: `On screen in ${scenes} scene${scenes === 1 ? '' : 's'}`, colour,
+      skin: ch?.skinTone === null || ch === undefined ? null : data.vocab.skinTones[ch.skinTone - 1] ?? null,
+      ring: uniq(looks.flatMap((l) => [l.attrs.colour, l.attrs.accent])).slice(0, 10),
+    };
+  }
+  const sc = data.scenes.find((s) => s.key === centre.key);
+  if (sc === undefined) return { name: '', sub: '', colour: null, skin: null, ring: [] };
+  // The printed number when the script prints one; a spec script's scene is named by its slug, never by a position.
+  const n = barLabel(sc);
+  const worn = sc.looks.map((l) => data.costumes.find((c) => c.id === l.costumeId)?.attrs);
+  return {
+    name: n === '' ? 'SCENE' : `SCENE ${n}`, sub: sc.slug, colour: sc.input.setColour, skin: null,
+    ring: uniq([sc.input.setColour, ...worn.flatMap((a) => [a?.colour, a?.accent])]).slice(0, 10),
+  };
 }

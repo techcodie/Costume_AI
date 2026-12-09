@@ -54,11 +54,10 @@ export interface SoonPage { title: string; where: string; caption: string }
 
 /**
  * Every page the teacher drew that the app has not built. Each link to one says "Coming soon" rather than going
- * nowhere. Empty from 3 December 2026 until his 4 December file drew these.
+ * nowhere. Empty from 3 December 2026 until his 4 December file drew these; empty again from 9 December 2026,
+ * when his Video Analysis, the last of them, was built.
  */
-export const SOON: Readonly<Record<string, SoonPage>> = {
-  'video-analysis': { title: 'Video Analysis', where: 'Content Studio', caption: 'A video’s transcript, its speakers, the garments in it, and a script from it. Video transcription is built today.' },
-};
+export const SOON: Readonly<Record<string, SoonPage>> = {};
 
 /**
  * The Coming soon addresses that are built now, and the page each became: an old link or bookmark to
@@ -79,10 +78,12 @@ export const SOON_BUILT: Readonly<Record<string, string>> = {
   'merchandise-selected': '/merchandise/selected',
   // His Shop designs: the catalogue sir's CMS publishes (Movie Merchandise).
   'merchandise-shop': '/merchandise/shop',
-  // His Design Mapping, a module of his Scene Research (its design map itself is still Coming soon inside it).
+  // His Design Mapping, a module of his Scene Research, its design map included (0184).
   'design-mapping': '/scene-research?mod=design',
   // His 7 December Demo Studio, built 8 December 2026 with every demo's words checked against the app.
   'demo-studio': '/about/demo',
+  // His Video Analysis (his 4 and 7 December files), built 9 December 2026.
+  'video-analysis': '/video-analysis',
 };
 
 
@@ -151,12 +152,15 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
     k: 'gig', n: 'Freelance gigs', i: 'brief', c: '#b3123f', cap: 'Post work, or pick it up.', home: '/gigs', openId: 'workspace-gigs',
     items: [
       item('Find work', 'search', 'Open requirements for costume crew', '/gigs', 'gigs'),
-      // His 7 December menu puts Leads second.
-      item('Leads', 'tag', 'Wish lists and real requirements', '/gigs?tab=leads', 'gigs'),
+      // His 7 December menu puts Leads second: his pipeline, from first contact to a signed job (0185). The shared
+      // board where studios post requirements stays at /gigs?tab=leads, linked from Find work and from Leads.
+      item('Leads', 'tag', 'Enquiries, from first contact to a signed job', '/leads', 'leads'),
       item('Post a requirement', 'plus', 'Hire crew by role', '/gigs?post=1', 'gigs'),
       item('Hire talent', 'users', 'People offering services', '/gigs?tab=services', 'gigs'),
       item('Offer your services', 'user', 'List your skills and rates', '/gigs?tab=services&offer=1', 'gigs'),
       item('My gigs', 'star', 'Posted and applied', '/gigs?tab=mine', 'gigs'),
+      // His Wish list (0186): what was hearted in the shop, the marketplace and gigs, with a running total.
+      item('Wish list', 'heart', 'Everything hearted, with a running total', '/wishlist', 'wishlist'),
     ],
   },
   mkt: {
@@ -191,6 +195,8 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
       item('Templates', 'file', 'Film, series, ad', '/designer/proposal?tab=tpl', 'designer-proposal'),
       item('Sent', 'send', 'Awaiting reply', '/designer/proposal?tab=send', 'designer-proposal'),
       item('Drafts', 'list', 'Unfinished proposals', '/designer/proposal?tab=drf', 'designer-proposal'),
+      // His "MOU with AI" (0187): drafted clause by clause from the studio's templates, so named for what does it.
+      item('MOU drafter', 'notepad', 'An agreement, clause by clause, to review', '/designer/mou', 'mou'),
     ],
   },
 };
@@ -262,7 +268,8 @@ export const STUDIO_SIDE: readonly StudioGroup[] = [
       item('Content types', 'layers', 'Film, series, ads, events and more', '/content', 'content'),
       /* His Scene Research tool (3 December 2026; his 4 December line). Costume AI Research stays in the top menu. */
       item('Scene Research', 'globe', 'Story, brain and garments', '/scene-research', 'scene-research'),
-      item('Video Analysis', 'play', 'Transcribe, analyse, script', '/soon/video-analysis', 'video-analysis'),
+      /* His Video Analysis (7 December): a video's transcript, what is counted from it, a model's reading beside the counts, a script from it. */
+      item('Video Analysis', 'play', 'Transcribe, analyse, script', '/video-analysis', 'video-analysis'),
       item('Scene Analysis', 'search', 'Costume needs per scene', '/scene', 'scene-analysis'),
       item('Write Your Own Scenes', 'pen', 'Draft scenes', '/write-scenes', 'write-scenes'),
       item('Audio transcriptions', 'wave', 'From recordings', '/transcription/audio', 'audio-transcriptions'),

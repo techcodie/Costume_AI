@@ -37,6 +37,8 @@ import './studio-s7-customize.css';
 import './studio-s7-settings.css';
 /* Sir's 7 December Send proposal (his editor, his contract panel): our glue for his frame and his stored pages. */
 import './studio-s7-proposal.css';
+/* Sir's 7 December Leads, Wish list and MOU (components/deals/*): his My Library frame, and what his file draws for them. */
+import './studio-s7-deals.css';
 
 import { Suspense } from 'react';
 

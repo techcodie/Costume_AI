@@ -6,10 +6,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import postgres from 'postgres';
+import { createHash, randomUUID } from 'node:crypto';
 
 import { migrate, resetSchema } from '@costume/db';
 
 import { buildServer } from '../src/app.js';
+import { createS3Storage, ensureBucket, storageKeyFor } from '../src/storage.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import { TEST_STORAGE } from './s3-url.js';
 
@@ -48,7 +50,9 @@ interface Body {
   analysis: { scenes: Record<string, { brain: Record<string, number | null>; needs: Record<string, string[]>; focalContrastToSet: number | null; notChecked: { id: string }[] }>;
     film: { clues: unknown[] | null } };
   design: { answers: Record<string, Record<string, string>>; process: string[];
-    anatomy: { genre: string; segment: number; name: string | null; note: string | null; weight: number | null; colour: string | null }[] };
+    anatomy: { genre: string; segment: number; name: string | null; note: string | null; weight: number | null; colour: string | null }[];
+    map: { id: string; centre: { kind: 'character'; id: string } | { kind: 'scene'; key: string }; idea: string; colour: string; marker: string;
+      length: number; palette: string[]; images: { sha256: string; mediaType: string }[]; note: string }[] };
 }
 
 beforeAll(async () => {
@@ -93,6 +97,7 @@ beforeAll(async () => {
     }
   }
   await owner`update projects set archived_at = now() where id = ${shelved}`;
+  await ensureBucket(TEST_STORAGE);
   app = await buildServer({ databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 2, storage: TEST_STORAGE });
   await app.ready();
 }, 60_000);
@@ -314,5 +319,134 @@ describe('his design mapping', () => {
     expect(r.statusCode).toBe(409);
     expect(r.json()).toEqual({ error: ARCHIVED });
     expect(await owner`select 1 from design_process where project_id = ${shelved}`).toHaveLength(0);
+  });
+});
+
+describe('his design map', () => {
+  const storage = createS3Storage(TEST_STORAGE);
+  const put = (payload: unknown, p = project) => call('PUT', at('/design/map', p), payload);
+  const saved = async (payload: unknown): Promise<Body['design']['map']> => {
+    const r = await put(payload);
+    expect(r.statusCode, r.body).toBe(200);
+    return (r.json() as Body).design.map;
+  };
+  const refused = async (payload: unknown, code = 400): Promise<string> => {
+    const r = await put(payload);
+    expect(r.statusCode, r.body).toBe(code);
+    return (r.json() as { error: string }).error;
+  };
+  const ray = (over: Record<string, unknown> = {}) => ({
+    id: randomUUID(), idea: 'Silhouette', colour: '#e8a33d', marker: 'dot', length: 2, palette: [], images: [], note: '', ...over,
+  });
+  const around = (centre: { kind: string; id?: string; key?: string }, map: Body['design']['map']) => map.filter((r) =>
+    r.centre.kind === centre.kind && (r.centre.kind === 'character' ? r.centre.id === centre.id : r.centre.key === centre.key));
+
+  it('keeps a character\'s rays in the order sent, and the same ray keeps its id when its words change', async () => {
+    const centre = { kind: 'character', id: vesna };
+    const a = ray({ idea: '  Colour story ', colour: '#C0392B', palette: ['#7A1F1F', '#d9c7a7'], note: 'Oxblood only in the last act.' });
+    const b = ray({ idea: 'Fabric and texture', marker: 'star', length: 4 });
+    let map = around(centre, await saved({ centre, rays: [a, b] }));
+    expect(map.map((r) => [r.id, r.idea, r.colour, r.marker, r.length])).toEqual([
+      [a.id, 'Colour story', '#c0392b', 'dot', 2], [b.id, 'Fabric and texture', '#e8a33d', 'star', 4]]);
+    expect(map[0]?.palette).toEqual(['#7a1f1f', '#d9c7a7']);
+    expect(map[0]?.note).toBe('Oxblood only in the last act.');
+    // Moved and reworded: the same two ids, the new order, the new words.
+    map = around(centre, await saved({ centre, rays: [{ ...b, idea: 'Wool, then silk' }, a] }));
+    expect(map.map((r) => [r.id, r.idea])).toEqual([[b.id, 'Wool, then silk'], [a.id, 'Colour story']]);
+    // Deleting is sending the list without it.
+    map = around(centre, await saved({ centre, rays: [a] }));
+    expect(map.map((r) => r.id)).toEqual([a.id]);
+    // And the whole page carries it.
+    expect(around(centre, (await get()).design.map).map((r) => r.id)).toEqual([a.id]);
+  });
+
+  it('keeps a scene\'s rays by the scene\'s key, apart from a character\'s, and an empty list clears the centre', async () => {
+    const centre = { kind: 'scene', key: KEYS[2] ?? '' };
+    const s = ray({ idea: 'Light response', marker: 'diamond' });
+    const map = await saved({ centre, rays: [s] });
+    expect(around(centre, map).map((r) => r.id)).toEqual([s.id]);
+    // The other centres are untouched by this save.
+    expect(around({ kind: 'character', id: vesna }, map)).toHaveLength(1);
+    expect(around(centre, await saved({ centre, rays: [] }))).toEqual([]);
+  });
+
+  it('takes two saves of one centre sent together, one after the other, never both deleting and both inserting', async () => {
+    const centre = { kind: 'scene', key: KEYS[1] ?? '' };
+    const a = ray({ idea: 'Movement' });
+    const b = ray({ idea: 'Wear and age' });
+    const sends = await Promise.all([1, 2, 3, 4].map((n) => put({ centre, rays: [{ ...a, note: `save ${n}` }, b] })));
+    expect(sends.map((r) => r.statusCode)).toEqual([200, 200, 200, 200]);
+    const rows = await owner<{ id: string }[]>`select id::text from design_map_rays where scene_key = ${KEYS[1] ?? ''} order by position`;
+    expect(rows.map((r) => r.id)).toEqual([a.id, b.id]);
+    await saved({ centre, rays: [] });
+  });
+
+  it('refuses a bad ray by name and writes nothing', async () => {
+    const centre = { kind: 'character', id: drag };
+    const before = await owner`select id from design_map_rays where character_id = ${drag}::uuid`;
+    expect(await refused({ centre, rays: [ray()], extra: 1 })).toMatch(/unknown field\(s\): extra/);
+    expect(await refused({ centre, rays: [ray({ size: 3 })] })).toMatch(/unknown field\(s\) in ray 1: size/);
+    expect(await refused({ centre, rays: Array.from({ length: 17 }, () => ray()) })).toMatch(/at most 16 rays/);
+    expect(await refused({ centre, rays: [ray({ id: 'ray-1' })] })).toMatch(/ray 1 needs its id/);
+    const twin = ray();
+    expect(await refused({ centre, rays: [twin, { ...twin, idea: 'Motif' }] })).toMatch(/ray 2 repeats the id/);
+    expect(await refused({ centre, rays: [ray({ idea: '   ' })] })).toMatch(/ray 1 needs an idea/);
+    expect(await refused({ centre, rays: [ray({ idea: 'x'.repeat(61) })] })).toMatch(/idea/);
+    expect(await refused({ centre, rays: [ray({ colour: 'red' })] })).toMatch(/colour/);
+    expect(await refused({ centre, rays: [ray({ marker: 'heart' })] })).toMatch(/marker/);
+    expect(await refused({ centre, rays: [ray({ length: 5 })] })).toMatch(/length/);
+    expect(await refused({ centre, rays: [ray({ palette: Array.from({ length: 9 }, () => '#000000') })] })).toMatch(/at most 8/);
+    expect(await refused({ centre, rays: [ray({ palette: ['#00000g'] })] })).toMatch(/colour 1/);
+    expect(await refused({ centre, rays: [ray({ images: [{ sha256: 'a'.repeat(64), mediaType: 'image/png' }, { sha256: 'b'.repeat(64), mediaType: 'image/png' },
+      { sha256: 'c'.repeat(64), mediaType: 'image/png' }, { sha256: 'd'.repeat(64), mediaType: 'image/png' }] })] })).toMatch(/at most 3/);
+    // A picture that was never uploaded is not attached.
+    expect(await refused({ centre, rays: [ray({ images: [{ sha256: 'e'.repeat(64), mediaType: 'image/png' }] })] })).toMatch(/ray 1: the uploaded image is not readable/);
+    expect(await refused({ centre, rays: [ray({ images: [{ sha256: 'e'.repeat(64), mediaType: 'image/svg+xml' }] })] })).toMatch(/mediaType must be one of/);
+    expect(await owner`select id from design_map_rays where character_id = ${drag}::uuid`).toEqual(before);
+  });
+
+  it('refuses a centre that is not this draft\'s, a scene by row id, and a ray that belongs to another centre', async () => {
+    expect(await refused({ centre: { kind: 'costume', id: vesna }, rays: [] })).toMatch(/centre.kind must be character or scene/);
+    expect(await refused({ centre: { kind: 'character', id: randomUUID() }, rays: [] }, 404)).toMatch(/not in this draft/);
+    expect(await refused({ centre: { kind: 'scene', key: 'scene-1' }, rays: [] })).toMatch(/named by its key/);
+    expect(await refused({ centre: { kind: 'scene', key: `p:${'f'.repeat(32)}` }, rays: [] }, 404)).toMatch(/not in this draft/);
+    expect(await refused({ centre: { kind: 'character', id: vesna, key: KEYS[0] }, rays: [] })).toMatch(/unknown field\(s\) in centre: key/);
+    // VESNA's ray, sent as DRAGUTIN's: a different ray, never moved.
+    const [hers] = await owner<{ id: string }[]>`select id from design_map_rays where character_id = ${vesna}::uuid`;
+    expect(hers).toBeDefined();
+    expect(await refused({ centre: { kind: 'character', id: drag }, rays: [ray({ id: hers?.id })] })).toMatch(/belongs to another centre/);
+    expect(await owner`select character_id from design_map_rays where id = ${hers?.id ?? ''}::uuid`).toEqual([{ character_id: vesna }]);
+  });
+
+  it('attaches an uploaded picture, and serves it only to the production a ray shows it in', async () => {
+    const bytes = Buffer.from('a ray picture, stored for this production');
+    const sha = createHash('sha256').update(bytes).digest('hex');
+    await storage.put(storageKeyFor(ORG, project, sha), bytes, 'image/png');
+    // The NARRATOR is only heard, so the draft does not list him; DRAGUTIN is on screen.
+    const centre = { kind: 'character', id: drag };
+    const map = around(centre, await saved({ centre, rays: [ray({ images: [{ sha256: sha.toUpperCase(), mediaType: 'image/png' }] })] }));
+    expect(map[0]?.images).toEqual([{ sha256: sha, mediaType: 'image/png' }]);
+    const r = await call('GET', at(`/design/map/image/${sha}`));
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.headers['content-type']).toBe('image/png');
+    expect(r.headers['x-content-type-options']).toBe('nosniff');
+    expect(r.rawPayload.equals(bytes)).toBe(true);
+    // Stored, but no ray of the shelved production shows it.
+    expect((await call('GET', at(`/design/map/image/${sha}`, shelved))).statusCode).toBe(404);
+    // Another org sees nothing of this production.
+    expect((await call('GET', at(`/design/map/image/${sha}`), undefined, 'them')).statusCode).toBe(404);
+    expect((await call('GET', at(`/design/map/image/${'0'.repeat(64)}`))).statusCode).toBe(404);
+    expect((await call('GET', at('/design/map/image/not-a-sha'))).statusCode).toBe(400);
+  });
+
+  it('is refused for an archived production, and writes nothing', async () => {
+    const r = await put({ centre: { kind: 'character', id: vesna }, rays: [ray()] }, shelved);
+    // Archived is refused before the body is read, whatever the body names.
+    expect(r.statusCode).toBe(409);
+    expect(r.json()).toEqual({ error: ARCHIVED });
+    expect(await owner`select 1 from design_map_rays where project_id = ${shelved}`).toHaveLength(0);
+    const empty = await put({ centre: { kind: 'scene', key: KEYS[0] }, rays: [] }, shelved);
+    expect(empty.statusCode).toBe(409);
+    expect(empty.json()).toEqual({ error: ARCHIVED });
   });
 });

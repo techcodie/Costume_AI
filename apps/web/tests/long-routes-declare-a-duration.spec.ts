@@ -45,6 +45,8 @@ const LONG_RUNNING = [
   'scripts/[id]/images',
   // The moodboard studio's "Apply changes with AI": an image edit, inline.
   'moodboards/[id]/images/[imageId]/edits',
+  // Sir's Video Analysis: its analysis, speaker estimate and script runs go through this one catch-all.
+  'video-analyses/[[...rest]]',
 ] as const;
 
 test.describe('long-running proxy routes declare a duration', () => {

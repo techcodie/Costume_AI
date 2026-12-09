@@ -54,9 +54,11 @@ import { ORG_SETTING } from '../org-context.js';
  * quietly.
  *
  * `research`, `ask` and `transcription` are Update 5's AI features (Prompt
- * 10). They are the kinds the monthly AI budget counts (`ai-budget.ts`).
+ * 10). They are the kinds the monthly AI budget counts (`ai-budget.ts`), with
+ * `video_analysis`: sir's 7 December Video Analysis (its analysis, speaker
+ * estimate and script, routes/video-analyses.ts).
  */
-export type UsageKind = 'analysis' | 'look' | 'image' | 'attribute_choice' | 'research' | 'ask' | 'transcription';
+export type UsageKind = 'analysis' | 'look' | 'image' | 'attribute_choice' | 'research' | 'ask' | 'transcription' | 'video_analysis';
 
 export interface UsageRecord {
   orgId: string;

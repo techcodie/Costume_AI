@@ -90,9 +90,9 @@ test('his colour dots switch the frame, and the choice is kept', async ({ page, 
 test('a Coming soon address that has since been built opens its page, and an unknown one is not found', async ({ page, context }) => {
   const org = await seedOrg('studio-soon');
   await useSession(context, org);
-  // Every page he drew by 3 December 2026 is built; of his 4 December four, this one is Coming soon until built
-  // (Shop designs became the catalogue sir's CMS publishes, 7 December). An old link to a built one opens the page it became.
-  expect(Object.keys(SOON)).toEqual(['video-analysis']);
+  // Every page he drew is built: the last of his 4 December four, Video Analysis, on 9 December 2026 (Shop designs
+  // became the catalogue sir's CMS publishes, 7 December). An old link to a built one opens the page it became.
+  expect(Object.keys(SOON)).toEqual([]);
   for (const [slug, href] of Object.entries(SOON_BUILT)) {
     expect(STUDIO_SIDE.some((g) => g.items.some((i) => i.href === href)) || Object.values(STUDIO_TOP).some((m) => m.home === href || m.items.some((i) => i.href === href)),
       `/soon/${slug} redirects to ${href}, which no menu item opens`).toBe(true);
@@ -101,6 +101,8 @@ test('a Coming soon address that has since been built opens its page, and an unk
   await expect(page).toHaveURL(/\/schedules$/);
   await page.goto('/soon/about-team');
   await expect(page).toHaveURL(/\/about\/us#team$/);
+  await page.goto('/soon/video-analysis');
+  await expect(page).toHaveURL(/\/video-analysis$/);
   const r = await page.request.get('/soon/no-such-page');
   expect(r.status()).toBe(404);
 });

@@ -11,7 +11,7 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 
 import type {
-  SceneAnalysis, SceneInput, SceneKey, SceneResearch, SrCharacter, SrCostume, SrScene, SrStory,
+  MapCentre, MapRay, SceneAnalysis, SceneInput, SceneKey, SceneResearch, SrCharacter, SrCostume, SrScene, SrStory,
 } from '../../lib/scene-research';
 
 import type { SrTab } from '../../lib/scene-research-content';
@@ -37,6 +37,8 @@ export interface SrApi {
   draftAnswers: (key: SceneKey) => void;
   saveActivity: (activity: string, done: boolean) => void;
   saveSegment: (genre: string, segment: number, patch: { name?: string | null; note?: string | null; weight?: number | null; colour?: string | null }) => void;
+  /** His design map: one centre's rays, whole and in order (an empty list clears the centre). */
+  saveMap: (centre: MapCentre, rays: MapRay[]) => void;
   saving: boolean;
   error: string | null;
   /** Lookups by identity. */
@@ -112,6 +114,7 @@ export function SrProvider({ initial, tab, sceneKey, onPlace, children }: {
       draftAnswers: (key) => { write(`design/answers/${encodeURIComponent(key)}/draft`, {}, 'POST'); },
       saveActivity: (activity, done) => { write('design/process', { activity, done }); },
       saveSegment: (genre, segment, patch) => { write('design/anatomy', { genre, segment, ...patch }); },
+      saveMap: (centre, rays) => { write('design/map', { centre, rays }); },
       saving: inFlight > 0,
       error,
       character: (id) => (id === null ? undefined : characters.get(id)),

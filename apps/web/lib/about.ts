@@ -402,10 +402,10 @@ export const BANNER_COLOUR = { spot: '#14285f', impact: '#b3123f', tags: ['#b312
 export const BANNER_LEAD = 'From script to screen, the studio does the slow parts for you — research, transcription, scene breakdown, budgets and approvals — so designers can spend their time designing.';
 export const BANNER_HINT = 'The stage plays on its own and pauses when you hover.';
 export const BANNER_NOTE = 'Sample names, to show each idea: no figures.';
-/** The Content Studio's own parts, and whether each is open yet (lib/studio.ts: Video Analysis opens Coming soon). */
+/** The Content Studio's own parts, and whether each is open yet (lib/studio.ts: Video Analysis opens since 9 December 2026). */
 const CONTENT_STUDIO_PARTS: readonly { text: string; ready: boolean }[] = [
   { text: 'Scene Studio', ready: true }, { text: 'Write your own scenes', ready: true }, { text: 'Scene analysis', ready: true },
-  { text: 'Scene research', ready: true }, { text: 'Video and audio transcription', ready: true }, { text: 'Video analysis', ready: false },
+  { text: 'Scene research', ready: true }, { text: 'Video and audio transcription', ready: true }, { text: 'Video analysis', ready: true },
 ];
 export const BANNER_IDEAS: readonly BannerIdea[] = [
   { id: 'cs', ms: 5200, href: '/content-studio', text: 'Scenes, scripts, research and transcripts in one workspace, not five separate apps.',

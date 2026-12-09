@@ -34,7 +34,43 @@ export interface DesignData {
   process: string[];
   /** The segments this production rewrote; null keeps his name, note, share of the film or colour. */
   anatomy: { genre: string; segment: number; name: string | null; note: string | null; weight: number | null; colour: string | null }[];
+  /** His design map (0184): every ray this production keeps, grouped by centre, each centre's in its order. */
+  map: DesignMapRay[];
 }
+
+/* ── his design map (0184) ─────────────────────────────────────────────────── */
+
+export const MAP_MARKERS = ['dot', 'diamond', 'square', 'star', 'arrow'] as const;
+export type MapMarker = (typeof MAP_MARKERS)[number];
+/** His map draws rays around a centre; sixteen is far more than his eight ideas and the four or five he starts with. */
+export const MAP_MAX_RAYS = 16;
+export const MAP_MAX_COLOURS = 8;
+export const MAP_MAX_IMAGES = 3;
+
+/** A character by its id (ids survive a re-parse), or a scene by its derived key. */
+export type MapCentre = { kind: 'character'; id: string } | { kind: 'scene'; key: string };
+
+export interface DesignMapRay {
+  id: string;
+  centre: MapCentre;
+  idea: string;
+  colour: string;
+  marker: MapMarker;
+  /** His "Length", 1–4. */
+  length: number;
+  palette: string[];
+  images: { sha256: string; mediaType: string }[];
+  note: string;
+}
+
+interface RayRow {
+  id: string; centre_kind: 'character' | 'scene'; character_id: string | null; scene_key: string | null;
+  idea: string; colour: string; marker: MapMarker; length: number; palette: string[]; images: { sha256: string; mediaType: string }[]; note: string;
+}
+
+const centreOf = (r: RayRow): MapCentre | null =>
+  r.centre_kind === 'character' && r.character_id !== null ? { kind: 'character', id: r.character_id }
+    : r.centre_kind === 'scene' && r.scene_key !== null ? { kind: 'scene', key: r.scene_key } : null;
 
 const ACTIVITY_ORDER = ['emp', 'def', 'ide', 'pro', 'tes'];
 const activityRank = (a: string): number => ACTIVITY_ORDER.indexOf(a.slice(0, 3)) * 10 + Number(a.slice(3));
@@ -47,7 +83,21 @@ export async function readDesign(tx: OrgTx, projectId: string): Promise<DesignDa
   const ticks = await tx<{ activity: string }[]>`select activity from design_process where project_id = ${projectId}::uuid`;
   const anatomy = await tx<{ genre: string; segment: number; name: string | null; note: string | null; weight: number | null; colour: string | null }[]>`
     select genre, segment, name, note, weight, colour from design_anatomy where project_id = ${projectId}::uuid order by genre, segment`;
+  // Ordered by centre, then by the place the designer left each ray in; the id breaks no tie (positions are unique
+  // per centre because a centre's rays are written whole, in one list).
+  const rays = await tx<RayRow[]>`
+    select id, centre_kind, character_id, scene_key, idea, colour, marker, length, palette, images, note
+    from design_map_rays where project_id = ${projectId}::uuid
+    order by centre_kind, character_id nulls last, scene_key nulls last, position`;
+  const map: DesignMapRay[] = [];
+  for (const r of rays) {
+    const centre = centreOf(r);
+    // The table's centre_whole CHECK makes this impossible; a ray with no centre would be drawn around nothing.
+    if (centre === null) throw new Error(`impossible: design map ray ${r.id} has no centre`);
+    map.push({ id: r.id, centre, idea: r.idea, colour: r.colour, marker: r.marker, length: r.length, palette: r.palette, images: r.images, note: r.note });
+  }
   return {
+    map,
     answers,
     process: ticks.map((t) => t.activity).sort((a, b) => activityRank(a) - activityRank(b)),
     anatomy: anatomy.map((a) => ({ genre: a.genre, segment: a.segment, name: a.name, note: a.note, weight: a.weight, colour: a.colour })),

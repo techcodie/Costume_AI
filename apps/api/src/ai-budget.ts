@@ -2,8 +2,8 @@
  * THE MONTHLY AI BUDGET — Update 5, Prompt 10a.
  *
  * Each organisation may spend up to a cap each month on the AI text and
- * speech features: research answers, the helper's replies and automatic
- * transcription. Images are not here; they are counted against the plan's
+ * speech features: research answers, the helper's replies, automatic
+ * transcription and Video Analysis's model runs. Images are not here; they are counted against the plan's
  * monthly image limit (Prompt 11).
  *
  * THE CAP is `org_ai_budgets`: the latest row whose month is not after this
@@ -25,7 +25,7 @@ import type { OrgTx } from './org-context.js';
 export const DEFAULT_TEXT_CAP_USD = 10;
 
 /** The `usage_events.kind`s the budget covers. One list, read by the check and by the admin overview. */
-export const AI_BUDGET_KINDS = ['research', 'ask', 'transcription'] as const;
+export const AI_BUDGET_KINDS = ['research', 'ask', 'transcription', 'video_analysis'] as const;
 
 export interface AiBudget {
   capUsd: number;
