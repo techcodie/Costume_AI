@@ -222,6 +222,11 @@ function isPhoto(px: number[], p: Photo): boolean {
   return p.rgb.every((v, i) => Math.abs((px[i] ?? -1000) - v) < 30);
 }
 
+/** The stand-in mannequin's own ground (#f6f2ec to #e2dad0): light in every channel. */
+function standInGround(px: number[]): boolean {
+  return px.length === 3 && px.every((v) => v > 190);
+}
+
 test.describe('the back photograph of the same actor', () => {
   test('Back shows the back photograph under the back body, Front the front, and switching never moves the body', async ({ page, context }) => {
     test.setTimeout(150_000);
@@ -352,12 +357,16 @@ test.describe('the back photograph of the same actor', () => {
        absence below is a real absence, not a sampler that sees nothing. */
     await page.getByTestId('actor-view-front').click();
     await expect.poll(async () => isPhoto(await colourAt(page, 0.5, 0.15), FRONT)).toBe(true);
+    /* The wait below refuses the front photograph: at the frame's edge it is red, never the stand-in's light ground. */
+    expect(standInGround(await colourAt(page, 0.04, 0.3)), 'the front photograph passes for the stand-in').toBe(false);
     await page.getByTestId('actor-view-back').click();
     await expect(page.getByTestId('body-sim-standin')).toBeVisible();
-    await expect.poll(async () => {
-      const px = await colourAt(page, 0.5, 0.5);
-      return px[0] ?? -1;
-    }).toBeGreaterThanOrEqual(0);
+    /* Wait for the stand-in to be DRAWN, not for a canvas: on the render that switches to Back the note is up while
+       the canvas still holds the front photograph, until the stand-in image has loaded. Waiting only for "a pixel"
+       let the reads below sample that old picture, and it went red on unrelated layout changes (the UI sweep,
+       9 December 2026). The stand-in paints its own light ground (/actor-references/stand-in-mannequin.svg) where
+       the simulator samples its background; the front photograph is red there and an undrawn canvas black. */
+    await expect.poll(async () => standInGround(await colourAt(page, 0.04, 0.3))).toBe(true);
     for (const [fx, fy] of [[0.5, 0.15], [0.5, 0.5], [0.3, 0.3], [0.7, 0.7]] as const) {
       expect(isPhoto(await colourAt(page, fx, fy), FRONT), `front photograph at ${fx},${fy}`).toBe(false);
     }
