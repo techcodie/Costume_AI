@@ -101,8 +101,10 @@ function MapDrawing({ rays, sel, view, stored, onSel }: {
         const ex = MX + L * cos;
         const ey = MY + L * sin * 0.98;
         const on = r.id === sel;
-        const cw = 170;
-        const ch = 26 + (r.palette.length > 0 ? 22 : 0) + (r.images.length > 0 ? 42 : 0);
+        // His card is 170 wide with 13px words; the map sits beside the editor here, so it is drawn smaller than in his
+        // full-width page, and the words are a size up to stay readable.
+        const cw = 184;
+        const ch = 32 + (r.palette.length > 0 ? 22 : 0) + (r.images.length > 0 ? 42 : 0);
         const bx = Math.max(6, Math.min(MW - cw - 6, ex - cw / 2 + (Math.abs(sin) <= 0.3 ? (cos > 0 ? cw / 2 + 16 : -cw / 2 - 16) : 0)));
         const by = Math.max(6, Math.min(MH - ch - 6, ey + (sin > 0.3 ? 14 : sin < -0.3 ? -ch - 14 : -ch / 2)));
         return (
@@ -115,13 +117,13 @@ function MapDrawing({ rays, sel, view, stored, onSel }: {
             <Marker m={r.marker} x={ex} y={ey} c={r.colour} t={t} />
             <g transform={`translate(${bx},${by})`} data-part="card">
               <rect width={cw} height={ch} rx={10} fill={DESIGN_COLOUR.white} stroke={on ? DESIGN_COLOUR.ink : r.colour} strokeWidth={on ? 3 : 1.6} />
-              <text x={cw / 2} y={19} textAnchor="middle" style={{ font: '600 13px Inter', fill: DESIGN_COLOUR.ink }}>{cut(r.idea, 22)}</text>
+              <text x={cw / 2} y={22} textAnchor="middle" style={{ font: '600 16px Inter', fill: DESIGN_COLOUR.ink }}>{cut(r.idea, 20)}</text>
               {/* A ray's colours are an ordered list of values with no identity of their own; the place is the key. */}
-              {r.palette.slice(0, 8).map((c, j) => <rect key={j} x={12 + j * 18} y={28} width={16} height={16} rx={3} fill={c} stroke={DESIGN_MAP_COLOUR.swatchEdge} />)}
+              {r.palette.slice(0, 8).map((c, j) => <rect key={j} x={12 + j * 18} y={32} width={16} height={16} rx={3} fill={c} stroke={DESIGN_MAP_COLOUR.swatchEdge} />)}
               {/* A picture is served once a stored ray shows it; until its save lands it is a blank frame, not a broken one. */}
               {r.images.slice(0, 3).map((im, j) => (stored.has(im.sha256)
-                ? <image key={im.sha256} href={pictureUrl(im.sha256)} x={12 + j * 50} y={r.palette.length > 0 ? 50 : 30} width={44} height={36} preserveAspectRatio="xMidYMid slice" />
-                : <rect key={im.sha256} x={12 + j * 50} y={r.palette.length > 0 ? 50 : 30} width={44} height={36} rx={4} fill={DESIGN_COLOUR.unset} />))}
+                ? <image key={im.sha256} href={pictureUrl(im.sha256)} x={12 + j * 50} y={r.palette.length > 0 ? 54 : 34} width={44} height={36} preserveAspectRatio="xMidYMid slice" />
+                : <rect key={im.sha256} x={12 + j * 50} y={r.palette.length > 0 ? 54 : 34} width={44} height={36} rx={4} fill={DESIGN_COLOUR.unset} />))}
             </g>
           </g>
         );
@@ -134,8 +136,8 @@ function MapDrawing({ rays, sel, view, stored, onSel }: {
       {view.skin !== null || view.sub.startsWith('On screen')
         ? <><circle cx={MX} cy={MY - 30} r={16} fill={view.skin ?? DESIGN_COLOUR.unset} /><rect x={MX - 26} y={MY - 8} width={52} height={44} rx={14} fill={centreColour} /></>
         : <rect x={MX - 30} y={MY - 34} width={60} height={40} rx={8} fill={centreColour} />}
-      <text x={MX} y={MY + 56} textAnchor="middle" style={{ font: '600 15px Antonio', letterSpacing: '.06em', fill: DESIGN_COLOUR.ink }} data-testid="dm-map-centre">{cut(view.name, 26)}</text>
-      <text x={MX} y={MY + 72} textAnchor="middle" style={{ font: "500 10px 'JetBrains Mono'", fill: DESIGN_MAP_COLOUR.sub }}>{cut(view.sub, 26)}</text>
+      <text x={MX} y={MY + 58} textAnchor="middle" style={{ font: '600 18px Antonio', letterSpacing: '.06em', fill: DESIGN_COLOUR.ink }} data-testid="dm-map-centre">{cut(view.name, 20)}</text>
+      <text x={MX} y={MY + 76} textAnchor="middle" style={{ font: "500 12px 'JetBrains Mono'", fill: DESIGN_MAP_COLOUR.sub }}>{cut(view.sub, 22)}</text>
     </svg>
   );
 }
@@ -347,7 +349,7 @@ function DesignMap(): React.ReactElement {
                   </div>
                   <div className="sr-fld">
                     <label id="dm-length">Length</label>
-                    <div className="sr-seg" role="group" aria-labelledby="dm-length">
+                    <div className="sr-seg" role="group" aria-labelledby="dm-length" style={{ flexWrap: 'nowrap', alignSelf: 'start' }}>
                       {DESIGN_MAP_LENGTHS.map((n) => (
                         <button key={n} type="button" className={r.length === n ? 'sr-on' : ''} aria-pressed={r.length === n} disabled={readOnly}
                           onClick={() => editRay(r.id, { length: n }, true)}>{n}</button>
