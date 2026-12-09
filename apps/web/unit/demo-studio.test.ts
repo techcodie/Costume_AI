@@ -38,7 +38,7 @@ const FORBIDDEN: RegExp[] = [
 const RETIRED: readonly RegExp[] = [
   /speaker/i, /scene boundar/i, /\bchapter\b/i, /look ?books?\b/i, /accountant/i, /letterhead/i, /approve,? (?:or )?reject/i,
   /period military|royal court|earth tones/i, /converts? between/i, /shoot day/i, /image boards?/i,
-  /% match/i, /running total/i, /\bpatch(?:es)?\b/i, /issue (?:them |it )?to (?:a )?scenes?/i, /category fills itself/i,
+  /% match/i, /\bpatch(?:es)?\b/i, /issue (?:them |it )?to (?:a )?scenes?/i, /category fills itself/i,
   /drafts? the (?:proposal|MOU)/i, /AI drafts/i, /AI suggests/i, /the AI reads/i, /in one tap/i,
   /in the same screens/i, /\bsynced\b/i, /credits? per image/i,
 ];
@@ -54,7 +54,7 @@ const COPY: readonly string[] = [
 
 /*
  * What the page presents as WORKING: every demo with a stage, the modules and the banner. A Coming soon demo's line
- * names what is missing ("One wish list with a running total is not built yet"), so the retired-phrase scan, which
+ * names what is missing ("Drafting an MOU is not built yet"), so the retired-phrase scan, which
  * matches words and cannot read a negation, does not run over it: the line is the honest denial, not the claim.
  */
 const CLAIMS: readonly string[] = [
@@ -91,7 +91,7 @@ describe('the claims the check of the app found false do not come back', () => {
     expect(hits).toEqual([]);
   });
   it('the retired scan is live: his own sentences are caught', () => {
-    for (const his of ['Heart anything in the shop, marketplace or gigs. Your wish list gathers it with a running total.', 'Pieces that fit the palette, each scored for the scene: 94% match.']) {
+    for (const his of ['The AI drafts the proposal for you.', 'Pieces that fit the palette, each scored for the scene: 94% match.']) {
       expect(RETIRED.some((r) => r.test(his)), his).toBe(true);
     }
   });
@@ -132,7 +132,7 @@ describe('the modules and the demos', () => {
   });
   it('a Coming soon demo has no steps and no stage, and says it is not built', () => {
     const soon = DEMOS.filter((d) => d.status === 'soon');
-    expect(soon.map((d) => d.id).sort()).toEqual(['gg-wishlist', 'pp-mou']);
+    expect(soon.map((d) => d.id).sort()).toEqual(['pp-mou']);
     for (const d of soon) {
       expect('steps' in d, d.id).toBe(false);
       expect(Object.keys(STAGES), d.id).not.toContain(d.id);

@@ -158,6 +158,8 @@ export const STUDIO_TOP: Readonly<Record<string, StudioMenu>> = {
       item('Hire talent', 'users', 'People offering services', '/gigs?tab=services', 'gigs'),
       item('Offer your services', 'user', 'List your skills and rates', '/gigs?tab=services&offer=1', 'gigs'),
       item('My gigs', 'star', 'Posted and applied', '/gigs?tab=mine', 'gigs'),
+      // His Wish list (0186): what was hearted in the shop, the marketplace and gigs, with a running total.
+      item('Wish list', 'heart', 'Everything hearted, with a running total', '/wishlist', 'wishlist'),
     ],
   },
   mkt: {

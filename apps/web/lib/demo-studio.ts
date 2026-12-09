@@ -78,8 +78,7 @@ export const DEMO_GROUPS = [
   { key: 'cp', name: 'Components', colour: '#b3123f', icon: 'shirt', side: ['Types of garments', 'Types of embroideries', 'Types of prints', 'Accessories', 'Types of fabrics', 'Footwear & headwear', 'Jewellery & ornaments', 'Colours & dyes'] },
   { key: 'sh', name: 'Shop and Marketplace', colour: '#0f8f57', icon: 'cart', side: ['Instagram sellers', 'Brands', 'Browse', 'Sell', 'Rent'] },
   { key: 'co', name: 'Community', colour: '#2563eb', icon: 'users', side: ['Discussion room', 'Moodboards', 'Designer directory', 'Size Universe'] },
-  /* His Wish list is not built. */
-  { key: 'gg', name: 'Freelance gigs', colour: '#a21caf', icon: 'send', side: ['Find work', 'Leads', 'Hire talent', 'My gigs', 'Post a requirement', 'Offer your services'] },
+  { key: 'gg', name: 'Freelance gigs', colour: '#a21caf', icon: 'send', side: ['Find work', 'Leads', 'Hire talent', 'My gigs', 'Post a requirement', 'Offer your services', 'Wish list'] },
   { key: 'ai', name: 'Costume AI research', colour: '#b3123f', icon: 'spark', side: ['Costume AI research', 'Image output', 'Library', 'Closet', 'Articles & knowledge'] },
   /* MOU with AI and a team inbox are not built. */
   { key: 'pp', name: 'Notepad and proposals', colour: '#0e7490', icon: 'notepad', side: ['Notepad', 'Send proposal', 'Proposal templates'] },
@@ -487,9 +486,15 @@ const DEMO_LIST = [
     open: { href: '/leads', label: 'Leads' },
   },
   {
-    id: 'gg-wishlist', group: 'gg', tab: 'Wish list', title: 'Wish list', status: 'soon', where: 'Freelance gigs → Wish list',
-    text: 'One wish list with a running total is not built yet. Today shop products and marketplace listings save to My Library, in a folder such as Wishlist.',
-    near: { href: '/library?folder=saved-products', label: 'Saved products' },
+    id: 'gg-wishlist', group: 'gg', tab: 'Wish list', title: 'Wish list', status: 'built', side: 'Wish list', where: 'Freelance gigs → Wish list',
+    text: 'Heart anything in the shop, marketplace or gigs. Your wish list gathers it with a running total.',
+    steps: [
+      step('Heart what you like', 'A piece in the Shop or the Marketplace, a design customization, or a gig on Find work.'),
+      step('One list for everything', 'Everything hearted, newest first, each with its price as the seller set it now.'),
+      step('A running total', 'Added up from what can be bought; a gig’s pay or a day’s rent is shown and counted aside, never as nought.'),
+      step('Move it to the project', 'Pick items and a production: each lands once in its budget, and you are told how many were added.'),
+    ],
+    open: { href: '/wishlist', label: 'Wish list' },
   },
 
   /* ---- Costume AI research ---- */

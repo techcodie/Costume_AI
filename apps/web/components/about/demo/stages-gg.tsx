@@ -5,9 +5,12 @@
  * matches gigs to a person; an applicant sees the status on the card, not a
  * notification. His Leads is a studio's own pipeline (0185): four columns,
  * a card moved by its lead, each column's total and Won this month added up
- * from the leads; a lead with no value says so.
+ * from the leads; a lead with no value says so. His Wish list (0186) gathers
+ * what was hearted in the shop, the marketplace and gigs: a gig's pay is words
+ * and is counted as no price, a rental's day rate is shown and never added, and
+ * the move into a production's budget says how many items it added.
  */
-import { Av, Btn, Count, Head, Lb, S, Tg, Tile, Typed, css } from './stage';
+import { Av, Btn, Count, Head, Ik, Lb, S, Tg, Tile, Typed, css } from './stage';
 
 const APPLICANTS = [['Lakshmi Works', 'Done zardozi on period coats before.', '#7a3cff'], ['Hasan Karigar', 'Free from the second week.', '#c2410c'], ['Zari House', 'Two of us can start.', '#0f8f57']] as const;
 
@@ -107,6 +110,58 @@ export function GgLeads(): React.ReactElement {
       <S className="sv-row" s="2" style={{ gap: 8 }}>
         <Btn tone="l" c="2">Quoted →</Btn><span className="sv-sm">Drag a card to the next column, or use its buttons</span>
       </S>
+    </div>
+  );
+}
+
+/* Sample hearted things: title, where it was hearted, the price as the list says it, and whether it is added up. */
+const WISHED = [
+  ['Banarasi silk, six metres', 'Marketplace', '₹12,500', true, '#7a3cff'],
+  ['Silk stole', 'Shop', '₹2,200', true, '#c2410c'],
+  ['Zardozi lehenga', 'Marketplace', '₹9,000', true, '#7a3cff'],
+  ['Period sherwani', 'Marketplace', '₹800 a day', false, '#7a3cff'],
+  ['Embroidery artist · Wedding sequence', 'Freelance gigs', 'No price · pay ₹2,500 a day', false, '#a21caf'],
+] as const;
+
+export function GgWishlist(): React.ReactElement {
+  return (
+    <div className="sv-col" style={{ height: 490, gap: 12 }}>
+      <Head l="FREELANCE GIGS" t="Wish list" r={(
+        <S as="span" className="sv-row" s="0" style={{ gap: 8 }}>
+          {['Shop', 'Marketplace', 'Gigs'].map((w, i) => (
+            <S key={w} as="span" className="sv-row" h="0" c={i === 1 ? '0' : undefined} style={css({ gap: 4, color: '#a21caf' })}><Ik n="heart" /><span className="sv-sm">{w}</span></S>
+          ))}
+        </S>
+      )} />
+      <div className="sv-g2" style={{ gridTemplateColumns: '1.6fr 1fr', gap: 12, flex: 1 }}>
+        <div className="sv-col" style={{ gap: 8 }}>
+          {WISHED.map(([title, from, price, counted, colour], i) => (
+            <S key={title} className="sv-c sv-t sv-row" s="1" style={css({ '--sv-c': colour, gap: 10, transitionDelay: `${i * 0.12}s`, opacity: counted ? 1 : 0.75 })}>
+              <span style={{ color: '#a21caf' }}><Ik n="heart" /></span>
+              <div className="sv-fx">
+                <div className="sv-h" style={{ fontSize: 12.5 }}>{title}</div>
+                <div className="sv-row" style={{ gap: 6 }}>
+                  <span className="sv-sm">{from}</span>
+                  {counted ? <Tg col="#0f8f57" s="3">In Monsoon Letters budget</Tg> : null}
+                </div>
+              </div>
+              <div className={counted ? 'sv-mono' : 'sv-sm'}>{price}</div>
+            </S>
+          ))}
+        </div>
+        <S className="sv-c sv-col" s="2" h="2" style={css({ gap: 8 })}>
+          <Lb>RUNNING TOTAL</Lb>
+          <Count at={2} to={23700} pre="₹" />
+          <div className="sv-sm">Five items, three added up</div>
+          <div className="sv-sm">One has no price, not added</div>
+          <div className="sv-sm">One rental priced by the day, not added</div>
+          <S className="sv-col" s="3" style={{ gap: 8, marginTop: 'auto' }}>
+            <div className="sv-in" style={{ minHeight: 30 }}><span className="sv-sm">Production</span><b className="sv-fx">Monsoon Letters</b></div>
+            <Btn tone="c1" colour="#a21caf" c="3" h="3">Move three items to the budget</Btn>
+            <div className="sv-sm" style={{ color: '#0f8f57' }}>Three items added to Monsoon Letters budget.</div>
+          </S>
+        </S>
+      </div>
     </div>
   );
 }

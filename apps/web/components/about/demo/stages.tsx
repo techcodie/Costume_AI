@@ -9,7 +9,7 @@ import { CoDirectory, CoRooms } from './stages-co';
 import { CpEmbroideries, CpGarments, CpPrints } from './stages-cp';
 import { CsAudio, CsResearch, CsWrite } from './stages-cs';
 import { DsMapping, DsMerch, DsMoodMerch, DsPinterest, DsStyling } from './stages-ds';
-import { GgFind, GgHire, GgLeads } from './stages-gg';
+import { GgFind, GgHire, GgLeads, GgWishlist } from './stages-gg';
 import { MyCharacters, MyPlan, MyProjects, MySizes, MyVideo } from './stages-my';
 import { OpBilling, OpDirectory, OpInventory, OpVouchers } from './stages-op';
 import { PpNotepad, PpProposal, PpTemplates } from './stages-pp';
@@ -25,7 +25,7 @@ export const STAGES: { readonly [K in StagedDemoId]: () => React.ReactElement } 
   'cp-garments': CpGarments, 'cp-embroideries': CpEmbroideries, 'cp-prints': CpPrints,
   'sh-shop': ShShop, 'sh-browse': ShBrowse, 'sh-sell': ShSell, 'sh-rent': ShRent,
   'co-rooms': CoRooms, 'co-directory': CoDirectory,
-  'gg-hire': GgHire, 'gg-find': GgFind, 'gg-leads': GgLeads,
+  'gg-hire': GgHire, 'gg-find': GgFind, 'gg-leads': GgLeads, 'gg-wishlist': GgWishlist,
   'ai-research': AiResearch, 'ai-image': AiImage, 'ai-library': AiLibrary, 'ai-closet': AiCloset, 'ai-articles': AiArticles,
   'pp-notepad': PpNotepad, 'pp-proposal': PpProposal, 'pp-templates': PpTemplates,
 };

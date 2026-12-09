@@ -52,3 +52,31 @@ export function neighbours(stage: LeadStage): { back: LeadStage | null; next: Le
 
 /** "1 lead" / "3 leads", for a count the API gave. */
 export const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * A call to the studio's API that keeps the answer's `detail` with its `error` — "this production has no currency
+ * yet. Set the target budget, with its currency, first." says what to do, where the error alone does not.
+ */
+export async function deal<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
+  try {
+    const r = await fetch(path, { method, cache: 'no-store', ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) });
+    const answer = (r.status === 204 ? {} : await r.json().catch(() => ({}))) as { error?: string; detail?: string };
+    if (!r.ok) {
+      const error = answer.error === undefined ? `The studio answered ${r.status}.` : answer.error.replace(/^./, (c) => c.toUpperCase());
+      return { ok: false, error: answer.detail === undefined ? error : `${error.replace(/\.?$/, '.')} ${answer.detail}` };
+    }
+    return { ok: true, value: answer as T };
+  } catch {
+    return { ok: false, error: 'The studio could not be reached.' };
+  }
+}
+
+/** What a wish-list price says: what it is for, never a nought for a price nobody gave. */
+export interface WishPrice { kind: 'each' | 'from' | 'per_day' | 'none'; minor: number | null; currency: string | null; words: string | null }
+export function priceWords(p: WishPrice): string {
+  const money = p.minor === null ? null : rupees(p.minor, p.currency);
+  if (p.kind === 'none' || money === null) return p.words === null ? 'No price' : `No price · pay ${p.words}`;
+  if (p.kind === 'per_day') return `${money} a day`;
+  if (p.kind === 'from') return `from ${money} a piece`;
+  return p.minor === 0 ? 'Free' : money;
+}

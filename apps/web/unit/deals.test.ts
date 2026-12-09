@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { moneyLine, neighbours, paiseOf, plural, typedOf } from '../lib/deals';
+import { moneyLine, neighbours, paiseOf, plural, priceWords, typedOf } from '../lib/deals';
 
 describe('paiseOf', () => {
   it('reads rupees as a person types them, into paise', () => {
@@ -42,5 +42,17 @@ describe('neighbours', () => {
   it('plural says one or many', () => {
     expect(plural(1, 'lead', 'leads')).toBe('1 lead');
     expect(plural(0, 'lead', 'leads')).toBe('0 leads');
+  });
+});
+
+describe('priceWords', () => {
+  it('says what a price is for, and says no price rather than nought', () => {
+    expect(priceWords({ kind: 'each', minor: 1_250_000, currency: 'INR', words: null })).toBe('₹12,500');
+    expect(priceWords({ kind: 'from', minor: 229_000, currency: 'INR', words: null })).toBe('from ₹2,290 a piece');
+    expect(priceWords({ kind: 'per_day', minor: 80_000, currency: 'INR', words: null })).toBe('₹800 a day');
+    expect(priceWords({ kind: 'each', minor: 0, currency: 'INR', words: null })).toBe('Free');
+    expect(priceWords({ kind: 'none', minor: null, currency: null, words: '₹2,500 a day, negotiable' })).toBe('No price · pay ₹2,500 a day, negotiable');
+    expect(priceWords({ kind: 'none', minor: null, currency: null, words: null })).toBe('No price');
+    expect(priceWords({ kind: 'each', minor: 120_000, currency: 'USD', words: null })).toBe('USD 1,200');
   });
 });
