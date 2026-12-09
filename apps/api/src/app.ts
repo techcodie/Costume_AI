@@ -1027,7 +1027,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerMail(app, orgRoute, options.mail != null);
   registerSchedules(app, orgRoute, options.mail != null);
   // The teacher's Scene Research — the brain of Content Studio (3 December 2026).
-  registerSceneResearch(app, orgRoute);
+  registerSceneResearch(app, orgRoute, storage);
   const events = options.redisUrl === undefined || options.redisUrl === '' ? null : createEventBus(options.redisUrl);
   if (events !== null) {
     app.decorate('events', events);

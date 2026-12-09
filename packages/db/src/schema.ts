@@ -8208,6 +8208,36 @@ export const designAnatomy = pgTable('design_anatomy', {
   index('design_anatomy_org_project_idx').on(t.orgId, t.projectId),
 ]);
 
+/* 0184 · The design map (the first part of his Design Mapping): one idea drawn as a ray around one centre — a
+   character (its id with its production, which survives a re-parse) or a scene (its derived key). The id is minted
+   by the page when the idea is added; `position` is only the order around the centre. */
+export const designMapRays = pgTable('design_map_rays', {
+  id: uuid('id').primaryKey(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  /** 'character' or 'scene'. */
+  centreKind: text('centre_kind').notNull(),
+  characterId: uuid('character_id'),
+  /** p:/m:/a: — never a scenes row id. */
+  sceneKey: text('scene_key'),
+  position: smallint('position').notNull(),
+  idea: text('idea').notNull(),
+  colour: text('colour').notNull(),
+  /** dot, diamond, square, star, arrow. */
+  marker: text('marker').notNull(),
+  /** His "Length", 1–4. */
+  length: smallint('length').notNull(),
+  palette: text('palette').array().notNull().default(sql`'{}'::text[]`),
+  /** Up to three {sha256, mediaType}. */
+  images: jsonb('images').notNull().default(sql`'[]'::jsonb`),
+  note: text('note').notNull().default(''),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt,
+}, (t) => [
+  index('design_map_rays_org_project_idx').on(t.orgId, t.projectId),
+  foreignKey({ name: 'design_map_rays_character_fk', columns: [t.characterId, t.projectId], foreignColumns: [characters.id, characters.projectId] }).onDelete('cascade'),
+]);
+
 /* 0178 · sir's 7 December Marketplace: a rental request on a listing, by another studio or another member of the
    seller's own. The money is the database's (app.market_request_booking), from the listing's day rate and deposit and
    app.market_rental_rules(); booked dates are the accepted ones. Either party reads it; only the functions write it. */

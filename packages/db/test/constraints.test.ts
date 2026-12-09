@@ -10809,6 +10809,73 @@ describe('design mapping (0163)', () => {
   });
 });
 
+describe('the design map (0184): a ray around a character or a scene refuses its bad rows, by name', () => {
+  const KEY = `p:${'c'.repeat(32)}`;
+  const SHA = 'd'.repeat(64);
+  let n = 0;
+  /** A fresh production with one character for each case. */
+  const film = async (): Promise<{ projectId: string; characterId: string }> => {
+    n += 1;
+    const [p] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, ${`Design map rig ${n}`}) returning id`;
+    const projectId = p?.id ?? '';
+    const [c] = await sql<{ id: string }[]>`insert into characters (org_id, project_id, normalized, canonical_name)
+      values (${ORG}, ${projectId}, 'VESNA', 'Vesna') returning id`;
+    return { projectId, characterId: c?.id ?? '' };
+  };
+  const ray = (over: Record<string, unknown>) => async () => {
+    const f = await film();
+    const r: Record<string, unknown> = {
+      kind: 'character', character: f.characterId, scene: null, position: 0, idea: 'Colour story', colour: '#4a3a8a',
+      marker: 'dot', length: 2, palette: ['#4a3a8a', '#b9822a'], images: [{ sha256: SHA, mediaType: 'image/png' }], note: 'Cold blues until the thaw.',
+      ...over,
+    };
+    return sql`insert into design_map_rays (id, org_id, project_id, centre_kind, character_id, scene_key, position, idea, colour, marker, length, palette, images, note)
+      values (gen_random_uuid(), ${ORG}, ${f.projectId}, ${r['kind'] as string}, ${r['character'] as string | null}, ${r['scene'] as string | null},
+        ${r['position'] as number}, ${r['idea'] as string}, ${r['colour'] as string}, ${r['marker'] as string}, ${r['length'] as number},
+        ${sql.array(r['palette'] as string[])}::text[], ${JSON.stringify(r['images'])}::text::jsonb, ${r['note'] as string})`;
+  };
+
+  it('keeps a whole ray around a character and one around a scene, with no colours and no pictures too', async () => {
+    await expect(ray({})()).resolves.toBeDefined();
+    await expect(ray({ kind: 'scene', character: null, scene: KEY, marker: 'star', length: 4, palette: [], images: [], note: '' })()).resolves.toBeDefined();
+    await expect(ray({ scene: null, idea: 'Wear and age', position: 15, length: 1, marker: 'arrow' })()).resolves.toBeDefined();
+  });
+  it('refuses a centre of another kind, a ray with no centre, with both, and a scene named by row id', async () => {
+    await expectCheckViolation('design_map_rays_centre_kind_valid', ray({ kind: 'location' }));
+    await expectCheckViolation('design_map_rays_centre_whole', ray({ character: null }));
+    await expectCheckViolation('design_map_rays_centre_whole', ray({ scene: KEY }));
+    await expectCheckViolation('design_map_rays_centre_whole', ray({ kind: 'scene', character: null, scene: null }));
+    await expectCheckViolation('design_map_rays_centre_whole', ray({ kind: 'scene', character: null, scene: '7b6f1f0e-0000-4000-8000-000000000000' }));
+  });
+  it('refuses a place past sixteen rays, blank or sprawling words, a colour that is not hex, a marker and a length he does not draw', async () => {
+    await expectCheckViolation('design_map_rays_position_range', ray({ position: 16 }));
+    await expectCheckViolation('design_map_rays_position_range', ray({ position: -1 }));
+    await expectCheckViolation('design_map_rays_idea_usable', ray({ idea: '   ' }));
+    await expectCheckViolation('design_map_rays_idea_usable', ray({ idea: 'x'.repeat(61) }));
+    await expectCheckViolation('design_map_rays_colour_hex', ray({ colour: 'blue' }));
+    await expectCheckViolation('design_map_rays_colour_hex', ray({ colour: '#4A3A8A' }));
+    await expectCheckViolation('design_map_rays_marker_valid', ray({ marker: 'heart' }));
+    await expectCheckViolation('design_map_rays_length_range', ray({ length: 0 }));
+    await expectCheckViolation('design_map_rays_length_range', ray({ length: 5 }));
+    await expectCheckViolation('design_map_rays_note_bounded', ray({ note: 'x'.repeat(2001) }));
+  });
+  it('refuses a ninth colour, a colour that is not hex, and a NULL among them', async () => {
+    await expectCheckViolation('design_map_rays_palette_valid', ray({ palette: Array.from({ length: 9 }, () => '#123456') }));
+    await expectCheckViolation('design_map_rays_palette_valid', ray({ palette: ['#123456', 'teal'] }));
+    await expectCheckViolation('design_map_rays_palette_valid', ray({ palette: ['#123456', null] }));
+  });
+  it('refuses a fourth picture, a picture that is not a sha256 and an image type, extra keys, and pictures that are not a list', async () => {
+    const pic = { sha256: SHA, mediaType: 'image/png' };
+    await expectCheckViolation('design_map_rays_images_valid', ray({ images: [pic, pic, pic, pic] }));
+    await expectCheckViolation('design_map_rays_images_valid', ray({ images: [{ sha256: 'abc', mediaType: 'image/png' }] }));
+    await expectCheckViolation('design_map_rays_images_valid', ray({ images: [{ sha256: SHA, mediaType: 'text/html' }] }));
+    await expectCheckViolation('design_map_rays_images_valid', ray({ images: [{ sha256: SHA }] }));
+    await expectCheckViolation('design_map_rays_images_valid', ray({ images: [{ ...pic, url: 'https://example.com/x.png' }] }));
+    await expectCheckViolation('design_map_rays_images_valid', ray({ images: ['orgs/x/y'] }));
+    await expectCheckViolation('design_map_rays_images_valid', ray({ images: pic }));
+  });
+});
+
 describe('sir’s CMS, the overview and system (0172, 0173)', () => {
   it('a notes limit, extra storage and a backup request each refuse what cannot be one', async () => {
     const id = (await sql<{ id: string }[]>`insert into users (email) values ('limits-check@test') returning id`)[0]?.id ?? '';
@@ -12884,6 +12951,16 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['design_customizations', 'product_title', 'design_customizations_product_title_usable'],
     ['design_customizations', 'made_for', 'design_customizations_made_for_valid'],
     ['design_customizations', 'items', 'design_customizations_items_valid'],
+    // 0184: a ray's kind, place, words, colour, marker, reach, colours, pictures and note are read bare.
+    ['design_map_rays', 'centre_kind', 'design_map_rays_centre_kind_valid'],
+    ['design_map_rays', 'position', 'design_map_rays_position_range'],
+    ['design_map_rays', 'idea', 'design_map_rays_idea_usable'],
+    ['design_map_rays', 'colour', 'design_map_rays_colour_hex'],
+    ['design_map_rays', 'marker', 'design_map_rays_marker_valid'],
+    ['design_map_rays', 'length', 'design_map_rays_length_range'],
+    ['design_map_rays', 'palette', 'design_map_rays_palette_valid'],
+    ['design_map_rays', 'images', 'design_map_rays_images_valid'],
+    ['design_map_rays', 'note', 'design_map_rays_note_bounded'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -15480,6 +15557,19 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        */
       'proposals_title_usable', 'proposals_template_known', 'proposals_body_pages_list', 'proposals_body_saved_whole',
       'proposals_watermark_known', 'proposals_signing_checks_known',
+      /*
+       * 0184 · the design map's rays. The kind, position, idea, colour, marker, length, palette, images and note are
+       * NOT NULL (pinned above), so each is a bare total predicate. THE ONE WITH A REAL NULL CASE is the centre: a
+       * ray names a character OR a scene, so both columns are nullable, and every arm of centre_whole says IS NULL or
+       * IS NOT NULL about both before it compares the key's shape — a ray with neither, or with both, is FALSE, not
+       * UNKNOWN. The palette refuses a NULL element first (array_to_string skips one); the images are judged by
+       * app.design_map_images_valid, which CASEs on jsonb_typeof and compares with IS DISTINCT FROM. One refusal test
+       * each below, and a test watching a whole ray of each kind be accepted.
+       */
+      'design_map_rays_centre_kind_valid', 'design_map_rays_centre_whole', 'design_map_rays_position_range',
+      'design_map_rays_idea_usable', 'design_map_rays_colour_hex', 'design_map_rays_marker_valid',
+      'design_map_rays_length_range', 'design_map_rays_palette_valid', 'design_map_rays_images_valid',
+      'design_map_rays_note_bounded',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
