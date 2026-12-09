@@ -33,8 +33,10 @@ async function loadInitial(): Promise<{ data: DesignRequestListResponse | null; 
 async function loadProjectTitle(session: Awaited<ReturnType<typeof readSession>>): Promise<string | null> {
   if (session === null) return null;
   const result = await loadProjectTitles(session);
-  if (!result.ok) return session.projectId;
-  return result.value.find((p) => p.id === session.projectId)?.title ?? session.projectId;
+  /* Never the project's id: a production account whose list did not hold the pinned project read
+     "dec0de00-…" in the page's head (the UI sweep, 9 December 2026). */
+  if (!result.ok) return 'This production';
+  return result.value.find((p) => p.id === session.projectId)?.title ?? 'This production';
 }
 
 export default async function DesignRequestsPage(): Promise<React.ReactElement> {
