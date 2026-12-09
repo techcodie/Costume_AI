@@ -2349,7 +2349,13 @@ a.sidebar__new-project { text-decoration: none; }
 .plan__settings p { margin: 0; font-size: 13.5px; color: var(--ink-body); }
 .plan__facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; font-size: 13.5px; }
 .plan__facts dt { color: var(--ink-muted); font-weight: 600; }
-.plan__facts dd { margin: 0; color: var(--ink); }
+.plan__facts dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+/* Phone: "help@costumedesigner.live" beside its label ran past the card (the UI sweep, 9 December 2026). The label
+   stands over its value instead. */
+@media (max-width: 480px) {
+  .plan__facts { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
+  .plan__facts .care__row + .care__row dt { margin-top: 8px; }
+}
 .care__row { display: contents; }
 
 /* ── Look reviews: a look reviewed on its picture, in numbered rounds (Update 4, Phase 8) ── */

@@ -151,3 +151,15 @@ test('signed out, /care gives the addresses and hours above the sign-in panel, a
   await expect(page.locator('[data-testid="care-contact"][data-contact="hours"]')).toContainText(DESIGN.hours);
   await expect(page.getByTestId('care-strip-care')).toHaveCount(0);
 });
+
+test('on a phone the addresses stay inside their card', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/care');
+  await expect(page.getByTestId('care-contact')).toHaveCount(3);
+  // Beside its label, the designer help address ran past the card's right edge, though not past the window's, so
+  // this measures against the card (the UI sweep, 9 December 2026).
+  await expect.poll(() => page.getByTestId('care-reach').evaluate((card) => {
+    const edge = card.getBoundingClientRect().right;
+    return Array.from(card.querySelectorAll('a, dd, dt')).filter((el) => el.getBoundingClientRect().right > edge + 1).map((el) => el.textContent);
+  })).toEqual([]);
+});
