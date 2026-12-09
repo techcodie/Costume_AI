@@ -283,6 +283,9 @@
 .sv-root .pageshell__svhead ~ * .pv-head__title::after, .sv-root .pageshell__svhead ~ .pv-head .pv-head__title::after { display: none; }
 .sv-root .pageshell__svhead ~ * .pv-head__line, .sv-root .pageshell__svhead ~ .pv-head .pv-head__line { margin-top: 2px; }
 
+/* Website fonts: the hero's line is an h2 under the page head's h1 (one h1 a page), drawn as his h1 was. */
+.sv-fn-hero h2 { font: 400 38px/1.1 'Instrument Serif', Georgia, serif; margin: 4px 0 6px; }
+
 /* THE SIDE MENU'S ACCOUNT LINE: the role, Sign out and the plan in one row of about 255px, in a menu with 230px for
    them. Each squeezed instead: "Sign out" broke over two lines and the plan's "›" stood on a line of its own, on every
    page (the UI sweep, 9 December 2026). Each stays whole, and whatever does not fit moves to a second line. */

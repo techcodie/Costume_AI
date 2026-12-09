@@ -50,7 +50,8 @@ export function WebsiteFonts(): React.ReactElement {
       <div className="sv-fn-hero">
         <div>
           <small>WEBSITE FONTS</small>
-          <h1>Every font on the site, category by category</h1>
+          {/* The page head already says "Website fonts" in his h1; this is the hero's line under it, so one h1 a page. */}
+          <h2>Every font on the site, category by category</h2>
           <p>See what is used today, or pick a replacement and watch the whole site change.</p>
         </div>
       </div>
