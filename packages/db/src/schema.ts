@@ -8623,3 +8623,74 @@ export const mouShares = pgTable('mou_shares', {
   primaryKey({ name: 'mou_shares_pk', columns: [t.draftId, t.userId] }),
   index('mou_shares_user_idx').on(t.userId),
 ]);
+
+/* 0189 · sir's 10 December Look studio: a prompt per look (review → edit → lock; the locked ones are the Prompt
+   library), the look drawn from it (with the actor photo it was tried on over), and the folder of looks. */
+export const lookPrompts = pgTable('look_prompts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  sceneKey: text('scene_key').notNull(),
+  characterId: uuid('character_id').notNull(),
+  costumeId: uuid('costume_id').references(() => costumes.id, { onDelete: 'set null' }),
+  referenceLabel: text('reference_label').notNull(),
+  lookNumber: smallint('look_number').notNull(),
+  body: text('body').notNull(),
+  edited: boolean('edited').notNull(),
+  lockedAt: timestamp('locked_at', { withTimezone: true }),
+  lockedBy: uuid('locked_by').references(() => users.id, { onDelete: 'restrict' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  unique('look_prompts_id_project_unique').on(t.id, t.projectId),
+  unique('look_prompts_one_number').on(t.projectId, t.sceneKey, t.characterId, t.lookNumber),
+  index('look_prompts_org_project_idx').on(t.orgId, t.projectId),
+  foreignKey({ name: 'look_prompts_character_fk', columns: [t.characterId, t.projectId], foreignColumns: [characters.id, characters.projectId] }).onDelete('cascade'),
+  check('look_prompts_scene_key_shape', sql`${t.sceneKey} is not null and ${t.sceneKey} ~ '^(p:[0-9a-f]{32}|m:[0-9a-f]{16}|a:[0-9]+)$'`),
+  check('look_prompts_reference_usable', sql`${t.referenceLabel} is not null and btrim(${t.referenceLabel}) <> '' and length(${t.referenceLabel}) <= 200`),
+  check('look_prompts_number_range', sql`${t.lookNumber} is not null and ${t.lookNumber} between 1 and 99`),
+  check('look_prompts_body_usable', sql`${t.body} is not null and btrim(${t.body}) <> '' and length(${t.body}) <= 4000`),
+  check('look_prompts_lock_whole', sql`(${t.lockedAt} is null and ${t.lockedBy} is null) or (${t.lockedAt} is not null and ${t.lockedBy} is not null)`),
+]);
+
+export const lookRenders = pgTable('look_renders', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  promptId: uuid('prompt_id').notNull(),
+  fileId: uuid('file_id').notNull().references(() => orgFiles.id, { onDelete: 'restrict' }),
+  source: text('source').notNull(),
+  generationId: uuid('generation_id').references(() => imageGenerations.id, { onDelete: 'restrict' }),
+  prompt: text('prompt').notNull(),
+  tryonPhotoKey: text('tryon_photo_key'),
+  triedOnAt: timestamp('tried_on_at', { withTimezone: true }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  unique('look_renders_id_project_unique').on(t.id, t.projectId),
+  unique('look_renders_one_per_prompt').on(t.promptId),
+  index('look_renders_org_project_idx').on(t.orgId, t.projectId),
+  foreignKey({ name: 'look_renders_prompt_fk', columns: [t.promptId, t.projectId], foreignColumns: [lookPrompts.id, lookPrompts.projectId] }).onDelete('cascade'),
+  check('look_renders_source_whole', sql`(${t.source} is not null and ${t.source} = 'image_service' and ${t.generationId} is not null)
+    or (${t.source} is not null and ${t.source} = 'sample_art' and ${t.generationId} is null)`),
+  check('look_renders_prompt_usable', sql`${t.prompt} is not null and btrim(${t.prompt}) <> '' and length(${t.prompt}) <= 4000`),
+  check('look_renders_tryon_whole', sql`(${t.tryonPhotoKey} is null and ${t.triedOnAt} is null)
+    or (${t.tryonPhotoKey} is not null and ${t.triedOnAt} is not null
+      and ${t.tryonPhotoKey} ~ '^orgs/[0-9a-f-]{36}/projects/[0-9a-f-]{36}/[0-9a-f]{64}$')`),
+]);
+
+export const lookBoardItems = pgTable('look_board_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  renderId: uuid('render_id').notNull(),
+  variant: text('variant').notNull(),
+  addedBy: uuid('added_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  unique('look_board_items_one_each').on(t.renderId, t.variant),
+  index('look_board_items_org_project_idx').on(t.orgId, t.projectId),
+  foreignKey({ name: 'look_board_items_render_fk', columns: [t.renderId, t.projectId], foreignColumns: [lookRenders.id, lookRenders.projectId] }).onDelete('cascade'),
+  check('look_board_items_variant_valid', sql`${t.variant} is not null and ${t.variant} in ('look', 'box')`),
+]);
