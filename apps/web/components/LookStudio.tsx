@@ -657,7 +657,7 @@ export function LookStudio({ initial, initialStep, initialScene, projectId }: {
             <div className="s10l-sub" data-testid="ls-folder-count">Mood board folder · {data.board.length} item{data.board.length === 1 ? '' : 's'} from {order.length} scene{order.length === 1 ? '' : 's'}</div>
           </div>
           <span className="s10l-sp" />
-          <button type="button" className="s10l-btn" data-testid="ls-share-folder" disabled={folder.length === 0} onClick={() => setModal({ kind: 'share', items: folder.slice(0, 8) })}>↗ Share folder</button>
+          <button type="button" className="s10l-btn" data-testid="ls-share-folder" disabled={folder.length === 0} onClick={() => setModal({ kind: 'share', items: folder })}>↗ Share folder</button>
         </div>
         {order.length === 0 ? <div className="s10l-bx s10l-empty">Nothing here yet. Push selected looks from Looks generated.</div> : order.map((key) => {
           const s = sceneOf.get(key);
@@ -730,7 +730,7 @@ export function LookStudio({ initial, initialStep, initialScene, projectId }: {
       <div className="s10l-inner">
         <div className="s10l-hd">
           <h1>Scene Studio</h1>
-          <small data-testid="ls-head">{data.title} · {data.scenes.length} scenes · {characterLooks} character looks</small>
+          <small data-testid="ls-head">{data.title} · {data.scenes.length} {data.scenes.length === 1 ? 'scene' : 'scenes'} · {characterLooks} character {characterLooks === 1 ? 'look' : 'looks'}</small>
           <span className="s10l-sp" />
           <button type="button" className="s10l-btn is-w" data-testid="ls-library-open" onClick={() => setModal({ kind: 'library' })}>▤ Prompt library · {lockedCount}</button>
         </div>
