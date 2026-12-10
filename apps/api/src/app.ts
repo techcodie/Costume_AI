@@ -94,6 +94,7 @@ import { registerSizeUniverse } from './routes/size-universe.js';
 import { registerAsk } from './routes/ask.js';
 import { registerImageGenerations } from './routes/image-generations.js';
 import { registerHairstyles } from './routes/hairstyles.js';
+import { registerLookStudio } from './routes/look-studio.js';
 import { registerTranscription } from './routes/transcription.js';
 import { registerStockPictures } from './routes/stock-pictures.js';
 // PROPOSAL — Courier Partners' Shiprocket connection (preview36 completion). Migration 0138.
@@ -1108,6 +1109,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerImageGenerations(app, orgRoute, storage);
   // preview36 completion: the AI hairstyle generator, through the same image generation and monthly allowance.
   registerHairstyles(app, orgRoute, storage);
+  // Sir's 10 December Look studio (0189): prompts per look, the look drawn from one, a try-on, and the folder of looks.
+  registerLookStudio(app, orgRoute, storage);
   // Update 5, Prompt 10: automatic transcription of uploaded videos, run after the request that queues it.
   {
     const config = options.transcription ?? readTranscribeConfig(process.env);

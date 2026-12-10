@@ -398,6 +398,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/scene/character',
   // Scene Studio's costume flow: every character across every scene.
   '/scene/flow',
+  // Scene Studio's fifth view, sir's 10 December Look studio.
+  '/scene/looks',
   // Designer Home (Prompt 5).
   '/designer', '/designer/research', '/designer/clients', '/designer/closet',
   '/designer/brands', '/designer/shops', '/designer/articles',

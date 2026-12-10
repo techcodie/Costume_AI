@@ -15620,6 +15620,15 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'video_analysis_frames_at_range', 'video_analysis_frames_speaker_usable', 'video_analysis_frames_look_range',
       'video_analysis_frames_garments_valid', 'video_analysis_frames_era_usable', 'video_analysis_frames_remark_usable',
       'video_analysis_wish_folders_name_usable', 'video_analysis_wish_items_one_thing',
+      /*
+       * 0189 · sir's 10 December Look studio. Every NOT NULL column a CHECK reads says IS NOT NULL first, so none
+       * leans on a NOT NULL elsewhere. "lock whole" and "tryon whole" decide both columns with IS [NOT] NULL in each
+       * arm before the key's shape is compared, so a lock with nobody named, or a try-on with no photo, is FALSE, not
+       * UNKNOWN. "source whole" decides the NOT NULL source first in each arm. One refusal test each below.
+       */
+      'look_prompts_scene_key_shape', 'look_prompts_reference_usable', 'look_prompts_number_range', 'look_prompts_body_usable',
+      'look_prompts_lock_whole', 'look_renders_source_whole', 'look_renders_prompt_usable', 'look_renders_tryon_whole',
+      'look_board_items_variant_valid',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
@@ -16041,5 +16050,70 @@ describe("sir's 10 December Video Analysis (0188): names, scenes, frames and the
     })()).resolves.toBeDefined();
     const [row] = await sql<{ n: number }[]>`select count(*)::int as n from video_analysis_frames where analysis_id = ${a}`;
     expect(row?.n).toBe(2);
+  });
+});
+
+describe("sir's 10 December Look studio (0189): a prompt, its look and a folder item refuse their bad rows, by name", () => {
+  const KEY = `p:${'a'.repeat(32)}`;
+  let number = 0;
+  const prompt = (over: Record<string, unknown> = {}) => () => {
+    number += 1;
+    return sql`insert into look_prompts ${sql({
+      org_id: ORG, project_id: projectId, scene_key: KEY, character_id: characterId, reference_label: 'costume 1 of 2',
+      look_number: number, body: 'A costume reference: a wool overcoat over a grey knit, plain white background.', edited: false,
+      locked_at: null, locked_by: null, created_by: userId, ...over,
+    } as Record<string, string>)} returning id`;
+  };
+  const promptId = async (): Promise<string> => ((await prompt()()) as unknown as { id: string }[])[0]?.id ?? '';
+  const fileId = async (): Promise<string> => {
+    const [f] = await sql<{ id: string }[]>`insert into org_files (org_id, project_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, ${projectId}, 'picture', ${`orgs/${ORG}/projects/${projectId}/${'b'.repeat(64)}`}, ${'b'.repeat(64)}, 10, 'image/png', 'look.png', ${userId}) returning id`;
+    return f?.id ?? '';
+  };
+  const render = (prompt: string, file: string, over: Record<string, unknown> = {}) => () => sql`insert into look_renders ${sql({
+    org_id: ORG, project_id: projectId, prompt_id: prompt, file_id: file, source: 'sample_art', generation_id: null,
+    prompt: 'A costume reference, plain white background.', tryon_photo_key: null, tried_on_at: null, created_by: userId, ...over,
+  } as Record<string, string>)} returning id`;
+  const PHOTO = `orgs/${ORG}/projects/${'c'.repeat(8)}-cccc-4ccc-8ccc-${'c'.repeat(12)}/${'d'.repeat(64)}`;
+
+  it('a prompt names its scene by a derived key, has a reference, a look number from 1 to 99 and words', async () => {
+    await expectCheckViolation('look_prompts_scene_key_shape', prompt({ scene_key: sceneId }));
+    await expectCheckViolation('look_prompts_scene_key_shape', prompt({ scene_key: 'p:short' }));
+    await expectCheckViolation('look_prompts_reference_usable', prompt({ reference_label: '  ' }));
+    await expectCheckViolation('look_prompts_reference_usable', prompt({ reference_label: 'r'.repeat(201) }));
+    await expectCheckViolation('look_prompts_number_range', prompt({ look_number: 0 }));
+    await expectCheckViolation('look_prompts_number_range', prompt({ look_number: 100 }));
+    await expectCheckViolation('look_prompts_body_usable', prompt({ body: '   ' }));
+    await expectCheckViolation('look_prompts_body_usable', prompt({ body: 'b'.repeat(4001) }));
+  });
+
+  it('a locked prompt names who and when; a prompt in review names neither', async () => {
+    await expectCheckViolation('look_prompts_lock_whole', prompt({ locked_at: new Date() }));
+    await expectCheckViolation('look_prompts_lock_whole', prompt({ locked_by: userId }));
+  });
+
+  it('a look is the image service’s with its receipt, or the sample’s with none, keeps the words sent, and a try-on keeps its photo', async () => {
+    const file = await fileId();
+    await expectCheckViolation('look_renders_source_whole', render(await promptId(), file, { source: 'image_service' }));
+    await expectCheckViolation('look_renders_source_whole', render(await promptId(), file, { source: 'painted' }));
+    await expectCheckViolation('look_renders_prompt_usable', render(await promptId(), file, { prompt: ' ' }));
+    await expectCheckViolation('look_renders_tryon_whole', render(await promptId(), file, { tried_on_at: new Date() }));
+    await expectCheckViolation('look_renders_tryon_whole', render(await promptId(), file, { tryon_photo_key: PHOTO }));
+    await expectCheckViolation('look_renders_tryon_whole', render(await promptId(), file, { tryon_photo_key: 'somewhere/else.png', tried_on_at: new Date() }));
+  });
+
+  it('a folder item is the look or the look tried on', async () => {
+    const [r] = (await render(await promptId(), await fileId())()) as unknown as { id: string }[];
+    await expectCheckViolation('look_board_items_variant_valid', () => sql`insert into look_board_items (org_id, project_id, render_id, variant, added_by)
+      values (${ORG}, ${projectId}, ${r?.id ?? ''}, 'poster', ${userId})`);
+  });
+
+  it('a whole prompt, a locked one, a sample look tried on and a folder item are accepted, so each refusal above is its CHECK', async () => {
+    await expect(prompt({ locked_at: new Date(), locked_by: userId, edited: true })()).resolves.toBeDefined();
+    const [r] = (await render(await promptId(), await fileId(), { tryon_photo_key: PHOTO, tried_on_at: new Date() })()) as unknown as { id: string }[];
+    await expect(sql`insert into look_board_items (org_id, project_id, render_id, variant, added_by)
+      values (${ORG}, ${projectId}, ${r?.id ?? ''}, 'box', ${userId})`).resolves.toBeDefined();
+    const [n] = await sql<{ n: number }[]>`select count(*)::int as n from look_board_items where render_id = ${r?.id ?? ''}`;
+    expect(n?.n).toBe(1);
   });
 });
