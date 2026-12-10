@@ -146,6 +146,7 @@
   position: absolute; left: 0; right: 0; bottom: 0; padding: var(--space-md) var(--space-lg);
   background: var(--overlay-scrim); color: var(--on-accent);
   display: flex; flex-direction: column;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .6);
 }
 .tlib__name b { font-family: var(--font-serif); font-size: var(--size-title); font-weight: 400; overflow-wrap: anywhere; }
 .tlib__name small { font-size: var(--size-micro); }
@@ -439,7 +440,7 @@ a.dhome__jump-tile:hover { border-color: var(--ink-tertiary); }
 .dbrand__head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-md); align-items: center; }
 .dbrand__name { margin: 0; font-family: var(--font-serif); font-size: var(--size-title); font-weight: 400; }
 .dbrand__logo { width: 40px; height: 40px; object-fit: cover; border-radius: 50%; }
-.dbrand__fav { border: 0; background: transparent; cursor: pointer; font-size: var(--size-title); color: var(--rule-strong); }
+.dbrand__fav { border: 0; background: transparent; cursor: pointer; font-size: var(--size-title); color: color-mix(in srgb, var(--rule-strong) 60%, var(--ink)); }
 .dbrand__fav.is-on { color: var(--accent); }
 
 /* `.phx__input` grows to fill a flex column elsewhere; in these forms a field is
@@ -2918,7 +2919,7 @@ html[data-nav='rail'] .plan-chip { display: none; }
 .mtm__pc:hover { transform: translateY(-4px); box-shadow: 0 14px 30px -14px rgba(27, 58, 92, 0.45); }
 .mtm__ph { position: relative; display: grid; place-items: center; height: 172px; overflow: hidden; background: var(--c2); }
 .mtm__ph img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.mtm__ini { font-size: 58px; font-weight: 700; letter-spacing: -2px; color: rgba(27, 58, 92, 0.55); }
+.mtm__ini { font-size: 58px; font-weight: 700; letter-spacing: -2px; color: rgba(27, 58, 92, 0.8); }
 .mtm__go { position: absolute; left: 14px; bottom: 14px; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; font-size: 16px; color: #14181f; background: rgba(255, 255, 255, 0.55); }
 .mtm__bd { display: block; padding: 16px 18px; }
 .mtm__pc-name { display: block; margin: 0; font-size: 28px; font-weight: 700; line-height: 1.05; letter-spacing: -.8px; word-break: break-word; }
@@ -3221,7 +3222,7 @@ textarea.mtm__in { min-height: 100px; resize: vertical; }
 .cm-act{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
 :root{--ser:'Fraunces',Georgia,'Times New Roman',serif}
 .ml-intro{display:flex;justify-content:space-between;gap:24px;align-items:flex-end;flex-wrap:wrap;margin:18px 0 20px;padding-bottom:20px;border-bottom:1px solid var(--line)}
-.ml-eye{font-family:var(--mono);font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ochre);font-weight:500}
+.ml-eye{font-family:var(--mono);font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:color-mix(in srgb,var(--ochre) 60%,#000);font-weight:500}
 .ml-intro h2{font-family:var(--ser);font-weight:500;font-size:40px;line-height:1.05;color:var(--navy);margin:6px 0 8px;letter-spacing:-.8px}
 .ml-intro h2 i{color:var(--red);font-weight:500}
 .ml-intro p{color:#4a5870;max-width:520px;font-size:14px}
@@ -3249,7 +3250,7 @@ textarea.mtm__in { min-height: 100px; resize: vertical; }
 .ml-sz{position:absolute;right:12px;top:12px;z-index:2;background:#fff;color:var(--k);border-radius:14px;padding:6px 11px 7px;text-align:center;font-family:var(--ser);font-weight:600;font-size:22px;line-height:1;box-shadow:0 4px 12px -4px rgba(0,0,0,.25);min-width:58px}
 .ml-sz i{display:block;font-style:normal;font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:#667489;font-weight:500;margin-bottom:3px}
 .ml-sz small{display:block;font-family:var(--ui);font-size:10.5px;font-weight:600;color:#4a5870;margin-top:3px}
-.ml-sz.is-off{color:#98a3b3}
+.ml-sz.is-off{color:#7d899a}
 .ml-bd{padding:16px 18px 20px;position:relative}
 .ml-bd h3{font-family:var(--ser);font-weight:600;font-size:25px;color:var(--navy);letter-spacing:-.4px;line-height:1.1;padding-right:54px}
 .ml-pr{font-size:12.5px;color:#4a5870;margin:4px 0 14px}

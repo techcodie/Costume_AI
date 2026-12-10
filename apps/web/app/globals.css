@@ -1016,7 +1016,7 @@ a.button {
   flex: 0 0 96px;
 }
 .factrow__value { font-size: var(--size-body); color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
-.factrow__value .sep { color: var(--rule-faint); }
+.factrow__value .sep { color: color-mix(in srgb, var(--rule-faint) 60%, var(--ink)); }
 .asprinted { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); }
 .asource { margin-left: var(--space-md); font-family: var(--font-mono); font-size: var(--size-micro); }
 .asource.is-measured { color: var(--good-ink); }
@@ -5490,7 +5490,7 @@ th.spec-table__base-col { background: var(--rule-strong); }
   color: inherit;
 }
 .stage__link:hover .stage__label { color: var(--accent); }
-.stage__mark { color: var(--rule-faint); font-size: 9px; }
+.stage__mark { color: color-mix(in srgb, var(--rule-faint) 60%, var(--ink)); font-size: 9px; }
 .stage--done .stage__mark { color: var(--accent); }
 .stage__label {
   font-family: var(--font-sans);
@@ -7935,7 +7935,7 @@ th.spec-table__base-col { background: var(--rule-strong); }
   padding-bottom: var(--space-md); border-bottom: 1px solid var(--rule-soft);
 }
 .dash-stages__item:last-child { border-bottom: 0; padding-bottom: 0; }
-.dash-stages__mark { font-family: var(--font-mono); color: var(--rule-faint); }
+.dash-stages__mark { font-family: var(--font-mono); color: color-mix(in srgb, var(--rule-faint) 60%, var(--ink)); }
 .dash-stages__item[data-done="true"] .dash-stages__mark { color: var(--accent); }
 .dash-stages__label { font-family: var(--font-sans); font-size: var(--size-body); color: var(--ink-body); }
 /* The stage the API suggests next. Weighted, not coloured alone. */

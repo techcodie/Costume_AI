@@ -1372,7 +1372,7 @@ a.echip:hover, a.echip:focus-visible { border-color: var(--accent); color: var(-
 /* Breadcrumbs from the registry: Production › Character › Costume, as the page's own crumbs. */
 .etrail__list { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 var(--space-md); padding: 0; list-style: none; font-size: var(--size-meta); color: var(--ink-tertiary); }
 .etrail__step { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-.etrail__sep { color: var(--rule-strong); }
+.etrail__sep { color: color-mix(in srgb, var(--rule-strong) 70%, var(--ink)); }
 .etrail__here { color: var(--ink-secondary); font-weight: 600; }
 
 /* The next step: a pill at the foot — its kicker in the label ink, the page's name, a navy arrow. */
