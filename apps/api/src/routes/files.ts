@@ -32,7 +32,7 @@
 import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
-import type { OrgTx } from '../org-context.js';
+import type { Membership, OrgTx } from '../org-context.js';
 import { storageKeyFor, type Storage } from '../storage.js';
 import { limitRefusal } from '../billing/state.js';
 
@@ -167,6 +167,32 @@ async function guestMaySee(tx: OrgTx, userId: string, fileId: string): Promise<b
   return hit !== undefined;
 }
 
+interface FileUrlRow { id: string; kind: FileKind; storage_key: string }
+
+/** The most addresses one `POST /v1/files/urls` hands out — a page's worth, and a bound on one transaction. */
+export const MAX_URLS_PER_REQUEST = 100;
+
+/**
+ * One download address, by the rules every file route shares: absent reads as
+ * "file not found", a guest sees only what `guestMaySee` allows, and an identity
+ * document opens only for owners and admins and writes an audit row each time.
+ */
+async function issueDownload(
+  tx: OrgTx, membership: Membership, storage: Storage, row: FileUrlRow | undefined,
+): Promise<{ url: string; expiresInSeconds: number } | { status: 403 | 404; error: string }> {
+  if (row === undefined) return { status: 404, error: 'file not found' };
+  if (membership.role === 'guest' && !(await guestMaySee(tx, membership.userId, row.id))) return { status: 404, error: 'file not found' };
+  if (row.kind === 'kyc') {
+    if (membership.role !== 'owner' && membership.role !== 'admin') {
+      return { status: 403, error: 'Identity documents open only for the studio’s owners and admins.' };
+    }
+    await tx`insert into audit_events (org_id, actor_user_id, action, target_kind, target_id)
+             values (${membership.orgId}, ${membership.userId}, 'file.kyc.url', 'org_file', ${row.id})`;
+  }
+  const url = storage.presignDownload(row.storage_key, 60);
+  return { url: url.url, expiresInSeconds: url.expiresInSeconds };
+}
+
 export function registerFiles(app: FastifyInstance, orgRoute: OrgRouteWrapper, storage: Storage): void {
   app.post('/v1/files/presign', orgRoute(async ({ tx, membership, request, reply }) => {
     const claim = readClaim(request.body);
@@ -209,19 +235,39 @@ export function registerFiles(app: FastifyInstance, orgRoute: OrgRouteWrapper, s
   app.get('/v1/files/:id/url', orgRoute(async ({ tx, membership, request, reply }) => {
     const id = (request.params as { id: string }).id;
     if (!UUID.test(id)) return reply.code(404).send({ error: 'file not found' });
-    const [row] = await tx<{ kind: FileKind; storage_key: string }[]>`select kind, storage_key from org_files where id = ${id}::uuid`;
-    if (row === undefined) return reply.code(404).send({ error: 'file not found' });
-    // A guest opens only what is theirs or attached to what they may see; anything else reads as absent.
-    if (membership.role === 'guest' && !(await guestMaySee(tx, membership.userId, id))) return reply.code(404).send({ error: 'file not found' });
-    if (row.kind === 'kyc') {
-      if (membership.role !== 'owner' && membership.role !== 'admin') {
-        return reply.code(403).send({ error: 'Identity documents open only for the studio’s owners and admins.' });
-      }
-      await tx`insert into audit_events (org_id, actor_user_id, action, target_kind, target_id)
-               values (${membership.orgId}, ${membership.userId}, 'file.kyc.url', 'org_file', ${id})`;
+    const [row] = await tx<FileUrlRow[]>`select id::text as id, kind, storage_key from org_files where id = ${id}::uuid`;
+    const issued = await issueDownload(tx, membership, storage, row);
+    if ('error' in issued) return reply.code(issued.status).send({ error: issued.error });
+    return issued;
+  }));
+
+  // Many addresses in one request (10 Dec): a page of thumbnails asked for each
+  // of its pictures separately, one round trip and one transaction apiece, and
+  // showed "Loading…" until the slowest came back. Same rules as the route above,
+  // per file — a file this person may not open is named in `errors`, never dropped.
+  app.post('/v1/files/urls', orgRoute(async ({ tx, membership, request, reply }) => {
+    const raw = (request.body as { ids?: unknown } | null)?.ids;
+    if (!Array.isArray(raw) || raw.length === 0 || !raw.every((v): v is string => typeof v === 'string')) {
+      return reply.code(400).send({ error: 'ids must be a list of file ids' });
     }
-    const url = storage.presignDownload(row.storage_key, 60);
-    return { url: url.url, expiresInSeconds: url.expiresInSeconds };
+    const ids = [...new Set(raw)];
+    if (ids.length > MAX_URLS_PER_REQUEST) {
+      return reply.code(400).send({ error: `ask for up to ${MAX_URLS_PER_REQUEST} files at a time; this asked for ${ids.length}` });
+    }
+    const valid = ids.filter((id) => UUID.test(id));
+    const rows = valid.length === 0 ? [] : await tx<FileUrlRow[]>`
+      select id::text as id, kind, storage_key from org_files where id = any(${valid}::uuid[])`;
+    const byId = new Map(rows.map((r) => [r.id.toLowerCase(), r]));
+    // `reusable: false` on an identity document: each one opened is audited, so the
+    // browser must ask again rather than show it from an address it already has.
+    const urls: Record<string, { url: string; expiresInSeconds: number; reusable: boolean }> = {};
+    const errors: Record<string, string> = {};
+    for (const id of ids) {
+      const row = UUID.test(id) ? byId.get(id.toLowerCase()) : undefined;
+      const issued = await issueDownload(tx, membership, storage, row);
+      if ('error' in issued) errors[id] = issued.error; else urls[id] = { ...issued, reusable: row?.kind !== 'kyc' };
+    }
+    return { urls, errors };
   }));
 
   app.delete('/v1/files/:id', orgRoute(async ({ tx, request, reply }) => {

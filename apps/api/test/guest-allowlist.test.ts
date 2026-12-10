@@ -108,6 +108,7 @@ const GUEST_ROUTES = [
   'POST /v1/events/page', // 0165 · sir's CMS: the person's own place, phone and KYC, and a page they opened
   'POST /v1/files/confirm',
   'POST /v1/files/presign',
+  'POST /v1/files/urls', // 10 Dec: many addresses at once, each re-checked by guestMaySee like GET /v1/files/:id/url
   'POST /v1/invitations/:token/accept',
   'POST /v1/look-reviews/costumes/:costumeId/rounds',
   'POST /v1/me/kyc', // 0165 · sir's CMS: the person's own place, phone and KYC, and a page they opened

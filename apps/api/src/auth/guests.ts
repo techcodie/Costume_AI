@@ -7,7 +7,7 @@
  * walks Fastify's route table with a guest's token, so a route added later
  * without a decision fails there.
  *
- * `/v1/files/:id/url` is re-checked inside (routes/files.ts `guestMaySee`,
+ * `/v1/files/:id/url` and `/v1/files/urls` (many at once, 10 Dec) are re-checked inside (routes/files.ts `guestMaySee`,
  * Prompt 8): only a file the guest uploaded, a look's review picture on their
  * production, or a picture in their Discussion group. Presign and confirm
  * take pictures for the guest's own space only (no production).
@@ -17,7 +17,7 @@ export const GUEST_REFUSED = 'This part of the studio is not open to your role o
 /** Route URL patterns (as Fastify registers them) a guest may reach. */
 /* Update 5, Prompt 15d: `/v1/needs-me` — a production house's proposal waiting for its decision (Appendix J, J.2);
    every source inside it reads only the guest's own productions. */
-const EXACT = new Set(['/v1/me', '/v1/roles', '/v1/events', '/v1/files/:id/url', '/v1/files/presign', '/v1/files/confirm', '/v1/needs-me',
+const EXACT = new Set(['/v1/me', '/v1/roles', '/v1/events', '/v1/files/:id/url', '/v1/files/urls', '/v1/files/presign', '/v1/files/confirm', '/v1/needs-me',
   // Prompt 16: the switches' states (public anyway) and the one banner for everyone, which a guest may dismiss too.
   '/v1/features', '/v1/announcement', '/v1/announcement/dismiss',
   /* preview36 completion: Customer care is every role's. The care addresses (platform settings), the two

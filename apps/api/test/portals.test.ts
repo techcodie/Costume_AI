@@ -227,6 +227,16 @@ describe('a guest and files', () => {
     expect((await call('designer', 'GET', `/v1/files/${ids.stranger}/url`)).statusCode).toBe(200);
   });
 
+  it('asking for many at once applies the same check to each file (10 Dec)', async () => {
+    const asked = await call('actor', 'POST', '/v1/files/urls', { ids: [ids.picture, ids.stranger] });
+    expect(asked.statusCode, asked.body).toBe(200);
+    const body = asked.json() as { urls: Record<string, unknown>; errors: Record<string, string> };
+    expect(Object.keys(body.urls)).toEqual([ids.picture]);
+    expect(body.errors).toEqual({ [ids.stranger]: 'file not found' });
+    const team = (await call('designer', 'POST', '/v1/files/urls', { ids: [ids.stranger] })).json() as { urls: Record<string, unknown> };
+    expect(Object.keys(team.urls)).toEqual([ids.stranger]);
+  });
+
   it('opens a picture they uploaded; uploads only pictures, only to their own space', async () => {
     const mine = await file(users['actor'] ?? '', 3);
     expect((await call('actor', 'GET', `/v1/files/${mine}/url`)).statusCode).toBe(200);

@@ -3,9 +3,11 @@
 /**
  * A STORED PICTURE OR VIDEO, by its `org_files` id — Update 5, Prompt 2a.
  *
- * Download URLs live 60 seconds. A picture resolves its URL once, so the only
- * time it needs a new one is when loading fails (the URL expired before the
- * element used it): then it asks once more, and says so if that fails too. A
+ * Download URLs live 60 seconds. A picture resolves its URL once — asked
+ * together with the rest of the page's pictures, and reused for a few seconds
+ * (lib/files.ts) — so the only time it needs a new one is when loading fails
+ * (the URL expired before the element used it): then it asks once more for a
+ * fresh one, and says so if that fails too. A
  * video keeps its place across the refresh. Replaces `PreviewImage` and
  * `KeptVideo` in each screen Prompts 3–5 move to the server.
  */
@@ -17,17 +19,18 @@ export function useFileUrl(fileId: string): { url: string | null; error: string 
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const tries = useRef(0);
-  const load = useCallback(async () => {
+  const load = useCallback(async (fresh: boolean) => {
     if (fileId === '') return; // nothing to show (a document with no preview)
-    const r = await fileUrl(fileId);
+    const r = await fileUrl(fileId, { fresh });
     if ('url' in r) { setUrl(r.url); setError(null); } else { setUrl(null); setError(r.error); }
   }, [fileId]);
-  useEffect(() => { tries.current = 0; void load(); }, [load]);
+  useEffect(() => { tries.current = 0; void load(false); }, [load]);
   const retry = useCallback(() => {
     // One fresh URL per failure burst; a file that fails twice is reported, not looped on.
+    // Fresh, never a reused address: the one that just failed may be the reused one, expired.
     if (tries.current >= 1) { setError('The file could not be shown.'); return; }
     tries.current += 1;
-    void load();
+    void load(true);
   }, [load]);
   return { url, error, retry };
 }

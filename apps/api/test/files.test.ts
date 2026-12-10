@@ -200,6 +200,54 @@ describe('download URLs, KYC and the audit log', () => {
     const [who] = await owner<{ actor_user_id: string }[]>`select actor_user_id from audit_events where target_id = ${id}`;
     expect(who?.actor_user_id).toBe(users['ownerA']);
   });
+
+  it('many at once (10 Dec): each file answered by the same rules, none dropped', async () => {
+    const [row] = await owner<{ id: string }[]>`select id from org_files where org_id = ${ORG_A} and kind = 'picture' limit 1`;
+    const picture = row?.id ?? '';
+    const bytes = new TextEncoder().encode(`%PDF-1.4 identity ${randomUUID()}`);
+    const claim = await presignAndPut('ownerA', ORG_A, bytes, { kind: 'kyc', contentType: 'application/pdf', name: 'id.pdf' });
+    const kyc = ((await confirm('ownerA', ORG_A, claim)).json().file as { id: string }).id;
+    const missing = randomUUID();
+    const audited = async () => (await owner<{ n: number }[]>`
+      select count(*)::int as n from audit_events where target_id = ${kyc} and action = 'file.kyc.url'`)[0]?.n;
+    const ask = (who: string, org: string, ids: unknown) =>
+      app.inject({ method: 'POST', url: '/v1/files/urls', headers: auth(who, org), payload: { ids } });
+
+    const r = await ask('designerA', ORG_A, [picture, missing, 'not-a-file', kyc, picture]);
+    expect(r.statusCode, r.body).toBe(200);
+    const body = r.json() as { urls: Record<string, { url: string; expiresInSeconds: number }>; errors: Record<string, string> };
+    expect(Object.keys(body.urls)).toEqual([picture]);
+    expect(body.urls[picture]?.expiresInSeconds).toBe(60);
+    const got = await fetch(body.urls[picture]?.url ?? 'http://invalid.invalid/');
+    expect(new Uint8Array(await got.arrayBuffer())).toEqual(PNG);
+    expect(body.errors).toEqual({
+      [missing]: 'file not found',
+      'not-a-file': 'file not found',
+      [kyc]: 'Identity documents open only for the studio’s owners and admins.',
+    });
+    expect(await audited()).toBe(0);
+
+    const asOwner = (await ask('ownerA', ORG_A, [kyc, picture])).json() as { urls: Record<string, { reusable: boolean }> };
+    expect(Object.keys(asOwner.urls).sort()).toEqual([kyc, picture].sort());
+    expect([asOwner.urls[kyc]?.reusable, asOwner.urls[picture]?.reusable]).toEqual([false, true]);
+    expect(await audited()).toBe(1);
+
+    const foreign = (await ask('designerB', ORG_B, [picture])).json() as { urls: Record<string, unknown>; errors: Record<string, string> };
+    expect(foreign).toEqual({ urls: {}, errors: { [picture]: 'file not found' } });
+  });
+
+  it('many at once refuses a request that is not a short list of ids', async () => {
+    const ask = (payload: Record<string, unknown>) =>
+      app.inject({ method: 'POST', url: '/v1/files/urls', headers: auth('designerA', ORG_A), payload });
+    for (const payload of [{}, { ids: [] }, { ids: 'one' }, { ids: [1, 2] }]) {
+      const r = await ask(payload);
+      expect(r.statusCode, JSON.stringify(payload)).toBe(400);
+      expect(r.json().error).toBe('ids must be a list of file ids');
+    }
+    const tooMany = await ask({ ids: Array.from({ length: 101 }, () => randomUUID()) });
+    expect(tooMany.statusCode).toBe(400);
+    expect(tooMany.json().error).toBe('ask for up to 100 files at a time; this asked for 101');
+  });
 });
 
 describe('delete', () => {
