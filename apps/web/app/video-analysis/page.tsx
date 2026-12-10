@@ -6,13 +6,15 @@
  * The studio's saved analyses are read here (GET /v1/video-analyses), the one named by ?id=, and what is kept on
  * it (GET /v1/video-analyses/:id/curation). A failed read says so: an empty list would look exactly like a studio
  * that has saved nothing. ?tab= opens a tab; an address from before 10 December (?step=) opens where that work
- * now lives.
+ * now lives. A bare address reopens the analysis changed last, so the page does not open on an empty form while
+ * work is saved; ?new=1 is the address of a new, unsaved analysis ("New analysis" writes it).
  */
+import { redirect } from 'next/navigation';
 import { PageShell } from '../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { VideoAnalysisApp } from '../../components/va/VideoAnalysisApp';
 import { apiFetch, readSession } from '../../lib/proxy';
-import { vaTabOf, type SavedAnalysis, type SavedAnalysisItem, type VaCuration } from '../../lib/video-analysis';
+import { latestAnalysis, vaTabOf, type SavedAnalysis, type SavedAnalysisItem, type VaCuration } from '../../lib/video-analysis';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,6 +49,14 @@ export default async function VideoAnalysisPage({ searchParams }: {
   // ?transcript= opens a new draft for the transcript it brings in; otherwise ?id= opens a saved analysis.
   const transcriptId = one(sp['transcript']);
   const id = transcriptId === null ? one(sp['id']) : null;
+  if (transcriptId === null && id === null && one(sp['new']) !== '1') {
+    const latest = latestAnalysis(list.body.analyses);
+    if (latest !== null) {
+      const to = new URLSearchParams({ id: latest.id });
+      for (const k of ['tab', 'step']) { const v = one(sp[k]); if (v !== null) to.set(k, v); }
+      redirect(`/video-analysis?${to.toString()}`);
+    }
+  }
   let initial: SavedAnalysis | null = null;
   let kept: VaCuration | null = null;
   let missing = false;
