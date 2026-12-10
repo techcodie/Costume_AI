@@ -1,12 +1,13 @@
 # Putting sir's 10 December pages on the live site (costumedesigner.live)
 
-For the deploy after 10 December 2026. It takes the live site from main `96abb157` (PR #69, switched on 9 December) to the main that holds PR #70, PR #71 and PR #72:
+For the deploy after 10 December 2026. It takes the live site from main `96abb157` (PR #69, switched on 9 December) to the main that holds PR #70, PR #71, PR #72 and PR #73:
 
 - **Video analysis**, the page with eight tabs.
 - **Scene Studio's "✦ Scene intelligence & Look studio"**.
 - Sample content for both, for the demo sign-in.
 - PR #71: a bare Video analysis or MOU drafter address opens the one changed last, instead of an empty form.
 - PR #72: buttons whose words were the colour of the button (Video analysis, Look studio, a print button) are readable, and faint text across the site is a little darker.
+- PR #73: a page asks for all its pictures' addresses in one request instead of one each, so pages full of pictures stop sitting on "Loading…".
 
 Run every server command in hPanel ▸ VPS ▸ Browser terminal; this Mac cannot reach the server.
 
@@ -27,11 +28,11 @@ Run every server command in hPanel ▸ VPS ▸ Browser terminal; this Mac cannot
 
 Where a step quotes output, that is what the rehearsal printed.
 
-The rehearsal ran PR #70's code. PR #71 and PR #72 change pages and stylesheets only: no migration, no seed, no setting and no package, so every step below is unchanged by them.
+The rehearsal ran PR #70's code. PR #71 and PR #72 change pages and stylesheets only. PR #73 adds one API route (`POST /v1/files/urls`) and the page code that uses it. None of the three has a migration, a seed, a setting or a package, so every step below is unchanged by them.
 
 ## Before you start
 
-- **Merge PR #70, PR #71 and PR #72 first.** The server clones `main`.
+- **Merge PR #70, PR #71, PR #72 and PR #73 first.** The server clones `main`.
 - **No new settings and no new packages.** The lockfile and every `package.json` are unchanged since `96abb157`, and nothing new is read from `.env`.
 - **The database needs 2 migrations.** Both only add new tables, with their keys, checks, triggers and policies. Neither changes or removes anything already there.
   - `0188` Video analysis: speaker names, marked scenes, captured frames, wish-list folders.
@@ -89,7 +90,7 @@ git -C app-new log --oneline -1
 git -C app-new status --short | wc -l
 ```
 
-**When it worked:** the second-to-last line ends in `(#72)`, and the last line is `0`.
+**When it worked:** the second-to-last line ends in `(#73)`, and the last line is `0`.
 
 ## 4 · Start the build, ONCE
 
@@ -227,7 +228,7 @@ docker compose -f compose.yml exec -T postgres psql -U costume -d costume -c \
 
 Sign in at https://costumedesigner.live as `designer@costumeai.studio`, then open:
 
-- **Video analysis**, from Content Studio, or My Space ▸ Video transcription. Expect the eight tabs, and the sample fitting clip's names, scenes, frames, mood board and wish list.
+- **Video analysis**, from Content Studio, or My Space ▸ Video transcription. Expect the eight tabs, and the sample fitting clip's names, scenes, frames, mood board and wish list. The frames' pictures appear within a second or two, not one by one.
 - **Scene Studio**: the fifth tab, **✦ Scene intelligence & Look studio**. Expect its four steps and the Prompt library, with the sample's drawn looks, one try-on and the folder.
   - It also opens from a scene's panel, by the same pill.
 
