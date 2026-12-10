@@ -468,6 +468,26 @@ export function patternSheet(pieces: number): Buffer {
   return cv.png();
 }
 
+/**
+ * A still from a sample video, for Video analysis's frames (tier W): a set — wall, floor and a pool of light —
+ * with one or two garments on stands, drawn flat like every picture here. 480 × 270, the video's own 16:9.
+ */
+export function videoStill(wall: RGB, looks: readonly Look[]): Buffer {
+  const cv = new Canvas(480, 270, wall);
+  cv.vgrad(shade(wall, 0.12), shade(wall, -0.22));
+  cv.rect(0, 214, 480, 56, shade(wall, -0.42), 0.75);
+  cv.ellipse(240, 220, 210, 26, shade(wall, 0.3), 0.22);
+  const n = Math.max(1, looks.length);
+  for (const [i, look] of looks.entries()) {
+    const cx = (480 * (i + 1)) / (n + 1);
+    const { t, bottom } = framed(look.garment, cx, 20, 160, 186);
+    cv.rect(cx - 2, Math.min(bottom - 4, 218), 4, Math.max(0, 222 - Math.min(bottom - 4, 218)), INK, 0.8);
+    cv.ellipse(cx, 224, 28, 5, INK, 0.55);
+    drawGarment(cv, t, look);
+  }
+  return cv.png();
+}
+
 /** A garment on a dress form, for a measurement guide's reference. 240 × 320. */
 export function formCard(look: Look): Buffer {
   const cv = new Canvas(240, 320, PAPER_TOP);
