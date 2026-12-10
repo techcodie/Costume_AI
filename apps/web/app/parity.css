@@ -2352,8 +2352,9 @@ a.sidebar__new-project { text-decoration: none; }
 .plan__facts dt { color: var(--ink-muted); font-weight: 600; }
 .plan__facts dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
 /* Phone: "help@costumedesigner.live" beside its label ran past the card (the UI sweep, 9 December 2026). The label
-   stands over its value instead. */
-@media (max-width: 480px) {
+   stands over its value instead. 700px, the chosen phone breakpoint (breakpoints-are-the-chosen-four.spec.ts): it
+   was written as 480px, a fifth width; moved up, it only stacks a little earlier. */
+@media (max-width: 700px) {
   .plan__facts { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
   .plan__facts .care__row + .care__row dt { margin-top: 8px; }
 }
