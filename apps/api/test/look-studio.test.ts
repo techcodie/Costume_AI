@@ -51,7 +51,7 @@ interface Body {
       look: { label: string; costumeId: string | null; rows: Record<string, string | null>; colours: string[]; garments: string[] } }[] }[];
   characters: { id: string; name: string; photo: boolean }[];
   prompts: { id: string; sceneKey: string; characterId: string; lookNumber: number; body: string; edited: boolean; locked: boolean;
-    referenceLabel: string; render: { id: string; source: string; modelLabel: string | null; triedOn: boolean } | null }[];
+    referenceLabel: string; render: { id: string; source: string; modelLabel: string | null; fileId: string; triedOn: boolean } | null }[];
   board: { id: string; renderId: string; variant: string; sceneKey: string; lookNumber: number }[];
 }
 
@@ -227,6 +227,10 @@ describe('a look: drawn, tried on, put in the folder', () => {
     expect((await call('PATCH', at(`/prompts/${locked?.id ?? ''}`), { locked: false })).statusCode).toBe(409);
     const [n] = await owner<{ n: number }[]>`select count(*)::int as n from look_renders r join image_generations g on g.id = r.generation_id where r.org_id = ${ORG}`;
     expect(n?.n).toBe(1);
+    // The stored picture by its own id, which is what a message into the discussion room carries.
+    const [f] = await owner<{ file_id: string; kind: string }[]>`select r.file_id, f.kind from look_renders r join org_files f on f.id = r.file_id where r.id = ${drawn?.id ?? ''}::uuid`;
+    expect(drawn?.fileId).toBe(f?.file_id);
+    expect(f?.kind).toBe('picture');
     const pic = await call('GET', at(`/media/render/${drawn?.id ?? ''}`));
     expect(pic.statusCode).toBe(200);
     expect(pic.headers['content-type']).toBe('image/png');

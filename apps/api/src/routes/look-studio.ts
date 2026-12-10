@@ -94,6 +94,8 @@ export interface LsScene {
 }
 export interface LsRender {
   id: string; source: 'image_service' | 'sample_art'; modelLabel: string | null;
+  /** The picture's `org_files` row — what the discussion room attaches when a look is shared there. */
+  fileId: string;
   triedOn: boolean; triedOnAt: string | null; createdAt: string;
 }
 export interface LsPrompt {
@@ -279,14 +281,14 @@ async function readStudio(tx: OrgTx, loaded: Loaded, projectId: string): Promise
 interface PromptRow {
   id: string; scene_key: string; character_id: string; look_number: number; body: string; edited: boolean;
   locked_at: Date | null; reference_label: string; costume_id: string | null;
-  render_id: string | null; source: 'image_service' | 'sample_art' | null; model: string | null;
+  render_id: string | null; source: 'image_service' | 'sample_art' | null; model: string | null; file_id: string | null;
   tried_on_at: Date | null; render_at: Date | null;
 }
 
 async function readPrompts(tx: OrgTx, projectId: string): Promise<LsPrompt[]> {
   const rows = await tx<PromptRow[]>`
     select p.id, p.scene_key, p.character_id, p.look_number, p.body, p.edited, p.locked_at, p.reference_label, p.costume_id,
-           r.id as render_id, r.source, g.model, r.tried_on_at, r.created_at as render_at
+           r.id as render_id, r.source, g.model, r.file_id, r.tried_on_at, r.created_at as render_at
     from look_prompts p
     left join look_renders r on r.prompt_id = p.id
     left join image_generations g on g.id = r.generation_id
@@ -296,8 +298,8 @@ async function readPrompts(tx: OrgTx, projectId: string): Promise<LsPrompt[]> {
     id: r.id, sceneKey: r.scene_key, characterId: r.character_id, lookNumber: r.look_number, body: r.body, edited: r.edited,
     locked: r.locked_at !== null, lockedAt: r.locked_at === null ? null : new Date(r.locked_at).toISOString(),
     referenceLabel: r.reference_label, costumeId: r.costume_id,
-    render: r.render_id === null || r.source === null || r.render_at === null ? null : {
-      id: r.render_id, source: r.source, modelLabel: r.model === null ? null : imageModelLabel(r.model),
+    render: r.render_id === null || r.source === null || r.render_at === null || r.file_id === null ? null : {
+      id: r.render_id, source: r.source, modelLabel: r.model === null ? null : imageModelLabel(r.model), fileId: r.file_id,
       triedOn: r.tried_on_at !== null, triedOnAt: r.tried_on_at === null ? null : new Date(r.tried_on_at).toISOString(),
       createdAt: new Date(r.render_at).toISOString(),
     },
