@@ -9556,6 +9556,24 @@ a.students-start-option:hover { border-color: var(--accent); }
 .scene-tabs__tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .scene-tabs__mark { font-size: var(--size-meta); color: var(--accent); }
 @media (max-width: 700px) { .scene-tabs__tab { padding: var(--space-md) var(--space-lg); } }
+/* Sir's 10 December highlighted pill for the fifth view, the Look studio (his `#tabs button.hl`), and the same
+   pill on a scene's panel (his `.pt button.hl`). His values, so the two match his design. */
+.scene-tabs__tab--hl, .panel-scene__look {
+  align-self: center; margin-left: var(--space-md); border-bottom: 0;
+  background: linear-gradient(120deg, #efe7ff 0%, #ffe6ef 52%, #dff3ec 100%);
+  color: var(--ink); border-radius: 999px; font-weight: 600; text-decoration: none;
+  box-shadow: inset 0 0 0 1px #fff, 0 0 0 1px #e4dcf6, 0 4px 12px -6px #5b4a9e66;
+}
+.scene-tabs__tab--hl:hover, .panel-scene__look:hover {
+  color: var(--ink); background: linear-gradient(120deg, #e6dbff 0%, #ffdce9 52%, #d3eee4 100%);
+}
+.scene-tabs__tab--hl.is-on { border-bottom: 0; box-shadow: inset 0 0 0 1px #fff, 0 0 0 1.5px #b9a8ea, 0 6px 16px -6px #5b4a9e88; }
+.scene-tabs__tab--hl .scene-tabs__mark, .panel-scene__look span { color: #7a3cff; }
+.panel-scene__look {
+  display: inline-flex; align-items: center; gap: var(--space-sm); margin-left: 0;
+  padding: var(--space-xs) var(--space-lg); font-size: var(--size-meta);
+}
+.panel-scene__look:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* The card's page, with its page space beside it the way eighths carry
    theirs: one row, instead of a label that wrapped to two lines. */
