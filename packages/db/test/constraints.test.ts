@@ -15608,6 +15608,27 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'mou_drafts_kind_valid', 'mou_drafts_title_usable', 'mou_drafts_terms_object',
       'mou_clauses_key_valid', 'mou_clauses_position_valid', 'mou_clauses_heading_usable', 'mou_clauses_body_usable',
       'mou_clauses_edit_whole',
+      /*
+       * 0188 · sir's 10 December Video Analysis: names, scenes, frames and the wish list. Every NOT NULL column a CHECK
+       * reads says IS NOT NULL first, so none leans on a NOT NULL elsewhere; the nullable speaker, look, era and remark
+       * open on IS NULL. The garments go through app.video_frame_garments_valid, which CASEs on jsonb_typeof and
+       * compares with IS DISTINCT FROM, so a missing or non-string field is FALSE, not UNKNOWN. "One thing" compares two
+       * IS NULLs, both total. One refusal test each below, and a test watching every NULL be accepted.
+       */
+      'video_analysis_names_label_usable', 'video_analysis_names_name_usable',
+      'video_analysis_scenes_start_range', 'video_analysis_scenes_title_usable',
+      'video_analysis_frames_at_range', 'video_analysis_frames_speaker_usable', 'video_analysis_frames_look_range',
+      'video_analysis_frames_garments_valid', 'video_analysis_frames_era_usable', 'video_analysis_frames_remark_usable',
+      'video_analysis_wish_folders_name_usable', 'video_analysis_wish_items_one_thing',
+      /*
+       * 0189 · sir's 10 December Look studio. Every NOT NULL column a CHECK reads says IS NOT NULL first, so none
+       * leans on a NOT NULL elsewhere. "lock whole" and "tryon whole" decide both columns with IS [NOT] NULL in each
+       * arm before the key's shape is compared, so a lock with nobody named, or a try-on with no photo, is FALSE, not
+       * UNKNOWN. "source whole" decides the NOT NULL source first in each arm. One refusal test each below.
+       */
+      'look_prompts_scene_key_shape', 'look_prompts_reference_usable', 'look_prompts_number_range', 'look_prompts_body_usable',
+      'look_prompts_lock_whole', 'look_renders_source_whole', 'look_renders_prompt_usable', 'look_renders_tryon_whole',
+      'look_board_items_variant_valid',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
@@ -15915,5 +15936,184 @@ describe("sir's 7 December MOU (0187): a draft and its clauses refuse their bad 
       edited: true, edited_by: userId, edited_at: new Date() })()).resolves.toBeDefined();
     const [n] = await sql<{ n: number }[]>`select count(*)::int as n from mou_clauses where draft_id = ${id}`;
     expect(n?.n).toBe(2);
+  });
+});
+
+describe("sir's 10 December Video Analysis (0188): names, scenes, frames and the wish list refuse their bad rows, by name", () => {
+  let n = 0;
+  const analysis = async (): Promise<string> => {
+    const [r] = await sql<{ id: string }[]>`insert into video_analyses (org_id, created_by, updated_by) values (${ORG}, ${userId}, ${userId}) returning id`;
+    return r?.id ?? '';
+  };
+  const picture = async (): Promise<string> => {
+    n += 1;
+    const sha = n.toString(16).padStart(64, 'a');
+    const [f] = await sql<{ id: string }[]>`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, 'picture', ${`orgs/${ORG}/projects/org/${sha}`}, ${sha}, 10, 'image/jpeg', 'frame.jpg', ${userId}) returning id`;
+    return f?.id ?? '';
+  };
+  const frame = (a: string, file: string, over: Record<string, unknown> = {}) => () => sql`insert into video_analysis_frames ${sql({
+    org_id: ORG, analysis_id: a, file_id: file, at_ms: 12_000, created_by: userId, ...over,
+  } as Record<string, string>)} returning id`;
+  const garments = (value: unknown) => sql.json(value as never);
+
+  it('a name is given to a label, both words, up to 40 and 80 characters', async () => {
+    const a = await analysis();
+    const name = (label: string, value: string) => () => sql`insert into video_analysis_names (analysis_id, org_id, label, name, updated_by)
+      values (${a}, ${ORG}, ${label}, ${value}, ${userId})`;
+    await expectCheckViolation('video_analysis_names_label_usable', name('  ', 'Vesna'));
+    await expectCheckViolation('video_analysis_names_label_usable', name('L'.repeat(41), 'Vesna'));
+    await expectCheckViolation('video_analysis_names_name_usable', name('SPEAKER 01', ' '));
+    await expectCheckViolation('video_analysis_names_name_usable', name('SPEAKER 01', 'n'.repeat(81)));
+    await expect(name('SPEAKER 01', 'Vesna')()).resolves.toBeDefined();
+  });
+
+  it('a scene starts inside a day of video and has a title', async () => {
+    const a = await analysis();
+    const scene = (start: number, title: string) => () => sql`insert into video_analysis_scenes (org_id, analysis_id, start_ms, title, created_by)
+      values (${ORG}, ${a}, ${start}, ${title}, ${userId})`;
+    await expectCheckViolation('video_analysis_scenes_start_range', scene(-1, 'Market'));
+    await expectCheckViolation('video_analysis_scenes_start_range', scene(86_400_001, 'Market'));
+    await expectCheckViolation('video_analysis_scenes_title_usable', scene(0, '   '));
+    await expectCheckViolation('video_analysis_scenes_title_usable', scene(0, 't'.repeat(121)));
+    await expect(scene(0, 'Market')()).resolves.toBeDefined();
+  });
+
+  it('a frame is inside a day of video; its speaker, look, era and remark are words or nothing', async () => {
+    const a = await analysis();
+    const f = await picture();
+    await expectCheckViolation('video_analysis_frames_at_range', frame(a, f, { at_ms: -5 }));
+    await expectCheckViolation('video_analysis_frames_speaker_usable', frame(a, f, { speaker_label: ' ' }));
+    await expectCheckViolation('video_analysis_frames_speaker_usable', frame(a, f, { speaker_label: 's'.repeat(41) }));
+    await expectCheckViolation('video_analysis_frames_look_range', frame(a, f, { look: 0 }));
+    await expectCheckViolation('video_analysis_frames_look_range', frame(a, f, { look: 13 }));
+    await expectCheckViolation('video_analysis_frames_era_usable', frame(a, f, { era: '' }));
+    await expectCheckViolation('video_analysis_frames_remark_usable', frame(a, f, { remark: '  ' }));
+    await expectCheckViolation('video_analysis_frames_remark_usable', frame(a, f, { remark: 'r'.repeat(1001) }));
+  });
+
+  it('garments are a list of up to twelve of his five categories, every other field a word of up to 40 characters', async () => {
+    const a = await analysis();
+    const f = await picture();
+    const bad = (value: unknown) => expectCheckViolation('video_analysis_frames_garments_valid', frame(a, f, { garments: garments(value) }));
+    await bad({ category: 'Top' });
+    await bad(['Top']);
+    await bad([{ type: 'coat' }]);
+    await bad([{ category: 'Hat' }]);
+    await bad([{ category: 'Top', type: '' }]);
+    await bad([{ category: 'Top', colour: 7 }]);
+    await bad([{ category: 'Top', colour: 'c'.repeat(41) }]);
+    await bad([{ category: 'Top', sleeve: 'long' }]);
+    await bad(Array.from({ length: 13 }, () => ({ category: 'Accessory' })));
+  });
+
+  it('a wish-list folder has a name; an item is a scene or a frame, never both and never neither', async () => {
+    const a = await analysis();
+    await expectCheckViolation('video_analysis_wish_folders_name_usable', () => sql`insert into video_analysis_wish_folders (org_id, analysis_id, name, created_by)
+      values (${ORG}, ${a}, ${'  '}, ${userId})`);
+    const [folder] = await sql<{ id: string }[]>`insert into video_analysis_wish_folders (org_id, analysis_id, name, created_by)
+      values (${ORG}, ${a}, 'Favourites', ${userId}) returning id`;
+    const [scene] = await sql<{ id: string }[]>`insert into video_analysis_scenes (org_id, analysis_id, start_ms, title, created_by)
+      values (${ORG}, ${a}, 0, 'Market', ${userId}) returning id`;
+    const [fr] = (await frame(a, await picture())()) as unknown as { id: string }[];
+    const item = (s: string | null, f: string | null) => () => sql`insert into video_analysis_wish_items (org_id, analysis_id, folder_id, scene_id, frame_id, created_by)
+      values (${ORG}, ${a}, ${folder?.id ?? ''}, ${s}, ${f}, ${userId})`;
+    await expectCheckViolation('video_analysis_wish_items_one_thing', item(null, null));
+    await expectCheckViolation('video_analysis_wish_items_one_thing', item(scene?.id ?? '', fr?.id ?? ''));
+    await expect(item(scene?.id ?? '', null)()).resolves.toBeDefined();
+    await expect(item(null, fr?.id ?? '')()).resolves.toBeDefined();
+  });
+
+  it('a wish item cannot name another analysis\'s scene: the composite key refuses it, by name', async () => {
+    const a = await analysis();
+    const b = await analysis();
+    const [folder] = await sql<{ id: string }[]>`insert into video_analysis_wish_folders (org_id, analysis_id, name, created_by)
+      values (${ORG}, ${a}, 'Favourites', ${userId}) returning id`;
+    const [theirs] = await sql<{ id: string }[]>`insert into video_analysis_scenes (org_id, analysis_id, start_ms, title, created_by)
+      values (${ORG}, ${b}, 0, 'Not this one', ${userId}) returning id`;
+    let caught: unknown;
+    try {
+      await sql`insert into video_analysis_wish_items (org_id, analysis_id, folder_id, scene_id, created_by)
+        values (${ORG}, ${a}, ${folder?.id ?? ''}, ${theirs?.id ?? ''}, ${userId})`;
+    } catch (e) { caught = e; }
+    const e = caught as { code?: string; constraint_name?: string } | undefined;
+    expect(e?.code, 'a scene of another analysis was ACCEPTED').toBe('23503');
+    expect(e?.constraint_name).toBe('video_analysis_wish_items_scene_fk');
+  });
+
+  it('a whole frame with every field, and one with every NULL, are accepted, so each refusal above is its CHECK', async () => {
+    const a = await analysis();
+    await expect(frame(a, await picture())()).resolves.toBeDefined();
+    await expect(frame(a, await picture(), {
+      speaker_label: 'SPEAKER 01', look: 2, era: '1950s', remark: 'The coat reads too new.', pushed_at: new Date(),
+      garments: garments([{ category: 'Outerwear', type: 'coat', colour: 'navy', pattern: 'plain', fabric: 'wool' }, { category: 'Footwear' }]),
+    })()).resolves.toBeDefined();
+    const [row] = await sql<{ n: number }[]>`select count(*)::int as n from video_analysis_frames where analysis_id = ${a}`;
+    expect(row?.n).toBe(2);
+  });
+});
+
+describe("sir's 10 December Look studio (0189): a prompt, its look and a folder item refuse their bad rows, by name", () => {
+  const KEY = `p:${'a'.repeat(32)}`;
+  let number = 0;
+  const prompt = (over: Record<string, unknown> = {}) => () => {
+    number += 1;
+    return sql`insert into look_prompts ${sql({
+      org_id: ORG, project_id: projectId, scene_key: KEY, character_id: characterId, reference_label: 'costume 1 of 2',
+      look_number: number, body: 'A costume reference: a wool overcoat over a grey knit, plain white background.', edited: false,
+      locked_at: null, locked_by: null, created_by: userId, ...over,
+    } as Record<string, string>)} returning id`;
+  };
+  const promptId = async (): Promise<string> => ((await prompt()()) as unknown as { id: string }[])[0]?.id ?? '';
+  const fileId = async (): Promise<string> => {
+    const [f] = await sql<{ id: string }[]>`insert into org_files (org_id, project_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, ${projectId}, 'picture', ${`orgs/${ORG}/projects/${projectId}/${'b'.repeat(64)}`}, ${'b'.repeat(64)}, 10, 'image/png', 'look.png', ${userId}) returning id`;
+    return f?.id ?? '';
+  };
+  const render = (prompt: string, file: string, over: Record<string, unknown> = {}) => () => sql`insert into look_renders ${sql({
+    org_id: ORG, project_id: projectId, prompt_id: prompt, file_id: file, source: 'sample_art', generation_id: null,
+    prompt: 'A costume reference, plain white background.', tryon_photo_key: null, tried_on_at: null, created_by: userId, ...over,
+  } as Record<string, string>)} returning id`;
+  const PHOTO = `orgs/${ORG}/projects/${'c'.repeat(8)}-cccc-4ccc-8ccc-${'c'.repeat(12)}/${'d'.repeat(64)}`;
+
+  it('a prompt names its scene by a derived key, has a reference, a look number from 1 to 99 and words', async () => {
+    await expectCheckViolation('look_prompts_scene_key_shape', prompt({ scene_key: sceneId }));
+    await expectCheckViolation('look_prompts_scene_key_shape', prompt({ scene_key: 'p:short' }));
+    await expectCheckViolation('look_prompts_reference_usable', prompt({ reference_label: '  ' }));
+    await expectCheckViolation('look_prompts_reference_usable', prompt({ reference_label: 'r'.repeat(201) }));
+    await expectCheckViolation('look_prompts_number_range', prompt({ look_number: 0 }));
+    await expectCheckViolation('look_prompts_number_range', prompt({ look_number: 100 }));
+    await expectCheckViolation('look_prompts_body_usable', prompt({ body: '   ' }));
+    await expectCheckViolation('look_prompts_body_usable', prompt({ body: 'b'.repeat(4001) }));
+  });
+
+  it('a locked prompt names who and when; a prompt in review names neither', async () => {
+    await expectCheckViolation('look_prompts_lock_whole', prompt({ locked_at: new Date() }));
+    await expectCheckViolation('look_prompts_lock_whole', prompt({ locked_by: userId }));
+  });
+
+  it('a look is the image service’s with its receipt, or the sample’s with none, keeps the words sent, and a try-on keeps its photo', async () => {
+    const file = await fileId();
+    await expectCheckViolation('look_renders_source_whole', render(await promptId(), file, { source: 'image_service' }));
+    await expectCheckViolation('look_renders_source_whole', render(await promptId(), file, { source: 'painted' }));
+    await expectCheckViolation('look_renders_prompt_usable', render(await promptId(), file, { prompt: ' ' }));
+    await expectCheckViolation('look_renders_tryon_whole', render(await promptId(), file, { tried_on_at: new Date() }));
+    await expectCheckViolation('look_renders_tryon_whole', render(await promptId(), file, { tryon_photo_key: PHOTO }));
+    await expectCheckViolation('look_renders_tryon_whole', render(await promptId(), file, { tryon_photo_key: 'somewhere/else.png', tried_on_at: new Date() }));
+  });
+
+  it('a folder item is the look or the look tried on', async () => {
+    const [r] = (await render(await promptId(), await fileId())()) as unknown as { id: string }[];
+    await expectCheckViolation('look_board_items_variant_valid', () => sql`insert into look_board_items (org_id, project_id, render_id, variant, added_by)
+      values (${ORG}, ${projectId}, ${r?.id ?? ''}, 'poster', ${userId})`);
+  });
+
+  it('a whole prompt, a locked one, a sample look tried on and a folder item are accepted, so each refusal above is its CHECK', async () => {
+    await expect(prompt({ locked_at: new Date(), locked_by: userId, edited: true })()).resolves.toBeDefined();
+    const [r] = (await render(await promptId(), await fileId(), { tryon_photo_key: PHOTO, tried_on_at: new Date() })()) as unknown as { id: string }[];
+    await expect(sql`insert into look_board_items (org_id, project_id, render_id, variant, added_by)
+      values (${ORG}, ${projectId}, ${r?.id ?? ''}, 'box', ${userId})`).resolves.toBeDefined();
+    const [n] = await sql<{ n: number }[]>`select count(*)::int as n from look_board_items where render_id = ${r?.id ?? ''}`;
+    expect(n?.n).toBe(1);
   });
 });

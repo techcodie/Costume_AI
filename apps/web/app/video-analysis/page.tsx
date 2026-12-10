@@ -1,20 +1,22 @@
 /**
- * SIR'S VIDEO ANALYSIS (Content Studio › Video Analysis, his 7 December file): a video, its transcript, what
- * is counted from the transcript, a model's analysis and speaker estimate beside the counts, and a script
- * written from it. Studio-level: it reads no production and no script.
+ * SIR'S VIDEO ANALYSIS (Content Studio › Video analysis, his 10 December file): a video and its transcript, his
+ * checklist and counts, the script beside the video, names for the speakers, frames and their looks and garment
+ * tags, scene boards, a mood board and a wish list. Studio-level: it reads no production and no script.
  *
- * The studio's saved analyses are read here (GET /v1/video-analyses), and the one named by ?id=. A failed
- * read says so: an empty list would look exactly like a studio that has saved nothing.
+ * The studio's saved analyses are read here (GET /v1/video-analyses), the one named by ?id=, and what is kept on
+ * it (GET /v1/video-analyses/:id/curation). A failed read says so: an empty list would look exactly like a studio
+ * that has saved nothing. ?tab= opens a tab; an address from before 10 December (?step=) opens where that work
+ * now lives.
  */
 import { PageShell } from '../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { VideoAnalysisApp } from '../../components/va/VideoAnalysisApp';
 import { apiFetch, readSession } from '../../lib/proxy';
-import { vaStepOf, type SavedAnalysis, type SavedAnalysisItem } from '../../lib/video-analysis';
+import { vaTabOf, type SavedAnalysis, type SavedAnalysisItem, type VaCuration } from '../../lib/video-analysis';
 
 export const dynamic = 'force-dynamic';
 
-const TITLE = <>Video <em>Analysis</em></>;
+const TITLE = <>Video <em>analysis</em></>;
 const one = (v: string | string[] | undefined): string | null => (typeof v === 'string' && v !== '' ? v : null);
 
 export default async function VideoAnalysisPage({ searchParams }: {
@@ -46,6 +48,7 @@ export default async function VideoAnalysisPage({ searchParams }: {
   const transcriptId = one(sp['transcript']);
   const id = transcriptId === null ? one(sp['id']) : null;
   let initial: SavedAnalysis | null = null;
+  let kept: VaCuration | null = null;
   let missing = false;
   if (id !== null) {
     const read = await apiFetch<{ analysis: SavedAnalysis }>(session, `/v1/video-analyses/${encodeURIComponent(id)}`).catch(() => null);
@@ -57,11 +60,16 @@ export default async function VideoAnalysisPage({ searchParams }: {
       );
     }
     if (read.ok) initial = read.body.analysis; else missing = true;
+    if (initial !== null) {
+      // What is kept on it; when this read fails the page reads it again, and says so if that fails too.
+      const c = await apiFetch<{ curation: VaCuration }>(session, `/v1/video-analyses/${encodeURIComponent(initial.id)}/curation`).catch(() => null);
+      kept = c !== null && c.ok && Array.isArray(c.body.curation?.scenes) ? c.body.curation : null;
+    }
   }
   return (
-    <PageShell active="video-analysis" title={TITLE} crumb="Content Studio · Video Analysis" bare keepCrumbs>
-      <VideoAnalysisApp initialItems={list.body.analyses} initial={initial} missing={missing}
-        step={transcriptId !== null ? 'tr' : vaStepOf(one(sp['step']))} transcriptId={transcriptId} />
+    <PageShell active="video-analysis" title={TITLE} crumb="Content Studio · Video analysis" bare keepCrumbs>
+      <VideoAnalysisApp initialItems={list.body.analyses} initial={initial} initialCuration={kept} missing={missing}
+        tab={transcriptId !== null ? 'analyse' : vaTabOf(one(sp['tab']), one(sp['step']))} transcriptId={transcriptId} />
     </PageShell>
   );
 }

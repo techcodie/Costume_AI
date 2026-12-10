@@ -67,6 +67,8 @@ import { hashPassword } from '@costume/api/dist/auth/credential.js';
 import { DEV, seed } from './seed.mts';
 import { seedDemo } from './seed-demo.mts';
 import { demoMou } from './seed-demo-fill.mts';
+import { demoVideo } from './seed-demo-video.mts';
+import { seedLookStudio } from './seed-look-studio.mts';
 import { STUDENT_DEMO, seedStudentContent, seedStudentDraft, seedStudentStudio } from './seed-demo-student.mts';
 
 class Refused extends Error {}
@@ -189,6 +191,8 @@ async function main(): Promise<void> {
     const sql3 = postgres(ownerUrl, { max: 1, onnotice: () => {} });
     try {
       await demoMou(sql3, designerId, log);
+      await demoVideo(sql3, createS3Storage(storageConfig), storageKeyFor, designerId, log);
+      await seedLookStudio(sql3, createS3Storage(storageConfig), storageKeyFor, designerId, log);
     } finally {
       await sql3.end({ timeout: 5 });
     }

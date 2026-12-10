@@ -8623,3 +8623,175 @@ export const mouShares = pgTable('mou_shares', {
   primaryKey({ name: 'mou_shares_pk', columns: [t.draftId, t.userId] }),
   index('mou_shares_user_idx').on(t.userId),
 ]);
+
+/*
+ * 0188 · sir's 10 December Video Analysis: the names a person gives a transcript's speakers, the scenes a person
+ * marks in the video, the frames captured from it in the browser with the garments a person tags in them, and the
+ * wish list's folders. Nothing here is written by a model. Every reference inside one analysis goes through a
+ * composite key on (id, analysis_id), so a wish item cannot name another analysis's scene or frame.
+ */
+export const videoAnalysisNames = pgTable('video_analysis_names', {
+  analysisId: uuid('analysis_id').notNull().references(() => videoAnalyses.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  /** The speaker's label exactly as the transcript writes it: the speaker's identity on the page. */
+  label: text('label').notNull(),
+  name: text('name').notNull(),
+  updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  updatedAt,
+}, (t) => [
+  primaryKey({ name: 'video_analysis_names_pk', columns: [t.analysisId, t.label] }),
+  check('video_analysis_names_label_usable', sql`${t.label} is not null and btrim(${t.label}) <> '' and length(${t.label}) <= 40`),
+  check('video_analysis_names_name_usable', sql`${t.name} is not null and btrim(${t.name}) <> '' and length(${t.name}) <= 80`),
+]);
+
+export const videoAnalysisScenes = pgTable('video_analysis_scenes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  analysisId: uuid('analysis_id').notNull().references(() => videoAnalyses.id, { onDelete: 'cascade' }),
+  /** Where the scene starts in the video; it runs to the next scene's start. Marked by a person. */
+  startMs: integer('start_ms').notNull(),
+  title: text('title').notNull(),
+  /** When a costume board was made for the scene; NULL until somebody made one. */
+  boardAt: timestamp('board_at', { withTimezone: true }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  uniqueIndex('video_analysis_scenes_id_analysis').on(t.id, t.analysisId),
+  uniqueIndex('video_analysis_scenes_one_start').on(t.analysisId, t.startMs),
+  check('video_analysis_scenes_start_range', sql`${t.startMs} is not null and ${t.startMs} >= 0 and ${t.startMs} <= 86400000`),
+  check('video_analysis_scenes_title_usable', sql`${t.title} is not null and btrim(${t.title}) <> '' and length(${t.title}) <= 120`),
+]);
+
+export const videoAnalysisFrames = pgTable('video_analysis_frames', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  analysisId: uuid('analysis_id').notNull().references(() => videoAnalyses.id, { onDelete: 'cascade' }),
+  /** The captured frame: one of the studio's pictures. */
+  fileId: uuid('file_id').notNull().references(() => orgFiles.id, { onDelete: 'restrict' }),
+  atMs: integer('at_ms').notNull(),
+  /** Who is in it, as a transcript label; NULL until a person says. */
+  speakerLabel: text('speaker_label'),
+  /** The character's look number, 1 to 12; NULL until a person says. */
+  look: smallint('look'),
+  /** The garments a person tagged: [{category, type?, colour?, pattern?, fabric?}]. */
+  garments: jsonb('garments').notNull().default(sql`'[]'::jsonb`),
+  era: text('era'),
+  remark: text('remark'),
+  /** On the mood board since; NULL when it is not on it. */
+  pushedAt: timestamp('pushed_at', { withTimezone: true }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  uniqueIndex('video_analysis_frames_id_analysis').on(t.id, t.analysisId),
+  index('video_analysis_frames_analysis_idx').on(t.analysisId, t.atMs),
+  index('video_analysis_frames_file_idx').on(t.fileId),
+  check('video_analysis_frames_at_range', sql`${t.atMs} is not null and ${t.atMs} >= 0 and ${t.atMs} <= 86400000`),
+  check('video_analysis_frames_speaker_usable', sql`${t.speakerLabel} is null or (btrim(${t.speakerLabel}) <> '' and length(${t.speakerLabel}) <= 40)`),
+  check('video_analysis_frames_look_range', sql`${t.look} is null or ${t.look} between 1 and 12`),
+  check('video_analysis_frames_garments_valid', sql`${t.garments} is not null and app.video_frame_garments_valid(${t.garments})`),
+  check('video_analysis_frames_era_usable', sql`${t.era} is null or (btrim(${t.era}) <> '' and length(${t.era}) <= 40)`),
+  check('video_analysis_frames_remark_usable', sql`${t.remark} is null or (btrim(${t.remark}) <> '' and length(${t.remark}) <= 1000)`),
+]);
+
+export const videoAnalysisWishFolders = pgTable('video_analysis_wish_folders', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  analysisId: uuid('analysis_id').notNull().references(() => videoAnalyses.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  uniqueIndex('video_analysis_wish_folders_id_analysis').on(t.id, t.analysisId),
+  uniqueIndex('video_analysis_wish_folders_one_name').on(t.analysisId, sql`lower(btrim(${t.name}))`),
+  check('video_analysis_wish_folders_name_usable', sql`${t.name} is not null and btrim(${t.name}) <> '' and length(${t.name}) <= 60`),
+]);
+
+export const videoAnalysisWishItems = pgTable('video_analysis_wish_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  analysisId: uuid('analysis_id').notNull().references(() => videoAnalyses.id, { onDelete: 'cascade' }),
+  folderId: uuid('folder_id').notNull(),
+  sceneId: uuid('scene_id'),
+  frameId: uuid('frame_id'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  foreignKey({ name: 'video_analysis_wish_items_folder_fk', columns: [t.folderId, t.analysisId], foreignColumns: [videoAnalysisWishFolders.id, videoAnalysisWishFolders.analysisId] }).onDelete('cascade'),
+  foreignKey({ name: 'video_analysis_wish_items_scene_fk', columns: [t.sceneId, t.analysisId], foreignColumns: [videoAnalysisScenes.id, videoAnalysisScenes.analysisId] }).onDelete('cascade'),
+  foreignKey({ name: 'video_analysis_wish_items_frame_fk', columns: [t.frameId, t.analysisId], foreignColumns: [videoAnalysisFrames.id, videoAnalysisFrames.analysisId] }).onDelete('cascade'),
+  uniqueIndex('video_analysis_wish_items_one_scene').on(t.analysisId, t.sceneId).where(sql`${t.sceneId} is not null`),
+  uniqueIndex('video_analysis_wish_items_one_frame').on(t.analysisId, t.frameId).where(sql`${t.frameId} is not null`),
+  check('video_analysis_wish_items_one_thing', sql`(${t.sceneId} is null) <> (${t.frameId} is null)`),
+]);
+
+/* 0189 · sir's 10 December Look studio: a prompt per look (review → edit → lock; the locked ones are the Prompt
+   library), the look drawn from it (with the actor photo it was tried on over), and the folder of looks. */
+export const lookPrompts = pgTable('look_prompts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  sceneKey: text('scene_key').notNull(),
+  characterId: uuid('character_id').notNull(),
+  costumeId: uuid('costume_id').references(() => costumes.id, { onDelete: 'set null' }),
+  referenceLabel: text('reference_label').notNull(),
+  lookNumber: smallint('look_number').notNull(),
+  body: text('body').notNull(),
+  edited: boolean('edited').notNull(),
+  lockedAt: timestamp('locked_at', { withTimezone: true }),
+  lockedBy: uuid('locked_by').references(() => users.id, { onDelete: 'restrict' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  unique('look_prompts_id_project_unique').on(t.id, t.projectId),
+  unique('look_prompts_one_number').on(t.projectId, t.sceneKey, t.characterId, t.lookNumber),
+  index('look_prompts_org_project_idx').on(t.orgId, t.projectId),
+  foreignKey({ name: 'look_prompts_character_fk', columns: [t.characterId, t.projectId], foreignColumns: [characters.id, characters.projectId] }).onDelete('cascade'),
+  check('look_prompts_scene_key_shape', sql`${t.sceneKey} is not null and ${t.sceneKey} ~ '^(p:[0-9a-f]{32}|m:[0-9a-f]{16}|a:[0-9]+)$'`),
+  check('look_prompts_reference_usable', sql`${t.referenceLabel} is not null and btrim(${t.referenceLabel}) <> '' and length(${t.referenceLabel}) <= 200`),
+  check('look_prompts_number_range', sql`${t.lookNumber} is not null and ${t.lookNumber} between 1 and 99`),
+  check('look_prompts_body_usable', sql`${t.body} is not null and btrim(${t.body}) <> '' and length(${t.body}) <= 4000`),
+  check('look_prompts_lock_whole', sql`(${t.lockedAt} is null and ${t.lockedBy} is null) or (${t.lockedAt} is not null and ${t.lockedBy} is not null)`),
+]);
+
+export const lookRenders = pgTable('look_renders', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  promptId: uuid('prompt_id').notNull(),
+  fileId: uuid('file_id').notNull().references(() => orgFiles.id, { onDelete: 'restrict' }),
+  source: text('source').notNull(),
+  generationId: uuid('generation_id').references(() => imageGenerations.id, { onDelete: 'restrict' }),
+  prompt: text('prompt').notNull(),
+  tryonPhotoKey: text('tryon_photo_key'),
+  triedOnAt: timestamp('tried_on_at', { withTimezone: true }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  unique('look_renders_id_project_unique').on(t.id, t.projectId),
+  unique('look_renders_one_per_prompt').on(t.promptId),
+  index('look_renders_org_project_idx').on(t.orgId, t.projectId),
+  foreignKey({ name: 'look_renders_prompt_fk', columns: [t.promptId, t.projectId], foreignColumns: [lookPrompts.id, lookPrompts.projectId] }).onDelete('cascade'),
+  check('look_renders_source_whole', sql`(${t.source} is not null and ${t.source} = 'image_service' and ${t.generationId} is not null)
+    or (${t.source} is not null and ${t.source} = 'sample_art' and ${t.generationId} is null)`),
+  check('look_renders_prompt_usable', sql`${t.prompt} is not null and btrim(${t.prompt}) <> '' and length(${t.prompt}) <= 4000`),
+  check('look_renders_tryon_whole', sql`(${t.tryonPhotoKey} is null and ${t.triedOnAt} is null)
+    or (${t.tryonPhotoKey} is not null and ${t.triedOnAt} is not null
+      and ${t.tryonPhotoKey} ~ '^orgs/[0-9a-f-]{36}/projects/[0-9a-f-]{36}/[0-9a-f]{64}$')`),
+]);
+
+export const lookBoardItems = pgTable('look_board_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  renderId: uuid('render_id').notNull(),
+  variant: text('variant').notNull(),
+  addedBy: uuid('added_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  unique('look_board_items_one_each').on(t.renderId, t.variant),
+  index('look_board_items_org_project_idx').on(t.orgId, t.projectId),
+  foreignKey({ name: 'look_board_items_render_fk', columns: [t.renderId, t.projectId], foreignColumns: [lookRenders.id, lookRenders.projectId] }).onDelete('cascade'),
+  check('look_board_items_variant_valid', sql`${t.variant} is not null and ${t.variant} in ('look', 'box')`),
+]);

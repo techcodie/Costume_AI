@@ -1,6 +1,5 @@
-/** Sir's Video Analysis: his stylesheet (the sr- copy Scene Research uses) and its glue, for this page only. */
-import '../studio-sr.css';
-import '../studio-sr-app.css';
+/** Sir's 10 December Video analysis: his stylesheet, in his values, for this page only. */
+import '../studio-va.css';
 
 export default function VideoAnalysisLayout({ children }: { children: React.ReactNode }): React.ReactElement {
   return <>{children}</>;

@@ -1,5 +1,5 @@
 /**
- * SCENE STUDIO'S FOUR VIEWS OF ONE DRAFT.
+ * SCENE STUDIO'S FIVE VIEWS OF ONE DRAFT.
  *
  * The prototype put eight tabs inside Scene Studio. Four of them became
  * production-wide pages of their own (budget, tailors, sizes, moodboards — see
@@ -10,6 +10,7 @@
  *   Character scripts   one person's scenes and lines
  *   Costume flow        every person × every scene, with their costumes
  *   Costume workspace   the wardrobe: costumes, garments and their cost
+ *   Look studio         sir's 10 December fifth view: a look per character, scene by scene
  *
  * LINKS, NOT CLIENT TABS. Each view is its own page with its own URL, so it
  * can be sent to someone, reloaded and printed, and the draft travels in
@@ -20,7 +21,7 @@
  * already states where it can be checked.
  */
 
-export type SceneStudioView = 'sheet' | 'scripts' | 'flow' | 'costume';
+export type SceneStudioView = 'sheet' | 'scripts' | 'flow' | 'costume' | 'looks';
 
 const VIEWS: { key: SceneStudioView; label: string; mark: string; path: string }[] = [
   { key: 'sheet', label: 'Contact sheet', mark: '▦', path: '/scene' },
@@ -29,6 +30,8 @@ const VIEWS: { key: SceneStudioView; label: string; mark: string; path: string }
   /* The Costume Workspace left the sidebar (Update 2, Prompt 2b) and became
      Scene Studio's fourth view, so nothing became unreachable. */
   { key: 'costume', label: 'Costume workspace', mark: '◫', path: '/costume' },
+  /* Sir's 10 December fifth view, his highlighted pill: the Look studio, scene by scene. */
+  { key: 'looks', label: 'Scene intelligence & Look studio', mark: '✦', path: '/scene/looks' },
 ];
 
 export function SceneStudioTabs({
@@ -56,7 +59,7 @@ export function SceneStudioTabs({
       {VIEWS.map((view) => (
         <a
           key={view.key}
-          className={`scene-tabs__tab${view.key === active ? ' is-on' : ''}`}
+          className={`scene-tabs__tab${view.key === 'looks' ? ' scene-tabs__tab--hl' : ''}${view.key === active ? ' is-on' : ''}`}
           href={hrefOf(view)}
           aria-current={view.key === active ? 'page' : undefined}
           data-testid="scene-tab"

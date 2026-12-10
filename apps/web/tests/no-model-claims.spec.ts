@@ -105,6 +105,8 @@ const ROUTES = [
   '/scene/character',
   // Costume flow: the cast and the costume numbering are the parser's and the rules'.
   '/scene/flow',
+  // Sir's 10 December Look studio: his sample said a model split the script; this one must say the parser did.
+  '/scene/looks',
   // Prototype parity, Prompt 3: the tailor library narrowed to this production.
   // The profile tabs are dynamic routes and are scanned by tailor-profile.spec.
   '/vendors?assigned=1',

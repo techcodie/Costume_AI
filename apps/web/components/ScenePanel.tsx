@@ -19,6 +19,7 @@ import { runsOf } from '../lib/character-script';
 import { MOOD, type MoodTag } from '../lib/tokens';
 import type { BodyElement, Scene } from '../lib/api';
 import { formatEighths, SCENE_KIND_LABEL } from '../lib/format';
+import { breakdownKeyOf } from '../lib/scene-keys';
 
 /**
  * The three type treatments the prototype used in its hover overlay, reused.
@@ -152,6 +153,14 @@ export function ScenePanel({
           {kind !== undefined ? (
             <span className="flag flag--kind" data-testid="panel-kind">{kind}</span>
           ) : null}
+          {/* Sir's 10 December button: the Look studio, opened on THIS scene by its key — never its position. */}
+          <a
+            className="panel-scene__look"
+            data-testid="panel-look-studio"
+            href={`/scene/looks?${new URLSearchParams({ script: scene.scriptId, scene: breakdownKeyOf(scene), step: 'costumes' }).toString()}`}
+          >
+            <span aria-hidden="true">✦</span> Scene intelligence &amp; Look studio
+          </a>
         </div>
       </header>
 

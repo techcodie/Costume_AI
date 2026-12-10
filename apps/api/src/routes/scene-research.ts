@@ -88,13 +88,15 @@ export interface SceneResearch {
 
 /* ── reading ──────────────────────────────────────────────────────────────── */
 
-interface Loaded {
+export interface Loaded {
   production: { id: string; archived: boolean };
   body: SceneResearch;
   film: EngineFilm;
   /** On-screen character ids per scene key. */
   castOf: Map<string, Set<string>>;
   costumeKeys: Set<string>;
+  /** The breakdown's own scenes, in its order — for a reader that needs more of a scene than SrScene carries. */
+  breakdown: Awaited<ReturnType<typeof loadBreakdown>>['scenes'];
 }
 
 const EMPTY_STORY = (): SrStory => ({
@@ -104,9 +106,10 @@ const EMPTY_STORY = (): SrStory => ({
   culture: 'global',
 });
 
-type Failure = { code: 400 | 404; error: string };
+export type Failure = { code: 400 | 404; error: string };
 
-async function load(tx: OrgTx, query: unknown): Promise<Loaded | Failure> {
+/** Also the Look studio's reader (routes/look-studio.ts): its scenes, cast and costumes are these, not a second derivation. */
+export async function load(tx: OrgTx, query: unknown): Promise<Loaded | Failure> {
   const q = (query ?? {}) as Record<string, unknown>;
   const projectId = typeof q['projectId'] === 'string' && UUID.test(q['projectId']) ? q['projectId'] : null;
   if (projectId === null) return { code: 400, error: 'projectId query parameter is required and must be a uuid' };
@@ -135,7 +138,7 @@ async function load(tx: OrgTx, query: unknown): Promise<Loaded | Failure> {
   if (script === undefined) {
     const film: EngineFilm = { scenes: [], looks: new Map(), skin, story: { ...story, culture: story.culture } };
     return {
-      production, film, castOf: new Map(), costumeKeys: new Set(),
+      production, film, castOf: new Map(), costumeKeys: new Set(), breakdown: [],
       body: { script: null, archived: production.archived, vocab: vocab(), story, characters: [], costumes: [], scenes: [], analysis: analyseAll(film), design: await readDesign(tx, projectId) },
     };
   }
@@ -252,7 +255,7 @@ async function load(tx: OrgTx, query: unknown): Promise<Loaded | Failure> {
 
   const film: EngineFilm = { scenes: engineScenes, looks: engineCostumes, skin, story: { ...story } };
   return {
-    production, film, castOf, costumeKeys: new Set(costumes.map((c) => c.id)),
+    production, film, castOf, costumeKeys: new Set(costumes.map((c) => c.id)), breakdown: scenes,
     body: {
       script, archived: production.archived, vocab: vocab(), story,
       characters: appearing.map((id) => ({ id, name: nameOf.get(id) ?? '', skinTone: skin.get(id) ?? null })),

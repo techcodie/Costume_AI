@@ -94,6 +94,7 @@ import { registerSizeUniverse } from './routes/size-universe.js';
 import { registerAsk } from './routes/ask.js';
 import { registerImageGenerations } from './routes/image-generations.js';
 import { registerHairstyles } from './routes/hairstyles.js';
+import { registerLookStudio } from './routes/look-studio.js';
 import { registerTranscription } from './routes/transcription.js';
 import { registerStockPictures } from './routes/stock-pictures.js';
 // PROPOSAL — Courier Partners' Shiprocket connection (preview36 completion). Migration 0138.
@@ -178,6 +179,7 @@ import { registerWorkshopAccount } from './routes/workshop-account.js';
 import { claimDesk, desksOf, requestsOf, touchLink } from './tailor/desk-claims.js';
 import { registerVendorAccess } from './routes/vendor-access.js';
 import { registerVideoAnalyses } from './routes/video-analyses.js';
+import { registerVideoAnalysisCuration } from './routes/video-analysis-curation.js';
 import {
   createS3Storage, StorageObjectMissingError, type Storage, type StorageConfig,
 } from './storage.js';
@@ -1101,11 +1103,14 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   // Update 5, Prompt 10: the Costume AI helper, answering from the app's guides.
   registerAsk(app, orgRoute);
   // Sir's 7 December Video Analysis (0183): saved analyses, the model's three runs, and transcripts to import.
-  registerVideoAnalyses(app, orgRoute);
+  registerVideoAnalyses(app, orgRoute, storage);
+  registerVideoAnalysisCuration(app, orgRoute, storage);
   // Update 5, Prompt 10: a picture drawn from an Image workspace brief.
   registerImageGenerations(app, orgRoute, storage);
   // preview36 completion: the AI hairstyle generator, through the same image generation and monthly allowance.
   registerHairstyles(app, orgRoute, storage);
+  // Sir's 10 December Look studio (0189): prompts per look, the look drawn from one, a try-on, and the folder of looks.
+  registerLookStudio(app, orgRoute, storage);
   // Update 5, Prompt 10: automatic transcription of uploaded videos, run after the request that queues it.
   {
     const config = options.transcription ?? readTranscribeConfig(process.env);

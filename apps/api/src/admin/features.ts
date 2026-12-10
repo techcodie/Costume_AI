@@ -43,6 +43,7 @@ export const FEATURE_ROUTES: Readonly<Record<FeatureKey, readonly (readonly [str
   ],
   aiImages: [
     ['POST', '/v1/image-briefs/:id/generate'],
+    ['POST', '/v1/look-studio/prompts/:id/generate'],
     ['POST', '/v1/design-requests/:id/generate'],
     ['POST', '/v1/moodboards/:id/images/:imageId/edits'],
     ['POST', '/v1/scripts/:id/images'],
