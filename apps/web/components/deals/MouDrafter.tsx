@@ -14,9 +14,10 @@
  * redraft only the clauses nobody edited.
  */
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { deal, paiseOf, plural, typedOf } from '../../lib/deals';
+import { latestChanged } from '../../lib/latest-changed';
 import { StudioIcon } from '../studio/StudioIcon';
 
 type Kind = 'designer_house' | 'tailor_designer' | 'vendor_supply';
@@ -83,7 +84,10 @@ function termsOf(t: Typed): { ok: true; terms: Record<string, unknown> } | { ok:
 
 const LAWYER = 'Drafts are for review. Have a lawyer check any agreement before it is signed.';
 
-export function MouDrafter({ initialDraft }: { initialDraft: string | null }): React.ReactElement {
+/** The page's own address for a draft; null is the blank form, asked for, so a reload keeps it blank. */
+const addressOf = (id: string | null): string => (id === null ? '/designer/mou?new=1' : `/designer/mou?draft=${encodeURIComponent(id)}`);
+
+export function MouDrafter({ initialDraft, startFresh = false }: { initialDraft: string | null; startFresh?: boolean }): React.ReactElement {
   const [home, setHome] = useState<Home | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(initialDraft);
@@ -93,9 +97,19 @@ export function MouDrafter({ initialDraft }: { initialDraft: string | null }): R
   const [problems, setProblems] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
 
+  // A bare /designer/mou reopens the draft changed last, once, when the list first arrives — so the page shows the
+  // studio's work rather than an empty form. ?draft= and ?new=1 are both asked-for, so neither is overridden. Decided
+  // in the same update that stores the list, so the page is never hydrated with the choice still to come.
+  const reopen = useRef(initialDraft === null && !startFresh);
   const loadHome = useCallback(async (): Promise<void> => {
     const r = await deal<Home>('GET', '/api/mous');
-    if (r.ok) { setHome(r.value); setFailed(null); } else setFailed(r.error);
+    if (!r.ok) { setFailed(r.error); return; }
+    if (reopen.current) {
+      reopen.current = false;
+      const latest = latestChanged(r.value.drafts);
+      if (latest !== null) { setOpenId(latest.id); window.history.replaceState(null, '', addressOf(latest.id)); }
+    }
+    setHome(r.value); setFailed(null);
   }, []);
   useEffect(() => { void loadHome(); }, [loadHome]);
 
@@ -111,7 +125,8 @@ export function MouDrafter({ initialDraft }: { initialDraft: string | null }): R
   }, [openId]);
   const open = (id: string | null): void => {
     setOpenId(id);
-    window.history.replaceState(null, '', id === null ? '/designer/mou' : `/designer/mou?draft=${encodeURIComponent(id)}`);
+    reopen.current = false;
+    window.history.replaceState(null, '', addressOf(id));
   };
   const startNew = (): void => {
     open(null);
@@ -165,7 +180,7 @@ export function MouDrafter({ initialDraft }: { initialDraft: string | null }): R
   const vendors = [...new Set((home?.parties.vendors ?? []).filter((v) => kind !== 'tailor_designer' || v.kind === 'tailor').map((v) => v.name))];
 
   return (
-    <div className="sv-abp sv-sup sv-lbp sv-x2 sv-own s7d-page" data-testid="mou-page" data-hydrated={home === null ? 'false' : 'true'}>
+    <div className="sv-abp sv-sup sv-lbp sv-x2 sv-own s7d-page" data-testid="mou-page" data-hydrated={home === null ? 'false' : 'true'} data-open={openId ?? ''}>
       <div className="sv-sp-head">
         <span className="sv-sp-logo s7d-logo-mou"><StudioIcon n="notepad" s={26} sw={1.6} /></span>
         <h1 className="sv-sp-title">MOU drafter</h1>

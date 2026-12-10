@@ -28,6 +28,8 @@
  * No React here.
  */
 
+import { latestChanged } from './latest-changed';
+
 /**
  * His 10 December tabs (`TABS`), in his order: the key is the tab's identity in the address (?tab=), the number
  * his step number (How it works has none).
@@ -333,21 +335,8 @@ export interface SavedAnalysisItem {
   updatedAt: string;
 }
 
-/**
- * The analysis a bare /video-analysis reopens: the one changed last, chosen by its own `updatedAt` and never by
- * where it sits in the list the API returned (a list somebody else sorts). Equal times fall to the larger id, so
- * the choice does not depend on order either. An unreadable time is skipped. Null when nothing is saved.
- */
-export function latestAnalysis(items: readonly SavedAnalysisItem[]): SavedAnalysisItem | null {
-  let best: SavedAnalysisItem | null = null;
-  let bestAt = Number.NEGATIVE_INFINITY;
-  for (const item of items) {
-    const at = Date.parse(item.updatedAt);
-    if (!Number.isFinite(at)) continue;
-    if (best === null || at > bestAt || (at === bestAt && item.id > best.id)) { best = item; bestAt = at; }
-  }
-  return best;
-}
+/** The analysis a bare /video-analysis reopens: the one changed last (lib/latest-changed.ts). */
+export const latestAnalysis = (items: readonly SavedAnalysisItem[]): SavedAnalysisItem | null => latestChanged(items);
 
 export interface TranscriptSource { id: string; title: string; folder: string; lines: number; updatedAt: string }
 
