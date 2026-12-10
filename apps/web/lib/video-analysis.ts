@@ -1,12 +1,14 @@
 /**
  * SIR'S VIDEO ANALYSIS — the parts COUNTED from the text (his 7 December
- * Content Studio: `parseTr`, `vStats`, `GLEX`, `STOP`, the caption import).
+ * Content Studio: `parseTr`, `vStats`, `GLEX`, `STOP`, the caption import), and
+ * the pure helpers his 10 December page reads what a person kept through
+ * (names, scenes, frames, the mood board and the wish list: table 0188).
  *
  * Everything here is counted from what the person typed, pasted or imported,
- * by fixed rules, and the page says so ("Counted from your text, no AI"): the
- * words, the lines, the length and pace where the transcript carries times,
- * the most used words, the speakers NAMED BY THE TRANSCRIPT'S OWN LABELS, and
- * the garment words. No model is asked for any of it. A model's analysis and
+ * or from what they marked, by fixed rules: the words, the lines, the length
+ * and pace where the transcript carries times, the speakers NAMED BY THE
+ * TRANSCRIPT'S OWN LABELS, the garment words, which scene a time falls in, and
+ * who wears which look. No model is asked for any of it. A model's analysis and
  * its speaker estimate come from the API (routes/video-analyses.ts) and are
  * shown beside these, labelled as the model's — never in their place.
  *
@@ -19,16 +21,32 @@
  *     duration. His estimated the length at 150 words a minute and then divided
  *     by it, which printed 150 wpm for every transcript without times — a
  *     figure computed from itself.
+ *   - His scenes, characters, frames and looks are generated; here each is what
+ *     a person marked, named, captured or numbered, so a count of none is "not
+ *     marked yet", never a zero that reads as a fact about the video.
  *
  * No React here.
  */
 
-/** His six steps (`VT`), in his order. The key is the step's identity in the address (?step=). */
-export const VA_STEPS = [
-  ['src', 'Video'], ['tr', 'Transcript'], ['an', 'Analysis'], ['spk', 'Speakers'], ['gar', 'Garments'], ['scr', 'Script'],
+/**
+ * His 10 December tabs (`TABS`), in his order: the key is the tab's identity in the address (?tab=), the number
+ * his step number (How it works has none).
+ */
+export const VA_TABS = [
+  ['analyse', '1', 'Analyse'], ['script', '2', 'Script'], ['names', '3', 'Name characters'], ['costumes', '4', 'Costumes'],
+  ['boards', '5', 'Scene boards'], ['mood', '6', 'Mood board'], ['wish', '7', 'Wish list'], ['how', '', 'How it works'],
 ] as const;
-export type VaStep = (typeof VA_STEPS)[number][0];
-export const vaStepOf = (v: string | null): VaStep => VA_STEPS.find(([k]) => k === v)?.[0] ?? 'src';
+export type VaTab = (typeof VA_TABS)[number][0];
+
+/** Where each of the 7 December steps (?step=) now lives, so an old link opens the same work. */
+const STEP_TAB: Readonly<Record<string, VaTab>> = { src: 'analyse', tr: 'analyse', an: 'analyse', spk: 'analyse', gar: 'costumes', scr: 'script' };
+
+/** The tab an address names: ?tab=, else an old ?step=, else Analyse. */
+export function vaTabOf(tab: string | null, step: string | null = null): VaTab {
+  const t = VA_TABS.find(([k]) => k === tab)?.[0];
+  if (t !== undefined) return t;
+  return (step === null ? undefined : STEP_TAB[step]) ?? 'analyse';
+}
 
 /** His nine output formats (`FMTS_OUT`); the API holds the same list (packages/llm VIDEO_SCRIPT_FORMATS) and refuses any other. */
 export const VA_FORMATS = [
@@ -53,13 +71,20 @@ const STOP = new Set(('the a an and or but of to in on at for with from by is ar
 /** How many of the most used words are shown: his fourteen. */
 export const TOP_WORDS = 14;
 
-/** A time as his page writes it: 0:42, 12:05, 1:02:09. */
+/** A time as his 7 December page writes it: 0:42, 12:05, 1:02:09. */
 export function fmtTime(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
   const x = String(s % 60).padStart(2, '0');
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`;
+}
+
+/** A timecode as his 10 December page writes one (`tc`): 00:00:42, 01:02:09. */
+export function timecode(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const two = (n: number): string => String(n).padStart(2, '0');
+  return `${two(Math.floor(s / 3600))}:${two(Math.floor((s % 3600) / 60))}:${two(s % 60)}`;
 }
 
 /** A line's leading time, "[01:23]" or "1:02:09", with or without brackets (his `parseTs`), and the rest of the line. */
@@ -361,4 +386,259 @@ export function writtenBy(by: { modelLabel: string; at: string }): string {
 /** True when the draft says something the saved analysis does not. */
 export function draftDiffers(d: DraftFields, saved: SavedAnalysis | null): boolean {
   return JSON.stringify(bodyOf(d)) !== JSON.stringify(bodyOf(draftOf(saved)));
+}
+
+/* ── what a person keeps on an analysis (routes/video-analysis-curation.ts, table 0188) ─────────────── */
+
+/** His five garment categories (`gList`), in his order; the API refuses any other. */
+export const GARMENT_CATEGORIES = ['Top', 'Bottom', 'Outerwear', 'Footwear', 'Accessory'] as const;
+export type GarmentCategory = (typeof GARMENT_CATEGORIES)[number];
+/** The words a garment carries besides its category, in his tag order (`tagsHTML`: pattern, colour, fabric, type). */
+export const GARMENT_FIELDS = ['pattern', 'colour', 'fabric', 'type'] as const;
+export type GarmentField = (typeof GARMENT_FIELDS)[number];
+/** A look is numbered 1 to 12 (the CHECK's range). */
+export const LOOK_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
+/** The wish-list folder every analysis starts with, his `Favourites`. */
+export const FAVOURITES = 'Favourites';
+
+export interface VaGarment { category: GarmentCategory; type: string | null; colour: string | null; pattern: string | null; fabric: string | null }
+export interface VaName { label: string; name: string }
+export interface VaScene { id: string; startMs: number; title: string; boardAt: string | null }
+export interface VaFrame {
+  id: string; fileId: string; atMs: number; speakerLabel: string | null; look: number | null; garments: VaGarment[];
+  era: string | null; remark: string | null; pushedAt: string | null; by: string; createdAt: string;
+}
+export interface VaFolder { id: string; name: string }
+export interface VaWishItem { id: string; folderId: string; sceneId: string | null; frameId: string | null }
+export interface VaCuration { names: VaName[]; scenes: VaScene[]; frames: VaFrame[]; folders: VaFolder[]; wish: VaWishItem[] }
+
+export const EMPTY_CURATION: VaCuration = { names: [], scenes: [], frames: [], folders: [], wish: [] };
+
+/** A speaker label's name as the person typed it, or the label itself: what every tab prints for a speaker. */
+export function nameOf(names: readonly VaName[], label: string | null): string {
+  if (label === null) return 'No speaker set';
+  return names.find((n) => n.label === label)?.name ?? label;
+}
+
+/**
+ * The speakers on the page, by label: the transcript's labels in the order they first speak, then any label a
+ * frame carries that the transcript no longer has (a transcript edited after the frame was taken).
+ */
+export function speakerLabels(items: readonly TranscriptItem[], frames: readonly VaFrame[]): string[] {
+  const out: string[] = [];
+  for (const i of items) if (i.labelled && i.speaker !== null && !out.includes(i.speaker)) out.push(i.speaker);
+  for (const f of frames) if (f.speakerLabel !== null && !out.includes(f.speakerLabel)) out.push(f.speakerLabel);
+  return out;
+}
+
+export interface SpeakerFacts {
+  label: string;
+  /** Lines said under the label, its own and the unlabelled lines after them. */
+  lines: number;
+  frames: number;
+  /** Seconds: the first timed line the label says, or null where none of its lines carries a time. */
+  firstAt: number | null;
+}
+
+/** "N lines, M frames, first heard at …" for each speaker (his `stats`). */
+export function speakerFacts(items: readonly TranscriptItem[], frames: readonly VaFrame[]): SpeakerFacts[] {
+  return speakerLabels(items, frames).map((label) => {
+    const said = items.filter((i) => i.speaker === label);
+    const timed = said.flatMap((i) => (i.t === null ? [] : [i.t]));
+    return { label, lines: said.length, frames: frames.filter((f) => f.speakerLabel === label).length, firstAt: timed.length === 0 ? null : Math.min(...timed) };
+  });
+}
+
+/**
+ * The line playing at a time (his `curLine`): the last line whose time is at or before it. Lines are taken in the
+ * transcript's order, and a line with no time never matches. -1 when no timed line has started.
+ */
+export function lineAt(items: readonly TranscriptItem[], seconds: number): number {
+  let at = -1;
+  items.forEach((i, n) => { if (i.t !== null && i.t <= seconds && (at < 0 || (items[at]?.t ?? -1) <= i.t)) at = n; });
+  return at;
+}
+
+export interface SceneRange {
+  scene: VaScene;
+  /** Its place among the marked scenes, from 1: OUR count, printed with a # so it never reads as a production's number. */
+  n: number;
+  startMs: number;
+  /** Where the next marked scene starts, else the end of the video where that is known, else null (it runs on). */
+  endMs: number | null;
+}
+
+/** The marked scenes in time order, each running to the next one's start. `endSeconds` is the video's length when known. */
+export function sceneRanges(scenes: readonly VaScene[], endSeconds: number | null): SceneRange[] {
+  const sorted = [...scenes].sort((a, b) => a.startMs - b.startMs || a.id.localeCompare(b.id));
+  const end = endSeconds === null ? null : Math.round(endSeconds * 1000);
+  return sorted.map((scene, i) => {
+    const next = sorted[i + 1];
+    return { scene, n: i + 1, startMs: scene.startMs, endMs: next !== undefined ? next.startMs : end !== null && end > scene.startMs ? end : null };
+  });
+}
+
+/** The marked scene a moment falls in, or null before the first one (or past a known end). */
+export function sceneAt(ranges: readonly SceneRange[], ms: number): SceneRange | null {
+  return ranges.find((r) => ms >= r.startMs && (r.endMs === null || ms < r.endMs)) ?? null;
+}
+
+/** A scene as every tab names it: "#2 Fitting room". The # says the number is our count of the marked scenes. */
+export const sceneLabel = (r: SceneRange): string => `#${r.n} ${r.scene.title}`;
+
+/** The default title of a scene marked at a moment. */
+export const sceneTitleAt = (seconds: number): string => `Scene at ${timecode(seconds)}`;
+
+/** The speakers who say a timed line inside a scene, in the order they first speak there. */
+export function sceneSpeakers(items: readonly TranscriptItem[], r: SceneRange): string[] {
+  const out: string[] = [];
+  for (const i of items) {
+    if (i.t === null || i.speaker === null) continue;
+    const ms = i.t * 1000;
+    if (ms >= r.startMs && (r.endMs === null || ms < r.endMs) && !out.includes(i.speaker)) out.push(i.speaker);
+  }
+  return out;
+}
+
+/** The frames taken inside a scene, in time order. */
+export const framesIn = (frames: readonly VaFrame[], r: SceneRange): VaFrame[] =>
+  frames.filter((f) => f.atMs >= r.startMs && (r.endMs === null || f.atMs < r.endMs)).sort((a, b) => a.atMs - b.atMs);
+
+/** "Top: navy coat" (his `gList` line): the category and what was tagged of its colour and type. */
+export function garmentLine(g: VaGarment): string {
+  const what = [g.colour, g.type].filter((w): w is string => w !== null).join(' ').toLowerCase();
+  return what === '' ? g.category : `${g.category}: ${what}`;
+}
+
+/** "navy coat" (his `flatTags`): a garment as one short tag, its category where nothing else was tagged. */
+export function garmentTag(g: VaGarment): string {
+  const what = [g.colour, g.type].filter((w): w is string => w !== null).join(' ');
+  return what === '' ? g.category : what;
+}
+
+export interface Look {
+  /** The speaker label the frames carry. */
+  label: string;
+  look: number;
+  frames: VaFrame[];
+}
+
+/** The looks a person numbered: one per speaker and look number, each with its frames in time order. */
+export function looksOf(frames: readonly VaFrame[]): Look[] {
+  const out: Look[] = [];
+  for (const f of [...frames].sort((a, b) => a.atMs - b.atMs)) {
+    if (f.speakerLabel === null || f.look === null) continue;
+    const at = out.find((l) => l.label === f.speakerLabel && l.look === f.look);
+    if (at === undefined) out.push({ label: f.speakerLabel, look: f.look, frames: [f] }); else at.frames.push(f);
+  }
+  return out.sort((a, b) => a.label.localeCompare(b.label) || a.look - b.look);
+}
+
+export interface PlotRow {
+  label: string;
+  /** For each marked scene, in order: the look of the first numbered frame there, 0 where frames carry no look, null where none were taken. */
+  cells: (number | null)[];
+  frames: number;
+  looks: number;
+}
+
+/** His "Who wears which look, scene by scene": a row per speaker with frames, a cell per marked scene. */
+export function plotRows(frames: readonly VaFrame[], ranges: readonly SceneRange[], order: 'frames' | 'looks'): PlotRow[] {
+  const labels = [...new Set(frames.flatMap((f) => (f.speakerLabel === null ? [] : [f.speakerLabel])))];
+  const rows = labels.map((label): PlotRow => {
+    const own = frames.filter((f) => f.speakerLabel === label);
+    return {
+      label,
+      cells: ranges.map((r) => {
+        const here = framesIn(own, r);
+        if (here.length === 0) return null;
+        return here.find((f) => f.look !== null)?.look ?? 0;
+      }),
+      frames: own.length,
+      looks: new Set(own.flatMap((f) => (f.look === null ? [] : [f.look]))).size,
+    };
+  });
+  // His two sorts: most appearances (here, frames) or most costumes; ties by label, never by position.
+  return rows.sort((a, b) => (order === 'frames' ? b.frames - a.frames || b.looks - a.looks : b.looks - a.looks || b.frames - a.frames)
+    || a.label.localeCompare(b.label));
+}
+
+export interface MoodFolder {
+  /** The scene the frames fall in, or null for frames taken outside every marked scene. */
+  range: SceneRange | null;
+  frames: VaFrame[];
+}
+
+/** His mood board (`moodGroups`): the pushed frames, a folder per scene in scene order, then those in no scene. */
+export function moodFolders(frames: readonly VaFrame[], ranges: readonly SceneRange[]): MoodFolder[] {
+  const pushed = frames.filter((f) => f.pushedAt !== null).sort((a, b) => a.atMs - b.atMs);
+  const out: MoodFolder[] = ranges.map((r) => ({ range: r, frames: pushed.filter((f) => sceneAt(ranges, f.atMs)?.scene.id === r.scene.id) }))
+    .filter((g) => g.frames.length > 0);
+  const loose = pushed.filter((f) => sceneAt(ranges, f.atMs) === null);
+  return loose.length === 0 ? out : [...out, { range: null, frames: loose }];
+}
+
+export const NOT_IN_A_SCENE = 'Not in a marked scene';
+
+/** His "Copy as CSV": scene, timecode, character, look, tags, remark — every field quoted. */
+export function moodCsv(folders: readonly MoodFolder[], names: readonly VaName[]): string {
+  const q = (s: string): string => `"${s.replace(/"/g, '""')}"`;
+  const rows = [['scene', 'timecode', 'character', 'look', 'tags', 'remark']];
+  for (const g of folders) {
+    for (const f of g.frames) {
+      rows.push([
+        g.range === null ? NOT_IN_A_SCENE : sceneLabel(g.range), timecode(f.atMs / 1000), nameOf(names, f.speakerLabel),
+        f.look === null ? '' : `Look ${f.look}`, f.garments.map(garmentTag).join('; '), f.remark ?? '',
+      ]);
+    }
+  }
+  return rows.map((r) => r.map(q).join(',')).join('\n');
+}
+
+/** The transcript as his "Copy script" writes it: "[00:01:23] Name: text", a line with no time without one. */
+export function scriptText(items: readonly TranscriptItem[], names: readonly VaName[]): string {
+  return items.map((i) => `${i.t === null ? '' : `[${timecode(i.t)}] `}${i.speaker === null ? '' : `${nameOf(names, i.speaker)}: `}${i.text}`).join('\n');
+}
+
+/** The lines his scene filter and search leave (`filtered`): inside the scene when one is chosen, and matching the words. */
+export function filterLines(items: readonly TranscriptItem[], names: readonly VaName[], range: SceneRange | null, words: string): number[] {
+  const q = words.trim().toLowerCase();
+  return items.flatMap((i, n) => {
+    if (range !== null && (i.t === null || i.t * 1000 < range.startMs || (range.endMs !== null && i.t * 1000 >= range.endMs))) return [];
+    if (q !== '' && !i.text.toLowerCase().includes(q) && !nameOf(names, i.speaker).toLowerCase().includes(q)) return [];
+    return [n];
+  });
+}
+
+export interface CountTile {
+  key: 'characters' | 'speakers' | 'lines' | 'scenes' | 'costumes' | 'frames';
+  label: string;
+  /** The count, or null where there is nothing to count yet: shown as a dash with the reason, never as 0. */
+  value: number | null;
+  /** Where the number comes from, or why there is none. */
+  from: string;
+}
+
+/** His six tiles (Characters, Speakers, Script lines, Scenes, Costumes, Screenshots), each counted from what is kept. */
+export function countTiles(items: readonly TranscriptItem[], c: VaCuration): CountTile[] {
+  const labels = speakerLabels(items, []);
+  const named = labels.filter((l) => c.names.some((n) => n.label === l)).length;
+  const looks = looksOf(c.frames).length;
+  const tile = (key: CountTile['key'], label: string, n: number, from: string, none: string): CountTile =>
+    ({ key, label, value: n > 0 ? n : null, from: n > 0 ? from : none });
+  return [
+    tile('characters', 'Characters', named, 'named by you', labels.length === 0 ? 'no speaker labels yet' : 'none named yet'),
+    tile('speakers', 'Speakers', labels.length, 'labels in the transcript', 'no speaker labels yet'),
+    tile('lines', 'Script lines', items.length, 'lines in the transcript', 'no transcript yet'),
+    tile('scenes', 'Scenes', c.scenes.length, 'marked by you', 'none marked yet'),
+    tile('costumes', 'Costumes', looks, 'looks you numbered', 'no looks numbered yet'),
+    tile('frames', 'Screenshots', c.frames.length, 'frames you captured', 'none captured yet'),
+  ];
+}
+
+/** Which wish-list folder holds a scene or a frame, by its id. */
+export function wishPlace(c: VaCuration, thing: { sceneId: string } | { frameId: string }): { item: VaWishItem; folder: VaFolder } | null {
+  const item = c.wish.find((w) => ('sceneId' in thing ? w.sceneId === thing.sceneId : w.frameId === thing.frameId));
+  const folder = item === undefined ? undefined : c.folders.find((f) => f.id === item.folderId);
+  return item === undefined || folder === undefined ? null : { item, folder };
 }

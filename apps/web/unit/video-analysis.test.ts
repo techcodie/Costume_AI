@@ -9,10 +9,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  GARMENT_WORDS, TOP_WORDS, VA_FORMATS, VA_STEPS, bodyOf, dayOf, draftDiffers, draftOf, fmtTime, importCaptions, mostTalkative,
-  parseTime, parseTranscript, transcriptStats, vaStepOf, writtenBy, youTubeIdOf, type SavedAnalysis,
+  EMPTY_CURATION, GARMENT_WORDS, TOP_WORDS, VA_FORMATS, VA_TABS, bodyOf, countTiles, dayOf, draftDiffers, draftOf, filterLines, fmtTime,
+  framesIn, garmentLine, garmentTag, importCaptions, lineAt, looksOf, moodCsv, moodFolders, mostTalkative, nameOf, parseTime,
+  parseTranscript, plotRows, sceneAt, sceneLabel, sceneRanges, sceneSpeakers, sceneTitleAt, scriptText, speakerFacts, speakerLabels,
+  timecode, transcriptStats, vaTabOf, wishPlace, writtenBy, youTubeIdOf,
+  type SavedAnalysis, type VaCuration, type VaFrame, type VaScene,
 } from '../lib/video-analysis';
-import { VA_ALL_COPY, VA_COPY, VA_EXAMPLE, VA_MODULES } from '../lib/video-analysis-content';
+import { VA_ALL_COPY, VA_COPY, VA_EXAMPLE, VA_STAGES } from '../lib/video-analysis-content';
 
 /* tests/no-model-claims.spec.ts, verbatim, as unit/about-copy.test.ts copies it. */
 const MODEL = String.raw`(?:\bAI\b|\bA\.I\.|artificial intelligence|\ban? model\b|\bthe model\b|\bGPT\b|\bLLM\b)`;
@@ -157,15 +160,20 @@ describe('youTubeIdOf', () => {
   });
 });
 
-describe('the steps and the address', () => {
-  it('are his six, keyed, and an unknown key opens the first', () => {
-    expect(VA_STEPS.map(([, l]) => l)).toEqual(['Video', 'Transcript', 'Analysis', 'Speakers', 'Garments', 'Script']);
-    expect(vaStepOf('spk')).toBe('spk');
-    expect(vaStepOf('nope')).toBe('src');
-    expect(vaStepOf(null)).toBe('src');
+describe('the tabs and the address', () => {
+  it('are his 10 December eight, in his order, numbered as he numbers them', () => {
+    expect(VA_TABS.map(([, n, l]) => `${n} ${l}`.trim())).toEqual([
+      '1 Analyse', '2 Script', '3 Name characters', '4 Costumes', '5 Scene boards', '6 Mood board', '7 Wish list', 'How it works',
+    ]);
   });
-  it('his module switch links his three modules', () => {
-    expect(VA_MODULES.map((m) => m.href)).toEqual(['/scene-research', '/scene-research?mod=design', '/video-analysis']);
+  it('?tab= names a tab; an old ?step= opens where that work now lives; anything else opens Analyse', () => {
+    expect(vaTabOf('boards')).toBe('boards');
+    expect(vaTabOf(null, 'scr')).toBe('script');
+    expect(vaTabOf(null, 'gar')).toBe('costumes');
+    expect(vaTabOf(null, 'tr')).toBe('analyse');
+    expect(vaTabOf('wish', 'scr')).toBe('wish');
+    expect(vaTabOf('nope', 'nope')).toBe('analyse');
+    expect(vaTabOf(null)).toBe('analyse');
   });
   it('his nine formats, and his garment words', () => {
     expect(VA_FORMATS).toHaveLength(9);
@@ -221,8 +229,165 @@ describe('the page’s words', () => {
     expect(FORBIDDEN.some((p) => p.test('A model reads the video and works out the characters.'))).toBe(true);
     expect(FORBIDDEN.some((p) => p.test('The speakers come from your labels; nothing in them is written by a model.'))).toBe(false);
   });
-  it('the counted parts say they are counted, and the garments seen on screen say they are not read', () => {
+  it('the counted parts say they are counted, the model’s stages say so, and garment tags say who tagged them', () => {
     expect(VA_COPY.counted).toBe('Counted from your text, no AI.');
-    expect(VA_COPY.garmentsSeen).toMatch(/^Not available yet\./);
+    expect(VA_STAGES.map((st) => st.label).filter((l) => /model/.test(l))).toHaveLength(2);
+    expect(VA_STAGES.find((st) => st.key === 'count')?.label).toMatch(/counted, no AI/);
+    expect(VA_COPY.tagManual).toBe('Tagged by you. Nothing reads garments from the picture.');
+  });
+});
+
+/* ── sir's 10 December page: what a person kept, read back ─────────────── */
+
+const SCRIPT = [
+  '[00:02] VESNA: The wool coat is too heavy.',
+  '[00:08] DRAGUTIN MILOSAVLJEVIC: Then the linen jacket.',
+  'and a scarf',
+  '[01:10] VESNA: Better.',
+  '[02:05] DRAGUTIN MILOSAVLJEVIC: Done.',
+].join('\n');
+const ITEMS = parseTranscript(SCRIPT);
+const scene = (id: string, startMs: number, title: string, boardAt: string | null = null): VaScene => ({ id, startMs, title, boardAt });
+const frame = (id: string, atMs: number, over: Partial<VaFrame> = {}): VaFrame => ({
+  id, fileId: `file-${id}`, atMs, speakerLabel: null, look: null, garments: [], era: null, remark: null, pushedAt: null,
+  by: 'someone', createdAt: '2026-12-10T05:00:00.000Z', ...over,
+});
+// Marked out of order on purpose: the page orders scenes by where they start, never by when they were marked.
+const SCENES = [scene('s-b', 60_000, 'Second'), scene('s-a', 0, 'First')];
+
+describe('timecodes, names and speakers', () => {
+  it('writes his hh:mm:ss timecode', () => {
+    expect(timecode(0)).toBe('00:00:00');
+    expect(timecode(83.9)).toBe('00:01:23');
+    expect(timecode(3729)).toBe('01:02:09');
+    expect(sceneTitleAt(83)).toBe('Scene at 00:01:23');
+  });
+  it('a stored name replaces its label; an unnamed label prints as itself; no label says so', () => {
+    const names = [{ label: 'VESNA', name: 'Vesna Petrova' }];
+    expect(nameOf(names, 'VESNA')).toBe('Vesna Petrova');
+    expect(nameOf(names, 'DRAGUTIN MILOSAVLJEVIC')).toBe('DRAGUTIN MILOSAVLJEVIC');
+    expect(nameOf(names, null)).toBe('No speaker set');
+  });
+  it('speakers are the labels in the order they first speak, then a label only a frame still carries', () => {
+    expect(speakerLabels(ITEMS, [frame('f1', 1000, { speakerLabel: 'CROWD' }), frame('f2', 2000, { speakerLabel: 'VESNA' })]))
+      .toEqual(['VESNA', 'DRAGUTIN MILOSAVLJEVIC', 'CROWD']);
+  });
+  it('counts each speaker’s lines (an unlabelled line is the last speaker’s), frames and first time', () => {
+    const facts = speakerFacts(ITEMS, [frame('f1', 1000, { speakerLabel: 'VESNA' })]);
+    expect(facts).toEqual([
+      { label: 'VESNA', lines: 2, frames: 1, firstAt: 2 },
+      { label: 'DRAGUTIN MILOSAVLJEVIC', lines: 3, frames: 0, firstAt: 8 },
+    ]);
+  });
+});
+
+describe('the line playing, and the scenes', () => {
+  it('the line at a time is the last timed line at or before it; none before the first', () => {
+    expect(lineAt(ITEMS, 1)).toBe(-1);
+    expect(lineAt(ITEMS, 2)).toBe(0);
+    expect(lineAt(ITEMS, 30)).toBe(1);
+    expect(lineAt(ITEMS, 70)).toBe(3);
+    expect(lineAt(ITEMS, 9999)).toBe(4);
+  });
+  it('orders scenes by start, numbers them from 1, and runs each to the next (the last to a known end, else on)', () => {
+    const open = sceneRanges(SCENES, null);
+    expect(open.map((r) => [r.scene.id, r.n, r.startMs, r.endMs])).toEqual([['s-a', 1, 0, 60_000], ['s-b', 2, 60_000, null]]);
+    expect(sceneRanges(SCENES, 150).map((r) => r.endMs)).toEqual([60_000, 150_000]);
+    // A known end at or before the last start is not an end for it.
+    expect(sceneRanges(SCENES, 30).map((r) => r.endMs)).toEqual([60_000, null]);
+    expect(sceneLabel(open[1] ?? open[0] ?? (() => { throw new Error('no range'); })())).toBe('#2 Second');
+  });
+  it('a moment falls in the scene that has started and not ended; before the first, in none', () => {
+    const r = sceneRanges([scene('s-late', 5000, 'Late')], 10);
+    expect(sceneAt(r, 4999)).toBeNull();
+    expect(sceneAt(r, 5000)?.scene.id).toBe('s-late');
+    expect(sceneAt(r, 10_000)).toBeNull();
+  });
+  it('a scene’s speakers say a timed line inside it; its frames are taken inside it', () => {
+    const [a, b] = sceneRanges(SCENES, null);
+    if (a === undefined || b === undefined) throw new Error('two ranges');
+    expect(sceneSpeakers(ITEMS, a)).toEqual(['VESNA', 'DRAGUTIN MILOSAVLJEVIC']);
+    expect(sceneSpeakers(ITEMS, b)).toEqual(['VESNA', 'DRAGUTIN MILOSAVLJEVIC']);
+    const fs = [frame('f2', 61_000), frame('f1', 59_999), frame('f3', 60_000)];
+    expect(framesIn(fs, a).map((f) => f.id)).toEqual(['f1']);
+    expect(framesIn(fs, b).map((f) => f.id)).toEqual(['f3', 'f2']);
+  });
+  it('the scene filter keeps timed lines inside the scene, and search reads the text and the name', () => {
+    const [a] = sceneRanges(SCENES, null);
+    if (a === undefined) throw new Error('a range');
+    const names = [{ label: 'VESNA', name: 'Vesna Petrova' }];
+    expect(filterLines(ITEMS, names, a, '')).toEqual([0, 1]);
+    expect(filterLines(ITEMS, names, null, 'petrova')).toEqual([0, 3]);
+    expect(filterLines(ITEMS, names, null, 'SCARF')).toEqual([2]);
+    expect(filterLines(ITEMS, names, null, 'nowhere')).toEqual([]);
+  });
+  it('copies the script with timecodes and names, a line with no time without one', () => {
+    expect(scriptText(ITEMS.slice(1, 3), [{ label: 'DRAGUTIN MILOSAVLJEVIC', name: 'Dragutin' }]))
+      .toBe('[00:00:08] Dragutin: Then the linen jacket.\nDragutin: and a scarf');
+  });
+});
+
+describe('looks, the plot, the mood board and the tiles', () => {
+  const coat = { category: 'Outerwear' as const, type: 'Coat', colour: 'Navy', pattern: 'plain', fabric: 'wool' };
+  const shoes = { category: 'Footwear' as const, type: null, colour: null, pattern: null, fabric: null };
+  const FRAMES = [
+    frame('f1', 10_000, { speakerLabel: 'VESNA', look: 1, garments: [coat], pushedAt: '2026-12-10T06:00:00.000Z', remark: 'Keep the "worn" cuff' }),
+    frame('f2', 70_000, { speakerLabel: 'VESNA', look: 2 }),
+    frame('f3', 75_000, { speakerLabel: 'VESNA', look: 2 }),
+    frame('f4', 20_000, { speakerLabel: 'DRAGUTIN MILOSAVLJEVIC' }),
+    frame('f5', 500, { look: 3 }),
+  ];
+  it('a garment reads as his line and his short tag; one with only a category says the category', () => {
+    expect(garmentLine(coat)).toBe('Outerwear: navy coat');
+    expect(garmentTag(coat)).toBe('Navy Coat');
+    expect(garmentLine(shoes)).toBe('Footwear');
+    expect(garmentTag(shoes)).toBe('Footwear');
+  });
+  it('a look is a speaker and a look number; frames with neither are in none', () => {
+    expect(looksOf(FRAMES).map((l) => [l.label, l.look, l.frames.map((f) => f.id)])).toEqual([['VESNA', 1, ['f1']], ['VESNA', 2, ['f2', 'f3']]]);
+  });
+  it('the plot: a cell per scene with the look worn, 0 for frames with no look, null for none; sorted by identity on ties', () => {
+    const ranges = sceneRanges(SCENES, null);
+    const rows = plotRows(FRAMES, ranges, 'frames');
+    expect(rows.map((r) => [r.label, r.cells, r.frames, r.looks])).toEqual([
+      ['VESNA', [1, 2], 3, 2], ['DRAGUTIN MILOSAVLJEVIC', [0, null], 1, 0],
+    ]);
+    expect(plotRows(FRAMES, ranges, 'looks').map((r) => r.label)).toEqual(['VESNA', 'DRAGUTIN MILOSAVLJEVIC']);
+    const tie = plotRows([frame('x', 1, { speakerLabel: 'ZED' }), frame('y', 2, { speakerLabel: 'ABE' })], ranges, 'frames');
+    expect(tie.map((r) => r.label)).toEqual(['ABE', 'ZED']);
+  });
+  it('the mood board: pushed frames only, a folder per scene in order, then those in no marked scene', () => {
+    const late = [scene('s-late', 5_000, 'Late')];
+    const ranges = sceneRanges(late, null);
+    const pushed = [...FRAMES, frame('f6', 1_000, { pushedAt: '2026-12-10T06:00:00.000Z' })];
+    const folders = moodFolders(pushed, ranges);
+    expect(folders.map((g) => [g.range?.scene.id ?? null, g.frames.map((f) => f.id)])).toEqual([['s-late', ['f1']], [null, ['f6']]]);
+    expect(moodFolders(FRAMES.filter((f) => f.pushedAt === null), ranges)).toEqual([]);
+  });
+  it('the CSV has his six columns, every field quoted and quotes doubled', () => {
+    const csv = moodCsv(moodFolders(FRAMES, sceneRanges(SCENES, null)), [{ label: 'VESNA', name: 'Vesna Petrova' }]);
+    expect(csv.split('\n')).toEqual([
+      '"scene","timecode","character","look","tags","remark"',
+      '"#1 First","00:00:10","Vesna Petrova","Look 1","Navy Coat","Keep the ""worn"" cuff"',
+    ]);
+  });
+  it('the tiles count what is kept, and a count of none is a dash with the reason, never 0', () => {
+    const c: VaCuration = { ...EMPTY_CURATION, names: [{ label: 'VESNA', name: 'Vesna Petrova' }], scenes: SCENES, frames: FRAMES };
+    expect(countTiles(ITEMS, c).map((t) => [t.key, t.value])).toEqual([
+      ['characters', 1], ['speakers', 2], ['lines', 5], ['scenes', 2], ['costumes', 2], ['frames', 5],
+    ]);
+    const none = countTiles([], EMPTY_CURATION);
+    expect(none.map((t) => t.value)).toEqual([null, null, null, null, null, null]);
+    expect(none.map((t) => t.from)).toEqual(['no speaker labels yet', 'no speaker labels yet', 'no transcript yet', 'none marked yet', 'no looks numbered yet', 'none captured yet']);
+    expect(countTiles(ITEMS, EMPTY_CURATION)[0]?.from).toBe('none named yet');
+  });
+  it('a scene or a frame is in at most one folder, found by its id', () => {
+    const c: VaCuration = {
+      ...EMPTY_CURATION, folders: [{ id: 'fo-1', name: 'Favourites' }, { id: 'fo-2', name: 'Night' }],
+      wish: [{ id: 'w1', folderId: 'fo-2', sceneId: 's-a', frameId: null }, { id: 'w2', folderId: 'fo-1', sceneId: null, frameId: 'f1' }],
+    };
+    expect(wishPlace(c, { sceneId: 's-a' })?.folder.name).toBe('Night');
+    expect(wishPlace(c, { frameId: 'f1' })?.item.id).toBe('w2');
+    expect(wishPlace(c, { sceneId: 's-b' })).toBeNull();
   });
 });
