@@ -16,14 +16,16 @@
 .va-root {
   --va-ink: #1a1a1a; --va-bg: #fff; --va-red: #b3123f; --va-mut: #6b6f7a; --va-bx: #f5f6fa; --va-bx2: #eceef5;
   --va-line: #dfe2ec; --va-ok: #0f7a52; --va-btn: #1a1a1a; --va-btnt: #fff; --va-card: #fff;
-  --va-l1: #6f7bd9; --va-l2: #e0912f; --va-l3: #2f9b7a; --va-dk: #14151c; --va-focus: #6f7bd9; --va-lav: #efe7ff; --va-lavink: #2a2540;
+  --va-l1: #6f7bd9; --va-l2: #c97a1a; --va-l3: #2f9b7a; --va-dk: #14151c; --va-focus: #6f7bd9; --va-lav: #efe7ff; --va-lavink: #2a2540;
   --va-hover: #b9a8ea; --va-fb: 'Inter', system-ui, sans-serif; --va-fm: 'JetBrains Mono', ui-monospace, monospace;
   --va-sf: 'Instrument Serif', Georgia, serif;
   font: 400 13.5px/1.5 var(--va-fb); color: var(--va-ink); background: var(--va-bg); -webkit-font-smoothing: antialiased;
   max-width: 1180px; margin: 0 auto; padding: 14px 22px 90px; box-sizing: border-box;
 }
 .va-root *, .va-root *::before, .va-root *::after { box-sizing: border-box; }
-.va-root button, .va-root input, .va-root select, .va-root textarea { font: inherit; color: inherit; }
+/* Weightless root, like every other page's reset: `.va-root button` outranked `.va-btn`, so a button took the page's
+   ink for its text on its own black fill and read as an empty black pill. */
+:where(.va-root) button, :where(.va-root) input, :where(.va-root) select, :where(.va-root) textarea { font: inherit; color: inherit; }
 .va-root button { cursor: pointer; }
 .va-root :focus-visible { outline: 2px solid var(--va-focus); outline-offset: 2px; }
 

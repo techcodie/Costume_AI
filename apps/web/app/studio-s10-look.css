@@ -8,7 +8,8 @@
   font:400 13.5px/1.5 var(--s10l-fb);color:var(--s10l-ink);background:#fff;-webkit-font-smoothing:antialiased;
   border-radius:22px;padding:14px 28px 80px;position:relative}
 .s10l *{box-sizing:border-box}
-.s10l button,.s10l input,.s10l textarea{font:inherit;color:inherit}
+/* Weightless root, as on every other page: `.s10l button` outranked the button classes' own colours. */
+:where(.s10l) button,:where(.s10l) input,:where(.s10l) textarea{font:inherit;color:inherit}
 .s10l button{cursor:pointer}
 .s10l a{color:inherit}
 .s10l-inner{max-width:1180px;margin:0 auto}
