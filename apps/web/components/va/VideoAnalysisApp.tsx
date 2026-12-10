@@ -118,7 +118,9 @@ export function VideoAnalysisApp({ initialItems, initial, initialCuration, missi
     const url = new URL(window.location.href);
     url.searchParams.delete('transcript');
     url.searchParams.delete('step');
-    if (id === null) url.searchParams.delete('id'); else url.searchParams.set('id', id);
+    // A new draft's address says it is new, so reloading it does not reopen the last saved analysis.
+    if (id === null) { url.searchParams.delete('id'); url.searchParams.set('new', '1'); }
+    else { url.searchParams.set('id', id); url.searchParams.delete('new'); }
     url.searchParams.set('tab', t);
     window.history.replaceState(window.history.state, '', url.href);
   };

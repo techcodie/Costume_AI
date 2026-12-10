@@ -28,6 +28,8 @@
  * No React here.
  */
 
+import { latestChanged } from './latest-changed';
+
 /**
  * His 10 December tabs (`TABS`), in his order: the key is the tab's identity in the address (?tab=), the number
  * his step number (How it works has none).
@@ -332,6 +334,9 @@ export interface SavedAnalysisItem {
   by: string;
   updatedAt: string;
 }
+
+/** The analysis a bare /video-analysis reopens: the one changed last (lib/latest-changed.ts). */
+export const latestAnalysis = (items: readonly SavedAnalysisItem[]): SavedAnalysisItem | null => latestChanged(items);
 
 export interface TranscriptSource { id: string; title: string; folder: string; lines: number; updatedAt: string }
 

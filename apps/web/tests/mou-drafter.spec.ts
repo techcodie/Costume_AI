@@ -91,6 +91,27 @@ test('MOU drafter: pick, describe, draft, edit, redraft and share within the tea
   expect((await clauses(id)).find((c) => c.key === 'confidentiality')).toMatchObject({ body: mine, edited: true });
   await expect(page.getByTestId('mou-gaps')).toHaveAttribute('data-gaps', '0');
 
+  // A bare address reopens the draft changed last. New MOU is the blank form, and a reload keeps it blank. The page
+  // says which draft is open (data-open) once it is hydrated, so "none" is read as a decision, not as "not yet".
+  await page.goto('/designer/mou');
+  await pageReady(page);
+  await expect(page.getByTestId('mou-page')).toHaveAttribute('data-hydrated', 'true');
+  await expect(page.getByTestId('mou-page')).toHaveAttribute('data-open', id);
+  await expect(page).toHaveURL(new RegExp(`/designer/mou\\?draft=${id}$`));
+  await expect(page.getByTestId('mou-doc')).toHaveAttribute('data-draft', id);
+  await page.getByTestId('mou-new').click();
+  await expect(page).toHaveURL(/\/designer\/mou\?new=1$/);
+  await expect(page.getByTestId('mou-page')).toHaveAttribute('data-open', '');
+  await page.reload();
+  await pageReady(page);
+  await expect(page.getByTestId('mou-page')).toHaveAttribute('data-hydrated', 'true');
+  await expect(page.getByTestId('mou-draft-link')).toHaveCount(1);
+  await expect(page.getByTestId('mou-page')).toHaveAttribute('data-open', '');
+  await expect(page).toHaveURL(/\/designer\/mou\?new=1$/);
+  await page.goto(`/designer/mou?draft=${id}`);
+  await pageReady(page);
+  await expect(page.getByTestId('mou-doc')).toHaveAttribute('data-draft', id);
+
   // Share within the team: the teammate is notified with a link to the draft.
   await page.locator(`[data-testid="mou-share-member"][data-user="${teammate.userId}"]`).check();
   await page.getByTestId('mou-share').click();

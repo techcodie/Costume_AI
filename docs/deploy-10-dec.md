@@ -1,10 +1,11 @@
 # Putting sir's 10 December pages on the live site (costumedesigner.live)
 
-For the deploy after 10 December 2026. It takes the live site from main `96abb157` (PR #69, switched on 9 December) to the main that holds PR #70:
+For the deploy after 10 December 2026. It takes the live site from main `96abb157` (PR #69, switched on 9 December) to the main that holds PR #70 and PR #71:
 
 - **Video analysis**, the page with eight tabs.
 - **Scene Studio's "✦ Scene intelligence & Look studio"**.
 - Sample content for both, for the demo sign-in.
+- PR #71: a bare Video analysis or MOU drafter address opens the one changed last, instead of an empty form.
 
 Run every server command in hPanel ▸ VPS ▸ Browser terminal; this Mac cannot reach the server.
 
@@ -25,9 +26,11 @@ Run every server command in hPanel ▸ VPS ▸ Browser terminal; this Mac cannot
 
 Where a step quotes output, that is what the rehearsal printed.
 
+The rehearsal ran PR #70's code. PR #71 changes two pages only: no migration, no seed, no setting and no package, so every step below is unchanged by it.
+
 ## Before you start
 
-- **Merge PR #70 first.** The server clones `main`.
+- **Merge PR #70 and PR #71 first.** The server clones `main`.
 - **No new settings and no new packages.** The lockfile and every `package.json` are unchanged since `96abb157`, and nothing new is read from `.env`.
 - **The database needs 2 migrations.** Both only add new tables, with their keys, checks, triggers and policies. Neither changes or removes anything already there.
   - `0188` Video analysis: speaker names, marked scenes, captured frames, wish-list folders.
@@ -85,7 +88,7 @@ git -C app-new log --oneline -1
 git -C app-new status --short | wc -l
 ```
 
-**When it worked:** the second-to-last line ends in `(#70)`, and the last line is `0`.
+**When it worked:** the second-to-last line ends in `(#71)`, and the last line is `0`.
 
 ## 4 · Start the build, ONCE
 

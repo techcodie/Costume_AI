@@ -450,8 +450,18 @@ test('a YouTube video, a transcript without times, the old addresses and the sid
     await page.goto('/designer');
     await pageReady(page);
     await clickSideItem(page, key);
-    await expect(page).toHaveURL(/\/video-analysis$/);
+    // A bare address reopens the analysis changed last, so the page does not open on an empty form.
+    await expect(page).toHaveURL(new RegExp(`/video-analysis\\?id=${id}$`));
     await pageReady(page);
+    await expect(root).toHaveAttribute('data-id', id);
     await expect(root).toHaveAttribute('data-tab', 'analyse');
   }
+  // "New analysis" writes a new draft's own address, so a reload keeps it new instead of reopening the saved one.
+  await page.getByTestId('va-new').click();
+  await expect(page).toHaveURL(/[?&]new=1(&|$)/);
+  await expect(root).toHaveAttribute('data-id', '');
+  await page.reload();
+  await pageReady(page);
+  await expect(root).toHaveAttribute('data-id', '');
+  await expect(page).toHaveURL(/[?&]new=1(&|$)/);
 });

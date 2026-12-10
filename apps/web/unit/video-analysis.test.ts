@@ -9,11 +9,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  latestAnalysis,
   EMPTY_CURATION, GARMENT_WORDS, TOP_WORDS, VA_FORMATS, VA_TABS, bodyOf, countTiles, dayOf, draftDiffers, draftOf, filterLines, fmtTime,
   framesIn, garmentLine, garmentTag, importCaptions, lineAt, looksOf, moodCsv, moodFolders, mostTalkative, nameOf, parseTime,
   parseTranscript, plotRows, sceneAt, sceneLabel, sceneRanges, sceneSpeakers, sceneTitleAt, scriptText, speakerFacts, speakerLabels,
   timecode, transcriptStats, vaTabOf, wishPlace, writtenBy, youTubeIdOf,
-  type SavedAnalysis, type VaCuration, type VaFrame, type VaScene,
+  type SavedAnalysis, type SavedAnalysisItem, type VaCuration, type VaFrame, type VaScene,
 } from '../lib/video-analysis';
 import { VA_ALL_COPY, VA_COPY, VA_EXAMPLE, VA_STAGES } from '../lib/video-analysis-content';
 
@@ -389,5 +390,27 @@ describe('looks, the plot, the mood board and the tiles', () => {
     expect(wishPlace(c, { sceneId: 's-a' })?.folder.name).toBe('Night');
     expect(wishPlace(c, { frameId: 'f1' })?.item.id).toBe('w2');
     expect(wishPlace(c, { sceneId: 's-b' })).toBeNull();
+  });
+});
+
+describe('latestAnalysis', () => {
+  const item = (id: string, updatedAt: string): SavedAnalysisItem => ({
+    id, title: null, sourceKind: 'file', youtubeId: null, fileName: null, hasTranscript: true, hasAnalysis: false,
+    hasSpeakers: false, hasScript: false, by: 'someone', updatedAt,
+  });
+  it('picks by its own time, wherever it sits in the list', () => {
+    const newest = item('b', '2026-12-10T09:00:00.000Z');
+    expect(latestAnalysis([item('a', '2026-12-09T09:00:00.000Z'), newest, item('c', '2026-12-01T00:00:00.000Z')])).toBe(newest);
+    expect(latestAnalysis([newest, item('a', '2026-12-09T09:00:00.000Z')])).toBe(newest);
+  });
+  it('breaks a tie on the id, so the order of the list never decides', () => {
+    const at = '2026-12-10T09:00:00.000Z';
+    expect(latestAnalysis([item('a', at), item('z', at)])?.id).toBe('z');
+    expect(latestAnalysis([item('z', at), item('a', at)])?.id).toBe('z');
+  });
+  it('skips an unreadable time, and has no answer for nothing saved', () => {
+    expect(latestAnalysis([item('x', 'not a time'), item('y', '2026-12-10T09:00:00.000Z')])?.id).toBe('y');
+    expect(latestAnalysis([item('x', 'not a time')])).toBeNull();
+    expect(latestAnalysis([])).toBeNull();
   });
 });
