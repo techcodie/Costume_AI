@@ -12,6 +12,10 @@
  *   GET    /v1/video-analyses/transcripts        the studio's Video transcription transcripts, to import one
  *   GET    /v1/video-analyses/transcripts/:id    one of them as text, "[0:42] …" a line
  *
+ * What a person does with an analysis on sir's 10 December page — names, scenes, frames, the mood board and the
+ * wish list — is routes/video-analysis-curation.ts (0188). A new analysis is made with its Favourites folder, and
+ * deleting one deletes its frames' pictures with it.
+ *
  * WHAT A MODEL WRITES IS WRITTEN HERE, NEVER SENT. `analysis`, `speakers`,
  * `garments` and `scriptBy` are refused by name on POST and PUT: each is
  * written only by its run, with the model that wrote it, when, and the sha256
@@ -41,6 +45,8 @@ import {
 import type { DeferredReply, OrgRouteWrapper } from '../app.js';
 import { aiBudgetUsed, budgetFor } from '../ai-budget.js';
 import type { Membership, OrgTx } from '../org-context.js';
+import type { Storage } from '../storage.js';
+import { FAVOURITES, dropFramePictures } from './video-analysis-curation.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
@@ -323,7 +329,7 @@ const byOf = (call: StructuredCallResult, transcript: string, trimmed: boolean):
   model: call.model, provider: call.provider, at: new Date().toISOString(), transcriptSha256: sha256(transcript), trimmed,
 });
 
-export function registerVideoAnalyses(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
+export function registerVideoAnalyses(app: FastifyInstance, orgRoute: OrgRouteWrapper, storage: Storage): void {
   app.get('/v1/video-analyses', orgRoute(async ({ tx }) => {
     const rows = await tx<{
       id: string; title: string | null; source_kind: SourceKind; youtube_id: string | null; file_name: string | null;
@@ -380,6 +386,9 @@ export function registerVideoAnalyses(app: FastifyInstance, orgRoute: OrgRouteWr
         values (${membership.orgId}::uuid, ${p.title ?? null}, ${source.kind}, ${source.youtubeId}, ${source.fileName}, ${p.transcript ?? ''},
           ${p.format ?? 'Web series episode'}, ${p.remarks ?? null}, ${p.script ?? null}, ${membership.userId}::uuid, ${membership.userId}::uuid)
         returning id`;
+      // His wish list opens on a Favourites folder (0188): made with the analysis, so it is there from the first look.
+      await sp`insert into video_analysis_wish_folders (org_id, analysis_id, name, created_by)
+        values (${membership.orgId}::uuid, ${row?.id ?? ''}::uuid, ${FAVOURITES}, ${membership.userId}::uuid)`;
       return row?.id ?? '';
     });
     if (isReply(saved)) return saved;
@@ -421,8 +430,12 @@ export function registerVideoAnalyses(app: FastifyInstance, orgRoute: OrgRouteWr
     if (!writer(membership)) return reply.code(403).send({ error: 'Only the studio’s team saves video analyses.' });
     const { id } = request.params as { id: string };
     if (!UUID.test(id)) return reply.code(404).send({ error: 'There is no such analysis.' });
+    // Its frames go with it (0188, ON DELETE CASCADE); their pictures go too, each when nothing else uses it.
+    const pictures = await tx<{ file_id: string }[]>`select file_id from video_analysis_frames where analysis_id = ${id}::uuid`;
     const gone = await tx`delete from video_analyses where id = ${id}::uuid returning id`;
-    return gone.length === 0 ? reply.code(404).send({ error: 'There is no such analysis.' }) : reply.code(204).send(undefined);
+    if (gone.length === 0) return reply.code(404).send({ error: 'There is no such analysis.' });
+    await dropFramePictures(tx, storage, pictures.map((p) => p.file_id));
+    return reply.code(204).send(undefined);
   }));
 
   /** The saved row a run reads, or the reply that says why it cannot run. */
