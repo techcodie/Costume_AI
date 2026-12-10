@@ -51,7 +51,7 @@ interface Body {
       look: { label: string; costumeId: string | null; rows: Record<string, string | null>; colours: string[]; garments: string[] } }[] }[];
   characters: { id: string; name: string; photo: boolean }[];
   prompts: { id: string; sceneKey: string; characterId: string; lookNumber: number; body: string; edited: boolean; locked: boolean;
-    referenceLabel: string; render: { id: string; source: string; modelLabel: string | null; fileId: string; triedOn: boolean } | null }[];
+    referenceLabel: string; render: { id: string; source: string; modelLabel: string | null; fileId: string; triedOn: boolean; onCurrentPhoto: boolean | null } | null }[];
   board: { id: string; renderId: string; variant: string; sceneKey: string; lookNumber: number }[];
 }
 
@@ -252,12 +252,26 @@ describe('a look: drawn, tried on, put in the folder', () => {
     let r = await call('POST', at(`/renders/${renderId}/tryon`));
     expect(r.statusCode, r.body).toBe(200);
     expect((r.json() as Body).prompts.find((p) => p.render?.id === renderId)?.render?.triedOn).toBe(true);
+    expect((r.json() as Body).prompts.find((p) => p.render?.id === renderId)?.render?.onCurrentPhoto).toBe(true);
     expect((r.json() as Body).characters.find((c) => c.id === vesna)?.photo).toBe(true);
     const [kept] = await owner<{ k: string }[]>`select tryon_photo_key as k from look_renders where id = ${renderId}`;
     expect(kept?.k).toBe(key);
     const box = await call('GET', at(`/media/tryon/${renderId}`));
     expect(box.statusCode).toBe(200);
     expect(Buffer.from(box.rawPayload).equals(Buffer.from(bytes))).toBe(true);
+
+    // A new photo later: the try-on keeps the one it was fitted to, and stops calling it the actor's photo.
+    const later = swatchPng('#a08870', 16);
+    const laterSha = createHash('sha256').update(later).digest('hex');
+    const laterKey = storageKeyFor(ORG, project, laterSha);
+    await storage.put(laterKey, later, 'image/png');
+    await owner`update character_profiles set photo_storage_key = ${laterKey}, photo_sha256 = ${laterSha} where character_id = ${vesna}`;
+    const moved = promptOf(await get(), KEYS[0] ?? '', vesna, 1)?.render;
+    expect(moved?.triedOn).toBe(true);
+    expect(moved?.onCurrentPhoto).toBe(false);
+    const still = await call('GET', at(`/media/tryon/${renderId}`));
+    expect(Buffer.from(still.rawPayload).equals(Buffer.from(bytes))).toBe(true);
+    await owner`update character_profiles set photo_storage_key = ${key}, photo_sha256 = ${sha} where character_id = ${vesna}`;
 
     r = await call('POST', at('/board'), { items: [{ renderId, variant: 'look' }, { renderId, variant: 'box' }] });
     expect(r.statusCode, r.body).toBe(200);

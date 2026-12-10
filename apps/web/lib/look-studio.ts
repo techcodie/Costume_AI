@@ -34,6 +34,8 @@ export interface LsScene {
 export interface LsRender {
   id: string; source: 'image_service' | 'sample_art'; modelLabel: string | null; fileId: string;
   triedOn: boolean; triedOnAt: string | null; createdAt: string;
+  /** The try-on's picture is the character's photo now (null when not tried on). */
+  onCurrentPhoto: boolean | null;
 }
 export interface LsPrompt {
   id: string; sceneKey: string; characterId: string; lookNumber: number; body: string; edited: boolean;

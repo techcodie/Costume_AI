@@ -97,6 +97,11 @@ export interface LsRender {
   /** The picture's `org_files` row — what the discussion room attaches when a look is shared there. */
   fileId: string;
   triedOn: boolean; triedOnAt: string | null; createdAt: string;
+  /**
+   * Whether the picture it was tried on is the character's photo NOW. A try-on keeps the photo it was fitted to, so
+   * a changed photo — or the demo's drawn stand-in — is not called "the actor photo". Null when not tried on.
+   */
+  onCurrentPhoto: boolean | null;
 }
 export interface LsPrompt {
   id: string; sceneKey: string; characterId: string; lookNumber: number; body: string; edited: boolean;
@@ -188,7 +193,7 @@ function rowsOf(config: unknown): { rows: Record<Category, string | null>; colou
 
 const EMPTY_ROWS = (): Record<Category, string | null> => ({ outerwear: null, top: null, bottom: null, footwear: null, accessories: null, colour: null });
 
-async function readStudio(tx: OrgTx, loaded: Loaded, projectId: string): Promise<LookStudio> {
+export async function readStudio(tx: OrgTx, loaded: Loaded, projectId: string): Promise<LookStudio> {
   const { body, breakdown } = loaded;
   const [project] = await tx<{ title: string }[]>`select title from projects where id = ${projectId}::uuid`;
   const prompts = await readPrompts(tx, projectId);
@@ -282,16 +287,18 @@ interface PromptRow {
   id: string; scene_key: string; character_id: string; look_number: number; body: string; edited: boolean;
   locked_at: Date | null; reference_label: string; costume_id: string | null;
   render_id: string | null; source: 'image_service' | 'sample_art' | null; model: string | null; file_id: string | null;
-  tried_on_at: Date | null; render_at: Date | null;
+  tried_on_at: Date | null; render_at: Date | null; on_current_photo: boolean | null;
 }
 
 async function readPrompts(tx: OrgTx, projectId: string): Promise<LsPrompt[]> {
   const rows = await tx<PromptRow[]>`
     select p.id, p.scene_key, p.character_id, p.look_number, p.body, p.edited, p.locked_at, p.reference_label, p.costume_id,
-           r.id as render_id, r.source, g.model, r.file_id, r.tried_on_at, r.created_at as render_at
+           r.id as render_id, r.source, g.model, r.file_id, r.tried_on_at, r.created_at as render_at,
+           case when r.tryon_photo_key is null then null else coalesce(cp.photo_storage_key = r.tryon_photo_key, false) end as on_current_photo
     from look_prompts p
     left join look_renders r on r.prompt_id = p.id
     left join image_generations g on g.id = r.generation_id
+    left join character_profiles cp on cp.character_id = p.character_id
     where p.project_id = ${projectId}::uuid
     order by p.scene_key, p.character_id, p.look_number`;
   return rows.map((r) => ({
@@ -301,7 +308,7 @@ async function readPrompts(tx: OrgTx, projectId: string): Promise<LsPrompt[]> {
     render: r.render_id === null || r.source === null || r.render_at === null || r.file_id === null ? null : {
       id: r.render_id, source: r.source, modelLabel: r.model === null ? null : imageModelLabel(r.model), fileId: r.file_id,
       triedOn: r.tried_on_at !== null, triedOnAt: r.tried_on_at === null ? null : new Date(r.tried_on_at).toISOString(),
-      createdAt: new Date(r.render_at).toISOString(),
+      createdAt: new Date(r.render_at).toISOString(), onCurrentPhoto: r.on_current_photo,
     },
   }));
 }

@@ -92,6 +92,14 @@ export function LookStudio({ initial, initialStep, initialScene, projectId }: {
     return () => el.removeEventListener('pointermove', move);
   }, []);
 
+  /* Escape closes a dialog wherever the focus is. */
+  useEffect(() => {
+    if (modal === null) return undefined;
+    const key = (e: KeyboardEvent): void => { if (e.key === 'Escape') setModal(null); };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [modal]);
+
   const scene = useMemo(() => data.scenes.find((s) => s.key === sceneKey) ?? null, [data.scenes, sceneKey]);
   const photo = useMemo(() => new Map(data.characters.map((c) => [c.id, c.photo])), [data.characters]);
   const sceneOf = useMemo(() => new Map(data.scenes.map((s) => [s.key, s])), [data.scenes]);
@@ -539,7 +547,7 @@ export function LookStudio({ initial, initialStep, initialScene, projectId }: {
             {cur.triedOn ? (
               <>
                 {/* eslint-disable-next-line @next/next/no-img-element -- our own picture route */}
-                <img className="s10l-m" alt={`${c.name}'s actor photo`} src={tryonSrc(cur.id)} />
+                <img className="s10l-m" alt={cur.onCurrentPhoto === true ? `${c.name}'s actor photo` : `The picture ${c.name}'s Look ${n} was tried on`} src={tryonSrc(cur.id)} />
                 {/* eslint-disable-next-line @next/next/no-img-element -- our own picture route */}
                 <img className={`s10l-tryon${fresh === cur.id ? ' is-new' : ''}`} alt={`Look ${n} laid over it`} src={renderSrc(cur.id)} data-testid="ls-tryon-layer" />
               </>
@@ -593,7 +601,9 @@ export function LookStudio({ initial, initialStep, initialScene, projectId }: {
           <span className="s10l-sp" />
           <button type="button" className="s10l-btn is-w" data-testid="ls-share-one" onClick={() => setModal({ kind: 'share', items: [shareOf(s, c.characterId, { lookNumber: n }, cur)] })}>↗ Share</button>
         </div>
-        <p className="s10l-note">{drawnBy(cur)}{cur.triedOn ? ' · tried on as a flat overlay on the actor photo' : ''}</p>
+        <p className="s10l-note">{drawnBy(cur)}{!cur.triedOn ? '' : cur.onCurrentPhoto === true
+          ? ' · tried on as a flat overlay on the actor photo'
+          : ' · tried on as a flat overlay on a picture that is not the actor’s current photo'}</p>
       </div>
     );
   };
@@ -740,8 +750,7 @@ export function LookStudio({ initial, initialStep, initialScene, projectId }: {
         {step === 'scenes' ? scenesView() : step === 'costumes' ? costumesView() : step === 'looks' ? looksView() : boardView()}
       </div>
       {modal !== null ? (
-        <div className="s10l-mo" onClick={(e) => { if (e.target === e.currentTarget) setModal(null); }}
-          onKeyDown={(e) => { if (e.key === 'Escape') setModal(null); }}>
+        <div className="s10l-mo" onClick={(e) => { if (e.target === e.currentTarget) setModal(null); }}>
           {modal.kind === 'library' ? libraryView() : (
             <div className="s10l-dmw"><LookShare projectId={projectId} items={modal.items} onClose={() => setModal(null)} say={say} /></div>
           )}
