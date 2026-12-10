@@ -234,7 +234,9 @@ export const STUDIO_SIDE: readonly StudioGroup[] = [
       item('Discussion room', 'chat', 'Team threads', '/discussion', 'discussion'),
       item('Characters', 'user', 'Cast and looks', '/characters', 'characters', 'characters'),
       item('Tailor Requests', 'send', 'Inbox and quotes', '/tailor-requests', 'tailor-requests', 'tailorRequestsOpen'),
-      item('Video transcription', 'play', 'Turn video into text', '/transcription', 'transcription'),
+      // His 10 December file opens Video analysis from here; the transcription desk stays at /transcription, reached from
+      // Video analysis's step 1 and from the Library's Transcripts folder.
+      item('Video transcription', 'play', 'Turn video into text', '/video-analysis', 'transcription'),
       item('Sizes & Measurements', 'ruler', 'Per actor', '/measurements', 'sizes'),
       // His Budgeting opens one production's budget (target, projection, allocation by head): our /budget, built from his design.
       item('Budgeting', 'calc', 'Costs and approvals', '/budget', 'budget'),
@@ -268,7 +270,7 @@ export const STUDIO_SIDE: readonly StudioGroup[] = [
       item('Content types', 'layers', 'Film, series, ads, events and more', '/content', 'content'),
       /* His Scene Research tool (3 December 2026; his 4 December line). Costume AI Research stays in the top menu. */
       item('Scene Research', 'globe', 'Story, brain and garments', '/scene-research', 'scene-research'),
-      /* His Video Analysis (7 December): a video's transcript, what is counted from it, a model's reading beside the counts, a script from it. */
+      /* His Video analysis (10 December): a video and its transcript, names, frames and looks, scene boards, a mood board and a wish list. */
       item('Video Analysis', 'play', 'Transcribe, analyse, script', '/video-analysis', 'video-analysis'),
       item('Scene Analysis', 'search', 'Costume needs per scene', '/scene', 'scene-analysis'),
       item('Write Your Own Scenes', 'pen', 'Draft scenes', '/write-scenes', 'write-scenes'),

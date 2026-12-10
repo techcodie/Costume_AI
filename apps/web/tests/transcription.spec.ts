@@ -136,11 +136,13 @@ test('a transcript is written, stamped and pasted, filed, printed, and outlives 
   await expect(page.getByTestId('transcript-no-video')).toBeVisible();
   await expect(page.getByTestId('transcript-line')).toHaveCount(4);
 
-  // The Library counts them from the server, and the sidebar reaches the page, with no Preview tag (Update 5, Prompt 5).
+  // The Library counts them from the server and reaches the page. The sidebar's Video transcription opens Video
+  // analysis, as sir's 10 December file wires it; its step 1 lists these transcripts and links here.
   await page.goto('/library?tab=saved');
   await expect(page.locator('[data-testid="library-folder"][data-folder="transcripts"] [data-testid="library-folder-count"]'))
     .toHaveText('2 transcripts');
-  await expect(page.getByTestId('nav-transcription')).toHaveAttribute('href', '/transcription');
+  await expect(page.locator('[data-testid="library-folder"][data-folder="transcripts"]')).toHaveAttribute('href', '/transcription?tab=transcripts');
+  await expect(page.getByTestId('nav-transcription')).toHaveAttribute('href', '/video-analysis');
 });
 
 test('an uploaded video is transcribed automatically: timed lines, and what wrote them', async ({ page, context }) => {
