@@ -8623,3 +8623,104 @@ export const mouShares = pgTable('mou_shares', {
   primaryKey({ name: 'mou_shares_pk', columns: [t.draftId, t.userId] }),
   index('mou_shares_user_idx').on(t.userId),
 ]);
+
+/*
+ * 0188 · sir's 10 December Video Analysis: the names a person gives a transcript's speakers, the scenes a person
+ * marks in the video, the frames captured from it in the browser with the garments a person tags in them, and the
+ * wish list's folders. Nothing here is written by a model. Every reference inside one analysis goes through a
+ * composite key on (id, analysis_id), so a wish item cannot name another analysis's scene or frame.
+ */
+export const videoAnalysisNames = pgTable('video_analysis_names', {
+  analysisId: uuid('analysis_id').notNull().references(() => videoAnalyses.id, { onDelete: 'cascade' }),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  /** The speaker's label exactly as the transcript writes it: the speaker's identity on the page. */
+  label: text('label').notNull(),
+  name: text('name').notNull(),
+  updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  updatedAt,
+}, (t) => [
+  primaryKey({ name: 'video_analysis_names_pk', columns: [t.analysisId, t.label] }),
+  check('video_analysis_names_label_usable', sql`${t.label} is not null and btrim(${t.label}) <> '' and length(${t.label}) <= 40`),
+  check('video_analysis_names_name_usable', sql`${t.name} is not null and btrim(${t.name}) <> '' and length(${t.name}) <= 80`),
+]);
+
+export const videoAnalysisScenes = pgTable('video_analysis_scenes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  analysisId: uuid('analysis_id').notNull().references(() => videoAnalyses.id, { onDelete: 'cascade' }),
+  /** Where the scene starts in the video; it runs to the next scene's start. Marked by a person. */
+  startMs: integer('start_ms').notNull(),
+  title: text('title').notNull(),
+  /** When a costume board was made for the scene; NULL until somebody made one. */
+  boardAt: timestamp('board_at', { withTimezone: true }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  uniqueIndex('video_analysis_scenes_id_analysis').on(t.id, t.analysisId),
+  uniqueIndex('video_analysis_scenes_one_start').on(t.analysisId, t.startMs),
+  check('video_analysis_scenes_start_range', sql`${t.startMs} is not null and ${t.startMs} >= 0 and ${t.startMs} <= 86400000`),
+  check('video_analysis_scenes_title_usable', sql`${t.title} is not null and btrim(${t.title}) <> '' and length(${t.title}) <= 120`),
+]);
+
+export const videoAnalysisFrames = pgTable('video_analysis_frames', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  analysisId: uuid('analysis_id').notNull().references(() => videoAnalyses.id, { onDelete: 'cascade' }),
+  /** The captured frame: one of the studio's pictures. */
+  fileId: uuid('file_id').notNull().references(() => orgFiles.id, { onDelete: 'restrict' }),
+  atMs: integer('at_ms').notNull(),
+  /** Who is in it, as a transcript label; NULL until a person says. */
+  speakerLabel: text('speaker_label'),
+  /** The character's look number, 1 to 12; NULL until a person says. */
+  look: smallint('look'),
+  /** The garments a person tagged: [{category, type?, colour?, pattern?, fabric?}]. */
+  garments: jsonb('garments').notNull().default(sql`'[]'::jsonb`),
+  era: text('era'),
+  remark: text('remark'),
+  /** On the mood board since; NULL when it is not on it. */
+  pushedAt: timestamp('pushed_at', { withTimezone: true }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  uniqueIndex('video_analysis_frames_id_analysis').on(t.id, t.analysisId),
+  index('video_analysis_frames_analysis_idx').on(t.analysisId, t.atMs),
+  index('video_analysis_frames_file_idx').on(t.fileId),
+  check('video_analysis_frames_at_range', sql`${t.atMs} is not null and ${t.atMs} >= 0 and ${t.atMs} <= 86400000`),
+  check('video_analysis_frames_speaker_usable', sql`${t.speakerLabel} is null or (btrim(${t.speakerLabel}) <> '' and length(${t.speakerLabel}) <= 40)`),
+  check('video_analysis_frames_look_range', sql`${t.look} is null or ${t.look} between 1 and 12`),
+  check('video_analysis_frames_garments_valid', sql`${t.garments} is not null and app.video_frame_garments_valid(${t.garments})`),
+  check('video_analysis_frames_era_usable', sql`${t.era} is null or (btrim(${t.era}) <> '' and length(${t.era}) <= 40)`),
+  check('video_analysis_frames_remark_usable', sql`${t.remark} is null or (btrim(${t.remark}) <> '' and length(${t.remark}) <= 1000)`),
+]);
+
+export const videoAnalysisWishFolders = pgTable('video_analysis_wish_folders', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  analysisId: uuid('analysis_id').notNull().references(() => videoAnalyses.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  uniqueIndex('video_analysis_wish_folders_id_analysis').on(t.id, t.analysisId),
+  uniqueIndex('video_analysis_wish_folders_one_name').on(t.analysisId, sql`lower(btrim(${t.name}))`),
+  check('video_analysis_wish_folders_name_usable', sql`${t.name} is not null and btrim(${t.name}) <> '' and length(${t.name}) <= 60`),
+]);
+
+export const videoAnalysisWishItems = pgTable('video_analysis_wish_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  analysisId: uuid('analysis_id').notNull().references(() => videoAnalyses.id, { onDelete: 'cascade' }),
+  folderId: uuid('folder_id').notNull(),
+  sceneId: uuid('scene_id'),
+  frameId: uuid('frame_id'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  foreignKey({ name: 'video_analysis_wish_items_folder_fk', columns: [t.folderId, t.analysisId], foreignColumns: [videoAnalysisWishFolders.id, videoAnalysisWishFolders.analysisId] }).onDelete('cascade'),
+  foreignKey({ name: 'video_analysis_wish_items_scene_fk', columns: [t.sceneId, t.analysisId], foreignColumns: [videoAnalysisScenes.id, videoAnalysisScenes.analysisId] }).onDelete('cascade'),
+  foreignKey({ name: 'video_analysis_wish_items_frame_fk', columns: [t.frameId, t.analysisId], foreignColumns: [videoAnalysisFrames.id, videoAnalysisFrames.analysisId] }).onDelete('cascade'),
+  uniqueIndex('video_analysis_wish_items_one_scene').on(t.analysisId, t.sceneId).where(sql`${t.sceneId} is not null`),
+  uniqueIndex('video_analysis_wish_items_one_frame').on(t.analysisId, t.frameId).where(sql`${t.frameId} is not null`),
+  check('video_analysis_wish_items_one_thing', sql`(${t.sceneId} is null) <> (${t.frameId} is null)`),
+]);
