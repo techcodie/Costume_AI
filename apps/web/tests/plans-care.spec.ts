@@ -38,10 +38,12 @@ test('plans are priced beside your real use; care shows the platform’s details
   await expect(page.getByTestId('plans-meter-scripts')).toHaveAttribute('data-used', String(counted.scripts));
   await expect(page.getByTestId('plans-meter-scripts')).toHaveAttribute('data-limit', '20');
 
-  // Priced, as preview36 prices them (D14); Enterprise is "Customisable".
-  await expect(page.getByTestId('plan')).toHaveCount(4);
-  for (const [key, price] of [['plus', '₹999'], ['gold', '₹2,999'], ['platinum', '₹5,999']] as const) {
-    await expect(page.locator(`[data-testid="plan"][data-plan="${key}"]`)).toContainText(price);
+  // Priced as sir's 10 December file prices them (0192's catalogue); Gold is kept but not offered,
+  // so a studio not on it does not see it; Enterprise is "Customisable".
+  await expect(page.getByTestId('plan')).toHaveCount(3);
+  await expect(page.locator('[data-testid="plan"][data-plan="gold"]')).toHaveCount(0);
+  for (const [key, price] of [['plus', '₹1,499'], ['platinum', '₹7,999']] as const) {
+    await expect(page.locator(`[data-testid="plan"][data-plan="${key}"] [data-testid="plan-price"]`)).toContainText(price);
   }
   await expect(page.getByTestId('plans')).not.toContainText('Price not decided');
 
@@ -70,7 +72,7 @@ test('plans are priced beside your real use; care shows the platform’s details
   await expect(page.getByTestId('help-care')).toHaveAttribute('href', '/care');
   // Sir's 7 December Settings: the plan is his Plan & billing section's current-plan card.
   await page.goto('/settings?tab=billing');
-  await expect(page.getByTestId('s7set-plan-name')).toHaveText('Plus');
+  await expect(page.getByTestId('s7set-plan-name')).toHaveText('Studio');
   await expect(page.getByTestId('settings-plan-now')).toHaveText('Trial · 14 days left');
   await page.getByTestId('settings-plans-link').click();
   await expect(page).toHaveURL(/\/plans$/);

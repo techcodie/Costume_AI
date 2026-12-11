@@ -9,7 +9,8 @@
  *   - the trial banner's days are the trial's own end, counted up;
  *   - until the company's details and the policies are set, every Choose
  *     button says "Payments are not set up yet" and does nothing;
- *   - choosing Gold pays through the fake checkout, the plan, the sidebar's
+ *   - choosing Production House pays through the fake checkout (a Razorpay
+ *     plan made for its price, 0192), the plan, the sidebar's
  *     chip and the meters' limits change, and the invoice (CGST + SGST, the
  *     company's state) is listed with a real PDF;
  *   - a trial that has ended makes writes refuse with the sentence while
@@ -58,7 +59,7 @@ test.describe('Plans & pricing', () => {
     await useSession(context, org);
     await page.goto('/plans');
     await expect(page.getByTestId('plans')).toContainText('All plans include every feature — pick the space and limits that fit your work.');
-    await expect(page.getByTestId('plans-current')).toHaveText('Plus');
+    await expect(page.getByTestId('plans-current')).toHaveText('Studio');
     const counts = await withOwner(async (sql) => (await sql<{ productions: number; scripts: number }[]>`
       select (select count(*) from projects where org_id = ${org.orgId})::int as productions,
              (select count(*) from scripts where org_id = ${org.orgId})::int as scripts`)[0]);
@@ -68,10 +69,12 @@ test.describe('Plans & pricing', () => {
     await expect(page.getByTestId('plans-meter-scripts')).toHaveAttribute('data-used', String(counts?.scripts));
     await expect(page.getByTestId('plans-meter-generations')).toContainText('0 / 100');
     await expect(page.getByTestId('plans-meter-storage')).toContainText('/ 1 GB');
-    const gold = page.locator('[data-testid="plan"][data-plan="gold"]');
-    await expect(gold).toContainText('₹2,999');
-    await expect(gold).toContainText('/ month + GST');
-    for (const line of ['20 GB storage', '500 image generations', '50 scripts of your own', '10 projects', 'All features included']) await expect(gold).toContainText(line);
+    // Sir's 10 December plans (0192's catalogue): Gold is kept but not offered, so it is not drawn.
+    await expect(page.locator('[data-testid="plan"][data-plan="gold"]')).toHaveCount(0);
+    const house = page.locator('[data-testid="plan"][data-plan="platinum"]');
+    await expect(house).toContainText('Production House');
+    await expect(house.getByTestId('plan-price')).toHaveText('₹7,999/ month + GST');
+    for (const line of ['50 GB storage', '1,000 image generations', '100 scripts of your own', '50 projects', 'All features included']) await expect(house).toContainText(line);
     await expect(page.locator('[data-testid="plan"][data-plan="plus"] [data-testid="plan-current-tag"]')).toHaveText('Current plan · trial');
     const ent = page.locator('[data-testid="plan"][data-plan="enterprise"]');
     await expect(ent).toContainText('Customisable');
@@ -86,8 +89,8 @@ test.describe('Plans & pricing', () => {
     expect(days).toBe(6);
     await useSession(context, org);
     await page.goto('/plans');
-    await expect(page.getByTestId('plan-banner-text')).toHaveText(`Your Plus trial ends in ${days ?? ''} days`);
-    await expect(page.getByTestId('plan-chip')).toHaveText('Plus plan ›');
+    await expect(page.getByTestId('plan-banner-text')).toHaveText(`Your Studio trial ends in ${days ?? ''} days`);
+    await expect(page.getByTestId('plan-chip')).toHaveText('Studio plan ›');
   });
 
   test('until payments are set up, every button says so and does nothing', async ({ page, context }) => {
@@ -96,12 +99,12 @@ test.describe('Plans & pricing', () => {
     await useSession(context, org);
     await page.goto('/plans');
     await expect(page.getByTestId('plans-payments')).toHaveText('Payments are not set up yet: the company’s GST details are not set.');
-    const choose = page.locator('[data-testid="plan"][data-plan="gold"] [data-testid="plan-choose"]');
+    const choose = page.locator('[data-testid="plan"][data-plan="platinum"] [data-testid="plan-choose"]');
     await expect(choose).toBeDisabled();
-    await expect(page.locator('[data-testid="plan"][data-plan="gold"] [data-testid="plan-why"]')).toHaveText('Payments are not set up yet: the company’s GST details are not set.');
+    await expect(page.locator('[data-testid="plan"][data-plan="platinum"] [data-testid="plan-why"]')).toHaveText('Payments are not set up yet: the company’s GST details are not set.');
   });
 
-  test('choosing Gold pays through Razorpay: the plan, the chip and the limits change, and the invoice is listed with its PDF', async ({ page, context }) => {
+  test('choosing Production House pays through Razorpay: the plan, the chip and the limits change, and the invoice is listed with its PDF', async ({ page, context }) => {
     await setSettings(true);
     const org = await owned('plans-pay');
     await useSession(context, org);
@@ -115,19 +118,20 @@ test.describe('Plans & pricing', () => {
     await expect(page.getByTestId('billing-saved')).toBeVisible();
 
     await page.goto('/plans');
-    await page.locator('[data-testid="plan"][data-plan="gold"] [data-testid="plan-choose"]').click();
-    await expect(page.getByTestId('plan-confirm-when')).toHaveText('You will pay ₹3,538.82 a month (₹2,999 + 18% GST) through Razorpay, and get a GST invoice for each payment.');
+    await page.locator('[data-testid="plan"][data-plan="platinum"] [data-testid="plan-choose"]').click();
+    await expect(page.getByTestId('plan-confirm-when')).toHaveText('You will pay ₹9,438.82 a month (₹7,999 + 18% GST) through Razorpay, and get a GST invoice for each payment.');
     await page.getByTestId('plan-confirm-go').click();
-    await expect(page.getByTestId('plans-current')).toHaveText('Gold', { timeout: 30_000 });
-    await expect(page.getByTestId('plan-chip')).toHaveText('Gold plan ›');
-    await expect(page.getByTestId('plans-meter-productions')).toHaveAttribute('data-limit', '10');
-    await expect(page.locator('[data-testid="plan"][data-plan="gold"] [data-testid="plan-choose"]')).toHaveText('Your plan');
+    await expect(page.getByTestId('plans-current')).toHaveText('Production House', { timeout: 30_000 });
+    await expect(page.getByTestId('plan-chip')).toHaveText('Production House plan ›');
+    await expect(page.getByTestId('plans-meter-productions')).toHaveAttribute('data-limit', '50');
+    await expect(page.locator('[data-testid="plan"][data-plan="platinum"] [data-testid="plan-choose"]')).toHaveText('Your plan');
 
     await page.goto('/account/billing');
     const invoice = page.getByTestId('billing-invoice');
     await expect(invoice).toHaveCount(1);
-    await expect(invoice).toContainText('CGST ₹269.91 + SGST ₹269.91');
-    await expect(invoice.getByTestId('billing-invoice-total')).toHaveText('₹3,538.82');
+    await expect(invoice).toContainText('CGST ₹719.91 + SGST ₹719.91');
+    await expect(invoice.getByTestId('billing-invoice-what')).toHaveText('Production House plan');
+    await expect(invoice.getByTestId('billing-invoice-total')).toHaveText('₹9,438.82');
     const href = await invoice.getByTestId('billing-invoice-pdf').getAttribute('href');
     const pdf = await page.request.get(href ?? '');
     expect(pdf.headers()['content-type']).toBe('application/pdf');
@@ -140,7 +144,7 @@ test.describe('Plans & pricing', () => {
     await useSession(context, org);
     await page.goto('/plans');
     await expect(page.getByTestId('plan-banner')).toHaveAttribute('data-tone', 'stop');
-    await expect(page.getByTestId('plan-banner-text')).toContainText('Your Plus trial has ended, so the studio is read-only');
+    await expect(page.getByTestId('plan-banner-text')).toContainText('Your Studio trial has ended, so the studio is read-only');
     const refused = await page.request.post('/api/projects', { data: { title: 'After the trial' } });
     expect(refused.status()).toBe(402);
     expect(((await refused.json()) as { error: string }).error).toContain('nothing new can be made');

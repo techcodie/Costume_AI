@@ -117,10 +117,12 @@ test.describe('sir’s Settings', () => {
     const plan = await withOwner(async (sql) => (await sql<{ plan: string }[]>`select plan from subscriptions where org_id = ${org.orgId}::uuid`)[0]?.plan ?? '');
     await page.goto('/settings?tab=billing');
     await expect(page.getByTestId('settings-plan')).toHaveAttribute('data-plan', plan);
-    const plans = (await (await page.request.get('/api/billing/plans')).json()) as { plans: { key: string }[] };
-    expect(plans.plans.length).toBeGreaterThan(0);
-    await expect(page.getByTestId('s7set-plan')).toHaveCount(plans.plans.length);
-    for (const p of plans.plans) await expect(page.locator(`[data-testid="s7set-plan"][data-plan="${p.key}"]`)).toHaveCount(1);
+    const plans = (await (await page.request.get('/api/billing/plans')).json()) as { plans: { key: string; offered: boolean }[] };
+    // The plans on offer, and the studio's own even when it is not (0192).
+    const shown = plans.plans.filter((p) => p.offered || p.key === plan);
+    expect(shown.length).toBeGreaterThan(0);
+    await expect(page.getByTestId('s7set-plan')).toHaveCount(shown.length);
+    for (const p of shown) await expect(page.locator(`[data-testid="s7set-plan"][data-plan="${p.key}"]`)).toHaveCount(1);
     await expect(page.getByTestId('billing-no-invoices')).toBeVisible();
 
     await page.getByTestId('billing-legal-name').pressSequentially('Sunflower Atelier LLP');
