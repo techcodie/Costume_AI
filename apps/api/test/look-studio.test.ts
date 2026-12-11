@@ -40,6 +40,12 @@ const call = (method: 'GET' | 'POST' | 'PATCH', url: string, payload?: unknown, 
   headers: { authorization: `Bearer ${app.jwt.sign({ sub: who[as] })}`, 'x-org-id': as === 'outsider' ? OTHER : ORG },
   ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
 });
+/** A small solid PNG for an actor photo. `swatchPng` answers null only for a malformed hex, which would be this test's own mistake. */
+const photoPng = (hex: string): Buffer => {
+  const png = swatchPng(hex, 16);
+  if (png === null) throw new Error(`not a hex colour: ${hex}`);
+  return png;
+};
 const at = (path: string, p = project): string => `/v1/look-studio${path}${path.includes('?') ? '&' : '?'}projectId=${p}`;
 
 interface Body {
@@ -243,7 +249,7 @@ describe('a look: drawn, tried on, put in the folder', () => {
     expect(noPhoto.statusCode, noPhoto.body).toBe(409);
     expect((await call('POST', at('/board'), { items: [{ renderId, variant: 'box' }] })).statusCode).toBe(409);
 
-    const bytes = swatchPng('#d0c4b0', 16);
+    const bytes = photoPng('#d0c4b0');
     const sha = createHash('sha256').update(bytes).digest('hex');
     const key = storageKeyFor(ORG, project, sha);
     await storage.put(key, bytes, 'image/png');
@@ -261,7 +267,7 @@ describe('a look: drawn, tried on, put in the folder', () => {
     expect(Buffer.from(box.rawPayload).equals(Buffer.from(bytes))).toBe(true);
 
     // A new photo later: the try-on keeps the one it was fitted to, and stops calling it the actor's photo.
-    const later = swatchPng('#a08870', 16);
+    const later = photoPng('#a08870');
     const laterSha = createHash('sha256').update(later).digest('hex');
     const laterKey = storageKeyFor(ORG, project, laterSha);
     await storage.put(laterKey, later, 'image/png');
