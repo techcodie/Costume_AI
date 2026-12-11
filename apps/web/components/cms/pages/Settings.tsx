@@ -8,10 +8,11 @@
  *   Feature flags          the platform's switches: off closes the routes
  *                          they cover with one sentence; "New sign-ups wait
  *                          for approval" fills his approval queue.
- *   Plans and quotas       OUR plans and what each allows, from billing. A
- *                          plan's price and limits change with Razorpay and a
- *                          release, so they are shown, not typed into here
- *                          (a question kept for sir).
+ *   Plans and quotas       OUR plans and what each allows, from billing. The
+ *                          name, monthly and yearly price, ribbon and whether
+ *                          it is offered are edited here (0192's catalogue);
+ *                          a plan's limits come with a release, so they are
+ *                          shown, not typed into here.
  *   Integrations           connected or not, by whether the server is set up
  *                          for it, and the health checks' own latest state.
  *                          WhatsApp and SMS have no provider yet.
@@ -37,6 +38,7 @@ import { CmsTable, type Col } from '../CmsTable';
 import { useCms } from '../CmsShell';
 import { ago, cx, fmt, tS } from '../format';
 import { ConfirmBox, FormModal, useLayer } from '../layer';
+import { PlansAndPrices } from './Payments';
 
 interface Matrix { roles: string[]; modules: string[]; matrix: { role: string; module: string; allowed: boolean }[] }
 interface Plan { key: string; name: string; storageGb: number | null; generations: number | null; scripts: number | null; productions: number | null; priceInr: number | null; people: number }
@@ -145,7 +147,9 @@ export function SettingsPage(): React.ReactElement {
   } else if (tab === 'plans') {
     body = (
       <>
-        <p className={cx('note')}>Plans are set in billing: a price changes with Razorpay and a limit with a release. They are shown here as they are.</p>
+        <PlansAndPrices />
+        <h4 className={cx('ch')} style={{ marginTop: 18 }}>What each plan allows</h4>
+        <p className={cx('note')}>A plan’s limits come with a release, so they are shown here as they are. The price is the monthly one, before GST.</p>
         <div className={cx('cg')} style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(260px,1fr))' }}>
           {s.plans.map((p) => (
             <div key={p.key} className={cx('card')} style={{ boxShadow: 'inset 0 0 0 1px var(--cms-ln)' }}>
