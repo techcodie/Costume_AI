@@ -61,3 +61,18 @@
 .ss-scene .scene-card__approved { background: rgba(255, 255, 255, .9); color: var(--ss-ok); border-radius: 99px; padding: 1px 8px; font: 600 10.5px var(--ss-fm); }
 .ss-scene .scene-card__slug { font: 600 13.5px/1.3 var(--ss-fb); letter-spacing: 0; color: var(--ss-ink); min-height: 0; }
 .ss-scene .scene-card__kind, .ss-scene .scene-card__facts { font: 11px var(--ss-fm); color: var(--ss-mut); }
+
+/*
+ * HIS BREAKDOWN ELEMENTS (his `.el` row and `.items` chips), drawn over the
+ * studio's own tag bar: the thirteen categories as white buttons with their
+ * count, a category that holds something darker, the chosen one filled, and
+ * the elements as soft chips. Only the look changes; what a click does is the
+ * studio's own.
+ */
+.ss-scene .tagbar__cat { background: #fffdfe; border: 1px solid var(--ss-soft2); border-radius: 6px; padding: 6px 12px; font: 500 12.5px var(--ss-fb); color: var(--ss-mut); }
+.ss-scene .tagbar__cat.is-tagged { color: var(--ss-ink); border-color: #c9bfe8; }
+.ss-scene .tagbar__cat.is-chosen { background: var(--ss-ac); color: #fff; border-color: var(--ss-ac); }
+.ss-scene .tagbar__count { font-family: var(--ss-fm); margin-left: 4px; opacity: .7; }
+.ss-scene .tagbar__tag { background: #efe7ff; border: 0; border-radius: 5px; padding: 3px 10px; }
+.ss-scene .tagbar__tag-text { font-size: 12px; color: var(--ss-ink); }
+.ss-scene .tagbar__group-label { font-family: var(--ss-fm); color: var(--ss-mut); }

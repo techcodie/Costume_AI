@@ -38,7 +38,7 @@ export const HELP: Record<string, PageHelp> = {
   },
   scene: {
     purpose: 'Upload a script and check every scene the parser found.',
-    about: 'Scene Studio reads a screenplay and lists every scene and every speaking character, by fixed rules — no model decides where a scene starts. Check the scenes here before planning costumes; you can merge or add scenes, and every change is logged.',
+    about: 'Scene Studio reads a screenplay and lists every scene and every speaking character, by fixed rules — no model decides where a scene starts. Check the scenes here before planning costumes; you can merge or add scenes, and every change is logged. Select words in a scene to tag them as props, vehicles, music or another of the thirteen breakdown elements; nothing is tagged for you, and the master breakdown prints a column for each category you tag.',
     steps: [
       'Upload a script (PDF or Fountain).',
       'Read through the scene cards. Click one to read the scene and see who speaks in it.',
