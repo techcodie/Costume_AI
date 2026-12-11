@@ -8,6 +8,9 @@
  *     declines must say why; the student reads the reason, corrects it and it
  *     goes back for approval;
  *   - a classmate sees no registration and cannot open anyone's ID file.
+ *   - a student who joined a class through its link signs out and in, lands
+ *     in their own studio, and switches back to the class from the account
+ *     menu (the studio switcher, found by studio id).
  *
  * Every row is found by its registration id (`data-registration`), never by
  * position, and every first read of client-rendered content is an
@@ -20,6 +23,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 import postgres from 'postgres';
 
 import { OWNER_URL, seedOrg, signToken, useSession, type Seeded } from './fixtures';
+import { E2E_PASSWORD_HASH } from './e2e-identity';
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
 const PDF = Buffer.from('%PDF-1.4\n% an admission letter\n');
@@ -336,5 +340,84 @@ test('a teacher makes a class link; a student from their own studio joins and re
     await student.context.close();
     await designer.context.close();
     await outsider.close();
+  }
+});
+
+const PASSWORD = 'e2e-sign-in-password';
+
+/** A cookie of this browser's session, as the account proxy set it. */
+async function cookie(page: Page, name: 'costume_org'): Promise<string> {
+  return (await page.context().cookies()).find((c) => c.name === name)?.value ?? '';
+}
+
+test('a student who joined a class signs out and in, lands in their own studio, and switches back to the class from the account menu', async ({ page, context, browser }) => {
+  // The class: seedOrg's studio, its member a designer — who teaches there and makes the link.
+  const org = await seedOrg('streg-switch');
+  await useSession(context, org);
+  await withSql((sql) => sql`update users set display_name = 'Asha Teacher' where id = ${org.userId}::uuid`);
+  const student = await ownStudioStudent(browser, 'Nia Calder');
+  try {
+    const own = await cookie(student.page, 'costume_org');
+    expect(own).not.toBe('');
+    expect(own).not.toBe(org.orgId);
+
+    await page.goto('/students/registrations');
+    await page.getByTestId('streg-link-make').click();
+    const field = page.getByTestId('streg-link-url');
+    await expect(field).toHaveValue(/\/students\/join\/[A-Za-z0-9_-]{43}$/);
+    const path = new URL(await field.inputValue()).pathname;
+
+    await student.page.goto(path);
+    await expect(student.page.getByTestId('join-class')).toHaveAttribute('data-hydrated', 'true');
+    await student.page.getByTestId('join-submit').click();
+    await expect(student.page).toHaveURL(/\/students\/register$/);
+    await expect.poll(() => cookie(student.page, 'costume_org')).toBe(org.orgId);
+
+    // A password to sign in with, as signing up gives one.
+    const email = await withSql(async (sql) => {
+      await sql`insert into user_credentials (user_id, password_hash) values (${student.userId}::uuid, ${E2E_PASSWORD_HASH})`;
+      const [u] = await sql<{ email: string }[]>`update users set email_verified_at = now() where id = ${student.userId}::uuid returning email`;
+      return u?.email ?? '';
+    });
+
+    // Out, and in again: a sign-in opens on the person's own studio (owner first), not the class. The side menu's
+    // Sign out is a plain element, so the frame is waited for to hydrate (its buttons are disabled until then).
+    await expect(student.page.getByTestId('studio-register')).toBeEnabled({ timeout: 30_000 });
+    await student.page.getByTestId('sidebar-sign-out').click();
+    await expect(student.page).toHaveURL(/\/sign-in/);
+    await expect(student.page.locator('[data-testid="account-form"][data-state="roles"][data-hydrated="true"]')).toBeVisible({ timeout: 30_000 });
+    await student.page.locator('[data-testid="account-role"][data-role="student"]').click();
+    await expect(student.page.locator('[data-testid="account-form"][data-state="form"][data-hydrated="true"]')).toBeVisible({ timeout: 30_000 });
+    await student.page.getByTestId('sign-in-email').pressSequentially(email);
+    await student.page.getByTestId('sign-in-password').pressSequentially(PASSWORD);
+    await student.page.getByTestId('sign-in-submit').click();
+    await expect(student.page).toHaveURL(/\/students\/assignments$/, { timeout: 30_000 });
+    await expect.poll(() => cookie(student.page, 'costume_org')).toBe(own);
+
+    // The account menu lists both studios, by id, with their own marked as the one they are in.
+    await student.page.getByTestId('studio-register').click();
+    const switcher = student.page.getByTestId('studio-switcher');
+    await expect(switcher.getByTestId('studio-switch-option')).toHaveCount(2);
+    await expect(switcher.locator(`[data-studio="${own}"]`)).toHaveAttribute('aria-current', 'true');
+    const toClass = switcher.locator(`[data-studio="${org.orgId}"]`);
+    await expect(toClass).toContainText('streg-switch');
+    await expect(toClass).toBeEnabled();
+
+    // Choosing the class reloads the page in it: the old document is gone, and the session cookie names the class.
+    await student.page.evaluate(() => { document.documentElement.setAttribute('data-before-switch', ''); });
+    await toClass.click();
+    await expect(student.page.locator('html[data-before-switch]')).toHaveCount(0, { timeout: 30_000 });
+    await expect(student.page).toHaveURL(/\/students\/assignments$/);
+    await expect.poll(() => cookie(student.page, 'costume_org')).toBe(org.orgId);
+    await student.page.getByTestId('studio-register').click();
+    await expect(student.page.getByTestId('studio-switcher').locator(`[data-studio="${org.orgId}"]`)).toHaveAttribute('aria-current', 'true');
+
+    // And the pages are the class's: its registration names the class's teacher.
+    await student.page.goto('/students/register');
+    await expect(student.page.getByTestId('streg-form')).toHaveAttribute('data-step', '0');
+    await student.page.getByTestId('streg-next').click();
+    await expect(student.page.getByTestId('streg-mentor').locator('option', { hasText: 'Asha Teacher' })).toHaveCount(1);
+  } finally {
+    await student.context.close();
   }
 });

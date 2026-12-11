@@ -13,6 +13,8 @@ import postgres from 'postgres';
 export const AUTH_USER_ID = 'a11ce000-0000-4000-8000-000000000001';
 export const AUTH_ORG_ID = 'a11ce000-0000-4000-8000-000000000002';
 export const AUTH_PROJECT_ID = 'a11ce000-0000-4000-8000-000000000003';
+/** The argon2id hash of `e2e-sign-in-password` the API is configured with (playwright.config.ts), for any account a spec signs in with. */
+export const E2E_PASSWORD_HASH = '$argon2id$v=19$m=19456,t=2,p=1$AQIDBAUGBwgJCgsMDQ4PEA$2eOC/DNmQ2eGMS2Ba1bjXA6oCyaUWcH0yQfkrso8D+I';
 
 export async function seedSignInIdentity(ownerUrl: string): Promise<void> {
   const owner = postgres(ownerUrl, { max: 1, onnotice: () => {} });
@@ -41,7 +43,7 @@ export async function seedSignInIdentity(ownerUrl: string): Promise<void> {
    */
   await owner`
     insert into user_credentials (user_id, password_hash)
-    values (${AUTH_USER_ID}, '$argon2id$v=19$m=19456,t=2,p=1$AQIDBAUGBwgJCgsMDQ4PEA$2eOC/DNmQ2eGMS2Ba1bjXA6oCyaUWcH0yQfkrso8D+I')
+    values (${AUTH_USER_ID}, ${E2E_PASSWORD_HASH})
     on conflict (user_id) do nothing`;
   await owner`update users set persona = coalesce(persona, 'designer'), email_verified_at = coalesce(email_verified_at, now()) where id = ${AUTH_USER_ID}`;
   } finally {
