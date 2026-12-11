@@ -33,7 +33,7 @@ The rehearsal ran PR #70's code. PR #71 and PR #72 change pages and stylesheets 
 
 ## Before you start
 
-- **Merge PR #70, PR #71, PR #72 and PR #73 first.** The server clones `main`.
+- **Merge PR #70 to PR #74 first.** The server clones `main`.
 - **No new settings and no new packages.** The lockfile and every `package.json` are unchanged since `96abb157`, and nothing new is read from `.env`.
 - **The database needs 2 migrations.** Both only add new tables, with their keys, checks, triggers and policies. Neither changes or removes anything already there.
   - `0188` Video analysis: speaker names, marked scenes, captured frames, wish-list folders.
@@ -91,7 +91,7 @@ git -C app-new log --oneline -1
 git -C app-new status --short | wc -l
 ```
 
-**When it worked:** the second-to-last line ends in `(#73)`, and the last line is `0`.
+**When it worked:** the second-to-last line ends in `(#74)`, and the last line is `0`.
 
 ## 4 · Start the build, ONCE
 
