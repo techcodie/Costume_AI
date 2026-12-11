@@ -117,7 +117,7 @@ export function PlanChoose({ plan, cycle, mode, why, upgrade, periodEnd, gstPerc
 
   return (
     <>
-      <button type="button" className="button button--gold plan__go" onClick={() => { setOpen(true); setProblem(null); }} disabled={busy} data-testid="plan-choose" data-mode={mode}>
+      <button type="button" className="button button--gold plan__go" onClick={() => { setOpen(true); setProblem(null); }} disabled={busy} data-testid="plan-choose" data-mode={mode} data-cycle={cycle}>
         Choose {plan.name} <span aria-hidden="true">→</span>
       </button>
       {open ? (
