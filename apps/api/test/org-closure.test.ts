@@ -41,6 +41,7 @@ let razorpayAnswers = 400;
 const cancels: string[] = [];
 const who = { owner: '', designer: '' };
 let storedKey = '';
+let idFileKey = '';
 
 const as = (k: keyof typeof who, method: 'GET' | 'POST' | 'DELETE', url: string, payload?: Record<string, unknown>) => app.inject({
   method, url, headers: { authorization: `Bearer ${app.jwt.sign({ sub: who[k] })}`, 'x-org-id': ORG }, ...(payload === undefined ? {} : { payload }),
@@ -93,6 +94,17 @@ beforeAll(async () => {
   await storage.put(storedKey, new TextEncoder().encode('kept until the day'), 'image/png');
   await owner`insert into org_files (org_id, project_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
     values (${ORG}, ${p1}, 'picture', ${storedKey}, ${sha}, 18, 'image/png', 'swatch.png', ${who.owner})`;
+  // A student's registration (0191) and the identity document it names: both go on the day, with the rest.
+  const student = (await owner<{ id: string }[]>`insert into users (email, display_name) values ('student@closing.test', 'Person student') returning id`)[0]?.id ?? '';
+  await owner`insert into memberships (org_id, user_id, role) values (${ORG}, ${student}::uuid, 'designer')`;
+  const idSha = '2'.repeat(64);
+  idFileKey = `student-ids/${ORG}/${student}/${idSha}`;
+  await storage.put(idFileKey, new TextEncoder().encode('an identity card'), 'image/png');
+  await owner`insert into student_registrations (org_id, student_id, institute, course, year_of_study, mentor_id, interests, goals,
+      id_file_storage_key, id_file_sha256, id_file_media_type, id_file_byte_size, id_file_name, adult, status, submitted_at)
+    values (${ORG}, ${student}::uuid, 'Closing Institute', 'Costume design', '1st', ${who.owner}::uuid, ${['Theatre']}, ${['Learn']},
+      ${idFileKey}, ${idSha}, 'image/png', 16, 'card.png', true, 'pending', now())`;
+  await owner`insert into student_join_links (org_id, token_hash, created_by, expires_at) values (${ORG}, ${'3'.repeat(64)}, ${who.owner}, now() + interval '30 days')`;
   app = await buildServer({ databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 2, storage: TEST_STORAGE, razorpay, publicUrl: 'https://studio.example' });
   await app.ready();
   const lead = await as('owner', 'POST', '/v1/leads', {
@@ -142,7 +154,7 @@ describe('asking to close', () => {
     expect(write.json().error).toMatch(/^This studio is closing on .+, so it is read-only: everything can still be viewed and exported/);
     expect((await as('owner', 'POST', '/v1/org/export')).statusCode).toBe(202);
     const mails = await owner<{ to_email: string }[]>`select to_email from mail_outbox where org_id = ${ORG} and subject like ${`${NAME} will close on%`} order by to_email`;
-    expect(mails.map((m) => m.to_email)).toEqual(['designer@closing.test', 'owner@closing.test']);
+    expect(mails.map((m) => m.to_email)).toEqual(['designer@closing.test', 'owner@closing.test', 'student@closing.test']);
   });
 });
 
@@ -194,7 +206,10 @@ describe('the day comes', () => {
     const [c] = await owner<{ completed: boolean; removed: { rows: number; files: number; tables: Record<string, number> } }[]>`
       select completed_at is not null as completed, removed from org_closures where org_id = ${ORG}`;
     expect(c?.completed).toBe(true);
-    expect(c?.removed.files).toBe(2);
+    expect(c?.removed.files).toBe(3);
+    expect(c?.removed.tables['student_registrations']).toBe(1);
+    expect(c?.removed.tables['student_join_links']).toBe(1);
+    expect(await storage.head(idFileKey), 'a student’s identity document outlived the studio').toBeNull();
     expect(c?.removed.tables['projects']).toBe(projects);
     expect(c?.removed.tables['activity_events']).toBe(activity);
     expect(c?.removed.tables['public_leads']).toBe(1);
@@ -205,7 +220,7 @@ describe('the day comes', () => {
     expect(left).toEqual([['mail_outbox', 1]]);
     const [mail] = await owner<{ to_email: string; text_body: string }[]>`select to_email, text_body from mail_outbox where org_id = ${ORG}`;
     expect(mail?.to_email).toBe('owner@closing.test');
-    expect(mail?.text_body).toContain(`including 3 productions, 0 scripts, 1 characters and 0 costumes; and 2 stored files (${18 + zipBytes} bytes).`);
+    expect(mail?.text_body).toContain(`including 3 productions, 0 scripts, 1 characters and 0 costumes; and 3 stored files (${18 + 16 + zipBytes} bytes).`);
     expect((await owner`select name from orgs where id = ${ORG}`)[0]?.['name']).toBe('Closed studio');
     expect(await rowsByTable(NEIGHBOUR)).toEqual(neighbourBefore);
   });

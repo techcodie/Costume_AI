@@ -26,7 +26,8 @@ import type { FastifyInstance } from 'fastify';
 import type { OrgRouteWrapper } from '../app.js';
 import { FEATURE_KEYS, FEATURE_NAMES, isFeatureKey } from '../admin/features.js';
 import type { Presence } from '../admin/connections.js';
-import { PLAN_NAMES, PLANS, isPaidPlan } from '../billing/plans.js';
+import { entryOf, namesOf, readCatalogue } from '../billing/catalogue.js';
+import { PLANS, STARTER_LIMITS, creditsOf, isPaidPlan } from '../billing/plans.js';
 import { FEATURE_NAMES as CMS_FEATURES } from '../cms/features.js';
 import type { OrgTx } from '../org-context.js';
 import type { Storage } from '../storage.js';
@@ -37,13 +38,20 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SCANNED = ['orgs/', 'kyc/', 'cms/'];
 const DAY_MS = 86_400_000;
 
-/** What each plan allows, from the plans themselves (billing/plans.ts); a student studio has Plus's. */
-function planFacts(): { key: string; name: string; storageGb: number | null; generations: number | null; scripts: number | null; productions: number | null; priceInr: number | null }[] {
-  return (['plus', 'gold', 'platinum', 'student', 'enterprise'] as const).map((key) => {
-    const paid = key === 'student' ? 'plus' : key;
-    const f = isPaidPlan(paid) ? PLANS[paid] : null;
-    return { key, name: PLAN_NAMES[key], storageGb: f?.limits.storageGb ?? null, generations: f?.limits.generations ?? null,
-      scripts: f?.limits.scripts ?? null, productions: f?.limits.productions ?? null, priceInr: key === 'student' ? 0 : f?.priceInr ?? null };
+/**
+ * What each plan allows, from the plans themselves (billing/plans.ts), and its name and monthly price from the
+ * catalogue (0192); Starter is free with its own limits; a student studio has Studio's allowance and pays nothing.
+ * A null limit is one the plan does not set ("No limit"), except on Enterprise, whose limits are agreed per studio.
+ */
+async function planFacts(tx: OrgTx): Promise<{ key: string; name: string; agreed: boolean; storageGb: number | null; generations: number | null; credits: number | null; seats: number | null; scripts: number | null; productions: number | null; priceInr: number | null }[]> {
+  const catalogue = await readCatalogue(tx);
+  const names = namesOf(catalogue);
+  return (['starter', 'plus', 'gold', 'platinum', 'student', 'enterprise'] as const).map((key) => {
+    const limits = key === 'enterprise' ? null : key === 'starter' ? STARTER_LIMITS : PLANS[key === 'student' ? 'plus' : key].limits;
+    const price = isPaidPlan(key) ? entryOf(catalogue, key).monthlyMinor / 100 : null;
+    return { key, name: names[key], agreed: limits === null, storageGb: limits?.storageGb ?? null, generations: limits?.generations ?? null,
+      credits: limits === null ? null : creditsOf(limits), seats: limits?.seats ?? null,
+      scripts: limits?.scripts ?? null, productions: limits?.productions ?? null, priceInr: key === 'student' || key === 'starter' ? 0 : price };
   });
 }
 
@@ -52,7 +60,7 @@ export function registerCmsSystem(app: FastifyInstance, orgRoute: OrgRouteWrappe
     const v = await cms(tx, request, reply, async (sp) => {
       const [d] = await sp<{ v: Record<string, unknown> }[]>`select app.cms_dashboard() as v`;
       const [c] = await sp<{ v: Record<string, number> }[]>`select app.cms_counts() as v`;
-      return { ...(d?.v ?? {}), counts: c?.v ?? {}, plans: planFacts() };
+      return { ...(d?.v ?? {}), counts: c?.v ?? {}, plans: await planFacts(sp) };
     });
     return v;
   }));
@@ -101,7 +109,7 @@ export function registerCmsSystem(app: FastifyInstance, orgRoute: OrgRouteWrappe
 
   app.get('/v1/admin/cms/storage', orgRoute(async ({ tx, request, reply }) => {
     const v = await cmsJson<Record<string, unknown>>(tx, request, reply, (sp) => sp`select app.cms_storage() as v`);
-    return isReply(v) ? v : { ...v, plans: planFacts(), canScan: options.storage.list !== undefined };
+    return isReply(v) ? v : { ...v, plans: await planFacts(tx), canScan: options.storage.list !== undefined };
   }));
 
   app.post('/v1/admin/cms/storage/:orgId/quota', orgRoute(async ({ tx, request, reply }) => {
@@ -158,7 +166,7 @@ export function registerCmsSystem(app: FastifyInstance, orgRoute: OrgRouteWrappe
 
   app.get('/v1/admin/cms/ai', orgRoute(async ({ tx, request, reply }) => {
     const v = await cmsJson<Record<string, unknown>>(tx, request, reply, (sp) => sp`select app.cms_ai() as v`);
-    return isReply(v) ? v : { ...v, plans: planFacts() };
+    return isReply(v) ? v : { ...v, plans: await planFacts(tx) };
   }));
 
   app.get('/v1/admin/cms/activity', orgRoute(async ({ tx, request, reply }) => {
@@ -187,7 +195,7 @@ export function registerCmsSystem(app: FastifyInstance, orgRoute: OrgRouteWrappe
           ...FEATURE_KEYS.map((k) => ({ key: k, name: FEATURE_NAMES[k], on: on[k] !== false })),
           { key: 'signupApproval', name: 'New sign-ups wait for approval', on: approval?.v === true },
         ],
-        plans: planFacts().map((p) => ({ ...p, people: counts?.v?.[p.key] ?? 0 })),
+        plans: (await planFacts(sp)).map((p) => ({ ...p, people: counts?.v?.[p.key] ?? 0 })),
         presence: options.presence,
         health: health?.v ?? null,
         backups: backups?.v ?? [], backupRequestedAt: asked?.v ?? null, backupAtUtc: options.backupAtUtc,

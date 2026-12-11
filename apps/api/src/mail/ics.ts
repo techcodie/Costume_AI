@@ -6,7 +6,15 @@
  * ORGANIZER and the requester as an ATTENDEE. Lines end CRLF and are folded
  * at 75 octets, as the RFC requires; text values escape `\ ; , ` and newlines.
  */
-const esc = (s: string): string => s.replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+const esc = (s: string): string => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+
+/**
+ * RFC 5545 §3.2: a PARAMETER value (such as CN) has no backslash escapes. One
+ * holding `:`, `;` or `,` must be DQUOTE-quoted, and a DQUOTE or a control
+ * character may not appear in it at all — so those are dropped and the value
+ * is always quoted.
+ */
+const param = (s: string): string => `"${s.replace(/[\x00-\x1f\x7f"]/g, '')}"`;
 
 /** RFC 5545 §3.1: a line longer than 75 octets continues on the next, after a CRLF and one space. */
 function fold(line: string): string {
@@ -54,7 +62,7 @@ export function callInvite(c: CallInvite): string {
     `DURATION:PT${c.minutes}M`,
     `SUMMARY:${esc(`CostumeAI call — ${c.topic}`)}`,
     `ORGANIZER;CN=CostumeAI:mailto:${c.organiser}`,
-    `ATTENDEE;CN=${esc(c.attendee.name)};RSVP=TRUE:mailto:${c.attendee.email}`,
+    `ATTENDEE;CN=${param(c.attendee.name)};RSVP=TRUE:mailto:${c.attendee.email}`,
     'STATUS:TENTATIVE',
     'END:VEVENT',
     'END:VCALENDAR',

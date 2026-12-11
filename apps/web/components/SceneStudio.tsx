@@ -1569,6 +1569,7 @@ export function SceneStudio({
                     />
                     <PropagationOffer
                       offer={tagOffer}
+                      categoryLabel={categories.find((c) => c.key === tagOffer?.category)?.label}
                       busy={tagBusy || opBusy}
                       onAccept={() => { void acceptPropagation(); }}
                       onDismiss={() => setTagOffer(null)}

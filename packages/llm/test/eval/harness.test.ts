@@ -13,7 +13,7 @@ import {
   ALL_PROVIDER_NAMES, PRODUCTION_PROVIDER, ProviderUnavailableError, defaultProviderName,
   type LlmProvider, type ProviderName,
 } from '../../src/provider.js';
-import { makeFakeProvider, anthropicProvider, openaiProvider } from '../../src/providers/index.js';
+import { makeFakeProvider, anthropicProvider, openaiProvider, compatProvider } from '../../src/providers/index.js';
 import { priceFor, stripUnwantedDelta } from '../../src/providers/batch-runner.js';
 import { readFile } from 'node:fs/promises';
 import {
@@ -367,6 +367,7 @@ describe('an unknown model id costs UNKNOWN, never zero', () => {
   it.each([
     ['anthropic', anthropicProvider, 'ANTHROPIC_API_KEY'],
     ['openai', openaiProvider, 'OPENAI_API_KEY'],
+    ['compat', compatProvider, 'LLM_API_KEY'],
   ] as const)(
     '%s: refuses to run with no key rather than returning empty results',
     async (_label, provider, keyEnv) => {
@@ -755,6 +756,8 @@ describe('secrets never reach a log', () => {
     model: string;
     /** How this vendor's key is shaped, for the synthetic fixture. */
     vendor: string;
+    /** Anything else the adapter needs set before it will send a request. */
+    env?: Record<string, string>;
   }[] = [
     {
       label: 'anthropic',
@@ -772,19 +775,31 @@ describe('secrets never reach a log', () => {
       model: 'gpt-5-nano',
       vendor: 'proj',
     },
+    {
+      label: 'compat',
+      provider: compatProvider,
+      keyEnv: 'LLM_API_KEY',
+      paceEnv: 'COMPAT_MIN_INTERVAL_MS',
+      model: 'llama-3.3-70b-versatile',
+      vendor: 'gsk',
+      // A base URL that no request reaches: `fetch` is stubbed below.
+      env: { LLM_BASE_URL: 'https://compat.invalid/openai/v1', LLM_MODEL: 'llama-3.3-70b-versatile' },
+    },
   ];
 
   it.each(REDACTING_ADAPTERS)(
     "$label: a failed request's error message does not contain the key",
-    async ({ provider, keyEnv, paceEnv, model, vendor }) => {
+    async ({ provider, keyEnv, paceEnv, model, vendor, env }) => {
       const key = syntheticKey(vendor, filler('TESTKEY', 36));
       const previousKey = process.env[keyEnv];
       const previousPace = process.env[paceEnv];
+      const previousExtra = Object.fromEntries(Object.keys(env ?? {}).map((k) => [k, process.env[k]]));
       const realFetch = globalThis.fetch;
       let calls = 0;
 
       process.env[keyEnv] = key;
       process.env[paceEnv] = '0';
+      for (const [k, v] of Object.entries(env ?? {})) process.env[k] = v;
       globalThis.fetch = (async () => {
         calls += 1;
         // The shape providers actually return: the key, verbatim, inside the
@@ -826,6 +841,10 @@ describe('secrets never reach a log', () => {
         else process.env[keyEnv] = previousKey;
         if (previousPace === undefined) delete process.env[paceEnv];
         else process.env[paceEnv] = previousPace;
+        for (const [k, v] of Object.entries(previousExtra)) {
+          if (v === undefined) delete process.env[k];
+          else process.env[k] = v;
+        }
       }
     },
   );

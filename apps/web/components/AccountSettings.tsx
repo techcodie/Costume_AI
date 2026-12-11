@@ -8,6 +8,7 @@
 import { useEffect, useState } from 'react';
 
 import type { RoleDef } from './AccountForm';
+import { StudioSwitcher } from './students/StudioSwitcher';
 
 interface Session { id: string; userAgent: string | null; lastSeenAt: string; current: boolean }
 
@@ -105,6 +106,8 @@ export function AccountSettings({ role, name: initialName, email, answers: initi
             ))}
           </ul>
         )}
+        {/* 0191 · the studios this person belongs to, when there is more than one — as in the top bar's account panel. */}
+        <StudioSwitcher />
         <button type="button" className="button button--ghost" data-testid="account-sign-out" onClick={() => {
           void call('POST', 'logout', {}).then(() => window.location.assign('/sign-in'));
         }}>Sign out</button>

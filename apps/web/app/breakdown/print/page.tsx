@@ -20,9 +20,17 @@
  *   real production, so the time rides inside the location cell where the
  *   heading actually printed one.
  *
- *   ACTOR NAMES, SHOOTING DAYS, FITTINGS AND OTHER DEPARTMENTS' CATEGORIES have
- *   no source at all and are absent rather than blank. A blank header is a
- *   claim that the field exists and this scene lacks it.
+ *   ACTOR NAMES, SHOOTING DAYS AND FITTINGS have no source at all and are
+ *   absent rather than blank. A blank header is a claim that the field exists
+ *   and this scene lacks it.
+ *
+ *   OTHER DEPARTMENTS' CATEGORIES — props, vehicles, music and the rest — come
+ *   from one source only: a person tagging them in Scene Studio. So a category
+ *   gets a column when somebody tagged it somewhere in this script, and not
+ *   otherwise. A Vehicles column blank on every row would tell a supervisor
+ *   the film has no vehicles, when what it means is that nobody has tagged
+ *   one. Every such column says `(tagged)` in its header, all of them, because
+ *   a mark on some would teach a reader that the unmarked ones were detected.
  *
  * ── AND THE OBLIGATIONS THIS SURFACE DISCHARGES ──
  *
@@ -41,7 +49,7 @@ import { apiFetch, readSession, unreadable } from '../../../lib/proxy';
 import { SamplePrintNote, isDemoOrg, type CurrentOrg } from '../../../components/SamplePrintNote';
 import {
   GarmentList, HeadingFraction, eighthsLabel, storyDayLabel,
-  type BreakdownExport, type ExportCostume,
+  type BreakdownExport, type ExportCostume, type ExportElementGroup,
 } from '../../../lib/breakdown-export';
 import { PrintButtonClient } from '../../measurements/specs/[id]/print/PrintButtonClient';
 import { NoSessionPrint } from '../../../components/StatePanels';
@@ -165,6 +173,39 @@ function CostumeCell({ costumes }: { costumes: ExportCostume[] }): React.ReactEl
   );
 }
 
+/** `Props`, `Props and Music`, `Props, Music and Vehicles`. */
+function listOf(words: string[]): string {
+  if (words.length <= 1) return words.join('');
+  return `${words.slice(0, -1).join(', ')} and ${words[words.length - 1] ?? ''}`;
+}
+
+/**
+ * ONE TAGGED CATEGORY'S CELL ON ONE ROW.
+ *
+ * A dash where this scene has none of it: the column exists because somebody
+ * tagged the category elsewhere, so the blank here means "not tagged in this
+ * scene" — the caveat at the top says so in words.
+ */
+function ElementCell(
+  { category, groups }: { category: string; groups: ExportElementGroup[] },
+): React.ReactElement {
+  const items = groups.find((g) => g.category === category)?.items ?? [];
+  return (
+    <td className="bd__elements" data-testid="bd-elements" data-category={category}>
+      {items.length === 0 ? (
+        <span className="bd__unset">—</span>
+      ) : (
+        <ul className="bd__garments">
+          {/* Keyed on the log entry that applied it, never on its text. */}
+          {items.map((item) => (
+            <li key={item.seq} data-testid="bd-element" data-seq={item.seq}>{item.text}</li>
+          ))}
+        </ul>
+      )}
+    </td>
+  );
+}
+
 export default async function MasterBreakdownPrint(
   { searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> },
 ): Promise<React.ReactElement> {
@@ -198,6 +239,9 @@ export default async function MasterBreakdownPrint(
 
   const timed = data.headingsTimed;
   const anyStoryDay = data.scenes.some((s) => s.storyDay !== null);
+  const tagged = data.elementCategories;
+  /** A category's label when somebody tagged it in this script, else null. */
+  const taggedLabel = (key: string): string | null => tagged.find((c) => c.key === key)?.label ?? null;
 
   return (
     <main className="print-sheet bd">
@@ -264,17 +308,44 @@ export default async function MasterBreakdownPrint(
             <li>
               <strong>No extras count.</strong> The field exists and every value recorded is
               zero, so printing it would assert this production has no background artists.
+              {taggedLabel('extras') !== null
+                ? ` The ${taggedLabel('extras') ?? ''} (tagged) column lists what people tagged; it is not a head count.`
+                : null}
             </li>
             <li>
               <strong>Cast is read from character cues.</strong> A character who appears
               without speaking is not detected, so a scene showing no cast is a scene with no
               dialogue, not necessarily an empty one.
+              {taggedLabel('cast') !== null
+                ? ` The ${taggedLabel('cast') ?? ''} (tagged) column lists who people added by hand.`
+                : null}
             </li>
             <li>
               <strong>Costume numbers are ours, not the production&apos;s.</strong> They count
               a character&apos;s costume changes in document order. No costume-change number
               from a designer has been recorded, so do not quote these to a department.
             </li>
+            {/*
+              WHO PUT THE ELEMENTS THERE, in words, at the top. The `(tagged)`
+              in each header says it per column; this says what a dash in one
+              means, which a header cannot.
+            */}
+            {tagged.length > 0 ? (
+              <li data-testid="bd-elements-note">
+                <strong>Breakdown elements are tagged by people, not detected.</strong>{' '}
+                The {listOf(tagged.map((c) => c.label))} column{tagged.length === 1 ? '' : 's'}{' '}
+                hold{tagged.length === 1 ? 's' : ''} what somebody on this production highlighted in
+                the script and gave a category in Scene Studio. A dash means nobody tagged one in
+                that scene, not that the scene has none, and a category nobody has tagged has no
+                column at all.
+              </li>
+            ) : (
+              <li data-testid="bd-elements-none">
+                <strong>No breakdown elements have been tagged.</strong> Props, vehicles, music and
+                the other categories are tagged by people in Scene Studio — nothing detects them —
+                so this sheet has no column for any of them yet.
+              </li>
+            )}
             {data.scenesNotAnalysed > 0 ? (
               <li data-testid="bd-not-analysed">
                 <strong>{data.scenesNotAnalysed} of {data.scenes.length} scenes have not been
@@ -318,6 +389,12 @@ export default async function MasterBreakdownPrint(
             <th scope="col">Story day</th>
             <th scope="col">Pages</th>
             <th scope="col">Cast</th>
+            {tagged.map((c) => (
+              <th scope="col" key={c.key} data-testid="bd-element-col" data-category={c.key}>
+                {c.label}
+                <span className="bd__from">(tagged)</span>
+              </th>
+            ))}
             <th scope="col">Costume</th>
           </tr>
         </thead>
@@ -428,6 +505,9 @@ export default async function MasterBreakdownPrint(
                     scene.cast.map((c) => c.name).join(', ')
                   )}
                 </td>
+                {tagged.map((c) => (
+                  <ElementCell key={c.key} category={c.key} groups={scene.elements} />
+                ))}
                 <td className="bd__costume-cell">
                   <CostumeCell costumes={scene.costumes} />
                   {scene.brief !== null ? (
@@ -446,7 +526,8 @@ export default async function MasterBreakdownPrint(
       <footer className="print-sheet__footer">
         Costume AI · {data.filename ?? 'script'} · parser {data.parserVersion ?? 'unknown'} ·
         {' '}scene boundaries and cast are read deterministically from the script;
-        costume notes and briefs are model-generated and marked as such.
+        costume notes and briefs are model-generated and marked as such
+        {tagged.length > 0 ? '; breakdown elements are tagged by people' : ''}.
       </footer>
     </main>
   );

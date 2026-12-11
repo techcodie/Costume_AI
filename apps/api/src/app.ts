@@ -100,6 +100,7 @@ import { registerStockPictures } from './routes/stock-pictures.js';
 // PROPOSAL — Courier Partners' Shiprocket connection (preview36 completion). Migration 0138.
 import { registerShiprocket } from './routes/shiprocket.js';
 import { registerPlans } from './routes/plans.js';
+import { registerPayments } from './routes/payments.js';
 import { registerAdminPlans } from './routes/admin-plans.js';
 import { registerAdminConsole } from './routes/admin-console.js';
 import { registerCms } from './routes/cms.js';
@@ -143,6 +144,7 @@ import { registerMoodboardStudio } from './routes/moodboard-studio.js';
 import { registerMoodboardEdits, type MoodboardEditOptions } from './routes/moodboard-edits.js';
 import { registerMoodboardComments } from './routes/moodboard-comments.js';
 import { registerPinterest } from './routes/pinterest.js';
+import { registerPinterestBoards } from './routes/pinterest-boards.js';
 import type { PinterestConfig } from './moodboards/pinterest.js';
 import { registerStock } from './routes/stock.js';
 import type { StockConfig } from './moodboards/stock.js';
@@ -164,6 +166,9 @@ import { registerLedger } from './routes/ledger.js';
 import { registerDesignerCreate } from './routes/designer-create.js';
 import { registerCharacterProfiles } from './routes/character-profiles.js';
 import { registerStudents } from './routes/students.js';
+import { registerStudentRegistrations } from './routes/student-registrations.js';
+import { registerStudentInvites } from './routes/student-invites.js';
+import { registerStudios } from './routes/studios.js';
 import { registerAssignmentDrafts } from './routes/assignment-drafts.js';
 import { registerTalentMarket } from './routes/talent-market.js';
 import { registerSections } from './routes/sections.js';
@@ -795,11 +800,12 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
         const { reply: deferred, dispatch } = deferredReply();
         const returned = await withOrgContext(sql, userId, orgId, async (tx, membership) => {
           /*
-           * READ-ONLY (Update 5, Prompt 11; D14). A trial that ended unpaid, or
-           * payments that stopped, refuse every write except billing, the
-           * person's own account, administration and asking for help — here,
-           * once, rather than in each route. Reads and exports are never refused,
-           * and nothing is deleted.
+           * READ-ONLY (Update 5, Prompts 11 and 16). A studio that is closing,
+           * or that the platform team made read-only, refuses every write
+           * except billing, the person's own account, administration and
+           * asking for help — here, once, rather than in each route. Reads and
+           * exports are never refused, and nothing is deleted. A studio without
+           * a paid plan is not read-only: it is on Starter (billing/state.ts).
            */
           if (isWrite(request.method) && !writeAllowedWhenReadOnly(request.routeOptions.url ?? '')) {
             const refused = await readOnlyRefusal(tx);
@@ -978,6 +984,16 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerLedger(app, orgRoute);
   registerCharacterProfiles(app, orgRoute, storage);
   registerStudents(app, orgRoute, storage);
+  // Sir's 10 December "Register as Student": a student's registration with their studio, and its approval (0191).
+  registerStudentRegistrations(app, orgRoute, storage, { publicUrl: options.publicUrl ?? 'http://localhost:3000' });
+  registerStudentInvites(app, orgRoute, sql, { publicUrl: options.publicUrl ?? 'http://localhost:3000', jwtSecret: options.jwtSecret, ...(options.now === undefined ? {} : { now: options.now }) });
+  // 0191 · the studio switcher: every studio the person belongs to, and a session in one of them. The proxy rule is
+  // the sign-in's (registerAuth below): no trusted hops, no believed x-forwarded-proto.
+  registerStudios(app, orgRoute, sql, {
+    jwtSecret: options.jwtSecret, sessions,
+    trustProxy: options.throttle?.trustedProxyHops !== undefined && options.throttle.trustedProxyHops > 0,
+    ...(options.now === undefined ? {} : { now: options.now }),
+  });
   // The students section as preview36 draws it: an assignment's draft, its parsed scenes and the costume plan (0139).
   registerAssignmentDrafts(app, orgRoute);
   registerTalentMarket(app, orgRoute, storage);
@@ -1020,6 +1036,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     },
   });
   registerPinterest(app, orgRoute, storage, { pinterest: pinterest.config, moodboards: options.moodboards ?? readMoodboardConfig({}) });
+  // Sir's Pinterest mood board (0193): a Pinterest board imported page by page, his plan sheet, his generated images.
+  registerPinterestBoards(app, orgRoute, storage, { pinterest: pinterest.config, moodboards: options.moodboards ?? readMoodboardConfig({}) });
   registerStock(app, orgRoute, storage, { stock: options.stock ?? null, moodboards: options.moodboards ?? readMoodboardConfig({}) });
   registerMoodboardStudio(app, orgRoute);
   registerMoodboardEdits(app, orgRoute, storage, {
@@ -1053,7 +1071,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerPeopleStudio(app, orgRoute, storage);
   registerMessaging(app, orgRoute, events, { publicUrl: options.publicUrl ?? 'http://localhost:3000' });
   // 0152 · the teacher's Consult us, and a person's own call requests; 0153 · his Notepad.
-  registerConsult(app, orgRoute);
+  registerConsult(app, orgRoute, storage);
   registerNotes(app, orgRoute);
   // 0160 · the teacher's 4 December "Plan a collection for movie" (My Space).
   registerCollectionPlans(app, orgRoute);
@@ -1130,6 +1148,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     const clock = options.now;
     registerPlans(app, orgRoute, storage, sql, { razorpay: options.razorpay ?? null, ...(clock === undefined ? {} : { now: () => new Date(clock()) }) });
   }
+  // 0192: the credit wallet, add-ons, one-off Razorpay payments (the Shop, the Marketplace, rentals), and sir's Billing & plans and Payouts.
+  registerPayments(app, orgRoute, storage, { razorpay: options.razorpay ?? null });
   // Update 5, Prompt 11: organisations' plans and the platform's settings, for its administrators; the public policies.
   registerAdminPlans(app, orgRoute, sql);
   // Update 5, Prompt 16: the platform console, the feature switches and the announcement.
@@ -1140,9 +1160,9 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerCmsMessaging(app, orgRoute);
   registerCmsPeople(app, orgRoute, { publicUrl: options.publicUrl ?? 'http://localhost:3000', sessions, storage });
   registerCmsContent(app, orgRoute, storage);
-  registerCmsCommerce(app, orgRoute);
+  registerCmsCommerce(app, orgRoute, { razorpay: options.razorpay ?? null });
   // Sir's 7 December Studio, commerce (0178): the Marketplace's bookings, My Library, Share to team, the Shop's sellers.
-  registerCommerceStudio(app, orgRoute, { storage, events, publicUrl: options.publicUrl ?? 'http://localhost:3000' });
+  registerCommerceStudio(app, orgRoute, { storage, events, publicUrl: options.publicUrl ?? 'http://localhost:3000', razorpay: options.razorpay ?? null });
   // Sir's 7 December Design customizations and styling (0180): the shop, the productions it is made for, saved designs.
   registerDesignCustomizations(app, orgRoute, storage);
   registerCmsSite(app, orgRoute, sql, { storage });

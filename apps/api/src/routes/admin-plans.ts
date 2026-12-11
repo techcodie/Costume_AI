@@ -25,7 +25,9 @@ import type postgres from 'postgres';
 import type { DeferredReply, OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
 import { GST_STATES, GSTIN } from '../billing/gst.js';
-import { PLAN_KEYS, PLAN_NAMES, isPlanKey, limitsFor, type PlanKey, type PlanLimits } from '../billing/plans.js';
+import { readPlanNames } from '../billing/catalogue.js';
+import { CREDITS_PER_IMAGE, PLAN_KEYS, creditsOf, isPlanKey, limitsFor, type CustomLimits, type PlanKey } from '../billing/plans.js';
+import { lapseOf, type Status } from '../billing/state.js';
 import { REASON_REQUIRED, readReason, withoutReason } from '../admin/reason.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -43,18 +45,18 @@ async function viaFunction<T>(tx: OrgTx, reply: DeferredReply, run: (sp: OrgTx) 
 }
 
 /** Four whole numbers from 0 to 1,000,000, and nothing else. */
-export function readLimits(raw: unknown): PlanLimits | null {
+export function readLimits(raw: unknown): CustomLimits | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
   const r = raw as Record<string, unknown>;
-  const keys: (keyof PlanLimits)[] = ['storageGb', 'generations', 'scripts', 'productions'];
+  const keys: (keyof CustomLimits)[] = ['storageGb', 'generations', 'scripts', 'productions'];
   if (Object.keys(r).length !== keys.length) return null;
-  const out: Partial<PlanLimits> = {};
+  const out: Partial<CustomLimits> = {};
   for (const k of keys) {
     const v = r[k];
     if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > 1_000_000) return null;
     out[k] = v;
   }
-  return out as PlanLimits;
+  return out as CustomLimits;
 }
 
 /** What each setting may hold, and the sentence a wrong value gets. */
@@ -84,26 +86,35 @@ export function registerAdminPlans(app: FastifyInstance, orgRoute: OrgRouteWrapp
     const done = await viaFunction(tx, reply, async (sp) => {
       const rows = await sp<{
         org_id: string; org_name: string; source: string; created_at: Date; plan: string; status: string; trial_ends_at: Date | null;
-        current_period_end: Date | null; cancel_at_period_end: boolean; scheduled_plan: string | null; custom_limits: PlanLimits | null;
+        current_period_end: Date | null; cancel_at_period_end: boolean; scheduled_plan: string | null; custom_limits: CustomLimits | null;
         paying: boolean; members: string; storage_bytes: string; scripts: number; productions: number; generations: number;
       }[]>`select * from app.admin_orgs_overview()`;
       const [unmatched] = await sp<{ n: string }[]>`select app.admin_billing_unmatched()::text as n`;
       return { rows, unmatched: Number(unmatched?.n ?? '0') };
     });
     if (!('rows' in done)) return done;
+    const names = await readPlanNames(tx);
     return {
-      plans: PLAN_KEYS.map((k) => ({ key: k, name: PLAN_NAMES[k] })),
+      plans: PLAN_KEYS.map((k) => ({ key: k, name: names[k] })),
       unmatchedWebhooks: done.unmatched,
       orgs: done.rows.filter((r) => q === '' || r.org_name.toLowerCase().includes(q)).map((r) => {
-        const plan: PlanKey = isPlanKey(r.plan) ? r.plan : 'plus';
+        const stored: PlanKey = isPlanKey(r.plan) ? r.plan : 'plus';
+        // A row lags the clock until the studio's next request moves a lapse to Starter (billing/state.ts); show where it stands now.
+        const lapsed = lapseOf({
+          plan: stored, status: r.status as Status, trialEndsAt: r.trial_ends_at, currentPeriodStart: null, currentPeriodEnd: r.current_period_end,
+          cancelAtPeriodEnd: r.cancel_at_period_end, scheduledPlan: null, razorpaySubscriptionId: r.paying ? 'paying' : null, razorpayCustomerId: null,
+          customLimits: r.custom_limits, extraStorageGb: null, billingCycle: null,
+        }, new Date()) !== null;
+        const plan: PlanKey = lapsed ? 'starter' : stored;
+        const limits = limitsFor(plan, lapsed ? null : r.custom_limits);
         return {
           orgId: r.org_id, name: r.org_name, sample: r.source === 'demo', createdAt: r.created_at.toISOString(),
-          plan: { key: plan, name: PLAN_NAMES[plan] }, status: r.status,
+          plan: { key: plan, name: names[plan] }, status: lapsed ? 'active' : r.status,
           trialEndsAt: r.trial_ends_at?.toISOString() ?? null, currentPeriodEnd: r.current_period_end?.toISOString() ?? null,
           cancelAtPeriodEnd: r.cancel_at_period_end, scheduledPlan: r.scheduled_plan, paying: r.paying,
           members: Number(r.members),
-          limits: limitsFor(plan, r.custom_limits),
-          usage: { storageBytes: Number(r.storage_bytes), scripts: r.scripts, productions: r.productions, generations: r.generations },
+          limits: { ...limits, credits: creditsOf(limits) },
+          usage: { storageBytes: Number(r.storage_bytes), scripts: r.scripts, productions: r.productions, generations: r.generations, credits: r.generations * CREDITS_PER_IMAGE },
         };
       }),
     };

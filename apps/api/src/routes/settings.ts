@@ -32,10 +32,32 @@
  * calls, so this cannot report one provider while another runs.
  */
 import type { FastifyInstance } from 'fastify';
-import { defaultProviderName, PRODUCTION_PROVIDER } from '@costume/llm';
+import { compatSummary, defaultProviderName, PRODUCTION_PROVIDER } from '@costume/llm';
 
 import type { OrgRouteWrapper } from '../app.js';
 import { currentRateCard } from '../budget/service.js';
+import { imageModelFor, imageProviderName } from '../images/provider.js';
+import { readTranscribeConfig } from '../transcription/config.js';
+
+/**
+ * WHICH SERVICES AND MODELS THE AI WORK RUNS ON — names only, never a key or
+ * a full address, so nothing secret reaches a screen. Resolved by the same functions the work calls,
+ * so this cannot name one service while another runs.
+ */
+function aiServices(env: NodeJS.ProcessEnv): {
+  images: { provider: string | null; model: string | null; problem: string | null };
+  transcription: { provider: string; model: string; ready: boolean; problem: string | null };
+} {
+  let images: { provider: string | null; model: string | null; problem: string | null };
+  try {
+    const name = imageProviderName(env);
+    images = { provider: name, model: imageModelFor(name, env), problem: null };
+  } catch (error) {
+    images = { provider: null, model: null, problem: (error as Error).message };
+  }
+  const t = readTranscribeConfig(env);
+  return { images, transcription: { provider: t.provider, model: t.model, ready: t.unavailable === null, problem: t.unavailable } };
+}
 
 const NAME_MAX = 200;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -84,6 +106,7 @@ export function registerSettings(app: FastifyInstance, orgRoute: OrgRouteWrapper
      * independent string comparisons is three places to get it wrong.
      */
     const provider = defaultProviderName();
+    const compat = compatSummary(process.env);
 
     return {
       /*
@@ -113,7 +136,22 @@ export function registerSettings(app: FastifyInstance, orgRoute: OrgRouteWrapper
         fake: provider === 'fake',
         /** What ships in production, so a reader can see this is not it. */
         shipsAs: PRODUCTION_PROVIDER,
+        /**
+         * The text model by its own id under LLM_PROVIDER=compat (LLM_MODEL,
+         * null while unset); `fake` for the fake. On Anthropic each kind of
+         * work names its own model on every answer, so there is no one id.
+         */
+        model: provider === 'compat' ? compat.model : provider === 'fake' ? 'fake' : null,
+        /**
+         * The OpenAI-compatible service, by its host and model names only:
+         * which variables are missing, whether a price is declared (no price
+         * is "cost unknown", never free), and the model that reads pictures.
+         */
+        compat: provider === 'compat'
+          ? { host: compat.host, model: compat.model, visionModel: compat.visionModel, priced: compat.priced, missing: compat.missing }
+          : null,
       },
+      ...aiServices(process.env),
       /*
        * NOT A SETTING, AND SAID SO. The shape of this field is deliberate: it
        * carries `configurable: false` and WHERE the real preference lives,

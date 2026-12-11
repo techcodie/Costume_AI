@@ -28,7 +28,8 @@ import { AiBudgets } from '../../AiBudgets';
 import { Legacy } from '../Legacy';
 import { UserDrawerById } from './Users';
 
-interface Plan { key: string; name: string; storageGb: number | null; generations: number | null }
+/** A plan's facts (cms-system.ts planFacts): images a month and the same in credits; null limits are agreed per studio. */
+interface Plan { key: string; name: string; storageGb: number | null; generations: number | null; credits: number | null }
 interface Account { id: string; name: string; owner: string | null; plan: string; planKey: string; extraGb: number | null; customGb: number | null; images: number; bytes: number }
 interface StorageData { modules: { l: string; bytes: number; images: number }[]; accounts: Account[]; duplicates: { groups: number; extraCopies: number; bytes: number }; keys: number; plans: Plan[]; canScan: boolean }
 
@@ -106,8 +107,11 @@ export function AiPage(): React.ReactElement {
   const failed = a.errors.transcription.failed + a.errors.analysis.failed, jobs = a.errors.transcription.all + a.errors.analysis.all;
   type P = Ai['people'][number] & { limit: string };
   const people: P[] = a.people.map((p) => {
-    const g = a.plans.find((x) => x.key === p.planKey)?.generations ?? null;
-    return { ...p, limit: g === null ? 'Agreed' : `${Math.round((p.images / g) * 100)}% of ${fmt(g)} pictures` };
+    const plan = a.plans.find((x) => x.key === p.planKey);
+    // The allowance is stated in credits (0192): images over images is the same share, and the credits are what a person reads.
+    if (plan === undefined || plan.generations === null || plan.credits === null) return { ...p, limit: 'Agreed' };
+    const share = plan.generations > 0 ? Math.round((p.images / plan.generations) * 100) : p.images > 0 ? 100 : 0;
+    return { ...p, limit: `${share}% of ${fmt(plan.credits)} image credits` };
   });
   return (
     <div className={cx('bento')}>

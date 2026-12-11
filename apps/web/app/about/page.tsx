@@ -144,7 +144,7 @@ export default async function AboutHome(): Promise<React.ReactElement> {
               <div><h3>One global platform for costume designers.</h3><p>Register to be part of it, or talk to us about your film or series.</p></div>
               <div className="sv-hm-cta">
                 <Link className="sv-btn sv-gold sv-a" href="/sign-in?tab=signup" data-testid="about-end-register">Register</Link>
-                <PillLink href="/care" gold testId="about-end-consult">Consult us</PillLink>
+                <PillLink href="/consult/ask" gold testId="about-end-consult">Consult us</PillLink>
                 <Link className="sv-btn sv-gh2 sv-a" href="/about/innovations" data-testid="about-end-innovations">See the innovations</Link>
               </div>
             </div>

@@ -5,7 +5,7 @@
  * opens, his city list, a meter's fill, the next invoice — so it can be tested
  * without a browser. No React here; no figure is written here.
  */
-import type { PlanCard, UsageAnswer } from './plans';
+import { cyclePrice, type Cycle, type PlanCard, type UsageAnswer } from './plans';
 
 export type SectionKey = 'general' | 'account' | 'billing' | 'usage' | 'team' | 'privacy' | 'notify' | 'integ';
 
@@ -73,21 +73,23 @@ export function meterOf(used: number, limit: number): { percent: number; high: b
   return { percent, high: percent > 85 };
 }
 
-export interface NextInvoice { planName: string; subtotalMinor: number; gstMinor: number; totalMinor: number; dueOn: string }
+export interface NextInvoice { planName: string; cycle: Cycle; subtotalMinor: number; gstMinor: number; totalMinor: number; dueOn: string }
 
 /**
  * His "Next invoice": the plan the studio will be charged for at the end of
- * this period, its GST and the total, from the API's own prices. Null when
- * nothing is due — not paying, already set to end, or a plan with no price
- * here (Student, Enterprise) — never a made-up amount.
+ * this period, on its cycle (monthly or yearly, 0192), its GST and the total,
+ * from the API's own prices. Null when nothing is due — not paying, already
+ * set to end, or a plan with no price here (Student, Enterprise) — never a
+ * made-up amount.
  */
 export function nextInvoiceOf(usage: UsageAnswer, plans: readonly PlanCard[]): NextInvoice | null {
   if (!usage.paying || usage.cancelAtPeriodEnd || usage.currentPeriodEnd === null) return null;
   const key = usage.scheduledPlan?.key ?? usage.plan.key;
   const card = plans.find((p) => p.key === key);
   if (card === undefined) return null;
-  const subtotalMinor = card.priceInr * 100;
-  return { planName: card.name, subtotalMinor, gstMinor: card.withGstMinor - subtotalMinor, totalMinor: card.withGstMinor, dueOn: usage.currentPeriodEnd };
+  const cycle: Cycle = usage.cycle ?? 'monthly';
+  const price = cyclePrice(card, cycle);
+  return { planName: card.name, cycle, subtotalMinor: price.minor, gstMinor: price.withGstMinor - price.minor, totalMinor: price.withGstMinor, dueOn: usage.currentPeriodEnd };
 }
 
 /** The letter in a member's round badge: the first letter of the name, or of the e-mail. */

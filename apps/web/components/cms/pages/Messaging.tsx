@@ -12,8 +12,9 @@
  *     the figure is SENT, read from the outbox.
  *   - His "Messages (20 days)" counts his generated twenty days; this counts
  *     every message in History.
- *   - His audience's "Pro plan" and "Studio plan" are not this app's plans;
- *     the plans offered are ours. His "Stylist" is not offered: a stylist
+ *   - His audience's plans are the plan catalogue's names (0192), read from
+ *     the server, so a renamed plan is offered by its new name; his "Pro plan"
+ *     is not one of them. His "Stylist" is not offered: a stylist
  *     signs up as a Freelancer here, so that audience would always be empty.
  *   - WhatsApp and SMS have no provider connected: they are recorded as
  *     Failed with that reason, which History shows under the status. His
@@ -27,6 +28,7 @@ import { Kpi } from '../charts';
 import { CmsTable } from '../CmsTable';
 import { colAt, cx, fmt, pct, tS } from '../format';
 import { FormModal, useLayer } from '../layer';
+import { usePlanNames } from '../plan-names';
 
 interface Template { id: string; key: string; name: string; ev: string; text: string; wa: boolean; em: boolean; sms: boolean }
 interface Message { id: string; ts: string; ch: string; tpl: string; to: string; status: string; error: string | null; subject: string | null; body: string }
@@ -34,8 +36,8 @@ interface Answer { history: Message[]; templates: Template[] }
 
 /** The audiences the API's app.cms_audience understands: everyone, each role, each of our plans. */
 const ROLES = ['Production house', 'Costume designer', 'Tailor', 'Freelancer', 'Cast', 'Crew', 'Director', 'Student'] as const;
-const PLANS = ['Plus', 'Gold', 'Platinum', 'Enterprise', 'Student'] as const;
-const AUDIENCES = ['All users', ...ROLES, ...PLANS.map((p) => `${p} plan`)];
+/** Each of our plans by the catalogue's name (0192), then Enterprise and Student, as app.cms_audience names them. */
+const audiencesOf = (paid: readonly string[]): string[] => ['All users', ...ROLES, ...[...paid, 'Enterprise', 'Student'].map((p) => `${p} plan`)];
 const CHANNELS = ['WhatsApp + Email + SMS', 'WhatsApp', 'Email', 'SMS'] as const;
 const CH_FIELDS = [['WhatsApp', 'wa'], ['Email', 'em'], ['SMS', 'sms']] as const;
 
@@ -46,7 +48,8 @@ export function Messaging(): React.ReactElement {
   const { open, toast } = useLayer();
   const [tab, setTab] = useState<Tab>(lastTab);
   const [load, reload] = useRead<Answer>('/api/admin/cms/messages');
-  const [aud, setAud] = useState<string>(AUDIENCES[0] ?? 'All users');
+  const AUDIENCES = audiencesOf(usePlanNames());
+  const [aud, setAud] = useState<string>('All users');
   const [chan, setChan] = useState<string>(CHANNELS[0]);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);

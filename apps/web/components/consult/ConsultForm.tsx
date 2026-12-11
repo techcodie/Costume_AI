@@ -36,6 +36,19 @@ function Question({ q, value, onChange }: { q: ConsultQuestion; value: Answer | 
       </div>
     );
   }
+  if (q.kind === 'choice') {
+    return (
+      <div className="pc-fld">
+        <label htmlFor={id}>{q.label}{q.required ? '' : ' (optional)'}</label>
+        <select id={id} value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} data-testid={id}>
+          <option value="">{q.required ? 'Choose…' : 'Not said'}</option>
+          {(q.choices ?? []).map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+        </select>
+      </div>
+    );
+  }
+  // 0190 · his character rows are drawn by the design wizard only; this form has no table to ask them with.
+  if (q.kind === 'rows') return <></>;
   return (
     <div className="pc-fld">
       <label htmlFor={id}>{q.label}{q.required ? '' : ' (optional)'}</label>

@@ -16,6 +16,13 @@ describe('a database refusal a request caused is a 4xx that says so', () => {
     });
   });
 
+  it('two bookings of one slot (0190, an exclusion constraint): 409, naming the rule', () => {
+    expect(dbRefusal(pg('23P01', { constraint_name: 'call_requests_slot_free' }))).toEqual({
+      status: 409,
+      body: { error: 'conflict', message: 'That overlaps something already booked. Read it again and pick another.', constraint: 'call_requests_slot_free' },
+    });
+  });
+
   it('a pointer at something gone is a 409; a CHECK and a missing value are 400s', () => {
     expect(dbRefusal(pg('23503', { constraint_name: 'x_fk' }))?.status).toBe(409);
     expect(dbRefusal(pg('23514', { constraint_name: 'notepad_notes_body_bounded' }))).toEqual({

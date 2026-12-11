@@ -139,3 +139,42 @@ describe('the organisation rename', () => {
     expect(a?.name, 'a cross-org header change was applied').not.toBe('Borrowed Header');
   });
 });
+
+describe('GET /v1/settings names the AI services and models in use — names only', () => {
+  const VARS = [
+    'LLM_PROVIDER', 'LLM_BASE_URL', 'LLM_MODEL', 'LLM_API_KEY', 'LLM_VISION_MODEL', 'LLM_PRICE_INPUT_PER_MTOK', 'LLM_PRICE_OUTPUT_PER_MTOK',
+    'IMAGE_PROVIDER', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_AI_TOKEN', 'CLOUDFLARE_IMAGE_MODEL',
+    'TRANSCRIBE_PROVIDER', 'TRANSCRIBE_BASE_URL', 'TRANSCRIBE_MODEL', 'TRANSCRIBE_API_KEY',
+  ] as const;
+
+  it('on free keys: the compatible text service by host and model, Cloudflare pictures, another speech service — never a key', async () => {
+    const saved = Object.fromEntries(VARS.map((k) => [k, process.env[k]]));
+    for (const k of VARS) delete process.env[k];
+    Object.assign(process.env, {
+      LLM_PROVIDER: 'compat', LLM_BASE_URL: 'https://generativelanguage.googleapis.com/v1beta/openai', LLM_MODEL: 'gemini-2.5-flash',
+      LLM_API_KEY: 'settings-test-llm-key-NOT-REAL', LLM_VISION_MODEL: 'gemini-2.5-flash',
+      IMAGE_PROVIDER: 'cloudflare', CLOUDFLARE_ACCOUNT_ID: 'acct-settings-test', CLOUDFLARE_AI_TOKEN: 'settings-test-cf-token-NOT-REAL',
+      TRANSCRIBE_BASE_URL: 'https://api.groq.com/openai/v1', TRANSCRIBE_MODEL: 'whisper-large-v3-turbo', TRANSCRIBE_API_KEY: 'settings-test-stt-key-NOT-REAL',
+    });
+    try {
+      const r = await app.inject({ method: 'GET', url: '/v1/settings', headers: auth(userA, ORG_A) });
+      expect(r.statusCode, r.body).toBe(200);
+      const body = r.json() as Record<string, unknown>;
+      expect(body['llm']).toMatchObject({
+        provider: 'compat', fake: false, model: 'gemini-2.5-flash',
+        compat: { host: 'generativelanguage.googleapis.com', model: 'gemini-2.5-flash', visionModel: 'gemini-2.5-flash', priced: false, missing: [] },
+      });
+      expect(body['images']).toEqual({ provider: 'cloudflare', model: '@cf/black-forest-labs/flux-1-schnell', problem: null });
+      expect(body['transcription']).toEqual({ provider: 'compat', model: 'whisper-large-v3-turbo', ready: true, problem: null });
+      for (const secret of ['settings-test-llm-key-NOT-REAL', 'settings-test-cf-token-NOT-REAL', 'settings-test-stt-key-NOT-REAL', 'acct-settings-test', '/v1beta/openai']) {
+        expect(r.body).not.toContain(secret);
+      }
+    } finally {
+      for (const k of VARS) {
+        const was = saved[k];
+        if (was === undefined) delete process.env[k];
+        else process.env[k] = was;
+      }
+    }
+  });
+});

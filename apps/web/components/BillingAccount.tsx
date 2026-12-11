@@ -21,7 +21,8 @@ import { dayWords, rupeesMinor, type UsageAnswer } from '../lib/plans';
 interface Profile { legalName: string; gstin: string | null; addressLine1: string; addressLine2: string | null; city: string; state: string; pin: string }
 interface ProfileAnswer { profile: Profile | null; states: { code: string; name: string }[] }
 interface Invoice {
-  id: string; number: string; plan: { key: string; name: string }; periodStart: string; periodEnd: string;
+  /** A plan's invoice names its plan; one for credits or an add-on names its item instead (0192). */
+  id: string; number: string; plan: { key: string; name: string } | null; item: string | null; periodStart: string; periodEnd: string;
   subtotalMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; totalMinor: number; issuedAt: string; hasPdf: boolean;
 }
 
@@ -108,8 +109,8 @@ export function BillingAccount(): React.ReactElement {
                     <div className="plan__confirm" role="dialog" aria-modal="false" aria-labelledby="billing-cancel-title" data-testid="billing-cancel-confirm">
                       <h5 id="billing-cancel-title">Cancel at the end of this period</h5>
                       <p className="know__hint">
-                        You keep {usage.plan.name} until {usage.currentPeriodEnd === null ? 'the period ends' : dayWords(usage.currentPeriodEnd)}. After that the studio is read-only:
-                        everything can still be viewed and exported, and nothing is deleted.
+                        You keep {usage.plan.name} until {usage.currentPeriodEnd === null ? 'the period ends' : dayWords(usage.currentPeriodEnd)}. After that the studio is on Starter, the free plan:
+                        everything it holds stays, and only making more than Starter allows is refused.
                       </p>
                       <div className="plan__confirm-foot">
                         <button type="button" className="button button--ghost button--sm" onClick={() => setCancelOpen(false)} disabled={busy}>Keep my plan</button>
@@ -157,13 +158,16 @@ export function BillingAccount(): React.ReactElement {
             : invoices.length === 0 ? <p className="know__hint" data-testid="billing-no-invoices">No invoices yet: one is issued for each payment.</p>
               : (
                 <table className="tlib__table" data-testid="billing-invoices-table">
-                  <thead><tr><th scope="col">Invoice</th><th scope="col">Issued</th><th scope="col">Plan and period</th><th scope="col">Tax</th><th scope="col">Total</th><th scope="col">PDF</th></tr></thead>
+                  <thead><tr><th scope="col">Invoice</th><th scope="col">Issued</th><th scope="col">For</th><th scope="col">Tax</th><th scope="col">Total</th><th scope="col">PDF</th></tr></thead>
                   <tbody>
                     {invoices.map((inv) => (
                       <tr key={inv.id} data-testid="billing-invoice" data-invoice={inv.id}>
                         <th scope="row">{inv.number}</th>
                         <td>{dayWords(inv.issuedAt)}</td>
-                        <td>{inv.plan.name} · {dayWords(inv.periodStart)} – {dayWords(inv.periodEnd)}</td>
+                        <td>
+                          <span data-testid="billing-invoice-what">{inv.plan !== null ? `${inv.plan.name} plan` : inv.item ?? ''}</span>
+                          {inv.plan !== null || /one (month|year)/.test(inv.item ?? '') ? ` · ${dayWords(inv.periodStart)} – ${dayWords(inv.periodEnd)}` : ''}
+                        </td>
                         <td>{inv.igstMinor > 0 ? `IGST ${rupeesMinor(inv.igstMinor)}` : `CGST ${rupeesMinor(inv.cgstMinor)} + SGST ${rupeesMinor(inv.sgstMinor)}`}</td>
                         <td data-testid="billing-invoice-total">{rupeesMinor(inv.totalMinor)}</td>
                         <td>{inv.hasPdf ? <a href={`/api/invoice-pdf/${encodeURIComponent(inv.id)}`} data-testid="billing-invoice-pdf">Download PDF</a> : 'Not available'}</td>

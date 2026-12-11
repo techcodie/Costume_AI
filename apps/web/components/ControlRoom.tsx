@@ -95,9 +95,11 @@ export function linkFor(ref: { kind: string; id: string; parent: string | null }
 /* ── Overview ── */
 interface OverviewAnswer {
   members: number; guests: number; productions: { active: number; archived: number };
-  storage: { usedBytes: number; limitBytes: number }; generations: { used: number; limit: number };
+  storage: { usedBytes: number; limitBytes: number };
+  /** Images this month and the plan's allowance, and both in credits, as every screen states them (0192). */
+  generations: { used: number; limit: number; creditsUsed: number; credits: number };
   aiSpend: { spentUsd: number; capUsd: number; unpriced: number; renewsOn: string };
-  plan: { name: string; status: string; readOnly: boolean; trialDaysLeft: number | null };
+  plan: { key: string; name: string; status: string; readOnly: boolean; trialDaysLeft: number | null };
   needsAttention: { kind: string; text: string; href: string | null }[];
   failedMail: { id: string; to: string; subject: string; error: string | null; at: string }[];
 }
@@ -127,11 +129,14 @@ function Overview(): React.ReactElement {
         <div className="ops__card"><h4>Storage</h4><div className="ops__figure">{gbUsed(o.storage.usedBytes)}</div>
           <p className="ops__muted" data-testid="ops-storage">of {gbUsed(o.storage.limitBytes)} on your plan</p>
           <div className="ops__meter" aria-hidden="true"><span style={{ width: `${meterPercent(o.storage.usedBytes, o.storage.limitBytes)}%` }} /></div></div>
+        <div className="ops__card"><h4>Image credits</h4><div className="ops__figure" data-testid="ops-credits">{o.generations.creditsUsed.toLocaleString('en-IN')}</div>
+          <p className="ops__muted">of {o.generations.credits.toLocaleString('en-IN')} on your plan this month</p>
+          <div className="ops__meter" aria-hidden="true"><span style={{ width: `${meterPercent(o.generations.creditsUsed, o.generations.credits)}%` }} /></div></div>
         <div className="ops__card"><h4>AI this month</h4><div className="ops__figure" data-testid="ops-ai-spend">US${o.aiSpend.spentUsd.toFixed(2)}</div>
           <p className="ops__muted">of a US${o.aiSpend.capUsd.toFixed(2)} cap · renews {dayWords(o.aiSpend.renewsOn)}{o.aiSpend.unpriced > 0 ? ` · ${o.aiSpend.unpriced} not priced` : ''}</p>
           <div className="ops__meter" aria-hidden="true"><span style={{ width: `${meterPercent(o.aiSpend.spentUsd, o.aiSpend.capUsd)}%` }} /></div></div>
         <div className="ops__card"><h4>Plan</h4><div className="ops__figure" data-testid="ops-plan">{o.plan.name}</div>
-          <p className="ops__muted">{o.plan.readOnly ? 'Read-only' : o.plan.trialDaysLeft !== null ? `Trial, ${o.plan.trialDaysLeft} ${o.plan.trialDaysLeft === 1 ? 'day' : 'days'} left` : 'Active'} · <Link href="/plans">Plans &amp; pricing</Link></p></div>
+          <p className="ops__muted">{o.plan.readOnly ? 'Read-only' : o.plan.key === 'starter' ? 'Free' : o.plan.trialDaysLeft !== null ? `Trial, ${o.plan.trialDaysLeft} ${o.plan.trialDaysLeft === 1 ? 'day' : 'days'} left` : 'Active'} · <Link href="/plans">Plans &amp; pricing</Link></p></div>
       </div>
       <h3 className="iws__title">Needs attention</h3>
       {o.needsAttention.length === 0 && findings.length === 0 && health.state === 'ok'

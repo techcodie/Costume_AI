@@ -153,12 +153,14 @@ clicking "Budgeting" landed on a page headed *Costume Workspace*. Two names for
 one place is a promise that there are two places. The wardrobe estimate does
 live on `/costume`; a budgeting surface does not exist.
 
-Twelve of thirteen tag categories are disabled the same way
-(`element_categories`, seeded in `0020_element_tags.sql`). Only `music` is
-`enabled = true`, and `TagBar.tsx` renders the rest with `SOON` and
-`title="… is not built yet."` In a costume product the *Costumes* category is
-off and *Music* is the one that works: music is a separately scheduled and
-costed unit, which is why it came first. It reads oddly and is correct.
+All thirteen tag categories are enabled (`element_categories`, seeded in
+`0020_element_tags.sql` with only `music` on; `0195_element_categories_enabled.sql`
+turned on the other twelve). Music came first because it is a separately
+scheduled and costed unit. The mechanism was never music-shaped — a `tag`
+operation naming a scene, a category key and the highlighted text — so the
+other twelve needed the flag, Scene Studio's grouped list and the master
+breakdown's columns, and nothing else. A category added later still arrives
+disabled and renders with `SOON` until the commit that builds it.
 
 ## 2 · The refusal screens, and why the refusal is the honest form
 

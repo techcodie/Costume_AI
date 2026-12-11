@@ -31,19 +31,23 @@
  *   POST /v1/reference-board-items/:id/plan     push the pin to Plan your mood board (one of four places)
  *   DELETE /v1/reference-board-items/:id/plan
  *
- * No route here takes money: there is no payment gateway (docs/cms.md question 1).
+ * No route here takes money. Since 0192 a Marketplace purchase and a rental's payment go through Razorpay in
+ * routes/payments.ts; a booking paid that way cannot be cancelled here (the refund is made by hand).
  */
 import type { FastifyInstance } from 'fastify';
 
 import type { DeferredReply, OrgRouteWrapper } from '../app.js';
-import { GB, PLAN_NAMES, limitsFor } from '../billing/plans.js';
-import { readSubscription, readUsage } from '../billing/state.js';
+import { readPlanNames } from '../billing/catalogue.js';
+import { GB, limitsFor } from '../billing/plans.js';
+import type { RazorpayConfig } from '../billing/razorpay.js';
+import { addonStorageGb, currentSubscription, readUsage } from '../billing/state.js';
 import type { EventBus } from '../events.js';
 import { notifyUsers } from '../notify.js';
 import type { Membership, OrgTx } from '../org-context.js';
 import type { Storage } from '../storage.js';
 import { productionBreakdown } from '../tailor/production.js';
 import { orgMembers } from './moodboard-comments.js';
+import { paymentsState } from './plans.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -150,7 +154,7 @@ export async function marketItems(tx: OrgTx, storage: Storage, m: Membership, on
 }
 
 /** The market_listings id behind a key the person may see, or null. A shared key resolves through the published copy. */
-async function listingIdOf(tx: OrgTx, key: string): Promise<{ source: 'own' | 'shared'; id: string; listingId: string } | null> {
+export async function listingIdOf(tx: OrgTx, key: string): Promise<{ source: 'own' | 'shared'; id: string; listingId: string } | null> {
   const k = KEY.exec(key);
   if (k === null) return null;
   const id = (k[2] ?? '').toLowerCase();
@@ -166,6 +170,8 @@ export interface BookingJson {
   id: string; ref: string; listingId: string; title: string; startsOn: string; endsOn: string; days: number;
   dayRateMinor: number; depositMinor: number; cover: boolean; coverMinor: number; feeMinor: number; totalMinor: number; currency: string;
   message: string | null; status: string; createdAt: string | null; decidedAt: string | null; askedByMe: boolean; bookerName: string | null; bookerStudio: string | null;
+  /** 0192: when the booker paid it through Razorpay, seen by both studios; null while unpaid. */
+  paidAt: string | null;
 }
 
 async function readBookings(tx: OrgTx, userId: string, where: string, params: unknown[]): Promise<BookingJson[]> {
@@ -173,7 +179,8 @@ async function readBookings(tx: OrgTx, userId: string, where: string, params: un
     select b.id, b.num, b.listing_id, b.listing_title, to_char(b.starts_on, 'YYYY-MM-DD') as starts_on, to_char(b.ends_on, 'YYYY-MM-DD') as ends_on, b.days,
            b.day_rate_minor::text, b.deposit_minor::text, b.cover, b.cover_minor::text, b.fee_minor::text, b.total_minor::text, b.currency, b.message,
            b.status, b.created_at, b.decided_at, b.booker_user_id,
-           coalesce(nullif(btrim(u.display_name), ''), split_part(u.email, '@', 1)) as booker_name, app.org_display_name(b.booker_org_id) as booker_studio
+           coalesce(nullif(btrim(u.display_name), ''), split_part(u.email, '@', 1)) as booker_name, app.org_display_name(b.booker_org_id) as booker_studio,
+           app.market_booking_paid_at(b.id) as paid_at
     from listing_bookings b left join users u on u.id = b.booker_user_id
     where ${where} order by b.created_at desc, b.id desc`, params as never[]);
   return rows.map((r) => ({
@@ -182,7 +189,7 @@ async function readBookings(tx: OrgTx, userId: string, where: string, params: un
     dayRateMinor: Number(r['day_rate_minor']), depositMinor: Number(r['deposit_minor']), cover: r['cover'] === true, coverMinor: Number(r['cover_minor']),
     feeMinor: Number(r['fee_minor']), totalMinor: Number(r['total_minor']), currency: r['currency'] as string, message: r['message'] as string | null,
     status: r['status'] as string, createdAt: iso(r['created_at']), decidedAt: iso(r['decided_at']), askedByMe: r['booker_user_id'] === userId,
-    bookerName: r['booker_name'] as string | null, bookerStudio: r['booker_studio'] as string | null,
+    bookerName: r['booker_name'] as string | null, bookerStudio: r['booker_studio'] as string | null, paidAt: iso(r['paid_at']),
   }));
 }
 
@@ -353,13 +360,15 @@ export interface CollectionStudio {
   costumeChanges: number;
 }
 
-export function registerCommerceStudio(app: FastifyInstance, orgRoute: OrgRouteWrapper, options: { storage: Storage; events: EventBus | null; publicUrl: string }): void {
+export function registerCommerceStudio(app: FastifyInstance, orgRoute: OrgRouteWrapper, options: { storage: Storage; events: EventBus | null; publicUrl: string; razorpay?: RazorpayConfig | null }): void {
   const { storage } = options;
+  const razorpay = options.razorpay ?? null;
 
   /* ── marketplace ── */
   app.get('/v1/market/rules', orgRoute(async ({ tx }) => {
     const [r] = await tx<{ v: Record<string, number> }[]>`select app.market_rental_rules() as v`;
-    return { rules: r?.v ?? {} };
+    // Whether a purchase or an accepted booking can be paid online now (0192), and why not.
+    return { rules: r?.v ?? {}, payments: await paymentsState(tx, razorpay) };
   }));
 
   app.get('/v1/market/board', orgRoute(async ({ tx, membership }) => ({ listings: await marketItems(tx, storage, membership) })));
@@ -455,6 +464,9 @@ export function registerCommerceStudio(app: FastifyInstance, orgRoute: OrgRouteW
   app.post('/v1/market/bookings/:id/cancel', orgRoute(async ({ tx, membership, request, reply }) => {
     const { id } = request.params as { id: string };
     if (!UUID.test(id)) return reply.code(404).send({ error: 'There is no such booking of yours.' });
+    // 0192: a paid booking's money is with CostumeAI; it is refunded by a person, not by cancelling here.
+    const [paid] = await tx<{ at: Date | null }[]>`select app.market_booking_paid_at(${id}::uuid) as at`;
+    if (paid?.at != null) return reply.code(409).send({ error: 'This booking is paid. To cancel it, write to Customer care: the refund is made by hand.' });
     const done = await viaDb(tx, reply, async (sp) => (await sp<{ v: string }[]>`select app.market_cancel_booking(${id}::uuid) as v`)[0]?.v ?? '');
     if (isReply(done)) return done;
     const [booking] = await readBookings(tx, membership.userId, 'b.id = $1::uuid', [id]);
@@ -471,16 +483,16 @@ export function registerCommerceStudio(app: FastifyInstance, orgRoute: OrgRouteW
         bytes: r?.bytes === null || r?.bytes === undefined ? null : Number(r.bytes), lastUsed: iso(r?.last ?? null), recent: (r?.recent ?? []).filter((x) => x !== null) });
     }
     const usage = await readUsage(tx);
-    const sub = await readSubscription(tx);
+    const { sub } = await currentSubscription(tx);
     const limits = limitsFor(sub.plan, sub.customLimits);
-    const limitBytes = (limits.storageGb + (sub.extraStorageGb ?? 0)) * GB;
+    const limitBytes = (limits.storageGb + (sub.extraStorageGb ?? 0) + await addonStorageGb(tx)) * GB;
     const [ai] = await tx<{ generated: number; worked: number; transcripts: number; scenes: number; research: number }[]>`
       select (select count(*)::int from image_generations) as generated, (select count(*)::int from moodboard_image_edits) as worked,
              (select count(*)::int from transcripts) as transcripts, (select count(*)::int from scenes) as scenes,
              (select count(*)::int from research_notes) as research`;
     return {
       groups: LIB_GROUPS, folders,
-      storage: { usedBytes: usage.storageBytes, limitBytes, plan: PLAN_NAMES[sub.plan] },
+      storage: { usedBytes: usage.storageBytes, limitBytes, plan: (await readPlanNames(tx))[sub.plan] },
       ai: ai ?? { generated: 0, worked: 0, transcripts: 0, scenes: 0, research: 0 },
     };
   }));
@@ -571,7 +583,7 @@ export function registerCommerceStudio(app: FastifyInstance, orgRoute: OrgRouteW
     const ids = products.map((p) => p['id'] as string);
     const saves = ids.length === 0 ? [] : await tx<{ ref_id: string }[]>`select ref_id from library_saves where kind = 'shop_product' and ref_id = any(${ids}::uuid[])`;
     const saved = new Set(saves.map((s) => s.ref_id));
-    return { products: products.map((p) => ({ ...p, saved: saved.has(p['id'] as string) })), brands: r?.v.brands ?? [] };
+    return { products: products.map((p) => ({ ...p, saved: saved.has(p['id'] as string) })), brands: r?.v.brands ?? [], payments: await paymentsState(tx, razorpay) };
   }));
 
   app.put('/v1/admin/cms/brands/:id/channel', orgRoute(async ({ tx, request, reply }) => {

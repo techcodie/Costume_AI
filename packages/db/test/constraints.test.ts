@@ -1281,8 +1281,8 @@ describe('costume_looks: one outfit per span', () => {
  * THE ELEMENT VOCABULARY IS DATA, and the constraints protect the shape rather
  * than the membership.
  *
- * Thirteen categories exist in the industry and one is enabled. A CHECK on the
- * LIST would make the fourteenth a migration, which is the wrong unit of change
+ * Thirteen categories exist in the industry and all thirteen are enabled
+ * (0195). A CHECK on the LIST would make the fourteenth a migration, which is the wrong unit of change
  * for something whose membership is somebody else's decision.
  */
 describe('element_categories: a vocabulary, not an enum', () => {
@@ -1317,21 +1317,35 @@ describe('element_categories: a vocabulary, not an enum', () => {
     await expectCheckViolation('element_categories_sort_positive', category({ sort: 0 }));
   });
 
-  // Unbuilt categories are VISIBLE AND UNSELECTABLE, the same rule the sidebar
-  // follows for unbuilt pages. Nothing pretends to work.
-  it('ships thirteen categories with exactly one enabled', async () => {
-    const [row] = await sql<{ total: string; on: string }[]>`
-      select count(*)::text as total,
-             count(*) filter (where enabled)::text as on
-      from element_categories where key !~ '^test_'`;
-    expect(row?.total).toBe('13');
-    expect(row?.on).toBe('1');
+  /*
+   * 0020 shipped thirteen with only Music enabled; 0195 enabled the other
+   * twelve in the series that made them taggable and printable. All thirteen
+   * are enabled, and they are the thirteen by KEY — a count alone would pass if
+   * one key had been renamed and another added.
+   */
+  it('ships the thirteen industry categories, all enabled', async () => {
+    const rows = await sql<{ key: string; enabled: boolean }[]>`
+      select key, enabled from element_categories where key !~ '^test_' order by sort`;
+    expect(rows.map((r) => r.key)).toEqual([
+      'cast', 'extras', 'props', 'set_dressing', 'costumes', 'makeup', 'vehicles',
+      'stunts', 'vfx', 'livestock', 'sound', 'music', 'special_equipment',
+    ]);
+    expect(rows.filter((r) => !r.enabled).map((r) => r.key)).toEqual([]);
   });
 
-  it('the enabled one is music', async () => {
-    const [row] = await sql<{ key: string }[]>`
-      select key from element_categories where enabled and key !~ '^test_'`;
-    expect(row?.key).toBe('music');
+  /*
+   * A NEW ROW STILL ARRIVES DISABLED. 0195 named its twelve keys rather than
+   * flipping the column's default, so a fourteenth category is visible and
+   * unselectable until the commit that builds it, as 0020 intended.
+   */
+  it('a category inserted without saying otherwise is disabled', async () => {
+    n += 1;
+    const key = `test_default_${n}`;
+    await sql`insert into element_categories (key, label, description, sort)
+              values (${key}, 'Test', 'A test row.', ${900 + n})`;
+    const [row] = await sql<{ enabled: boolean }[]>`
+      select enabled from element_categories where key = ${key}`;
+    expect(row?.enabled).toBe(false);
   });
 });
 
@@ -8059,7 +8073,8 @@ describe('messaging (0124): every CHECK refuses its bad row, by name', () => {
     ['talent_messages_body_usable', 'talent_messages', { body: ' ' }],
     ['call_requests_topic_valid', 'call_requests', { topic: 'Gossip' }],
     ['call_requests_at_time_shape', 'call_requests', { at_time: '25:00' }],
-    ['call_requests_minutes_valid', 'call_requests', { minutes: 20 }],
+    // 0190 made 20 minutes one of sir's lengths, so 25 is the length nobody offers.
+    ['call_requests_minutes_valid', 'call_requests', { minutes: 25 }],
     ['call_requests_time_zone_usable', 'call_requests', { time_zone: ' ' }],
     ['call_requests_name_usable', 'call_requests', { name: ' ' }],
     ['call_requests_email_shape', 'call_requests', { email: 'nobody' }],
@@ -10732,7 +10747,8 @@ describe('consult requests and call decisions (0152)', () => {
   });
   it('refuses a decision it does not know, a decision without who and when, and a decided call left open', async () => {
     const at = '2026-12-03T10:00:00Z';
-    await expectCheckViolation('call_requests_minutes_valid', call({ minutes: 20 }));
+    // 0190 made 20 minutes one of sir's lengths, so 25 is the length nobody offers.
+    await expectCheckViolation('call_requests_minutes_valid', call({ minutes: 25 }));
     await expectCheckViolation('call_requests_decision_valid', call({ decision: 'maybe', decidedAt: at, decidedBy: userId, handledAt: at, handledBy: userId }));
     await expectCheckViolation('call_requests_decision_whole', call({ decision: 'confirmed', handledAt: at, handledBy: userId }));
     await expectCheckViolation('call_requests_decision_whole', call({ decidedAt: at, decidedBy: userId, handledAt: at, handledBy: userId }));
@@ -12104,7 +12120,7 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     // 0152: bare predicates over a consult request's service, answers, message, contact and status.
     ['consult_requests', 'service', 'consult_requests_service_valid'],
     ['consult_requests', 'details', 'consult_requests_details_valid'],
-    ['consult_requests', 'message', 'consult_requests_message_usable'],
+    // (0190 made the message nullable; consult_requests_message_usable now opens on IS NULL, so it leans on nothing.)
     ['consult_requests', 'contact_name', 'consult_requests_contact_usable'],
     ['consult_requests', 'contact_email', 'consult_requests_contact_usable'],
     ['consult_requests', 'status', 'consult_requests_status_valid'],
@@ -12747,7 +12763,9 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['billing_profiles', 'pin', 'billing_profiles_pin_shape'],
     ['invoice_sequences', 'last_number', 'invoice_sequences_number_range'],
     ['invoices', 'number', 'invoices_number_shape'],
-    ['invoices', 'plan', 'invoices_plan_valid'],
+    // invoices.plan is no longer here: 0192 made it nullable for an add-on or credits invoice, and recreated
+    // invoices_plan_valid as `plan IS NULL OR plan IN (...)`, which decides the NULL itself rather than leaning on
+    // a NOT NULL. invoices_plan_or_item refuses an invoice naming no plan and no item (tested under 0192).
     ['invoices', 'period_start', 'invoices_period_ordered'],
     ['invoices', 'period_end', 'invoices_period_ordered'],
     ['invoices', 'subtotal_minor', 'invoices_total_adds_up'],
@@ -12772,6 +12790,8 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['platform_settings', 'key', 'platform_settings_care_email_software'],
     ['platform_settings', 'key', 'platform_settings_care_email_designer'],
     ['platform_settings', 'key', 'platform_settings_care_phone'],
+    // 0190: sir's call hours, read the same way as every other setting's CHECK.
+    ['platform_settings', 'key', 'platform_settings_consult_call_hours'],
     ['platform_settings', 'key', 'platform_settings_care_hours'],
     ['training_videos', 'title', 'training_videos_title_usable'],
     ['training_videos', 'duration_seconds', 'training_videos_duration_measured'],
@@ -15629,6 +15649,74 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'look_prompts_scene_key_shape', 'look_prompts_reference_usable', 'look_prompts_number_range', 'look_prompts_body_usable',
       'look_prompts_lock_whole', 'look_renders_source_whole', 'look_renders_prompt_usable', 'look_renders_tryon_whole',
       'look_board_items_variant_valid',
+      /*
+       * 0190 · sir's 10 December Consult us: a booked call and the wizard's request. Every NOT NULL column a CHECK
+       * reads says IS NOT NULL first (topic, minutes, time_zone, on_date, at_time, status, service), and every nullable
+       * one opens on IS NULL. "booking whole" decides all its columns with IS [NOT] NULL in each arm, and wraps the
+       * slot-equals-date-and-time comparison in coalesce(…, false), so a malformed time is FALSE, not UNKNOWN; "slot
+       * shape" and "cancelled whole" do the same. The call hours go through app.consult_hours_valid, which CASEs on
+       * jsonb_typeof and returns FALSE for NULL; its key is pinned in LOAD_BEARING like every other setting's.
+       * "says something" is three IS NOT NULL arms. One refusal test each below, and a test watching the NULLs pass.
+       */
+      'call_requests_booking_whole', 'call_requests_cancelled_whole', 'call_requests_house_usable', 'call_requests_mode_valid',
+      'call_requests_phone_shape', 'call_requests_query_usable', 'call_requests_role_valid', 'call_requests_slot_shape',
+      'consult_requests_says_something', 'platform_settings_consult_call_hours',
+      /*
+       * 0191 · a student's registration with their studio (sir's 10 December "Register as Student"). Every NOT NULL
+       * column a CHECK reads says IS NOT NULL first; every nullable one (portfolio, guardian email and phone, mentor,
+       * decided_by) opens on IS NULL. "guardian when minor" decides the NOT NULL `adult` in each arm and the four
+       * guardian columns with IS [NOT] NULL, so an under-18 row with no guardian is FALSE, not UNKNOWN. "decision
+       * whole" decides the NOT NULL status first in each arm, then decided_by, decided_at and the reason with
+       * IS [NOT] NULL; it is also the status's whole vocabulary, since a fourth status matches no arm. The array lists refuse a NULL element with array_position, which <@ alone would let through.
+       * One refusal test each below, and a test watching an adult row and an under-18 row with a guardian accepted.
+       */
+      'student_registrations_institute_usable', 'student_registrations_course_usable', 'student_registrations_year_valid',
+      'student_registrations_interests_valid', 'student_registrations_goals_valid', 'student_registrations_portfolio_usable',
+      'student_registrations_id_file_key_shape', 'student_registrations_id_file_type_valid', 'student_registrations_id_file_size_valid',
+      'student_registrations_id_file_name_usable', 'student_registrations_guardian_when_minor',
+      'student_registrations_guardian_email_shape', 'student_registrations_guardian_phone_shape',
+      'student_registrations_decision_whole',
+      'student_registrations_not_self_decided', 'student_registrations_not_own_mentor',
+      /*
+       * 0191 · a class join link. Every column these read is NOT NULL but revoked_at and revoked_by, and
+       * "revoked whole" opens each arm on IS [NOT] NULL for both, so a half-revoked link is FALSE, not UNKNOWN; its
+       * created_at comparison says created_at IS NOT NULL first. "expiry valid" and "token hash shape" say IS NOT
+       * NULL before comparing. One refusal test each below, and live and revoked links watched being accepted.
+       */
+      'student_join_links_token_hash_shape', 'student_join_links_expiry_valid', 'student_join_links_revoked_whole',
+      /*
+       * 0192 · payments, complete. Every column a CHECK reads says IS NOT NULL first, NOT NULL or not, so none leans on
+       * a NOT NULL elsewhere; every nullable one opens on IS NULL as its own arm. The "whole" checks decide each column
+       * with IS [NOT] NULL in every arm before comparing it. The commission CASEs on jsonb_typeof before it casts, so a
+       * string is FALSE rather than a cast error. invoices_plan_valid is 0128's, recreated to let a non-plan invoice name
+       * no plan: invoices_plan_or_item then refuses an invoice naming neither, or both. subscriptions_plan_valid and
+       * orgs_plan_valid are 0128's too, recreated with Starter and IS NOT NULL first (audited above under 0128).
+       * starter_free opens on the NOT NULL plan and decides status IS NOT NULL before comparing it. seats_range and
+       * one_thing say IS NOT NULL for every column they read before the comparison or the sum.
+       */
+      'plan_catalogue_key_valid', 'plan_catalogue_name_usable', 'plan_catalogue_prices_valid', 'plan_catalogue_badge_usable',
+      'plan_catalogue_position_valid', 'razorpay_plans_id_shape', 'razorpay_plans_cycle_valid', 'razorpay_plans_amount_valid',
+      'subscriptions_billing_cycle_valid',
+      'billing_extras_key_shape', 'billing_extras_kind_whole', 'billing_extras_name_usable', 'billing_extras_description_usable',
+      'billing_extras_price_valid', 'billing_extras_badge_usable', 'billing_extras_position_valid',
+      'payment_orders_purpose_valid', 'payment_orders_amount_valid', 'payment_orders_currency_inr', 'payment_orders_razorpay_ids_shape',
+      'payment_orders_status_whole', 'payment_orders_method_shape', 'payment_orders_purpose_whole', 'payment_orders_subtotal_within',
+      'payment_orders_payee_within', 'payment_orders_commission_range', 'payment_orders_reference_usable', 'payment_orders_payee_name_usable',
+      'wallet_entries_kind_valid', 'wallet_entries_kind_whole', 'wallet_entries_credits_range', 'wallet_entries_note_usable',
+      'org_addons_storage_range', 'org_addons_cycle_valid', 'org_addons_period_ordered', 'org_addons_seats_range', 'org_addons_one_thing',
+      'subscriptions_starter_free',
+      'invoices_plan_or_item', 'platform_settings_market_commission',
+      'market_payouts_kind_valid', 'market_payouts_amount_valid', 'market_payouts_method_valid', 'market_payouts_reference_usable',
+      'market_payouts_note_usable',
+      /*
+       * 0193 · sir's Pinterest mood board wired to Pinterest. "pinterest whole" decides all three board columns with
+       * IS [NOT] NULL in each arm before the id's shape is read; "pinterest pin whole" and "generation whole" open on
+       * `col IS NULL OR` and then read only columns they have first said IS NOT NULL, so an imported pin with no
+       * picture, no consent or a link naming another pin is FALSE, not UNKNOWN. The plan's columns each open on IS NULL.
+       * One refusal test each below, and a test watching every NULL be accepted.
+       */
+      'reference_boards_pinterest_whole', 'reference_board_items_pinterest_pin_whole', 'reference_board_items_generation_whole',
+      'reference_board_plans_fields_usable', 'reference_board_plans_name_usable', 'reference_board_plans_prompt_usable',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
@@ -15820,7 +15908,7 @@ describe("sir's 7 December Leads pipeline (0185): a lead refuses its bad rows, b
     org_id: ORG, title: 'Feature film · period costumes', client: 'Northlight Films', value_minor: 45000000, currency: 'INR',
     stage: 'new', stage_changed_at: new Date(), note: null, contact_name: null, contact_phone: null, contact_email: null,
     created_by: userId, ...over,
-  } as Record<string, string>)}`;
+  } as Record<string, unknown> as Record<string, string>)}`;
 
   it('a title and a client are words, up to 120 characters', async () => {
     await expectCheckViolation('pipeline_leads_title_usable', lead({ title: '   ' }));
@@ -15896,12 +15984,12 @@ describe("sir's 7 December MOU (0187): a draft and its clauses refuse their bad 
   const draft = (over: Record<string, unknown> = {}) => () => sql`insert into mou_drafts ${sql({
     org_id: ORG, kind: 'designer_house', title: 'Monsoon Letters · costume design', terms: sql.json({ partyA: 'Saffron Lane Studio' }),
     created_by: userId, ...over,
-  } as Record<string, string>)} returning id`;
+  } as Record<string, unknown> as Record<string, string>)} returning id`;
   const draftId = async (): Promise<string> => ((await draft()()) as unknown as { id: string }[])[0]?.id ?? '';
   const clause = (draft: string, over: Record<string, unknown> = {}) => () => sql`insert into mou_clauses ${sql({
     org_id: ORG, draft_id: draft, key: 'parties', position: 0, heading: 'Parties', body: 'This memorandum is made between the two parties.',
     edited: false, edited_by: null, edited_at: null, ...over,
-  } as Record<string, string>)}`;
+  } as Record<string, unknown> as Record<string, string>)}`;
 
   it('a draft is one of his three agreements, has a title, and keeps its terms as one object', async () => {
     await expectCheckViolation('mou_drafts_kind_valid', draft({ kind: 'employment' }));
@@ -15954,7 +16042,7 @@ describe("sir's 10 December Video Analysis (0188): names, scenes, frames and the
   };
   const frame = (a: string, file: string, over: Record<string, unknown> = {}) => () => sql`insert into video_analysis_frames ${sql({
     org_id: ORG, analysis_id: a, file_id: file, at_ms: 12_000, created_by: userId, ...over,
-  } as Record<string, string>)} returning id`;
+  } as Record<string, unknown> as Record<string, string>)} returning id`;
   const garments = (value: unknown) => sql.json(value as never);
 
   it('a name is given to a label, both words, up to 40 and 80 characters', async () => {
@@ -16062,7 +16150,7 @@ describe("sir's 10 December Look studio (0189): a prompt, its look and a folder 
       org_id: ORG, project_id: projectId, scene_key: KEY, character_id: characterId, reference_label: 'costume 1 of 2',
       look_number: number, body: 'A costume reference: a wool overcoat over a grey knit, plain white background.', edited: false,
       locked_at: null, locked_by: null, created_by: userId, ...over,
-    } as Record<string, string>)} returning id`;
+    } as Record<string, unknown> as Record<string, string>)} returning id`;
   };
   const promptId = async (): Promise<string> => ((await prompt()()) as unknown as { id: string }[])[0]?.id ?? '';
   const fileId = async (): Promise<string> => {
@@ -16073,7 +16161,7 @@ describe("sir's 10 December Look studio (0189): a prompt, its look and a folder 
   const render = (prompt: string, file: string, over: Record<string, unknown> = {}) => () => sql`insert into look_renders ${sql({
     org_id: ORG, project_id: projectId, prompt_id: prompt, file_id: file, source: 'sample_art', generation_id: null,
     prompt: 'A costume reference, plain white background.', tryon_photo_key: null, tried_on_at: null, created_by: userId, ...over,
-  } as Record<string, string>)} returning id`;
+  } as Record<string, unknown> as Record<string, string>)} returning id`;
   const PHOTO = `orgs/${ORG}/projects/${'c'.repeat(8)}-cccc-4ccc-8ccc-${'c'.repeat(12)}/${'d'.repeat(64)}`;
 
   it('a prompt names its scene by a derived key, has a reference, a look number from 1 to 99 and words', async () => {
@@ -16115,5 +16203,667 @@ describe("sir's 10 December Look studio (0189): a prompt, its look and a folder 
       values (${ORG}, ${projectId}, ${r?.id ?? ''}, 'box', ${userId})`).resolves.toBeDefined();
     const [n] = await sql<{ n: number }[]>`select count(*)::int as n from look_board_items where render_id = ${r?.id ?? ''}`;
     expect(n?.n).toBe(1);
+  });
+});
+
+describe("sir's 10 December Consult us (0190): a booked call and a wizard request refuse their bad rows, by name", () => {
+  /** An exclusion constraint answers 23P01, not 23514: the same discipline as expectCheckViolation, by name. */
+  async function expectExclusion(name: string, run: () => Promise<unknown>): Promise<void> {
+    let caught: unknown;
+    try {
+      await run();
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught, `the row was ACCEPTED — ${name} did not reject it`).toBeDefined();
+    const e = caught as { code?: string; constraint_name?: string; message?: string };
+    expect(e.code, `expected an exclusion violation from ${name}, got ${e.code}: ${e.message}`).toBe('23P01');
+    expect(e.constraint_name, 'refused, but by a different constraint').toBe(name);
+  }
+  /** IST is UTC+5:30: 10:00 IST on a day is 04:30 UTC that day. */
+  const at = (day: string, hhmm: string, minutes = 30) => {
+    const start = new Date(`${day}T${hhmm}:00+05:30`);
+    const end = new Date(start.getTime() + Math.ceil(minutes / 30) * 30 * 60_000);
+    return { on_date: day, at_time: hhmm, minutes, slot_start: start, slot_end: end };
+  };
+  const booking = (over: Record<string, unknown> = {}) => () => sql`insert into call_requests ${sql({
+    org_id: ORG, user_id: userId, topic: 'Something else', time_zone: 'Asia/Kolkata', name: 'Vesna', email: 'vesna@consult.test',
+    ...at('2027-01-04', '10:00'), mode: 'Video call', phone: '+91 98765 43210', house: null, role: null,
+    query: 'A period drama needs a costume plan and a budget range.', consult_request_id: null, status: 'new',
+    cancelled_at: null, cancelled_by: null, ...over,
+  } as Record<string, unknown> as Record<string, string>)} returning id`;
+  let sha = 0;
+  const pdf = async (): Promise<string> => {
+    sha += 1;
+    const digest = sha.toString(16).padStart(64, 'e');
+    const [f] = await sql<{ id: string }[]>`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, 'document', ${`orgs/${ORG}/files/${digest}`}, ${digest}, 10, 'application/pdf', 'script.pdf', ${userId}) returning id`;
+    return f?.id ?? '';
+  };
+  const request = (over: Record<string, unknown> = {}) => () => sql`insert into consult_requests ${sql({
+    org_id: ORG, user_id: userId, service: 'design', production_name: null, budget: null, message: 'A brief about the film.',
+    details: sql.json({}), contact_name: 'Dragutin Milosavljevic', contact_email: 'dm@consult.test', script_file_id: null, ...over,
+  } as Record<string, unknown> as Record<string, string>)} returning id`;
+
+  it('a booking is whole: a slot, how to call, a phone and what it is about, at the very IST date and time the row says', async () => {
+    await expectCheckViolation('call_requests_booking_whole', booking({ mode: null }));
+    await expectCheckViolation('call_requests_booking_whole', booking({ phone: null }));
+    await expectCheckViolation('call_requests_booking_whole', booking({ query: null }));
+    await expectCheckViolation('call_requests_booking_whole', booking({ time_zone: 'Europe/London' }));
+    await expectCheckViolation('call_requests_booking_whole', booking({ at_time: '11:00' }));
+    await expectCheckViolation('call_requests_booking_whole', booking({ on_date: '2027-01-05' }));
+    // A Support-panel request (no slot) carries none of a booking's answers.
+    await expectCheckViolation('call_requests_booking_whole', booking({ slot_start: null, slot_end: null, mode: null, phone: null }));
+  });
+
+  it('a slot starts on a half hour and holds the call rounded up to half hours, both ends or neither', async () => {
+    await expectCheckViolation('call_requests_slot_shape', booking(at('2027-01-04', '10:10')));
+    await expectCheckViolation('call_requests_slot_shape', booking({ ...at('2027-01-04', '10:00'), minutes: 45 }));
+    await expectCheckViolation('call_requests_slot_shape', booking({ ...at('2027-01-04', '10:00'), minutes: 20, slot_end: new Date('2027-01-04T04:50:00Z') }));
+    await expectCheckViolation('call_requests_slot_shape', booking({ slot_start: null, mode: null, phone: null, query: null }));
+  });
+
+  it('his modes, roles, a phone with eight digits, a house with a name and a query of 10 to 600 characters', async () => {
+    await expectCheckViolation('call_requests_mode_valid', booking({ mode: 'Carrier pigeon' }));
+    await expectCheckViolation('call_requests_role_valid', booking({ role: 'Stunt double' }));
+    await expectCheckViolation('call_requests_phone_shape', booking({ phone: 'call me' }));
+    await expectCheckViolation('call_requests_phone_shape', booking({ phone: '+91 12345' }));
+    await expectCheckViolation('call_requests_house_usable', booking({ house: '  ' }));
+    await expectCheckViolation('call_requests_query_usable', booking({ query: 'too short' }));
+    await expectCheckViolation('call_requests_query_usable', booking({ query: 'q'.repeat(601) }));
+    await expectCheckViolation('call_requests_topic_valid', booking({ topic: 'Gossip' }));
+    await expectCheckViolation('call_requests_minutes_valid', booking({ ...at('2027-01-04', '10:00', 25) }));
+  });
+
+  it('a cancellation names who and when, is only of a booking, and closes it', async () => {
+    const when = new Date('2027-01-01T09:00:00Z');
+    await expectCheckViolation('call_requests_cancelled_whole', booking({ ...at('2027-02-01', '10:00'), cancelled_at: when }));
+    await expectCheckViolation('call_requests_cancelled_whole', booking({ ...at('2027-02-01', '10:00'), cancelled_by: userId, status: 'closed' }));
+    await expectCheckViolation('call_requests_cancelled_whole', booking({ ...at('2027-02-01', '10:00'), cancelled_at: when, cancelled_by: userId }));
+    await expectCheckViolation('call_requests_cancelled_whole', () => sql`insert into call_requests (org_id, user_id, topic, on_date, at_time, minutes, time_zone,
+        name, email, status, cancelled_at, cancelled_by)
+      values (${ORG}, ${userId}, 'Support', '2027-02-01', '10:00', 30, 'Asia/Kolkata', 'Vesna', 'vesna@consult.test', 'closed', ${when}, ${userId})`);
+  });
+
+  it('two live bookings never overlap, whichever org booked them', async () => {
+    await expect(booking(at('2027-03-01', '10:00', 45))()).resolves.toBeDefined();
+    // Same half hour, and the 45-minute call's second half hour.
+    await expectExclusion('call_requests_slot_free', booking(at('2027-03-01', '10:00')));
+    await expectExclusion('call_requests_slot_free', booking(at('2027-03-01', '10:30', 20)));
+    // Another org cannot take it either: one team takes every call.
+    const ORG2 = '44444444-4444-4444-8444-444444444444';
+    await sql.begin(async (tx) => {
+      await tx`select set_config('app.current_org', ${ORG2}, true)`;
+      await tx`insert into orgs (id, org_id, name) values (${ORG2}, ${ORG2}, 'Second Co') on conflict do nothing`;
+    });
+    await expectExclusion('call_requests_slot_free', () => sql.begin(async (tx) => {
+      await tx`select set_config('app.current_org', ${ORG2}, true)`;
+      await tx`insert into call_requests ${tx({
+        org_id: ORG2, user_id: userId, topic: 'AI services', time_zone: 'Asia/Kolkata', name: 'Vesna', email: 'vesna@consult.test',
+        ...at('2027-03-01', '10:30'), mode: 'Phone call', phone: '+91 98765 43210', query: 'Which services fit a ten-episode series?',
+      } as Record<string, unknown> as Record<string, string>)}`;
+    }));
+    // The half hour after it ends is free: the range is [start, end).
+    await expect(booking(at('2027-03-01', '11:00'))()).resolves.toBeDefined();
+  });
+
+  it('a cancelled, declined or closed call frees its slot', async () => {
+    const [a] = (await booking(at('2027-03-02', '10:00'))()) as unknown as { id: string }[];
+    await sql`update call_requests set cancelled_at = now(), cancelled_by = ${userId}, status = 'closed' where id = ${a?.id ?? ''}`;
+    const [b] = (await booking(at('2027-03-02', '10:00'))()) as unknown as { id: string }[];
+    await sql`update call_requests set status = 'closed', decision = 'declined', decided_at = now(), decided_by = ${userId},
+      handled_at = now(), handled_by = ${userId} where id = ${b?.id ?? ''}`;
+    await expect(booking(at('2027-03-02', '10:00'))()).resolves.toBeDefined();
+    // And a closed one cannot come back over a live booking.
+    await expectExclusion('call_requests_slot_free', () => sql`update call_requests set status = 'scheduled', decision = 'confirmed'
+      where id = ${b?.id ?? ''}`);
+  });
+
+  it('the call hours are days and half hours, opening first, with a break inside them or none', async () => {
+    const set = (value: unknown) => () => sql`update platform_settings set value = ${value === null ? null : sql.json(value as postgres.JSONValue)}
+      where key = 'consult.callHours'`;
+    const base = { days: [1, 2, 3, 4, 5, 6], opens: '10:00', closes: '19:00' };
+    await expectCheckViolation('platform_settings_consult_call_hours', set(null));
+    await expectCheckViolation('platform_settings_consult_call_hours', set({ ...base, days: [] }));
+    await expectCheckViolation('platform_settings_consult_call_hours', set({ ...base, days: [0] }));
+    await expectCheckViolation('platform_settings_consult_call_hours', set({ ...base, days: [1, 1] }));
+    await expectCheckViolation('platform_settings_consult_call_hours', set({ ...base, opens: '10:15' }));
+    await expectCheckViolation('platform_settings_consult_call_hours', set({ ...base, opens: '19:00', closes: '10:00' }));
+    await expectCheckViolation('platform_settings_consult_call_hours', set({ ...base, breakFrom: '13:00' }));
+    await expectCheckViolation('platform_settings_consult_call_hours', set({ ...base, breakFrom: '09:00', breakTo: '10:00' }));
+    await expectCheckViolation('platform_settings_consult_call_hours', set({ ...base, weekends: true }));
+    await expectCheckViolation('platform_settings_consult_call_hours', set('Mon–Sat'));
+    await expect(set({ days: [1, 2, 3, 4, 5, 6], opens: '10:00', closes: '18:00', breakFrom: '13:00', breakTo: '14:00' })()).resolves.toBeDefined();
+    await expect(set(base)()).resolves.toBeDefined();
+  });
+
+  it('a request says something: a message, a script for the wizard, or the answers scripts and AI services ask', async () => {
+    await expectCheckViolation('consult_requests_says_something', request({ service: 'ask', message: null }));
+    await expectCheckViolation('consult_requests_says_something', request({ message: null }));
+    await expectCheckViolation('consult_requests_message_usable', request({ message: '  ' }));
+    await expect(request({ message: null, script_file_id: await pdf() })()).resolves.toBeDefined();
+    await expect(request({ service: 'scripts', message: null, production_name: 'Untitled one' })()).resolves.toBeDefined();
+    await expect(request({ service: 'ai', message: null, details: sql.json({ implement: ['design_map'] }) })()).resolves.toBeDefined();
+  });
+
+  it("the wizard's answers are his lists, and a character row is whole", async () => {
+    const cast = { name: 'VESNA', role: 'Lead', look: 'Tall, wool coats', ref: 'A reference film', from: 0, to: 60 };
+    const bad = (details: Record<string, unknown>) => request({ details: sql.json(details as postgres.JSONValue) });
+    await expectCheckViolation('consult_requests_details_valid', bad({ kind: 'Podcast' }));
+    await expectCheckViolation('consult_requests_details_valid', bad({ genres: ['Period drama', 'Period drama'] }));
+    await expectCheckViolation('consult_requests_details_valid', bad({ genres: [] }));
+    await expectCheckViolation('consult_requests_details_valid', bad({ want: ['Extras'] }));
+    await expectCheckViolation('consult_requests_details_valid', bad({ cast: [{ ...cast, role: 'Hero' }] }));
+    await expectCheckViolation('consult_requests_details_valid', bad({ cast: [{ ...cast, from: 70, to: 60 }] }));
+    await expectCheckViolation('consult_requests_details_valid', bad({ cast: [{ ...cast, name: ' ' }] }));
+    await expectCheckViolation('consult_requests_details_valid', bad({ cast: [{ ...cast, age: 40 }] }));
+    await expectCheckViolation('consult_requests_details_valid', bad({ scope: 'everything' }));
+    await expectCheckViolation('consult_requests_details_valid', bad({ songs: -1 }));
+    await expectCheckViolation('consult_requests_details_valid', bad({ timeline: 'Soon' }));
+    await expectCheckViolation('consult_requests_details_valid', request({ service: 'scripts', details: sql.json({ ideas: '15' }) }));
+    await expectCheckViolation('consult_requests_details_valid', request({ service: 'ai', details: sql.json({}) }));
+    await expectCheckViolation('consult_requests_details_valid', request({ service: 'ai', details: sql.json({ implement: ['magic'] }) }));
+    await expect(request({ budget: '₹10–25 lakh', production_name: 'Working title', details: sql.json({
+      kind: 'Feature film', industry: 'Bollywood', genres: ['Period drama', 'Romance'], want: ['Lead characters'], characters: 14,
+      cast: [cast, { name: 'DRAGUTIN MILOSAVLJEVIC', role: 'Antagonist', from: 20, to: 100 }], refs: 'One per line', songs: 4, scenes: 110,
+      locations: 12, shootDays: 40, exactBudget: '₹18,00,000', timeline: '3–6 months', scope: 'make', remarks: 'Fittings in Mumbai',
+    }) })()).resolves.toBeDefined();
+    await expect(request({ service: 'scripts', production_name: 'Untitled two', details: sql.json({
+      characterNotes: 'Two sisters', world: 'A hill town', beats: 'Arrival, a storm', tone: 'Warm', ideas: '20', genreMix: 'Mixed genres', deliverAs: 'Documents',
+    }) })()).resolves.toBeDefined();
+  });
+
+  it('a whole booking with every nullable answer absent, and one with them all, are accepted — so each refusal above is its CHECK', async () => {
+    await expect(booking(at('2027-04-05', '10:00'))()).resolves.toBeDefined();
+    const [r] = (await request()()) as unknown as { id: string }[];
+    await expect(booking({ ...at('2027-04-05', '11:00', 20), house: 'A production house', role: 'Producer', query: null,
+      consult_request_id: r?.id ?? '' })()).resolves.toBeDefined();
+    // And a Support-panel request, with none of a booking's columns, as before.
+    await expect(sql`insert into call_requests (org_id, user_id, topic, on_date, at_time, minutes, time_zone, name, email)
+      values (${ORG}, ${userId}, 'Support', '2027-04-05', '10:00', 15, 'Asia/Kolkata', 'Vesna', 'vesna@consult.test')`).resolves.toBeDefined();
+  });
+});
+
+describe("a student's registration (0191): the guardian rule, the decision and the ID file refuse their bad rows, by name", () => {
+  const SHA = 'e'.repeat(64);
+  let n = 0;
+  /** A fresh student each time: one registration per student per studio. */
+  const student = async (): Promise<string> => {
+    n += 1;
+    const [u] = await sql<{ id: string }[]>`insert into users (email) values (${`registration-${n}@constraints.test`}) returning id`;
+    return u?.id ?? '';
+  };
+  const registration = async (over: Record<string, unknown> = {}): Promise<() => Promise<unknown>> => {
+    const id = (over['student_id'] as string | undefined) ?? await student();
+    return () => sql`insert into student_registrations ${sql({
+      org_id: ORG, student_id: id, institute: 'Institute of Design', course: 'BDes Costume Design', year_of_study: '3rd',
+      mentor_id: null, interests: sql.array(['Period costume', 'Film']), goals: sql.array(['Learn']), portfolio_url: null,
+      id_file_storage_key: `student-ids/${ORG}/${id}/${SHA}`, id_file_sha256: SHA, id_file_media_type: 'application/pdf',
+      id_file_byte_size: 2048, id_file_name: 'student-id.pdf', adult: true,
+      guardian_name: null, guardian_email: null, guardian_phone: null, guardian_consent_at: null,
+      status: 'pending', submitted_at: new Date(), decided_by: null, decided_at: null, decline_reason: null,
+      ...over,
+    } as Record<string, unknown> as Record<string, string>)} returning id`;
+  };
+  const MINOR = { adult: false, guardian_name: 'A. Guardian', guardian_email: 'guardian@example.test', guardian_phone: null, guardian_consent_at: new Date() };
+
+  it('UNDER 18 WITHOUT A GUARDIAN IS REFUSED: no name, no email or phone, or no consent', async () => {
+    await expectCheckViolation('student_registrations_guardian_when_minor', await registration({ adult: false }));
+    await expectCheckViolation('student_registrations_guardian_when_minor', await registration({ ...MINOR, guardian_name: null }));
+    await expectCheckViolation('student_registrations_guardian_when_minor', await registration({ ...MINOR, guardian_name: '   ' }));
+    await expectCheckViolation('student_registrations_guardian_when_minor', await registration({ ...MINOR, guardian_email: null, guardian_phone: null }));
+    await expectCheckViolation('student_registrations_guardian_when_minor', await registration({ ...MINOR, guardian_consent_at: null }));
+    // An adult carries no guardian details at all.
+    await expectCheckViolation('student_registrations_guardian_when_minor', await registration({ adult: true, guardian_name: 'A. Guardian' }));
+    await expectCheckViolation('student_registrations_guardian_email_shape', await registration({ ...MINOR, guardian_email: 'not an email' }));
+    await expectCheckViolation('student_registrations_guardian_phone_shape', await registration({ ...MINOR, guardian_email: null, guardian_phone: 'call me' }));
+  });
+
+  it('a decision names who and when; only a declined one carries its reason; the student never decides their own', async () => {
+    const teacher = await student();
+    // A status outside the three matches none of decision_whole's arms.
+    await expectCheckViolation('student_registrations_decision_whole', await registration({ status: 'waiting' }));
+    await expectCheckViolation('student_registrations_decision_whole', await registration({ status: 'approved' }));
+    await expectCheckViolation('student_registrations_decision_whole', await registration({ status: 'approved', decided_by: teacher }));
+    await expectCheckViolation('student_registrations_decision_whole', await registration({ status: 'pending', decided_by: teacher, decided_at: new Date() }));
+    await expectCheckViolation('student_registrations_decision_whole', await registration({ status: 'declined', decided_by: teacher, decided_at: new Date() }));
+    await expectCheckViolation('student_registrations_decision_whole', await registration({ status: 'declined', decided_by: teacher, decided_at: new Date(), decline_reason: '  ' }));
+    await expectCheckViolation('student_registrations_decision_whole', await registration({ status: 'approved', decided_by: teacher, decided_at: new Date(), decline_reason: 'why' }));
+    const self = await student();
+    await expectCheckViolation('student_registrations_not_self_decided', await registration({ student_id: self, status: 'approved', decided_by: self, decided_at: new Date() }));
+    const own = await student();
+    await expectCheckViolation('student_registrations_not_own_mentor', await registration({ student_id: own, mentor_id: own }));
+  });
+
+  it('the studies: words, a year and chips from sir’s lists, at least one each, no NULL element; a portfolio is a web link', async () => {
+    await expectCheckViolation('student_registrations_institute_usable', await registration({ institute: ' ' }));
+    await expectCheckViolation('student_registrations_course_usable', await registration({ course: 'c'.repeat(121) }));
+    await expectCheckViolation('student_registrations_year_valid', await registration({ year_of_study: '5th' }));
+    await expectCheckViolation('student_registrations_interests_valid', await registration({ interests: sql.array([] as string[]) }));
+    await expectCheckViolation('student_registrations_interests_valid', await registration({ interests: sql.array(['Astrophysics']) }));
+    await expectCheckViolation('student_registrations_interests_valid', await registration({ interests: sql`array['Film', null]::text[]` }));
+    await expectCheckViolation('student_registrations_goals_valid', await registration({ goals: sql.array([] as string[]) }));
+    await expectCheckViolation('student_registrations_goals_valid', await registration({ goals: sql.array(['Get rich']) }));
+    await expectCheckViolation('student_registrations_portfolio_usable', await registration({ portfolio_url: 'javascript:alert(1)' }));
+  });
+
+  it('the ID file is the student’s own key in this studio, named by its hash, a PDF or picture, 5 MB at most, with a name', async () => {
+    const other = await student();
+    await expectCheckViolation('student_registrations_id_file_key_shape', await registration({ id_file_storage_key: `student-ids/${ORG}/${other}/${SHA}` }));
+    await expectCheckViolation('student_registrations_id_file_key_shape', await registration({ id_file_storage_key: `orgs/${ORG}/org/${SHA}` }));
+    await expectCheckViolation('student_registrations_id_file_key_shape', await registration({ id_file_sha256: 'not-a-hash' }));
+    await expectCheckViolation('student_registrations_id_file_type_valid', await registration({ id_file_media_type: 'text/html' }));
+    await expectCheckViolation('student_registrations_id_file_size_valid', await registration({ id_file_byte_size: 0 }));
+    await expectCheckViolation('student_registrations_id_file_size_valid', await registration({ id_file_byte_size: 5242881 }));
+    await expectCheckViolation('student_registrations_id_file_name_usable', await registration({ id_file_name: ' ' }));
+  });
+
+  it('an adult row, an under-18 row with a guardian, and a declined and an approved one are accepted, so each refusal above is its CHECK', async () => {
+    const teacher = await student();
+    await expect((await registration())()).resolves.toBeDefined();
+    await expect((await registration({ ...MINOR, guardian_email: null, guardian_phone: '+91 98200 00000', mentor_id: teacher }))()).resolves.toBeDefined();
+    await expect((await registration({ status: 'declined', decided_by: teacher, decided_at: new Date(), decline_reason: 'The ID is unreadable.' }))()).resolves.toBeDefined();
+    await expect((await registration({ status: 'approved', decided_by: teacher, decided_at: new Date(), portfolio_url: 'https://example.test/me' }))()).resolves.toBeDefined();
+    const [row] = await sql<{ n: number }[]>`select count(*)::int as n from student_registrations where org_id = ${ORG}`;
+    expect(row?.n).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe('a class join link (0191): a hashed token, 30 days at most, revoked whole, one live link per studio', () => {
+  let n = 0;
+  const hash = (): string => { n += 1; return n.toString(16).padStart(64, '0'); };
+  const link = (over: Record<string, unknown> = {}): (() => Promise<unknown>) => () => sql`insert into student_join_links ${sql({
+    org_id: ORG, token_hash: hash(), created_by: userId, created_at: sql`now()`, expires_at: sql`now() + interval '30 days'`,
+    revoked_at: null, revoked_by: null, ...over,
+  } as Record<string, unknown> as Record<string, string>)} returning id`;
+  /* A function, not a constant: `sql` and the user exist only once beforeAll has run. */
+  const revoked = (): Record<string, unknown> => ({ revoked_at: sql`now()`, revoked_by: userId });
+
+  it('the token is kept only as a SHA-256: anything else is refused', async () => {
+    await expectCheckViolation('student_join_links_token_hash_shape', link({ ...revoked(), token_hash: 'the-token-itself' }));
+    await expectCheckViolation('student_join_links_token_hash_shape', link({ ...revoked(), token_hash: 'A'.repeat(64) }));
+  });
+
+  it('it ends after it was made, and no more than 30 days after', async () => {
+    await expectCheckViolation('student_join_links_expiry_valid', link({ ...revoked(), expires_at: sql`now() + interval '31 days'` }));
+    await expectCheckViolation('student_join_links_expiry_valid', link({ ...revoked(), expires_at: sql`now() - interval '1 second'` }));
+    await expectCheckViolation('student_join_links_expiry_valid', link({ ...revoked(), expires_at: sql`now()` }));
+  });
+
+  it('revoking names who and when, together, and not before the link was made', async () => {
+    await expectCheckViolation('student_join_links_revoked_whole', link({ revoked_at: sql`now()`, revoked_by: null }));
+    await expectCheckViolation('student_join_links_revoked_whole', link({ revoked_at: null, revoked_by: userId }));
+    await expectCheckViolation('student_join_links_revoked_whole', link({ revoked_at: sql`now() - interval '1 day'`, revoked_by: userId }));
+  });
+
+  it('a live link and revoked ones are accepted; a second live link in the studio is refused by student_join_links_one_live', async () => {
+    await expect(link(revoked())()).resolves.toBeDefined();
+    await expect(link(revoked())()).resolves.toBeDefined();
+    await expect(link()()).resolves.toBeDefined();
+    let caught: unknown;
+    try { await link()(); } catch (error) { caught = error; }
+    const e = caught as { code?: string; constraint_name?: string } | undefined;
+    expect(e?.code, 'a second live link was ACCEPTED').toBe('23505');
+    expect(e?.constraint_name).toBe('student_join_links_one_live');
+    const [row] = await sql<{ live: number; all: number }[]>`
+      select count(*) filter (where revoked_at is null)::int as live, count(*)::int as all from student_join_links where org_id = ${ORG}`;
+    expect(row).toEqual({ live: 1, all: 3 });
+  });
+});
+
+describe('payments, complete (0192): plans, add-ons, one-off payments, the wallet and payouts refuse their bad rows, by name', () => {
+  let n = 0;
+  const next = (): number => { n += 1; return n; };
+  const row = (table: string, values: Record<string, unknown>) => () => sql`insert into ${sql(table)} ${sql(values as Record<string, string>)} returning *`;
+  const catalogue = (over: Record<string, unknown> = {}) => row('plan_catalogue', {
+    key: 'plus', name: `Plan ${next()}`, monthly_minor: 149900, yearly_minor: 1499000, offered: true, badge: null, position: 5, ...over,
+  });
+  const razorpayPlan = (over: Record<string, unknown> = {}) => row('razorpay_plans', {
+    razorpay_plan_id: `plan_Constraint${next()}`, plan: 'plus', cycle: 'yearly', amount_minor: 1768820 + next(), ...over,
+  });
+  const extra = (over: Record<string, unknown> = {}) => row('billing_extras', {
+    key: `extra_${next()}`, kind: 'addon', name: '+5 GB', description: null, price_minor: 9900, storage_gb: 5, credits: null,
+    badge: null, offered: true, position: 50, ...over,
+  });
+  const credits = (): Record<string, unknown> => ({
+    org_id: ORG, user_id: userId, purpose: 'credits', amount_minor: 58882, subtotal_minor: 49900, currency: 'INR',
+    razorpay_order_id: `order_Constraint${next()}`, status: 'created', credits: 50,
+  });
+  const cmsOrder = async (): Promise<string> => (await sql<{ id: string }[]>`
+    insert into cms_orders (org_id, user_id, customer_name, source, items, amount_minor, mode, deliver_to)
+    values (${ORG}, ${userId}, 'Asha Rao', 'marketplace', ${sql.json([{ name: 'Brocade lehenga', qty: 1, priceMinor: 450000 }])}, 450000, 'upi', '12 Hill Road')
+    returning id`)[0]?.id ?? '';
+  const marketplace = (order: string): Record<string, unknown> => ({
+    org_id: ORG, user_id: userId, purpose: 'marketplace', amount_minor: 450000, currency: 'INR', razorpay_order_id: `order_Constraint${next()}`,
+    status: 'created', cms_order_id: order, listing_id: crypto.randomUUID(), reference: 'OR-2001', payee_org_id: crypto.randomUUID(),
+    payee_name: 'Lending Studio', payee_minor: 450000, commission_bps: 0,
+  });
+  const rental = (): Record<string, unknown> => ({
+    org_id: ORG, user_id: userId, purpose: 'rental', amount_minor: 900000, currency: 'INR', razorpay_order_id: `order_Constraint${next()}`,
+    status: 'created', booking_id: crypto.randomUUID(), listing_id: crypto.randomUUID(), reference: 'BK-1001', payee_org_id: crypto.randomUUID(),
+    payee_name: 'Lending Studio', payee_minor: 300000, held_minor: 500000, commission_bps: 1000,
+  });
+  const payment = (over: Record<string, unknown> = {}) => row('payment_orders', { ...credits(), ...over });
+  const paidCredits = async (): Promise<string> => ((await payment()()) as unknown as { id: string }[])[0]?.id ?? '';
+  const paidRental = async (): Promise<string> => ((await row('payment_orders', {
+    ...rental(), status: 'paid', razorpay_payment_id: `pay_Constraint${next()}`, paid_at: new Date(), payment_method: 'upi',
+  })()) as unknown as { id: string }[])[0]?.id ?? '';
+  const wallet = (order: string | null, over: Record<string, unknown> = {}) => row('wallet_entries', {
+    org_id: ORG, kind: 'topup', credits: 50, payment_order_id: order, note: null, created_by: userId, ...over,
+  });
+  const addon = (order: string, over: Record<string, unknown> = {}) => row('org_addons', {
+    org_id: ORG, extra_key: 'storage_10', storage_gb: 10, seats: 0, viewers: 0, cycle: 'monthly', starts_at: new Date('2026-12-01T00:00:00Z'),
+    ends_at: new Date('2027-01-01T00:00:00Z'), payment_order_id: order, ...over,
+  });
+  const payout = (order: string, over: Record<string, unknown> = {}) => row('market_payouts', {
+    payment_order_id: order, kind: 'earning', payee_org_id: crypto.randomUUID(), amount_minor: 1000, method: 'bank_transfer',
+    reference: null, paid_on: '2026-12-10', note: null, recorded_by: userId, ...over,
+  });
+
+  it('a plan in the catalogue is one of the three paid plans, with a name, prices in range, a short badge and a position', async () => {
+    await expectCheckViolation('plan_catalogue_key_valid', catalogue({ key: 'starter' }));
+    await expectCheckViolation('plan_catalogue_name_usable', () => sql`update plan_catalogue set name = '   ' where key = 'plus'`);
+    await expectCheckViolation('plan_catalogue_name_usable', () => sql`update plan_catalogue set name = ' Studio' where key = 'plus'`);
+    await expectCheckViolation('plan_catalogue_name_usable', () => sql`update plan_catalogue set name = ${'n'.repeat(41)} where key = 'plus'`);
+    await expectCheckViolation('plan_catalogue_prices_valid', () => sql`update plan_catalogue set monthly_minor = 99 where key = 'plus'`);
+    await expectCheckViolation('plan_catalogue_prices_valid', () => sql`update plan_catalogue set yearly_minor = 1000000001 where key = 'plus'`);
+    await expectCheckViolation('plan_catalogue_badge_usable', () => sql`update plan_catalogue set badge = ' ' where key = 'plus'`);
+    await expectCheckViolation('plan_catalogue_badge_usable', () => sql`update plan_catalogue set badge = ${'b'.repeat(31)} where key = 'plus'`);
+    await expectCheckViolation('plan_catalogue_position_valid', () => sql`update plan_catalogue set position = 100 where key = 'plus'`);
+  });
+
+  it('the catalogue is seeded from sir’s 10 December file, and its names are what app.plan_name prints', async () => {
+    const rows = await sql<{ key: string; name: string; monthly_minor: string; yearly_minor: string; offered: boolean }[]>`
+      select key, name, monthly_minor, yearly_minor, offered from plan_catalogue order by position`;
+    expect(rows.map((r) => [r.key, r.name, Number(r.monthly_minor), Number(r.yearly_minor), r.offered])).toEqual([
+      ['plus', 'Studio', 149900, 1499000, true], ['gold', 'Gold', 299900, 2999000, false], ['platinum', 'Production House', 799900, 7999000, true],
+    ]);
+    const [names] = await sql<{ plus: string; enterprise: string; student: string; starter: string }[]>`
+      select app.plan_name('plus') as plus, app.plan_name('enterprise') as enterprise, app.cms_plan_name('student') as student, app.plan_name('starter') as starter`;
+    expect(names).toEqual({ plus: 'Studio', enterprise: 'Enterprise', student: 'Student', starter: 'Starter' });
+    // His price list's seats: SEAT=299 and VIEWER=99 a month.
+    const seats = await sql<{ key: string; kind: string; price_minor: string }[]>`
+      select key, kind, price_minor::text from billing_extras where kind in ('seat', 'viewer') and key in ('designer_seat', 'viewer_seat') order by key`;
+    expect(seats.map((r) => [r.key, r.kind, Number(r.price_minor)])).toEqual([['designer_seat', 'seat', 29900], ['viewer_seat', 'viewer', 9900]]);
+  });
+
+  it('a Razorpay plan has a Razorpay id, a cycle and an amount in range', async () => {
+    await expectCheckViolation('razorpay_plans_id_shape', razorpayPlan({ razorpay_plan_id: 'plus-yearly' }));
+    await expectCheckViolation('razorpay_plans_cycle_valid', razorpayPlan({ cycle: 'weekly' }));
+    await expectCheckViolation('razorpay_plans_amount_valid', razorpayPlan({ amount_minor: 99 }));
+  });
+
+  it('a subscription is monthly or yearly, or not yet either', async () => {
+    await expectCheckViolation('subscriptions_billing_cycle_valid', () => sql`update subscriptions set billing_cycle = 'weekly' where org_id = ${ORG}`);
+  });
+
+  it('Starter is a plan, free: never a trial, never a cycle, never a status but active; orgs.plan follows it', async () => {
+    const sub = (over: Record<string, unknown>) => () => sql`update subscriptions set ${sql(over as Record<string, string>)} where org_id = ${ORG}`;
+    const [before] = await sql<{ plan: string; status: string; trial_ends_at: Date | null; billing_cycle: string | null }[]>`
+      select plan, status, trial_ends_at, billing_cycle from subscriptions where org_id = ${ORG}`;
+    await expectCheckViolation('subscriptions_starter_free', sub({ plan: 'starter', status: 'trialing', trial_ends_at: new Date(Date.now() + 86_400_000) }));
+    await expectCheckViolation('subscriptions_starter_free', sub({ plan: 'starter', status: 'active', trial_ends_at: null, billing_cycle: 'monthly' }));
+    await expectCheckViolation('subscriptions_starter_free', sub({ plan: 'starter', status: 'past_due', trial_ends_at: null, billing_cycle: null }));
+    await expectCheckViolation('subscriptions_starter_free', sub({ plan: 'starter', status: 'read_only', trial_ends_at: null, billing_cycle: null }));
+    await expectCheckViolation('subscriptions_plan_valid', sub({ plan: 'free' }));
+    await expectCheckViolation('orgs_plan_valid', () => sql`update orgs set plan = 'free' where id = ${ORG}`);
+    await sub({ plan: 'starter', status: 'active', trial_ends_at: null, billing_cycle: null, custom_limits: null, scheduled_plan: null })();
+    const [mirrored] = await sql<{ plan: string; name: string }[]>`select o.plan, app.plan_name(o.plan) as name from orgs o where o.id = ${ORG}`;
+    expect(mirrored).toEqual({ plan: 'starter', name: 'Starter' });
+    await sub({ plan: before?.plan ?? 'plus', status: before?.status ?? 'trialing', trial_ends_at: before?.trial_ends_at ?? null, billing_cycle: before?.billing_cycle ?? null })();
+  });
+
+  it('an add-on is space and nothing else, a pack is credits and nothing else, a seat is neither, and each has words, a price and a place', async () => {
+    await expectCheckViolation('billing_extras_key_shape', extra({ key: 'Storage 10' }));
+    await expectCheckViolation('billing_extras_kind_whole', extra({ kind: 'seat' }));
+    await expectCheckViolation('billing_extras_kind_whole', extra({ kind: 'viewer', storage_gb: null, credits: 5 }));
+    await expectCheckViolation('billing_extras_kind_whole', extra({ kind: 'guest', storage_gb: null }));
+    await expect(extra({ kind: 'seat', storage_gb: null })()).resolves.toBeDefined();
+    await expectCheckViolation('billing_extras_kind_whole', extra({ storage_gb: null }));
+    await expectCheckViolation('billing_extras_kind_whole', extra({ credits: 10 }));
+    await expectCheckViolation('billing_extras_kind_whole', extra({ kind: 'credits', storage_gb: null, credits: null }));
+    await expectCheckViolation('billing_extras_kind_whole', extra({ kind: 'credits', credits: 10 }));
+    await expectCheckViolation('billing_extras_name_usable', extra({ name: ' ' }));
+    await expectCheckViolation('billing_extras_description_usable', extra({ description: '  ' }));
+    await expectCheckViolation('billing_extras_price_valid', extra({ price_minor: 0 }));
+    await expectCheckViolation('billing_extras_badge_usable', extra({ badge: '' }));
+    await expectCheckViolation('billing_extras_position_valid', extra({ position: -1 }));
+  });
+
+  it('a one-off payment has a purpose, an amount in rupees, Razorpay’s ids and a status that agrees with them', async () => {
+    await expectCheckViolation('payment_orders_purpose_valid', payment({ purpose: 'gift' }));
+    await expectCheckViolation('payment_orders_amount_valid', payment({ amount_minor: 99, subtotal_minor: 50 }));
+    await expectCheckViolation('payment_orders_currency_inr', payment({ currency: 'USD' }));
+    await expectCheckViolation('payment_orders_razorpay_ids_shape', payment({ razorpay_order_id: 'rzp-1' }));
+    await expectCheckViolation('payment_orders_razorpay_ids_shape', payment({ status: 'paid', razorpay_payment_id: 'payment-1', paid_at: new Date() }));
+    // Paid, with nothing to say by which payment; waiting, with a method already named.
+    await expectCheckViolation('payment_orders_status_whole', payment({ status: 'paid' }));
+    await expectCheckViolation('payment_orders_status_whole', payment({ status: 'paid', razorpay_payment_id: 'pay_Constraint1' }));
+    await expectCheckViolation('payment_orders_status_whole', payment({ payment_method: 'upi' }));
+    await expectCheckViolation('payment_orders_status_whole', payment({ status: 'refunded' }));
+    await expectCheckViolation('payment_orders_method_shape', payment({ status: 'paid', razorpay_payment_id: 'pay_Constraint2', paid_at: new Date(), payment_method: 'UPI!' }));
+  });
+
+  it('each purpose names what it pays for and nothing another purpose names', async () => {
+    const order = await cmsOrder();
+    await expectCheckViolation('payment_orders_purpose_whole', payment({ credits: null }));
+    await expectCheckViolation('payment_orders_purpose_whole', payment({ subtotal_minor: null }));
+    await expectCheckViolation('payment_orders_purpose_whole', payment({ extra_key: 'storage_10' }));
+    await expectCheckViolation('payment_orders_purpose_whole', payment({ purpose: 'addon', credits: null, extra_key: 'storage_10' }));
+    await expectCheckViolation('payment_orders_purpose_whole', payment({ purpose: 'addon', credits: null, extra_key: 'storage_10', cycle: 'weekly' }));
+    await expectCheckViolation('payment_orders_purpose_whole', payment({ purpose: 'shop', credits: null, subtotal_minor: null }));
+    await expectCheckViolation('payment_orders_purpose_whole', row('payment_orders', { ...marketplace(order), payee_org_id: null }));
+    await expectCheckViolation('payment_orders_purpose_whole', row('payment_orders', { ...marketplace(order), reference: null }));
+    await expectCheckViolation('payment_orders_purpose_whole', row('payment_orders', { ...rental(), held_minor: null }));
+    await expectCheckViolation('payment_orders_purpose_whole', row('payment_orders', { ...rental(), cms_order_id: order }));
+  });
+
+  it('what is owed to others fits inside what was paid, and the GST on credits is never negative', async () => {
+    const order = await cmsOrder();
+    await expectCheckViolation('payment_orders_subtotal_within', payment({ subtotal_minor: 58883 }));
+    await expectCheckViolation('payment_orders_subtotal_within', payment({ subtotal_minor: 0 }));
+    await expectCheckViolation('payment_orders_payee_within', row('payment_orders', { ...marketplace(order), payee_minor: 450001 }));
+    await expectCheckViolation('payment_orders_payee_within', row('payment_orders', { ...rental(), held_minor: 600001 }));
+    await expectCheckViolation('payment_orders_payee_within', row('payment_orders', { ...rental(), payee_minor: -1 }));
+    // A deposit with nothing owed beside it is not a whole record.
+    await expectCheckViolation('payment_orders_payee_within', payment({ held_minor: 100 }));
+    await expectCheckViolation('payment_orders_commission_range', row('payment_orders', { ...rental(), commission_bps: 10001 }));
+    await expectCheckViolation('payment_orders_reference_usable', row('payment_orders', { ...rental(), reference: 'bk-1' }));
+    await expectCheckViolation('payment_orders_payee_name_usable', row('payment_orders', { ...rental(), payee_name: ' ' }));
+  });
+
+  it('a wallet entry is a top-up from a payment or a spend that says what for, within range', async () => {
+    const order = await paidCredits();
+    await expectCheckViolation('wallet_entries_kind_valid', wallet(order, { kind: 'gift' }));
+    await expectCheckViolation('wallet_entries_kind_whole', wallet(null));
+    await expectCheckViolation('wallet_entries_kind_whole', wallet(order, { credits: -5 }));
+    await expectCheckViolation('wallet_entries_kind_whole', wallet(null, { kind: 'spend', credits: 5, note: 'Five images' }));
+    await expectCheckViolation('wallet_entries_kind_whole', wallet(null, { kind: 'spend', credits: -5 }));
+    await expectCheckViolation('wallet_entries_kind_whole', wallet(order, { kind: 'spend', credits: -5, note: 'Five images' }));
+    await expectCheckViolation('wallet_entries_credits_range', wallet(order, { credits: 1000001 }));
+    await expectCheckViolation('wallet_entries_note_usable', wallet(null, { kind: 'spend', credits: -5, note: '  ' }));
+  });
+
+  it('an add-on bought is space, a designer seat or a viewer seat — one of them — for a month or a year that ends after it starts', async () => {
+    const order = await paidCredits();
+    // A negative space with a seat bought, so only the range is wrong (CHECKs run in name order: one_thing comes first).
+    await expectCheckViolation('org_addons_storage_range', addon(order, { storage_gb: -1, seats: 1 }));
+    await expectCheckViolation('org_addons_storage_range', addon(order, { storage_gb: 10001 }));
+    await expectCheckViolation('org_addons_seats_range', addon(order, { storage_gb: 0, seats: -1, viewers: 1 }));
+    await expectCheckViolation('org_addons_seats_range', addon(order, { storage_gb: 0, seats: 0, viewers: 1001 }));
+    // Nothing bought, or two things at once.
+    await expectCheckViolation('org_addons_one_thing', addon(order, { storage_gb: 0 }));
+    await expectCheckViolation('org_addons_one_thing', addon(order, { seats: 1 }));
+    await expectCheckViolation('org_addons_one_thing', addon(order, { storage_gb: 0, seats: 1, viewers: 1 }));
+    await expectCheckViolation('org_addons_cycle_valid', addon(order, { cycle: 'weekly' }));
+    await expectCheckViolation('org_addons_period_ordered', addon(order, { ends_at: new Date('2026-12-01T00:00:00Z') }));
+  });
+
+  it('an invoice names its plan or its item: neither, or both, is refused', async () => {
+    const invoice = (over: Record<string, unknown>) => row('invoices', {
+      org_id: ORG, number: `CAI/2026-27/9${String(next()).padStart(3, '0')}`, plan: 'plus', item: null,
+      period_start: new Date('2026-11-01T00:00:00Z'), period_end: new Date('2026-12-01T00:00:00Z'),
+      subtotal_minor: 49900, cgst_minor: 4491, sgst_minor: 4491, igst_minor: 0, total_minor: 58882,
+      bill_to_name: 'Paying Co LLP', place_of_supply: '27', supplier_name: 'Costume AI Studio Pvt Ltd', supplier_gstin: '27AAACC1234F1Z5', supplier_state: '27', ...over,
+    });
+    await expectCheckViolation('invoices_plan_or_item', invoice({ plan: null }));
+    await expectCheckViolation('invoices_plan_or_item', invoice({ item: '50 credits' }));
+    await expectCheckViolation('invoices_plan_or_item', invoice({ plan: null, item: '  ' }));
+    await expect(invoice({ plan: null, item: '50 credits' })()).resolves.toBeDefined();
+  });
+
+  it('the commission is a whole number of basis points from 0 to 5,000, and is seeded 0', async () => {
+    const [seeded] = await sql<{ bps: number }[]>`select app.market_commission_bps() as bps`;
+    expect(seeded?.bps).toBe(0);
+    for (const value of [5001, -1, 12.5, 'ten']) {
+      await expectCheckViolation('platform_settings_market_commission',
+        () => sql`update platform_settings set value = ${sql.json(value as never)} where key = 'market.commissionBps'`);
+    }
+    await expect(sql`update platform_settings set value = '1000'::jsonb where key = 'market.commissionBps'`).resolves.toBeDefined();
+    await sql`update platform_settings set value = '0'::jsonb where key = 'market.commissionBps'`;
+  });
+
+  it('a payout is earnings or a deposit, of a positive amount, by a known method, with usable words', async () => {
+    const order = await paidRental();
+    await expectCheckViolation('market_payouts_kind_valid', payout(order, { kind: 'bonus' }));
+    await expectCheckViolation('market_payouts_amount_valid', payout(order, { amount_minor: 0 }));
+    await expectCheckViolation('market_payouts_method_valid', payout(order, { method: 'crypto' }));
+    await expectCheckViolation('market_payouts_reference_usable', payout(order, { reference: ' ' }));
+    await expectCheckViolation('market_payouts_note_usable', payout(order, { note: 'n'.repeat(501) }));
+  });
+
+  it('a whole row of each is accepted, so each refusal above is its CHECK', async () => {
+    await expect(sql`update plan_catalogue set name = 'Studio', badge = 'Most chosen', position = 0 where key = 'plus'`).resolves.toBeDefined();
+    await expect(razorpayPlan()()).resolves.toBeDefined();
+    await expect(extra()()).resolves.toBeDefined();
+    await expect(extra({ kind: 'credits', storage_gb: null, credits: 25, badge: 'New' })()).resolves.toBeDefined();
+    await expect(sql`update subscriptions set billing_cycle = 'yearly' where org_id = ${ORG}`).resolves.toBeDefined();
+    await sql`update subscriptions set billing_cycle = null where org_id = ${ORG}`;
+    const order = await paidCredits();
+    await expect(wallet(order)()).resolves.toBeDefined();
+    await expect(wallet(null, { kind: 'spend', credits: -5, note: 'Five images' })()).resolves.toBeDefined();
+    await expect(addon(order)()).resolves.toBeDefined();
+    await expect(row('payment_orders', marketplace(await cmsOrder()))()).resolves.toBeDefined();
+    await expect(payout(await paidRental())()).resolves.toBeDefined();
+    await expect(payout(await paidRental(), { kind: 'deposit', method: 'upi', reference: 'UTR 4411', note: 'Returned in full' })()).resolves.toBeDefined();
+    const [balance] = await sql<{ b: string }[]>`select app.wallet_balance() as b`;
+    expect(Number(balance?.b)).toBe(45);
+  });
+
+  it('the wallet is a ledger: an entry is never changed', async () => {
+    const [entry] = (await wallet(await paidCredits())()) as unknown as { id: string }[];
+    let caught: { code?: string } | undefined;
+    try { await sql`update wallet_entries set credits = 500 where id = ${entry?.id ?? ''}`; } catch (e) { caught = e as { code?: string }; }
+    expect(caught?.code, 'an update to a wallet entry was ACCEPTED').toBe('42501');
+  });
+});
+
+describe("sir's Pinterest mood board wired to Pinterest (0193): an imported pin, a plan and a generated picture refuse their bad rows, by name", () => {
+  let n = 0;
+  const board = async (): Promise<string> => {
+    n += 1;
+    const [b] = await sql<{ id: string }[]>`insert into reference_boards (org_id, name, created_by) values (${ORG}, ${`Pinterest rig ${n}`}, ${userId}) returning id`;
+    return b?.id ?? '';
+  };
+  const file = async (): Promise<string> => {
+    n += 1;
+    const sha = String(n).padStart(64, 'e');
+    const [f] = await sql<{ id: string }[]>`insert into org_files (org_id, project_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, null, 'picture', ${`orgs/${ORG}/projects/org/${sha}`}, ${sha}, 10, 'image/png', 'pin.png', ${userId}) returning id`;
+    return f?.id ?? '';
+  };
+  const generation = async (): Promise<string> => {
+    const [g] = await sql<{ id: string }[]>`insert into image_generations (org_id, brief_id, file_id, model, size, prompt, created_by)
+      values (${ORG}, null, ${await file()}, 'fake-image', '1024', 'A long wool coat, flat, front view.', ${userId}) returning id`;
+    return g?.id ?? '';
+  };
+  const item = async (over: Record<string, unknown>) => {
+    const b = await board();
+    return () => sql`insert into reference_board_items ${sql({
+      org_id: ORG, board_id: b, kind: 'pin', file_id: null, pin_url: 'https://www.pinterest.com/pin/4242/', pin_consented_at: new Date(),
+      caption: null, category: 'costume', points: sql.json([]), brightness: 100, contrast: 100, saturation: 100, grayscale: false,
+      created_by: userId, pinterest_pin_id: null, generation_id: null, ...over,
+    } as Record<string, unknown> as Record<string, string>)} returning id`;
+  };
+
+  it('a board names the Pinterest board it was imported from, what it was called and when, or none of the three', async () => {
+    const id = await board();
+    const set = (boardId: string | null, name: string | null, at: Date | null) => () => sql`update reference_boards
+      set pinterest_board_id = ${boardId}, pinterest_board_name = ${name}, pinterest_imported_at = ${at} where id = ${id}`;
+    await expectCheckViolation('reference_boards_pinterest_whole', set('5151', null, null));
+    await expectCheckViolation('reference_boards_pinterest_whole', set('5151', 'Coats', null));
+    await expectCheckViolation('reference_boards_pinterest_whole', set(null, 'Coats', new Date()));
+    await expectCheckViolation('reference_boards_pinterest_whole', set('not-a-board', 'Coats', new Date()));
+    await expectCheckViolation('reference_boards_pinterest_whole', set('5151', '  ', new Date()));
+    await expectCheckViolation('reference_boards_pinterest_whole', set('5151', 'c'.repeat(201), new Date()));
+  });
+
+  it('an imported pin is a pin, with its copied picture, its consent and the canonical link of that very pin', async () => {
+    const f = await file();
+    await expectCheckViolation('reference_board_items_pinterest_pin_whole', await item({ pinterest_pin_id: '4242' }));
+    await expectCheckViolation('reference_board_items_pinterest_pin_whole', await item({ file_id: f, pinterest_pin_id: '4242', pin_url: 'https://www.pinterest.com/pin/4343/' }));
+    await expectCheckViolation('reference_board_items_pinterest_pin_whole', await item({ file_id: f, pinterest_pin_id: 'abc', pin_url: 'https://www.pinterest.com/pin/abc/' }));
+    await expectCheckViolation('reference_board_items_pinterest_pin_whole', await item({ file_id: f, pinterest_pin_id: '4242', pin_url: null, kind: 'image', pin_consented_at: null }));
+  });
+
+  it('a generated picture saved to a board is an image with its picture, never a pin', async () => {
+    const g = await generation();
+    const f = await file();
+    // A pin whose every pin column is in order, naming a generation: only this CHECK can refuse it.
+    await expectCheckViolation('reference_board_items_generation_whole', await item({ file_id: f, generation_id: g }));
+  });
+
+  it('a plan field is words up to its length, a name up to 120 and a prompt up to 8,000 characters', async () => {
+    const plan = async (over: Record<string, unknown>) => {
+      const b = await board();
+      return () => sql`insert into reference_board_plans ${sql({ org_id: ORG, board_id: b, updated_by: userId, ...over } as Record<string, unknown> as Record<string, string>)}`;
+    };
+    for (const column of ['made_for', 'model', 'fabric', 'lining', 'colour', 'origin']) {
+      await expectCheckViolation('reference_board_plans_fields_usable', await plan({ [column]: '   ' }));
+      await expectCheckViolation('reference_board_plans_fields_usable', await plan({ [column]: 'x'.repeat(201) }));
+    }
+    await expectCheckViolation('reference_board_plans_fields_usable', await plan({ features: ' ' }));
+    await expectCheckViolation('reference_board_plans_fields_usable', await plan({ features: 'f'.repeat(1001) }));
+    await expectCheckViolation('reference_board_plans_name_usable', await plan({ name: '' }));
+    await expectCheckViolation('reference_board_plans_name_usable', await plan({ name: 'n'.repeat(121) }));
+    await expectCheckViolation('reference_board_plans_prompt_usable', await plan({ prompt: '  ' }));
+    await expectCheckViolation('reference_board_plans_prompt_usable', await plan({ prompt: 'p'.repeat(8001) }));
+  });
+
+  it('every NULL the columns allow is accepted, and whole rows are accepted, so each refusal above is its CHECK', async () => {
+    const b = await board();
+    await expect(sql`update reference_boards set pinterest_board_id = '5151', pinterest_board_name = 'Coats and capes', pinterest_imported_at = now() where id = ${b}`).resolves.toBeDefined();
+    const f = await file();
+    await expect(sql`insert into reference_board_items ${sql({
+      org_id: ORG, board_id: b, kind: 'pin', file_id: f, pin_url: 'https://www.pinterest.com/pin/4242/', pin_consented_at: new Date(),
+      caption: 'Fake pin', category: 'costume', points: sql.json([]), brightness: 100, contrast: 100, saturation: 100, grayscale: false,
+      created_by: userId, pinterest_pin_id: '4242',
+    } as Record<string, unknown> as Record<string, string>)}`).resolves.toBeDefined();
+    const g = await generation();
+    await expect(sql`insert into reference_board_items ${sql({
+      org_id: ORG, board_id: b, kind: 'image', file_id: await file(), category: 'costume', points: sql.json([]),
+      brightness: 100, contrast: 100, saturation: 100, grayscale: false, created_by: userId, generation_id: g,
+    } as Record<string, unknown> as Record<string, string>)}`).resolves.toBeDefined();
+    await expect(sql`insert into reference_board_plans ${sql({ org_id: ORG, board_id: b, updated_by: userId } as Record<string, unknown> as Record<string, string>)}`).resolves.toBeDefined();
+    await expect(sql`update reference_board_plans set made_for = 'Lead actress', model = 'Long wool coat', fabric = 'Melton wool',
+      lining = 'Silk', colour = 'Frost blue', features = 'Shawl collar, deep cuffs', origin = 'India', name = 'Mood board 1',
+      prompt = 'Costume design brief (planned on a mood board)' where board_id = ${b}`).resolves.toBeDefined();
+    await expect(sql`insert into reference_board_generations (org_id, board_id, generation_id, created_by) values (${ORG}, ${b}, ${g}, ${userId})`).resolves.toBeDefined();
+    const [row] = await sql<{ n: number }[]>`select count(*)::int as n from reference_board_items where board_id = ${b}`;
+    expect(row?.n).toBe(2);
+  });
+
+  it('the same Pinterest pin on the same board twice is refused by the unique index, not by code', async () => {
+    const b = await board();
+    const add = async () => sql`insert into reference_board_items ${sql({
+      org_id: ORG, board_id: b, kind: 'pin', file_id: await file(), pin_url: 'https://www.pinterest.com/pin/777/', pin_consented_at: new Date(),
+      category: 'costume', points: sql.json([]), brightness: 100, contrast: 100, saturation: 100, grayscale: false,
+      created_by: userId, pinterest_pin_id: '777',
+    } as Record<string, unknown> as Record<string, string>)}`;
+    await add();
+    let caught: unknown;
+    try { await add(); } catch (error) { caught = error; }
+    expect((caught as { code?: string } | undefined)?.code).toBe('23505');
+    expect((caught as { constraint_name?: string } | undefined)?.constraint_name).toBe('reference_board_items_pin_once');
   });
 });

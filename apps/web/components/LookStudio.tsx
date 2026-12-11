@@ -19,6 +19,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { hrefFor } from '../lib/entities';
 import { LookShare, type ShareItem } from './LookStudioShare';
 import {
   CATEGORIES, OUR_COUNT, STEPS, lookCall, photoSrc, placeOf, promptsOf, renderSrc, sceneMark, sceneName, timeWord, tryonSrc,
@@ -462,7 +463,7 @@ export function LookStudio({ initial, initialStep, initialScene, projectId }: {
                       <p className="s10l-note" data-testid="ls-analysis-garments">The scene&rsquo;s analysis names: {c.look.garments.join(', ')}</p>
                     ) : null}
                     {c.look.costumeId === null ? (
-                      <p className="s10l-note">No costume brief for this look yet — <a href={`/characters/${c.characterId}`}>write it on {c.name}&rsquo;s page</a>.</p>
+                      <p className="s10l-note">No costume brief for this look yet — <a href={hrefFor('character', c.characterId)}>write it on {c.name}&rsquo;s page</a>.</p>
                     ) : null}
                   </div>
                   {promptPanel(s, c)}

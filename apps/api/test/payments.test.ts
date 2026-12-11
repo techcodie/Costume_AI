@@ -17,6 +17,12 @@
  *     nothing; a stranger's subscription is kept as unmatched;
  *   - halted makes the studio read-only; an upgrade applies now and a
  *     downgrade at the period's end; cancelling waits for the period's end.
+ *
+ * Since 0192 checkout makes a Razorpay plan for the catalogue's price the
+ * first time (POST /v1/plans on the fake) and subscribes to it; the old
+ * RAZORPAY_PLAN_* ids are still read, so a delivery naming one is still
+ * recognised. Gold is not offered in sir's catalogue, so this file offers it
+ * first: its price, ₹2,999, is what these invoices are computed from.
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -42,6 +48,8 @@ const WEBHOOK_SECRET = 'fake-razorpay-webhook-secret-0123456789';
 const PLAN_IDS = { plus: 'plan_FakePlus0001', gold: 'plan_FakeGold0001', platinum: 'plan_FakePlat0001' } as const;
 const storage = createS3Storage(TEST_STORAGE);
 
+/** The fake's plans, by id, as POST /v1/plans made them. */
+const plans = new Map<string, { id: string; period: string; amount: number }>();
 /** The fake's subscriptions, by id. */
 const subs = new Map<string, { id: string; plan_id: string; status: string; customer_id: string | null; current_start: number | null; current_end: number | null }>();
 const seen: string[] = [];
@@ -63,6 +71,15 @@ function handler(req: IncomingMessage, res: ServerResponse): void {
     const url = new URL(req.url ?? '/', 'http://fake');
     const body = await readBody(req);
     seen.push(`${req.method} ${url.pathname} ${JSON.stringify(body)}`);
+    if (req.method === 'POST' && url.pathname === '/v1/plans') {
+      const item = body['item'] as { amount?: unknown; currency?: unknown } | undefined;
+      if ((body['period'] !== 'monthly' && body['period'] !== 'yearly') || typeof item?.amount !== 'number' || item.currency !== 'INR') {
+        return json(400, { error: { code: 'BAD_REQUEST_ERROR', description: 'period and item {amount, currency} are required' } });
+      }
+      const id = `plan_FakeMade${String(plans.size + 1).padStart(4, '0')}`;
+      plans.set(id, { id, period: body['period'], amount: item.amount });
+      return json(200, { entity: 'plan', id, period: body['period'], interval: 1, item });
+    }
     if (req.method === 'POST' && url.pathname === '/v1/subscriptions') {
       if (typeof body['plan_id'] !== 'string' || typeof body['total_count'] !== 'number') return json(400, { error: { code: 'BAD_REQUEST_ERROR', description: 'plan_id and total_count are required' } });
       const id = `sub_Fake${String(subs.size + 1).padStart(4, '0')}`;
@@ -121,6 +138,7 @@ beforeAll(async () => {
   await owner`insert into orgs (id, org_id, name) values (${ORG}, ${ORG}, 'Paying Co')`;
   userId = (await owner<{ id: string }[]>`insert into users (email, display_name) values ('owner@paying.test', 'Asha Owner') returning id`)[0]?.id ?? '';
   await owner`insert into memberships (org_id, user_id, role) values (${ORG}, ${userId}::uuid, 'owner')`;
+  await owner`update plan_catalogue set offered = true where key = 'gold'`;
   const found = readRazorpayConfig({
     RAZORPAY_KEY_ID: KEY_ID, RAZORPAY_KEY_SECRET: KEY_SECRET, RAZORPAY_WEBHOOK_SECRET: WEBHOOK_SECRET,
     RAZORPAY_PLAN_PLUS: PLAN_IDS.plus, RAZORPAY_PLAN_GOLD: PLAN_IDS.gold, RAZORPAY_PLAN_PLATINUM: PLAN_IDS.platinum,
@@ -195,7 +213,9 @@ describe('checkout, the handler and the webhook', () => {
     expect(body.options.key).toBe(KEY_ID);
     expect(body.options.name).toBe('Costume AI');
     subId = body.options.subscription_id;
-    expect(subs.get(subId)?.plan_id).toBe(PLAN_IDS.gold);
+    // A Razorpay plan made for Gold's catalogue price with GST, monthly, and the subscription on it.
+    const made = plans.get(subs.get(subId)?.plan_id ?? '');
+    expect(made).toEqual({ id: subs.get(subId)?.plan_id, period: 'monthly', amount: withGstMinor(2999).totalMinor });
     expect(seen.some((s) => s.includes('"total_count":120'))).toBe(true);
     expect((await owner<{ id: string }[]>`select razorpay_subscription_id as id from subscriptions where org_id = ${ORG}`)[0]?.id).toBe(subId);
   });
@@ -289,14 +309,18 @@ describe('checkout, the handler and the webhook', () => {
     expect((upi.json() as { message: string }).message).toContain('A subscription set up with UPI cannot be changed');
   });
 
-  it('cancelling waits for the period’s end; halted payments make the studio read-only', async () => {
+  it('cancelling waits for the period’s end; halted payments put the studio on Starter, the free plan', async () => {
     const cancelled = await call(app, 'POST', '/v1/billing/cancel', {});
     expect(cancelled.statusCode, cancelled.body).toBe(200);
     expect((await owner<{ cancel: boolean; status: string }[]>`select cancel_at_period_end as cancel, status from subscriptions where org_id = ${ORG}`)[0]).toEqual({ cancel: true, status: 'active' });
     await deliver('subscription.halted', { id: subId, plan_id: PLAN_IDS.platinum, status: 'halted' }, undefined, 'evt_halted');
-    const usage = (await call(app, 'GET', '/v1/usage')).json() as { readOnly: boolean; banner: { text: string } };
-    expect(usage.readOnly).toBe(true);
-    expect(usage.banner.text).toContain('Payments for your Platinum plan stopped, so the studio is read-only');
-    expect((await call(app, 'POST', '/v1/projects', { title: 'Refused' })).statusCode).toBe(402);
+    // Sir's file (0192): a studio with no paid plan is on Starter. It was read-only before; now it keeps working within Starter.
+    const usage = (await call(app, 'GET', '/v1/usage')).json() as { plan: { key: string }; readOnly: boolean; banner: { text: string } };
+    expect(usage.plan.key).toBe('starter');
+    expect(usage.readOnly).toBe(false);
+    // The catalogue's name for platinum, seeded from sir's 10 December file.
+    expect(usage.banner.text).toContain('Payments for your Production House plan stopped, so the studio is on Starter');
+    expect((await owner<{ plan: string; rz: string | null }[]>`select plan, razorpay_subscription_id as rz from subscriptions where org_id = ${ORG}`)[0]).toEqual({ plan: 'starter', rz: subId });
+    expect((await call(app, 'POST', '/v1/projects', { title: 'Within Starter' })).statusCode).toBe(201);
   });
 });

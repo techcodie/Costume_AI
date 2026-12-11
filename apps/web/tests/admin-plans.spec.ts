@@ -46,7 +46,8 @@ test.describe('platform administration', () => {
     await page.goto('/admin/settings');
     await page.getByRole('tab', { name: /Plans and quotas/ }).click();
     const row = page.locator(`[data-testid="admin-org"][data-org="${customer.orgId}"]`);
-    await expect(row.getByTestId('admin-org-plan')).toHaveText('Plus');
+    // The plan's name is the catalogue's (0192): sir's 10 December "Studio" for the plan keyed plus.
+    await expect(row.getByTestId('admin-org-plan')).toHaveText('Studio');
     await expect(row.getByTestId('admin-org-status')).toContainText('Trial · ends');
     await row.getByTestId('admin-org-change').click();
     // Prompt 16: every platform action carries a reason, kept in the audit log.

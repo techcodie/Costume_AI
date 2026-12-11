@@ -8,10 +8,15 @@
  * answers, so a service with no credentials is "not set up" there too, and
  * opens no incident.
  *
- * AI text is Anthropic through `@costume/llm` (D13); the development `fake`
- * provider is a test bench, not a service, so without ANTHROPIC_API_KEY the
- * answer is "not set up" whatever LLM_PROVIDER says.
+ * AI text is Anthropic through `@costume/llm` (D13), or, with
+ * LLM_PROVIDER=compat, the OpenAI-compatible service at LLM_BASE_URL (Groq,
+ * Gemini, OpenRouter, xAI) — set up when LLM_BASE_URL, LLM_MODEL and
+ * LLM_API_KEY all are. The development `fake` provider is a test bench, not a
+ * service, so it is never "set up". AI images are Cloudflare's when
+ * IMAGE_PROVIDER=cloudflare (its account and token), otherwise OpenAI's; and
+ * transcription is set up when its configuration can run (transcription/config.ts).
  */
+import { readTranscribeConfig } from '../transcription/config.js';
 import type { FeatureKey } from './features.js';
 
 export type ServiceKey = 'email' | 'payments' | 'aiText' | 'aiImages' | 'transcription' | 'stockPictures';
@@ -21,6 +26,10 @@ export interface Presence {
   payments: boolean;
   anthropic: boolean;
   openai: boolean;
+  /** LLM_BASE_URL, LLM_MODEL and LLM_API_KEY all set: the OpenAI-compatible text service can be asked. */
+  compat: boolean;
+  /** The text service LLM_PROVIDER chooses is set up: compat under LLM_PROVIDER=compat, Anthropic otherwise. */
+  aiText: boolean;
   aiImages: boolean;
   transcription: boolean;
   stockPictures: boolean;
@@ -30,13 +39,23 @@ export interface Presence {
 const set = (env: Record<string, string | undefined>, name: string): boolean => (env[name] ?? '').trim() !== '';
 
 export function presenceFrom(env: Record<string, string | undefined>, configured: { mail: boolean; razorpay: boolean; stock: boolean; freepik: boolean; redis: boolean }): Presence {
+  const anthropic = set(env, 'ANTHROPIC_API_KEY');
+  const compat = set(env, 'LLM_BASE_URL') && set(env, 'LLM_MODEL') && set(env, 'LLM_API_KEY');
+  const llm = (env['LLM_PROVIDER'] ?? '').trim().toLowerCase();
+  const images = (env['IMAGE_PROVIDER'] ?? '').trim().toLowerCase();
+  // The fake transcriber is a test bench: what the REAL configuration would do is the question here.
+  const speech = readTranscribeConfig({ ...env, TRANSCRIBE_PROVIDER: '' });
   return {
     email: configured.mail,
     payments: configured.razorpay,
-    anthropic: set(env, 'ANTHROPIC_API_KEY'),
+    anthropic,
     openai: set(env, 'OPENAI_API_KEY'),
-    aiImages: set(env, 'IMAGE_API_KEY') || set(env, 'OPENAI_API_KEY'),
-    transcription: set(env, 'TRANSCRIBE_API_KEY') || set(env, 'OPENAI_API_KEY'),
+    compat,
+    aiText: llm === 'compat' ? compat : anthropic,
+    aiImages: images === 'cloudflare'
+      ? set(env, 'CLOUDFLARE_ACCOUNT_ID') && set(env, 'CLOUDFLARE_AI_TOKEN')
+      : set(env, 'IMAGE_API_KEY') || set(env, 'OPENAI_API_KEY'),
+    transcription: speech.unavailable === null,
     stockPictures: configured.stock || configured.freepik,
     redis: configured.redis,
   };
@@ -66,7 +85,7 @@ export function serviceConfigured(p: Presence, key: ServiceKey): boolean {
   switch (key) {
     case 'email': return p.email;
     case 'payments': return p.payments;
-    case 'aiText': return p.anthropic;
+    case 'aiText': return p.aiText;
     case 'aiImages': return p.aiImages;
     case 'transcription': return p.transcription;
     case 'stockPictures': return p.stockPictures;

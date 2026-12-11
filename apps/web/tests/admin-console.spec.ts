@@ -52,11 +52,13 @@ test('a platform admin runs the service from one menu: counts, a reason for ever
   await withOwner(async (sql) => { await sql`update users set is_platform_admin = true where id = ${admin.userId}::uuid`; });
   await useSession(context, admin);
 
-  // One menu: sir's sidebar, his eight groups and their twenty-eight pages (docs/cms.md).
+  // One menu: sir's sidebar, his eight groups and their twenty-eight pages (docs/cms.md),
+  // plus Payouts and prices, which the payments work added beside Orders and payments.
   const people = await withOwner(async (sql) => Number((await sql<{ n: string }[]>`select count(*)::text as n from users`)[0]?.n ?? '-1'));
   await page.goto('/admin');
   await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
-  await expect(page.getByTestId('cms-root').locator('[data-nav]')).toHaveCount(28);
+  await expect(page.getByTestId('cms-root').locator('[data-nav]')).toHaveCount(29);
+  await expect(page.getByTestId('cms-root').locator('[data-nav="payments"]')).toHaveCount(1);
   await expect(page.getByTestId('kpi-users-value')).toHaveText(people.toLocaleString('en-IN'));
 
   // A person: suspended only with a reason, and the log keeps it.

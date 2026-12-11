@@ -36,10 +36,10 @@ import { createHash } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
-import { limitRefusal } from '../billing/state.js';
-import { pngSize } from '../images/png.js';
+import { generationGate, payForImage } from '../billing/wallet.js';
+import { extensionFor, pictureSize } from '../images/picture-type.js';
 import { FakeImageRefused } from '../images/fake-image.js';
-import { drawBriefImage, ImageProviderUnavailable, ImageRefused } from '../images/provider.js';
+import { drawBriefImage, ImageCapabilityMissing, ImageProviderUnavailable, ImageRefused } from '../images/provider.js';
 import { breakdownKeyOf } from '../breakdown/keys.js';
 import { UUID } from '../library.js';
 import type { OrgTx } from '../org-context.js';
@@ -434,13 +434,14 @@ export function registerLookStudio(app: FastifyInstance, orgRoute: OrgRouteWrapp
     if (p.locked_at === null) return reply.code(409).send({ error: 'Lock the prompt first: a look is drawn from words somebody has agreed.' });
     if (p.rendered) return reply.code(409).send({ error: 'This prompt has already drawn its look.' });
 
-    const overLimit = await limitRefusal(tx, 'generations', 1);
-    if (overLimit !== null) return reply.code(402).send(overLimit);
+    const gate = await generationGate(tx);
+    if (gate.kind === 'refused') return reply.code(402).send(gate.refusal);
     let image;
     try {
       image = await drawBriefImage({ prompt: p.body, size: '1024x1024', reference: null });
     } catch (error) {
       if (error instanceof ImageProviderUnavailable) return reply.code(503).send({ error: 'image_provider_unavailable', message: IMAGE_GENERATION_NOT_SET_UP.replace('no hairstyle', 'no look') });
+      if (error instanceof ImageCapabilityMissing) return reply.code(409).send({ error: 'image_capability_missing', message: error.message });
       if (error instanceof ImageRefused || error instanceof FakeImageRefused) {
         return reply.code(422).send({ error: 'image_refused', message: 'The image service declined to draw this, so nothing was kept. Make another look with different words.' });
       }
@@ -448,16 +449,16 @@ export function registerLookStudio(app: FastifyInstance, orgRoute: OrgRouteWrapp
     }
     if (image === null) return reply.code(502).send({ error: 'image_provider_failed', message: 'The image service returned no picture, so nothing was kept.' });
     await recordUsage({ kind: 'image', inputTokens: image.inputTokens, outputTokens: image.outputTokens, costUsd: image.costUsd });
-    const got2 = pngSize(image.bytes);
+    const got2 = pictureSize(image.bytes);
     if (got2 === null || got2.width !== DRAWN || got2.height !== DRAWN) {
       return reply.code(502).send({ error: 'image_wrong_size', message: 'The image service returned a picture of the wrong size, so it was not kept.' });
     }
     const sha = createHash('sha256').update(image.bytes).digest('hex');
     const key = storageKeyFor(membership.orgId, got.projectId, sha);
-    await storage.put(key, image.bytes, 'image/png');
+    await storage.put(key, image.bytes, image.contentType);
     const [file] = await tx<{ id: string }[]>`
       insert into org_files (org_id, project_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
-      values (${membership.orgId}, ${got.projectId}::uuid, 'picture', ${key}, ${sha}, ${image.bytes.length}, 'image/png', ${`look-${p.look_number}.png`}, ${membership.userId})
+      values (${membership.orgId}, ${got.projectId}::uuid, 'picture', ${key}, ${sha}, ${image.bytes.length}, ${image.contentType}, ${`look-${p.look_number}.${extensionFor(image.contentType)}`}, ${membership.userId})
       returning id`;
     if (file === undefined) throw new Error('org_files insert returned no row');
     const [generation] = await tx<{ id: string }[]>`
@@ -466,6 +467,7 @@ export function registerLookStudio(app: FastifyInstance, orgRoute: OrgRouteWrapp
               ${image.inputTokens}, ${image.outputTokens}, ${image.costUsd}, ${membership.userId}::uuid)
       returning id`;
     if (generation === undefined) throw new Error('image_generations insert returned no row');
+    await payForImage(tx, gate, 'A look in the Look studio');
     await tx`
       insert into look_renders (org_id, project_id, prompt_id, file_id, source, generation_id, prompt, created_by)
       values (${membership.orgId}, ${got.projectId}::uuid, ${p.id}::uuid, ${file.id}::uuid, 'image_service', ${generation.id}::uuid, ${p.body}, ${membership.userId}::uuid)`;

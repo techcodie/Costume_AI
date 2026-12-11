@@ -6243,7 +6243,16 @@ export const referenceBoards = pgTable('reference_boards', {
   createdBy: uuid('created_by').notNull(),
   createdAt,
   updatedAt,
-});
+  /** 0193 · the Pinterest board it was last imported from: its id, its name then, and when. All three or none. */
+  pinterestBoardId: text('pinterest_board_id'),
+  pinterestBoardName: text('pinterest_board_name'),
+  pinterestImportedAt: timestamp('pinterest_imported_at', { withTimezone: true }),
+}, (t) => [
+  check('reference_boards_pinterest_whole', sql`(${t.pinterestBoardId} is null and ${t.pinterestBoardName} is null and ${t.pinterestImportedAt} is null)
+    or (${t.pinterestBoardId} is not null and ${t.pinterestBoardName} is not null and ${t.pinterestImportedAt} is not null
+      and ${t.pinterestBoardId} ~ '^[0-9]{1,25}$'
+      and btrim(${t.pinterestBoardName}) <> '' and length(${t.pinterestBoardName}) <= 200)`),
+]);
 
 /** 0141 — an uploaded picture or a Pinterest pin on a reference board, with its points and adjusted look. */
 export const referenceBoardItems = pgTable('reference_board_items', {
@@ -6271,7 +6280,63 @@ export const referenceBoardItems = pgTable('reference_board_items', {
   /** 0178 · sir's 7 December board: a remark on the enlarged pin, and its place (1–4) in Plan your mood board. */
   remark: text('remark'),
   planSlot: smallint('plan_slot'),
-});
+  /** 0193 · the Pinterest pin it was imported as (one pin once per board), or the generated picture it was saved from. */
+  pinterestPinId: text('pinterest_pin_id'),
+  generationId: uuid('generation_id').references((): AnyPgColumn => imageGenerations.id, { onDelete: 'restrict' }),
+}, (t) => [
+  uniqueIndex('reference_board_items_pin_once').on(t.boardId, t.pinterestPinId).where(sql`${t.pinterestPinId} is not null`),
+  uniqueIndex('reference_board_items_generation_once').on(t.boardId, t.generationId).where(sql`${t.generationId} is not null`),
+  check('reference_board_items_pinterest_pin_whole', sql`${t.pinterestPinId} is null
+    or (${t.pinterestPinId} ~ '^[0-9]{1,25}$' and ${t.kind} is not null and ${t.kind} = 'pin' and ${t.fileId} is not null
+      and ${t.pinConsentedAt} is not null
+      and ${t.pinUrl} is not null and ${t.pinUrl} = 'https://www.pinterest.com/pin/' || ${t.pinterestPinId} || '/')`),
+  check('reference_board_items_generation_whole', sql`${t.generationId} is null
+    or (${t.kind} is not null and ${t.kind} = 'image' and ${t.fileId} is not null and ${t.pinterestPinId} is null)`),
+]);
+
+/** 0193 — his plan sheet's seven typed fields, the mood board's name and its prompt as last saved; one per board. */
+export const referenceBoardPlans = pgTable('reference_board_plans', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  boardId: uuid('board_id').notNull().references(() => referenceBoards.id, { onDelete: 'cascade' }),
+  /** "character / scene" */
+  madeFor: text('made_for'),
+  model: text('model'),
+  fabric: text('fabric'),
+  lining: text('lining'),
+  colour: text('colour'),
+  features: text('features'),
+  origin: text('origin'),
+  name: text('name'),
+  prompt: text('prompt'),
+  updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  unique('reference_board_plans_one_per_board').on(t.boardId),
+  check('reference_board_plans_fields_usable', sql`(${t.madeFor} is null or (btrim(${t.madeFor}) <> '' and length(${t.madeFor}) <= 200))
+    and (${t.model} is null or (btrim(${t.model}) <> '' and length(${t.model}) <= 200))
+    and (${t.fabric} is null or (btrim(${t.fabric}) <> '' and length(${t.fabric}) <= 200))
+    and (${t.lining} is null or (btrim(${t.lining}) <> '' and length(${t.lining}) <= 200))
+    and (${t.colour} is null or (btrim(${t.colour}) <> '' and length(${t.colour}) <= 200))
+    and (${t.features} is null or (btrim(${t.features}) <> '' and length(${t.features}) <= 1000))
+    and (${t.origin} is null or (btrim(${t.origin}) <> '' and length(${t.origin}) <= 200))`),
+  check('reference_board_plans_name_usable', sql`${t.name} is null or (btrim(${t.name}) <> '' and length(${t.name}) <= 120)`),
+  check('reference_board_plans_prompt_usable', sql`${t.prompt} is null or (btrim(${t.prompt}) <> '' and length(${t.prompt}) <= 8000)`),
+]);
+
+/** 0193 — a picture drawn from a board's plan: the `image_generations` receipt, linked to the board it was drawn for. */
+export const referenceBoardGenerations = pgTable('reference_board_generations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  boardId: uuid('board_id').notNull().references(() => referenceBoards.id, { onDelete: 'cascade' }),
+  generationId: uuid('generation_id').notNull().references((): AnyPgColumn => imageGenerations.id, { onDelete: 'restrict' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  unique('reference_board_generations_one_board').on(t.generationId),
+  index('reference_board_generations_board').on(t.boardId, t.createdAt, t.id),
+]);
 
 /*
  * 0142 — the Measurement Library as the teacher drew it (27 November 2026). A
@@ -6386,6 +6451,21 @@ export const callRequests = pgTable('call_requests', {
   /** 0168 · sir's statuses for a call booking (new … done, closed), and how the person wants updates. */
   status: text('status').notNull().default('new'),
   updatesVia: text('updates_via').notNull().default('Email'),
+  /**
+   * 0190 · a call booked on sir's Consult us pages: the half hours it holds (no two live bookings overlap,
+   * call_requests_slot_free), how to call, a phone, who is asking and the query — all set together, or none
+   * for a Support-panel request. Cancelled by the person who booked it: who and when, and it is then closed.
+   */
+  slotStart: timestamp('slot_start', { withTimezone: true }),
+  slotEnd: timestamp('slot_end', { withTimezone: true }),
+  mode: text('mode'),
+  phone: text('phone'),
+  house: text('house'),
+  role: text('role'),
+  query: text('query'),
+  consultRequestId: uuid('consult_request_id'),
+  cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+  cancelledBy: uuid('cancelled_by'),
 });
 
 export const careMessages = pgTable('care_messages', {
@@ -6790,6 +6870,8 @@ export const subscriptions = pgTable('subscriptions', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   /** 0173. Gigabytes the platform team added on top of the plan (sir's CMS, Raise quota); the limit check counts them. */
   extraStorageGb: integer('extra_storage_gb'),
+  /** 0192. monthly or yearly; NULL until the subscription is paid for. */
+  billingCycle: text('billing_cycle'),
 });
 
 export const billingProfiles = pgTable('billing_profiles', {
@@ -6819,7 +6901,10 @@ export const invoices = pgTable('invoices', {
   id: uuid('id').primaryKey().defaultRandom(),
   orgId: uuid('org_id').notNull(),
   number: text('number').notNull(),
-  plan: text('plan').notNull(),
+  /** 0192: NULL on an invoice for an add-on or credits, which names its `item` instead. */
+  plan: text('plan'),
+  /** 0192: what a non-plan invoice was for. */
+  item: text('item'),
   periodStart: timestamp('period_start', { withTimezone: true }).notNull(),
   periodEnd: timestamp('period_end', { withTimezone: true }).notNull(),
   subtotalMinor: bigint('subtotal_minor', { mode: 'number' }).notNull(),
@@ -6848,6 +6933,122 @@ export const billingEvents = pgTable('billing_events', {
   razorpaySubscriptionId: text('razorpay_subscription_id'),
   outcome: text('outcome').notNull().default('received'),
   receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* 0192 · payments, complete (see the migration). */
+
+/** The paid plans' names and prices; read by members, written only by app.admin_set_plan_catalogue. */
+export const planCatalogue = pgTable('plan_catalogue', {
+  /** plus, gold or platinum: the identity subscriptions and limits hold. The name is display text. */
+  key: text('key').primaryKey(),
+  name: text('name').notNull(),
+  /** Before GST, in paise. */
+  monthlyMinor: bigint('monthly_minor', { mode: 'number' }).notNull(),
+  yearlyMinor: bigint('yearly_minor', { mode: 'number' }).notNull(),
+  offered: boolean('offered').notNull(),
+  badge: text('badge'),
+  position: integer('position').notNull(),
+  updatedBy: uuid('updated_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** One Razorpay plan per plan, cycle and price with GST; reached only through the app.razorpay_plan_* functions. */
+export const razorpayPlans = pgTable('razorpay_plans', {
+  razorpayPlanId: text('razorpay_plan_id').primaryKey(),
+  plan: text('plan').notNull(),
+  cycle: text('cycle').notNull(),
+  amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Add-ons (space) and credit packs; read by members, written only by app.admin_set_billing_extra. */
+export const billingExtras = pgTable('billing_extras', {
+  key: text('key').primaryKey(),
+  kind: text('kind').notNull(),
+  name: text('name').notNull(),
+  description: text('description'),
+  /** Before GST, in paise: a month of an add-on, or the pack. */
+  priceMinor: bigint('price_minor', { mode: 'number' }).notNull(),
+  storageGb: integer('storage_gb'),
+  credits: integer('credits'),
+  badge: text('badge'),
+  offered: boolean('offered').notNull(),
+  position: integer('position').notNull(),
+  updatedBy: uuid('updated_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** A Razorpay order for credits, an add-on, a Shop order, a Marketplace purchase or a rental. Paid only by app.payment_order_paid. */
+export const paymentOrders = pgTable('payment_orders', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  num: integer('num').notNull(),
+  orgId: uuid('org_id').notNull(),
+  userId: uuid('user_id'),
+  purpose: text('purpose').notNull(),
+  amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+  subtotalMinor: bigint('subtotal_minor', { mode: 'number' }),
+  currency: text('currency').notNull(),
+  razorpayOrderId: text('razorpay_order_id').notNull(),
+  status: text('status').notNull(),
+  razorpayPaymentId: text('razorpay_payment_id'),
+  paymentMethod: text('payment_method'),
+  paidAt: timestamp('paid_at', { withTimezone: true }),
+  credits: integer('credits'),
+  extraKey: text('extra_key'),
+  cycle: text('cycle'),
+  cmsOrderId: uuid('cms_order_id'),
+  listingId: uuid('listing_id'),
+  bookingId: uuid('booking_id'),
+  reference: text('reference'),
+  payeeOrgId: uuid('payee_org_id'),
+  payeeName: text('payee_name'),
+  payeeMinor: bigint('payee_minor', { mode: 'number' }),
+  heldMinor: bigint('held_minor', { mode: 'number' }),
+  commissionBps: integer('commission_bps'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** The credit wallet: append-only. The balance is the sum of `credits` and is stored nowhere. */
+export const walletEntries = pgTable('wallet_entries', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  kind: text('kind').notNull(),
+  credits: integer('credits').notNull(),
+  paymentOrderId: uuid('payment_order_id'),
+  note: text('note'),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Space bought for a month or a year; the storage limit counts the ones running now. */
+export const orgAddons = pgTable('org_addons', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  extraKey: text('extra_key').notNull(),
+  /** One of the three is bought (org_addons_one_thing): space, designer seats or viewer seats. */
+  storageGb: integer('storage_gb').notNull(),
+  seats: integer('seats').notNull(),
+  viewers: integer('viewers').notNull(),
+  cycle: text('cycle').notNull(),
+  startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+  endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+  paymentOrderId: uuid('payment_order_id').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Money paid out of a Marketplace or rental payment, recorded by an admin; reached only through functions. */
+export const marketPayouts = pgTable('market_payouts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  paymentOrderId: uuid('payment_order_id').notNull(),
+  kind: text('kind').notNull(),
+  payeeOrgId: uuid('payee_org_id').notNull(),
+  amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+  method: text('method').notNull(),
+  reference: text('reference'),
+  paidOn: date('paid_on').notNull(),
+  note: text('note'),
+  recordedBy: uuid('recorded_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 /* 0129 · Update 5, Prompt 12 — customer care, help and training (see the migration). */
@@ -7953,7 +8154,8 @@ export const consultRequests = pgTable('consult_requests', {
   startOn: date('start_on'),
   /** As typed — a band in words, never parsed into a figure. */
   budget: text('budget'),
-  message: text('message').notNull(),
+  /** 0190: absent where the service asks for something else instead (consult_requests_says_something). */
+  message: text('message'),
   /** The service's own answers, checked whole by app.consult_details_valid. */
   details: jsonb('details').notNull().default({}),
   contactName: text('contact_name').notNull(),
@@ -7969,6 +8171,8 @@ export const consultRequests = pgTable('consult_requests', {
   mailId: uuid('mail_id'),
   confirmationMailId: uuid('confirmation_mail_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  /** 0190 · the script PDF sent with sir's movie-project wizard (org_files; the admin team opens it, nobody else). */
+  scriptFileId: uuid('script_file_id'),
 });
 
 /* 0153 · the teacher's Notepad: a person's own notes, shared with the team only when they say so (see the migration). */
@@ -8794,4 +8998,66 @@ export const lookBoardItems = pgTable('look_board_items', {
   index('look_board_items_org_project_idx').on(t.orgId, t.projectId),
   foreignKey({ name: 'look_board_items_render_fk', columns: [t.renderId, t.projectId], foreignColumns: [lookRenders.id, lookRenders.projectId] }).onDelete('cascade'),
   check('look_board_items_variant_valid', sql`${t.variant} is not null and ${t.variant} in ('look', 'box')`),
+]);
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * 0191 · A student's registration with their studio, and its approval (sir's
+ * 10 December "Register as Student"). Constraints and the one policy — the
+ * student, their named teacher and the studio's owners — in the migration.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+export const studentRegistrations = pgTable('student_registrations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  studentId: uuid('student_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  institute: text('institute').notNull(),
+  course: text('course').notNull(),
+  yearOfStudy: text('year_of_study').notNull(),
+  mentorId: uuid('mentor_id').references(() => users.id, { onDelete: 'set null' }),
+  interests: text('interests').array().notNull(),
+  goals: text('goals').array().notNull(),
+  portfolioUrl: text('portfolio_url'),
+  idFileStorageKey: text('id_file_storage_key').notNull(),
+  idFileSha256: text('id_file_sha256').notNull(),
+  idFileMediaType: text('id_file_media_type').notNull(),
+  idFileByteSize: integer('id_file_byte_size').notNull(),
+  idFileName: text('id_file_name').notNull(),
+  adult: boolean('adult').notNull(),
+  guardianName: text('guardian_name'),
+  guardianEmail: text('guardian_email'),
+  guardianPhone: text('guardian_phone'),
+  guardianConsentAt: timestamp('guardian_consent_at', { withTimezone: true }),
+  status: text('status').notNull(),
+  submittedAt: timestamp('submitted_at', { withTimezone: true }).notNull(),
+  decidedBy: uuid('decided_by').references(() => users.id, { onDelete: 'restrict' }),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+  declineReason: text('decline_reason'),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  uniqueIndex('student_registrations_one_each').on(t.orgId, t.studentId),
+  index('student_registrations_queue_idx').on(t.orgId, t.status, t.submittedAt),
+  check('student_registrations_year_valid', sql`${t.yearOfStudy} is not null and ${t.yearOfStudy} in ('1st', '2nd', '3rd', '4th', 'Postgraduate')`),
+  check('student_registrations_decision_whole', sql`(${t.status} is not null and ${t.status} = 'pending' and ${t.decidedBy} is null and ${t.decidedAt} is null and ${t.declineReason} is null)
+    or (${t.status} is not null and ${t.status} = 'approved' and ${t.decidedBy} is not null and ${t.decidedAt} is not null and ${t.declineReason} is null)
+    or (${t.status} is not null and ${t.status} = 'declined' and ${t.decidedBy} is not null and ${t.decidedAt} is not null
+      and ${t.declineReason} is not null and btrim(${t.declineReason}) <> '' and length(${t.declineReason}) <= 1000)`),
+]);
+
+/* 0191 · A class join link: one live link per studio, kept only as the SHA-256 of its token, for 30 days at most.
+ * A student account that opens it joins the studio as a viewer (app.student_join, in the migration). */
+export const studentJoinLinks = pgTable('student_join_links', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  createdAt,
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  revokedBy: uuid('revoked_by').references(() => users.id, { onDelete: 'set null' }),
+}, (t) => [
+  uniqueIndex('student_join_links_token_hash').on(t.tokenHash),
+  uniqueIndex('student_join_links_one_live').on(t.orgId).where(sql`${t.revokedAt} is null`),
+  check('student_join_links_revoked_whole', sql`(${t.revokedAt} is null and ${t.revokedBy} is null)
+    or (${t.revokedAt} is not null and ${t.revokedBy} is not null and ${t.createdAt} is not null and ${t.revokedAt} >= ${t.createdAt})`),
 ]);

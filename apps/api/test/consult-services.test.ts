@@ -4,7 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { consultService, parseDetails, plainText, realDay } from '../src/consult/services.js';
+import { dayClosed, daySlots, holdMinutes, hoursInWords, isoWeekday, istDay, readHours, startTimes } from '../src/consult/calls.js';
+import { consultService, parseCast, parseDetails, plainText, realDay } from '../src/consult/services.js';
 
 const merch = consultService('merchandise');
 const design = consultService('design');
@@ -63,5 +64,59 @@ describe('a service\'s own answers', () => {
     expect(parseDetails(design, { characters: 0 }).ok).toBe(false);
     expect(parseDetails(design, { characters: 2.5 }).ok).toBe(false);
     expect(parseDetails(design, {})).toEqual({ ok: true, details: {} });
+  });
+});
+
+describe('his Ask us more calendar (0190), pure', () => {
+  const hours = readHours({ days: [1, 2, 3, 4, 5, 6], opens: '10:00', closes: '19:00' });
+  it('reads the stored hours whole, and refuses hours that are not', () => {
+    expect(hours).toEqual({ days: [1, 2, 3, 4, 5, 6], opens: '10:00', closes: '19:00' });
+    expect(readHours({ days: [1], opens: '10:15', closes: '19:00' })).toBeNull();
+    expect(readHours({ days: [1], opens: '19:00', closes: '10:00' })).toBeNull();
+    expect(readHours({ days: [1, 1], opens: '10:00', closes: '19:00' })).toBeNull();
+    expect(readHours({ days: [1], opens: '10:00', closes: '19:00', breakFrom: '13:00' })).toBeNull();
+    expect(readHours({ days: [1], opens: '10:00', closes: '19:00', breakFrom: '09:00', breakTo: '10:00' })).toBeNull();
+    expect(readHours(null)).toBeNull();
+  });
+  it('a call holds its length rounded up to half hours, and never crosses the break or the close', () => {
+    if (hours === null) throw new Error('the default hours are whole');
+    expect([20, 30, 45].map(holdMinutes)).toEqual([30, 30, 60]);
+    const lunch = { ...hours, closes: '18:00', breakFrom: '13:00', breakTo: '14:00' };
+    expect(startTimes(lunch, 45)).toEqual(['10:00', '10:30', '11:00', '11:30', '12:00', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30', '17:00']);
+    expect(hoursInWords(lunch)).toBe('Mon to Sat, 10 AM to 6 PM IST, closed 1 PM to 2 PM');
+    expect(hoursInWords({ days: [1, 3, 4, 7], opens: '09:30', closes: '17:00' })).toBe('Mon, Wed to Thu, Sun, 9:30 AM to 5 PM IST');
+  });
+  it('today’s slots less than two hours away are closed; a taken one says taken', () => {
+    if (hours === null) throw new Error('the default hours are whole');
+    // 11:10 IST on a Monday.
+    const now = new Date('2027-01-04T05:40:00Z');
+    expect(istDay(now)).toBe('2027-01-04');
+    expect(isoWeekday('2027-01-04')).toBe(1);
+    const busy = [{ from: new Date('2027-01-04T08:30:00Z'), to: new Date('2027-01-04T09:00:00Z') }]; // 14:00–14:30 IST
+    const day = daySlots(hours, '2027-01-04', 30, busy, now);
+    expect(day.slice(0, 7).map((s) => [s.time, s.free, s.why])).toEqual([
+      ['10:00', false, 'too-soon'], ['10:30', false, 'too-soon'], ['11:00', false, 'too-soon'], ['11:30', false, 'too-soon'],
+      ['12:00', false, 'too-soon'], ['12:30', false, 'too-soon'], ['13:00', false, 'too-soon'],
+    ]);
+    expect(day.find((s) => s.time === '13:30')).toEqual({ time: '13:30', free: true });
+    expect(day.find((s) => s.time === '14:00')).toEqual({ time: '14:00', free: false, why: 'taken' });
+    // A 45-minute call at 13:30 would run into the taken half hour.
+    expect(daySlots(hours, '2027-01-04', 45, busy, now).find((s) => s.time === '13:30')).toEqual({ time: '13:30', free: false, why: 'taken' });
+    expect(dayClosed(hours, '2027-01-10', now)).toBe('closed-day');
+    expect(dayClosed(hours, '2027-01-03', now)).toBe('past');
+    expect(dayClosed(hours, '2027-03-06', now)).toBe('too-far');
+    expect(dayClosed(hours, '2027-03-05', now)).toBeNull();
+  });
+});
+
+describe('his character rows (0190)', () => {
+  it('leaves an unnamed row out, keeps a named one whole, and says which row is wrong', () => {
+    expect(parseCast([{ name: ' ', role: 'Lead' }, { name: 'VESNA', role: 'Lead', look: ' ', from: 10, to: 20 }]))
+      .toEqual([{ name: 'VESNA', role: 'Lead', from: 10, to: 20 }]);
+    expect(parseCast([{ name: 'VESNA' }])).toEqual([{ name: 'VESNA', role: 'Lead', from: 0, to: 100 }]);
+    expect(parseCast([{ name: 'VESNA', role: 'Hero' }])).toBe('VESNA: choose the role from the list.');
+    expect(parseCast([{ name: 'VESNA', from: 30, to: 20 }])).toBe('VESNA: “Appears in the film” runs from 0% to 100%, the start first.');
+    expect(parseCast([{ name: 'VESNA', age: 40 }])).toBe('A character row does not ask for age.');
+    expect(parseCast('VESNA')).toBe('The characters are a list of rows.');
   });
 });

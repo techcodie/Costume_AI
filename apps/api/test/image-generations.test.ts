@@ -16,6 +16,8 @@
  *   - a generation outlives its brief, and its picture cannot be deleted from
  *     under it.
  */
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import postgres from 'postgres';
@@ -24,6 +26,7 @@ import { migrate, resetSchema } from '@costume/db';
 
 import { buildServer } from '../src/app.js';
 import { pngSize } from '../src/images/png.js';
+import { pictureSize } from '../src/images/picture-type.js';
 import { swatchPng } from '../src/images/swatch.js';
 import { IMAGE_WORKSPACE_NOT_SET_UP, MARKS_ARE_NOT_COSTUME } from '../src/routes/image-generations.js';
 import { createS3Storage } from '../src/storage.js';
@@ -167,6 +170,75 @@ describe('drawing a brief', () => {
         else process.env[k] = was;
       }
     }
+  });
+});
+
+describe('on Cloudflare’s image model (IMAGE_PROVIDER=cloudflare), against a local stand-in', () => {
+  const VARS = ['IMAGE_PROVIDER', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_AI_TOKEN', 'CLOUDFLARE_API_BASE', 'CLOUDFLARE_IMAGE_PRICE_USD'] as const;
+  let saved: Record<string, string | undefined> = {};
+  const sent: string[] = [];
+  let server: Server;
+  /** The smallest bytes read as a 1024 × 1024 JPEG: SOI, one SOF0, EOI. */
+  const jpeg1024 = Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x04, 0x00, 0x04, 0x00, 0x03,
+    0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01, 0xff, 0xd9]);
+
+  beforeAll(async () => {
+    // Read here, not at collection: the file's own beforeAll has set IMAGE_PROVIDER=fake by now.
+    saved = Object.fromEntries(VARS.map((k) => [k, process.env[k]]));
+    server = createServer((req, res) => {
+      sent.push(req.url ?? '');
+      req.resume();
+      req.on('end', () => {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ result: { image: jpeg1024.toString('base64') }, success: true }));
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    process.env['IMAGE_PROVIDER'] = 'cloudflare';
+    process.env['CLOUDFLARE_ACCOUNT_ID'] = 'acct-test';
+    process.env['CLOUDFLARE_AI_TOKEN'] = 'cf-test-token-NOT-REAL-99';
+    process.env['CLOUDFLARE_API_BASE'] = `http://127.0.0.1:${(server.address() as AddressInfo).port}/client/v4`;
+    delete process.env['CLOUDFLARE_IMAGE_PRICE_USD'];
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    for (const k of VARS) {
+      const was = saved[k];
+      if (was === undefined) delete process.env[k];
+      else process.env[k] = was;
+    }
+  });
+
+  it('draws a brief from its words, keeps the JPEG as a JPEG, labels the model that drew it, and records the cost as unknown', async () => {
+    sent.length = 0;
+    const before = await imageSpend();
+    const r = await generate('brief-words', {});
+    expect(r.statusCode, r.body).toBe(201);
+    const body = r.json() as Generated;
+    expect(sent).toEqual(['/client/v4/accounts/acct-test/ai/run/@cf/black-forest-labs/flux-1-schnell']);
+    expect(body.generation).toMatchObject({
+      size: '1024', model: '@cf/black-forest-labs/flux-1-schnell', modelLabel: 'Cloudflare @cf/black-forest-labs/flux-1-schnell', costUsd: null,
+    });
+    const [f] = await owner<{ storage_key: string; content_type: string; original_name: string }[]>`
+      select storage_key, content_type, original_name from org_files where id = ${body.generation.fileId}::uuid`;
+    expect(f?.content_type).toBe('image/jpeg');
+    expect(f?.original_name).toMatch(/\.jpg$/);
+    expect(pictureSize(await storage.get(f?.storage_key ?? ''))).toEqual({ width: 1024, height: 1024 });
+    const [row] = await owner<{ cost_usd: string | null }[]>`select cost_usd from image_generations where id = ${body.generation.id}::uuid`;
+    expect(row?.cost_usd).toBeNull();
+    expect(await imageSpend()).toBe(before + 1);
+  });
+
+  it('refuses a brief with a reference picture in words, before anything is sent or spent', async () => {
+    sent.length = 0;
+    const before = await imageSpend();
+    const r = await generate('brief-ref', { marked: marked() });
+    expect(r.statusCode).toBe(409);
+    expect(r.json()).toMatchObject({ error: 'image_capability_missing' });
+    expect((r.json() as { message: string }).message).toMatch(/cannot take a reference picture/);
+    expect(sent).toEqual([]);
+    expect(await imageSpend()).toBe(before);
   });
 });
 

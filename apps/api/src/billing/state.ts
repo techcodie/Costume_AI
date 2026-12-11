@@ -1,25 +1,30 @@
 /**
- * WHERE AN ORGANISATION STANDS — Update 5, Prompt 11 (D14).
+ * WHERE AN ORGANISATION STANDS — Update 5, Prompt 11 (D14); Starter since 0192.
  *
  * Its subscription (one row per organisation, made by 0128's trigger), the
- * status that applies NOW, what it holds (the `org_usage` view), and the two
+ * plan that applies NOW, what it holds (the `org_usage` view), and the
  * refusals a plan makes:
  *
- *   402 read_only   a trial ended unpaid, payments stopped, or a cancelled
- *                   plan's period ran out. Every write is refused except
+ *   402 plan_limit  a production, a script, a file, a generation or a team
+ *                   seat would go past the plan's limit. The limit itself is
+ *                   allowed: on Starter the second production is made and the
+ *                   third refused. Nothing that exists is hidden or locked.
+ *   402 read_only   the studio is closing, or the platform team made it
+ *                   read-only (studioHold). Every write is refused except
  *                   billing, the person's own account, platform
  *                   administration and asking for help. Nothing is deleted.
- *   402 plan_limit  a production, a script, a file or a generation would go
- *                   past the plan's limit. The limit itself is allowed: on
- *                   Plus the fourth production is made and the fifth refused.
  *
- * A stored status lags time: `trialing` stays in the row after the trial's
- * end until something writes. So the status that applies is worked out here
- * from the row and the clock, and a request that finds the row behind brings
- * it up to date.
+ * A STUDIO WITH NO PAID PLAN IS ON STARTER, the free plan (sir's 10 December
+ * file): its trial ended unpaid, its plan ran out, or its payments stopped.
+ * It used to become read-only; now it keeps working within Starter's limits.
+ * A stored row lags time — `trialing` stays after the trial's end until
+ * something reads it — so the plan that applies is worked out here from the
+ * row and the clock, and the first request that finds a lapse moves the row
+ * to Starter (0192 moved every row that had already lapsed).
  */
 import type { OrgTx } from '../org-context.js';
-import { GB, LIMIT_WORDS, PLAN_NAMES, isPlanKey, limitsFor, type PlanKey, type PlanLimits } from './plans.js';
+import { readPlanNames } from './catalogue.js';
+import { CREDITS_PER_IMAGE, GB, LIMIT_WORDS, isCycle, isPaidPlan, isPlanKey, limitsFor, type CustomLimits, type Cycle, type PlanKey, type PlanLimits } from './plans.js';
 
 export const STATUSES = ['trialing', 'active', 'past_due', 'cancelled', 'read_only'] as const;
 export type Status = (typeof STATUSES)[number];
@@ -34,21 +39,23 @@ export interface Subscription {
   scheduledPlan: PlanKey | null;
   razorpaySubscriptionId: string | null;
   razorpayCustomerId: string | null;
-  customLimits: PlanLimits | null;
+  customLimits: CustomLimits | null;
   /** 0173 · gigabytes the platform team added on top of the plan (sir's CMS, Storage, Raise quota). */
   extraStorageGb: number | null;
+  /** 0192 · monthly or yearly; null until it is paid for. */
+  billingCycle: Cycle | null;
 }
 
 interface SubscriptionRow {
   plan: string; status: string; trial_ends_at: Date | null; current_period_start: Date | null; current_period_end: Date | null;
   cancel_at_period_end: boolean; scheduled_plan: string | null; razorpay_subscription_id: string | null;
-  razorpay_customer_id: string | null; custom_limits: PlanLimits | null; extra_storage_gb: number | null;
+  razorpay_customer_id: string | null; custom_limits: CustomLimits | null; extra_storage_gb: number | null; billing_cycle: string | null;
 }
 
 export async function readSubscription(tx: OrgTx): Promise<Subscription> {
   const [row] = await tx<SubscriptionRow[]>`
     select plan, status, trial_ends_at, current_period_start, current_period_end, cancel_at_period_end,
-           scheduled_plan, razorpay_subscription_id, razorpay_customer_id, custom_limits, extra_storage_gb
+           scheduled_plan, razorpay_subscription_id, razorpay_customer_id, custom_limits, extra_storage_gb, billing_cycle
     from subscriptions`;
   // 0128's trigger gives every organisation its row when the organisation is made.
   if (row === undefined) throw new Error('impossible: an organisation with no subscription row (0128 orgs_start_trial)');
@@ -67,32 +74,58 @@ export async function readSubscription(tx: OrgTx): Promise<Subscription> {
     razorpayCustomerId: row.razorpay_customer_id,
     customLimits: row.custom_limits,
     extraStorageGb: row.extra_storage_gb,
+    billingCycle: isCycle(row.billing_cycle) ? row.billing_cycle : null,
   };
 }
 
-/** Why an organisation is read-only, when it is. */
-export type ReadOnlyReason = 'trial_ended' | 'payments_stopped' | 'plan_ended';
-
-/** The status that applies at `now`, and why it is read-only if it is. */
-export function effectiveStatus(sub: Subscription, now: Date): { status: Status; reason: ReadOnlyReason | null } {
-  const past = (d: Date | null): boolean => d !== null && d.getTime() <= now.getTime();
-  if (sub.status === 'trialing' && past(sub.trialEndsAt)) return { status: 'read_only', reason: 'trial_ended' };
-  if (sub.status === 'cancelled' && (sub.currentPeriodEnd === null || past(sub.currentPeriodEnd))) return { status: 'read_only', reason: 'plan_ended' };
-  if (sub.status === 'active' && sub.cancelAtPeriodEnd && past(sub.currentPeriodEnd)) return { status: 'read_only', reason: 'plan_ended' };
-  if (sub.status === 'read_only') {
-    // Stored read-only: a trial that ran out has no payment; otherwise the payments stopped.
-    return { status: 'read_only', reason: sub.razorpaySubscriptionId === null ? 'trial_ended' : 'payments_stopped' };
-  }
-  return { status: sub.status, reason: null };
+/** Gigabytes of add-ons bought (0192 org_addons) whose month or year is running at `now`. */
+export async function addonStorageGb(tx: OrgTx, now: Date = new Date()): Promise<number> {
+  const [row] = await tx<{ gb: number }[]>`
+    select coalesce(sum(storage_gb), 0)::int as gb from org_addons where starts_at <= ${now} and ends_at > ${now}`;
+  return row?.gb ?? 0;
 }
 
-/** Brings a stored status that time has overtaken up to date. */
-async function settle(tx: OrgTx, sub: Subscription, now: Date): Promise<{ status: Status; reason: ReadOnlyReason | null }> {
-  const effective = effectiveStatus(sub, now);
-  if (effective.status === 'read_only' && sub.status !== 'read_only') {
-    await tx`update subscriptions set status = 'read_only', updated_at = now()`;
-  }
-  return effective;
+/** Why a studio no longer has the plan its row names: it is on Starter from now on. */
+export type LapseReason = 'trial_ended' | 'payments_stopped' | 'plan_ended';
+
+/** The lapse that applies at `now`, or null while the row's plan holds. Starter and Student never lapse. */
+export function lapseOf(sub: Subscription, now: Date): LapseReason | null {
+  if (sub.plan === 'starter' || sub.plan === 'student') return null;
+  const past = (d: Date | null): boolean => d !== null && d.getTime() <= now.getTime();
+  if (sub.status === 'trialing' && past(sub.trialEndsAt)) return 'trial_ended';
+  if (sub.status === 'cancelled' && (sub.currentPeriodEnd === null || past(sub.currentPeriodEnd))) return 'plan_ended';
+  if (sub.status === 'active' && sub.cancelAtPeriodEnd && past(sub.currentPeriodEnd)) return 'plan_ended';
+  // Stored read-only (Razorpay's `halted`, or a row from before 0192): a trial that ran out has no payment.
+  if (sub.status === 'read_only') return sub.razorpaySubscriptionId === null ? 'trial_ended' : 'payments_stopped';
+  return null;
+}
+
+/** A lapsed subscription as it is once on Starter. The Razorpay id stays, so a late payment still finds the studio. */
+function onStarter(sub: Subscription): Subscription {
+  return {
+    ...sub, plan: 'starter', status: 'active', trialEndsAt: null, currentPeriodStart: null, currentPeriodEnd: null,
+    cancelAtPeriodEnd: false, scheduledPlan: null, customLimits: null, billingCycle: null,
+  };
+}
+
+/**
+ * The subscription that applies now. The first request that finds a lapse
+ * moves the row to Starter, and says which lapse it was; every later one
+ * reads Starter from the row.
+ */
+export async function currentSubscription(tx: OrgTx, now: Date = new Date()): Promise<{ sub: Subscription; lapsed: LapseReason | null }> {
+  const sub = await readSubscription(tx);
+  const lapsed = lapseOf(sub, now);
+  if (lapsed === null) return { sub, lapsed: null };
+  await tx`
+    update subscriptions set plan = 'starter', status = 'active', trial_ends_at = null, current_period_start = null, current_period_end = null,
+      cancel_at_period_end = false, scheduled_plan = null, custom_limits = null, billing_cycle = null, updated_at = now()`;
+  return { sub: onStarter(sub), lapsed };
+}
+
+/** Whether the studio pays Razorpay for a plan now: a paid plan, its subscription, and payments not stopped. */
+export function isPaying(sub: Subscription): boolean {
+  return isPaidPlan(sub.plan) && sub.razorpaySubscriptionId !== null && (sub.status === 'active' || sub.status === 'past_due');
 }
 
 export interface Usage {
@@ -148,19 +181,20 @@ export function isWrite(method: string): boolean {
   return method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE';
 }
 
-export function readOnlySentence(plan: PlanKey, reason: ReadOnlyReason): string {
-  const name = PLAN_NAMES[plan];
-  const what = 'everything can still be viewed and exported, and nothing new can be made';
-  if (reason === 'trial_ended') return `Your ${name} trial has ended, so the studio is read-only: ${what}. Choose a plan to carry on. See Plans & pricing.`;
-  if (reason === 'payments_stopped') return `Payments for your ${name} plan stopped, so the studio is read-only: ${what}. Choose a plan again to carry on. See Plans & pricing.`;
-  return `Your ${name} plan has ended, so the studio is read-only: ${what}. Choose a plan to carry on. See Plans & pricing.`;
+/** What a studio's banner says the first time it is found on Starter after a lapse. `name` is the lapsed plan's. */
+export function lapseSentence(name: string, reason: LapseReason): string {
+  const now = 'so the studio is on Starter, the free plan: everything it holds stays, and only making more than Starter allows is refused. Choose a plan to carry on. See Plans & pricing.';
+  if (reason === 'trial_ended') return `Your ${name} trial has ended, ${now}`;
+  if (reason === 'payments_stopped') return `Payments for your ${name} plan stopped, ${now}`;
+  return `Your ${name} plan has ended, ${now}`;
 }
 
 /**
- * TWO MORE REASONS A STUDIO IS READ-ONLY (Update 5, Prompt 16; 0133), apart
- * from its plan: it is closing (16d — until the day, the owner can cancel), or
- * the platform team imposed read-only (16b). Either holds whatever the plan
- * says. Everything can still be viewed and exported; nothing is deleted.
+ * THE TWO REASONS A STUDIO IS READ-ONLY (Update 5, Prompt 16; 0133): it is
+ * closing (16d — until the day, the owner can cancel), or the platform team
+ * imposed read-only (16b). Either holds whatever the plan says. Everything
+ * can still be viewed and exported; nothing is deleted. A plan no longer
+ * makes a studio read-only: without one, it is on Starter.
  */
 export type StudioHold = { kind: 'closing'; scheduledFor: Date } | { kind: 'imposed' };
 
@@ -182,13 +216,9 @@ export function holdSentence(hold: StudioHold): string {
 }
 
 /** The 402 a write gets from a read-only organisation, or null to go ahead. */
-export async function readOnlyRefusal(tx: OrgTx, now: Date = new Date()): Promise<Refusal | null> {
+export async function readOnlyRefusal(tx: OrgTx): Promise<Refusal | null> {
   const hold = await studioHold(tx);
-  if (hold !== null) return refusal(READ_ONLY_ERROR, holdSentence(hold));
-  const sub = await readSubscription(tx);
-  const effective = await settle(tx, sub, now);
-  if (effective.status !== 'read_only' || effective.reason === null) return null;
-  return refusal(READ_ONLY_ERROR, readOnlySentence(sub.plan, effective.reason));
+  return hold === null ? null : refusal(READ_ONLY_ERROR, holdSentence(hold));
 }
 
 function gbWords(bytes: number): string {
@@ -196,11 +226,16 @@ function gbWords(bytes: number): string {
   return `${gb < 10 ? gb.toFixed(2) : gb.toFixed(1)} GB`;
 }
 
-/** "Your plan, Plus, allows 4 productions — you have 4. See Plans & pricing." */
-export function limitSentence(plan: PlanKey, key: keyof PlanLimits, limit: number, have: string): string {
+/** "Your plan, Starter, allows 2 productions — you have 2. See Plans & pricing." `name` is the catalogue's. */
+export function limitSentence(name: string, key: keyof PlanLimits, limit: number, have: string): string {
   const words = LIMIT_WORDS[key];
+  if (key === 'generations') {
+    // An allowance of images is stated in credits, as every screen states it; past it, the wallet pays.
+    const credits = limit * CREDITS_PER_IMAGE;
+    return `Your plan, ${name}, allows ${credits.toLocaleString('en-IN')} ${credits === 1 ? words.one : words.many} (${CREDITS_PER_IMAGE} an image) — you have used ${have}, and the wallet has too few credits. Top up on Payments, or see Plans & pricing.`;
+  }
   const allowed = key === 'storageGb' ? `${limit} ${words.many}` : `${limit.toLocaleString('en-IN')} ${limit === 1 ? words.one : words.many}`;
-  return `Your plan, ${PLAN_NAMES[plan]}, allows ${allowed} — you have ${have}. See Plans & pricing.`;
+  return `Your plan, ${name}, allows ${allowed} — you have ${have}. See Plans & pricing.`;
 }
 
 export type LimitKind = 'productions' | 'scripts' | 'generations' | 'storage';
@@ -208,27 +243,90 @@ export type LimitKind = 'productions' | 'scripts' | 'generations' | 'storage';
 /**
  * The 402 a creation gets when it would pass the plan's limit, or null.
  * `adding` is how many of the thing this request makes — or, for storage, how
- * many bytes it keeps.
+ * many bytes it keeps. A plan that limits none of a thing (null) refuses none.
  */
 export async function limitRefusal(tx: OrgTx, kind: LimitKind, adding: number): Promise<Refusal | null> {
-  const sub = await readSubscription(tx);
+  const { sub } = await currentSubscription(tx);
   const limits = limitsFor(sub.plan, sub.customLimits);
   const usage = await readUsage(tx);
   if (kind === 'storage') {
-    const gb = limits.storageGb + (sub.extraStorageGb ?? 0);
+    // The plan's, the platform team's (0173) and the add-ons running now (0192).
+    const gb = limits.storageGb + (sub.extraStorageGb ?? 0) + await addonStorageGb(tx);
     const allowed = gb * GB;
     if (usage.storageBytes + adding <= allowed) return null;
-    return refusal(PLAN_LIMIT_ERROR, limitSentence(sub.plan, 'storageGb', gb, gbWords(usage.storageBytes)));
+    return refusal(PLAN_LIMIT_ERROR, limitSentence((await readPlanNames(tx))[sub.plan], 'storageGb', gb, gbWords(usage.storageBytes)));
   }
   const have = usage[kind];
   const limit = limits[kind];
-  if (have + adding <= limit) return null;
-  return refusal(PLAN_LIMIT_ERROR, limitSentence(sub.plan, kind, limit, have.toLocaleString('en-IN')));
+  if (limit === null || have + adding <= limit) return null;
+  const said = kind === 'generations' ? `${(have * CREDITS_PER_IMAGE).toLocaleString('en-IN')}` : have.toLocaleString('en-IN');
+  return refusal(PLAN_LIMIT_ERROR, limitSentence((await readPlanNames(tx))[sub.plan], kind, limit, said));
+}
+
+/** Seats running now from add-ons bought (0192 org_addons): designer seats and viewer seats. */
+export async function addonSeats(tx: OrgTx, now: Date = new Date()): Promise<{ seats: number; viewers: number }> {
+  const [row] = await tx<{ seats: number; viewers: number }[]>`
+    select coalesce(sum(seats), 0)::int as seats, coalesce(sum(viewers), 0)::int as viewers from org_addons where starts_at <= ${now} and ends_at > ${now}`;
+  return { seats: row?.seats ?? 0, viewers: row?.viewers ?? 0 };
+}
+
+/** A role that takes a team seat: the owner, an admin, a designer. A viewer takes a viewer seat; a guest takes none. */
+export const SEAT_ROLES: readonly string[] = ['owner', 'admin', 'designer'];
+
+export interface SeatCount {
+  /** The plan's team seats plus designer seats bought; null when the plan limits none. */
+  seats: number | null;
+  /** Viewer seats bought. */
+  viewerSeats: number;
+  /** Members in a team seat (owner, admin, designer). */
+  team: number;
+  viewers: number;
+  /** Team seats taken: the team, and every viewer past the viewer seats bought. */
+  used: number;
+}
+
+/** Team seats taken by `team` members and `viewers` viewers, given `viewerSeats` bought: a viewer with no viewer seat takes a team seat. */
+export function seatsUsed(team: number, viewers: number, viewerSeats: number): number {
+  return team + Math.max(0, viewers - viewerSeats);
+}
+
+export async function seatCount(tx: OrgTx, now: Date = new Date()): Promise<SeatCount> {
+  const { sub } = await currentSubscription(tx, now);
+  const limits = limitsFor(sub.plan, sub.customLimits);
+  const bought = await addonSeats(tx, now);
+  const [m] = await tx<{ team: number; viewers: number }[]>`
+    select count(*) filter (where role = any(${SEAT_ROLES as string[]}))::int as team, count(*) filter (where role = 'viewer')::int as viewers from memberships`;
+  const team = m?.team ?? 0;
+  const viewers = m?.viewers ?? 0;
+  return { seats: limits.seats === null ? null : limits.seats + bought.seats, viewerSeats: bought.viewers, team, viewers, used: seatsUsed(team, viewers, bought.viewers) };
+}
+
+/**
+ * The 402 a role change gets when it would take a team seat the studio does
+ * not have, or null. Only a change that takes MORE seats is refused: a studio
+ * over its seats keeps every member it has and may move them to fewer seats.
+ * `offers` are the seats sold (billing_extras), for the sentence.
+ */
+export async function seatRefusal(tx: OrgTx, from: string, to: string, offers: { designerMinor: number | null; viewerMinor: number | null }): Promise<Refusal | null> {
+  const c = await seatCount(tx);
+  if (c.seats === null) return null;
+  const team = c.team - (SEAT_ROLES.includes(from) ? 1 : 0) + (SEAT_ROLES.includes(to) ? 1 : 0);
+  const viewers = c.viewers - (from === 'viewer' ? 1 : 0) + (to === 'viewer' ? 1 : 0);
+  const after = seatsUsed(team, viewers, c.viewerSeats);
+  if (after <= c.seats || after <= c.used) return null;
+  const { sub } = await currentSubscription(tx);
+  const name = (await readPlanNames(tx))[sub.plan];
+  const rupees = (minor: number): string => `₹${(minor / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+  const buy = to === 'viewer'
+    ? [offers.viewerMinor === null ? null : `a viewer seat for ${rupees(offers.viewerMinor)} a month`, offers.designerMinor === null ? null : `a designer seat for ${rupees(offers.designerMinor)}`]
+    : [offers.designerMinor === null ? null : `a designer seat for ${rupees(offers.designerMinor)} a month`];
+  const offered = buy.filter((b): b is string => b !== null);
+  const seats = `${c.seats.toLocaleString('en-IN')} team ${c.seats === 1 ? 'seat' : 'seats'}`;
+  const tail = offered.length === 0 ? 'See Plans & pricing.' : `Add ${offered.join(', or ')} on Payments, or see Plans & pricing.`;
+  return refusal(PLAN_LIMIT_ERROR, `Your plan, ${name}, has ${seats}, and ${c.used.toLocaleString('en-IN')} ${c.used === 1 ? 'is' : 'are'} in use. ${tail}`);
 }
 
 /** Whole days left until `end`, counted up: 14 on the day a trial starts. */
 export function daysLeft(end: Date, now: Date): number {
   return Math.max(0, Math.ceil((end.getTime() - now.getTime()) / 86_400_000));
 }
-
-export { settle as settleStatus };

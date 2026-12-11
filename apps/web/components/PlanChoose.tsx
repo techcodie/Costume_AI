@@ -2,52 +2,33 @@
 
 /**
  * "Choose <Plan> →" — preview36's `planPick`, with a real payment behind it
- * (Update 5, Prompt 11; D14).
+ * (Update 5, Prompt 11; D14), monthly or yearly (0192, sir's 10 December
+ * "Yearly · 2 months free").
  *
  * The design opens "Switch to <Plan>" with the price and limits and asks to
  * confirm. Here the confirmation also says what will happen, truthfully:
  *
  *   checkout   the first payment, through Razorpay Checkout: the server makes
- *              the subscription, the page loads Razorpay's checkout.js, and
- *              the signed payment comes back to the server to be checked
- *              before the plan changes.
+ *              the subscription for the cycle chosen, the page loads
+ *              Razorpay's checkout.js, and the signed payment comes back to
+ *              the server to be checked before the plan changes.
  *   change     an upgrade applies now (Razorpay charges the difference for
- *              the rest of the period); a downgrade applies at the period's end.
+ *              the rest of the period); a downgrade applies at the period's
+ *              end. A change keeps the cycle the studio pays on.
  *   current    "Your plan", disabled, as the design draws it.
  *   disabled   the server's sentence for why not (payments not set up, the
  *              Student plan is free, the plan could not be read).
  */
 import { useState } from 'react';
 
-import type { PlanLimits } from '../lib/plans';
-import { dayWords } from '../lib/plans';
+import { dayWords, limitsLine, rupeesShort, type ChooseMode, type Cycle, type PlanLimits } from '../lib/plans';
+import { loadCheckout, type RazorpayConstructor } from '../lib/razorpay-checkout';
 import { FeatureOff } from './FeatureOff';
 import { isOff, useFeatures } from '../lib/features';
 
-export type ChooseMode = 'checkout' | 'change' | 'current' | 'disabled';
+export type { ChooseMode };
 
 interface RazorpayResponse { razorpay_payment_id: string; razorpay_subscription_id: string; razorpay_signature: string }
-interface RazorpayInstance { open(): void; on?(event: string, handler: (r: { error?: { description?: string } }) => void): void }
-type RazorpayConstructor = new (options: Record<string, unknown>) => RazorpayInstance;
-
-declare global {
-  interface Window { Razorpay?: RazorpayConstructor }
-}
-
-const RANK: Record<string, number> = { plus: 0, gold: 1, platinum: 2 };
-
-/** checkout.js, once per page: the URL the server names (Razorpay's own, or the local fake in tests). */
-function loadCheckout(src: string): Promise<RazorpayConstructor> {
-  if (window.Razorpay !== undefined) return Promise.resolve(window.Razorpay);
-  return new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = src;
-    script.async = true;
-    script.onload = () => (window.Razorpay === undefined ? reject(new Error('no Razorpay')) : resolve(window.Razorpay));
-    script.onerror = () => reject(new Error('checkout.js did not load'));
-    document.head.appendChild(script);
-  });
-}
 
 async function post<T>(path: string, body: unknown): Promise<{ ok: boolean; body: T & { message?: string; error?: string } }> {
   const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
@@ -55,11 +36,16 @@ async function post<T>(path: string, body: unknown): Promise<{ ok: boolean; body
   return { ok: r?.ok === true, body: parsed ?? ({ message: 'The server did not answer. Nothing was changed; try again.' } as T & { message?: string }) };
 }
 
-export function PlanChoose({ plan, mode, why, currentKey, periodEnd, gstPercent }: {
-  plan: { key: string; name: string; priceInr: number; withGst: string; limits: PlanLimits };
+const per = (cycle: Cycle): string => (cycle === 'yearly' ? 'year' : 'month');
+
+export function PlanChoose({ plan, cycle, mode, why, upgrade, periodEnd, gstPercent }: {
+  /** `priceMinor` and `withGst` are the price for `cycle`: before GST in paise, and with GST as words. */
+  plan: { key: string; name: string; priceMinor: number; withGst: string; limits: PlanLimits };
+  cycle: Cycle;
   mode: ChooseMode;
   why: string | null;
-  currentKey: string | null;
+  /** For a change: whether it is an upgrade, by the server's own rule (the monthly price). */
+  upgrade: boolean;
   periodEnd: string | null;
   gstPercent: number;
 }): React.ReactElement {
@@ -85,9 +71,8 @@ export function PlanChoose({ plan, mode, why, currentKey, periodEnd, gstPercent 
     );
   }
 
-  const upgrade = currentKey !== null && (RANK[plan.key] ?? 0) > (RANK[currentKey] ?? 0);
   const when = mode === 'checkout'
-    ? `You will pay ${plan.withGst} a month (₹${plan.priceInr.toLocaleString('en-IN')} + ${gstPercent}% GST) through Razorpay, and get a GST invoice for each payment.`
+    ? `You will pay ${plan.withGst} a ${per(cycle)} (${rupeesShort(plan.priceMinor)} + ${gstPercent}% GST) through Razorpay, and get a GST invoice for each payment.`
     : upgrade
       ? 'It applies now. Razorpay charges the difference for the rest of this period.'
       : `It applies at the end of this period${periodEnd === null ? '' : `, on ${dayWords(periodEnd)}`}. Until then you keep your current plan.`;
@@ -96,13 +81,13 @@ export function PlanChoose({ plan, mode, why, currentKey, periodEnd, gstPercent 
     setBusy(true);
     setProblem(null);
     if (mode === 'change') {
-      const r = await post<{ change?: string }>('/api/billing/change', { plan: plan.key });
+      const r = await post<{ change?: string }>('/api/billing/change', { plan: plan.key, cycle });
       if (!r.ok) { setProblem(r.body.message ?? r.body.error ?? 'The plan was not changed.'); setBusy(false); return; }
       setDone(r.body.change === 'now' ? `You are on ${plan.name} now.` : `Your plan changes to ${plan.name} at the end of this period.`);
       window.location.reload();
       return;
     }
-    const started = await post<{ checkoutUrl?: string; options?: Record<string, unknown> }>('/api/billing/checkout', { plan: plan.key });
+    const started = await post<{ checkoutUrl?: string; options?: Record<string, unknown> }>('/api/billing/checkout', { plan: plan.key, cycle });
     if (!started.ok || started.body.checkoutUrl === undefined || started.body.options === undefined) {
       setProblem(started.body.message ?? started.body.error ?? 'The payment could not be started.');
       setBusy(false);
@@ -132,13 +117,13 @@ export function PlanChoose({ plan, mode, why, currentKey, periodEnd, gstPercent 
 
   return (
     <>
-      <button type="button" className="button button--gold plan__go" onClick={() => { setOpen(true); setProblem(null); }} disabled={busy} data-testid="plan-choose" data-mode={mode}>
+      <button type="button" className="button button--gold plan__go" onClick={() => { setOpen(true); setProblem(null); }} disabled={busy} data-testid="plan-choose" data-mode={mode} data-cycle={cycle}>
         Choose {plan.name} <span aria-hidden="true">→</span>
       </button>
       {open ? (
         <div className="plan__confirm" role="dialog" aria-modal="false" aria-labelledby={`plan-confirm-${plan.key}`} data-testid="plan-confirm">
           <h5 id={`plan-confirm-${plan.key}`}>Switch to {plan.name}</h5>
-          <p>₹{plan.priceInr.toLocaleString('en-IN')} / month + GST · {plan.limits.storageGb} GB · {plan.limits.generations.toLocaleString('en-IN')} image generations · {plan.limits.scripts} scripts · {plan.limits.productions} projects</p>
+          <p>{rupeesShort(plan.priceMinor)} / {per(cycle)} + GST · {limitsLine(plan.limits)}</p>
           <p className="know__hint" data-testid="plan-confirm-when">{when}</p>
           {problem === null ? null : <p className="tlib__error" role="alert" data-testid="plan-problem">{problem}</p>}
           {done === null ? null : <p className="know__hint" role="status" data-testid="plan-done">{done}</p>}

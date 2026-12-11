@@ -16,11 +16,18 @@
  * closed with `additionalProperties: false`, every property required. Lengths
  * and counts are enforced here instead, after the answer arrives.
  */
-import { completeJsonAnthropic, type Effort, type StructuredCallResult } from './providers/anthropic.js';
+import type { Effort } from './providers/anthropic.js';
+import { completeStructured } from './structured.js';
+import type { StructuredCallResult } from './structured-types.js';
 
 export interface Capability {
   /** The name the pack and the build log use. */
-  name: 'research.answer' | 'ask.reply' | 'video.analysis' | 'video.speakers' | 'video.script';
+  name: 'research.answer' | 'ask.reply' | 'video.analysis' | 'video.speakers' | 'video.script' | 'video.garments';
+  /**
+   * The Anthropic model. Under LLM_PROVIDER=compat the compatible service's
+   * LLM_MODEL answers instead (structured.ts); `effort` is Anthropic's and is
+   * not sent there.
+   */
   model: string;
   effort: Effort;
   /** A hard limit on thinking plus the answer (thinking counts toward it). */
@@ -43,7 +50,9 @@ export const ASK_REPLY: Capability = {
 
 /**
  * The name a person reads for a model id. A dated snapshot reads as its model;
- * the fake says that nothing ran.
+ * the fake says that nothing ran. Any other id — a compatible service's
+ * `llama-3.3-70b-versatile`, `gemini-2.5-flash` — is shown AS IT IS: the id the
+ * response named is the most exact thing anybody can say about what answered.
  */
 export function modelLabel(model: string): string {
   if (model === 'fake') return 'the FAKE provider (no model ran)';
@@ -160,17 +169,14 @@ export function checkResearchAnswer(json: unknown, labels: readonly string[]): {
   return problems.length > 0 ? { ok: false, problems } : { ok: true, value: { paragraphs, unanswerable: raw.unanswerable } };
 }
 
-/** Ask Claude Sonnet 5.5 to answer from these sources (at most 12, labelled S1…). */
+/** Ask the active text model (claude-sonnet-5-5 on Anthropic) to answer from these sources (at most 12, labelled S1…). */
 export async function runResearchAnswer(question: string, sources: readonly ResearchSourceInput[], signal?: AbortSignal): Promise<CapabilityOutcome<ResearchAnswer>> {
   const labels = sources.map((s) => s.label);
-  const call = await completeJsonAnthropic({
-    model: RESEARCH_ANSWER.model,
+  const call = await completeStructured({
+    capability: RESEARCH_ANSWER,
     system: RESEARCH_ANSWER_SYSTEM,
     user: renderResearchQuestion(question, sources),
-    schemaName: RESEARCH_ANSWER.schemaName,
     schema: researchAnswerSchema(labels),
-    maxOutputTokens: RESEARCH_ANSWER.maxOutputTokens,
-    effort: RESEARCH_ANSWER.effort,
     ...(signal === undefined ? {} : { signal }),
   });
   if (call.providerError !== undefined) return { kind: 'refused', problems: [call.providerError], call };
@@ -267,16 +273,13 @@ export function checkAskReply(json: unknown, hrefs: ReadonlySet<string>): { ok: 
   };
 }
 
-/** Ask Claude Haiku 5.5 a question about the app, from the app's guides only. */
+/** Ask the active text model (claude-haiku-5-5 on Anthropic) a question about the app, from the app's guides only. */
 export async function runAskReply(message: string, history: readonly AskTurn[], guide: AskGuide, signal?: AbortSignal): Promise<CapabilityOutcome<AskReply & { droppedGoTo: string | null }>> {
-  const call = await completeJsonAnthropic({
-    model: ASK_REPLY.model,
+  const call = await completeStructured({
+    capability: ASK_REPLY,
     system: renderAskSystem(guide),
     user: renderAskUser(message, history),
-    schemaName: ASK_REPLY.schemaName,
     schema: askReplySchema(),
-    maxOutputTokens: ASK_REPLY.maxOutputTokens,
-    effort: ASK_REPLY.effort,
     ...(signal === undefined ? {} : { signal }),
   });
   if (call.providerError !== undefined) return { kind: 'refused', problems: [call.providerError], call };

@@ -40,7 +40,11 @@ interface JobRow {
 /** "Transcribed by OpenAI whisper-1 on 22 Nov 2026" — what the sheet's footer says. */
 export function transcribedLabel(provider: string, model: string, finishedAt: Date): string {
   const on = finishedAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-  const by = provider === 'fake' ? 'the FAKE transcriber (no speech service ran)' : provider === 'openai' ? `OpenAI ${model}` : `${provider} ${model}`;
+  const by = provider === 'fake' ? 'the FAKE transcriber (no speech service ran)'
+    : provider === 'openai' ? `OpenAI ${model}`
+      // The model's own id, and which kind of service ran it: the base URL is not kept with the job.
+      : provider === 'compat' ? `${model} (an OpenAI-compatible speech service)`
+        : `${provider} ${model}`;
   return `Transcribed by ${by} on ${on}`;
 }
 

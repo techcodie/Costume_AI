@@ -50,7 +50,7 @@ export default async function AboutUs(): Promise<React.ReactElement> {
         <p className="sv-ab-lead sv-rv sv-d2">CostumeAI Studio is a workspace for costume designers, production houses and the people who make their work real — from script breakdown and AI research to budgets, fittings and approvals.</p>
         <div className="sv-ab-cta sv-rv sv-d3">
           <a className="sv-btn sv-a" href="#who" data-testid="about-explore">Explore the story →</a>
-          <Link className="sv-btn sv-gh sv-a" href="/care" data-testid="about-consult">Consult us</Link>
+          <Link className="sv-btn sv-gh sv-a" href="/consult/ask" data-testid="about-consult">Consult us</Link>
         </div>
         <div className="sv-ab-stats sv-rv sv-d3" data-testid="about-stats">
           <Stat n={CONTENT_TYPE_COUNT} label="Content types" stat="content-types" />

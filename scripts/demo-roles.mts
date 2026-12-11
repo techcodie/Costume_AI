@@ -91,6 +91,11 @@ async function user(tx: Tx, email: string, name: string, persona: string, hash: 
 async function ownStudio(tx: Tx, own: (typeof OWN)[keyof typeof OWN], userId: string): Promise<void> {
   await tx`select set_config('app.current_org', ${own.orgId}, true)`;
   await tx`insert into orgs (id, org_id, name, source) values (${own.orgId}::uuid, ${own.orgId}::uuid, ${own.name}, 'demo') on conflict do nothing`;
+  // On Production House, as 0192 puts every sample-data studio, so the demo does not fall to Starter when its trial ends.
+  await tx`
+    update subscriptions set plan = 'platinum', status = 'active', trial_ends_at = null, custom_limits = null,
+      scheduled_plan = null, cancel_at_period_end = false, updated_at = now()
+    where org_id = ${own.orgId}::uuid and razorpay_subscription_id is null and plan in ('plus', 'gold', 'platinum', 'starter')`;
   await tx`insert into memberships (org_id, user_id, role) values (${own.orgId}::uuid, ${userId}::uuid, 'admin') on conflict (org_id, user_id) do nothing`;
   await tx`insert into projects (id, org_id, title, created_by) values (${own.projectId}::uuid, ${own.orgId}::uuid, ${own.project}, ${userId}::uuid) on conflict (id) do nothing`;
 }

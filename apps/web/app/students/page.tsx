@@ -44,10 +44,12 @@ import { PageShell } from '../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { StudentAssignments } from '../../components/StudentAssignments';
 import { StudentHero } from '../../components/StudentsWorkspace';
+import { EnrolmentPanel, RegistrationsForYouPanel } from '../../components/students/RegistrationPanels';
 import { NewProjectDialog } from '../../components/NewProjectDialog';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 import { loadProjectRows } from '../../lib/project-profile';
 import type { MoodboardListResponse, StudyBoardListResponse } from '../../lib/api';
+import type { QueueResponse, QueueRow, RegistrationView } from '../../lib/student-registration';
 
 export const dynamic = 'force-dynamic';
 
@@ -105,24 +107,46 @@ async function loadReferenceCount(session: { token: string; orgId: string; proje
   }
 }
 
+/** The student's own registration in this studio (0191), and every registration that has reached them to decide. */
+async function loadRegistrations(session: { token: string; orgId: string; projectId: string }): Promise<
+  { view: RegistrationView | null; forMe: QueueRow[]; unreachable: boolean }
+> {
+  try {
+    const [mine, queue] = await Promise.all([
+      apiFetch<RegistrationView>(session, '/v1/students/registration'),
+      apiFetch<QueueResponse>(session, '/v1/students/registrations?status=all'),
+    ]);
+    return {
+      view: mine.ok ? mine.body : null,
+      forMe: queue.ok ? queue.body.registrations : [],
+      unreachable: unreadable(mine) || unreadable(queue),
+    };
+  } catch {
+    return { view: null, forMe: [], unreachable: true };
+  }
+}
+
 export default async function StudentsHome(): Promise<React.ReactElement> {
   const session = await readSession();
 
   let project: ProjectRow | null = null;
   let referenceCount: number | null = null;
   let study: { boards: number | null; pins: number | null } = { boards: null, pins: null };
+  let registrations: { view: RegistrationView | null; forMe: QueueRow[] } = { view: null, forMe: [] };
   let anyUnreachable = false;
 
   if (session !== null) {
-    const [projectResult, referenceResult, studyResult] = await Promise.all([
+    const [projectResult, referenceResult, studyResult, registrationResult] = await Promise.all([
       loadCurrentProject(session),
       loadReferenceCount(session),
       loadStudyCounts(session),
+      loadRegistrations(session),
     ]);
+    registrations = { view: registrationResult.view, forMe: registrationResult.forMe };
     project = projectResult.project;
     referenceCount = referenceResult.count;
     study = { boards: studyResult.boards, pins: studyResult.pins };
-    anyUnreachable = projectResult.unreachable || referenceResult.unreachable || studyResult.unreachable;
+    anyUnreachable = projectResult.unreachable || referenceResult.unreachable || studyResult.unreachable || registrationResult.unreachable;
   }
 
   return (
@@ -142,6 +166,9 @@ export default async function StudentsHome(): Promise<React.ReactElement> {
         {anyUnreachable ? (
           <ApiUnreachable what="an empty production or reference count here could mean either a quiet class or a service that is actually down, and only one of those is honest to show." />
         ) : null}
+
+        <EnrolmentPanel view={registrations.view} />
+        <RegistrationsForYouPanel rows={registrations.forMe} />
 
         <section className="panel" data-testid="students-current-project">
           <div className="panel__eyebrow">YOUR CURRENT PRODUCTION</div>

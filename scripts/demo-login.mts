@@ -3,8 +3,9 @@
  *
  *     DATABASE_URL=… DEMO_EMAIL=… DEMO_PASSWORD=… pnpm demo:login
  *     DATABASE_URL=… DEMO_STUDENT_EMAIL=… DEMO_STUDENT_PASSWORD=… pnpm demo:login
+ *     DATABASE_URL=… DEMO_STUDENT_EMAIL=… DEMO_TEACHER_EMAIL=… DEMO_STUDENT_PASSWORD=… pnpm demo:login
  *
- * Either pair, or both together.
+ * Either pair, or both together; the teacher only with the student.
  *
  * ── THE DESIGNER DEMO (DEMO_EMAIL) ──
  *
@@ -43,6 +44,25 @@
  *      then `seedStudentDraft` for the assignment in progress). The studio is
  *      `source = 'demo'`, so every screen says it is sample data.
  *
+ * ── THE TEACHER DEMO (DEMO_TEACHER_EMAIL, with DEMO_STUDENT_EMAIL) ──
+ *
+ * A student's registration with the class (0191) waits for the teacher it
+ * names, so the approve flow needs a teacher who can sign in. With
+ * DEMO_TEACHER_EMAIL set as well, the student run also makes:
+ *
+ *   1. a TEACHER ACCOUNT — DEMO_TEACHER_EMAIL, confirmed, a designer, and a
+ *      `designer` member of the class studio (a teacher there, as the invented
+ *      one is; never its owner, so a demo visitor cannot close or hand over the
+ *      studio) — with its password set to DEMO_TEACHER_PASSWORD
+ *      (DEMO_STUDENT_PASSWORD, then DEMO_PASSWORD, when it is not set);
+ *   2. the demo student's registration with the class, sent and PENDING, naming
+ *      that teacher, with a drawn ID card as its file (`seedStudentRegistration`),
+ *      once: what the people using the demo decide is left as they left it.
+ *
+ * The teacher signs in, opens /students/registrations (the link the
+ * registration's mail carries), and approves or declines; the student's
+ * sign-in then reads the decision.
+ *
  * ── IT WAITS FOR THE REAL OWNER ──
  *
  * While no account has a password, the API signs in the configured bootstrap
@@ -53,8 +73,8 @@
  * bootstrap owner to wait for (a development database).
  *
  * It also refuses an email that belongs to an account outside its demo studio,
- * the same address for both demos, and a password shorter than twelve
- * characters. Nothing is printed but what was done: never a password.
+ * the same address for two demos, a teacher without the student, and a
+ * password shorter than twelve characters. Nothing is printed but what was done: never a password.
  */
 import { randomBytes } from 'node:crypto';
 import process from 'node:process';
@@ -69,7 +89,7 @@ import { seedDemo } from './seed-demo.mts';
 import { demoMou } from './seed-demo-fill.mts';
 import { demoVideo } from './seed-demo-video.mts';
 import { seedLookStudio } from './seed-look-studio.mts';
-import { STUDENT_DEMO, seedStudentContent, seedStudentDraft, seedStudentStudio } from './seed-demo-student.mts';
+import { STUDENT_DEMO, seedStudentContent, seedStudentDraft, seedStudentRegistration, seedStudentStudio } from './seed-demo-student.mts';
 
 class Refused extends Error {}
 
@@ -78,9 +98,13 @@ const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 /** One demo sign-in asked for: its email, its password and the studio it belongs to. */
 interface Wanted { email: string; password: string; name: string; orgId: string }
 
-function wanted(): { designer: Wanted | null; student: Wanted | null } {
+function wanted(): { designer: Wanted | null; student: Wanted | null; teacher: Wanted | null } {
   const designerEmail = (process.env['DEMO_EMAIL'] ?? '').trim().toLowerCase();
   const studentEmail = (process.env['DEMO_STUDENT_EMAIL'] ?? '').trim().toLowerCase();
+  const teacherEmail = (process.env['DEMO_TEACHER_EMAIL'] ?? '').trim().toLowerCase();
+  if (teacherEmail !== '' && studentEmail === '') {
+    throw new Refused('DEMO_TEACHER_EMAIL approves the student demo\'s registration, so set DEMO_STUDENT_EMAIL in the same run.');
+  }
   if (designerEmail === '' && studentEmail === '') {
     throw new Refused('Set DEMO_EMAIL (the designer demo), DEMO_STUDENT_EMAIL (the student demo), or both.');
   }
@@ -96,6 +120,12 @@ function wanted(): { designer: Wanted | null; student: Wanted | null } {
     name: (process.env['DEMO_STUDENT_NAME'] ?? '').trim() || 'Demo student',
     orgId: STUDENT_DEMO.orgId,
   };
+  const teacher = teacherEmail === '' ? null : {
+    email: teacherEmail,
+    password: process.env['DEMO_TEACHER_PASSWORD'] ?? process.env['DEMO_STUDENT_PASSWORD'] ?? process.env['DEMO_PASSWORD'] ?? '',
+    name: (process.env['DEMO_TEACHER_NAME'] ?? '').trim() || 'Demo teacher',
+    orgId: STUDENT_DEMO.orgId,
+  };
   if (designer !== null) {
     if (!EMAIL.test(designer.email)) throw new Refused('DEMO_EMAIL is not an email address.');
     if (designer.password.length < 12) throw new Refused('DEMO_PASSWORD must be at least twelve characters.');
@@ -109,11 +139,23 @@ function wanted(): { designer: Wanted | null; student: Wanted | null } {
   if (designer !== null && student !== null && designer.email === student.email) {
     throw new Refused('DEMO_EMAIL and DEMO_STUDENT_EMAIL are the same address; a person is a designer or a student here, so choose two.');
   }
-  return { designer, student };
+  if (teacher !== null) {
+    if (!EMAIL.test(teacher.email)) throw new Refused('DEMO_TEACHER_EMAIL is not an email address.');
+    if (teacher.password.length < 12) {
+      throw new Refused('DEMO_TEACHER_PASSWORD (or DEMO_STUDENT_PASSWORD, then DEMO_PASSWORD, when it is not set) must be at least twelve characters.');
+    }
+    if (teacher.email === student?.email || teacher.email === designer?.email) {
+      throw new Refused('DEMO_TEACHER_EMAIL is the address of another demo; the teacher is a person of their own, so choose another.');
+    }
+  }
+  return { designer, student, teacher };
 }
 
-/** Make or update one demo account: confirmed, with its persona, an admin of its studio, with this password. */
-async function account(ownerUrl: string, who: Wanted, persona: 'designer' | 'student'): Promise<string> {
+/**
+ * Make or update one demo account: confirmed, with its persona, a member of its studio (an admin, or for the
+ * teacher a designer), with this password. A membership already there keeps its role.
+ */
+async function account(ownerUrl: string, who: Wanted, persona: 'designer' | 'student', role: 'admin' | 'designer' = 'admin'): Promise<string> {
   const hash = await hashPassword(who.password, randomBytes(16));
   const sql = postgres(ownerUrl, { max: 1, onnotice: () => {} });
   try {
@@ -128,7 +170,7 @@ async function account(ownerUrl: string, who: Wanted, persona: 'designer' | 'stu
         update users set persona = coalesce(persona, ${persona}), email_verified_at = coalesce(email_verified_at, now())
         where id = ${user.id}::uuid`;
       await tx`
-        insert into memberships (org_id, user_id, role) values (${who.orgId}::uuid, ${user.id}::uuid, 'admin')
+        insert into memberships (org_id, user_id, role) values (${who.orgId}::uuid, ${user.id}::uuid, ${role})
         on conflict (org_id, user_id) do nothing`;
       await tx`select app.auth_set_password(${user.id}::uuid, ${hash})`;
       return user.id;
@@ -141,7 +183,7 @@ async function account(ownerUrl: string, who: Wanted, persona: 'designer' | 'stu
 async function main(): Promise<void> {
   const pgPort = process.env['POSTGRES_PORT'] ?? '5432';
   const ownerUrl = (process.env['DATABASE_URL'] ?? `postgres://costume:costume@localhost:${pgPort}/costume`).trim();
-  const { designer, student } = wanted();
+  const { designer, student, teacher } = wanted();
 
   const sql = postgres(ownerUrl, { max: 1, onnotice: () => {} });
   try {
@@ -153,7 +195,7 @@ async function main(): Promise<void> {
         + '  first, then run this again. On a development database with no owner to wait for, set DEMO_FIRST=1.',
       );
     }
-    for (const [who, variable] of [[designer, 'DEMO_EMAIL'], [student, 'DEMO_STUDENT_EMAIL']] as const) {
+    for (const [who, variable] of [[designer, 'DEMO_EMAIL'], [student, 'DEMO_STUDENT_EMAIL'], [teacher, 'DEMO_TEACHER_EMAIL']] as const) {
       if (who === null) continue;
       const [taken] = await sql<{ id: string }[]>`
         select u.id::text from users u
@@ -209,6 +251,11 @@ async function main(): Promise<void> {
       await seedStudentContent(sql2, storage, storageKeyFor, { student: studentId, ...people }, log);
       await seedStudentDraft(sql2, studentId, log);
       log(`demo student sign-in: ${student.email} signs in to "${STUDENT_DEMO.orgName}" as a student (every figure marked as sample data)`);
+      if (teacher !== null) {
+        const teacherId = await account(ownerUrl, teacher, 'designer', 'designer');
+        await seedStudentRegistration(sql2, storage, { student: studentId, teacher: teacherId }, log);
+        log(`demo teacher sign-in: ${teacher.email} signs in to "${STUDENT_DEMO.orgName}" as a teacher, with the student's registration to approve at /students/registrations`);
+      }
     } finally {
       await sql2.end({ timeout: 5 });
     }

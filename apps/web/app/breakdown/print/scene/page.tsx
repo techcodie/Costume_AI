@@ -21,6 +21,7 @@
  */
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Fragment } from 'react';
 
 import { sceneOriginLabel, utcDateTime } from '../../../../lib/format';
 import { apiFetch, readSession, unreadable } from '../../../../lib/proxy';
@@ -190,6 +191,49 @@ function EstimateCell(
         whole costume · worn in {estimate.sceneCount} scene{estimate.sceneCount === 1 ? '' : 's'}
       </span>
     </span>
+  );
+}
+
+/**
+ * THE SCENE'S BREAKDOWN ELEMENTS — every one tagged by a person.
+ *
+ * Only the categories tagged in THIS scene are listed. An untagged scene says
+ * that it is untagged in words, because "nothing tagged here" and "nothing
+ * here" send a department to different places, and a sheet printed with no
+ * elements section at all would let a reader assume the second.
+ */
+function SceneElements(
+  { scene, labels }: { scene: ExportScene; labels: ReadonlyMap<string, string> },
+): React.ReactElement {
+  if (scene.elements.length === 0) {
+    return (
+      <p className="bd__unset" data-testid="scene-sheet-no-elements">
+        No breakdown elements are tagged in this scene. Props, vehicles, music and the other
+        categories are tagged by people in Scene Studio — nothing detects them — so an untagged
+        scene has not been tagged, which is not the same as having none.
+      </p>
+    );
+  }
+  return (
+    <section className="bd__caveats" data-testid="scene-sheet-elements">
+      <h2 className="bd__caveats-title">Breakdown elements — tagged by people</h2>
+      <dl className="print-sheet__meta">
+        {scene.elements.map((group) => (
+          <Fragment key={group.category}>
+            <dt data-testid="scene-sheet-element-category" data-category={group.category}>
+              {labels.get(group.category) ?? group.category}
+            </dt>
+            <dd>
+              {group.items.map((item, i) => (
+                <span key={item.seq} data-testid="scene-sheet-element" data-seq={item.seq}>
+                  {i > 0 ? ', ' : ''}{item.text}
+                </span>
+              ))}
+            </dd>
+          </Fragment>
+        ))}
+      </dl>
+    </section>
   );
 }
 
@@ -407,6 +451,11 @@ function Sheet(
         </p>
       ) : null}
 
+      <SceneElements
+        scene={scene}
+        labels={new Map(data.elementCategories.map((c) => [c.key, c.label]))}
+      />
+
       {scene.brief !== null ? (
         <section className="bd__caveats" data-testid="scene-sheet-brief">
           <h2 className="bd__caveats-title">Costume brief — written by a model</h2>
@@ -422,8 +471,8 @@ function Sheet(
       <footer className="print-sheet__footer">
         Costume AI · {data.filename ?? 'script'} · parser {data.parserVersion ?? 'unknown'} ·
         {' '}scene boundaries and cast are read deterministically from the script; garments and the
-        brief are model-generated and marked as such; estimates come from this production&apos;s
-        rate card.
+        brief are model-generated and marked as such; breakdown elements are tagged by people;
+        estimates come from this production&apos;s rate card.
       </footer>
     </main>
   );

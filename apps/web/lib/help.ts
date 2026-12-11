@@ -38,7 +38,7 @@ export const HELP: Record<string, PageHelp> = {
   },
   scene: {
     purpose: 'Upload a script and check every scene the parser found.',
-    about: 'Scene Studio reads a screenplay and lists every scene and every speaking character, by fixed rules — no model decides where a scene starts. Check the scenes here before planning costumes; you can merge or add scenes, and every change is logged.',
+    about: 'Scene Studio reads a screenplay and lists every scene and every speaking character, by fixed rules — no model decides where a scene starts. Check the scenes here before planning costumes; you can merge or add scenes, and every change is logged. Select words in a scene to tag them as props, vehicles, music or another of the thirteen breakdown elements; nothing is tagged for you, and the master breakdown prints a column for each category you tag.',
     steps: [
       'Upload a script (PDF or Fountain).',
       'Read through the scene cards. Click one to read the scene and see who speaks in it.',
@@ -316,7 +316,7 @@ export const HELP: Record<string, PageHelp> = {
   /* ── preview36: Plans & pricing and Customer care (Phase 8) ── */
   plans: {
     purpose: 'Your plan, what the studio holds against its limits, and the plans to choose from.',
-    about: 'Every plan includes every feature; they differ in storage, image generations a month, scripts and projects. Prices are a month, plus 18% GST, paid through Razorpay, with a GST invoice for each payment in Account › Billing. A new studio starts with a 14-day Plus trial. The meters count what the studio holds now.',
+    about: 'Every plan includes every feature; they differ in team seats, image credits a month (5 credits an image), space and projects. Starter is free; Studio and Production House are paid monthly or yearly, plus 18% GST, through Razorpay, with a GST invoice for each payment in Account › Billing. A new studio starts with a 14-day Studio trial and, if it chooses no plan, goes on Starter: nothing it holds is hidden, and only making more than Starter allows is refused. Extra seats, space and credits are on Payments. The meters count what the studio holds now.',
     steps: [
       'See what the studio holds against your plan.',
       'Choose a plan and pay through Razorpay; an upgrade applies at once, a downgrade at the end of the period.',
@@ -384,7 +384,7 @@ export const HELP: Record<string, PageHelp> = {
   /* ── preview36: Costume AI Research (Phase 7) ── */
   'ai-research': {
     purpose: 'Ask a question of everything you keep, and save what it finds where it belongs.',
-    about: 'Your question is matched, word by word, against your glossary, knowledge base, saved links, research notes and inspiration board, and what it finds is shown with where it lives. An answer can then be written from those sources by Claude Sonnet 5.5, citing each one, and every answer says so. Save & tag puts it in your Costume AI Research folder, tagged to the pages and productions it is about. The same panel opens from the Menu bar on every page.',
+    about: 'Your question is matched, word by word, against your glossary, knowledge base, saved links, research notes and inspiration board, and what it finds is shown with where it lives. An answer can then be written from those sources by the studio’s AI model, citing each one, and every answer names the model that wrote it. Save & tag puts it in your Costume AI Research folder, tagged to the pages and productions it is about. The same panel opens from the Menu bar on every page.',
     steps: [
       'Ask a question: the words of four letters or more are what it matches.',
       'Open what was found, write an answer from it, or search the web for more.',

@@ -418,6 +418,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/graphic-designers', '/marketplace', '/marketplace/inbox',
   // Prompt 9.
   '/students/assignments', '/students/feedback', '/students/budgeting', '/students/patterns', '/students/prints', '/students/styles', '/students/closet', '/students/community', '/students/chat', '/students/laws',
+  /* A student's registration with their studio, and the queue its teacher or owner decides (10 December file, 0191). */
+  '/students/register', '/students/registrations',
   // Update 3, Prompt 3b: every send to a workshop is a request, read here.
   '/tailor-requests',
   // preview36 completion (D34): the desk a tailor's own account keeps — a member's page, so the member's sign-in.
@@ -464,6 +466,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/admin/designstudio', '/admin/merch', '/admin/components', '/admin/sizes', '/admin/measure',
   '/admin/shop', '/admin/market', '/admin/orders', '/admin/leads', '/admin/consult', '/admin/proposals',
   '/admin/storage', '/admin/ai', '/admin/logs',
+  // Payments, complete (0192): the studio's wallet, seats and payments, and the CMS's payouts and prices.
+  '/payments', '/admin/payments',
   // Sir's CMS, what the studio sees of it: the Design Studio library (0167) and the platform's merchandise shop (0168).
   '/design-library', '/merchandise/shop',
   // Sir's 7 December Studio file: Website fonts, under Resources.
@@ -721,6 +725,9 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/merchandise/[collectionId]/bundles/[bundleId]',
       '/merchandise/[collectionId]/products/[productId]',
       '/students/moodboards/[id]/present',
+      /* 0191 · a class join link: signed out it offers sign-in and a student sign-up, both coming back to the link;
+         driven in student-registration.spec.ts. */
+      '/students/join/[token]',
       '/budget/voucher/[id]',
       // Prototype parity, Prompt 3: a tailor's profile and its tabs, scanned above by id.
       '/vendors/[id]',
@@ -767,7 +774,7 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/budget/report',
       /* Update 5, Prompt 6: the signed-out pages themselves — the way in, and what a mailed link opens —
          and the roles' public explanation. Each is driven in accounts.spec.ts or sign-in.spec.ts. */
-      '/sign-in', '/sign-up/[persona]', '/verify', '/forgot', '/reset/[token]', '/invite/[token]', '/roles',
+      '/sign-in', '/sign-up', '/sign-up/[persona]', '/verify', '/forgot', '/reset/[token]', '/invite/[token]', '/roles',
       /* Update 5, Prompt 11: the policies are public — Razorpay asks for them to be reachable by anyone —
          so they never offer the sign-in form. admin-plans.spec.ts reads one with no session. */
       '/legal/[doc]',

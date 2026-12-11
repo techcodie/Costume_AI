@@ -36,6 +36,7 @@ export const NEED_SOURCES: readonly { key: string; title: string }[] = [
   { key: 'proposals', title: 'Proposals' },
   { key: 'applications', title: 'Applications and invitations' },
   { key: 'hires', title: 'Hire requests' },
+  { key: 'students', title: 'Student registrations' },
   { key: 'unmeasured', title: 'Not measured yet' },
   { key: 'mail', title: 'Mail' },
   { key: 'plan', title: 'Your plan' },
@@ -65,6 +66,8 @@ const OPENS_IN_PORTAL: Partial<Record<string, (id: string) => string>> = {
  */
 const OPENS_ON_PAGE: Partial<Record<string, (id: string) => string>> = {
   hires: (id) => `/graphic-designers?request=${encodeURIComponent(id)}`,
+  // A registration is decided in the studio's queue, which lists every one waiting.
+  students: () => '/students/registrations',
 };
 
 function Item({ item, source }: { item: NeedItem; source: string }): React.ReactElement {

@@ -61,6 +61,7 @@ const GUEST_ROUTES = [
   // Update 5, Prompt 15d: what is waiting for a guest — a house's proposal (J.2); their own productions only.
   'GET /v1/me/kyc', // 0165 · sir's CMS: the person's own place, phone and KYC, and a page they opened
   'GET /v1/me/place', // 0165 · sir's CMS: the person's own place, phone and KYC, and a page they opened
+  'GET /v1/me/studios', // 0191 · the studio switcher: the person's own memberships, so a guest can switch away too
   'GET /v1/needs-me',
   'GET /v1/notifications',
   'GET /v1/notifications/prefs',
@@ -83,6 +84,8 @@ const GUEST_ROUTES = [
   'GET /v1/portal/productions',
   'GET /v1/portal/reviews',
   'GET /v1/roles',
+  // 0191 · a class join link, opened by the person holding it: only a student account joins through it.
+  'GET /v1/students/invites/:token',
   'PATCH /v1/discussion/groups/:id',
   'PATCH /v1/discussion/queries/:id',
   'POST /v1/announcement/dismiss',
@@ -112,6 +115,7 @@ const GUEST_ROUTES = [
   'POST /v1/invitations/:token/accept',
   'POST /v1/look-reviews/costumes/:costumeId/rounds',
   'POST /v1/me/kyc', // 0165 · sir's CMS: the person's own place, phone and KYC, and a page they opened
+  'POST /v1/me/studios/:orgId/switch',
   'POST /v1/notifications/look-note',
   'POST /v1/notifications/read',
   'POST /v1/portal/house/proposals/:projectId',
@@ -119,6 +123,7 @@ const GUEST_ROUTES = [
   'POST /v1/portal/me/boards/:id/images',
   'POST /v1/portal/me/gallery',
   'POST /v1/portal/me/measurements/:id/share',
+  'POST /v1/students/invites/:token/accept',
   'PUT /v1/discussion/groups/:id/mute',
   'PUT /v1/discussion/queries/:id/like',
   'PUT /v1/look-reviews/costumes/:costumeId/picture',

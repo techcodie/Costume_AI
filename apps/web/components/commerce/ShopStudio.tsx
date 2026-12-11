@@ -11,7 +11,9 @@
  *     this week 23", 48 options and "96% on-time" are not drawn; a figure the shop has no data for is left out.
  *   - No ratings, reviews, MRP or "% off": the shop's products have none.
  *   - His fabric, colour, embroidery and size options with prices are not drawn: no product carries options yet.
- *   - His Cart is the person's own orders: an order is one product, paid cash on delivery (no payment gateway).
+ *   - His Cart is the person's own orders: an order is one product, paid cash on delivery or, when payments are
+ *     on (0192), online through Razorpay to CostumeAI; an online order is Paid only when the server has checked
+ *     Razorpay's signature, and one left unpaid waits in Your orders with Pay.
  *   - "Message seller" is the seller's Instagram, where they have one: brands are not accounts on the platform.
  *   - Words that promised what the product does not do (milestone payments, a commission, paying "from here") are
  *     replaced with what it does.
@@ -20,6 +22,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { inr, instagramUrl, mapsUrl } from '../../lib/commerce';
+import { payOrder, payWaiting, type OrderCheckout, type PayOutcome } from '../../lib/razorpay-checkout';
 import type { StudioIconName } from '../../lib/studio-icons';
 import { StudioIcon } from '../studio/StudioIcon';
 import { SaveDialog, ShareDialog, ShareGlyph, say, type SaveTarget, type ShareTarget } from './Dialogs';
@@ -30,7 +33,16 @@ export interface ShopProduct {
   city: string | null; cat: string; madeToMeasure: boolean; made: string; priceMinor: number; stock: number; description: string | null; createdAt: string; saved: boolean;
 }
 export interface ShopBrand { id: string; name: string; type: string; channel: 'brand' | 'instagram'; instagram: string | null; city: string | null; products: number }
-interface MyOrder { id: string; ref: string; items: { name: string; qty: number }[]; amountMinor: number; mode: string; status: string; at: string }
+interface MyOrder { id: string; ref: string; items: { name: string; qty: number }[]; amountMinor: number; mode: string; status: string; at: string; paymentId?: string | null }
+interface Payments { offered: boolean; why: string | null }
+type Storefront = { products: ShopProduct[]; brands: ShopBrand[]; payments?: Payments };
+
+/** A payment's outcome as a sentence for the order it was for. */
+function paidWords(outcome: PayOutcome, ref: string): { ok: boolean; text: string } {
+  if (outcome.kind === 'paid') return { ok: true, text: `Order ${ref} is paid. Follow it under Your orders.` };
+  if (outcome.kind === 'closed') return { ok: true, text: `Order ${ref} waits for its payment: open Your orders and choose Pay to finish it.` };
+  return { ok: false, text: outcome.text };
+}
 type Src = 'all' | 'ig' | 'brand';
 export type ShopStart = { view: 'home' } | { view: 'store'; src: Src } | { view: 'product'; id: string };
 
@@ -51,14 +63,16 @@ const Star = ({ s = 12, peach = false }: { s?: number; peach?: boolean }): React
 );
 
 export function ShopStudio({ start }: { start: ShopStart }): React.ReactElement {
-  const [data, setData] = useState<{ products: ShopProduct[]; brands: ShopBrand[] } | null | 'unread'>(null);
+  const [data, setData] = useState<Storefront | null | 'unread'>(null);
+  const [paying, setPaying] = useState<string | null>(null);
+  const [paidSaid, setPaidSaid] = useState<{ ok: boolean; text: string } | null>(null);
   const [orders, setOrders] = useState<MyOrder[] | null>(null);
   const [view, setView] = useState<ShopStart>(start);
   const [share, setShare] = useState<ShareTarget | null>(null);
   const [save, setSave] = useState<SaveTarget | null>(null);
   const [ordersOpen, setOrdersOpen] = useState(false);
   const load = useCallback(async () => {
-    const [s, o] = await Promise.all([readJson<{ products: ShopProduct[]; brands: ShopBrand[] }>('/api/shop/storefront'), readJson<{ orders: MyOrder[] }>('/api/shop/orders/mine')]);
+    const [s, o] = await Promise.all([readJson<Storefront>('/api/shop/storefront'), readJson<{ orders: MyOrder[] }>('/api/shop/orders/mine')]);
     setData(s ?? 'unread');
     setOrders(o?.orders ?? null);
   }, []);
@@ -102,7 +116,7 @@ export function ShopStudio({ start }: { start: ShopStart }): React.ReactElement 
             {data === null ? <p className="sv-mk-empty" aria-busy="true">Reading the shop…</p>
               : data === 'unread' ? <p className="sv-mk-empty" role="alert" data-testid="shop-unread">The shop could not be read just now.</p>
               : view.view === 'store' ? <Store key={view.src} src={view.src} products={products} go={go} onSave={openSave} onShare={openShare} />
-              : <Product key={view.id} id={view.id} products={products} go={go} onSave={openSave} onShare={openShare} onOrdered={load} />}
+              : <Product key={view.id} id={view.id} products={products} payments={data.payments ?? null} go={go} onSave={openSave} onShare={openShare} onOrdered={load} />}
           </div>
         </>
       )}
@@ -116,8 +130,17 @@ export function ShopStudio({ start }: { start: ShopStart }): React.ReactElement 
                 <div className="sv-ct-r" key={o.id} data-order={o.id}>
                   <b>{o.ref} · {o.items.map((i) => (i.qty > 1 ? `${i.qty} × ${i.name}` : i.name)).join(', ')}</b>
                   <small>{o.mode === 'COD' ? 'Cash on delivery' : o.mode} · {o.status}</small><span>{inr(o.amountMinor)}</span>
+                  {o.paymentId != null && o.status === 'Pending' ? (
+                    <button type="button" className="sv-g" disabled={paying !== null} data-testid="shop-orders-pay" onClick={() => {
+                      const id = o.paymentId;
+                      if (id == null) return;
+                      setPaying(o.id); setPaidSaid(null);
+                      void payWaiting(id).then(async (outcome) => { setPaidSaid(paidWords(outcome, o.ref)); setPaying(null); await load(); });
+                    }}>{paying === o.id ? 'Working…' : 'Pay'}</button>
+                  ) : null}
                 </div>
               ))}
+              {paidSaid === null ? null : <p className={paidSaid.ok ? 'sv-mk-ok' : 'sv-mk-err'} role={paidSaid.ok ? 'status' : 'alert'} data-testid="shop-orders-said">{paidSaid.text}</p>}
             </div>
             <div className="sv-mk-mf"><button type="button" className="sv-g" onClick={() => setOrdersOpen(false)}>Keep shopping</button></div>
           </div>
@@ -270,7 +293,7 @@ function Home({ products, brands, unread, loading, go }: { products: ShopProduct
         <div className="sv-sh-hd"><h2>How it works</h2></div>
         <div className="sv-sh-steps">
           {([['Discover', 'Browse Instagram sellers and brands, or search by product and seller.'], ['Ask', 'Reach an Instagram seller on Instagram about fabric, colour and fit.'],
-            ['Order', 'Order with cash on delivery. Online payment is not open yet.'], ['Deliver', 'Your orders show where each one is: placed, shipped, delivered.']] as const)
+            ['Order', 'Order with cash on delivery, or pay online through Razorpay when it is open.'], ['Deliver', 'Your orders show where each one is: placed, shipped, delivered.']] as const)
             .map(([h, p], i) => <div key={h} className="sv-rv sv-in"><i>{i + 1}</i><h4>{h}</h4><p>{p}</p></div>)}
         </div>
       </section>
@@ -281,7 +304,7 @@ function Home({ products, brands, unread, loading, go }: { products: ShopProduct
             ['Who can sell on the Shop?', 'Brands, budding designers, tailors and made-to-measure makers whom the CostumeAI team adds and verifies. Ask Support to sell here.'],
             ['What does "curated" mean here?', 'The CostumeAI team checks each seller and puts each product live; nothing reaches the Shop on its own.'],
             ['Can I order something custom?', 'Made-to-measure products are made to your measurements; agree the details with the maker.'],
-            ['How do I pay?', 'Cash on delivery. Online payment is not open yet.'],
+            ['How do I pay?', 'Cash on delivery, or online by UPI, card or net banking through Razorpay when the shop shows Pay online.'],
             ['Does it connect to my projects?', 'Yes. Save any product to My Library, and share it with your team.'],
           ] as const).map(([qq, a]) => <details key={qq}><summary>{qq}</summary><p>{a}</p></details>)}
         </div>
@@ -411,9 +434,9 @@ function Store({ src: start, products, go, onSave, onShare }: { src: Src; produc
   );
 }
 
-/** His product page, with the order the platform takes: cash on delivery, one product. */
-function Product({ id, products, go, onSave, onShare, onOrdered }: {
-  id: string; products: ShopProduct[]; go: (v: ShopStart) => void; onSave: (p: ShopProduct) => void; onShare: (p: ShopProduct) => void; onOrdered: () => Promise<void>;
+/** His product page, with the order the platform takes: one product, cash on delivery or paid online (0192). */
+function Product({ id, products, payments, go, onSave, onShare, onOrdered }: {
+  id: string; products: ShopProduct[]; payments: Payments | null; go: (v: ShopStart) => void; onSave: (p: ShopProduct) => void; onShare: (p: ShopProduct) => void; onOrdered: () => Promise<void>;
 }): React.ReactElement {
   const p = products.find((x) => x.id === id);
   const [qty, setQty] = useState(1);
@@ -421,19 +444,31 @@ function Product({ id, products, go, onSave, onShare, onOrdered }: {
   const [deliverTo, setDeliverTo] = useState('');
   const [phone, setPhone] = useState('');
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [payBy, setPayBy] = useState<'upi' | 'card' | 'net_banking'>('upi');
   const [now] = useState(() => Date.now());
+  const online = payments?.offered === true;
   if (p === undefined) return <><div className="sv-pd-bc"><a onClick={() => go({ view: 'home' })} role="link" tabIndex={0}>Shop</a></div><p className="sv-mk-empty" data-testid="shop-missing">That product is not on sale.</p></>;
   const src: Src = p.channel === 'instagram' ? 'ig' : 'brand';
   const similar = products.filter((x) => x.id !== p.id && (x.cat === p.cat || x.brandId === p.brandId)).slice(0, 6);
-  const order = async (): Promise<void> => {
+  const order = async (mode: 'cod' | 'upi' | 'card' | 'net_banking'): Promise<void> => {
+    setBusy(true);
+    setSaid(null);
     const r = await fetch(`/api/shop/catalogue/${encodeURIComponent(p.id)}/order`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ qty, mode: 'cod', deliverTo, phone: phone.trim() === '' ? null : phone }),
+      body: JSON.stringify({ qty, mode, deliverTo, phone: phone.trim() === '' ? null : phone }),
     }).catch(() => null);
-    const body = r === null ? null : ((await r.json().catch(() => null)) as { ref?: string; error?: string } | null);
-    if (r === null || !r.ok) { setSaid({ ok: false, text: body?.error ?? 'The order did not go through.' }); return; }
-    setSaid({ ok: true, text: `Order ${body?.ref ?? ''} placed. Pay cash on delivery; follow it under Your orders.` });
-    say('Order placed');
+    const body = r === null ? null : ((await r.json().catch(() => null)) as { ref?: string; error?: string; checkout?: OrderCheckout } | null);
+    if (r === null || !r.ok) { setBusy(false); setSaid({ ok: false, text: body?.error ?? 'The order did not go through.' }); return; }
+    const ref = body?.ref ?? '';
+    if (body?.checkout === undefined) {
+      setSaid({ ok: true, text: `Order ${ref} placed. Pay cash on delivery; follow it under Your orders.` });
+      say('Order placed');
+    } else {
+      // Placed Pending; Razorpay's checkout chooses UPI, card or net banking, and the server checks its signature.
+      setSaid(paidWords(await payOrder(body.checkout), ref));
+    }
+    setBusy(false);
     await onOrdered();
   };
   return (
@@ -460,10 +495,10 @@ function Product({ id, products, go, onSave, onShare, onOrdered }: {
           </div>
           {p.channel === 'instagram' ? (
             <aside className="sv-pd-ds"><span className="sv-pd-dh"><InstagramMark id="pd-ds" /><b>You are buying from an Instagram seller</b></span>
-              <p>You can order through CostumeAI with cash on delivery, or reach the seller directly on Instagram. A conversation on Instagram is between you and the seller.</p></aside>
+              <p>You can order through CostumeAI with cash on delivery{online ? ' or pay online' : ''}, or reach the seller directly on Instagram. A conversation on Instagram is between you and the seller.</p></aside>
           ) : (
             <aside className="sv-pd-ds sv-pd-bd"><span className="sv-pd-dh"><StudioIcon n="tag" s={16} sw={2} /><b>You are buying from a brand on CostumeAI</b></span>
-              <p>The CostumeAI team verified this brand and put this product live. Orders are cash on delivery; online payment is not open yet.</p></aside>
+              <p>The CostumeAI team verified this brand and put this product live. {online ? 'Pay cash on delivery, or online through Razorpay to CostumeAI.' : 'Orders are cash on delivery; online payment is not open yet.'}</p></aside>
           )}
           <div className="sv-pd-pr"><b data-testid="shop-product-price">{inr(p.priceMinor * qty)}</b></div>
           <small className="sv-pd-tax">{p.made} · {p.stock === 0 ? 'Out of stock' : p.stock < 10 ? `Only ${p.stock} left` : 'In stock'}</small>
@@ -478,12 +513,21 @@ function Product({ id, products, go, onSave, onShare, onOrdered }: {
           <label className="sv-pd-addr">Deliver to<textarea rows={2} maxLength={500} value={deliverTo} onChange={(e) => setDeliverTo(e.currentTarget.value)} data-testid="shop-order-address" /></label>
           <label className="sv-pd-addr">Phone (for the delivery)<input maxLength={30} value={phone} onChange={(e) => setPhone(e.currentTarget.value)} data-testid="shop-order-phone" /></label>
           <div className="sv-pd-act">
-            <button type="button" className="sv-blk" disabled={p.stock === 0} onClick={() => { void order(); }} data-testid="shop-buy">Buy now · cash on delivery</button>
+            <button type="button" className="sv-blk" disabled={p.stock === 0 || busy} onClick={() => { void order('cod'); }} data-testid="shop-buy">Buy now · cash on delivery</button>
+            {online ? (
+              <>
+                <select value={payBy} onChange={(e) => setPayBy(e.currentTarget.value === 'card' ? 'card' : e.currentTarget.value === 'net_banking' ? 'net_banking' : 'upi')} aria-label="Pay online by" data-testid="shop-pay-by">
+                  <option value="upi">UPI</option><option value="card">Card</option><option value="net_banking">Net banking</option>
+                </select>
+                <button type="button" className="sv-blk" disabled={p.stock === 0 || busy} onClick={() => { void order(payBy); }} data-testid="shop-buy-online">{busy ? 'Working…' : 'Pay online'}</button>
+              </>
+            ) : null}
             <button type="button" className={`sv-rnd${p.saved ? ' sv-on' : ''}`} title="Save to My Library" aria-label="Save to My Library" onClick={() => onSave(p)} data-testid="shop-product-save"><StudioIcon n="bookmark" s={18} sw={2} /></button>
             <button type="button" className="sv-rnd" title="Share to team or WhatsApp" aria-label="Share to team or WhatsApp" onClick={() => onShare(p)}><ShareGlyph /></button>
           </div>
           {said === null ? null : <p className={said.ok ? 'sv-mk-ok' : 'sv-mk-err'} role={said.ok ? 'status' : 'alert'} data-testid="shop-order-said">{said.text}</p>}
-          <ul className="sv-pd-tr"><li>Verified seller</li><li>Cash on delivery</li><li>{p.madeToMeasure ? 'Made to your measurements' : 'Ready to ship'}</li></ul>
+          {online || payments === null ? null : <p className="sv-pd-tax" data-testid="shop-online-off">{payments.why ?? 'Online payment is not open yet.'}</p>}
+          <ul className="sv-pd-tr"><li>Verified seller</li><li>{online ? 'Cash on delivery or online' : 'Cash on delivery'}</li><li>{p.madeToMeasure ? 'Made to your measurements' : 'Ready to ship'}</li></ul>
         </div>
       </div>
       <div className="sv-pd-tabs">

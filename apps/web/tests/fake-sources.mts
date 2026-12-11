@@ -26,7 +26,13 @@
  *   POST /v5/oauth/token            requires HTTP Basic auth; the code grant and
  *                                   the refresh grant, which returns a NEW
  *                                   refresh token every time and refuses a used one
- *   GET  /v5/user_account, /v5/boards, /v5/boards/{id}/pins, /v5/pins/{id}
+ *   GET  /v5/user_account, /v5/boards, /v5/boards/{id}, /v5/boards/{id}/pins, /v5/pins/{id}
+ *                                   a board's pins are paged by page_size (default 25)
+ *                                   and a bookmark, as Pinterest pages them. Board
+ *                                   81009 holds 30 pins over two pages and is NOT in
+ *                                   the /v5/boards list, so the lists other specs
+ *                                   count do not change; a spec reaches it through a
+ *                                   studio board already imported from it
  *   GET  /__fake/next/<status>      the next API call answers 401, 403
  *                                   PINNER_DATA_ACCESS_DENIED, 429 or 500
  *   GET  /display/<id>.png          the picture the browser shows while browsing,
@@ -104,7 +110,19 @@ function fakeFreepik(id: number): Record<string, unknown> {
   };
 }
 
-const BOARD_PINS: Record<string, string[]> = { '81001': ['8100101', '8100102'], '81002': ['8100201'] };
+const BOARD_PINS: Record<string, string[]> = {
+  '81001': ['8100101', '8100102'], '81002': ['8100201'],
+  '81009': Array.from({ length: 30 }, (_, i) => `81009${String(i + 1).padStart(2, '0')}`),
+};
+const BOARD_NAMES: Record<string, string> = { '81001': 'Coats and capes', '81002': 'Hats', '81009': 'Long capes' };
+/** One page of a board's pins: `page_size` of them from the bookmark's offset, and the next bookmark while any are left. */
+function pinsPage(boardId: string, query: URLSearchParams): Record<string, unknown> {
+  const all = BOARD_PINS[boardId] ?? [];
+  const size = Math.min(250, Math.max(1, Number(query.get('page_size') ?? '25') || 25));
+  const from = Number(/^p(\d+)$/.exec(query.get('bookmark') ?? '')?.[1] ?? '0');
+  const next = from + size;
+  return { items: all.slice(from, next).map(fakePin), bookmark: next < all.length ? `p${next}` : null };
+}
 export const NO_IMAGE_PIN = '9000000002';
 
 const CRC_TABLE = ((): Uint32Array => {
@@ -166,19 +184,24 @@ function pinPage(pinId: string): string {
     + '</head><body></body></html>';
 }
 
-/* ── Razorpay (Update 5, Prompt 11): Subscriptions, Checkout and the webhook, faked ──
+/* ── Razorpay (Update 5, Prompt 11; 0192): Plans, Subscriptions, Orders, Checkout and the webhook, faked ──
  *
  * The API reaches this as RAZORPAY_API_BASE and the page loads
  * `/v1/checkout.js` from here as RAZORPAY_CHECKOUT_URL. The fake checkout
- * "pays" by asking this server to activate the subscription; the server signs
- * the payment for the handler with the key secret, and delivers a signed
- * `subscription.charged` to the API's webhook, as Razorpay would.
+ * "pays" by asking this server to activate the subscription, or to pay the
+ * order; the server signs the payment for the handler with the key secret
+ * (`payment_id|subscription_id`, or `order_id|payment_id`), and delivers a
+ * signed `subscription.charged` or `order.paid` to the API's webhook, as
+ * Razorpay would. Since 0192 the API makes a Razorpay plan per price
+ * (POST /v1/plans) and a Razorpay order per one-off payment (POST /v1/orders).
  */
 const RZP_KEY_ID = process.env['FAKE_RAZORPAY_KEY_ID'] ?? 'rzp_test_e2e';
 const RZP_KEY_SECRET = process.env['FAKE_RAZORPAY_KEY_SECRET'] ?? 'e2e-razorpay-key-secret';
 const RZP_WEBHOOK_SECRET = process.env['FAKE_RAZORPAY_WEBHOOK_SECRET'] ?? 'e2e-razorpay-webhook-secret';
 const RZP_WEBHOOK_URL = process.env['FAKE_RAZORPAY_WEBHOOK_URL'] ?? '';
 const rzpSubs = new Map<string, { id: string; plan_id: string; status: string; customer_id: string | null; current_start: number | null; current_end: number | null }>();
+const rzpPlans = new Map<string, { id: string; period: string; amount: number }>();
+const rzpOrders = new Map<string, { id: string; amount: number; currency: string; status: string }>();
 let rzpPayments = 0;
 const rzpSign = (secret: string, message: string): string => createHmac('sha256', secret).update(message).digest('hex');
 
@@ -186,11 +209,13 @@ const CHECKOUT_JS = `window.Razorpay = function (options) {
   var handlers = {};
   this.on = function (event, fn) { handlers[event] = fn; };
   this.open = function () {
-    fetch(${JSON.stringify(ORIGIN)} + '/__fake/razorpay/pay', { method: 'POST', body: options.subscription_id })
+    var order = typeof options.order_id === 'string';
+    fetch(${JSON.stringify(ORIGIN)} + (order ? '/__fake/razorpay/pay-order' : '/__fake/razorpay/pay'), { method: 'POST', body: order ? options.order_id : options.subscription_id })
       .then(function (r) { return r.json(); })
       .then(function (paid) {
         if (paid.error) { if (handlers['payment.failed']) handlers['payment.failed']({ error: { description: paid.error } }); return; }
-        options.handler({ razorpay_payment_id: paid.payment_id, razorpay_subscription_id: options.subscription_id, razorpay_signature: paid.signature });
+        if (order) options.handler({ razorpay_payment_id: paid.payment_id, razorpay_order_id: options.order_id, razorpay_signature: paid.signature });
+        else options.handler({ razorpay_payment_id: paid.payment_id, razorpay_subscription_id: options.subscription_id, razorpay_signature: paid.signature });
       });
   };
 };`;
@@ -208,6 +233,8 @@ async function razorpay(req: import('node:http').IncomingMessage, path: string, 
     rzpPayments += 1;
     const paymentId = `pay_E2e${String(rzpPayments).padStart(5, '0')}`;
     const amounts: Record<string, number> = { plan_E2ePlus: 117882, plan_E2eGold: 353882, plan_E2ePlatinum: 707882 };
+    for (const [id, plan] of rzpPlans) amounts[id] = plan.amount;
+    if (rzpPlans.get(sub.plan_id)?.period === 'yearly') sub.current_end = now + 365 * 86400;
     if (RZP_WEBHOOK_URL !== '') {
       const body = JSON.stringify({
         entity: 'event', account_id: 'acc_E2e', event: 'subscription.charged', contains: ['subscription', 'payment'],
@@ -220,6 +247,64 @@ async function razorpay(req: import('node:http').IncomingMessage, path: string, 
       }).catch(() => null);
     }
     json(200, { payment_id: paymentId, signature: rzpSign(RZP_KEY_SECRET, `${paymentId}|${sub.id}`) }, cors);
+    return true;
+  }
+  if (path === '/__fake/razorpay/pay-order' && req.method === 'POST') {
+    for await (const c of req) chunks.push(c as Buffer);
+    const order = rzpOrders.get(Buffer.concat(chunks).toString('utf8'));
+    const cors = { 'access-control-allow-origin': '*' };
+    if (order === undefined) { json(404, { error: 'no such order' }, cors); return true; }
+    order.status = 'paid';
+    rzpPayments += 1;
+    const paymentId = `pay_E2e${String(rzpPayments).padStart(5, '0')}`;
+    if (RZP_WEBHOOK_URL !== '') {
+      const now = Math.floor(Date.now() / 1000);
+      const body = JSON.stringify({
+        entity: 'event', account_id: 'acc_E2e', event: 'order.paid', contains: ['payment', 'order'],
+        payload: {
+          payment: { entity: { entity: 'payment', id: paymentId, order_id: order.id, amount: order.amount, currency: order.currency, status: 'captured', method: 'upi' } },
+          order: { entity: { entity: 'order', id: order.id, amount: order.amount, status: 'paid' } },
+        },
+        created_at: now,
+      });
+      await fetch(RZP_WEBHOOK_URL, {
+        method: 'POST', body,
+        headers: { 'content-type': 'application/json', 'x-razorpay-signature': rzpSign(RZP_WEBHOOK_SECRET, body), 'x-razorpay-event-id': `evt_e2e_${paymentId}` },
+      }).catch(() => null);
+    }
+    json(200, { payment_id: paymentId, signature: rzpSign(RZP_KEY_SECRET, `${order.id}|${paymentId}`) }, cors);
+    return true;
+  }
+  if (path === '/v1/plans' || path === '/v1/orders') {
+    if (req.headers.authorization !== `Basic ${Buffer.from(`${RZP_KEY_ID}:${RZP_KEY_SECRET}`).toString('base64')}`) {
+      json(401, { error: { code: 'BAD_REQUEST_ERROR', description: 'Authentication failed' } });
+      return true;
+    }
+    for await (const c of req) chunks.push(c as Buffer);
+    const text = Buffer.concat(chunks).toString('utf8');
+    const body = (text === '' ? {} : JSON.parse(text)) as Record<string, unknown>;
+    if (req.method === 'POST' && path === '/v1/plans') {
+      const item = body['item'] as { amount?: unknown } | undefined;
+      if ((body['period'] !== 'monthly' && body['period'] !== 'yearly') || typeof item?.amount !== 'number') {
+        json(400, { error: { code: 'BAD_REQUEST_ERROR', description: 'The plan is not valid' } });
+        return true;
+      }
+      const id = `plan_E2eMade${String(rzpPlans.size + 1).padStart(4, '0')}`;
+      rzpPlans.set(id, { id, period: body['period'], amount: item.amount });
+      json(200, { entity: 'plan', id, period: body['period'], interval: 1, item });
+      return true;
+    }
+    if (req.method === 'POST' && path === '/v1/orders') {
+      if (typeof body['amount'] !== 'number' || !Number.isInteger(body['amount']) || body['currency'] !== 'INR') {
+        json(400, { error: { code: 'BAD_REQUEST_ERROR', description: 'The order is not valid' } });
+        return true;
+      }
+      const id = `order_E2e${String(rzpOrders.size + 1).padStart(5, '0')}`;
+      rzpOrders.set(id, { id, amount: body['amount'], currency: 'INR', status: 'created' });
+      json(200, { entity: 'order', id, amount: body['amount'], currency: 'INR', status: 'created' });
+      return true;
+    }
+    json(404, { error: { code: 'BAD_REQUEST_ERROR', description: 'no such route' } });
     return true;
   }
   if (!path.startsWith('/v1/subscriptions')) return false;
@@ -465,8 +550,13 @@ async function handle(req: import('node:http').IncomingMessage, res: import('nod
           ? { items: [{ id: '81001', name: 'Coats and capes', pin_count: 2 }], bookmark: 'boards-2' }
           : { items: [{ id: '81002', name: 'Hats', pin_count: 1 }], bookmark: null });
       }
+      const boardMeta = /^\/v5\/boards\/(\d+)$/.exec(path);
+      if (boardMeta?.[1] !== undefined) {
+        const name = BOARD_NAMES[boardMeta[1]];
+        return name === undefined ? json(404, { code: 3, message: 'Board not found.' }) : json(200, { id: boardMeta[1], name, pin_count: (BOARD_PINS[boardMeta[1]] ?? []).length });
+      }
       const boardPins = /^\/v5\/boards\/(\d+)\/pins$/.exec(path);
-      if (boardPins?.[1] !== undefined) return json(200, { items: (BOARD_PINS[boardPins[1]] ?? []).map(fakePin), bookmark: null });
+      if (boardPins?.[1] !== undefined) return json(200, pinsPage(boardPins[1], query));
       const pin = /^\/v5\/pins\/(\d+)$/.exec(path);
       if (pin?.[1] !== undefined) return json(200, fakePin(pin[1]));
       return json(404, { code: 3, message: 'Not found' });

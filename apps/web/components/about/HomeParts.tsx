@@ -116,7 +116,7 @@ export function HookGlobe({ countries }: { countries: number }): React.ReactElem
         <p className="sv-hm-sub">One Global Platform for<br />Costume Designers.</p>
         <div className="sv-hm-cta">
           <PillLink href="#hm-globe" testId="about-see-map">See the global map</PillLink>
-          <PillLink href="/care" gold testId="about-consult">Consult us</PillLink>
+          <PillLink href="/consult/ask" gold testId="about-consult">Consult us</PillLink>
         </div>
         <div className="sv-hm-hint">Hover a flag. Drag the globe.</div>
       </div>

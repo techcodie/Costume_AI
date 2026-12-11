@@ -19,10 +19,11 @@ import { historyFor } from '../history/history.js';
 import { spendFor } from '../spend/usage.js';
 import { previewReparse } from '../reparse-preview.js';
 import {
-  assertUnderImageCeiling, COSTUME_IMAGE_CEILING_USD, ImageSpendCeiling, IMAGE_MODEL,
+  assertUnderImageCeiling, COSTUME_IMAGE_CEILING_USD, ImageSpendCeiling,
   imageStorageKey, promptFor, SCRIPT_IMAGE_CEILING_USD,
 } from '../images/garment-image.js';
-import { editGarmentImage, generateGarmentImage, ImageRefused } from '../images/provider.js';
+import { editGarmentImage, generateGarmentImage, ImageCapabilityMissing, ImageRefused } from '../images/provider.js';
+import { pictureType } from '../images/picture-type.js';
 import { swatchPng } from '../images/swatch.js';
 import { pathForGarment, pathForPlate, withoutColour } from '../images/render-path.js';
 import { findGarment, garmentsOf, promptSubject } from '../images/garments.js';
@@ -1331,11 +1332,18 @@ export function registerScripts(
     const swatch = decision.path === 'swatch' && decision.hex !== null
       ? swatchPng(decision.hex)
       : null;
-    const image = swatch === null
-      ? await generateGarmentImage(prompt)
-      : await editGarmentImage(prompt, {
-        bytes: swatch, filename: 'swatch.png', contentType: 'image/png',
-      }).catch((error: unknown) => { if (error instanceof ImageRefused) return null; throw error; });
+    let image;
+    try {
+      image = swatch === null
+        ? await generateGarmentImage(prompt)
+        : await editGarmentImage(prompt, {
+          bytes: swatch, filename: 'swatch.png', contentType: 'image/png',
+        }).catch((error: unknown) => { if (error instanceof ImageRefused) return null; throw error; });
+    } catch (error) {
+      // A swatch is a reference picture; a provider that draws from words only says so, before any spend.
+      if (error instanceof ImageCapabilityMissing) return reply.code(409).send({ error: 'image_capability_missing', detail: error.message });
+      throw error;
+    }
     if (image === null) {
       return reply.code(502).send({
         error: 'image_provider_failed',
@@ -1355,8 +1363,8 @@ export function registerScripts(
       costUsd: image.costUsd,
     });
 
-    const storageKey = imageStorageKey(membership.orgId, scriptId, prompt);
-    await storage.put(storageKey, image.bytes, 'image/png');
+    const storageKey = imageStorageKey(membership.orgId, scriptId, prompt, image.contentType === 'image/png' ? 'png' : 'jpg');
+    await storage.put(storageKey, image.bytes, image.contentType);
 
     const [row] = await tx<{ id: string; created_at: string }[]>`
       insert into costume_images (
@@ -1367,7 +1375,7 @@ export function registerScripts(
       ) values (
         ${membership.orgId}::uuid, ${script.project_id}::uuid, ${scriptId}::uuid,
         ${body.costumeKey}, ${scope === 'costume' ? null : (body.item as string)}, ${storageKey},
-        1024, 1024, 'openai', ${IMAGE_MODEL}, ${prompt}, ${promptSource}, ${scope},
+        1024, 1024, ${image.provider}, ${image.model}, ${prompt}, ${promptSource}, ${scope},
         ${garmentCount}, ${named === null ? null : tx.json(named)},
         ${image.inputTokens}, ${image.outputTokens}, ${image.costUsd},
         ${membership.userId}::uuid,
@@ -1592,7 +1600,8 @@ export function registerScripts(
     try {
       const bytes = await storage.get(row.storage_key);
       return reply
-        .header('content-type', 'image/png')
+        // What the bytes ARE: OpenAI drew PNG, Cloudflare's FLUX draws JPEG.
+        .header('content-type', pictureType(bytes) ?? 'image/png')
         // Immutable: a generated image never changes. A re-generation is a new
         // row with a new id, so nothing served here can go stale.
         .header('cache-control', 'private, max-age=31536000, immutable')
@@ -3232,10 +3241,10 @@ export function registerScripts(
   /**
    * GET /v1/element-categories — the tagging vocabulary.
    *
-   * DATA, not code. Thirteen rows with one enabled; the disabled ones are
-   * returned too, because the UI shows them greyed out so a user can see where
-   * the product is going. Filtering them server-side would make that a lie by
-   * omission.
+   * DATA, not code. Thirteen rows, all enabled since 0195. A category added
+   * later arrives disabled and is returned too, because the UI shows it greyed
+   * out so a user can see where the product is going. Filtering it server-side
+   * would make that a lie by omission.
    */
   app.get('/v1/element-categories', orgRoute(async ({ tx }) => {
     const rows = await tx<{
