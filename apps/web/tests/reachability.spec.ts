@@ -723,6 +723,9 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/merchandise/[collectionId]/bundles/[bundleId]',
       '/merchandise/[collectionId]/products/[productId]',
       '/students/moodboards/[id]/present',
+      /* 0191 · a class join link: signed out it offers sign-in and a student sign-up, both coming back to the link;
+         driven in student-registration.spec.ts. */
+      '/students/join/[token]',
       '/budget/voucher/[id]',
       // Prototype parity, Prompt 3: a tailor's profile and its tabs, scanned above by id.
       '/vendors/[id]',

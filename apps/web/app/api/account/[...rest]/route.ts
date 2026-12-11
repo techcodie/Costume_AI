@@ -12,6 +12,7 @@ export const runtime = 'nodejs';
  *   GET    /api/account/sessions                DELETE /api/account/sessions/<id>
  *   PATCH  /api/account/me                      → /v1/me/account (name, answers)
  *   POST   /api/account/invitations/<token>/accept → the invited organisation's session
+ *   POST   /api/account/student-invites/<token>/accept → a class join link (0191): the class studio's session
  *   POST   /api/account/demo                    → /v1/auth/demo (DEMO_MODE only)
  *
  * The password is in scope for one fetch and is never logged or returned; the
@@ -66,6 +67,7 @@ export async function POST(request: Request, { params }: Params): Promise<Respon
   if (action === 'verify-resend') return forward(request, 'POST', '/v1/auth/verify/resend', true, false);
   if (action === 'password') return forward(request, 'POST', '/v1/auth/password', true, true);
   if (action === 'invitations' && a !== undefined && b === 'accept') return forward(request, 'POST', `/v1/invitations/${encodeURIComponent(a)}/accept`, true, true);
+  if (action === 'student-invites' && a !== undefined && b === 'accept') return forward(request, 'POST', `/v1/students/invites/${encodeURIComponent(a)}/accept`, true, true);
   return NextResponse.json({ error: 'not found' }, { status: 404 });
 }
 
