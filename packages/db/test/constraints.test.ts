@@ -15717,6 +15717,13 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        */
       'reference_boards_pinterest_whole', 'reference_board_items_pinterest_pin_whole', 'reference_board_items_generation_whole',
       'reference_board_plans_fields_usable', 'reference_board_plans_name_usable', 'reference_board_plans_prompt_usable',
+      /*
+       * 0196 · a supplier's price list (preview36's Fabric Library). Five.
+       * `name`, `unit`, `price_minor` and `currency` are NOT NULL, so their CHECKs are total.
+       * `vendor_materials_note_usable` names its NULL arm first. One refusal test each below.
+       */
+      'vendor_materials_name_usable', 'vendor_materials_unit_valid', 'vendor_materials_price_in_range',
+      'vendor_materials_currency_shape', 'vendor_materials_note_usable',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
@@ -16865,5 +16872,38 @@ describe("sir's Pinterest mood board wired to Pinterest (0193): an imported pin,
     try { await add(); } catch (error) { caught = error; }
     expect((caught as { code?: string } | undefined)?.code).toBe('23505');
     expect((caught as { constraint_name?: string } | undefined)?.constraint_name).toBe('reference_board_items_pin_once');
+  });
+});
+
+describe("a supplier's price list (0196): a material refuses its bad rows, by name", () => {
+  let n = 0;
+  const material = async (over: Record<string, unknown>) => {
+    n += 1;
+    const [v] = await sql<{ id: string }[]>`insert into vendors (org_id, name, created_by) values (${ORG}, ${`Fabric rig ${n}`}, ${userId}) returning id`;
+    return () => sql`insert into vendor_materials ${sql({
+      org_id: ORG, vendor_id: v?.id ?? '', name: 'Charcoal wool', unit: 'm', price_minor: 380000, currency: 'INR', note: null, created_by: userId, ...over,
+    } as Record<string, unknown> as Record<string, string>)} returning id`;
+  };
+
+  it('refuses an empty or overlong name, a unit a costing line cannot carry, a negative price, a bad currency and a blank note', async () => {
+    await expectCheckViolation('vendor_materials_name_usable', await material({ name: '   ' }));
+    await expectCheckViolation('vendor_materials_name_usable', await material({ name: 'w'.repeat(121) }));
+    await expectCheckViolation('vendor_materials_unit_valid', await material({ unit: 'day' }));
+    await expectCheckViolation('vendor_materials_price_in_range', await material({ price_minor: -1 }));
+    await expectCheckViolation('vendor_materials_currency_shape', await material({ currency: 'inr' }));
+    await expectCheckViolation('vendor_materials_note_usable', await material({ note: '  ' }));
+  });
+
+  it('accepts a whole row and a NULL note, so each refusal above is its CHECK; a second of the same name is refused', async () => {
+    const ok = await material({ note: null });
+    await expect(ok()).resolves.toBeDefined();
+    const [v] = await sql<{ vendor_id: string }[]>`select vendor_id from vendor_materials where org_id = ${ORG} order by created_at desc limit 1`;
+    let caught: unknown;
+    try {
+      await sql`insert into vendor_materials (org_id, vendor_id, name, unit, price_minor, currency, created_by)
+        values (${ORG}, ${v?.vendor_id ?? ''}, ' charcoal WOOL ', 'm', 1, 'INR', ${userId})`;
+    } catch (error) { caught = error; }
+    expect((caught as { code?: string } | undefined)?.code).toBe('23505');
+    expect((caught as { constraint_name?: string } | undefined)?.constraint_name).toBe('vendor_materials_name_once');
   });
 });

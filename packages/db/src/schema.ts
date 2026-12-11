@@ -2815,6 +2815,28 @@ export const budgetLines = pgTable('budget_lines', {
     sql`${t.note} is null or (btrim(${t.note}) <> '' and length(${t.note}) <= 500)`),
 ]);
 
+/** 0196 — preview36's Fabric Library: what a supplier sells, at what price per unit. Adding one to a costing writes a `budget_lines` row. */
+export const vendorMaterials = pgTable('vendor_materials', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  unit: text('unit').notNull(),
+  priceMinor: bigint('price_minor', { mode: 'number' }).notNull(),
+  currency: text('currency').notNull(),
+  note: text('note'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  uniqueIndex('vendor_materials_name_once').on(t.vendorId, sql`lower(btrim(${t.name}))`),
+  index('vendor_materials_org_idx').on(t.orgId),
+  check('vendor_materials_name_usable', sql`btrim(${t.name}) <> '' and length(${t.name}) <= 120`),
+  check('vendor_materials_unit_valid', sql`${t.unit} in ('m', 'pc', 'set', 'pair', 'lot')`),
+  check('vendor_materials_price_in_range', sql`${t.priceMinor} >= 0 and ${t.priceMinor} <= 100000000000`),
+  check('vendor_materials_currency_shape', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+  check('vendor_materials_note_usable', sql`${t.note} is null or (btrim(${t.note}) <> '' and length(${t.note}) <= 500)`),
+]);
+
 /**
  * THE BUDGET WORKSPACE — the teacher's Budgeting (2 December 2026). Migration 0145.
  *
