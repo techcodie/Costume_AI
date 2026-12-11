@@ -143,10 +143,10 @@ export async function settlePayment(
     periodStart = at?.paid_at ?? new Date();
     periodEnd = new Date(periodStart.getTime() + 60_000);
   } else {
-    const [a] = await tx<{ name: string; starts_at: Date; ends_at: Date }[]>`
-      select e.name, a.starts_at, a.ends_at from org_addons a join billing_extras e on e.key = a.extra_key where a.payment_order_id = ${o.id}::uuid`;
+    const [a] = await tx<{ name: string; kind: string; starts_at: Date; ends_at: Date }[]>`
+      select e.name, e.kind, a.starts_at, a.ends_at from org_addons a join billing_extras e on e.key = a.extra_key where a.payment_order_id = ${o.id}::uuid`;
     if (a === undefined) throw new Error('impossible: an add-on payment with no add-on (app.payment_order_paid makes it)');
-    subject = { kind: 'item', item: `${a.name} storage add-on, ${o.cycle === 'yearly' ? 'one year' : 'one month'}`, periodic: true };
+    subject = { kind: 'item', item: addonItem(a.name, a.kind, o.cycle === 'yearly' ? 'yearly' : 'monthly'), periodic: true };
     periodStart = a.starts_at;
     periodEnd = a.ends_at;
   }
@@ -227,3 +227,9 @@ export async function orderDelivery(
 }
 
 export { InvoiceCannotIssue };
+
+/** What an add-on's invoice and checkout call it: "+50 GB storage add-on, one year", "Designer seat, one month". */
+export function addonItem(name: string, kind: string, cycle: 'monthly' | 'yearly'): string {
+  const span = cycle === 'yearly' ? 'one year' : 'one month';
+  return kind === 'addon' ? `${name} storage add-on, ${span}` : `${name}, ${span}`;
+}

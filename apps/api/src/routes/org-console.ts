@@ -42,8 +42,9 @@ import { SERVICE_NAMES, SERVICE_SWITCH, STATE_WORDS, serviceConfigured, type Pre
 import type { SessionCache } from '../auth/session.js';
 import { newSecret, sha256hex } from '../auth/session.js';
 import { readPlanNames } from '../billing/catalogue.js';
-import { GB, limitsFor } from '../billing/plans.js';
-import { daysLeft, effectiveStatus, holdSentence, readOnlySentence, readSubscription, readUsage, studioHold } from '../billing/state.js';
+import { readExtras } from '../billing/catalogue.js';
+import { CREDITS_PER_IMAGE, GB, limitsFor } from '../billing/plans.js';
+import { currentSubscription, daysLeft, holdSentence, readUsage, seatRefusal, studioHold } from '../billing/state.js';
 import { enqueueMail } from '../mail/outbox.js';
 import { layout } from '../mail/templates/layout.js';
 
@@ -98,8 +99,7 @@ export function registerOrgConsole(app: FastifyInstance, orgRoute: OrgRouteWrapp
     const failedMail = await tx<{ id: string; to_email: string; subject: string; last_error: string | null; created_at: Date }[]>`
       select id, to_email, subject, last_error, created_at from mail_outbox
       where status = 'failed' and created_at >= ${at}::timestamptz - interval '30 days' order by created_at desc, id limit 5`;
-    const sub = await readSubscription(tx);
-    const status = effectiveStatus(sub, at);
+    const { sub } = await currentSubscription(tx, at);
     const hold = await studioHold(tx);
     const usage = await readUsage(tx);
     const limits = limitsFor(sub.plan, sub.customLimits);
@@ -108,7 +108,6 @@ export function registerOrgConsole(app: FastifyInstance, orgRoute: OrgRouteWrapp
     const names = await readPlanNames(tx);
     const attention: { kind: string; text: string; href: string | null }[] = [];
     if (hold !== null) attention.push({ kind: hold.kind, text: holdSentence(hold), href: hold.kind === 'closing' ? '/settings?tab=close' : '/care' });
-    else if (status.status === 'read_only' && status.reason !== null) attention.push({ kind: 'read_only', text: readOnlySentence(names[sub.plan], status.reason), href: '/plans' });
     if (counts.failed > 0) attention.push({ kind: 'failed_mail', text: `${counts.failed} ${counts.failed === 1 ? 'mail' : 'mails'} could not be sent in the last 30 days.`, href: null });
     if (storageLimit > 0 && usage.storageBytes >= storageLimit * 0.9) attention.push({ kind: 'storage', text: 'Storage is at 90% or more of the plan’s limit.', href: '/settings?tab=data' });
     if (budget.used) attention.push({ kind: 'ai_budget', text: 'This month’s AI budget is used.', href: null });
@@ -117,11 +116,12 @@ export function registerOrgConsole(app: FastifyInstance, orgRoute: OrgRouteWrapp
       guests: counts.guests,
       productions: { active: counts.active, archived: counts.archived },
       storage: { usedBytes: usage.storageBytes, limitBytes: storageLimit },
-      generations: { used: usage.generations, limit: limits.generations },
+      // Images counted, the allowance stated in credits as every screen states it.
+      generations: { used: usage.generations, limit: limits.generations, creditsUsed: usage.generations * CREDITS_PER_IMAGE, credits: limits.generations * CREDITS_PER_IMAGE },
       aiSpend: { spentUsd: budget.spentUsd, capUsd: budget.capUsd, unpriced: budget.unpriced, renewsOn: budget.renewsOn },
       plan: {
-        key: sub.plan, name: names[sub.plan], status: status.status, readOnly: hold !== null || status.status === 'read_only',
-        trialDaysLeft: status.status === 'trialing' && sub.trialEndsAt !== null ? daysLeft(sub.trialEndsAt, at) : null,
+        key: sub.plan, name: names[sub.plan], status: sub.status, readOnly: hold !== null,
+        trialDaysLeft: sub.status === 'trialing' && sub.trialEndsAt !== null ? daysLeft(sub.trialEndsAt, at) : null,
       },
       needsAttention: attention,
       failedMail: failedMail.map((m) => ({ id: m.id, to: m.to_email, subject: m.subject, error: m.last_error, at: m.created_at.toISOString() })),
@@ -153,6 +153,11 @@ export function registerOrgConsole(app: FastifyInstance, orgRoute: OrgRouteWrapp
     if (m === undefined) return refuse(reply, 404, 'That person is not a member of this studio.');
     if (m.role === 'owner') return refuse(reply, 400, 'The owner’s role changes only by handing the studio over.');
     if (m.role === 'guest') return refuse(reply, 400, 'A guest’s place comes from their production’s invitation.');
+    // Sir's seats (0192): a change that would take a team seat the plan and the seats bought do not have is refused.
+    const extras = await readExtras(tx);
+    const price = (kind: 'seat' | 'viewer'): number | null => extras.find((e) => e.kind === kind && e.offered)?.priceMinor ?? null;
+    const noSeat = await seatRefusal(tx, m.role, role, { designerMinor: price('seat'), viewerMinor: price('viewer') });
+    if (noSeat !== null) return reply.code(402).send(noSeat);
     await tx`update memberships set role = ${role} where user_id = ${userId}::uuid`;
     await recordActivity(tx, {
       orgId: membership.orgId, projectId: null, actorUserId: membership.userId, verb: 'updated',

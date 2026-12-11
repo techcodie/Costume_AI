@@ -33,7 +33,7 @@ import type { FastifyInstance } from 'fastify';
 import type { OrgRouteWrapper } from '../app.js';
 import { readReason, REASON_REQUIRED } from '../admin/reason.js';
 import { readPlanNames } from '../billing/catalogue.js';
-import { PLANS as PLAN_FACTS, isPaidPlan } from '../billing/plans.js';
+import { PLANS as PLAN_FACTS, STARTER_LIMITS, isPaidPlan } from '../billing/plans.js';
 import type { SessionCache } from '../auth/session.js';
 import { sendCmsMessage, type Recipient } from '../cms/messages.js';
 import { enqueueMail } from '../mail/outbox.js';
@@ -48,18 +48,18 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * administrator renames them), so the page sends a NAME as it reads it and this turns it into 0165's word.
  * The old words still answer, for any caller that kept them.
  */
-const PLAN_WORDS = { plus: 'Plus', gold: 'Gold', platinum: 'Platinum', student: 'Student' } as const;
+const PLAN_WORDS = { starter: 'Starter', plus: 'Plus', gold: 'Gold', platinum: 'Platinum', student: 'Student' } as const;
 async function planWord(tx: OrgTx, given: string | null): Promise<string | null> {
   if (given === null) return null;
   const names = await readPlanNames(tx);
-  for (const key of ['plus', 'gold', 'platinum', 'student'] as const) {
+  for (const key of ['starter', 'plus', 'gold', 'platinum', 'student'] as const) {
     if (given === names[key] || given === PLAN_WORDS[key] || given === key) return PLAN_WORDS[key];
   }
   return null;
 }
 async function pickSentence(tx: OrgTx): Promise<string> {
   const names = await readPlanNames(tx);
-  return `Pick ${names.plus}, ${names.gold}, ${names.platinum} or Student.`;
+  return `Pick Starter, ${names.plus}, ${names.gold}, ${names.platinum} or Student.`;
 }
 
 const idOf = (params: unknown): string | null => {
@@ -89,9 +89,9 @@ export function registerCmsPeople(app: FastifyInstance, orgRoute: OrgRouteWrappe
     if (isReply(v)) return v;
     // His storage bar: what the plan allows, from the plans themselves (billing/plans.ts). Enterprise is agreed per studio.
     const key = v.planKey;
-    // A student studio has Plus's allowance (billing/plans.ts).
+    // A student studio has Studio's allowance, and Starter its own (billing/plans.ts).
     const paid = key === 'student' ? 'plus' : key;
-    return { ...v, storageGb: paid !== null && isPaidPlan(paid) ? PLAN_FACTS[paid].limits.storageGb : null };
+    return { ...v, storageGb: key === 'starter' ? STARTER_LIMITS.storageGb : paid !== null && isPaidPlan(paid) ? PLAN_FACTS[paid].limits.storageGb : null };
   }));
 
   app.post('/v1/admin/cms/users', orgRoute(async ({ tx, membership, request, reply }) => {

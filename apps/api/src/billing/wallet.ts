@@ -14,10 +14,11 @@
  * request, so two images drawn at once cannot both count on the same credits.
  */
 import type { OrgTx } from '../org-context.js';
+import { CREDITS_PER_IMAGE } from './plans.js';
 import { limitRefusal, type Refusal } from './state.js';
 
-/** Sir's 10 December wallet: an image generation past the plan's allowance. */
-export const CREDITS_PER_IMAGE = 5;
+/** Sir's 10 December wallet: an image past the plan's allowance (billing/plans.ts holds the number). */
+export { CREDITS_PER_IMAGE };
 
 export type GenerationGate = { kind: 'plan' } | { kind: 'wallet' } | { kind: 'refused'; refusal: Refusal };
 

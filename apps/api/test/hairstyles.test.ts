@@ -150,7 +150,7 @@ describe('generating a hairstyle', () => {
       const [itemsBefore, receiptsBefore] = [await hairItems(), await receipts()];
       const r = await generate(ids.character, 'wet-look bob with deep side part');
       expect(r.statusCode).toBe(402);
-      expect((r.json() as { message: string }).message).toMatch(/image generations a month/);
+      expect((r.json() as { message: string }).message).toMatch(/image credits a month/);
       expect(await hairItems()).toBe(itemsBefore);
       expect(await receipts()).toBe(receiptsBefore);
     } finally {

@@ -104,10 +104,12 @@ describe('Projects and Notepad', () => {
 
 describe('Storage, Settings and backups', () => {
   it('Raise quota lets a studio keep more than its plan allows — the very check an upload makes', async () => {
-    // A Plus studio (1 GB) already holding 1000 MB, by two org_files rows of that size.
+    // A Studio-plan studio (20 GB since sir's 10 December file, 0192) already holding 20,500 MB, by 41 org_files rows of
+    // 500 MB, the most one file may be. It held 1 GB before, when two rows were enough.
     await owner`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
-      values (${STUDIO}, 'document', ${`orgs/${STUDIO}/projects/org/${'b'.repeat(64)}`}, ${'b'.repeat(64)}, 524288000, 'application/pdf', 'a.pdf', ${ids.maya}),
-             (${STUDIO}, 'document', ${`orgs/${STUDIO}/projects/org/${'c'.repeat(64)}`}, ${'c'.repeat(64)}, 524288000, 'application/pdf', 'b.pdf', ${ids.maya})`;
+      select ${STUDIO}::uuid, 'document', 'orgs/' || ${STUDIO}::text || '/projects/org/' || lpad(to_hex(g), 64, 'b'), lpad(to_hex(g), 64, 'b'),
+             524288000, 'application/pdf', 'held-' || g || '.pdf', ${ids.maya}::uuid
+      from generate_series(1, 41) g`;
     const appSql = postgres(APP_URL, { max: 1, onnotice: () => {} });
     try {
       const check = async (): Promise<unknown> => withOrgContext(appSql, ids.maya, STUDIO, (tx) => limitRefusal(tx, 'storage', 104857600));

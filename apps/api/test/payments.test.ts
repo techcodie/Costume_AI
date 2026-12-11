@@ -309,15 +309,18 @@ describe('checkout, the handler and the webhook', () => {
     expect((upi.json() as { message: string }).message).toContain('A subscription set up with UPI cannot be changed');
   });
 
-  it('cancelling waits for the period’s end; halted payments make the studio read-only', async () => {
+  it('cancelling waits for the period’s end; halted payments put the studio on Starter, the free plan', async () => {
     const cancelled = await call(app, 'POST', '/v1/billing/cancel', {});
     expect(cancelled.statusCode, cancelled.body).toBe(200);
     expect((await owner<{ cancel: boolean; status: string }[]>`select cancel_at_period_end as cancel, status from subscriptions where org_id = ${ORG}`)[0]).toEqual({ cancel: true, status: 'active' });
     await deliver('subscription.halted', { id: subId, plan_id: PLAN_IDS.platinum, status: 'halted' }, undefined, 'evt_halted');
-    const usage = (await call(app, 'GET', '/v1/usage')).json() as { readOnly: boolean; banner: { text: string } };
-    expect(usage.readOnly).toBe(true);
+    // Sir's file (0192): a studio with no paid plan is on Starter. It was read-only before; now it keeps working within Starter.
+    const usage = (await call(app, 'GET', '/v1/usage')).json() as { plan: { key: string }; readOnly: boolean; banner: { text: string } };
+    expect(usage.plan.key).toBe('starter');
+    expect(usage.readOnly).toBe(false);
     // The catalogue's name for platinum, seeded from sir's 10 December file.
-    expect(usage.banner.text).toContain('Payments for your Production House plan stopped, so the studio is read-only');
-    expect((await call(app, 'POST', '/v1/projects', { title: 'Refused' })).statusCode).toBe(402);
+    expect(usage.banner.text).toContain('Payments for your Production House plan stopped, so the studio is on Starter');
+    expect((await owner<{ plan: string; rz: string | null }[]>`select plan, razorpay_subscription_id as rz from subscriptions where org_id = ${ORG}`)[0]).toEqual({ plan: 'starter', rz: subId });
+    expect((await call(app, 'POST', '/v1/projects', { title: 'Within Starter' })).statusCode).toBe(201);
   });
 });

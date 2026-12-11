@@ -4,7 +4,7 @@
  *   GET  /v1/billing/extras                   add-ons and credit packs on offer, and this studio's add-ons running now
  *   GET  /v1/billing/wallet                   the credit balance (the ledger's sum), its history, the packs
  *   POST /v1/billing/wallet/topup             {pack} or {amountMinor}: a Razorpay order for credits
- *   POST /v1/billing/addons                   {key, cycle}: a Razorpay order for space, for a month or a year
+ *   POST /v1/billing/addons                   {key, cycle}: a Razorpay order for space, a designer seat or a viewer seat, for a month or a year
  *   GET  /v1/billing/payments                 this studio's one-off payments, newest first
  *   POST /v1/billing/payments/:id/checkout    Checkout again for a payment still waiting (the same Razorpay order)
  *   POST /v1/billing/payments/verify          Checkout's handler: the signed payment, checked, then paid
@@ -29,12 +29,12 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import type { DeferredReply, OrgRouteWrapper } from '../app.js';
-import { readExtras, withGst } from '../billing/catalogue.js';
+import { PERIODIC_KINDS, readExtras, withGst, type Extra } from '../billing/catalogue.js';
 import { readBillingProfile } from '../billing/invoice.js';
-import { InvoiceCannotIssue, openPayment, settlePayment, type CheckoutOptions, type Purpose } from '../billing/orders.js';
+import { InvoiceCannotIssue, addonItem, openPayment, settlePayment, type CheckoutOptions, type Purpose } from '../billing/orders.js';
 import { isCycle, isPaidPlan } from '../billing/plans.js';
 import { orderSignatureValid, type RazorpayConfig } from '../billing/razorpay.js';
-import { addonStorageGb } from '../billing/state.js';
+import { addonSeats, addonStorageGb } from '../billing/state.js';
 import { CREDITS_PER_IMAGE, walletBalance } from '../billing/wallet.js';
 import type { Membership, OrgTx } from '../org-context.js';
 import type { Storage } from '../storage.js';
@@ -123,7 +123,7 @@ async function checkoutAgain(tx: OrgTx, razorpay: RazorpayConfig, membership: Me
 
 function describe(purpose: Purpose, reference: string | null, credits: number | null): string {
   if (purpose === 'credits') return `${(credits ?? 0).toLocaleString('en-IN')} credits for the wallet`;
-  if (purpose === 'addon') return 'Storage add-on';
+  if (purpose === 'addon') return 'Add-on: space or a seat';
   if (purpose === 'shop') return `Shop order ${reference ?? ''}`.trim();
   if (purpose === 'marketplace') return `Marketplace purchase ${reference ?? ''}`.trim();
   return `Rental booking ${reference ?? ''}`.trim();
@@ -155,17 +155,24 @@ export function registerPayments(app: FastifyInstance, orgRoute: OrgRouteWrapper
 
   app.get('/v1/billing/extras', orgRoute(async ({ tx }) => {
     const extras = await readExtras(tx);
-    const running = await tx<{ id: string; extra_key: string; name: string; storage_gb: number; cycle: string; starts_at: Date; ends_at: Date }[]>`
-      select a.id, a.extra_key, e.name, a.storage_gb, a.cycle, a.starts_at, a.ends_at
+    const running = await tx<{ id: string; extra_key: string; name: string; kind: string; storage_gb: number; seats: number; viewers: number; cycle: string; starts_at: Date; ends_at: Date }[]>`
+      select a.id, a.extra_key, e.name, e.kind, a.storage_gb, a.seats, a.viewers, a.cycle, a.starts_at, a.ends_at
       from org_addons a join billing_extras e on e.key = a.extra_key where a.ends_at > now() order by a.ends_at, a.id`;
+    const priced = (e: Extra): Record<string, unknown> => ({
+      key: e.key, kind: e.kind, name: e.name, description: e.description, storageGb: e.storageGb, badge: e.badge,
+      monthlyMinor: e.priceMinor, yearlyMinor: e.priceMinor * 10,
+      monthlyWithGstMinor: withGst(e.priceMinor).totalMinor, yearlyWithGstMinor: withGst(e.priceMinor * 10).totalMinor,
+    });
     return {
-      addons: extras.filter((e) => e.kind === 'addon' && e.offered).map((e) => ({
-        key: e.key, name: e.name, description: e.description, storageGb: e.storageGb, badge: e.badge,
-        monthlyMinor: e.priceMinor, yearlyMinor: e.priceMinor * 10,
-        monthlyWithGstMinor: withGst(e.priceMinor).totalMinor, yearlyWithGstMinor: withGst(e.priceMinor * 10).totalMinor,
+      addons: extras.filter((e) => e.kind === 'addon' && e.offered).map(priced),
+      // Sir's "Team members · per seat, per month": a designer seat and a viewer seat.
+      seats: extras.filter((e) => (e.kind === 'seat' || e.kind === 'viewer') && e.offered).map(priced),
+      running: running.map((a) => ({
+        id: a.id, key: a.extra_key, name: a.name, kind: a.kind, storageGb: a.storage_gb, seats: a.seats, viewers: a.viewers,
+        cycle: a.cycle, startsAt: a.starts_at.toISOString(), endsAt: a.ends_at.toISOString(),
       })),
-      running: running.map((a) => ({ id: a.id, key: a.extra_key, name: a.name, storageGb: a.storage_gb, cycle: a.cycle, startsAt: a.starts_at.toISOString(), endsAt: a.ends_at.toISOString() })),
       addedStorageGb: await addonStorageGb(tx),
+      addedSeats: await addonSeats(tx),
       payments: await paymentsState(tx, razorpay),
     };
   }));
@@ -232,7 +239,7 @@ export function registerPayments(app: FastifyInstance, orgRoute: OrgRouteWrapper
     const b = obj(request.body);
     const cycle = b['cycle'] === undefined ? 'monthly' : b['cycle'];
     if (!isCycle(cycle)) return reply.code(400).send({ error: 'cycle must be monthly or yearly' });
-    const addon = (await readExtras(tx)).find((e) => e.kind === 'addon' && e.offered && e.key === b['key']);
+    const addon = (await readExtras(tx)).find((e) => PERIODIC_KINDS.includes(e.kind) && e.offered && e.key === b['key']);
     if (addon === undefined) return reply.code(400).send({ error: 'no_such_addon', message: 'That add-on is not offered.' });
     const open = await ready(tx, reply, 'message');
     if (isReply(open)) return open;
@@ -243,7 +250,7 @@ export function registerPayments(app: FastifyInstance, orgRoute: OrgRouteWrapper
     const subtotal = cycle === 'yearly' ? addon.priceMinor * 10 : addon.priceMinor;
     const opened = await openPayment(tx, open, membership, {
       purpose: 'addon', amountMinor: withGst(subtotal).totalMinor,
-      description: `${addon.name} storage add-on, ${cycle === 'yearly' ? 'one year' : 'one month'}`,
+      description: addonItem(addon.name, addon.kind, cycle),
       facts: { subtotalMinor: subtotal, extraKey: addon.key, cycle },
     });
     if (opened.kind !== 'ok') {

@@ -27,7 +27,7 @@ import type { OrgRouteWrapper } from '../app.js';
 import { FEATURE_KEYS, FEATURE_NAMES, isFeatureKey } from '../admin/features.js';
 import type { Presence } from '../admin/connections.js';
 import { entryOf, namesOf, readCatalogue } from '../billing/catalogue.js';
-import { PLANS, isPaidPlan } from '../billing/plans.js';
+import { PLANS, STARTER_LIMITS, creditsOf, isPaidPlan } from '../billing/plans.js';
 import { FEATURE_NAMES as CMS_FEATURES } from '../cms/features.js';
 import type { OrgTx } from '../org-context.js';
 import type { Storage } from '../storage.js';
@@ -40,17 +40,18 @@ const DAY_MS = 86_400_000;
 
 /**
  * What each plan allows, from the plans themselves (billing/plans.ts), and its name and monthly price from the
- * catalogue (0192); a student studio has Plus's allowance and pays nothing.
+ * catalogue (0192); Starter is free with its own limits; a student studio has Studio's allowance and pays nothing.
+ * A null limit is one the plan does not set ("No limit"), except on Enterprise, whose limits are agreed per studio.
  */
-async function planFacts(tx: OrgTx): Promise<{ key: string; name: string; storageGb: number | null; generations: number | null; scripts: number | null; productions: number | null; priceInr: number | null }[]> {
+async function planFacts(tx: OrgTx): Promise<{ key: string; name: string; agreed: boolean; storageGb: number | null; generations: number | null; credits: number | null; seats: number | null; scripts: number | null; productions: number | null; priceInr: number | null }[]> {
   const catalogue = await readCatalogue(tx);
   const names = namesOf(catalogue);
-  return (['plus', 'gold', 'platinum', 'student', 'enterprise'] as const).map((key) => {
-    const paid = key === 'student' ? 'plus' : key;
-    const f = isPaidPlan(paid) ? PLANS[paid] : null;
+  return (['starter', 'plus', 'gold', 'platinum', 'student', 'enterprise'] as const).map((key) => {
+    const limits = key === 'enterprise' ? null : key === 'starter' ? STARTER_LIMITS : PLANS[key === 'student' ? 'plus' : key].limits;
     const price = isPaidPlan(key) ? entryOf(catalogue, key).monthlyMinor / 100 : null;
-    return { key, name: names[key], storageGb: f?.limits.storageGb ?? null, generations: f?.limits.generations ?? null,
-      scripts: f?.limits.scripts ?? null, productions: f?.limits.productions ?? null, priceInr: key === 'student' ? 0 : price };
+    return { key, name: names[key], agreed: limits === null, storageGb: limits?.storageGb ?? null, generations: limits?.generations ?? null,
+      credits: limits === null ? null : creditsOf(limits), seats: limits?.seats ?? null,
+      scripts: limits?.scripts ?? null, productions: limits?.productions ?? null, priceInr: key === 'student' || key === 'starter' ? 0 : price };
   });
 }
 

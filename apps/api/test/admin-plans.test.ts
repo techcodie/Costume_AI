@@ -7,7 +7,8 @@
  *     database's words;
  *   - an administrator sees every organisation with its plan and what it
  *     holds, sets a plan (Enterprise with its own limits, which then hold),
- *     extends a trial (lifting read-only), and sets the company's details;
+ *     extends a trial (taking a studio that fell to Starter back to a Studio
+ *     trial), and sets the company's details;
  *   - a wrong GSTIN is refused; a policy is readable with no session.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -94,14 +95,20 @@ describe('an administrator', () => {
     expect((await as(member, OTHER, 'POST', '/v1/projects', { title: 'Now allowed' })).statusCode).toBe(201);
   });
 
-  it('extends an ended trial, which lifts read-only', async () => {
-    await owner`update subscriptions set plan = 'plus', status = 'read_only', custom_limits = null, trial_ends_at = now() - interval '2 days' where org_id = ${OTHER}`;
-    expect((await as(member, OTHER, 'POST', '/v1/projects', { title: 'Refused' })).statusCode).toBe(402);
+  it('extends an ended trial, which takes a studio on Starter back to a Studio trial', async () => {
+    await owner`update subscriptions set plan = 'plus', status = 'trialing', custom_limits = null, trial_ends_at = now() - interval '2 days' where org_id = ${OTHER}`;
+    // Sir's file (0192): an ended trial is Starter, which allows two productions. The studio holds two, so a third is refused.
+    const listed = (await as(admin, HOME, 'GET', '/v1/admin/orgs')).json() as { orgs: { orgId: string; plan: { key: string }; status: string }[] };
+    expect(listed.orgs.find((o) => o.orgId === OTHER)).toMatchObject({ plan: { key: 'starter' }, status: 'active' });
+    const refused = await as(member, OTHER, 'POST', '/v1/projects', { title: 'Refused' });
+    expect(refused.statusCode).toBe(402);
+    expect((refused.json() as { error: string }).error).toBe('Your plan, Starter, allows 2 productions — you have 2. See Plans & pricing.');
     const r = await as(admin, HOME, 'POST', `/v1/admin/orgs/${OTHER}/trial`, { days: 7, reason: R });
     expect(r.statusCode, r.body).toBe(200);
     const [sub] = await owner<{ status: string; days: number }[]>`
       select status, round(extract(epoch from trial_ends_at - now()) / 86400)::int as days from subscriptions where org_id = ${OTHER}`;
     expect(sub).toEqual({ status: 'trialing', days: 7 });
+    expect((await owner<{ plan: string }[]>`select plan from subscriptions where org_id = ${OTHER}`)[0]?.plan).toBe('plus');
     expect((await as(member, OTHER, 'POST', '/v1/projects', { title: 'Back to work' })).statusCode).not.toBe(402);
   });
 

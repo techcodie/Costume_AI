@@ -7,13 +7,19 @@
  *     plan's name is the catalogue's since 0192, seeded from sir's file);
  *   - the meters are what the studio holds, equal to counts read here, and
  *     the same picture kept twice is counted once;
- *   - the limit is allowed and the next one refused: on Plus the fourth
- *     production is made and the fifth answers 402 with the sentence;
+ *   - the limit is allowed and the next one refused: on Starter the second
+ *     production is made and the third answers 402 with the sentence; Studio
+ *     limits no productions (sir's "Unlimited projects");
  *   - storage and generations refuse the same way, before anything is kept
- *     or any model is asked;
- *   - a trial that has ended makes the studio read-only: a write answers 402,
- *     a read and the person's own account still work, and the status is
- *     brought up to date;
+ *     or any model is asked; an image allowance is stated in credits;
+ *   - a trial that has ended puts the studio on Starter, not read-only: the
+ *     first request says so and moves the row, every write within Starter
+ *     still works, what it holds is all still there, and only more than
+ *     Starter allows is refused;
+ *   - payments that stopped do the same, and keep the Razorpay id;
+ *   - a role change that would take a team seat the plan and the seats
+ *     bought do not have is refused, offering a seat; a viewer with no viewer
+ *     seat takes a team seat; a studio over its seats loses nobody;
  *   - a student's own organisation is on the free Student plan, and
  *     `orgs.plan` follows the subscription.
  */
@@ -35,6 +41,8 @@ const JWT_SECRET = 'test-secret-that-is-at-least-32-characters-long';
 const ORG = 'b1b1b1b1-b1b1-4b1b-8b1b-b1b1b1b1b1b1';
 const ENT = 'b2b2b2b2-b2b2-4b2b-8b2b-b2b2b2b2b2b2';
 const LAPSED = 'b3b3b3b3-b3b3-4b3b-8b3b-b3b3b3b3b3b3';
+const STOPPED = 'b4b4b4b4-b4b4-4b4b-8b4b-b4b4b4b4b4b4';
+const SEATS = 'b5b5b5b5-b5b5-4b5b-8b5b-b5b5b5b5b5b5';
 
 let app: FastifyInstance;
 let owner: postgres.Sql;
@@ -50,7 +58,7 @@ beforeAll(async () => {
   await migrate(OWNER_URL);
   await ensureBucket(TEST_STORAGE);
   owner = postgres(OWNER_URL, { max: 2, onnotice: () => {} });
-  for (const [org, name] of [[ORG, 'Limits Co'], [ENT, 'Enterprise Co'], [LAPSED, 'Lapsed Co']] as const) {
+  for (const [org, name] of [[ORG, 'Limits Co'], [ENT, 'Enterprise Co'], [LAPSED, 'Lapsed Co'], [STOPPED, 'Stopped Co'], [SEATS, 'Seats Co']] as const) {
     await owner`insert into orgs (id, org_id, name) values (${org}, ${org}, ${name})`;
     const [u] = await owner<{ id: string }[]>`insert into users (email) values (${`owner-${name.split(' ')[0]?.toLowerCase()}@plans.test`}) returning id`;
     users[org] = u?.id ?? '';
@@ -117,23 +125,40 @@ describe('the meters', () => {
 });
 
 describe('the limits hold', () => {
-  it('on Plus the fourth production is made and the fifth is refused, with the sentence', async () => {
-    for (let i = 1; i <= 4; i += 1) {
+  it('on Starter the second production is made and the third is refused, with the sentence; on Studio none is refused', async () => {
+    await owner`update subscriptions set plan = 'starter', status = 'active', trial_ends_at = null where org_id = ${ORG}`;
+    for (let i = 1; i <= 2; i += 1) {
       const r = await call(ORG, 'POST', '/v1/projects', { title: `Production ${i}` });
       expect(r.statusCode, r.body).toBe(201);
     }
-    const fifth = await call(ORG, 'POST', '/v1/projects', { title: 'Production 5' });
-    expect(fifth.statusCode).toBe(402);
-    const sentence = 'Your plan, Studio, allows 4 productions — you have 4. See Plans & pricing.';
-    expect(fifth.json()).toEqual({ error: sentence, code: 'plan_limit', message: sentence });
-    expect((await owner<{ n: number }[]>`select count(*)::int as n from projects where org_id = ${ORG}`)[0]?.n).toBe(4);
+    const third = await call(ORG, 'POST', '/v1/projects', { title: 'Production 3' });
+    expect(third.statusCode).toBe(402);
+    const sentence = 'Your plan, Starter, allows 2 productions — you have 2. See Plans & pricing.';
+    expect(third.json()).toEqual({ error: sentence, code: 'plan_limit', message: sentence });
+    expect((await owner<{ n: number }[]>`select count(*)::int as n from projects where org_id = ${ORG}`)[0]?.n).toBe(2);
+    // Back on a Studio trial: sir's Studio has unlimited projects.
+    await owner`update subscriptions set plan = 'plus', status = 'trialing', trial_ends_at = now() + interval '14 days' where org_id = ${ORG}`;
+    for (let i = 3; i <= 5; i += 1) expect((await call(ORG, 'POST', '/v1/projects', { title: `Production ${i}` })).statusCode).toBe(201);
   });
 
-  it('words every limit the same way', () => {
+  it('states each plan’s allowance as sir’s file does', async () => {
+    const plans = (await call(ORG, 'GET', '/v1/billing/plans')).json() as {
+      plans: { key: string; limits: { seats: number | null; credits: number; storageGb: number; productions: number | null } }[];
+      starter: { name: string; limits: { seats: number; credits: number; storageGb: number; productions: number } };
+    };
+    const facts = (k: string) => plans.plans.find((p) => p.key === k)?.limits;
+    expect(plans.starter).toMatchObject({ name: 'Starter', limits: { seats: 1, credits: 20, storageGb: 5, productions: 2 } });
+    expect(facts('plus')).toMatchObject({ seats: 5, credits: 150, storageGb: 20, productions: null });
+    expect(facts('platinum')).toMatchObject({ seats: 25, credits: 1000, storageGb: 200, productions: null });
+    // Gold, not in his file, keeps what it had and limits no seats.
+    expect(facts('gold')).toMatchObject({ seats: null, credits: 2500, storageGb: 20, productions: 10 });
+  });
+
+  it('words every limit the same way, an image allowance in credits', () => {
     // The sentence takes the plan's name as the catalogue has it.
-    expect(limitSentence('Studio', 'scripts', 20, '20')).toBe('Your plan, Studio, allows 20 scripts of your own — you have 20. See Plans & pricing.');
-    expect(limitSentence('Gold', 'generations', 500, '500')).toBe('Your plan, Gold, allows 500 image generations a month — you have 500. See Plans & pricing.');
-    expect(limitSentence('Studio', 'storageGb', 1, '0.98 GB')).toBe('Your plan, Studio, allows 1 GB of storage — you have 0.98 GB. See Plans & pricing.');
+    expect(limitSentence('Gold', 'scripts', 50, '50')).toBe('Your plan, Gold, allows 50 scripts of your own — you have 50. See Plans & pricing.');
+    expect(limitSentence('Studio', 'generations', 30, '150')).toBe('Your plan, Studio, allows 150 image credits a month (5 an image) — you have used 150, and the wallet has too few credits. Top up on Payments, or see Plans & pricing.');
+    expect(limitSentence('Starter', 'storageGb', 5, '4.98 GB')).toBe('Your plan, Starter, allows 5 GB of storage — you have 4.98 GB. See Plans & pricing.');
   });
 
   it('refuses a file that would pass the storage limit before keeping it', async () => {
@@ -150,37 +175,99 @@ describe('the limits hold', () => {
     expect((await owner<{ n: number }[]>`select count(*)::int as n from org_files where org_id = ${ENT}`)[0]?.n).toBe(0);
   });
 
-  it('refuses a generation past the month’s limit before the image service is asked', async () => {
+  it('refuses a generation past the month’s allowance, with no wallet credits, before the image service is asked', async () => {
     await owner`insert into image_briefs (org_id, client_id, prompt, size, created_by) values (${ENT}, 'limit-brief', 'An ivory coat', '1024', ${users[ENT] ?? ''})`;
     const r = await call(ENT, 'POST', '/v1/image-briefs/limit-brief/generate', {});
     expect(r.statusCode).toBe(402);
-    expect((r.json() as { message: string }).message).toBe('Your plan, Enterprise, allows 0 image generations a month — you have 0. See Plans & pricing.');
+    expect((r.json() as { message: string }).message).toBe('Your plan, Enterprise, allows 0 image credits a month (5 an image) — you have used 0, and the wallet has too few credits. Top up on Payments, or see Plans & pricing.');
     expect((await owner<{ n: number }[]>`select count(*)::int as n from usage_events where org_id = ${ENT} and kind = 'image'`)[0]?.n).toBe(0);
   });
 });
 
-describe('read-only, when a trial ends unpaid', () => {
+describe('Starter, when a trial ends unpaid', () => {
   beforeAll(async () => {
+    // Three productions held from the trial: more than Starter allows, and none of them goes anywhere.
+    for (const title of ['Kept one', 'Kept two', 'Kept three']) await owner`insert into projects (org_id, title) values (${LAPSED}, ${title})`;
     await owner`update subscriptions set trial_ends_at = now() - interval '1 minute' where org_id = ${LAPSED}`;
   });
 
-  it('refuses a write with 402 and says what to do, and brings the stored status up to date', async () => {
-    const r = await call(LAPSED, 'POST', '/v1/projects', { title: 'After the trial' });
-    expect(r.statusCode).toBe(402);
-    const sentence = 'Your Studio trial has ended, so the studio is read-only: everything can still be viewed and exported, and nothing new can be made. Choose a plan to carry on. See Plans & pricing.';
-    expect(r.json()).toEqual({ error: sentence, code: 'read_only', message: sentence });
-    expect((await owner<{ status: string }[]>`select status from subscriptions where org_id = ${LAPSED}`)[0]?.status).toBe('read_only');
+  it('the first request says so, and moves the studio to Starter; the next says where it is', async () => {
+    const first = (await call(LAPSED, 'GET', '/v1/usage')).json() as { plan: { key: string; name: string }; status: string; readOnly: boolean; banner: { tone: string; text: string } };
+    expect(first).toMatchObject({ plan: { key: 'starter', name: 'Starter' }, status: 'active', readOnly: false });
+    expect(first.banner).toEqual({ tone: 'warn', text: 'Your Studio trial has ended, so the studio is on Starter, the free plan: everything it holds stays, and only making more than Starter allows is refused. Choose a plan to carry on. See Plans & pricing.' });
+    const [row] = await owner<{ plan: string; status: string; trial_ends_at: Date | null; mirrored: string }[]>`
+      select s.plan, s.status, s.trial_ends_at, o.plan as mirrored from subscriptions s join orgs o on o.id = s.org_id where s.org_id = ${LAPSED}`;
+    expect(row).toEqual({ plan: 'starter', status: 'active', trial_ends_at: null, mirrored: 'starter' });
+    const next = (await call(LAPSED, 'GET', '/v1/usage')).json() as { banner: { tone: string; text: string } };
+    expect(next.banner.tone).toBe('info');
+    expect(next.banner.text).toMatch(/^Your studio is on Starter, the free plan\./);
   });
 
-  it('still reads, and the person’s own account still saves: nothing is deleted', async () => {
-    await owner`insert into projects (org_id, title) values (${LAPSED}, 'Kept')`;
+  it('keeps everything it holds and every write Starter allows; only a third production is refused', async () => {
     const list = await call(LAPSED, 'GET', '/v1/projects');
     expect(list.statusCode).toBe(200);
-    expect(JSON.stringify(list.json())).toContain('Kept');
+    for (const title of ['Kept one', 'Kept two', 'Kept three']) expect(JSON.stringify(list.json())).toContain(title);
     const pref = await call(LAPSED, 'PUT', '/v1/me/preferences/ask.nudges', { value: false });
     expect(pref.statusCode, pref.body).toBe(200);
-    const usage = (await call(LAPSED, 'GET', '/v1/usage')).json() as { readOnly: boolean; banner: { tone: string } };
-    expect(usage.readOnly).toBe(true);
-    expect(usage.banner.tone).toBe('stop');
+    const more = await call(LAPSED, 'POST', '/v1/projects', { title: 'After the trial' });
+    expect(more.statusCode).toBe(402);
+    expect((more.json() as { code: string; message: string })).toMatchObject({ code: 'plan_limit', message: 'Your plan, Starter, allows 2 productions — you have 3. See Plans & pricing.' });
+    expect((await owner<{ n: number }[]>`select count(*)::int as n from projects where org_id = ${LAPSED}`)[0]?.n).toBe(3);
+  });
+});
+
+describe('Starter, when payments stop', () => {
+  it('a halted plan is Starter at the next request, and keeps its Razorpay id so a later payment still finds the studio', async () => {
+    await owner`update subscriptions set plan = 'platinum', status = 'read_only', trial_ends_at = null, billing_cycle = 'monthly',
+                razorpay_subscription_id = 'sub_StoppedPayments1' where org_id = ${STOPPED}`;
+    const usage = (await call(STOPPED, 'GET', '/v1/usage')).json() as { plan: { key: string }; readOnly: boolean; paying: boolean; banner: { text: string } };
+    expect(usage).toMatchObject({ plan: { key: 'starter' }, readOnly: false, paying: false });
+    expect(usage.banner.text).toMatch(/^Payments for your Production House plan stopped, so the studio is on Starter/);
+    const [row] = await owner<{ plan: string; status: string; cycle: string | null; rz: string | null }[]>`
+      select plan, status, billing_cycle as cycle, razorpay_subscription_id as rz from subscriptions where org_id = ${STOPPED}`;
+    expect(row).toEqual({ plan: 'starter', status: 'active', cycle: null, rz: 'sub_StoppedPayments1' });
+    expect((await call(STOPPED, 'POST', '/v1/projects', { title: 'Still working' })).statusCode).toBe(201);
+  });
+});
+
+describe('team seats', () => {
+  const member = async (role: string, n: number): Promise<string> => {
+    const [u] = await owner<{ id: string }[]>`insert into users (email) values (${`${role}-${n}@seats.test`}) returning id`;
+    await owner`insert into memberships (org_id, user_id, role) values (${SEATS}, ${u?.id ?? ''}::uuid, ${role})`;
+    return u?.id ?? '';
+  };
+  const seatsBought = async (seats: number, viewers: number): Promise<void> => {
+    const [o] = await owner<{ id: string }[]>`
+      insert into payment_orders (org_id, user_id, purpose, amount_minor, subtotal_minor, currency, razorpay_order_id, status, razorpay_payment_id, paid_at, extra_key, cycle)
+      values (${SEATS}, ${users[SEATS] ?? ''}, 'addon', 35282, 29900, 'INR', ${`order_Seats${seats}${viewers}`}, 'paid', ${`pay_Seats${seats}${viewers}`}, now(),
+              ${seats > 0 ? 'designer_seat' : 'viewer_seat'}, 'monthly') returning id`;
+    await owner`insert into org_addons (org_id, extra_key, storage_gb, seats, viewers, cycle, starts_at, ends_at, payment_order_id)
+                values (${SEATS}, ${seats > 0 ? 'designer_seat' : 'viewer_seat'}, 0, ${seats}, ${viewers}, 'monthly', now() - interval '1 minute', now() + interval '1 month', ${o?.id ?? ''})`;
+  };
+
+  it('on Starter (one seat) a viewer takes the one viewer seat bought, and making them a designer is refused, offering a designer seat', async () => {
+    await owner`update subscriptions set plan = 'starter', status = 'active', trial_ends_at = null where org_id = ${SEATS}`;
+    const viewer = await member('viewer', 1);
+    // Over the plan before anything was bought: a viewer with no viewer seat takes a team seat, and nobody is removed.
+    const over = (await call(SEATS, 'GET', '/v1/usage')).json() as { seats: { allowed: number; used: number; team: number; viewers: number; viewerSeats: number } };
+    expect(over.seats).toEqual({ allowed: 1, viewerSeats: 0, team: 1, viewers: 1, used: 2 });
+    await seatsBought(0, 1);
+    const r = await call(SEATS, 'PUT', `/v1/org/people/${viewer}/role`, { role: 'designer' });
+    expect(r.statusCode).toBe(402);
+    const sentence = 'Your plan, Starter, has 1 team seat, and 1 is in use. Add a designer seat for ₹299 a month on Payments, or see Plans & pricing.';
+    expect(r.json()).toEqual({ error: sentence, code: 'plan_limit', message: sentence });
+    expect((await owner<{ role: string }[]>`select role from memberships where user_id = ${viewer}::uuid`)[0]?.role).toBe('viewer');
+  });
+
+  it('a designer seat bought lets the change through; a change that takes no more seats is never refused', async () => {
+    await seatsBought(1, 0);
+    const viewer = (await owner<{ id: string }[]>`select user_id as id from memberships where org_id = ${SEATS} and role = 'viewer'`)[0]?.id ?? '';
+    expect((await call(SEATS, 'PUT', `/v1/org/people/${viewer}/role`, { role: 'designer' })).statusCode).toBe(200);
+    // Two designers on two seats; a third made a viewer would take the viewer seat bought.
+    const third = await member('designer', 3);
+    const used = (await call(SEATS, 'GET', '/v1/usage')).json() as { seats: { allowed: number; used: number } };
+    expect(used.seats).toMatchObject({ allowed: 2, used: 3 });
+    expect((await call(SEATS, 'PUT', `/v1/org/people/${third}/role`, { role: 'viewer' })).statusCode).toBe(200);
+    expect((await call(SEATS, 'PUT', `/v1/org/people/${third}/role`, { role: 'admin' })).statusCode).toBe(402);
   });
 });

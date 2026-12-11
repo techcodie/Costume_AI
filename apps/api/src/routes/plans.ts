@@ -39,13 +39,14 @@ import { entryOf, isUpgrade, namesOf, priceOf, readCatalogue, withGst, type Cata
 import { GST_PERCENT, GST_STATES, GSTIN, isGstState } from '../billing/gst.js';
 import { InvoiceCannotIssue, issueInvoice, mailReceipt, readBillingProfile, readCompany } from '../billing/invoice.js';
 import { orderDelivery } from '../billing/orders.js';
-import { GB, PLANS, PLAN_COLOURS, TRIAL_DAYS, isCycle, isPaidPlan, limitsFor, type Cycle, type PaidPlan, type PlanKey } from '../billing/plans.js';
+import { CREDITS_PER_IMAGE, GB, PLANS, PLAN_COLOURS, STARTER_LIMITS, TRIAL_DAYS, creditsOf, isCycle, isPaidPlan, limitsFor, type Cycle, type PaidPlan, type PlanKey } from '../billing/plans.js';
 import {
   cancelSubscription, changeSubscriptionPlan, createPlan, createSubscription, fetchSubscription, paymentSignatureValid,
   planOfRazorpayPlan, toSubscription, webhookSignatureValid, type RazorpayAnswer, type RazorpayConfig, type RazorpaySubscription,
 } from '../billing/razorpay.js';
 import {
-  addonStorageGb, daysLeft, effectiveStatus, holdSentence, readOnlySentence, readSubscription, readUsage, settleStatus, studioHold, type Subscription,
+  addonStorageGb, currentSubscription, daysLeft, holdSentence, isPaying, lapseSentence, readSubscription, readUsage, seatCount, studioHold,
+  type LapseReason, type Subscription,
 } from '../billing/state.js';
 
 export interface BillingOptions { razorpay: RazorpayConfig | null }
@@ -68,23 +69,30 @@ export async function paymentsState(tx: OrgTx, razorpay: RazorpayConfig | null):
 }
 
 /** What the banner under the Menu bar says, if anything. `names` are the catalogue's (billing/catalogue.ts). */
-export function bannerFor(sub: Subscription, status: ReturnType<typeof effectiveStatus>, now: Date, names: Readonly<Record<PlanKey, string>>): { tone: 'info' | 'warn' | 'stop'; text: string } | null {
+export function bannerFor(sub: Subscription, lapsed: { reason: LapseReason; from: PlanKey } | null, now: Date, names: Readonly<Record<PlanKey, string>>): { tone: 'info' | 'warn' | 'stop'; text: string } | null {
   const name = names[sub.plan];
-  if (status.status === 'read_only' && status.reason !== null) return { tone: 'stop', text: readOnlySentence(name, status.reason) };
-  if (status.status === 'trialing' && sub.trialEndsAt !== null) {
+  // The request that found the lapse says what happened; every later one says where the studio is.
+  if (lapsed !== null) return { tone: 'warn', text: lapseSentence(names[lapsed.from], lapsed.reason) };
+  if (sub.plan === 'starter') return { tone: 'info', text: 'Your studio is on Starter, the free plan. Choose a plan for more seats, image credits, space and productions. See Plans & pricing.' };
+  if (sub.status === 'trialing' && sub.trialEndsAt !== null) {
     const n = daysLeft(sub.trialEndsAt, now);
     return { tone: n <= 3 ? 'warn' : 'info', text: `Your ${name} trial ends in ${n} ${n === 1 ? 'day' : 'days'}` };
   }
-  if (status.status === 'past_due') return { tone: 'warn', text: `The last payment for your ${name} plan did not go through. Razorpay will try again; if it keeps failing, choose your plan again on Plans & pricing.` };
-  if (status.status === 'cancelled' && sub.currentPeriodEnd !== null) return { tone: 'info', text: `Your ${name} plan was cancelled and ends on ${day(sub.currentPeriodEnd)}.` };
+  if (sub.status === 'past_due') return { tone: 'warn', text: `The last payment for your ${name} plan did not go through. Razorpay will try again; if it keeps failing, choose your plan again on Plans & pricing.` };
+  if (sub.status === 'cancelled' && sub.currentPeriodEnd !== null) return { tone: 'info', text: `Your ${name} plan was cancelled and ends on ${day(sub.currentPeriodEnd)}.` };
   if (sub.cancelAtPeriodEnd && sub.currentPeriodEnd !== null) return { tone: 'info', text: `Your ${name} plan ends on ${day(sub.currentPeriodEnd)}, as you asked.` };
   if (sub.scheduledPlan !== null && sub.currentPeriodEnd !== null) return { tone: 'info', text: `Your plan changes to ${names[sub.scheduledPlan]} on ${day(sub.currentPeriodEnd)}.` };
   return null;
 }
 
+/** A plan's limits as an answer carries them: the credits each month's images are, beside the images. */
+export function limitsAnswer(limits: ReturnType<typeof limitsFor>): Record<string, unknown> {
+  return { ...limits, credits: creditsOf(limits) };
+}
+
 export async function usageView(tx: OrgTx, razorpay: RazorpayConfig | null, now: Date): Promise<Record<string, unknown>> {
-  const sub = await readSubscription(tx);
-  const status = await settleStatus(tx, sub, now);
+  const before = await readSubscription(tx);
+  const { sub, lapsed } = await currentSubscription(tx, now);
   const usage = await readUsage(tx);
   const limits = limitsFor(sub.plan, sub.customLimits);
   // Prompt 16: a closing studio, or read-only imposed by the platform team, is read-only whatever the plan says.
@@ -92,24 +100,27 @@ export async function usageView(tx: OrgTx, razorpay: RazorpayConfig | null, now:
   const names = namesOf(await readCatalogue(tx));
   // Space on top of the plan: the platform team's (0173) and the add-ons running now (0192).
   const addedStorageGb = (sub.extraStorageGb ?? 0) + await addonStorageGb(tx, now);
+  const seats = await seatCount(tx, now);
   return {
     plan: { key: sub.plan, name: names[sub.plan], colour: PLAN_COLOURS[sub.plan] },
     cycle: sub.billingCycle,
-    status: status.status,
-    readOnly: hold !== null || status.status === 'read_only',
+    status: sub.status,
+    readOnly: hold !== null,
     hold: hold === null ? null : hold.kind,
     trialEndsAt: sub.trialEndsAt?.toISOString() ?? null,
-    trialDaysLeft: status.status === 'trialing' && sub.trialEndsAt !== null ? daysLeft(sub.trialEndsAt, now) : null,
+    trialDaysLeft: sub.status === 'trialing' && sub.trialEndsAt !== null ? daysLeft(sub.trialEndsAt, now) : null,
     currentPeriodEnd: sub.currentPeriodEnd?.toISOString() ?? null,
     cancelAtPeriodEnd: sub.cancelAtPeriodEnd,
     scheduledPlan: sub.scheduledPlan === null ? null : { key: sub.scheduledPlan, name: names[sub.scheduledPlan] },
-    paying: sub.razorpaySubscriptionId !== null && (status.status === 'active' || status.status === 'past_due'),
-    limits: { ...limits, storageBytes: limits.storageGb * GB, addedStorageGb, totalStorageBytes: (limits.storageGb + addedStorageGb) * GB },
+    paying: isPaying(sub),
+    creditsPerImage: CREDITS_PER_IMAGE,
+    limits: { ...limitsAnswer(limits), storageBytes: limits.storageGb * GB, addedStorageGb, totalStorageBytes: (limits.storageGb + addedStorageGb) * GB },
+    seats: { allowed: seats.seats, viewerSeats: seats.viewerSeats, team: seats.team, viewers: seats.viewers, used: seats.used },
     usage: {
-      storageBytes: usage.storageBytes, generations: usage.generations, scripts: usage.scripts, productions: usage.productions,
+      storageBytes: usage.storageBytes, generations: usage.generations, credits: usage.generations * CREDITS_PER_IMAGE, scripts: usage.scripts, productions: usage.productions,
       periodStart: usage.periodStart.toISOString(), periodEnd: usage.periodEnd.toISOString(),
     },
-    banner: hold === null ? bannerFor(sub, status, now, names) : { tone: 'stop', text: holdSentence(hold) },
+    banner: hold === null ? bannerFor(sub, lapsed === null ? null : { reason: lapsed, from: before.plan }, now, names) : { tone: 'stop', text: holdSentence(hold) },
     payments: await paymentsState(tx, razorpay),
   };
 }
@@ -210,8 +221,11 @@ export function registerPlans(app: FastifyInstance, orgRoute: OrgRouteWrapper, s
         monthlyWithGstMinor: withGst(e.monthlyMinor).totalMinor, yearlyWithGstMinor: withGst(e.yearlyMinor).totalMinor,
         // The month's price in rupees and with GST, as before 0192, for the pages that read them.
         priceInr: e.monthlyMinor / 100, withGstMinor: withGst(e.monthlyMinor).totalMinor,
-        limits: PLANS[e.key].limits, colour: PLANS[e.key].colour,
+        limits: limitsAnswer(PLANS[e.key].limits), colour: PLANS[e.key].colour,
       })),
+      // The free plan a studio is on without a paid one (sir's Starter): never sold, so never in the catalogue.
+      starter: { key: 'starter', name: 'Starter', limits: limitsAnswer(STARTER_LIMITS), colour: PLAN_COLOURS.starter },
+      creditsPerImage: CREDITS_PER_IMAGE,
       gstPercent: GST_PERCENT,
       trialDays: TRIAL_DAYS,
       payments: await paymentsState(tx, razorpay),
@@ -251,10 +265,9 @@ export function registerPlans(app: FastifyInstance, orgRoute: OrgRouteWrapper, s
     if (!entry.offered) return reply.code(409).send({ error: 'plan_not_offered', message: `${entry.name} is not offered just now. Choose another plan.` });
     const payments = await paymentsState(tx, razorpay);
     if (!payments.offered || razorpay === null) return reply.code(503).send({ error: 'payments_not_set_up', message: payments.why });
-    const sub = await readSubscription(tx);
-    const status = effectiveStatus(sub, now());
+    const { sub } = await currentSubscription(tx, now());
     if (sub.plan === 'student') return reply.code(409).send({ error: 'student_plan', message: 'The Student plan is free, so there is nothing to pay.' });
-    if (sub.razorpaySubscriptionId !== null && (status.status === 'active' || status.status === 'past_due')) {
+    if (isPaying(sub)) {
       return reply.code(409).send({ error: 'already_paying', message: `You already pay for ${namesOf(catalogue)[sub.plan]}. Change the plan instead.` });
     }
     const profile = await readBillingProfile(tx);
@@ -307,9 +320,8 @@ export function registerPlans(app: FastifyInstance, orgRoute: OrgRouteWrapper, s
     const plan = body['plan'];
     if (!isPaidPlan(plan)) return reply.code(400).send({ error: 'plan must be plus, gold or platinum' });
     if (body['cycle'] !== undefined && !isCycle(body['cycle'])) return reply.code(400).send({ error: 'cycle must be monthly or yearly' });
-    const sub = await readSubscription(tx);
-    const status = effectiveStatus(sub, now());
-    if (sub.razorpaySubscriptionId === null || !isPaidPlan(sub.plan) || (status.status !== 'active' && status.status !== 'past_due')) {
+    const { sub } = await currentSubscription(tx, now());
+    if (!isPaying(sub) || !isPaidPlan(sub.plan) || sub.razorpaySubscriptionId === null) {
       return reply.code(409).send({ error: 'not_paying', message: 'There is no paid plan to change. Choose a plan to start one.' });
     }
     const catalogue = await readCatalogue(tx);
@@ -346,8 +358,8 @@ export function registerPlans(app: FastifyInstance, orgRoute: OrgRouteWrapper, s
   app.post('/v1/billing/cancel', orgRoute(async ({ tx, membership, reply }) => {
     if (!MAY_PAY.has(membership.role)) return reply.code(403).send({ error: 'forbidden', message: NOT_YOURS });
     if (razorpay === null) return reply.code(503).send({ error: 'payments_not_set_up', message: `${PAYMENTS_NOT_SET_UP}.` });
-    const sub = await readSubscription(tx);
-    if (sub.razorpaySubscriptionId === null || (sub.status !== 'active' && sub.status !== 'past_due')) {
+    const { sub } = await currentSubscription(tx, now());
+    if (!isPaying(sub) || sub.razorpaySubscriptionId === null) {
       return reply.code(409).send({ error: 'not_paying', message: 'There is no paid plan to cancel.' });
     }
     if (sub.cancelAtPeriodEnd) return reply.code(409).send({ error: 'already_cancelling', message: 'This plan is already set to end with this period.' });
@@ -450,15 +462,17 @@ export function registerPlans(app: FastifyInstance, orgRoute: OrgRouteWrapper, s
               }
             }
           } else if (name === 'subscription.pending' || name === 'payment.failed') {
-            await tx`update subscriptions set status = 'past_due', updated_at = now() where razorpay_subscription_id = ${rz.id} and status in ('active','past_due')`;
+            // A Starter studio holding this id (a checkout it began, or the plan it lapsed from) is not paying it: nothing to mark.
+            await tx`update subscriptions set status = 'past_due', updated_at = now() where razorpay_subscription_id = ${rz.id} and status in ('active','past_due') and plan <> 'starter'`;
           } else if (name === 'subscription.halted') {
-            await tx`update subscriptions set status = 'read_only', updated_at = now() where razorpay_subscription_id = ${rz.id}`;
+            // Payments stopped: the next request moves the studio to Starter (billing/state.ts).
+            await tx`update subscriptions set status = 'read_only', updated_at = now() where razorpay_subscription_id = ${rz.id} and plan <> 'starter'`;
           } else if (name === 'subscription.cancelled' || name === 'subscription.completed') {
             await tx`update subscriptions set status = 'cancelled', cancel_at_period_end = false, scheduled_plan = null,
                        current_period_end = coalesce(${rz.currentEnd}, current_period_end, now()),
                        current_period_start = coalesce(current_period_start, ${rz.currentStart}, now() - interval '1 second'),
                        updated_at = now()
-                     where razorpay_subscription_id = ${rz.id}`;
+                     where razorpay_subscription_id = ${rz.id} and plan <> 'starter'`;
           } else {
             result = 'ignored';
           }

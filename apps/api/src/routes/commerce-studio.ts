@@ -40,7 +40,7 @@ import type { DeferredReply, OrgRouteWrapper } from '../app.js';
 import { readPlanNames } from '../billing/catalogue.js';
 import { GB, limitsFor } from '../billing/plans.js';
 import type { RazorpayConfig } from '../billing/razorpay.js';
-import { addonStorageGb, readSubscription, readUsage } from '../billing/state.js';
+import { addonStorageGb, currentSubscription, readUsage } from '../billing/state.js';
 import type { EventBus } from '../events.js';
 import { notifyUsers } from '../notify.js';
 import type { Membership, OrgTx } from '../org-context.js';
@@ -483,7 +483,7 @@ export function registerCommerceStudio(app: FastifyInstance, orgRoute: OrgRouteW
         bytes: r?.bytes === null || r?.bytes === undefined ? null : Number(r.bytes), lastUsed: iso(r?.last ?? null), recent: (r?.recent ?? []).filter((x) => x !== null) });
     }
     const usage = await readUsage(tx);
-    const sub = await readSubscription(tx);
+    const { sub } = await currentSubscription(tx);
     const limits = limitsFor(sub.plan, sub.customLimits);
     const limitBytes = (limits.storageGb + (sub.extraStorageGb ?? 0) + await addonStorageGb(tx)) * GB;
     const [ai] = await tx<{ generated: number; worked: number; transcripts: number; scenes: number; research: number }[]>`

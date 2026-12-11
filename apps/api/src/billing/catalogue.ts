@@ -22,9 +22,15 @@ export interface CatalogueEntry {
   position: number;
 }
 
+/** What an extra is (0192 billing_extras_kind_whole): space, credits, a designer seat or a viewer seat. */
+export const EXTRA_KINDS = ['addon', 'credits', 'seat', 'viewer'] as const;
+export type ExtraKind = (typeof EXTRA_KINDS)[number];
+/** The extras bought for a month or a year: space and seats. Credits are a one-off pack. */
+export const PERIODIC_KINDS: readonly ExtraKind[] = ['addon', 'seat', 'viewer'];
+
 export interface Extra {
   key: string;
-  kind: 'addon' | 'credits';
+  kind: ExtraKind;
   name: string;
   description: string | null;
   priceMinor: number;
@@ -95,9 +101,10 @@ export async function readExtras(tx: OrgTx): Promise<Extra[]> {
   const rows = await tx<{ key: string; kind: string; name: string; description: string | null; price_minor: string; storage_gb: number | null; credits: number | null; badge: string | null; offered: boolean; position: number }[]>`
     select key, kind, name, description, price_minor::text, storage_gb, credits, badge, offered, position from billing_extras order by position, key`;
   return rows.map((r) => {
-    if (r.kind !== 'addon' && r.kind !== 'credits') throw new Error(`impossible: an extra outside billing_extras_kind_whole (${r.kind})`);
+    const kind = EXTRA_KINDS.find((k) => k === r.kind);
+    if (kind === undefined) throw new Error(`impossible: an extra outside billing_extras_kind_whole (${r.kind})`);
     return {
-      key: r.key, kind: r.kind, name: r.name, description: r.description, priceMinor: Number(r.price_minor),
+      key: r.key, kind, name: r.name, description: r.description, priceMinor: Number(r.price_minor),
       storageGb: r.storage_gb, credits: r.credits, badge: r.badge, offered: r.offered, position: r.position,
     };
   });

@@ -7,7 +7,7 @@
  *   - a plan is paid yearly at ten months, through a Razorpay plan made for
  *     the catalogue's price; a move between monthly and yearly is refused;
  *   - an administrator renames and reprices a plan, and every page reads it;
- *   - an add-on is a Razorpay order, paid on a verified signature, and its
+ *   - an add-on (space, or a designer or viewer seat) is a Razorpay order, paid on a verified signature, and its
  *     space counts in the storage limit; it gets a GST invoice naming its item;
  *   - a credit top-up is credited ONCE, however often its webhook arrives;
  *     an image past the plan's allowance takes five credits once kept, and
@@ -285,6 +285,32 @@ describe('an add-on', () => {
     expect(invoice).toEqual({ plan: null, item: '+50 GB storage add-on, one year', total: '706820', subtotal: '599000' });
     const listed = (await call('owner', 'GET', '/v1/billing/invoices')).json() as { invoices: { item: string | null; plan: unknown }[] };
     expect(listed.invoices.find((i) => i.item !== null)).toMatchObject({ plan: null, item: '+50 GB storage add-on, one year' });
+  });
+
+  it('a designer seat is bought the same way: the plan’s seats and the seat bought are the studio’s seats, and its invoice names it', async () => {
+    const extras = (await call('owner', 'GET', '/v1/billing/extras')).json() as { seats: { key: string; kind: string; monthlyMinor: number; monthlyWithGstMinor: number }[] };
+    // Sir's price list: a designer seat ₹299 a month, a viewer seat ₹99.
+    expect(extras.seats.map((e) => [e.key, e.kind, e.monthlyMinor, e.monthlyWithGstMinor])).toEqual([
+      ['designer_seat', 'seat', 29900, 35282], ['viewer_seat', 'viewer', 9900, 11682],
+    ]);
+    const before = (await call('owner', 'GET', '/v1/usage')).json() as { plan: { key: string }; seats: { allowed: number | null } };
+    const r = await call('owner', 'POST', '/v1/billing/addons', { key: 'designer_seat', cycle: 'monthly' });
+    expect(r.statusCode, r.body).toBe(201);
+    const c = r.json() as Checkout & { subtotalMinor: number; totalMinor: number };
+    expect([c.subtotalMinor, c.totalMinor, c.options.amount]).toEqual([29900, 35282, 35282]);
+    const paid = await call('owner', 'POST', '/v1/billing/payments/verify', {
+      razorpay_order_id: c.options.order_id, razorpay_payment_id: 'pay_Seat0001', razorpay_signature: signOrderPayment(c.options.order_id, 'pay_Seat0001', KEY_SECRET),
+    });
+    expect(paid.statusCode, paid.body).toBe(200);
+    const row = await one(owner<{ gb: number; seats: number; viewers: number; cycle: string }[]>`
+      select a.storage_gb as gb, a.seats, a.viewers, a.cycle from org_addons a join payment_orders po on po.id = a.payment_order_id where po.razorpay_payment_id = 'pay_Seat0001'`);
+    expect(row).toEqual({ gb: 0, seats: 1, viewers: 0, cycle: 'monthly' });
+    // The studio is on Production House from the yearly checkout above: its 25 seats, and one bought.
+    expect(before).toMatchObject({ plan: { key: 'platinum' }, seats: { allowed: 25 } });
+    expect(((await call('owner', 'GET', '/v1/usage')).json() as { seats: { allowed: number | null } }).seats.allowed).toBe(26);
+    expect(((await call('owner', 'GET', '/v1/billing/extras')).json() as { addedSeats: unknown }).addedSeats).toEqual({ seats: 1, viewers: 0 });
+    const invoice = await one(owner<{ item: string; total: string }[]>`select item, total_minor::text as total from invoices where razorpay_payment_id = 'pay_Seat0001'`);
+    expect(invoice).toEqual({ item: 'Designer seat, one month', total: '35282' });
   });
 });
 
