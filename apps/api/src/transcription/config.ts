@@ -83,7 +83,8 @@ export function readTranscribeConfig(env: Record<string, string | undefined>): T
         unavailable: `TRANSCRIBE_MODEL is ${model}, which does not return the segment timestamps a transcript's lines are timed by. Use ${SEGMENT_MODELS.join(' or ')}.`,
       };
     }
-    const key = (env['TRANSCRIBE_API_KEY'] ?? env['OPENAI_API_KEY'] ?? '').trim();
+    // Blank is unset: the production compose passes TRANSCRIBE_API_KEY through empty when it is not set.
+    const key = (env['TRANSCRIBE_API_KEY'] ?? '').trim() || (env['OPENAI_API_KEY'] ?? '').trim();
     return {
       provider: 'openai', model: model as SegmentModel, baseUrl, pricePerMinuteUsd: null, ffmpegPath, chunkSeconds,
       unavailable: key === '' ? 'No speech-to-text key is set: set TRANSCRIBE_API_KEY (or OPENAI_API_KEY).' : null,

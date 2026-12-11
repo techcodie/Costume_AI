@@ -110,6 +110,10 @@ beforeEach(() => {
 describe('the configuration', () => {
   it('OpenAI’s base is unchanged: whisper-1 by default, and the OpenAI key as the fallback', () => {
     expect(readTranscribeConfig({ OPENAI_API_KEY: 'k' })).toMatchObject({ provider: 'openai', model: 'whisper-1', baseUrl: 'https://api.openai.com/v1', unavailable: null });
+    // Every name passed through empty, as the production compose does when nothing is set: still OpenAI, still the fallback.
+    expect(readTranscribeConfig({
+      OPENAI_API_KEY: 'k', TRANSCRIBE_API_KEY: '', TRANSCRIBE_BASE_URL: '', TRANSCRIBE_MODEL: '', TRANSCRIBE_PRICE_PER_MINUTE_USD: '',
+    })).toMatchObject({ provider: 'openai', model: 'whisper-1', unavailable: null });
     expect(readTranscribeConfig({ OPENAI_API_KEY: 'k', TRANSCRIBE_BASE_URL: 'https://api.openai.com/v1/' })).toMatchObject({ provider: 'openai', baseUrl: 'https://api.openai.com/v1' });
   });
 

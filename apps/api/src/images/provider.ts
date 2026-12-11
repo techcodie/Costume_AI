@@ -220,7 +220,8 @@ export class ImageRefused extends Error {
  * second key nobody has set would make the feature unreachable for no benefit.
  */
 function apiKey(): string {
-  const key = (process.env['IMAGE_API_KEY'] ?? process.env['OPENAI_API_KEY'] ?? '').trim();
+  // Blank is unset: the production compose passes IMAGE_API_KEY through empty when it is not set.
+  const key = (process.env['IMAGE_API_KEY'] ?? '').trim() || (process.env['OPENAI_API_KEY'] ?? '').trim();
   if (key === '') throw new ImageProviderUnavailable();
   return key;
 }

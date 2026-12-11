@@ -79,7 +79,7 @@ function providerState(): ProviderState {
   if (name === 'cloudflare') {
     return { state: 'unavailable', reason: 'The image service set up here (Cloudflare) draws from words only and cannot edit a picture. Pinned edits need OpenAI images (IMAGE_PROVIDER=openai).' };
   }
-  const key = (process.env['IMAGE_API_KEY'] ?? process.env['OPENAI_API_KEY'] ?? '').trim();
+  const key = (process.env['IMAGE_API_KEY'] ?? '').trim() || (process.env['OPENAI_API_KEY'] ?? '').trim();
   if (key === '') return { state: 'unavailable', reason: new ImageProviderUnavailable().message };
   return { state: 'openai', model: IMAGE_MODEL };
 }

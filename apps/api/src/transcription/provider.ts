@@ -38,7 +38,8 @@ const FAKE_LINE_SECONDS = 20;
 function key(config: TranscribeConfig): string {
   // Another service never gets the OpenAI key (config.ts refuses to run without its own).
   if (config.provider === 'compat') return (process.env['TRANSCRIBE_API_KEY'] ?? '').trim();
-  return (process.env['TRANSCRIBE_API_KEY'] ?? process.env['OPENAI_API_KEY'] ?? '').trim();
+  // A blank TRANSCRIBE_API_KEY is unset (the production compose passes the name through empty), so it falls back.
+  return (process.env['TRANSCRIBE_API_KEY'] ?? '').trim() || (process.env['OPENAI_API_KEY'] ?? '').trim();
 }
 
 /** What a chunk cost: OpenAI's from price.ts, another service's as declared, else UNKNOWN. */
