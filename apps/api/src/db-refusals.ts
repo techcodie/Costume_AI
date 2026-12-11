@@ -33,6 +33,8 @@ export function dbRefusal(error: unknown): DbRefusal | null {
   switch (pg.code) {
     case '23505': // unique_violation — the same thing written twice at once
       return { status: 409, body: { error: 'conflict', message: 'That was changed at the same moment somewhere else. Read it again and try once more.', ...named } };
+    case '23P01': // exclusion_violation — two things that may not overlap (0190: a booked call's slot)
+      return { status: 409, body: { error: 'conflict', message: 'That overlaps something already booked. Read it again and pick another.', ...named } };
     case '23503': // foreign_key_violation — it points at something gone
       return { status: 409, body: { error: 'conflict', message: 'That refers to something that is no longer there. Read it again and try once more.', ...named } };
     case '23514': // check_violation

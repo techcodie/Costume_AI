@@ -1053,7 +1053,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerPeopleStudio(app, orgRoute, storage);
   registerMessaging(app, orgRoute, events, { publicUrl: options.publicUrl ?? 'http://localhost:3000' });
   // 0152 · the teacher's Consult us, and a person's own call requests; 0153 · his Notepad.
-  registerConsult(app, orgRoute);
+  registerConsult(app, orgRoute, storage);
   registerNotes(app, orgRoute);
   // 0160 · the teacher's 4 December "Plan a collection for movie" (My Space).
   registerCollectionPlans(app, orgRoute);
