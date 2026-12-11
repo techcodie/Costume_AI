@@ -33,6 +33,8 @@ export default async function Billing(): Promise<React.ReactElement> {
           <span className="sv-sp-logo"><StudioIcon n="calc" s={26} sw={1.6} /></span>
           <h1 className="sv-sp-title">Billing</h1>
           <span className="s7o-sub">Invoices, expenses, products and bank in one place</span>
+          {/* Sir's 10 December: Billing also opens Payments, CostumeAI's own credits, add-ons and plan (0192). */}
+          <Link className="sv-st-a" href="/payments" data-testid="s7-billing-payments">Credits, add-ons and plan</Link>
           <Link className="sv-x sv-sp-x" href="/studio/operations" data-testid="s7-billing-close">✕ Close</Link>
         </div>
         <div className="sv-bl-fr s7o-frame">

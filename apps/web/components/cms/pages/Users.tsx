@@ -8,8 +8,9 @@
  * Where it departs from his file, it says the truth instead:
  *   - Role is one of OUR eight sign-up roles (his file adds "Stylist", which
  *     no account can be).
- *   - Plan is the person's studio's plan, by our names (Plus, Gold, Platinum,
- *     Student; Enterprise is agreed per studio on Production houses).
+ *   - Plan is the person's studio's plan, by the catalogue's names (0192: an
+ *     administrator renames the paid plans), and Student; Enterprise is
+ *     agreed per studio on Production houses.
  *   - Suspend asks for a reason (it ends their sessions; the log keeps why).
  */
 import { useMemo, useState } from 'react';
@@ -21,9 +22,13 @@ import { useCms } from '../CmsShell';
 import { ago, cx, dS, fmt, gb, mbOf, tS } from '../format';
 import { HBars } from '../charts';
 import { ConfirmBox, Drawer, FormModal, useLayer, type FormValues } from '../layer';
+import { usePlanNames } from '../plan-names';
 
 export const ROLES = ['Production house', 'Costume designer', 'Tailor', 'Freelancer', 'Cast', 'Crew', 'Director', 'Student'] as const;
-export const PLANS = ['Plus', 'Gold', 'Platinum', 'Student'] as const;
+/** The plans a person can be put on: the catalogue's paid plans, then Student. */
+function usePlans(): string[] {
+  return [...usePlanNames(), 'Student'];
+}
 const KYC = ['Verified', 'Pending', 'Rejected', 'Not submitted'] as const;
 export const CHANNELS = ['WhatsApp + Email + SMS', 'WhatsApp', 'Email', 'SMS'] as const;
 
@@ -60,7 +65,8 @@ export function MessageForm({ ids, label }: { ids: string[]; label: string }): R
 }
 
 function EditUser({ u, done }: { u: UserDetail; done: () => void }): React.ReactElement {
-  const plans = PLANS.includes(u.plan as (typeof PLANS)[number]) ? PLANS : [u.plan, ...PLANS];
+  const known = usePlans();
+  const plans = known.includes(u.plan) ? known : [u.plan, ...known];
   return (
     <FormModal title="Edit user" sub={u.email} testId="cms-edit-user"
       fields={[
@@ -161,6 +167,7 @@ export function UsersPage(): React.ReactElement {
   const { open, toast } = useLayer();
   const { refreshCounts } = useCms();
   const [load, reload] = useRead<{ users: UserRow[] }>('/api/admin/cms/users');
+  const PLANS = usePlans();
   const rows = useMemo(() => (load.state === 'ok' ? load.value.users : []), [load]);
   const now = Date.now();
   const openUser = (r: UserRow): void => open(<UserDrawer id={r.id} onChange={reload} />);

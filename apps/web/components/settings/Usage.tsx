@@ -2,15 +2,16 @@
 
 /**
  * USAGE — sir's meters (7 December 2026), each a figure the API counts from the studio's rows
- * (GET /v1/usage): storage, image generations this period, scripts and projects, against the plan.
+ * (GET /v1/usage): storage, image credits this period (5 an image), team seats and projects, against
+ * the plan; scripts only on a plan that limits them. A limit the plan does not set reads "no limit".
  *
  * For owners and admins, what the control room's Overview, Data and Productions tabs held follows,
  * because it is usage too: this month's AI spend against its cap and what needs attention; where
  * the storage went (his "Where your credits went" asks the same question of credits, which the app
  * does not have); and the productions, archived to free a project or restored.
  *
- * Not drawn: AI research runs, transcription minutes and seats, which no plan limits, and his credit
- * packs, which do not exist. A meter with no limit behind it would be a number out of nothing.
+ * Not drawn: AI research runs and transcription minutes, which no plan limits. The credit packs and
+ * seats are bought on Payments.
  */
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
@@ -25,17 +26,17 @@ import { Card, Pill, Row, Said, Unread, day, getJson, send, useLoad, type Load }
 
 /** One of his meters. `used` and `limit` are in the same unit (bytes for storage); the words are what a person reads. */
 function Meter({ name, icon, colour, used, usedWords, limit, limitWords, unit, testid }: {
-  name: string; icon: StudioIconName; colour: string; used: number; usedWords?: string; limit: number; limitWords?: string; unit: string; testid: string;
+  name: string; icon: StudioIconName; colour: string; used: number; usedWords?: string; limit: number | null; limitWords?: string; unit: string; testid: string;
 }): React.ReactElement {
-  const m = meterOf(used, limit);
+  const m = limit === null ? { percent: 0, high: false } : meterOf(used, limit);
   return (
-    <div className="sv-sb-mt" data-testid={testid} data-used={used} data-limit={limit}>
+    <div className="sv-sb-mt" data-testid={testid} data-used={used} data-limit={limit ?? 'none'}>
       <div className="sv-sb-mh">
         <span className="sv-sb-ri" style={{ background: `${colour}1f`, color: colour }}><StudioIcon n={icon} s={15} sw={2} /></span>
         <b>{name}</b>
-        <em className={m.high ? 'sv-hi' : ''}>{m.high ? 'Almost full' : `${m.percent}%`}</em>
+        <em className={m.high ? 'sv-hi' : ''}>{limit === null ? 'No limit' : m.high ? 'Almost full' : `${m.percent}%`}</em>
       </div>
-      <div className="sv-sb-mv"><strong>{usedWords ?? used.toLocaleString('en-IN')}</strong><span>of {limitWords ?? limit.toLocaleString('en-IN')} {unit}</span></div>
+      <div className="sv-sb-mv"><strong>{usedWords ?? used.toLocaleString('en-IN')}</strong><span>{limit === null ? `${unit}, no limit` : `of ${limitWords ?? limit.toLocaleString('en-IN')} ${unit}`}</span></div>
       <div className="sv-sb-bar" aria-hidden="true"><i style={{ width: `${m.percent}%`, background: m.high ? '#c0152f' : colour }} /></div>
     </div>
   );
@@ -47,11 +48,12 @@ export function Usage({ usage, controls }: { usage: UsageAnswer | null; controls
     <div data-testid="s7set-usage">
       <div className="sv-sb-um">
         <Meter name="Library storage" icon="box" colour="#0f8f57" used={usage.usage.storageBytes} usedWords={gbUsed(usage.usage.storageBytes)} limit={usage.limits.storageBytes} limitWords={String(usage.limits.storageGb)} unit="GB" testid="s7set-meter-storage" />
-        <Meter name="Image generations" icon="spark" colour="#1b3a5c" used={usage.usage.generations} limit={usage.limits.generations} unit="images" testid="s7set-meter-generations" />
-        <Meter name="Scripts" icon="file" colour="#b3123f" used={usage.usage.scripts} limit={usage.limits.scripts} unit="scripts" testid="s7set-meter-scripts" />
+        <Meter name="Image credits" icon="spark" colour="#1b3a5c" used={usage.usage.credits} limit={usage.limits.credits} unit="credits" testid="s7set-meter-generations" />
+        <Meter name="Team seats" icon="users" colour="#b3123f" used={usage.seats.used} limit={usage.seats.allowed} unit="seats" testid="s7set-meter-seats" />
         <Meter name="Projects" icon="film" colour="#0b7285" used={usage.usage.productions} limit={usage.limits.productions} unit="projects" testid="s7set-meter-productions" />
+        {usage.limits.scripts === null ? null : <Meter name="Scripts" icon="file" colour="#7a5c00" used={usage.usage.scripts} limit={usage.limits.scripts} unit="scripts" testid="s7set-meter-scripts" />}
       </div>
-      <p className="sv-st-note" data-testid="s7set-usage-period">Image generations count from {dayWords(usage.usage.periodStart)} to {dayWords(usage.usage.periodEnd)}. More of any of these comes with a bigger plan: <Link className="sv-st-a" href="/plans">Plans &amp; pricing</Link>.</p>
+      <p className="sv-st-note" data-testid="s7set-usage-period">Image credits count from {dayWords(usage.usage.periodStart)} to {dayWords(usage.usage.periodEnd)}, at {usage.creditsPerImage} an image. Seats and credits can be added on <Link className="sv-st-a" href="/payments">Payments</Link>; more of everything comes with a bigger plan: <Link className="sv-st-a" href="/plans">Plans &amp; pricing</Link>.</p>
       {controls ? <StudioUsage /> : null}
     </div>
   );

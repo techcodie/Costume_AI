@@ -17,7 +17,7 @@ import type { FastifyInstance } from 'fastify';
 import type { DeferredReply, OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
 import { cancelSubscription, type RazorpayConfig } from '../billing/razorpay.js';
-import { readSubscription } from '../billing/state.js';
+import { isPaying, readSubscription } from '../billing/state.js';
 import { enqueueMail } from '../mail/outbox.js';
 import { layout } from '../mail/templates/layout.js';
 import { EXPORT_LINK_HOURS, type OrgJobs } from '../org/jobs.js';
@@ -115,7 +115,7 @@ export function registerOrgData(app: FastifyInstance, orgRoute: OrgRouteWrapper,
     // 1. Razorpay first. If the subscription cannot be cancelled, nothing else happens.
     const sub = await readSubscription(tx);
     let planEnds: Date | null = null;
-    if (sub.razorpaySubscriptionId !== null && (sub.status === 'active' || sub.status === 'past_due') && !sub.cancelAtPeriodEnd) {
+    if (isPaying(sub) && sub.razorpaySubscriptionId !== null && !sub.cancelAtPeriodEnd) {
       if (options.razorpay === null) return refuse(reply, 503, 'Payments are not set up here, so your Razorpay subscription could not be cancelled. Nothing has changed — write to Customer care.');
       const cancelled = await cancelSubscription(options.razorpay, sub.razorpaySubscriptionId, true);
       if (cancelled.kind !== 'ok') {

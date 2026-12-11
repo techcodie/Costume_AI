@@ -101,7 +101,8 @@ describe('export everything', () => {
 
   it('a designer is refused; an owner of a READ-ONLY studio may export', async () => {
     expect((await as('designer', 'POST', '/v1/org/export')).statusCode).toBe(403);
-    await owner`update subscriptions set status = 'read_only', trial_ends_at = now() - interval '1 day' where org_id = ${ORG}`;
+    // Read-only is a hold since 0192 (a plan that lapses lands on Starter instead): the platform team imposes one.
+    await owner`update subscriptions set read_only_imposed_at = now() where org_id = ${ORG}`;
     expect((await app.inject({ method: 'POST', url: '/v1/projects', payload: { title: 'Refused' }, headers: { authorization: `Bearer ${app.jwt.sign({ sub: who.owner })}`, 'x-org-id': ORG } })).statusCode).toBe(402);
     // Counted BEFORE the export collects anything: every table with an org_id, this studio's rows.
     const tables = await owner<{ table_name: string }[]>`

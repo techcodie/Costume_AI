@@ -128,7 +128,8 @@ describe('his Users actions', () => {
     expect(r.json()).toEqual({ error: 'Pick one of the roles.' });
     expect((await asBoss('PATCH', `/v1/admin/cms/users/${id}`, { role: 'Freelancer', city: 'Pune', country: 'India', plan: 'Platinum' })).statusCode).toBe(200);
     const u = (await asBoss('GET', `/v1/admin/cms/users/${id}`)).json() as { role: string; city: string; country: string; plan: string };
-    expect(u).toMatchObject({ role: 'Freelancer', city: 'Pune', country: 'India', plan: 'Platinum' });
+    // Sent as his old word, read back by the catalogue's name for that plan (0192, seeded from sir's 10 December file).
+    expect(u).toMatchObject({ role: 'Freelancer', city: 'Pune', country: 'India', plan: 'Production House' });
     const acts = await owner<{ action: string }[]>`select action from admin_audit where target_id in (${id}, (select org_id::text from memberships where user_id = ${id} limit 1)) order by created_at`;
     expect(acts.map((a) => a.action)).toEqual(['user.edit', 'org.plan.set']);
   });

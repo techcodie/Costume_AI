@@ -13,7 +13,7 @@ export type CmsKey =
   | 'users' | 'approvals' | 'houses' | 'freelancers' | 'tailors'
   | 'projects' | 'notepad'
   | 'designstudio' | 'merch' | 'components' | 'sizes' | 'measure'
-  | 'shop' | 'market' | 'orders'
+  | 'shop' | 'market' | 'orders' | 'payments'
   | 'leads' | 'consult' | 'proposals'
   | 'menus' | 'messaging'
   | 'storage' | 'ai' | 'logs' | 'audit' | 'settings';
@@ -50,6 +50,7 @@ export const NAV: [string, NavItem[]][] = [
     { k: 'shop', l: 'Shop', i: 'cart', count: true },
     { k: 'market', l: 'Marketplace', i: 'box', count: true },
     { k: 'orders', l: 'Orders and payments', i: 'coin', count: true },
+    { k: 'payments', l: 'Payouts and prices', i: 'chart' },
   ]],
   ['Growth', [
     { k: 'leads', l: 'Leads', i: 'target', count: true },
@@ -88,6 +89,7 @@ export const TTL: Record<CmsKey | 'pageedit', [string, string, string]> = {
   shop: ['Shop', 'Brands and budding designers, curated products', 'cart'],
   market: ['Marketplace', 'Rent and sell listings from houses and individuals', 'box'],
   orders: ['Orders and payments', 'Every order, payment mode and status', 'coin'],
+  payments: ['Payouts and prices', 'Marketplace and rental payouts, the commission, plans, add-ons and credit packs', 'chart'],
   leads: ['Leads', 'Post a lead, proposals and consult, as one pipeline', 'target'],
   consult: ['Consult us requests', 'Movie projects, calls, scripts and AI services', 'chat'],
   proposals: ['Proposals', 'Proposals sent between users and houses', 'send'],

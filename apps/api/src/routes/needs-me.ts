@@ -42,8 +42,9 @@ import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import type { Membership, OrgTx } from '../org-context.js';
-import { PLAN_NAMES, limitsFor, GB, type PlanLimits } from '../billing/plans.js';
-import { readSubscription, readUsage } from '../billing/state.js';
+import { readPlanNames } from '../billing/catalogue.js';
+import { limitsFor, GB, type PlanLimits } from '../billing/plans.js';
+import { currentSubscription, readUsage } from '../billing/state.js';
 import type { EntityKey } from '../entities.js';
 
 export interface NeedItem {
@@ -216,26 +217,28 @@ async function mail(tx: OrgTx, m: Membership): Promise<NeedSource> {
 
 async function plan(tx: OrgTx, m: Membership, now: Date): Promise<NeedSource> {
   if (m.role === 'guest' || m.role === 'viewer') return { key: 'plan', count: 0, items: [] };
-  const sub = await readSubscription(tx);
+  const { sub } = await currentSubscription(tx, now);
+  const names = await readPlanNames(tx);
   const items: NeedItem[] = [];
   if (sub.status === 'trialing' && sub.trialEndsAt !== null) {
     const days = Math.ceil((sub.trialEndsAt.getTime() - now.getTime()) / 86_400_000);
     if (days >= 0 && days <= 7) {
       // Appendix D: "Your Plus trial ends in <n> days."
-      items.push({ key: 'trial', what: `Your ${PLAN_NAMES[sub.plan]} trial ends in ${days} ${days === 1 ? 'day' : 'days'}.`, label: 'Plans & pricing', kind: null, id: null, parent: null, where: null, since: sub.trialEndsAt.toISOString() });
+      items.push({ key: 'trial', what: `Your ${names[sub.plan]} trial ends in ${days} ${days === 1 ? 'day' : 'days'}.`, label: 'Plans & pricing', kind: null, id: null, parent: null, where: null, since: sub.trialEndsAt.toISOString() });
     }
   }
   const usage = await readUsage(tx);
   const limits: PlanLimits = limitsFor(sub.plan, sub.customLimits);
-  const reached: [keyof PlanLimits, number, number][] = [
-    ['productions', usage.productions, limits.productions],
-    ['scripts', usage.scripts, limits.scripts],
-    ['generations', usage.generations, limits.generations],
-    ['storageGb', usage.storageBytes / GB, limits.storageGb],
+  // A limit the plan does not set (null) is never reached. The month's images are its image credits.
+  const reached: [string, keyof PlanLimits, number, number | null][] = [
+    ['productions', 'productions', usage.productions, limits.productions],
+    ['scripts', 'scripts', usage.scripts, limits.scripts],
+    ['image credits', 'generations', usage.generations, limits.generations],
+    ['storage', 'storageGb', usage.storageBytes / GB, limits.storageGb],
   ];
-  for (const [key, have, limit] of reached) {
-    if (have >= limit) {
-      items.push({ key: `limit:${key}`, what: `Your plan, ${PLAN_NAMES[sub.plan]}, has reached its ${key === 'storageGb' ? 'storage' : key} limit`, label: 'Plans & pricing', kind: null, id: null, parent: null, where: null, since: null });
+  for (const [words, key, have, limit] of reached) {
+    if (limit !== null && have >= limit) {
+      items.push({ key: `limit:${key}`, what: `Your plan, ${names[sub.plan]}, has reached its ${words} limit`, label: 'Plans & pricing', kind: null, id: null, parent: null, where: null, since: null });
     }
   }
   return { key: 'plan', count: items.length, items };

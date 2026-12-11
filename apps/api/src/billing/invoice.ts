@@ -25,7 +25,7 @@ import type { OrgTx } from '../org-context.js';
 import { enqueueMail } from '../mail/outbox.js';
 import { storageKeyFor, type Storage } from '../storage.js';
 import { GST_STATES, GSTIN, financialYear, rupees, splitCharge, type GstSplit } from './gst.js';
-import { PLAN_NAMES, type PaidPlan } from './plans.js';
+import type { PaidPlan } from './plans.js';
 
 export interface CompanyDetails { legalName: string; gstin: string; state: string; address: string }
 
@@ -77,10 +77,23 @@ const day = (d: Date): string => d.toLocaleDateString('en-GB', { day: 'numeric',
 const inr = (minor: number): string => (minor / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const stateWords = (code: string): string => `${GST_STATES[code] ?? 'Unknown state'} (${code})`;
 
+/**
+ * What an invoice is for: a plan, by its key and the name it had when paid for; or an item (0192) — an
+ * add-on for a period, or credits, which have none and print the day they were supplied instead.
+ */
+export type InvoiceSubject =
+  | { kind: 'plan'; plan: PaidPlan; name: string }
+  | { kind: 'item'; item: string; periodic: boolean };
+
+/** The words on the invoice's one line, and in the receipt. */
+export function subjectWords(subject: InvoiceSubject): string {
+  return subject.kind === 'plan' ? `Costume AI ${subject.name} plan` : `Costume AI ${subject.item}`;
+}
+
 export interface InvoiceFacts {
   number: string;
   issuedAt: Date;
-  plan: PaidPlan;
+  subject: InvoiceSubject;
   periodStart: Date;
   periodEnd: Date;
   split: GstSplit;
@@ -119,7 +132,9 @@ export async function invoicePdf(facts: InvoiceFacts): Promise<Buffer> {
   fact('Date', day(facts.issuedAt), 310, y);
   y += 36;
   fact('Place of supply', stateWords(facts.billTo.state), left, y);
-  fact('Billing period', `${day(facts.periodStart)} – ${day(facts.periodEnd)}`, 310, y);
+  const periodic = facts.subject.kind === 'plan' || facts.subject.periodic;
+  if (periodic) fact('Billing period', `${day(facts.periodStart)} – ${day(facts.periodEnd)}`, 310, y);
+  else fact('Supplied on', day(facts.periodStart), 310, y);
   y += 46;
 
   doc.font('Helvetica').fontSize(8).fillColor(muted).text('BILL TO', left, y);
@@ -140,7 +155,7 @@ export async function invoicePdf(facts: InvoiceFacts): Promise<Buffer> {
   doc.font('Helvetica').fontSize(8).fillColor(muted).text('DESCRIPTION', left, y).text('AMOUNT (INR)', 400, y, { width: right - 400, align: 'right' });
   y += 16;
   doc.font('Helvetica').fontSize(10).fillColor(ink)
-    .text(`Costume AI ${PLAN_NAMES[facts.plan]} plan, ${day(facts.periodStart)} – ${day(facts.periodEnd)}`, left, y, { width: 330 })
+    .text(periodic ? `${subjectWords(facts.subject)}, ${day(facts.periodStart)} – ${day(facts.periodEnd)}` : subjectWords(facts.subject), left, y, { width: 330 })
     .text(inr(facts.split.subtotalMinor), 400, y, { width: right - 400, align: 'right' });
   y += 28;
   doc.moveTo(left, y).lineTo(right, y).lineWidth(0.75).strokeColor(muted).stroke();
@@ -170,7 +185,7 @@ export async function invoicePdf(facts: InvoiceFacts): Promise<Buffer> {
 }
 
 export interface IssueInput {
-  plan: PaidPlan;
+  subject: InvoiceSubject;
   periodStart: Date;
   periodEnd: Date;
   /** What Razorpay charged, in paise, GST included. */
@@ -196,7 +211,7 @@ export async function issueInvoice(tx: OrgTx, storage: Storage, who: { orgId: st
   const split = splitCharge(input.chargedMinor, billTo.state === company.value.state);
   const [numbered] = await tx<{ number: string }[]>`select app.next_invoice_number(${financialYear(now)}) as number`;
   if (numbered === undefined) throw new Error('impossible: app.next_invoice_number returned no row');
-  const facts: InvoiceFacts = { number: numbered.number, issuedAt: now, plan: input.plan, periodStart: input.periodStart, periodEnd: input.periodEnd, split, billTo, company: company.value };
+  const facts: InvoiceFacts = { number: numbered.number, issuedAt: now, subject: input.subject, periodStart: input.periodStart, periodEnd: input.periodEnd, split, billTo, company: company.value };
   const pdf = await invoicePdf(facts);
   const sha = createHash('sha256').update(pdf).digest('hex');
   const key = storageKeyFor(who.orgId, 'org', sha);
@@ -208,10 +223,11 @@ export async function issueInvoice(tx: OrgTx, storage: Storage, who: { orgId: st
     returning id`;
   if (file === undefined) throw new Error('org_files insert returned no row');
   const [invoice] = await tx<{ id: string }[]>`
-    insert into invoices (org_id, number, plan, period_start, period_end, subtotal_minor, cgst_minor, sgst_minor, igst_minor, total_minor,
+    insert into invoices (org_id, number, plan, item, period_start, period_end, subtotal_minor, cgst_minor, sgst_minor, igst_minor, total_minor,
                           bill_to_name, bill_to_gstin, place_of_supply, supplier_name, supplier_gstin, supplier_state,
                           razorpay_payment_id, pdf_file_id, issued_at)
-    values (${who.orgId}, ${numbered.number}, ${input.plan}, ${input.periodStart}, ${input.periodEnd},
+    values (${who.orgId}, ${numbered.number},
+            ${input.subject.kind === 'plan' ? input.subject.plan : null}, ${input.subject.kind === 'item' ? input.subject.item : null}, ${input.periodStart}, ${input.periodEnd},
             ${split.subtotalMinor}, ${split.cgstMinor}, ${split.sgstMinor}, ${split.igstMinor}, ${split.totalMinor},
             ${billTo.legalName}, ${billTo.gstin}, ${billTo.state}, ${company.value.legalName}, ${company.value.gstin}, ${company.value.state},
             ${input.paymentId}, ${file.id}, ${now})
@@ -221,12 +237,12 @@ export async function issueInvoice(tx: OrgTx, storage: Storage, who: { orgId: st
 }
 
 /** The receipt, with the invoice attached, to the organisation's owner. */
-export async function mailReceipt(tx: OrgTx, who: { orgId: string; userId: string }, to: string, invoice: { number: string; totalMinor: number; fileId: string }, plan: PaidPlan): Promise<string> {
+export async function mailReceipt(tx: OrgTx, who: { orgId: string; userId: string }, to: string, invoice: { number: string; totalMinor: number; fileId: string }, subject: InvoiceSubject): Promise<string> {
   return enqueueMail(tx, who, {
     to,
     subject: `Your Costume AI receipt — ${invoice.number}`,
     text: [
-      `Thank you. We received ${rupees(invoice.totalMinor)} for the Costume AI ${PLAN_NAMES[plan]} plan.`,
+      `Thank you. We received ${rupees(invoice.totalMinor)} for ${subjectWords(subject)}.`,
       '',
       `Your tax invoice, ${invoice.number}, is attached. It is also kept in Costume AI under Account › Billing.`,
     ].join('\n'),

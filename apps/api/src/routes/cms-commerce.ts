@@ -27,8 +27,10 @@
  *   GET  /v1/admin/cms/proposals
  *
  *   GET  /v1/shop/catalogue                          what is on sale: live products of verified brands
- *   POST /v1/shop/catalogue/:id/order                {qty, mode, deliverTo, phone?} — cash on delivery only
- *   GET  /v1/shop/orders/mine                        the person's own orders
+ *   POST /v1/shop/catalogue/:id/order                {qty, mode, deliverTo, phone?} — cash on delivery, or UPI, card or
+ *                                                    net banking paid through Razorpay (0192): the order waits as Pending,
+ *                                                    and the answer carries what Checkout needs
+ *   GET  /v1/shop/orders/mine                        the person's own orders; one waiting for its online payment names it
  *
  * Every admin route checks the admin's role against his module in the
  * database (Commerce for the first three pages, Leads for the rest) and
@@ -40,9 +42,13 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import type { DeferredReply, OrgRouteWrapper } from '../app.js';
 import { viaAdmin } from '../admin/reason.js';
+import { openPayment } from '../billing/orders.js';
+import type { RazorpayConfig } from '../billing/razorpay.js';
 import { CHANNELS, channelsOf, sendCmsMessage, type Channel, type Recipient } from '../cms/messages.js';
 import type { OrgTx } from '../org-context.js';
 import { cms, cmsJson, isReply, str } from './cms.js';
+import { RazorpayFailed, placeAndOpen } from './payments.js';
+import { PAYMENTS_NOT_SET_UP, paymentsState } from './plans.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -78,7 +84,7 @@ export function channelWords(list: readonly Channel[]): string {
 interface Item { name: string; qty: number; priceMinor: number }
 const itemWords = (items: Item[]): string => items.map((i) => (i.qty > 1 ? `${i.qty} × ${i.name}` : i.name)).join(', ');
 
-export function registerCmsCommerce(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
+export function registerCmsCommerce(app: FastifyInstance, orgRoute: OrgRouteWrapper, options: { razorpay: RazorpayConfig | null } = { razorpay: null }): void {
   /* ── Shop ── */
   app.get('/v1/admin/cms/shop', orgRoute(async ({ tx, request, reply }) => cmsJson(tx, request, reply, (sp) => sp`select app.cms_shop() as v`)));
 
@@ -292,10 +298,16 @@ export function registerCmsCommerce(app: FastifyInstance, orgRoute: OrgRouteWrap
   /* ── the site's Shop ── */
   app.get('/v1/shop/catalogue', orgRoute(async ({ tx }) => {
     const [r] = await tx<{ v: unknown[] }[]>`select app.shop_catalogue() as v`;
-    return { products: r?.v ?? [], modes: Object.entries(PAYMENT_MODES).map(([key, label]) => ({ key, label, open: key === 'cod' })) };
+    // Online modes open once payments are switched on (0192); until then the page says why.
+    const payments = await paymentsState(tx, options.razorpay);
+    return {
+      products: r?.v ?? [],
+      modes: Object.entries(PAYMENT_MODES).map(([key, label]) => ({ key, label, open: key === 'cod' || payments.offered })),
+      payments,
+    };
   }));
 
-  app.post('/v1/shop/catalogue/:id/order', orgRoute(async ({ tx, request, reply }) => {
+  app.post('/v1/shop/catalogue/:id/order', orgRoute(async ({ tx, membership, request, reply }) => {
     const { id } = request.params as { id: string };
     if (!UUID.test(id)) return reply.code(404).send({ error: 'That product is not on sale.' });
     const b = body(request.body);
@@ -307,14 +319,37 @@ export function registerCmsCommerce(app: FastifyInstance, orgRoute: OrgRouteWrap
     if (deliverTo === null) return reply.code(400).send({ error: 'Write the delivery address (500 characters at most).' });
     const phone = optional(b['phone'], 30);
     if (phone === undefined || (phone !== null && !PHONE.test(phone))) return reply.code(400).send({ error: 'A phone number is digits, with + ( ) - or spaces.' });
-    const done = await viaAdmin(tx, reply, async (sp) => (await sp<{ v: { id: string; ref: string; status: string } }[]>`
-      select app.shop_place_order(${id}::uuid, ${qty}, ${mode}, ${deliverTo}, ${phone}) as v`)[0]?.v);
+    if (mode === 'cod') {
+      const done = await viaAdmin(tx, reply, async (sp) => (await sp<{ v: { id: string; ref: string; status: string } }[]>`
+        select app.shop_place_order(${id}::uuid, ${qty}, ${mode}, ${deliverTo}, ${phone}) as v`)[0]?.v);
+      if (isReply(done)) return done;
+      return reply.code(201).send(done);
+    }
+    // Online: the order and its Razorpay order together, or neither (0192). Paid only on Razorpay's signature.
+    const payments = await paymentsState(tx, options.razorpay);
+    const razorpay = options.razorpay;
+    if (!payments.offered || razorpay === null) return reply.code(503).send({ error: payments.why ?? `${PAYMENTS_NOT_SET_UP}.`, code: 'payments_not_set_up' });
+    interface Placed { id: string; ref: string; status: string; amountMinor: number; mode: string; name: string }
+    const done = await placeAndOpen<Placed>(tx, reply, async (sp) => {
+      const [r] = await sp<{ v: Placed }[]>`select app.shop_place_order(${id}::uuid, ${qty}, ${mode}, ${deliverTo}, ${phone}) as v`;
+      if (r === undefined) throw new Error('impossible: app.shop_place_order returned no row');
+      const opened = await openPayment(sp, razorpay, membership, {
+        purpose: 'shop', amountMinor: r.v.amountMinor, description: `Shop order ${r.v.ref}: ${r.v.name}`, facts: { cmsOrderId: r.v.id, reference: r.v.ref },
+      });
+      if (opened.kind !== 'ok') throw new RazorpayFailed(opened);
+      return { placed: r.v, checkout: opened.value };
+    });
     if (isReply(done)) return done;
-    return reply.code(201).send(done);
+    return reply.code(201).send({ ...done.placed, checkout: done.checkout });
   }));
 
   app.get('/v1/shop/orders/mine', orgRoute(async ({ tx }) => {
-    const [r] = await tx<{ v: unknown[] }[]>`select app.shop_my_orders() as v`;
-    return { orders: r?.v ?? [] };
+    const [r] = await tx<{ v: { id: string }[] }[]>`select app.shop_my_orders() as v`;
+    const orders = r?.v ?? [];
+    // An online order still waiting names its payment, so the page can offer Checkout again.
+    const waiting = orders.length === 0 ? [] : await tx<{ id: string; cms_order_id: string }[]>`
+      select id, cms_order_id from payment_orders where status = 'created' and cms_order_id = any(${orders.map((o) => o.id)}::uuid[])`;
+    const byOrder = new Map(waiting.map((w) => [w.cms_order_id, w.id]));
+    return { orders: orders.map((o) => ({ ...o, paymentId: byOrder.get(o.id) ?? null })) };
   }));
 }

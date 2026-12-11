@@ -39,7 +39,8 @@ import type { OrgRouteWrapper } from '../app.js';
 import { FEATURE_KEYS, FEATURE_NAMES, isFeatureKey } from '../admin/features.js';
 import { REASON_REQUIRED, readReason, viaAdmin } from '../admin/reason.js';
 import type { SessionCache } from '../auth/session.js';
-import { PLANS, PLAN_NAMES, isPaidPlan, isPlanKey } from '../billing/plans.js';
+import { entryOf, namesOf, readCatalogue } from '../billing/catalogue.js';
+import { isPaidPlan, isPlanKey } from '../billing/plans.js';
 import { cms, isReply } from './cms.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -82,18 +83,26 @@ export function registerAdminConsole(app: FastifyInstance, orgRoute: OrgRouteWra
   app.get('/v1/admin/overview', orgRoute(async ({ tx, reply }) => {
     const done = await viaAdmin(tx, reply, async (sp) => (await sp<{ v: OverviewRow }[]>`select app.admin_overview() as v`)[0]?.v);
     if (done === undefined || !('people' in done)) return done ?? reply.code(500).send({ error: 'The overview could not be read.' });
-    // A paid plan's price is the code's (billing/plans.ts); Enterprise is priced per agreement, so it is counted, not totalled.
+    // A paid plan's price is the catalogue's today (0192), a yearly one a twelfth of its year; Enterprise is priced per
+    // agreement, so it is counted, not totalled.
+    const catalogue = await readCatalogue(tx);
+    const names = namesOf(catalogue);
+    const cycles = await viaAdmin(tx, reply, async (sp) => sp<{ plan: string; cycle: string; n: string }[]>`select plan, cycle, n::text from app.admin_paying_cycles()`);
+    if (!Array.isArray(cycles)) return cycles;
     const totals: Record<string, number> = {};
     let unpriced = 0;
-    for (const p of done.paying) {
-      if (isPaidPlan(p.plan)) totals['INR'] = (totals['INR'] ?? 0) + PLANS[p.plan].priceInr * Number(p.count);
-      else unpriced += Number(p.count);
+    for (const c of cycles) {
+      if (isPaidPlan(c.plan)) {
+        const e = entryOf(catalogue, c.plan);
+        const monthlyMinor = c.cycle === 'yearly' ? Math.round(e.yearlyMinor / 12) : e.monthlyMinor;
+        totals['INR'] = (totals['INR'] ?? 0) + (monthlyMinor * Number(c.n)) / 100;
+      } else unpriced += Number(c.n);
     }
     return {
-      orgs: done.orgs.map((o) => ({ plan: o.plan, planName: isPlanKey(o.plan) ? PLAN_NAMES[o.plan] : o.plan, state: o.state, count: Number(o.count) })),
+      orgs: done.orgs.map((o) => ({ plan: o.plan, planName: isPlanKey(o.plan) ? names[o.plan] : o.plan, state: o.state, count: Number(o.count) })),
       people: done.people,
       paying: {
-        byPlan: done.paying.map((p) => ({ plan: p.plan, planName: isPlanKey(p.plan) ? PLAN_NAMES[p.plan] : p.plan, count: Number(p.count) })),
+        byPlan: done.paying.map((p) => ({ plan: p.plan, planName: isPlanKey(p.plan) ? names[p.plan] : p.plan, count: Number(p.count) })),
         monthlyTotal: Object.entries(totals).map(([currency, amount]) => ({ currency, amount, gst: 'before GST' })),
         unpriced,
       },

@@ -31,7 +31,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import { monthBounds } from '../ai-budget.js';
-import { limitRefusal } from '../billing/state.js';
+import { generationGate, payForImage } from '../billing/wallet.js';
 import { halve, pngSize, readPng, UnsupportedPng, writePng } from '../images/png.js';
 import { FAKE_IMAGE_MODEL, FakeImageRefused } from '../images/fake-image.js';
 import { extensionFor, pictureSize } from '../images/picture-type.js';
@@ -123,9 +123,10 @@ export function registerImageGenerations(app: FastifyInstance, orgRoute: OrgRout
       return reply.code(400).send({ error: 'prompt_too_long', message: `The brief's words and notes come to ${prompt.length} characters; at most ${MAX_PROMPT} can be sent. Shorten them.` });
     }
 
-    // Update 5, Prompt 11: the plan's generations this month (D14), before the image service is asked.
-    const overLimit = await limitRefusal(tx, 'generations', 1);
-    if (overLimit !== null) return reply.code(402).send(overLimit);
+    // Update 5, Prompt 11: the plan's generations this month (D14), before the image service is asked;
+    // past them, the credit wallet pays (0192), once the picture is kept.
+    const gate = await generationGate(tx);
+    if (gate.kind === 'refused') return reply.code(402).send(gate.refusal);
 
     const drawnAt = brief.size === '2048' ? 2048 : 1024;
     let image;
@@ -181,6 +182,7 @@ export function registerImageGenerations(app: FastifyInstance, orgRoute: OrgRout
               ${image.inputTokens}, ${image.outputTokens}, ${image.costUsd}, ${membership.userId}::uuid)
       returning id, created_at`;
     if (row === undefined) throw new Error('image_generations insert returned no row');
+    const walletLeft = await payForImage(tx, gate, 'An image in the Image workspace');
     const { month } = monthBounds();
     const [count] = await tx<{ n: number }[]>`
       select count(*)::int as n from image_generations where created_at >= (${month}::date::timestamp at time zone 'UTC')`;
@@ -192,6 +194,7 @@ export function registerImageGenerations(app: FastifyInstance, orgRoute: OrgRout
       },
       generatedThisMonth: count?.n ?? 0,
       notice,
+      ...(walletLeft === null ? {} : { walletCreditsLeft: walletLeft }),
     });
   }));
 

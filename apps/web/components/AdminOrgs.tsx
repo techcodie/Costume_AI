@@ -28,13 +28,18 @@ interface Row {
   orgId: string; name: string; sample: boolean; createdAt: string;
   plan: { key: string; name: string }; status: string; trialEndsAt: string | null; currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean; scheduledPlan: string | null; paying: boolean; members: number;
-  limits: PlanLimits; usage: { storageBytes: number; scripts: number; productions: number; generations: number };
+  limits: PlanLimits; usage: { storageBytes: number; scripts: number; productions: number; generations: number; credits: number };
 }
 interface Overview { plans: { key: string; name: string }[]; unmatchedWebhooks: number; orgs: Row[] }
 
 const STATUS: Record<string, string> = { trialing: 'Trial', active: 'Active', past_due: 'Payment failed', cancelled: 'Cancelled', read_only: 'Read-only' };
-const LIMIT_KEYS: (keyof PlanLimits)[] = ['storageGb', 'generations', 'scripts', 'productions'];
-const LIMIT_NAMES: Record<keyof PlanLimits, string> = { storageGb: 'Storage (GB)', generations: 'Generations a month', scripts: 'Scripts', productions: 'Projects' };
+/** The limits an Enterprise organisation is agreed: every one a number; images a month, which the table shows in credits (0192). */
+type AgreedKey = 'storageGb' | 'generations' | 'scripts' | 'productions';
+type AgreedLimits = Record<AgreedKey, number>;
+const LIMIT_KEYS: AgreedKey[] = ['storageGb', 'generations', 'scripts', 'productions'];
+const LIMIT_NAMES: Record<AgreedKey, string> = { storageGb: 'Storage (GB)', generations: 'Images a month', scripts: 'Scripts', productions: 'Projects' };
+/** A limit as the table writes it: the count, or "no limit" where the plan sets none. */
+const cap = (n: number | null): string => (n === null ? 'no limit' : n.toLocaleString('en-IN'));
 
 export function AdminOrgs(): React.ReactElement {
   const [data, setData] = useState<Overview | null>(null);
@@ -43,7 +48,7 @@ export function AdminOrgs(): React.ReactElement {
   const [open, setOpen] = useState<string | null>(null);
   const [plan, setPlan] = useState('plus');
   const [days, setDays] = useState('14');
-  const [limits, setLimits] = useState<Record<keyof PlanLimits, string>>({ storageGb: '', generations: '', scripts: '', productions: '' });
+  const [limits, setLimits] = useState<Record<AgreedKey, string>>({ storageGb: '', generations: '', scripts: '', productions: '' });
   const [reason, setReason] = useState('');
   const [q, setQ] = useState('');
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -72,20 +77,20 @@ export function AdminOrgs(): React.ReactElement {
     if (open !== null) await readDetail(open);
   };
 
-  const readLimits = (): PlanLimits | null => {
-    const out: Partial<PlanLimits> = {};
+  const readLimits = (): AgreedLimits | null => {
+    const out: Partial<AgreedLimits> = {};
     for (const k of LIMIT_KEYS) {
       const n = Number(limits[k]);
       if (limits[k].trim() === '' || !Number.isInteger(n) || n < 0) return null;
       out[k] = n;
     }
-    return out as PlanLimits;
+    return out as AgreedLimits;
   };
 
   const choose = (row: Row): void => {
     setOpen(row.orgId);
     setPlan(row.plan.key);
-    setLimits({ storageGb: String(row.limits.storageGb), generations: String(row.limits.generations), scripts: String(row.limits.scripts), productions: String(row.limits.productions) });
+    setLimits({ storageGb: String(row.limits.storageGb), generations: String(row.limits.generations), scripts: String(row.limits.scripts ?? ''), productions: String(row.limits.productions ?? '') });
     setProblem(null);
     setDetail(null);
     void readDetail(row.orgId);
@@ -122,7 +127,7 @@ export function AdminOrgs(): React.ReactElement {
                 {o.paying && o.currentPeriodEnd !== null ? ` · ${o.cancelAtPeriodEnd ? 'ends' : 'renews'} ${dayWords(o.currentPeriodEnd)}` : ''}
               </td>
               <td data-testid="admin-org-usage">
-                {gbUsed(o.usage.storageBytes)} / {o.limits.storageGb} GB · {o.usage.generations} / {o.limits.generations} generations · {o.usage.scripts} / {o.limits.scripts} scripts · {o.usage.productions} / {o.limits.productions} projects
+                {gbUsed(o.usage.storageBytes)} / {o.limits.storageGb} GB · {o.usage.credits.toLocaleString('en-IN')} / {o.limits.credits.toLocaleString('en-IN')} image credits · {o.usage.scripts} / {cap(o.limits.scripts)} scripts · {o.usage.productions} / {cap(o.limits.productions)} projects · {cap(o.limits.seats)} seats
               </td>
               <td>{o.members}</td>
               <td>

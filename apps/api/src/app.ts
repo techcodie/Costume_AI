@@ -100,6 +100,7 @@ import { registerStockPictures } from './routes/stock-pictures.js';
 // PROPOSAL — Courier Partners' Shiprocket connection (preview36 completion). Migration 0138.
 import { registerShiprocket } from './routes/shiprocket.js';
 import { registerPlans } from './routes/plans.js';
+import { registerPayments } from './routes/payments.js';
 import { registerAdminPlans } from './routes/admin-plans.js';
 import { registerAdminConsole } from './routes/admin-console.js';
 import { registerCms } from './routes/cms.js';
@@ -798,11 +799,12 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
         const { reply: deferred, dispatch } = deferredReply();
         const returned = await withOrgContext(sql, userId, orgId, async (tx, membership) => {
           /*
-           * READ-ONLY (Update 5, Prompt 11; D14). A trial that ended unpaid, or
-           * payments that stopped, refuse every write except billing, the
-           * person's own account, administration and asking for help — here,
-           * once, rather than in each route. Reads and exports are never refused,
-           * and nothing is deleted.
+           * READ-ONLY (Update 5, Prompts 11 and 16). A studio that is closing,
+           * or that the platform team made read-only, refuses every write
+           * except billing, the person's own account, administration and
+           * asking for help — here, once, rather than in each route. Reads and
+           * exports are never refused, and nothing is deleted. A studio without
+           * a paid plan is not read-only: it is on Starter (billing/state.ts).
            */
           if (isWrite(request.method) && !writeAllowedWhenReadOnly(request.routeOptions.url ?? '')) {
             const refused = await readOnlyRefusal(tx);
@@ -1143,6 +1145,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     const clock = options.now;
     registerPlans(app, orgRoute, storage, sql, { razorpay: options.razorpay ?? null, ...(clock === undefined ? {} : { now: () => new Date(clock()) }) });
   }
+  // 0192: the credit wallet, add-ons, one-off Razorpay payments (the Shop, the Marketplace, rentals), and sir's Billing & plans and Payouts.
+  registerPayments(app, orgRoute, storage, { razorpay: options.razorpay ?? null });
   // Update 5, Prompt 11: organisations' plans and the platform's settings, for its administrators; the public policies.
   registerAdminPlans(app, orgRoute, sql);
   // Update 5, Prompt 16: the platform console, the feature switches and the announcement.
@@ -1153,9 +1157,9 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerCmsMessaging(app, orgRoute);
   registerCmsPeople(app, orgRoute, { publicUrl: options.publicUrl ?? 'http://localhost:3000', sessions, storage });
   registerCmsContent(app, orgRoute, storage);
-  registerCmsCommerce(app, orgRoute);
+  registerCmsCommerce(app, orgRoute, { razorpay: options.razorpay ?? null });
   // Sir's 7 December Studio, commerce (0178): the Marketplace's bookings, My Library, Share to team, the Shop's sellers.
-  registerCommerceStudio(app, orgRoute, { storage, events, publicUrl: options.publicUrl ?? 'http://localhost:3000' });
+  registerCommerceStudio(app, orgRoute, { storage, events, publicUrl: options.publicUrl ?? 'http://localhost:3000', razorpay: options.razorpay ?? null });
   // Sir's 7 December Design customizations and styling (0180): the shop, the productions it is made for, saved designs.
   registerDesignCustomizations(app, orgRoute, storage);
   registerCmsSite(app, orgRoute, sql, { storage });

@@ -36,7 +36,7 @@ import { createHash } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
-import { limitRefusal } from '../billing/state.js';
+import { generationGate, payForImage } from '../billing/wallet.js';
 import { extensionFor, pictureSize } from '../images/picture-type.js';
 import { FakeImageRefused } from '../images/fake-image.js';
 import { drawBriefImage, ImageCapabilityMissing, ImageProviderUnavailable, ImageRefused } from '../images/provider.js';
@@ -434,8 +434,8 @@ export function registerLookStudio(app: FastifyInstance, orgRoute: OrgRouteWrapp
     if (p.locked_at === null) return reply.code(409).send({ error: 'Lock the prompt first: a look is drawn from words somebody has agreed.' });
     if (p.rendered) return reply.code(409).send({ error: 'This prompt has already drawn its look.' });
 
-    const overLimit = await limitRefusal(tx, 'generations', 1);
-    if (overLimit !== null) return reply.code(402).send(overLimit);
+    const gate = await generationGate(tx);
+    if (gate.kind === 'refused') return reply.code(402).send(gate.refusal);
     let image;
     try {
       image = await drawBriefImage({ prompt: p.body, size: '1024x1024', reference: null });
@@ -467,6 +467,7 @@ export function registerLookStudio(app: FastifyInstance, orgRoute: OrgRouteWrapp
               ${image.inputTokens}, ${image.outputTokens}, ${image.costUsd}, ${membership.userId}::uuid)
       returning id`;
     if (generation === undefined) throw new Error('image_generations insert returned no row');
+    await payForImage(tx, gate, 'A look in the Look studio');
     await tx`
       insert into look_renders (org_id, project_id, prompt_id, file_id, source, generation_id, prompt, created_by)
       values (${membership.orgId}, ${got.projectId}::uuid, ${p.id}::uuid, ${file.id}::uuid, 'image_service', ${generation.id}::uuid, ${p.body}, ${membership.userId}::uuid)`;

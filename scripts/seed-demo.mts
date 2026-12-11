@@ -276,6 +276,11 @@ async function tierA(sql: postgres.Sql, log: (s: string) => void): Promise<void>
      * rows exist on an unmarked org.
      */
     await tx`update orgs set source = 'demo' where id = ${DEV.orgId}::uuid and source <> 'demo'`;
+    // On Production House, as 0192 puts every sample-data studio, so the demo does not fall to Starter when its trial ends.
+    await tx`
+      update subscriptions set plan = 'platinum', status = 'active', trial_ends_at = null, custom_limits = null,
+        scheduled_plan = null, cancel_at_period_end = false, updated_at = now()
+      where org_id = ${DEV.orgId}::uuid and razorpay_subscription_id is null and plan in ('plus', 'gold', 'platinum', 'starter')`;
 
     // production_houses. 0074 backfilled from projects.production_house only
     // where created_by was set, and the dev project's is NULL, so the dev org
