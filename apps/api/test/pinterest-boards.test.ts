@@ -503,8 +503,12 @@ describe('his generated images', () => {
       const [receipt] = await owner<{ model: string; prompt: string; brief_id: string | null }[]>`select model, prompt, brief_id from image_generations where id = ${g.generationId}::uuid`;
       expect(receipt).toEqual({ model: 'fake-image', prompt, brief_id: null });
 
-      const list = (await call('GET', '/v1/reference-board-generations')).json() as { generations: { generationId: string; boardName: string }[] };
+      const list = (await call('GET', '/v1/reference-board-generations')).json() as { total: number; generations: { generationId: string; boardName: string }[] };
       expect(list.generations.find((x) => x.generationId === g.generationId)?.boardName).toBe('Drawn');
+      // The total is counted, not the length of a capped list.
+      const [all] = await owner<{ n: number }[]>`select count(*)::int as n from reference_board_generations where org_id = ${ORG}::uuid`;
+      expect(list.total).toBe(all?.n);
+      expect(list.total).toBeGreaterThan(0);
 
       const save = await call('POST', `/v1/reference-boards/${board}/generations/${g.generationId}/save`);
       expect(save.statusCode, save.body).toBe(201);
@@ -549,7 +553,7 @@ describe('secrets stay secret', () => {
       let bookmark: string | null = null;
       let pages = 0;
       do {
-        const res = await logged.inject({ method: 'POST', url: `/v1/reference-boards/${board}/pinterest/import`, headers: h, payload: { pinterestBoardId: BOARD, confirmRights: true, bookmark } });
+        const res: { statusCode: number; body: string; json: () => unknown } = await logged.inject({ method: 'POST', url: `/v1/reference-boards/${board}/pinterest/import`, headers: h, payload: { pinterestBoardId: BOARD, confirmRights: true, bookmark } });
         expect(res.statusCode, res.body).toBe(200);
         bookmark = (res.json() as Page).bookmark;
         pages += 1;

@@ -173,6 +173,9 @@ const generationJson = (r: GenerationRow) => ({
   createdAt: new Date(r.created_at).toISOString(), savedItemId: r.saved_item_id,
 });
 
+/** The most generated pictures one read lists, newest first; `total` counts them all. */
+export const GENERATIONS_SHOWN = 200;
+
 const GENERATION_SELECT = `
   select rg.id, rg.board_id, b.name as board_name, g.id as generation_id, g.file_id, g.model, g.prompt, g.created_at,
          (select i.id from reference_board_items i where i.board_id = rg.board_id and i.generation_id = g.id) as saved_item_id
@@ -360,8 +363,10 @@ export function registerPinterestBoards(app: FastifyInstance, orgRoute: OrgRoute
   /* ── his generated images ── */
 
   app.get('/v1/reference-board-generations', orgRoute(async ({ tx }) => {
-    const rows = await tx.unsafe<GenerationRow[]>(`${GENERATION_SELECT} order by g.created_at desc, rg.id desc limit 200`);
-    return { imageService: imageServiceState(), generations: rows.map(generationJson) };
+    const rows = await tx.unsafe<GenerationRow[]>(`${GENERATION_SELECT} order by g.created_at desc, rg.id desc limit ${GENERATIONS_SHOWN}`);
+    // The count is its own query: the list stops at GENERATIONS_SHOWN, and the tab must not print that cap as a total.
+    const [counted] = await tx<{ n: number }[]>`select count(*)::int as n from reference_board_generations`;
+    return { imageService: imageServiceState(), total: counted?.n ?? rows.length, generations: rows.map(generationJson) };
   }));
 
   app.post('/v1/reference-boards/:id/generations', orgRoute(async ({ tx, membership, request, reply, recordUsage }) => {
