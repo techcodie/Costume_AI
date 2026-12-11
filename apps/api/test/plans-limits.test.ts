@@ -270,4 +270,18 @@ describe('team seats', () => {
     expect((await call(SEATS, 'PUT', `/v1/org/people/${third}/role`, { role: 'viewer' })).statusCode).toBe(200);
     expect((await call(SEATS, 'PUT', `/v1/org/people/${third}/role`, { role: 'admin' })).statusCode).toBe(402);
   });
+
+  it('a guest made a team member takes a seat like anyone else: refused past the seats, let through once one is bought, never straight to admin', async () => {
+    const guest = await member('guest', 4);
+    const before = (await call(SEATS, 'GET', '/v1/usage')).json() as { seats: { allowed: number; used: number } };
+    expect(before.seats).toMatchObject({ allowed: 2, used: 2 });
+    expect((await call(SEATS, 'PUT', `/v1/org/people/${guest}/role`, { role: 'admin' })).statusCode).toBe(400);
+    expect((await call(SEATS, 'PUT', `/v1/org/people/${guest}/role`, { role: 'designer' })).statusCode).toBe(402);
+    expect((await owner<{ role: string }[]>`select role from memberships where user_id = ${guest}::uuid`)[0]?.role).toBe('guest');
+    await seatsBought(2, 0);
+    expect((await call(SEATS, 'PUT', `/v1/org/people/${guest}/role`, { role: 'designer' })).statusCode).toBe(200);
+    expect((await owner<{ role: string }[]>`select role from memberships where user_id = ${guest}::uuid`)[0]?.role).toBe('designer');
+    const after = (await call(SEATS, 'GET', '/v1/usage')).json() as { seats: { allowed: number; used: number } };
+    expect(after.seats).toMatchObject({ allowed: 4, used: 3 });
+  });
 });
