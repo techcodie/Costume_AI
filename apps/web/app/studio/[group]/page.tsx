@@ -3,7 +3,6 @@
  * Operations, Components and Resources, each opened from its card's title in
  * his side menu (components/studio/StudioHub.tsx).
  */
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { PageShell } from '../../../components/PageShell';
@@ -56,20 +55,8 @@ export default async function StudioGroupPage({ params }: { params: Promise<{ gr
   if (session === null) return <PageShell active={`studio-${g.slug}`} title={g.n} crumb="Not signed in"><NoSession /></PageShell>;
   const me = await apiFetch<SidebarMe>(session, '/v1/me').then((r) => (r.ok ? r.body : null)).catch(() => null);
   const shown = forAccount(g, me, site);
-  /* A section with nothing in it for this account is a real page that is not theirs — not a page that does not exist.
-     The crew, student and freelancer logins reached Content Studio and others from links and read "This page could not
-     be found", which says the app is broken (the UI audit, 11 December 2026). */
-  if (shown === null) {
-    return (
-      <PageShell active={`studio-${g.slug}`} title={g.n} crumb="Not open to you">
-        <section className="panel panel--empty" data-testid="studio-group-not-open">
-          <div className="panel__eyebrow">NOT PART OF YOUR ACCOUNT</div>
-          <h2 className="panel__headline">{g.n} is not one of the sections your account uses</h2>
-          <p><Link href="/studio/my-space">Go to My Space</Link></p>
-        </section>
-      </PageShell>
-    );
-  }
+  /* A section with nothing in it for this account is not a page (404), and says so in words — see not-found.tsx. */
+  if (shown === null) notFound();
   let counts: NavCounts | null = null;
   /* His content-type strip, on My Space and Content Studio as his file draws it. */
   let types: StudioTypeCard[] | null = null;
