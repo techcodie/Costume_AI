@@ -76,9 +76,6 @@ export const LOOKING_FOR = ['Lead characters', 'Supporting cast', 'Villains / an
   'Child artists', 'Dance and song costumes', 'Fantasy / creature looks'] as const;
 /** A character row's role. */
 export const CAST_ROLES = ['Lead', 'Co-lead', 'Supporting', 'Antagonist', 'Cameo', 'Ensemble', 'Child', 'Dancer'] as const;
-/** His "Costume budget" bands: stored as the budget column's words, never parsed into a figure. */
-export const BUDGET_BANDS = ['Under ₹5 lakh', '₹5–10 lakh', '₹10–25 lakh', '₹25–50 lakh', '₹50 lakh – 1 crore', '₹1 – 3 crore',
-  'Above ₹3 crore', 'Not decided'] as const;
 export const TIMELINES = ['Under 1 month', '1–3 months', '3–6 months', '6–12 months', 'Over a year', 'Flexible'] as const;
 export const SCOPES = [
   { key: 'design', label: 'Design only' },
@@ -147,7 +144,7 @@ export const CONSULT: readonly ConsultServiceDef[] = [
       { key: 'genres', label: 'Genre', kind: 'choices', required: false, choices: said(GENRES) },
       { key: 'want', label: 'Are you looking for', kind: 'choices', required: false, choices: said(LOOKING_FOR) },
       { key: 'characters', label: 'Total characters', kind: 'whole', required: false, min: 1, max: 5000 },
-      { key: 'cast', label: 'Characters', kind: 'rows', required: false, max: MAX_CAST_ROWS },
+      { key: 'cast', label: 'Characters', kind: 'rows', required: false, max: MAX_CAST_ROWS, choices: said(CAST_ROLES) },
       { key: 'refs', label: 'Reference movies or YouTube links for the overall look', kind: 'text', required: false, max: 2000 },
       { key: 'songs', label: 'Songs', kind: 'whole', required: false, min: 0, max: 200 },
       { key: 'scenes', label: 'Scenes', kind: 'whole', required: false, min: 0, max: 5000 },
