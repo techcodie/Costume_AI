@@ -115,3 +115,99 @@ export function propagationCandidates(
       .some((t) => t.category === category && t.text.trim().toUpperCase() === needle))
     .map((s) => s.id);
 }
+
+/**
+ * ONE CATEGORY'S TAGGED ELEMENTS ON ONE SCENE — the breakdown export's shape.
+ *
+ * Every item was highlighted and categorised by a person. `text` is what they
+ * highlighted — the evidence, exactly as the screen shows it.
+ */
+export interface ElementGroup {
+  /** A key from `element_categories`. */
+  category: string;
+  items: {
+    text: string;
+    /** Confirmed from a propagation offer rather than highlighted fresh. Still a person's yes. */
+    propagated: boolean;
+  }[];
+}
+
+/**
+ * A CATEGORY SOMEBODY TAGGED IN THIS SCRIPT — and only those.
+ *
+ * Both counts are at least 1 by construction: a category with no tag is not in
+ * the list at all, because its column would be blank on every row and a blank
+ * column asserts an absence nobody checked.
+ */
+export interface TaggedCategory {
+  key: string;
+  /** From the vocabulary. The key itself when a tag names a key the vocabulary no longer has. */
+  label: string;
+  /** Scenes carrying at least one element of this category. */
+  scenes: number;
+  /** Elements of this category across the script, one per (scene, text). */
+  elements: number;
+}
+
+/**
+ * THE TAGS, GROUPED FOR PAPER.
+ *
+ * Pure, so the column rule can be tested without a database: given the tags
+ * `tagsByScene` replayed and the vocabulary, return each scene's groups and the
+ * categories that earn a column.
+ *
+ * A tag naming a key the vocabulary does not hold is PRINTED under its key
+ * rather than dropped. The route validates every key against the vocabulary
+ * when the tag is written, so this needs a row deleted or a direct write to
+ * happen; if it does, the element is still a person's tag, and leaving it off
+ * the sheet would make the sheet the partial answer that does not say so. It
+ * sorts after every known category.
+ */
+export function groupElements(
+  tags: ReadonlyMap<string, readonly SceneTag[]>,
+  vocabulary: readonly { key: string; label: string; sort: number }[],
+): { byScene: Map<string, ElementGroup[]>; categories: TaggedCategory[] } {
+  const known = new Map(vocabulary.map((v) => [v.key, v]));
+  const order = (key: string): [number, string] => [known.get(key)?.sort ?? Number.MAX_SAFE_INTEGER, key];
+  const compare = (a: string, b: string): number => {
+    const [sa, ka] = order(a);
+    const [sb, kb] = order(b);
+    return sa !== sb ? sa - sb : ka.localeCompare(kb);
+  };
+
+  const byScene = new Map<string, ElementGroup[]>();
+  const totals = new Map<string, { scenes: number; elements: number }>();
+  for (const [sceneId, list] of tags) {
+    const groups = new Map<string, ElementGroup>();
+    for (const tag of list) {
+      const group = groups.get(tag.category) ?? { category: tag.category, items: [] };
+      group.items.push({ text: tag.text, propagated: tag.propagated });
+      groups.set(tag.category, group);
+    }
+    if (groups.size === 0) continue;
+    const ordered = [...groups.values()].sort((a, b) => compare(a.category, b.category));
+    byScene.set(sceneId, ordered);
+    for (const group of ordered) {
+      const t = totals.get(group.category) ?? { scenes: 0, elements: 0 };
+      t.scenes += 1;
+      t.elements += group.items.length;
+      totals.set(group.category, t);
+    }
+  }
+
+  const categories = [...totals.keys()].sort(compare).map((key) => {
+    const t = totals.get(key) ?? { scenes: 0, elements: 0 };
+    /*
+     * THE ROW THIS FUNCTION CANNOT PRODUCE. A category enters `totals` only
+     * when a scene carried a group of it, and a group exists only with an item
+     * in it. A zero here means the grouping and the counting walked different
+     * lists — and a zero is exactly the empty column this payload exists to
+     * refuse.
+     */
+    if (t.scenes < 1 || t.elements < 1) {
+      throw new Error(`impossible: element category ${key} listed with ${t.scenes} scenes, ${t.elements} elements`);
+    }
+    return { key, label: known.get(key)?.label ?? key, scenes: t.scenes, elements: t.elements };
+  });
+  return { byScene, categories };
+}

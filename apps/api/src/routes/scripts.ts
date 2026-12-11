@@ -3232,10 +3232,10 @@ export function registerScripts(
   /**
    * GET /v1/element-categories — the tagging vocabulary.
    *
-   * DATA, not code. Thirteen rows with one enabled; the disabled ones are
-   * returned too, because the UI shows them greyed out so a user can see where
-   * the product is going. Filtering them server-side would make that a lie by
-   * omission.
+   * DATA, not code. Thirteen rows, all enabled since 0195. A category added
+   * later arrives disabled and is returned too, because the UI shows it greyed
+   * out so a user can see where the product is going. Filtering it server-side
+   * would make that a lie by omission.
    */
   app.get('/v1/element-categories', orgRoute(async ({ tx }) => {
     const rows = await tx<{
