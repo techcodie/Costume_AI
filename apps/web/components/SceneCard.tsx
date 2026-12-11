@@ -31,6 +31,15 @@ import {
 } from '../lib/format';
 import { SceneQuickLook } from './SceneQuickLook';
 
+/**
+ * Names a card can always show in full. A name takes one row at most (long
+ * ones end in "…"), and the card has room for two rows, so two names always
+ * fit. Past that the card keeps one row of names and prints how many speak,
+ * so a crowd scene (a wedding, a courtroom) keeps its heading, stays inside
+ * its card, and a name the card had no room for is never read as absent.
+ */
+const CAST_SHOWN_IN_FULL = 2;
+
 export function SceneCard({
   scene, selected, onSelect, showNumbers, merge, actions,
 }: {
@@ -79,6 +88,7 @@ export function SceneCard({
   const pages = formatPages(scene);
   const eighths = formatEighths(scene.eighths);
   const { present, voiceOnly } = splitCast(scene);
+  const speaking = present.length + voiceOnly.length;
   const kind = SCENE_KIND_LABEL[scene.sceneKind];
 
   return (
@@ -262,12 +272,16 @@ export function SceneCard({
         ) : null}
       </dl>
 
-      <div className="scene-card__cast" data-testid="scene-cast">
+      <div
+        className={`scene-card__cast${speaking > CAST_SHOWN_IN_FULL ? ' scene-card__cast--crowd' : ''}`}
+        data-testid="scene-cast"
+      >
         {present.length === 0 && voiceOnly.length === 0 ? (
           <span className="scene-card__nocast">no speaking cast</span>
         ) : null}
+        {/* One line per name, cut with "…" when long; the full name is its tooltip. */}
         {present.map((cue) => (
-          <span key={cue} className="scene-card__cue">{cue}</span>
+          <span key={cue} className="scene-card__cue" title={cue}>{cue}</span>
         ))}
         {/* Heard, not seen — needs no costume. The single most expensive thing
             a flat "5 detected" count hides from a costume supervisor. */}
@@ -283,6 +297,11 @@ export function SceneCard({
           </span>
         ))}
       </div>
+      {speaking > CAST_SHOWN_IN_FULL ? (
+        <p className="scene-card__castcount" data-testid="scene-cast-count" title="Open the scene to see every name">
+          {speaking} speaking in all
+        </p>
+      ) : null}
 
       {actions !== undefined ? (
         <div className="scene-card__actions" onClick={(e) => e.stopPropagation()}>
