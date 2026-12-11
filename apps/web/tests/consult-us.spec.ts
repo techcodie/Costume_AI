@@ -230,10 +230,13 @@ test('Design a movie project: the wizard’s answers and script PDF reach the re
   await queued.click();
   await expect(page.getByTestId('consult-answers')).toContainText('VESNA');
   await expect(page.locator('[data-testid="consult-answers"] [data-answer="scope"]')).toContainText('Design and manufacture');
+  // A PDF in headless Chromium downloads rather than displays, so the new tab never "loads" the address; the
+  // request it makes for the one-minute link is what proves the link was opened.
+  const fetched = context.waitForEvent('request', (r) => /X-Amz-Expires=60/.test(r.url()));
   const opened = context.waitForEvent('page');
   await page.getByTestId('consult-open-script').click();
   const tab = await opened;
-  await tab.waitForURL(/X-Amz-Expires=60/);
+  expect((await fetched).url()).toContain('X-Amz-Expires=60');
   await tab.close();
   const audit = await withOwner((sql) => sql`select 1 from admin_audit where action = 'consult.script.open' and target_id = ${requestId}`);
   expect(audit).toHaveLength(1);
