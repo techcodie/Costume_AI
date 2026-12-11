@@ -509,6 +509,13 @@ BEGIN
 END;
 $$;--> statement-breakpoint
 
+-- When a rental booking was paid, for the studio that booked it and the studio that lent it; NULL while unpaid.
+CREATE OR REPLACE FUNCTION app.market_booking_paid_at(p_booking uuid) RETURNS timestamptz
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+  SELECT po.paid_at FROM public.payment_orders po JOIN public.listing_bookings b ON b.id = po.booking_id
+  WHERE po.booking_id = p_booking AND po.status = 'paid' AND app.current_org() IN (b.booker_org_id, b.poster_org_id)
+$$;--> statement-breakpoint
+
 -- PAID. Called by the API only after Razorpay's signature checked out, with the payment id Razorpay named.
 -- Does what the payment bought, once: a second call for the same payment answers what the first did.
 CREATE OR REPLACE FUNCTION app.payment_order_paid(p_order uuid, p_payment text, p_method text) RETURNS jsonb
@@ -721,15 +728,25 @@ BEGIN
 END;
 $$;--> statement-breakpoint
 
+-- The paying studios by plan and cycle, for the platform console's monthly total: a yearly plan counts a twelfth.
+CREATE OR REPLACE FUNCTION app.admin_paying_cycles() RETURNS TABLE (plan text, cycle text, n bigint)
+  LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+BEGIN
+  PERFORM app.require_console_admin();
+  RETURN QUERY SELECT s.plan, coalesce(s.billing_cycle, 'monthly'), count(*) FROM public.subscriptions s
+    WHERE s.razorpay_subscription_id IS NOT NULL AND s.status IN ('active', 'past_due') GROUP BY 1, 2;
+END;
+$$;--> statement-breakpoint
+
 REVOKE ALL ON FUNCTION app.plan_name(text), app.razorpay_plan_for(text, text, bigint), app.razorpay_plan_record(text, text, text, bigint),
   app.razorpay_plan_of(text), app.payment_order_of(text), app.wallet_balance(), app.wallet_spend(integer, text),
-  app.market_commission_bps(), app.market_buy(uuid, text, text, text), app.market_booking_payable(uuid),
+  app.market_commission_bps(), app.market_buy(uuid, text, text, text), app.market_booking_payable(uuid), app.market_booking_paid_at(uuid),
   app.payment_order_paid(uuid, text, text), app.admin_set_plan_catalogue(text, text, bigint, bigint, boolean, text, text),
   app.admin_set_billing_extra(text, text, text, bigint, boolean, text, text), app.admin_set_commission(integer, text),
-  app.market_payouts_overview(), app.market_record_payout(uuid, text, bigint, text, text, date, text) FROM PUBLIC;--> statement-breakpoint
+  app.market_payouts_overview(), app.market_record_payout(uuid, text, bigint, text, text, date, text), app.admin_paying_cycles() FROM PUBLIC;--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION app.plan_name(text), app.razorpay_plan_for(text, text, bigint), app.razorpay_plan_record(text, text, text, bigint),
   app.razorpay_plan_of(text), app.payment_order_of(text), app.wallet_balance(), app.wallet_spend(integer, text),
-  app.market_commission_bps(), app.market_buy(uuid, text, text, text), app.market_booking_payable(uuid),
+  app.market_commission_bps(), app.market_buy(uuid, text, text, text), app.market_booking_payable(uuid), app.market_booking_paid_at(uuid),
   app.payment_order_paid(uuid, text, text), app.admin_set_plan_catalogue(text, text, bigint, bigint, boolean, text, text),
   app.admin_set_billing_extra(text, text, text, bigint, boolean, text, text), app.admin_set_commission(integer, text),
-  app.market_payouts_overview(), app.market_record_payout(uuid, text, bigint, text, text, date, text) TO costume_app;
+  app.market_payouts_overview(), app.market_record_payout(uuid, text, bigint, text, text, date, text), app.admin_paying_cycles() TO costume_app;
