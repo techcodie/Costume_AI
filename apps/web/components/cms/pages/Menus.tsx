@@ -62,11 +62,12 @@ const nameOf = (r: MenuRow): string => r.label ?? (r.key === null ? '' : codeLab
 export function Menus({ initialTab }: { initialTab?: string }): React.ReactElement {
   const router = useRouter();
   const { open, toast } = useLayer();
-  const [tab, setTab] = useState<Tab>(() => {
-    const t = TABS.find((x) => x === initialTab) ?? lastTab;
-    lastTab = t;
-    return t;
-  });
+  const [tab, setTab] = useState<Tab>(() => TABS.find((x) => x === initialTab) ?? 'top');
+  /* The tab last open in this browser, when the address names none — restored after hydration. On the server this
+     module's memory is one process shared by every visitor, so reading it while rendering drew one admin's tab for
+     the next and failed hydration (React #418, found by the 12 December crawl). */
+  useEffect(() => { if (!TABS.some((x) => x === initialTab)) setTab(lastTab); }, [initialTab]);
+  useEffect(() => { lastTab = tab; }, [tab]);
   const [synced, setSynced] = useState(false);
   /* Store any code item not stored yet, then read. A refusal here is read again below, with its sentence. */
   useEffect(() => {
@@ -75,7 +76,7 @@ export function Menus({ initialTab }: { initialTab?: string }): React.ReactEleme
   const [load, reload] = useRead<Site>(synced ? `${API}/site` : null);
   const pick = (t: string): void => {
     const x = TABS.find((y) => y === t);
-    if (x !== undefined) { lastTab = x; setTab(x); }
+    if (x !== undefined) setTab(x);
   };
 
   const site = load.state === 'ok' ? load.value : null;

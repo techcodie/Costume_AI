@@ -10,9 +10,9 @@
  *
  * Invite someone sends the production invitation the app has: the person joins THIS production as a
  * guest, in the production role chosen, once they accept from the mail. His Admin and Viewer are studio
- * roles a member is given here after joining, so the invitation does not offer them.
- *
- * No "of N seats": no plan limits seats, so a count out of a number would be a number out of nothing.
+ * roles a member is given here after joining, so the invitation does not offer them. A guest is made a
+ * team member here too (designer or viewer, never straight to admin), which is what takes a paid team
+ * seat; the API refuses it, with the plan's sentence, when no seat is free.
  */
 import { useCallback, useEffect, useState } from 'react';
 
@@ -109,7 +109,7 @@ function People({ role, studio, invite }: { role: string; studio: string; invite
       <Card title={people.state === 'ok' ? `Members · ${list.length}` : 'Members'}>
         {people.state !== 'ok' ? <div className="sv-st-row"><Unread load={people} /></div> : list.map((p) => {
           const you = people.state === 'ok' && p.userId === people.value.you;
-          const fixed = p.role === 'owner' || p.role === 'guest' || you;
+          const fixed = p.role === 'owner' || you;
           return (
             <div key={p.userId} className="sv-st-row" data-testid="ops-person" data-person={p.userId}>
               <div className="sv-st-mem">
@@ -117,7 +117,14 @@ function People({ role, studio, invite }: { role: string; studio: string; invite
                 <div><b>{p.name ?? p.email}{you ? ' (you)' : ''}</b><small>{p.email}{p.verified ? '' : ' · e-mail not confirmed'}</small></div>
               </div>
               <div className="sv-st-c">
-                {fixed ? <Pill testid="ops-person-role">{roleWord(p.role)}</Pill> : (
+                {fixed ? <Pill testid="ops-person-role">{roleWord(p.role)}</Pill> : p.role === 'guest' ? (
+                  <select className="sv-st-in sv-sm" value="guest" aria-label={`Make ${p.name ?? p.email} a team member`} data-testid="ops-person-make-member"
+                    onChange={(e) => { void act(`/api/org/people/${encodeURIComponent(p.userId)}/role`, 'PUT', { role: e.target.value }, 'Made a team member. They now take a team seat.'); }}>
+                    <option value="guest">{roleWord('guest')} · one production</option>
+                    <option value="designer">Make a designer</option>
+                    <option value="viewer">Make a viewer</option>
+                  </select>
+                ) : (
                   <select className="sv-st-in sv-sm" value={p.role} aria-label={`Role of ${p.name ?? p.email}`} data-testid="ops-person-role-select"
                     onChange={(e) => { void act(`/api/org/people/${encodeURIComponent(p.userId)}/role`, 'PUT', { role: e.target.value }, 'Role changed.'); }}>
                     {['admin', 'designer', 'viewer'].map((r) => <option key={r} value={r}>{roleWord(r)}</option>)}

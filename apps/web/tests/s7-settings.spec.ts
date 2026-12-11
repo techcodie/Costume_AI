@@ -15,6 +15,7 @@
 import { expect, test } from '@playwright/test';
 
 import { pageReady, seedOrg, useSession, type Seeded } from './fixtures';
+import { guestOf } from './journeys/people';
 import { withOwner } from './moodboard-helpers';
 
 const SECTIONS = ['general', 'account', 'billing', 'usage', 'team', 'privacy', 'notify', 'integ'] as const;
@@ -178,6 +179,23 @@ test.describe('sir’s Settings', () => {
     const inv = await withOwner(async (sql) => (await sql<{ project_id: string; project_role: string; persona: string }[]>`
       select project_id, project_role, persona from invitations where email = ${email}`)[0]);
     expect(inv).toEqual({ project_id: org.projectId, project_role: 'director', persona: 'director' });
+  });
+
+  test('a guest invited to one production is made a team member from Team, and then takes a team seat', async ({ page, context }) => {
+    const org = await ownerOrg('s7set-promote');
+    const guest = await guestOf(org, { name: 'Meera Pillai', persona: 'designer', role: 'designer' });
+    await useSession(context, org);
+    const seats = async (): Promise<number> => ((await (await page.request.get('/api/usage')).json()) as { seats: { used: number } }).seats.used;
+    await page.goto('/settings?tab=team');
+    const row = page.locator(`[data-testid="ops-person"][data-person="${guest.userId}"]`);
+    await expect(row.getByTestId('ops-person-make-member')).toHaveValue('guest');
+    const before = await seats();
+    await row.getByTestId('ops-person-make-member').selectOption('designer');
+    await expect(page.getByTestId('ops-people-done')).toHaveText('Made a team member. They now take a team seat.');
+    await expect(row.getByTestId('ops-person-role-select')).toHaveValue('designer');
+    await expect.poll(() => withOwner(async (sql) => (await sql<{ role: string }[]>`
+      select role from memberships where user_id = ${guest.userId}::uuid`)[0]?.role ?? null)).toBe('designer');
+    expect(await seats()).toBe(before + 1);
   });
 
   test('Notifications’ switch writes the e-mail choice, kind by kind', async ({ page, context }) => {

@@ -152,7 +152,10 @@ export function registerOrgConsole(app: FastifyInstance, orgRoute: OrgRouteWrapp
     const [m] = await tx<{ role: string }[]>`select role from memberships where user_id = ${userId}::uuid`;
     if (m === undefined) return refuse(reply, 404, 'That person is not a member of this studio.');
     if (m.role === 'owner') return refuse(reply, 400, 'The owner’s role changes only by handing the studio over.');
-    if (m.role === 'guest') return refuse(reply, 400, 'A guest’s place comes from their production’s invitation.');
+    // A guest made a team member (12 Dec): an invitation makes a guest of one production, so this is the
+    // only way a paid team seat is filled by somebody who joined by mail. Designer or viewer first, never
+    // straight to admin, and the seat check below counts them like anyone else.
+    if (m.role === 'guest' && role === 'admin') return refuse(reply, 400, 'Make a guest a designer or viewer first.');
     // Sir's seats (0192): a change that would take a team seat the plan and the seats bought do not have is refused.
     const extras = await readExtras(tx);
     const price = (kind: 'seat' | 'viewer'): number | null => extras.find((e) => e.kind === kind && e.offered)?.priceMinor ?? null;

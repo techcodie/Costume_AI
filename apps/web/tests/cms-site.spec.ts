@@ -196,3 +196,29 @@ test('an announcement shows at the top of the Studio, and a member’s dismissal
     await withOwner(async (sql) => { await sql`delete from cms_notices where title like ${`${title}%`}`; });
   }
 });
+
+/*
+ * ONE ADMIN'S TAB IS NOT THE NEXT ADMIN'S PAGE. The Menus page kept the last tab in a module variable and read it
+ * while rendering; on the server that is one process shared by every visitor, so after anybody opened
+ * ?tab=pages the next plain /admin/menus was drawn on Pages by the server and on Top by the browser, and failed
+ * hydration (React #418, found by the 12 December crawl).
+ */
+test('a plain /admin/menus opens on its first tab, whatever another admin opened before', async ({ page, context, browser }) => {
+  const first = await admin('cms-menus-tab-a');
+  await useSession(context, first);
+  await page.goto('/admin/menus?tab=pages');
+  await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
+
+  const second = await signedIn(browser, await admin('cms-menus-tab-b'));
+  try {
+    const fresh = await second.newPage();
+    const errors: string[] = [];
+    fresh.on('pageerror', (e) => errors.push(e.message));
+    await fresh.goto('/admin/menus');
+    await expect(fresh.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
+    await expect(fresh.getByTestId('cms-menus-top')).toBeVisible();
+    expect(errors, 'the page failed to hydrate').toEqual([]);
+  } finally {
+    await second.close();
+  }
+});

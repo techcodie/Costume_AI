@@ -1,6 +1,6 @@
 # Putting everything up to 11 December on the live site (costumedesigner.live)
 
-For the next deploy. It takes the live site from main `96abb157` (PR #69, switched on 9 December) to the main that holds PR #70 to PR #75. **It replaces `deploy-10-dec.md`**, which was never run: everything that runbook put live is included here.
+For the next deploy. It takes the live site from main `96abb157` (PR #69, switched on 9 December) to the main that holds PR #70 to PR #76. **It replaces `deploy-10-dec.md`**, which was never run: everything that runbook put live is included here.
 
 What goes live:
 
@@ -32,6 +32,12 @@ What goes live:
     - Pinterest stays "not connected yet" until the keys are in.
   - **Free AI services for testing:** Groq or Gemini for text, Cloudflare for pictures, Groq for speech. One setting each (step 11).
   - **Scene Studio:** all thirteen breakdown categories can be tagged, and tagged elements print on the master and scene sheets.
+- **From 12 December (PR #76), checks and fixes, no new migration:**
+  - Settings ▸ Team can make an invited guest a designer or viewer, which takes a team seat.
+  - ✕ Close never opens a section the account does not have.
+  - Roles shows a guest where each role starts, without links into the studio's own pages.
+  - The CMS Menus page opens on its first tab for every admin.
+  - AI Research says the passages it found still stand when written answers are off.
 
 Run every server command in hPanel ▸ VPS ▸ Browser terminal; this Mac cannot reach the server.
 
@@ -54,7 +60,7 @@ Where a step quotes output, that is what the rehearsal printed.
 
 ## Before you start
 
-- **Merge PR #75 first.** The server clones `main`.
+- **Merge PR #76 first.** The server clones `main`.
 - **No new packages.** The lockfile and every `package.json` are unchanged since `96abb157`.
 - **No new setting is needed to deploy.** Step 11 adds the optional ones (AI, Razorpay, Pinterest) when sir has them. Until then those features say plainly that they are not set up.
 - **The database needs 8 migrations.** Six only add tables, checks and functions. Two change rows that already exist:
@@ -124,7 +130,7 @@ git -C app-new log --oneline -1
 git -C app-new status --short | wc -l
 ```
 
-**When it worked:** the second-to-last line ends in `(#75)`, and the last line is `0`.
+**When it worked:** the second-to-last line ends in `(#76)`, and the last line is `0`.
 
 ## 4 · Start the build, ONCE
 

@@ -307,6 +307,15 @@ export async function PageShell({
   const groups = ownSide ? applyToRoleGroups(toStudioGroups(sidebarFor(persona, me?.role)), site) : arrangeSide(STUDIO_SIDE, site);
   const bar = guest || (persona !== null && ROLE_MENUS[persona] !== undefined) ? applyToRoleBar(toStudioBar(menuFor(persona, me?.role)), site) : null;
   const visible = visibleNavKeys(persona, me?.role);
+  /* ✕ Close goes to the page's section in his side menu only when that section is a page for this account, decided
+     as app/studio/[group]/page.tsx decides it; otherwise home. A student's, a freelancer's or a guest's Close on
+     Content Studio or Operations opened "Not part of your account" (the 12 December crawl). */
+  const closeSlug = studioPlace?.g.slug;
+  const closeHub = closeSlug !== undefined && arrangeSide(STUDIO_SIDE, site).some((x) => x.slug === closeSlug && x.hub !== false);
+  const closeOwn = closeHub ? groups.find((x) => x.slug === closeSlug) : undefined;
+  const closeOpen = closeOwn !== undefined
+    && (ownSide ? closeOwn.items.length > 0 : visible === null || closeOwn.items.some((i) => visible.has(i.key)));
+  const closeHref = closeOpen && closeSlug !== undefined ? `/studio/${closeSlug}` : '/';
   /* The item a page lights: its own key, or the sidebar key it falls under. His side menu names three pages anew:
      Freelancers, Scene Research, and Budgeting, whose item is `budget` (it opens /budget, 7 December) while
      lib/nav.ts files every budget page under `budget-overview`. So the rename applies after that mapping too, or a
@@ -389,7 +398,7 @@ export async function PageShell({
                 {/* The research tagged to this page, and the page's guide, closed unless opened (GuideToggle). */}
                 {guide === null ? null : <PageResearchTag page={active} member={member} />}
                 {guide === null || guide.title === '' ? null : <GuideToggle page={active} />}
-                <Link className="sv-x sv-sp-x sv-a" href={studioPlace === undefined ? '/' : `/studio/${studioPlace.g.slug}`} data-testid="page-close">✕ Close</Link>
+                <Link className="sv-x sv-sp-x sv-a" href={closeHref} data-testid="page-close">✕ Close</Link>
               </header>
             </div>
           )}
