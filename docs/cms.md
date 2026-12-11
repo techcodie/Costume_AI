@@ -132,6 +132,32 @@ The site
 18. **Added menu items** open a CMS page. Should an added item be able to point at any address instead?
 19. **Plans:** should plan prices and limits be editable from Settings, or stay fixed in code?
 
+### Decided on 12 December, until sir says otherwise
+
+These were decided for him so the site has no open ends. Each is the safer of the choices, and sir can change any of them. **As built** means the site does this today. **Decided** means the answer to use when that piece of work is done; nothing has been built for it yet.
+
+| # | Decision |
+|---|---|
+| 1 | **As built: Razorpay.** Since 0192 a Shop order, a Marketplace purchase and a rental are paid through a Razorpay order, as credits and add-ons are. Cash on delivery stays as the other choice. |
+| 2 | **As built: not sent until sir chooses a provider.** WhatsApp Business and DLT-registered SMS both need his own business registration, so nothing can be switched on for him. E-mail works today. |
+| 3 | **As built: the person uploads their Aadhaar and PAN in Settings, and the admin team marks them verified or rejected** (0165). A KYC service, which would mean no card images are kept here, is the next step when sign-ups grow. |
+| 4 | **As built: the place on the person's profile.** An IP-to-place database adds a licence and a download for a map that is often wrong at city level. |
+| 5 | **Decided: not now.** Admins sign in with a password. Two-step sign-in is the next security item when the admin team grows past sir. |
+| 6 | **As built: admin team only.** Only the CostumeAI admin team sees every studio's work, which is what running the site needs. The Studio's privacy wording is for other studios, and that holds. |
+| 7 | **Decided: no.** His four size charts are for him to add in the CMS. Starting data a studio did not make would read as its own measurements. |
+| 8 | **As built: shown, not enforced.** "Required" is a label on his forms until a real form needs it. |
+| 9 | **Decided: through Shop.** A merchandise item offered for sale is listed as a Shop product, so it is paid the same way. |
+| 10 | **Decided: the admin who made it.** The author is recorded, not typed, so it cannot name somebody who did not write it. |
+| 11 | **Decided: yes, as one free-text field** on a Movie project request. |
+| 12 | **Decided: no price on a proposal yet.** The price is agreed when the order is placed. |
+| 13 | **Decided: only the CostumeAI team** adds Shop products for now. |
+| 14 | **Decided: no.** A gig stays a gig. An admin can add a lead from it by hand. |
+| 15 | **As built: the types the Leads page has now.** New ones are added when sir names them. |
+| 16 | **As built: all five stay off.** Sir switches on each one he can stand behind. A banner promising something the site does not do is the one thing this file forbids. |
+| 17 | **As built: stays a draft.** Publishing a founder's name is sir's call, and it is one switch in the CMS. |
+| 18 | **As built: CMS pages only.** An item pointing at any address could point off the site without anyone noticing. |
+| 19 | **As built: editable by an admin.** Since 0192 the plans are a catalogue an admin edits: name, monthly and yearly price, offered or not. A new price makes a new Razorpay plan, and a studio already paying keeps its price until it changes plan. |
+
 ## Adding to the CMS
 
 **His file**
