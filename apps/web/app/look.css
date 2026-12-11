@@ -3777,3 +3777,121 @@ input.mpg-shop__input { flex: 0 1 260px; width: 260px; }
   .mpg-prop .ppk__card { transition: none; }
   .mpg-prop .ppk__card:hover { transform: none; }
 }
+
+/* ══ Register as a student, and the registrations a teacher decides (0191) ══
+ * Sir's 10 December "Register as Student": a steps rail beside the form
+ * (`.rg-as`, `.rg-mn`), a progress bar, chips, the review rows with their
+ * Edit links, and the "Sent for approval" screen with its reference and
+ * timeline (`.rg-done`, `.rg-tl`). Then the queue's cards. Tokens only; the
+ * progress bar grows by transform, and nothing moves under reduced motion.
+ *
+ * @prefix streg
+ */
+.streg { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: var(--space-lg); align-items: start; }
+@media (max-width: 960px) { .streg { grid-template-columns: minmax(0, 1fr); } }
+.streg__aside { display: flex; flex-direction: column; gap: var(--space-md); min-width: 0; padding: 16px; border: 1px solid var(--rule); border-radius: 18px; background: var(--surface); }
+.streg__role b { display: block; font: 600 17px var(--font-serif); color: var(--accent); }
+.streg__role small { font-size: 12px; color: var(--ink-muted); }
+.streg__steps { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.streg__step button {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border: 0; border-radius: 12px;
+  background: transparent; color: var(--ink); text-align: left; cursor: pointer; font: inherit;
+}
+.streg__step button:disabled { cursor: not-allowed; opacity: .6; }
+.streg__step button:not(:disabled):hover { background: var(--inset); }
+.streg__step b { display: block; font-size: 13px; }
+.streg__step small { font-size: 11px; color: var(--ink-muted); }
+.streg__node {
+  display: inline-flex; flex: none; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 999px;
+  border: 1px solid var(--rule); background: var(--surface); font: 700 12px var(--font-sans); color: var(--ink-muted);
+}
+.streg__step--now .streg__node { border-color: var(--accent); background: var(--accent); color: var(--surface); }
+.streg__step--done .streg__node { border-color: var(--good-ink); background: var(--good-bg); color: var(--good-ink); }
+.streg__main { min-width: 0; padding: 18px; border: 1px solid var(--rule); border-radius: 18px; background: var(--surface); }
+.streg__bar { height: 4px; overflow: hidden; border-radius: 999px; background: var(--inset); }
+.streg__bar i { display: block; height: 100%; background: var(--accent); transform-origin: left center; transition: transform var(--dur-2) var(--ease); }
+.streg__count { margin: 10px 0 0; font: 700 11px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-label); }
+.streg__title { margin: 4px 0 12px; font: 600 20px/1.25 var(--font-serif); color: var(--accent); }
+.streg__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+@media (max-width: 720px) { .streg__grid { grid-template-columns: minmax(0, 1fr); } }
+.streg__field { display: flex; flex-direction: column; gap: 5px; min-width: 0; margin: 0; padding: 0; border: 0; font-size: 12.5px; color: var(--ink-secondary); }
+.streg__field > span, .streg__field > legend { font-weight: 600; }
+.streg__field b { color: var(--warn-ink); }
+.streg__field--full { grid-column: 1 / -1; }
+.streg__fixed { padding: 8px 10px; border: 1px dashed var(--rule); border-radius: var(--radius); color: var(--ink-body); overflow-wrap: anywhere; }
+.streg__chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 0; }
+.streg__chip {
+  padding: 6px 12px; border: 1px solid var(--rule); border-radius: 999px; background: var(--surface);
+  color: var(--ink-secondary); font: 600 12px var(--font-sans); cursor: pointer;
+}
+.streg__chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--surface); }
+.streg__chip:focus-visible, .streg__step button:focus-visible { outline: 2px solid var(--highlight); outline-offset: 2px; }
+.streg__choice { display: flex; flex-wrap: wrap; gap: 16px; margin: 4px 0 0; font-weight: 500; }
+.streg__choice label { display: inline-flex; align-items: center; gap: 6px; }
+.streg__guardian { padding: 12px; border: 1px solid var(--rule-soft); border-radius: 12px; background: var(--highlight-soft); }
+.streg__guardian > .stu__mini { margin: 0 0 10px; }
+.streg__check { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0 0; font-size: 13px; color: var(--ink-body); }
+.streg__review { margin: 0 0 12px; padding: 12px; border: 1px solid var(--rule-soft); border-radius: 12px; }
+.streg__review-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px; }
+.streg__review-head b { font: 600 14px var(--font-serif); color: var(--accent); }
+.streg__review dl, .streg__facts { display: grid; gap: 4px; margin: 0; }
+.streg__review dl > div, .streg__facts > div { display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr); gap: 8px; font-size: 12.5px; }
+.streg__review dt, .streg__facts dt { color: var(--ink-muted); }
+.streg__review dd, .streg__facts dd { margin: 0; color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.streg__link { padding: 0; border: 0; background: none; color: var(--accent); font: 600 12px var(--font-sans); text-decoration: underline; cursor: pointer; }
+.streg__alert { margin: 12px 0 0; padding: 10px 12px 10px 28px; border: 1px solid var(--warn-ink); border-radius: 10px; background: var(--warn-bg); color: var(--warn-ink); font-size: 12.5px; }
+p.streg__alert { padding-left: 12px; }
+.streg__actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 16px 0 0; }
+.streg__actions--centre { justify-content: center; }
+.streg__done { max-width: 44rem; margin: 0 auto; padding: 28px 22px; border: 1px solid var(--rule); border-radius: 18px; background: var(--surface); text-align: center; }
+.streg__ok {
+  display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 999px;
+  background: var(--good-bg); color: var(--good-ink); font: 700 24px var(--font-sans);
+}
+.streg__done--declined .streg__ok { background: var(--warn-bg); color: var(--warn-ink); }
+.streg__done .streg__title { margin-top: 10px; }
+.streg__ref { display: inline-block; margin: 14px 0 0; padding: 6px 14px; border: 1px dashed var(--rule); border-radius: 999px; font-size: 12.5px; color: var(--ink-muted); }
+.streg__ref b { color: var(--accent); font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+.streg__timeline { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 22px; margin: 18px 0 0; padding: 0; list-style: none; }
+.streg__timeline li { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-muted); }
+.streg__timeline b {
+  display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 999px;
+  border: 1px solid var(--rule); background: var(--surface); font: 700 12px var(--font-sans);
+}
+.streg__timeline .is-done { color: var(--good-ink); }
+.streg__timeline .is-done b { border-color: var(--good-ink); background: var(--good-bg); }
+.streg__timeline .is-now { color: var(--accent); font-weight: 600; }
+.streg__timeline .is-now b { border-color: var(--accent); background: var(--accent); color: var(--surface); }
+.streg__timeline .is-declined, .streg__timeline .is-declined b { color: var(--warn-ink); border-color: var(--warn-ink); background: var(--warn-bg); }
+.streg__next { max-width: 36rem; margin: 14px auto 0; font-size: 13px; line-height: 1.55; color: var(--ink-body); }
+.streg__reason { margin: 12px auto 0; max-width: 36rem; padding: 10px 14px; border-left: 3px solid var(--warn-ink); background: var(--warn-bg); color: var(--ink); text-align: left; font-size: 13px; overflow-wrap: anywhere; }
+.streg__filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.streg__filters [aria-pressed="true"] { border-color: var(--accent); color: var(--ink-secondary); background: var(--inset); }
+.streg__queue { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.streg__queue > li { display: flex; min-width: 0; }
+.streg__card { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; padding: 14px; border: 1px solid var(--rule); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-1); }
+.streg__facts { margin: 6px 0 0; }
+.streg__decline { margin: 8px 0 0; padding: 10px; border: 1px solid var(--rule-soft); border-radius: 10px; background: var(--inset); }
+.streg__invite { min-width: 0; padding: 16px; border: 1px solid var(--rule); border-radius: 14px; background: var(--surface); }
+.streg__invite .stu__panel-title { margin-bottom: 6px; }
+.streg__made { margin: 12px 0 0; padding: 12px; border: 1px dashed var(--accent); border-radius: 12px; background: var(--inset); }
+.streg__made .streg__actions { margin-top: 8px; justify-content: flex-start; }
+/* The studio switcher, in the account panel's coloured column (components/students/StudioSwitcher.tsx): it takes the
+   column's own colour, as his Sign out button does, so it reads on whichever colour the column is. */
+.streg__switch { display: flex; flex-direction: column; gap: 6px; width: 100%; margin-top: 12px; color: inherit; text-align: left; }
+.streg__switch > b { font: 700 10px var(--font-sans); letter-spacing: .14em; text-transform: uppercase; opacity: .75; }
+.streg__switch ul { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.streg__switch button {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 7px 10px;
+  border: 1px solid currentColor; border-radius: 10px; background: transparent; color: inherit; font: inherit; font-size: 12.5px;
+  text-align: left; cursor: pointer; opacity: .85;
+}
+.streg__switch button:not(:disabled):hover, .streg__switch button:focus-visible { opacity: 1; }
+.streg__switch button:disabled { cursor: default; }
+.streg__switch button[aria-current="true"] { border-width: 2px; opacity: 1; }
+.streg__switch-name { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.streg__switch small { flex: none; font-size: 11px; opacity: .8; }
+.streg__switch .streg__switch-note { margin: 2px 0 0; font-weight: 600; opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .streg__bar i { transition: none; }
+}

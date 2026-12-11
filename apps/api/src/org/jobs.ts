@@ -52,7 +52,14 @@ export const EXPORT_TOO_LARGE = 'This studio holds more than 1 GB, which this ve
 const SECRET_COLUMN = /(_hash$|token|secret|password)/i;
 /** The outbox's bodies carry one-time sign-in and invitation links. */
 const LEFT_OUT: Readonly<Record<string, readonly string[]>> = { mail_outbox: ['text_body', 'html_body'] };
-const LEFT_OUT_TABLES = new Set(['sessions']);
+/*
+ * A student's registration (0191) holds their identity document and, under 18, their guardian's contact: private
+ * to the student, their teacher and the studio's owners, and an export is also an admin's to download. So the table
+ * is left out — named in the manifest — and so are the files only it names, all under `student-ids/` (its CHECK).
+ * A class join link (0191) is a way into the studio, and its row is only a token's hash and dates: left out too.
+ */
+const LEFT_OUT_TABLES = new Set(['sessions', 'student_registrations', 'student_join_links']);
+const LEFT_OUT_KEY_PREFIXES = ['student-ids/'] as const;
 
 const APP_VERSION: string = (() => {
   try {
@@ -162,7 +169,7 @@ export function createOrgJobs(options: {
     for (const t of tables) zip.add(`tables/${t.name}.json`, Buffer.from(JSON.stringify(t.rows, null, 1), 'utf8'), true);
 
     const keys = await sql<{ key: string }[]>`select app.org_storage_keys(${org}::uuid) as key`;
-    const unique = [...new Set(keys.map((k) => k.key))].sort();
+    const unique = [...new Set(keys.map((k) => k.key))].filter((k) => !LEFT_OUT_KEY_PREFIXES.some((p) => k.startsWith(p))).sort();
     const missing: string[] = [];
     let fileBytes = 0;
     let fileCount = 0;

@@ -15645,6 +15645,29 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'call_requests_booking_whole', 'call_requests_cancelled_whole', 'call_requests_house_usable', 'call_requests_mode_valid',
       'call_requests_phone_shape', 'call_requests_query_usable', 'call_requests_role_valid', 'call_requests_slot_shape',
       'consult_requests_says_something', 'platform_settings_consult_call_hours',
+      /*
+       * 0191 · a student's registration with their studio (sir's 10 December "Register as Student"). Every NOT NULL
+       * column a CHECK reads says IS NOT NULL first; every nullable one (portfolio, guardian email and phone, mentor,
+       * decided_by) opens on IS NULL. "guardian when minor" decides the NOT NULL `adult` in each arm and the four
+       * guardian columns with IS [NOT] NULL, so an under-18 row with no guardian is FALSE, not UNKNOWN. "decision
+       * whole" decides the NOT NULL status first in each arm, then decided_by, decided_at and the reason with
+       * IS [NOT] NULL; it is also the status's whole vocabulary, since a fourth status matches no arm. The array lists refuse a NULL element with array_position, which <@ alone would let through.
+       * One refusal test each below, and a test watching an adult row and an under-18 row with a guardian accepted.
+       */
+      'student_registrations_institute_usable', 'student_registrations_course_usable', 'student_registrations_year_valid',
+      'student_registrations_interests_valid', 'student_registrations_goals_valid', 'student_registrations_portfolio_usable',
+      'student_registrations_id_file_key_shape', 'student_registrations_id_file_type_valid', 'student_registrations_id_file_size_valid',
+      'student_registrations_id_file_name_usable', 'student_registrations_guardian_when_minor',
+      'student_registrations_guardian_email_shape', 'student_registrations_guardian_phone_shape',
+      'student_registrations_decision_whole',
+      'student_registrations_not_self_decided', 'student_registrations_not_own_mentor',
+      /*
+       * 0191 · a class join link. Every column these read is NOT NULL but revoked_at and revoked_by, and
+       * "revoked whole" opens each arm on IS [NOT] NULL for both, so a half-revoked link is FALSE, not UNKNOWN; its
+       * created_at comparison says created_at IS NOT NULL first. "expiry valid" and "token hash shape" say IS NOT
+       * NULL before comparing. One refusal test each below, and live and revoked links watched being accepted.
+       */
+      'student_join_links_token_hash_shape', 'student_join_links_expiry_valid', 'student_join_links_revoked_whole',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
@@ -16309,5 +16332,132 @@ describe("sir's 10 December Consult us (0190): a booked call and a wizard reques
     // And a Support-panel request, with none of a booking's columns, as before.
     await expect(sql`insert into call_requests (org_id, user_id, topic, on_date, at_time, minutes, time_zone, name, email)
       values (${ORG}, ${userId}, 'Support', '2027-04-05', '10:00', 15, 'Asia/Kolkata', 'Vesna', 'vesna@consult.test')`).resolves.toBeDefined();
+  });
+});
+
+describe("a student's registration (0191): the guardian rule, the decision and the ID file refuse their bad rows, by name", () => {
+  const SHA = 'e'.repeat(64);
+  let n = 0;
+  /** A fresh student each time: one registration per student per studio. */
+  const student = async (): Promise<string> => {
+    n += 1;
+    const [u] = await sql<{ id: string }[]>`insert into users (email) values (${`registration-${n}@constraints.test`}) returning id`;
+    return u?.id ?? '';
+  };
+  const registration = async (over: Record<string, unknown> = {}): Promise<() => Promise<unknown>> => {
+    const id = (over['student_id'] as string | undefined) ?? await student();
+    return () => sql`insert into student_registrations ${sql({
+      org_id: ORG, student_id: id, institute: 'Institute of Design', course: 'BDes Costume Design', year_of_study: '3rd',
+      mentor_id: null, interests: sql.array(['Period costume', 'Film']), goals: sql.array(['Learn']), portfolio_url: null,
+      id_file_storage_key: `student-ids/${ORG}/${id}/${SHA}`, id_file_sha256: SHA, id_file_media_type: 'application/pdf',
+      id_file_byte_size: 2048, id_file_name: 'student-id.pdf', adult: true,
+      guardian_name: null, guardian_email: null, guardian_phone: null, guardian_consent_at: null,
+      status: 'pending', submitted_at: new Date(), decided_by: null, decided_at: null, decline_reason: null,
+      ...over,
+    } as Record<string, string>)} returning id`;
+  };
+  const MINOR = { adult: false, guardian_name: 'A. Guardian', guardian_email: 'guardian@example.test', guardian_phone: null, guardian_consent_at: new Date() };
+
+  it('UNDER 18 WITHOUT A GUARDIAN IS REFUSED: no name, no email or phone, or no consent', async () => {
+    await expectCheckViolation('student_registrations_guardian_when_minor', await registration({ adult: false }));
+    await expectCheckViolation('student_registrations_guardian_when_minor', await registration({ ...MINOR, guardian_name: null }));
+    await expectCheckViolation('student_registrations_guardian_when_minor', await registration({ ...MINOR, guardian_name: '   ' }));
+    await expectCheckViolation('student_registrations_guardian_when_minor', await registration({ ...MINOR, guardian_email: null, guardian_phone: null }));
+    await expectCheckViolation('student_registrations_guardian_when_minor', await registration({ ...MINOR, guardian_consent_at: null }));
+    // An adult carries no guardian details at all.
+    await expectCheckViolation('student_registrations_guardian_when_minor', await registration({ adult: true, guardian_name: 'A. Guardian' }));
+    await expectCheckViolation('student_registrations_guardian_email_shape', await registration({ ...MINOR, guardian_email: 'not an email' }));
+    await expectCheckViolation('student_registrations_guardian_phone_shape', await registration({ ...MINOR, guardian_email: null, guardian_phone: 'call me' }));
+  });
+
+  it('a decision names who and when; only a declined one carries its reason; the student never decides their own', async () => {
+    const teacher = await student();
+    // A status outside the three matches none of decision_whole's arms.
+    await expectCheckViolation('student_registrations_decision_whole', await registration({ status: 'waiting' }));
+    await expectCheckViolation('student_registrations_decision_whole', await registration({ status: 'approved' }));
+    await expectCheckViolation('student_registrations_decision_whole', await registration({ status: 'approved', decided_by: teacher }));
+    await expectCheckViolation('student_registrations_decision_whole', await registration({ status: 'pending', decided_by: teacher, decided_at: new Date() }));
+    await expectCheckViolation('student_registrations_decision_whole', await registration({ status: 'declined', decided_by: teacher, decided_at: new Date() }));
+    await expectCheckViolation('student_registrations_decision_whole', await registration({ status: 'declined', decided_by: teacher, decided_at: new Date(), decline_reason: '  ' }));
+    await expectCheckViolation('student_registrations_decision_whole', await registration({ status: 'approved', decided_by: teacher, decided_at: new Date(), decline_reason: 'why' }));
+    const self = await student();
+    await expectCheckViolation('student_registrations_not_self_decided', await registration({ student_id: self, status: 'approved', decided_by: self, decided_at: new Date() }));
+    const own = await student();
+    await expectCheckViolation('student_registrations_not_own_mentor', await registration({ student_id: own, mentor_id: own }));
+  });
+
+  it('the studies: words, a year and chips from sir’s lists, at least one each, no NULL element; a portfolio is a web link', async () => {
+    await expectCheckViolation('student_registrations_institute_usable', await registration({ institute: ' ' }));
+    await expectCheckViolation('student_registrations_course_usable', await registration({ course: 'c'.repeat(121) }));
+    await expectCheckViolation('student_registrations_year_valid', await registration({ year_of_study: '5th' }));
+    await expectCheckViolation('student_registrations_interests_valid', await registration({ interests: sql.array([] as string[]) }));
+    await expectCheckViolation('student_registrations_interests_valid', await registration({ interests: sql.array(['Astrophysics']) }));
+    await expectCheckViolation('student_registrations_interests_valid', await registration({ interests: sql`array['Film', null]::text[]` }));
+    await expectCheckViolation('student_registrations_goals_valid', await registration({ goals: sql.array([] as string[]) }));
+    await expectCheckViolation('student_registrations_goals_valid', await registration({ goals: sql.array(['Get rich']) }));
+    await expectCheckViolation('student_registrations_portfolio_usable', await registration({ portfolio_url: 'javascript:alert(1)' }));
+  });
+
+  it('the ID file is the student’s own key in this studio, named by its hash, a PDF or picture, 5 MB at most, with a name', async () => {
+    const other = await student();
+    await expectCheckViolation('student_registrations_id_file_key_shape', await registration({ id_file_storage_key: `student-ids/${ORG}/${other}/${SHA}` }));
+    await expectCheckViolation('student_registrations_id_file_key_shape', await registration({ id_file_storage_key: `orgs/${ORG}/org/${SHA}` }));
+    await expectCheckViolation('student_registrations_id_file_key_shape', await registration({ id_file_sha256: 'not-a-hash' }));
+    await expectCheckViolation('student_registrations_id_file_type_valid', await registration({ id_file_media_type: 'text/html' }));
+    await expectCheckViolation('student_registrations_id_file_size_valid', await registration({ id_file_byte_size: 0 }));
+    await expectCheckViolation('student_registrations_id_file_size_valid', await registration({ id_file_byte_size: 5242881 }));
+    await expectCheckViolation('student_registrations_id_file_name_usable', await registration({ id_file_name: ' ' }));
+  });
+
+  it('an adult row, an under-18 row with a guardian, and a declined and an approved one are accepted, so each refusal above is its CHECK', async () => {
+    const teacher = await student();
+    await expect((await registration())()).resolves.toBeDefined();
+    await expect((await registration({ ...MINOR, guardian_email: null, guardian_phone: '+91 98200 00000', mentor_id: teacher }))()).resolves.toBeDefined();
+    await expect((await registration({ status: 'declined', decided_by: teacher, decided_at: new Date(), decline_reason: 'The ID is unreadable.' }))()).resolves.toBeDefined();
+    await expect((await registration({ status: 'approved', decided_by: teacher, decided_at: new Date(), portfolio_url: 'https://example.test/me' }))()).resolves.toBeDefined();
+    const [row] = await sql<{ n: number }[]>`select count(*)::int as n from student_registrations where org_id = ${ORG}`;
+    expect(row?.n).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe('a class join link (0191): a hashed token, 30 days at most, revoked whole, one live link per studio', () => {
+  let n = 0;
+  const hash = (): string => { n += 1; return n.toString(16).padStart(64, '0'); };
+  const link = (over: Record<string, unknown> = {}): (() => Promise<unknown>) => () => sql`insert into student_join_links ${sql({
+    org_id: ORG, token_hash: hash(), created_by: userId, created_at: sql`now()`, expires_at: sql`now() + interval '30 days'`,
+    revoked_at: null, revoked_by: null, ...over,
+  } as Record<string, string>)} returning id`;
+  /* A function, not a constant: `sql` and the user exist only once beforeAll has run. */
+  const revoked = (): Record<string, unknown> => ({ revoked_at: sql`now()`, revoked_by: userId });
+
+  it('the token is kept only as a SHA-256: anything else is refused', async () => {
+    await expectCheckViolation('student_join_links_token_hash_shape', link({ ...revoked(), token_hash: 'the-token-itself' }));
+    await expectCheckViolation('student_join_links_token_hash_shape', link({ ...revoked(), token_hash: 'A'.repeat(64) }));
+  });
+
+  it('it ends after it was made, and no more than 30 days after', async () => {
+    await expectCheckViolation('student_join_links_expiry_valid', link({ ...revoked(), expires_at: sql`now() + interval '31 days'` }));
+    await expectCheckViolation('student_join_links_expiry_valid', link({ ...revoked(), expires_at: sql`now() - interval '1 second'` }));
+    await expectCheckViolation('student_join_links_expiry_valid', link({ ...revoked(), expires_at: sql`now()` }));
+  });
+
+  it('revoking names who and when, together, and not before the link was made', async () => {
+    await expectCheckViolation('student_join_links_revoked_whole', link({ revoked_at: sql`now()`, revoked_by: null }));
+    await expectCheckViolation('student_join_links_revoked_whole', link({ revoked_at: null, revoked_by: userId }));
+    await expectCheckViolation('student_join_links_revoked_whole', link({ revoked_at: sql`now() - interval '1 day'`, revoked_by: userId }));
+  });
+
+  it('a live link and revoked ones are accepted; a second live link in the studio is refused by student_join_links_one_live', async () => {
+    await expect(link(revoked())()).resolves.toBeDefined();
+    await expect(link(revoked())()).resolves.toBeDefined();
+    await expect(link()()).resolves.toBeDefined();
+    let caught: unknown;
+    try { await link()(); } catch (error) { caught = error; }
+    const e = caught as { code?: string; constraint_name?: string } | undefined;
+    expect(e?.code, 'a second live link was ACCEPTED').toBe('23505');
+    expect(e?.constraint_name).toBe('student_join_links_one_live');
+    const [row] = await sql<{ live: number; all: number }[]>`
+      select count(*) filter (where revoked_at is null)::int as live, count(*)::int as all from student_join_links where org_id = ${ORG}`;
+    expect(row).toEqual({ live: 1, all: 3 });
   });
 });

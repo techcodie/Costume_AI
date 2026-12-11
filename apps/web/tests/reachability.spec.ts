@@ -418,6 +418,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/graphic-designers', '/marketplace', '/marketplace/inbox',
   // Prompt 9.
   '/students/assignments', '/students/feedback', '/students/budgeting', '/students/patterns', '/students/prints', '/students/styles', '/students/closet', '/students/community', '/students/chat', '/students/laws',
+  /* A student's registration with their studio, and the queue its teacher or owner decides (10 December file, 0191). */
+  '/students/register', '/students/registrations',
   // Update 3, Prompt 3b: every send to a workshop is a request, read here.
   '/tailor-requests',
   // preview36 completion (D34): the desk a tailor's own account keeps — a member's page, so the member's sign-in.
@@ -721,6 +723,9 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/merchandise/[collectionId]/bundles/[bundleId]',
       '/merchandise/[collectionId]/products/[productId]',
       '/students/moodboards/[id]/present',
+      /* 0191 · a class join link: signed out it offers sign-in and a student sign-up, both coming back to the link;
+         driven in student-registration.spec.ts. */
+      '/students/join/[token]',
       '/budget/voucher/[id]',
       // Prototype parity, Prompt 3: a tailor's profile and its tabs, scanned above by id.
       '/vendors/[id]',

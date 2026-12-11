@@ -97,6 +97,16 @@ Locally, against a development stack: `DEMO_FIRST=1 DEMO_STUDENT_EMAIL=student.d
 DEMO_STUDENT_PASSWORD='<twelve or more characters>' pnpm demo:login` (with the stack's `POSTGRES_PORT` and
 `MINIO_PORT` exported). Sign in at `/sign-in`, choose **Student**, and the app opens on Assignments.
 
+**The teacher, to show a registration being approved.** Add `-e DEMO_TEACHER_EMAIL=teacher@costumeai.studio`
+to the student run above (it is refused without `DEMO_STUDENT_EMAIL`). That makes a teacher sign-in — a
+designer, a `designer` member of the class studio and never its owner — and sends the demo student's
+registration with the class, pending, naming that teacher, with a drawn ID card as its file.
+`DEMO_TEACHER_PASSWORD` falls back to `DEMO_STUDENT_PASSWORD`, then `DEMO_PASSWORD`. Sign in as the teacher,
+open `/students/registrations` (the link the registration's mail carries; preview36 gives a designer no menu
+item for it), and approve; the student's sign-in then reads it approved. The registration is written once:
+after somebody decides it, a second run leaves it decided. To show the flow again, delete the student's row
+in `student_registrations` for the class studio and run it again.
+
 ### Every other role (to show each role's own screens)
 
 An account sees the screens of its own role, whichever tile is chosen at sign-in, so each role needs an

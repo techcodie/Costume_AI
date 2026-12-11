@@ -38,6 +38,7 @@ const who = { owner: '', designer: '' };
 let project = '';
 let storedKey = '';
 let missingKey = '';
+let idFileKey = '';
 
 const as = (k: keyof typeof who, method: 'GET' | 'POST', url: string) => app.inject({
   method, url, headers: { authorization: `Bearer ${app.jwt.sign({ sub: who[k] })}`, 'x-org-id': ORG },
@@ -69,6 +70,18 @@ beforeAll(async () => {
   missingKey = `orgs/${ORG}/projects/${project}/${gone}`;
   await owner`insert into org_files (org_id, project_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
     values (${ORG}, ${project}, 'document', ${missingKey}, ${gone}, 99, 'application/pdf', 'lost.pdf', ${who.owner})`;
+  // A student's registration (0191): their identity document is stored, and neither it nor the row may leave.
+  const student = (await owner<{ id: string }[]>`insert into users (email, display_name, email_verified_at) values ('student@export.test', 'Person student', now()) returning id`)[0]?.id ?? '';
+  await owner`insert into memberships (org_id, user_id, role) values (${ORG}, ${student}::uuid, 'designer')`;
+  const idSha = 'a'.repeat(64);
+  idFileKey = `student-ids/${ORG}/${student}/${idSha}`;
+  await storage.put(idFileKey, new TextEncoder().encode('an identity card, stored'), 'image/png');
+  await owner`insert into student_registrations (org_id, student_id, institute, course, year_of_study, mentor_id, interests, goals,
+      id_file_storage_key, id_file_sha256, id_file_media_type, id_file_byte_size, id_file_name, adult, status, submitted_at)
+    values (${ORG}, ${student}::uuid, 'Export Institute', 'Costume design', '2nd', ${who.owner}::uuid, ${['Period costume']}, ${['Build a portfolio']},
+      ${idFileKey}, ${idSha}, 'image/png', 24, 'card.png', true, 'pending', now())`;
+  // And the studio's class join link (0191): a way in, kept as a hash, which does not leave either.
+  await owner`insert into student_join_links (org_id, token_hash, created_by, expires_at) values (${ORG}, ${'b'.repeat(64)}, ${who.owner}, now() + interval '30 days')`;
   await owner`insert into invitations (org_id, project_id, email, persona, project_role, token_hash, invited_by, expires_at)
     values (${ORG}, ${project}, 'crew@export.test', 'crew', 'crew', ${'e'.repeat(64)}, ${who.owner}, now() + interval '14 days')`;
   app = await buildServer({ databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 2, storage: TEST_STORAGE, now: () => clock, publicUrl: 'https://studio.example' });
@@ -150,6 +163,18 @@ describe('export everything', () => {
     expect(Object.keys(invitations[0] ?? {})).not.toContain('token_hash');
     expect(manifest.leftOut.columns).toContain('invitations.token_hash');
     expect([...files.values()].some((b) => b.toString('utf8').includes('e'.repeat(64)))).toBe(false);
+  });
+
+  it('leaves a student’s registration and identity document out, and says so', () => {
+    expect(counted.get('student_registrations')).toBe(1);
+    expect(manifest.leftOut.tables).toContain('student_registrations');
+    expect(counted.get('student_join_links')).toBe(1);
+    expect(manifest.leftOut.tables).toContain('student_join_links');
+    expect(manifest.tables.map((t) => t.name)).not.toContain('student_join_links');
+    expect(manifest.tables.map((t) => t.name)).not.toContain('student_registrations');
+    expect([...files.keys()].filter((k) => k.includes('student-ids') || k.includes('student_registrations'))).toEqual([]);
+    expect([...files.values()].some((b) => b.toString('utf8').includes('an identity card, stored'))).toBe(false);
+    expect([...files.values()].some((b) => b.toString('utf8').includes(idFileKey))).toBe(false);
   });
 
   it('mails the person who asked, with a link to it', async () => {

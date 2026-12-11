@@ -8813,3 +8813,65 @@ export const lookBoardItems = pgTable('look_board_items', {
   foreignKey({ name: 'look_board_items_render_fk', columns: [t.renderId, t.projectId], foreignColumns: [lookRenders.id, lookRenders.projectId] }).onDelete('cascade'),
   check('look_board_items_variant_valid', sql`${t.variant} is not null and ${t.variant} in ('look', 'box')`),
 ]);
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * 0191 · A student's registration with their studio, and its approval (sir's
+ * 10 December "Register as Student"). Constraints and the one policy — the
+ * student, their named teacher and the studio's owners — in the migration.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+export const studentRegistrations = pgTable('student_registrations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  studentId: uuid('student_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  institute: text('institute').notNull(),
+  course: text('course').notNull(),
+  yearOfStudy: text('year_of_study').notNull(),
+  mentorId: uuid('mentor_id').references(() => users.id, { onDelete: 'set null' }),
+  interests: text('interests').array().notNull(),
+  goals: text('goals').array().notNull(),
+  portfolioUrl: text('portfolio_url'),
+  idFileStorageKey: text('id_file_storage_key').notNull(),
+  idFileSha256: text('id_file_sha256').notNull(),
+  idFileMediaType: text('id_file_media_type').notNull(),
+  idFileByteSize: integer('id_file_byte_size').notNull(),
+  idFileName: text('id_file_name').notNull(),
+  adult: boolean('adult').notNull(),
+  guardianName: text('guardian_name'),
+  guardianEmail: text('guardian_email'),
+  guardianPhone: text('guardian_phone'),
+  guardianConsentAt: timestamp('guardian_consent_at', { withTimezone: true }),
+  status: text('status').notNull(),
+  submittedAt: timestamp('submitted_at', { withTimezone: true }).notNull(),
+  decidedBy: uuid('decided_by').references(() => users.id, { onDelete: 'restrict' }),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+  declineReason: text('decline_reason'),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  uniqueIndex('student_registrations_one_each').on(t.orgId, t.studentId),
+  index('student_registrations_queue_idx').on(t.orgId, t.status, t.submittedAt),
+  check('student_registrations_year_valid', sql`${t.yearOfStudy} is not null and ${t.yearOfStudy} in ('1st', '2nd', '3rd', '4th', 'Postgraduate')`),
+  check('student_registrations_decision_whole', sql`(${t.status} is not null and ${t.status} = 'pending' and ${t.decidedBy} is null and ${t.decidedAt} is null and ${t.declineReason} is null)
+    or (${t.status} is not null and ${t.status} = 'approved' and ${t.decidedBy} is not null and ${t.decidedAt} is not null and ${t.declineReason} is null)
+    or (${t.status} is not null and ${t.status} = 'declined' and ${t.decidedBy} is not null and ${t.decidedAt} is not null
+      and ${t.declineReason} is not null and btrim(${t.declineReason}) <> '' and length(${t.declineReason}) <= 1000)`),
+]);
+
+/* 0191 · A class join link: one live link per studio, kept only as the SHA-256 of its token, for 30 days at most.
+ * A student account that opens it joins the studio as a viewer (app.student_join, in the migration). */
+export const studentJoinLinks = pgTable('student_join_links', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  createdAt,
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  revokedBy: uuid('revoked_by').references(() => users.id, { onDelete: 'set null' }),
+}, (t) => [
+  uniqueIndex('student_join_links_token_hash').on(t.tokenHash),
+  uniqueIndex('student_join_links_one_live').on(t.orgId).where(sql`${t.revokedAt} is null`),
+  check('student_join_links_revoked_whole', sql`(${t.revokedAt} is null and ${t.revokedBy} is null)
+    or (${t.revokedAt} is not null and ${t.revokedBy} is not null and ${t.createdAt} is not null and ${t.revokedAt} >= ${t.createdAt})`),
+]);

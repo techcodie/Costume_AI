@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CareContacts } from '../../lib/care';
 import { OPEN_HELP_EVENT } from '../HelpPanel';
 import { NeedsYou } from '../NeedsYou';
+import { StudioSwitcher } from '../students/StudioSwitcher';
 import type { NavCounts } from '../../lib/nav';
 import { ENTITY_KINDS, hrefFor, isEntityKey, nounFor, type EntityKey } from '../../lib/entities';
 import { STUDIO_ENTRY_IDS, STUDIO_ORDER, STUDIO_ROLES, SV_COLOUR, studioSearchable, type StudioMenu } from '../../lib/studio';
@@ -103,6 +104,8 @@ export function RegisterPanel({ me, onClose, onSignOut }: {
             <p>{me.roleLabel}<br />Signed in · workspace active</p>
             <span className="sv-mcnt">Your account</span>
             <button type="button" className="sv-cta" data-signout="" onClick={onSignOut}>Sign out <StudioIcon n="arrowr" s={13} sw={2} /></button>
+            {/* 0191 · every studio they belong to, when there is more than one (components/students/StudioSwitcher.tsx). */}
+            <StudioSwitcher />
           </>
         )}
         <CloseX onClose={onClose} />

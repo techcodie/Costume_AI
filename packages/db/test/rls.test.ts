@@ -767,3 +767,163 @@ describe('an archived production is read-only in every table that names one (013
     for (const t of EXEMPT) expect(guarded.has(t), `${t} was meant to be exempt`).toBe(false);
   });
 });
+
+describe('a student’s registration is read by the student, their named teacher and the studio’s owners — nobody else (0191)', () => {
+  /*
+   * The ID file's key lives only on this row, so this policy IS the file's
+   * privacy. Seeded as the OWNER, read as the APP with both the organisation
+   * and the acting user set, the way the API's withOrgContext sets them.
+   */
+  const people = { student: '', teacher: '', classmate: '', owner: '' };
+  let registrationId = '';
+
+  beforeAll(async () => {
+    const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    try {
+      for (const key of ['student', 'teacher', 'classmate'] as const) {
+        const [u] = await owner<{ id: string }[]>`insert into users (email) values (${`${key}@registration.test`}) returning id`;
+        people[key] = u?.id ?? '';
+        await owner`insert into memberships (org_id, user_id, role) values (${ORG_A}, ${people[key]}, ${key === 'student' ? 'admin' : 'designer'})`;
+      }
+      const [o] = await owner<{ user_id: string }[]>`select user_id from memberships where org_id = ${ORG_A} and role = 'owner'`;
+      people.owner = o?.user_id ?? '';
+      const sha = 'f'.repeat(64);
+      const [r] = await owner<{ id: string }[]>`insert into student_registrations (org_id, student_id, institute, course, year_of_study, mentor_id,
+          interests, goals, id_file_storage_key, id_file_sha256, id_file_media_type, id_file_byte_size, id_file_name, adult, status, submitted_at)
+        values (${ORG_A}, ${people.student}, 'Institute of Design', 'BDes', '2nd', ${people.teacher}, ${owner.array(['Film'])}, ${owner.array(['Learn'])},
+          ${`student-ids/${ORG_A}/${people.student}/${sha}`}, ${sha}, 'application/pdf', 100, 'id.pdf', true, 'pending', now()) returning id`;
+      registrationId = r?.id ?? '';
+    } finally {
+      await owner.end({ timeout: 5 });
+    }
+  });
+
+  /** As one person: the organisation and the acting user, both transaction-local. */
+  const asPerson = async <T>(org: string, user: string, run: (tx: Parameters<Parameters<Database['transaction']>[0]>[0]) => Promise<T>): Promise<T> =>
+    app.db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.current_org', ${org}, true)`);
+      await tx.execute(sql`select set_config('app.current_user', ${user}, true)`);
+      return run(tx);
+    });
+  const visible = async (org: string, user: string): Promise<string[]> =>
+    (await asPerson(org, user, (tx) => tx.execute<{ id: string; key: string }>(sql`select id, id_file_storage_key as key from student_registrations`))).map((r) => r.id);
+
+  it('the student, the teacher they named and the studio’s owner read it', async () => {
+    expect(registrationId).not.toBe('');
+    for (const who of ['student', 'teacher', 'owner'] as const) {
+      expect(await visible(ORG_A, people[who]), `${who} cannot read it`).toEqual([registrationId]);
+    }
+  });
+
+  it('a classmate in the same studio reads nothing — not the row, not its file key — and cannot write one for the student', async () => {
+    expect(await visible(ORG_A, people.classmate)).toEqual([]);
+    await expectPolicyRejection(() => asPerson(ORG_A, people.classmate, (tx) => tx.execute(sql`
+      insert into student_registrations (org_id, student_id, institute, course, year_of_study, interests, goals,
+        id_file_storage_key, id_file_sha256, id_file_media_type, id_file_byte_size, id_file_name, adult, status, submitted_at)
+      values (${ORG_A}, ${people.student}, 'X', 'Y', '1st', array['Film'], array['Learn'],
+        ${`student-ids/${ORG_A}/${people.student}/${'a'.repeat(64)}`}, ${'a'.repeat(64)}, 'application/pdf', 1, 'x.pdf', true, 'pending', now())`)));
+  });
+
+  it('a classmate cannot approve it either: the row is invisible to the UPDATE', async () => {
+    await asPerson(ORG_A, people.classmate, (tx) => tx.execute(sql`
+      update student_registrations set status = 'approved', decided_by = ${people.classmate}::uuid, decided_at = now()`));
+    expect(await asPerson(ORG_A, people.student, (tx) => tx.execute<{ status: string }>(sql`select status from student_registrations`)))
+      .toEqual([{ status: 'pending' }]);
+  });
+
+  it('another studio’s owner reads nothing', async () => {
+    const [b] = await app.db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.current_org', ${ORG_B}, true)`);
+      return tx.execute<{ user_id: string }>(sql`select user_id from memberships where role = 'owner'`);
+    });
+    expect(b?.user_id).toBeDefined();
+    expect(await visible(ORG_B, b?.user_id ?? '')).toEqual([]);
+  });
+
+  it('with no acting user the read raises rather than returning nothing', async () => {
+    let caught: unknown;
+    try {
+      await withOrg(app.db, ORG_A, async (tx) => tx.execute(sql`select id from student_registrations`));
+    } catch (error) {
+      caught = error;
+    }
+    const chain: string[] = [];
+    for (let e: unknown = caught; e instanceof Error; e = (e as { cause?: unknown }).cause) chain.push(e.message);
+    expect(chain.some((m) => /no acting user is set/.test(m)), chain.join(' <- ')).toBe(true);
+  });
+});
+
+describe('a class join link is the studio team’s: owners, admins and designers read and make it; a student and a guest do not (0191)', () => {
+  /* Its token hash admits a person into the studio, so only the people who teach there may read or make one. */
+  const people = { teacher: '', student: '', guest: '', owner: '' };
+  let linkId = '';
+
+  beforeAll(async () => {
+    const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    try {
+      for (const [key, role] of [['teacher', 'designer'], ['student', 'viewer'], ['guest', 'guest']] as const) {
+        const [u] = await owner<{ id: string }[]>`insert into users (email) values (${`${key}@join-link.test`}) returning id`;
+        people[key] = u?.id ?? '';
+        await owner`insert into memberships (org_id, user_id, role) values (${ORG_A}, ${people[key]}, ${role})`;
+      }
+      const [o] = await owner<{ user_id: string }[]>`select user_id from memberships where org_id = ${ORG_A} and role = 'owner'`;
+      people.owner = o?.user_id ?? '';
+      const [l] = await owner<{ id: string }[]>`insert into student_join_links (org_id, token_hash, created_by, expires_at)
+        values (${ORG_A}, ${'b'.repeat(64)}, ${people.teacher}, now() + interval '30 days') returning id`;
+      linkId = l?.id ?? '';
+    } finally {
+      await owner.end({ timeout: 5 });
+    }
+  });
+
+  const asPerson = async <T>(org: string, user: string, run: (tx: Parameters<Parameters<Database['transaction']>[0]>[0]) => Promise<T>): Promise<T> =>
+    app.db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.current_org', ${org}, true)`);
+      await tx.execute(sql`select set_config('app.current_user', ${user}, true)`);
+      return run(tx);
+    });
+  const visible = async (org: string, user: string): Promise<string[]> =>
+    (await asPerson(org, user, (tx) => tx.execute<{ id: string }>(sql`select id from student_join_links`))).map((r) => r.id);
+
+  it('the teacher who made it and the studio’s owner read it', async () => {
+    expect(linkId).not.toBe('');
+    expect(await visible(ORG_A, people.teacher)).toEqual([linkId]);
+    expect(await visible(ORG_A, people.owner)).toEqual([linkId]);
+  });
+
+  it('a student (a viewer) and a guest read nothing, and cannot make one', async () => {
+    for (const who of ['student', 'guest'] as const) {
+      expect(await visible(ORG_A, people[who]), `${who} can read the link`).toEqual([]);
+      await expectPolicyRejection(() => asPerson(ORG_A, people[who], (tx) => tx.execute(sql`
+        insert into student_join_links (org_id, token_hash, created_by, expires_at, revoked_at, revoked_by)
+        values (${ORG_A}, ${'c'.repeat(64)}, ${people[who]}, now() + interval '1 day', now(), ${people[who]})`)));
+    }
+  });
+
+  it('a student cannot revoke it either: the row is invisible to the UPDATE', async () => {
+    await asPerson(ORG_A, people.student, (tx) => tx.execute(sql`update student_join_links set revoked_at = now(), revoked_by = ${people.student}::uuid`));
+    expect(await asPerson(ORG_A, people.owner, (tx) => tx.execute<{ revoked: boolean }>(sql`select revoked_at is not null as revoked from student_join_links`)))
+      .toEqual([{ revoked: false }]);
+  });
+
+  it('another studio’s owner reads nothing', async () => {
+    const [b] = await app.db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.current_org', ${ORG_B}, true)`);
+      return tx.execute<{ user_id: string }>(sql`select user_id from memberships where role = 'owner'`);
+    });
+    expect(b?.user_id).toBeDefined();
+    expect(await visible(ORG_B, b?.user_id ?? '')).toEqual([]);
+  });
+
+  it('with no acting user the read raises rather than returning nothing', async () => {
+    let caught: unknown;
+    try {
+      await withOrg(app.db, ORG_A, async (tx) => tx.execute(sql`select id from student_join_links`));
+    } catch (error) {
+      caught = error;
+    }
+    const chain: string[] = [];
+    for (let e: unknown = caught; e instanceof Error; e = (e as { cause?: unknown }).cause) chain.push(e.message);
+    expect(chain.some((m) => /no acting user is set/.test(m)), chain.join(' <- ')).toBe(true);
+  });
+});
