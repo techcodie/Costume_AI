@@ -18,10 +18,10 @@
 --      against the plan's monthly pictures), linked here to the board it was drawn for. "Save to board" puts it among
 --      the board's pins as an image that names the receipt, once.
 --
--- IDENTITY (CLAUDE.md). A Pinterest pin id and a Pinterest board id are Pinterest's own and survive anything we do; a
+-- IDENTITY. A Pinterest pin id and a Pinterest board id are Pinterest's own and survive anything we do; a
 -- generation is its receipt's id. Nothing here stores a position.
 --
--- NULLS (CLAUDE.md). Every CHECK decides its NULL first with IS [NOT] NULL, so none can be UNKNOWN. The nullable
+-- NULLS. Every CHECK decides its NULL first with IS [NOT] NULL, so none can be UNKNOWN. The nullable
 -- columns that carry a shape say so in their own arm (`col IS NULL OR …`). No new column has a DEFAULT a write path
 -- relies on except the times and the ids.
 

@@ -21,7 +21,7 @@
  * API named, through the link importer's guarded network (four hosts, size and time limits), copied into the studio's
  * storage as an `org_files` picture, and kept with the pin's canonical link for attribution and the member's
  * confirmation that it is an internal reference. A pin whose picture cannot be copied is COUNTED, with its reason, on
- * the answer; the rest of the page still arrives (CLAUDE.md: a true but partial answer is counted, not thrown).
+ * the answer; the rest of the page still arrives (a true but partial answer is counted, not thrown).
  * Tokens never leave this process.
  *
  * THE IMAGE SERVICE. The picture is `drawBriefImage`'s, kept as an `image_generations` receipt over an `org_files`
