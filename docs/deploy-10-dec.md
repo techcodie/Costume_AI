@@ -218,6 +218,7 @@ docker compose -f compose.yml exec -T postgres psql -U costume -d costume -Atc \
 If sir's sign-in is not listed, run the next command with **his sign-in email** between the quotes, in lower case:
 
 ```sh
+cd /opt/costume-ai
 docker compose -f compose.yml exec -T postgres psql -U costume -d costume -c \
   "update users set is_platform_admin = true where lower(email) = 'HIS-EMAIL-HERE' returning email, admin_role"
 ```
@@ -254,5 +255,6 @@ sleep 15; pm2 ls | grep costume
 **Restore the backup only if the data itself is wrong.** Ask first: it throws away everything written since step 2.
 
 ```sh
+cd /opt/costume-ai
 docker compose -f compose.yml exec -T postgres pg_restore -U costume -d costume --clean --if-exists < backup-<stamp>.dump
 ```
