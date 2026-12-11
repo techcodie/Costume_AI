@@ -358,8 +358,11 @@ describe('the fail-closed rule is enforced, not agreed', () => {
     // `lead_applications_either_party`: poster OR applicant), so
     // `poster_org_id = app.current_org()` chooses a side — applications TO my
     // leads — and repeats no policy (Update 5, Prompt 15d's Needs you).
-    const handWritten = /(?<![A-Za-z0-9_])org_id\s*=/;
+    // An equals sign followed by another is a JavaScript comparison of a value already read (`row.org_id === x`),
+    // not a filter: SQL compares with one.
+    const handWritten = /(?<![A-Za-z0-9_])org_id\s*=(?!=)/;
     expect(handWritten.test('where org_id = $1'), 'the pattern must still catch the tenancy column').toBe(true);
+    expect(handWritten.test('if (j?.org_id === null) return'), 'a comparison in code is not a filter').toBe(false);
     expect(handWritten.test('where a.org_id = app.current_org()'), 'a qualified tenancy column too').toBe(true);
     expect(handWritten.test('where a.poster_org_id = app.current_org()'), 'a side of a two-party row is not tenancy').toBe(false);
     const dir = path.join(HERE, '..', 'src', 'routes');
