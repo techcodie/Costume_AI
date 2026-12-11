@@ -15730,6 +15730,10 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        * `id` is the primary key, so the other arm is total too. Refusal tests below, and NULL accepted on every row.
        */
       'bill_documents_corrects_is_note',
+      /*
+       * 0199 · Busy and Away. One. `users_presence_valid` opens on `presence IS NULL` (available), its own arm.
+       */
+      'users_presence_valid',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
@@ -16945,5 +16949,17 @@ describe('a note names the invoice it corrects (0198)', () => {
     expect((caught as { constraint_name?: string } | undefined)?.constraint_name).toBe('bill_documents_corrects_fk');
     const [still] = await sql<{ corrects_id: string | null }[]>`select corrects_id from bill_documents where id = ${credit}::uuid`;
     expect(still?.corrects_id).toBe(invoice);
+  });
+});
+
+describe('a person sets Busy or Away (0199)', () => {
+  it('busy, away and NULL (available) go in; any other word is refused by the CHECK', async () => {
+    const [u] = await sql<{ id: string }[]>`insert into users (email) values (${`presence-${Date.now()}@constraints.test`}) returning id`;
+    const id = u?.id ?? '';
+    for (const p of ['busy', 'away', null]) {
+      await expect(sql`update users set presence = ${p} where id = ${id}::uuid`).resolves.toBeDefined();
+    }
+    await expectCheckViolation('users_presence_valid', () => sql`update users set presence = 'available' where id = ${id}::uuid`);
+    await expectCheckViolation('users_presence_valid', () => sql`update users set presence = '' where id = ${id}::uuid`);
   });
 });

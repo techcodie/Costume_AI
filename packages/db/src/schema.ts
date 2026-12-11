@@ -127,6 +127,8 @@ export const users = pgTable('users', {
   notesLimit: integer('notes_limit'),
   /** 0181. Sir's "What should we call you?": a short name for greetings; NULL uses the full name. */
   callName: text('call_name'),
+  /** 0199. busy | away, set by the person; NULL is available (Active now still needs a session seen in 5 minutes). */
+  presence: text('presence'),
 }, (t) => [
   uniqueIndex('users_email_key').on(t.email),
 ]);

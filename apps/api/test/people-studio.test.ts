@@ -210,9 +210,33 @@ describe('active now', () => {
     await seen('a2', 30);
     await seen('b', 0);
     const r = (await call('a', 'GET', '/v1/people/active')).json() as { activeNow: number; userIds: string[]; minutes: number; designers: number };
-    expect(r).toEqual({ minutes: 5, activeNow: 1, userIds: [users['a']?.id], designers: 0 });
+    // Nobody has set Busy or Away (0199), so nobody is marked, and this person is Available.
+    expect(r).toEqual({ minutes: 5, activeNow: 1, userIds: [users['a']?.id], designers: 0, busy: [], away: [], me: 'available' });
     const theirs = (await call('b', 'GET', '/v1/people/active')).json() as { userIds: string[] };
     expect(theirs.userIds).toEqual([users['b']?.id]);
+  });
+});
+
+describe('Busy and Away (0199)', () => {
+  it('a person sets their own status; the studio reads it in place of Active now, and back to Available clears it', async () => {
+    const before = (await call('a', 'GET', '/v1/people/active')).json() as { userIds: string[]; busy: string[]; away: string[]; me: string };
+    expect(before.me).toBe('available');
+    expect(before.busy).toEqual([]);
+    expect((await call('a2', 'PUT', '/v1/people/presence', { presence: 'busy' })).json()).toEqual({ presence: 'busy' });
+    expect((await call('a', 'PUT', '/v1/people/presence', { presence: 'away' })).statusCode).toBe(200);
+    const read = (await call('a', 'GET', '/v1/people/active')).json() as { userIds: string[]; busy: string[]; away: string[]; me: string; activeNow: number };
+    expect([read.busy, read.away, read.me]).toEqual([[users['a2']?.id], [users['a']?.id], 'away']);
+    // Someone marked Busy or Away is never also counted Active now.
+    expect(read.userIds.filter((id) => id === users['a']?.id || id === users['a2']?.id)).toEqual([]);
+    expect(read.activeNow).toBe(read.userIds.length);
+    // Another studio does not read this studio's people.
+    const other = (await call('b', 'GET', '/v1/people/active')).json() as { busy: string[]; away: string[] };
+    expect([other.busy, other.away]).toEqual([[], []]);
+    expect((await call('a', 'PUT', '/v1/people/presence', { presence: 'offline' })).json()).toEqual({ error: 'Choose Available, Busy or Away.' });
+    expect((await call('a', 'PUT', '/v1/people/presence', { presence: 'busy', who: 'a2' })).statusCode).toBe(400);
+    for (const who of ['a', 'a2']) expect((await call(who, 'PUT', '/v1/people/presence', { presence: 'available' })).statusCode).toBe(200);
+    const [{ n } = { n: -1 }] = await owner<{ n: number }[]>`select count(*)::int as n from users where presence is not null`;
+    expect(n).toBe(0);
   });
 });
 

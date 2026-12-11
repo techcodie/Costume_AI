@@ -117,11 +117,29 @@ export function registerPeopleStudio(app: FastifyInstance, orgRoute: OrgRouteWra
   const link = (key: string | null | undefined): string | null => (key === null || key === undefined ? null : storage.presignDownload(key, LINK_SECONDS).url);
 
   /* ── presence ── */
-  app.get('/v1/people/active', orgRoute(async ({ tx }) => {
-    const ids = await activeIds(tx);
+  app.get('/v1/people/active', orgRoute(async ({ tx, membership }) => {
+    // 0199: a person who set Busy or Away is shown so, never as Active now, signed in or not.
+    const set = await tx<{ user_id: string; presence: 'busy' | 'away' }[]>`select user_id, presence from app.people_presence()`;
+    const marked = new Set(set.map((r) => r.user_id));
+    const ids = (await activeIds(tx)).filter((id) => !marked.has(id));
+    const mine = set.find((r) => r.user_id === membership.userId)?.presence ?? 'available';
     // The Designer directory's size: published portfolios, a sample not counted as a designer.
     const [d] = await tx<{ n: number }[]>`select count(*)::int as n from public_portfolios where not is_sample`;
-    return { minutes: ACTIVE_MINUTES, activeNow: ids.length, userIds: ids, designers: d?.n ?? 0 };
+    return {
+      minutes: ACTIVE_MINUTES, activeNow: ids.length, userIds: ids, designers: d?.n ?? 0,
+      busy: set.filter((r) => r.presence === 'busy').map((r) => r.user_id), away: set.filter((r) => r.presence === 'away').map((r) => r.user_id), me: mine,
+    };
+  }));
+
+  /* 0199: a person sets their own status — Available, Busy or Away. */
+  app.put('/v1/people/presence', orgRoute(async ({ tx, request, reply }) => {
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const extra = Object.keys(body).filter((k) => k !== 'presence');
+    if (extra.length > 0) return reply.code(400).send({ error: `unknown field(s): ${extra.join(', ')}` });
+    const p = body['presence'];
+    if (p !== 'available' && p !== 'busy' && p !== 'away') return reply.code(400).send({ error: 'Choose Available, Busy or Away.' });
+    await tx`select app.set_my_presence(${p})`;
+    return { presence: p };
   }));
 
   /* ── the Global forum ── */
