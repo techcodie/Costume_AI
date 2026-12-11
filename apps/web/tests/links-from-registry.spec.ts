@@ -41,6 +41,11 @@ const REGISTRY = 'lib/entities.ts';
  */
 const LEFT_AS_WRITTEN: readonly { prefix: string; why: string }[] = [
   { prefix: 'components/body/', why: "techcodie's body surface (pack A.3, CLAUDE.md)" },
+  {
+    prefix: 'components/va/VaCurate.tsx',
+    why: "Video analysis's own scenes: its `/scenes/${id}` are paths on the curation API "
+      + '(/v1/video-analysis/:id/scenes/:sceneId, through api.curate), not page links. The file links to no page.',
+  },
 ];
 
 function sourceFiles(): string[] {
