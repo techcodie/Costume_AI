@@ -3876,6 +3876,22 @@ p.streg__alert { padding-left: 12px; }
 .streg__invite .stu__panel-title { margin-bottom: 6px; }
 .streg__made { margin: 12px 0 0; padding: 12px; border: 1px dashed var(--accent); border-radius: 12px; background: var(--inset); }
 .streg__made .streg__actions { margin-top: 8px; justify-content: flex-start; }
+/* The studio switcher, in the account panel's coloured column (components/students/StudioSwitcher.tsx): it takes the
+   column's own colour, as his Sign out button does, so it reads on whichever colour the column is. */
+.streg__switch { display: flex; flex-direction: column; gap: 6px; width: 100%; margin-top: 12px; color: inherit; text-align: left; }
+.streg__switch > b { font: 700 10px var(--font-sans); letter-spacing: .14em; text-transform: uppercase; opacity: .75; }
+.streg__switch ul { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.streg__switch button {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 7px 10px;
+  border: 1px solid currentColor; border-radius: 10px; background: transparent; color: inherit; font: inherit; font-size: 12.5px;
+  text-align: left; cursor: pointer; opacity: .85;
+}
+.streg__switch button:not(:disabled):hover, .streg__switch button:focus-visible { opacity: 1; }
+.streg__switch button:disabled { cursor: default; }
+.streg__switch button[aria-current="true"] { border-width: 2px; opacity: 1; }
+.streg__switch-name { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.streg__switch small { flex: none; font-size: 11px; opacity: .8; }
+.streg__switch .streg__switch-note { margin: 2px 0 0; font-weight: 600; opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
   .streg__bar i { transition: none; }
 }
