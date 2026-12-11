@@ -152,8 +152,13 @@
   }
 }
 @media (max-width: 1139px) {
-  /* A trial's days are a count: rather than end it in "…" where a "14" could read as "1", the row scrolls. */
-  .sv-tb .sv-tbr { overflow-x: auto; scrollbar-width: thin; }
+  /* A trial's days are a count: rather than end it in "…" where a "14" could read as "1", the row scrolls — and shows
+     that it does, with a scrollbar that is always drawn: a hidden one left Support, Post a lead and Register out of
+     sight on a phone with nothing to say they were there (the UI audit, 11 December 2026). */
+  .sv-tb .sv-tbr { overflow-x: auto; scrollbar-width: auto; padding-bottom: 2px; }
+  .sv-tb .sv-tbr::-webkit-scrollbar { height: 6px; display: block; }
+  .sv-tb .sv-tbr::-webkit-scrollbar-thumb { background: rgba(60, 44, 24, .34); border-radius: 6px; }
+  .sv-tb .sv-tbr::-webkit-scrollbar-track { background: rgba(60, 44, 24, .07); }
   .sv-root .sv-tbn > .plan-notice { flex-shrink: 0; }
   .sv-tb .sv-uu > :is(button, a)::after { display: none; }
 }
@@ -323,3 +328,28 @@
    page (the UI sweep, 9 December 2026). Each stays whole, and whatever does not fit moves to a second line. */
 .sv-sb .sv-brand .sv-bwho { flex-wrap: wrap; row-gap: 5px; }
 .sv-sb .sv-brand .sv-bwho > * { white-space: nowrap; }
+
+/* ── A ROW THAT SCROLLS SIDEWAYS MUST SHOW THAT IT DOES (the UI audit, 11 December 2026). ──
+   A Mac hides a scrollbar until the row is scrolled, so a strip of 60 scene cards, a wide table or a row of tabs simply
+   looked cut off at the window's edge — the same fault as Consult us in the top menu. Two answers:
+   1. Tabs and filter chips WRAP to a second line instead: nothing to scroll, nothing hidden.
+   2. Strips of cards and wide tables keep a thin scrollbar that is always drawn. (A styled -webkit scrollbar is never an
+      overlay one; the standard scrollbar-width is set back to auto here because Chrome ignores the -webkit styling
+      wherever it is set.) */
+.pvr-kn__tabs, .hb-tabs, .pc-tabs, .sv-ggl .sv-gg-rc, .va-tabs, nav.ptabs { flex-wrap: wrap !important; overflow-x: visible !important; }
+/* Look studio's scene chips: one per scene, 60 in a feature. They wrap, and the box scrolls up and down — which a plain
+   mouse wheel does — showing two rows and a half, so the half row says there is more. */
+.s10l-scn { flex-wrap: wrap; overflow-x: hidden; overflow-y: auto; max-height: 122px; }
+.strip, [data-testid="flow-scroll"], .dhp__strip-list, [data-testid="s7-inv-grid"], .tsend__scroll, .prj__carousel,
+.sv-cmp .sv-cm-sc, .cms-tw { scrollbar-width: auto; }
+.strip::-webkit-scrollbar, [data-testid="flow-scroll"]::-webkit-scrollbar, .dhp__strip-list::-webkit-scrollbar,
+[data-testid="s7-inv-grid"]::-webkit-scrollbar, .tsend__scroll::-webkit-scrollbar, .prj__carousel::-webkit-scrollbar,
+.sv-cmp .sv-cm-sc::-webkit-scrollbar, .cms-tw::-webkit-scrollbar { height: 10px; width: 10px; display: block; }
+.strip::-webkit-scrollbar-thumb, [data-testid="flow-scroll"]::-webkit-scrollbar-thumb, .dhp__strip-list::-webkit-scrollbar-thumb,
+[data-testid="s7-inv-grid"]::-webkit-scrollbar-thumb, .tsend__scroll::-webkit-scrollbar-thumb, .prj__carousel::-webkit-scrollbar-thumb,
+.sv-cmp .sv-cm-sc::-webkit-scrollbar-thumb, .cms-tw::-webkit-scrollbar-thumb {
+  background: rgba(60, 44, 24, .34); border-radius: 10px; border: 2px solid transparent; background-clip: padding-box;
+}
+.strip::-webkit-scrollbar-track, [data-testid="flow-scroll"]::-webkit-scrollbar-track, .dhp__strip-list::-webkit-scrollbar-track,
+[data-testid="s7-inv-grid"]::-webkit-scrollbar-track, .tsend__scroll::-webkit-scrollbar-track, .prj__carousel::-webkit-scrollbar-track,
+.sv-cmp .sv-cm-sc::-webkit-scrollbar-track, .cms-tw::-webkit-scrollbar-track { background: rgba(60, 44, 24, .07); border-radius: 10px; }
