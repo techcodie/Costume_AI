@@ -6386,6 +6386,21 @@ export const callRequests = pgTable('call_requests', {
   /** 0168 · sir's statuses for a call booking (new … done, closed), and how the person wants updates. */
   status: text('status').notNull().default('new'),
   updatesVia: text('updates_via').notNull().default('Email'),
+  /**
+   * 0190 · a call booked on sir's Consult us pages: the half hours it holds (no two live bookings overlap,
+   * call_requests_slot_free), how to call, a phone, who is asking and the query — all set together, or none
+   * for a Support-panel request. Cancelled by the person who booked it: who and when, and it is then closed.
+   */
+  slotStart: timestamp('slot_start', { withTimezone: true }),
+  slotEnd: timestamp('slot_end', { withTimezone: true }),
+  mode: text('mode'),
+  phone: text('phone'),
+  house: text('house'),
+  role: text('role'),
+  query: text('query'),
+  consultRequestId: uuid('consult_request_id'),
+  cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+  cancelledBy: uuid('cancelled_by'),
 });
 
 export const careMessages = pgTable('care_messages', {
@@ -7953,7 +7968,8 @@ export const consultRequests = pgTable('consult_requests', {
   startOn: date('start_on'),
   /** As typed — a band in words, never parsed into a figure. */
   budget: text('budget'),
-  message: text('message').notNull(),
+  /** 0190: absent where the service asks for something else instead (consult_requests_says_something). */
+  message: text('message'),
   /** The service's own answers, checked whole by app.consult_details_valid. */
   details: jsonb('details').notNull().default({}),
   contactName: text('contact_name').notNull(),
@@ -7969,6 +7985,8 @@ export const consultRequests = pgTable('consult_requests', {
   mailId: uuid('mail_id'),
   confirmationMailId: uuid('confirmation_mail_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  /** 0190 · the script PDF sent with sir's movie-project wizard (org_files; the admin team opens it, nobody else). */
+  scriptFileId: uuid('script_file_id'),
 });
 
 /* 0153 · the teacher's Notepad: a person's own notes, shared with the team only when they say so (see the migration). */

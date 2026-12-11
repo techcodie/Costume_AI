@@ -8059,7 +8059,8 @@ describe('messaging (0124): every CHECK refuses its bad row, by name', () => {
     ['talent_messages_body_usable', 'talent_messages', { body: ' ' }],
     ['call_requests_topic_valid', 'call_requests', { topic: 'Gossip' }],
     ['call_requests_at_time_shape', 'call_requests', { at_time: '25:00' }],
-    ['call_requests_minutes_valid', 'call_requests', { minutes: 20 }],
+    // 0190 made 20 minutes one of sir's lengths, so 25 is the length nobody offers.
+    ['call_requests_minutes_valid', 'call_requests', { minutes: 25 }],
     ['call_requests_time_zone_usable', 'call_requests', { time_zone: ' ' }],
     ['call_requests_name_usable', 'call_requests', { name: ' ' }],
     ['call_requests_email_shape', 'call_requests', { email: 'nobody' }],
@@ -10732,7 +10733,8 @@ describe('consult requests and call decisions (0152)', () => {
   });
   it('refuses a decision it does not know, a decision without who and when, and a decided call left open', async () => {
     const at = '2026-12-03T10:00:00Z';
-    await expectCheckViolation('call_requests_minutes_valid', call({ minutes: 20 }));
+    // 0190 made 20 minutes one of sir's lengths, so 25 is the length nobody offers.
+    await expectCheckViolation('call_requests_minutes_valid', call({ minutes: 25 }));
     await expectCheckViolation('call_requests_decision_valid', call({ decision: 'maybe', decidedAt: at, decidedBy: userId, handledAt: at, handledBy: userId }));
     await expectCheckViolation('call_requests_decision_whole', call({ decision: 'confirmed', handledAt: at, handledBy: userId }));
     await expectCheckViolation('call_requests_decision_whole', call({ decidedAt: at, decidedBy: userId, handledAt: at, handledBy: userId }));
@@ -12104,7 +12106,7 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     // 0152: bare predicates over a consult request's service, answers, message, contact and status.
     ['consult_requests', 'service', 'consult_requests_service_valid'],
     ['consult_requests', 'details', 'consult_requests_details_valid'],
-    ['consult_requests', 'message', 'consult_requests_message_usable'],
+    // (0190 made the message nullable; consult_requests_message_usable now opens on IS NULL, so it leans on nothing.)
     ['consult_requests', 'contact_name', 'consult_requests_contact_usable'],
     ['consult_requests', 'contact_email', 'consult_requests_contact_usable'],
     ['consult_requests', 'status', 'consult_requests_status_valid'],
@@ -12772,6 +12774,8 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['platform_settings', 'key', 'platform_settings_care_email_software'],
     ['platform_settings', 'key', 'platform_settings_care_email_designer'],
     ['platform_settings', 'key', 'platform_settings_care_phone'],
+    // 0190: sir's call hours, read the same way as every other setting's CHECK.
+    ['platform_settings', 'key', 'platform_settings_consult_call_hours'],
     ['platform_settings', 'key', 'platform_settings_care_hours'],
     ['training_videos', 'title', 'training_videos_title_usable'],
     ['training_videos', 'duration_seconds', 'training_videos_duration_measured'],
@@ -15629,6 +15633,18 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'look_prompts_scene_key_shape', 'look_prompts_reference_usable', 'look_prompts_number_range', 'look_prompts_body_usable',
       'look_prompts_lock_whole', 'look_renders_source_whole', 'look_renders_prompt_usable', 'look_renders_tryon_whole',
       'look_board_items_variant_valid',
+      /*
+       * 0190 · sir's 10 December Consult us: a booked call and the wizard's request. Every NOT NULL column a CHECK
+       * reads says IS NOT NULL first (topic, minutes, time_zone, on_date, at_time, status, service), and every nullable
+       * one opens on IS NULL. "booking whole" decides all its columns with IS [NOT] NULL in each arm, and wraps the
+       * slot-equals-date-and-time comparison in coalesce(…, false), so a malformed time is FALSE, not UNKNOWN; "slot
+       * shape" and "cancelled whole" do the same. The call hours go through app.consult_hours_valid, which CASEs on
+       * jsonb_typeof and returns FALSE for NULL; its key is pinned in LOAD_BEARING like every other setting's.
+       * "says something" is three IS NOT NULL arms. One refusal test each below, and a test watching the NULLs pass.
+       */
+      'call_requests_booking_whole', 'call_requests_cancelled_whole', 'call_requests_house_usable', 'call_requests_mode_valid',
+      'call_requests_phone_shape', 'call_requests_query_usable', 'call_requests_role_valid', 'call_requests_slot_shape',
+      'consult_requests_says_something', 'platform_settings_consult_call_hours',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
@@ -16115,5 +16131,183 @@ describe("sir's 10 December Look studio (0189): a prompt, its look and a folder 
       values (${ORG}, ${projectId}, ${r?.id ?? ''}, 'box', ${userId})`).resolves.toBeDefined();
     const [n] = await sql<{ n: number }[]>`select count(*)::int as n from look_board_items where render_id = ${r?.id ?? ''}`;
     expect(n?.n).toBe(1);
+  });
+});
+
+describe("sir's 10 December Consult us (0190): a booked call and a wizard request refuse their bad rows, by name", () => {
+  /** An exclusion constraint answers 23P01, not 23514: the same discipline as expectCheckViolation, by name. */
+  async function expectExclusion(name: string, run: () => Promise<unknown>): Promise<void> {
+    let caught: unknown;
+    try {
+      await run();
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught, `the row was ACCEPTED — ${name} did not reject it`).toBeDefined();
+    const e = caught as { code?: string; constraint_name?: string; message?: string };
+    expect(e.code, `expected an exclusion violation from ${name}, got ${e.code}: ${e.message}`).toBe('23P01');
+    expect(e.constraint_name, 'refused, but by a different constraint').toBe(name);
+  }
+  /** IST is UTC+5:30: 10:00 IST on a day is 04:30 UTC that day. */
+  const at = (day: string, hhmm: string, minutes = 30) => {
+    const start = new Date(`${day}T${hhmm}:00+05:30`);
+    const end = new Date(start.getTime() + Math.ceil(minutes / 30) * 30 * 60_000);
+    return { on_date: day, at_time: hhmm, minutes, slot_start: start, slot_end: end };
+  };
+  const booking = (over: Record<string, unknown> = {}) => () => sql`insert into call_requests ${sql({
+    org_id: ORG, user_id: userId, topic: 'Something else', time_zone: 'Asia/Kolkata', name: 'Vesna', email: 'vesna@consult.test',
+    ...at('2027-01-04', '10:00'), mode: 'Video call', phone: '+91 98765 43210', house: null, role: null,
+    query: 'A period drama needs a costume plan and a budget range.', consult_request_id: null, status: 'new',
+    cancelled_at: null, cancelled_by: null, ...over,
+  } as Record<string, string>)} returning id`;
+  let sha = 0;
+  const pdf = async (): Promise<string> => {
+    sha += 1;
+    const digest = sha.toString(16).padStart(64, 'e');
+    const [f] = await sql<{ id: string }[]>`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, 'document', ${`orgs/${ORG}/files/${digest}`}, ${digest}, 10, 'application/pdf', 'script.pdf', ${userId}) returning id`;
+    return f?.id ?? '';
+  };
+  const request = (over: Record<string, unknown> = {}) => () => sql`insert into consult_requests ${sql({
+    org_id: ORG, user_id: userId, service: 'design', production_name: null, budget: null, message: 'A brief about the film.',
+    details: sql.json({}), contact_name: 'Dragutin Milosavljevic', contact_email: 'dm@consult.test', script_file_id: null, ...over,
+  } as Record<string, string>)} returning id`;
+
+  it('a booking is whole: a slot, how to call, a phone and what it is about, at the very IST date and time the row says', async () => {
+    await expectCheckViolation('call_requests_booking_whole', booking({ mode: null }));
+    await expectCheckViolation('call_requests_booking_whole', booking({ phone: null }));
+    await expectCheckViolation('call_requests_booking_whole', booking({ query: null }));
+    await expectCheckViolation('call_requests_booking_whole', booking({ time_zone: 'Europe/London' }));
+    await expectCheckViolation('call_requests_booking_whole', booking({ at_time: '11:00' }));
+    await expectCheckViolation('call_requests_booking_whole', booking({ on_date: '2027-01-05' }));
+    // A Support-panel request (no slot) carries none of a booking's answers.
+    await expectCheckViolation('call_requests_booking_whole', booking({ slot_start: null, slot_end: null, mode: null, phone: null }));
+  });
+
+  it('a slot starts on a half hour and holds the call rounded up to half hours, both ends or neither', async () => {
+    await expectCheckViolation('call_requests_slot_shape', booking(at('2027-01-04', '10:10')));
+    await expectCheckViolation('call_requests_slot_shape', booking({ ...at('2027-01-04', '10:00'), minutes: 45 }));
+    await expectCheckViolation('call_requests_slot_shape', booking({ ...at('2027-01-04', '10:00'), minutes: 20, slot_end: new Date('2027-01-04T04:50:00Z') }));
+    await expectCheckViolation('call_requests_slot_shape', booking({ slot_start: null, mode: null, phone: null, query: null }));
+  });
+
+  it('his modes, roles, a phone with eight digits, a house with a name and a query of 10 to 600 characters', async () => {
+    await expectCheckViolation('call_requests_mode_valid', booking({ mode: 'Carrier pigeon' }));
+    await expectCheckViolation('call_requests_role_valid', booking({ role: 'Stunt double' }));
+    await expectCheckViolation('call_requests_phone_shape', booking({ phone: 'call me' }));
+    await expectCheckViolation('call_requests_phone_shape', booking({ phone: '+91 12345' }));
+    await expectCheckViolation('call_requests_house_usable', booking({ house: '  ' }));
+    await expectCheckViolation('call_requests_query_usable', booking({ query: 'too short' }));
+    await expectCheckViolation('call_requests_query_usable', booking({ query: 'q'.repeat(601) }));
+    await expectCheckViolation('call_requests_topic_valid', booking({ topic: 'Gossip' }));
+    await expectCheckViolation('call_requests_minutes_valid', booking({ ...at('2027-01-04', '10:00', 25) }));
+  });
+
+  it('a cancellation names who and when, is only of a booking, and closes it', async () => {
+    const when = new Date('2027-01-01T09:00:00Z');
+    await expectCheckViolation('call_requests_cancelled_whole', booking({ ...at('2027-02-01', '10:00'), cancelled_at: when }));
+    await expectCheckViolation('call_requests_cancelled_whole', booking({ ...at('2027-02-01', '10:00'), cancelled_by: userId, status: 'closed' }));
+    await expectCheckViolation('call_requests_cancelled_whole', booking({ ...at('2027-02-01', '10:00'), cancelled_at: when, cancelled_by: userId }));
+    await expectCheckViolation('call_requests_cancelled_whole', () => sql`insert into call_requests (org_id, user_id, topic, on_date, at_time, minutes, time_zone,
+        name, email, status, cancelled_at, cancelled_by)
+      values (${ORG}, ${userId}, 'Support', '2027-02-01', '10:00', 30, 'Asia/Kolkata', 'Vesna', 'vesna@consult.test', 'closed', ${when}, ${userId})`);
+  });
+
+  it('two live bookings never overlap, whichever org booked them', async () => {
+    await expect(booking(at('2027-03-01', '10:00', 45))()).resolves.toBeDefined();
+    // Same half hour, and the 45-minute call's second half hour.
+    await expectExclusion('call_requests_slot_free', booking(at('2027-03-01', '10:00')));
+    await expectExclusion('call_requests_slot_free', booking(at('2027-03-01', '10:30', 20)));
+    // Another org cannot take it either: one team takes every call.
+    const ORG2 = '44444444-4444-4444-8444-444444444444';
+    await sql.begin(async (tx) => {
+      await tx`select set_config('app.current_org', ${ORG2}, true)`;
+      await tx`insert into orgs (id, org_id, name) values (${ORG2}, ${ORG2}, 'Second Co') on conflict do nothing`;
+    });
+    await expectExclusion('call_requests_slot_free', () => sql.begin(async (tx) => {
+      await tx`select set_config('app.current_org', ${ORG2}, true)`;
+      await tx`insert into call_requests ${tx({
+        org_id: ORG2, user_id: userId, topic: 'AI services', time_zone: 'Asia/Kolkata', name: 'Vesna', email: 'vesna@consult.test',
+        ...at('2027-03-01', '10:30'), mode: 'Phone call', phone: '+91 98765 43210', query: 'Which services fit a ten-episode series?',
+      } as Record<string, string>)}`;
+    }));
+    // The half hour after it ends is free: the range is [start, end).
+    await expect(booking(at('2027-03-01', '11:00'))()).resolves.toBeDefined();
+  });
+
+  it('a cancelled, declined or closed call frees its slot', async () => {
+    const [a] = (await booking(at('2027-03-02', '10:00'))()) as unknown as { id: string }[];
+    await sql`update call_requests set cancelled_at = now(), cancelled_by = ${userId}, status = 'closed' where id = ${a?.id ?? ''}`;
+    const [b] = (await booking(at('2027-03-02', '10:00'))()) as unknown as { id: string }[];
+    await sql`update call_requests set status = 'closed', decision = 'declined', decided_at = now(), decided_by = ${userId},
+      handled_at = now(), handled_by = ${userId} where id = ${b?.id ?? ''}`;
+    await expect(booking(at('2027-03-02', '10:00'))()).resolves.toBeDefined();
+    // And a closed one cannot come back over a live booking.
+    await expectExclusion('call_requests_slot_free', () => sql`update call_requests set status = 'scheduled', decision = 'confirmed'
+      where id = ${b?.id ?? ''}`);
+  });
+
+  it('the call hours are days and half hours, opening first, with a break inside them or none', async () => {
+    const set = (value: unknown) => () => sql`update platform_settings set value = ${value === null ? null : sql.json(value as postgres.JSONValue)}
+      where key = 'consult.callHours'`;
+    const base = { days: [1, 2, 3, 4, 5, 6], opens: '10:00', closes: '19:00' };
+    await expectCheckViolation('platform_settings_consult_call_hours', set(null));
+    await expectCheckViolation('platform_settings_consult_call_hours', set({ ...base, days: [] }));
+    await expectCheckViolation('platform_settings_consult_call_hours', set({ ...base, days: [0] }));
+    await expectCheckViolation('platform_settings_consult_call_hours', set({ ...base, days: [1, 1] }));
+    await expectCheckViolation('platform_settings_consult_call_hours', set({ ...base, opens: '10:15' }));
+    await expectCheckViolation('platform_settings_consult_call_hours', set({ ...base, opens: '19:00', closes: '10:00' }));
+    await expectCheckViolation('platform_settings_consult_call_hours', set({ ...base, breakFrom: '13:00' }));
+    await expectCheckViolation('platform_settings_consult_call_hours', set({ ...base, breakFrom: '09:00', breakTo: '10:00' }));
+    await expectCheckViolation('platform_settings_consult_call_hours', set({ ...base, weekends: true }));
+    await expectCheckViolation('platform_settings_consult_call_hours', set('Mon–Sat'));
+    await expect(set({ days: [1, 2, 3, 4, 5, 6], opens: '10:00', closes: '18:00', breakFrom: '13:00', breakTo: '14:00' })()).resolves.toBeDefined();
+    await expect(set(base)()).resolves.toBeDefined();
+  });
+
+  it('a request says something: a message, a script for the wizard, or the answers scripts and AI services ask', async () => {
+    await expectCheckViolation('consult_requests_says_something', request({ service: 'ask', message: null }));
+    await expectCheckViolation('consult_requests_says_something', request({ message: null }));
+    await expectCheckViolation('consult_requests_message_usable', request({ message: '  ' }));
+    await expect(request({ message: null, script_file_id: await pdf() })()).resolves.toBeDefined();
+    await expect(request({ service: 'scripts', message: null, production_name: 'Untitled one' })()).resolves.toBeDefined();
+    await expect(request({ service: 'ai', message: null, details: sql.json({ implement: ['design_map'] }) })()).resolves.toBeDefined();
+  });
+
+  it("the wizard's answers are his lists, and a character row is whole", async () => {
+    const cast = { name: 'VESNA', role: 'Lead', look: 'Tall, wool coats', ref: 'A reference film', from: 0, to: 60 };
+    const bad = (details: Record<string, unknown>) => request({ details: sql.json(details as postgres.JSONValue) });
+    await expectCheckViolation('consult_requests_details_valid', bad({ kind: 'Podcast' }));
+    await expectCheckViolation('consult_requests_details_valid', bad({ genres: ['Period drama', 'Period drama'] }));
+    await expectCheckViolation('consult_requests_details_valid', bad({ genres: [] }));
+    await expectCheckViolation('consult_requests_details_valid', bad({ want: ['Extras'] }));
+    await expectCheckViolation('consult_requests_details_valid', bad({ cast: [{ ...cast, role: 'Hero' }] }));
+    await expectCheckViolation('consult_requests_details_valid', bad({ cast: [{ ...cast, from: 70, to: 60 }] }));
+    await expectCheckViolation('consult_requests_details_valid', bad({ cast: [{ ...cast, name: ' ' }] }));
+    await expectCheckViolation('consult_requests_details_valid', bad({ cast: [{ ...cast, age: 40 }] }));
+    await expectCheckViolation('consult_requests_details_valid', bad({ scope: 'everything' }));
+    await expectCheckViolation('consult_requests_details_valid', bad({ songs: -1 }));
+    await expectCheckViolation('consult_requests_details_valid', bad({ timeline: 'Soon' }));
+    await expectCheckViolation('consult_requests_details_valid', request({ service: 'scripts', details: sql.json({ ideas: '15' }) }));
+    await expectCheckViolation('consult_requests_details_valid', request({ service: 'ai', details: sql.json({}) }));
+    await expectCheckViolation('consult_requests_details_valid', request({ service: 'ai', details: sql.json({ implement: ['magic'] }) }));
+    await expect(request({ budget: '₹10–25 lakh', production_name: 'Working title', details: sql.json({
+      kind: 'Feature film', industry: 'Bollywood', genres: ['Period drama', 'Romance'], want: ['Lead characters'], characters: 14,
+      cast: [cast, { name: 'DRAGUTIN MILOSAVLJEVIC', role: 'Antagonist', from: 20, to: 100 }], refs: 'One per line', songs: 4, scenes: 110,
+      locations: 12, shootDays: 40, exactBudget: '₹18,00,000', timeline: '3–6 months', scope: 'make', remarks: 'Fittings in Mumbai',
+    }) })()).resolves.toBeDefined();
+    await expect(request({ service: 'scripts', production_name: 'Untitled two', details: sql.json({
+      characterNotes: 'Two sisters', world: 'A hill town', beats: 'Arrival, a storm', tone: 'Warm', ideas: '20', genreMix: 'Mixed genres', deliverAs: 'Documents',
+    }) })()).resolves.toBeDefined();
+  });
+
+  it('a whole booking with every nullable answer absent, and one with them all, are accepted — so each refusal above is its CHECK', async () => {
+    await expect(booking(at('2027-04-05', '10:00'))()).resolves.toBeDefined();
+    const [r] = (await request()()) as unknown as { id: string }[];
+    await expect(booking({ ...at('2027-04-05', '11:00', 20), house: 'A production house', role: 'Producer', query: null,
+      consult_request_id: r?.id ?? '' })()).resolves.toBeDefined();
+    // And a Support-panel request, with none of a booking's columns, as before.
+    await expect(sql`insert into call_requests (org_id, user_id, topic, on_date, at_time, minutes, time_zone, name, email)
+      values (${ORG}, ${userId}, 'Support', '2027-04-05', '10:00', 15, 'Asia/Kolkata', 'Vesna', 'vesna@consult.test')`).resolves.toBeDefined();
   });
 });

@@ -115,7 +115,8 @@ describe('Consult us', () => {
     });
     expect(design.statusCode, design.body).toBe(201);
     const scripts = await call('designer', 'POST', '/v1/consult/requests', {
-      service: 'scripts', message: 'Six episodes to break down.', details: { scripts: 6, pages: 340 }, contactName: 'Ira Sen', contactEmail: 'ira@studio.test',
+      // 0190: his scripts page asks the name first.
+      service: 'scripts', productionName: 'Six episodes', message: 'Six episodes to break down.', details: { scripts: 6, pages: 340 }, contactName: 'Ira Sen', contactEmail: 'ira@studio.test',
     });
     expect(scripts.statusCode, scripts.body).toBe(201);
     const ai = await call('designer', 'POST', '/v1/consult/requests', {

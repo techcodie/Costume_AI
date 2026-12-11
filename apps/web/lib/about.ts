@@ -174,13 +174,13 @@ export const SERVICES: readonly { title: string; icon: string; colour: string; l
   { title: "Marketplace & community", icon: "🤝", colour: "#5b3fd0", lead: "Find work, people and materials.", points: ["Freelance gigs and lead posting", "Shop and marketplace", "Community and student groups"] },
 ];
 
-/** His Consult us desk (his `CONS`). */
-export const CONSULT: readonly { title: string; icon: string; colour: string }[] = [
-  { title: "Design a movie project", icon: "🎞️", colour: "#7a3cff" },
-  { title: "Manufacture movie merchandise", icon: "👕", colour: "#c2410c" },
-  { title: "Prepare multiple scripts", icon: "📜", colour: "#0b7285" },
-  { title: "Implement AI services", icon: "🤖", colour: "#b3123f" },
-  { title: "Ask us more", icon: "💬", colour: "#0f8f57" },
+/** His Consult us desk (his `CONS`); each opens its own Consult us page (his 10 December file). */
+export const CONSULT: readonly { title: string; icon: string; colour: string; href: string }[] = [
+  { title: "Design a movie project", icon: "🎞️", colour: "#7a3cff", href: "/consult/design" },
+  { title: "Manufacture movie merchandise", icon: "👕", colour: "#c2410c", href: "/consult/merchandise" },
+  { title: "Prepare multiple scripts", icon: "📜", colour: "#0b7285", href: "/consult/scripts" },
+  { title: "Implement AI services", icon: "🤖", colour: "#b3123f", href: "/consult/ai" },
+  { title: "Ask us more", icon: "💬", colour: "#0f8f57", href: "/consult/ask" },
 ];
 
 /**

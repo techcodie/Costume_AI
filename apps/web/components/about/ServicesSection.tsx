@@ -33,7 +33,7 @@ export function ServicesSection(): React.ReactElement {
             <h2 style={{ fontSize: 34, margin: '8px 0 6px' }}>Need something custom?</h2>
             <p style={{ margin: '0 0 6px' }}>Our consulting desk works with production teams on projects that go beyond software.</p>
             <div className="sv-ab-cons" style={{ gridTemplateColumns: '1fr 1fr' }}>
-              {CONSULT.map((x) => <Link key={x.title} href="/care" className="sv-cn sv-a" style={c(x.colour)} data-testid="about-consult-desk"><span>{x.icon}</span>{x.title}</Link>)}
+              {CONSULT.map((x) => <Link key={x.title} href={x.href} className="sv-cn sv-a" style={c(x.colour)} data-testid="about-consult-desk"><span>{x.icon}</span>{x.title}</Link>)}
             </div>
           </div>
         </div>
