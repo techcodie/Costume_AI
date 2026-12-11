@@ -67,7 +67,7 @@ function baselineFixtures(): string[] {
  * the same commit, and then this constant must be updated to the new hash. Two
  * deliberate edits, which is the point: neither can be done by accident.
  */
-const EXPECTED_VERSION = '0.6.0';
+const EXPECTED_VERSION = '0.6.1';
 
 interface Shape {
   file: string;

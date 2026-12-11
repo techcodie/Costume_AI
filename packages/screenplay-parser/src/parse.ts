@@ -94,10 +94,17 @@ const LETTER_WIDTH_PT = 8.5 * 72;
  *     before today has a stored one-scene breakdown that this parser would not
  *     produce, and they should be offered a re-parse.
  *
+ *   BUMP · 2026-12-11, 0.6.1. A scene heading too long for one line, which a
+ *     PDF wraps onto the next line, is now read as one heading (`headingWrap`
+ *     in scenes.ts). Such a scene now has its time of day and its full
+ *     location, and its body no longer starts with the rest of the heading. No
+ *     corpus file has such a heading, so the corpus hash below does not move,
+ *     but any script with one parses to a different scene: bump.
+ *
  * The tell: ask whether any bytes exist that would parse to a different SCENE
  * list. If yes, bump, whether or not those bytes are in the database.
  */
-export const PARSER_VERSION = '0.6.0';
+export const PARSER_VERSION = '0.6.1';
 
 /** Fraction of caseless lines above which the case heuristics are unreliable. */
 const CASELESS_WARN_RATIO = 0.2;
