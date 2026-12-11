@@ -17,9 +17,10 @@
 import Link from 'next/link';
 import { useState } from 'react';
 
+import { aiServiceLines, type AiServiceSettings } from '../../lib/ai-services';
 import { Card, Pill, Row, Said, Unread, getJson, useLoad } from './parts';
 
-interface Settings { llm: { provider: string; fake: boolean; shipsAs: string } }
+type Settings = AiServiceSettings;
 interface Kyc { status: 'not_submitted' | 'pending' | 'verified' | 'rejected'; documents: { kind: 'aadhaar' | 'pan'; uploadedAt: string }[] }
 
 const KYC_WORDS: Record<Kyc['status'], string> = {
@@ -65,6 +66,11 @@ function DataAndAi(): React.ReactElement {
             desc={<span data-testid="cfg-llm-readonly"><b className="s7set-inline">Read-only here.</b> Set on the server, which uses the fake provider outside production so a forgotten setting cannot bill anybody. Ships as {load.value.llm.shipsAs}.</span>}>
             <Pill ok={!load.value.llm.fake} testid="cfg-llm-provider">{load.value.llm.provider}</Pill>
           </Row>
+          {aiServiceLines(load.value).map((line) => (
+            <Row key={line.key} label={line.label} testid={`cfg-ai-${line.key}`} {...(line.note === null ? {} : { desc: line.note })}>
+              <span>{line.value}</span>
+            </Row>
+          ))}
           {load.value.llm.fake ? (
             <div className="sv-st-row">
               <small className="s7set-warn" data-testid="cfg-llm-fake">

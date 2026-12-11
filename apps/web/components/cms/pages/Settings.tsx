@@ -40,7 +40,7 @@ import { ConfirmBox, FormModal, useLayer } from '../layer';
 
 interface Matrix { roles: string[]; modules: string[]; matrix: { role: string; module: string; allowed: boolean }[] }
 interface Plan { key: string; name: string; storageGb: number | null; generations: number | null; scripts: number | null; productions: number | null; priceInr: number | null; people: number }
-interface Presence { email: boolean; payments: boolean; anthropic: boolean; openai: boolean; aiImages: boolean; transcription: boolean; stockPictures: boolean; redis: boolean }
+interface Presence { email: boolean; payments: boolean; anthropic: boolean; openai: boolean; compat: boolean; aiText: boolean; aiImages: boolean; transcription: boolean; stockPictures: boolean; redis: boolean }
 interface HealthCheck { check: string; state: string; checkedAt: string }
 interface SettingsData {
   switches: { key: string; name: string; on: boolean }[]; plans: Plan[]; presence: Presence; health: { latest: HealthCheck[] } | null;
@@ -107,6 +107,8 @@ const INTEGRATIONS: { name: string; kind: string; on: (p: Presence) => boolean |
   { name: 'Razorpay payments', kind: 'Payments', on: (p) => p.payments, check: 'razorpay' },
   { name: 'Claude API', kind: 'AI', on: (p) => p.anthropic, check: 'anthropic' },
   { name: 'OpenAI API', kind: 'AI', on: (p) => p.openai, check: 'openai' },
+  // Groq, Gemini, OpenRouter or xAI through LLM_BASE_URL (LLM_PROVIDER=compat), for trying the AI features on a free key.
+  { name: 'OpenAI-compatible AI API', kind: 'AI', on: (p) => p.compat, check: 'llm_compat' },
   { name: 'AI pictures', kind: 'AI', on: (p) => p.aiImages },
   { name: 'Transcription', kind: 'AI', on: (p) => p.transcription },
   { name: 'Stock pictures', kind: 'Pictures', on: (p) => p.stockPictures },

@@ -38,7 +38,7 @@ interface Dash {
 
 const CHECK_WORDS: Record<string, string> = {
   database: 'Database', redis: 'Background jobs store', storage: 'Image storage', smtp: 'Email (SMTP)', anthropic: 'Claude API',
-  openai: 'OpenAI API', razorpay: 'Razorpay payments', mail_outbox: 'Mail queue', jobs: 'Background jobs', backups: 'Backups',
+  openai: 'OpenAI API', llm_compat: 'OpenAI-compatible AI API', razorpay: 'Razorpay payments', mail_outbox: 'Mail queue', jobs: 'Background jobs', backups: 'Backups',
 };
 const STATE_WORDS: Record<string, string> = { ok: 'Healthy', failing: 'Error', not_set_up: 'Not set up' };
 
