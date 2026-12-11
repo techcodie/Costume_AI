@@ -17,7 +17,7 @@ import { withOwner } from './moodboard-helpers';
 
 test.describe.configure({ mode: 'serial' });
 
-const DEFAULT_HOURS = { days: [1, 2, 3, 4, 5, 6], opens: '10:00', closes: '19:00' };
+const DEFAULT_HOURS = { days: [1, 2, 3, 4, 5, 6], opens: '10:00', closes: '18:00', breakFrom: '13:00', breakTo: '14:00' };
 const QUERY = 'A period drama with a large cast. We need a costume plan and a budget range.';
 
 async function asPlatformAdmin(org: Seeded): Promise<void> {

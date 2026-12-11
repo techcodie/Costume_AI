@@ -87,24 +87,22 @@ afterAll(async () => {
 });
 
 describe('the calendar', () => {
-  it('reads his hours: Mon to Sat, 10 AM to 7 PM IST, booked up to 60 days ahead', async () => {
+  it('reads his hours: Mon to Sat, 10 AM to 6 PM IST with no calls 1 to 2 PM, booked up to 60 days ahead', async () => {
     const r = await call('designer', 'GET', '/v1/consult/slots');
     expect(r.statusCode, r.body).toBe(200);
     expect(r.json()).toMatchObject({
-      timeZone: 'Asia/Kolkata', hours: { days: [1, 2, 3, 4, 5, 6], opens: '10:00', closes: '19:00' },
-      hoursInWords: 'Mon to Sat, 10 AM to 7 PM IST', today, lastDay: addDays(today, 60), leadHours: 2,
+      timeZone: 'Asia/Kolkata', hours: { days: [1, 2, 3, 4, 5, 6], opens: '10:00', closes: '18:00', breakFrom: '13:00', breakTo: '14:00' },
+      hoursInWords: 'Mon to Sat, 10 AM to 6 PM IST, closed 1 PM to 2 PM', today, lastDay: addDays(today, 60), leadHours: 2,
       lengths: [20, 30, 45], modes: ['Video call', 'Phone call', 'WhatsApp call'], date: null, slots: [],
     });
   });
 
-  it('an open day is its half hours; a 45-minute call holds two, so it cannot start in the last one', async () => {
+  it('an open day is its half hours outside the break; a 45-minute call holds two, so it cannot start in the last one before the break or the close', async () => {
     const thirty = await slots(DAY_F);
-    expect(thirty.length).toBe(18);
-    expect([thirty[0]?.time, thirty.at(-1)?.time]).toEqual(['10:00', '18:30']);
+    expect(thirty.map((s) => s.time)).toEqual(['10:00', '10:30', '11:00', '11:30', '12:00', '12:30', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30', '17:00', '17:30']);
     expect(thirty.every((s) => s.free)).toBe(true);
-    const fortyFive = await slots(DAY_F, 45);
-    expect(fortyFive.length).toBe(17);
-    expect(fortyFive.at(-1)?.time).toBe('18:00');
+    const fortyFive = (await slots(DAY_F, 45)).map((s) => s.time);
+    expect(fortyFive).toEqual(['10:00', '10:30', '11:00', '11:30', '12:00', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30', '17:00']);
   });
 
   it('a Sunday, a day gone and a day past the horizon are closed, and a malformed ask is refused', async () => {
@@ -183,11 +181,12 @@ describe('a booked call', () => {
       [{ ...book, query: '' }, 'Please add a short query: 10 characters at least.'],
       [{ ...book, time: '10:15' }, 'Pick a date and a time.'],
       [{ ...book, date: '2027-02-30' }, 'Pick a date and a time.'],
-      [{ ...book, date: SUNDAY }, 'Calls run Mon to Sat, 10 AM to 7 PM IST. Pick another day.'],
+      [{ ...book, date: SUNDAY }, 'Calls run Mon to Sat, 10 AM to 6 PM IST, closed 1 PM to 2 PM. Pick another day.'],
       [{ ...book, date: addDays(today, -1) }, 'That day has gone. Pick another.'],
       [{ ...book, date: addDays(today, 61) }, 'Calls can be booked up to 60 days ahead.'],
-      [{ ...book, time: '19:00' }, 'Calls run Mon to Sat, 10 AM to 7 PM IST. Pick one of the free times.'],
-      [{ ...book, time: '18:30', minutes: 45 }, 'Calls run Mon to Sat, 10 AM to 7 PM IST. Pick one of the free times.'],
+      [{ ...book, time: '18:00' }, 'Calls run Mon to Sat, 10 AM to 6 PM IST, closed 1 PM to 2 PM. Pick one of the free times.'],
+      [{ ...book, time: '17:30', minutes: 45 }, 'Calls run Mon to Sat, 10 AM to 6 PM IST, closed 1 PM to 2 PM. Pick one of the free times.'],
+      [{ ...book, time: '12:30', minutes: 45 }, 'Calls run Mon to Sat, 10 AM to 6 PM IST, closed 1 PM to 2 PM. Pick one of the free times.'],
       [{ ...book, colour: 'red' }, 'unknown field: colour'],
     ];
     for (const [payload, error] of cases) {
@@ -354,7 +353,7 @@ describe('the movie-project wizard, scripts and AI services', () => {
     const listed = await call('support', 'GET', '/v1/admin/cms/consult');
     expect(listed.statusCode, listed.body).toBe(200);
     const body = listed.json() as { hours: unknown; requests: { id: string; kind: string; status: string; title: string; hasScript?: boolean; scope: string; slot?: string; mode?: string }[] };
-    expect(body.hours).toEqual({ days: [1, 2, 3, 4, 5, 6], opens: '10:00', closes: '19:00' });
+    expect(body.hours).toEqual({ days: [1, 2, 3, 4, 5, 6], opens: '10:00', closes: '18:00', breakFrom: '13:00', breakTo: '14:00' });
     expect(body.requests.find((x) => x.id === wizardId)).toMatchObject({ kind: 'consult', hasScript: true, scope: 'Design and manufacture', title: 'Working title' });
     const calls = body.requests.filter((x) => x.kind === 'call' && x.mode !== undefined && x.mode !== null);
     expect(calls.length).toBeGreaterThan(0);
@@ -373,21 +372,21 @@ describe('the movie-project wizard, scripts and AI services', () => {
   });
 
   it('his CMS sets the call hours — checked whole and audited — and the calendar follows them', async () => {
-    const lunch = { days: [1, 2, 3, 4, 5, 6], opens: '10:00', closes: '18:00', breakFrom: '13:00', breakTo: '14:00' };
+    const lunch = { days: [1, 2, 3, 4, 5, 6], opens: '10:00', closes: '17:00', breakFrom: '13:00', breakTo: '14:00' };
     expect((await call('finance', 'PUT', '/v1/admin/cms/consult/hours', lunch)).statusCode).toBe(403);
     expect((await call('designer', 'PUT', '/v1/admin/cms/consult/hours', lunch)).statusCode).toBe(403);
     const bad = await call('support', 'PUT', '/v1/admin/cms/consult/hours', { ...lunch, opens: '10:15' });
     expect(bad.statusCode).toBe(400);
     const r = await call('support', 'PUT', '/v1/admin/cms/consult/hours', lunch);
     expect(r.statusCode, r.body).toBe(200);
-    expect(r.json()).toMatchObject({ hoursInWords: 'Mon to Sat, 10 AM to 6 PM IST, closed 1 PM to 2 PM' });
+    expect(r.json()).toMatchObject({ hoursInWords: 'Mon to Sat, 10 AM to 5 PM IST, closed 1 PM to 2 PM' });
     const [audit] = await owner<{ n: number }[]>`select count(*)::int as n from admin_audit where action = 'consult.hours'`;
     expect(audit?.n).toBe(1);
     const times = (await slots(DAY_D)).map((s) => s.time);
-    expect(times).toEqual(['10:00', '10:30', '11:00', '11:30', '12:00', '12:30', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30', '17:00', '17:30']);
+    expect(times).toEqual(['10:00', '10:30', '11:00', '11:30', '12:00', '12:30', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30']);
     expect(errorOf(await call('designer', 'POST', '/v1/consult/bookings', { ...book, date: DAY_D, time: '13:00' })))
-      .toEqual([400, 'Calls run Mon to Sat, 10 AM to 6 PM IST, closed 1 PM to 2 PM. Pick one of the free times.']);
-    const back = await call('support', 'PUT', '/v1/admin/cms/consult/hours', { days: [1, 2, 3, 4, 5, 6], opens: '10:00', closes: '19:00' });
+      .toEqual([400, 'Calls run Mon to Sat, 10 AM to 5 PM IST, closed 1 PM to 2 PM. Pick one of the free times.']);
+    const back = await call('support', 'PUT', '/v1/admin/cms/consult/hours', { days: [1, 2, 3, 4, 5, 6], opens: '10:00', closes: '18:00', breakFrom: '13:00', breakTo: '14:00' });
     expect(back.statusCode, back.body).toBe(200);
   });
 });

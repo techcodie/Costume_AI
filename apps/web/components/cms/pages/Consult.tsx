@@ -158,7 +158,7 @@ function RequestDrawer({ c, onNext, onClose, onScript }: {
 
 /** His call hours: the days and times a consulting call can be booked (India time), in half hours. */
 function HoursCard({ hours, onSaved }: { hours: CallHours | null | undefined; onSaved: () => void }): React.ReactElement {
-  const start: CallHours = hours ?? { days: [1, 2, 3, 4, 5, 6], opens: '10:00', closes: '19:00' };
+  const start: CallHours = hours ?? { days: [1, 2, 3, 4, 5, 6], opens: '10:00', closes: '18:00', breakFrom: '13:00', breakTo: '14:00' };
   const [h, setH] = useState<CallHours>(start);
   const [brk, setBrk] = useState(start.breakFrom !== undefined);
   const [busy, setBusy] = useState(false);
@@ -189,7 +189,7 @@ function HoursCard({ hours, onSaved }: { hours: CallHours | null | undefined; on
       </div>
       <div className={cx('g2')} style={{ marginTop: 10 }}>
         <div><label className={cx('fl')}>Opens</label>{pick('opens', '10:00')}</div>
-        <div><label className={cx('fl')}>Closes</label>{pick('closes', '19:00')}</div>
+        <div><label className={cx('fl')}>Closes</label>{pick('closes', '18:00')}</div>
       </div>
       <label className={cx('row')} style={{ marginTop: 10, gap: 8 }}>
         <input type="checkbox" checked={brk} onChange={(e) => setBrk(e.target.checked)} data-testid="consult-hours-break" /> A break in the day

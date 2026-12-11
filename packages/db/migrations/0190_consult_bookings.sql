@@ -263,7 +263,7 @@ BEGIN
   RETURN true;
 END;
 $$;--> statement-breakpoint
-INSERT INTO "platform_settings" ("key", "value") VALUES ('consult.callHours', '{"days": [1, 2, 3, 4, 5, 6], "opens": "10:00", "closes": "19:00"}'::jsonb)
+INSERT INTO "platform_settings" ("key", "value") VALUES ('consult.callHours', '{"days": [1, 2, 3, 4, 5, 6], "opens": "10:00", "closes": "18:00", "breakFrom": "13:00", "breakTo": "14:00"}'::jsonb)
 	ON CONFLICT ("key") DO NOTHING;--> statement-breakpoint
 ALTER TABLE "platform_settings" ADD CONSTRAINT "platform_settings_consult_call_hours" CHECK ("key" <> 'consult.callHours'
 	OR ("value" IS NOT NULL AND app.consult_hours_valid("value")));--> statement-breakpoint
