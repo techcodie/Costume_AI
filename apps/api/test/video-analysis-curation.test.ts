@@ -27,7 +27,7 @@ import { migrate, resetSchema } from '@costume/db';
 import { buildServer } from '../src/app.js';
 import { createS3Storage, ensureBucket } from '../src/storage.js';
 import type { VaCuration } from '../src/routes/video-analysis-curation.js';
-import type { VideoAnalysisDto } from '../src/routes/video-analyses.js';
+import { VISION_UNAVAILABLE, type VideoAnalysisDto } from '../src/routes/video-analyses.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import { TEST_STORAGE } from './s3-url.js';
 
@@ -322,5 +322,93 @@ describe('another studio, and a viewer', () => {
     expect(c.scenes).toEqual([]);
     expect(c.frames.map((f) => [f.id, f.remark])).toEqual([[frameId, null]]);
     expect(c.wish).toEqual([]);
+  });
+});
+
+describe('the garments a model sees in the kept frames (POST /v1/video-analyses/:id/garments)', () => {
+  const usage = async (): Promise<number> => {
+    const [row] = await owner<{ n: number }[]>`select count(*)::int as n from usage_events where org_id = ${ORG}`;
+    return row?.n ?? 0;
+  };
+
+  it('asked with no frames kept, it is refused in words, and nothing is spent', async () => {
+    const a = await analysis();
+    const before = await usage();
+    const r = await call('designer', 'POST', `/v1/video-analyses/${a}/garments`);
+    expect(r.statusCode).toBe(400);
+    expect((r.json() as { error: string }).error).toMatch(/Keep a frame/);
+    expect(await usage()).toBe(before);
+  });
+
+  it('reads the frames in time order and files each answer under the frame it is about, by id, apart from the person’s own tags', async () => {
+    const a = await analysis();
+    // Kept out of order: the second kept is the earlier moment.
+    const late = await frame(a, 20_000);
+    const early = await frame(a, 4_000);
+    const r = await call('designer', 'POST', `/v1/video-analyses/${a}/garments`);
+    expect(r.statusCode, r.body).toBe(200);
+    const g = (r.json() as { analysis: VideoAnalysisDto }).analysis.garments;
+    expect(g).not.toBeNull();
+    expect(g?.result.frames.map((f) => [f.frameId, f.atMs])).toEqual([[early.frameId, 4_000], [late.frameId, 20_000]]);
+    expect(g?.result.frames[0]?.garments[0]).toEqual({ category: 'Top', type: 'FAKE garment', colour: null, pattern: null, fabric: 'FAKE: no model looked' });
+    expect(g?.by).toMatchObject({ model: 'fake', modelLabel: 'the FAKE provider (no model ran)', provider: 'fake', frameIds: [early.frameId, late.frameId], framesKept: 2 });
+    // The person's own garment tags on the frame are untouched: the model's reading is kept beside them.
+    const c = curationOf(await call('designer', 'GET', `/v1/video-analyses/${a}/curation`));
+    expect(c.frames).toHaveLength(2);
+    expect(c.frames.every((f) => f.garments.length === 0)).toBe(true);
+  });
+
+  it('a frame whose picture has gone from storage is left out and counted, never a failure', async () => {
+    const a = await analysis();
+    const gone = await frame(a, 1_000);
+    const kept = await frame(a, 2_000);
+    await storage.delete(gone.file.key);
+    const r = await call('designer', 'POST', `/v1/video-analyses/${a}/garments`);
+    expect(r.statusCode, r.body).toBe(200);
+    const g = (r.json() as { analysis: VideoAnalysisDto }).analysis.garments;
+    expect(g?.result.frames.map((f) => f.frameId)).toEqual([kept.frameId]);
+    expect(g?.by).toMatchObject({ frameIds: [kept.frameId], framesKept: 2 });
+  });
+
+  it('a text model that cannot read pictures says so, and nothing is sent or spent', async () => {
+    const vars = ['LLM_PROVIDER', 'LLM_BASE_URL', 'LLM_MODEL', 'LLM_API_KEY', 'LLM_VISION_MODEL'] as const;
+    const saved = Object.fromEntries(vars.map((k) => [k, process.env[k]]));
+    const a = await analysis();
+    await frame(a);
+    process.env['LLM_PROVIDER'] = 'compat';
+    // Nothing listens here; a request sent would come back as a network failure, not this 503.
+    process.env['LLM_BASE_URL'] = 'http://127.0.0.1:9/v1';
+    process.env['LLM_MODEL'] = 'some-text-model';
+    process.env['LLM_API_KEY'] = 'compat-test-key-NOT-REAL-31';
+    delete process.env['LLM_VISION_MODEL'];
+    try {
+      const before = await usage();
+      const r = await call('designer', 'POST', `/v1/video-analyses/${a}/garments`);
+      expect(r.statusCode, r.body).toBe(503);
+      expect(r.json()).toMatchObject({ error: 'vision_unavailable', message: VISION_UNAVAILABLE });
+      expect(r.body).not.toContain('compat-test-key-NOT-REAL-31');
+      expect(await usage()).toBe(before);
+      const after = await call('designer', 'GET', `/v1/video-analyses/${a}`);
+      expect((after.json() as { analysis: VideoAnalysisDto }).analysis.garments).toBeNull();
+    } finally {
+      for (const k of vars) {
+        const was = saved[k];
+        if (was === undefined) delete process.env[k];
+        else process.env[k] = was;
+      }
+    }
+  });
+
+  it('garments cannot be sent by a person: the reading is the model’s alone', async () => {
+    const a = await analysis();
+    const r = await call('designer', 'PUT', `/v1/video-analyses/${a}`, { garments: { result: { frames: [] } } });
+    expect(r.statusCode).toBe(400);
+  });
+
+  it('a viewer cannot run it, and another studio cannot see the analysis', async () => {
+    const a = await analysis();
+    await frame(a);
+    expect((await call('viewer', 'POST', `/v1/video-analyses/${a}/garments`)).statusCode).toBe(403);
+    expect((await call('other', 'POST', `/v1/video-analyses/${a}/garments`)).statusCode).toBe(404);
   });
 });
