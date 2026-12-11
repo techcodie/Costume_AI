@@ -15859,7 +15859,7 @@ describe("sir's 7 December Leads pipeline (0185): a lead refuses its bad rows, b
     org_id: ORG, title: 'Feature film · period costumes', client: 'Northlight Films', value_minor: 45000000, currency: 'INR',
     stage: 'new', stage_changed_at: new Date(), note: null, contact_name: null, contact_phone: null, contact_email: null,
     created_by: userId, ...over,
-  } as Record<string, string>)}`;
+  } as Record<string, unknown> as Record<string, string>)}`;
 
   it('a title and a client are words, up to 120 characters', async () => {
     await expectCheckViolation('pipeline_leads_title_usable', lead({ title: '   ' }));
@@ -15935,12 +15935,12 @@ describe("sir's 7 December MOU (0187): a draft and its clauses refuse their bad 
   const draft = (over: Record<string, unknown> = {}) => () => sql`insert into mou_drafts ${sql({
     org_id: ORG, kind: 'designer_house', title: 'Monsoon Letters · costume design', terms: sql.json({ partyA: 'Saffron Lane Studio' }),
     created_by: userId, ...over,
-  } as Record<string, string>)} returning id`;
+  } as Record<string, unknown> as Record<string, string>)} returning id`;
   const draftId = async (): Promise<string> => ((await draft()()) as unknown as { id: string }[])[0]?.id ?? '';
   const clause = (draft: string, over: Record<string, unknown> = {}) => () => sql`insert into mou_clauses ${sql({
     org_id: ORG, draft_id: draft, key: 'parties', position: 0, heading: 'Parties', body: 'This memorandum is made between the two parties.',
     edited: false, edited_by: null, edited_at: null, ...over,
-  } as Record<string, string>)}`;
+  } as Record<string, unknown> as Record<string, string>)}`;
 
   it('a draft is one of his three agreements, has a title, and keeps its terms as one object', async () => {
     await expectCheckViolation('mou_drafts_kind_valid', draft({ kind: 'employment' }));
@@ -15993,7 +15993,7 @@ describe("sir's 10 December Video Analysis (0188): names, scenes, frames and the
   };
   const frame = (a: string, file: string, over: Record<string, unknown> = {}) => () => sql`insert into video_analysis_frames ${sql({
     org_id: ORG, analysis_id: a, file_id: file, at_ms: 12_000, created_by: userId, ...over,
-  } as Record<string, string>)} returning id`;
+  } as Record<string, unknown> as Record<string, string>)} returning id`;
   const garments = (value: unknown) => sql.json(value as never);
 
   it('a name is given to a label, both words, up to 40 and 80 characters', async () => {
@@ -16101,7 +16101,7 @@ describe("sir's 10 December Look studio (0189): a prompt, its look and a folder 
       org_id: ORG, project_id: projectId, scene_key: KEY, character_id: characterId, reference_label: 'costume 1 of 2',
       look_number: number, body: 'A costume reference: a wool overcoat over a grey knit, plain white background.', edited: false,
       locked_at: null, locked_by: null, created_by: userId, ...over,
-    } as Record<string, string>)} returning id`;
+    } as Record<string, unknown> as Record<string, string>)} returning id`;
   };
   const promptId = async (): Promise<string> => ((await prompt()()) as unknown as { id: string }[])[0]?.id ?? '';
   const fileId = async (): Promise<string> => {
@@ -16112,7 +16112,7 @@ describe("sir's 10 December Look studio (0189): a prompt, its look and a folder 
   const render = (prompt: string, file: string, over: Record<string, unknown> = {}) => () => sql`insert into look_renders ${sql({
     org_id: ORG, project_id: projectId, prompt_id: prompt, file_id: file, source: 'sample_art', generation_id: null,
     prompt: 'A costume reference, plain white background.', tryon_photo_key: null, tried_on_at: null, created_by: userId, ...over,
-  } as Record<string, string>)} returning id`;
+  } as Record<string, unknown> as Record<string, string>)} returning id`;
   const PHOTO = `orgs/${ORG}/projects/${'c'.repeat(8)}-cccc-4ccc-8ccc-${'c'.repeat(12)}/${'d'.repeat(64)}`;
 
   it('a prompt names its scene by a derived key, has a reference, a look number from 1 to 99 and words', async () => {
@@ -16182,7 +16182,7 @@ describe("sir's 10 December Consult us (0190): a booked call and a wizard reques
     ...at('2027-01-04', '10:00'), mode: 'Video call', phone: '+91 98765 43210', house: null, role: null,
     query: 'A period drama needs a costume plan and a budget range.', consult_request_id: null, status: 'new',
     cancelled_at: null, cancelled_by: null, ...over,
-  } as Record<string, string>)} returning id`;
+  } as Record<string, unknown> as Record<string, string>)} returning id`;
   let sha = 0;
   const pdf = async (): Promise<string> => {
     sha += 1;
@@ -16194,7 +16194,7 @@ describe("sir's 10 December Consult us (0190): a booked call and a wizard reques
   const request = (over: Record<string, unknown> = {}) => () => sql`insert into consult_requests ${sql({
     org_id: ORG, user_id: userId, service: 'design', production_name: null, budget: null, message: 'A brief about the film.',
     details: sql.json({}), contact_name: 'Dragutin Milosavljevic', contact_email: 'dm@consult.test', script_file_id: null, ...over,
-  } as Record<string, string>)} returning id`;
+  } as Record<string, unknown> as Record<string, string>)} returning id`;
 
   it('a booking is whole: a slot, how to call, a phone and what it is about, at the very IST date and time the row says', async () => {
     await expectCheckViolation('call_requests_booking_whole', booking({ mode: null }));
@@ -16252,7 +16252,7 @@ describe("sir's 10 December Consult us (0190): a booked call and a wizard reques
       await tx`insert into call_requests ${tx({
         org_id: ORG2, user_id: userId, topic: 'AI services', time_zone: 'Asia/Kolkata', name: 'Vesna', email: 'vesna@consult.test',
         ...at('2027-03-01', '10:30'), mode: 'Phone call', phone: '+91 98765 43210', query: 'Which services fit a ten-episode series?',
-      } as Record<string, string>)}`;
+      } as Record<string, unknown> as Record<string, string>)}`;
     }));
     // The half hour after it ends is free: the range is [start, end).
     await expect(booking(at('2027-03-01', '11:00'))()).resolves.toBeDefined();
@@ -16354,7 +16354,7 @@ describe("a student's registration (0191): the guardian rule, the decision and t
       guardian_name: null, guardian_email: null, guardian_phone: null, guardian_consent_at: null,
       status: 'pending', submitted_at: new Date(), decided_by: null, decided_at: null, decline_reason: null,
       ...over,
-    } as Record<string, string>)} returning id`;
+    } as Record<string, unknown> as Record<string, string>)} returning id`;
   };
   const MINOR = { adult: false, guardian_name: 'A. Guardian', guardian_email: 'guardian@example.test', guardian_phone: null, guardian_consent_at: new Date() };
 
@@ -16426,7 +16426,7 @@ describe('a class join link (0191): a hashed token, 30 days at most, revoked who
   const link = (over: Record<string, unknown> = {}): (() => Promise<unknown>) => () => sql`insert into student_join_links ${sql({
     org_id: ORG, token_hash: hash(), created_by: userId, created_at: sql`now()`, expires_at: sql`now() + interval '30 days'`,
     revoked_at: null, revoked_by: null, ...over,
-  } as Record<string, string>)} returning id`;
+  } as Record<string, unknown> as Record<string, string>)} returning id`;
   /* A function, not a constant: `sql` and the user exist only once beforeAll has run. */
   const revoked = (): Record<string, unknown> => ({ revoked_at: sql`now()`, revoked_by: userId });
 
