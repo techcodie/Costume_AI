@@ -1,21 +1,26 @@
 /**
- * PLANS & PRICING — preview36's `renderPricing`, made true (Update 5, Prompt 11; D14).
+ * PLANS & PRICING — preview36's `renderPricing`, made true (Update 5, Prompt 11; D14),
+ * with sir's 10 December Monthly / "Yearly · 2 months free" switch and his
+ * "Most chosen" ribbon (0192).
  *
- * The header and its line, "Your plan" with four meters, the three plans and
- * Enterprise, as the design draws them. Every price and limit comes from the
- * API's one source (GET /v1/billing/plans), and every meter's figure is what
- * the studio holds, counted by the API (GET /v1/usage). A read that fails
- * says so; nothing on this page is a placeholder.
+ * The header and its line, "Your plan" with four meters, the plans on offer
+ * and Enterprise, as the design draws them. Every name, price, ribbon and
+ * limit comes from the API's one source (GET /v1/billing/plans, the plan
+ * catalogue an administrator edits), and every meter's figure is what the
+ * studio holds, counted by the API (GET /v1/usage). A read that fails says
+ * so; nothing on this page is a placeholder.
  *
- * Choosing a plan pays through Razorpay (PlanChoose). Until the server can
- * take payments, every button says why not, in the server's words.
+ * The switch is the address (?cycle=yearly), so it works without script and a
+ * yearly price can be linked to. Choosing a plan pays through Razorpay
+ * (PlanChoose). Until the server can take payments, every button says why
+ * not, in the server's words.
  */
 import Link from 'next/link';
 
 import { PageShell } from '../../components/PageShell';
-import { PlanChoose, type ChooseMode } from '../../components/PlanChoose';
+import { PlanChoose } from '../../components/PlanChoose';
 import { NoSession } from '../../components/StatePanels';
-import { dayWords, gbUsed, meterPercent, priceWords, rupeesMinor, type PlanCard, type PlansAnswer, type UsageAnswer } from '../../lib/plans';
+import { chooseFor, cyclePrice, dayWords, gbUsed, meterPercent, rupeesMinor, rupeesShort, shownPlans, yearlySaving, type Cycle, type PlansAnswer, type UsageAnswer } from '../../lib/plans';
 import { apiFetch, readSession } from '../../lib/proxy';
 
 export const dynamic = 'force-dynamic';
@@ -30,16 +35,8 @@ function Meter({ name, used, limit, unit = '', testid, usedWords }: { name: stri
   );
 }
 
-/** What a plan's button does for this studio now. */
-function modeFor(card: PlanCard, usage: UsageAnswer | null, plans: PlansAnswer): { mode: ChooseMode; why: string | null } {
-  if (usage === null) return { mode: 'disabled', why: 'Your plan could not be read, so nothing can be chosen yet. Refresh to try again.' };
-  if (usage.plan.key === 'student') return { mode: 'disabled', why: 'The Student plan is free, with Plus’s limits.' };
-  if (usage.paying && usage.plan.key === card.key) return { mode: 'current', why: null };
-  if (!plans.payments.offered) return { mode: 'disabled', why: plans.payments.why };
-  return { mode: usage.paying ? 'change' : 'checkout', why: null };
-}
-
-export default async function Plans(): Promise<React.ReactElement> {
+export default async function Plans({ searchParams }: { searchParams: Promise<{ cycle?: string | string[] }> }): Promise<React.ReactElement> {
+  const asked = (await searchParams).cycle;
   const session = await readSession();
   const title = <>Plans &amp; <em>pricing</em></>;
   if (session === null) return <PageShell active="plans" title={title} crumb="Not signed in"><NoSession /></PageShell>;
@@ -49,6 +46,8 @@ export default async function Plans(): Promise<React.ReactElement> {
   ]);
   const plans = plansRead?.ok === true ? plansRead.body : null;
   const usage = usageRead?.ok === true ? usageRead.body : null;
+  // The cycle shown: the one asked for, else the one the studio pays on, else monthly.
+  const cycle: Cycle = asked === 'yearly' || asked === 'monthly' ? asked : usage?.cycle ?? 'monthly';
 
   return (
     <PageShell active="plans" title={title} crumb="Storage and limits">
@@ -72,13 +71,15 @@ export default async function Plans(): Promise<React.ReactElement> {
                 ) : null}
               </h3>
               <div className="plan__meters">
-                <Meter name="Storage" used={usage.usage.storageBytes} usedWords={gbUsed(usage.usage.storageBytes)} limit={usage.limits.storageGb} unit=" GB" testid="plans-meter-storage" />
+                <Meter name="Storage" used={usage.usage.storageBytes} usedWords={gbUsed(usage.usage.storageBytes)} limit={usage.limits.storageGb + usage.limits.addedStorageGb} unit=" GB" testid="plans-meter-storage" />
                 <Meter name="Image generations" used={usage.usage.generations} limit={usage.limits.generations} testid="plans-meter-generations" />
                 <Meter name="Scripts" used={usage.usage.scripts} limit={usage.limits.scripts} testid="plans-meter-scripts" />
                 <Meter name="Projects" used={usage.usage.productions} limit={usage.limits.productions} testid="plans-meter-productions" />
               </div>
               <p className="know__hint" data-testid="plans-period">
                 Image generations count from {dayWords(usage.usage.periodStart)} to {dayWords(usage.usage.periodEnd)}.
+                {usage.limits.addedStorageGb > 0 ? ` Storage includes ${usage.limits.addedStorageGb} GB of add-ons.` : ''}
+                {' '}Past the plan’s image generations, the credit wallet pays. <Link className="sv-st-a" href="/payments" data-testid="plans-wallet-link">Credits and add-ons</Link>
               </p>
             </>
           )}
@@ -89,15 +90,23 @@ export default async function Plans(): Promise<React.ReactElement> {
         ) : (
           <>
             {plans.payments.offered ? null : <p className="prj__note" role="status" data-testid="plans-payments">{plans.payments.why}</p>}
+            <nav className="plan__cycle" aria-label="Pay monthly or yearly" data-testid="plans-cycle" data-cycle={cycle}>
+              <Link href="/plans?cycle=monthly" className={`button button--sm ${cycle === 'monthly' ? 'button--primary' : 'button--ghost'}`} aria-current={cycle === 'monthly' ? 'page' : undefined} data-testid="plans-cycle-monthly">Monthly</Link>
+              <Link href="/plans?cycle=yearly" className={`button button--sm ${cycle === 'yearly' ? 'button--primary' : 'button--ghost'}`} aria-current={cycle === 'yearly' ? 'page' : undefined} data-testid="plans-cycle-yearly">Yearly · 2 months free</Link>
+            </nav>
             <div className="plan__grid">
-              {plans.plans.map((p) => {
+              {shownPlans(plans.plans, usage?.plan.key ?? null).map((p) => {
                 const current = usage !== null && usage.plan.key === p.key;
-                const { mode, why } = modeFor(p, usage, plans);
+                const { mode, why, upgrade } = chooseFor(p, usage, plans, cycle);
+                const price = cyclePrice(p, cycle);
+                const saving = yearlySaving(p);
                 return (
                   <article key={p.key} className={`plan__card${current ? ' plan__card--on' : ''}`} style={{ '--pc': p.colour } as React.CSSProperties} data-testid="plan" data-plan={p.key}>
-                    {current ? <span className="plan__tag" data-testid="plan-current-tag">{usage?.status === 'trialing' ? 'Current plan · trial' : 'Current plan'}</span> : null}
+                    {current ? <span className="plan__tag" data-testid="plan-current-tag">{usage?.status === 'trialing' ? 'Current plan · trial' : usage?.cycle === 'yearly' ? 'Current plan · yearly' : 'Current plan'}</span>
+                      : p.badge === null ? null : <span className="plan__tag" data-testid="plan-badge">{p.badge}</span>}
                     <h4 className="plan__name">{p.name}</h4>
-                    <div className="plan__price"><b>{priceWords(p.priceInr)}</b><small>/ month + GST</small></div>
+                    <div className="plan__price" data-testid="plan-price"><b>{rupeesShort(price.minor)}</b><small>/ {cycle === 'yearly' ? 'year' : 'month'} + GST</small></div>
+                    {cycle === 'yearly' && saving > 0 ? <p className="know__hint" data-testid="plan-saving">You save {rupeesShort(saving)} a year</p> : null}
                     <ul className="plan__covers">
                       <li><b>{p.limits.storageGb} GB</b> storage</li>
                       <li><b>{p.limits.generations.toLocaleString('en-IN')}</b> image generations</li>
@@ -106,10 +115,11 @@ export default async function Plans(): Promise<React.ReactElement> {
                       <li>All features included</li>
                     </ul>
                     <PlanChoose
-                      plan={{ key: p.key, name: p.name, priceInr: p.priceInr, withGst: rupeesMinor(p.withGstMinor), limits: p.limits }}
+                      plan={{ key: p.key, name: p.name, priceMinor: price.minor, withGst: rupeesMinor(price.withGstMinor), limits: p.limits }}
+                      cycle={cycle}
                       mode={mode}
                       why={why}
-                      currentKey={usage?.plan.key ?? null}
+                      upgrade={upgrade}
                       periodEnd={usage?.currentPeriodEnd ?? null}
                       gstPercent={plans.gstPercent}
                     />
