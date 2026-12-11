@@ -28,6 +28,21 @@
  *     inside the location cell where the heading printed one, and there is no
  *     reserved Time column standing empty on five rows in six.
  *
+ * ── THE BREAKDOWN ELEMENTS ARE THE ONE PART A PERSON WROTE ──
+ *
+ * Props, vehicles, music and the other ten categories are TAGGED, never
+ * detected: a person highlighted the words in Scene Studio and picked the
+ * category (docs/parser-design.md §7). They are replayed here from the same log
+ * and by the same `tagsByScene` the screen reads, so the sheet cannot carry an
+ * element the screen does not.
+ *
+ * `elementCategories` lists ONLY the categories somebody tagged in this script.
+ * A column for a category nobody tagged would be blank on every row, and a
+ * blank Vehicles column reads as "this film has no vehicles" — the
+ * `background_count` mistake again, with a person's silence standing in for a
+ * zero. So a category with no tag is absent from the payload, and a renderer
+ * cannot draw its column even by accident.
+ *
  * ── WHAT THIS PAYLOAD MUST NEVER LET A PAGE DO ──
  *
  * Render a story day without saying who decided it, and without the heading
@@ -48,6 +63,9 @@ import { loadBreakdown } from '../scene-dto.js';
 import { readLog } from './store.js';
 import { storyDayState } from './story-day.js';
 import { breakdownKeyOf } from './keys.js';
+import {
+  groupElements, tagsByScene, type ElementGroup, type TaggedCategory,
+} from './tags.js';
 import type { OrgTx } from '../org-context.js';
 
 /**
@@ -145,6 +163,12 @@ export interface ExportCostume {
   described: boolean;
 }
 
+/**
+ * Breakdown elements on paper. Defined beside the replay in `tags.ts`, where
+ * the grouping lives, so the column rule is testable without a database.
+ */
+export type { ElementGroup as ExportElementGroup, TaggedCategory as ExportElementCategory } from './tags.js';
+
 export interface ExportScene {
   id: string;
   /** `p:`/`m:`/`a:` — the identity that survives a re-parse. */
@@ -196,6 +220,12 @@ export interface ExportScene {
   brief: string | null;
   /** False when nothing has analysed this scene. Distinct from an empty brief. */
   analysed: boolean;
+  /**
+   * Breakdown elements a PERSON tagged on this scene, grouped by category in
+   * the vocabulary's order. Empty when nobody tagged anything here — which is
+   * "not tagged", never "has none".
+   */
+  elements: ElementGroup[];
 }
 
 export interface BreakdownExport {
@@ -256,6 +286,12 @@ export interface BreakdownExport {
    * risk from one built on measured.
    */
   allEighthsMeasured: boolean;
+  /**
+   * The categories with at least one tag in this script, in the vocabulary's
+   * order. Empty when nobody has tagged anything. A renderer draws one column
+   * per entry and never one for a category that is not here.
+   */
+  elementCategories: TaggedCategory[];
 }
 
 /**
@@ -295,6 +331,13 @@ export async function breakdownExport(
   const spans = deriveCostumes(scenes, boundaries);
   const looks = new Map((await storedLooks(tx, input.scriptId)).map((l) => [l.costumeKey, l]));
   const states = await statesFor(tx, { scriptId: input.scriptId });
+  /*
+   * THE SAME REPLAY THE SCREEN READS. `GET /tags` calls `tagsByScene` over the
+   * same scenes and log, so an element on the sheet is an element on screen.
+   */
+  const vocabulary = await tx<{ key: string; label: string; sort: number }[]>`
+    select key, label, sort from element_categories order by sort`;
+  const elements = groupElements(tagsByScene(log, scenes), vocabulary);
 
   /*
    * §5's OWN ENUMERATION of the spans that cross a day, keyed by costume. The
@@ -508,6 +551,7 @@ export async function breakdownExport(
       costumes: bySceneId.get(s.id) ?? [],
       brief: costumeBriefOf(s.metadata),
       analysed,
+      elements: elements.byScene.get(s.id) ?? [],
     };
   });
 
@@ -528,5 +572,6 @@ export async function breakdownExport(
     unresolvableSpanKeys,
     allEighthsMeasured: exported.length > 0
       && exported.every((s) => s.eighthsSource === 'measured'),
+    elementCategories: elements.categories,
   };
 }

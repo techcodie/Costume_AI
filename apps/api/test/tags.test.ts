@@ -11,7 +11,9 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { countTagged, propagationCandidates, tagsByScene } from '../src/breakdown/tags.js';
+import {
+  countTagged, groupElements, propagationCandidates, tagsByScene,
+} from '../src/breakdown/tags.js';
 import type { Operation, SceneRef } from '../src/breakdown/types.js';
 
 const scene = (id: string, body = 'action') => ({
@@ -29,9 +31,9 @@ const tag = (id: string, text: string, over: Record<string, unknown> = {}): Oper
   body: { kind: 'tag', category: 'music', at: ref(id), text, ...over },
   createdBy: null, createdAt: '',
 } as unknown as Operation);
-const untag = (id: string, text: string): Operation => ({
+const untag = (id: string, text: string, category = 'music'): Operation => ({
   seq: (seq += 1),
-  body: { kind: 'untag', category: 'music', at: ref(id), text },
+  body: { kind: 'untag', category, at: ref(id), text },
   createdBy: null, createdAt: '',
 } as unknown as Operation);
 const undo = (target: number): Operation => ({
@@ -155,5 +157,135 @@ describe('propagation offers, and never applies', () => {
 
   it('an empty selection offers nothing', () => {
     expect(propagationCandidates('   ', 'music', scenes, tagsByScene([], scenes))).toEqual([]);
+  });
+});
+
+/**
+ * EVERY CATEGORY IS THE SAME MECHANISM.
+ *
+ * Music proved the replay; 0195 enabled the other twelve without a second code
+ * path. These pin that nothing in the replay is music-shaped — a Prop undoes,
+ * untags and de-duplicates exactly as a song does.
+ */
+describe('a non-music category replays exactly as music does', () => {
+  const scenes = [scene('a'), scene('b')];
+  const props = (id: string, text: string): Operation => tag(id, text, { category: 'props' });
+
+  it('tags, and keeps its own category', () => {
+    const t = tagsByScene([props('a', 'brass dividers')], scenes);
+    expect(t.get('a')?.map((x) => [x.category, x.text])).toEqual([['props', 'brass dividers']]);
+  });
+
+  it('undo removes it', () => {
+    const first = props('a', 'brass dividers');
+    expect(tagsByScene([first, undo(first.seq)], scenes).get('a') ?? []).toHaveLength(0);
+  });
+
+  it('untag removes it, and only from its own category', () => {
+    const t = tagsByScene([
+      props('a', 'LAMP'),
+      tag('a', 'LAMP', { category: 'set_dressing' }),
+      untag('a', 'LAMP', 'props'),
+    ], scenes);
+    expect(t.get('a')?.map((x) => x.category)).toEqual(['set_dressing']);
+  });
+
+  it('the same text in two categories is two elements', () => {
+    const t = tagsByScene([props('a', 'LAMP'), tag('a', 'LAMP', { category: 'set_dressing' })], scenes);
+    expect(t.get('a')).toHaveLength(2);
+  });
+});
+
+/**
+ * THE COLUMN RULE FOR PAPER: a category earns a column only when somebody
+ * tagged it. A blank Vehicles column on every row reads as "no vehicles in this
+ * film", which is a person's silence printed as a zero.
+ */
+describe('groupElements: only tagged categories reach the sheet', () => {
+  const scenes = [scene('a'), scene('b'), scene('c')];
+  const VOCAB = [
+    { key: 'cast', label: 'Cast', sort: 10 },
+    { key: 'props', label: 'Props', sort: 30 },
+    { key: 'vehicles', label: 'Vehicles', sort: 70 },
+    { key: 'music', label: 'Music', sort: 120 },
+  ];
+
+  it('nothing tagged: no category, no scene groups', () => {
+    const out = groupElements(tagsByScene([], scenes), VOCAB);
+    expect(out.categories).toEqual([]);
+    expect(out.byScene.size).toBe(0);
+  });
+
+  it('lists only the categories tagged, in the vocabulary order, with their labels and counts', () => {
+    // Logged vehicles first, so a list in LOG order would put Vehicles before Props.
+    const out = groupElements(tagsByScene([
+      tag('b', 'the van', { category: 'vehicles' }),
+      tag('a', 'map table', { category: 'props' }),
+      tag('a', 'cold tea', { category: 'props' }),
+      tag('c', 'cold tea', { category: 'props', propagated: true }),
+    ], scenes), VOCAB);
+    expect(out.categories).toEqual([
+      { key: 'props', label: 'Props', scenes: 2, elements: 3 },
+      { key: 'vehicles', label: 'Vehicles', scenes: 1, elements: 1 },
+    ]);
+    // Cast and Music were never tagged, so neither is a column.
+    expect(out.categories.map((c) => c.key)).not.toContain('music');
+    expect(out.byScene.get('a')).toEqual([{
+      category: 'props',
+      items: [
+        { text: 'map table', propagated: false, seq: expect.any(Number) },
+        { text: 'cold tea', propagated: false, seq: expect.any(Number) },
+      ],
+    }]);
+    // Each element carries its own log entry: two items, two identities.
+    const seqs = out.byScene.get('a')?.[0]?.items.map((i) => i.seq) ?? [];
+    expect(new Set(seqs).size).toBe(2);
+    expect(out.byScene.get('c')?.[0]?.items[0]?.propagated).toBe(true);
+  });
+
+  it('a scene with tags in two categories groups them in the vocabulary order', () => {
+    const out = groupElements(tagsByScene([
+      tag('a', 'SONG', { category: 'music' }),
+      tag('a', 'VESNA', { category: 'cast' }),
+    ], scenes), VOCAB);
+    expect(out.byScene.get('a')?.map((g) => g.category)).toEqual(['cast', 'music']);
+  });
+
+  it('a category whose every tag was removed loses its column', () => {
+    const first = tag('a', 'the van', { category: 'vehicles' });
+    const out = groupElements(tagsByScene([
+      first,
+      tag('b', 'map table', { category: 'props' }),
+      undo(first.seq),
+    ], scenes), VOCAB);
+    expect(out.categories.map((c) => c.key)).toEqual(['props']);
+    expect(out.byScene.has('a')).toBe(false);
+  });
+
+  it('a key the vocabulary does not hold is printed under its key, after the known ones', () => {
+    const out = groupElements(tagsByScene([
+      tag('a', 'gulls', { category: 'birds' }),
+      tag('a', 'map table', { category: 'props' }),
+    ], scenes), VOCAB);
+    expect(out.categories.map((c) => [c.key, c.label])).toEqual([['props', 'Props'], ['birds', 'birds']]);
+  });
+
+  /*
+   * THE ROW groupElements CANNOT PRODUCE: a listed category with nothing
+   * behind it. Asserted over a busy log so the check is not satisfied by an
+   * empty list.
+   */
+  it('never lists a category with zero scenes or zero elements', () => {
+    const out = groupElements(tagsByScene([
+      tag('a', 'one', { category: 'props' }),
+      tag('b', 'two', { category: 'vehicles' }),
+      tag('c', 'three', { category: 'music' }),
+      untag('c', 'three'),
+    ], scenes), VOCAB);
+    expect(out.categories.length).toBeGreaterThan(0);
+    for (const c of out.categories) {
+      expect(c.scenes, c.key).toBeGreaterThan(0);
+      expect(c.elements, c.key).toBeGreaterThan(0);
+    }
   });
 });

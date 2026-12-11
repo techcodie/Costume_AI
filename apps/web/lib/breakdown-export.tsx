@@ -49,6 +49,31 @@ export interface ExportCostume {
   described: boolean;
 }
 
+/**
+ * One category's elements on one scene, every one TAGGED BY A PERSON in Scene
+ * Studio — highlighted and categorised, never detected. `text` is what they
+ * highlighted.
+ */
+export interface ExportElementGroup {
+  category: string;
+  /** `seq` is the log entry that applied it — the element's identity. */
+  items: { text: string; propagated: boolean; seq: number }[];
+}
+
+/**
+ * A category somebody tagged in this script. ONLY those: a category nobody
+ * tagged is not in the payload, so a sheet cannot draw a column that would be
+ * blank on every row and read as "this film has none".
+ */
+export interface ExportElementCategory {
+  key: string;
+  label: string;
+  /** Scenes with at least one element of this category. Never 0. */
+  scenes: number;
+  /** Elements across the script. Never 0. */
+  elements: number;
+}
+
 export interface ExportScene {
   id: string;
   key: string;
@@ -77,6 +102,8 @@ export interface ExportScene {
   costumes: ExportCostume[];
   brief: string | null;
   analysed: boolean;
+  /** Tagged elements, grouped by category in the vocabulary's order. Empty = nobody tagged here. */
+  elements: ExportElementGroup[];
 }
 
 export interface BreakdownExport {
@@ -100,6 +127,8 @@ export interface BreakdownExport {
   scenesNotAnalysed: number;
   unresolvableSpanKeys: number;
   allEighthsMeasured: boolean;
+  /** The categories tagged in this script, in the vocabulary's order. One column each, and no others. */
+  elementCategories: ExportElementCategory[];
 }
 
 /** `3 2/8`. Mirrors `eighthsLabel` in the API — the industry's own unit. */

@@ -2887,6 +2887,8 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .bd__sheet-link { display: block; margin-top: var(--space-xs); font-family: var(--font-sans); font-size: var(--size-micro); }
 .bd__location, .bd__day, .bd__cast { max-width: 16ch; }
 .bd__costume-cell { max-width: 34ch; }
+/* A column per tagged element category. Only categories somebody tagged get one. */
+.bd__elements { max-width: 16ch; }
 .bd__pages { font-family: var(--font-mono); white-space: nowrap; }
 
 /* A secondary fact on its own line: provenance, an eighths figure, a carried
@@ -4529,17 +4531,29 @@ th.spec-table__base-col { background: var(--rule-strong); }
   letter-spacing: .7px; color: var(--ink-tertiary);
 }
 .tagbar__hint { font-size: var(--size-micro); color: var(--ink-tertiary); }
-.tagbar__tags { list-style: none; margin: var(--space-md) 0; padding: 0; display: grid; gap: 3px; }
-.tagbar__tags li { display: flex; gap: var(--space-md); align-items: baseline; flex-wrap: wrap; }
-.tagbar__tag-cat {
-  font-family: var(--font-mono); font-size: var(--size-micro);
-  background: var(--accent); color: var(--on-accent);
-  padding: 1px 6px; border-radius: var(--radius-sharp);
+/* The scene's tags, one row per category: the label, then a chip per element. */
+.tagbar__groups { display: grid; gap: var(--space-sm); margin: var(--space-md) 0; }
+.tagbar__group { display: flex; gap: var(--space-md); align-items: baseline; flex-wrap: wrap; }
+.tagbar__group-label {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-label);
+  min-width: 12ch;
+}
+.tagbar__tags { list-style: none; margin: 0; padding: 0; display: flex; gap: var(--space-sm); flex-wrap: wrap; }
+.tagbar__tag {
+  display: inline-flex; gap: var(--space-sm); align-items: baseline;
+  background: var(--inset); border: 1px solid var(--rule-soft);
+  padding: 1px 7px; border-radius: var(--radius-sharp);
 }
 .tagbar__tag-text { font-size: var(--size-micro); color: var(--ink-body); }
 .tagbar__tag-prop {
   font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
 }
+.tagbar__untag {
+  background: none; border: none; padding: 0; cursor: pointer;
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  text-decoration: underline;
+}
+.tagbar__untag:disabled { cursor: not-allowed; opacity: .6; }
 .tagbar__cats { display: flex; gap: var(--space-sm); flex-wrap: wrap; margin-top: var(--space-md); }
 .tagbar__cat {
   font-family: var(--font-mono); font-size: var(--size-micro);
@@ -4547,11 +4561,15 @@ th.spec-table__base-col { background: var(--rule-strong); }
   border-radius: var(--radius-sharp); cursor: pointer; color: var(--ink-body);
   display: inline-flex; gap: var(--space-sm); align-items: center;
 }
+.tagbar__cat.is-tagged { color: var(--ink); border-color: var(--rule-strong); }
 .tagbar__cat.is-chosen { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.tagbar__count { font-family: var(--font-mono); opacity: .7; }
+/* Waiting for a span to be selected: readable, not pressable. */
+.tagbar__cat:disabled { opacity: .6; cursor: not-allowed; }
 /* Visible and unselectable — the same rule the sidebar follows for unbuilt
-   pages. A user seeing only Music learns nothing; seeing Props greyed out
-   learns where this is going. */
-.tagbar__cat:disabled { opacity: .38; cursor: not-allowed; }
+   pages. Fainter than a category that is only waiting for a selection, so the
+   two cannot be mistaken for each other. */
+.tagbar__cat.is-soon { opacity: .38; }
 .tagbar__soon {
   font-size: 9px; letter-spacing: .5px; border: 1px solid var(--rule);
   padding: 0 3px; border-radius: var(--radius-sharp);

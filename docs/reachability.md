@@ -23,7 +23,7 @@ person can touch.
 | Where an added scene's number comes from | `GET /operations/preview` | `/scene` — shown live in the add form |
 | Approve a scene | `POST /operations` kind `approve` | `/scene` — per-card Approve |
 | Revert any edit | `POST /operations` kind `undo` | `/history` — Revert per entry |
-| Tag a span (Music) | `POST /operations` kind `tag` | `/scene` — select text in the panel, TagBar |
+| Tag a span (any of the thirteen categories) | `POST /operations` kind `tag` | `/scene` — select text in the panel, TagBar |
 | Tag propagation offer | `GET /tags/propagate` | `/scene` — offer appears after a tag; Accept |
 | Switch drafts | `GET /v1/projects/:id/scripts` | `/scene` — DraftPicker |
 | Re-parse with the current parser | `PATCH /reparse` | `/scene` — StaleBanner, only when the breakdown is stale |
