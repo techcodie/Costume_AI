@@ -11,14 +11,14 @@
  *
  *   fake       the deterministic fake (the default outside production)
  *   compat     the OpenAI-compatible service (providers/compat.ts)
- *   anthropic  Claude, at the capability's own model and effort
- *   openai     ALSO Claude. The OpenAI adapter is the breakdown's test bench;
+ *   anthropic  Anthropic, at the capability's own model and effort
+ *   openai     ALSO Anthropic. The OpenAI adapter is the breakdown's test bench;
  *              these capabilities were built on Anthropic (D13) and have no
  *              OpenAI path, so LLM_PROVIDER=openai leaves them where they were.
  *
  * The capability's checks (capabilities.ts, video-analysis.ts) run on the
  * answer whichever service gave it — a citation outside the sources is
- * refused from Groq exactly as from Claude.
+ * refused from Groq exactly as from Anthropic.
  */
 import { defaultProviderName, type ProviderName } from './provider.js';
 import type { Capability } from './capabilities.js';

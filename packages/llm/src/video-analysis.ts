@@ -357,7 +357,7 @@ export async function runVideoScript(input: VideoScriptInput, signal?: AbortSign
  * never writes them: a tag is what a person said, this is what a model saw,
  * and the page shows each under its own name.
  *
- * Pictures go only to a model that reads them: Claude on Anthropic, or the
+ * Pictures go only to a model that reads them: Anthropic's, or the
  * compatible service's LLM_VISION_MODEL. With none, the call throws
  * VisionUnavailableError before anything is sent, and the route says so.
  *

@@ -169,7 +169,7 @@ export function checkResearchAnswer(json: unknown, labels: readonly string[]): {
   return problems.length > 0 ? { ok: false, problems } : { ok: true, value: { paragraphs, unanswerable: raw.unanswerable } };
 }
 
-/** Ask the active text model (Claude Sonnet 5.5 on Anthropic) to answer from these sources (at most 12, labelled S1…). */
+/** Ask the active text model (claude-sonnet-5-5 on Anthropic) to answer from these sources (at most 12, labelled S1…). */
 export async function runResearchAnswer(question: string, sources: readonly ResearchSourceInput[], signal?: AbortSignal): Promise<CapabilityOutcome<ResearchAnswer>> {
   const labels = sources.map((s) => s.label);
   const call = await completeStructured({
@@ -273,7 +273,7 @@ export function checkAskReply(json: unknown, hrefs: ReadonlySet<string>): { ok: 
   };
 }
 
-/** Ask the active text model (Claude Haiku 5.5 on Anthropic) a question about the app, from the app's guides only. */
+/** Ask the active text model (claude-haiku-5-5 on Anthropic) a question about the app, from the app's guides only. */
 export async function runAskReply(message: string, history: readonly AskTurn[], guide: AskGuide, signal?: AbortSignal): Promise<CapabilityOutcome<AskReply & { droppedGoTo: string | null }>> {
   const call = await completeStructured({
     capability: ASK_REPLY,

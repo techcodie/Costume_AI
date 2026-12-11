@@ -13,7 +13,7 @@
  * research notes, the inspiration board and every production's glossary —
  * and what it finds is labelled as found, not written: no AI chose or worded
  * it. "Write an answer with Costume AI" sends the question and the twelve best
- * sources to the studio's text model (`research.answer`; Claude Sonnet 5.5 on
+ * sources to the studio's text model (`research.answer`; claude-sonnet-5-5 on
  * Anthropic, LLM_MODEL under LLM_PROVIDER=compat); the answer is shown under
  * "Written by <model> from N of your sources", every paragraph with chips
  * naming the sources it rests on. When the library does not answer the

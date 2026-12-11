@@ -446,7 +446,7 @@ export async function completeJsonAnthropic(input: {
   maxOutputTokens: number;
   effort: Effort;
   /**
-   * Pictures for the model to read, each after its label. Every current Claude
+   * Pictures for the model to read, each after its label. Every current Anthropic
    * model reads pictures, so there is no "cannot see" branch here; the
    * compatible adapter has one (providers/compat.ts).
    */
