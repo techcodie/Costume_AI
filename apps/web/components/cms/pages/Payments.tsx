@@ -229,12 +229,20 @@ export function PlansEditor({ d, reload }: { d: AdminPaymentsAnswer; reload: () 
   );
 }
 
+/** What an extra is, as its row and its form say: space, a seat by the month, or a pack of credits. */
+function extraWords(e: AdminExtra): { line: string; sub: string; per: boolean } {
+  if (e.kind === 'addon') return { line: `Storage add-on · ${e.storageGb ?? 0} GB · ${rs(e.priceMinor)} a month`, sub: `${e.storageGb ?? 0} GB of storage, a month; a year is ten months’ price`, per: true };
+  if (e.kind === 'seat') return { line: `Designer seat · ${rs(e.priceMinor)} a month`, sub: 'One more team seat, a month; a year is ten months’ price', per: true };
+  if (e.kind === 'viewer') return { line: `Viewer seat · ${rs(e.priceMinor)} a month`, sub: 'One viewer seat, a month; a year is ten months’ price', per: true };
+  return { line: `Credit pack · ${fmt(e.credits ?? 0)} credits · ${rs(e.priceMinor)}`, sub: `${fmt(e.credits ?? 0)} credits`, per: false };
+}
+
 function ExtrasEditor({ d, reload }: { d: AdminPaymentsAnswer; reload: () => void }): React.ReactElement {
   const { open, toast } = useLayer();
   const edit = (e: AdminExtra): void => open(
-    <FormModal title={`Edit ${e.name}`} sub={e.kind === 'addon' ? `${e.storageGb ?? 0} GB of storage, a month; a year is ten months’ price` : `${fmt(e.credits ?? 0)} credits`} testId="cms-extra-form"
+    <FormModal title={`Edit ${e.name}`} sub={extraWords(e).sub} testId="cms-extra-form"
       fields={[
-        { k: 'name', l: 'Name', half: true }, { k: 'price', l: e.kind === 'addon' ? 'Price a month (₹, before GST)' : 'Price (₹, before GST)', half: true },
+        { k: 'name', l: 'Name', half: true }, { k: 'price', l: extraWords(e).per ? 'Price a month (₹, before GST)' : 'Price (₹, before GST)', half: true },
         { k: 'description', l: 'Description', half: true }, { k: 'badge', l: 'Ribbon (blank for none)', half: true },
         { k: 'offered', l: 'Offered to studios', t: 'toggle', half: true }, { k: 'reason', l: 'Reason (kept in the audit log)', half: true },
       ]}
@@ -254,11 +262,11 @@ function ExtrasEditor({ d, reload }: { d: AdminPaymentsAnswer; reload: () => voi
   );
   return (
     <>
-      <h4 className={cx('ch')} style={{ marginTop: 18 }}>Add-ons and credit packs</h4>
+      <h4 className={cx('ch')} style={{ marginTop: 18 }}>Add-ons, seats and credit packs</h4>
       <div className={cx('lst')} data-testid="cms-extras">
         {d.extras.map((e) => (
           <div key={e.key} className={cx('li')} data-testid="cms-extra" data-extra={e.key}>
-            <div><b>{e.name}</b><small>{e.kind === 'addon' ? `Storage add-on · ${e.storageGb ?? 0} GB · ${rs(e.priceMinor)} a month` : `Credit pack · ${fmt(e.credits ?? 0)} credits · ${rs(e.priceMinor)}`}{e.badge === null ? '' : ` · “${e.badge}”`}</small></div>
+            <div><b>{e.name}</b><small>{extraWords(e).line}{e.badge === null ? '' : ` · “${e.badge}”`}</small></div>
             <span className={cx('sp')} />
             <Chip t={e.offered ? 'Offered' : 'Not offered'} tone={e.offered ? 'g' : 'a'} />
             <Btn c="g" i="pen" onClick={() => edit(e)} testId="cms-extra-edit">Edit</Btn>

@@ -11,7 +11,10 @@
  *     webhook and the handler report it: the balance is the ledger's sum and
  *     the ledger holds one entry; the GST invoice names the credits;
  *   - a custom amount says what it buys, at the server's own rate;
- *   - a storage add-on adds its space for the cycle chosen.
+ *   - a storage add-on adds its space for the cycle chosen;
+ *   - a designer seat is bought the same way and the Team box counts it;
+ *     sir's "Estimate your month" prices each plan by his sum, from the
+ *     catalogue's prices, and names the cheapest.
  *
  * Rows are found by identity (data-pack, data-addon, data-entry); every read waits.
  */
@@ -118,5 +121,45 @@ test.describe('Payments: the wallet and add-ons', () => {
     expect(running).toEqual([{ gb: 10, cycle: 'yearly' }]);
     await page.goto('/plans');
     await expect(page.getByTestId('plans-period')).toContainText('Storage includes 10 GB of add-ons.');
+  });
+
+  test('a designer seat is bought like space and counted; the estimate prices sir’s sliders by his sum', async ({ page, context }) => {
+    test.setTimeout(120_000);
+    await setPayments(true);
+    const org = await ownedOrg('pay-seat');
+    await useSession(context, org);
+    await page.goto('/payments');
+    await pageReady(page);
+    await saveBillingProfile(page);
+    // His price list: a designer seat ₹299 a month, a viewer seat ₹99, a guest free.
+    await expect(page.locator('[data-testid="addon"][data-addon="designer_seat"] [data-testid="addon-price"]')).toHaveText('₹299');
+    await expect(page.locator('[data-testid="addon"][data-addon="viewer_seat"] [data-testid="addon-price"]')).toHaveText('₹99');
+    await expect(page.getByTestId('price-guest')).toContainText('Free');
+
+    // The sliders start at what this studio uses: nothing past Starter, so Starter is the best fit.
+    await expect(page.getByTestId('estimate-best')).toHaveAttribute('data-plan', 'starter');
+    await expect(page.getByTestId('estimate-extras')).toContainText('Starter covers all of this with no extras.');
+    // His opening sliders: 40 images, 5 seats, 15 GB. Starter ₹2,904, Studio ₹1,998 (50 credits at 499/50), Production House ₹7,999.
+    await page.getByTestId('estimate-images').fill('40');
+    await page.getByTestId('estimate-seats').fill('5');
+    await page.getByTestId('estimate-gb').fill('15');
+    await expect(page.getByTestId('estimate-images-value')).toHaveText('40');
+    await expect(page.locator('[data-testid="estimate-plan"][data-plan="starter"]')).toHaveAttribute('data-total', '290400');
+    await expect(page.locator('[data-testid="estimate-plan"][data-plan="plus"]')).toHaveAttribute('data-total', '199800');
+    await expect(page.locator('[data-testid="estimate-plan"][data-plan="platinum"]')).toHaveAttribute('data-total', '799900');
+    await expect(page.getByTestId('estimate-best')).toHaveAttribute('data-plan', 'plus');
+    await expect(page.getByTestId('estimate-extras')).toContainText('On Studio you add: 50 top-up credits · ₹499.');
+    await expect(page.getByTestId('estimate-extras')).toContainText('Images need 200 credits a month');
+
+    // The Studio trial's five seats, one taken by the owner; a designer seat bought makes six.
+    await expect(page.getByTestId('seats-line')).toHaveText('Seats in use: 1 of 5');
+    await page.getByTestId('seat-add').click();
+    await expect(page.getByTestId('payments-said')).toContainText('Paid. A designer seat is added to the studio for a month.', { timeout: 30_000 });
+    await expect(page.getByTestId('seats-line')).toHaveText('Seats in use: 1 of 6');
+    await expect(page.getByTestId('addon-running')).toHaveCount(1);
+    await expect(page.getByTestId('addon-running')).toContainText('+1 designer seat');
+    const running = await withOwner(async (sql) => (await sql<{ gb: number; seats: number; viewers: number; cycle: string }[]>`
+      select storage_gb as gb, seats, viewers, cycle from org_addons where org_id = ${org.orgId}::uuid`));
+    expect(running).toEqual([{ gb: 0, seats: 1, viewers: 0, cycle: 'monthly' }]);
   });
 });

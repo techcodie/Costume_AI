@@ -4,23 +4,25 @@
  * SIR'S 10 DECEMBER PAYMENTS, on the studio's own wallet and payments (0192).
  *
  * His "Wallet · pay as you go": the balance and what it draws, a top-up from
- * his three packs or an amount of one's own, recent activity, his price list,
- * storage added to the plan, and this month's allowance. Every figure is the
+ * his three packs or an amount of one's own, recent activity, his price list
+ * (images, team seats, space), "Estimate your month", storage added to the
+ * plan, the team's seats, and this month's image credits. Every figure is the
  * server's, read again after a payment.
  *
- * A top-up or an add-on is a Razorpay order the server opens; the wallet is
- * credited, or the space added, only when the server has checked Razorpay's
- * signature (here, or by the webhook). Until payments are switched on, the
- * buttons say why and nothing is charged.
+ * A top-up or an add-on (space, a designer seat or a viewer seat) is a
+ * Razorpay order the server opens; the wallet is credited, or the space or
+ * seat added, only when the server has checked Razorpay's signature (here, or
+ * by the webhook). Until payments are switched on, the buttons say why and
+ * nothing is charged.
  *
  * ── WHERE IT IS NOT HIS, AND WHY ──
  *
- *   - His seats (designer, viewer, guest) are not offered: the app has no
- *     paid seats, so none is priced or sold.
  *   - His "Variation" and "HD export" credits are not listed: only a new
  *     image costs credits here, so only that is priced.
- *   - His "Estimate your month" sliders are not drawn: they price seats and
- *     credits the app does not sell that way.
+ *   - His guest is "review a shared look for 7 days"; a guest here is invited
+ *     to one production and stays until removed, so the row says that.
+ *   - His Team box draws initials of the people in seats; this one counts
+ *     them, and the people are on Settings › Team.
  */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -28,19 +30,20 @@ import { useState } from 'react';
 
 import { isOff, useFeatures } from '../../lib/features';
 import {
-  PURPOSE_WORDS, STATUS_WORDS, creditsDelta, creditsForCustom, minorOfRupees,
+  PURPOSE_WORDS, STATUS_WORDS, addedWords, creditsDelta, creditsForCustom, estimatePlans, estimatePrices, minorOfRupees,
   type Addon, type ExtrasAnswer, type PaymentRow, type WalletAnswer,
 } from '../../lib/payments';
-import { dayWords, gbUsed, rupeesMinor, rupeesShort, type Cycle, type UsageAnswer } from '../../lib/plans';
+import { dayWords, gbUsed, limitWords, rupeesMinor, rupeesShort, type Cycle, type PlansAnswer, type UsageAnswer } from '../../lib/plans';
 import { payWaiting, startAndPay, type PayOutcome } from '../../lib/razorpay-checkout';
 import { FeatureOff } from '../FeatureOff';
+import { EstimateMonth } from './EstimateMonth';
 
 type Said = { ok: boolean; text: string } | null;
 
 const per = (cycle: Cycle): string => (cycle === 'yearly' ? 'a year' : 'a month');
 
-export function PaymentsApp({ wallet, extras, usage, payments }: {
-  wallet: WalletAnswer; extras: ExtrasAnswer; usage: UsageAnswer | null; payments: PaymentRow[] | null;
+export function PaymentsApp({ wallet, extras, usage, plans, payments }: {
+  wallet: WalletAnswer; extras: ExtrasAnswer; usage: UsageAnswer | null; plans: PlansAnswer | null; payments: PaymentRow[] | null;
 }): React.ReactElement {
   const router = useRouter();
   const features = useFeatures();
@@ -76,18 +79,20 @@ export function PaymentsApp({ wallet, extras, usage, payments }: {
     setBusy(true);
     setSaid(null);
     const outcome = await startAndPay('/api/billing/addons', { key: a.key, cycle });
-    finish(outcome, `Paid. ${a.name} is added to your storage for ${cycle === 'yearly' ? 'a year' : 'a month'}.`);
+    const term = cycle === 'yearly' ? 'a year' : 'a month';
+    finish(outcome, a.kind === 'addon' ? `Paid. ${a.name} is added to your storage for ${term}.` : `Paid. A ${a.kind === 'seat' ? 'designer' : 'viewer'} seat is added to the studio for ${term}.`);
   };
 
   const planGb = usage?.limits.storageGb ?? null;
   const images = Math.floor(wallet.credits / wallet.creditsPerImage);
+  const designerSeat = extras.seats.find((e) => e.kind === 'seat') ?? null;
 
   return (
     <div className="pay" data-testid="payments">
       <header className="pay__hd">
         <div>
           <small>PAYMENTS</small>
-          <h2>Credits and space</h2>
+          <h2>Credits, seats and space</h2>
           <p>See what each part of the studio costs, and top up when you need to.</p>
         </div>
         <nav className="pay__seg" aria-label="Payments">
@@ -154,6 +159,11 @@ export function PaymentsApp({ wallet, extras, usage, payments }: {
             <h4>Price list</h4>
             <div className="pay__gh">Image generation · past the plan’s allowance</div>
             <div className="pay__rw"><div><b>An image</b><small>One generated image, look or hairstyle</small></div><div className="pay__pr"><b data-testid="price-image">{wallet.creditsPerImage} credits</b><small>from the wallet</small></div></div>
+            <div className="pay__gh">Team members · per seat, per month</div>
+            {extras.seats.length === 0 ? <p className="know__hint" data-testid="seats-none">No seat is offered just now.</p> : extras.seats.map((a) => (
+              <AddonRow key={a.key} a={a} disabled={!open || busy} onBuy={(cycle) => { void buyAddon(a, cycle); }} />
+            ))}
+            <div className="pay__rw" data-testid="price-guest"><div><b>Guest</b><small>Invited to one production, to review it</small></div><div className="pay__pr"><b>Free</b></div></div>
             <div className="pay__gh">Space · added to your plan</div>
             {extras.addons.length === 0 ? <p className="know__hint" data-testid="addons-none">No storage add-on is offered just now.</p> : extras.addons.map((a) => (
               <AddonRow key={a.key} a={a} disabled={!open || busy} onBuy={(cycle) => { void buyAddon(a, cycle); }} />
@@ -172,24 +182,53 @@ export function PaymentsApp({ wallet, extras, usage, payments }: {
             {extras.running.length === 0 ? null : (
               <ul className="pay__log" data-testid="addons-running">
                 {extras.running.map((r) => (
-                  <li key={r.id} data-testid="addon-running" data-addon={r.id}><span>{r.name} · {r.cycle === 'yearly' ? 'yearly' : 'monthly'}</span><em>until {dayWords(r.endsAt)}</em><b>+{r.storageGb} GB</b></li>
+                  <li key={r.id} data-testid="addon-running" data-addon={r.id}><span>{r.name} · {r.cycle === 'yearly' ? 'yearly' : 'monthly'}</span><em>until {dayWords(r.endsAt)}</em><b>{addedWords(r)}</b></li>
                 ))}
               </ul>
             )}
           </section>
 
-          <section className="pay__box" aria-label="Images this month" data-testid="allowance">
-            <h4>Images this month</h4>
+          <section className="pay__box" aria-label="Team" data-testid="team">
+            <h4>Team</h4>
+            {usage === null ? <p className="tlib__error" role="alert">The studio’s seats could not be read just now.</p> : (
+              <>
+                <p data-testid="seats-line">Seats in use: {usage.seats.used.toLocaleString('en-IN')} of {usage.seats.allowed === null ? 'unlimited' : usage.seats.allowed.toLocaleString('en-IN')}</p>
+                <p className="know__hint" data-testid="seats-note">
+                  {usage.seats.allowed === null ? `${usage.plan.name} limits no seats.` : usage.seats.used >= usage.seats.allowed
+                    ? `No seat is free${usage.seats.used > usage.seats.allowed ? ', and nobody is removed for it' : ''}.`
+                    : `${limitWords(usage.seats.allowed - usage.seats.used, 'seat')} left.`}
+                  {' '}{usage.seats.team.toLocaleString('en-IN')} in a team seat, {usage.seats.viewers.toLocaleString('en-IN')} {usage.seats.viewers === 1 ? 'viewer' : 'viewers'}
+                  {usage.seats.viewerSeats > 0 ? ` (${usage.seats.viewerSeats.toLocaleString('en-IN')} viewer ${usage.seats.viewerSeats === 1 ? 'seat' : 'seats'} bought)` : ''}; a viewer with no viewer seat takes a team seat.
+                  {designerSeat === null ? '' : ` Extra designer seats ${rupeesShort(designerSeat.monthlyMinor)} a month.`}
+                </p>
+              </>
+            )}
+            {designerSeat === null ? null : (
+              <button type="button" className="button button--ghost button--sm pay__go" disabled={!open || busy} onClick={() => { void buyAddon(designerSeat, 'monthly'); }} data-testid="seat-add">Add a seat</button>
+            )}
+          </section>
+
+          <section className="pay__box" aria-label="Image credits this month" data-testid="allowance">
+            <h4>Image credits this month</h4>
             {usage === null ? <p className="tlib__error" role="alert">The plan’s allowance could not be read just now.</p> : (
               <>
-                <p data-testid="allowance-line">{usage.usage.generations.toLocaleString('en-IN')} of {usage.limits.generations.toLocaleString('en-IN')} on {usage.plan.name}</p>
-                <p className="know__hint">The plan’s allowance is used first and refreshes on {dayWords(usage.usage.periodEnd)}. Wallet credits are used after it.</p>
+                <p data-testid="allowance-line">{usage.usage.credits.toLocaleString('en-IN')} of {usage.limits.credits.toLocaleString('en-IN')} image credits on {usage.plan.name}</p>
+                <p className="know__hint">{usage.creditsPerImage} credits an image. The plan’s credits are used first and refresh on {dayWords(usage.usage.periodEnd)}. Wallet credits are used after them.</p>
               </>
             )}
             <Link className="button button--ghost button--sm" href="/plans">Compare plans</Link>
           </section>
         </div>
       </div>
+
+      {plans === null ? <p className="tlib__error" role="alert" data-testid="estimate-unread">The plans could not be read just now, so the month cannot be estimated.</p> : (
+        <EstimateMonth
+          plans={estimatePlans(plans)}
+          prices={estimatePrices(extras, wallet.packs)}
+          creditsPerImage={wallet.creditsPerImage}
+          start={usage === null ? { images: 40, seats: 5, gb: 15 } : { images: usage.usage.generations, seats: usage.seats.used, gb: Math.ceil(usage.usage.storageBytes / 1024 ** 3) }}
+        />
+      )}
 
       <section className="pay__box" aria-label="Your payments" data-testid="payments-list">
         <h4>Your payments</h4>
@@ -221,7 +260,7 @@ function AddonRow({ a, disabled, onBuy }: { a: Addon; disabled: boolean; onBuy: 
   const price = cycle === 'yearly' ? a.yearlyMinor : a.monthlyMinor;
   return (
     <div className="pay__rw" data-testid="addon" data-addon={a.key}>
-      <div><b>{a.name}</b><small>{a.description ?? `${a.storageGb ?? 0} GB more storage`}</small></div>
+      <div><b>{a.name}</b><small>{a.description ?? (a.kind === 'addon' ? `${a.storageGb ?? 0} GB more storage` : a.kind === 'seat' ? 'A designer seat' : 'A viewer seat')}</small></div>
       <div className="pay__pr">
         <b data-testid="addon-price">{rupeesShort(price)}</b><small>{per(cycle)}</small>
         <select className="phx__input" value={cycle} onChange={(e) => setCycle(e.target.value === 'yearly' ? 'yearly' : 'monthly')} aria-label={`${a.name}: monthly or yearly`} data-testid="addon-cycle">
