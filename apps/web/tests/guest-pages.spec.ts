@@ -240,6 +240,9 @@ test('a production guest’s My Space page holds its side menu’s subjects, and
     for (const slug of empty) {
       const r = await page.goto(`/studio/${slug}`);
       expect(r?.status(), `/studio/${slug}, where this guest has nothing, is drawn as a page`).toBe(404);
+      // …and the 404 says what it means, with the way back, rather than "This page could not be found".
+      await expect(page.getByTestId('studio-group-not-open')).toBeVisible();
+      await expect(page.getByTestId('studio-group-not-open').getByRole('link', { name: 'Go to My Space' })).toHaveAttribute('href', '/studio/my-space');
     }
     await eachOpens(page, links);
   } finally { await close(); }

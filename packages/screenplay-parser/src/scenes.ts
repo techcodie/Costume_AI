@@ -236,6 +236,19 @@ export function assembleScenes(doc: ExtractedDocument, ctx: AssembleContext): Sc
     }
   }
 
+  /**
+   * One line's PITCH, in points: the smallest gap between baselines that
+   * recurs — a wrapped paragraph's second line sits exactly this far below its
+   * first. Not the modal `leading` above: in a short document the commonest
+   * gap is the BLANK LINE between paragraphs (two lines), and a wrap test that
+   * took that for one line would join a heading to the action under it.
+   * Three sightings at least, and 6pt at least, so baseline jitter is not it.
+   */
+  let pitch = 0;
+  for (const [gap, count] of gapCounts) {
+    if (count >= 3 && gap >= 6 && (pitch === 0 || gap < pitch)) pitch = gap;
+  }
+
   /*
    * WHAT A PAGE IS WORTH, for this document. Derived where the format states
    * its paper, the 55-line convention where it does not. See linesPerPage.
@@ -360,7 +373,10 @@ export function assembleScenes(doc: ExtractedDocument, ctx: AssembleContext): Sc
         + 'format that did not declare it — see scenes.ts.',
       );
     }
-    const slug = collapseWhitespace(decision?.match.slug ?? head.text);
+    const printed = collapseWhitespace(decision?.match.slug ?? head.text);
+    // A heading too long for one line continues on the next — see headingWrap.
+    const wrap = parseHeading(printed).time === null ? headingWrap(head, lines[lineStart + 1], pitch) : null;
+    const slug = wrap === null ? printed : collapseWhitespace(`${printed} ${wrap.text}`);
     const parsed = parseHeading(slug);
 
     // --- time of day, per the three-class rule -----------------------------
@@ -410,7 +426,8 @@ export function assembleScenes(doc: ExtractedDocument, ctx: AssembleContext): Sc
     }
     if (intercutWith.length > 0 && sceneKind === 'standard') sceneKind = 'intercut';
 
-    const bodyLines = lines.slice(lineStart + 1, lineEnd + 1).filter(isBodyLine);
+    // The heading's wrapped second line is part of the heading, not the first line of action.
+    const bodyLines = lines.slice(lineStart + 1 + (wrap === null ? 0 : 1), lineEnd + 1).filter(isBodyLine);
     const body = bodyLines.map((l) => l.text).join('\n');
 
     const charStart = lineOffsets[lineStart] ?? 0;
@@ -547,6 +564,37 @@ export function wholeDocumentScene(doc: ExtractedDocument): Scene[] {
       confidence: 0,
     },
   ];
+}
+
+/**
+ * A SCENE HEADING TOO LONG FOR ONE LINE WRAPS ONTO THE NEXT, as every paragraph
+ * in a screenplay does at the right margin. Final Draft and its peers break
+ * `INT. HAVELI - COURTYARD DECORATED FOR THE SANGEET - NIGHT` after a word and
+ * set the rest directly beneath, at the heading's own left edge, in capitals.
+ * Read as one line, the scene loses its time of day and the rest of its
+ * location, and the second line reads as the first line of action. Found by a
+ * 60-scene stress script on 11 Dec 2026.
+ *
+ * The continuation is recognised by geometry, never by what it says:
+ *   - the very next line, on the same page, ONE line pitch below. A heading
+ *     is always followed by a blank line before its action — two pitches — so
+ *     a line at one pitch is still the heading's paragraph;
+ *   - at the heading's own left edge, within one character;
+ *   - typed as action by the layout pass, and in capitals;
+ *   - and the caller only asks when the heading as printed has no time of day,
+ *     so a complete heading (`INT. ROOM - NIGHT`) never absorbs anything.
+ * Formats without geometry (fdx, fountain, text) carry a heading as one
+ * paragraph or one line, never wrapped, and have no x — so they never match.
+ */
+function headingWrap(head: ClassifiedLine, next: ClassifiedLine | undefined, pitch: number): ClassifiedLine | null {
+  if (next === undefined || head.x === null || next.x === null || pitch <= 0) return null;
+  if (next.page !== head.page || next.type !== 'action') return null;
+  const dy = next.y - head.y;
+  if (dy < pitch * 0.75 || dy > pitch * 1.25) return null;
+  // One character of a 12pt monospace face is 7.2pt: 0.6 of the font size.
+  if (Math.abs(next.x - head.x) > (head.fontSize ?? 12) * 0.6) return null;
+  if (!/[A-Z]/.test(next.text) || next.text !== next.text.toUpperCase()) return null;
+  return next;
 }
 
 function isBodyLine(line: ClassifiedLine): boolean {

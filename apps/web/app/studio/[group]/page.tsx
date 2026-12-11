@@ -55,6 +55,7 @@ export default async function StudioGroupPage({ params }: { params: Promise<{ gr
   if (session === null) return <PageShell active={`studio-${g.slug}`} title={g.n} crumb="Not signed in"><NoSession /></PageShell>;
   const me = await apiFetch<SidebarMe>(session, '/v1/me').then((r) => (r.ok ? r.body : null)).catch(() => null);
   const shown = forAccount(g, me, site);
+  /* A section with nothing in it for this account is not a page (404), and says so in words — see not-found.tsx. */
   if (shown === null) notFound();
   let counts: NavCounts | null = null;
   /* His content-type strip, on My Space and Content Studio as his file draws it. */

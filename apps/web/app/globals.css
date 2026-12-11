@@ -687,7 +687,7 @@ a.button {
 /* Tall enough for the content, which is the whole point of dropping the
    thumbnail. 236px clipped the slug on a three-line heading — visible the
    first time a real breakdown rendered. */
-.strip__runway { position: relative; height: 288px; }
+.strip__runway { position: relative; height: 300px; }
 .strip__slot { position: absolute; top: 0; height: 100%; }
 
 /* ── scene card ─────────────────────────────────────────────────────────── */
@@ -745,11 +745,32 @@ a.button {
 .scene-card__eighths-source.is-estimated { color: var(--warn-ink); }
 .scene-card__eighths-source.is-unknown { color: var(--ink-tertiary); }
 
-.scene-card__cast { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-top: auto; }
+/* A CROWD SCENE STAYS INSIDE ITS CARD. The card has a fixed height (the strip
+   is a row of equal slots), and a scene with nineteen speakers pushed its names
+   out of the bottom of the card and squeezed its heading to nothing — found by
+   a 60-scene stress script on 11 Dec, and it is what a real wedding or
+   courtroom scene does. So the heading, facts and buttons keep their size, and
+   the names take what is left: one row per name at most, two rows of names,
+   clipped inside the card. Past two names the card keeps ONE row of names and
+   a count line says how many speak — whole rows only, never a half-cut chip. */
+.scene-card > * { flex-shrink: 0; }
+.scene-card > .scene-card__cast {
+  flex-shrink: 1; min-height: 0; margin-top: auto; overflow: hidden;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+}
 .scene-card__cue {
   font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .4px;
   color: var(--ink-body); background: var(--inset); border: 1px solid var(--rule);
   padding: 1px 5px; border-radius: var(--radius-sharp);
+  display: inline-block; vertical-align: top; max-width: 100%;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  margin: 0 var(--space-sm) var(--space-sm) 0;
+}
+.scene-card > .scene-card__cast--crowd { -webkit-line-clamp: 1; line-clamp: 1; }
+.scene-card__castcount {
+  margin: 0; font-family: var(--font-mono); font-size: var(--size-micro);
+  letter-spacing: .3px; color: var(--ink-tertiary);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 /* Heard, not seen — needs no costume. */
 .scene-card__cue.is-voice { color: var(--ink-tertiary); background: transparent; border-style: dashed; }
@@ -1341,6 +1362,17 @@ a.button {
 /* minmax(0, 1fr): a bare 1fr grows to its widest child, and on a phone the three panes ran past their frame (the UI
    sweep, 9 December 2026). */
 @media (max-width: 1280px) { .editor__panes { grid-template-columns: minmax(0, 1fr); } }
+/* …and a wide window is not a wide editor. The three panes need about 750px; beside the side menu and the Connected
+   column the editor is about 710px on a 1366px laptop, so the controls ran 41px out of its right edge (the UI audit,
+   11 December 2026). Measured on the editor itself: narrower than the panes need, the controls go under the other two. */
+.editor { container-type: inline-size; container-name: costume-editor; }
+@container costume-editor (max-width: 820px) {
+  .editor__panes { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .editor__panes > .editor__controls { grid-column: 1 / -1; }
+}
+@container costume-editor (max-width: 560px) {
+  .editor__panes { grid-template-columns: minmax(0, 1fr); }
+}
 
 .editor__list { display: flex; flex-direction: column; gap: var(--space-sm); }
 .editor__empty {

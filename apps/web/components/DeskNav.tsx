@@ -97,7 +97,7 @@ export function DeskNav({ active, workshop, counts }: {
         <div className="sidebar__profile desk__profile" data-testid="desk-profile">
           <span className="sidebar__avatar" aria-hidden="true">{workshop.trim().charAt(0).toUpperCase()}</span>
           <span className="sidebar__profile-info">
-            <b className="sidebar__profile-name" data-testid="desk-profile-name">{workshop}</b>
+            <b className="sidebar__profile-name" data-testid="desk-profile-name" title={workshop}>{workshop}</b>
             <span className="sidebar__profile-meta"><span className="sidebar__role">Workshop</span></span>
           </span>
           <button type="button" className="button button--ghost button--sm" disabled={!hydrated} data-testid="desk-sign-out"

@@ -1334,6 +1334,12 @@ textarea.tgl__input { min-height: 68px; resize: vertical; }
 .desk__gate-member a { color: var(--accent); font-weight: 600; }
 .desk__enter { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-md); }
 .desk__profile .button { margin-left: auto; flex: 0 0 auto; }
+/* A workshop's name takes two lines before it is cut: "Vesna Tailoring" lost its last letters to 3px at 1366 (the UI
+   audit, 11 December 2026), and a name is the one thing on the desk a tailor reads as theirs. Whole in its tooltip. */
+.desk__profile .sidebar__profile-name {
+  white-space: normal; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+}
 .desk__topbar { margin-bottom: var(--space-md); }
 .desk__crumbs { margin: 0 0 var(--space-xs); font-size: 12.5px; color: var(--ink-tertiary); display: flex; gap: 6px; flex-wrap: wrap; }
 .desk__crumbs a { color: var(--highlight-ink); text-decoration: none; }
