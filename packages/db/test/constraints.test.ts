@@ -12747,7 +12747,9 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['billing_profiles', 'pin', 'billing_profiles_pin_shape'],
     ['invoice_sequences', 'last_number', 'invoice_sequences_number_range'],
     ['invoices', 'number', 'invoices_number_shape'],
-    ['invoices', 'plan', 'invoices_plan_valid'],
+    // invoices.plan is no longer here: 0192 made it nullable for an add-on or credits invoice, and recreated
+    // invoices_plan_valid as `plan IS NULL OR plan IN (...)`, which decides the NULL itself rather than leaning on
+    // a NOT NULL. invoices_plan_or_item refuses an invoice naming no plan and no item (tested under 0192).
     ['invoices', 'period_start', 'invoices_period_ordered'],
     ['invoices', 'period_end', 'invoices_period_ordered'],
     ['invoices', 'subtotal_minor', 'invoices_total_adds_up'],
@@ -15629,6 +15631,26 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'look_prompts_scene_key_shape', 'look_prompts_reference_usable', 'look_prompts_number_range', 'look_prompts_body_usable',
       'look_prompts_lock_whole', 'look_renders_source_whole', 'look_renders_prompt_usable', 'look_renders_tryon_whole',
       'look_board_items_variant_valid',
+      /*
+       * 0192 · payments, complete. Every column a CHECK reads says IS NOT NULL first, NOT NULL or not, so none leans on
+       * a NOT NULL elsewhere; every nullable one opens on IS NULL as its own arm. The "whole" checks decide each column
+       * with IS [NOT] NULL in every arm before comparing it. The commission CASEs on jsonb_typeof before it casts, so a
+       * string is FALSE rather than a cast error. invoices_plan_valid is 0128's, recreated to let a non-plan invoice name
+       * no plan: invoices_plan_or_item then refuses an invoice naming neither, or both.
+       */
+      'plan_catalogue_key_valid', 'plan_catalogue_name_usable', 'plan_catalogue_prices_valid', 'plan_catalogue_badge_usable',
+      'plan_catalogue_position_valid', 'razorpay_plans_id_shape', 'razorpay_plans_cycle_valid', 'razorpay_plans_amount_valid',
+      'subscriptions_billing_cycle_valid',
+      'billing_extras_key_shape', 'billing_extras_kind_whole', 'billing_extras_name_usable', 'billing_extras_description_usable',
+      'billing_extras_price_valid', 'billing_extras_badge_usable', 'billing_extras_position_valid',
+      'payment_orders_purpose_valid', 'payment_orders_amount_valid', 'payment_orders_currency_inr', 'payment_orders_razorpay_ids_shape',
+      'payment_orders_status_whole', 'payment_orders_method_shape', 'payment_orders_purpose_whole', 'payment_orders_subtotal_within',
+      'payment_orders_payee_within', 'payment_orders_commission_range', 'payment_orders_reference_usable', 'payment_orders_payee_name_usable',
+      'wallet_entries_kind_valid', 'wallet_entries_kind_whole', 'wallet_entries_credits_range', 'wallet_entries_note_usable',
+      'org_addons_storage_range', 'org_addons_cycle_valid', 'org_addons_period_ordered',
+      'invoices_plan_or_item', 'platform_settings_market_commission',
+      'market_payouts_kind_valid', 'market_payouts_amount_valid', 'market_payouts_method_valid', 'market_payouts_reference_usable',
+      'market_payouts_note_usable',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
@@ -16115,5 +16137,221 @@ describe("sir's 10 December Look studio (0189): a prompt, its look and a folder 
       values (${ORG}, ${projectId}, ${r?.id ?? ''}, 'box', ${userId})`).resolves.toBeDefined();
     const [n] = await sql<{ n: number }[]>`select count(*)::int as n from look_board_items where render_id = ${r?.id ?? ''}`;
     expect(n?.n).toBe(1);
+  });
+});
+
+describe('payments, complete (0192): plans, add-ons, one-off payments, the wallet and payouts refuse their bad rows, by name', () => {
+  let n = 0;
+  const next = (): number => { n += 1; return n; };
+  const row = (table: string, values: Record<string, unknown>) => () => sql`insert into ${sql(table)} ${sql(values as Record<string, string>)} returning *`;
+  const catalogue = (over: Record<string, unknown> = {}) => row('plan_catalogue', {
+    key: 'plus', name: `Plan ${next()}`, monthly_minor: 149900, yearly_minor: 1499000, offered: true, badge: null, position: 5, ...over,
+  });
+  const razorpayPlan = (over: Record<string, unknown> = {}) => row('razorpay_plans', {
+    razorpay_plan_id: `plan_Constraint${next()}`, plan: 'plus', cycle: 'yearly', amount_minor: 1768820 + next(), ...over,
+  });
+  const extra = (over: Record<string, unknown> = {}) => row('billing_extras', {
+    key: `extra_${next()}`, kind: 'addon', name: '+5 GB', description: null, price_minor: 9900, storage_gb: 5, credits: null,
+    badge: null, offered: true, position: 50, ...over,
+  });
+  const credits = (): Record<string, unknown> => ({
+    org_id: ORG, user_id: userId, purpose: 'credits', amount_minor: 58882, subtotal_minor: 49900, currency: 'INR',
+    razorpay_order_id: `order_Constraint${next()}`, status: 'created', credits: 50,
+  });
+  const cmsOrder = async (): Promise<string> => (await sql<{ id: string }[]>`
+    insert into cms_orders (org_id, user_id, customer_name, source, items, amount_minor, mode, deliver_to)
+    values (${ORG}, ${userId}, 'Asha Rao', 'marketplace', ${sql.json([{ name: 'Brocade lehenga', qty: 1, priceMinor: 450000 }])}, 450000, 'upi', '12 Hill Road')
+    returning id`)[0]?.id ?? '';
+  const marketplace = (order: string): Record<string, unknown> => ({
+    org_id: ORG, user_id: userId, purpose: 'marketplace', amount_minor: 450000, currency: 'INR', razorpay_order_id: `order_Constraint${next()}`,
+    status: 'created', cms_order_id: order, listing_id: crypto.randomUUID(), reference: 'OR-2001', payee_org_id: crypto.randomUUID(),
+    payee_name: 'Lending Studio', payee_minor: 450000, commission_bps: 0,
+  });
+  const rental = (): Record<string, unknown> => ({
+    org_id: ORG, user_id: userId, purpose: 'rental', amount_minor: 900000, currency: 'INR', razorpay_order_id: `order_Constraint${next()}`,
+    status: 'created', booking_id: crypto.randomUUID(), listing_id: crypto.randomUUID(), reference: 'BK-1001', payee_org_id: crypto.randomUUID(),
+    payee_name: 'Lending Studio', payee_minor: 300000, held_minor: 500000, commission_bps: 1000,
+  });
+  const payment = (over: Record<string, unknown> = {}) => row('payment_orders', { ...credits(), ...over });
+  const paidCredits = async (): Promise<string> => ((await payment()()) as unknown as { id: string }[])[0]?.id ?? '';
+  const paidRental = async (): Promise<string> => ((await row('payment_orders', {
+    ...rental(), status: 'paid', razorpay_payment_id: `pay_Constraint${next()}`, paid_at: new Date(), payment_method: 'upi',
+  })()) as unknown as { id: string }[])[0]?.id ?? '';
+  const wallet = (order: string | null, over: Record<string, unknown> = {}) => row('wallet_entries', {
+    org_id: ORG, kind: 'topup', credits: 50, payment_order_id: order, note: null, created_by: userId, ...over,
+  });
+  const addon = (order: string, over: Record<string, unknown> = {}) => row('org_addons', {
+    org_id: ORG, extra_key: 'storage_10', storage_gb: 10, cycle: 'monthly', starts_at: new Date('2026-12-01T00:00:00Z'),
+    ends_at: new Date('2027-01-01T00:00:00Z'), payment_order_id: order, ...over,
+  });
+  const payout = (order: string, over: Record<string, unknown> = {}) => row('market_payouts', {
+    payment_order_id: order, kind: 'earning', payee_org_id: crypto.randomUUID(), amount_minor: 1000, method: 'bank_transfer',
+    reference: null, paid_on: '2026-12-10', note: null, recorded_by: userId, ...over,
+  });
+
+  it('a plan in the catalogue is one of the three paid plans, with a name, prices in range, a short badge and a position', async () => {
+    await expectCheckViolation('plan_catalogue_key_valid', catalogue({ key: 'starter' }));
+    await expectCheckViolation('plan_catalogue_name_usable', () => sql`update plan_catalogue set name = '   ' where key = 'plus'`);
+    await expectCheckViolation('plan_catalogue_name_usable', () => sql`update plan_catalogue set name = ' Studio' where key = 'plus'`);
+    await expectCheckViolation('plan_catalogue_name_usable', () => sql`update plan_catalogue set name = ${'n'.repeat(41)} where key = 'plus'`);
+    await expectCheckViolation('plan_catalogue_prices_valid', () => sql`update plan_catalogue set monthly_minor = 99 where key = 'plus'`);
+    await expectCheckViolation('plan_catalogue_prices_valid', () => sql`update plan_catalogue set yearly_minor = 1000000001 where key = 'plus'`);
+    await expectCheckViolation('plan_catalogue_badge_usable', () => sql`update plan_catalogue set badge = ' ' where key = 'plus'`);
+    await expectCheckViolation('plan_catalogue_badge_usable', () => sql`update plan_catalogue set badge = ${'b'.repeat(31)} where key = 'plus'`);
+    await expectCheckViolation('plan_catalogue_position_valid', () => sql`update plan_catalogue set position = 100 where key = 'plus'`);
+  });
+
+  it('the catalogue is seeded from sir’s 10 December file, and its names are what app.plan_name prints', async () => {
+    const rows = await sql<{ key: string; name: string; monthly_minor: string; yearly_minor: string; offered: boolean }[]>`
+      select key, name, monthly_minor, yearly_minor, offered from plan_catalogue order by position`;
+    expect(rows.map((r) => [r.key, r.name, Number(r.monthly_minor), Number(r.yearly_minor), r.offered])).toEqual([
+      ['plus', 'Studio', 149900, 1499000, true], ['gold', 'Gold', 299900, 2999000, false], ['platinum', 'Production House', 799900, 7999000, true],
+    ]);
+    const [names] = await sql<{ plus: string; enterprise: string; student: string }[]>`
+      select app.plan_name('plus') as plus, app.plan_name('enterprise') as enterprise, app.cms_plan_name('student') as student`;
+    expect(names).toEqual({ plus: 'Studio', enterprise: 'Enterprise', student: 'Student' });
+  });
+
+  it('a Razorpay plan has a Razorpay id, a cycle and an amount in range', async () => {
+    await expectCheckViolation('razorpay_plans_id_shape', razorpayPlan({ razorpay_plan_id: 'plus-yearly' }));
+    await expectCheckViolation('razorpay_plans_cycle_valid', razorpayPlan({ cycle: 'weekly' }));
+    await expectCheckViolation('razorpay_plans_amount_valid', razorpayPlan({ amount_minor: 99 }));
+  });
+
+  it('a subscription is monthly or yearly, or not yet either', async () => {
+    await expectCheckViolation('subscriptions_billing_cycle_valid', () => sql`update subscriptions set billing_cycle = 'weekly' where org_id = ${ORG}`);
+  });
+
+  it('an add-on is space and nothing else, a pack is credits and nothing else, and each has words, a price and a place', async () => {
+    await expectCheckViolation('billing_extras_key_shape', extra({ key: 'Storage 10' }));
+    await expectCheckViolation('billing_extras_kind_whole', extra({ kind: 'seat' }));
+    await expectCheckViolation('billing_extras_kind_whole', extra({ storage_gb: null }));
+    await expectCheckViolation('billing_extras_kind_whole', extra({ credits: 10 }));
+    await expectCheckViolation('billing_extras_kind_whole', extra({ kind: 'credits', storage_gb: null, credits: null }));
+    await expectCheckViolation('billing_extras_kind_whole', extra({ kind: 'credits', credits: 10 }));
+    await expectCheckViolation('billing_extras_name_usable', extra({ name: ' ' }));
+    await expectCheckViolation('billing_extras_description_usable', extra({ description: '  ' }));
+    await expectCheckViolation('billing_extras_price_valid', extra({ price_minor: 0 }));
+    await expectCheckViolation('billing_extras_badge_usable', extra({ badge: '' }));
+    await expectCheckViolation('billing_extras_position_valid', extra({ position: -1 }));
+  });
+
+  it('a one-off payment has a purpose, an amount in rupees, Razorpay’s ids and a status that agrees with them', async () => {
+    await expectCheckViolation('payment_orders_purpose_valid', payment({ purpose: 'gift' }));
+    await expectCheckViolation('payment_orders_amount_valid', payment({ amount_minor: 99, subtotal_minor: 50 }));
+    await expectCheckViolation('payment_orders_currency_inr', payment({ currency: 'USD' }));
+    await expectCheckViolation('payment_orders_razorpay_ids_shape', payment({ razorpay_order_id: 'rzp-1' }));
+    await expectCheckViolation('payment_orders_razorpay_ids_shape', payment({ status: 'paid', razorpay_payment_id: 'payment-1', paid_at: new Date() }));
+    // Paid, with nothing to say by which payment; waiting, with a method already named.
+    await expectCheckViolation('payment_orders_status_whole', payment({ status: 'paid' }));
+    await expectCheckViolation('payment_orders_status_whole', payment({ status: 'paid', razorpay_payment_id: 'pay_Constraint1' }));
+    await expectCheckViolation('payment_orders_status_whole', payment({ payment_method: 'upi' }));
+    await expectCheckViolation('payment_orders_status_whole', payment({ status: 'refunded' }));
+    await expectCheckViolation('payment_orders_method_shape', payment({ status: 'paid', razorpay_payment_id: 'pay_Constraint2', paid_at: new Date(), payment_method: 'UPI!' }));
+  });
+
+  it('each purpose names what it pays for and nothing another purpose names', async () => {
+    const order = await cmsOrder();
+    await expectCheckViolation('payment_orders_purpose_whole', payment({ credits: null }));
+    await expectCheckViolation('payment_orders_purpose_whole', payment({ subtotal_minor: null }));
+    await expectCheckViolation('payment_orders_purpose_whole', payment({ extra_key: 'storage_10' }));
+    await expectCheckViolation('payment_orders_purpose_whole', payment({ purpose: 'addon', credits: null, extra_key: 'storage_10' }));
+    await expectCheckViolation('payment_orders_purpose_whole', payment({ purpose: 'addon', credits: null, extra_key: 'storage_10', cycle: 'weekly' }));
+    await expectCheckViolation('payment_orders_purpose_whole', payment({ purpose: 'shop', credits: null, subtotal_minor: null }));
+    await expectCheckViolation('payment_orders_purpose_whole', row('payment_orders', { ...marketplace(order), payee_org_id: null }));
+    await expectCheckViolation('payment_orders_purpose_whole', row('payment_orders', { ...marketplace(order), reference: null }));
+    await expectCheckViolation('payment_orders_purpose_whole', row('payment_orders', { ...rental(), held_minor: null }));
+    await expectCheckViolation('payment_orders_purpose_whole', row('payment_orders', { ...rental(), cms_order_id: order }));
+  });
+
+  it('what is owed to others fits inside what was paid, and the GST on credits is never negative', async () => {
+    const order = await cmsOrder();
+    await expectCheckViolation('payment_orders_subtotal_within', payment({ subtotal_minor: 58883 }));
+    await expectCheckViolation('payment_orders_subtotal_within', payment({ subtotal_minor: 0 }));
+    await expectCheckViolation('payment_orders_payee_within', row('payment_orders', { ...marketplace(order), payee_minor: 450001 }));
+    await expectCheckViolation('payment_orders_payee_within', row('payment_orders', { ...rental(), held_minor: 600001 }));
+    await expectCheckViolation('payment_orders_payee_within', row('payment_orders', { ...rental(), payee_minor: -1 }));
+    // A deposit with nothing owed beside it is not a whole record.
+    await expectCheckViolation('payment_orders_payee_within', payment({ held_minor: 100 }));
+    await expectCheckViolation('payment_orders_commission_range', row('payment_orders', { ...rental(), commission_bps: 10001 }));
+    await expectCheckViolation('payment_orders_reference_usable', row('payment_orders', { ...rental(), reference: 'bk-1' }));
+    await expectCheckViolation('payment_orders_payee_name_usable', row('payment_orders', { ...rental(), payee_name: ' ' }));
+  });
+
+  it('a wallet entry is a top-up from a payment or a spend that says what for, within range', async () => {
+    const order = await paidCredits();
+    await expectCheckViolation('wallet_entries_kind_valid', wallet(order, { kind: 'gift' }));
+    await expectCheckViolation('wallet_entries_kind_whole', wallet(null));
+    await expectCheckViolation('wallet_entries_kind_whole', wallet(order, { credits: -5 }));
+    await expectCheckViolation('wallet_entries_kind_whole', wallet(null, { kind: 'spend', credits: 5, note: 'Five images' }));
+    await expectCheckViolation('wallet_entries_kind_whole', wallet(null, { kind: 'spend', credits: -5 }));
+    await expectCheckViolation('wallet_entries_kind_whole', wallet(order, { kind: 'spend', credits: -5, note: 'Five images' }));
+    await expectCheckViolation('wallet_entries_credits_range', wallet(order, { credits: 1000001 }));
+    await expectCheckViolation('wallet_entries_note_usable', wallet(null, { kind: 'spend', credits: -5, note: '  ' }));
+  });
+
+  it('an add-on bought is space for a month or a year that ends after it starts', async () => {
+    const order = await paidCredits();
+    await expectCheckViolation('org_addons_storage_range', addon(order, { storage_gb: 0 }));
+    await expectCheckViolation('org_addons_cycle_valid', addon(order, { cycle: 'weekly' }));
+    await expectCheckViolation('org_addons_period_ordered', addon(order, { ends_at: new Date('2026-12-01T00:00:00Z') }));
+  });
+
+  it('an invoice names its plan or its item: neither, or both, is refused', async () => {
+    const invoice = (over: Record<string, unknown>) => row('invoices', {
+      org_id: ORG, number: `CAI/2026-27/9${String(next()).padStart(3, '0')}`, plan: 'plus', item: null,
+      period_start: new Date('2026-11-01T00:00:00Z'), period_end: new Date('2026-12-01T00:00:00Z'),
+      subtotal_minor: 49900, cgst_minor: 4491, sgst_minor: 4491, igst_minor: 0, total_minor: 58882,
+      bill_to_name: 'Paying Co LLP', place_of_supply: '27', supplier_name: 'Costume AI Studio Pvt Ltd', supplier_gstin: '27AAACC1234F1Z5', supplier_state: '27', ...over,
+    });
+    await expectCheckViolation('invoices_plan_or_item', invoice({ plan: null }));
+    await expectCheckViolation('invoices_plan_or_item', invoice({ item: '50 credits' }));
+    await expectCheckViolation('invoices_plan_or_item', invoice({ plan: null, item: '  ' }));
+    await expect(invoice({ plan: null, item: '50 credits' })()).resolves.toBeDefined();
+  });
+
+  it('the commission is a whole number of basis points from 0 to 5,000, and is seeded 0', async () => {
+    const [seeded] = await sql<{ bps: number }[]>`select app.market_commission_bps() as bps`;
+    expect(seeded?.bps).toBe(0);
+    for (const value of [5001, -1, 12.5, 'ten']) {
+      await expectCheckViolation('platform_settings_market_commission',
+        () => sql`update platform_settings set value = ${sql.json(value as never)} where key = 'market.commissionBps'`);
+    }
+    await expect(sql`update platform_settings set value = '1000'::jsonb where key = 'market.commissionBps'`).resolves.toBeDefined();
+    await sql`update platform_settings set value = '0'::jsonb where key = 'market.commissionBps'`;
+  });
+
+  it('a payout is earnings or a deposit, of a positive amount, by a known method, with usable words', async () => {
+    const order = await paidRental();
+    await expectCheckViolation('market_payouts_kind_valid', payout(order, { kind: 'bonus' }));
+    await expectCheckViolation('market_payouts_amount_valid', payout(order, { amount_minor: 0 }));
+    await expectCheckViolation('market_payouts_method_valid', payout(order, { method: 'crypto' }));
+    await expectCheckViolation('market_payouts_reference_usable', payout(order, { reference: ' ' }));
+    await expectCheckViolation('market_payouts_note_usable', payout(order, { note: 'n'.repeat(501) }));
+  });
+
+  it('a whole row of each is accepted, so each refusal above is its CHECK', async () => {
+    await expect(sql`update plan_catalogue set name = 'Studio', badge = 'Most chosen', position = 0 where key = 'plus'`).resolves.toBeDefined();
+    await expect(razorpayPlan()()).resolves.toBeDefined();
+    await expect(extra()()).resolves.toBeDefined();
+    await expect(extra({ kind: 'credits', storage_gb: null, credits: 25, badge: 'New' })()).resolves.toBeDefined();
+    await expect(sql`update subscriptions set billing_cycle = 'yearly' where org_id = ${ORG}`).resolves.toBeDefined();
+    await sql`update subscriptions set billing_cycle = null where org_id = ${ORG}`;
+    const order = await paidCredits();
+    await expect(wallet(order)()).resolves.toBeDefined();
+    await expect(wallet(null, { kind: 'spend', credits: -5, note: 'Five images' })()).resolves.toBeDefined();
+    await expect(addon(order)()).resolves.toBeDefined();
+    await expect(row('payment_orders', marketplace(await cmsOrder()))()).resolves.toBeDefined();
+    await expect(payout(await paidRental())()).resolves.toBeDefined();
+    await expect(payout(await paidRental(), { kind: 'deposit', method: 'upi', reference: 'UTR 4411', note: 'Returned in full' })()).resolves.toBeDefined();
+    const [balance] = await sql<{ b: string }[]>`select app.wallet_balance() as b`;
+    expect(Number(balance?.b)).toBe(45);
+  });
+
+  it('the wallet is a ledger: an entry is never changed', async () => {
+    const [entry] = (await wallet(await paidCredits())()) as unknown as { id: string }[];
+    let caught: { code?: string } | undefined;
+    try { await sql`update wallet_entries set credits = 500 where id = ${entry?.id ?? ''}`; } catch (e) { caught = e as { code?: string }; }
+    expect(caught?.code, 'an update to a wallet entry was ACCEPTED').toBe('42501');
   });
 });

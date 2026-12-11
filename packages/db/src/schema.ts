@@ -6790,6 +6790,8 @@ export const subscriptions = pgTable('subscriptions', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   /** 0173. Gigabytes the platform team added on top of the plan (sir's CMS, Raise quota); the limit check counts them. */
   extraStorageGb: integer('extra_storage_gb'),
+  /** 0192. monthly or yearly; NULL until the subscription is paid for. */
+  billingCycle: text('billing_cycle'),
 });
 
 export const billingProfiles = pgTable('billing_profiles', {
@@ -6819,7 +6821,10 @@ export const invoices = pgTable('invoices', {
   id: uuid('id').primaryKey().defaultRandom(),
   orgId: uuid('org_id').notNull(),
   number: text('number').notNull(),
-  plan: text('plan').notNull(),
+  /** 0192: NULL on an invoice for an add-on or credits, which names its `item` instead. */
+  plan: text('plan'),
+  /** 0192: what a non-plan invoice was for. */
+  item: text('item'),
   periodStart: timestamp('period_start', { withTimezone: true }).notNull(),
   periodEnd: timestamp('period_end', { withTimezone: true }).notNull(),
   subtotalMinor: bigint('subtotal_minor', { mode: 'number' }).notNull(),
@@ -6848,6 +6853,119 @@ export const billingEvents = pgTable('billing_events', {
   razorpaySubscriptionId: text('razorpay_subscription_id'),
   outcome: text('outcome').notNull().default('received'),
   receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* 0192 · payments, complete (see the migration). */
+
+/** The paid plans' names and prices; read by members, written only by app.admin_set_plan_catalogue. */
+export const planCatalogue = pgTable('plan_catalogue', {
+  /** plus, gold or platinum: the identity subscriptions and limits hold. The name is display text. */
+  key: text('key').primaryKey(),
+  name: text('name').notNull(),
+  /** Before GST, in paise. */
+  monthlyMinor: bigint('monthly_minor', { mode: 'number' }).notNull(),
+  yearlyMinor: bigint('yearly_minor', { mode: 'number' }).notNull(),
+  offered: boolean('offered').notNull(),
+  badge: text('badge'),
+  position: integer('position').notNull(),
+  updatedBy: uuid('updated_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** One Razorpay plan per plan, cycle and price with GST; reached only through the app.razorpay_plan_* functions. */
+export const razorpayPlans = pgTable('razorpay_plans', {
+  razorpayPlanId: text('razorpay_plan_id').primaryKey(),
+  plan: text('plan').notNull(),
+  cycle: text('cycle').notNull(),
+  amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Add-ons (space) and credit packs; read by members, written only by app.admin_set_billing_extra. */
+export const billingExtras = pgTable('billing_extras', {
+  key: text('key').primaryKey(),
+  kind: text('kind').notNull(),
+  name: text('name').notNull(),
+  description: text('description'),
+  /** Before GST, in paise: a month of an add-on, or the pack. */
+  priceMinor: bigint('price_minor', { mode: 'number' }).notNull(),
+  storageGb: integer('storage_gb'),
+  credits: integer('credits'),
+  badge: text('badge'),
+  offered: boolean('offered').notNull(),
+  position: integer('position').notNull(),
+  updatedBy: uuid('updated_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** A Razorpay order for credits, an add-on, a Shop order, a Marketplace purchase or a rental. Paid only by app.payment_order_paid. */
+export const paymentOrders = pgTable('payment_orders', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  num: integer('num').notNull(),
+  orgId: uuid('org_id').notNull(),
+  userId: uuid('user_id'),
+  purpose: text('purpose').notNull(),
+  amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+  subtotalMinor: bigint('subtotal_minor', { mode: 'number' }),
+  currency: text('currency').notNull(),
+  razorpayOrderId: text('razorpay_order_id').notNull(),
+  status: text('status').notNull(),
+  razorpayPaymentId: text('razorpay_payment_id'),
+  paymentMethod: text('payment_method'),
+  paidAt: timestamp('paid_at', { withTimezone: true }),
+  credits: integer('credits'),
+  extraKey: text('extra_key'),
+  cycle: text('cycle'),
+  cmsOrderId: uuid('cms_order_id'),
+  listingId: uuid('listing_id'),
+  bookingId: uuid('booking_id'),
+  reference: text('reference'),
+  payeeOrgId: uuid('payee_org_id'),
+  payeeName: text('payee_name'),
+  payeeMinor: bigint('payee_minor', { mode: 'number' }),
+  heldMinor: bigint('held_minor', { mode: 'number' }),
+  commissionBps: integer('commission_bps'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** The credit wallet: append-only. The balance is the sum of `credits` and is stored nowhere. */
+export const walletEntries = pgTable('wallet_entries', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  kind: text('kind').notNull(),
+  credits: integer('credits').notNull(),
+  paymentOrderId: uuid('payment_order_id'),
+  note: text('note'),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Space bought for a month or a year; the storage limit counts the ones running now. */
+export const orgAddons = pgTable('org_addons', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull(),
+  extraKey: text('extra_key').notNull(),
+  storageGb: integer('storage_gb').notNull(),
+  cycle: text('cycle').notNull(),
+  startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+  endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+  paymentOrderId: uuid('payment_order_id').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Money paid out of a Marketplace or rental payment, recorded by an admin; reached only through functions. */
+export const marketPayouts = pgTable('market_payouts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  paymentOrderId: uuid('payment_order_id').notNull(),
+  kind: text('kind').notNull(),
+  payeeOrgId: uuid('payee_org_id').notNull(),
+  amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+  method: text('method').notNull(),
+  reference: text('reference'),
+  paidOn: date('paid_on').notNull(),
+  note: text('note'),
+  recordedBy: uuid('recorded_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 /* 0129 · Update 5, Prompt 12 — customer care, help and training (see the migration). */
