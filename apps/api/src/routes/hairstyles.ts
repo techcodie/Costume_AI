@@ -7,7 +7,7 @@
  *
  * THE SAME IMAGE GENERATION THE IMAGE WORKSPACE USES (routes/image-generations.ts):
  * the same provider call (`drawBriefImage`, the fake under IMAGE_PROVIDER=fake),
- * the same plan limit asked first (`limitRefusal(tx, 'generations', 1)`, the
+ * the same plan limit asked first (`generationGate`: the plan's allowance, then the credit wallet, 0192; the
  * monthly allowance, D14), the money recorded the moment the picture arrives,
  * and the same receipt — an `image_generations` row over an `org_files`
  * picture, brief-less — so a hairstyle counts against the same month as a
@@ -33,7 +33,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import { monthBounds } from '../ai-budget.js';
-import { limitRefusal } from '../billing/state.js';
+import { generationGate, payForImage } from '../billing/wallet.js';
 import { pngSize } from '../images/png.js';
 import { FakeImageRefused } from '../images/fake-image.js';
 import { drawBriefImage, ImageProviderUnavailable, ImageRefused } from '../images/provider.js';
@@ -69,8 +69,8 @@ export function registerHairstyles(app: FastifyInstance, orgRoute: OrgRouteWrapp
     if (character === undefined) return reply.code(404).send({ error: 'character not found' });
 
     // The plan's generations this month (D14), before the image service is asked.
-    const overLimit = await limitRefusal(tx, 'generations', 1);
-    if (overLimit !== null) return reply.code(402).send(overLimit);
+    const gate = await generationGate(tx);
+    if (gate.kind === 'refused') return reply.code(402).send(gate.refusal);
 
     const prompt = hairstylePrompt(words);
     let image;
@@ -107,6 +107,7 @@ export function registerHairstyles(app: FastifyInstance, orgRoute: OrgRouteWrapp
               ${image.inputTokens}, ${image.outputTokens}, ${image.costUsd}, ${membership.userId}::uuid)
       returning id`;
     if (generation === undefined) throw new Error('image_generations insert returned no row');
+    await payForImage(tx, gate, 'A hairstyle image');
     const title = words.length <= MAX_TITLE ? words : `${words.slice(0, MAX_TITLE - 1).trimEnd()}…`;
     const [item] = await tx<{ id: string }[]>`
       insert into library_items (org_id, library, character_id, hm_section, title, storage_key, sha256, media_type, byte_size, created_by)
