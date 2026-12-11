@@ -148,7 +148,7 @@ export function registerResearch(app: FastifyInstance, orgRoute: OrgRouteWrapper
       outcome = await runResearchAnswer(question, labelled.map((h) => ({ label: h.label, kind: h.kind, title: h.title, text: h.text })));
     } catch (error) {
       if (error instanceof ProviderUnavailableError) {
-        return reply.code(503).send({ error: 'research_unavailable', message: 'Research answers are not switched on for this studio yet.', detail: error.message });
+        return reply.code(503).send({ error: 'research_unavailable', message: 'Written answers are not switched on for this studio yet. The passages above are what your library and books say, each opening where it came from.', detail: error.message });
       }
       throw error;
     }
