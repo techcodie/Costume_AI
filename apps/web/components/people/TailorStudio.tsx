@@ -196,7 +196,7 @@ export function TailorStudio({ pill, compose }: {
           {activity !== null && activity.orders.length === 0 ? <div className="sv-tn-e">No orders placed yet.</div> : (
             <div className="sv-tn-lg">
               {(activity?.orders ?? []).map((o) => (
-                <Link key={o.id} className="sv-tn-lr" href={hrefFor('vendor', o.vendorId)} data-testid="s7-tailor-order" data-order={o.id}>
+                <Link key={o.id} className="sv-tn-lr" href={hrefFor('purchase-order', o.id)} data-testid="s7-tailor-order" data-order={o.id}>
                   <span className="sv-ty">{o.reference}</span>
                   <div><b>{o.title}</b><small>{o.vendorName} · {o.projectTitle}{o.dueOn === null ? '' : ` · due ${o.dueOn}`} · {label(o.status)}</small></div>
                   <em>{o.lines === 0 ? 'No lines yet' : rupees(o.totalMinor, o.currency)}</em>
