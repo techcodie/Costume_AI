@@ -103,6 +103,18 @@ test('a profile of another production offers to work there, and does', async ({ 
   await expect(page.getByTestId('pc-character-profile')).toHaveAttribute('data-character', ids.other);
 });
 
+test('a fit card of another production offers the switch, and then prints that production’s card', async ({ page, context }) => {
+  const org = await seedOrg('pc-fit-elsewhere');
+  await useSession(context, org);
+  const ids = await seedCast(org);
+  // A tailor's request links the fit card whatever production is open; this one is not the open one.
+  await page.goto(`/characters/${ids.other}/fit-card`);
+  await expect(page.getByTestId('record-elsewhere')).toHaveAttribute('data-project', ids.otherProject);
+  await page.getByTestId('record-elsewhere-switch').click();
+  await expect(page).toHaveURL(new RegExp(`/characters/${ids.other}/fit-card$`));
+  await expect(page.getByTestId('fit-card-production')).toHaveText('Cold Meridian');
+});
+
 test('the profile’s tabs save to the rows: identity, questions, measurements, gallery, looks, colours, moodboard', async ({ page, context }) => {
   test.setTimeout(150_000);
   const org = await seedOrg('pc-profile');
