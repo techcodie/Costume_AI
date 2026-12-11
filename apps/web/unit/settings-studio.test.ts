@@ -63,23 +63,33 @@ describe('a meter', () => {
 });
 
 const PLANS: PlanCard[] = [
-  { key: 'plus', name: 'Plus', priceInr: 999, withGstMinor: 117882, limits: { storageGb: 5, generations: 100, scripts: 5, productions: 3 }, colour: '#111' },
-  { key: 'gold', name: 'Gold', priceInr: 2999, withGstMinor: 353882, limits: { storageGb: 50, generations: 1000, scripts: 50, productions: 30 }, colour: '#222' },
+  {
+    key: 'plus', name: 'Studio', badge: 'Most chosen', offered: true, monthlyMinor: 149900, yearlyMinor: 1499000, monthlyWithGstMinor: 176882, yearlyWithGstMinor: 1768820,
+    priceInr: 1499, withGstMinor: 176882, limits: { storageGb: 5, generations: 100, scripts: 5, productions: 3 }, colour: '#111',
+  },
+  {
+    key: 'gold', name: 'Gold', badge: null, offered: false, monthlyMinor: 299900, yearlyMinor: 2999000, monthlyWithGstMinor: 353882, yearlyWithGstMinor: 3538820,
+    priceInr: 2999, withGstMinor: 353882, limits: { storageGb: 50, generations: 1000, scripts: 50, productions: 30 }, colour: '#222',
+  },
 ];
 const usage = (over: Partial<UsageAnswer>): UsageAnswer => ({
-  plan: { key: 'plus', name: 'Plus', colour: '#111' }, status: 'active', readOnly: false, trialEndsAt: null, trialDaysLeft: null,
-  currentPeriodEnd: '2026-12-22T00:00:00.000Z', cancelAtPeriodEnd: false, scheduledPlan: null, paying: true,
-  limits: { storageGb: 5, generations: 100, scripts: 5, productions: 3, storageBytes: 5 * 1024 ** 3 },
+  plan: { key: 'plus', name: 'Studio', colour: '#111' }, status: 'active', readOnly: false, trialEndsAt: null, trialDaysLeft: null,
+  currentPeriodEnd: '2026-12-22T00:00:00.000Z', cancelAtPeriodEnd: false, scheduledPlan: null, paying: true, cycle: 'monthly',
+  limits: { storageGb: 5, generations: 100, scripts: 5, productions: 3, storageBytes: 5 * 1024 ** 3, addedStorageGb: 0, totalStorageBytes: 5 * 1024 ** 3 },
   usage: { storageBytes: 0, generations: 0, scripts: 0, productions: 1, periodStart: '2026-11-22T00:00:00.000Z', periodEnd: '2026-12-22T00:00:00.000Z' },
   banner: null, payments: { offered: true, why: null }, ...over,
 });
 
 describe('the next invoice', () => {
   it('is this plan’s price, its GST and the total, due at the period’s end', () => {
-    expect(nextInvoiceOf(usage({}), PLANS)).toEqual({ planName: 'Plus', subtotalMinor: 99900, gstMinor: 17982, totalMinor: 117882, dueOn: '2026-12-22T00:00:00.000Z' });
+    expect(nextInvoiceOf(usage({}), PLANS)).toEqual({ planName: 'Studio', cycle: 'monthly', subtotalMinor: 149900, gstMinor: 26982, totalMinor: 176882, dueOn: '2026-12-22T00:00:00.000Z' });
+  });
+  it('is the year’s price on a yearly plan, and the month’s before a cycle is known', () => {
+    expect(nextInvoiceOf(usage({ cycle: 'yearly' }), PLANS)).toMatchObject({ cycle: 'yearly', subtotalMinor: 1499000, gstMinor: 269820, totalMinor: 1768820 });
+    expect(nextInvoiceOf(usage({ cycle: null }), PLANS)).toMatchObject({ cycle: 'monthly', subtotalMinor: 149900 });
   });
   it('is the scheduled plan’s when the plan changes at the period’s end', () => {
-    expect(nextInvoiceOf(usage({ plan: { key: 'gold', name: 'Gold', colour: '#222' }, scheduledPlan: { key: 'plus', name: 'Plus' } }), PLANS)?.planName).toBe('Plus');
+    expect(nextInvoiceOf(usage({ plan: { key: 'gold', name: 'Gold', colour: '#222' }, scheduledPlan: { key: 'plus', name: 'Studio' } }), PLANS)?.planName).toBe('Studio');
   });
   it('is nothing when nothing is due: a trial, a plan set to end, or a plan with no price here', () => {
     expect(nextInvoiceOf(usage({ paying: false, status: 'trialing' }), PLANS)).toBeNull();
