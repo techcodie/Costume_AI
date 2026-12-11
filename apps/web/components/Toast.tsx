@@ -52,6 +52,10 @@ const NOT_A_SAVE = [
   // connecting or disconnecting Pinterest links an account, like signing in.
   /\/edits$/,
   /^\/api\/pinterest\//,
+  // Sir's Pinterest mood board: importing a Pinterest board or pin (its dialog counts what arrived, page by page)
+  // and a generated picture (a model run; its card reports the outcome and the model).
+  /^\/api\/reference-boards\/[^/]+\/pinterest\/(import|pin)$/,
+  /^\/api\/reference-boards\/[^/]+\/generations$/,
   // Marking something read is not a save, wherever it is: a mood board's comment thread, a Discussion room (it
   // marks the room read as it opens, and again each time somebody else posts, so "Saved" came up while the
   // person only sat in the room, 9 December 2026), a student's chat thread, the bell's mark-all-read.

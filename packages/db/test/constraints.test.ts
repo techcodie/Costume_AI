@@ -15708,6 +15708,15 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'invoices_plan_or_item', 'platform_settings_market_commission',
       'market_payouts_kind_valid', 'market_payouts_amount_valid', 'market_payouts_method_valid', 'market_payouts_reference_usable',
       'market_payouts_note_usable',
+      /*
+       * 0193 · sir's Pinterest mood board wired to Pinterest. "pinterest whole" decides all three board columns with
+       * IS [NOT] NULL in each arm before the id's shape is read; "pinterest pin whole" and "generation whole" open on
+       * `col IS NULL OR` and then read only columns they have first said IS NOT NULL, so an imported pin with no
+       * picture, no consent or a link naming another pin is FALSE, not UNKNOWN. The plan's columns each open on IS NULL.
+       * One refusal test each below, and a test watching every NULL be accepted.
+       */
+      'reference_boards_pinterest_whole', 'reference_board_items_pinterest_pin_whole', 'reference_board_items_generation_whole',
+      'reference_board_plans_fields_usable', 'reference_board_plans_name_usable', 'reference_board_plans_prompt_usable',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
@@ -16746,5 +16755,115 @@ describe('payments, complete (0192): plans, add-ons, one-off payments, the walle
     let caught: { code?: string } | undefined;
     try { await sql`update wallet_entries set credits = 500 where id = ${entry?.id ?? ''}`; } catch (e) { caught = e as { code?: string }; }
     expect(caught?.code, 'an update to a wallet entry was ACCEPTED').toBe('42501');
+  });
+});
+
+describe("sir's Pinterest mood board wired to Pinterest (0193): an imported pin, a plan and a generated picture refuse their bad rows, by name", () => {
+  let n = 0;
+  const board = async (): Promise<string> => {
+    n += 1;
+    const [b] = await sql<{ id: string }[]>`insert into reference_boards (org_id, name, created_by) values (${ORG}, ${`Pinterest rig ${n}`}, ${userId}) returning id`;
+    return b?.id ?? '';
+  };
+  const file = async (): Promise<string> => {
+    n += 1;
+    const sha = String(n).padStart(64, 'e');
+    const [f] = await sql<{ id: string }[]>`insert into org_files (org_id, project_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, null, 'picture', ${`orgs/${ORG}/projects/org/${sha}`}, ${sha}, 10, 'image/png', 'pin.png', ${userId}) returning id`;
+    return f?.id ?? '';
+  };
+  const generation = async (): Promise<string> => {
+    const [g] = await sql<{ id: string }[]>`insert into image_generations (org_id, brief_id, file_id, model, size, prompt, created_by)
+      values (${ORG}, null, ${await file()}, 'fake-image', '1024', 'A long wool coat, flat, front view.', ${userId}) returning id`;
+    return g?.id ?? '';
+  };
+  const item = async (over: Record<string, unknown>) => {
+    const b = await board();
+    return () => sql`insert into reference_board_items ${sql({
+      org_id: ORG, board_id: b, kind: 'pin', file_id: null, pin_url: 'https://www.pinterest.com/pin/4242/', pin_consented_at: new Date(),
+      caption: null, category: 'costume', points: sql.json([]), brightness: 100, contrast: 100, saturation: 100, grayscale: false,
+      created_by: userId, pinterest_pin_id: null, generation_id: null, ...over,
+    } as Record<string, unknown> as Record<string, string>)} returning id`;
+  };
+
+  it('a board names the Pinterest board it was imported from, what it was called and when, or none of the three', async () => {
+    const id = await board();
+    const set = (boardId: string | null, name: string | null, at: Date | null) => () => sql`update reference_boards
+      set pinterest_board_id = ${boardId}, pinterest_board_name = ${name}, pinterest_imported_at = ${at} where id = ${id}`;
+    await expectCheckViolation('reference_boards_pinterest_whole', set('5151', null, null));
+    await expectCheckViolation('reference_boards_pinterest_whole', set('5151', 'Coats', null));
+    await expectCheckViolation('reference_boards_pinterest_whole', set(null, 'Coats', new Date()));
+    await expectCheckViolation('reference_boards_pinterest_whole', set('not-a-board', 'Coats', new Date()));
+    await expectCheckViolation('reference_boards_pinterest_whole', set('5151', '  ', new Date()));
+    await expectCheckViolation('reference_boards_pinterest_whole', set('5151', 'c'.repeat(201), new Date()));
+  });
+
+  it('an imported pin is a pin, with its copied picture, its consent and the canonical link of that very pin', async () => {
+    const f = await file();
+    await expectCheckViolation('reference_board_items_pinterest_pin_whole', await item({ pinterest_pin_id: '4242' }));
+    await expectCheckViolation('reference_board_items_pinterest_pin_whole', await item({ file_id: f, pinterest_pin_id: '4242', pin_url: 'https://www.pinterest.com/pin/4343/' }));
+    await expectCheckViolation('reference_board_items_pinterest_pin_whole', await item({ file_id: f, pinterest_pin_id: 'abc', pin_url: 'https://www.pinterest.com/pin/abc/' }));
+    await expectCheckViolation('reference_board_items_pinterest_pin_whole', await item({ file_id: f, pinterest_pin_id: '4242', pin_url: null, kind: 'image', pin_consented_at: null }));
+  });
+
+  it('a generated picture saved to a board is an image with its picture, never a pin', async () => {
+    const g = await generation();
+    const f = await file();
+    // A pin whose every pin column is in order, naming a generation: only this CHECK can refuse it.
+    await expectCheckViolation('reference_board_items_generation_whole', await item({ file_id: f, generation_id: g }));
+  });
+
+  it('a plan field is words up to its length, a name up to 120 and a prompt up to 8,000 characters', async () => {
+    const plan = async (over: Record<string, unknown>) => {
+      const b = await board();
+      return () => sql`insert into reference_board_plans ${sql({ org_id: ORG, board_id: b, updated_by: userId, ...over } as Record<string, unknown> as Record<string, string>)}`;
+    };
+    for (const column of ['made_for', 'model', 'fabric', 'lining', 'colour', 'origin']) {
+      await expectCheckViolation('reference_board_plans_fields_usable', await plan({ [column]: '   ' }));
+      await expectCheckViolation('reference_board_plans_fields_usable', await plan({ [column]: 'x'.repeat(201) }));
+    }
+    await expectCheckViolation('reference_board_plans_fields_usable', await plan({ features: ' ' }));
+    await expectCheckViolation('reference_board_plans_fields_usable', await plan({ features: 'f'.repeat(1001) }));
+    await expectCheckViolation('reference_board_plans_name_usable', await plan({ name: '' }));
+    await expectCheckViolation('reference_board_plans_name_usable', await plan({ name: 'n'.repeat(121) }));
+    await expectCheckViolation('reference_board_plans_prompt_usable', await plan({ prompt: '  ' }));
+    await expectCheckViolation('reference_board_plans_prompt_usable', await plan({ prompt: 'p'.repeat(8001) }));
+  });
+
+  it('every NULL the columns allow is accepted, and whole rows are accepted, so each refusal above is its CHECK', async () => {
+    const b = await board();
+    await expect(sql`update reference_boards set pinterest_board_id = '5151', pinterest_board_name = 'Coats and capes', pinterest_imported_at = now() where id = ${b}`).resolves.toBeDefined();
+    const f = await file();
+    await expect(sql`insert into reference_board_items ${sql({
+      org_id: ORG, board_id: b, kind: 'pin', file_id: f, pin_url: 'https://www.pinterest.com/pin/4242/', pin_consented_at: new Date(),
+      caption: 'Fake pin', category: 'costume', points: sql.json([]), brightness: 100, contrast: 100, saturation: 100, grayscale: false,
+      created_by: userId, pinterest_pin_id: '4242',
+    } as Record<string, unknown> as Record<string, string>)}`).resolves.toBeDefined();
+    const g = await generation();
+    await expect(sql`insert into reference_board_items ${sql({
+      org_id: ORG, board_id: b, kind: 'image', file_id: await file(), category: 'costume', points: sql.json([]),
+      brightness: 100, contrast: 100, saturation: 100, grayscale: false, created_by: userId, generation_id: g,
+    } as Record<string, unknown> as Record<string, string>)}`).resolves.toBeDefined();
+    await expect(sql`insert into reference_board_plans ${sql({ org_id: ORG, board_id: b, updated_by: userId } as Record<string, unknown> as Record<string, string>)}`).resolves.toBeDefined();
+    await expect(sql`update reference_board_plans set made_for = 'Lead actress', model = 'Long wool coat', fabric = 'Melton wool',
+      lining = 'Silk', colour = 'Frost blue', features = 'Shawl collar, deep cuffs', origin = 'India', name = 'Mood board 1',
+      prompt = 'Costume design brief (planned on a mood board)' where board_id = ${b}`).resolves.toBeDefined();
+    await expect(sql`insert into reference_board_generations (org_id, board_id, generation_id, created_by) values (${ORG}, ${b}, ${g}, ${userId})`).resolves.toBeDefined();
+    const [row] = await sql<{ n: number }[]>`select count(*)::int as n from reference_board_items where board_id = ${b}`;
+    expect(row?.n).toBe(2);
+  });
+
+  it('the same Pinterest pin on the same board twice is refused by the unique index, not by code', async () => {
+    const b = await board();
+    const add = async () => sql`insert into reference_board_items ${sql({
+      org_id: ORG, board_id: b, kind: 'pin', file_id: await file(), pin_url: 'https://www.pinterest.com/pin/777/', pin_consented_at: new Date(),
+      category: 'costume', points: sql.json([]), brightness: 100, contrast: 100, saturation: 100, grayscale: false,
+      created_by: userId, pinterest_pin_id: '777',
+    } as Record<string, unknown> as Record<string, string>)}`;
+    await add();
+    let caught: unknown;
+    try { await add(); } catch (error) { caught = error; }
+    expect((caught as { code?: string } | undefined)?.code).toBe('23505');
+    expect((caught as { constraint_name?: string } | undefined)?.constraint_name).toBe('reference_board_items_pin_once');
   });
 });

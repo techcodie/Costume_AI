@@ -144,6 +144,7 @@ import { registerMoodboardStudio } from './routes/moodboard-studio.js';
 import { registerMoodboardEdits, type MoodboardEditOptions } from './routes/moodboard-edits.js';
 import { registerMoodboardComments } from './routes/moodboard-comments.js';
 import { registerPinterest } from './routes/pinterest.js';
+import { registerPinterestBoards } from './routes/pinterest-boards.js';
 import type { PinterestConfig } from './moodboards/pinterest.js';
 import { registerStock } from './routes/stock.js';
 import type { StockConfig } from './moodboards/stock.js';
@@ -1035,6 +1036,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     },
   });
   registerPinterest(app, orgRoute, storage, { pinterest: pinterest.config, moodboards: options.moodboards ?? readMoodboardConfig({}) });
+  // Sir's Pinterest mood board (0193): a Pinterest board imported page by page, his plan sheet, his generated images.
+  registerPinterestBoards(app, orgRoute, storage, { pinterest: pinterest.config, moodboards: options.moodboards ?? readMoodboardConfig({}) });
   registerStock(app, orgRoute, storage, { stock: options.stock ?? null, moodboards: options.moodboards ?? readMoodboardConfig({}) });
   registerMoodboardStudio(app, orgRoute);
   registerMoodboardEdits(app, orgRoute, storage, {

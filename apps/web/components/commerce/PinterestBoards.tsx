@@ -1,35 +1,39 @@
 'use client';
 
 /**
- * PINTEREST MOOD BOARD — sir's 7 December page (his `build()`, `boardsView()`, `boardPage()`, `sideHTML()`,
- * `lightbox()` and the plan's collage), in his markup, on the studio's reference boards (0141; GET
- * /api/reference-boards) with 0178's remark and plan place on each pin.
+ * PINTEREST MOOD BOARD — sir's page (his `build()`, `boardsView()`, `boardPage()`, `sideHTML()`, `lightbox()`, the
+ * plan sheet and Generated images; the 7 and 10 December files), in his markup, on the studio's reference boards
+ * (0141; GET /api/reference-boards) with 0178's remark and plan place on each pin and 0193's Pinterest import, plan
+ * sheet and generated pictures.
  *
  * "Open a board to see every pin, enlarge it, add a remark and push it to your plan":
  *   - a board opens on every pin it holds; a pin opens enlarged (his lightbox), with Previous and Next;
  *   - its remark is kept on the pin (PUT /api/reference-board-items/<id>/remark);
  *   - "Push to Plan your mood board" keeps the remark and gives the pin one of the plan's four places
- *     (POST …/plan, refused with a sentence when four are taken); Plan your mood board shows those pins and
- *     their remarks, and Clear sheet takes them all out.
+ *     (POST …/plan, refused with a sentence when four are taken); Plan your mood board shows those pins, their
+ *     remarks and his typed sheet (MoodBoardPlan.tsx), and Clear sheet empties all of it.
  *
- * Where it differs from his file: nothing is imported from Pinterest (there is no Pinterest connection), so a pin is
- * an uploaded picture, or a Pinterest link kept with its picture and the creator's consent, as on the reference
- * boards before; his sheet's typed fields, prompt and drawn renders are not built: Generated images are the
- * Image workspace's, counted there. The older reference boards page is at `?tab=reference`.
+ * Pinterest is the person's own account, connected through Pinterest's sign-in (PinterestConnect.tsx): a whole board
+ * imported page by page, or pins picked one by one, each picture copied into the studio's storage with its link back
+ * to its pin. Without the studio's Pinterest settings the page says so plainly and every board still works with
+ * uploaded pictures and kept links. The older reference boards page is at `?tab=reference`.
  */
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { uploadFile } from '../../lib/files';
+import { api, EMPTY_FIELDS, savePlan, titleOf, type Board, type Pin } from '../../lib/mood-board';
 import { ServerImage } from '../ServerMedia';
 import { StudioIcon } from '../studio/StudioIcon';
 import { say } from './Dialogs';
 import { Glyph } from './glyphs';
+import { GeneratedView, PlanView, type GenerationsState } from './MoodBoardPlan';
+import { PinterestImport, PinterestStrip, usePinterest, type PinterestState } from './PinterestConnect';
 
-interface Pin { id: string; kind: 'image' | 'pin'; fileId: string | null; pinUrl: string | null; caption: string | null; category: string; projectLabel: string | null; remark: string | null; planSlot: number | null; createdAt: string }
-interface Board { id: string; name: string; projectLabel: string | null; movie: string | null; scene: string | null; items: Pin[] }
 type Tab = 'boards' | 'plan' | 'gen';
 type Filter = 'all' | 'remark' | 'plan';
+/** The import dialog: onto a board (from its page) or onto a new one, and the Pinterest board already chosen, if any. */
+type Importing = { target: Board | null; preselect: { id: string; name: string } | null };
 
 const PIN_URL = /^https?:\/\/([a-z0-9-]+\.)*(pinterest\.[a-z.]+|pin\.it)(\/|$)/i;
 /** His pins' heights in the masonry (`SHAPES`): a pin's shape comes from its own id, so it does not move. */
@@ -39,41 +43,40 @@ const shapeOf = (id: string): number => {
   for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 9973;
   return SHAPES[h % SHAPES.length] ?? 1;
 };
-const titleOf = (p: Pin): string => p.caption ?? (p.kind === 'pin' ? 'Pinterest pin' : 'Picture');
-
-async function api<T>(method: string, path: string, body?: unknown): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
-  try {
-    const r = await fetch(`/api/${path}`, { method, cache: 'no-store', ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) });
-    const answer = r.status === 204 ? {} : await r.json().catch(() => ({}));
-    if (!r.ok) return { ok: false, error: (answer as { error?: string }).error ?? `The studio answered ${r.status}.` };
-    return { ok: true, value: answer as T };
-  } catch {
-    return { ok: false, error: 'The studio could not be reached.' };
-  }
-}
 
 function PinImage({ pin }: { pin: Pin }): React.ReactElement {
   return pin.fileId === null ? <span className="sv-mbe">No picture yet</span> : <ServerImage fileId={pin.fileId} alt={titleOf(pin)} />;
 }
 
-export function PinterestBoards({ productions, startBoard }: { productions: readonly string[]; startBoard: string | null }): React.ReactElement {
+export function PinterestBoards({ productions, startBoard, outcome }: {
+  productions: readonly string[]; startBoard: string | null;
+  /** How the Pinterest sign-in just ended, when the person has come back from it (`?pinterest=`). */
+  outcome: 'connected' | 'failed' | null;
+}): React.ReactElement {
   const [boards, setBoards] = useState<Board[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('boards');
   const [cur, setCur] = useState<string | null>(startBoard);
   const [planBoard, setPlanBoard] = useState<string | null>(startBoard);
-  const [generated, setGenerated] = useState<number | null>(null);
+  const [genFocus, setGenFocus] = useState<string | null>(null);
+  const [gens, setGens] = useState<GenerationsState | { error: string } | null>(null);
+  const [planEpoch, setPlanEpoch] = useState(0);
   const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState<Importing | null>(null);
+  const [imported, setImported] = useState<string | null>(null);
+  const pinterest = usePinterest();
   const load = useCallback(async () => {
     const r = await api<{ boards: Board[] }>('GET', 'reference-boards');
     if (!r.ok) { setFailed(r.error); return; }
     setFailed(null);
     setBoards(r.value.boards);
   }, []);
-  useEffect(() => { void load(); }, [load]);
-  useEffect(() => {
-    void api<{ total: number }>('GET', 'image-generations').then((r) => setGenerated(r.ok ? r.value.total : null));
+  const loadGens = useCallback(async () => {
+    const r = await api<GenerationsState>('GET', 'reference-board-generations');
+    setGens(r.ok ? r.value : { error: r.error });
   }, []);
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void loadGens(); }, [loadGens]);
   const all = boards ?? [];
   const board = all.find((b) => b.id === cur) ?? null;
   const pb = all.find((b) => b.id === planBoard) ?? all.find((b) => b.items.some((i) => i.planSlot !== null)) ?? all[0] ?? null;
@@ -81,14 +84,27 @@ export function PinterestBoards({ productions, startBoard }: { productions: read
     setCur(id); setTab('boards');
     const u = new URL(window.location.href);
     if (id === null) u.searchParams.delete('board'); else u.searchParams.set('board', id);
+    u.searchParams.delete('pinterest');
     window.history.replaceState(null, '', u.toString());
   };
+  const toPlan = (id: string | null): void => {
+    if (id !== null) setPlanBoard(id);
+    setTab('plan');
+  };
+  /** His Clear sheet: the plan's pins out, and the sheet's fields, name and prompt emptied. */
   const clearSheet = async (): Promise<void> => {
     if (pb === null) return;
     const inPlan = pb.items.filter((i) => i.planSlot !== null);
     for (const p of inPlan) await api('DELETE', `reference-board-items/${p.id}/plan`);
+    const cleared = await savePlan(pb.id, { fields: { ...EMPTY_FIELDS }, name: null, prompt: null });
     await load();
-    say(inPlan.length === 0 ? 'The plan was already empty.' : 'The sheet is clear.');
+    setPlanEpoch((n) => n + 1);
+    say(!cleared.ok ? `The sheet's fields were not cleared: ${cleared.error}` : 'The sheet is clear.');
+  };
+  const closeImport = (): void => {
+    setImporting(null);
+    if (imported !== null && imported !== cur) open(imported);
+    setImported(null);
   };
 
   return (
@@ -103,46 +119,52 @@ export function PinterestBoards({ productions, startBoard }: { productions: read
       <nav className="sv-mm-tabs">
         <button type="button" className={tab === 'boards' ? 'sv-on' : ''} onClick={() => setTab('boards')} data-testid="mb-tab-boards"><StudioIcon n="layers" s={14} />Pinterest boards<em>{all.length}</em></button>
         <button type="button" className={tab === 'plan' ? 'sv-on' : ''} onClick={() => setTab('plan')} data-testid="mb-tab-plan"><Glyph n="layout" s={14} sw={1.8} />Plan your mood board</button>
-        <button type="button" className={tab === 'gen' ? 'sv-on' : ''} onClick={() => setTab('gen')} data-testid="mb-tab-gen"><StudioIcon n="image" s={14} />Generated images<em>{generated ?? '—'}</em></button>
+        <button type="button" className={tab === 'gen' ? 'sv-on' : ''} onClick={() => setTab('gen')} data-testid="mb-tab-gen"><StudioIcon n="image" s={14} />Generated images<em data-testid="mb-gen-count">{gens === null || 'error' in gens ? '—' : gens.total}</em></button>
       </nav>
       <div className={`sv-mm-b sv-mbb${tab === 'plan' ? ' sv-wide' : ''}`} data-body>
         {failed !== null ? <p className="sv-mm-e" role="alert" data-testid="mb-unread">The boards could not be read: {failed}</p>
           : boards === null ? <p className="sv-mm-e" aria-busy="true">Reading the boards…</p>
           : tab === 'gen' ? (
-            <div className="sv-mm-e" data-testid="mb-generated">
-              <b>{generated === null ? 'Generated images could not be counted just now.' : `${generated} image${generated === 1 ? '' : 's'} generated in the Image workspace.`}</b>
-              <span>Write a brief from your plan in the Image workspace; what it draws is kept there.</span>
-              <Link className="sv-mmb sv-dk" href="/image-workspace#generated">Open the Image workspace</Link>
-            </div>
+            gens === null ? <p className="sv-mm-e" aria-busy="true">Reading the generated images…</p>
+              : 'error' in gens ? <p className="sv-mm-e" role="alert" data-testid="mb-gen-unread">The generated images could not be read: {gens.error}</p>
+              : <GeneratedView boards={all} focus={genFocus ?? planBoard} gens={gens} reloadGens={loadGens} reloadBoards={load} onPlan={toPlan} />
           ) : tab === 'plan' ? (
-            <PlanView boards={all} board={pb} onBoard={(id) => setPlanBoard(id)} reload={load} />
+            <PlanView key={`${pb?.id ?? 'none'}:${planEpoch}`} boards={all} board={pb} onBoard={(id) => setPlanBoard(id)} reload={load}
+              onGenerate={(id) => { setGenFocus(id); setTab('gen'); void loadGens(); }} />
           ) : board === null ? (
             <>
               <div className="sv-mbb-h">
                 <div><h1 className="sv-mbh1">Your boards</h1>
-                  <p className="sv-mut">Make one board per film, scene or look. Open a board to see every pin, enlarge it, add a remark and push it to your plan. Real Pinterest import needs a Pinterest connection, so for now upload images, or keep a Pinterest pin&rsquo;s link with its picture.</p></div>
+                  <p className="sv-mut">Make one board per film, scene or look. Open a board to see every pin, enlarge it, add a remark and push it to your plan.</p></div>
                 <button type="button" className="sv-mmb sv-dk" onClick={() => setCreating(true)} data-testid="mb-create"><StudioIcon n="plus" s={13} sw={2.4} /> Create board</button>
               </div>
+              <PinterestStrip state={pinterest.state} outcome={outcome} reload={pinterest.reload} onImport={() => setImporting({ target: null, preselect: null })} />
               <div className="sv-mbb-g" data-testid="mb-boards">
                 {all.map((b) => (
                   <article key={b.id} className="sv-mbc" data-board={b.id} data-testid="mb-board" onClick={() => open(b.id)} role="link" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') open(b.id); }}>
                     <div className={`sv-mbc-c sv-n${Math.min(4, b.items.length)}`}>
                       {b.items.length === 0 ? <em>Empty board</em> : b.items.slice(0, 4).map((p) => <span key={p.id}><PinImage pin={p} /></span>)}
                     </div>
-                    <div className="sv-mbc-b"><h3>{b.name}</h3><p>{b.items.length} pin{b.items.length === 1 ? '' : 's'}{b.projectLabel === null ? '' : ` · ${b.projectLabel}`}</p></div>
-                    <button type="button" className="sv-mbc-p" onClick={(e) => { e.stopPropagation(); setPlanBoard(b.id); setTab('plan'); }}><Glyph n="layout" s={13} sw={1.8} /> Plan with this board</button>
+                    <div className="sv-mbc-b"><h3>{b.name}</h3><p>{b.items.length} pin{b.items.length === 1 ? '' : 's'}{b.projectLabel === null ? '' : ` · ${b.projectLabel}`}</p>
+                      {b.pinterest === null ? null : <small className="sv-mbc-pi" data-testid="mb-board-from-pinterest"><Glyph n="pin" s={11} /> From Pinterest: {b.pinterest.name}</small>}</div>
+                    <button type="button" className="sv-mbc-p" onClick={(e) => { e.stopPropagation(); toPlan(b.id); }}><Glyph n="layout" s={13} sw={1.8} /> Plan with this board</button>
                   </article>
                 ))}
                 <button type="button" className="sv-mbc sv-mbc-new" onClick={() => setCreating(true)}><StudioIcon n="plus" s={22} sw={2} /><b>Create a new board</b><span>Name it after a film, scene or look</span></button>
               </div>
             </>
           ) : (
-            <BoardPage key={board.id} board={board} onBack={() => open(null)} reload={load} onPlan={() => { setPlanBoard(board.id); setTab('plan'); }} />
+            <BoardPage key={board.id} board={board} onBack={() => open(null)} reload={load} onPlan={() => toPlan(board.id)}
+              pinterest={pinterest.state} onImport={(preselect) => setImporting({ target: board, preselect })} />
           )}
       </div>
       {creating ? (
         <CreateBoard productions={productions} onClose={() => setCreating(false)} onCreated={async (id) => { setCreating(false); await load(); open(id); }} />
       ) : null}
+      {importing === null ? null : (
+        <PinterestImport boards={all} target={importing.target} preselect={importing.preselect} onClose={closeImport}
+          onImported={async (id) => { setImported(id); await load(); }} />
+      )}
     </div>
   );
 }
@@ -171,7 +193,12 @@ function CreateBoard({ productions, onClose, onCreated }: { productions: readonl
 }
 
 /** His board page: every pin, a side panel for the chosen one, his filters, and the lightbox. */
-function BoardPage({ board, onBack, reload, onPlan }: { board: Board; onBack: () => void; reload: () => Promise<void>; onPlan: () => void }): React.ReactElement {
+function BoardPage({ board, onBack, reload, onPlan, pinterest, onImport }: {
+  board: Board; onBack: () => void; reload: () => Promise<void>; onPlan: () => void;
+  pinterest: PinterestState;
+  /** Open the Pinterest import onto this board, with the Pinterest board already chosen when it is the one imported before. */
+  onImport: (preselect: { id: string; name: string } | null) => void;
+}): React.ReactElement {
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [sel, setSel] = useState<string | null>(null);
@@ -188,6 +215,7 @@ function BoardPage({ board, onBack, reload, onPlan }: { board: Board; onBack: ()
   const inPlan = board.items.filter((p) => p.planSlot !== null).length;
   const withRemark = board.items.filter((p) => p.remark !== null).length;
   const selected = board.items.find((p) => p.id === sel) ?? null;
+  const connected = pinterest.kind === 'connected' && !pinterest.needsReconnect;
   const upload = async (files: FileList | null): Promise<void> => {
     if (files === null || files.length === 0) return;
     setBusy(true);
@@ -236,12 +264,19 @@ function BoardPage({ board, onBack, reload, onPlan }: { board: Board; onBack: ()
           <small>Board{board.projectLabel === null ? '' : ` · ${board.projectLabel}`}</small>
           <input className="sv-mb-name" defaultValue={board.name} maxLength={60} aria-label="Board name" title="Click to rename" onBlur={(e) => { void rename(e.currentTarget.value); }} />
           <span data-testid="mb-board-count">{board.items.length} pin{board.items.length === 1 ? '' : 's'}{inPlan > 0 ? ` · ${inPlan} in your plan` : ''}</span>
+          {board.pinterest === null ? null : (
+            <small className="sv-mbbh-pi" data-testid="mb-board-pinterest" data-pinterest-board={board.pinterest.boardId}>
+              <Glyph n="pin" s={11} /> From the Pinterest board <b>{board.pinterest.name}</b>, imported {new Date(board.pinterest.importedAt).toLocaleDateString('en-IN', { dateStyle: 'medium' })}
+              {connected ? <> · <button type="button" className="sv-mbx sv-txt" onClick={() => onImport(board.pinterest === null ? null : { id: board.pinterest.boardId, name: board.pinterest.name })} data-testid="mb-reimport">Import new pins</button></> : null}
+            </small>
+          )}
         </div>
         <div className="sv-mbbh-a">
           <label className="sv-mm-s"><input placeholder="Search this board…" value={q} onChange={(e) => setQ(e.currentTarget.value)} aria-label="Search this board" /></label>
           <label className="sv-mmb sv-dk" style={{ cursor: 'pointer' }} data-testid="mb-add-images"><Glyph n="download" s={13} /> {busy ? 'Adding…' : 'Add images'}
             <input type="file" accept="image/*" multiple hidden disabled={busy} onChange={(e) => { void upload(e.currentTarget.files); e.currentTarget.value = ''; }} />
           </label>
+          {connected ? <button type="button" className="sv-mmb sv-dk" onClick={() => onImport(null)} data-testid="mb-from-pinterest"><Glyph n="pin" s={13} /> From Pinterest</button> : null}
           <button type="button" className="sv-mmb" onClick={() => setAdding(true)} data-testid="mb-add-pin"><Glyph n="link" s={13} /> Pinterest pin</button>
           <button type="button" className="sv-mmb" onClick={onPlan}><Glyph n="layout" s={13} /> Plan with this board</button>
           <button type="button" className="sv-mmb sv-ghost" aria-label="Delete board" onClick={() => { void remove(); }}><Glyph n="trash" s={13} /></button>
@@ -277,7 +312,7 @@ function BoardPage({ board, onBack, reload, onPlan }: { board: Board; onBack: ()
         </aside>
         <div className="sv-mbmain">
           {pins.length === 0 ? (
-            <div className="sv-mm-e"><b>{q !== '' || filter !== 'all' ? 'No images match these filters.' : 'This board is empty.'}</b><span>{q !== '' || filter !== 'all' ? 'Reset the filters on the left to see every image.' : 'Add images from your computer, or keep a Pinterest pin.'}</span></div>
+            <div className="sv-mm-e"><b>{q !== '' || filter !== 'all' ? 'No images match these filters.' : 'This board is empty.'}</b><span>{q !== '' || filter !== 'all' ? 'Reset the filters on the left to see every image.' : connected ? 'Bring pins in from Pinterest, add images from your computer, or keep a Pinterest pin.' : 'Add images from your computer, or keep a Pinterest pin.'}</span></div>
           ) : (
             <div className="sv-mbm" data-testid="mb-pins">
               {pins.map((p) => (
@@ -291,8 +326,10 @@ function BoardPage({ board, onBack, reload, onPlan }: { board: Board; onBack: ()
                     </div>
                     {p.remark === null ? null : <span className="sv-mbpn-r" title={p.remark}><Glyph n="doc" s={11} /> Remark</span>}
                     {p.planSlot === null ? null : <span className="sv-mbpn-k" data-testid="mb-in-plan"><StudioIcon n="check" s={11} sw={3} /> In plan</span>}
+                    {p.pinterestPinId === null ? null : <span className="sv-mbpn-o" data-testid="mb-pin-from-pinterest"><Glyph n="pin" s={10} /> Pinterest</span>}
+                    {p.madeBy === null ? null : <span className="sv-mbpn-o" data-testid="mb-pin-generated"><Glyph n="wand" s={10} /> Generated</span>}
                   </div>
-                  <figcaption><b>{titleOf(p)}</b><small>{board.name}</small></figcaption>
+                  <figcaption><b>{titleOf(p)}</b>{p.madeBy === null ? <small>{board.name}</small> : <small data-testid="mb-pin-made-by">Made by {p.madeBy}</small>}</figcaption>
                 </figure>
               ))}
             </div>
@@ -354,6 +391,7 @@ function Lightbox({ board, pinId, onMove, onClose, reload, onRemove }: {
         <aside className="sv-mbLb-a">
           <small data-testid="mb-lightbox-pos">{board.name} · pin {i + 1} of {n}</small>
           <h3>{titleOf(p)}</h3>
+          {p.madeBy === null ? null : <small data-testid="mb-lightbox-made-by">Made by {p.madeBy}</small>}
           {p.pinUrl === null ? null : <a href={p.pinUrl} target="_blank" rel="noopener noreferrer">Open on Pinterest</a>}
           <label>Remarks for this image
             <textarea rows={5} maxLength={1000} value={remark} placeholder="e.g. Keep this collar, make the cuff narrower, use this blue only for the lining…" onChange={(e) => setRemark(e.currentTarget.value)} data-testid="mb-remark" />
@@ -398,60 +436,6 @@ function AddPin({ board, onClose, onAdded }: { board: Board; onClose: () => void
         <label className="sv-mb-ck"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.currentTarget.checked)} data-testid="mb-pin-consent" /> The picture belongs to its creator on Pinterest; I keep it as an internal reference.</label>
         {error === null ? null : <p className="sv-mb-err" role="alert">{error}</p>}
         <div className="sv-mbsb"><button type="button" className="sv-mmb" onClick={onClose}>Cancel</button><button type="button" className="sv-mmb sv-dk" onClick={() => { void add(); }} data-testid="mb-pin-save">Keep the pin</button></div>
-      </div>
-    </div>
-  );
-}
-
-/** Plan your mood board: the board's pins to pick from, the four in the plan as his collage, and their remarks. */
-function PlanView({ boards, board, onBoard, reload }: { boards: Board[]; board: Board | null; onBoard: (id: string) => void; reload: () => Promise<void> }): React.ReactElement {
-  if (board === null) return <div className="sv-mm-e"><b>No board yet.</b><span>Create a board, add images, then push them to your plan.</span></div>;
-  const picked = board.items.filter((p) => p.planSlot !== null).sort((a, b) => (a.planSlot ?? 0) - (b.planSlot ?? 0));
-  const toggle = async (p: Pin): Promise<void> => {
-    const r = p.planSlot === null ? await api('POST', `reference-board-items/${p.id}/plan`) : await api('DELETE', `reference-board-items/${p.id}/plan`);
-    if (!r.ok) say(r.error);
-    await reload();
-  };
-  return (
-    <div className="sv-mbpl" data-testid="mb-plan" data-board={board.id}>
-      <div className="sv-mbv">
-        <select value={board.id} onChange={(e) => onBoard(e.currentTarget.value)} aria-label="Board">
-          {boards.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-        </select>
-        <div className="sv-mbv-s">
-          {board.items.length === 0 ? <p className="sv-mut">This board has no images yet.</p> : board.items.map((p) => (
-            <button key={p.id} type="button" className={`sv-mbv-i${p.planSlot === null ? '' : ' sv-on'}`} title={titleOf(p)} onClick={() => { void toggle(p); }} data-pin={p.id}>
-              <PinImage pin={p} />{p.planSlot === null ? null : <b>{p.planSlot}</b>}
-            </button>
-          ))}
-        </div>
-        <small data-testid="mb-plan-count">{picked.length}/4 picked</small>
-      </div>
-      <div className="sv-mb-l">
-        <div className="sv-mbs">
-          <div className="sv-mbs-h"><span>mood board sheet</span><em>{board.name}</em></div>
-          <div className="sv-mbz">
-            {picked.length === 0 ? (
-              <div className="sv-mbcol sv-none"><b>Pick up to 4 images</b><span>Tap images in the strip on the left, or push them from a board. They land here as your references.</span></div>
-            ) : (
-              <div className={`sv-mbcol sv-c${picked.length}`}>
-                {picked.map((p) => <div key={p.id} className="sv-mbtile" data-pin={p.id}><PinImage pin={p} /><i className="sv-mbtn">{p.planSlot}</i><em>{titleOf(p)}</em></div>)}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-      <div className="sv-mb-r">
-        <div className="sv-mbp-t"><button type="button" className="sv-on">Bullets<em>{picked.length}</em></button></div>
-        <div className="sv-mbp-b">
-          <p className="sv-mbp-c">What you wrote on each image shows up here as bullet points.</p>
-          {picked.length === 0 ? null : (
-            <>
-              <h5>Reference images</h5>
-              <ul data-testid="mb-plan-remarks">{picked.map((p) => <li key={p.id} data-pin={p.id}><b>{p.planSlot}.</b> {titleOf(p)}{p.remark === null ? '' : ` — ${p.remark}`}</li>)}</ul>
-            </>
-          )}
-        </div>
       </div>
     </div>
   );

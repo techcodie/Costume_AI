@@ -116,6 +116,52 @@
   .sv-mbp .sv-mbLb-s { grid-template-columns: 1fr !important; }
 }
 
+/* ── Pinterest mood board: the Pinterest connection, the import, the plan's save line and the generated pictures (0193) ── */
+.sv-mbp .sv-mbpi { display: flex; align-items: center; gap: 14px; background: #fff; border: 1px solid #e3dfd2; border-radius: 16px; padding: 12px 16px; margin: 0 0 16px; }
+.sv-mbp .sv-mbpi-l { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #e60023; color: #fff; }
+.sv-mbp .sv-mbpi-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font: 500 13px/1.4 var(--sv-fb); color: #3b3a35; }
+.sv-mbp .sv-mbpi-t > b { font: 700 14px var(--sv-fb); color: #1a1a1a; }
+.sv-mbp .sv-mbpi-t em { font: 600 12px var(--sv-fb); font-style: normal; color: #0a6b4a; }
+.sv-mbp .sv-mbpi-t em[role="alert"] { color: #a33a52; }
+.sv-mbp .sv-mbpi-a { flex: none; display: flex; gap: 8px; flex-wrap: wrap; }
+.sv-mbp .sv-mbim { width: min(640px, 94vw); max-height: 88vh; overflow: auto; }
+.sv-mbp .sv-mbim-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.sv-mbp .sv-mbim-l { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.sv-mbp .sv-mbim-b { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; border: 1px solid #e3dfd2; background: #faf8f3; border-radius: 12px; padding: 10px 12px; cursor: pointer; }
+.sv-mbp .sv-mbim-b:hover { border-color: #0a6b4a; background: #fff; }
+.sv-mbp .sv-mbim-b b { font: 700 13.5px var(--sv-fb); color: #1a1a1a; }
+.sv-mbp .sv-mbim-b small { font: 500 11px var(--sv-fm); color: #7a7566; }
+.sv-mbp .sv-mbim-c, .sv-mbp .sv-mbim-r { display: flex; flex-direction: column; gap: 10px; }
+.sv-mbp .sv-mbim-r > p { font: 600 13px var(--sv-fb); margin: 0; }
+.sv-mbp .sv-mbim-f { margin: 0; padding: 0 0 0 18px; max-height: 180px; overflow: auto; font: 500 12px/1.5 var(--sv-fb); color: #6b6659; }
+.sv-mbp .sv-mbim-p { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin: 10px 0; }
+.sv-mbp .sv-mbim-p figure { margin: 0; border: 1px solid #e3dfd2; border-radius: 12px; overflow: hidden; background: #faf8f3; display: flex; flex-direction: column; }
+.sv-mbp .sv-mbim-p img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: block; }
+.sv-mbp .sv-mbim-p figcaption { display: flex; flex-direction: column; gap: 4px; padding: 8px; font: 500 11.5px var(--sv-fb); }
+.sv-mbp .sv-mbim-p figcaption b { font: 700 12px var(--sv-fb); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-mbp .sv-mbim-p figcaption a { color: #1a1a1a; font-weight: 600; }
+.sv-mbp .sv-mbim-p figcaption em { font-style: normal; color: #0a6b4a; font-weight: 600; }
+.sv-mbp .sv-mbc-pi, .sv-mbp .sv-mbbh-pi { display: inline-flex; gap: 5px; align-items: center; flex-wrap: wrap; font: 600 11px var(--sv-fm); color: #a3001a; margin-top: 4px; }
+.sv-mbp .sv-mbbh-pi { display: flex; }
+.sv-mbp .sv-mbpn-o { position: absolute; right: 10px; bottom: 10px; display: inline-flex; gap: 4px; align-items: center; border-radius: 999px; padding: 3px 9px; font: 700 10.5px var(--sv-fb); background: #fff; color: #a3001a; box-shadow: 0 2px 8px #0002; }
+.sv-mbp .sv-mbpn-o + .sv-mbpn-o { bottom: 36px; }
+.sv-mbp .sv-mbs-st { margin: 4px 0 0; font: 500 11px var(--sv-fm); color: #7a7566; }
+.sv-mbp .sv-mbs-st[data-status="failed"] { color: #a33a52; }
+.sv-mbp .sv-mbs-st[data-status="unsaved"] { color: #b45309; }
+.sv-mbp .sv-mbg-l { display: flex; flex-direction: column; gap: 4px; }
+.sv-mbp .sv-mbgn { margin-bottom: 12px; }
+.sv-mbp .sv-mbgc-nr figure { margin: 0; position: relative; }
+.sv-mbp .sv-mbgc-nr figure img { width: 90px; height: 110px; object-fit: contain; background: #f3f2ee; border-radius: 12px; display: block; }
+.sv-mbp .sv-mbgc-nr figcaption { position: absolute; left: 6px; top: 6px; min-width: 20px; height: 20px; border-radius: 999px; background: #1a1a1a; color: #fff; font: 700 11px var(--sv-fb); display: grid; place-items: center; }
+.sv-mbp .sv-mbgs { margin: 8px 0 0; min-height: 1.4em; font: 600 12.5px var(--sv-fb); color: #0a6b4a; }
+.sv-mbp .sv-mbgs[data-state="failed"] { color: #a33a52; }
+.sv-mbp .sv-mbgc-i figure { display: flex; flex-direction: column; }
+.sv-mbp .sv-mbgm { display: block; padding: 6px 10px 40px; font: 500 10.5px var(--sv-fm); color: #6b6659; background: #f3f2ee; }
+.sv-mbp .sv-mbgk { display: inline-flex; gap: 4px; align-items: center; border-radius: 999px; padding: 4px 9px; font: 700 10.5px var(--sv-fb); background: #0a6b4a; color: #fff; }
+@media (max-width: 760px) {
+  .sv-mbp .sv-mbpi { flex-wrap: wrap; }
+}
+
 /*
  * PHONE WIDTH (390px, the specs' phone). His layer clips sideways overflow (`.abp{overflow-x:hidden}`); the page in
  * the flow keeps that with `clip`, which makes no scroll box, so his sticky navs still stick. His 40px side gutters

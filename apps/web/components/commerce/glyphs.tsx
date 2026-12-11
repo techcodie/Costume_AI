@@ -54,6 +54,13 @@ const STROKES = {
   download: ['M12 3v12', 'M7 11l5 5 5-5', 'M5 21h14'],
   layout: ['M3 3h18v18H3z', 'M3 9h18', 'M9 21V9'],
   doc: ['M6 2h9l5 5v15H6z', 'M14 2v6h6', 'M9 13h7', 'M9 17h7'],
+  // His Pinterest mood board v3 (10 December): copy, wand, bullets, save, pin, picture.
+  copy: ['M9 9h11v11H9z', 'M5 15H4V4h11v1'],
+  wand: ['M4 20L16 8', 'M14 4l1 2 2 1-2 1-1 2-1-2-2-1 2-1z', 'M19 12l.6 1.4L21 14l-1.4.6L19 16l-.6-1.4L17 14l1.4-.6z'],
+  list: ['M8 6h12', 'M8 12h12', 'M8 18h12', 'M4 6h.01', 'M4 12h.01', 'M4 18h.01'],
+  save: ['M5 3h12l2 2v16H5z', 'M8 3v6h8V3', 'M8 21v-7h8v7'],
+  pin: ['M12 17v5', 'M9 3h6l-1 6 3 3v2H7v-2l3-3z'],
+  img: ['M4 5h16v14H4z', 'M4 16l5-5 4 4 3-3 4 4', 'M9 9h.01'],
 } as const;
 
 /** One of his own stroke glyphs: his `ico(name, size, stroke)` for the names his stroke set does not carry. */
