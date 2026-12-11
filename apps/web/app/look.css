@@ -3872,6 +3872,10 @@ p.streg__alert { padding-left: 12px; }
 .streg__card { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; padding: 14px; border: 1px solid var(--rule); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-1); }
 .streg__facts { margin: 6px 0 0; }
 .streg__decline { margin: 8px 0 0; padding: 10px; border: 1px solid var(--rule-soft); border-radius: 10px; background: var(--inset); }
+.streg__invite { min-width: 0; padding: 16px; border: 1px solid var(--rule); border-radius: 14px; background: var(--surface); }
+.streg__invite .stu__panel-title { margin-bottom: 6px; }
+.streg__made { margin: 12px 0 0; padding: 12px; border: 1px dashed var(--accent); border-radius: 12px; background: var(--inset); }
+.streg__made .streg__actions { margin-top: 8px; justify-content: flex-start; }
 @media (prefers-reduced-motion: reduce) {
   .streg__bar i { transition: none; }
 }

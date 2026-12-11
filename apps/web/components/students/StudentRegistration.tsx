@@ -287,7 +287,7 @@ export function StudentRegistrationPage(): React.ReactElement {
               {view.deciders.length === 0 && draft.mentorId === '' ? (
                 <small className="stu__mini stu__mini--warn" data-testid="streg-name-a-teacher">
                   {view.teachers.length === 0
-                    ? 'This studio has no teacher and no owner apart from you, so nobody here could approve it. Ask your teacher to invite you to their studio.'
+                    ? 'This studio has no teacher and no owner apart from you, so nobody here could approve it. Ask your teacher for their class link, which brings you into their studio.'
                     : 'You are this studio’s only owner: name your teacher, or nobody here can approve it.'}
                 </small>
               ) : null}
@@ -420,7 +420,7 @@ function Receipt({ view, reg, onEdit }: { view: RegistrationView; reg: StudentRe
       </ol>
       {reg.status === 'pending' && deciders === null ? (
         <p className="streg__alert" role="note" data-testid="streg-no-decider">
-          Nobody here can approve it yet. Only the studio’s owner or the teacher you name can, and this studio has neither apart from you. Ask your teacher to invite you to their studio, and register there.
+          Nobody here can approve it yet. Only the studio’s owner or the teacher you name can, and this studio has neither apart from you. Ask your teacher for their class link: opening it brings you into their studio, where you register.
         </p>
       ) : null}
       <p className="streg__next" data-testid="streg-next-words">

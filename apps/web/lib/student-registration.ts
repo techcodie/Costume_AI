@@ -76,3 +76,9 @@ export function decidersInWords(deciders: readonly Decider[]): string | null {
   const named = deciders.map((d) => `${d.name} (${d.as === 'teacher' ? 'your teacher' : 'the studio’s owner'})`);
   return named.length === 1 ? (named[0] ?? null) : `${named.slice(0, -1).join(', ')} or ${named[named.length - 1] ?? ''}`;
 }
+
+/** A studio's class join link (0191) as its team reads it: never the token, which is shown once when made. */
+export interface ClassLink { id: string; createdAt: string; expiresAt: string; expired: boolean; madeBy: string }
+export interface ClassLinkView { canManage: boolean; link: ClassLink | null }
+/** What making or replacing a link answers: the only time the link itself is seen. */
+export interface MadeClassLink { link: ClassLink; token: string; url: string }

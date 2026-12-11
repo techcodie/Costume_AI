@@ -37,7 +37,8 @@ export function EnrolmentPanel({ view }: { view: RegistrationView | null }): Rea
         </p>
         {deciders === null && view.teachers.length === 0 ? (
           <p className="panel__detail panel__detail--soft" data-testid="students-registration-no-decider">
-            This studio has no teacher and no owner apart from you, so nobody here could approve it. Ask your teacher to invite you to their studio.
+            This studio has no teacher and no owner apart from you, so nobody here could approve it. Ask your teacher for their class
+            link: opening it brings you into their studio, where you register.
           </p>
         ) : null}
         <Link className="button students-button-link" href="/students/register" data-testid="students-registration-open">Register as a student</Link>

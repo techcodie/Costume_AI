@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { day, fileSize, STATUS_WORD, type QueueResponse, type QueueRow } from '../../lib/student-registration';
+import { ClassLinkPanel } from './ClassLinkPanel';
 
 const FILTERS = ['pending', 'approved', 'declined', 'all'] as const;
 type Filter = (typeof FILTERS)[number];
@@ -50,6 +51,7 @@ export function RegistrationQueue(): React.ReactElement {
           ))}
         </div>
       </div>
+      <ClassLinkPanel />
       {error !== null ? <p className="streg__alert" role="alert" data-testid="streg-queue-error">{error}</p> : null}
       {error === null && rows === null ? <p className="stu__mini" data-testid="streg-queue-loading">Reading the registrations…</p> : null}
       {rows !== null && rows.length === 0 ? (
