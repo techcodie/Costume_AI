@@ -15,7 +15,8 @@ import { CALL_REQUESTED_EVENT } from '../lib/ask';
 
 interface Call {
   id: string; topic: string; onDate: string; atTime: string; minutes: number; timeZone: string;
-  state: 'requested' | 'handled' | 'confirmed' | 'declined'; decidedAt: string | null; createdAt: string;
+  /** 0190 · `cancelled`: the person cancelled a booked call from Consult us, Ask us more. */
+  state: 'requested' | 'handled' | 'confirmed' | 'declined' | 'cancelled'; decidedAt: string | null; createdAt: string;
   /** 0168 · sir's five steps, the same a Consult us request shows; absent from an older server. */
   progress?: { steps: string[]; at: number; closed: boolean };
 }
@@ -25,6 +26,7 @@ const STATE_WORDS: Record<Call['state'], string> = {
   handled: 'Answered by email',
   confirmed: 'Confirmed — the meeting link comes by email',
   declined: 'Declined — the team wrote to you',
+  cancelled: 'Cancelled by you',
 };
 
 export function MyCalls(): React.ReactElement | null {

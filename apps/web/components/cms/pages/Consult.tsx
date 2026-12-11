@@ -19,10 +19,17 @@
  *     care used to be answered here, and it still is.
  *   - The drawer shows what the person wrote and where to reply: his file
  *     does not, and nobody can answer a request they cannot read.
- *   - Scope is not asked by the Consult us form, so it reads "-".
+ *   - Scope is asked by his 10 December design wizard only; the others read "-".
+ *
+ * 0190 · his 10 December pages: a call booked on Ask us more shows its slot, how,
+ * the production house and the caller's role; a call the person cancelled reads
+ * Cancelled and moves no further. A wizard request shows its answers, and its
+ * script PDF opens from a one-minute link (opening it is audited; the file is
+ * never shown in the table). "Call hours" sets the times people can book.
  */
 import { useState } from 'react';
 
+import { AI_DOSSIERS, clockWords, dayTime, type CallHours } from '../../../lib/consult';
 import { getJson, send, useRead } from '../api';
 import { Chip, Kv, Nm, Note, Tabs } from '../bits';
 import { Kpi } from '../charts';
@@ -35,16 +42,50 @@ import { PageBar, Reading, sentWords } from './commerce-common';
 
 interface Request {
   id: string; kind: 'consult' | 'call'; ref: string; type: string; who: string; role: string; org: string; title: string | null; scope: string;
-  budget: string; chan: string; at: string; status: string; message: string; contact: string; email: string; phone: string | null;
+  budget: string; chan: string; at: string; status: string; message: string | null; contact: string; email: string; phone: string | null;
+  /** 0190 · a request's own answers, and whether a script PDF is attached. */
+  details?: Record<string, unknown>; production?: string | null; hasScript?: boolean;
+  /** 0190 · a call booked on Ask us more (or from the wizard's last step). */
+  topic?: string; slot?: string | null; minutes?: number; mode?: string | null; house?: string | null; asA?: string | null;
+  requestId?: string | null; cancelledAt?: string | null;
 }
 interface Care { id: string; subject: string; body: string; contact: string | null; page: string | null; org: string; from: string; at: string; status: string }
-interface ConsultData { requests: Request[]; care: Care[] }
+interface ConsultData { requests: Request[]; care: Care[]; hours?: CallHours | null }
+
+/** His questions' names for a request's stored answers (the API's labels; a key not here shows as itself). */
+const ANSWER: Readonly<Record<string, string>> = {
+  kind: 'Production', industry: 'Industry', genres: 'Genres', want: 'Looking for', characters: 'Total characters', cast: 'Characters', refs: 'References',
+  songs: 'Songs', scenes: 'Scenes', locations: 'Locations', shootDays: 'Shoot days', exactBudget: 'Exact budget', timeline: 'Timeline', scope: 'Scope', remarks: 'Remarks',
+  characterNotes: 'Characters', world: 'World and look', beats: 'Scene beats', tone: 'Tone and notes', ideas: 'Script ideas', genreMix: 'Genre mix',
+  deliverAs: 'Deliver as', implement: 'Services to implement', services: 'Which services', items: 'What to make', pieces: 'Pieces', scripts: 'Scripts',
+};
+const SCOPE: Readonly<Record<string, string>> = { design: 'Design only', make: 'Design and manufacture' };
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+const HALF_HOURS: readonly string[] = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 === 0 ? '00' : '30'}`);
+
+/** One stored answer in words: a character row as "name · role · from–to%", a list joined, a service key by its name. */
+function answerWords(key: string, v: unknown): string {
+  if (Array.isArray(v)) {
+    return v.map((x) => {
+      if (typeof x === 'string') return key === 'implement' ? AI_DOSSIERS.find((d) => d.key === x)?.name ?? x : x;
+      if (x !== null && typeof x === 'object') {
+        const r = x as Record<string, unknown>;
+        const part = (k: string): string => (typeof r[k] === 'string' && r[k] !== '' ? String(r[k]) : '');
+        return [part('name'), part('role'), part('look'), typeof r['from'] === 'number' && typeof r['to'] === 'number' ? `${r['from']}–${r['to']}%` : '', part('ref')]
+          .filter((w) => w !== '').join(' · ');
+      }
+      return String(x);
+    }).join(key === 'cast' ? '\n' : ', ');
+  }
+  if (key === 'scope' && typeof v === 'string') return SCOPE[v] ?? v;
+  return typeof v === 'string' || typeof v === 'number' ? String(v) : JSON.stringify(v);
+}
 
 const PATH = '/api/admin/cms/consult';
 const TYPES = ['Movie project', 'Call booking', 'Script request', 'AI services'] as const;
 /* His drawer's steps, and where each of his statuses sits on them. */
 const STEPS = ['Received', 'In review', 'Quoted', 'In progress', 'Done'] as const;
-const AT: Record<string, number> = { New: 0, 'In review': 1, Quoted: 2, Scheduled: 3, Done: 4, Closed: 4 };
+const AT: Record<string, number> = { New: 0, 'In review': 1, Quoted: 2, Scheduled: 3, Done: 4, Closed: 4, Cancelled: 4 };
 
 export function ConsultPage(): React.ReactElement {
   const [load, reload] = useRead<ConsultData>(PATH);
@@ -56,22 +97,50 @@ export function ConsultPage(): React.ReactElement {
   );
 }
 
-function RequestDrawer({ c, onNext, onClose }: { c: Request; onNext: (c: Request) => void; onClose: (c: Request) => void }): React.ReactElement {
+function RequestDrawer({ c, onNext, onClose, onScript }: {
+  c: Request; onNext: (c: Request) => void; onClose: (c: Request) => void; onScript: (c: Request) => void;
+}): React.ReactElement {
   const at = AT[c.status] ?? 0;
-  const ended = c.status === 'Done' || c.status === 'Closed';
+  const ended = c.status === 'Done' || c.status === 'Closed' || c.status === 'Cancelled';
+  const answers = Object.entries(c.details ?? {}).filter(([, v]) => v !== null && v !== '' && !(Array.isArray(v) && v.length === 0));
   return (
     <Drawer title={c.ref} sub={`${c.type} · ${c.who}`} testId="consult-drawer"
       foot={<>
         <button type="button" className={cx('btn vi')} disabled={ended} onClick={() => onNext(c)} data-testid="consult-next">Send next update</button>
-        <button type="button" className={cx('btn g')} disabled={c.status === 'Closed'} onClick={() => onClose(c)} data-testid="consult-close">Close request</button>
+        <button type="button" className={cx('btn g')} disabled={c.status === 'Closed' || c.status === 'Cancelled'} onClick={() => onClose(c)} data-testid="consult-close">Close request</button>
       </>}>
       <Kv a={[
         ['From', c.who], ['Role', c.role], ['Type', c.type], ['Subject', c.title ?? '-'], ['Scope', c.scope], ['Budget', c.budget],
         ['Updates sent via', c.chan], ['Received', tS(c.at)], ['Status', <Chip key="s" t={c.status} />],
       ]} />
-      {c.type === 'Script request' ? <p className={cx('note')} style={{ marginTop: 12 }}>Scripts are visible to the admin team only and are never shown to other users.</p> : null}
+      {c.slot === null || c.slot === undefined ? null : (
+        <div style={{ marginTop: 12 }} data-testid="consult-booking">
+          <Kv a={[
+            ['Call', `${dayTime(c.slot)} IST`], ['Length', `${c.minutes ?? '-'} minutes`], ['How', c.mode ?? '-'], ['About', c.topic ?? '-'],
+            ['Production house', c.house ?? '-'], ['Calling as', c.asA ?? '-'],
+            ...(c.requestId === null || c.requestId === undefined ? [] : [['Booked from', 'Their Consult us request'] as [string, string]]),
+            ...(c.cancelledAt === null || c.cancelledAt === undefined ? [] : [['Cancelled', tS(c.cancelledAt)] as [string, string]]),
+          ]} />
+        </div>
+      )}
+      {c.type === 'Script request' || c.hasScript === true ? <p className={cx('note')} style={{ marginTop: 12 }}>Scripts are visible to the admin team only and are never shown to other users.</p> : null}
+      {c.hasScript === true ? (
+        <button type="button" className={cx('btn vi')} style={{ marginTop: 8 }} onClick={() => onScript(c)} data-testid="consult-open-script">Open script</button>
+      ) : null}
+      {answers.length === 0 ? null : (
+        <>
+          <h4 className={cx('ch')} style={{ marginTop: 16 }}>Their answers</h4>
+          <div className={cx('lst')} data-testid="consult-answers">
+            {answers.map(([k, v]) => (
+              <div key={k} className={cx('li')} style={{ display: 'block' }} data-answer={k}>
+                <small>{ANSWER[k] ?? k}</small><b style={{ display: 'block', whiteSpace: 'pre-wrap', fontWeight: 500 }}>{answerWords(k, v)}</b>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
       <h4 className={cx('ch')} style={{ marginTop: 16 }}>What they wrote</h4>
-      <p style={{ whiteSpace: 'pre-wrap', margin: '0 0 6px' }}>{c.message}</p>
+      <p style={{ whiteSpace: 'pre-wrap', margin: '0 0 6px' }}>{c.message ?? (c.hasScript === true ? 'No brief: the script PDF is attached instead.' : '-')}</p>
       <small className={cx('sub')}>Reply to {c.contact} · {c.email}{c.phone === null ? '' : ` · ${c.phone}`} · {c.org}</small>
       <h4 className={cx('ch')} style={{ marginTop: 16 }}>Progress shown to the customer</h4>
       <div className={cx('lst')} data-testid="consult-progress">
@@ -82,7 +151,60 @@ function RequestDrawer({ c, onNext, onClose }: { c: Request; onNext: (c: Request
         ))}
       </div>
       {c.status === 'Closed' ? <Note>Closed: the customer sees the request as closed.</Note> : null}
+      {c.status === 'Cancelled' ? <Note>Cancelled by the person: the time is free again for others to book.</Note> : null}
     </Drawer>
+  );
+}
+
+/** His call hours: the days and times a consulting call can be booked (India time), in half hours. */
+function HoursCard({ hours, onSaved }: { hours: CallHours | null | undefined; onSaved: () => void }): React.ReactElement {
+  const start: CallHours = hours ?? { days: [1, 2, 3, 4, 5, 6], opens: '10:00', closes: '19:00' };
+  const [h, setH] = useState<CallHours>(start);
+  const [brk, setBrk] = useState(start.breakFrom !== undefined);
+  const [busy, setBusy] = useState(false);
+  const layer = useLayer();
+  const toggle = (d: number): void => setH((x) => ({ ...x, days: x.days.includes(d) ? x.days.filter((y) => y !== d) : [...x.days, d].sort((a, b) => a - b) }));
+  const save = (): void => {
+    setBusy(true);
+    const body: CallHours = { days: h.days, opens: h.opens, closes: h.closes, ...(brk ? { breakFrom: h.breakFrom ?? '13:00', breakTo: h.breakTo ?? '14:00' } : {}) };
+    void send<{ hoursInWords: string }>(`${PATH}/hours`, 'PUT', body).then((r) => {
+      setBusy(false);
+      layer.toast(r.error ?? `Call hours saved: ${r.value?.hoursInWords ?? ''}`);
+      if (r.error === null) onSaved();
+    });
+  };
+  const pick = (k: 'opens' | 'closes' | 'breakFrom' | 'breakTo', fallback: string): React.ReactElement => (
+    <select value={h[k] ?? fallback} onChange={(e) => setH((x) => ({ ...x, [k]: e.target.value }))} aria-label={k} data-testid={`consult-hours-${k}`}>
+      {HALF_HOURS.map((t) => <option key={t} value={t}>{clockWords(t)}</option>)}
+    </select>
+  );
+  return (
+    <div className={cx('card')} style={{ marginBottom: 14 }} data-card data-testid="consult-hours">
+      <div className={cx('row')}><b>Call hours</b><span className={cx('sp')} /><small className={cx('sub')}>India time · calls start on the half hour</small></div>
+      <div className={cx('row')} style={{ marginTop: 10, flexWrap: 'wrap', gap: 6 }} role="group" aria-label="Days">
+        {DAYS.map((d, i) => (
+          <button key={d} type="button" className={cx(h.days.includes(i + 1) ? 'btn vi' : 'btn g')} aria-pressed={h.days.includes(i + 1)}
+            onClick={() => toggle(i + 1)} data-testid="consult-hours-day" data-day={i + 1}>{d}</button>
+        ))}
+      </div>
+      <div className={cx('g2')} style={{ marginTop: 10 }}>
+        <div><label className={cx('fl')}>Opens</label>{pick('opens', '10:00')}</div>
+        <div><label className={cx('fl')}>Closes</label>{pick('closes', '19:00')}</div>
+      </div>
+      <label className={cx('row')} style={{ marginTop: 10, gap: 8 }}>
+        <input type="checkbox" checked={brk} onChange={(e) => setBrk(e.target.checked)} data-testid="consult-hours-break" /> A break in the day
+      </label>
+      {brk ? (
+        <div className={cx('g2')} style={{ marginTop: 6 }}>
+          <div><label className={cx('fl')}>Break from</label>{pick('breakFrom', '13:00')}</div>
+          <div><label className={cx('fl')}>Break to</label>{pick('breakTo', '14:00')}</div>
+        </div>
+      ) : null}
+      <div className={cx('row')} style={{ marginTop: 12 }}>
+        <span className={cx('sp')} />
+        <button type="button" className={cx('btn vi')} disabled={busy} onClick={save} data-testid="consult-hours-save">Save call hours</button>
+      </div>
+    </div>
   );
 }
 
@@ -130,7 +252,15 @@ function Consult({ d, reload }: { d: ConsultData; reload: () => void }): React.R
       if (r.error === null) { layer.close(); reload(); }
     });
   };
-  const drawer = (c: Request): void => layer.open(<RequestDrawer c={c} onNext={onNext} onClose={onClose} />);
+  const onScript = (c: Request): void => {
+    // A minute's link, asked for at the click: never kept on the page, never in the table.
+    void getJson<{ url: string }>(`${PATH}/${encodeURIComponent(c.id)}/script`).then((l) => {
+      if (l.state === 'refused') { layer.toast(l.error); return; }
+      if (l.state !== 'ok') return;
+      window.open(l.value.url, '_blank', 'noopener');
+    });
+  };
+  const drawer = (c: Request): void => layer.open(<RequestDrawer c={c} onNext={onNext} onClose={onClose} onScript={onScript} />);
 
   const other = d.requests.filter((r) => !(TYPES as readonly string[]).includes(r.type));
   const shown = tab === 'all' ? d.requests : tab === 'other' ? other : d.requests.filter((r) => r.type === tab);
@@ -158,6 +288,7 @@ function Consult({ d, reload }: { d: ConsultData; reload: () => void }): React.R
   ];
   return (
     <>
+      <HoursCard key={JSON.stringify(d.hours ?? null)} hours={d.hours} onSaved={reload} />
       <div className={cx('bento')} style={{ marginBottom: 14 }}>
         {TYPES.map((t, i) => {
           const of = d.requests.filter((r) => r.type === t);
