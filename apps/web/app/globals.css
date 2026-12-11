@@ -2887,6 +2887,8 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .bd__sheet-link { display: block; margin-top: var(--space-xs); font-family: var(--font-sans); font-size: var(--size-micro); }
 .bd__location, .bd__day, .bd__cast { max-width: 16ch; }
 .bd__costume-cell { max-width: 34ch; }
+/* A column per tagged element category. Only categories somebody tagged get one. */
+.bd__elements { max-width: 16ch; }
 .bd__pages { font-family: var(--font-mono); white-space: nowrap; }
 
 /* A secondary fact on its own line: provenance, an eighths figure, a carried
