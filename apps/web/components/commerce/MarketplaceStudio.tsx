@@ -11,8 +11,11 @@
  *   - A booking is stored: dates on his calendar, booked dates (struck through) from accepted bookings, his minimum
  *     of two days, the refundable deposit and his 6% damage cover, from the rule the database states. The server
  *     refuses an overlap and works out the money; the summary here uses the same rule before you ask.
- *   - No payment is taken: there is no payment gateway. His "Pay now" reads "Due to the owner", and the page says so.
- *   - "Buy now" and "Make an offer" go to the seller as a request and an offer; "Message owner" as a message.
+ *   - Payments (0192): when the server can take them, "Buy now" is paid online through Razorpay to CostumeAI, and
+ *     an accepted booking is paid from Your bookings; each is marked paid only when the server has checked
+ *     Razorpay's signature. CostumeAI pays the owner, less its commission, and records the payout. Until payments
+ *     are on, nothing is taken: "Buy now" goes to the seller as a request, and the page says so.
+ *   - "Make an offer" goes to the seller as an offer; "Message owner" as a message.
  *   - His "How it works" and "Built for trust" say only what the product does: nobody verifies owners yet.
  */
 import Link from 'next/link';
@@ -22,6 +25,7 @@ import {
   CONDITIONS, MARKET_CATEGORIES, SELLER_KINDS, categoryLabel, conditionLabel, daysBetween, inr, instagramUrl, isBooked,
   linkUrl, mapsUrl, monthCells, priceLine, rentalQuote, sellerKindLabel, spanHitsBooked, type Offer, type RentalRules,
 } from '../../lib/commerce';
+import { startAndPay, type PayOutcome } from '../../lib/razorpay-checkout';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../../lib/upload';
 import { StudioIcon } from '../studio/StudioIcon';
 import { SaveDialog, ShareDialog, ShareGlyph, say, type SaveTarget, type ShareTarget } from './Dialogs';
@@ -40,6 +44,14 @@ interface Booking {
   id: string; ref: string; listingId: string; title: string; startsOn: string; endsOn: string; days: number; dayRateMinor: number; depositMinor: number;
   cover: boolean; coverMinor: number; feeMinor: number; totalMinor: number; message: string | null; status: string; askedByMe: boolean;
   bookerName: string | null; bookerStudio: string | null;
+  /** When it was paid through Razorpay (0192); null while unpaid. */
+  paidAt?: string | null;
+}
+interface Payments { offered: boolean; why: string | null }
+
+/** A payment's outcome, as the toast says it. */
+function payWords(outcome: PayOutcome, paid: string): string {
+  return outcome.kind === 'paid' ? paid : outcome.text;
 }
 type View = { v: 'home' } | { v: 'browse' } | { v: 'item'; key: string } | { v: 'list' } | { v: 'done'; title: string; review: string | null };
 type Mode = 'all' | 'rent' | 'buy';
@@ -164,6 +176,7 @@ const CHECKER = <span className="sv-mk-chk"><i /><i /><i /><i /><i /></span>;
 export function MarketplaceStudio({ start }: { start: { view: 'home' | 'browse' | 'list' | 'mine'; item: string | null; mode: Mode } }): React.ReactElement {
   const [items, setItems] = useState<MarketItem[] | null | 'unread'>(null);
   const [rules, setRules] = useState<RentalRules | null>(null);
+  const [payments, setPayments] = useState<Payments | null>(null);
   const [view, setView] = useState<View>(start.item !== null ? { v: 'item', key: start.item } : start.view === 'mine' ? { v: 'home' } : { v: start.view });
   const [mode, setMode] = useState<Mode>(start.mode);
   const [cat, setCat] = useState('');
@@ -175,9 +188,10 @@ export function MarketplaceStudio({ start }: { start: { view: 'home' | 'browse' 
   const [save, setSave] = useState<SaveTarget | null>(null);
 
   const load = useCallback(async () => {
-    const [b, r] = await Promise.all([readJson<{ listings: MarketItem[] }>('/api/market/board'), readJson<{ rules: RentalRules }>('/api/market/rules')]);
+    const [b, r] = await Promise.all([readJson<{ listings: MarketItem[] }>('/api/market/board'), readJson<{ rules: RentalRules; payments?: Payments }>('/api/market/rules')]);
     setItems(b?.listings ?? 'unread');
     setRules(r?.rules ?? null);
+    setPayments(r?.payments ?? null);
   }, []);
   useEffect(() => { void load(); }, [load]);
 
@@ -244,7 +258,7 @@ export function MarketplaceStudio({ start }: { start: { view: 'home' | 'browse' 
         {items === null ? <p className="sv-mk-empty" aria-busy="true">Reading the marketplace…</p>
           : items === 'unread' ? <p className="sv-mk-empty" role="alert" data-testid="market-unread">The marketplace could not be read just now.</p>
           : view.v === 'home' ? (
-            <Home live={live} cardOf={card} go={go} setMode={setMode} setCat={setCat} />
+            <Home live={live} online={payments?.offered === true} cardOf={card} go={go} setMode={setMode} setCat={setCat} />
           ) : view.v === 'browse' ? (
             <>
               {CHECKER}<hr className="sv-mk-hr" />
@@ -277,7 +291,7 @@ export function MarketplaceStudio({ start }: { start: { view: 'home' | 'browse' 
                 : <div className="sv-mk-empty" data-testid="market-none">{live.length === 0 ? 'Nothing is listed yet. List the first piece.' : 'No listings match. Try another city or category.'}</div>}
             </>
           ) : view.v === 'item' ? (
-            <Item key={view.key} itemKey={view.key} rules={rules} all={live} go={go} cardOf={card} onSave={openSave} onShare={openShare} onChanged={load} />
+            <Item key={view.key} itemKey={view.key} rules={rules} payments={payments} all={live} go={go} cardOf={card} onSave={openSave} onShare={openShare} onChanged={load} />
           ) : view.v === 'list' ? (
             <ListForm onCancel={() => go({ v: 'browse' })} onDone={(title, review) => { void load(); go({ v: 'done', title, review }); }} />
           ) : (
@@ -307,12 +321,14 @@ export function MarketplaceStudio({ start }: { start: { view: 'home' | 'browse' 
               <li>Late returns are charged at {rules.lateDayRateTimes}x the day rate.</li>
               <li>Free cancellation up to {rules.freeCancelHours} hours before the start date.</li>
               <li>Damage is assessed on return. Optional damage cover ({rules.coverPercent}% of the rental fee) reduces your risk.</li>
-              <li>No payment is taken on CostumeAI yet: the fee, cover and deposit are settled with the owner.</li>
+              <li>{payments?.offered === true
+                ? 'Once the owner accepts, the fee, cover and deposit are paid online through Razorpay to CostumeAI, which pays the owner and returns the deposit.'
+                : 'No payment is taken on CostumeAI yet: the fee, cover and deposit are settled with the owner.'}</li>
             </ul>
           )}
         </Modal>
       ) : null}
-      {modal === 'mine' ? <Mine items={list} onClose={() => setModal(null)} onOpen={(key) => { setModal(null); go({ v: 'item', key }); }} onList={() => { setModal(null); go({ v: 'list' }); }} /> : null}
+      {modal === 'mine' ? <Mine items={list} payments={payments} onClose={() => setModal(null)} onOpen={(key) => { setModal(null); go({ v: 'item', key }); }} onList={() => { setModal(null); go({ v: 'list' }); }} /> : null}
       {share === null ? null : <ShareDialog target={share} onClose={() => setShare(null)} />}
       {save === null ? null : (
         <SaveDialog target={save} onClose={() => setSave(null)} onSaved={(s) => {
@@ -324,8 +340,8 @@ export function MarketplaceStudio({ start }: { start: { view: 'home' | 'browse' 
   );
 }
 
-function Home({ live, cardOf, go, setMode, setCat }: {
-  live: MarketItem[]; cardOf: (l: MarketItem) => React.ReactElement; go: (v: View) => void; setMode: (m: Mode) => void; setCat: (c: string) => void;
+function Home({ live, online, cardOf, go, setMode, setCat }: {
+  live: MarketItem[]; online: boolean; cardOf: (l: MarketItem) => React.ReactElement; go: (v: View) => void; setMode: (m: Mode) => void; setCat: (c: string) => void;
 }): React.ReactElement {
   const rent = live.find((l) => l.offer !== 'sell');
   const newest = live[0];
@@ -397,7 +413,7 @@ function Home({ live, cardOf, go, setMode, setCat }: {
             <li><b>List</b> with photos, condition, size and your price or day rate.</li>
             <li><b>Go live</b>. Every studio on CostumeAI sees it once it is published.</li>
             <li><b>Handle requests</b>. Accept bookings or answer offers in My listings.</li>
-            <li><b>Get paid</b> by the renter or buyer directly. No payment is taken on CostumeAI yet.</li>
+            <li><b>Get paid</b>{online ? '. Buyers and renters pay CostumeAI online; CostumeAI pays you, less its commission.' : ' by the renter or buyer directly. No payment is taken on CostumeAI yet.'}</li>
           </ol></div>
         </div>
       </section>
@@ -419,8 +435,8 @@ function Home({ live, cardOf, go, setMode, setCat }: {
   );
 }
 
-function Item({ itemKey, rules, all, go, cardOf, onSave, onShare, onChanged }: {
-  itemKey: string; rules: RentalRules | null; all: MarketItem[]; go: (v: View) => void; cardOf: (l: MarketItem) => React.ReactElement;
+function Item({ itemKey, rules, payments, all, go, cardOf, onSave, onShare, onChanged }: {
+  itemKey: string; rules: RentalRules | null; payments: Payments | null; all: MarketItem[]; go: (v: View) => void; cardOf: (l: MarketItem) => React.ReactElement;
   onSave: (l: MarketItem) => void; onShare: (l: MarketItem) => void; onChanged: () => Promise<void>;
 }): React.ReactElement {
   const [read, setRead] = useState<{ listing: MarketItem; booked: { startsOn: string; endsOn: string }[]; bookings: Booking[]; today: string | null } | null | 'missing'>(null);
@@ -433,7 +449,8 @@ function Item({ itemKey, rules, all, go, cardOf, onSave, onShare, onChanged }: {
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [booked, setBooked] = useState<Booking | null>(null);
-  const [ask, setAsk] = useState<null | 'message' | 'offer' | 'buy'>(null);
+  const [ask, setAsk] = useState<null | 'message' | 'offer' | 'buy' | 'pay'>(null);
+  const online = payments?.offered === true;
   const load = useCallback(async () => {
     const b = await readJson<{ listing: MarketItem; booked: { startsOn: string; endsOn: string }[]; bookings: Booking[]; today: string | null }>(`/api/market/board/${encodeURIComponent(itemKey)}`);
     setRead(b ?? 'missing');
@@ -530,11 +547,13 @@ function Item({ itemKey, rules, all, go, cardOf, onSave, onShare, onChanged }: {
               <>
                 <div className="sv-mk-pr2"><b>{inr(l.offer === 'both' ? l.salePriceMinor ?? l.priceMinor : l.priceMinor)}</b><small>one-time purchase · as priced by the owner</small></div>
                 <div className="sv-mk-act">
-                  {l.mine ? null : <button type="button" className="sv-blk" onClick={() => setAsk('buy')} data-testid="market-buy">Buy now</button>}
+                  {l.mine ? null : <button type="button" className="sv-blk" onClick={() => setAsk(online ? 'pay' : 'buy')} data-testid="market-buy">Buy now</button>}
                   {l.mine ? null : <button type="button" className="sv-mint" onClick={() => setAsk('offer')} data-testid="market-offer">Make an offer</button>}
                   <button type="button" className={`sv-rnd${l.saved ? ' sv-on' : ''}`} aria-label="Save to My Library" onClick={() => onSave(l)}><StudioIcon n="bookmark" s={18} sw={2} /></button>
                 </div>
-                <small className="sv-pd-note">Buy now sends your request to the owner, who replies to arrange payment and delivery. No payment is taken on CostumeAI yet.</small>
+                <small className="sv-pd-note" data-testid="market-buy-note">{online
+                  ? 'Buy now is paid online through Razorpay to CostumeAI, which pays the owner. The owner arranges delivery.'
+                  : 'Buy now sends your request to the owner, who replies to arrange payment and delivery. No payment is taken on CostumeAI yet.'}</small>
               </>
             ) : (
               <>
@@ -583,7 +602,7 @@ function Item({ itemKey, rules, all, go, cardOf, onSave, onShare, onChanged }: {
                 {error === null ? null : <small className="sv-mk-warn" role="alert" data-testid="market-error">{error}</small>}
                 {booked === null ? null : (
                   <p className="sv-mk-ok" role="status" data-testid="market-booked">
-                    Request {booked.ref} sent: {booked.days} days, {inr(booked.totalMinor)} due to the owner if accepted. It shows in My listings until the owner answers. No payment is taken here.
+                    Request {booked.ref} sent: {booked.days} days, {inr(booked.totalMinor)} {online ? 'to pay online once the owner accepts' : 'due to the owner if accepted'}. It shows in My listings until the owner answers.{online ? '' : ' No payment is taken here.'}
                   </p>
                 )}
               </>
@@ -647,7 +666,7 @@ function Item({ itemKey, rules, all, go, cardOf, onSave, onShare, onChanged }: {
       </div>
       {similar.length === 0 ? null : <><h3 className="sv-pd-h">Similar listings</h3><div className="sv-mk-grid">{similar.map(cardOf)}</div></>}
       <div className="sv-mk-share-row"><button type="button" className="sv-g" onClick={() => onShare(l)}><ShareGlyph s={14} /> Share to team or WhatsApp</button></div>
-      {ask === null ? null : <Ask kind={ask} item={l} onClose={() => setAsk(null)} />}
+      {ask === null ? null : ask === 'pay' ? <BuyOnline item={l} onClose={() => setAsk(null)} onPaid={onChanged} /> : <Ask kind={ask} item={l} onClose={() => setAsk(null)} />}
     </>
   );
 }
@@ -678,8 +697,38 @@ function Ask({ kind, item, onClose }: { kind: 'message' | 'offer' | 'buy'; item:
   );
 }
 
+/** Buy now, paid online (0192): where to deliver, then Razorpay's checkout; the piece is sold when the server has checked the payment. */
+function BuyOnline({ item, onClose, onPaid }: { item: MarketItem; onClose: () => void; onPaid: () => Promise<void> }): React.ReactElement {
+  const [deliverTo, setDeliverTo] = useState('');
+  const [phone, setPhone] = useState('');
+  const [mode, setMode] = useState<'upi' | 'card' | 'net_banking'>('upi');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const pay = async (): Promise<void> => {
+    setBusy(true);
+    setError(null);
+    const outcome = await startAndPay(`/api/market/board/${encodeURIComponent(item.key)}/buy`, { mode, deliverTo, phone: phone.trim() === '' ? null : phone });
+    setBusy(false);
+    if (outcome.kind === 'problem') { setError(outcome.text); return; }
+    say(payWords(outcome, `Paid. ${item.title} is yours; the owner arranges delivery.`));
+    onClose();
+    await onPaid();
+  };
+  return (
+    <Modal title="Buy now" onClose={onClose} foot={<><button type="button" className="sv-g" onClick={onClose} disabled={busy}>Cancel</button><button type="button" className="sv-p" disabled={busy} onClick={() => { void pay(); }} data-testid="market-pay-go">{busy ? 'Working…' : `Pay ${inr(item.offer === 'both' ? item.salePriceMinor ?? item.priceMinor : item.priceMinor)}`}</button></>}>
+      <p>You pay CostumeAI through Razorpay; CostumeAI pays {item.sellerName}, who arranges delivery.</p>
+      <label>Deliver to<textarea rows={2} maxLength={500} value={deliverTo} onChange={(e) => setDeliverTo(e.currentTarget.value)} data-testid="market-pay-address" /></label>
+      <label>Phone (for the delivery)<input maxLength={30} value={phone} onChange={(e) => setPhone(e.currentTarget.value)} data-testid="market-pay-phone" /></label>
+      <label>Pay by<select value={mode} onChange={(e) => setMode(e.currentTarget.value === 'card' ? 'card' : e.currentTarget.value === 'net_banking' ? 'net_banking' : 'upi')} data-testid="market-pay-mode">
+        <option value="upi">UPI</option><option value="card">Card</option><option value="net_banking">Net banking</option>
+      </select></label>
+      {error === null ? null : <p className="sv-mk-err" role="alert" data-testid="market-pay-error">{error}</p>}
+    </Modal>
+  );
+}
+
 /** My listings: the person's own pieces, the requests on them, and the bookings they asked for. */
-function Mine({ items, onClose, onOpen, onList }: { items: MarketItem[]; onClose: () => void; onOpen: (key: string) => void; onList: () => void }): React.ReactElement {
+function Mine({ items, payments, onClose, onOpen, onList }: { items: MarketItem[]; payments: Payments | null; onClose: () => void; onOpen: (key: string) => void; onList: () => void }): React.ReactElement {
   const [b, setB] = useState<{ asked: Booking[]; received: Booking[] } | null | 'unread'>(null);
   const load = useCallback(async () => { setB((await readJson<{ asked: Booking[]; received: Booking[] }>('/api/market/bookings')) ?? 'unread'); }, []);
   useEffect(() => { void load(); }, [load]);
@@ -708,7 +757,7 @@ function Mine({ items, onClose, onOpen, onList }: { items: MarketItem[]; onClose
             <ul className="sv-mk-tl">
               {b.received.map((x) => (
                 <li key={x.id} data-booking={x.id} data-status={x.status}>
-                  <b>{x.title}</b> · {x.bookerName ?? 'Someone'}{x.bookerStudio === null ? '' : ` (${x.bookerStudio})`} · {x.startsOn} to {x.endsOn} · {inr(x.totalMinor)} · {STATUS_WORD[x.status] ?? x.status}
+                  <b>{x.title}</b> · {x.bookerName ?? 'Someone'}{x.bookerStudio === null ? '' : ` (${x.bookerStudio})`} · {x.startsOn} to {x.endsOn} · {inr(x.totalMinor)} · {STATUS_WORD[x.status] ?? x.status}{x.paidAt == null ? '' : ' · Paid to CostumeAI'}
                   {x.status === 'requested' ? <> <button type="button" className="sv-p" onClick={() => { void act(`/api/market/bookings/${x.id}/decide`, { accept: true }, 'Booking accepted'); }}>Accept</button>
                     <button type="button" className="sv-g" onClick={() => { void act(`/api/market/bookings/${x.id}/decide`, { accept: false }, 'Booking declined'); }}>Decline</button></> : null}
                 </li>
@@ -720,8 +769,12 @@ function Mine({ items, onClose, onOpen, onList }: { items: MarketItem[]; onClose
           <ul className="sv-mk-tl">
             {b.asked.map((x) => (
               <li key={x.id} data-booking={x.id} data-status={x.status}>
-                <b>{x.title}</b> · {x.ref} · {x.startsOn} to {x.endsOn} · {inr(x.totalMinor)} · {STATUS_WORD[x.status] ?? x.status}
-                {x.status === 'requested' || x.status === 'accepted'
+                <b>{x.title}</b> · {x.ref} · {x.startsOn} to {x.endsOn} · {inr(x.totalMinor)} · {STATUS_WORD[x.status] ?? x.status}{x.paidAt == null ? '' : ' · Paid'}
+                {x.status === 'accepted' && x.paidAt == null && payments?.offered === true
+                  ? <> <button type="button" className="sv-p" data-testid="market-booking-pay" onClick={() => {
+                    void startAndPay(`/api/market/bookings/${x.id}/pay`, {}).then(async (o) => { say(payWords(o, `Paid ${inr(x.totalMinor)} for ${x.title}.`)); await load(); });
+                  }}>Pay {inr(x.totalMinor)}</button></> : null}
+                {(x.status === 'requested' || x.status === 'accepted') && x.paidAt == null
                   ? <> <button type="button" className="sv-g" onClick={() => { void act(`/api/market/bookings/${x.id}/cancel`, {}, 'Booking withdrawn'); }}>Withdraw</button></> : null}
               </li>
             ))}
