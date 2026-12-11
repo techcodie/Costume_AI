@@ -341,15 +341,18 @@
    mouse wheel does — showing two rows and a half, so the half row says there is more. */
 .s10l-scn { flex-wrap: wrap; overflow-x: hidden; overflow-y: auto; max-height: 122px; }
 .strip, [data-testid="flow-scroll"], .dhp__strip-list, [data-testid="s7-inv-grid"], .tsend__scroll, .prj__carousel,
-.sv-cmp .sv-cm-sc, .cms-tw { scrollbar-width: auto; }
+.sv-cmp .sv-cm-sc, .cms-tw, .phx__table-wrap, .hb-sc, .sv-mrow .sv-cl { scrollbar-width: auto; }
 .strip::-webkit-scrollbar, [data-testid="flow-scroll"]::-webkit-scrollbar, .dhp__strip-list::-webkit-scrollbar,
 [data-testid="s7-inv-grid"]::-webkit-scrollbar, .tsend__scroll::-webkit-scrollbar, .prj__carousel::-webkit-scrollbar,
-.sv-cmp .sv-cm-sc::-webkit-scrollbar, .cms-tw::-webkit-scrollbar { height: 10px; width: 10px; display: block; }
+.sv-cmp .sv-cm-sc::-webkit-scrollbar, .cms-tw::-webkit-scrollbar, .phx__table-wrap::-webkit-scrollbar, .hb-sc::-webkit-scrollbar,
+.sv-mrow .sv-cl::-webkit-scrollbar { height: 10px; width: 10px; display: block; }
 .strip::-webkit-scrollbar-thumb, [data-testid="flow-scroll"]::-webkit-scrollbar-thumb, .dhp__strip-list::-webkit-scrollbar-thumb,
 [data-testid="s7-inv-grid"]::-webkit-scrollbar-thumb, .tsend__scroll::-webkit-scrollbar-thumb, .prj__carousel::-webkit-scrollbar-thumb,
-.sv-cmp .sv-cm-sc::-webkit-scrollbar-thumb, .cms-tw::-webkit-scrollbar-thumb {
+.sv-cmp .sv-cm-sc::-webkit-scrollbar-thumb, .cms-tw::-webkit-scrollbar-thumb, .phx__table-wrap::-webkit-scrollbar-thumb,
+.hb-sc::-webkit-scrollbar-thumb, .sv-mrow .sv-cl::-webkit-scrollbar-thumb {
   background: rgba(60, 44, 24, .34); border-radius: 10px; border: 2px solid transparent; background-clip: padding-box;
 }
 .strip::-webkit-scrollbar-track, [data-testid="flow-scroll"]::-webkit-scrollbar-track, .dhp__strip-list::-webkit-scrollbar-track,
 [data-testid="s7-inv-grid"]::-webkit-scrollbar-track, .tsend__scroll::-webkit-scrollbar-track, .prj__carousel::-webkit-scrollbar-track,
-.sv-cmp .sv-cm-sc::-webkit-scrollbar-track, .cms-tw::-webkit-scrollbar-track { background: rgba(60, 44, 24, .07); border-radius: 10px; }
+.sv-cmp .sv-cm-sc::-webkit-scrollbar-track, .cms-tw::-webkit-scrollbar-track, .phx__table-wrap::-webkit-scrollbar-track,
+.hb-sc::-webkit-scrollbar-track, .sv-mrow .sv-cl::-webkit-scrollbar-track { background: rgba(60, 44, 24, .07); border-radius: 10px; }
