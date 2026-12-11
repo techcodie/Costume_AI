@@ -466,6 +466,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/admin/designstudio', '/admin/merch', '/admin/components', '/admin/sizes', '/admin/measure',
   '/admin/shop', '/admin/market', '/admin/orders', '/admin/leads', '/admin/consult', '/admin/proposals',
   '/admin/storage', '/admin/ai', '/admin/logs',
+  // Payments, complete (0192): the studio's wallet, seats and payments, and the CMS's payouts and prices.
+  '/payments', '/admin/payments',
   // Sir's CMS, what the studio sees of it: the Design Studio library (0167) and the platform's merchandise shop (0168).
   '/design-library', '/merchandise/shop',
   // Sir's 7 December Studio file: Website fonts, under Resources.
@@ -772,7 +774,7 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       '/budget/report',
       /* Update 5, Prompt 6: the signed-out pages themselves — the way in, and what a mailed link opens —
          and the roles' public explanation. Each is driven in accounts.spec.ts or sign-in.spec.ts. */
-      '/sign-in', '/sign-up/[persona]', '/verify', '/forgot', '/reset/[token]', '/invite/[token]', '/roles',
+      '/sign-in', '/sign-up', '/sign-up/[persona]', '/verify', '/forgot', '/reset/[token]', '/invite/[token]', '/roles',
       /* Update 5, Prompt 11: the policies are public — Razorpay asks for them to be reachable by anyone —
          so they never offer the sign-in form. admin-plans.spec.ts reads one with no session. */
       '/legal/[doc]',
