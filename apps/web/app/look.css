@@ -3895,3 +3895,11 @@ p.streg__alert { padding-left: 12px; }
 @media (prefers-reduced-motion: reduce) {
   .streg__bar i { transition: none; }
 }
+
+/* ══ Payments (0192) ══
+ * The /payments page and Estimate your month render the pay__ family. Its
+ * rules live in app/payments.css, beside the payments work's other overrides,
+ * so the family is registered here, where the registry is read.
+ *
+ * @prefix pay
+ */
