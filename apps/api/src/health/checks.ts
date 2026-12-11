@@ -12,6 +12,8 @@
  *   smtp          nodemailer's transporter.verify()            refused
  *   anthropic     GET /v1/models?limit=1, authenticated         refused or unreachable
  *   openai        GET /v1/models, authenticated                refused or unreachable
+ *   llm_compat    GET ${LLM_BASE_URL}/models, authenticated     refused or unreachable
+ *                 (the OpenAI-compatible text service, LLM_PROVIDER=compat)
  *   razorpay      GET /v1/plans?count=1                        refused or unreachable
  *   mail_outbox   queued over 10 minutes, or failed in 24 h    either
  *   jobs          a transcription running over an hour         any
@@ -37,7 +39,8 @@ import type { MailConfig } from '../mail/config.js';
 import type { RazorpayConfig } from '../billing/razorpay.js';
 import type { Storage } from '../storage.js';
 
-export const CHECK_KEYS = ['database', 'redis', 'storage', 'smtp', 'anthropic', 'openai', 'razorpay', 'mail_outbox', 'jobs', 'backups'] as const;
+// 0194 added llm_compat to the CHECK on health_checks and health_incidents; the two lists move together.
+export const CHECK_KEYS = ['database', 'redis', 'storage', 'smtp', 'anthropic', 'openai', 'llm_compat', 'razorpay', 'mail_outbox', 'jobs', 'backups'] as const;
 export type CheckKey = (typeof CHECK_KEYS)[number];
 export type CheckState = 'ok' | 'failing' | 'not_set_up';
 export interface CheckResult { key: CheckKey; state: CheckState; latencyMs: number | null; detail: string | null }
@@ -147,6 +150,19 @@ export async function runChecks(c: HealthConfig, at: Date): Promise<CheckResult[
   out.push(!c.presence.openai || openaiKey === ''
     ? { key: 'openai', state: 'not_set_up', latencyMs: null, detail: 'OPENAI_API_KEY is not set.' }
     : await httpCheck('openai', `${c.endpoints?.openai ?? 'https://api.openai.com'}/v1/models`, { authorization: `Bearer ${openaiKey}` }, f));
+
+  /*
+   * THE COMPATIBLE TEXT SERVICE: its model list, as every one of Groq, Gemini's
+   * OpenAI endpoint, OpenRouter and xAI documents at `<base>/models`. Not set
+   * up until all three of its variables are, and the detail names the missing
+   * ones by name. The detail never carries the key.
+   */
+  const compatBase = (c.env['LLM_BASE_URL'] ?? '').trim().replace(/\/+$/, '');
+  const compatKey = (c.env['LLM_API_KEY'] ?? '').trim();
+  const compatMissing = ['LLM_BASE_URL', 'LLM_MODEL', 'LLM_API_KEY'].filter((n) => (c.env[n] ?? '').trim() === '');
+  out.push(!c.presence.compat || compatMissing.length > 0
+    ? { key: 'llm_compat', state: 'not_set_up', latencyMs: null, detail: compatMissing.length === 0 ? 'The OpenAI-compatible text service is not set up.' : `${compatMissing.join(', ')} ${compatMissing.length === 1 ? 'is' : 'are'} not set.` }
+    : await httpCheck('llm_compat', `${compatBase}/models`, { authorization: `Bearer ${compatKey}` }, f));
 
   out.push(c.razorpay === null
     ? { key: 'razorpay', state: 'not_set_up', latencyMs: null, detail: 'Razorpay is not set up.' }
