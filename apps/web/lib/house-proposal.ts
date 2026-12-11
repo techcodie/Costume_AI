@@ -20,6 +20,8 @@ export interface HouseProposalDoc {
   watermark: string | null;
   intro: string | null;
   refs: string[];
+  /** References picked when it was sent whose picture has since left its board. */
+  refsGone: number;
   timeline: { when: string; what: string; detail: string }[];
   /** Pictures the pages or references name; `url` null when the file is no longer stored. */
   images: { id: string; url: string | null; label: string }[];

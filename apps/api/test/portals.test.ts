@@ -228,7 +228,7 @@ describe('the house portal', () => {
       expect(r.statusCode).toBe(200);
       const b = r.json() as Record<string, unknown>;
       expect(b).toMatchObject({ status: 'sent', sentOn: '2026-12-01', title: 'For VESNA', body: sent.body, watermark: 'CONFIDENTIAL', intro: null,
-        timeline: [{ when: 'Week 1', what: 'Fittings', detail: '' }], images: [] });
+        timeline: [{ when: 'Week 1', what: 'Fittings', detail: '' }], images: [], refs: [], refsGone: 0 });
       expect(JSON.stringify(b)).not.toContain('kept by the designer');
       // The studio reads its own proposal through its own routes; a cast member is not the house.
       expect((await call('designer', 'GET', url)).statusCode).toBe(404);

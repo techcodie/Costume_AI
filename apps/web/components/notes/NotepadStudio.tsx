@@ -517,6 +517,9 @@ function kindOf(f: File): FileKind {
   return 'document';
 }
 
+/** What the studio's upload accepts (routes/files.ts FILE_RULES), so the picker offers only those. */
+const ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,application/pdf,.docx,audio/mpeg,audio/mp4,audio/wav,audio/ogg,video/mp4,video/webm,video/quicktime';
+
 const FILE_KIND: Record<string, string> = { picture: 'Picture', document: 'Document', audio: 'Recording', video: 'Video' };
 
 function sizeOf(bytes: number): string {
@@ -591,7 +594,7 @@ function NoteFiles({ note, readOnly, onChanged }: { note: Note; readOnly: boolea
         ))}
         {readOnly ? null : (
           <>
-            <input ref={input} type="file" hidden onChange={(e) => { void attach(e.target.files?.item(0) ?? null); }} data-testid="note-file-input" />
+            <input ref={input} type="file" hidden accept={ACCEPT} onChange={(e) => { void attach(e.target.files?.item(0) ?? null); }} data-testid="note-file-input" />
             <button type="button" className="sv-npb" disabled={busy || note.files.length >= 10} onClick={() => input.current?.click()} data-testid="note-attach">
               {busy ? 'Working…' : note.files.length >= 10 ? 'Ten files is the most' : 'Attach a file'}
             </button>

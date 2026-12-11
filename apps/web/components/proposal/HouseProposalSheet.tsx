@@ -16,7 +16,8 @@ const longDate = (iso: string): string =>
 
 export function HouseProposalSheet({ doc }: { doc: HouseProposalDoc }): React.ReactElement {
   const images = doc.images.flatMap((i) => (i.url === null ? [] : [{ id: i.id, url: i.url, label: i.label }]));
-  const gone = doc.images.filter((i) => i.url === null).length;
+  // A picture whose file is gone, and a reference whose picture has left its board: both said, neither dropped.
+  const gone = doc.images.filter((i) => i.url === null).length + doc.refsGone;
   const from = doc.studio ?? 'the studio';
   return (
     <main className="print-sheet pvw__sheet prop__sheet" data-testid="proposal-sheet" data-for="house" data-status={doc.status}>
@@ -73,7 +74,7 @@ export function HouseProposalSheet({ doc }: { doc: HouseProposalDoc }): React.Re
       )}
       {gone === 0 ? null : (
         <p className="prop__note" data-testid="proposal-ref-missing">
-          {gone} picture{gone === 1 ? ' in it is' : 's in it are'} no longer stored by the studio, so {gone === 1 ? 'it shows' : 'they show'} as missing.
+          {gone} picture{gone === 1 ? ' it was sent with is' : 's it was sent with are'} no longer kept by the studio, so {gone === 1 ? 'it is' : 'they are'} not shown.
         </p>
       )}
       <p className="pvw__sheet-foot">

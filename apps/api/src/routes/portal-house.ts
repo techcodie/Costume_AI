@@ -248,6 +248,8 @@ export function registerPortalHouse(app: FastifyInstance, orgRoute: OrgRouteWrap
       watermark: text(snap['watermark']),
       intro: text(snap['intro']),
       refs: refs.filter((id) => rows.some((r) => r.id === id)),
+      // A reference whose picture has left its board since: counted, so the sheet says so rather than drop it.
+      refsGone: refs.filter((id) => !rows.some((r) => r.id === id)).length,
       timeline,
       images,
     };
