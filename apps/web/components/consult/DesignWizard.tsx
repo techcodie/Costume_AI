@@ -173,7 +173,7 @@ export function DesignWizard({ def, me }: { def: ConsultServiceDef; me: { name: 
     <div className="cu-root cu-svc" data-testid="consult-design">
       <div className="cu-w cu-f">
         <Link className="cu-back" href="/consult">← Consult us</Link>
-        <div className="cu-top"><div><small>Consult us · Consult on costume design</small><h2>{def.label}</h2><p>{def.about}</p></div></div>
+        <div className="cu-top"><div><small>Consult us · Consult on costume design</small><h1>{def.label}</h1><p>{def.about}</p></div></div>
         <div className="cu-ban" data-testid="consult-banners">
           {DESIGN_BANNERS.map((b) => <div key={b.title}><em>{b.tag}</em><b>{b.title}</b><small>{b.line}</small></div>)}
         </div>

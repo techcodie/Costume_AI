@@ -47,7 +47,7 @@ export function AiServices({ def, me }: { def: ConsultServiceDef; me: { name: st
     <div className="cu-root cu-svc" data-testid="consult-ai">
       <div className="cu-w cu-f">
         <Link className="cu-back" href="/consult">← Consult us</Link>
-        <div className="cu-top"><div><small>Consult us · {def.caption}</small><h2>{def.label}</h2><p>{def.about}</p></div></div>
+        <div className="cu-top"><div><small>Consult us · {def.caption}</small><h1>{def.label}</h1><p>{def.about}</p></div></div>
         <Confidential />
 
         <div className="cu-st6">

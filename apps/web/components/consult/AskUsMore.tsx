@@ -163,7 +163,7 @@ export function AskUsMore({ me, phone }: { me: { name: string; email: string }; 
         <div className="cu-top">
           <div>
             <small>Consult us · Ask us more</small>
-            <h2>Book a consulting call</h2>
+            <h1>Book a consulting call</h1>
             <p>Ask anything about your film or series. Send the form, pick a time and follow your query on the timeline below.</p>
           </div>
           <div className="cu-ct">

@@ -114,7 +114,7 @@ export function ScriptsRequest({ def, me }: { def: ConsultServiceDef; me: { name
     <div className="cu-root cu-svc" data-testid="consult-scripts">
       <div className="cu-w cu-f">
         <Link className="cu-back" href="/consult">← Consult us</Link>
-        <div className="cu-top"><div><small>Consult us · Scene and script breakdowns</small><h2>{def.label}</h2><p>{def.about}</p></div></div>
+        <div className="cu-top"><div><small>Consult us · Scene and script breakdowns</small><h1>{def.label}</h1><p>{def.about}</p></div></div>
 
         <section className="cu-sc">
           <header><i>?</i><div><h3>How scene research works</h3><p>What we do with each scene of your script.</p></div></header>

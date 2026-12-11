@@ -29,7 +29,7 @@
 /* ── his page head ── */
 .cu-top { display: flex; gap: 20px; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; margin-bottom: 16px; }
 .cu-top small { font: 700 10.5px var(--cu-fm); letter-spacing: .16em; text-transform: uppercase; color: var(--cu-acc); }
-.cu-top h2 { font: 400 clamp(32px, 3.4vw, 46px)/1.02 var(--cu-sf); margin: 6px 0; letter-spacing: -.01em; }
+.cu-top h1, .cu-top h2 { font: 400 clamp(32px, 3.4vw, 46px)/1.02 var(--cu-sf); margin: 6px 0; letter-spacing: -.01em; }
 .cu-top p { margin: 0; max-width: 560px; color: var(--cu-mu); font: 400 14px/1.5 var(--cu-fb); }
 .cu-back { font: 600 12px var(--cu-fm); color: var(--cu-mu); text-decoration: none; }
 .cu-back:hover { color: var(--cu-ink); }
