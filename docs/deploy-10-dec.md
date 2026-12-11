@@ -1,6 +1,6 @@
 # Putting sir's 10 December pages on the live site (costumedesigner.live)
 
-For the deploy after 10 December 2026. It takes the live site from main `96abb157` (PR #69, switched on 9 December) to the main that holds PR #70, PR #71, PR #72 and PR #73:
+For the deploy after 10 December 2026. It takes the live site from main `96abb157` (PR #69, switched on 9 December) to the main that holds PR #70 to PR #74:
 
 - **Video analysis**, the page with eight tabs.
 - **Scene Studio's "✦ Scene intelligence & Look studio"**.
@@ -8,6 +8,7 @@ For the deploy after 10 December 2026. It takes the live site from main `96abb15
 - PR #71: a bare Video analysis or MOU drafter address opens the one changed last, instead of an empty form.
 - PR #72: buttons whose words were the colour of the button (Video analysis, Look studio, a print button) are readable, and faint text across the site is a little darker.
 - PR #73: a page asks for all its pictures' addresses in one request instead of one each, so pages full of pictures stop sitting on "Loading…".
+- PR #74: the fixes from the 11 December UI test. A crowd scene's names stay inside its scene card; the top menu shows "Consult us" whole; rows that scroll sideways show a scrollbar; the costume editor and leads board fit the page; `/sign-up` opens. The parser now reads a scene heading that wraps onto two lines as one heading, and LATE NIGHT / EARLY MORNING as a time of day — so a script uploaded before this deploy shows a banner offering a re-parse (step 10).
 
 Run every server command in hPanel ▸ VPS ▸ Browser terminal; this Mac cannot reach the server.
 
@@ -28,7 +29,7 @@ Run every server command in hPanel ▸ VPS ▸ Browser terminal; this Mac cannot
 
 Where a step quotes output, that is what the rehearsal printed.
 
-The rehearsal ran PR #70's code. PR #71 and PR #72 change pages and stylesheets only. PR #73 adds one API route (`POST /v1/files/urls`) and the page code that uses it. None of the three has a migration, a seed, a setting or a package, so every step below is unchanged by them.
+The rehearsal ran PR #70's code. PR #71 and PR #72 change pages and stylesheets only. PR #73 adds one API route (`POST /v1/files/urls`) and the page code that uses it. PR #74 changes pages, stylesheets and the parser (version 0.6.2). None of the four has a migration, a seed, a setting or a package, so every step below is unchanged by them.
 
 ## Before you start
 
@@ -232,6 +233,7 @@ Sign in at https://costumedesigner.live as `designer@costumeai.studio`, then ope
 - **Video analysis**, from Content Studio, or My Space ▸ Video transcription. Expect the eight tabs, and the sample fitting clip's names, scenes, frames, mood board and wish list. The frames' pictures appear within a second or two, not one by one.
 - **Scene Studio**: the fifth tab, **✦ Scene intelligence & Look studio**. Expect its four steps and the Prompt library, with the sample's drawn looks, one try-on and the folder.
   - It also opens from a scene's panel, by the same pill.
+- **Scene Studio, on a script uploaded before today** (sir's first script): a banner says the breakdown was made with an older parser. Click **Re-parse with the current parser**. It reads the file already stored; nothing is uploaded again. Long scene headings then show whole, with their time of day.
 
 ## 11 · If anything is wrong: put the old folder back
 
