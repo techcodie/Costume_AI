@@ -1281,8 +1281,8 @@ describe('costume_looks: one outfit per span', () => {
  * THE ELEMENT VOCABULARY IS DATA, and the constraints protect the shape rather
  * than the membership.
  *
- * Thirteen categories exist in the industry and one is enabled. A CHECK on the
- * LIST would make the fourteenth a migration, which is the wrong unit of change
+ * Thirteen categories exist in the industry and all thirteen are enabled
+ * (0195). A CHECK on the LIST would make the fourteenth a migration, which is the wrong unit of change
  * for something whose membership is somebody else's decision.
  */
 describe('element_categories: a vocabulary, not an enum', () => {
@@ -1317,21 +1317,35 @@ describe('element_categories: a vocabulary, not an enum', () => {
     await expectCheckViolation('element_categories_sort_positive', category({ sort: 0 }));
   });
 
-  // Unbuilt categories are VISIBLE AND UNSELECTABLE, the same rule the sidebar
-  // follows for unbuilt pages. Nothing pretends to work.
-  it('ships thirteen categories with exactly one enabled', async () => {
-    const [row] = await sql<{ total: string; on: string }[]>`
-      select count(*)::text as total,
-             count(*) filter (where enabled)::text as on
-      from element_categories where key !~ '^test_'`;
-    expect(row?.total).toBe('13');
-    expect(row?.on).toBe('1');
+  /*
+   * 0020 shipped thirteen with only Music enabled; 0195 enabled the other
+   * twelve in the series that made them taggable and printable. All thirteen
+   * are enabled, and they are the thirteen by KEY — a count alone would pass if
+   * one key had been renamed and another added.
+   */
+  it('ships the thirteen industry categories, all enabled', async () => {
+    const rows = await sql<{ key: string; enabled: boolean }[]>`
+      select key, enabled from element_categories where key !~ '^test_' order by sort`;
+    expect(rows.map((r) => r.key)).toEqual([
+      'cast', 'extras', 'props', 'set_dressing', 'costumes', 'makeup', 'vehicles',
+      'stunts', 'vfx', 'livestock', 'sound', 'music', 'special_equipment',
+    ]);
+    expect(rows.filter((r) => !r.enabled).map((r) => r.key)).toEqual([]);
   });
 
-  it('the enabled one is music', async () => {
-    const [row] = await sql<{ key: string }[]>`
-      select key from element_categories where enabled and key !~ '^test_'`;
-    expect(row?.key).toBe('music');
+  /*
+   * A NEW ROW STILL ARRIVES DISABLED. 0195 named its twelve keys rather than
+   * flipping the column's default, so a fourteenth category is visible and
+   * unselectable until the commit that builds it, as 0020 intended.
+   */
+  it('a category inserted without saying otherwise is disabled', async () => {
+    n += 1;
+    const key = `test_default_${n}`;
+    await sql`insert into element_categories (key, label, description, sort)
+              values (${key}, 'Test', 'A test row.', ${900 + n})`;
+    const [row] = await sql<{ enabled: boolean }[]>`
+      select enabled from element_categories where key = ${key}`;
+    expect(row?.enabled).toBe(false);
   });
 });
 
