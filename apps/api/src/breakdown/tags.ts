@@ -129,6 +129,8 @@ export interface ElementGroup {
     text: string;
     /** Confirmed from a propagation offer rather than highlighted fresh. Still a person's yes. */
     propagated: boolean;
+    /** The log entry that applied it — the element's identity, never its text or its position. */
+    seq: number;
   }[];
 }
 
@@ -181,7 +183,7 @@ export function groupElements(
     const groups = new Map<string, ElementGroup>();
     for (const tag of list) {
       const group = groups.get(tag.category) ?? { category: tag.category, items: [] };
-      group.items.push({ text: tag.text, propagated: tag.propagated });
+      group.items.push({ text: tag.text, propagated: tag.propagated, seq: tag.seq });
       groups.set(tag.category, group);
     }
     if (groups.size === 0) continue;

@@ -66,7 +66,7 @@ interface ExportBody {
   scenes: {
     id: string;
     key: string;
-    elements: { category: string; items: { text: string; propagated: boolean }[] }[];
+    elements: { category: string; items: { text: string; propagated: boolean; seq: number }[] }[];
     timeOfDay: string | null;
     timeOfDayRaw: string | null;
     identifier: string;
@@ -380,7 +380,10 @@ describe('tagged breakdown elements on the export', () => {
       { key: 'vehicles', label: 'Vehicles', scenes: 1, elements: 1 },
     ]);
     const row = after.scenes.find((s) => s.key === first.key);
-    expect(row?.elements).toEqual([{ category: 'props', items: [{ text: propsText, propagated: false }] }]);
+    const propsSeq = (tagged.json() as { operation: { seq: number } }).operation.seq;
+    expect(row?.elements).toEqual([
+      { category: 'props', items: [{ text: propsText, propagated: false, seq: propsSeq }] },
+    ]);
 
     /*
      * PROPAGATION IS OFFERED FOR A PROP AS FOR A SONG — and only offered.
@@ -423,7 +426,9 @@ describe('tagged breakdown elements on the export', () => {
     const again = replayed.scenes.find((s) => s.key === first.key);
     expect(again, 'the tagged scene is gone after the re-parse').toBeDefined();
     expect(again?.id, 'the re-parse did not replace the rows — nothing is being tested').not.toBe(first.id);
-    expect(again?.elements).toEqual([{ category: 'props', items: [{ text: propsText, propagated: false }] }]);
+    expect(again?.elements).toEqual([
+      { category: 'props', items: [{ text: propsText, propagated: false, seq: propsSeq }] },
+    ]);
     expect(replayed.elementCategories.map((c) => c.key)).toEqual(['props']);
   });
 

@@ -230,9 +230,16 @@ describe('groupElements: only tagged categories reach the sheet', () => {
     ]);
     // Cast and Music were never tagged, so neither is a column.
     expect(out.categories.map((c) => c.key)).not.toContain('music');
-    expect(out.byScene.get('a')).toEqual([
-      { category: 'props', items: [{ text: 'map table', propagated: false }, { text: 'cold tea', propagated: false }] },
-    ]);
+    expect(out.byScene.get('a')).toEqual([{
+      category: 'props',
+      items: [
+        { text: 'map table', propagated: false, seq: expect.any(Number) },
+        { text: 'cold tea', propagated: false, seq: expect.any(Number) },
+      ],
+    }]);
+    // Each element carries its own log entry: two items, two identities.
+    const seqs = out.byScene.get('a')?.[0]?.items.map((i) => i.seq) ?? [];
+    expect(new Set(seqs).size).toBe(2);
     expect(out.byScene.get('c')?.[0]?.items[0]?.propagated).toBe(true);
   });
 
