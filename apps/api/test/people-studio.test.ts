@@ -266,6 +266,51 @@ describe('the Global forum', () => {
     expect(read.countries.find((c) => c.code === 'JP')?.online).toBe(0);
     expect(read.posts).toEqual([]);
   });
+
+  it('the CMS hides a reply and a post, each with its reason, and puts them back; a studio cannot', async () => {
+    const id = await one(owner<{ id: string }[]>`insert into users (email, display_name, is_platform_admin) values ('cms@people.test', 'Console admin', true) returning id`);
+    await owner`insert into memberships (org_id, user_id, role) values (${ORGS.b}, ${id}::uuid, 'designer')`;
+    users['cms'] = { id, org: ORGS.b };
+    interface Item { kind: string; id: string; postId: string; title: string; body: string | null; author: string; studio: string; hidden: boolean }
+    const items = async (): Promise<Item[]> => ((await call('cms', 'GET', '/v1/admin/forum')).json() as { items: Item[] }).items;
+    const before = await items();
+    const p = before.find((i) => i.kind === 'forum_post' && i.id === post);
+    const reply = before.find((i) => i.kind === 'forum_reply' && i.postId === post);
+    expect(p).toMatchObject({ title: 'Where do you source zari in small lots?', author: 'Person a', studio: 'Studio A', hidden: false });
+    expect(reply).toMatchObject({ body: 'Try the weavers in Surat directly.', author: 'Person b', studio: 'Studio B', hidden: false });
+    const replyId = reply?.id ?? '';
+
+    // A studio member is not the console, and cannot hide anything.
+    expect((await call('a', 'GET', '/v1/admin/forum')).statusCode).toBe(403);
+    expect((await call('a', 'POST', '/v1/admin/moderation/hide', { kind: 'forum_reply', id: replyId, reason: 'Off topic' })).statusCode).toBe(403);
+    expect((await call('cms', 'POST', '/v1/admin/moderation/hide', { kind: 'forum_reply', id: replyId })).statusCode).toBe(400);
+
+    const forum = async (): Promise<[string, number][]> =>
+      ((await call('b', 'GET', '/v1/forum?country=IN')).json() as { posts: { id: string; replies: unknown[] }[] }).posts.map((x) => [x.id, x.replies.length]);
+    expect(await forum()).toEqual([[post, 1]]);
+    expect((await call('cms', 'POST', '/v1/admin/moderation/hide', { kind: 'forum_reply', id: replyId, reason: 'Off topic' })).statusCode).toBe(200);
+    expect(await forum()).toEqual([[post, 0]]);
+    const twice = await call('cms', 'POST', '/v1/admin/moderation/hide', { kind: 'forum_reply', id: replyId, reason: 'Again' });
+    expect([twice.statusCode, twice.json()]).toEqual([404, { error: 'There is nothing published there to hide.' }]);
+    expect((await call('cms', 'POST', '/v1/admin/moderation/hide', { kind: 'forum_post', id: post, reason: 'Spam' })).statusCode).toBe(200);
+    expect(await forum()).toEqual([]);
+    // The console still reads both, marked hidden.
+    expect((await items()).filter((i) => i.id === post || i.id === replyId).map((i) => [i.kind, i.hidden])).toEqual([['forum_reply', true], ['forum_post', true]]);
+
+    expect((await call('cms', 'POST', '/v1/admin/forum/show', { kind: 'forum_post', id: post, reason: 'Reported in error' })).statusCode).toBe(200);
+    expect((await call('cms', 'POST', '/v1/admin/forum/show', { kind: 'forum_reply', id: replyId, reason: 'Reported in error' })).statusCode).toBe(200);
+    expect(await forum()).toEqual([[post, 1]]);
+    const again = await call('cms', 'POST', '/v1/admin/forum/show', { kind: 'forum_reply', id: replyId, reason: 'Once more' });
+    expect([again.statusCode, again.json()]).toEqual([404, { error: 'That is not hidden.' }]);
+    expect((await call('cms', 'POST', '/v1/admin/forum/show', { kind: 'lead', id: post, reason: 'Wrong kind' })).statusCode).toBe(400);
+
+    const audit = await owner<{ action: string; reason: string }[]>`
+      select action, reason from admin_audit where target_id in (${post}, ${replyId}) order by created_at, action`;
+    expect(audit).toEqual([
+      { action: 'forum_reply.hide', reason: 'Off topic' }, { action: 'forum_post.hide', reason: 'Spam' },
+      { action: 'forum_post.show', reason: 'Reported in error' }, { action: 'forum_reply.show', reason: 'Reported in error' },
+    ]);
+  });
 });
 
 describe('the tailor directory', () => {

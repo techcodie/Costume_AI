@@ -36,6 +36,7 @@
  * Moderation:
  *   POST /v1/reports                       {kind, id, reason, note}
  *   GET  /v1/admin/moderation, POST /v1/admin/moderation/hide, POST /v1/admin/moderation/:id/dismiss
+ *   GET  /v1/admin/forum, POST /v1/admin/forum/show (0197: the Global forum's moderation)
  */
 import type { FastifyInstance } from 'fastify';
 
@@ -390,5 +391,30 @@ function registerRoutes(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
     if (reason === null) return reply.code(400).send({ error: REASON_REQUIRED });
     const done = await viaFunction(tx, reply, async (sp) => { await sp`select app.dismiss_report(${id}::uuid, ${reason})`; return 'ok'; });
     return done === 'ok' ? { dismissed: true } : done;
+  }));
+
+  /*
+   * 0197: the CMS moderates the Global forum. It reads the newest posts and replies, hidden ones included;
+   * a hide goes through /v1/admin/moderation/hide above (kinds forum_post and forum_reply), and a hide made
+   * in error is undone here, with its reason, both kept in admin_audit.
+   */
+  app.get('/v1/admin/forum', orgRoute(async ({ tx, reply }) => {
+    const done = await viaFunction(tx, reply, async (sp) => sp<Record<string, unknown>[]>`select * from app.admin_forum_recent(80)`);
+    if (!Array.isArray(done)) return done;
+    return {
+      items: done.map((r) => ({
+        kind: r['kind'], id: r['id'], postId: r['post_id'], title: r['post_title'], body: r['body'] ?? null, author: r['author_name'],
+        studio: r['studio'], country: r['country'], at: r['created_at'], hidden: r['hidden_at'] !== null,
+      })),
+    };
+  }));
+
+  app.post('/v1/admin/forum/show', orgRoute(async ({ tx, request, reply }) => {
+    const reason = readReason(request);
+    if (reason === null) return reply.code(400).send({ error: REASON_REQUIRED });
+    const b = (request.body ?? {}) as { kind?: unknown; id?: unknown };
+    if ((b.kind !== 'forum_post' && b.kind !== 'forum_reply') || typeof b.id !== 'string' || !UUID.test(b.id)) return reply.code(400).send({ error: 'Name a forum post or reply.' });
+    const done = await viaFunction(tx, reply, async (sp) => { await sp`select app.admin_show_forum_item(${b.kind as string}, ${b.id as string}::uuid, ${reason})`; return 'ok'; });
+    return done === 'ok' ? { shown: true } : done;
   }));
 }

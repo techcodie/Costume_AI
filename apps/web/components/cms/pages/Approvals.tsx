@@ -2,7 +2,9 @@
 
 /**
  * SIR'S APPROVAL QUEUE (VIEWS.approvals): Sign-ups, KYC check, Reports, and
- * Marketplace listings — everything waiting for an admin, read now.
+ * Marketplace listings — everything waiting for an admin, read now — and the
+ * Global forum's newest posts and replies, which the CMS can hide and put back
+ * (0197; docs/studio-7dec.md asked who moderates the forum).
  *
  * Sign-ups wait only while Settings has "New sign-ups wait for approval" on;
  * otherwise this tab is honestly empty. KYC documents are shown blurred, as
@@ -23,6 +25,7 @@ interface Signup { id: string; name: string; email: string; role: string; city: 
 interface KycPerson { id: string; name: string; role: string; documents: { kind: 'aadhaar' | 'pan'; contentType: string; uploadedAt: string }[] }
 interface PendingListing { id: string; ref: string; item: string; type: string; seller: string; priceMinor: number; currency: string; unit: string; city: string; listed: string }
 interface Report { id: string; kind: string; targetId: string; reason: string; note: string; at: string; reporter: string; title: string; poster: string; reports: number }
+interface ForumItem { kind: 'forum_post' | 'forum_reply'; id: string; postId: string; title: string; body: string | null; author: string; studio: string; country: string; at: string; hidden: boolean }
 
 const KIND_WORDS: Record<string, string> = { lead: 'Gig post', profile: 'Profile', listing: 'Marketplace listing', catalogue: 'Shop product' };
 const REASON_WORDS: Record<string, string> = { spam: 'Spam', misleading: 'Misleading', offensive: 'Inappropriate', other: 'Other' };
@@ -74,11 +77,12 @@ export function ApprovalsPage(): React.ReactElement {
   const [reports, reloadReports] = useRead<{ reports: Report[] }>('/api/admin/moderation');
   // Commerce group (0168): listings waiting while "New listings wait for review" is on.
   const [listings, reloadListings] = useRead<{ listings: PendingListing[] }>('/api/admin/cms/market/pending');
+  const [forum, reloadForum] = useRead<{ items: ForumItem[] }>('/api/admin/forum');
   const waiting = listings.state === 'ok' ? listings.value.listings : [];
   const signups = people.state === 'ok' ? people.value.signups : [];
   const kyc = people.state === 'ok' ? people.value.kyc : [];
   const open_ = reports.state === 'ok' ? reports.value.reports : [];
-  const refresh = (): void => { reloadPeople(); reloadReports(); reloadListings(); refreshCounts(); };
+  const refresh = (): void => { reloadPeople(); reloadReports(); reloadListings(); reloadForum(); refreshCounts(); };
   const listingAct = async (l: PendingListing, approve: boolean): Promise<void> => {
     const r = await send(`/api/admin/cms/market/${l.id}/${approve ? 'approve' : 'remove'}`, 'POST', {});
     toast(r.error ?? (approve ? 'Listing is live' : 'Listing rejected'));
@@ -131,6 +135,31 @@ export function ApprovalsPage(): React.ReactElement {
         ))}
       </div>
     );
+  } else if (tab === 'forum') {
+    const items = forum.state === 'ok' ? forum.value.items : [];
+    body = forum.state === 'refused' ? <Empty>{forum.error}</Empty> : forum.state !== 'ok' ? <Empty>Reading the forum…</Empty> : items.length === 0 ? <Empty>Nothing has been posted on the Global forum yet.</Empty> : (
+      <div className={cx('lst')} data-testid="cms-forum">
+        {items.map((f) => {
+          const what = f.kind === 'forum_post' ? 'Discussion' : 'Reply';
+          const name = f.kind === 'forum_post' ? f.title : `on “${f.title}”`;
+          return (
+            <div key={`${f.kind}:${f.id}`} className={cx('li')} style={{ padding: '12px 14px', opacity: f.hidden ? 0.6 : 1 }} data-forum={f.id} data-hidden={f.hidden ? 'yes' : 'no'}>
+              <span style={{ color: '#3b7bdc' }}><Icon n="chat" s={18} /></span>
+              <div style={{ flex: 1, minWidth: 0 }}><b>{what} {name}</b> {f.hidden ? <Chip t="Hidden" tone="r" /> : null}
+                {f.body === null ? null : <div style={{ margin: '4px 0', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{f.body.length > 280 ? `${f.body.slice(0, 280)}…` : f.body}</div>}
+                <small>{f.author} · {f.studio} · {f.country} · {ago(f.at, now)}</small></div>
+              {f.hidden ? (
+                <Btn c="g sm" testId="cms-forum-show" onClick={() => open(<ConfirmBox msg={`Put this ${what.toLowerCase()} back on the forum?`} label="Show again" reason
+                  onYes={async (reason) => { const x = await send('/api/admin/forum/show', 'POST', { kind: f.kind, id: f.id, reason }); if (x.error !== null) return x.error; toast('Back on the forum'); refresh(); return null; }} />)}>Show again</Btn>
+              ) : (
+                <Btn c="no sm" testId="cms-forum-hide" onClick={() => open(<ConfirmBox msg={`Hide this ${what.toLowerCase()} from every studio?${f.kind === 'forum_post' ? ' Its replies go with it.' : ''}`} label="Hide" reason
+                  onYes={async (reason) => { const x = await send('/api/admin/moderation/hide', 'POST', { kind: f.kind, id: f.id, reason }); if (x.error !== null) return x.error; toast('Hidden from the forum'); refresh(); return null; }} />)}>Hide</Btn>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
   } else if (reports.state === 'refused') body = <Empty>{reports.error}</Empty>;
   else {
     body = open_.length === 0 ? <Empty>No open reports.</Empty> : (
@@ -152,7 +181,7 @@ export function ApprovalsPage(): React.ReactElement {
 
   return (
     <div className={cx('card')} data-card style={{ minHeight: 380 }}>
-      <Tabs tabs={[{ k: 'signup', l: 'Sign-ups', n: signups.length }, { k: 'kyc', l: 'KYC check', n: kyc.length }, { k: 'reports', l: 'Reports', n: open_.length }, { k: 'listings', l: 'Marketplace listings', n: waiting.length }]} cur={tab} onPick={setTab} />
+      <Tabs tabs={[{ k: 'signup', l: 'Sign-ups', n: signups.length }, { k: 'kyc', l: 'KYC check', n: kyc.length }, { k: 'reports', l: 'Reports', n: open_.length }, { k: 'listings', l: 'Marketplace listings', n: waiting.length }, { k: 'forum', l: 'Forum' }]} cur={tab} onPick={setTab} />
       {body}
     </div>
   );
