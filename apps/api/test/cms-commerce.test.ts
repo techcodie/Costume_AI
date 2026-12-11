@@ -145,11 +145,12 @@ describe('his Shop', () => {
 let orderId = '';
 
 describe('orders and payments', () => {
-  it('the site takes cash on delivery; the other modes are refused with the sentence; stock is checked; the order is Pending and made a lead', async () => {
+  it('the site takes cash on delivery; online modes wait for payments to be switched on; stock is checked; the order is Pending and made a lead', async () => {
     const order = (over: Record<string, unknown>) => call('buyer', 'POST', `/v1/shop/catalogue/${productId}/order`,
       { qty: 2, mode: 'cod', deliverTo: '12 Hill Road, Bandra, Mumbai', phone: '+91 98200 11111', ...over });
+    // This server has no Razorpay keys: an online order is refused in words and nothing is placed (0192).
     const upi = await order({ mode: 'upi' });
-    expect([upi.statusCode, upi.json()]).toEqual([400, { error: 'Online payment is not open yet. Choose Cash on delivery.' }]);
+    expect([upi.statusCode, upi.json()]).toEqual([503, { error: 'Payments are not set up yet.', code: 'payments_not_set_up' }]);
     const many = await order({ qty: 5 });
     expect([many.statusCode, many.json()]).toEqual([400, { error: 'Only 3 left in stock.' }]);
     const ok = await order({});
@@ -204,15 +205,16 @@ describe('orders and payments', () => {
     expect(acts.map((a) => a.action)).toEqual(['order.shipped', 'order.delivered', 'order.refunded']);
   });
 
-  it('an order paid online is marked paid before it ships', async () => {
+  it('an order paid online ships only once paid, and is marked paid by its Razorpay payment, never by hand (0192)', async () => {
     const [o] = await owner<{ id: string }[]>`insert into cms_orders (org_id, user_id, customer_name, source, items, amount_minor, mode, deliver_to)
       values (${BUYER}, ${ids.buyer}::uuid, 'Person buyer', 'shop',
         ${owner.json([{ productId, name: 'Hand-block kurta', qty: 1, priceMinor: 149950 }])}, 149950, 'upi', '12 Hill Road') returning id`;
     const id = o?.id ?? '';
     const ship = await call('finance', 'POST', `/v1/admin/cms/orders/${id}/shipped`);
     expect([ship.statusCode, ship.json()]).toEqual([400, { error: 'Mark it paid first: only a cash-on-delivery order ships before it is paid.' }]);
-    expect((await call('finance', 'POST', `/v1/admin/cms/orders/${id}/paid`)).json()).toEqual({ status: 'Paid', sent: null });
-    expect(await stockOf(productId)).toEqual({ stock: 2, sold: 1 });
+    const byHand = await call('finance', 'POST', `/v1/admin/cms/orders/${id}/paid`);
+    expect([byHand.statusCode, byHand.json()]).toEqual([400, { error: 'An online order is marked paid when Razorpay confirms its payment, not by hand.' }]);
+    expect(await stockOf(productId), 'nothing was taken off stock').toEqual({ stock: 3, sold: 0 });
   });
 });
 
