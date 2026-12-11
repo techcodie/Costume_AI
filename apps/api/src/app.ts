@@ -37,6 +37,7 @@ import { registerCharacters } from './routes/characters.js';
 import { registerCostumes } from './routes/costumes.js';
 // PROPOSAL — the tailor network. Migration 0072.
 import { registerVendors } from './routes/vendors.js';
+import { registerLedgerMail } from './routes/ledger-mail.js';
 import { registerVendorMaterials } from './routes/vendor-materials.js';
 // PROPOSAL — actors and families. Migration 0091.
 import { registerPerformers } from './routes/performers.js';
@@ -983,6 +984,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   // Sir's 7 December Operations (0176): his Inventory sheet and his Billing & Expenses app.
   registerCatalogue(app, orgRoute);
   registerLedger(app, orgRoute);
+  registerLedgerMail(app, orgRoute, options.mail != null);
   registerCharacterProfiles(app, orgRoute, storage);
   registerStudents(app, orgRoute, storage);
   // Sir's 10 December "Register as Student": a student's registration with their studio, and its approval (0191).

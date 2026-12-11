@@ -238,7 +238,8 @@ function Acc({ title, children, id }: { title: string; children: React.ReactNode
 export function Editor({ data, start, ro, onBack, onSave, onDelete }: {
   data: LedgerRead; start: { doc: EditDoc; lines: EditLine[] }; ro: boolean;
   onBack: () => void;
-  onSave: (doc: EditDoc, lines: EditLine[], markSent: boolean) => Promise<void>;
+  /** 'email' saves, then mails the document to the party's e-mail (which marks it sent). */
+  onSave: (doc: EditDoc, lines: EditLine[], mode: 'draft' | 'sent' | 'email') => Promise<void>;
   onDelete: (id: string) => Promise<void>;
 }): React.ReactElement {
   const [doc, setDoc] = useState<EditDoc>(start.doc);
@@ -296,9 +297,9 @@ export function Editor({ data, start, ro, onBack, onSave, onDelete }: {
     if (h !== undefined) setBoxH(h * scale + 28);
   }, [doc, lines, scale]);
 
-  const save = async (markSent: boolean): Promise<void> => {
+  const save = async (mode: 'draft' | 'sent' | 'email'): Promise<void> => {
     setSaving(true);
-    await onSave({ ...doc, status: markSent ? 'sent' : doc.status }, lines, markSent);
+    await onSave({ ...doc, status: mode === 'sent' ? 'sent' : doc.status }, lines, mode);
     setSaving(false);
   };
   const party = (field: 'partyName' | 'partyPerson' | 'partyEmail' | 'partyPhone' | 'partyGstin', label: string, ph?: string): React.ReactElement => (
@@ -318,8 +319,11 @@ export function Editor({ data, start, ro, onBack, onSave, onDelete }: {
         {doc.id === null ? null : (
           <button type="button" className={b('btn', 'sec2')} disabled={ro || saving} data-testid="s7-bill-delete" onClick={() => { if (doc.id !== null) void onDelete(doc.id); }}>Delete</button>
         )}
-        <button type="button" className={b('btn', 'sec2')} disabled={ro || saving} data-testid="s7-bill-savedraft" onClick={() => { void save(false); }}>Save draft</button>
-        <button type="button" className={b('btn')} disabled={ro || saving} data-testid="s7-bill-savesent" onClick={() => { void save(true); }}>Save &amp; mark sent</button>
+        <button type="button" className={b('btn', 'sec2')} disabled={ro || saving} data-testid="s7-bill-savedraft" onClick={() => { void save('draft'); }}>Save draft</button>
+        <button type="button" className={b('btn', 'sec2')} disabled={ro || saving} data-testid="s7-bill-savesent" onClick={() => { void save('sent'); }}>Save &amp; mark sent</button>
+        <button type="button" className={b('btn')} disabled={ro || saving || doc.partyEmail.trim() === ''} data-testid="s7-bill-saveemail"
+          title={doc.partyEmail.trim() === '' ? 'Add the party’s e-mail to send it' : `Save, then e-mail it to ${doc.partyEmail.trim()}`}
+          onClick={() => { void save('email'); }}>Save &amp; e-mail</button>
       </div>
       <div className={b('ed')}>
         <div>

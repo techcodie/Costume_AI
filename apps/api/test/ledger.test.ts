@@ -309,3 +309,38 @@ describe('his Add Expense', () => {
     expect(n).toBe(1);
   });
 });
+
+describe('e-mailing a document', () => {
+  it('sends the party every line and the totals, from the sender, and marks a draft sent', async () => {
+    const draft = await call('POST', '/v1/ledger/documents', firstInvoice({ number: 'INV-MAIL-1', status: 'draft' }));
+    expect(draft.statusCode, draft.body).toBe(201);
+    const id = draft.json<{ document: DocumentRead }>().document.id;
+    const r = await call('POST', `/v1/ledger/documents/${id}/email`);
+    expect(r.statusCode, r.body).toBe(201);
+    const out = r.json<{ document: DocumentRead; mail: { to: string; label: string } }>();
+    expect(out.document.status).toBe('sent');
+    expect(out.mail.to).toBe('accounts@lantern.test');
+    const rows = await owner<{ to_email: string; reply_to: string | null; subject: string; text_body: string }[]>`
+      select to_email, reply_to, subject, text_body from mail_outbox where subject like ${'%INV-MAIL-1%'}`;
+    expect(rows).toHaveLength(1);
+    const m = rows[0];
+    expect([m?.to_email, m?.reply_to, m?.subject]).toEqual(['accounts@lantern.test', 'ana@ledger.test', 'Tax Invoice INV-MAIL-1 from Atelier Nine']);
+    expect(m?.text_body).toContain('Costume design, lead cast, 12 looks: 12 pcs × ₹9,500 = ₹1,14,000');
+    expect(m?.text_body).toContain('Total: ₹1,50,662');
+    expect(m?.text_body).toContain('IFSC: HDFC0000123');
+  });
+
+  it('refuses a document with no e-mail for the party, and a viewer; neither leaves a mail', async () => {
+    const none = await call('POST', '/v1/ledger/documents', firstInvoice({ number: 'INV-MAIL-2', status: 'draft', partyEmail: null }));
+    expect(none.statusCode, none.body).toBe(201);
+    const id = none.json<{ document: DocumentRead }>().document.id;
+    const r = await call('POST', `/v1/ledger/documents/${id}/email`);
+    expect(r.statusCode).toBe(400);
+    expect(r.json()).toEqual({ error: 'This tax invoice has no e-mail for the party. Add their e-mail in the party details, save, and send again.' });
+    expect((await call('POST', `/v1/ledger/documents/${id}/email`, undefined, as(viewer))).statusCode).toBe(403);
+    const [{ n } = { n: -1 }] = await owner<{ n: number }[]>`select count(*)::int as n from mail_outbox where subject like ${'%INV-MAIL-2%'}`;
+    expect(n).toBe(0);
+    const [{ status } = { status: '' }] = await owner<{ status: string }[]>`select status from bill_documents where id = ${id}::uuid`;
+    expect(status).toBe('draft');
+  });
+});

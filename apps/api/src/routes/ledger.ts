@@ -69,7 +69,7 @@ const iso = (v: Date | string): string => (v instanceof Date ? v.toISOString() :
 const isDay = (v: unknown): v is string => typeof v === 'string' && DAY.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`))
   && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
 
-function refuseViewer(membership: Membership, reply: DeferredReply): DeferredReply | null {
+export function refuseViewer(membership: Membership, reply: DeferredReply): DeferredReply | null {
   return membership.role === 'viewer' || membership.role === 'guest' ? reply.code(403).send({ error: TEAM_ONLY }) : null;
 }
 
@@ -445,7 +445,7 @@ async function readParties(tx: OrgTx): Promise<{ customers: Party[]; suppliers: 
   };
 }
 
-async function readSeller(tx: OrgTx, orgId: string): Promise<{ name: string; address: string | null; gstin: string | null; fromProfile: boolean }> {
+export async function readSeller(tx: OrgTx, orgId: string): Promise<{ name: string; address: string | null; gstin: string | null; fromProfile: boolean }> {
   const [row] = await tx<{ name: string; printed_name: string | null; legal_name: string | null; gstin: string | null; a1: string | null; a2: string | null; city: string | null; pin: string | null }[]>`
     select o.name, o.printed_name, b.legal_name, b.gstin, b.address_line1 as a1, b.address_line2 as a2, b.city, b.pin
     from orgs o left join billing_profiles b on true where o.id = ${orgId}::uuid`;

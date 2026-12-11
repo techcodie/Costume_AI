@@ -206,3 +206,34 @@ test('at 390px nothing on the Billing page scrolls sideways, the editor included
   await expect(page.getByTestId('s7-bill-expense-form')).toBeVisible();
   expect(await overflow(), 'horizontal overflow on Add Expense').toBeLessThanOrEqual(0);
 });
+
+test('Save & e-mail sends the invoice to the party’s e-mail and only then marks it sent; no e-mail, no button', async ({ page, context }) => {
+  const org = await seedOrg('s7-bill-email');
+  await useSession(context, org);
+  await open(page);
+  await page.getByTestId('s7-bill-home-new-invoice').click();
+  const editor = page.getByTestId('s7-bill-editor');
+  await expect(editor).toHaveAttribute('data-doc', 'new');
+  await editor.locator('[data-p="partyName"]').pressSequentially('Lantern Pictures');
+  // With no e-mail for the party there is nobody to send it to.
+  await expect(page.getByTestId('s7-bill-saveemail')).toBeDisabled();
+  const to = `accounts-${org.orgId.slice(0, 8)}@lantern.test`;
+  await editor.locator('[data-p="partyEmail"]').pressSequentially(to);
+  const items = editor.locator('[data-line]');
+  await expect(items).toHaveCount(1);
+  await items.locator('[data-it="name"]').pressSequentially('Costume design, 4 looks');
+  await items.locator('[data-it="qty"]').fill('');
+  await items.locator('[data-it="qty"]').pressSequentially('4');
+  await items.locator('[data-it="rate"]').fill('');
+  await items.locator('[data-it="rate"]').pressSequentially('12500');
+  const [mailed] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'POST' && /\/api\/ledger\/documents\/[0-9a-f-]+\/email$/.test(r.url())),
+    page.getByTestId('s7-bill-saveemail').click(),
+  ]);
+  expect(mailed.status()).toBe(201);
+  const id = ((await mailed.json()) as { document: { id: string } }).document.id;
+  await expect(page.getByTestId('s7-bill-toast')).toContainText(`Saved and e-mailed to ${to}`);
+  const row = await withOwner(async (sql) => (await sql<{ status: string; mails: number }[]>`
+    select d.status, (select count(*)::int from mail_outbox m where m.to_email = ${to}) as mails from bill_documents d where d.id = ${id}::uuid`)[0]);
+  expect(row).toEqual({ status: 'sent', mails: 1 });
+});
