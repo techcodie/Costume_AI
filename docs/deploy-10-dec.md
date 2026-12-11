@@ -1,5 +1,7 @@
 # Putting sir's 10 December pages on the live site (costumedesigner.live)
 
+> **Do not run this one. Use [`deploy-11-dec.md`](deploy-11-dec.md).** This runbook was never run, and the 11 December one covers everything below plus PR #75.
+
 For the deploy after 10 December 2026. It takes the live site from main `96abb157` (PR #69, switched on 9 December) to the main that holds PR #70 to PR #74:
 
 - **Video analysis**, the page with eight tabs.
