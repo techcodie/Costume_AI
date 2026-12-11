@@ -1145,7 +1145,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerCmsContent(app, orgRoute, storage);
   registerCmsCommerce(app, orgRoute, { razorpay: options.razorpay ?? null });
   // Sir's 7 December Studio, commerce (0178): the Marketplace's bookings, My Library, Share to team, the Shop's sellers.
-  registerCommerceStudio(app, orgRoute, { storage, events, publicUrl: options.publicUrl ?? 'http://localhost:3000' });
+  registerCommerceStudio(app, orgRoute, { storage, events, publicUrl: options.publicUrl ?? 'http://localhost:3000', razorpay: options.razorpay ?? null });
   // Sir's 7 December Design customizations and styling (0180): the shop, the productions it is made for, saved designs.
   registerDesignCustomizations(app, orgRoute, storage);
   registerCmsSite(app, orgRoute, sql, { storage });

@@ -183,6 +183,12 @@ describe('without Razorpay keys', () => {
     expect(addon.statusCode).toBe(503);
     const cat = (await call('owner', 'GET', '/v1/shop/catalogue', undefined, bare)).json() as { modes: { key: string; open: boolean }[] };
     expect(cat.modes.map((m) => [m.key, m.open])).toEqual([['cod', true], ['upi', false], ['card', false], ['net_banking', false]]);
+    // The Shop studio and the Marketplace read the same state, so their screens say the same sentence.
+    for (const path of ['/v1/shop/storefront', '/v1/market/rules']) {
+      const s = await call('owner', 'GET', path, undefined, bare);
+      expect(s.statusCode, s.body).toBe(200);
+      expect((s.json() as { payments?: unknown }).payments, path).toEqual({ offered: false, why: 'Payments are not set up yet.' });
+    }
     expect(orders.size, 'Razorpay was asked for nothing').toBe(before);
     expect(await one(owner<{ n: number }[]>`select count(*)::int as n from payment_orders`)).toEqual({ n: 0 });
   });
@@ -415,6 +421,9 @@ describe('the Shop, paid online', () => {
   it('offers the online modes once payments are on; an online order waits Pending until Razorpay’s signature, then is paid and takes stock', async () => {
     const cat = (await call('owner', 'GET', '/v1/shop/catalogue')).json() as { modes: { key: string; open: boolean }[] };
     expect(cat.modes.map((m) => [m.key, m.open])).toEqual([['cod', true], ['upi', true], ['card', true], ['net_banking', true]]);
+    for (const path of ['/v1/shop/storefront', '/v1/market/rules']) {
+      expect(((await call('owner', 'GET', path)).json() as { payments?: unknown }).payments, path).toEqual({ offered: true, why: null });
+    }
     const r = await call('owner', 'POST', `/v1/shop/catalogue/${productId}/order`, { qty: 2, mode: 'upi', deliverTo: '4 Carter Road, Bandra' });
     expect(r.statusCode, r.body).toBe(201);
     const placed = r.json() as { id: string; ref: string; status: string; amountMinor: number; checkout: Checkout };

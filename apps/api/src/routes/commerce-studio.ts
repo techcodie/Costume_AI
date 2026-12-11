@@ -39,6 +39,7 @@ import type { FastifyInstance } from 'fastify';
 import type { DeferredReply, OrgRouteWrapper } from '../app.js';
 import { readPlanNames } from '../billing/catalogue.js';
 import { GB, limitsFor } from '../billing/plans.js';
+import type { RazorpayConfig } from '../billing/razorpay.js';
 import { addonStorageGb, readSubscription, readUsage } from '../billing/state.js';
 import type { EventBus } from '../events.js';
 import { notifyUsers } from '../notify.js';
@@ -46,6 +47,7 @@ import type { Membership, OrgTx } from '../org-context.js';
 import type { Storage } from '../storage.js';
 import { productionBreakdown } from '../tailor/production.js';
 import { orgMembers } from './moodboard-comments.js';
+import { paymentsState } from './plans.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -358,13 +360,15 @@ export interface CollectionStudio {
   costumeChanges: number;
 }
 
-export function registerCommerceStudio(app: FastifyInstance, orgRoute: OrgRouteWrapper, options: { storage: Storage; events: EventBus | null; publicUrl: string }): void {
+export function registerCommerceStudio(app: FastifyInstance, orgRoute: OrgRouteWrapper, options: { storage: Storage; events: EventBus | null; publicUrl: string; razorpay?: RazorpayConfig | null }): void {
   const { storage } = options;
+  const razorpay = options.razorpay ?? null;
 
   /* ── marketplace ── */
   app.get('/v1/market/rules', orgRoute(async ({ tx }) => {
     const [r] = await tx<{ v: Record<string, number> }[]>`select app.market_rental_rules() as v`;
-    return { rules: r?.v ?? {} };
+    // Whether a purchase or an accepted booking can be paid online now (0192), and why not.
+    return { rules: r?.v ?? {}, payments: await paymentsState(tx, razorpay) };
   }));
 
   app.get('/v1/market/board', orgRoute(async ({ tx, membership }) => ({ listings: await marketItems(tx, storage, membership) })));
@@ -579,7 +583,7 @@ export function registerCommerceStudio(app: FastifyInstance, orgRoute: OrgRouteW
     const ids = products.map((p) => p['id'] as string);
     const saves = ids.length === 0 ? [] : await tx<{ ref_id: string }[]>`select ref_id from library_saves where kind = 'shop_product' and ref_id = any(${ids}::uuid[])`;
     const saved = new Set(saves.map((s) => s.ref_id));
-    return { products: products.map((p) => ({ ...p, saved: saved.has(p['id'] as string) })), brands: r?.v.brands ?? [] };
+    return { products: products.map((p) => ({ ...p, saved: saved.has(p['id'] as string) })), brands: r?.v.brands ?? [], payments: await paymentsState(tx, razorpay) };
   }));
 
   app.put('/v1/admin/cms/brands/:id/channel', orgRoute(async ({ tx, request, reply }) => {
