@@ -99,7 +99,7 @@ export function ImageWorkspace({ orgId, initialPrompt }: {
   const [voiceProblem, setVoiceProblem] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [made, setMade] = useState<Generations | null | 'unread'>(null);
-  /** Update 5, Prompt 11: the plan's generations and this period's use, for the credits. */
+  /** Update 5, Prompt 11: the plan's image credits left this period (0192: sir's credits, 5 an image). */
   const [plan, setPlan] = useState<{ name: string; left: number } | null | 'unread'>(null);
   const [generating, setGenerating] = useState(false);
   const [generateProblem, setGenerateProblem] = useState<string | null>(null);
@@ -127,7 +127,7 @@ export function ImageWorkspace({ orgId, initialPrompt }: {
     try {
       const u = await fetch('/api/usage', { cache: 'no-store' });
       const usage = u.ok ? await u.json() as UsageAnswer : null;
-      setPlan(usage === null ? 'unread' : { name: usage.plan.name, left: Math.max(0, usage.limits.generations - usage.usage.generations) });
+      setPlan(usage === null ? 'unread' : { name: usage.plan.name, left: Math.max(0, usage.limits.credits - usage.usage.credits) });
     } catch {
       setPlan('unread');
     }
@@ -417,15 +417,15 @@ export function ImageWorkspace({ orgId, initialPrompt }: {
       <RecordNote state={briefs.state} what="Image briefs" />
       {briefs.error === null ? null : <p className="prj__note" role="alert" data-testid="iws-save-error">Not saved: {briefs.error}</p>}
       <KeptImports orgId={orgId} collection={IMAGE_BRIEFS} onMoved={briefs.reload} />
-      {/* preview36's u-head: the title and its line, the plan's generations left at the right (`.iw-cred`). */}
+      {/* preview36's u-head: the title and its line, the plan's image credits left at the right (`.iw-cred`). */}
       <SectionHead
         title="Image workspace"
         line="Pick or upload a reference, drop markers, describe what you want — or just dictate it — and generate."
         aside={(
           <div className="iws__cred" data-testid="iws-credits">
             {plan === null ? <small>Reading…</small>
-              : plan === 'unread' ? <small>The plan&rsquo;s generations could not be read</small>
-                : <><b data-testid="iws-credits-count">{plan.left.toLocaleString('en-IN')}</b><small>generations left on {plan.name}</small></>}
+              : plan === 'unread' ? <small>The plan&rsquo;s image credits could not be read</small>
+                : <><b data-testid="iws-credits-count">{plan.left.toLocaleString('en-IN')}</b><small>image credits left on {plan.name}</small></>}
           </div>
         )}
         testid="iws-head"

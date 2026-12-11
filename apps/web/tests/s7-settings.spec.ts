@@ -118,10 +118,11 @@ test.describe('sir’s Settings', () => {
     await page.goto('/settings?tab=billing');
     await expect(page.getByTestId('settings-plan')).toHaveAttribute('data-plan', plan);
     const plans = (await (await page.request.get('/api/billing/plans')).json()) as { plans: { key: string; offered: boolean }[] };
-    // The plans on offer, and the studio's own even when it is not (0192).
+    // Starter, free, first as sir draws it; then the plans on offer, and the studio's own even when it is not (0192).
     const shown = plans.plans.filter((p) => p.offered || p.key === plan);
     expect(shown.length).toBeGreaterThan(0);
-    await expect(page.getByTestId('s7set-plan')).toHaveCount(shown.length);
+    await expect(page.getByTestId('s7set-plan')).toHaveCount(shown.length + 1);
+    await expect(page.locator('[data-testid="s7set-plan"][data-plan="starter"] [data-testid="s7set-plan-price"]')).toHaveText('Free');
     for (const p of shown) await expect(page.locator(`[data-testid="s7set-plan"][data-plan="${p.key}"]`)).toHaveCount(1);
     await expect(page.getByTestId('billing-no-invoices')).toBeVisible();
 
@@ -141,11 +142,17 @@ test.describe('sir’s Settings', () => {
     const org = await ownerOrg('s7set-usage');
     await useSession(context, org);
     await page.goto('/settings?tab=usage');
-    const usage = (await (await page.request.get('/api/usage')).json()) as { limits: { generations: number; scripts: number; productions: number }; usage: { generations: number; scripts: number; productions: number } };
-    await expect(page.getByTestId('s7set-meter-generations')).toHaveAttribute('data-used', String(usage.usage.generations));
-    await expect(page.getByTestId('s7set-meter-generations')).toHaveAttribute('data-limit', String(usage.limits.generations));
-    await expect(page.getByTestId('s7set-meter-scripts')).toHaveAttribute('data-used', String(usage.usage.scripts));
+    const usage = (await (await page.request.get('/api/usage')).json()) as {
+      limits: { credits: number; productions: number | null }; seats: { allowed: number | null; used: number }; usage: { credits: number; productions: number };
+    };
+    // Sir's 10 December allowance, in credits (0192); the Studio trial limits no productions and five seats.
+    expect(usage.limits.credits).toBe(150);
+    await expect(page.getByTestId('s7set-meter-generations')).toHaveAttribute('data-used', String(usage.usage.credits));
+    await expect(page.getByTestId('s7set-meter-generations')).toHaveAttribute('data-limit', String(usage.limits.credits));
+    await expect(page.getByTestId('s7set-meter-seats')).toHaveAttribute('data-used', String(usage.seats.used));
+    await expect(page.getByTestId('s7set-meter-seats')).toHaveAttribute('data-limit', String(usage.seats.allowed ?? 'none'));
     await expect(page.getByTestId('s7set-meter-productions')).toHaveAttribute('data-used', String(usage.usage.productions));
+    await expect(page.getByTestId('s7set-meter-productions')).toHaveAttribute('data-limit', usage.limits.productions === null ? 'none' : String(usage.limits.productions));
     // The owner's half: the productions, by identity.
     await expect(page.locator(`[data-testid="ops-production"][data-project="${org.projectId}"]`)).toHaveCount(1);
   });

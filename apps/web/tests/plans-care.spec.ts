@@ -32,15 +32,17 @@ test('plans are priced beside your real use; care shows the platform’s details
   expect(counted).toEqual({ productions: 2, scripts: 3 });
 
   await page.goto('/plans');
-  // The meters are the database's counts, against Plus's limits.
+  // The meters are the database's counts, against the Studio trial's limits (sir's 10 December file, 0192):
+  // unlimited projects, five team seats, and no scripts meter, since no plan but Gold limits scripts.
   await expect(page.getByTestId('plans-meter-productions')).toHaveAttribute('data-used', String(counted.productions));
-  await expect(page.getByTestId('plans-meter-productions')).toHaveAttribute('data-limit', '4');
-  await expect(page.getByTestId('plans-meter-scripts')).toHaveAttribute('data-used', String(counted.scripts));
-  await expect(page.getByTestId('plans-meter-scripts')).toHaveAttribute('data-limit', '20');
+  await expect(page.getByTestId('plans-meter-productions')).toHaveAttribute('data-limit', 'none');
+  await expect(page.getByTestId('plans-meter-seats')).toHaveAttribute('data-limit', '5');
+  await expect(page.getByTestId('plans-meter-scripts')).toHaveCount(0);
 
-  // Priced as sir's 10 December file prices them (0192's catalogue); Gold is kept but not offered,
-  // so a studio not on it does not see it; Enterprise is "Customisable".
-  await expect(page.getByTestId('plan')).toHaveCount(3);
+  // Priced as sir's 10 December file prices them (0192's catalogue): Starter free, then Studio and Production
+  // House; Gold is kept but not offered, so a studio not on it does not see it; Enterprise is "Customisable".
+  await expect(page.getByTestId('plan')).toHaveCount(4);
+  await expect(page.locator('[data-testid="plan"][data-plan="starter"] [data-testid="plan-price"]')).toHaveText('Free');
   await expect(page.locator('[data-testid="plan"][data-plan="gold"]')).toHaveCount(0);
   for (const [key, price] of [['plus', '₹1,499'], ['platinum', '₹7,999']] as const) {
     await expect(page.locator(`[data-testid="plan"][data-plan="${key}"] [data-testid="plan-price"]`)).toContainText(price);

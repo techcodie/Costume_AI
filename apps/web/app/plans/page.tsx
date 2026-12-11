@@ -3,8 +3,11 @@
  * with sir's 10 December Monthly / "Yearly · 2 months free" switch and his
  * "Most chosen" ribbon (0192).
  *
- * The header and its line, "Your plan" with four meters, the plans on offer
- * and Enterprise, as the design draws them. Every name, price, ribbon and
+ * The header and its line, "Your plan" with its meters, Starter (the free
+ * plan a studio is on without a paid one), the plans on offer and
+ * Enterprise, as the design draws them. Limits are sir's 10 December file's:
+ * team seats, image credits a month, space and projects, where a plan with
+ * no limit says "Unlimited". Every name, price, ribbon and
  * limit comes from the API's one source (GET /v1/billing/plans, the plan
  * catalogue an administrator edits), and every meter's figure is what the
  * studio holds, counted by the API (GET /v1/usage). A read that fails says
@@ -20,18 +23,32 @@ import Link from 'next/link';
 import { PageShell } from '../../components/PageShell';
 import { PlanChoose } from '../../components/PlanChoose';
 import { NoSession } from '../../components/StatePanels';
-import { chooseFor, cyclePrice, dayWords, gbUsed, meterPercent, rupeesMinor, rupeesShort, shownPlans, yearlySaving, type Cycle, type PlansAnswer, type UsageAnswer } from '../../lib/plans';
+import {
+  chooseFor, cyclePrice, dayWords, gbUsed, limitLines, meterPercent, rupeesMinor, rupeesShort, shownPlans, yearlySaving,
+  type Cycle, type PlanLimits, type PlansAnswer, type UsageAnswer,
+} from '../../lib/plans';
 import { apiFetch, readSession } from '../../lib/proxy';
 
 export const dynamic = 'force-dynamic';
 
-function Meter({ name, used, limit, unit = '', testid, usedWords }: { name: string; used: number; limit: number; unit?: string; testid: string; usedWords?: string }): React.ReactElement {
+/** A meter against a limit; a null limit is none, and the meter says "no limit" rather than drawing a bar against nothing. */
+function Meter({ name, used, limit, unit = '', testid, usedWords }: { name: string; used: number; limit: number | null; unit?: string; testid: string; usedWords?: string }): React.ReactElement {
   return (
-    <div className="plan__meter" data-testid={testid} data-used={used} data-limit={limit}>
+    <div className="plan__meter" data-testid={testid} data-used={used} data-limit={limit ?? 'none'}>
       <span>{name}</span>
-      <div className="plan__bar" aria-hidden="true"><i style={{ width: `${meterPercent(used, limit)}%` }} /></div>
-      <b>{usedWords ?? used.toLocaleString('en-IN')}{unit} / {limit.toLocaleString('en-IN')}{unit}</b>
+      <div className="plan__bar" aria-hidden="true"><i style={{ width: `${limit === null ? 0 : meterPercent(used, limit)}%` }} /></div>
+      <b>{usedWords ?? used.toLocaleString('en-IN')}{unit} / {limit === null ? 'no limit' : `${limit.toLocaleString('en-IN')}${unit}`}</b>
     </div>
+  );
+}
+
+/** What a plan includes, as sir's cards list it (lib/plans.ts limitLines), and every feature. */
+function Covers({ limits }: { limits: PlanLimits }): React.ReactElement {
+  return (
+    <ul className="plan__covers">
+      {limitLines(limits).map((line) => <li key={line}>{line}</li>)}
+      <li>All features included</li>
+    </ul>
   );
 }
 
@@ -63,6 +80,7 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
               <h3 className="plan__use-title">
                 Your plan: <span className="plan__cur" style={{ '--pc': usage.plan.colour } as React.CSSProperties} data-testid="plans-current" data-plan={usage.plan.key}>{usage.plan.name}</span>
                 {usage.status === 'trialing' && usage.trialDaysLeft !== null ? <small className="plan__state" data-testid="plans-state">Trial · {usage.trialDaysLeft} {usage.trialDaysLeft === 1 ? 'day' : 'days'} left</small> : null}
+                {usage.plan.key === 'starter' ? <small className="plan__state" data-testid="plans-state">Free</small> : null}
                 {usage.readOnly ? <small className="plan__state plan__state--stop" data-testid="plans-state">Read-only</small> : null}
                 {usage.paying && usage.currentPeriodEnd !== null ? (
                   <small className="plan__state" data-testid="plans-state">
@@ -72,14 +90,16 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
               </h3>
               <div className="plan__meters">
                 <Meter name="Storage" used={usage.usage.storageBytes} usedWords={gbUsed(usage.usage.storageBytes)} limit={usage.limits.storageGb + usage.limits.addedStorageGb} unit=" GB" testid="plans-meter-storage" />
-                <Meter name="Image generations" used={usage.usage.generations} limit={usage.limits.generations} testid="plans-meter-generations" />
-                <Meter name="Scripts" used={usage.usage.scripts} limit={usage.limits.scripts} testid="plans-meter-scripts" />
+                <Meter name="Image credits" used={usage.usage.credits} limit={usage.limits.credits} testid="plans-meter-generations" />
+                <Meter name="Team seats" used={usage.seats.used} limit={usage.seats.allowed} testid="plans-meter-seats" />
                 <Meter name="Projects" used={usage.usage.productions} limit={usage.limits.productions} testid="plans-meter-productions" />
+                {usage.limits.scripts === null ? null : <Meter name="Scripts" used={usage.usage.scripts} limit={usage.limits.scripts} testid="plans-meter-scripts" />}
               </div>
               <p className="know__hint" data-testid="plans-period">
-                Image generations count from {dayWords(usage.usage.periodStart)} to {dayWords(usage.usage.periodEnd)}.
+                Image credits count from {dayWords(usage.usage.periodStart)} to {dayWords(usage.usage.periodEnd)}, at {usage.creditsPerImage} an image.
                 {usage.limits.addedStorageGb > 0 ? ` Storage includes ${usage.limits.addedStorageGb} GB of add-ons.` : ''}
-                {' '}Past the plan’s image generations, the credit wallet pays. <Link className="sv-st-a" href="/payments" data-testid="plans-wallet-link">Credits and add-ons</Link>
+                {usage.plan.key === 'starter' ? ' On Starter, everything the studio holds stays; only making more than Starter allows is refused.' : ''}
+                {' '}Past the plan’s image credits, the credit wallet pays. <Link className="sv-st-a" href="/payments" data-testid="plans-wallet-link">Credits, seats and add-ons</Link>
               </p>
             </>
           )}
@@ -95,6 +115,13 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
               <Link href="/plans?cycle=yearly" className={`button button--sm ${cycle === 'yearly' ? 'button--primary' : 'button--ghost'}`} aria-current={cycle === 'yearly' ? 'page' : undefined} data-testid="plans-cycle-yearly">Yearly · 2 months free</Link>
             </nav>
             <div className="plan__grid">
+              <article className={`plan__card${usage?.plan.key === 'starter' ? ' plan__card--on' : ''}`} style={{ '--pc': plans.starter.colour } as React.CSSProperties} data-testid="plan" data-plan="starter">
+                {usage?.plan.key === 'starter' ? <span className="plan__tag" data-testid="plan-current-tag">Current plan</span> : null}
+                <h4 className="plan__name">{plans.starter.name}</h4>
+                <div className="plan__price" data-testid="plan-price"><b>Free</b></div>
+                <Covers limits={plans.starter.limits} />
+                <p className="know__hint" data-testid="plan-starter-note">Where a studio is when it has no paid plan, after any trial. Nothing to buy.</p>
+              </article>
               {shownPlans(plans.plans, usage?.plan.key ?? null).map((p) => {
                 const current = usage !== null && usage.plan.key === p.key;
                 const { mode, why, upgrade } = chooseFor(p, usage, plans, cycle);
@@ -107,13 +134,7 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
                     <h4 className="plan__name">{p.name}</h4>
                     <div className="plan__price" data-testid="plan-price"><b>{rupeesShort(price.minor)}</b><small>/ {cycle === 'yearly' ? 'year' : 'month'} + GST</small></div>
                     {cycle === 'yearly' && saving > 0 ? <p className="know__hint" data-testid="plan-saving">You save {rupeesShort(saving)} a year</p> : null}
-                    <ul className="plan__covers">
-                      <li><b>{p.limits.storageGb} GB</b> storage</li>
-                      <li><b>{p.limits.generations.toLocaleString('en-IN')}</b> image generations</li>
-                      <li><b>{p.limits.scripts}</b> scripts of your own</li>
-                      <li><b>{p.limits.productions}</b> projects</li>
-                      <li>All features included</li>
-                    </ul>
+                    <Covers limits={p.limits} />
                     <PlanChoose
                       plan={{ key: p.key, name: p.name, priceMinor: price.minor, withGst: rupeesMinor(price.withGstMinor), limits: p.limits }}
                       cycle={cycle}
@@ -131,8 +152,8 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
                 <h4 className="plan__name">Enterprise</h4>
                 <div className="plan__price"><b>Customisable</b></div>
                 <ul className="plan__covers">
-                  <li>Storage, generations, scripts and projects <b>tailored to you</b></li>
-                  <li>Team seats &amp; single sign-on</li>
+                  <li>Seats, image credits, space and projects <b>tailored to you</b></li>
+                  <li>Unlimited team seats &amp; single sign-on</li>
                   <li>Priority support &amp; onboarding</li>
                   <li>All features included</li>
                 </ul>

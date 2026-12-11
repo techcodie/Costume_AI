@@ -21,8 +21,7 @@
  */
 import { useState } from 'react';
 
-import type { ChooseMode, Cycle, PlanLimits } from '../lib/plans';
-import { dayWords, rupeesShort } from '../lib/plans';
+import { dayWords, limitsLine, rupeesShort, type ChooseMode, type Cycle, type PlanLimits } from '../lib/plans';
 import { loadCheckout, type RazorpayConstructor } from '../lib/razorpay-checkout';
 import { FeatureOff } from './FeatureOff';
 import { isOff, useFeatures } from '../lib/features';
@@ -124,7 +123,7 @@ export function PlanChoose({ plan, cycle, mode, why, upgrade, periodEnd, gstPerc
       {open ? (
         <div className="plan__confirm" role="dialog" aria-modal="false" aria-labelledby={`plan-confirm-${plan.key}`} data-testid="plan-confirm">
           <h5 id={`plan-confirm-${plan.key}`}>Switch to {plan.name}</h5>
-          <p>{rupeesShort(plan.priceMinor)} / {per(cycle)} + GST · {plan.limits.storageGb} GB · {plan.limits.generations.toLocaleString('en-IN')} image generations · {plan.limits.scripts} scripts · {plan.limits.productions} projects</p>
+          <p>{rupeesShort(plan.priceMinor)} / {per(cycle)} + GST · {limitsLine(plan.limits)}</p>
           <p className="know__hint" data-testid="plan-confirm-when">{when}</p>
           {problem === null ? null : <p className="tlib__error" role="alert" data-testid="plan-problem">{problem}</p>}
           {done === null ? null : <p className="know__hint" role="status" data-testid="plan-done">{done}</p>}

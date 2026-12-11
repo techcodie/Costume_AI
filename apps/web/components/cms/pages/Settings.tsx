@@ -41,7 +41,14 @@ import { ConfirmBox, FormModal, useLayer } from '../layer';
 import { PlansAndPrices } from './Payments';
 
 interface Matrix { roles: string[]; modules: string[]; matrix: { role: string; module: string; allowed: boolean }[] }
-interface Plan { key: string; name: string; storageGb: number | null; generations: number | null; scripts: number | null; productions: number | null; priceInr: number | null; people: number }
+/**
+ * A plan's facts (GET /v1/admin/cms/settings). A null limit is "no limit", unless the plan is
+ * `agreed` (Enterprise), when every limit is agreed per studio. Credits are images at 5 each (0192).
+ */
+interface Plan {
+  key: string; name: string; agreed: boolean; storageGb: number | null; generations: number | null; credits: number | null;
+  seats: number | null; scripts: number | null; productions: number | null; priceInr: number | null; people: number;
+}
 interface Presence { email: boolean; payments: boolean; anthropic: boolean; openai: boolean; aiImages: boolean; transcription: boolean; stockPictures: boolean; redis: boolean }
 interface HealthCheck { check: string; state: string; checkedAt: string }
 interface SettingsData {
@@ -155,8 +162,8 @@ export function SettingsPage(): React.ReactElement {
             <div key={p.key} className={cx('card')} style={{ boxShadow: 'inset 0 0 0 1px var(--cms-ln)' }}>
               <div className={cx('row')}><b style={{ font: '700 20px var(--cms-fh)' }}>{p.name}</b><span className={cx('sp')} /><Chip t={p.name} /></div>
               <div className={cx('g2')} style={{ marginTop: 12 }}>
-                {([['Storage (GB)', p.storageGb], ['AI pictures / month', p.generations], ['Productions', p.productions], ['Scripts', p.scripts], ['Price per month (₹)', p.priceInr]] as const).map(([l, v]) => (
-                  <div key={l}><label className={cx('fl')}>{l}</label><input type="text" readOnly value={v === null ? 'Agreed per studio' : fmt(v)} /></div>
+                {([['Team seats', p.seats], ['Image credits / month', p.credits], ['Storage (GB)', p.storageGb], ['Productions', p.productions], ['Scripts', p.scripts], ['Price per month (₹)', p.priceInr]] as const).map(([l, v]) => (
+                  <div key={l}><label className={cx('fl')}>{l}</label><input type="text" readOnly value={v !== null ? fmt(v) : p.agreed ? 'Agreed per studio' : l.startsWith('Price') ? 'Free' : 'No limit'} /></div>
                 ))}
               </div>
               <p className={cx('sub')} style={{ marginTop: 10 }}>{p.people} users on this plan</p>

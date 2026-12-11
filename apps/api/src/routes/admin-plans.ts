@@ -26,7 +26,7 @@ import type { DeferredReply, OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
 import { GST_STATES, GSTIN } from '../billing/gst.js';
 import { readPlanNames } from '../billing/catalogue.js';
-import { PLAN_KEYS, creditsOf, isPlanKey, limitsFor, type CustomLimits, type PlanKey } from '../billing/plans.js';
+import { CREDITS_PER_IMAGE, PLAN_KEYS, creditsOf, isPlanKey, limitsFor, type CustomLimits, type PlanKey } from '../billing/plans.js';
 import { lapseOf, type Status } from '../billing/state.js';
 import { REASON_REQUIRED, readReason, withoutReason } from '../admin/reason.js';
 
@@ -114,7 +114,7 @@ export function registerAdminPlans(app: FastifyInstance, orgRoute: OrgRouteWrapp
           cancelAtPeriodEnd: r.cancel_at_period_end, scheduledPlan: r.scheduled_plan, paying: r.paying,
           members: Number(r.members),
           limits: { ...limits, credits: creditsOf(limits) },
-          usage: { storageBytes: Number(r.storage_bytes), scripts: r.scripts, productions: r.productions, generations: r.generations },
+          usage: { storageBytes: Number(r.storage_bytes), scripts: r.scripts, productions: r.productions, generations: r.generations, credits: r.generations * CREDITS_PER_IMAGE },
         };
       }),
     };

@@ -65,18 +65,19 @@ describe('a meter', () => {
 const PLANS: PlanCard[] = [
   {
     key: 'plus', name: 'Studio', badge: 'Most chosen', offered: true, monthlyMinor: 149900, yearlyMinor: 1499000, monthlyWithGstMinor: 176882, yearlyWithGstMinor: 1768820,
-    priceInr: 1499, withGstMinor: 176882, limits: { storageGb: 5, generations: 100, scripts: 5, productions: 3 }, colour: '#111',
+    priceInr: 1499, withGstMinor: 176882, limits: { storageGb: 20, generations: 30, credits: 150, scripts: null, productions: null, seats: 5 }, colour: '#111',
   },
   {
     key: 'gold', name: 'Gold', badge: null, offered: false, monthlyMinor: 299900, yearlyMinor: 2999000, monthlyWithGstMinor: 353882, yearlyWithGstMinor: 3538820,
-    priceInr: 2999, withGstMinor: 353882, limits: { storageGb: 50, generations: 1000, scripts: 50, productions: 30 }, colour: '#222',
+    priceInr: 2999, withGstMinor: 353882, limits: { storageGb: 20, generations: 500, credits: 2500, scripts: 50, productions: 10, seats: null }, colour: '#222',
   },
 ];
 const usage = (over: Partial<UsageAnswer>): UsageAnswer => ({
   plan: { key: 'plus', name: 'Studio', colour: '#111' }, status: 'active', readOnly: false, trialEndsAt: null, trialDaysLeft: null,
   currentPeriodEnd: '2026-12-22T00:00:00.000Z', cancelAtPeriodEnd: false, scheduledPlan: null, paying: true, cycle: 'monthly',
-  limits: { storageGb: 5, generations: 100, scripts: 5, productions: 3, storageBytes: 5 * 1024 ** 3, addedStorageGb: 0, totalStorageBytes: 5 * 1024 ** 3 },
-  usage: { storageBytes: 0, generations: 0, scripts: 0, productions: 1, periodStart: '2026-11-22T00:00:00.000Z', periodEnd: '2026-12-22T00:00:00.000Z' },
+  limits: { storageGb: 20, generations: 30, credits: 150, scripts: null, productions: null, seats: 5, storageBytes: 20 * 1024 ** 3, addedStorageGb: 0, totalStorageBytes: 20 * 1024 ** 3 },
+  seats: { allowed: 5, viewerSeats: 0, team: 1, viewers: 0, used: 1 }, creditsPerImage: 5,
+  usage: { storageBytes: 0, generations: 0, credits: 0, scripts: 0, productions: 1, periodStart: '2026-11-22T00:00:00.000Z', periodEnd: '2026-12-22T00:00:00.000Z' },
   banner: null, payments: { offered: true, why: null }, ...over,
 });
 

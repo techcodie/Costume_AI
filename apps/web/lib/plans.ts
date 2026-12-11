@@ -10,7 +10,21 @@
  * No React here.
  */
 
-export interface PlanLimits { storageGb: number; generations: number; scripts: number; productions: number }
+/**
+ * A plan's limits (sir's 10 December file, 0192). `generations` is the images a
+ * month; `credits` is the same allowance in credits, at `creditsPerImage` an
+ * image, which is how every screen states it. A null limit is no limit: Studio
+ * and Production House limit no productions, and no plan limits scripts but Gold.
+ */
+export interface PlanLimits {
+  storageGb: number;
+  generations: number;
+  credits: number;
+  scripts: number | null;
+  productions: number | null;
+  /** Team seats in the plan; null when the plan limits none. */
+  seats: number | null;
+}
 
 /** A plan is paid monthly or yearly (0192); a year is priced in the catalogue, ten months unless set otherwise. */
 export type Cycle = 'monthly' | 'yearly';
@@ -52,11 +66,18 @@ export function shownPlans(plans: readonly PlanCard[], currentKey: string | null
 
 export interface Payments { offered: boolean; why: string | null }
 
-export interface PlansAnswer { plans: PlanCard[]; gstPercent: number; trialDays: number; payments: Payments }
+/** Starter, the free plan a studio is on without a paid one: never sold, so never in the catalogue. */
+export interface StarterCard { key: 'starter'; name: string; limits: PlanLimits; colour: string }
+
+export interface PlansAnswer { plans: PlanCard[]; starter: StarterCard; creditsPerImage: number; gstPercent: number; trialDays: number; payments: Payments }
+
+/** Team seats: the plan's and the designer seats bought (`allowed`, null for no limit), the viewer seats bought, and who holds them. */
+export interface SeatsAnswer { allowed: number | null; viewerSeats: number; team: number; viewers: number; used: number }
 
 export interface UsageAnswer {
   plan: { key: string; name: string; colour: string };
   status: 'trialing' | 'active' | 'past_due' | 'cancelled' | 'read_only';
+  /** A closing or an imposed hold (Prompt 16). A plan never makes a studio read-only: without one it is on Starter. */
   readOnly: boolean;
   trialEndsAt: string | null;
   trialDaysLeft: number | null;
@@ -68,7 +89,9 @@ export interface UsageAnswer {
   cycle: Cycle | null;
   /** The plan's own limits; `addedStorageGb` is what add-ons and agreed extras give on top (0192). */
   limits: PlanLimits & { storageBytes: number; addedStorageGb: number; totalStorageBytes: number };
-  usage: { storageBytes: number; generations: number; scripts: number; productions: number; periodStart: string; periodEnd: string };
+  seats: SeatsAnswer;
+  creditsPerImage: number;
+  usage: { storageBytes: number; generations: number; credits: number; scripts: number; productions: number; periodStart: string; periodEnd: string };
   banner: { tone: 'info' | 'warn' | 'stop'; text: string } | null;
   payments: Payments;
 }
@@ -111,6 +134,27 @@ export function rupeesMinor(minor: number): string {
 /** "22 Dec 2026", in India. */
 export function dayWords(iso: string): string {
   return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+}
+
+/** A limit as a person reads it: a count, or "Unlimited" where the plan sets none. */
+export function limitWords(n: number | null, one: string, many: string = `${one}s`): string {
+  return n === null ? `Unlimited ${many}` : `${n.toLocaleString('en-IN')} ${n === 1 ? one : many}`;
+}
+
+/** A plan's image allowance as sir writes it: credits a month. */
+export function creditWords(credits: number): string {
+  return `${credits.toLocaleString('en-IN')} image ${credits === 1 ? 'credit' : 'credits'} a month`;
+}
+
+/** What a plan includes, as sir's cards list it: "5 team seats", "150 image credits a month", "20 GB space", "Unlimited projects"; scripts only where limited. */
+export function limitLines(l: PlanLimits, addedGb = 0): string[] {
+  return [limitWords(l.seats, 'team seat'), creditWords(l.credits), `${l.storageGb + addedGb} GB space`, limitWords(l.productions, 'project'),
+    ...(l.scripts === null ? [] : [`${limitWords(l.scripts, 'script')} of your own`])];
+}
+
+/** The same on one line: "5 team seats · 150 image credits a month · 20 GB space · Unlimited projects". */
+export function limitsLine(l: PlanLimits): string {
+  return limitLines(l).join(' · ');
 }
 
 const RANK: Readonly<Record<string, number>> = { plus: 0, gold: 1, platinum: 2 };

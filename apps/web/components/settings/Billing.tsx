@@ -18,29 +18,39 @@
  *   Billing details    the GST profile invoices are made out to; Invoices, each issued one with its
  *                      PDF, for a plan or for an item (credits, an add-on).
  *
- * Not drawn: his seats (the app sells none).
+ * Limits are sir's 10 December file's: team seats, image credits a month (5 an image), space and
+ * projects, "Unlimited" where a plan sets none. Starter, the free plan a studio is on without a
+ * paid one, is drawn first, as his Starter is; it is never bought. Seats are bought on Payments.
  */
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
 import type { WalletAnswer } from '../../lib/payments';
-import { chooseFor, cyclePrice, dayWords, rupeesMinor, rupeesShort, shownPlans, yearlySaving, type Cycle, type PlanCard, type PlansAnswer, type UsageAnswer } from '../../lib/plans';
+import {
+  chooseFor, cyclePrice, dayWords, limitLines, rupeesMinor, rupeesShort, shownPlans, yearlySaving,
+  type Cycle, type PlanLimits, type PlansAnswer, type UsageAnswer,
+} from '../../lib/plans';
 import { meterOf, nextInvoiceOf } from '../../lib/settings-studio';
 import { PlanChoose } from '../PlanChoose';
 import { StudioIcon } from '../studio/StudioIcon';
 import { Card, Pill, Row, Said, Unread, day, send, useLoad } from './parts';
 
-/* His three plan gradients (Starter, Studio, Production House), given to the API's three in the same order. */
+/* His three plan gradients, each on its own plan since Starter exists (0192); Gold, not offered, keeps Studio's. */
 const GRADIENTS: Readonly<Record<string, string>> = {
-  plus: 'linear-gradient(135deg,#3b4a5e,#5d7088)',
+  starter: 'linear-gradient(135deg,#3b4a5e,#5d7088)',
+  plus: 'linear-gradient(135deg,#1b3a5c,#14506a 60%,#0e6a68)',
   gold: 'linear-gradient(135deg,#1b3a5c,#14506a 60%,#0e6a68)',
   platinum: 'linear-gradient(135deg,#3a2a12,#8a5a14 60%,#c48a2c)',
 };
+
+/** A column of the comparison: a plan on offer, or Starter at no price. */
+interface Column { key: string; name: string; monthlyMinor: number | null; yearlyMinor: number | null; limits: PlanLimits }
 
 /** The plan card's line under the price: the trial, the renewal, the change or the end, as the server states it. */
 function stateLine(usage: UsageAnswer, gst: number | null): string {
   const tax = gst === null ? '' : ` · ${gst}% GST extra`;
   if (usage.readOnly) return 'Read-only: everything can be viewed and exported, and nothing is deleted.';
+  if (usage.plan.key === 'starter') return 'Free · everything the studio holds stays; only making more than Starter allows is refused';
   if (usage.status === 'trialing' && usage.trialDaysLeft !== null) return `Trial · ${usage.trialDaysLeft} ${usage.trialDaysLeft === 1 ? 'day' : 'days'} left`;
   if (usage.paying && usage.currentPeriodEnd !== null) {
     if (usage.cancelAtPeriodEnd) return `Ends on ${dayWords(usage.currentPeriodEnd)}`;
@@ -61,10 +71,15 @@ export function Billing({ usage, plans, role, onUsage }: {
   }
   const card = plans?.plans.find((p) => p.key === usage.plan.key) ?? null;
   const paysOn: Cycle = usage.cycle ?? 'monthly';
-  const gens = meterOf(usage.usage.generations, usage.limits.generations);
-  const left = Math.max(0, usage.limits.generations - usage.usage.generations);
+  const gens = meterOf(usage.usage.credits, usage.limits.credits);
+  const left = Math.max(0, usage.limits.credits - usage.usage.credits);
   const next = plans === null ? null : nextInvoiceOf(usage, plans.plans);
   const shown = plans === null ? [] : shownPlans(plans.plans, usage.plan.key);
+  const columns: Column[] = plans === null ? [] : [
+    { key: 'starter', name: plans.starter.name, monthlyMinor: null, yearlyMinor: null, limits: plans.starter.limits },
+    ...shown.map((p) => ({ key: p.key, name: p.name, monthlyMinor: p.monthlyMinor, yearlyMinor: p.yearlyMinor, limits: p.limits })),
+  ];
+  const anyScripts = columns.some((c) => c.limits.scripts !== null);
 
   return (
     <div data-testid="s7set-billing">
@@ -72,13 +87,10 @@ export function Billing({ usage, plans, role, onUsage }: {
         <div className="sv-sb-plan" style={{ background: GRADIENTS[usage.plan.key] ?? GRADIENTS['plus'] }} data-testid="settings-plan" data-plan={usage.plan.key}>
           <small>CURRENT PLAN</small>
           <h3 data-testid="s7set-plan-name">{usage.plan.name}</h3>
-          <div className="sv-sb-pr">{card === null ? (usage.plan.key === 'student' ? 'Free' : usage.plan.key === 'enterprise' ? 'Customisable' : '') : rupeesShort(cyclePrice(card, paysOn).minor)}{card === null ? null : <span>/ {paysOn === 'yearly' ? 'year' : 'month'}</span>}</div>
+          <div className="sv-sb-pr" data-testid="s7set-plan-price-now">{card === null ? (usage.plan.key === 'student' || usage.plan.key === 'starter' ? 'Free' : usage.plan.key === 'enterprise' ? 'Customisable' : '') : rupeesShort(cyclePrice(card, paysOn).minor)}{card === null ? null : <span>/ {paysOn === 'yearly' ? 'year' : 'month'}</span>}</div>
           <p data-testid="settings-plan-now">{stateLine(usage, plans?.gstPercent ?? null)}</p>
           <div className="sv-sb-chips">
-            <span>{usage.limits.storageGb + usage.limits.addedStorageGb} GB storage</span>
-            <span>{usage.limits.generations.toLocaleString('en-IN')} image generations</span>
-            <span>{usage.limits.scripts} scripts</span>
-            <span>{usage.limits.productions} projects</span>
+            {limitLines({ ...usage.limits, seats: usage.seats.allowed }, usage.limits.addedStorageGb).map((line) => <span key={line}>{line}</span>)}
           </div>
           <div className="sv-sb-ba">
             <Link href="/payments" className="s7set-ba" data-testid="settings-payments-link"><StudioIcon n="cart" s={14} sw={2} /> Payments &amp; credits</Link>
@@ -91,7 +103,7 @@ export function Billing({ usage, plans, role, onUsage }: {
           {wallet.state !== 'ok' ? <Unread load={wallet} /> : (
             <>
               <div className="sv-sb-bal"><b data-testid="s7set-wallet-credits">{wallet.value.credits.toLocaleString('en-IN')}</b> credits</div>
-              <p>{wallet.value.creditsPerImage} credits an image past the plan’s allowance · top-ups never expire</p>
+              <p>{wallet.value.creditsPerImage} credits an image past the plan’s credits · top-ups never expire</p>
               <div className="sv-sb-pkq">
                 {wallet.value.packs.map((p) => (
                   <Link key={p.key} href="/payments" data-testid="s7set-wallet-pack" data-pack={p.key}><b>+{p.credits.toLocaleString('en-IN')}</b><span>{rupeesShort(p.priceMinor)}</span></Link>
@@ -99,7 +111,7 @@ export function Billing({ usage, plans, role, onUsage }: {
               </div>
             </>
           )}
-          <p data-testid="s7set-allowance"><b data-testid="s7set-allowance-left">{left.toLocaleString('en-IN')}</b> of {usage.limits.generations.toLocaleString('en-IN')} plan images left ({gens.percent}% used) · counted {dayWords(usage.usage.periodStart)} to {dayWords(usage.usage.periodEnd)}</p>
+          <p data-testid="s7set-allowance"><b data-testid="s7set-allowance-left">{left.toLocaleString('en-IN')}</b> of {usage.limits.credits.toLocaleString('en-IN')} plan image credits left ({gens.percent}% used, {usage.creditsPerImage} an image) · counted {dayWords(usage.usage.periodStart)} to {dayWords(usage.usage.periodEnd)}</p>
           <Link className="sv-sb-lk" href="/payments" data-testid="s7set-open-wallet">Open wallet and add-ons <StudioIcon n="arrowr" s={13} sw={2} /></Link>
           <button type="button" className="sv-sb-lk" onClick={onUsage} data-testid="s7set-open-usage">See all usage <StudioIcon n="arrowr" s={13} sw={2} /></button>
         </div>
@@ -116,6 +128,13 @@ export function Billing({ usage, plans, role, onUsage }: {
           </div>
           {plans.payments.offered ? null : <p className="sv-st-note" role="status" data-testid="s7set-payments-off">{plans.payments.why}</p>}
           <div className="sv-sb-plans">
+            <div className={`sv-sb-pc${usage.plan.key === 'starter' ? ' sv-now' : ''}`} data-testid="s7set-plan" data-plan="starter">
+              <b>{plans.starter.name}</b>
+              <small>{usage.plan.key === 'starter' ? 'Your plan · free' : 'Without a paid plan'}</small>
+              <div className="sv-sb-pp" data-testid="s7set-plan-price">Free</div>
+              <div className="sv-sb-sv">Never bought: where a studio is with no paid plan, after any trial</div>
+              <ul>{limitLines(plans.starter.limits).map((line) => <li key={line}><StudioIcon n="check" s={13} sw={2} />{line}</li>)}</ul>
+            </div>
             {shown.map((p) => {
               const now = usage.plan.key === p.key;
               const { mode, why, upgrade } = chooseFor(p, usage, plans, cycle);
@@ -128,12 +147,7 @@ export function Billing({ usage, plans, role, onUsage }: {
                   <small>{now ? (usage.status === 'trialing' ? 'Your plan · trial' : `Your plan · ${paysOn}`) : 'All features included'}</small>
                   <div className="sv-sb-pp" data-testid="s7set-plan-price">{rupeesShort(price.minor)}<span>/{cycle === 'yearly' ? 'year' : 'month'}</span></div>
                   <div className="sv-sb-sv">{cycle === 'yearly' && saving > 0 ? `You save ${rupeesShort(saving)} a year · ` : ''}{rupeesMinor(price.withGstMinor)} with {plans.gstPercent}% GST</div>
-                  <ul>
-                    <li><StudioIcon n="check" s={13} sw={2} />{p.limits.storageGb} GB storage</li>
-                    <li><StudioIcon n="check" s={13} sw={2} />{p.limits.generations.toLocaleString('en-IN')} image generations</li>
-                    <li><StudioIcon n="check" s={13} sw={2} />{p.limits.scripts} scripts of your own</li>
-                    <li><StudioIcon n="check" s={13} sw={2} />{p.limits.productions} projects</li>
-                  </ul>
+                  <ul>{limitLines(p.limits).map((line) => <li key={line}><StudioIcon n="check" s={13} sw={2} />{line}</li>)}</ul>
                   <div className="s7set-choose">
                     <PlanChoose plan={{ key: p.key, name: p.name, priceMinor: price.minor, withGst: rupeesMinor(price.withGstMinor), limits: p.limits }}
                       cycle={cycle} mode={mode} why={why} upgrade={upgrade} periodEnd={usage.currentPeriodEnd} gstPercent={plans.gstPercent} />
@@ -142,23 +156,25 @@ export function Billing({ usage, plans, role, onUsage }: {
               );
             })}
           </div>
-          <p className="sv-st-note">Enterprise — storage, generations, seats and support tailored to a production house. <Link className="sv-st-a" href="/care">Talk to us</Link></p>
+          <p className="sv-st-note">Enterprise — seats, image credits, space and support tailored to a production house. <Link className="sv-st-a" href="/care">Talk to us</Link></p>
           <details className="sv-sb-cmpw">
             <summary><StudioIcon n="list" s={14} sw={2} /> Compare every feature</summary>
             <div className="sv-sb-cmp" data-testid="s7set-compare">
-              <div className="sv-r sv-h"><span />{shown.map((p) => <span key={p.key} className={p.key === usage.plan.key ? 'sv-now' : ''}>{p.name}</span>)}</div>
+              <div className="sv-r sv-h"><span />{columns.map((c) => <span key={c.key} className={c.key === usage.plan.key ? 'sv-now' : ''}>{c.name}</span>)}</div>
               {([
-                ['Price / month', (p: PlanCard) => rupeesShort(p.monthlyMinor)],
-                ['Price / year', (p: PlanCard) => rupeesShort(p.yearlyMinor)],
-                ['Storage', (p: PlanCard) => `${p.limits.storageGb} GB`],
-                ['Image generations', (p: PlanCard) => p.limits.generations.toLocaleString('en-IN')],
-                ['Scripts of your own', (p: PlanCard) => String(p.limits.scripts)],
-                ['Projects', (p: PlanCard) => String(p.limits.productions)],
+                ['Price / month', (c: Column) => (c.monthlyMinor === null ? 'Free' : rupeesShort(c.monthlyMinor))],
+                ['Price / year', (c: Column) => (c.yearlyMinor === null ? 'Free' : rupeesShort(c.yearlyMinor))],
+                ['Team seats', (c: Column) => (c.limits.seats === null ? 'Unlimited' : c.limits.seats.toLocaleString('en-IN'))],
+                ['Image credits a month', (c: Column) => c.limits.credits.toLocaleString('en-IN')],
+                [`Images a month (${usage.creditsPerImage} credits each)`, (c: Column) => c.limits.generations.toLocaleString('en-IN')],
+                ['Space', (c: Column) => `${c.limits.storageGb} GB`],
+                ['Projects', (c: Column) => (c.limits.productions === null ? 'Unlimited' : c.limits.productions.toLocaleString('en-IN'))],
+                ...(anyScripts ? [['Scripts of your own', (c: Column) => (c.limits.scripts === null ? 'Unlimited' : c.limits.scripts.toLocaleString('en-IN'))] as const] : []),
                 ['Every feature', () => '✓'],
               ] as const).map(([label, cell]) => (
-                <div key={label} className="sv-r"><span>{label}</span>{shown.map((p) => {
-                  const v = cell(p);
-                  return <span key={p.key} className={`${p.key === usage.plan.key ? 'sv-now' : ''}${v === '✓' ? ' sv-y' : ''}`}>{v}</span>;
+                <div key={label} className="sv-r"><span>{label}</span>{columns.map((c) => {
+                  const v = cell(c);
+                  return <span key={c.key} className={`${c.key === usage.plan.key ? 'sv-now' : ''}${v === '✓' ? ' sv-y' : ''}`}>{v}</span>;
                 })}</div>
               ))}
             </div>
@@ -200,7 +216,7 @@ function CancelPlan({ usage }: { usage: UsageAnswer }): React.ReactElement {
   return (
     <div className="s7set-confirm" role="dialog" aria-modal="false" aria-labelledby="s7set-cancel-title" data-testid="billing-cancel-confirm">
       <b id="s7set-cancel-title">Cancel at the end of this period</b>
-      <p>You keep {usage.plan.name} until {usage.currentPeriodEnd === null ? 'the period ends' : dayWords(usage.currentPeriodEnd)}. After that the studio is read-only: everything can still be viewed and exported, and nothing is deleted.</p>
+      <p>You keep {usage.plan.name} until {usage.currentPeriodEnd === null ? 'the period ends' : dayWords(usage.currentPeriodEnd)}. After that the studio is on Starter, the free plan: everything it holds stays, and only making more than Starter allows is refused.</p>
       {problem === null ? null : <p className="s7set-bad" role="alert" data-testid="billing-problem">{problem}</p>}
       <div className="sv-sb-ba">
         <button type="button" disabled={busy} onClick={() => setOpen(false)}>Keep my plan</button>

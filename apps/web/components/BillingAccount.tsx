@@ -108,8 +108,8 @@ export function BillingAccount(): React.ReactElement {
                     <div className="plan__confirm" role="dialog" aria-modal="false" aria-labelledby="billing-cancel-title" data-testid="billing-cancel-confirm">
                       <h5 id="billing-cancel-title">Cancel at the end of this period</h5>
                       <p className="know__hint">
-                        You keep {usage.plan.name} until {usage.currentPeriodEnd === null ? 'the period ends' : dayWords(usage.currentPeriodEnd)}. After that the studio is read-only:
-                        everything can still be viewed and exported, and nothing is deleted.
+                        You keep {usage.plan.name} until {usage.currentPeriodEnd === null ? 'the period ends' : dayWords(usage.currentPeriodEnd)}. After that the studio is on Starter, the free plan:
+                        everything it holds stays, and only making more than Starter allows is refused.
                       </p>
                       <div className="plan__confirm-foot">
                         <button type="button" className="button button--ghost button--sm" onClick={() => setCancelOpen(false)} disabled={busy}>Keep my plan</button>
