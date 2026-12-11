@@ -19,8 +19,9 @@
 --   3. A SUBSCRIPTION IS MONTHLY OR YEARLY (`subscriptions.billing_cycle`):
 --      NULL until it is paid for.
 --   4. ADD-ONS AND CREDIT PACKS (`billing_extras`), from sir's price list:
---      +10, +50 and +200 GB of space; 50, 150 and 500 credits. His seats are
---      not sold: no plan here limits seats, so a seat would buy nothing.
+--      +10, +50 and +200 GB of space; 50, 150 and 500 credits; a designer
+--      seat (₹299 a month) and a viewer seat (₹99 a month), since every plan
+--      now has team seats (his `PLN`, `SEAT=299`, `VIEWER=99`).
 --   5. ONE-OFF PAYMENTS (`payment_orders`): a Razorpay order for a credit
 --      top-up, an add-on, a Shop order, a Marketplace purchase or a rental.
 --      Paid only by app.payment_order_paid, which the API calls after a
@@ -32,8 +33,9 @@
 --      balance is the sum of its rows and is stored nowhere. A top-up is made
 --      by its payment (unique per payment, so a replayed webhook cannot credit
 --      twice); a spend by app.wallet_spend, which refuses to go below zero.
---   7. ADD-ONS BOUGHT (`org_addons`): a block of space for a month or a year,
---      paid in advance. The storage limit counts the ones running now.
+--   7. ADD-ONS BOUGHT (`org_addons`): a block of space, a designer seat or a
+--      viewer seat for a month or a year, paid in advance. The storage limit
+--      and the seats count the ones running now.
 --   8. AN INVOICE MAY BE FOR AN ADD-ON OR CREDITS (`invoices.item`): a plan
 --      invoice names its plan, any other names its item, never both.
 --   9. THE SHOP TAKES ONLINE PAYMENT. UPI, card and net banking place a
@@ -45,6 +47,17 @@
 --      0 unless an admin sets it), and an admin records each payout
 --      (`market_payouts`, append-only). A rental's deposit is held for the
 --      renter and its return is recorded the same way.
+--  11. STARTER, THE FREE PLAN (his `PLN`: ₹0, 1 seat, 20 credits, 5 GB, 2
+--      projects). A studio with no paid plan — its trial ended unpaid, its
+--      plan ran out, or its payments stopped — is on Starter instead of
+--      read-only: everything it holds stays, and only making more than
+--      Starter allows is refused. The API moves a studio there the first
+--      time it finds the lapse (billing/state.ts); this moves every studio
+--      that had already lapsed. Starter's limits are the release's
+--      (billing/plans.ts), as every plan's are.
+--  12. SAMPLE-DATA STUDIOS (`orgs.source = 'demo'`, 0077) are put on
+--      Production House, as an administrator's "Set plan" grants one, so a
+--      demo does not fall to Starter when its fourteen days end.
 --
 -- Every CHECK decides its NULL first.
 -- ════════════════════════════════════════════════════════════════════════════
@@ -85,10 +98,10 @@ INSERT INTO "plan_catalogue" ("key", "name", "monthly_minor", "yearly_minor", "o
   ('gold', 'Gold', 299900, 2999000, false, NULL, 1),
   ('platinum', 'Production House', 799900, 7999000, true, NULL, 2);--> statement-breakpoint
 
--- A plan's name as every page prints it: the catalogue's for the three paid plans, the fixed word for the other two.
+-- A plan's name as every page prints it: the catalogue's for the three paid plans, the fixed word for the other three.
 CREATE OR REPLACE FUNCTION app.plan_name(p_plan text) RETURNS text
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
-  SELECT CASE p_plan WHEN 'enterprise' THEN 'Enterprise' WHEN 'student' THEN 'Student'
+  SELECT CASE p_plan WHEN 'enterprise' THEN 'Enterprise' WHEN 'student' THEN 'Student' WHEN 'starter' THEN 'Starter'
     ELSE (SELECT c.name FROM public.plan_catalogue c WHERE c.key = p_plan) END
 $$;--> statement-breakpoint
 -- Sir's CMS prints plans through this (0165): now the catalogue's names.
@@ -143,6 +156,88 @@ $$;--> statement-breakpoint
 ALTER TABLE "subscriptions" ADD COLUMN "billing_cycle" text;--> statement-breakpoint
 ALTER TABLE "subscriptions" ADD CONSTRAINT "subscriptions_billing_cycle_valid" CHECK ("billing_cycle" IS NULL OR "billing_cycle" IN ('monthly', 'yearly'));--> statement-breakpoint
 
+-- ── 3b. Starter, the free plan ──
+-- 0128's two plan lists gain Starter, and now say IS NOT NULL first rather than leaning on the column's NOT NULL.
+ALTER TABLE "subscriptions" DROP CONSTRAINT "subscriptions_plan_valid";--> statement-breakpoint
+ALTER TABLE "subscriptions" ADD CONSTRAINT "subscriptions_plan_valid" CHECK ("plan" IS NOT NULL AND "plan" IN ('starter','plus','gold','platinum','enterprise','student'));--> statement-breakpoint
+ALTER TABLE "orgs" DROP CONSTRAINT "orgs_plan_valid";--> statement-breakpoint
+ALTER TABLE "orgs" ADD CONSTRAINT "orgs_plan_valid" CHECK ("plan" IS NOT NULL AND "plan" IN ('starter','plus','gold','platinum','enterprise','student'));--> statement-breakpoint
+-- Starter is free: never a trial, never a cycle, never past due or read-only. It may hold a Razorpay subscription
+-- id: a checkout started from Starter, or the stopped one it lapsed from, so a payment Razorpay takes for it later
+-- still finds this studio and puts it on the plan it paid for.
+ALTER TABLE "subscriptions" ADD CONSTRAINT "subscriptions_starter_free" CHECK ("plan" IS NOT NULL AND ("plan" <> 'starter'
+  OR ("trial_ends_at" IS NULL AND "billing_cycle" IS NULL AND "status" IS NOT NULL AND "status" = 'active')));--> statement-breakpoint
+-- An administrator sets Starter as Student is set: no payment, so no cycle.
+CREATE OR REPLACE FUNCTION app.admin_set_plan(p_org uuid, p_plan text, p_limits jsonb) RETURNS void
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+BEGIN
+  PERFORM app.require_plans_admin();
+  IF NOT EXISTS (SELECT 1 FROM orgs WHERE id = p_org) THEN
+    RAISE EXCEPTION 'There is no such organisation.' USING ERRCODE = 'P0002';
+  END IF;
+  UPDATE subscriptions SET plan = p_plan, status = 'active', trial_ends_at = NULL,
+         custom_limits = CASE WHEN p_plan = 'enterprise' THEN p_limits ELSE NULL END,
+         scheduled_plan = NULL, cancel_at_period_end = false,
+         razorpay_subscription_id = CASE WHEN p_plan = 'student' THEN NULL ELSE razorpay_subscription_id END,
+         billing_cycle = CASE WHEN p_plan IN ('student', 'starter') THEN NULL ELSE billing_cycle END,
+         updated_at = now()
+  WHERE org_id = p_org;
+END;
+$$;--> statement-breakpoint
+-- A trial extended from Starter is a Studio trial again, as one extended from Enterprise or Student is.
+CREATE OR REPLACE FUNCTION app.admin_extend_trial(p_org uuid, p_days integer) RETURNS timestamptz
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+DECLARE v_end timestamptz;
+BEGIN
+  PERFORM app.require_plans_admin();
+  IF p_days IS NULL OR p_days < 1 OR p_days > 365 THEN
+    RAISE EXCEPTION 'A trial is extended by 1 to 365 days.' USING ERRCODE = '22023';
+  END IF;
+  UPDATE subscriptions
+  SET status = 'trialing',
+      trial_ends_at = greatest(coalesce(trial_ends_at, now()), now()) + make_interval(days => p_days),
+      plan = CASE WHEN plan IN ('enterprise', 'student', 'starter') THEN 'plus' ELSE plan END,
+      custom_limits = NULL, billing_cycle = NULL, updated_at = now()
+  WHERE org_id = p_org AND razorpay_subscription_id IS NULL
+  RETURNING trial_ends_at INTO v_end;
+  IF v_end IS NULL THEN
+    RAISE EXCEPTION 'This organisation pays through Razorpay, so its trial cannot be extended. Set its plan instead.' USING ERRCODE = '22023';
+  END IF;
+  RETURN v_end;
+END;
+$$;--> statement-breakpoint
+-- Sir's CMS puts a person on a plan by its name (0165): the catalogue's names, Starter and Student.
+CREATE OR REPLACE FUNCTION app.cms_set_user_plan(p_user uuid, p_plan text) RETURNS void
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+DECLARE v_admin uuid := app.require_cms('Users'); v_org uuid; v_key text;
+BEGIN
+  v_key := CASE WHEN p_plan IN ('Starter', 'Student') THEN lower(p_plan)
+                WHEN p_plan = 'Plus' THEN 'plus' WHEN p_plan = 'Gold' THEN 'gold' WHEN p_plan = 'Platinum' THEN 'platinum'
+                ELSE (SELECT c.key FROM public.plan_catalogue c WHERE lower(c.name) = lower(btrim(p_plan))) END;
+  IF v_key IS NULL THEN
+    RAISE EXCEPTION 'Pick % or Student. Enterprise is agreed per organisation, on Production houses.',
+      (SELECT 'Starter, ' || string_agg(c.name, ', ' ORDER BY c.position) FROM public.plan_catalogue c) USING ERRCODE = '22023';
+  END IF;
+  SELECT org_id INTO v_org FROM app.auth_home_org(p_user);
+  IF v_org IS NULL THEN RAISE EXCEPTION 'This person has no organisation to put on a plan.' USING ERRCODE = '22023'; END IF;
+  PERFORM app.admin_set_plan(v_org, v_key, NULL, NULL);
+END;
+$$;--> statement-breakpoint
+-- 12. Sample-data studios are on Production House, granted as "Set plan" grants it, before anything lapses below.
+UPDATE "subscriptions" s SET "plan" = 'platinum', "status" = 'active', "trial_ends_at" = NULL, "custom_limits" = NULL,
+  "scheduled_plan" = NULL, "cancel_at_period_end" = false, "updated_at" = now()
+FROM "orgs" o WHERE o."id" = s."org_id" AND o."source" = 'demo' AND s."razorpay_subscription_id" IS NULL
+  AND s."plan" IN ('plus', 'gold', 'platinum');--> statement-breakpoint
+-- 11. Every studio whose trial or plan has already lapsed is on Starter: the lapses billing/state.ts recognises.
+UPDATE "subscriptions" SET "plan" = 'starter', "status" = 'active', "trial_ends_at" = NULL, "custom_limits" = NULL,
+  "current_period_start" = NULL, "current_period_end" = NULL, "cancel_at_period_end" = false, "scheduled_plan" = NULL,
+  "billing_cycle" = NULL, "updated_at" = now()
+WHERE "plan" <> 'student' AND (
+  "status" = 'read_only'
+  OR ("status" = 'trialing' AND "trial_ends_at" IS NOT NULL AND "trial_ends_at" <= now())
+  OR ("status" = 'cancelled' AND ("current_period_end" IS NULL OR "current_period_end" <= now()))
+  OR ("status" = 'active' AND "cancel_at_period_end" AND "current_period_end" IS NOT NULL AND "current_period_end" <= now()));--> statement-breakpoint
+
 -- ── 4. add-ons and credit packs ──
 CREATE TABLE "billing_extras" (
 	"key" text PRIMARY KEY NOT NULL,
@@ -159,10 +254,11 @@ CREATE TABLE "billing_extras" (
 	"updated_by" uuid,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "billing_extras_key_shape" CHECK ("key" IS NOT NULL AND "key" ~ '^[a-z][a-z0-9_]{1,39}$'),
-	-- An add-on is space and nothing else; a pack is credits and nothing else.
+	-- An add-on is space and nothing else; a pack is credits and nothing else; a seat is one person, designer or viewer.
 	CONSTRAINT "billing_extras_kind_whole" CHECK ("kind" IS NOT NULL AND (
 	  ("kind" = 'addon' AND "storage_gb" IS NOT NULL AND "storage_gb" BETWEEN 1 AND 10000 AND "credits" IS NULL)
-	  OR ("kind" = 'credits' AND "credits" IS NOT NULL AND "credits" BETWEEN 1 AND 100000 AND "storage_gb" IS NULL))),
+	  OR ("kind" = 'credits' AND "credits" IS NOT NULL AND "credits" BETWEEN 1 AND 100000 AND "storage_gb" IS NULL)
+	  OR ("kind" IN ('seat', 'viewer') AND "storage_gb" IS NULL AND "credits" IS NULL))),
 	CONSTRAINT "billing_extras_name_usable" CHECK ("name" IS NOT NULL AND btrim("name") <> '' AND length("name") <= 60 AND "name" = btrim("name")),
 	CONSTRAINT "billing_extras_description_usable" CHECK ("description" IS NULL OR (btrim("description") <> '' AND length("description") <= 200)),
 	CONSTRAINT "billing_extras_price_valid" CHECK ("price_minor" IS NOT NULL AND "price_minor" BETWEEN 100 AND 100000000),
@@ -182,7 +278,9 @@ INSERT INTO "billing_extras" ("key", "kind", "name", "description", "price_minor
   ('storage_200', 'addon', '+200 GB', 'A whole production house', 199900, 200, NULL, NULL, true, 2),
   ('credits_50', 'credits', '50 credits', NULL, 49900, NULL, 50, NULL, true, 10),
   ('credits_150', 'credits', '150 credits', NULL, 129900, NULL, 150, 'Popular', true, 11),
-  ('credits_500', 'credits', '500 credits', NULL, 399900, NULL, 500, 'Best value', true, 12);--> statement-breakpoint
+  ('credits_500', 'credits', '500 credits', NULL, 399900, NULL, 500, 'Best value', true, 12),
+  ('designer_seat', 'seat', 'Designer seat', 'Create looks, boards, budgets and closets', 29900, NULL, NULL, NULL, true, 20),
+  ('viewer_seat', 'viewer', 'Viewer seat', 'Read, comment and approve', 9900, NULL, NULL, NULL, true, 21);--> statement-breakpoint
 
 -- ── 5. one-off payments ──
 CREATE TABLE "payment_orders" (
@@ -346,14 +444,20 @@ CREATE TABLE "org_addons" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"org_id" uuid NOT NULL,
 	"extra_key" text NOT NULL,
-	-- The space bought, copied from the catalogue when it was paid: a later edit to the catalogue does not change it.
+	-- What was bought, copied from the catalogue when it was paid: a later edit to the catalogue does not change it.
+	-- One of the three, never two: space, designer seats or viewer seats.
 	"storage_gb" integer NOT NULL,
+	"seats" integer NOT NULL,
+	"viewers" integer NOT NULL,
 	"cycle" text NOT NULL,
 	"starts_at" timestamp with time zone NOT NULL,
 	"ends_at" timestamp with time zone NOT NULL,
 	"payment_order_id" uuid NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "org_addons_storage_range" CHECK ("storage_gb" IS NOT NULL AND "storage_gb" BETWEEN 1 AND 10000),
+	CONSTRAINT "org_addons_storage_range" CHECK ("storage_gb" IS NOT NULL AND "storage_gb" BETWEEN 0 AND 10000),
+	CONSTRAINT "org_addons_seats_range" CHECK ("seats" IS NOT NULL AND "viewers" IS NOT NULL AND "seats" BETWEEN 0 AND 1000 AND "viewers" BETWEEN 0 AND 1000),
+	CONSTRAINT "org_addons_one_thing" CHECK ("storage_gb" IS NOT NULL AND "seats" IS NOT NULL AND "viewers" IS NOT NULL
+	  AND ("storage_gb" > 0)::int + ("seats" > 0)::int + ("viewers" > 0)::int = 1),
 	CONSTRAINT "org_addons_cycle_valid" CHECK ("cycle" IS NOT NULL AND "cycle" IN ('monthly', 'yearly')),
 	CONSTRAINT "org_addons_period_ordered" CHECK ("starts_at" IS NOT NULL AND "ends_at" IS NOT NULL AND "ends_at" > "starts_at")
 );--> statement-breakpoint
@@ -536,8 +640,9 @@ BEGIN
   ELSIF o.purpose = 'addon' THEN
     SELECT * INTO e FROM billing_extras WHERE key = o.extra_key;
     v_ends := now() + CASE WHEN o.cycle = 'yearly' THEN interval '1 year' ELSE interval '1 month' END;
-    INSERT INTO org_addons (org_id, extra_key, storage_gb, cycle, starts_at, ends_at, payment_order_id)
-    VALUES (o.org_id, o.extra_key, e.storage_gb, o.cycle, now(), v_ends, o.id);
+    INSERT INTO org_addons (org_id, extra_key, storage_gb, seats, viewers, cycle, starts_at, ends_at, payment_order_id)
+    VALUES (o.org_id, o.extra_key, coalesce(e.storage_gb, 0), CASE WHEN e.kind = 'seat' THEN 1 ELSE 0 END,
+            CASE WHEN e.kind = 'viewer' THEN 1 ELSE 0 END, o.cycle, now(), v_ends, o.id);
   ELSIF o.purpose IN ('shop', 'marketplace') THEN
     SELECT * INTO c FROM cms_orders WHERE id = o.cms_order_id FOR UPDATE;
     -- The order's mode becomes the way Razorpay says it was paid, where that is one of sir's four.

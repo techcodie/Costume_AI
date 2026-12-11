@@ -6945,7 +6945,10 @@ export const orgAddons = pgTable('org_addons', {
   id: uuid('id').primaryKey().defaultRandom(),
   orgId: uuid('org_id').notNull(),
   extraKey: text('extra_key').notNull(),
+  /** One of the three is bought (org_addons_one_thing): space, designer seats or viewer seats. */
   storageGb: integer('storage_gb').notNull(),
+  seats: integer('seats').notNull(),
+  viewers: integer('viewers').notNull(),
   cycle: text('cycle').notNull(),
   startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
   endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),

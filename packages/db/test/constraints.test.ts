@@ -15636,7 +15636,10 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        * a NOT NULL elsewhere; every nullable one opens on IS NULL as its own arm. The "whole" checks decide each column
        * with IS [NOT] NULL in every arm before comparing it. The commission CASEs on jsonb_typeof before it casts, so a
        * string is FALSE rather than a cast error. invoices_plan_valid is 0128's, recreated to let a non-plan invoice name
-       * no plan: invoices_plan_or_item then refuses an invoice naming neither, or both.
+       * no plan: invoices_plan_or_item then refuses an invoice naming neither, or both. subscriptions_plan_valid and
+       * orgs_plan_valid are 0128's too, recreated with Starter and IS NOT NULL first (audited above under 0128).
+       * starter_free opens on the NOT NULL plan and decides status IS NOT NULL before comparing it. seats_range and
+       * one_thing say IS NOT NULL for every column they read before the comparison or the sum.
        */
       'plan_catalogue_key_valid', 'plan_catalogue_name_usable', 'plan_catalogue_prices_valid', 'plan_catalogue_badge_usable',
       'plan_catalogue_position_valid', 'razorpay_plans_id_shape', 'razorpay_plans_cycle_valid', 'razorpay_plans_amount_valid',
@@ -15647,7 +15650,8 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'payment_orders_status_whole', 'payment_orders_method_shape', 'payment_orders_purpose_whole', 'payment_orders_subtotal_within',
       'payment_orders_payee_within', 'payment_orders_commission_range', 'payment_orders_reference_usable', 'payment_orders_payee_name_usable',
       'wallet_entries_kind_valid', 'wallet_entries_kind_whole', 'wallet_entries_credits_range', 'wallet_entries_note_usable',
-      'org_addons_storage_range', 'org_addons_cycle_valid', 'org_addons_period_ordered',
+      'org_addons_storage_range', 'org_addons_cycle_valid', 'org_addons_period_ordered', 'org_addons_seats_range', 'org_addons_one_thing',
+      'subscriptions_starter_free',
       'invoices_plan_or_item', 'platform_settings_market_commission',
       'market_payouts_kind_valid', 'market_payouts_amount_valid', 'market_payouts_method_valid', 'market_payouts_reference_usable',
       'market_payouts_note_usable',
@@ -16181,7 +16185,7 @@ describe('payments, complete (0192): plans, add-ons, one-off payments, the walle
     org_id: ORG, kind: 'topup', credits: 50, payment_order_id: order, note: null, created_by: userId, ...over,
   });
   const addon = (order: string, over: Record<string, unknown> = {}) => row('org_addons', {
-    org_id: ORG, extra_key: 'storage_10', storage_gb: 10, cycle: 'monthly', starts_at: new Date('2026-12-01T00:00:00Z'),
+    org_id: ORG, extra_key: 'storage_10', storage_gb: 10, seats: 0, viewers: 0, cycle: 'monthly', starts_at: new Date('2026-12-01T00:00:00Z'),
     ends_at: new Date('2027-01-01T00:00:00Z'), payment_order_id: order, ...over,
   });
   const payout = (order: string, over: Record<string, unknown> = {}) => row('market_payouts', {
@@ -16207,9 +16211,13 @@ describe('payments, complete (0192): plans, add-ons, one-off payments, the walle
     expect(rows.map((r) => [r.key, r.name, Number(r.monthly_minor), Number(r.yearly_minor), r.offered])).toEqual([
       ['plus', 'Studio', 149900, 1499000, true], ['gold', 'Gold', 299900, 2999000, false], ['platinum', 'Production House', 799900, 7999000, true],
     ]);
-    const [names] = await sql<{ plus: string; enterprise: string; student: string }[]>`
-      select app.plan_name('plus') as plus, app.plan_name('enterprise') as enterprise, app.cms_plan_name('student') as student`;
-    expect(names).toEqual({ plus: 'Studio', enterprise: 'Enterprise', student: 'Student' });
+    const [names] = await sql<{ plus: string; enterprise: string; student: string; starter: string }[]>`
+      select app.plan_name('plus') as plus, app.plan_name('enterprise') as enterprise, app.cms_plan_name('student') as student, app.plan_name('starter') as starter`;
+    expect(names).toEqual({ plus: 'Studio', enterprise: 'Enterprise', student: 'Student', starter: 'Starter' });
+    // His price list's seats: SEAT=299 and VIEWER=99 a month.
+    const seats = await sql<{ key: string; kind: string; price_minor: string }[]>`
+      select key, kind, price_minor::text from billing_extras where kind in ('seat', 'viewer') and key in ('designer_seat', 'viewer_seat') order by key`;
+    expect(seats.map((r) => [r.key, r.kind, Number(r.price_minor)])).toEqual([['designer_seat', 'seat', 29900], ['viewer_seat', 'viewer', 9900]]);
   });
 
   it('a Razorpay plan has a Razorpay id, a cycle and an amount in range', async () => {
@@ -16222,9 +16230,28 @@ describe('payments, complete (0192): plans, add-ons, one-off payments, the walle
     await expectCheckViolation('subscriptions_billing_cycle_valid', () => sql`update subscriptions set billing_cycle = 'weekly' where org_id = ${ORG}`);
   });
 
-  it('an add-on is space and nothing else, a pack is credits and nothing else, and each has words, a price and a place', async () => {
+  it('Starter is a plan, free: never a trial, never a cycle, never a status but active; orgs.plan follows it', async () => {
+    const sub = (over: Record<string, unknown>) => () => sql`update subscriptions set ${sql(over as Record<string, string>)} where org_id = ${ORG}`;
+    const [before] = await sql<{ plan: string; status: string; trial_ends_at: Date | null; billing_cycle: string | null }[]>`
+      select plan, status, trial_ends_at, billing_cycle from subscriptions where org_id = ${ORG}`;
+    await expectCheckViolation('subscriptions_starter_free', sub({ plan: 'starter', status: 'trialing', trial_ends_at: new Date(Date.now() + 86_400_000) }));
+    await expectCheckViolation('subscriptions_starter_free', sub({ plan: 'starter', status: 'active', trial_ends_at: null, billing_cycle: 'monthly' }));
+    await expectCheckViolation('subscriptions_starter_free', sub({ plan: 'starter', status: 'past_due', trial_ends_at: null, billing_cycle: null }));
+    await expectCheckViolation('subscriptions_starter_free', sub({ plan: 'starter', status: 'read_only', trial_ends_at: null, billing_cycle: null }));
+    await expectCheckViolation('subscriptions_plan_valid', sub({ plan: 'free' }));
+    await expectCheckViolation('orgs_plan_valid', () => sql`update orgs set plan = 'free' where id = ${ORG}`);
+    await sub({ plan: 'starter', status: 'active', trial_ends_at: null, billing_cycle: null, custom_limits: null, scheduled_plan: null })();
+    const [mirrored] = await sql<{ plan: string; name: string }[]>`select o.plan, app.plan_name(o.plan) as name from orgs o where o.id = ${ORG}`;
+    expect(mirrored).toEqual({ plan: 'starter', name: 'Starter' });
+    await sub({ plan: before?.plan ?? 'plus', status: before?.status ?? 'trialing', trial_ends_at: before?.trial_ends_at ?? null, billing_cycle: before?.billing_cycle ?? null })();
+  });
+
+  it('an add-on is space and nothing else, a pack is credits and nothing else, a seat is neither, and each has words, a price and a place', async () => {
     await expectCheckViolation('billing_extras_key_shape', extra({ key: 'Storage 10' }));
     await expectCheckViolation('billing_extras_kind_whole', extra({ kind: 'seat' }));
+    await expectCheckViolation('billing_extras_kind_whole', extra({ kind: 'viewer', storage_gb: null, credits: 5 }));
+    await expectCheckViolation('billing_extras_kind_whole', extra({ kind: 'guest', storage_gb: null }));
+    await expect(extra({ kind: 'seat', storage_gb: null })()).resolves.toBeDefined();
     await expectCheckViolation('billing_extras_kind_whole', extra({ storage_gb: null }));
     await expectCheckViolation('billing_extras_kind_whole', extra({ credits: 10 }));
     await expectCheckViolation('billing_extras_kind_whole', extra({ kind: 'credits', storage_gb: null, credits: null }));
@@ -16290,9 +16317,17 @@ describe('payments, complete (0192): plans, add-ons, one-off payments, the walle
     await expectCheckViolation('wallet_entries_note_usable', wallet(null, { kind: 'spend', credits: -5, note: '  ' }));
   });
 
-  it('an add-on bought is space for a month or a year that ends after it starts', async () => {
+  it('an add-on bought is space, a designer seat or a viewer seat — one of them — for a month or a year that ends after it starts', async () => {
     const order = await paidCredits();
-    await expectCheckViolation('org_addons_storage_range', addon(order, { storage_gb: 0 }));
+    // A negative space with a seat bought, so only the range is wrong (CHECKs run in name order: one_thing comes first).
+    await expectCheckViolation('org_addons_storage_range', addon(order, { storage_gb: -1, seats: 1 }));
+    await expectCheckViolation('org_addons_storage_range', addon(order, { storage_gb: 10001 }));
+    await expectCheckViolation('org_addons_seats_range', addon(order, { storage_gb: 0, seats: -1, viewers: 1 }));
+    await expectCheckViolation('org_addons_seats_range', addon(order, { storage_gb: 0, seats: 0, viewers: 1001 }));
+    // Nothing bought, or two things at once.
+    await expectCheckViolation('org_addons_one_thing', addon(order, { storage_gb: 0 }));
+    await expectCheckViolation('org_addons_one_thing', addon(order, { seats: 1 }));
+    await expectCheckViolation('org_addons_one_thing', addon(order, { storage_gb: 0, seats: 1, viewers: 1 }));
     await expectCheckViolation('org_addons_cycle_valid', addon(order, { cycle: 'weekly' }));
     await expectCheckViolation('org_addons_period_ordered', addon(order, { ends_at: new Date('2026-12-01T00:00:00Z') }));
   });
