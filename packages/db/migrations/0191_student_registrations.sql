@@ -122,4 +122,95 @@ CREATE POLICY "student_registrations_parties" ON "student_registrations" FOR ALL
     OR EXISTS (SELECT 1 FROM memberships m WHERE m.org_id = app.current_org() AND m.user_id = app.actor() AND m.role = 'owner')))
   WITH CHECK (org_id = app.current_org() AND (
     student_id = app.actor() OR mentor_id = app.actor()
-    OR EXISTS (SELECT 1 FROM memberships m WHERE m.org_id = app.current_org() AND m.user_id = app.actor() AND m.role = 'owner')));
+    OR EXISTS (SELECT 1 FROM memberships m WHERE m.org_id = app.current_org() AND m.user_id = app.actor() AND m.role = 'owner')));--> statement-breakpoint
+
+-- ── A CLASS JOIN LINK: HOW A STUDENT COMES INTO THEIR TEACHER'S STUDIO ──
+--
+-- A student who signs up gets a studio of their own, where nobody but them
+-- could approve a registration. So a studio's team (an owner, admin or
+-- designer: the people who teach there) makes ONE live link at a time and
+-- gives it to the class. The link is 32 random bytes, kept here only as its
+-- SHA-256, as an invitation is (0123); it works for 30 days at most
+-- (`expiry_valid`), and can be revoked or replaced (`revoked_whole`). At most
+-- one unrevoked link per studio (`student_join_links_one_live`), so replacing
+-- one is revoke-then-make in a single transaction.
+--
+-- A signed-in STUDENT account that opens it joins the studio as a `viewer` —
+-- the least role that still reaches the Students workspace and its
+-- registration (a `guest` is confined to the routes of auth/guests.ts, which
+-- name none of them) — through `app.student_join`, which refuses every other
+-- account type, an expired link and a revoked one, each with its own answer.
+CREATE TABLE "student_join_links" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"org_id" uuid NOT NULL,
+	"token_hash" text NOT NULL,
+	"created_by" uuid NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"expires_at" timestamp with time zone NOT NULL,
+	"revoked_at" timestamp with time zone,
+	"revoked_by" uuid,
+	CONSTRAINT "student_join_links_token_hash_shape" CHECK ("token_hash" IS NOT NULL AND "token_hash" ~ '^[0-9a-f]{64}$'),
+	-- After it was made, and no more than 30 days after.
+	CONSTRAINT "student_join_links_expiry_valid" CHECK ("expires_at" IS NOT NULL AND "created_at" IS NOT NULL
+	  AND "expires_at" > "created_at" AND "expires_at" <= "created_at" + interval '30 days'),
+	-- Revoked names who and when, together, and not before it was made; live names neither.
+	CONSTRAINT "student_join_links_revoked_whole" CHECK (("revoked_at" IS NULL AND "revoked_by" IS NULL)
+	  OR ("revoked_at" IS NOT NULL AND "revoked_by" IS NOT NULL AND "created_at" IS NOT NULL AND "revoked_at" >= "created_at"))
+);--> statement-breakpoint
+ALTER TABLE "student_join_links" ADD CONSTRAINT "student_join_links_org_id_orgs_id_fk" FOREIGN KEY ("org_id") REFERENCES "orgs"("id") ON DELETE cascade;--> statement-breakpoint
+ALTER TABLE "student_join_links" ADD CONSTRAINT "student_join_links_created_by_fk" FOREIGN KEY ("created_by") REFERENCES "users"("id") ON DELETE cascade;--> statement-breakpoint
+ALTER TABLE "student_join_links" ADD CONSTRAINT "student_join_links_revoked_by_fk" FOREIGN KEY ("revoked_by") REFERENCES "users"("id") ON DELETE set null;--> statement-breakpoint
+CREATE UNIQUE INDEX "student_join_links_token_hash" ON "student_join_links" ("token_hash");--> statement-breakpoint
+CREATE UNIQUE INDEX "student_join_links_one_live" ON "student_join_links" ("org_id") WHERE "revoked_at" IS NULL;--> statement-breakpoint
+ALTER TABLE "student_join_links" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "student_join_links" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+-- The studio's own links, for the people who teach there: its owners, admins and designers. A student (a viewer)
+-- and a guest read none. org_id = app.current_org() first, so a contextless read raises like every table.
+CREATE POLICY "student_join_links_teachers" ON "student_join_links" FOR ALL
+  USING (org_id = app.current_org() AND EXISTS (SELECT 1 FROM memberships m
+    WHERE m.org_id = app.current_org() AND m.user_id = app.actor() AND m.role IN ('owner', 'admin', 'designer')))
+  WITH CHECK (org_id = app.current_org() AND EXISTS (SELECT 1 FROM memberships m
+    WHERE m.org_id = app.current_org() AND m.user_id = app.actor() AND m.role IN ('owner', 'admin', 'designer')));--> statement-breakpoint
+-- A link by its token, for the signed-in person holding it: the studio's name, who made the link, until when, its
+-- state, and the holder's own account type and role there (so the page can say what opening it would do).
+CREATE OR REPLACE FUNCTION app.student_join_link_by_token(p_token_hash text, p_user uuid) RETURNS TABLE (
+  org_id uuid, org_name text, made_by text, expires_at timestamptz, state text, persona text, member_role text)
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+  SELECT l.org_id, o.name, coalesce(nullif(btrim(u.display_name), ''), u.email), l.expires_at,
+    CASE WHEN l.revoked_at IS NOT NULL THEN 'revoked' WHEN l.expires_at <= now() THEN 'expired' ELSE 'open' END,
+    (SELECT p.persona FROM public.users p WHERE p.id = p_user),
+    (SELECT m.role FROM public.memberships m WHERE m.org_id = l.org_id AND m.user_id = p_user)
+  FROM public.student_join_links l JOIN public.orgs o ON o.id = l.org_id JOIN public.users u ON u.id = l.created_by
+  WHERE l.token_hash = p_token_hash
+$$;--> statement-breakpoint
+-- Join through a link. One outcome, always: unknown | revoked | expired | not_student | joined | already_member.
+-- A guest of the studio (invited to one production) becomes a viewer: the link is the team's word that a student
+-- belongs in the whole studio. Any other membership is left exactly as it is.
+CREATE OR REPLACE FUNCTION app.student_join(p_token_hash text, p_user uuid) RETURNS TABLE (org_id uuid, outcome text)
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+#variable_conflict use_column
+DECLARE l public.student_join_links%ROWTYPE; v_persona text; v_role text;
+BEGIN
+  SELECT * INTO l FROM public.student_join_links j WHERE j.token_hash = p_token_hash FOR SHARE;
+  IF NOT FOUND THEN org_id := NULL; outcome := 'unknown'; RETURN NEXT; RETURN; END IF;
+  org_id := l.org_id;
+  IF l.revoked_at IS NOT NULL THEN outcome := 'revoked'; RETURN NEXT; RETURN; END IF;
+  IF l.expires_at <= now() THEN outcome := 'expired'; RETURN NEXT; RETURN; END IF;
+  SELECT u.persona INTO v_persona FROM public.users u WHERE u.id = p_user AND u.disabled_at IS NULL;
+  IF v_persona IS DISTINCT FROM 'student' THEN outcome := 'not_student'; RETURN NEXT; RETURN; END IF;
+  SELECT m.role INTO v_role FROM public.memberships m WHERE m.org_id = l.org_id AND m.user_id = p_user FOR UPDATE;
+  IF v_role IS NULL THEN
+    INSERT INTO public.memberships AS m (org_id, user_id, role) VALUES (l.org_id, p_user, 'viewer')
+      ON CONFLICT (org_id, user_id) DO NOTHING;
+    outcome := 'joined';
+  ELSIF v_role = 'guest' THEN
+    UPDATE public.memberships m SET role = 'viewer' WHERE m.org_id = l.org_id AND m.user_id = p_user;
+    outcome := 'joined';
+  ELSE
+    outcome := 'already_member';
+  END IF;
+  RETURN NEXT;
+END;
+$$;--> statement-breakpoint
+REVOKE ALL ON FUNCTION app.student_join_link_by_token(text, uuid), app.student_join(text, uuid) FROM PUBLIC;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION app.student_join_link_by_token(text, uuid), app.student_join(text, uuid) TO costume_app;

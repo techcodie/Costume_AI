@@ -852,3 +852,78 @@ describe('a student’s registration is read by the student, their named teacher
     expect(chain.some((m) => /no acting user is set/.test(m)), chain.join(' <- ')).toBe(true);
   });
 });
+
+describe('a class join link is the studio team’s: owners, admins and designers read and make it; a student and a guest do not (0191)', () => {
+  /* Its token hash admits a person into the studio, so only the people who teach there may read or make one. */
+  const people = { teacher: '', student: '', guest: '', owner: '' };
+  let linkId = '';
+
+  beforeAll(async () => {
+    const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    try {
+      for (const [key, role] of [['teacher', 'designer'], ['student', 'viewer'], ['guest', 'guest']] as const) {
+        const [u] = await owner<{ id: string }[]>`insert into users (email) values (${`${key}@join-link.test`}) returning id`;
+        people[key] = u?.id ?? '';
+        await owner`insert into memberships (org_id, user_id, role) values (${ORG_A}, ${people[key]}, ${role})`;
+      }
+      const [o] = await owner<{ user_id: string }[]>`select user_id from memberships where org_id = ${ORG_A} and role = 'owner'`;
+      people.owner = o?.user_id ?? '';
+      const [l] = await owner<{ id: string }[]>`insert into student_join_links (org_id, token_hash, created_by, expires_at)
+        values (${ORG_A}, ${'b'.repeat(64)}, ${people.teacher}, now() + interval '30 days') returning id`;
+      linkId = l?.id ?? '';
+    } finally {
+      await owner.end({ timeout: 5 });
+    }
+  });
+
+  const asPerson = async <T>(org: string, user: string, run: (tx: Parameters<Parameters<Database['transaction']>[0]>[0]) => Promise<T>): Promise<T> =>
+    app.db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.current_org', ${org}, true)`);
+      await tx.execute(sql`select set_config('app.current_user', ${user}, true)`);
+      return run(tx);
+    });
+  const visible = async (org: string, user: string): Promise<string[]> =>
+    (await asPerson(org, user, (tx) => tx.execute<{ id: string }>(sql`select id from student_join_links`))).map((r) => r.id);
+
+  it('the teacher who made it and the studio’s owner read it', async () => {
+    expect(linkId).not.toBe('');
+    expect(await visible(ORG_A, people.teacher)).toEqual([linkId]);
+    expect(await visible(ORG_A, people.owner)).toEqual([linkId]);
+  });
+
+  it('a student (a viewer) and a guest read nothing, and cannot make one', async () => {
+    for (const who of ['student', 'guest'] as const) {
+      expect(await visible(ORG_A, people[who]), `${who} can read the link`).toEqual([]);
+      await expectPolicyRejection(() => asPerson(ORG_A, people[who], (tx) => tx.execute(sql`
+        insert into student_join_links (org_id, token_hash, created_by, expires_at, revoked_at, revoked_by)
+        values (${ORG_A}, ${'c'.repeat(64)}, ${people[who]}, now() + interval '1 day', now(), ${people[who]})`)));
+    }
+  });
+
+  it('a student cannot revoke it either: the row is invisible to the UPDATE', async () => {
+    await asPerson(ORG_A, people.student, (tx) => tx.execute(sql`update student_join_links set revoked_at = now(), revoked_by = ${people.student}::uuid`));
+    expect(await asPerson(ORG_A, people.owner, (tx) => tx.execute<{ revoked: boolean }>(sql`select revoked_at is not null as revoked from student_join_links`)))
+      .toEqual([{ revoked: false }]);
+  });
+
+  it('another studio’s owner reads nothing', async () => {
+    const [b] = await app.db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.current_org', ${ORG_B}, true)`);
+      return tx.execute<{ user_id: string }>(sql`select user_id from memberships where role = 'owner'`);
+    });
+    expect(b?.user_id).toBeDefined();
+    expect(await visible(ORG_B, b?.user_id ?? '')).toEqual([]);
+  });
+
+  it('with no acting user the read raises rather than returning nothing', async () => {
+    let caught: unknown;
+    try {
+      await withOrg(app.db, ORG_A, async (tx) => tx.execute(sql`select id from student_join_links`));
+    } catch (error) {
+      caught = error;
+    }
+    const chain: string[] = [];
+    for (let e: unknown = caught; e instanceof Error; e = (e as { cause?: unknown }).cause) chain.push(e.message);
+    expect(chain.some((m) => /no acting user is set/.test(m)), chain.join(' <- ')).toBe(true);
+  });
+});

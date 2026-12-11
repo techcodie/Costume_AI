@@ -15645,6 +15645,13 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'student_registrations_guardian_email_shape', 'student_registrations_guardian_phone_shape',
       'student_registrations_decision_whole',
       'student_registrations_not_self_decided', 'student_registrations_not_own_mentor',
+      /*
+       * 0191 · a class join link. Every column these read is NOT NULL but revoked_at and revoked_by, and
+       * "revoked whole" opens each arm on IS [NOT] NULL for both, so a half-revoked link is FALSE, not UNKNOWN; its
+       * created_at comparison says created_at IS NOT NULL first. "expiry valid" and "token hash shape" say IS NOT
+       * NULL before comparing. One refusal test each below, and live and revoked links watched being accepted.
+       */
+      'student_join_links_token_hash_shape', 'student_join_links_expiry_valid', 'student_join_links_revoked_whole',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
@@ -16216,5 +16223,47 @@ describe("a student's registration (0191): the guardian rule, the decision and t
     await expect((await registration({ status: 'approved', decided_by: teacher, decided_at: new Date(), portfolio_url: 'https://example.test/me' }))()).resolves.toBeDefined();
     const [row] = await sql<{ n: number }[]>`select count(*)::int as n from student_registrations where org_id = ${ORG}`;
     expect(row?.n).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe('a class join link (0191): a hashed token, 30 days at most, revoked whole, one live link per studio', () => {
+  let n = 0;
+  const hash = (): string => { n += 1; return n.toString(16).padStart(64, '0'); };
+  const link = (over: Record<string, unknown> = {}): (() => Promise<unknown>) => () => sql`insert into student_join_links ${sql({
+    org_id: ORG, token_hash: hash(), created_by: userId, created_at: sql`now()`, expires_at: sql`now() + interval '30 days'`,
+    revoked_at: null, revoked_by: null, ...over,
+  } as Record<string, string>)} returning id`;
+  /* A function, not a constant: `sql` and the user exist only once beforeAll has run. */
+  const revoked = (): Record<string, unknown> => ({ revoked_at: sql`now()`, revoked_by: userId });
+
+  it('the token is kept only as a SHA-256: anything else is refused', async () => {
+    await expectCheckViolation('student_join_links_token_hash_shape', link({ ...revoked(), token_hash: 'the-token-itself' }));
+    await expectCheckViolation('student_join_links_token_hash_shape', link({ ...revoked(), token_hash: 'A'.repeat(64) }));
+  });
+
+  it('it ends after it was made, and no more than 30 days after', async () => {
+    await expectCheckViolation('student_join_links_expiry_valid', link({ ...revoked(), expires_at: sql`now() + interval '31 days'` }));
+    await expectCheckViolation('student_join_links_expiry_valid', link({ ...revoked(), expires_at: sql`now() - interval '1 second'` }));
+    await expectCheckViolation('student_join_links_expiry_valid', link({ ...revoked(), expires_at: sql`now()` }));
+  });
+
+  it('revoking names who and when, together, and not before the link was made', async () => {
+    await expectCheckViolation('student_join_links_revoked_whole', link({ revoked_at: sql`now()`, revoked_by: null }));
+    await expectCheckViolation('student_join_links_revoked_whole', link({ revoked_at: null, revoked_by: userId }));
+    await expectCheckViolation('student_join_links_revoked_whole', link({ revoked_at: sql`now() - interval '1 day'`, revoked_by: userId }));
+  });
+
+  it('a live link and revoked ones are accepted; a second live link in the studio is refused by student_join_links_one_live', async () => {
+    await expect(link(revoked())()).resolves.toBeDefined();
+    await expect(link(revoked())()).resolves.toBeDefined();
+    await expect(link()()).resolves.toBeDefined();
+    let caught: unknown;
+    try { await link()(); } catch (error) { caught = error; }
+    const e = caught as { code?: string; constraint_name?: string } | undefined;
+    expect(e?.code, 'a second live link was ACCEPTED').toBe('23505');
+    expect(e?.constraint_name).toBe('student_join_links_one_live');
+    const [row] = await sql<{ live: number; all: number }[]>`
+      select count(*) filter (where revoked_at is null)::int as live, count(*)::int as all from student_join_links where org_id = ${ORG}`;
+    expect(row).toEqual({ live: 1, all: 3 });
   });
 });

@@ -8839,3 +8839,21 @@ export const studentRegistrations = pgTable('student_registrations', {
     or (${t.status} is not null and ${t.status} = 'declined' and ${t.decidedBy} is not null and ${t.decidedAt} is not null
       and ${t.declineReason} is not null and btrim(${t.declineReason}) <> '' and length(${t.declineReason}) <= 1000)`),
 ]);
+
+/* 0191 · A class join link: one live link per studio, kept only as the SHA-256 of its token, for 30 days at most.
+ * A student account that opens it joins the studio as a viewer (app.student_join, in the migration). */
+export const studentJoinLinks = pgTable('student_join_links', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  createdAt,
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  revokedBy: uuid('revoked_by').references(() => users.id, { onDelete: 'set null' }),
+}, (t) => [
+  uniqueIndex('student_join_links_token_hash').on(t.tokenHash),
+  uniqueIndex('student_join_links_one_live').on(t.orgId).where(sql`${t.revokedAt} is null`),
+  check('student_join_links_revoked_whole', sql`(${t.revokedAt} is null and ${t.revokedBy} is null)
+    or (${t.revokedAt} is not null and ${t.revokedBy} is not null and ${t.createdAt} is not null and ${t.revokedAt} >= ${t.createdAt})`),
+]);
