@@ -216,6 +216,10 @@ describe('the ways in are exactly these', () => {
    *   POST  /v1/admin/cms/houses/:id/suspend
    *   POST  /v1/admin/cms/houses/:id/activate
    *   POST  /v1/portal/house/proposals/:projectId  matched by "house": a guest's answer to a proposal; creates nothing
+   *   PUT   /v1/students/registration       (0191, sir's 10 December "Register as Student") matched by "registration":
+   *                                           the caller's own record of their studies in the studio they are ALREADY
+   *                                           a member of, waiting for a teacher's approval. It creates no person, no
+   *                                           membership and no tenant; approving it changes none of those either.
    */
   const WAYS_IN = [
     'PATCH /v1/admin/cms/houses/:id',
@@ -244,6 +248,7 @@ describe('the ways in are exactly these', () => {
     'PUT /v1/admin/orgs/:orgId/plan',
     'PUT /v1/org/branding',
     'PUT /v1/org/people/:userId/role',
+    'PUT /v1/students/registration',
   ];
 
   it('registers exactly the intended endpoints that could create a user or an organisation', () => {
