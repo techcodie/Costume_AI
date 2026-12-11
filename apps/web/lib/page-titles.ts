@@ -147,6 +147,8 @@ export const PAGE_TITLES: Readonly<Record<string, PageTitle>> = {
 
   /* ── The Students workspace ── preview36's words for a student */
   '/students': t('Students Workspace', 'Learning space'),
+  '/students/register': t('Register as Student', 'Your enrolment, for approval'),
+  '/students/registrations': t('Student Registrations', 'Approve or decline enrolments'),
   '/students/assignments': t('Assignments', 'Draft · parse scenes · plan costumes'),
   '/students/budgeting': t('Budgeting', 'Student budget tools'),
   /* preview36: "Coming soon". The page is built: the pattern library, with upload and download. */
