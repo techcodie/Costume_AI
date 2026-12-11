@@ -15724,6 +15724,12 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        */
       'vendor_materials_name_usable', 'vendor_materials_unit_valid', 'vendor_materials_price_in_range',
       'vendor_materials_currency_shape', 'vendor_materials_note_usable',
+      /*
+       * 0198 · a credit or debit note names the invoice it corrects. One.
+       * `bill_documents_corrects_is_note` opens on `corrects_id IS NULL`, a total arm; `doc_type` is NOT NULL and
+       * `id` is the primary key, so the other arm is total too. Refusal tests below, and NULL accepted on every row.
+       */
+      'bill_documents_corrects_is_note',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
@@ -16882,7 +16888,7 @@ describe("a supplier's price list (0196): a material refuses its bad rows, by na
     const [v] = await sql<{ id: string }[]>`insert into vendors (org_id, name, created_by) values (${ORG}, ${`Fabric rig ${n}`}, ${userId}) returning id`;
     return () => sql`insert into vendor_materials ${sql({
       org_id: ORG, vendor_id: v?.id ?? '', name: 'Charcoal wool', unit: 'm', price_minor: 380000, currency: 'INR', note: null, created_by: userId, ...over,
-    } as Record<string, unknown> as Record<string, string>)} returning id`;
+    } as Record<string, unknown> as Record<string, string>)} returning id, vendor_id`;
   };
 
   it('refuses an empty or overlong name, a unit a costing line cannot carry, a negative price, a bad currency and a blank note', async () => {
@@ -16896,8 +16902,9 @@ describe("a supplier's price list (0196): a material refuses its bad rows, by na
 
   it('accepts a whole row and a NULL note, so each refusal above is its CHECK; a second of the same name is refused', async () => {
     const ok = await material({ note: null });
-    await expect(ok()).resolves.toBeDefined();
-    const [v] = await sql<{ vendor_id: string }[]>`select vendor_id from vendor_materials where org_id = ${ORG} order by created_at desc limit 1`;
+    // The vendor is read from the row just inserted, by its own RETURNING, never as "the latest row".
+    const [v] = (await ok()) as unknown as { id: string; vendor_id: string }[];
+    expect(v?.vendor_id).toMatch(/^[0-9a-f-]{36}$/);
     let caught: unknown;
     try {
       await sql`insert into vendor_materials (org_id, vendor_id, name, unit, price_minor, currency, created_by)
@@ -16905,5 +16912,38 @@ describe("a supplier's price list (0196): a material refuses its bad rows, by na
     } catch (error) { caught = error; }
     expect((caught as { code?: string } | undefined)?.code).toBe('23505');
     expect((caught as { constraint_name?: string } | undefined)?.constraint_name).toBe('vendor_materials_name_once');
+  });
+});
+
+describe('a note names the invoice it corrects (0198)', () => {
+  let n = 0;
+  const bill = async (type: string): Promise<string> => {
+    n += 1;
+    const [row] = await sql<{ id: string }[]>`insert into bill_documents ${sql({
+      org_id: ORG, doc_type: type, number: `NOTE-T-${n}`, issued_on: '2026-12-01', gst_mode: 'intra', round_off: true, ship_minor: 0,
+      discount_minor: 0, template: 'reg', status: 'draft', currency: 'INR', created_by: userId,
+    } as Record<string, unknown> as Record<string, string>)} returning id`;
+    return row?.id ?? '';
+  };
+
+  it('a credit note may name an invoice; an invoice may not name anything, and a note never names itself', async () => {
+    const invoice = await bill('invoice');
+    const credit = await bill('credit');
+    await expect(sql`update bill_documents set corrects_id = ${invoice}::uuid where id = ${credit}::uuid`).resolves.toBeDefined();
+    const other = await bill('invoice');
+    await expectCheckViolation('bill_documents_corrects_is_note', () => sql`update bill_documents set corrects_id = ${invoice}::uuid where id = ${other}::uuid`);
+    await expectCheckViolation('bill_documents_corrects_is_note', () => sql`update bill_documents set corrects_id = id where id = ${credit}::uuid`);
+  });
+
+  it('an invoice a note names cannot be deleted from under it: the foreign key refuses, it does not empty the note', async () => {
+    const invoice = await bill('invoice');
+    const credit = await bill('credit');
+    await sql`update bill_documents set corrects_id = ${invoice}::uuid where id = ${credit}::uuid`;
+    let caught: unknown;
+    try { await sql`delete from bill_documents where id = ${invoice}::uuid`; } catch (error) { caught = error; }
+    expect((caught as { code?: string } | undefined)?.code).toBe('23503');
+    expect((caught as { constraint_name?: string } | undefined)?.constraint_name).toBe('bill_documents_corrects_fk');
+    const [still] = await sql<{ corrects_id: string | null }[]>`select corrects_id from bill_documents where id = ${credit}::uuid`;
+    expect(still?.corrects_id).toBe(invoice);
   });
 });

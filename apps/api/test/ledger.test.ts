@@ -410,3 +410,55 @@ describe('a payment recorded by hand', () => {
     expect(n).toBe(1);
   });
 });
+
+describe('a note names the invoice it corrects (0198)', () => {
+  it('a credit note names a sent tax invoice; the read, the mail and the delete all keep to it', async () => {
+    const inv = await call('POST', '/v1/ledger/documents', firstInvoice({ number: 'INV-NOTE-1', issuedOn: '2026-02-01', dueOn: null }));
+    expect(inv.statusCode, inv.body).toBe(201);
+    const invoice = inv.json<{ document: DocumentRead }>().document;
+    const cn = await call('POST', '/v1/ledger/documents', firstInvoice({ type: 'credit', number: 'CN-NOTE-1', issuedOn: '2026-02-10', dueOn: null }));
+    expect(cn.statusCode, cn.body).toBe(201);
+    const note = cn.json<{ document: DocumentRead }>().document;
+    expect(note.against).toBeNull();
+
+    const set = await call('PUT', `/v1/ledger/documents/${note.id}/against`, { documentId: invoice.id });
+    expect(set.statusCode, set.body).toBe(200);
+    expect(set.json<{ document: DocumentRead }>().document.against).toEqual({ id: invoice.id, type: 'invoice', typeName: 'Tax Invoice', number: 'INV-NOTE-1', issuedOn: '2026-02-01' });
+    expect((await workspace()).documents.find((d) => d.id === note.id)?.against?.number).toBe('INV-NOTE-1');
+
+    // The mail to the party says which invoice it corrects.
+    expect((await call('POST', `/v1/ledger/documents/${note.id}/email`)).statusCode).toBe(201);
+    const [m] = await owner<{ text_body: string }[]>`select text_body from mail_outbox where subject like ${'%CN-NOTE-1%'}`;
+    expect(m?.text_body).toContain('It corrects Tax Invoice INV-NOTE-1, issued 2026-02-01.');
+
+    // The invoice cannot be deleted from under its note.
+    const del = await call('DELETE', `/v1/ledger/documents/${invoice.id}`);
+    expect([del.statusCode, del.json()]).toEqual([409, { error: 'Credit Note CN-NOTE-1 corrects this document. Delete that note, or point it at another document, first.' }]);
+    // Cleared, it can.
+    const cleared = await call('PUT', `/v1/ledger/documents/${note.id}/against`, { documentId: null });
+    expect(cleared.json<{ document: DocumentRead }>().document.against).toBeNull();
+    expect((await call('DELETE', `/v1/ledger/documents/${invoice.id}`)).statusCode).toBe(204);
+  });
+
+  it('refuses the wrong pairings, a draft invoice, an invoice dated after the note, and a note on an invoice', async () => {
+    const inv = await call('POST', '/v1/ledger/documents', firstInvoice({ number: 'INV-NOTE-2', issuedOn: '2026-03-05', dueOn: null }));
+    const invoice = inv.json<{ document: DocumentRead }>().document;
+    const draft = await call('POST', '/v1/ledger/documents', firstInvoice({ number: 'INV-NOTE-3', issuedOn: '2026-03-01', dueOn: null, status: 'draft' }));
+    const draftId = draft.json<{ document: DocumentRead }>().document.id;
+    const cn = await call('POST', '/v1/ledger/documents', firstInvoice({ type: 'credit', number: 'CN-NOTE-2', issuedOn: '2026-03-02', dueOn: null }));
+    const note = cn.json<{ document: DocumentRead }>().document;
+    const put = (id: string, body: unknown) => call('PUT', `/v1/ledger/documents/${id}/against`, body);
+    const said = async (id: string, body: unknown): Promise<[number, unknown]> => { const r = await put(id, body); return [r.statusCode, r.json()]; };
+
+    expect(await said(note.id, { documentId: invoice.id })).toEqual([409, { error: 'INV-NOTE-2 is dated 2026-03-05, after this note (2026-03-02); a note comes after the invoice it corrects.' }]);
+    expect(await said(note.id, { documentId: draftId })).toEqual([409, { error: 'INV-NOTE-3 is still a draft; a note corrects an invoice that was sent.' }]);
+    expect(await said(invoice.id, { documentId: draftId })).toEqual([409, { error: 'Only a credit note or a debit note names the invoice it corrects.' }]);
+    const quote = await call('POST', '/v1/ledger/documents', firstInvoice({ type: 'quote', number: 'QT-NOTE-1', issuedOn: '2026-03-01', dueOn: null }));
+    expect(await said(note.id, { documentId: quote.json<{ document: DocumentRead }>().document.id })).toEqual([409, { error: 'A credit note corrects a tax invoice.' }]);
+    expect(await said(note.id, { documentId: 'not-a-uuid' })).toEqual([400, { error: 'documentId must be a uuid or null' }]);
+    expect(await said(note.id, { documentId: null, extra: 1 })).toEqual([400, { error: 'unknown field(s): extra' }]);
+    expect((await call('PUT', `/v1/ledger/documents/${note.id}/against`, { documentId: null }, as(viewer))).statusCode).toBe(403);
+    const [{ corrects } = { corrects: 'unread' }] = await owner<{ corrects: string | null }[]>`select corrects_id::text as corrects from bill_documents where id = ${note.id}::uuid`;
+    expect(corrects).toBeNull();
+  });
+});

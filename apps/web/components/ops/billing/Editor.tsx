@@ -26,6 +26,8 @@ export interface EditDoc {
   gstMode: GstMode; roundOff: boolean; shipLabel: string; ship: string; discount: string; notes: string; terms: string;
   bankAccountName: string; bankBranch: string; bankAccountNumber: string; bankIfsc: string; bankUpi: string;
   template: 'reg' | 'red' | 'min'; status: 'draft' | 'sent';
+  /** A credit or debit note's invoice, by id ('' = none). Saved by its own route after the document (0198). */
+  against: string;
 }
 
 const s = (v: string | null | undefined): string => v ?? '';
@@ -43,7 +45,7 @@ export function newDoc(type: DocType, data: LedgerRead): { doc: EditDoc; lines: 
       gstMode: 'intra', roundOff: true, shipLabel: last?.shipLabel ?? 'Shipping & handling', ship: '0', discount: '0',
       notes: s(last?.notes), terms: s(last?.terms), bankAccountName: s(last?.bank.accountName), bankBranch: s(last?.bank.branch),
       bankAccountNumber: s(last?.bank.accountNumber), bankIfsc: s(last?.bank.ifsc), bankUpi: s(last?.bank.upi),
-      template: last?.template ?? 'reg', status: 'draft',
+      template: last?.template ?? 'reg', status: 'draft', against: '',
     },
     lines: [blankLine()],
   };
@@ -57,7 +59,7 @@ export function editOf(d: Doc): { doc: EditDoc; lines: EditLine[] } {
       partyAddress: s(d.partyAddress), partyGstin: s(d.partyGstin), gstMode: d.gstMode, roundOff: d.roundOff, shipLabel: s(d.shipLabel),
       ship: rupees(d.shipMinor), discount: rupees(d.discountMinor), notes: s(d.notes), terms: s(d.terms),
       bankAccountName: s(d.bank.accountName), bankBranch: s(d.bank.branch), bankAccountNumber: s(d.bank.accountNumber),
-      bankIfsc: s(d.bank.ifsc), bankUpi: s(d.bank.upi), template: d.template, status: d.status,
+      bankIfsc: s(d.bank.ifsc), bankUpi: s(d.bank.upi), template: d.template, status: d.status, against: d.against?.id ?? '',
     },
     lines: d.lines.length === 0 ? [blankLine()] : d.lines.map((l) => ({
       key: mintKey(), name: s(l.name), hsn: s(l.hsn), description: s(l.description), quantity: String(l.quantity), unit: s(l.unit),
@@ -108,7 +110,11 @@ export function bodyOf(doc: EditDoc, lines: readonly EditLine[]): Record<string,
 
 /* ── his live preview ─────────────────────────────────────────────────────── */
 
-export function Preview({ doc, lines, seller }: { doc: EditDoc; lines: readonly EditLine[]; seller: LedgerRead['seller'] }): React.ReactElement {
+export function Preview({ doc, lines, seller, against = null }: {
+  doc: EditDoc; lines: readonly EditLine[]; seller: LedgerRead['seller'];
+  /** The invoice a note corrects, as GST asks the note to print it. */
+  against?: { typeName: string; number: string; issuedOn: string } | null;
+}): React.ReactElement {
   const T = TYPES[doc.type];
   const { totals: t, shown } = figures(doc, lines);
   const sales = T.side === 'sales';
@@ -145,6 +151,7 @@ export function Preview({ doc, lines, seller }: { doc: EditDoc; lines: readonly 
           <div><b>Date</b> {fd(doc.issuedOn)}</div>
           {doc.type !== 'credit' && doc.type !== 'debit' ? <div><b>{doc.type === 'quote' ? 'Valid till' : 'Due'}</b> {fd(doc.dueOn === '' ? null : doc.dueOn)}</div> : null}
           {doc.reference.trim() === '' ? null : <div><b>Ref</b> {doc.reference}</div>}
+          {against === null ? null : <div data-testid="s7-bill-preview-against"><b>Against</b> {against.typeName} {against.number} of {fd(against.issuedOn)}</div>}
         </div>
       </div>
       <div className={b('bill')}>
@@ -313,6 +320,7 @@ export function Editor({ data, start, ro, onBack, onSave, onDelete, onPay, onUnp
   const directory: Party[] = sales ? data.parties.customers : data.parties.suppliers;
   const products: Product[] = data.products.filter((p) => p.name !== null);
   const { totals: t } = figures(doc, lines);
+  const againstDoc = doc.against === '' ? undefined : data.documents.find((x) => x.id === doc.against);
   const set = <K extends keyof EditDoc>(k: K, v: EditDoc[K]): void => setDoc((d) => ({ ...d, [k]: v }));
   const setLine = (key: string, field: keyof EditLine, v: string): void => setLines((ls) => ls.map((l) => {
     if (l.key !== key) return l;
@@ -398,6 +406,17 @@ export function Editor({ data, start, ro, onBack, onSave, onDelete, onPay, onUnp
               <label className={b('f')}>Due date<input className={b('in')} type="date" value={doc.dueOn} onChange={(e) => set('dueOn', e.target.value)} data-testid="s7-bill-due" /></label>
               <label className={b('f')}>Reference / PO<input className={b('in')} value={doc.reference} placeholder="Optional" onChange={(e) => set('reference', e.target.value)} /></label>
             </div>
+            {doc.type === 'credit' || doc.type === 'debit' ? (
+              <label className={b('f')} style={{ marginTop: 8 }}>{doc.type === 'credit' ? 'Against tax invoice' : 'Against purchase invoice'}
+                <select className={b('in')} value={doc.against} onChange={(e) => set('against', e.target.value)} data-testid="s7-bill-against">
+                  <option value="">Not named yet</option>
+                  {/* A sent invoice of the matching kind, dated on or before this note; the one already named stays listed. */}
+                  {data.documents.filter((x) => x.id === doc.against || (x.type === (doc.type === 'credit' ? 'invoice' : 'purchase') && x.status === 'sent' && x.issuedOn <= doc.issuedOn && x.id !== doc.id))
+                    .map((x) => <option key={x.id} value={x.id}>{x.number} · {fd(x.issuedOn)} · {x.partyName ?? '—'} · {money(x.totals.grandMinor)}</option>)}
+                </select>
+                <small style={{ color: 'var(--obl-mut)' }}>Under GST a note carries the number and date of the invoice it corrects.</small>
+              </label>
+            ) : null}
           </div>
           <div className={b('bx', 'card')}>
             <h4>Seller / Company<small>Filled from your workspace profile · editable for this document only</small></h4>
@@ -507,7 +526,7 @@ export function Editor({ data, start, ro, onBack, onSave, onDelete, onPay, onUnp
           </div>
           <div className={b('pvbox')} ref={boxRef} style={boxH === null ? undefined : { height: boxH }}>
             <div className={b('pvs')} ref={pageRef} style={{ transform: `scale(${scale})` }}>
-              <Preview doc={doc} lines={lines} seller={data.seller} />
+              <Preview doc={doc} lines={lines} seller={data.seller} against={againstDoc === undefined ? null : againstDoc} />
             </div>
           </div>
         </div>

@@ -68,6 +68,7 @@ export function registerLedgerMail(app: FastifyInstance, orgRoute: OrgRouteWrapp
     const paragraphs = [
       `Hello${doc.partyPerson ?? doc.partyName ? ` ${doc.partyPerson ?? doc.partyName}` : ''},`,
       `${seller.name === '' ? 'We have' : `${seller.name} has`} sent you ${title}, issued ${doc.issuedOn}${doc.dueOn === null ? '' : `, due ${doc.dueOn}`}${doc.reference === null ? '' : ` (reference ${doc.reference})`}.`,
+      ...(doc.against === null ? [] : [`It corrects ${doc.against.typeName} ${doc.against.number}, issued ${doc.against.issuedOn}.`]),
       lines.join('\n'),
       sums,
       ...(bank.length === 0 ? [] : [`Where to pay:\n${bank.join('\n')}`]),
@@ -141,5 +142,44 @@ export function registerLedgerPayments(app: FastifyInstance, orgRoute: OrgRouteW
     const [{ today } = { today: '' }] = await tx<{ today: string }[]>`select current_date::text as today`;
     const [after] = await readDocuments(tx, today, 'where d.id = $1::uuid', [p.document_id]);
     return { document: after };
+  }));
+}
+
+/**
+ * A CREDIT OR DEBIT NOTE NAMES THE INVOICE IT CORRECTS (0198). Under GST a note carries the number and date
+ * of the invoice it corrects. A credit note names a sent tax invoice, a debit note a sent purchase invoice,
+ * issued on or before the note; `documentId: null` clears it. Kept out of the document's own PUT so that
+ * route's shape is unchanged.
+ *
+ *   PUT /v1/ledger/documents/:id/against   { documentId: uuid | null }
+ */
+export function registerLedgerNotes(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
+  app.put('/v1/ledger/documents/:id/against', orgRoute(async ({ tx, membership, request, reply }) => {
+    const id = (request.params as { id: string }).id;
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'document id must be a uuid' });
+    const refused = refuseViewer(membership, reply);
+    if (refused !== null) return refused;
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const extra = Object.keys(body).filter((k) => k !== 'documentId');
+    if (extra.length > 0) return reply.code(400).send({ error: `unknown field(s): ${extra.join(', ')}` });
+    const target = body['documentId'] ?? null;
+    if (target !== null && (typeof target !== 'string' || !UUID.test(target))) return reply.code(400).send({ error: 'documentId must be a uuid or null' });
+    const [note] = await tx<{ doc_type: string; issued: string; number: string }[]>`
+      select doc_type, issued_on::text as issued, number from bill_documents where id = ${id}::uuid for update`;
+    if (note === undefined) return reply.code(404).send({ error: 'document not found' });
+    if (note.doc_type !== 'credit' && note.doc_type !== 'debit') return reply.code(409).send({ error: 'Only a credit note or a debit note names the invoice it corrects.' });
+    if (target !== null) {
+      const wants = note.doc_type === 'credit' ? 'invoice' : 'purchase';
+      const [t] = await tx<{ doc_type: string; status: string; issued: string; number: string }[]>`
+        select doc_type, status, issued_on::text as issued, number from bill_documents where id = ${target}::uuid`;
+      if (t === undefined) return reply.code(404).send({ error: 'That invoice was not found.' });
+      if (t.doc_type !== wants) return reply.code(409).send({ error: note.doc_type === 'credit' ? 'A credit note corrects a tax invoice.' : 'A debit note corrects a purchase invoice.' });
+      if (t.status === 'draft') return reply.code(409).send({ error: `${t.number} is still a draft; a note corrects an invoice that was sent.` });
+      if (t.issued > note.issued) return reply.code(409).send({ error: `${t.number} is dated ${t.issued}, after this note (${note.issued}); a note comes after the invoice it corrects.` });
+    }
+    await tx`update bill_documents set corrects_id = ${target as string | null}, updated_at = now() where id = ${id}::uuid`;
+    const [{ today } = { today: '' }] = await tx<{ today: string }[]>`select current_date::text as today`;
+    const [document] = await readDocuments(tx, today, 'where d.id = $1::uuid', [id]);
+    return { document };
   }));
 }

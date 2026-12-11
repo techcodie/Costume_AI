@@ -96,6 +96,14 @@ export function BillingApp({ initial }: { initial: LedgerRead }): React.ReactEle
       : await send<{ document: { id: string; number: string } }>('PUT', `/api/ledger/documents/${encodeURIComponent(doc.id)}`, body);
     if (!r.ok) { say(r.error, true); return; }
     const { id, number } = r.body.document;
+    /* A note's invoice is saved by its own route (0198), after the note and before any mail, so the mail names it. */
+    if (doc.type === 'credit' || doc.type === 'debit') {
+      const before = doc.id === null ? '' : data.documents.find((x) => x.id === doc.id)?.against?.id ?? '';
+      if (doc.against !== before) {
+        const a = await send<{ document: { id: string } }>('PUT', `/api/ledger/documents/${encodeURIComponent(id)}/against`, { documentId: doc.against === '' ? null : doc.against });
+        if (!a.ok) { await reload(); say(`Saved · ${number}. The invoice it corrects was not saved: ${a.error}`, true); go(TYPES[doc.type].side); return; }
+      }
+    }
     if (mode === 'email') {
       /* Saved first, so a refused mail never loses the edit; the server marks it sent only when the mail is queued. */
       const m = await send<{ mail: { to: string; label: string } }>('POST', `/api/ledger/documents/${encodeURIComponent(id)}/email`);

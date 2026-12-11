@@ -8668,11 +8668,17 @@ export const billDocuments = pgTable('bill_documents', {
   /** draft · sent. Paid, partial and overdue are computed from payments and the due date. */
   status: text('status').notNull(),
   currency: text('currency').notNull(),
+  /**
+   * 0198 — the tax invoice a credit note corrects, or the purchase invoice a debit note does (GST asks a note
+   * to carry its invoice's number and date). Deleting a named invoice is refused (ON DELETE RESTRICT).
+   */
+  correctsId: uuid('corrects_id').references((): AnyPgColumn => billDocuments.id, { onDelete: 'restrict' }),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
   updatedAt,
 }, (t) => [
   index('bill_documents_by_day').on(t.orgId, t.issuedOn, t.createdAt),
+  index('bill_documents_corrects').on(t.correctsId).where(sql`${t.correctsId} IS NOT NULL`),
 ]);
 
 export const billDocumentLines = pgTable('bill_document_lines', {

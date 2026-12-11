@@ -82,6 +82,8 @@ export interface LineRead {
 export type PartyKind = 'house' | 'personal' | 'vendor';
 export interface DocumentRead {
   id: string; source: 'document'; type: DocType; typeName: string; side: 'sales' | 'purchases'; number: string;
+  /** 0198: the invoice a credit or debit note corrects; null on every other document and on a note that names none. */
+  against: { id: string; type: DocType; typeName: string; number: string; issuedOn: string } | null;
   issuedOn: string; dueOn: string | null; reference: string | null;
   party: { kind: PartyKind; id: string } | null;
   partyName: string | null; partyPerson: string | null; partyEmail: string | null; partyPhone: string | null;
@@ -106,8 +108,9 @@ const nn = (v: unknown): number | null => (v === null || v === undefined ? null 
 
 export async function readDocuments(tx: OrgTx, today: string, where = '', params: unknown[] = []): Promise<DocumentRead[]> {
   const docs = await tx.unsafe<Record<string, unknown>[]>(`
-    select d.*, d.issued_on::text as issued, d.due_on::text as due
-    from bill_documents d ${where}
+    select d.*, d.issued_on::text as issued, d.due_on::text as due,
+      a.doc_type as against_type, a.number as against_number, a.issued_on::text as against_issued
+    from bill_documents d left join bill_documents a on a.id = d.corrects_id ${where}
     order by d.issued_on desc, d.created_at desc, d.id desc`, params as never[]);
   if (docs.length === 0) return [];
   const ids = docs.map((d) => d['id'] as string);
@@ -137,8 +140,12 @@ export async function readDocuments(tx: OrgTx, today: string, where = '', params
       : d['personal_client_id'] !== null ? { kind: 'personal' as const, id: d['personal_client_id'] as string }
         : d['vendor_id'] !== null ? { kind: 'vendor' as const, id: d['vendor_id'] as string } : null;
     const { lineMinor, ...sums } = t;
+    const againstId = d['corrects_id'] as string | null;
+    const againstType = d['against_type'] as DocType | null;
+    const against = againstId === null || againstType === null ? null
+      : { id: againstId, type: againstType, typeName: TYPES[againstType].name, number: d['against_number'] as string, issuedOn: d['against_issued'] as string };
     return {
-      id, source: 'document' as const, type, typeName: TYPES[type].name, side: TYPES[type].side, number: d['number'] as string,
+      id, source: 'document' as const, type, typeName: TYPES[type].name, side: TYPES[type].side, number: d['number'] as string, against,
       issuedOn: d['issued'] as string, dueOn, reference: d['reference'] as string | null, party,
       partyName: d['party_name'] as string | null, partyPerson: d['party_person'] as string | null, partyEmail: d['party_email'] as string | null,
       partyPhone: d['party_phone'] as string | null, partyAddress: d['party_address'] as string | null, partyGstin: d['party_gstin'] as string | null,
@@ -573,6 +580,14 @@ export function registerLedger(app: FastifyInstance, orgRoute: OrgRouteWrapper):
     if (!UUID.test(id)) return reply.code(400).send({ error: 'document id must be a uuid' });
     const refused = refuseViewer(membership, reply);
     if (refused !== null) return refused;
+    // A note that names this document as the one it corrects keeps it: the database refuses (0198), and this says why.
+    const naming = await tx<{ doc_type: DocType; number: string }[]>`select doc_type, number from bill_documents where corrects_id = ${id}::uuid order by number, id`;
+    if (naming.length > 0) {
+      const list = naming.map((x) => `${TYPES[x.doc_type].name} ${x.number}`).join(', ');
+      return reply.code(409).send({ error: naming.length === 1
+        ? `${list} corrects this document. Delete that note, or point it at another document, first.`
+        : `${list} correct this document. Delete those notes, or point them at another document, first.` });
+    }
     // Its lines and payments go with it; a statement line it was matched to is open again.
     const rows = await tx<{ id: string }[]>`delete from bill_documents where id = ${id}::uuid returning id`;
     if (rows.length === 0) return reply.code(404).send({ error: 'document not found' });

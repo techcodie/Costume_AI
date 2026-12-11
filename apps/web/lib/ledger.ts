@@ -22,6 +22,8 @@ export interface DocTotals {
 export interface Bank { accountName: string | null; branch: string | null; accountNumber: string | null; ifsc: string | null; upi: string | null }
 export interface Doc {
   id: string; source: 'document'; type: DocType; typeName: string; side: 'sales' | 'purchases'; number: string;
+  /** 0198: the invoice a credit or debit note corrects (GST prints its number and date on the note). */
+  against: { id: string; type: DocType; typeName: string; number: string; issuedOn: string } | null;
   issuedOn: string; dueOn: string | null; reference: string | null; party: { kind: PartyKind; id: string } | null;
   partyName: string | null; partyPerson: string | null; partyEmail: string | null; partyPhone: string | null; partyAddress: string | null; partyGstin: string | null;
   gstMode: GstMode; roundOff: boolean; shipLabel: string | null; shipMinor: number; discountMinor: number; notes: string | null; terms: string | null;
