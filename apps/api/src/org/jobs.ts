@@ -56,8 +56,9 @@ const LEFT_OUT: Readonly<Record<string, readonly string[]>> = { mail_outbox: ['t
  * A student's registration (0191) holds their identity document and, under 18, their guardian's contact: private
  * to the student, their teacher and the studio's owners, and an export is also an admin's to download. So the table
  * is left out — named in the manifest — and so are the files only it names, all under `student-ids/` (its CHECK).
+ * A class join link (0191) is a way into the studio, and its row is only a token's hash and dates: left out too.
  */
-const LEFT_OUT_TABLES = new Set(['sessions', 'student_registrations']);
+const LEFT_OUT_TABLES = new Set(['sessions', 'student_registrations', 'student_join_links']);
 const LEFT_OUT_KEY_PREFIXES = ['student-ids/'] as const;
 
 const APP_VERSION: string = (() => {

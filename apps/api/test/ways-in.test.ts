@@ -220,6 +220,13 @@ describe('the ways in are exactly these', () => {
    *                                           the caller's own record of their studies in the studio they are ALREADY
    *                                           a member of, waiting for a teacher's approval. It creates no person, no
    *                                           membership and no tenant; approving it changes none of those either.
+   *   POST  /v1/students/invites            (0191) matched by "invites": a studio's class join link, made by its
+   *   POST  /v1/students/invites/regenerate   owners, admins and designers (never a student account), one live
+   *                                           at a time, 30 days at most. A link, not yet a person.
+   *   POST  /v1/students/invites/:token/accept  A MEMBERSHIP, as a viewer, for a signed-in STUDENT account only
+   *                                           (0191's app.student_join): the least role that reaches the Students
+   *                                           workspace. A guest of the studio becomes a viewer; no other role
+   *                                           changes. It creates no person and no tenant.
    */
   const WAYS_IN = [
     'PATCH /v1/admin/cms/houses/:id',
@@ -244,6 +251,9 @@ describe('the ways in are exactly these', () => {
     'POST /v1/org/ownership/accept',
     'POST /v1/portal/house/proposals/:projectId',
     'POST /v1/projects/:id/invitations',
+    'POST /v1/students/invites',
+    'POST /v1/students/invites/:token/accept',
+    'POST /v1/students/invites/regenerate',
     'PUT /v1/admin/orgs/:orgId/limits',
     'PUT /v1/admin/orgs/:orgId/plan',
     'PUT /v1/org/branding',

@@ -83,6 +83,8 @@ const GUEST_ROUTES = [
   'GET /v1/portal/productions',
   'GET /v1/portal/reviews',
   'GET /v1/roles',
+  // 0191 · a class join link, opened by the person holding it: only a student account joins through it.
+  'GET /v1/students/invites/:token',
   'PATCH /v1/discussion/groups/:id',
   'PATCH /v1/discussion/queries/:id',
   'POST /v1/announcement/dismiss',
@@ -119,6 +121,7 @@ const GUEST_ROUTES = [
   'POST /v1/portal/me/boards/:id/images',
   'POST /v1/portal/me/gallery',
   'POST /v1/portal/me/measurements/:id/share',
+  'POST /v1/students/invites/:token/accept',
   'PUT /v1/discussion/groups/:id/mute',
   'PUT /v1/discussion/queries/:id/like',
   'PUT /v1/look-reviews/costumes/:costumeId/picture',

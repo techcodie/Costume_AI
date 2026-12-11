@@ -165,6 +165,7 @@ import { registerDesignerCreate } from './routes/designer-create.js';
 import { registerCharacterProfiles } from './routes/character-profiles.js';
 import { registerStudents } from './routes/students.js';
 import { registerStudentRegistrations } from './routes/student-registrations.js';
+import { registerStudentInvites } from './routes/student-invites.js';
 import { registerAssignmentDrafts } from './routes/assignment-drafts.js';
 import { registerTalentMarket } from './routes/talent-market.js';
 import { registerSections } from './routes/sections.js';
@@ -981,6 +982,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerStudents(app, orgRoute, storage);
   // Sir's 10 December "Register as Student": a student's registration with their studio, and its approval (0191).
   registerStudentRegistrations(app, orgRoute, storage, { publicUrl: options.publicUrl ?? 'http://localhost:3000' });
+  registerStudentInvites(app, orgRoute, sql, { publicUrl: options.publicUrl ?? 'http://localhost:3000', jwtSecret: options.jwtSecret, ...(options.now === undefined ? {} : { now: options.now }) });
   // The students section as preview36 draws it: an assignment's draft, its parsed scenes and the costume plan (0139).
   registerAssignmentDrafts(app, orgRoute);
   registerTalentMarket(app, orgRoute, storage);

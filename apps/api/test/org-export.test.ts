@@ -80,6 +80,8 @@ beforeAll(async () => {
       id_file_storage_key, id_file_sha256, id_file_media_type, id_file_byte_size, id_file_name, adult, status, submitted_at)
     values (${ORG}, ${student}::uuid, 'Export Institute', 'Costume design', '2nd', ${who.owner}::uuid, ${['Period costume']}, ${['Build a portfolio']},
       ${idFileKey}, ${idSha}, 'image/png', 24, 'card.png', true, 'pending', now())`;
+  // And the studio's class join link (0191): a way in, kept as a hash, which does not leave either.
+  await owner`insert into student_join_links (org_id, token_hash, created_by, expires_at) values (${ORG}, ${'b'.repeat(64)}, ${who.owner}, now() + interval '30 days')`;
   await owner`insert into invitations (org_id, project_id, email, persona, project_role, token_hash, invited_by, expires_at)
     values (${ORG}, ${project}, 'crew@export.test', 'crew', 'crew', ${'e'.repeat(64)}, ${who.owner}, now() + interval '14 days')`;
   app = await buildServer({ databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 2, storage: TEST_STORAGE, now: () => clock, publicUrl: 'https://studio.example' });
@@ -166,6 +168,9 @@ describe('export everything', () => {
   it('leaves a student’s registration and identity document out, and says so', () => {
     expect(counted.get('student_registrations')).toBe(1);
     expect(manifest.leftOut.tables).toContain('student_registrations');
+    expect(counted.get('student_join_links')).toBe(1);
+    expect(manifest.leftOut.tables).toContain('student_join_links');
+    expect(manifest.tables.map((t) => t.name)).not.toContain('student_join_links');
     expect(manifest.tables.map((t) => t.name)).not.toContain('student_registrations');
     expect([...files.keys()].filter((k) => k.includes('student-ids') || k.includes('student_registrations'))).toEqual([]);
     expect([...files.values()].some((b) => b.toString('utf8').includes('an identity card, stored'))).toBe(false);

@@ -30,7 +30,10 @@ const EXACT = new Set(['/v1/me', '/v1/roles', '/v1/events', '/v1/files/:id/url',
   '/v1/orgs/current',
   /* 0165 · sir's CMS: every role's own place, phone and KYC documents, and the record of a page they opened
      (his Usage analytics counts cast, crew and directors too). Each reads and writes only the person themselves. */
-  '/v1/me/place', '/v1/me/kyc', '/v1/events/page']);
+  '/v1/me/place', '/v1/me/kyc', '/v1/events/page',
+  /* 0191 · a class join link, opened by the person holding it: what it is, and joining. It is about the person, not
+     the studio they are in now (like /v1/invitations/), and only a student account can join through it. */
+  '/v1/students/invites/:token', '/v1/students/invites/:token/accept']);
 /* 0167 · sir's CMS, our content: the design library, the merchandise catalogue, the platform's components, the
    standard size charts and the measuring guide are studio tools, and are deliberately NOT here — a guest is
    confined to their production (routes/cms-content.ts). */

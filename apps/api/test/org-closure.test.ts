@@ -104,6 +104,7 @@ beforeAll(async () => {
       id_file_storage_key, id_file_sha256, id_file_media_type, id_file_byte_size, id_file_name, adult, status, submitted_at)
     values (${ORG}, ${student}::uuid, 'Closing Institute', 'Costume design', '1st', ${who.owner}::uuid, ${['Theatre']}, ${['Learn']},
       ${idFileKey}, ${idSha}, 'image/png', 16, 'card.png', true, 'pending', now())`;
+  await owner`insert into student_join_links (org_id, token_hash, created_by, expires_at) values (${ORG}, ${'3'.repeat(64)}, ${who.owner}, now() + interval '30 days')`;
   app = await buildServer({ databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 2, storage: TEST_STORAGE, razorpay, publicUrl: 'https://studio.example' });
   await app.ready();
   const lead = await as('owner', 'POST', '/v1/leads', {
@@ -207,6 +208,7 @@ describe('the day comes', () => {
     expect(c?.completed).toBe(true);
     expect(c?.removed.files).toBe(3);
     expect(c?.removed.tables['student_registrations']).toBe(1);
+    expect(c?.removed.tables['student_join_links']).toBe(1);
     expect(await storage.head(idFileKey), 'a student’s identity document outlived the studio').toBeNull();
     expect(c?.removed.tables['projects']).toBe(projects);
     expect(c?.removed.tables['activity_events']).toBe(activity);
