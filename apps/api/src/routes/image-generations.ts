@@ -33,8 +33,9 @@ import type { OrgRouteWrapper } from '../app.js';
 import { monthBounds } from '../ai-budget.js';
 import { limitRefusal } from '../billing/state.js';
 import { halve, pngSize, readPng, UnsupportedPng, writePng } from '../images/png.js';
-import { FakeImageRefused } from '../images/fake-image.js';
-import { drawBriefImage, ImageProviderUnavailable, ImageRefused } from '../images/provider.js';
+import { FAKE_IMAGE_MODEL, FakeImageRefused } from '../images/fake-image.js';
+import { extensionFor, pictureSize } from '../images/picture-type.js';
+import { drawBriefImage, ImageCapabilityMissing, ImageProviderUnavailable, ImageRefused } from '../images/provider.js';
 import { storageKeyFor, type Storage } from '../storage.js';
 
 /** The marked picture, decoded: a PNG up to 8 MB. */
@@ -66,8 +67,14 @@ export function captionOf(prompt: string): string {
   return prompt.startsWith(`${MARKS_ARE_NOT_COSTUME} `) ? prompt.slice(MARKS_ARE_NOT_COSTUME.length + 1) : prompt;
 }
 
+/**
+ * The name a person reads under a picture, from the model id the row records —
+ * never from the provider that is configured NOW, which may not be the one
+ * that drew it. Workers AI ids begin `@cf/`; every other id is OpenAI's.
+ */
 export function imageModelLabel(model: string): string {
-  return model === 'fake-image' ? 'the FAKE image provider (no model ran)' : `OpenAI ${model}`;
+  if (model === FAKE_IMAGE_MODEL) return 'the FAKE image provider (no model ran)';
+  return model.startsWith('@cf/') ? `Cloudflare ${model}` : `OpenAI ${model}`;
 }
 
 function decodeMarked(raw: unknown): Uint8Array | 'absent' | 'invalid' {
@@ -126,6 +133,7 @@ export function registerImageGenerations(app: FastifyInstance, orgRoute: OrgRout
       image = await drawBriefImage({ prompt, size: drawnAt === 2048 ? '2048x2048' : '1024x1024', reference });
     } catch (error) {
       if (error instanceof ImageProviderUnavailable) return reply.code(503).send({ error: 'image_provider_unavailable', message: IMAGE_WORKSPACE_NOT_SET_UP });
+      if (error instanceof ImageCapabilityMissing) return reply.code(409).send({ error: 'image_capability_missing', message: error.message });
       if (error instanceof ImageRefused || error instanceof FakeImageRefused) {
         return reply.code(422).send({ error: 'image_refused', message: 'The image service declined to draw this brief, so nothing was kept. Change the words or the reference and try again.' });
       }
@@ -136,13 +144,14 @@ export function registerImageGenerations(app: FastifyInstance, orgRoute: OrgRout
     // The money left when the picture arrived: recorded now, before anything can fail.
     await recordUsage({ kind: 'image', inputTokens: image.inputTokens, outputTokens: image.outputTokens, costUsd: image.costUsd });
 
-    const got = pngSize(image.bytes);
+    const got = pictureSize(image.bytes);
     if (got === null || got.width !== drawnAt || got.height !== drawnAt) {
       return reply.code(502).send({
         error: 'image_wrong_size',
-        message: `The image service returned ${got === null ? 'something that is not a PNG' : `a ${got.width} × ${got.height} picture`}, not the ${drawnAt} × ${drawnAt} asked for, so it was not kept.`,
+        message: `The image service returned ${got === null ? 'something that is not a PNG or a JPEG' : `a ${got.width} × ${got.height} picture`}, not the ${drawnAt} × ${drawnAt} asked for, so it was not kept.`,
       });
     }
+    let contentType = image.contentType;
     let bytes = image.bytes;
     let size = String(drawnAt);
     let notice: string | null = null;
@@ -150,6 +159,7 @@ export function registerImageGenerations(app: FastifyInstance, orgRoute: OrgRout
       try {
         bytes = writePng(halve(readPng(image.bytes)));
         size = '512';
+        contentType = 'image/png';
       } catch (error) {
         if (!(error instanceof UnsupportedPng)) throw error;
         notice = 'This picture could not be made smaller here, so it is kept at 1024 px.';
@@ -158,11 +168,11 @@ export function registerImageGenerations(app: FastifyInstance, orgRoute: OrgRout
 
     const sha = createHash('sha256').update(bytes).digest('hex');
     const key = storageKeyFor(membership.orgId, 'org', sha);
-    await storage.put(key, bytes, 'image/png');
+    await storage.put(key, bytes, contentType);
     const day = new Date().toISOString().slice(0, 10);
     const [file] = await tx<{ id: string }[]>`
       insert into org_files (org_id, project_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
-      values (${membership.orgId}, null, 'picture', ${key}, ${sha}, ${bytes.length}, 'image/png', ${`generated-${day}-${size}px.png`}, ${membership.userId})
+      values (${membership.orgId}, null, 'picture', ${key}, ${sha}, ${bytes.length}, ${contentType}, ${`generated-${day}-${size}px.${extensionFor(contentType)}`}, ${membership.userId})
       returning id`;
     if (file === undefined) throw new Error('org_files insert returned no row');
     const [row] = await tx<{ id: string; created_at: Date }[]>`

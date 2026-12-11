@@ -36,7 +36,7 @@ import type { OrgTx } from '../org-context.js';
 import { fakeImagesInstalled } from '../images/fake-image.js';
 import { IMAGE_MODEL, IMAGE_QUALITY, IMAGE_SIZE } from '../images/garment-image.js';
 import {
-  editGarmentImage, ImageProviderUnavailable, ImageRefused, type GeneratedImage,
+  editGarmentImage, ImageCapabilityMissing, ImageProviderUnavailable, ImageRefused, imageProviderName, type GeneratedImage,
 } from '../images/provider.js';
 import type { MoodboardConfig } from '../moodboards/config.js';
 import { quoteEdit } from '../moodboards/edit-estimate.js';
@@ -74,6 +74,11 @@ type ProviderState = { state: 'fake' } | { state: 'openai'; model: string } | { 
 /** Checked by NAME only; a key's value is never read into a response or a log. */
 function providerState(): ProviderState {
   if (fakeImagesInstalled()) return { state: 'fake' };
+  let name;
+  try { name = imageProviderName(); } catch (error) { return { state: 'unavailable', reason: (error as Error).message }; }
+  if (name === 'cloudflare') {
+    return { state: 'unavailable', reason: 'The image service set up here (Cloudflare) draws from words only and cannot edit a picture. Pinned edits need OpenAI images (IMAGE_PROVIDER=openai).' };
+  }
   const key = (process.env['IMAGE_API_KEY'] ?? process.env['OPENAI_API_KEY'] ?? '').trim();
   if (key === '') return { state: 'unavailable', reason: new ImageProviderUnavailable().message };
   return { state: 'openai', model: IMAGE_MODEL };
@@ -315,6 +320,9 @@ export function registerMoodboardEdits(
       } catch (error) {
         if (error instanceof ImageProviderUnavailable && done.length === 0) {
           return reply.code(503).send({ error: 'image_provider_unavailable', detail: error.message });
+        }
+        if (error instanceof ImageCapabilityMissing && done.length === 0) {
+          return reply.code(409).send({ error: 'image_capability_missing', detail: error.message });
         }
         if (error instanceof ImageRefused && done.length === 0) {
           return reply.code(422).send({

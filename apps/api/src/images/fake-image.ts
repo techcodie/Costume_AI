@@ -45,6 +45,9 @@ import { imageCostUsd, imageSplitCostUsd } from './garment-image.js';
 import { swatchPng } from './swatch.js';
 import type { GeneratedImage } from './provider.js';
 
+/** The model id the fake records, so a label built from it says no model ran. */
+export const FAKE_IMAGE_MODEL = 'fake-image';
+
 /** Whether the fake is installed. Never true under production. */
 export function fakeImagesInstalled(): boolean {
   if (process.env['NODE_ENV'] === 'production') return false;
@@ -95,6 +98,9 @@ export function fakeGarmentImage(prompt: string): GeneratedImage {
     inputTokens,
     outputTokens,
     costUsd: imageCostUsd(inputTokens, outputTokens),
+    model: FAKE_IMAGE_MODEL,
+    provider: 'fake',
+    contentType: 'image/png',
   };
 }
 
@@ -119,5 +125,8 @@ export function fakeBriefImage(prompt: string, px: number, reference: Uint8Array
     inputTokens: textTokens + imageTokens,
     outputTokens,
     costUsd: imageSplitCostUsd({ inputTokens: textTokens + imageTokens, textTokens, imageTokens, outputTokens }),
+    model: FAKE_IMAGE_MODEL,
+    provider: 'fake',
+    contentType: 'image/png',
   };
 }

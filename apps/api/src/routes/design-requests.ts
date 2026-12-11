@@ -639,14 +639,14 @@ export function registerDesignRequests(app: FastifyInstance, orgRoute: OrgRouteW
     // `imageStorageKey` already uses: a regeneration always produces a new
     // key/object, never an overwrite of the previous attempt.
     const nonce = createHash('sha256').update(`${row.id}:${Date.now()}:${Math.random()}`).digest('hex');
-    const storageKey = `orgs/${membership.orgId}/projects/${row.project_id}/design-requests/${row.id}/${nonce}.png`;
-    await storage.put(storageKey, image.bytes, 'image/png');
+    const storageKey = `orgs/${membership.orgId}/projects/${row.project_id}/design-requests/${row.id}/${nonce}.${image.contentType === 'image/png' ? 'png' : 'jpg'}`;
+    await storage.put(storageKey, image.bytes, image.contentType);
 
     const [concept] = await tx<ConceptRow[]>`
       insert into design_request_concepts
         (org_id, design_request_id, storage_key, width, height, provider, model, prompt,
          input_tokens, output_tokens, cost_usd, created_by)
-      values (${membership.orgId}::uuid, ${row.id}::uuid, ${storageKey}, 1024, 1024, 'openai', 'gpt-image-2',
+      values (${membership.orgId}::uuid, ${row.id}::uuid, ${storageKey}, 1024, 1024, ${image.provider}, ${image.model},
               ${prompt}, ${image.inputTokens}, ${image.outputTokens}, ${image.costUsd}, ${membership.userId}::uuid)
       returning id, storage_key, width, height, provider, model, prompt,
                 input_tokens, output_tokens, cost_usd, created_at`;

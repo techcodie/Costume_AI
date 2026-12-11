@@ -34,9 +34,9 @@ import type { FastifyInstance } from 'fastify';
 import type { OrgRouteWrapper } from '../app.js';
 import { monthBounds } from '../ai-budget.js';
 import { limitRefusal } from '../billing/state.js';
-import { pngSize } from '../images/png.js';
+import { extensionFor, pictureSize } from '../images/picture-type.js';
 import { FakeImageRefused } from '../images/fake-image.js';
-import { drawBriefImage, ImageProviderUnavailable, ImageRefused } from '../images/provider.js';
+import { drawBriefImage, ImageCapabilityMissing, ImageProviderUnavailable, ImageRefused } from '../images/provider.js';
 import { storageKeyFor, type Storage } from '../storage.js';
 import { imageModelLabel } from './image-generations.js';
 
@@ -78,6 +78,7 @@ export function registerHairstyles(app: FastifyInstance, orgRoute: OrgRouteWrapp
       image = await drawBriefImage({ prompt, size: '1024x1024', reference: null });
     } catch (error) {
       if (error instanceof ImageProviderUnavailable) return reply.code(503).send({ error: 'image_provider_unavailable', message: IMAGE_GENERATION_NOT_SET_UP });
+      if (error instanceof ImageCapabilityMissing) return reply.code(409).send({ error: 'image_capability_missing', message: error.message });
       if (error instanceof ImageRefused || error instanceof FakeImageRefused) {
         return reply.code(422).send({ error: 'image_refused', message: 'The image service declined to draw this, so nothing was kept. Change the words and try again.' });
       }
@@ -88,17 +89,17 @@ export function registerHairstyles(app: FastifyInstance, orgRoute: OrgRouteWrapp
     // The money left when the picture arrived: recorded now, before anything can fail.
     await recordUsage({ kind: 'image', inputTokens: image.inputTokens, outputTokens: image.outputTokens, costUsd: image.costUsd });
 
-    const got = pngSize(image.bytes);
+    const got = pictureSize(image.bytes);
     if (got === null || got.width !== DRAWN || got.height !== DRAWN) {
       return reply.code(502).send({ error: 'image_wrong_size', message: 'The image service returned a picture of the wrong size, so it was not kept.' });
     }
     const sha = createHash('sha256').update(image.bytes).digest('hex');
     const key = storageKeyFor(membership.orgId, 'org', sha);
-    await storage.put(key, image.bytes, 'image/png');
+    await storage.put(key, image.bytes, image.contentType);
     const day = new Date().toISOString().slice(0, 10);
     const [file] = await tx<{ id: string }[]>`
       insert into org_files (org_id, project_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
-      values (${membership.orgId}, null, 'picture', ${key}, ${sha}, ${image.bytes.length}, 'image/png', ${`hairstyle-${day}.png`}, ${membership.userId})
+      values (${membership.orgId}, null, 'picture', ${key}, ${sha}, ${image.bytes.length}, ${image.contentType}, ${`hairstyle-${day}.${extensionFor(image.contentType)}`}, ${membership.userId})
       returning id`;
     if (file === undefined) throw new Error('org_files insert returned no row');
     const [generation] = await tx<{ id: string }[]>`
@@ -110,7 +111,7 @@ export function registerHairstyles(app: FastifyInstance, orgRoute: OrgRouteWrapp
     const title = words.length <= MAX_TITLE ? words : `${words.slice(0, MAX_TITLE - 1).trimEnd()}…`;
     const [item] = await tx<{ id: string }[]>`
       insert into library_items (org_id, library, character_id, hm_section, title, storage_key, sha256, media_type, byte_size, created_by)
-      values (${membership.orgId}, 'hair_makeup', ${id}::uuid, 'hair', ${title}, ${key}, ${sha}, 'image/png', ${image.bytes.length}, ${membership.userId}::uuid)
+      values (${membership.orgId}, 'hair_makeup', ${id}::uuid, 'hair', ${title}, ${key}, ${sha}, ${image.contentType}, ${image.bytes.length}, ${membership.userId}::uuid)
       returning id`;
     if (item === undefined) throw new Error('library_items insert returned no row');
     const { month } = monthBounds();
