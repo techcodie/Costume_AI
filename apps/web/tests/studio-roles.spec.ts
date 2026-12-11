@@ -109,3 +109,31 @@ test.describe('every role, in the teacher\'s frame', () => {
     }
   });
 });
+
+/*
+ * ✕ CLOSE NEVER OPENS A SECTION THE ACCOUNT DOES NOT HAVE. It went to the page's section in the designer's side
+ * menu, so a student's, a freelancer's or a guest's Close on Content Studio or Operations opened "Not part of your
+ * account" (the 12 December crawl). These pages each sit in one of his sections and draw a Close for every account.
+ */
+const CLOSE_FROM = ['/content', '/reports', '/vendors', '/merchandise', '/discussion'];
+for (const role of ROLES) {
+  test(`${role.name}: ✕ Close goes to a section this account has, or home`, async ({ browser }) => {
+    const who = await accountFor(role);
+    const { page, close } = await browserFor(browser, who);
+    try {
+      for (const from of CLOSE_FROM) {
+        await page.goto(from);
+        await pageReady(page);
+        const x = page.getByTestId('page-close');
+        await expect(x, `${from} draws a Close`).toHaveCount(1);
+        const href = await x.getAttribute('href') ?? '';
+        expect(href, `${from}: Close has an address`).not.toBe('');
+        const r = await page.goto(href);
+        expect(r?.status(), `${from} → ${href}`).toBe(200);
+        await expect(page.getByTestId('studio-group-not-open'), `${from} → ${href}`).toHaveCount(0);
+      }
+    } finally {
+      await close();
+    }
+  });
+}
