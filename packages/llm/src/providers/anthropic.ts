@@ -27,6 +27,7 @@ import {
 } from './batch-runner.js';
 import { fakeCompleteJson } from './fake-json.js';
 import type { EvalSceneInput } from '../eval-types.js';
+import type { InputImage, StructuredCallResult } from '../structured-types.js';
 import {
   defaultProviderName,
   ProviderUnavailableError,
@@ -411,19 +412,7 @@ export const STRUCTURED_API_VERSION = '2026-10-21';
 /** `output_config.effort`. The levels this code uses; the API has more. */
 export type Effort = 'low' | 'medium' | 'high';
 
-export interface StructuredCallResult {
-  /** The parsed answer, or null when there is none to read (see providerError). */
-  json: unknown | null;
-  inputTokens: number;
-  outputTokens: number;
-  /** USD; NULL is UNKNOWN (no price on file), never zero. The fake reports 0. */
-  costUsd: number | null;
-  /** The model that answered, as the response names it; `fake` for the fake. */
-  model: string;
-  provider: 'anthropic' | 'fake';
-  /** Set when there is no usable answer. `refusal` and `max_tokens` were billed. */
-  providerError?: string;
-}
+export type { StructuredCallResult };
 
 /**
  * One request with a JSON schema the answer must follow
@@ -456,6 +445,12 @@ export async function completeJsonAnthropic(input: {
   schema: Record<string, unknown>;
   maxOutputTokens: number;
   effort: Effort;
+  /**
+   * Pictures for the model to read, each after its label. Every current Claude
+   * model reads pictures, so there is no "cannot see" branch here; the
+   * compatible adapter has one (providers/compat.ts).
+   */
+  images?: readonly InputImage[];
   signal?: AbortSignal;
 }): Promise<StructuredCallResult> {
   if (defaultProviderName() === 'fake') {
@@ -463,11 +458,21 @@ export async function completeJsonAnthropic(input: {
     return { ...fake, model: 'fake', provider: 'fake' };
   }
   const key = apiKey();
+  const images = input.images ?? [];
+  const content = images.length === 0
+    ? input.user
+    : [
+      ...images.flatMap((img) => [
+        { type: 'text', text: `Picture ${img.label}:` },
+        { type: 'image', source: { type: 'base64', media_type: img.mediaType, data: img.base64 } },
+      ]),
+      { type: 'text', text: input.user },
+    ];
   const body = {
     model: input.model,
     max_tokens: input.maxOutputTokens,
     system: input.system,
-    messages: [{ role: 'user', content: input.user }],
+    messages: [{ role: 'user', content }],
     output_config: { format: { type: 'json_schema', schema: input.schema }, effort: input.effort },
   };
   const failed = (providerError: string): StructuredCallResult => ({

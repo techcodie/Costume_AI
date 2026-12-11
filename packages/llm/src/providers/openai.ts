@@ -32,6 +32,7 @@ import { recordUsage } from '../spend.js';
 import type { EvalSceneInput } from '../eval-types.js';
 import { defaultProviderName } from '../provider.js';
 import { fakeCompleteJson } from './fake-json.js';
+import { compatCostUsd, completeJsonCompat, readCompatConfig } from './compat.js';
 import {
   ProviderUnavailableError,
   type ExtractOptions,
@@ -452,6 +453,10 @@ export async function completeJson(input: {
   inputTokens: number;
   outputTokens: number;
   costUsd: number | null;
+  /** The model that answered: `input.model` on OpenAI, the compatible service's own id, `fake` for the fake. */
+  model: string;
+  /** Which service answered, for the row that records it. */
+  provider: 'openai' | 'compat' | 'fake';
   providerError?: string;
 }> {
   /*
@@ -472,7 +477,27 @@ export async function completeJson(input: {
    * row; it does not catch the code.
    */
   if (defaultProviderName() === 'fake') {
-    return fakeCompleteJson({ schemaName: input.schemaName });
+    return { ...fakeCompleteJson({ schemaName: input.schemaName }), model: 'fake', provider: 'fake' };
+  }
+  /*
+   * ── LLM_PROVIDER=compat SWITCHES THIS PATH TOO ──
+   *
+   * The looks, span splitting, change detection and garment choices all come
+   * through here, so a studio trying the product on a free compatible key gets
+   * every feature from that key rather than half of them failing for want of
+   * an OpenAI one. The compatible adapter enforces the schema itself (it
+   * cannot rely on strict mode), and its `model` is the service's own id —
+   * which is what the caller records.
+   */
+  if (defaultProviderName() === 'compat') {
+    const r = await completeJsonCompat({
+      system: input.system, user: input.user, schemaName: input.schemaName, schema: input.schema,
+      maxOutputTokens: input.maxOutputTokens, ...(input.signal === undefined ? {} : { signal: input.signal }),
+    });
+    return {
+      json: r.json, inputTokens: r.inputTokens, outputTokens: r.outputTokens, costUsd: r.costUsd,
+      model: r.model, provider: 'compat', ...(r.providerError === undefined ? {} : { providerError: r.providerError }),
+    };
   }
   const key = apiKey();
   const body: Record<string, unknown> = {
@@ -504,7 +529,7 @@ export async function completeJson(input: {
       });
     } catch (error) {
       return {
-        json: null, inputTokens: 0, outputTokens: 0, costUsd: null,
+        json: null, inputTokens: 0, outputTokens: 0, costUsd: null, model: input.model, provider: 'openai',
         providerError: redactSecrets(
           `network: ${error instanceof Error ? error.message : String(error)}`, [key],
         ),
@@ -521,7 +546,7 @@ export async function completeJson(input: {
     const text = await response.text();
     if (!response.ok) {
       return {
-        json: null, inputTokens: 0, outputTokens: 0, costUsd: null,
+        json: null, inputTokens: 0, outputTokens: 0, costUsd: null, model: input.model, provider: 'openai',
         providerError: redactSecrets(`${response.status}: ${text.slice(0, 400)}`, [key]),
       };
     }
@@ -534,7 +559,7 @@ export async function completeJson(input: {
       parsed = JSON.parse(text) as typeof parsed;
     } catch {
       return {
-        json: null, inputTokens: 0, outputTokens: 0, costUsd: null,
+        json: null, inputTokens: 0, outputTokens: 0, costUsd: null, model: input.model, provider: 'openai',
         providerError: 'response was not JSON',
       };
     }
@@ -547,12 +572,33 @@ export async function completeJson(input: {
       : null;
     let json: unknown = null;
     try { json = JSON.parse(content); } catch { /* schema failure, not provider */ }
-    return { json, inputTokens, outputTokens, costUsd };
+    return { json, inputTokens, outputTokens, costUsd, model: input.model, provider: 'openai' };
   }
   return {
-    json: null, inputTokens: 0, outputTokens: 0, costUsd: null,
+    json: null, inputTokens: 0, outputTokens: 0, costUsd: null, model: input.model, provider: 'openai',
     providerError: 'throttled: gave up after 5 attempts',
   };
+}
+
+/**
+ * What a `completeJson` call of this size would cost on the path it will take:
+ * the compatible service's declared price under LLM_PROVIDER=compat, the
+ * OpenAI table otherwise. NULL is UNKNOWN — no price set, or a model with no
+ * row — never zero. The look projection reads this, so the figure it shows
+ * before a run is priced by the same rule as the run.
+ */
+export function completeJsonCostUsd(
+  model: string,
+  tokens: { inputTokens: number; outputTokens: number; cachedInputTokens?: number },
+): number | null {
+  if (defaultProviderName() === 'compat') {
+    try {
+      return compatCostUsd(readCompatConfig().price, tokens.inputTokens, tokens.outputTokens);
+    } catch {
+      return null;
+    }
+  }
+  return isOpenAiModelLocal(model) ? costOf(model, tokens) : null;
 }
 
 function isOpenAiModelLocal(model: string): model is OpenAiModel {

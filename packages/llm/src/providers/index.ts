@@ -2,9 +2,14 @@ import { type LlmProvider, type ProviderName } from '../provider.js';
 import { anthropicProvider } from './anthropic.js';
 import { openaiProvider, SUPPORTED_MODELS, type OpenAiModel } from './openai.js';
 import { makeFakeProvider } from './fake.js';
+import { compatProvider } from './compat.js';
 
-export { anthropicProvider, openaiProvider, makeFakeProvider };
-export { completeJson, costOf, PRICES, SUPPORTED_MODELS, type OpenAiModel } from './openai.js';
+export { anthropicProvider, openaiProvider, compatProvider, makeFakeProvider };
+export {
+  COMPAT_ENV, VisionUnavailableError, compatCostUsd, compatSummary, completeJsonCompat, readCompatConfig,
+  type CompatConfig, type CompatSummary,
+} from './compat.js';
+export { completeJson, completeJsonCostUsd, costOf, PRICES, SUPPORTED_MODELS, type OpenAiModel } from './openai.js';
 export {
   setFakeJsonPlan, fakeJsonPlanInstalled, type FakeDraw, type FakeJsonPlan,
 } from './fake-json.js';
@@ -35,6 +40,8 @@ export function getProvider(name: ProviderName): LlmProvider {
       return anthropicProvider;
     case 'openai':
       return openaiProvider;
+    case 'compat':
+      return compatProvider;
     case 'fake':
       return makeFakeProvider();
   }

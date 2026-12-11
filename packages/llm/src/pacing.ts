@@ -79,12 +79,23 @@ const DEFAULTS: Record<ProviderName, number> = {
    * token-aware limit.
    */
   openai: 1_000,
+  /*
+   * NOT MEASURED: one base URL can be any of several services, each with its
+   * own free-tier limits (Groq's are per model and per minute; Gemini's free
+   * tier is tighter still). 2000ms is 30 requests a minute, under the common
+   * free-tier request caps; COMPAT_MIN_INTERVAL_MS overrides it for a service
+   * whose headers say otherwise. Only the batch extraction is paced — a person
+   * waiting on a reply is not, as with Anthropic's structured calls — and a 429
+   * backs off on the shared ladder either way.
+   */
+  compat: 2_000,
   fake: 0,
 };
 
 const ENV_OVERRIDE: Record<ProviderName, string> = {
   anthropic: 'ANTHROPIC_MIN_INTERVAL_MS',
   openai: 'OPENAI_MIN_INTERVAL_MS',
+  compat: 'COMPAT_MIN_INTERVAL_MS',
   fake: 'FAKE_MIN_INTERVAL_MS',
 };
 
@@ -120,6 +131,9 @@ export function pacingDerivation(provider: ProviderName): string {
     case 'openai':
       return `openai: 500 RPM / 200k TPM read 2026-09-01; tokens bind, not requests; `
         + `${DEFAULTS.openai}ms interval used`;
+    case 'compat':
+      return `compat: an OpenAI-compatible service, limits not measured; ${DEFAULTS.compat}ms interval `
+        + '(30 requests a minute) unless COMPAT_MIN_INTERVAL_MS says otherwise';
     case 'fake':
       return 'fake: no network, no pacing';
   }
