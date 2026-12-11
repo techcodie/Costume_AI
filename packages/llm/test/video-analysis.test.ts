@@ -10,9 +10,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { setFakeJsonPlan } from '../src/providers/fake-json.js';
 import {
-  VIDEO_ANALYSIS, VIDEO_SCRIPT, VIDEO_SCRIPT_FORMATS, VIDEO_SPEAKERS, VIDEO_TRANSCRIPT_CHARS,
-  checkVideoAnalysis, checkVideoScript, checkVideoSpeakers, renderVideoScriptUser, runVideoAnalysis,
-  runVideoScript, runVideoSpeakers, transcriptForModel, videoAnalysisSchema, videoSpeakersSchema, type VideoAnalysisResult,
+  MAX_GARMENT_FRAMES, VIDEO_ANALYSIS, VIDEO_GARMENTS, VIDEO_SCRIPT, VIDEO_SCRIPT_FORMATS, VIDEO_SPEAKERS, VIDEO_TRANSCRIPT_CHARS,
+  checkVideoAnalysis, checkVideoGarments, checkVideoScript, checkVideoSpeakers, renderVideoScriptUser, runVideoAnalysis,
+  runVideoGarments, runVideoScript, runVideoSpeakers, transcriptForModel, videoAnalysisSchema, videoGarmentsSchema, videoSpeakersSchema,
+  type VideoAnalysisResult,
 } from '../src/video-analysis.js';
 
 const TRANSCRIPT = [
@@ -184,5 +185,70 @@ describe('the fake (LLM_PROVIDER unset, outside production)', () => {
     const r = await runVideoSpeakers(TRANSCRIPT);
     expect(r.kind).toBe('refused');
     if (r.kind === 'refused') expect(r.problems).toEqual(['the answer counts 9 speakers and lists 2']);
+  });
+});
+
+describe('video.garments: what a model sees in the frames', () => {
+  const env = { ...process.env };
+  const FRAMES = [
+    { label: 'F1', atMs: 3_000, mediaType: 'image/jpeg' as const, base64: '/9j/AAAA' },
+    { label: 'F2', atMs: 15_500, mediaType: 'image/png' as const, base64: 'iVBORw0K' },
+  ];
+  afterEach(() => { vi.unstubAllGlobals(); process.env = { ...env }; });
+
+  it('refuses an answer that names a frame not sent, gives one twice, or leaves one out', () => {
+    const r = checkVideoGarments({ frames: [
+      { label: 'F1', garments: [{ category: 'Top', type: 'shirt', colour: 'grey', pattern: '', fabric: '' }] },
+      { label: 'f1', garments: [] },
+      { label: 'F9', garments: [] },
+    ] }, ['F1', 'F2']);
+    expect(r).toEqual({ ok: false, problems: ['the answer gives F1 twice', 'frame 3 is labelled "F9", which was not sent', 'the answer leaves out F2'] });
+  });
+
+  it('keeps an empty word as null, so "could not see it" is not an empty string on the page', () => {
+    const r = checkVideoGarments({ frames: [
+      { label: 'F1', garments: [{ category: 'Footwear', type: 'boots', colour: '', pattern: ' ', fabric: 'leather' }] },
+    ] }, ['F1']);
+    expect(r).toEqual({ ok: true, value: { frames: [{ label: 'F1', garments: [{ category: 'Footwear', type: 'boots', colour: null, pattern: null, fabric: 'leather' }] }] } });
+  });
+
+  it('on Anthropic each picture goes as a base64 image block after its label, with the schema of THESE labels', async () => {
+    process.env['LLM_PROVIDER'] = 'anthropic';
+    process.env['ANTHROPIC_API_KEY'] = 'test-key-not-real-0000';
+    const bodies: Record<string, unknown>[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+      return new Response(JSON.stringify({
+        model: 'claude-sonnet-5-5', stop_reason: 'end_turn',
+        content: [{ type: 'text', text: JSON.stringify({ frames: [{ label: 'F1', garments: [] }, { label: 'F2', garments: [] }] }) }],
+        usage: { input_tokens: 2_000, output_tokens: 40 },
+      }), { status: 200 });
+    }));
+    const outcome = await runVideoGarments(FRAMES);
+    expect(outcome.kind).toBe('answered');
+    const body = bodies[0] as { model: string; output_config: unknown; messages: { content: unknown[] }[] };
+    expect(body.model).toBe(VIDEO_GARMENTS.model);
+    expect(body.output_config).toEqual({ format: { type: 'json_schema', schema: videoGarmentsSchema(['F1', 'F2']) }, effort: 'low' });
+    expect(body.messages[0]?.content.slice(0, 2)).toEqual([
+      { type: 'text', text: 'Picture F1:' },
+      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: '/9j/AAAA' } },
+    ]);
+  });
+
+  it('the fake answers every frame by its label and says no model looked', async () => {
+    delete process.env['LLM_PROVIDER'];
+    delete process.env['NODE_ENV'];
+    const outcome = await runVideoGarments(FRAMES);
+    expect(outcome.kind).toBe('answered');
+    if (outcome.kind !== 'answered') return;
+    expect(outcome.call).toMatchObject({ model: 'fake', provider: 'fake', costUsd: 0 });
+    expect(outcome.value.frames.map((f) => f.label)).toEqual(['F1', 'F2']);
+    expect(outcome.value.frames[0]?.garments[0]?.fabric).toBe('FAKE: no model looked');
+  });
+
+  it('takes 1 to MAX_GARMENT_FRAMES frames and throws on anything else, before any call', async () => {
+    await expect(runVideoGarments([])).rejects.toThrow(/1 to 8 frames/);
+    const many = Array.from({ length: MAX_GARMENT_FRAMES + 1 }, (_, i) => ({ ...FRAMES[0], label: `F${i + 1}` }) as (typeof FRAMES)[number]);
+    await expect(runVideoGarments(many)).rejects.toThrow(/given 9/);
   });
 });

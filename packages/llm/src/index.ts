@@ -24,8 +24,11 @@ export { throttlesSoFar } from './pacing.js';
 
 /* Update 5, Prompt 10: research answers and the helper (D13). */
 export * from './capabilities.js';
-/* Sir's 7 December Video Analysis: the analysis, the speaker estimate and the script. */
+/* Sir's 7 December Video Analysis: the analysis, the speaker estimate, the script and the garments in the frames. */
 export * from './video-analysis.js';
+/* One dispatch for the structured calls: fake, Anthropic, or the OpenAI-compatible service. */
+export * from './structured.js';
+export { checkJsonSchema, UncheckableSchema } from './json-schema-check.js';
 export {
-  completeJsonAnthropic, anthropicCostUsd, STRUCTURED_API_VERSION, type Effort, type StructuredCallResult,
+  completeJsonAnthropic, anthropicCostUsd, STRUCTURED_API_VERSION, type Effort,
 } from './providers/anthropic.js';
