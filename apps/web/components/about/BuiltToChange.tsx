@@ -65,7 +65,7 @@ export function BuiltToChange(): React.ReactElement {
           <div className="sv-ab-ey">How the {IDEA_MAP.length} ideas connect</div>
           <h2>One script in, <em>one connected studio</em> out</h2>
           <p className="sv-ql">{CHANGES_LEAD}</p>
-          <PillLink href="/care" gold testId="about-inn-consult">Consult us</PillLink>
+          <PillLink href="/consult/ask" gold testId="about-inn-consult">Consult us</PillLink>
         </div>
         <ChangeCarousel />
       </div>

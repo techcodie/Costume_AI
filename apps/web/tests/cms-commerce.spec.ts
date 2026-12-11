@@ -89,13 +89,15 @@ test('a Consult us request becomes a lead, and his drawer moves its stage', asyn
   test.setTimeout(120_000);
   const org = await seedOrg('commerce-lead');
   await useSession(context, org);
-  await page.goto('/consult/ask');
+  // Sir's 10 December Ask us more books a call (consult-us.spec.ts); a request comes from his other pages, here
+  // Implement AI services: one dossier added, then "Request implementation (1)".
+  await page.goto('/consult/ai');
   await pageReady(page);
-  await page.getByTestId('consult-message').pressSequentially('Do you rent armour for a war film?');
-  await page.getByTestId('consult-name').fill('');
-  await page.getByTestId('consult-name').pressSequentially('Ira Sen');
-  await page.getByTestId('consult-send').click();
-  const sent = page.getByTestId('consult-sent');
+  await page.locator('[data-testid="consult-dossier"][data-service="scene_research"] [data-testid="consult-dossier-add"]').click();
+  await expect(page.getByTestId('consult-ai-send')).toHaveText('Request implementation (1)');
+  await page.getByTestId('consult-ai-name').pressSequentially('Ira Sen');
+  await page.getByTestId('consult-ai-send').click();
+  const sent = page.getByTestId('consult-ai-sent');
   await expect(sent).toBeVisible();
   const requestId = await sent.getAttribute('data-request') ?? '';
   const [lead] = await withOwner((sql) => sql<{ id: string; source: string; stage: string }[]>`

@@ -95,7 +95,7 @@ export function EndBand({ phone }: { phone: string | null }): React.ReactElement
       </div>
       <div className="sv-ab-cta" style={{ justifyContent: 'flex-end' }}>
         <Link className="sv-btn sv-a" href="/sign-in?tab=signup" data-testid="about-register">Register</Link>
-        <Link className="sv-btn sv-gh sv-a" href="/care">Consult us</Link>
+        <Link className="sv-btn sv-gh sv-a" href="/consult/ask" data-testid="about-frame-consult">Consult us</Link>
       </div>
     </div>
   );

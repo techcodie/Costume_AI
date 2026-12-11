@@ -89,12 +89,12 @@ test('Home: his icons model’s three tabs each switch the caption to its own', 
   await expect(page.getByTestId('about-page')).toContainText('Illustrative model. Each icon stands for a costume item, tool or set piece.');
 });
 
-test('Home: his pill buttons go to the map and to Customer care; the problems are statements, uncredited, and the strip moves', async ({ page }) => {
+test('Home: his pill buttons go to the map and to Consult us, Ask us more; the problems are statements, uncredited, and the strip moves', async ({ page }) => {
   await open(page, '/about');
   await expect(page.getByTestId('about-see-map')).toHaveAttribute('href', '#hm-globe');
   await expect(page.getByTestId('about-see-map')).toHaveText('See the global map');
-  await expect(page.getByTestId('about-consult')).toHaveAttribute('href', '/care');
-  await expect(page.getByTestId('about-end-consult')).toHaveAttribute('href', '/care');
+  await expect(page.getByTestId('about-consult')).toHaveAttribute('href', '/consult/ask');
+  await expect(page.getByTestId('about-end-consult')).toHaveAttribute('href', '/consult/ask');
 
   const cards = page.getByTestId('about-gap');
   await expect(cards).toHaveCount(GAPS.length);
@@ -174,7 +174,7 @@ test('Innovations opens with “One script in, one connected studio out”, its 
   await open(page, '/about/innovations');
   const top = page.getByTestId('about-built-to-change');
   await expect(top).toContainText('One script in, one connected studio out');
-  await expect(page.getByTestId('about-inn-consult')).toHaveAttribute('href', '/care');
+  await expect(page.getByTestId('about-inn-consult')).toHaveAttribute('href', '/consult/ask');
   const carousel = page.getByTestId('about-changes');
   await expect(carousel.getByTestId('about-change')).toHaveCount(CHANGES.length);
   await expect(carousel).toHaveAttribute('data-index', '0');
