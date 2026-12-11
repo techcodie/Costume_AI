@@ -61,6 +61,7 @@ const GUEST_ROUTES = [
   // Update 5, Prompt 15d: what is waiting for a guest — a house's proposal (J.2); their own productions only.
   'GET /v1/me/kyc', // 0165 · sir's CMS: the person's own place, phone and KYC, and a page they opened
   'GET /v1/me/place', // 0165 · sir's CMS: the person's own place, phone and KYC, and a page they opened
+  'GET /v1/me/studios', // 0191 · the studio switcher: the person's own memberships, so a guest can switch away too
   'GET /v1/needs-me',
   'GET /v1/notifications',
   'GET /v1/notifications/prefs',
@@ -114,6 +115,7 @@ const GUEST_ROUTES = [
   'POST /v1/invitations/:token/accept',
   'POST /v1/look-reviews/costumes/:costumeId/rounds',
   'POST /v1/me/kyc', // 0165 · sir's CMS: the person's own place, phone and KYC, and a page they opened
+  'POST /v1/me/studios/:orgId/switch',
   'POST /v1/notifications/look-note',
   'POST /v1/notifications/read',
   'POST /v1/portal/house/proposals/:projectId',

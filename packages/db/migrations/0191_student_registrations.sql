@@ -214,3 +214,20 @@ END;
 $$;--> statement-breakpoint
 REVOKE ALL ON FUNCTION app.student_join_link_by_token(text, uuid), app.student_join(text, uuid) FROM PUBLIC;--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION app.student_join_link_by_token(text, uuid), app.student_join(text, uuid) TO costume_app;
+--> statement-breakpoint
+-- ── the studio switcher ──
+--
+-- A sign-in opens on the person's home studio (app.auth_home_org: owner first), so a student who joined a class
+-- through a link is back in their own studio after the next sign-in. The switcher lists every studio they belong
+-- to, and switching mints a session in the chosen one. Memberships are read one studio at a time under RLS, so
+-- the list across studios is this function's: the acting user's own memberships, each studio's id, its name and
+-- their role there — nothing else about any of them. It takes no user argument: it answers only for the acting
+-- user (app.actor() raises when none is set), so no caller can ask about somebody else's studios.
+CREATE OR REPLACE FUNCTION app.my_studios() RETURNS TABLE (org_id uuid, org_name text, role text)
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+  SELECT o.id, o.name, m.role FROM public.memberships m JOIN public.orgs o ON o.id = m.org_id
+  WHERE m.user_id = app.actor()
+  ORDER BY o.name, o.id
+$$;--> statement-breakpoint
+REVOKE ALL ON FUNCTION app.my_studios() FROM PUBLIC;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION app.my_studios() TO costume_app;
