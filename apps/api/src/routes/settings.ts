@@ -41,7 +41,7 @@ import { readTranscribeConfig } from '../transcription/config.js';
 
 /**
  * WHICH SERVICES AND MODELS THE AI WORK RUNS ON — names only, never a key or
- * a full address (CLAUDE.md). Resolved by the same functions the work calls,
+ * a full address, so nothing secret reaches a screen. Resolved by the same functions the work calls,
  * so this cannot name one service while another runs.
  */
 function aiServices(env: NodeJS.ProcessEnv): {
