@@ -115,7 +115,8 @@ test.describe('every role, in the teacher\'s frame', () => {
  * menu, so a student's, a freelancer's or a guest's Close on Content Studio or Operations opened "Not part of your
  * account" (the 12 December crawl). These pages each sit in one of his sections and draw a Close for every account.
  */
-const CLOSE_FROM = ['/content', '/reports', '/vendors', '/merchandise', '/discussion'];
+// /discussion is left out: its rooms draw their own bare frame, with no ✕ Close at all.
+const CLOSE_FROM = ['/content', '/reports', '/vendors', '/merchandise'];
 for (const role of ROLES) {
   test(`${role.name}: ✕ Close goes to a section this account has, or home`, async ({ browser }) => {
     const who = await accountFor(role);
