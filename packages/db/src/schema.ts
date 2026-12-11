@@ -6243,7 +6243,16 @@ export const referenceBoards = pgTable('reference_boards', {
   createdBy: uuid('created_by').notNull(),
   createdAt,
   updatedAt,
-});
+  /** 0193 · the Pinterest board it was last imported from: its id, its name then, and when. All three or none. */
+  pinterestBoardId: text('pinterest_board_id'),
+  pinterestBoardName: text('pinterest_board_name'),
+  pinterestImportedAt: timestamp('pinterest_imported_at', { withTimezone: true }),
+}, (t) => [
+  check('reference_boards_pinterest_whole', sql`(${t.pinterestBoardId} is null and ${t.pinterestBoardName} is null and ${t.pinterestImportedAt} is null)
+    or (${t.pinterestBoardId} is not null and ${t.pinterestBoardName} is not null and ${t.pinterestImportedAt} is not null
+      and ${t.pinterestBoardId} ~ '^[0-9]{1,25}$'
+      and btrim(${t.pinterestBoardName}) <> '' and length(${t.pinterestBoardName}) <= 200)`),
+]);
 
 /** 0141 — an uploaded picture or a Pinterest pin on a reference board, with its points and adjusted look. */
 export const referenceBoardItems = pgTable('reference_board_items', {
@@ -6271,7 +6280,63 @@ export const referenceBoardItems = pgTable('reference_board_items', {
   /** 0178 · sir's 7 December board: a remark on the enlarged pin, and its place (1–4) in Plan your mood board. */
   remark: text('remark'),
   planSlot: smallint('plan_slot'),
-});
+  /** 0193 · the Pinterest pin it was imported as (one pin once per board), or the generated picture it was saved from. */
+  pinterestPinId: text('pinterest_pin_id'),
+  generationId: uuid('generation_id').references((): AnyPgColumn => imageGenerations.id, { onDelete: 'restrict' }),
+}, (t) => [
+  uniqueIndex('reference_board_items_pin_once').on(t.boardId, t.pinterestPinId).where(sql`${t.pinterestPinId} is not null`),
+  uniqueIndex('reference_board_items_generation_once').on(t.boardId, t.generationId).where(sql`${t.generationId} is not null`),
+  check('reference_board_items_pinterest_pin_whole', sql`${t.pinterestPinId} is null
+    or (${t.pinterestPinId} ~ '^[0-9]{1,25}$' and ${t.kind} is not null and ${t.kind} = 'pin' and ${t.fileId} is not null
+      and ${t.pinConsentedAt} is not null
+      and ${t.pinUrl} is not null and ${t.pinUrl} = 'https://www.pinterest.com/pin/' || ${t.pinterestPinId} || '/')`),
+  check('reference_board_items_generation_whole', sql`${t.generationId} is null
+    or (${t.kind} is not null and ${t.kind} = 'image' and ${t.fileId} is not null and ${t.pinterestPinId} is null)`),
+]);
+
+/** 0193 — his plan sheet's seven typed fields, the mood board's name and its prompt as last saved; one per board. */
+export const referenceBoardPlans = pgTable('reference_board_plans', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  boardId: uuid('board_id').notNull().references(() => referenceBoards.id, { onDelete: 'cascade' }),
+  /** "character / scene" */
+  madeFor: text('made_for'),
+  model: text('model'),
+  fabric: text('fabric'),
+  lining: text('lining'),
+  colour: text('colour'),
+  features: text('features'),
+  origin: text('origin'),
+  name: text('name'),
+  prompt: text('prompt'),
+  updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  unique('reference_board_plans_one_per_board').on(t.boardId),
+  check('reference_board_plans_fields_usable', sql`(${t.madeFor} is null or (btrim(${t.madeFor}) <> '' and length(${t.madeFor}) <= 200))
+    and (${t.model} is null or (btrim(${t.model}) <> '' and length(${t.model}) <= 200))
+    and (${t.fabric} is null or (btrim(${t.fabric}) <> '' and length(${t.fabric}) <= 200))
+    and (${t.lining} is null or (btrim(${t.lining}) <> '' and length(${t.lining}) <= 200))
+    and (${t.colour} is null or (btrim(${t.colour}) <> '' and length(${t.colour}) <= 200))
+    and (${t.features} is null or (btrim(${t.features}) <> '' and length(${t.features}) <= 1000))
+    and (${t.origin} is null or (btrim(${t.origin}) <> '' and length(${t.origin}) <= 200))`),
+  check('reference_board_plans_name_usable', sql`${t.name} is null or (btrim(${t.name}) <> '' and length(${t.name}) <= 120)`),
+  check('reference_board_plans_prompt_usable', sql`${t.prompt} is null or (btrim(${t.prompt}) <> '' and length(${t.prompt}) <= 8000)`),
+]);
+
+/** 0193 — a picture drawn from a board's plan: the `image_generations` receipt, linked to the board it was drawn for. */
+export const referenceBoardGenerations = pgTable('reference_board_generations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  boardId: uuid('board_id').notNull().references(() => referenceBoards.id, { onDelete: 'cascade' }),
+  generationId: uuid('generation_id').notNull().references((): AnyPgColumn => imageGenerations.id, { onDelete: 'restrict' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  unique('reference_board_generations_one_board').on(t.generationId),
+  index('reference_board_generations_board').on(t.boardId, t.createdAt, t.id),
+]);
 
 /*
  * 0142 — the Measurement Library as the teacher drew it (27 November 2026). A
