@@ -16,7 +16,7 @@ import {
   type AskGuide, type ResearchSourceInput,
 } from '../src/capabilities.js';
 import { STRUCTURED_API_VERSION, completeJsonAnthropic } from '../src/providers/anthropic.js';
-import { videoAnalysisSchema, videoScriptSchema, videoSpeakersSchema } from '../src/video-analysis.js';
+import { videoAnalysisSchema, videoGarmentsSchema, videoScriptSchema, videoSpeakersSchema } from '../src/video-analysis.js';
 
 const SOURCES: ResearchSourceInput[] = [
   { label: 'S1', kind: 'Glossary', title: 'Khadi', text: 'Hand-spun, hand-woven cotton.' },
@@ -62,6 +62,7 @@ describe('the schemas use only what structured output accepts', () => {
     ['video_analysis', videoAnalysisSchema()],
     ['video_speakers', videoSpeakersSchema()],
     ['video_script', videoScriptSchema()],
+    ['video_garments', videoGarmentsSchema(['F1', 'F2'])],
   ])('%s', (_name, schema) => {
     const found: string[] = [];
     walk(schema, '$', found);

@@ -290,11 +290,11 @@ export function craftPromptFor(item: string): string {
  * new object, because the model's answer is a draw and the second one is a
  * different image. The row is the record; the key is only storage.
  */
-export function imageStorageKey(orgId: string, scriptId: string, prompt: string): string {
+export function imageStorageKey(orgId: string, scriptId: string, prompt: string, ext: 'png' | 'jpg' = 'png'): string {
   const digest = createHash('sha256')
     .update(`${scriptId}\n${prompt}\n${Date.now()}\n${Math.random()}`)
     .digest('hex');
-  return `orgs/${orgId}/scripts/${scriptId}/garments/${digest}.png`;
+  return `orgs/${orgId}/scripts/${scriptId}/garments/${digest}.${ext}`;
 }
 
 export class ImageSpendCeiling extends Error {

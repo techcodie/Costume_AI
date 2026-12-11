@@ -32,6 +32,10 @@ import process from 'node:process';
 
 import { imageCostUsd, imageSplitCostUsd, IMAGE_MODEL, IMAGE_QUALITY, IMAGE_SIZE } from './garment-image.js';
 import { fakeBriefImage, fakeGarmentImage, fakeImagesInstalled, FakeImageRefused } from './fake-image.js';
+import { pictureType } from './picture-type.js';
+
+/** Who draws: OpenAI's image API, Cloudflare Workers AI, or the fake (never under production). */
+export type ImageProviderName = 'openai' | 'cloudflare' | 'fake';
 
 export interface GeneratedImage {
   bytes: Uint8Array;
@@ -39,18 +43,166 @@ export interface GeneratedImage {
   outputTokens: number;
   /** NULL is UNKNOWN — a model with no price on file. Never zero. */
   costUsd: number | null;
+  /** The model that drew it, as recorded and labelled: `gpt-image-2`, `@cf/black-forest-labs/flux-1-schnell`, `fake-image`. */
+  model: string;
+  provider: ImageProviderName;
+  /** What the bytes ARE, read from them: OpenAI sends PNG, Cloudflare's FLUX sends JPEG. */
+  contentType: 'image/png' | 'image/jpeg';
 }
 
 export class ImageProviderUnavailable extends Error {
-  constructor() {
+  constructor(message?: string) {
     super(
-      'No image provider key is configured. Set IMAGE_API_KEY (or OPENAI_API_KEY). '
+      message
+      ?? 'No image provider key is configured. Set IMAGE_API_KEY (or OPENAI_API_KEY), or '
+      + 'IMAGE_PROVIDER=cloudflare with CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AI_TOKEN. '
       + 'For tests, IMAGE_PROVIDER=fake answers the same shape without spending — '
       + 'it validates the plumbing, never the picture, and refuses to run under '
       + 'NODE_ENV=production.',
     );
     this.name = 'ImageProviderUnavailable';
   }
+}
+
+/**
+ * The provider in use CANNOT do what was asked — draw from a reference
+ * picture, or draw at a size it does not draw. Said in words, before anything
+ * is sent or spent: an honest "this service cannot" beats a picture that
+ * ignored the reference and looks like it honoured it.
+ */
+export class ImageCapabilityMissing extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ImageCapabilityMissing';
+  }
+}
+
+/* ── which provider ──────────────────────────────────────────────────────── */
+
+/**
+ * IMAGE_PROVIDER, read each call: `fake` (never under production), `cloudflare`,
+ * or `openai` (the default, and what an empty value means).
+ *
+ * AN UNKNOWN VALUE IS REFUSED, not read as the default. A typo of `cloudflare`
+ * that fell through to OpenAI would bill the OpenAI key somebody set for
+ * something else — failing closed on money, as LLM_PROVIDER does.
+ */
+export function imageProviderName(env: NodeJS.ProcessEnv = process.env): ImageProviderName {
+  if (fakeImagesInstalled()) return 'fake';
+  const raw = (env['IMAGE_PROVIDER'] ?? '').trim().toLowerCase();
+  if (raw === '' || raw === 'openai' || raw === 'fake') return 'openai';
+  if (raw === 'cloudflare') return 'cloudflare';
+  throw new ImageProviderUnavailable(`IMAGE_PROVIDER is set to a provider this app does not know. Use openai or cloudflare (or fake, for tests).`);
+}
+
+/** The model a provider draws with, for a label before anything is drawn (settings). */
+export function imageModelFor(name: ImageProviderName, env: NodeJS.ProcessEnv = process.env): string {
+  switch (name) {
+    case 'fake': return 'fake-image';
+    case 'openai': return IMAGE_MODEL;
+    case 'cloudflare': return (env['CLOUDFLARE_IMAGE_MODEL'] ?? '').trim() || CLOUDFLARE_DEFAULT_IMAGE_MODEL;
+  }
+}
+
+/* ── Cloudflare Workers AI ───────────────────────────────────────────────── */
+
+/**
+ * FLUX.1 [schnell] on Workers AI. Its documented output is
+ * `{ result: { image: <base64 JPEG> } }`; its input `prompt` (at most 2,048
+ * characters) and `steps` (default 4, at most 8). It takes no reference
+ * picture and no size, so an edit and a 2048 picture are refused before the
+ * call ({@link ImageCapabilityMissing}).
+ *
+ * Read from Cloudflare's model page, not from a live call: no token exists on
+ * the machine this was written on. The response is therefore parsed by what
+ * it IS rather than trusted to be what was documented — a JSON body with a
+ * base64 `result.image`, or the raw bytes some other Workers AI image models
+ * send — and the bytes' own signature says PNG or JPEG.
+ */
+export const CLOUDFLARE_DEFAULT_IMAGE_MODEL = '@cf/black-forest-labs/flux-1-schnell';
+/** FLUX.1 [schnell]'s documented prompt limit. */
+export const CLOUDFLARE_MAX_PROMPT = 2_048;
+/** What it draws, measured off the bytes it returns rather than assumed — the callers check. */
+export const CLOUDFLARE_DRAWS_PX = 1024;
+
+interface CloudflareConfig { accountId: string; token: string; model: string; base: string; priceUsd: number | null }
+
+function cloudflareConfig(env: NodeJS.ProcessEnv = process.env): CloudflareConfig {
+  const missing = ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_AI_TOKEN'].filter((n) => (env[n] ?? '').trim() === '');
+  if (missing.length > 0) {
+    throw new ImageProviderUnavailable(`IMAGE_PROVIDER=cloudflare needs ${missing.join(' and ')}, which ${missing.length === 1 ? 'is' : 'are'} not set.`);
+  }
+  /*
+   * A PRICE PER PICTURE, OR UNKNOWN. Workers AI bills in "neurons" against a
+   * daily free allocation, and what one picture costs depends on the model and
+   * its steps; this app holds no table for it. So with no price set, every
+   * picture's cost is NULL ("cost unknown"), never 0. A free allocation is
+   * DECLARED with CLOUDFLARE_IMAGE_PRICE_USD=0.
+   */
+  const rawPrice = (env['CLOUDFLARE_IMAGE_PRICE_USD'] ?? '').trim();
+  let priceUsd: number | null = null;
+  if (rawPrice !== '') {
+    priceUsd = Number(rawPrice);
+    if (!Number.isFinite(priceUsd) || priceUsd < 0) {
+      throw new ImageProviderUnavailable('CLOUDFLARE_IMAGE_PRICE_USD is not a number of US dollars a picture (0 or more).');
+    }
+  }
+  return {
+    accountId: (env['CLOUDFLARE_ACCOUNT_ID'] ?? '').trim(),
+    token: (env['CLOUDFLARE_AI_TOKEN'] ?? '').trim(),
+    model: imageModelFor('cloudflare', env),
+    // Tests point this at a local stand-in; production never sets it.
+    base: ((env['CLOUDFLARE_API_BASE'] ?? '').trim() || 'https://api.cloudflare.com/client/v4').replace(/\/+$/, ''),
+    priceUsd,
+  };
+}
+
+/** Never print a token: a body that echoes it back has it masked before it is kept anywhere. */
+const mask = (text: string, token: string): string => (token.length >= 8 ? text.split(token).join(`****${token.slice(-4)}`) : text);
+
+/**
+ * One picture from Workers AI, or NULL when the service returned none.
+ * A refused token is `ImageProviderUnavailable` (it is a setting, not a bad
+ * picture); a prompt over the model's limit is `ImageCapabilityMissing`.
+ */
+async function drawCloudflare(prompt: string): Promise<GeneratedImage | null> {
+  const c = cloudflareConfig();
+  if (prompt.length > CLOUDFLARE_MAX_PROMPT) {
+    throw new ImageCapabilityMissing(`Cloudflare's image model reads at most ${CLOUDFLARE_MAX_PROMPT.toLocaleString('en-GB')} characters of description; this one is ${prompt.length.toLocaleString('en-GB')}. Shorten it.`);
+  }
+  const response = await fetch(`${c.base}/accounts/${encodeURIComponent(c.accountId)}/ai/run/${c.model}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${c.token}` },
+    body: JSON.stringify({ prompt }),
+  });
+  if (response.status === 401 || response.status === 403) {
+    await response.text().catch(() => '');
+    throw new ImageProviderUnavailable(mask(`Cloudflare refused the token (HTTP ${response.status}): check CLOUDFLARE_AI_TOKEN and CLOUDFLARE_ACCOUNT_ID.`, c.token));
+  }
+  if (!response.ok) {
+    await response.text().catch(() => '');
+    return null;
+  }
+  let bytes: Uint8Array | null = null;
+  if ((response.headers.get('content-type') ?? '').startsWith('image/')) {
+    bytes = new Uint8Array(await response.arrayBuffer());
+  } else {
+    const body = await response.json().catch(() => null) as { result?: { image?: unknown }; success?: unknown } | null;
+    const encoded = body?.result?.image;
+    if (body?.success !== false && typeof encoded === 'string' && encoded !== '') bytes = new Uint8Array(Buffer.from(encoded, 'base64'));
+  }
+  if (bytes === null) return null;
+  const contentType = pictureType(bytes);
+  if (contentType === null) return null;
+  return { bytes, inputTokens: 0, outputTokens: 0, costUsd: c.priceUsd, model: c.model, provider: 'cloudflare', contentType };
+}
+
+/** Refuse a reference picture on Cloudflare, before anything is sent. */
+function noEditsOnCloudflare(model: string): never {
+  throw new ImageCapabilityMissing(
+    `The image service set up here (Cloudflare, ${model}) draws from words only and cannot take a reference picture, so nothing was drawn or spent. `
+    + 'Draw from the words alone, or use OpenAI images (IMAGE_PROVIDER=openai) for pictures that follow a reference.',
+  );
 }
 
 /** The provider's safety system refused the request (OpenAI `moderation_blocked`); no picture, nothing to retry as-is. */
@@ -68,7 +220,8 @@ export class ImageRefused extends Error {
  * second key nobody has set would make the feature unreachable for no benefit.
  */
 function apiKey(): string {
-  const key = (process.env['IMAGE_API_KEY'] ?? process.env['OPENAI_API_KEY'] ?? '').trim();
+  // Blank is unset: the production compose passes IMAGE_API_KEY through empty when it is not set.
+  const key = (process.env['IMAGE_API_KEY'] ?? '').trim() || (process.env['OPENAI_API_KEY'] ?? '').trim();
   if (key === '') throw new ImageProviderUnavailable();
   return key;
 }
@@ -112,6 +265,7 @@ export async function editGarmentImage(
     }
     return fakeGarmentImage(prompt);
   }
+  if (imageProviderName() === 'cloudflare') noEditsOnCloudflare(imageModelFor('cloudflare'));
   const form = new FormData();
   form.append('model', IMAGE_MODEL);
   form.append('prompt', prompt);
@@ -147,6 +301,7 @@ export async function editGarmentImage(
     inputTokens,
     outputTokens,
     costUsd: imageCostUsd(inputTokens, outputTokens),
+    model: IMAGE_MODEL, provider: 'openai', contentType: 'image/png',
   };
 }
 
@@ -160,6 +315,7 @@ export async function generateGarmentImage(prompt: string): Promise<GeneratedIma
    * rather than run.
    */
   if (fakeImagesInstalled()) return fakeGarmentImage(prompt);
+  if (imageProviderName() === 'cloudflare') return drawCloudflare(prompt);
   const response = await fetch('https://api.openai.com/v1/images/generations', {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey()}` },
@@ -188,6 +344,7 @@ export async function generateGarmentImage(prompt: string): Promise<GeneratedIma
      * every image. The bill is what the provider says it is.
      */
     costUsd: imageCostUsd(inputTokens, outputTokens),
+    model: IMAGE_MODEL, provider: 'openai', contentType: 'image/png',
   };
 }
 
@@ -208,9 +365,17 @@ export async function drawBriefImage(input: {
   prompt: string;
   size: '1024x1024' | '2048x2048';
   reference: { bytes: Uint8Array; filename: string; contentType: string } | null;
-}): Promise<(GeneratedImage & { model: string }) | null> {
+}): Promise<GeneratedImage | null> {
   const px = input.size === '2048x2048' ? 2048 : 1024;
-  if (fakeImagesInstalled()) return { ...fakeBriefImage(input.prompt, px, input.reference?.bytes ?? null), model: 'fake-image' };
+  if (fakeImagesInstalled()) return fakeBriefImage(input.prompt, px, input.reference?.bytes ?? null);
+  if (imageProviderName() === 'cloudflare') {
+    const model = imageModelFor('cloudflare');
+    if (input.reference !== null) noEditsOnCloudflare(model);
+    if (px !== CLOUDFLARE_DRAWS_PX) {
+      throw new ImageCapabilityMissing(`The image service set up here (Cloudflare, ${model}) draws ${CLOUDFLARE_DRAWS_PX} px pictures only, so nothing was drawn or spent. Choose 1024 or 512.`);
+    }
+    return drawCloudflare(input.prompt);
+  }
   const key = apiKey();
   let response: Response;
   if (input.reference === null) {
@@ -252,5 +417,7 @@ export async function drawBriefImage(input: {
       outputTokens,
     }),
     model: IMAGE_MODEL,
+    provider: 'openai',
+    contentType: 'image/png',
   };
 }

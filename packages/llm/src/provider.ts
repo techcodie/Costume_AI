@@ -14,11 +14,14 @@
 import type { EvalSceneInput, CostumeExtraction } from './eval-types.js';
 
 /**
- * `anthropic` ships. `openai` is what we currently test against. `fake` is the
- * test double and is NOT a vendor — it exists so everything above the adapter
- * layer is testable with no key and no network.
+ * `anthropic` ships. `openai` is what we currently test against. `compat` is
+ * any service that speaks OpenAI's chat completions at a base URL of its own —
+ * Groq, Google Gemini's OpenAI endpoint, OpenRouter, xAI — configured wholly
+ * by LLM_BASE_URL, LLM_MODEL and LLM_API_KEY (providers/compat.ts). `fake` is
+ * the test double and is NOT a vendor — it exists so everything above the
+ * adapter layer is testable with no key and no network.
  */
-export type ProviderName = 'anthropic' | 'openai' | 'fake';
+export type ProviderName = 'anthropic' | 'openai' | 'compat' | 'fake';
 
 /**
  * Every provider name, as VALUES rather than as a type.
@@ -30,7 +33,7 @@ export type ProviderName = 'anthropic' | 'openai' | 'fake';
  * check driven by a hand-maintained array silently stops covering the thing
  * you just added, which is the failure it exists to prevent.
  */
-const PROVIDER_NAMES: Record<ProviderName, true> = { anthropic: true, openai: true, fake: true };
+const PROVIDER_NAMES: Record<ProviderName, true> = { anthropic: true, openai: true, compat: true, fake: true };
 export const ALL_PROVIDER_NAMES = Object.keys(PROVIDER_NAMES) as ProviderName[];
 
 /** Everything a run needs to be reproducible and attributable. */
@@ -207,7 +210,7 @@ export interface LlmProvider {
  */
 export function defaultProviderName(env: NodeJS.ProcessEnv = process.env): ProviderName {
   const explicit = env['LLM_PROVIDER'];
-  if (explicit === 'anthropic' || explicit === 'openai' || explicit === 'fake') {
+  if (explicit === 'anthropic' || explicit === 'openai' || explicit === 'compat' || explicit === 'fake') {
     return explicit;
   }
   return env['NODE_ENV'] === 'production' ? 'anthropic' : 'fake';

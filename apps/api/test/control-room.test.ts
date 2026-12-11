@@ -21,6 +21,7 @@ import postgres from 'postgres';
 
 import { migrate, resetSchema } from '@costume/db';
 
+import { presenceFrom, serviceConfigured } from '../src/admin/connections.js';
 import { ARCHIVED_SENTENCE, buildServer } from '../src/app.js';
 import { CONTROL_REFUSED, TYPE_THE_NAME } from '../src/routes/org-console.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
@@ -276,5 +277,31 @@ describe('the control room writes the activity log (Prompt 15e), in each change�
     expect(events.length).toBeGreaterThanOrEqual(4);
     expect(events.find((e) => e.identity === who.leaving)?.removed).toBe(true);
     expect(events.find((e) => e.identity === who.admin)).toMatchObject({ removed: false, label: 'Person admin' });
+  });
+});
+
+describe('which services are set up — free and cheap providers (read by name only)', () => {
+  const none = { mail: false, razorpay: false, stock: false, freepik: false, redis: false };
+  it('AI text follows LLM_PROVIDER: compat needs all three of its variables, otherwise Anthropic’s key', () => {
+    const compat = { LLM_BASE_URL: 'https://api.groq.com/openai/v1', LLM_MODEL: 'llama-3.3-70b-versatile', LLM_API_KEY: 'k' };
+    expect(serviceConfigured(presenceFrom({ ...compat, LLM_PROVIDER: 'compat' }, none), 'aiText')).toBe(true);
+    expect(serviceConfigured(presenceFrom({ ...compat, LLM_PROVIDER: 'compat', LLM_MODEL: '' }, none), 'aiText')).toBe(false);
+    // The compatible service set up, but not chosen: text still runs on Anthropic, which is not.
+    expect(serviceConfigured(presenceFrom(compat, none), 'aiText')).toBe(false);
+    expect(serviceConfigured(presenceFrom({ ANTHROPIC_API_KEY: 'k' }, none), 'aiText')).toBe(true);
+  });
+
+  it('AI images on Cloudflare need its account and token, and not an OpenAI key', () => {
+    expect(serviceConfigured(presenceFrom({ IMAGE_PROVIDER: 'cloudflare', CLOUDFLARE_ACCOUNT_ID: 'a', CLOUDFLARE_AI_TOKEN: 't' }, none), 'aiImages')).toBe(true);
+    expect(serviceConfigured(presenceFrom({ IMAGE_PROVIDER: 'cloudflare', OPENAI_API_KEY: 'k' }, none), 'aiImages')).toBe(false);
+    expect(serviceConfigured(presenceFrom({ OPENAI_API_KEY: 'k' }, none), 'aiImages')).toBe(true);
+  });
+
+  it('transcription on another service needs its own model and key; the fake transcriber is never set up', () => {
+    const groq = { TRANSCRIBE_BASE_URL: 'https://api.groq.com/openai/v1', TRANSCRIBE_MODEL: 'whisper-large-v3-turbo' };
+    expect(serviceConfigured(presenceFrom({ ...groq, TRANSCRIBE_API_KEY: 'k' }, none), 'transcription')).toBe(true);
+    expect(serviceConfigured(presenceFrom({ ...groq, OPENAI_API_KEY: 'k' }, none), 'transcription')).toBe(false);
+    expect(serviceConfigured(presenceFrom({ OPENAI_API_KEY: 'k' }, none), 'transcription')).toBe(true);
+    expect(serviceConfigured(presenceFrom({ TRANSCRIBE_PROVIDER: 'fake' }, none), 'transcription')).toBe(false);
   });
 });

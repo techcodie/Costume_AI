@@ -27,7 +27,7 @@ import { AnalyseTab, HowTab } from './VaAnalyse';
 import { BoardsTab, CostumesTab, MoodTab, NamesTab, WishTab } from './VaCurate';
 import { ScriptTab } from './VaScript';
 
-export type RunKey = 'an' | 'spk' | 'scr';
+export type RunKey = 'an' | 'spk' | 'scr' | 'gar';
 type Busy = 'save' | 'del' | 'open' | 'import' | 'curate' | 'frame' | 'all' | RunKey;
 type Method = 'POST' | 'PUT' | 'DELETE';
 
@@ -172,7 +172,7 @@ export function VideoAnalysisApp({ initialItems, initial, initialCuration, missi
     const row = given ?? (saved === null || dirty ? await save() : saved);
     if (row === null) { setProblem(k, 'Not run: the analysis could not be saved first.'); return false; }
     flag(k, true);
-    const path = k === 'an' ? 'analyse' : k === 'spk' ? 'speakers' : 'script';
+    const path = k === 'an' ? 'analyse' : k === 'spk' ? 'speakers' : k === 'gar' ? 'garments' : 'script';
     const r = await call<{ analysis: SavedAnalysis }>(`/${row.id}/${path}`, 'POST', k === 'scr' ? opts : {});
     flag(k, false);
     if (!r.ok) { setProblem(k, r.message); return false; }

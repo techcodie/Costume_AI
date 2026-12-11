@@ -12,7 +12,7 @@
  * after the number reaches a panel is not a guard.
  */
 import {
-  checkLook, completeJson, costOf, currentUsage, estimateTokens, isOpenAiModel,
+  checkLook, completeJson, completeJsonCostUsd, currentUsage, defaultProviderName, estimateTokens,
   LOOK_JSON_SCHEMA, LOOK_PROMPT_VERSION, LOOK_SYSTEM_PROMPT, MAX_OUTFIT_ITEMS,
   MEASURED_OUTPUT_TOKENS_PER_SCENE, renderLook,
 } from '@costume/llm';
@@ -89,10 +89,9 @@ export async function projectLooks(
     draws: LOOK_DRAWS,
     inputTokens,
     outputTokens,
-    // Null for a model with no price on file. UNKNOWN, never free.
-    costUsd: isOpenAiModel(input.model)
-      ? costOf(input.model, { inputTokens, outputTokens })
-      : null,
+    // Null for a model with no price on file, or a compatible service with no
+    // price declared. UNKNOWN, never free.
+    costUsd: completeJsonCostUsd(input.model, { inputTokens, outputTokens }),
   };
 }
 
@@ -305,7 +304,7 @@ export async function runLooks(
 
   const run: LookRun = {
     costumes: costumes.length, skipped: 0, called: 0, ok: 0, invalid: 0, failed: 0,
-    inputTokens: 0, outputTokens: 0, costUsd: isOpenAiModel(input.model) ? 0 : null,
+    inputTokens: 0, outputTokens: 0, costUsd: completeJsonCostUsd(input.model, { inputTokens: 0, outputTokens: 0 }),
     truncatedChars: 0, violations: [], withRefusedDraw: 0, refusedEveryDraw: 0,
   };
 
@@ -543,7 +542,7 @@ async function writeLook(
     ) values (
       ${input.orgId}::uuid, ${input.scriptId}::uuid, ${costume.id}, ${costume.character},
       ${tx.array(row.sceneRowIds)}, ${tx.json(row.items as never)}, ${row.notes},
-      ${row.confidence}, 'openai', ${input.model}, ${LOOK_PROMPT_VERSION},
+      ${row.confidence}, ${defaultProviderName() === 'compat' ? 'compat' : 'openai'}, ${input.model}, ${LOOK_PROMPT_VERSION},
       ${row.inputTokens}, ${row.outputTokens}, ${row.costUsd},
       ${row.truncatedChars}, ${row.status}, ${tx.json(row.violations as never)},
       ${row.draws}, ${row.refusedDraws},

@@ -316,7 +316,7 @@ export const GUIDES: Readonly<Record<string, Guide>> = {
   },
   "ai-research": {
     "purpose": "Ask a question of everything you keep, and save what it finds where it belongs.",
-    "about": "Your question is matched, word by word, against your glossary, knowledge base, saved links, research notes and inspiration board, and what it finds is shown with where it lives. An answer can then be written from those sources by Claude Sonnet 5.5, citing each one, and every answer says so. Save & tag puts it in your Costume AI Research folder, tagged to the pages and productions it is about. The same panel opens from the Menu bar on every page.",
+    "about": "Your question is matched, word by word, against your glossary, knowledge base, saved links, research notes and inspiration board, and what it finds is shown with where it lives. An answer can then be written from those sources by the studio’s AI model, citing each one, and every answer names the model that wrote it. Save & tag puts it in your Costume AI Research folder, tagged to the pages and productions it is about. The same panel opens from the Menu bar on every page.",
     "steps": [
       "Ask a question: the words of four letters or more are what it matches.",
       "Open what was found, write an answer from it, or search the web for more.",

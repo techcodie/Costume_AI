@@ -7,7 +7,9 @@
  *     once; a check that flaps cannot mail again within 30 minutes;
  *   - a service with no credentials reads "not set up" and opens nothing;
  *   - a provider is asked only for its list, authenticated, and its key is
- *     never in a detail;
+ *     never in a detail — the OpenAI-compatible text service (LLM_BASE_URL,
+ *     0194's llm_compat) at `<base>/models`, named by its missing variables
+ *     until all three are set;
  *   - GET /healthz answers from the latest rows plus a live database ping,
  *     with states only.
  */
@@ -127,9 +129,11 @@ describe('services with no credentials', () => {
     let last: { key: string; state: string }[] = [];
     for (let i = 0; i < 3; i += 1) last = await r.runOnce(new Date(t.getTime() + i * 300_000));
     const states = Object.fromEntries(last.map((x) => [x.key, x.state]));
-    expect(states).toMatchObject({ anthropic: 'not_set_up', openai: 'not_set_up', razorpay: 'not_set_up', smtp: 'not_set_up', mail_outbox: 'not_set_up', backups: 'not_set_up' });
+    expect(states).toMatchObject({ anthropic: 'not_set_up', openai: 'not_set_up', llm_compat: 'not_set_up', razorpay: 'not_set_up', smtp: 'not_set_up', mail_outbox: 'not_set_up', backups: 'not_set_up' });
+    const [compat] = await owner<{ detail: string | null }[]>`select detail from health_checks where check_key = 'llm_compat' and checked_at = ${new Date(t.getTime() + 600_000)}`;
+    expect(compat?.detail).toBe('LLM_BASE_URL, LLM_MODEL, LLM_API_KEY are not set.');
     expect(states).toMatchObject({ database: 'ok', storage: 'ok', jobs: 'ok', redis: 'ok' });
-    const incidents = await owner<{ check_key: string }[]>`select distinct check_key from health_incidents where check_key in ('anthropic','openai','razorpay','smtp','mail_outbox','backups')`;
+    const incidents = await owner<{ check_key: string }[]>`select distinct check_key from health_incidents where check_key in ('anthropic','openai','llm_compat','razorpay','smtp','mail_outbox','backups')`;
     expect(incidents).toEqual([]);
     await r.stop();
   });
@@ -164,7 +168,42 @@ describe('GET /healthz', () => {
     // The providers' last run above refused, so it is not ok, and says which.
     expect(r.statusCode).toBe(503);
     expect(body.failing.sort()).toEqual(['anthropic', 'openai']);
-    expect(body.checks.length).toBe(10);
+    expect(body.checks.length).toBe(11);
     expect(r.body).not.toContain('refused: HTTP');
+  });
+});
+
+// After /healthz, which reads the providers' last run: these runs record their own rows.
+describe('the OpenAI-compatible text service (LLM_PROVIDER=compat)', () => {
+  const COMPAT_KEY = 'gsk-test-health-compat-NOT-REAL';
+  const detailAt = async (at: Date): Promise<string | null | undefined> =>
+    (await owner<{ detail: string | null }[]>`select detail from health_checks where check_key = 'llm_compat' and checked_at = ${at}`)[0]?.detail;
+
+  it('is asked for <base>/models with its own key as Bearer, and a refusal fails without the key in the detail', async () => {
+    const env = { LLM_BASE_URL: `${origin}/openai/v1/`, LLM_MODEL: 'llama-3.3-70b-versatile', LLM_API_KEY: COMPAT_KEY };
+    const r = runner(REDIS_UP, env);
+    const t = new Date('2026-11-23T16:00:00Z');
+    providerStatus = 200;
+    seen.length = 0;
+    expect((await r.runOnce(t)).find((x) => x.key === 'llm_compat')).toMatchObject({ state: 'ok' });
+    expect(seen).toEqual([{ url: '/openai/v1/models', auth: `Bearer ${COMPAT_KEY}` }]);
+    providerStatus = 401;
+    const refusedAt = new Date(t.getTime() + 300_000);
+    expect((await r.runOnce(refusedAt)).find((x) => x.key === 'llm_compat')).toMatchObject({ state: 'failing' });
+    expect(await detailAt(refusedAt)).toBe('refused: HTTP 401');
+    const all = await owner<{ detail: string | null }[]>`select detail from health_checks where check_key = 'llm_compat'`;
+    expect(all.length).toBeGreaterThan(0);
+    expect(all.some((x) => (x.detail ?? '').includes(COMPAT_KEY))).toBe(false);
+    await r.stop();
+  });
+
+  it('half a setting is not set up, names what is missing, and asks nobody', async () => {
+    const r = runner(REDIS_UP, { LLM_BASE_URL: `${origin}/openai/v1`, LLM_API_KEY: COMPAT_KEY });
+    const at = new Date('2026-11-23T17:00:00Z');
+    seen.length = 0;
+    expect((await r.runOnce(at)).find((x) => x.key === 'llm_compat')).toMatchObject({ state: 'not_set_up', incident: null });
+    expect(await detailAt(at)).toBe('LLM_MODEL is not set.');
+    expect(seen).toEqual([]);
+    await r.stop();
   });
 });

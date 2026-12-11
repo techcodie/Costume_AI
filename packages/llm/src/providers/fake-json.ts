@@ -296,6 +296,21 @@ function videoScriptAnswer(user: string): Record<string, unknown> {
   };
 }
 
+/**
+ * A `video_garments` answer: one garment for every frame the message names
+ * ("F1: taken at 0:12"), each word saying it is the fake. No picture is read —
+ * the fake never sees the frames — so nothing in it describes one.
+ */
+function videoGarmentsAnswer(user: string): Record<string, unknown> {
+  const labels = [...user.matchAll(/^(F\d+): taken at /gm)].map((m) => m[1] ?? '').filter((l) => l !== '');
+  return {
+    frames: labels.map((label) => ({
+      label,
+      garments: [{ category: 'Top', type: 'FAKE garment', colour: '', pattern: '', fabric: 'FAKE: no model looked' }],
+    })),
+  };
+}
+
 export interface FakeJsonResult {
   json: unknown;
   inputTokens: number;
@@ -342,6 +357,8 @@ export function fakeCompleteJson(input: { schemaName: string; system?: string; u
       return { json: videoSpeakersAnswer(draw, input.user ?? ''), ...shared };
     case 'video_script':
       return { json: videoScriptAnswer(input.user ?? ''), ...shared };
+    case 'video_garments':
+      return { json: videoGarmentsAnswer(input.user ?? ''), ...shared };
     default:
       throw new Error(
         `fakeCompleteJson has no answer for schema "${input.schemaName}". `

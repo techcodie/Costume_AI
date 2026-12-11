@@ -43,11 +43,12 @@
 import { Why } from './Why';
 import { useCallback, useEffect, useState } from 'react';
 
-interface Settings {
+import { aiServiceLines, type AiServiceSettings } from '../lib/ai-services';
+
+interface Settings extends AiServiceSettings {
   org: { id: string; name: string; source: string } | null;
   project: { id: string; title: string; contentType: string | null } | null;
   rateCard: { version: number; currency: string; source: string } | null;
-  llm: { provider: string; fake: boolean; shipsAs: string };
   measurementUnit: { configurable: boolean; scope: string; where: string };
   spendCeiling: { configurable: boolean; exists: boolean };
 }
@@ -154,6 +155,15 @@ export function SettingsPanel(): React.ReactElement {
           <span className="cfg__mono">{settings.llm.shipsAs}</span>.
         </p>
       </div>
+
+      {/* The services and models the AI work runs on, by name, as the server resolves them. */}
+      {aiServiceLines(settings).map((line) => (
+        <div className="cfg__block" key={line.key} data-testid={`cfg-ai-${line.key}`}>
+          <div className="cfg__label">{line.label}</div>
+          <div className="cfg__value cfg__value--mono">{line.value}</div>
+          {line.note === null ? null : <p className="cfg__why">{line.note}</p>}
+        </div>
+      ))}
 
       <div className="cfg__block" data-testid="cfg-rate-card">
         <div className="cfg__label">Rate card</div>

@@ -1,7 +1,8 @@
 /**
- * SIR'S VIDEO ANALYSIS — the three parts a model writes (his 7 December
+ * SIR'S VIDEO ANALYSIS — the parts a model writes (his 7 December
  * Content Studio, `vRun`): an analysis of a transcript, an estimate of how many
- * people speak in it, and a script written from it in one of his formats.
+ * people speak in it, a script written from it in one of his formats, and the
+ * garments a model that reads pictures sees in the frames a person kept.
  *
  * WHAT IS NOT HERE, ON PURPOSE. The counts — words, lines, pace, the most used
  * words, the speakers named by the transcript's own labels, the garment words —
@@ -24,7 +25,8 @@
  * the call says whether it was cut, so the page can say so.
  */
 import type { Capability, CapabilityOutcome } from './capabilities.js';
-import { completeJsonAnthropic } from './providers/anthropic.js';
+import { completeStructured } from './structured.js';
+import type { InputImage } from './structured-types.js';
 
 /** Sir's analysis: Claude Sonnet 5.5, `medium`, as research answers. */
 export const VIDEO_ANALYSIS: Capability = {
@@ -186,10 +188,9 @@ export interface VideoRunRead { trimmed: boolean }
 
 export async function runVideoAnalysis(transcript: string, signal?: AbortSignal): Promise<CapabilityOutcome<VideoAnalysisResult> & VideoRunRead> {
   const { trimmed } = transcriptForModel(transcript);
-  const call = await completeJsonAnthropic({
-    model: VIDEO_ANALYSIS.model, system: VIDEO_ANALYSIS_SYSTEM, user: renderVideoAnalysisUser(transcript),
-    schemaName: VIDEO_ANALYSIS.schemaName, schema: videoAnalysisSchema(), maxOutputTokens: VIDEO_ANALYSIS.maxOutputTokens,
-    effort: VIDEO_ANALYSIS.effort, ...(signal === undefined ? {} : { signal }),
+  const call = await completeStructured({
+    capability: VIDEO_ANALYSIS, system: VIDEO_ANALYSIS_SYSTEM, user: renderVideoAnalysisUser(transcript),
+    schema: videoAnalysisSchema(), ...(signal === undefined ? {} : { signal }),
   });
   if (call.providerError !== undefined) return { kind: 'refused', problems: [call.providerError], call, trimmed };
   const checked = checkVideoAnalysis(call.json);
@@ -271,10 +272,9 @@ export function checkVideoSpeakers(json: unknown): Check<VideoSpeakersResult> {
 
 export async function runVideoSpeakers(transcript: string, signal?: AbortSignal): Promise<CapabilityOutcome<VideoSpeakersResult> & VideoRunRead> {
   const { trimmed } = transcriptForModel(transcript);
-  const call = await completeJsonAnthropic({
-    model: VIDEO_SPEAKERS.model, system: VIDEO_SPEAKERS_SYSTEM, user: renderVideoSpeakersUser(transcript),
-    schemaName: VIDEO_SPEAKERS.schemaName, schema: videoSpeakersSchema(), maxOutputTokens: VIDEO_SPEAKERS.maxOutputTokens,
-    effort: VIDEO_SPEAKERS.effort, ...(signal === undefined ? {} : { signal }),
+  const call = await completeStructured({
+    capability: VIDEO_SPEAKERS, system: VIDEO_SPEAKERS_SYSTEM, user: renderVideoSpeakersUser(transcript),
+    schema: videoSpeakersSchema(), ...(signal === undefined ? {} : { signal }),
   });
   if (call.providerError !== undefined) return { kind: 'refused', problems: [call.providerError], call, trimmed };
   const checked = checkVideoSpeakers(call.json);
@@ -339,12 +339,173 @@ export function checkVideoScript(json: unknown): Check<{ script: string }> {
 
 export async function runVideoScript(input: VideoScriptInput, signal?: AbortSignal): Promise<CapabilityOutcome<{ script: string }> & VideoRunRead> {
   const trimmed = input.transcript !== null && transcriptForModel(input.transcript).trimmed;
-  const call = await completeJsonAnthropic({
-    model: VIDEO_SCRIPT.model, system: VIDEO_SCRIPT_SYSTEM, user: renderVideoScriptUser(input),
-    schemaName: VIDEO_SCRIPT.schemaName, schema: videoScriptSchema(), maxOutputTokens: VIDEO_SCRIPT.maxOutputTokens,
-    effort: VIDEO_SCRIPT.effort, ...(signal === undefined ? {} : { signal }),
+  const call = await completeStructured({
+    capability: VIDEO_SCRIPT, system: VIDEO_SCRIPT_SYSTEM, user: renderVideoScriptUser(input),
+    schema: videoScriptSchema(), ...(signal === undefined ? {} : { signal }),
   });
   if (call.providerError !== undefined) return { kind: 'refused', problems: [call.providerError], call, trimmed };
   const checked = checkVideoScript(call.json);
   return checked.ok ? { kind: 'answered', value: checked.value, call, trimmed } : { kind: 'refused', problems: checked.problems, call, trimmed };
+}
+
+/* ── video.garments ──────────────────────────────────────────────────────── */
+
+/**
+ * THE GARMENTS A MODEL SEES IN THE FRAMES a person kept (0188's frames), for
+ * the `garments` column 0183 left NULL "until the app's models can read
+ * pictures". It sits BESIDE the garment tags a person sets on a frame and
+ * never writes them: a tag is what a person said, this is what a model saw,
+ * and the page shows each under its own name.
+ *
+ * Pictures go only to a model that reads them: Anthropic's, or the
+ * compatible service's LLM_VISION_MODEL. With none, the call throws
+ * VisionUnavailableError before anything is sent, and the route says so.
+ *
+ * Each frame is sent after its label (F1, F2…) and the answer names frames BY
+ * LABEL, which the route maps back to the frame's id — never by position in
+ * the list, which a model miscounts and nobody could check afterwards.
+ */
+export const VIDEO_GARMENTS: Capability = {
+  name: 'video.garments', model: 'claude-sonnet-5-5', effort: 'low', maxOutputTokens: 4_000,
+  schemaName: 'video_garments', promptVersion: 'video-garments-v1',
+};
+
+/** At most this many frames go in one call: pictures are the dear part of a prompt. */
+export const MAX_GARMENT_FRAMES = 8;
+/** His five garment categories (`gList`), as the frame tags use them (0188). */
+export const VIDEO_GARMENT_CATEGORIES = ['Top', 'Bottom', 'Outerwear', 'Footwear', 'Accessory'] as const;
+export type VideoGarmentCategory = (typeof VIDEO_GARMENT_CATEGORIES)[number];
+const MAX_GARMENTS_PER_FRAME = 12;
+const MAX_GARMENT_WORD = 40;
+
+export interface VideoFrameInput extends InputImage {
+  /** Where in the video the frame was taken, for the message. */
+  atMs: number;
+}
+
+export interface VideoGarment {
+  category: VideoGarmentCategory;
+  /** Each word is null where the model could not see it. */
+  type: string | null; colour: string | null; pattern: string | null; fabric: string | null;
+}
+
+export interface VideoGarmentsResult {
+  frames: { label: string; garments: VideoGarment[] }[];
+}
+
+export const VIDEO_GARMENTS_SYSTEM = [
+  'You look at still frames from a video for the costume department of a film, television or advertising production.',
+  '',
+  'Each picture follows its label (F1, F2 and so on). For every frame, list the garments the people in it are visibly wearing:',
+  'the category (Top, Bottom, Outerwear, Footwear or Accessory), and in a word or two each its type, colour, pattern and fabric.',
+  'Say only what you can see. Leave a word empty ("") when you cannot see it; never guess a brand, and never say who anyone is.',
+  'Give every frame you were sent, by its label, once; a frame with nobody dressed in it has an empty list.',
+  'Write plain British English, with no markdown.',
+].join('\n');
+
+export function videoGarmentsSchema(labels: readonly string[]): Record<string, unknown> {
+  const str = { type: 'string' };
+  return {
+    type: 'object',
+    properties: {
+      frames: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            label: { type: 'string', enum: [...labels] },
+            garments: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  category: { type: 'string', enum: [...VIDEO_GARMENT_CATEGORIES] },
+                  type: str, colour: str, pattern: str, fabric: str,
+                },
+                required: ['category', 'type', 'colour', 'pattern', 'fabric'],
+                additionalProperties: false,
+              },
+            },
+          },
+          required: ['label', 'garments'],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ['frames'],
+    additionalProperties: false,
+  };
+}
+
+const mmss = (ms: number): string => {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+export function renderVideoGarmentsUser(frames: readonly Pick<VideoFrameInput, 'label' | 'atMs'>[]): string {
+  return [
+    `FRAMES: ${frames.length}, each sent above after its label.`,
+    ...frames.map((f) => `${f.label}: taken at ${mmss(f.atMs)}`),
+  ].join('\n');
+}
+
+/**
+ * Read a garments answer, or refuse it. A label that was not sent, a frame
+ * named twice, a frame left out, an unknown category or an over-long word are
+ * each refused: the answer is shown whole or not at all.
+ */
+export function checkVideoGarments(json: unknown, labels: readonly string[]): Check<VideoGarmentsResult> {
+  const o = asObject(json);
+  if (o === null) return { ok: false, problems: ['the answer was not a JSON object'] };
+  const problems: string[] = [];
+  const raw = o['frames'];
+  if (!Array.isArray(raw)) return { ok: false, problems: ['the answer has no frames list'] };
+  const byUpper = new Map(labels.map((l) => [l.toUpperCase(), l]));
+  const seen = new Set<string>();
+  const frames: VideoGarmentsResult['frames'] = [];
+  for (const [i, f] of raw.entries()) {
+    const frame = asObject(f) ?? {};
+    const said = typeof frame['label'] === 'string' ? frame['label'].trim() : '';
+    const label = byUpper.get(said.toUpperCase());
+    if (label === undefined) { problems.push(`frame ${i + 1} is labelled "${said}", which was not sent`); continue; }
+    if (seen.has(label)) { problems.push(`the answer gives ${label} twice`); continue; }
+    seen.add(label);
+    const gs = Array.isArray(frame['garments']) ? frame['garments'] : null;
+    if (gs === null) { problems.push(`${label} has no garments list`); continue; }
+    if (gs.length > MAX_GARMENTS_PER_FRAME) problems.push(`${label} lists ${gs.length} garments; at most ${MAX_GARMENTS_PER_FRAME}`);
+    const garments: VideoGarment[] = gs.map((g, j) => {
+      const go = asObject(g) ?? {};
+      const category = go['category'];
+      if (!(VIDEO_GARMENT_CATEGORIES as readonly unknown[]).includes(category)) problems.push(`${label} garment ${j + 1} has no known category`);
+      const word = (k: 'type' | 'colour' | 'pattern' | 'fabric'): string | null => {
+        const v = go[k];
+        if (typeof v !== 'string') { problems.push(`${label} garment ${j + 1} has no ${k}`); return null; }
+        const t = v.trim();
+        if (t.length > MAX_GARMENT_WORD) problems.push(`${label} garment ${j + 1}'s ${k} is longer than ${MAX_GARMENT_WORD} characters`);
+        return t === '' ? null : t;
+      };
+      return { category: category as VideoGarmentCategory, type: word('type'), colour: word('colour'), pattern: word('pattern'), fabric: word('fabric') };
+    });
+    frames.push({ label, garments });
+  }
+  const missing = labels.filter((l) => !seen.has(l));
+  if (missing.length > 0) problems.push(`the answer leaves out ${missing.join(', ')}`);
+  return problems.length > 0 ? { ok: false, problems } : { ok: true, value: { frames } };
+}
+
+/** Ask a model that reads pictures what is worn in these frames (at most {@link MAX_GARMENT_FRAMES}). */
+export async function runVideoGarments(frames: readonly VideoFrameInput[], signal?: AbortSignal): Promise<CapabilityOutcome<VideoGarmentsResult>> {
+  if (frames.length === 0 || frames.length > MAX_GARMENT_FRAMES) {
+    throw new Error(`runVideoGarments takes 1 to ${MAX_GARMENT_FRAMES} frames; it was given ${frames.length}`);
+  }
+  const labels = frames.map((f) => f.label);
+  const call = await completeStructured({
+    capability: VIDEO_GARMENTS, system: VIDEO_GARMENTS_SYSTEM, user: renderVideoGarmentsUser(frames),
+    schema: videoGarmentsSchema(labels),
+    images: frames.map(({ label, mediaType, base64 }) => ({ label, mediaType, base64 })),
+    ...(signal === undefined ? {} : { signal }),
+  });
+  if (call.providerError !== undefined) return { kind: 'refused', problems: [call.providerError], call };
+  const checked = checkVideoGarments(call.json, labels);
+  return checked.ok ? { kind: 'answered', value: checked.value, call } : { kind: 'refused', problems: checked.problems, call };
 }

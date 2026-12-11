@@ -9,6 +9,7 @@
  *   POST   /v1/video-analyses/:id/analyse        a model analyses the SAVED transcript
  *   POST   /v1/video-analyses/:id/speakers       a model estimates who speaks in it
  *   POST   /v1/video-analyses/:id/script         {use: ('transcript'|'analysis'|'speakers')[], revise: boolean}
+ *   POST   /v1/video-analyses/:id/garments       a model that reads pictures says what is worn in the kept frames
  *   GET    /v1/video-analyses/transcripts        the studio's Video transcription transcripts, to import one
  *   GET    /v1/video-analyses/transcripts/:id    one of them as text, "[0:42] …" a line
  *
@@ -33,13 +34,23 @@
  * with the renewal date), a provider that cannot run is a 503 that says so,
  * every call that reached a model is recorded in the spend ledger (a refused
  * answer was billed too), and the fake provider answers outside production.
+ * Which service answers is LLM_PROVIDER's (packages/llm structured.ts): the
+ * fake, Anthropic, or an OpenAI-compatible one; each answer is labelled with
+ * the model id its response named.
+ *
+ * THE GARMENTS IN THE FRAMES are a model's, and are kept apart from the tags a
+ * person sets on a frame (video-analysis-curation.ts): they go in 0183's
+ * `garments` column, never into a frame's own tags. Only a model that reads
+ * pictures is sent the frames; with none, the route says so in words (503).
  */
 import { createHash } from 'node:crypto';
 
 import type { FastifyInstance } from 'fastify';
 import {
-  ProviderUnavailableError, VIDEO_SCRIPT_FORMATS, modelLabel, runVideoAnalysis, runVideoScript, runVideoSpeakers,
-  type CapabilityOutcome, type StructuredCallResult, type VideoAnalysisResult, type VideoScriptFormat, type VideoSpeakersResult,
+  MAX_GARMENT_FRAMES, ProviderUnavailableError, VIDEO_GARMENT_CATEGORIES, VIDEO_SCRIPT_FORMATS, VisionUnavailableError, modelLabel,
+  runVideoAnalysis, runVideoGarments, runVideoScript, runVideoSpeakers,
+  type CapabilityOutcome, type StructuredCallResult, type VideoAnalysisResult, type VideoFrameInput, type VideoGarment,
+  type VideoScriptFormat, type VideoSpeakersResult,
 } from '@costume/llm';
 
 import type { DeferredReply, OrgRouteWrapper } from '../app.js';
@@ -57,11 +68,15 @@ type SourceKind = (typeof SOURCE_KINDS)[number];
 const INPUTS = ['transcript', 'analysis', 'speakers'] as const;
 type ScriptInput = (typeof INPUTS)[number];
 
+/** The service that answered. Rows written before `compat` existed say anthropic or fake. */
+export type RunProvider = 'anthropic' | 'compat' | 'fake';
+const providerOf = (v: unknown): RunProvider => (v === 'fake' ? 'fake' : v === 'compat' ? 'compat' : 'anthropic');
+
 /** Who wrote a model's answer: the model, when, and about which transcript. */
 export interface RunBy {
   model: string;
   modelLabel: string;
-  provider: 'anthropic' | 'fake';
+  provider: RunProvider;
   at: string;
   /** The sha256 of the transcript the model read. */
   transcriptSha256: string;
@@ -74,13 +89,30 @@ export interface RunBy {
 export interface ScriptBy {
   model: string;
   modelLabel: string;
-  provider: 'anthropic' | 'fake';
+  provider: RunProvider;
   at: string;
   format: string;
   revised: boolean;
   used: ScriptInput[];
   /** A person has changed the script since the model wrote it. */
   edited: boolean;
+}
+
+/** Who read the frames: the model, when, which frames it was sent, and how many were kept then. */
+export interface GarmentsBy {
+  model: string;
+  modelLabel: string;
+  provider: RunProvider;
+  at: string;
+  /** The frames sent, by id, in the order of their times. */
+  frameIds: string[];
+  /** Frames kept when it was read. More than `frameIds` holds means some were not sent (at most 8, pictures only). */
+  framesKept: number;
+}
+
+/** What the model saw, frame by frame, named by the frame's id. */
+export interface GarmentsRead {
+  frames: { frameId: string; atMs: number; garments: VideoGarment[] }[];
 }
 
 export interface VideoAnalysisDto {
@@ -96,6 +128,8 @@ export interface VideoAnalysisDto {
   scriptBy: ScriptBy | null;
   analysis: { result: VideoAnalysisResult; by: RunBy } | null;
   speakers: { result: VideoSpeakersResult; by: RunBy } | null;
+  /** The garments a model saw in the kept frames; null until one has read them. */
+  garments: { result: GarmentsRead; by: GarmentsBy } | null;
   by: string;
   createdAt: string;
   updatedAt: string;
@@ -162,12 +196,13 @@ async function viaDb<T>(tx: OrgTx, reply: DeferredReply, run: (sp: OrgTx) => Pro
 interface Row {
   id: string; title: string | null; source_kind: SourceKind; youtube_id: string | null; file_name: string | null;
   transcript: string; format: string; remarks: string | null; script: string | null; script_by: Record<string, unknown> | null;
-  analysis: Record<string, unknown> | null; speakers: Record<string, unknown> | null; by: string; created_at: Date; updated_at: Date;
+  analysis: Record<string, unknown> | null; speakers: Record<string, unknown> | null; garments: Record<string, unknown> | null;
+  by: string; created_at: Date; updated_at: Date;
 }
 
 const ROW_COLUMNS = (tx: OrgTx) => tx`
   v.id, v.title, v.source_kind, v.youtube_id, v.file_name, v.transcript, v.format, v.remarks, v.script, v.script_by,
-  v.analysis, v.speakers, v.created_at, v.updated_at,
+  v.analysis, v.speakers, v.garments, v.created_at, v.updated_at,
   coalesce(nullif(btrim(u.display_name), ''), split_part(u.email, '@', 1)) as by`;
 
 function runByOf(stored: Record<string, unknown> | undefined, transcript: string): RunBy {
@@ -175,9 +210,39 @@ function runByOf(stored: Record<string, unknown> | undefined, transcript: string
   const model = typeof b['model'] === 'string' ? b['model'] : 'unknown';
   const shaWas = typeof b['transcriptSha256'] === 'string' ? b['transcriptSha256'] : '';
   return {
-    model, modelLabel: modelLabel(model), provider: b['provider'] === 'fake' ? 'fake' : 'anthropic',
+    model, modelLabel: modelLabel(model), provider: providerOf(b['provider']),
     at: typeof b['at'] === 'string' ? b['at'] : '', transcriptSha256: shaWas, trimmed: b['trimmed'] === true,
     stale: shaWas !== sha256(transcript),
+  };
+}
+
+const GARMENT_WORDS = ['type', 'colour', 'pattern', 'fabric'] as const;
+
+/** The stored garments read, as written by the run below; anything malformed in a row is left out, never guessed. */
+function garmentsOf(stored: Record<string, unknown> | null): { result: GarmentsRead; by: GarmentsBy } | null {
+  if (stored === null) return null;
+  const result = obj(stored['result']);
+  const b = obj(stored['by']);
+  const model = typeof b['model'] === 'string' ? b['model'] : 'unknown';
+  const frames = (Array.isArray(result['frames']) ? result['frames'] : []).flatMap((f) => {
+    const o = obj(f);
+    if (typeof o['frameId'] !== 'string' || typeof o['atMs'] !== 'number') return [];
+    const garments = (Array.isArray(o['garments']) ? o['garments'] : []).flatMap((g): VideoGarment[] => {
+      const go = obj(g);
+      const category = go['category'];
+      if (!(VIDEO_GARMENT_CATEGORIES as readonly unknown[]).includes(category)) return [];
+      const word = (k: (typeof GARMENT_WORDS)[number]): string | null => (typeof go[k] === 'string' ? go[k] as string : null);
+      return [{ category: category as VideoGarment['category'], type: word('type'), colour: word('colour'), pattern: word('pattern'), fabric: word('fabric') }];
+    });
+    return [{ frameId: o['frameId'], atMs: o['atMs'], garments }];
+  });
+  return {
+    result: { frames },
+    by: {
+      model, modelLabel: modelLabel(model), provider: providerOf(b['provider']), at: typeof b['at'] === 'string' ? b['at'] : '',
+      frameIds: Array.isArray(b['frameIds']) ? (b['frameIds'] as unknown[]).filter((x): x is string => typeof x === 'string') : [],
+      framesKept: typeof b['framesKept'] === 'number' ? b['framesKept'] : 0,
+    },
   };
 }
 
@@ -190,13 +255,14 @@ function toDto(r: Row): VideoAnalysisDto {
     id: r.id, title: r.title, sourceKind: r.source_kind, youtubeId: r.youtube_id, fileName: r.file_name,
     transcript: r.transcript, format: r.format, remarks: r.remarks, script: r.script,
     scriptBy: sb === null ? null : {
-      model, modelLabel: modelLabel(model), provider: sb['provider'] === 'fake' ? 'fake' : 'anthropic', at: String(sb['at'] ?? ''),
+      model, modelLabel: modelLabel(model), provider: providerOf(sb['provider']), at: String(sb['at'] ?? ''),
       format: String(sb['format'] ?? ''), revised: sb['revised'] === true,
       used: Array.isArray(sb['used']) ? (sb['used'] as unknown[]).filter((u): u is ScriptInput => (INPUTS as readonly unknown[]).includes(u)) : [],
       edited: sb['edited'] === true,
     },
     analysis: answer<VideoAnalysisResult>(r.analysis),
     speakers: answer<VideoSpeakersResult>(r.speakers),
+    garments: garmentsOf(r.garments),
     by: r.by, createdAt: iso(r.created_at), updatedAt: iso(r.updated_at),
   };
 }
@@ -212,7 +278,7 @@ async function readOne(tx: OrgTx, id: string): Promise<Row | undefined> {
 const RUN_WRITTEN: Readonly<Record<string, string>> = {
   analysis: 'analysis is written by the model’s run (POST /v1/video-analyses/:id/analyse), never sent.',
   speakers: 'speakers is written by the model’s run (POST /v1/video-analyses/:id/speakers), never sent.',
-  garments: 'garments is written only by a model reading frames, which the app does not do yet.',
+  garments: 'garments is written only by a model reading frames (POST /v1/video-analyses/:id/garments), never sent.',
   scriptBy: 'scriptBy is written by the model’s run (POST /v1/video-analyses/:id/script), never sent.',
 };
 const FIELDS = ['title', 'sourceKind', 'youtubeId', 'fileName', 'transcript', 'format', 'remarks', 'script'] as const;
@@ -306,6 +372,13 @@ async function runModel<T>(
   try {
     outcome = await run();
   } catch (error) {
+    if (error instanceof VisionUnavailableError) {
+      return reply.code(503).send({
+        error: 'vision_unavailable',
+        message: VISION_UNAVAILABLE,
+        detail: error.message,
+      });
+    }
     if (error instanceof ProviderUnavailableError) {
       return reply.code(503).send({
         error: 'video_analysis_unavailable',
@@ -324,6 +397,16 @@ async function runModel<T>(
   }
   return { value: outcome.value, call, trimmed: outcome.trimmed };
 }
+
+/** Said when the studio's text model reads no pictures. Nothing was sent and nothing spent. */
+export const VISION_UNAVAILABLE = 'The AI model set up for this studio reads words only, so it cannot look at frames. Tag the garments on each frame by hand; everything else in Video Analysis still works.';
+
+/** The picture types a model is sent. Anything else a frame holds is left out, and counted. */
+const READABLE: Readonly<Record<string, VideoFrameInput['mediaType']>> = {
+  'image/jpeg': 'image/jpeg', 'image/png': 'image/png', 'image/webp': 'image/webp', 'image/gif': 'image/gif',
+};
+/** A frame larger than this is not sent: the services cap a picture in a request near 4 MB once encoded. */
+const MAX_FRAME_BYTES = 3_000_000;
 
 const byOf = (call: StructuredCallResult, transcript: string, trimmed: boolean): Record<string, unknown> => ({
   model: call.model, provider: call.provider, at: new Date().toISOString(), transcriptSha256: sha256(transcript), trimmed,
@@ -466,6 +549,56 @@ export function registerVideoAnalyses(app: FastifyInstance, orgRoute: OrgRouteWr
     if (isReply(done)) return done;
     const answer = { result: done.value, by: byOf(done.call, row.transcript, done.trimmed) };
     await tx`update video_analyses set speakers = ${tx.json(answer as never)}, updated_by = ${membership.userId}::uuid, updated_at = now() where id = ${row.id}::uuid`;
+    const after = await readOne(tx, row.id);
+    return { analysis: after === undefined ? null : toDto(after) };
+  }));
+
+  /**
+   * THE GARMENTS IN THE KEPT FRAMES. The frames go in time order, at most
+   * eight, each after a label minted here (F1…); the answer is read back BY
+   * LABEL into the frame's id. A frame that is not a picture type a model
+   * takes, or is too large to send, is left out, and `framesKept` beside
+   * `frameIds` says how many were not read.
+   */
+  app.post('/v1/video-analyses/:id/garments', orgRoute(async ({ tx, membership, request, reply, recordUsage }) => {
+    const row = await forRun(tx, membership, (request.params as { id: string }).id, reply);
+    if (isReply(row)) return row;
+    const kept = await tx<{ id: string; at_ms: number; storage_key: string; content_type: string; byte_size: string | number }[]>`
+      select f.id, f.at_ms, o.storage_key, o.content_type, o.byte_size
+      from video_analysis_frames f join org_files o on o.id = f.file_id
+      where f.analysis_id = ${row.id}::uuid order by f.at_ms, f.created_at, f.id`;
+    if (kept.length === 0) return reply.code(400).send({ error: 'Keep a frame of the video first (Costumes), then ask what is worn in it.' });
+    const sendable = kept.filter((f) => READABLE[f.content_type] !== undefined && Number(f.byte_size) <= MAX_FRAME_BYTES);
+    if (sendable.length === 0) {
+      return reply.code(400).send({ error: 'None of the kept frames is a JPEG, PNG, WebP or GIF picture of 3 MB or less, so none can be read.' });
+    }
+    // A picture whose stored object is gone is left out like any other unreadable frame, and counted the same way.
+    const read: { frame: (typeof kept)[number]; bytes: Uint8Array }[] = [];
+    for (const frame of sendable) {
+      if (read.length === MAX_GARMENT_FRAMES) break;
+      if (await storage.head(frame.storage_key) === null) continue;
+      read.push({ frame, bytes: await storage.get(frame.storage_key) });
+    }
+    if (read.length === 0) return reply.code(400).send({ error: 'The kept frames’ pictures could not be found in storage, so none can be read.' });
+    const sent = read.map((r, i) => ({ ...r, label: `F${i + 1}` }));
+    const byLabel = new Map(sent.map((s) => [s.label, s.frame]));
+    const inputs: VideoFrameInput[] = sent.map(({ frame, bytes, label }) => ({
+      label, atMs: frame.at_ms, mediaType: READABLE[frame.content_type] ?? 'image/jpeg', base64: Buffer.from(bytes).toString('base64'),
+    }));
+    const done = await runModel({ tx, reply, recordUsage }, async () => ({ ...await runVideoGarments(inputs), trimmed: sent.length < kept.length }));
+    if (isReply(done)) return done;
+    const result: GarmentsRead = {
+      frames: done.value.frames.flatMap((f) => {
+        const frame = byLabel.get(f.label);
+        return frame === undefined ? [] : [{ frameId: frame.id, atMs: frame.at_ms, garments: f.garments }];
+      }),
+    };
+    const by = {
+      model: done.call.model, provider: done.call.provider, at: new Date().toISOString(),
+      frameIds: sent.map((s) => s.frame.id), framesKept: kept.length,
+    };
+    await tx`update video_analyses set garments = ${tx.json({ result, by } as never)}, updated_by = ${membership.userId}::uuid, updated_at = now()
+      where id = ${row.id}::uuid`;
     const after = await readOne(tx, row.id);
     return { analysis: after === undefined ? null : toDto(after) };
   }));
