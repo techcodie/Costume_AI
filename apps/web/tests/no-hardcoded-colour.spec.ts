@@ -445,6 +445,9 @@ const NOT_A_TOKEN: ReadonlyArray<readonly [string, string]> = [
   ['components/settings/Usage.tsx', '#0b7285'],
   ['components/settings/Usage.tsx', '#0f8f57'],
   ['components/settings/Usage.tsx', '#1b3a5c'],
+  /* The fifth meter (payments, 0192): Team seats took his Scripts red, so Scripts, shown only when a plan
+     limits scripts, is a dark ochre beside his four. */
+  ['components/settings/Usage.tsx', '#7a5c00'],
   ['components/settings/Usage.tsx', '#9b5fc0'],
   ['components/settings/Usage.tsx', '#b3123f'],
   ['components/settings/Usage.tsx', '#c0152f'],
