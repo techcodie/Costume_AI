@@ -224,4 +224,6 @@ Every question above now has an answer, so nothing waits on a reply before the a
 | Privacy switches | Only what is stored is drawn. | Decided |
 | A model drafting proposal text | Not until its cost is shown before it runs; the chips fill from the production's records. | Decided |
 | Clause wording | Plain starting words; a lawyer should write the studio's standard clauses. | Needs sir |
-| Other recipients, attachments, download counts, per-person access, internal sign-off, sending an uploaded file | Later. The proposal goes to the house's contact as a link to the printed proposal. | Decided |
+| Should downloads be counted ("9 downloaded")? | Yes: the house pressing "Print or save as PDF" on the sent proposal is counted, and Sent says how many times; the studio's own prints are not counted (0200). | **Built** |
+| Can the house open the proposal it was sent? | Yes: the mail's "Open the proposal" link, and the same link in the house's workspace, open the proposal as it was sent. Before this the house was refused there. | **Built** |
+| Other recipients, attachments, per-person access, internal sign-off, sending an uploaded file | Later. The proposal goes to the house's contact as a link to the printed proposal. | Decided |
