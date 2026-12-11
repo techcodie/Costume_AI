@@ -39,6 +39,8 @@ import './studio-s7-settings.css';
 import './studio-s7-proposal.css';
 /* Sir's 7 December Leads, Wish list and MOU (components/deals/*): his My Library frame, and what his file draws for them. */
 import './studio-s7-deals.css';
+/* Sir's 10 December Payments (0192): the wallet, add-ons, the plans' cycle switch and the admin console's Payments. */
+import './payments.css';
 
 import { Suspense } from 'react';
 

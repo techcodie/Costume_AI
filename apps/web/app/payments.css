@@ -1,0 +1,58 @@
+/*
+ * PAYMENTS (0192): sir's 10 December "Payments · Credits, seats and space"
+ * (his `.py-*` rules, by the app's tokens), the Plans page's Monthly / Yearly
+ * switch, and Settings' wallet packs drawn as links to Payments.
+ */
+
+/* Settings › Plan & billing: his pack buttons are links here (they open Payments). */
+.sv-set .sv-sb-pkq a { border: 0; border-radius: 10px; background: var(--inset); padding: 10px 6px; display: flex; flex-direction: column; gap: 2px; align-items: center; text-decoration: none; color: inherit; }
+.sv-set .sv-sb-pkq a:hover { background: var(--highlight-soft); }
+.sv-set .sv-sb-wal .sv-sb-pkq + p { margin-top: 12px; }
+
+/* /plans: Monthly / Yearly · 2 months free */
+.plan__cycle { display: inline-flex; gap: 6px; margin: 4px 0 14px; padding: 3px; border-radius: 11px; background: var(--inset); }
+
+/* /payments */
+.pay { display: flex; flex-direction: column; gap: 16px; }
+.pay__hd { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.pay__hd small { font: 600 10.5px var(--font-sans); letter-spacing: .2em; color: var(--ink-label); }
+.pay__hd h2 { margin: 2px 0 4px; font: 700 24px var(--font-serif, var(--font-sans)); color: var(--ink); }
+.pay__hd p { margin: 0; color: var(--ink-body); }
+.pay__seg { display: inline-flex; padding: 3px; border-radius: 11px; background: var(--inset); }
+.pay__seg > * { padding: 7px 14px; border-radius: 9px; font: 600 12.5px var(--font-sans); color: var(--ink-secondary); text-decoration: none; }
+.pay__seg .pay__seg-on { background: var(--surface); box-shadow: 0 2px 6px rgba(0, 0, 0, .12); }
+.pay__said { margin: 0; }
+.pay__two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: start; }
+.pay__col { display: flex; flex-direction: column; gap: 16px; }
+.pay__card { border-radius: 20px; padding: 22px; color: var(--on-accent); background: linear-gradient(135deg, var(--accent), var(--accent-hover)); display: flex; flex-direction: column; gap: 4px; }
+.pay__card-h { font: 700 15px var(--font-sans); }
+.pay__card small { font: 500 10.5px var(--font-sans); letter-spacing: .2em; opacity: .8; margin-top: 10px; }
+.pay__card p { margin: 0; opacity: .9; }
+.pay__bal b { font: 800 40px var(--font-sans); }
+.pay__cf { display: flex; justify-content: space-between; margin-top: 12px; font: 500 11px var(--font-sans); opacity: .85; }
+.pay__box { background: var(--surface); border: 1px solid var(--rule-soft); border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.pay__box h4 { margin: 0; font: 700 15px var(--font-sans); color: var(--ink); }
+.pay__packs { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.pay__packs button { border: 1.5px solid var(--rule-soft); border-radius: 12px; background: var(--panel); padding: 10px 8px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; align-items: center; color: var(--ink); }
+.pay__packs button.on { border-color: var(--accent); background: var(--highlight-soft); }
+.pay__packs b { font: 800 16px var(--font-sans); }
+.pay__packs span { font: 500 12px var(--font-sans); color: var(--ink-body); }
+.pay__packs em { font: 500 11px var(--font-sans); font-style: normal; color: var(--ink-tertiary); }
+.pay__custom { display: flex; flex-direction: column; gap: 4px; font: 600 12.5px var(--font-sans); color: var(--ink-secondary); }
+.pay__custom span { font-weight: 500; color: var(--ink-body); }
+.pay__go { align-self: flex-start; }
+.pay__log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.pay__log li { display: grid; grid-template-columns: 1fr auto auto auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--rule-faint); }
+.pay__log li:first-child { border-top: 0; }
+.pay__log em { font: 500 11.5px var(--font-sans); font-style: normal; color: var(--ink-tertiary); }
+.pay__log b { font: 700 13px var(--font-sans); color: var(--warn-ink); }
+.pay__log b.up { color: var(--good-ink); }
+.pay__gh { font: 700 11px var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-label); margin-top: 6px; }
+.pay__rw { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 6px 0; border-top: 1px solid var(--rule-faint); }
+.pay__rw small { display: block; color: var(--ink-tertiary); }
+.pay__pr { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; text-align: right; }
+.pay__pr select { width: auto; }
+
+/* The admin console's Payments page (components/cms/pages/Payments.tsx), inside sir's CMS frame; cx() prefixes cms-. */
+.cms-cmsp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.cms-cmsp-owe { display: block; font-variant-numeric: tabular-nums; }
