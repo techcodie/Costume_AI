@@ -174,3 +174,50 @@ describe('Needs you lists exactly what is waiting', () => {
     }
   });
 });
+
+describe('Needs you: a student registration waits for the teacher it names, or the owners when it names none (0191)', () => {
+  const reg = async (student: string, mentor: string | null, status: 'pending' | 'approved'): Promise<string> => {
+    const sha = createHash('sha256').update(student).digest('hex');
+    return one(owner`insert into student_registrations (org_id, student_id, institute, course, year_of_study, mentor_id,
+        interests, goals, id_file_storage_key, id_file_sha256, id_file_media_type, id_file_byte_size, id_file_name, adult, status,
+        submitted_at, decided_by, decided_at)
+      values (${ORG}, ${u[student] ?? ''}::uuid, 'Institute of Design', 'BDes', '2nd', ${mentor === null ? null : u[mentor] ?? ''},
+        ${owner.array(['Film'])}, ${owner.array(['Learn'])}, ${`student-ids/${ORG}/${u[student] ?? ''}/${sha}`}, ${sha}, 'application/pdf', 100,
+        'id.pdf', true, ${status}, now(), ${status === 'approved' ? u['olga'] ?? '' : null}, ${status === 'approved' ? new Date() : null})
+      returning id`);
+  };
+
+  beforeAll(async () => {
+    for (const [who, role] of [['olga', 'owner'], ['sam', 'viewer'], ['tia', 'viewer'], ['uma', 'viewer']] as const) {
+      u[who] = await one(owner`insert into users (email) values (${`${who}@needs.test`}) returning id`);
+      await owner`insert into memberships (org_id, user_id, role) values (${ORG}, ${u[who] ?? ''}::uuid, ${role})`;
+    }
+    ids['toTeacher'] = await reg('sam', 'alice', 'pending');
+    ids['toOwners'] = await reg('tia', null, 'pending');
+    ids['decided'] = await reg('uma', 'alice', 'approved');
+  });
+
+  it('the named teacher sees theirs, the owner sees the one naming nobody, and a decided one waits for nobody', async () => {
+    const teacher = await needs('alice');
+    expect(teacher.failed).toEqual([]);
+    expect(keys(teacher, 'students')).toEqual([ids['toTeacher']]);
+    const studioOwner = await needs('olga');
+    expect(studioOwner.failed).toEqual([]);
+    expect(keys(studioOwner, 'students')).toEqual([ids['toOwners']]);
+  });
+
+  it('names the student and opens the queue by the registration’s id', async () => {
+    const items = (await needs('alice')).sources.find((s) => s.key === 'students')?.items ?? [];
+    expect(items.map((i) => [i.key, i.what, i.label, i.kind, i.id, i.where])).toEqual([
+      [ids['toTeacher'], 'A student asks to join your studio', 'sam@needs.test', null, ids['toTeacher'], 'BDes · Institute of Design'],
+    ]);
+  });
+
+  it('a student never waits on their own registration, and a guest is shown none', async () => {
+    for (const who of ['sam', 'dan']) {
+      const n = await needs(who);
+      expect(n.failed, who).toEqual([]);
+      expect(keys(n, 'students'), who).toEqual([]);
+    }
+  });
+});

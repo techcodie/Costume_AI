@@ -33,6 +33,7 @@
  *   techpacks     tech packs sent to you and not yet put in review; with nobody
  *                 assigned, to the studio's owners and admins (preview36: "send a
  *                 Tech Pack request to Admin") — never your own send
+ *   students      student registrations waiting for you to approve or decline
  *
  * Each item says what it is, where (the production) and since when, with the
  * record its chip opens.
@@ -289,6 +290,24 @@ async function hires(tx: OrgTx, m: Membership): Promise<NeedSource> {
   return toSource('hires', rows);
 }
 
+/**
+ * A student's registration waiting for a decision (0191). It waits for the teacher the student named, or — with
+ * nobody named — for the studio's owners: the same people its submission mailed (routes/student-registrations.ts
+ * `deciders`). Never the person's own. The table's policy already narrows the rows to what this person may read.
+ */
+async function students(tx: OrgTx, m: Membership): Promise<NeedSource> {
+  if (m.role === 'guest') return { key: 'students', count: 0, items: [] };
+  const rows = await tx<Row[]>`
+    select r.id::text as key, 'A student asks to join your studio' as what,
+      coalesce(nullif(btrim(s.display_name), ''), s.email) as label, null::text as kind, r.id::text as id, null::text as parent,
+      r.course || ' · ' || r.institute as "where", r.submitted_at as since, count(*) over ()::int as total
+    from student_registrations r join users s on s.id = r.student_id
+    where r.status = 'pending' and r.student_id <> ${m.userId}::uuid
+      and (r.mentor_id = ${m.userId}::uuid or (r.mentor_id is null and ${m.role === 'owner'}))
+    order by r.submitted_at desc, r.id desc limit ${NEED_LIMIT}`;
+  return toSource('students', rows);
+}
+
 export function registerNeedsMe(app: FastifyInstance, orgRoute: OrgRouteWrapper, now: () => Date = () => new Date()): void {
   app.get('/v1/needs-me', orgRoute(async ({ tx, membership, request, reply }) => {
     const runs: [string, (sp: OrgTx) => Promise<NeedSource>][] = [
@@ -302,6 +321,7 @@ export function registerNeedsMe(app: FastifyInstance, orgRoute: OrgRouteWrapper,
       ['proposals', (sp) => proposals(sp, membership)],
       ['hires', (sp) => hires(sp, membership)],
       ['techpacks', (sp) => techPacks(sp, membership)],
+      ['students', (sp) => students(sp, membership)],
     ];
     const sources: NeedSource[] = [];
     const failed: string[] = [];
