@@ -8230,6 +8230,19 @@ export const notepadNoteTags = pgTable('notepad_note_tags', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/* 0201 · the files attached to a note (sir's "Attach a file"): an uploaded org_files row, each once per note. */
+export const notepadNoteFiles = pgTable('notepad_note_files', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  noteId: uuid('note_id').notNull().references(() => notepadNotes.id, { onDelete: 'cascade' }),
+  fileId: uuid('file_id').notNull().references(() => orgFiles.id, { onDelete: 'cascade' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex('notepad_note_files_once').on(t.noteId, t.fileId),
+  index('notepad_note_files_org_idx').on(t.orgId),
+]);
+
 /* 0156 · the research box's documents: an attachment given with a question, or a book on the
    studio's shelf, and its text in passages short enough for one source (see the migration). */
 export const researchDocuments = pgTable('research_documents', {

@@ -11,6 +11,8 @@
  *   POST   /v1/notes            {title?, body?, projectId?, pinned?, shared?, format?, tags?}
  *   PATCH  /v1/notes/:id        the same fields, any of them — the author only
  *   DELETE /v1/notes/:id        the author only
+ *   POST   /v1/notes/:id/files  {fileId}   attach a file the author uploaded (0201) — the author only
+ *   DELETE /v1/notes/:id/files/:fileId     take it off the note; the file itself stays in the studio
  *
  * WHO READS A NOTE. Its author, always; every member of the studio when the
  * author has shared it with the team. Applied here, on every read — RLS keeps
@@ -33,6 +35,14 @@
  * and writing every column from a copy read first would let the second put
  * back what the first had just changed.
  *
+ * HIS "ATTACH A FILE" (0201). A note keeps files beside its words: a picture,
+ * a document, a recording. The file is uploaded the studio's way
+ * (routes/files.ts) and then attached here, by its id. Only a file the note's
+ * author uploaded — a shared note is read by the whole studio, and attaching
+ * somebody else's file to it would show that file to people it was never
+ * shown to. Never an identity document (`kyc`): those are opened one audited
+ * read at a time, and a note is not that place. At most ten to a note.
+ *
  * Not the tailor desk's notes (routes/tailor-desk.ts): a workshop's own pad,
  * read by its own desk — a different owner and audience.
  */
@@ -52,6 +62,10 @@ export type NoteFormat = (typeof NOTE_FORMATS)[number];
 export const TAG_KINDS = ['project', 'character', 'moodboard'] as const;
 export type TagKind = (typeof TAG_KINDS)[number];
 const TAGS_MAX = 20;
+/** His "Attach a file": a few, not a drive. */
+const FILES_MAX = 10;
+/** What a note may carry; an identity document (`kyc`) is never one of them. */
+const ATTACHABLE = ['picture', 'document', 'audio', 'video'] as const;
 /** One kind's search, per kind: a picker, not an index. */
 const TAGGABLE_EACH = 25;
 /*
@@ -69,15 +83,18 @@ interface NoteRow {
 /** A tag as the page shows it: what it is, its name now, and the line under it. */
 export interface NoteTag { kind: TagKind; id: string; name: string; sub: string | null }
 
+/** A file on a note (0201): the studio's file, by its id, with what the page needs to name it. */
+export interface NoteFile { id: string; name: string; kind: string; contentType: string; byteSize: number }
+
 export interface Note {
   id: string; title: string | null; body: string; projectId: string | null; projectTitle: string | null;
-  pinned: boolean; shared: boolean; format: NoteFormat; tags: NoteTag[]; mine: boolean; author: string; createdAt: string; updatedAt: string;
+  pinned: boolean; shared: boolean; format: NoteFormat; tags: NoteTag[]; files: NoteFile[]; mine: boolean; author: string; createdAt: string; updatedAt: string;
 }
 
-function toNote(r: NoteRow, me: string, tags: NoteTag[]): Note {
+function toNote(r: NoteRow, me: string, tags: NoteTag[], files: NoteFile[]): Note {
   return {
     id: r.id, title: r.title, body: r.body, projectId: r.project_id, projectTitle: r.project_title, pinned: r.pinned, shared: r.shared,
-    format: r.format, tags, mine: r.user_id === me, author: r.author, createdAt: r.created_at.toISOString(), updatedAt: r.updated_at.toISOString(),
+    format: r.format, tags, files, mine: r.user_id === me, author: r.author, createdAt: r.created_at.toISOString(), updatedAt: r.updated_at.toISOString(),
   };
 }
 
@@ -201,6 +218,23 @@ async function tagsFor(tx: OrgTx, noteIds: string[]): Promise<Map<string, NoteTa
   return out;
 }
 
+/** Every note's files, by note, in the order they were attached. */
+async function filesFor(tx: OrgTx, noteIds: string[]): Promise<Map<string, NoteFile[]>> {
+  const out = new Map<string, NoteFile[]>();
+  if (noteIds.length === 0) return out;
+  const rows = await tx<{ note_id: string; id: string; name: string; kind: string; content_type: string; byte_size: number }[]>`
+    select nf.note_id, f.id, f.original_name as name, f.kind, f.content_type, f.byte_size
+    from notepad_note_files nf join org_files f on f.id = nf.file_id
+    where nf.note_id = any(${noteIds}::uuid[])
+    order by nf.created_at, nf.id`;
+  for (const r of rows) {
+    const list = out.get(r.note_id) ?? [];
+    list.push({ id: r.id, name: r.name, kind: r.kind, contentType: r.content_type, byteSize: Number(r.byte_size) });
+    out.set(r.note_id, list);
+  }
+  return out;
+}
+
 async function readOne(tx: OrgTx, id: string, me: string): Promise<NoteRow | undefined> {
   const [row] = await tx<NoteRow[]>`
     select n.id, n.user_id, n.project_id, p.title as project_title, n.title, n.body, n.pinned, n.shared, n.format,
@@ -213,7 +247,7 @@ async function readOne(tx: OrgTx, id: string, me: string): Promise<NoteRow | und
 async function oneNote(tx: OrgTx, id: string, me: string): Promise<Note | undefined> {
   const row = await readOne(tx, id, me);
   if (row === undefined) return undefined;
-  return toNote(row, me, (await tagsFor(tx, [row.id])).get(row.id) ?? []);
+  return toNote(row, me, (await tagsFor(tx, [row.id])).get(row.id) ?? [], (await filesFor(tx, [row.id])).get(row.id) ?? []);
 }
 
 export function registerNotes(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
@@ -242,7 +276,8 @@ export function registerNotes(app: FastifyInstance, orgRoute: OrgRouteWrapper): 
       order by n.pinned desc, n.updated_at desc, n.id
       limit 500`;
     const tags = await tagsFor(tx, rows.map((r) => r.id));
-    return { notes: rows.map((r) => toNote(r, me, tags.get(r.id) ?? [])) };
+    const files = await filesFor(tx, rows.map((r) => r.id));
+    return { notes: rows.map((r) => toNote(r, me, tags.get(r.id) ?? [], files.get(r.id) ?? [])) };
   }));
 
   /* What a note can be tagged with, searched by name: this studio's productions, characters and mood boards. */
@@ -349,5 +384,48 @@ export function registerNotes(app: FastifyInstance, orgRoute: OrgRouteWrapper): 
     if (now.user_id !== membership.userId) return reply.code(403).send({ error: 'Only the person who wrote a note can remove it.' });
     await tx`delete from notepad_notes where id = ${id}::uuid`;
     return { deleted: id };
+  }));
+
+  /* 0201 · his "Attach a file": a file the author uploaded, put on the note by its id. */
+  app.post('/v1/notes/:id/files', orgRoute(async ({ tx, membership, request, reply }) => {
+    const id = (request.params as { id: string }).id;
+    if (!UUID.test(id)) return reply.code(404).send({ error: 'There is no such note.' });
+    const fileId = (request.body as { fileId?: unknown } | null)?.fileId;
+    if (typeof fileId !== 'string' || !UUID.test(fileId)) return reply.code(400).send({ error: 'Send the file as {fileId}, the id its upload gave.' });
+    const now = await readOne(tx, id, membership.userId);
+    if (now === undefined) return reply.code(404).send({ error: 'There is no such note.' });
+    if (now.user_id !== membership.userId) return reply.code(403).send({ error: 'Only the person who wrote a note can attach a file to it.' });
+    const [file] = await tx<{ kind: string; created_by: string }[]>`select kind, created_by from org_files where id = ${fileId}::uuid`;
+    if (file === undefined) return reply.code(404).send({ error: 'There is no such file in this studio.' });
+    if (file.created_by !== membership.userId) return reply.code(403).send({ error: 'Attach a file you uploaded yourself; this one is somebody else’s.' });
+    if (!(ATTACHABLE as readonly string[]).includes(file.kind)) {
+      return reply.code(400).send({ error: 'An identity document is not attached to a note; it stays where it was uploaded.' });
+    }
+    const [had] = await tx<{ n: number; here: boolean }[]>`
+      select count(*)::int as n, coalesce(bool_or(file_id = ${fileId}::uuid), false) as here from notepad_note_files where note_id = ${id}::uuid`;
+    if (had?.here !== true) {
+      if ((had?.n ?? 0) >= FILES_MAX) return reply.code(400).send({ error: `A note takes at most ${FILES_MAX} files. Remove one to attach another.` });
+      await tx`insert into notepad_note_files (org_id, note_id, file_id, created_by)
+        values (${membership.orgId}::uuid, ${id}::uuid, ${fileId}::uuid, ${membership.userId}::uuid) on conflict (note_id, file_id) do nothing`;
+      await tx`update notepad_notes set updated_at = now() where id = ${id}::uuid`;
+    }
+    const after = await oneNote(tx, id, membership.userId);
+    if (after === undefined) throw new Error('impossible: the note just changed cannot be read by its author');
+    return { note: after };
+  }));
+
+  app.delete('/v1/notes/:id/files/:fileId', orgRoute(async ({ tx, membership, request, reply }) => {
+    const { id, fileId } = request.params as { id: string; fileId: string };
+    if (!UUID.test(id)) return reply.code(404).send({ error: 'There is no such note.' });
+    if (!UUID.test(fileId)) return reply.code(404).send({ error: 'That file is not on this note.' });
+    const now = await readOne(tx, id, membership.userId);
+    if (now === undefined) return reply.code(404).send({ error: 'There is no such note.' });
+    if (now.user_id !== membership.userId) return reply.code(403).send({ error: 'Only the person who wrote a note can take a file off it.' });
+    const gone = await tx`delete from notepad_note_files where note_id = ${id}::uuid and file_id = ${fileId}::uuid returning id`;
+    if (gone.length === 0) return reply.code(404).send({ error: 'That file is not on this note.' });
+    await tx`update notepad_notes set updated_at = now() where id = ${id}::uuid`;
+    const after = await oneNote(tx, id, membership.userId);
+    if (after === undefined) throw new Error('impossible: the note just changed cannot be read by its author');
+    return { note: after };
   }));
 }
