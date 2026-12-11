@@ -685,3 +685,30 @@ export function billCard(paper: RGB, ink: RGB, rows: number): Buffer {
   cv.rect(140, 269, 52, 6, ink, 0.7);
   return cv.png();
 }
+
+/**
+ * A student identity card, drawn: the institute's band, a portrait box with a head-and-shoulders silhouette, ruled
+ * lines where the details go, and a bar code strip. No words, no face — an illustration standing in for the ID file a
+ * student uploads with their registration. 320 × 200.
+ */
+export function idCard(band: RGB, ink: RGB): Buffer {
+  const paper = hex('#f6f1e6');
+  const cv = new Canvas(320, 200, shade(paper, -0.3));
+  cv.vgrad(shade(paper, -0.22), shade(paper, -0.34));
+  cv.rect(14, 16, 296, 176, shade(paper, -0.45), 0.35);
+  cv.rect(10, 10, 296, 176, paper);
+  cv.rect(10, 10, 296, 34, band);
+  cv.rect(24, 22, 110, 9, shade(band, 0.7), 0.9);
+  cv.ellipse(282, 27, 10, 10, shade(band, 0.55));
+  // The portrait: a pale box, a head and a pair of shoulders.
+  cv.rect(24, 58, 78, 96, shade(band, 0.82));
+  cv.ellipse(63, 92, 17, 20, shade(ink, 0.45));
+  cv.poly([[32, 154], [38, 128], [52, 118], [74, 118], [88, 128], [94, 154]], shade(ink, 0.45));
+  for (let i = 0; i < 4; i += 1) {
+    const y = 64 + i * 22;
+    cv.rect(118, y, [150, 112, 132, 90][i] ?? 100, 7, ink, 0.55);
+    cv.line(118, y + 14, 292, y + 14, 0.6, ink, 0.15);
+  }
+  for (let x = 118; x < 290; x += 5) cv.rect(x, 160, (x / 5) % 3 === 0 ? 3 : 1.5, 16, ink, 0.8);
+  return cv.png();
+}

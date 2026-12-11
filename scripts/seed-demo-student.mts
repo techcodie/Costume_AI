@@ -41,7 +41,7 @@ import postgres from 'postgres';
 
 import { parseDraft, type DraftLine } from '@costume/api/dist/students/draft.js';
 
-import { fabricCard, garmentCard, hex, moodTile, swatchTile, type Look } from './demo-art.mts';
+import { fabricCard, garmentCard, hex, idCard, moodTile, swatchTile, type Look } from './demo-art.mts';
 
 /** Fixed ids, like scripts/seed.mts's DEV: a second run finds the same studio. */
 export const STUDENT_DEMO = {
@@ -370,4 +370,43 @@ export async function seedStudentDraft(sql: postgres.Sql, student: string, log: 
     await C(soiree, 'VESNA', 1, 'Her mother’s silk saree, heavy gold necklace', 'The first time we see her dressed to be looked at.', true);
   });
   log(`  student studio  a draft of ${DRAFT.length} lines → ${parsed.scenes.length} scenes (parser ${parsed.parserVersion}) · 2 scene plans · 3 character plans`);
+}
+
+/**
+ * THE DEMO STUDENT'S REGISTRATION WITH THE CLASS (0191), waiting for the demo
+ * teacher — so the teacher's sign-in finds one to approve, and the student's
+ * reads it pending until they do. Sir's form as a student would send it: the
+ * demo school, a course, a year, two interests and two goals, 18 or older (so
+ * no guardian), the named teacher, and an ID file — a drawn card
+ * (scripts/demo-art.mts `idCard`), stored under the student's own key in the
+ * studio exactly as the API stores an upload (`student-ids/<org>/<student>/<sha256>`,
+ * which the table's CHECK insists on).
+ *
+ * Written ONCE: a registration already there — pending, approved or declined —
+ * is left as the people using the demo left it. Delete the row to have the next
+ * run send a fresh one.
+ */
+export async function seedStudentRegistration(
+  sql: postgres.Sql,
+  storage: StudentStorage,
+  people: { student: string; teacher: string },
+  log: (line: string) => void,
+): Promise<void> {
+  const O = STUDENT_DEMO.orgId;
+  const [present] = await sql<{ status: string }[]>`
+    select status from student_registrations where org_id = ${O}::uuid and student_id = ${people.student}::uuid`;
+  if (present !== undefined) { log(`  student studio  registration already present (${present.status}) — not re-seeded`); return; }
+  // The file first, outside the transaction: storage is not transactional, and a put is idempotent by its sha.
+  const bytes = idCard(hex('#7a1f29'), hex('#3d2b1f'));
+  const sha = createHash('sha256').update(bytes).digest('hex');
+  const key = `student-ids/${O}/${people.student}/${sha}`;
+  await storage.put(key, new Uint8Array(bytes), 'image/png');
+  await sql`
+    insert into student_registrations (org_id, student_id, institute, course, year_of_study, mentor_id, interests, goals, portfolio_url,
+      id_file_storage_key, id_file_sha256, id_file_media_type, id_file_byte_size, id_file_name, adult, status, submitted_at)
+    values (${O}::uuid, ${people.student}::uuid, ${STUDENT_DEMO.school}, ${STUDENT_DEMO.programme}, '3rd', ${people.teacher}::uuid,
+      ${['Period costume', 'Film']}::text[], ${['Learn', 'Build a portfolio']}::text[], null,
+      ${key}, ${sha}, 'image/png', ${bytes.length}, 'student-id-card (demo).png', true, 'pending', now())
+    on conflict (org_id, student_id) do nothing`;
+  log('  student studio  a registration sent for approval, naming the demo teacher');
 }
