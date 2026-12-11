@@ -91,6 +91,24 @@
  */
 .sv-mrow .sv-cl { overflow-x: auto; scrollbar-width: thin; }
 .sv-mrow .sv-cluster { width: max-content; min-width: 100%; justify-content: safe center; }
+/*
+ * …AND SCROLLING WAS NOT ENOUGH. A Mac hides a scrollbar until you scroll, so
+ * on a 1366px laptop the row simply ended at "CO" — Consult us looked missing
+ * (sir, 11 Dec). So below 1600px the row makes room instead of scrolling: the
+ * entries drop their small icons (Costume AI Research keeps its own) and close
+ * up, and below 1320px the words step down a size. All nine then fit from
+ * 1280px up; the scroll above stays only as the last resort on a narrower one.
+ * (1600, not 1500: with its icons the row still ran 14px past the frame at
+ * 1536, a common laptop width — measured, 11 Dec.)
+ */
+@media (max-width: 1600px) {
+  .sv-stage.sv-v3 .sv-mrow .sv-nb:not(.sv-rs) .sv-ib { display: none; }
+  .sv-stage.sv-v3 .sv-mrow .sv-nb { padding: 0 8px; letter-spacing: .01em; }
+}
+@media (max-width: 1320px) {
+  .sv-stage.sv-v3 .sv-mrow .sv-nb { font-size: 11px; padding: 0 6px; }
+  .sv-stage.sv-v3 .sv-mrow .sv-nb.sv-rs { padding: 0 10px 0 8px; }
+}
 /* HIS TOP BAR'S ROW OF UTILITIES, WHERE THE WINDOW IS NARROWER THAN ITS WORDS. With its words, the sample-data marker
    and a trial's days, his row needs a window of about 1600px. Narrower, every piece in it was squeezed: on a 1366px
    laptop (1349 with Windows' scrollbar) the search button shrank to a sliver and the bell slid over the trial's notice
