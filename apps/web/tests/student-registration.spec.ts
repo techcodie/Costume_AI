@@ -254,3 +254,87 @@ test('a classmate sees no registration and cannot open anybody’s ID file', asy
     await classmate.context.close();
   }
 });
+
+/** A student account with a studio of its own (what signing up makes), and a session there, in its own context. */
+async function ownStudioStudent(browser: Browser, name: string, persona: 'student' | 'designer' = 'student'): Promise<{ page: Page; context: BrowserContext; userId: string }> {
+  const userId = randomUUID();
+  const orgId = randomUUID();
+  const { sessionId, projectId } = await withSql(async (sql) => {
+    await sql`insert into orgs (id, org_id, name) values (${orgId}, ${orgId}, ${`${name}'s own`})`;
+    await sql`insert into users (id, email, display_name, persona) values (${userId}, ${`s-${userId}@e2e.test`}, ${name}, ${persona})`;
+    await sql`insert into memberships (org_id, user_id, role) values (${orgId}, ${userId}, 'owner')`;
+    // Signing up makes "My first production" too; a session names a production, so this does as well.
+    const [p] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${orgId}, 'My first production') returning id`;
+    const [s] = await sql<{ id: string }[]>`
+      insert into sessions (user_id, org_id, secret_hash, expires_at)
+      values (${userId}, ${orgId}, ${randomBytes(32).toString('hex')}, now() + interval '30 days') returning id`;
+    return { sessionId: s?.id ?? '', projectId: p?.id ?? '' };
+  });
+  const context = await browser.newContext();
+  await useSession(context, { orgId, userId, projectId, token: signToken(userId, sessionId) });
+  return { page: await context.newPage(), context, userId };
+}
+
+test('a teacher makes a class link; a student from their own studio joins and registers with that studio’s teachers', async ({ page, context, browser }) => {
+  // The teacher: seedOrg's member, a designer — the people who teach in a studio make its link.
+  const org = await seedOrg('streg-class');
+  await useSession(context, org);
+  await withSql((sql) => sql`update users set display_name = 'Asha Teacher' where id = ${org.userId}::uuid`);
+  const student = await ownStudioStudent(browser, 'Nia Calder');
+  const designer = await ownStudioStudent(browser, 'Dee Signer', 'designer');
+  const outsider = await browser.newContext();
+  try {
+    await page.goto('/students/registrations');
+    const panel = page.getByTestId('streg-link');
+    await expect(panel).toHaveAttribute('data-state', 'none');
+    await page.getByTestId('streg-link-make').click();
+    await expect(panel).toHaveAttribute('data-state', 'live');
+    const field = page.getByTestId('streg-link-url');
+    await expect(field).toHaveValue(/\/students\/join\/[A-Za-z0-9_-]{43}$/);
+    const path = new URL(await field.inputValue()).pathname;
+
+    // Signed out: no studio is named, and both ways in come back to the link.
+    const signedOut = await outsider.newPage();
+    await signedOut.goto(path);
+    await expect(signedOut.getByTestId('join-signed-out')).toBeVisible();
+    await expect(signedOut.getByTestId('join-sign-up')).toHaveAttribute('href', `/sign-up/student?next=${encodeURIComponent(path)}`);
+    await expect(signedOut.getByTestId('join-sign-in')).toHaveAttribute('href', `/sign-in?next=${encodeURIComponent(path)}`);
+    await expect(signedOut.getByTestId('account-page')).not.toContainText('streg-class');
+
+    // An account made for another role is told so, and joins nothing.
+    await designer.page.goto(path);
+    await expect(designer.page.getByTestId('join-not-student')).toBeVisible();
+
+    // The student: sees the studio, joins, and lands on the registration with the studio's teacher to name.
+    await student.page.goto(path);
+    await expect(student.page.getByTestId('join-open')).toContainText('streg-class');
+    await expect(student.page.getByTestId('join-class')).toHaveAttribute('data-hydrated', 'true');
+    await student.page.getByTestId('join-submit').click();
+    await expect(student.page).toHaveURL(/\/students\/register$/);
+    await expect(student.page.getByTestId('streg-form')).toHaveAttribute('data-step', '0');
+    await student.page.getByTestId('streg-next').click();
+    await expect(student.page.getByTestId('streg-mentor').locator('option', { hasText: 'Asha Teacher' })).toHaveCount(1);
+    const role = await withSql(async (sql) => (await sql<{ role: string }[]>`
+      select role from memberships where org_id = ${org.orgId}::uuid and user_id = ${student.userId}::uuid`)[0]?.role ?? null);
+    expect(role).toBe('viewer');
+    expect(await withSql(async (sql) => (await sql<{ role: string }[]>`
+      select role from memberships where org_id = ${org.orgId}::uuid and user_id = ${designer.userId}::uuid`).length)).toBe(0);
+
+    // A new link stops the old one: opened again, the old one says so.
+    await page.getByTestId('streg-link-regenerate').click();
+    await expect(field).not.toHaveValue(new RegExp(`${path}$`));
+    await student.page.goto(path);
+    await expect(student.page.getByTestId('join-closed')).toHaveAttribute('data-state', 'revoked');
+
+    // Thirty-one days on, the live one says it has expired.
+    const fresh = new URL(await field.inputValue()).pathname;
+    await withSql((sql) => sql`update student_join_links set created_at = now() - interval '31 days', expires_at = now() - interval '1 day'
+      where org_id = ${org.orgId}::uuid and revoked_at is null`);
+    await student.page.goto(fresh);
+    await expect(student.page.getByTestId('join-closed')).toHaveAttribute('data-state', 'expired');
+  } finally {
+    await student.context.close();
+    await designer.context.close();
+    await outsider.close();
+  }
+});
