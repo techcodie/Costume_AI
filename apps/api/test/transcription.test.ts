@@ -109,7 +109,7 @@ beforeAll(async () => {
 
   app = await buildServer({
     databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 2, storage: TEST_STORAGE, redisUrl: REDIS_URL,
-    transcription: { provider: 'fake', model: 'fake-transcriber', unavailable: null, ffmpegPath: 'ffmpeg', chunkSeconds: 60 },
+    transcription: { provider: 'fake', model: 'fake-transcriber', baseUrl: '', pricePerMinuteUsd: 0, unavailable: null, ffmpegPath: 'ffmpeg', chunkSeconds: 60 },
   });
   await app.ready();
   unsubscribe = await bus.subscribe([`org:${ORG}`], (e) => {
