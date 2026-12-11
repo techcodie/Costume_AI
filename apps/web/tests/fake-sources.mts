@@ -26,7 +26,13 @@
  *   POST /v5/oauth/token            requires HTTP Basic auth; the code grant and
  *                                   the refresh grant, which returns a NEW
  *                                   refresh token every time and refuses a used one
- *   GET  /v5/user_account, /v5/boards, /v5/boards/{id}/pins, /v5/pins/{id}
+ *   GET  /v5/user_account, /v5/boards, /v5/boards/{id}, /v5/boards/{id}/pins, /v5/pins/{id}
+ *                                   a board's pins are paged by page_size (default 25)
+ *                                   and a bookmark, as Pinterest pages them. Board
+ *                                   81009 holds 30 pins over two pages and is NOT in
+ *                                   the /v5/boards list, so the lists other specs
+ *                                   count do not change; a spec reaches it through a
+ *                                   studio board already imported from it
  *   GET  /__fake/next/<status>      the next API call answers 401, 403
  *                                   PINNER_DATA_ACCESS_DENIED, 429 or 500
  *   GET  /display/<id>.png          the picture the browser shows while browsing,
@@ -104,7 +110,19 @@ function fakeFreepik(id: number): Record<string, unknown> {
   };
 }
 
-const BOARD_PINS: Record<string, string[]> = { '81001': ['8100101', '8100102'], '81002': ['8100201'] };
+const BOARD_PINS: Record<string, string[]> = {
+  '81001': ['8100101', '8100102'], '81002': ['8100201'],
+  '81009': Array.from({ length: 30 }, (_, i) => `81009${String(i + 1).padStart(2, '0')}`),
+};
+const BOARD_NAMES: Record<string, string> = { '81001': 'Coats and capes', '81002': 'Hats', '81009': 'Long capes' };
+/** One page of a board's pins: `page_size` of them from the bookmark's offset, and the next bookmark while any are left. */
+function pinsPage(boardId: string, query: URLSearchParams): Record<string, unknown> {
+  const all = BOARD_PINS[boardId] ?? [];
+  const size = Math.min(250, Math.max(1, Number(query.get('page_size') ?? '25') || 25));
+  const from = Number(/^p(\d+)$/.exec(query.get('bookmark') ?? '')?.[1] ?? '0');
+  const next = from + size;
+  return { items: all.slice(from, next).map(fakePin), bookmark: next < all.length ? `p${next}` : null };
+}
 export const NO_IMAGE_PIN = '9000000002';
 
 const CRC_TABLE = ((): Uint32Array => {
@@ -465,8 +483,13 @@ async function handle(req: import('node:http').IncomingMessage, res: import('nod
           ? { items: [{ id: '81001', name: 'Coats and capes', pin_count: 2 }], bookmark: 'boards-2' }
           : { items: [{ id: '81002', name: 'Hats', pin_count: 1 }], bookmark: null });
       }
+      const boardMeta = /^\/v5\/boards\/(\d+)$/.exec(path);
+      if (boardMeta?.[1] !== undefined) {
+        const name = BOARD_NAMES[boardMeta[1]];
+        return name === undefined ? json(404, { code: 3, message: 'Board not found.' }) : json(200, { id: boardMeta[1], name, pin_count: (BOARD_PINS[boardMeta[1]] ?? []).length });
+      }
       const boardPins = /^\/v5\/boards\/(\d+)\/pins$/.exec(path);
-      if (boardPins?.[1] !== undefined) return json(200, { items: (BOARD_PINS[boardPins[1]] ?? []).map(fakePin), bookmark: null });
+      if (boardPins?.[1] !== undefined) return json(200, pinsPage(boardPins[1], query));
       const pin = /^\/v5\/pins\/(\d+)$/.exec(path);
       if (pin?.[1] !== undefined) return json(200, fakePin(pin[1]));
       return json(404, { code: 3, message: 'Not found' });
