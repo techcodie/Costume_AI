@@ -1362,6 +1362,17 @@ a.button {
 /* minmax(0, 1fr): a bare 1fr grows to its widest child, and on a phone the three panes ran past their frame (the UI
    sweep, 9 December 2026). */
 @media (max-width: 1280px) { .editor__panes { grid-template-columns: minmax(0, 1fr); } }
+/* …and a wide window is not a wide editor. The three panes need about 750px; beside the side menu and the Connected
+   column the editor is about 710px on a 1366px laptop, so the controls ran 41px out of its right edge (the UI audit,
+   11 December 2026). Measured on the editor itself: narrower than the panes need, the controls go under the other two. */
+.editor { container-type: inline-size; container-name: costume-editor; }
+@container costume-editor (max-width: 820px) {
+  .editor__panes { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .editor__panes > .editor__controls { grid-column: 1 / -1; }
+}
+@container costume-editor (max-width: 560px) {
+  .editor__panes { grid-template-columns: minmax(0, 1fr); }
+}
 
 .editor__list { display: flex; flex-direction: column; gap: var(--space-sm); }
 .editor__empty {
