@@ -39,6 +39,14 @@ const SELF_RESOLVING: Record<string, string> = {
   'NEXT DAY': 'DAY',
   'LATER THAT NIGHT': 'NIGHT',
   'LATER THAT DAY': 'DAY',
+  // A qualified time of day is the plain one, early or late: `- LATE NIGHT`
+  // is a NIGHT scene. The printed words stay in timeOfDayRaw; resolving to
+  // the plain time is what lets story days and night work read it as night.
+  // Unlisted, LATE NIGHT was filed as a sub-location (stress script, 11 Dec).
+  'LATE NIGHT': 'NIGHT',
+  'EARLY MORNING': 'MORNING',
+  'LATE AFTERNOON': 'AFTERNOON',
+  'EARLY EVENING': 'EVENING',
 };
 
 /** Plain times of day. */

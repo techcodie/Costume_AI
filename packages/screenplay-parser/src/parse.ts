@@ -101,10 +101,17 @@ const LETTER_WIDTH_PT = 8.5 * 72;
  *     corpus file has such a heading, so the corpus hash below does not move,
  *     but any script with one parses to a different scene: bump.
  *
+ *   BUMP · 2026-12-11, 0.6.2. A qualified time of day — LATE NIGHT, EARLY
+ *     MORNING, LATE AFTERNOON, EARLY EVENING — is now the scene's time,
+ *     resolved to the plain one (`SELF_RESOLVING` in heading.ts). Before, the
+ *     scene had no time and the words were filed as a sub-location. No corpus
+ *     file uses one, so the corpus hash does not move; a script that does
+ *     parses to different scene fields: bump.
+ *
  * The tell: ask whether any bytes exist that would parse to a different SCENE
  * list. If yes, bump, whether or not those bytes are in the database.
  */
-export const PARSER_VERSION = '0.6.1';
+export const PARSER_VERSION = '0.6.2';
 
 /** Fraction of caseless lines above which the case heuristics are unreliable. */
 const CASELESS_WARN_RATIO = 0.2;
