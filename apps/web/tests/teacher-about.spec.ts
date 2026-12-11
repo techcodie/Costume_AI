@@ -166,8 +166,11 @@ test('the sub-nav lands on its section; an accordion opens; a slider moves by it
   // A film hub, chosen by its chip, opens its card with the directory and the discussion room.
   await page.locator('[data-testid="about-hub-chip"][data-hub="nol"]').click();
   await expect(page.getByTestId('about-hub-card')).toHaveAttribute('data-hub', 'nol');
-  await expect(page.getByTestId('about-hub-find')).toHaveAttribute('href', '/graphic-designers');
+  await expect(page.getByTestId('about-hub-find')).toHaveAttribute('href', '/graphic-designers?q=Lagos');
   await expect(page.getByTestId('about-hub-room')).toHaveAttribute('href', '/discussion');
+  // "Find designers in Lagos" opens the directory already searched for Lagos.
+  await page.getByTestId('about-hub-find').click();
+  await expect(page.getByTestId('cm-search')).toHaveValue('Lagos');
 });
 
 test('a reply to an open question reaches the care team as a message, with the phone given', async ({ page, context }) => {
