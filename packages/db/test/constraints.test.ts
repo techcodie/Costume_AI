@@ -7697,6 +7697,7 @@ describe("a production's records (0120): every CHECK refuses its bad row, by nam
     await expectCheckViolation('proposals_intro_usable', prop({ intro: '' }));
     await expectCheckViolation('proposals_sections_known', prop({ sections_off: ['cover', 'gossip'] }));
     await expectCheckViolation('proposals_status_valid', prop({ status: 'lost', sent_at: new Date() }));
+    await expectCheckViolation('proposals_download_count_valid', prop({ download_count: -1 }));
     await expectCheckViolation('proposals_sent_iff', prop({ status: 'sent' }));
     await expectCheckViolation('proposals_sent_iff', prop({ status: 'draft', sent_at: new Date() }));
     await expectCheckViolation('proposals_decided_whole', prop({ status: 'accepted', sent_at: new Date() }));
@@ -15734,6 +15735,8 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        * 0199 · Busy and Away. One. `users_presence_valid` opens on `presence IS NULL` (available), its own arm.
        */
       'users_presence_valid',
+      /* 0200 · a proposal's download count. One. `download_count` is NOT NULL, so the CHECK is total. */
+      'proposals_download_count_valid',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

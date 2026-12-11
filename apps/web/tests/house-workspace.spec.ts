@@ -213,3 +213,55 @@ test('a house of another production gets the "not linked" panel, and every view 
     await h.close();
   }
 });
+
+test('the house saving the sent proposal from its printed page counts as a download; the studio\'s own print does not', async ({ browser }) => {
+  const w = await world('hws-download');
+  const h = await house(w, 'Lantern', w.org.projectId);
+  const print = `/projects/${w.org.projectId}/proposal/print`;
+  const press = async (page: Page): Promise<unknown> => {
+    await expect(page.getByTestId('proposal-sheet')).toBeVisible();
+    // The print dialog is stubbed so it never holds the test; what is asserted is the count.
+    await page.evaluate(() => { window.print = () => undefined; });
+    const [r] = await Promise.all([
+      page.waitForResponse((x) => x.request().method() === 'POST' && x.url().endsWith(`/api/portal/house/proposals/${w.org.projectId}/downloaded`)),
+      page.getByTestId('proposal-sheet-print').click(),
+    ]);
+    return r.json();
+  };
+
+  // The version kept at sending: what the house reads is what it was sent, not the studio's live row.
+  await withOwner(async (sql) => {
+    await sql`update proposals set title = 'Changed after sending' where project_id = ${w.org.projectId}::uuid`;
+    await sql`insert into proposal_versions (org_id, proposal_id, snapshot, sent_at, created_by)
+      select org_id, id, ${sql.json({ title: 'For VESNA', body: ['<h2>The look</h2><p>Wool, worn at the cuffs.</p>', '<p>Second page.</p>'], watermark: null, intro: '', refs: [], timeline: [] })}, now(), created_by
+      from proposals where project_id = ${w.org.projectId}::uuid`;
+  });
+
+  const theirs = await as(browser, h);
+  try {
+    // From the house's own workspace, as from the mail: "Open the proposal" is the printed page.
+    await theirs.page.goto(`/portal/house/${w.org.projectId}`);
+    await expect(theirs.page.getByTestId('portal-proposal-open')).toHaveAttribute('href', print);
+    await theirs.page.goto(print);
+    await expect(theirs.page.getByTestId('proposal-sheet')).toHaveAttribute('data-for', 'house');
+    await expect(theirs.page.getByTestId('proposal-edited-page')).toHaveCount(2);
+    await expect(theirs.page.getByTestId('proposal-edited-page').and(theirs.page.locator('[data-page="1"]'))).toContainText('Wool, worn at the cuffs.');
+    expect(await press(theirs.page)).toEqual({ counted: true, downloads: 1 });
+  } finally {
+    await theirs.close();
+  }
+
+  const ours = await as(browser, w.org);
+  try {
+    await ours.page.goto(print);
+    expect(await press(ours.page)).toEqual({ counted: false });
+    const n = await withOwner(async (sql) => (await sql<{ n: number }[]>`select download_count as n from proposals where project_id = ${w.org.projectId}::uuid`)[0]?.n);
+    expect(n).toBe(1);
+    await ours.page.goto(`/designer/proposal?project=${w.org.projectId}&tab=send`);
+    await pageReady(ours.page);
+    const row = ours.page.locator(`[data-testid="proposal-sent-row"][data-project="${w.org.projectId}"]`);
+    await expect(row.getByTestId('proposal-downloads')).toHaveText(' · downloaded once');
+  } finally {
+    await ours.close();
+  }
+});

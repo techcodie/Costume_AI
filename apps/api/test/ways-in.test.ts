@@ -216,6 +216,8 @@ describe('the ways in are exactly these', () => {
    *   POST  /v1/admin/cms/houses/:id/suspend
    *   POST  /v1/admin/cms/houses/:id/activate
    *   POST  /v1/portal/house/proposals/:projectId  matched by "house": a guest's answer to a proposal; creates nothing
+   *   POST  /v1/portal/house/proposals/:projectId/downloaded  (0200) matched by "house": the house saved or printed the
+   *                                           sent proposal, a count on it; creates nothing
    *   PUT   /v1/students/registration       (0191, sir's 10 December "Register as Student") matched by "registration":
    *                                           the caller's own record of their studies in the studio they are ALREADY
    *                                           a member of, waiting for a teacher's approval. It creates no person, no
@@ -250,6 +252,7 @@ describe('the ways in are exactly these', () => {
     'POST /v1/org/ownership',
     'POST /v1/org/ownership/accept',
     'POST /v1/portal/house/proposals/:projectId',
+    'POST /v1/portal/house/proposals/:projectId/downloaded',
     'POST /v1/projects/:id/invitations',
     'POST /v1/students/invites',
     'POST /v1/students/invites/:token/accept',

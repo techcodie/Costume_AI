@@ -156,12 +156,12 @@ export function registerProposalEditor(app: FastifyInstance, orgRoute: OrgRouteW
     const rows = await tx<{
       project_id: string; project_title: string; house_name: string | null; status: string; sent_at: Date | null; decided_at: Date | null;
       viewed_at: Date | null; updated_at: Date; title: string | null; template_key: string | null; pages: number | null;
-      body_saved_at: Date | null; sending: boolean;
+      body_saved_at: Date | null; sending: boolean; download_count: number;
     }[]>`
       select p.id as project_id, p.title as project_title, coalesce(sh.name, h.name) as house_name,
              pr.status, pr.sent_at, pr.decided_at, pr.viewed_at, pr.updated_at, pr.title, pr.template_key,
              case when jsonb_typeof(pr.body_pages) = 'array' then jsonb_array_length(pr.body_pages) end as pages,
-             pr.body_saved_at, (pr.send_mail_id is not null) as sending
+             pr.body_saved_at, (pr.send_mail_id is not null) as sending, pr.download_count
       from proposals pr
       join projects p on p.id = pr.project_id
       left join production_houses h on h.id = p.production_house_id
@@ -184,6 +184,8 @@ export function registerProposalEditor(app: FastifyInstance, orgRoute: OrgRouteW
         templateKey: r.template_key,
         pages: r.pages,
         bodySavedAt: iso(r.body_saved_at),
+        // 0200: how many times the house saved or printed it.
+        downloads: r.download_count,
       })),
     };
   }));

@@ -5558,6 +5558,9 @@ export const proposals = pgTable('proposals', {
   decidedBy: uuid('decided_by'),
   /** 0168 · the first time the house opened the production in its portal while the proposal waited for it (sir's "Viewed"). */
   viewedAt: timestamp('viewed_at', { withTimezone: true }),
+  /** 0200 · how many times the house pressed "Print or save as PDF" on the sent proposal (sir's "downloaded"); the studio's own prints are not counted. */
+  downloadCount: integer('download_count').notNull().default(0),
+  lastDownloadedAt: timestamp('last_downloaded_at', { withTimezone: true }),
   /** 0182 · sir's 7 December Send proposal: the proposal's own title. */
   title: text('title'),
   /** 0182 · the starting structure it began from (one of his twelve templates). */

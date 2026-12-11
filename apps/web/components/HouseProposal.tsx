@@ -5,7 +5,8 @@
  * Prompt 8). Moved here from the production page when that page became the
  * house's workspace: the same words, the same two buttons, the same test ids.
  * The design draws no decision for a house; D36 asked for one, so it sits
- * above the tabs, where every tab shows it.
+ * above the tabs, where every tab shows it. Once one is sent, "Open the
+ * proposal" opens it as it was sent — the same page the mail's link opens.
  */
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -38,6 +39,11 @@ export function HouseProposal({ projectId, status }: { projectId: string; status
             <button type="button" className="button button--ghost button--sm" disabled={busy} onClick={() => { void decide('declined'); }} data-testid="portal-decline">Decline</button>
           </div>
         ) : <p className="know__hint" data-testid="portal-proposal" data-status={status}>You {status} the proposal.</p>}
+      {status === null ? null : (
+        <a className="button button--ghost button--sm" href={`/projects/${encodeURIComponent(projectId)}/proposal/print`} target="_blank" rel="noopener noreferrer" data-testid="portal-proposal-open">
+          Open the proposal
+        </a>
+      )}
       {problem === null ? null : <p className="tlib__error" role="alert">{problem}</p>}
     </section>
   );

@@ -1094,7 +1094,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   // preview36 completion: the productions a person is on, so a guest's pages can name theirs.
   registerPortalProductions(app, orgRoute);
   // preview36 completion: one production as its production house reads it — team, scenes, characters, script.
-  registerPortalHouse(app, orgRoute);
+  registerPortalHouse(app, orgRoute, storage);
   registerPublicBoards(app, orgRoute);
   registerImports(app, orgRoute);
   registerProductionRecords(app, orgRoute, storage);

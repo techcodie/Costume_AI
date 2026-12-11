@@ -13,10 +13,10 @@
  *                       column is the studio's sent proposals
  *   Drafts              the studio's draft proposals
  *
- * Every count is a count of rows (GET /v1/proposals/list). His "9 downloaded"
- * and "to team / to directors / to community" are not drawn: downloads are not
- * recorded, and a proposal goes to one production house, not to lists of
- * people. His recipients (directors, team, community, broadcast) were invented
+ * Every count is a count of rows (GET /v1/proposals/list). His "downloaded"
+ * is each sent proposal's own count of the house pressing "Print or save as
+ * PDF" on it (0200). His "to team / to directors / to community" are not
+ * drawn: a proposal goes to one production house, not to lists of people. His recipients (directors, team, community, broadcast) were invented
  * names; the one recipient here is the production's house.
  */
 import Link from 'next/link';
@@ -321,7 +321,8 @@ function SendView({ open, record, productions, sent, unread, onProduction, save,
               {sent.length === 0 ? <p className="sv-pr-no">Nothing sent yet.</p> : sent.map((s) => (
                 <div key={s.projectId} data-testid="proposal-sent-row" data-project={s.projectId} data-status={s.status}>
                   <span className="sv-ic"><StudioIcon n="send" s={14} sw={2} /></span>
-                  <span className="sv-m"><b>{proposalTitle(s)}</b><small>To {s.houseName ?? 'its production house'} · {standingWords(s)}</small></span>
+                  <span className="sv-m"><b>{proposalTitle(s)}</b><small>To {s.houseName ?? 'its production house'} · {standingWords(s)}{s.downloads > 0
+                    ? <span data-testid="proposal-downloads"> · downloaded {s.downloads === 1 ? 'once' : `${s.downloads} times`}</span> : null}</small></span>
                   <small>{dayWords(s.sentAt)}</small>
                 </div>
               ))}
