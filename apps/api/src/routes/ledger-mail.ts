@@ -1,5 +1,5 @@
 /**
- * E-MAILING A BILLING DOCUMENT (sir's Billing app, "Save & send").
+ * E-MAILING A BILLING DOCUMENT (sir's Billing app, "Save & send"), AND A PAYMENT RECORDED BY HAND (below).
  *
  *   POST /v1/ledger/documents/:id/email
  *
@@ -82,5 +82,64 @@ export function registerLedgerMail(app: FastifyInstance, orgRoute: OrgRouteWrapp
     await tx`update bill_documents set status = 'sent', updated_at = now() where id = ${id}::uuid and status = 'draft'`;
     const [after] = await readDocuments(tx, today, 'where d.id = $1::uuid', [id]);
     return reply.code(201).send({ document: after, mail: { id: mailId, to, label: mailLabel('queued', null, mailConfigured) } });
+  }));
+}
+
+const DAY = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+
+/**
+ * A PAYMENT RECORDED BY HAND — cash, a cheque, a transfer with no statement imported. His Billing app
+ * records a payment only by matching a bank statement line; a studio paid in cash had no way to say so,
+ * and its invoice stayed "unpaid" for ever. A payment by hand is a `bill_payments` row with no bank line
+ * (0176 allows it), on a sent tax invoice or purchase invoice, never more than is still owed, and never
+ * dated in the future. Removing one is allowed only for a payment made by hand: a matched one is undone
+ * from its statement line.
+ *
+ *   POST   /v1/ledger/documents/:id/payments   { amountMinor, paidOn }
+ *   DELETE /v1/ledger/payments/:id
+ */
+export function registerLedgerPayments(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
+  app.post('/v1/ledger/documents/:id/payments', orgRoute(async ({ tx, membership, request, reply }) => {
+    const id = (request.params as { id: string }).id;
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'document id must be a uuid' });
+    const refused = refuseViewer(membership, reply);
+    if (refused !== null) return refused;
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const extra = Object.keys(body).filter((k) => k !== 'amountMinor' && k !== 'paidOn');
+    if (extra.length > 0) return reply.code(400).send({ error: `unknown field(s): ${extra.join(', ')}` });
+    const amountMinor = body['amountMinor'];
+    if (typeof amountMinor !== 'number' || !Number.isInteger(amountMinor) || amountMinor <= 0) return reply.code(400).send({ error: 'Give an amount above zero.' });
+    const paidOn = body['paidOn'];
+    const [{ today } = { today: '' }] = await tx<{ today: string }[]>`select current_date::text as today`;
+    // A real calendar day: 2026-02-30 parses (to 2 March), so the day must read back as itself.
+    const at = typeof paidOn === 'string' && DAY.test(paidOn) ? Date.parse(`${paidOn}T00:00:00Z`) : Number.NaN;
+    if (typeof paidOn !== 'string' || Number.isNaN(at) || new Date(at).toISOString().slice(0, 10) !== paidOn) return reply.code(400).send({ error: 'Give the day it was paid.' });
+    if (paidOn > today) return reply.code(400).send({ error: 'A payment cannot be dated after today.' });
+    await tx`select id from bill_documents where id = ${id}::uuid for update`;
+    const [doc] = await readDocuments(tx, today, 'where d.id = $1::uuid', [id]);
+    if (doc === undefined) return reply.code(404).send({ error: 'document not found' });
+    if (doc.type !== 'invoice' && doc.type !== 'purchase') return reply.code(409).send({ error: `A ${doc.typeName.toLowerCase()} is not paid; record payments on a tax invoice or a purchase invoice.` });
+    if (doc.status === 'draft') return reply.code(409).send({ error: 'A draft is not owed yet; mark it sent first.' });
+    if (doc.balanceMinor <= 0) return reply.code(409).send({ error: `${doc.number} is already paid.` });
+    if (amountMinor > doc.balanceMinor) return reply.code(409).send({ error: `That is more than the ${amount(doc.balanceMinor, doc.currency)} still owed on ${doc.number}.` });
+    if (paidOn < doc.issuedOn) return reply.code(400).send({ error: `${doc.number} was issued on ${doc.issuedOn}; a payment for it comes after.` });
+    await tx`insert into bill_payments (org_id, document_id, amount_minor, paid_on, bank_line_id, created_by)
+      values (${membership.orgId}::uuid, ${id}::uuid, ${amountMinor}, ${paidOn}, null, ${membership.userId}::uuid)`;
+    const [after] = await readDocuments(tx, today, 'where d.id = $1::uuid', [id]);
+    return reply.code(201).send({ document: after });
+  }));
+
+  app.delete('/v1/ledger/payments/:id', orgRoute(async ({ tx, membership, request, reply }) => {
+    const id = (request.params as { id: string }).id;
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'payment id must be a uuid' });
+    const refused = refuseViewer(membership, reply);
+    if (refused !== null) return refused;
+    const [p] = await tx<{ document_id: string; bank_line_id: string | null }[]>`select document_id, bank_line_id from bill_payments where id = ${id}::uuid for update`;
+    if (p === undefined) return reply.code(404).send({ error: 'payment not found' });
+    if (p.bank_line_id !== null) return reply.code(409).send({ error: 'This payment came from a bank statement line; undo it from Cash & Bank.' });
+    await tx`delete from bill_payments where id = ${id}::uuid`;
+    const [{ today } = { today: '' }] = await tx<{ today: string }[]>`select current_date::text as today`;
+    const [after] = await readDocuments(tx, today, 'where d.id = $1::uuid', [p.document_id]);
+    return { document: after };
   }));
 }

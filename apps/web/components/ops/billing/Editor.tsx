@@ -235,12 +235,75 @@ function Acc({ title, children, id }: { title: string; children: React.ReactNode
   );
 }
 
-export function Editor({ data, start, ro, onBack, onSave, onDelete }: {
+/**
+ * Payments on a saved tax invoice or purchase invoice: the ones matched from a bank statement line and the
+ * ones recorded by hand (cash, a cheque, a transfer with no statement imported). It reads the SAVED document,
+ * so what it shows is the server's paid and balance, never the form's unsaved figures.
+ */
+function Payments({ saved, ro, today, onPay, onUnpay }: {
+  saved: Doc; ro: boolean; today: string;
+  onPay: (id: string, amountMinor: number, paidOn: string) => Promise<boolean>;
+  onUnpay: (paymentId: string) => Promise<void>;
+}): React.ReactElement {
+  const [amount, setAmount] = useState(rupees(saved.balanceMinor));
+  const [paidOn, setPaidOn] = useState(today);
+  const [busy, setBusy] = useState(false);
+  const owed = saved.balanceMinor > 0;
+  const minorIn = toMinor(amount);
+  const why = saved.status === 'draft' ? 'A draft is not owed yet; save it as sent first.'
+    : !owed ? 'Paid in full.'
+    : Number.isNaN(minorIn) || minorIn <= 0 ? 'Give an amount above zero.'
+    : minorIn > saved.balanceMinor ? `That is more than the ${money(saved.balanceMinor)} still owed.`
+    : paidOn === '' ? 'Give the day it was paid.' : null;
+  return (
+    <div className={b('bx', 'card')} data-testid="s7-bill-payments">
+      <h4>Payments<small>Matched from a bank statement, or recorded by hand for cash, a cheque or a transfer</small></h4>
+      <div className={b('fg', 'c2')}>
+        <div><small style={{ color: 'var(--obl-mut)' }}>Paid</small><div><b data-testid="s7-bill-paid">{money(saved.paidMinor)}</b></div></div>
+        <div><small style={{ color: 'var(--obl-mut)' }}>Still owed</small><div><b data-testid="s7-bill-balance">{money(saved.balanceMinor)}</b></div></div>
+      </div>
+      {saved.payments.length === 0 ? <p style={{ color: 'var(--obl-mut)', margin: '8px 0' }} data-testid="s7-bill-nopay">No payment recorded yet.</p> : (
+        <div style={{ marginTop: 8 }}>
+          {saved.payments.map((p) => (
+            <div key={p.id} data-testid="s7-bill-payment" data-payment={p.id} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '4px 0', borderTop: '1px solid var(--obl-bx2)' }}>
+              <span className={b('mono')}>{fd(p.paidOn)}</span>
+              <b>{money(p.amountMinor)}</b>
+              <span style={{ color: 'var(--obl-mut)', flex: 1 }}>{p.bankLineId === null ? 'Recorded by hand' : 'From a bank statement line'}</span>
+              {p.bankLineId === null ? (
+                <button type="button" className={b('btn', 'sec2')} disabled={ro || busy} data-testid="s7-bill-unpay"
+                  onClick={() => { setBusy(true); void onUnpay(p.id).finally(() => setBusy(false)); }}>Remove</button>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      )}
+      {saved.status === 'sent' && owed ? (
+        <div className={b('fg', 'c2')} style={{ marginTop: 8 }}>
+          <label className={b('f')}>Amount received (₹)<input className={b('in')} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} data-testid="s7-bill-payamount" /></label>
+          <label className={b('f')}>Paid on<input className={b('in')} type="date" value={paidOn} max={today} onChange={(e) => setPaidOn(e.target.value)} data-testid="s7-bill-payon" /></label>
+        </div>
+      ) : null}
+      {why === null ? null : <p style={{ color: 'var(--obl-mut)', margin: '6px 0 0' }} data-testid="s7-bill-paywhy">{why}</p>}
+      {saved.status === 'sent' && owed ? (
+        <button type="button" className={b('btn')} style={{ marginTop: 8 }} disabled={ro || busy || why !== null} data-testid="s7-bill-pay"
+          onClick={() => {
+            setBusy(true);
+            void onPay(saved.id, minorIn, paidOn).then((ok) => { if (ok) setAmount('0'); }).finally(() => setBusy(false));
+          }}>Record payment</button>
+      ) : null}
+    </div>
+  );
+}
+
+export function Editor({ data, start, ro, onBack, onSave, onDelete, onPay, onUnpay }: {
   data: LedgerRead; start: { doc: EditDoc; lines: EditLine[] }; ro: boolean;
   onBack: () => void;
   /** 'email' saves, then mails the document to the party's e-mail (which marks it sent). */
   onSave: (doc: EditDoc, lines: EditLine[], mode: 'draft' | 'sent' | 'email') => Promise<void>;
   onDelete: (id: string) => Promise<void>;
+  /** A payment recorded by hand on the saved document; true when it was recorded. */
+  onPay: (id: string, amountMinor: number, paidOn: string) => Promise<boolean>;
+  onUnpay: (paymentId: string) => Promise<void>;
 }): React.ReactElement {
   const [doc, setDoc] = useState<EditDoc>(start.doc);
   const [lines, setLines] = useState<EditLine[]>(start.lines);
@@ -424,6 +487,12 @@ export function Editor({ data, start, ro, onBack, onSave, onDelete }: {
               ))}
             </div>
           </div>
+          {(() => {
+            const saved = doc.id === null ? undefined : data.documents.find((x) => x.id === doc.id);
+            return saved !== undefined && (saved.type === 'invoice' || saved.type === 'purchase')
+              ? <Payments key={`${saved.id}:${saved.balanceMinor}`} saved={saved} ro={ro} today={data.today} onPay={onPay} onUnpay={onUnpay} />
+              : null;
+          })()}
           <div className={b('tot')}>
             <div><small>Subtotal</small><b data-testid="s7-bill-sub">{money(t.subMinor)}</b></div>
             <div><small>Tax</small><b data-testid="s7-bill-tax">{money(t.taxMinor)}</b></div>

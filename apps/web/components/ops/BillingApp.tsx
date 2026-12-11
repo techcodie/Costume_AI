@@ -109,6 +109,20 @@ export function BillingApp({ initial }: { initial: LedgerRead }): React.ReactEle
     say(`${mode === 'sent' ? 'Saved and marked sent · ' : 'Draft saved · '}${number}`);
     go(TYPES[doc.type].side);
   };
+  /* A payment recorded by hand (cash, a cheque, a transfer with no statement imported); the editor stays open. */
+  const payDoc = async (id: string, amountMinor: number, paidOn: string): Promise<boolean> => {
+    const r = await send<{ document: { number: string; balanceMinor: number } }>('POST', `/api/ledger/documents/${encodeURIComponent(id)}/payments`, { amountMinor, paidOn });
+    if (!r.ok) { say(r.error, true); return false; }
+    await reload();
+    say(`${money(amountMinor)} recorded on ${r.body.document.number}${r.body.document.balanceMinor === 0 ? ' · paid in full' : ` · ${money(r.body.document.balanceMinor)} still owed`}`);
+    return true;
+  };
+  const unpay = async (paymentId: string): Promise<void> => {
+    const r = await send<{ document: { number: string } }>('DELETE', `/api/ledger/payments/${encodeURIComponent(paymentId)}`);
+    if (!r.ok) { say(r.error, true); return; }
+    await reload();
+    say(`Payment removed · ${r.body.document.number}`);
+  };
   const deleteDoc = async (id: string): Promise<void> => {
     const d = data.documents.find((x) => x.id === id);
     const r = await send<null>('DELETE', `/api/ledger/documents/${encodeURIComponent(id)}`);
@@ -176,7 +190,7 @@ export function BillingApp({ initial }: { initial: LedgerRead }): React.ReactEle
 
   let body: React.ReactNode;
   if (screen.kind === 'edit') {
-    body = <Editor key={screen.key} data={data} start={screen.start} ro={ro} onBack={() => go(TYPES[screen.start.doc.type].side)} onSave={saveDoc} onDelete={deleteDoc} />;
+    body = <Editor key={screen.key} data={data} start={screen.start} ro={ro} onBack={() => go(TYPES[screen.start.doc.type].side)} onSave={saveDoc} onDelete={deleteDoc} onPay={payDoc} onUnpay={unpay} />;
   } else if (screen.kind === 'expadd') {
     body = (
       <ExpenseForm key={screen.key} data={data} ro={ro} pickOnOpen={screen.pick} say={say} onCancel={() => go('expenses')} goExpenses={() => go('expenses')}

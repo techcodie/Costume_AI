@@ -237,3 +237,55 @@ test('Save & e-mail sends the invoice to the party’s e-mail and only then mark
     select d.status, (select count(*)::int from mail_outbox m where m.to_email = ${to}) as mails from bill_documents d where d.id = ${id}::uuid`)[0]);
   expect(row).toEqual({ status: 'sent', mails: 1 });
 });
+
+test('a payment by hand: cash against a sent invoice lowers what is owed, never past it, and can be taken back; a draft takes none', async ({ page, context }) => {
+  const org = await seedOrg('s7-bill-hand');
+  await useSession(context, org);
+  await open(page);
+  const id = await makeInvoice(page, { customer: 'Lantern Pictures', item: 'Costume design, 2 looks', qty: '2', rate: '10000', tax: '', sent: true });
+  await docRow(page, id).click();
+  const editor = page.getByTestId('s7-bill-editor');
+  await expect(editor).toHaveAttribute('data-doc', id);
+  const card = page.getByTestId('s7-bill-payments');
+  await expect(card.getByTestId('s7-bill-balance')).toHaveText('₹20,000.00');
+  await expect(card.getByTestId('s7-bill-nopay')).toBeVisible();
+
+  await card.getByTestId('s7-bill-payamount').fill('');
+  await card.getByTestId('s7-bill-payamount').pressSequentially('8000');
+  const [paid] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith(`/api/ledger/documents/${id}/payments`)),
+    card.getByTestId('s7-bill-pay').click(),
+  ]);
+  expect(paid.status()).toBe(201);
+  await expect(page.getByTestId('s7-bill-toast')).toContainText('₹8,000.00 recorded on');
+  await expect(card.getByTestId('s7-bill-payment')).toHaveCount(1);
+  await expect(card.getByTestId('s7-bill-payment')).toContainText('Recorded by hand');
+  await expect(card.getByTestId('s7-bill-paid')).toHaveText('₹8,000.00');
+  await expect(card.getByTestId('s7-bill-balance')).toHaveText('₹12,000.00');
+  const rows = await withOwner(async (sql) => sql<{ amount: string; line: string | null }[]>`
+    select amount_minor::text as amount, bank_line_id::text as line from bill_payments where document_id = ${id}::uuid`);
+  expect(rows).toEqual([{ amount: '800000', line: null }]);
+
+  // More than is owed cannot be sent at all.
+  await card.getByTestId('s7-bill-payamount').fill('');
+  await card.getByTestId('s7-bill-payamount').pressSequentially('13000');
+  await expect(card.getByTestId('s7-bill-paywhy')).toHaveText('That is more than the ₹12,000.00 still owed.');
+  await expect(card.getByTestId('s7-bill-pay')).toBeDisabled();
+
+  const [gone] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'DELETE' && /\/api\/ledger\/payments\/[0-9a-f-]+$/.test(r.url())),
+    card.getByTestId('s7-bill-unpay').click(),
+  ]);
+  expect(gone.status()).toBe(200);
+  await expect(card.getByTestId('s7-bill-payment')).toHaveCount(0);
+  await expect(card.getByTestId('s7-bill-balance')).toHaveText('₹20,000.00');
+
+  // A draft is not owed yet: the card says so and offers no payment. Back leaves the editor for the Sales list.
+  await editor.getByRole('button', { name: '← Back' }).click();
+  await page.getByTestId('s7-bill-tab-home').click();
+  const draft = await makeInvoice(page, { customer: 'Lantern Pictures', item: 'Fitting, 1 day', qty: '1', rate: '4000', tax: '', sent: false });
+  await docRow(page, draft).click();
+  await expect(editor).toHaveAttribute('data-doc', draft);
+  await expect(card.getByTestId('s7-bill-paywhy')).toHaveText('A draft is not owed yet; save it as sent first.');
+  await expect(card.getByTestId('s7-bill-pay')).toHaveCount(0);
+});

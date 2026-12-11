@@ -344,3 +344,69 @@ describe('e-mailing a document', () => {
     expect(status).toBe('draft');
   });
 });
+
+describe('a payment recorded by hand', () => {
+  it('records cash against a sent invoice, never more than is owed or after today, and removes it again', async () => {
+    const made = await call('POST', '/v1/ledger/documents', firstInvoice({ number: 'INV-HAND-1', issuedOn: '2026-01-05', dueOn: null }));
+    expect(made.statusCode, made.body).toBe(201);
+    const doc = made.json<{ document: DocumentRead }>().document;
+    expect(doc.totals.grandMinor).toBe(15066200);
+    const url = `/v1/ledger/documents/${doc.id}/payments`;
+
+    const part = await call('POST', url, { amountMinor: 5000000, paidOn: '2026-01-20' });
+    expect(part.statusCode, part.body).toBe(201);
+    const after = part.json<{ document: DocumentRead }>().document;
+    expect([after.paidMinor, after.balanceMinor, after.payStatus]).toEqual([5000000, 10066200, 'partial']);
+    expect(after.payments.map((p) => [p.amountMinor, p.paidOn, p.bankLineId])).toEqual([[5000000, '2026-01-20', null]]);
+
+    const over = await call('POST', url, { amountMinor: 10066201, paidOn: today });
+    expect(over.statusCode).toBe(409);
+    expect(over.json()).toEqual({ error: 'That is more than the ₹1,00,662 still owed on INV-HAND-1.' });
+    const tomorrow = new Date(Date.parse(`${today}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
+    expect((await call('POST', url, { amountMinor: 100, paidOn: tomorrow })).json()).toEqual({ error: 'A payment cannot be dated after today.' });
+    expect((await call('POST', url, { amountMinor: 100, paidOn: '2026-01-01' })).json()).toEqual({ error: 'INV-HAND-1 was issued on 2026-01-05; a payment for it comes after.' });
+    expect((await call('POST', url, { amountMinor: 0, paidOn: today })).json()).toEqual({ error: 'Give an amount above zero.' });
+    expect((await call('POST', url, { amountMinor: 100, paidOn: '2026-02-30' })).json()).toEqual({ error: 'Give the day it was paid.' });
+    expect((await call('POST', url, { amountMinor: 100, paidOn: today, method: 'cash' })).json()).toEqual({ error: 'unknown field(s): method' });
+    expect((await call('POST', url, { amountMinor: 100, paidOn: today }, as(viewer))).statusCode).toBe(403);
+
+    const rest = await call('POST', url, { amountMinor: 10066200, paidOn: today });
+    expect(rest.statusCode, rest.body).toBe(201);
+    const paid = rest.json<{ document: DocumentRead }>().document;
+    expect([paid.balanceMinor, paid.payStatus]).toEqual([0, 'paid']);
+    expect((await call('POST', url, { amountMinor: 100, paidOn: today })).json()).toEqual({ error: 'INV-HAND-1 is already paid.' });
+
+    const first = paid.payments.find((p) => p.amountMinor === 5000000);
+    expect(first).toBeDefined();
+    const gone = await call('DELETE', `/v1/ledger/payments/${first?.id ?? ''}`);
+    expect(gone.statusCode, gone.body).toBe(200);
+    const back = gone.json<{ document: DocumentRead }>().document;
+    expect([back.paidMinor, back.balanceMinor, back.payStatus]).toEqual([10066200, 5000000, 'partial']);
+  });
+
+  it('refuses a draft and a quotation, and will not remove a payment matched from a bank statement line', async () => {
+    const draft = await call('POST', '/v1/ledger/documents', firstInvoice({ number: 'INV-HAND-2', status: 'draft' }));
+    const draftId = draft.json<{ document: DocumentRead }>().document.id;
+    const d = await call('POST', `/v1/ledger/documents/${draftId}/payments`, { amountMinor: 100, paidOn: today });
+    expect([d.statusCode, d.json()]).toEqual([409, { error: 'A draft is not owed yet; mark it sent first.' }]);
+
+    const quote = await call('POST', '/v1/ledger/documents', firstInvoice({ type: 'quote', number: 'QT-HAND-1' }));
+    expect(quote.statusCode, quote.body).toBe(201);
+    const q = await call('POST', `/v1/ledger/documents/${quote.json<{ document: DocumentRead }>().document.id}/payments`, { amountMinor: 100, paidOn: today });
+    expect([q.statusCode, q.json()]).toEqual([409, { error: 'A quotation is not paid; record payments on a tax invoice or a purchase invoice.' }]);
+
+    // The statement credit the bank-line tests left open again pays a fresh invoice; that payment is the bank's to undo.
+    const inv = await call('POST', '/v1/ledger/documents', firstInvoice({ number: 'INV-HAND-3' }));
+    expect(inv.statusCode, inv.body).toBe(201);
+    const line = (await workspace()).bankLines.find((l) => l.inMinor === 5841000 && l.state === 'open');
+    expect(line).toBeDefined();
+    const m = await call('POST', `/v1/ledger/bank-lines/${line?.id ?? ''}/match`, { documentId: inv.json<{ document: DocumentRead }>().document.id });
+    expect(m.statusCode, m.body).toBe(200);
+    const pay = m.json<{ document: DocumentRead }>().document.payments.find((p) => p.bankLineId === line?.id);
+    expect(pay).toBeDefined();
+    const r = await call('DELETE', `/v1/ledger/payments/${pay?.id ?? ''}`);
+    expect([r.statusCode, r.json()]).toEqual([409, { error: 'This payment came from a bank statement line; undo it from Cash & Bank.' }]);
+    const [{ n } = { n: -1 }] = await owner<{ n: number }[]>`select count(*)::int as n from bill_payments where id = ${pay?.id ?? ''}::uuid`;
+    expect(n).toBe(1);
+  });
+});
