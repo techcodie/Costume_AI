@@ -14,6 +14,10 @@
  *                                           authenticated or active one; a
  *                                           UPI-authorised one cannot change.
  *   POST  /v1/subscriptions/{id}/cancel     cancel_at_cycle_end (0 | 1)
+ *   POST  /v1/plans                         period (monthly | yearly), interval,
+ *                                           item {name, amount, currency}, notes
+ *   POST  /v1/orders                        amount, currency, receipt, notes:
+ *                                           a one-off payment (0192)
  *
  * Basic auth with the key id and secret; errors answer 400 with
  * {error: {code, description}}. Amounts are in paise.
@@ -25,6 +29,16 @@
  *                    keyed with the key secret — the subscription id being
  *                    the one THIS server stored, never the one the browser
  *                    sends back.
+ *   an order's       razorpay_signature over `order_id|payment_id` (note the
+ *                    other order), keyed with the key secret; the order id
+ *                    again the one THIS server stored.
+ *
+ * Since 0192 a plan's Razorpay plan is made through the API for its price
+ * (billing/catalogue.ts) the first time a studio pays it, and kept in
+ * `razorpay_plans`. RAZORPAY_PLAN_PLUS/GOLD/PLATINUM are optional: where set,
+ * they still name the monthly plans subscriptions made before 0192 are on,
+ * so those subscriptions' deliveries are recognised. A new checkout never
+ * uses them, because nothing ties their amount to the catalogue's price.
  *
  * Keys are read by name and never printed, returned or logged. The key id is
  * public by design (Checkout needs it in the page); the two secrets are not.
@@ -37,8 +51,9 @@ import { isPaidPlan, type PaidPlan } from './plans.js';
 
 export const DEFAULT_RAZORPAY_BASE = 'https://api.razorpay.com';
 export const DEFAULT_CHECKOUT_URL = 'https://checkout.razorpay.com/v1/checkout.js';
-/** Monthly cycles a subscription is made for: ten years. Razorpay's ceiling is a hundred. */
+/** Cycles a subscription is made for: ten years, monthly or yearly. */
 export const TOTAL_COUNT = 120;
+export const TOTAL_COUNT_YEARLY = 10;
 const TIMEOUT_MS = 15_000;
 
 export interface RazorpayConfig {
@@ -46,7 +61,8 @@ export interface RazorpayConfig {
   keySecret: string;
   /** Null when only checkout is set up: the webhook then refuses every delivery. */
   webhookSecret: string | null;
-  planIds: Readonly<Record<PaidPlan, string>>;
+  /** Legacy, optional: the monthly Razorpay plans set by hand before 0192, to recognise their subscriptions. */
+  planIds: Readonly<Partial<Record<PaidPlan, string>>>;
   apiBase: string;
   checkoutUrl: string;
 }
@@ -73,14 +89,14 @@ export function readRazorpayConfig(env: Record<string, string | undefined>): Raz
   const missing = [
     keyId === '' ? 'RAZORPAY_KEY_ID' : null,
     keySecret === '' ? 'RAZORPAY_KEY_SECRET' : null,
-    read('RAZORPAY_PLAN_PLUS') === '' ? 'RAZORPAY_PLAN_PLUS' : null,
-    read('RAZORPAY_PLAN_GOLD') === '' ? 'RAZORPAY_PLAN_GOLD' : null,
-    read('RAZORPAY_PLAN_PLATINUM') === '' ? 'RAZORPAY_PLAN_PLATINUM' : null,
   ].filter((n): n is string => n !== null);
   if (missing.length > 0) throw new RazorpayConfigError(`Razorpay is half set up: ${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} missing.`);
-  const planIds = { plus: read('RAZORPAY_PLAN_PLUS'), gold: read('RAZORPAY_PLAN_GOLD'), platinum: read('RAZORPAY_PLAN_PLATINUM') };
-  for (const [plan, id] of Object.entries(planIds)) {
+  const planIds: Partial<Record<PaidPlan, string>> = {};
+  for (const plan of ['plus', 'gold', 'platinum'] as const) {
+    const id = read(`RAZORPAY_PLAN_${plan.toUpperCase()}`);
+    if (id === '') continue;
     if (!/^plan_[A-Za-z0-9]{1,40}$/.test(id)) throw new RazorpayConfigError(`RAZORPAY_PLAN_${plan.toUpperCase()} is not a Razorpay plan id (plan_…).`);
+    planIds[plan] = id;
   }
   const webhookSecret = read('RAZORPAY_WEBHOOK_SECRET');
   return { keyId, keySecret, webhookSecret: webhookSecret === '' ? null : webhookSecret, planIds, apiBase, checkoutUrl };
@@ -155,19 +171,39 @@ function asSubscription(answer: RazorpayAnswer<Record<string, unknown>>): Razorp
   return sub === null ? { kind: 'unavailable' } : { kind: 'ok', value: sub };
 }
 
-export async function createSubscription(config: RazorpayConfig, plan: PaidPlan, notes: Record<string, string>): Promise<RazorpayAnswer<RazorpaySubscription>> {
+/** A Razorpay plan charging `amountMinor` (GST included) every month or year; its id. */
+export async function createPlan(config: RazorpayConfig, input: { cycle: 'monthly' | 'yearly'; amountMinor: number; name: string; notes: Record<string, string> }): Promise<RazorpayAnswer<string>> {
+  const answer = await call(config, 'POST', '/v1/plans', {
+    period: input.cycle, interval: 1, item: { name: input.name.slice(0, 100), amount: input.amountMinor, currency: 'INR' }, notes: input.notes,
+  });
+  if (answer.kind !== 'ok') return answer;
+  const id = answer.value['id'];
+  return typeof id === 'string' && /^plan_[A-Za-z0-9]{1,40}$/.test(id) ? { kind: 'ok', value: id } : { kind: 'unavailable' };
+}
+
+export async function createSubscription(config: RazorpayConfig, razorpayPlanId: string, cycle: 'monthly' | 'yearly', notes: Record<string, string>): Promise<RazorpayAnswer<RazorpaySubscription>> {
   return asSubscription(await call(config, 'POST', '/v1/subscriptions', {
-    plan_id: config.planIds[plan], total_count: TOTAL_COUNT, customer_notify: 1, notes,
+    plan_id: razorpayPlanId, total_count: cycle === 'yearly' ? TOTAL_COUNT_YEARLY : TOTAL_COUNT, customer_notify: 1, notes,
   }));
+}
+
+/** A one-off Razorpay order for `amountMinor` paise; its id. Checkout pays it. */
+export async function createOrder(config: RazorpayConfig, input: { amountMinor: number; receipt: string; notes: Record<string, string> }): Promise<RazorpayAnswer<string>> {
+  const answer = await call(config, 'POST', '/v1/orders', {
+    amount: input.amountMinor, currency: 'INR', receipt: input.receipt.slice(0, 40), notes: input.notes,
+  });
+  if (answer.kind !== 'ok') return answer;
+  const id = answer.value['id'];
+  return typeof id === 'string' && /^order_[A-Za-z0-9]{1,40}$/.test(id) ? { kind: 'ok', value: id } : { kind: 'unavailable' };
 }
 
 export async function fetchSubscription(config: RazorpayConfig, id: string): Promise<RazorpayAnswer<RazorpaySubscription>> {
   return asSubscription(await call(config, 'GET', `/v1/subscriptions/${encodeURIComponent(id)}`));
 }
 
-export async function changeSubscriptionPlan(config: RazorpayConfig, id: string, plan: PaidPlan, when: 'now' | 'cycle_end'): Promise<RazorpayAnswer<RazorpaySubscription>> {
+export async function changeSubscriptionPlan(config: RazorpayConfig, id: string, razorpayPlanId: string, when: 'now' | 'cycle_end'): Promise<RazorpayAnswer<RazorpaySubscription>> {
   return asSubscription(await call(config, 'PATCH', `/v1/subscriptions/${encodeURIComponent(id)}`, {
-    plan_id: config.planIds[plan], schedule_change_at: when,
+    plan_id: razorpayPlanId, schedule_change_at: when,
   }));
 }
 
@@ -203,4 +239,13 @@ export function signWebhook(rawBody: string | Buffer, secret: string): string {
 
 export function signPayment(paymentId: string, subscriptionId: string, keySecret: string): string {
   return hmacHex(keySecret, `${paymentId}|${subscriptionId}`);
+}
+
+/** Checkout's razorpay_signature for an order: over `order_id|payment_id`. */
+export function orderSignatureValid(orderId: string, paymentId: string, signature: unknown, keySecret: string): boolean {
+  return sameHex(hmacHex(keySecret, `${orderId}|${paymentId}`), signature);
+}
+
+export function signOrderPayment(orderId: string, paymentId: string, keySecret: string): string {
+  return hmacHex(keySecret, `${orderId}|${paymentId}`);
 }

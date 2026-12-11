@@ -25,7 +25,8 @@ import type postgres from 'postgres';
 import type { DeferredReply, OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
 import { GST_STATES, GSTIN } from '../billing/gst.js';
-import { PLAN_KEYS, PLAN_NAMES, isPlanKey, limitsFor, type PlanKey, type PlanLimits } from '../billing/plans.js';
+import { readPlanNames } from '../billing/catalogue.js';
+import { PLAN_KEYS, isPlanKey, limitsFor, type PlanKey, type PlanLimits } from '../billing/plans.js';
 import { REASON_REQUIRED, readReason, withoutReason } from '../admin/reason.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -91,14 +92,15 @@ export function registerAdminPlans(app: FastifyInstance, orgRoute: OrgRouteWrapp
       return { rows, unmatched: Number(unmatched?.n ?? '0') };
     });
     if (!('rows' in done)) return done;
+    const names = await readPlanNames(tx);
     return {
-      plans: PLAN_KEYS.map((k) => ({ key: k, name: PLAN_NAMES[k] })),
+      plans: PLAN_KEYS.map((k) => ({ key: k, name: names[k] })),
       unmatchedWebhooks: done.unmatched,
       orgs: done.rows.filter((r) => q === '' || r.org_name.toLowerCase().includes(q)).map((r) => {
         const plan: PlanKey = isPlanKey(r.plan) ? r.plan : 'plus';
         return {
           orgId: r.org_id, name: r.org_name, sample: r.source === 'demo', createdAt: r.created_at.toISOString(),
-          plan: { key: plan, name: PLAN_NAMES[plan] }, status: r.status,
+          plan: { key: plan, name: names[plan] }, status: r.status,
           trialEndsAt: r.trial_ends_at?.toISOString() ?? null, currentPeriodEnd: r.current_period_end?.toISOString() ?? null,
           cancelAtPeriodEnd: r.cancel_at_period_end, scheduledPlan: r.scheduled_plan, paying: r.paying,
           members: Number(r.members),

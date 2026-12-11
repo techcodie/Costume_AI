@@ -41,7 +41,8 @@ import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import type { Membership, OrgTx } from '../org-context.js';
-import { PLAN_NAMES, limitsFor, GB, type PlanLimits } from '../billing/plans.js';
+import { readPlanNames } from '../billing/catalogue.js';
+import { limitsFor, GB, type PlanLimits } from '../billing/plans.js';
 import { readSubscription, readUsage } from '../billing/state.js';
 import type { EntityKey } from '../entities.js';
 
@@ -216,12 +217,13 @@ async function mail(tx: OrgTx, m: Membership): Promise<NeedSource> {
 async function plan(tx: OrgTx, m: Membership, now: Date): Promise<NeedSource> {
   if (m.role === 'guest' || m.role === 'viewer') return { key: 'plan', count: 0, items: [] };
   const sub = await readSubscription(tx);
+  const names = await readPlanNames(tx);
   const items: NeedItem[] = [];
   if (sub.status === 'trialing' && sub.trialEndsAt !== null) {
     const days = Math.ceil((sub.trialEndsAt.getTime() - now.getTime()) / 86_400_000);
     if (days >= 0 && days <= 7) {
       // Appendix D: "Your Plus trial ends in <n> days."
-      items.push({ key: 'trial', what: `Your ${PLAN_NAMES[sub.plan]} trial ends in ${days} ${days === 1 ? 'day' : 'days'}.`, label: 'Plans & pricing', kind: null, id: null, parent: null, where: null, since: sub.trialEndsAt.toISOString() });
+      items.push({ key: 'trial', what: `Your ${names[sub.plan]} trial ends in ${days} ${days === 1 ? 'day' : 'days'}.`, label: 'Plans & pricing', kind: null, id: null, parent: null, where: null, since: sub.trialEndsAt.toISOString() });
     }
   }
   const usage = await readUsage(tx);
@@ -234,7 +236,7 @@ async function plan(tx: OrgTx, m: Membership, now: Date): Promise<NeedSource> {
   ];
   for (const [key, have, limit] of reached) {
     if (have >= limit) {
-      items.push({ key: `limit:${key}`, what: `Your plan, ${PLAN_NAMES[sub.plan]}, has reached its ${key === 'storageGb' ? 'storage' : key} limit`, label: 'Plans & pricing', kind: null, id: null, parent: null, where: null, since: null });
+      items.push({ key: `limit:${key}`, what: `Your plan, ${names[sub.plan]}, has reached its ${key === 'storageGb' ? 'storage' : key} limit`, label: 'Plans & pricing', kind: null, id: null, parent: null, where: null, since: null });
     }
   }
   return { key: 'plan', count: items.length, items };

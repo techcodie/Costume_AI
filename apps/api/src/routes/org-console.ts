@@ -41,7 +41,8 @@ import { FEATURE_KEYS } from '../admin/features.js';
 import { SERVICE_NAMES, SERVICE_SWITCH, STATE_WORDS, serviceConfigured, type Presence, type ServiceKey } from '../admin/connections.js';
 import type { SessionCache } from '../auth/session.js';
 import { newSecret, sha256hex } from '../auth/session.js';
-import { GB, PLAN_NAMES, limitsFor } from '../billing/plans.js';
+import { readPlanNames } from '../billing/catalogue.js';
+import { GB, limitsFor } from '../billing/plans.js';
 import { daysLeft, effectiveStatus, holdSentence, readOnlySentence, readSubscription, readUsage, studioHold } from '../billing/state.js';
 import { enqueueMail } from '../mail/outbox.js';
 import { layout } from '../mail/templates/layout.js';
@@ -104,9 +105,10 @@ export function registerOrgConsole(app: FastifyInstance, orgRoute: OrgRouteWrapp
     const limits = limitsFor(sub.plan, sub.customLimits);
     const budget = await budgetFor(tx, at);
     const storageLimit = limits.storageGb * GB;
+    const names = await readPlanNames(tx);
     const attention: { kind: string; text: string; href: string | null }[] = [];
     if (hold !== null) attention.push({ kind: hold.kind, text: holdSentence(hold), href: hold.kind === 'closing' ? '/settings?tab=close' : '/care' });
-    else if (status.status === 'read_only' && status.reason !== null) attention.push({ kind: 'read_only', text: readOnlySentence(sub.plan, status.reason), href: '/plans' });
+    else if (status.status === 'read_only' && status.reason !== null) attention.push({ kind: 'read_only', text: readOnlySentence(names[sub.plan], status.reason), href: '/plans' });
     if (counts.failed > 0) attention.push({ kind: 'failed_mail', text: `${counts.failed} ${counts.failed === 1 ? 'mail' : 'mails'} could not be sent in the last 30 days.`, href: null });
     if (storageLimit > 0 && usage.storageBytes >= storageLimit * 0.9) attention.push({ kind: 'storage', text: 'Storage is at 90% or more of the plan’s limit.', href: '/settings?tab=data' });
     if (budget.used) attention.push({ kind: 'ai_budget', text: 'This month’s AI budget is used.', href: null });
@@ -118,7 +120,7 @@ export function registerOrgConsole(app: FastifyInstance, orgRoute: OrgRouteWrapp
       generations: { used: usage.generations, limit: limits.generations },
       aiSpend: { spentUsd: budget.spentUsd, capUsd: budget.capUsd, unpriced: budget.unpriced, renewsOn: budget.renewsOn },
       plan: {
-        key: sub.plan, name: PLAN_NAMES[sub.plan], status: status.status, readOnly: hold !== null || status.status === 'read_only',
+        key: sub.plan, name: names[sub.plan], status: status.status, readOnly: hold !== null || status.status === 'read_only',
         trialDaysLeft: status.status === 'trialing' && sub.trialEndsAt !== null ? daysLeft(sub.trialEndsAt, at) : null,
       },
       needsAttention: attention,

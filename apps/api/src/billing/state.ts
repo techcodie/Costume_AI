@@ -19,7 +19,8 @@
  * it up to date.
  */
 import type { OrgTx } from '../org-context.js';
-import { GB, LIMIT_WORDS, PLAN_NAMES, isPlanKey, limitsFor, type PlanKey, type PlanLimits } from './plans.js';
+import { readPlanNames } from './catalogue.js';
+import { GB, LIMIT_WORDS, isCycle, isPlanKey, limitsFor, type Cycle, type PlanKey, type PlanLimits } from './plans.js';
 
 export const STATUSES = ['trialing', 'active', 'past_due', 'cancelled', 'read_only'] as const;
 export type Status = (typeof STATUSES)[number];
@@ -37,18 +38,20 @@ export interface Subscription {
   customLimits: PlanLimits | null;
   /** 0173 · gigabytes the platform team added on top of the plan (sir's CMS, Storage, Raise quota). */
   extraStorageGb: number | null;
+  /** 0192 · monthly or yearly; null until it is paid for. */
+  billingCycle: Cycle | null;
 }
 
 interface SubscriptionRow {
   plan: string; status: string; trial_ends_at: Date | null; current_period_start: Date | null; current_period_end: Date | null;
   cancel_at_period_end: boolean; scheduled_plan: string | null; razorpay_subscription_id: string | null;
-  razorpay_customer_id: string | null; custom_limits: PlanLimits | null; extra_storage_gb: number | null;
+  razorpay_customer_id: string | null; custom_limits: PlanLimits | null; extra_storage_gb: number | null; billing_cycle: string | null;
 }
 
 export async function readSubscription(tx: OrgTx): Promise<Subscription> {
   const [row] = await tx<SubscriptionRow[]>`
     select plan, status, trial_ends_at, current_period_start, current_period_end, cancel_at_period_end,
-           scheduled_plan, razorpay_subscription_id, razorpay_customer_id, custom_limits, extra_storage_gb
+           scheduled_plan, razorpay_subscription_id, razorpay_customer_id, custom_limits, extra_storage_gb, billing_cycle
     from subscriptions`;
   // 0128's trigger gives every organisation its row when the organisation is made.
   if (row === undefined) throw new Error('impossible: an organisation with no subscription row (0128 orgs_start_trial)');
@@ -67,7 +70,15 @@ export async function readSubscription(tx: OrgTx): Promise<Subscription> {
     razorpayCustomerId: row.razorpay_customer_id,
     customLimits: row.custom_limits,
     extraStorageGb: row.extra_storage_gb,
+    billingCycle: isCycle(row.billing_cycle) ? row.billing_cycle : null,
   };
+}
+
+/** Gigabytes of add-ons bought (0192 org_addons) whose month or year is running at `now`. */
+export async function addonStorageGb(tx: OrgTx, now: Date = new Date()): Promise<number> {
+  const [row] = await tx<{ gb: number }[]>`
+    select coalesce(sum(storage_gb), 0)::int as gb from org_addons where starts_at <= ${now} and ends_at > ${now}`;
+  return row?.gb ?? 0;
 }
 
 /** Why an organisation is read-only, when it is. */
@@ -148,8 +159,8 @@ export function isWrite(method: string): boolean {
   return method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE';
 }
 
-export function readOnlySentence(plan: PlanKey, reason: ReadOnlyReason): string {
-  const name = PLAN_NAMES[plan];
+/** `name` is the plan's name as the catalogue has it (billing/catalogue.ts). */
+export function readOnlySentence(name: string, reason: ReadOnlyReason): string {
   const what = 'everything can still be viewed and exported, and nothing new can be made';
   if (reason === 'trial_ended') return `Your ${name} trial has ended, so the studio is read-only: ${what}. Choose a plan to carry on. See Plans & pricing.`;
   if (reason === 'payments_stopped') return `Payments for your ${name} plan stopped, so the studio is read-only: ${what}. Choose a plan again to carry on. See Plans & pricing.`;
@@ -188,7 +199,7 @@ export async function readOnlyRefusal(tx: OrgTx, now: Date = new Date()): Promis
   const sub = await readSubscription(tx);
   const effective = await settle(tx, sub, now);
   if (effective.status !== 'read_only' || effective.reason === null) return null;
-  return refusal(READ_ONLY_ERROR, readOnlySentence(sub.plan, effective.reason));
+  return refusal(READ_ONLY_ERROR, readOnlySentence((await readPlanNames(tx))[sub.plan], effective.reason));
 }
 
 function gbWords(bytes: number): string {
@@ -196,11 +207,11 @@ function gbWords(bytes: number): string {
   return `${gb < 10 ? gb.toFixed(2) : gb.toFixed(1)} GB`;
 }
 
-/** "Your plan, Plus, allows 4 productions — you have 4. See Plans & pricing." */
-export function limitSentence(plan: PlanKey, key: keyof PlanLimits, limit: number, have: string): string {
+/** "Your plan, Studio, allows 4 productions — you have 4. See Plans & pricing." `name` is the catalogue's. */
+export function limitSentence(name: string, key: keyof PlanLimits, limit: number, have: string): string {
   const words = LIMIT_WORDS[key];
   const allowed = key === 'storageGb' ? `${limit} ${words.many}` : `${limit.toLocaleString('en-IN')} ${limit === 1 ? words.one : words.many}`;
-  return `Your plan, ${PLAN_NAMES[plan]}, allows ${allowed} — you have ${have}. See Plans & pricing.`;
+  return `Your plan, ${name}, allows ${allowed} — you have ${have}. See Plans & pricing.`;
 }
 
 export type LimitKind = 'productions' | 'scripts' | 'generations' | 'storage';
@@ -215,15 +226,16 @@ export async function limitRefusal(tx: OrgTx, kind: LimitKind, adding: number): 
   const limits = limitsFor(sub.plan, sub.customLimits);
   const usage = await readUsage(tx);
   if (kind === 'storage') {
-    const gb = limits.storageGb + (sub.extraStorageGb ?? 0);
+    // The plan's, the platform team's (0173) and the add-ons running now (0192).
+    const gb = limits.storageGb + (sub.extraStorageGb ?? 0) + await addonStorageGb(tx);
     const allowed = gb * GB;
     if (usage.storageBytes + adding <= allowed) return null;
-    return refusal(PLAN_LIMIT_ERROR, limitSentence(sub.plan, 'storageGb', gb, gbWords(usage.storageBytes)));
+    return refusal(PLAN_LIMIT_ERROR, limitSentence((await readPlanNames(tx))[sub.plan], 'storageGb', gb, gbWords(usage.storageBytes)));
   }
   const have = usage[kind];
   const limit = limits[kind];
   if (have + adding <= limit) return null;
-  return refusal(PLAN_LIMIT_ERROR, limitSentence(sub.plan, kind, limit, have.toLocaleString('en-IN')));
+  return refusal(PLAN_LIMIT_ERROR, limitSentence((await readPlanNames(tx))[sub.plan], kind, limit, have.toLocaleString('en-IN')));
 }
 
 /** Whole days left until `end`, counted up: 14 on the day a trial starts. */

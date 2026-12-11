@@ -122,7 +122,7 @@ describe('Needs you lists exactly what is waiting', () => {
     expect(keys(n, 'applications')).toEqual([ids['application'], ids['oldInvite']].sort());
     expect(keys(n, 'unmeasured')).toEqual([ids['unmeasured']]);
     expect(keys(n, 'mail')).toEqual([ids['failedMail']]);
-    expect(n.sources.find((s) => s.key === 'plan')?.items.map((i) => i.what)).toEqual(['Your Plus trial ends in 3 days.']);
+    expect(n.sources.find((s) => s.key === 'plan')?.items.map((i) => i.what)).toEqual(['Your Studio trial ends in 3 days.']);
     expect(keys(n, 'hires')).toEqual([ids['hire']]);
     // Each item says where and since when.
     const look = n.sources.find((s) => s.key === 'looks')?.items[0];

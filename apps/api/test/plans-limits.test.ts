@@ -2,8 +2,9 @@
  * UPDATE 5 · PROMPT 11b — plans and the limits they hold (D14, D33).
  *
  * Pinned:
- *   - a new organisation is on a 14-day Plus trial, made by 0128's trigger,
- *     and its banner says "Your Plus trial ends in 14 days";
+ *   - a new organisation is on a 14-day trial of the plus plan, made by 0128's
+ *     trigger, and its banner says "Your Studio trial ends in 14 days" (the
+ *     plan's name is the catalogue's since 0192, seeded from sir's file);
  *   - the meters are what the studio holds, equal to counts read here, and
  *     the same picture kept twice is counted once;
  *   - the limit is allowed and the next one refused: on Plus the fourth
@@ -73,14 +74,14 @@ describe('a new organisation', () => {
     expect(usage.plan.key).toBe('plus');
     expect(usage.status).toBe('trialing');
     expect(usage.trialDaysLeft).toBe(14);
-    expect(usage.banner.text).toBe('Your Plus trial ends in 14 days');
+    expect(usage.banner.text).toBe('Your Studio trial ends in 14 days');
   });
 
   it('counts days as the trial’s end says: three days and an hour left is four days', async () => {
     await owner`update subscriptions set trial_ends_at = now() + interval '3 days 1 hour' where org_id = ${ORG}`;
     const usage = (await call(ORG, 'GET', '/v1/usage')).json() as { trialDaysLeft: number; banner: { text: string; tone: string } };
     expect(usage.trialDaysLeft).toBe(4);
-    expect(usage.banner.text).toBe('Your Plus trial ends in 4 days');
+    expect(usage.banner.text).toBe('Your Studio trial ends in 4 days');
     await owner`update subscriptions set trial_ends_at = now() + interval '14 days' where org_id = ${ORG}`;
   });
 
@@ -123,15 +124,16 @@ describe('the limits hold', () => {
     }
     const fifth = await call(ORG, 'POST', '/v1/projects', { title: 'Production 5' });
     expect(fifth.statusCode).toBe(402);
-    const sentence = 'Your plan, Plus, allows 4 productions — you have 4. See Plans & pricing.';
+    const sentence = 'Your plan, Studio, allows 4 productions — you have 4. See Plans & pricing.';
     expect(fifth.json()).toEqual({ error: sentence, code: 'plan_limit', message: sentence });
     expect((await owner<{ n: number }[]>`select count(*)::int as n from projects where org_id = ${ORG}`)[0]?.n).toBe(4);
   });
 
   it('words every limit the same way', () => {
-    expect(limitSentence('plus', 'scripts', 20, '20')).toBe('Your plan, Plus, allows 20 scripts of your own — you have 20. See Plans & pricing.');
-    expect(limitSentence('gold', 'generations', 500, '500')).toBe('Your plan, Gold, allows 500 image generations a month — you have 500. See Plans & pricing.');
-    expect(limitSentence('plus', 'storageGb', 1, '0.98 GB')).toBe('Your plan, Plus, allows 1 GB of storage — you have 0.98 GB. See Plans & pricing.');
+    // The sentence takes the plan's name as the catalogue has it.
+    expect(limitSentence('Studio', 'scripts', 20, '20')).toBe('Your plan, Studio, allows 20 scripts of your own — you have 20. See Plans & pricing.');
+    expect(limitSentence('Gold', 'generations', 500, '500')).toBe('Your plan, Gold, allows 500 image generations a month — you have 500. See Plans & pricing.');
+    expect(limitSentence('Studio', 'storageGb', 1, '0.98 GB')).toBe('Your plan, Studio, allows 1 GB of storage — you have 0.98 GB. See Plans & pricing.');
   });
 
   it('refuses a file that would pass the storage limit before keeping it', async () => {
@@ -165,7 +167,7 @@ describe('read-only, when a trial ends unpaid', () => {
   it('refuses a write with 402 and says what to do, and brings the stored status up to date', async () => {
     const r = await call(LAPSED, 'POST', '/v1/projects', { title: 'After the trial' });
     expect(r.statusCode).toBe(402);
-    const sentence = 'Your Plus trial has ended, so the studio is read-only: everything can still be viewed and exported, and nothing new can be made. Choose a plan to carry on. See Plans & pricing.';
+    const sentence = 'Your Studio trial has ended, so the studio is read-only: everything can still be viewed and exported, and nothing new can be made. Choose a plan to carry on. See Plans & pricing.';
     expect(r.json()).toEqual({ error: sentence, code: 'read_only', message: sentence });
     expect((await owner<{ status: string }[]>`select status from subscriptions where org_id = ${LAPSED}`)[0]?.status).toBe('read_only');
   });

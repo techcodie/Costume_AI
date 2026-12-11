@@ -1,14 +1,18 @@
 /**
- * THE PLANS — Update 5, Prompt 11 (D14, D33). The one source.
+ * THE PLANS — Update 5, Prompt 11 (D14, D33); names and prices since 0192.
  *
- * preview36's `PLANS`, exactly: Plus ₹999, Gold ₹2,999 and Platinum ₹5,999 a
- * month, each with its storage, image generations a month, scripts of your own
- * and productions. Prices are exclusive of 18% GST. Every plan includes every
- * feature. Enterprise is "Talk to us", with limits a platform administrator
- * sets for the organisation; the Student plan is free with Plus's limits.
+ * The three paid plans are IDENTITIES here — plus, gold, platinum — with the
+ * limits each allows and its colour. Their NAMES, monthly and yearly PRICES,
+ * whether each is offered and its badge live in the `plan_catalogue` table,
+ * which an administrator edits (Admin › Billing & plans) and which was seeded
+ * from sir's 10 December file: Studio ₹1,499 and Production House ₹7,999 a
+ * month, yearly at ten months; Gold kept for any studio on it and not offered.
+ * billing/catalogue.ts reads them. Nothing here holds a name or a price, so
+ * nothing can print a stale one. Prices are exclusive of 18% GST.
  *
- * The web reads these through GET /v1/billing/plans; nothing else holds a
- * price or a limit.
+ * Enterprise is "Talk to us", with limits a platform administrator sets for
+ * the organisation; the Student plan is free with Plus's limits. Their names
+ * are fixed words.
  */
 export const PAID_PLANS = ['plus', 'gold', 'platinum'] as const;
 export type PaidPlan = (typeof PAID_PLANS)[number];
@@ -25,23 +29,26 @@ export interface PlanLimits {
 
 export interface PaidPlanFacts {
   key: PaidPlan;
-  name: string;
-  /** Rupees a month, before GST. */
-  priceInr: number;
   limits: PlanLimits;
   /** preview36's colour for the plan: the chip, the pill and the card's top edge. */
   colour: string;
 }
 
 export const PLANS: Readonly<Record<PaidPlan, PaidPlanFacts>> = {
-  plus: { key: 'plus', name: 'Plus', priceInr: 999, limits: { storageGb: 1, generations: 100, scripts: 20, productions: 4 }, colour: '#4f86c6' },
-  gold: { key: 'gold', name: 'Gold', priceInr: 2999, limits: { storageGb: 20, generations: 500, scripts: 50, productions: 10 }, colour: '#d49a22' },
-  platinum: { key: 'platinum', name: 'Platinum', priceInr: 5999, limits: { storageGb: 50, generations: 1000, scripts: 100, productions: 50 }, colour: '#6b5a9c' },
+  plus: { key: 'plus', limits: { storageGb: 1, generations: 100, scripts: 20, productions: 4 }, colour: '#4f86c6' },
+  gold: { key: 'gold', limits: { storageGb: 20, generations: 500, scripts: 50, productions: 10 }, colour: '#d49a22' },
+  platinum: { key: 'platinum', limits: { storageGb: 50, generations: 1000, scripts: 100, productions: 50 }, colour: '#6b5a9c' },
 };
 
-export const PLAN_NAMES: Readonly<Record<PlanKey, string>> = {
-  plus: 'Plus', gold: 'Gold', platinum: 'Platinum', enterprise: 'Enterprise', student: 'Student',
-};
+/** The two plans whose names are fixed words; the paid plans' names are the catalogue's (billing/catalogue.ts). */
+export const FIXED_PLAN_NAMES = { enterprise: 'Enterprise', student: 'Student' } as const;
+
+/** Monthly or yearly: how often a paid plan is charged (0192 subscriptions.billing_cycle). */
+export const CYCLES = ['monthly', 'yearly'] as const;
+export type Cycle = (typeof CYCLES)[number];
+export function isCycle(value: unknown): value is Cycle {
+  return value === 'monthly' || value === 'yearly';
+}
 
 /** preview36 draws Enterprise in its navy (`.pr-card.ent{--pc:#14233b}`); the Student plan wears Plus's blue, as it has Plus's limits. */
 export const PLAN_COLOURS: Readonly<Record<PlanKey, string>> = {
@@ -69,7 +76,7 @@ export function limitsFor(plan: PlanKey, customLimits: PlanLimits | null): PlanL
   return PLANS[plan].limits;
 }
 
-/** Ranks the paid plans, so a change can be called an upgrade or a downgrade. */
+/** Ranks the paid plans by key, the tiebreak when two cost the same; billing/catalogue.ts ranks by price first. */
 export function planRank(plan: PaidPlan): number {
   return PAID_PLANS.indexOf(plan);
 }

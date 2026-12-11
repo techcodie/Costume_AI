@@ -32,6 +32,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import { readReason, REASON_REQUIRED } from '../admin/reason.js';
+import { readPlanNames } from '../billing/catalogue.js';
 import { PLANS as PLAN_FACTS, isPaidPlan } from '../billing/plans.js';
 import type { SessionCache } from '../auth/session.js';
 import { sendCmsMessage, type Recipient } from '../cms/messages.js';
@@ -42,7 +43,24 @@ import type { Storage } from '../storage.js';
 import { cms, cmsJson, isReply, str } from './cms.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const PLANS = ['Plus', 'Gold', 'Platinum', 'Student'] as const;
+/**
+ * 0165's functions take his four words for a plan. Since 0192 the paid plans' names are the catalogue's (an
+ * administrator renames them), so the page sends a NAME as it reads it and this turns it into 0165's word.
+ * The old words still answer, for any caller that kept them.
+ */
+const PLAN_WORDS = { plus: 'Plus', gold: 'Gold', platinum: 'Platinum', student: 'Student' } as const;
+async function planWord(tx: OrgTx, given: string | null): Promise<string | null> {
+  if (given === null) return null;
+  const names = await readPlanNames(tx);
+  for (const key of ['plus', 'gold', 'platinum', 'student'] as const) {
+    if (given === names[key] || given === PLAN_WORDS[key] || given === key) return PLAN_WORDS[key];
+  }
+  return null;
+}
+async function pickSentence(tx: OrgTx): Promise<string> {
+  const names = await readPlanNames(tx);
+  return `Pick ${names.plus}, ${names.gold}, ${names.platinum} or Student.`;
+}
 
 const idOf = (params: unknown): string | null => {
   const id = (params as { id?: string }).id ?? '';
@@ -58,7 +76,10 @@ export function registerCmsPeople(app: FastifyInstance, orgRoute: OrgRouteWrappe
 
   app.get('/v1/admin/cms/users', orgRoute(async ({ tx, request, reply }) => {
     const v = await cmsJson<unknown[]>(tx, request, reply, (sp) => sp`select app.cms_users() as v`);
-    return isReply(v) ? v : { users: v };
+    if (isReply(v)) return v;
+    // The plans a person can be put on, by the names the catalogue gives them (0192).
+    const names = await readPlanNames(tx);
+    return { users: v, plans: (['plus', 'gold', 'platinum', 'student'] as const).map((key) => ({ key, name: names[key] })) };
   }));
 
   app.get('/v1/admin/cms/users/:id', orgRoute(async ({ tx, request, reply }) => {
@@ -75,8 +96,9 @@ export function registerCmsPeople(app: FastifyInstance, orgRoute: OrgRouteWrappe
 
   app.post('/v1/admin/cms/users', orgRoute(async ({ tx, membership, request, reply }) => {
     const b = (request.body ?? {}) as Record<string, unknown>;
-    const plan = str(b['plan'], 20);
-    if (plan !== null && !(PLANS as readonly string[]).includes(plan)) return reply.code(400).send({ error: 'Pick Plus, Gold, Platinum or Student.' });
+    const given = str(b['plan'], 40);
+    const plan = await planWord(tx, given);
+    if (given !== null && plan === null) return reply.code(400).send({ error: await pickSentence(tx) });
     const done = await cms(tx, request, reply, async (sp) => {
       const [row] = await sp<{ v: { userId: string; orgId: string; email: string } }[]>`
         select app.cms_create_user(${str(b['email'], 254)}, ${str(b['name'], 120)}, ${str(b['role'], 40)}, ${plan}, ${str(b['houseType'], 40)}, ${str(b['city'], 80)}) as v`;
@@ -102,13 +124,15 @@ export function registerCmsPeople(app: FastifyInstance, orgRoute: OrgRouteWrappe
     const id = idOf(request.params);
     if (id === null) return reply.code(404).send({ error: 'There is no such person.' });
     const b = (request.body ?? {}) as Record<string, unknown>;
-    const plan = b['plan'] === undefined ? null : str(b['plan'], 20);
+    const given = b['plan'] === undefined ? null : str(b['plan'], 40);
+    // 0165's word for the plan the page names (by the catalogue's name since 0192); an unknown one is refused by 0165 in its words.
+    const plan = given === null ? null : (await planWord(tx, given)) ?? given;
     const done = await cms(tx, request, reply, async (sp) => {
       await sp`select app.cms_edit_user(${id}::uuid, ${opt(b['name']) ?? null}, ${opt(b['email'], 254) ?? null}, ${opt(b['role'], 40) ?? null},
         ${opt(b['phone'], 30) ?? null}, ${opt(b['country'], 80) ?? null}, ${opt(b['state'], 80) ?? null}, ${opt(b['city'], 80) ?? null}, ${opt(b['kyc'], 20) ?? null})`;
       if (plan !== null) {
         const [cur] = await sp<{ v: { plan: string } }[]>`select app.cms_user(${id}::uuid) as v`;
-        if (cur?.v.plan !== plan) await sp`select app.cms_set_user_plan(${id}::uuid, ${plan})`;
+        if (await planWord(sp, cur?.v.plan ?? null) !== plan) await sp`select app.cms_set_user_plan(${id}::uuid, ${plan})`;
       }
       return true;
     });
@@ -176,8 +200,8 @@ export function registerCmsPeople(app: FastifyInstance, orgRoute: OrgRouteWrappe
     if (ids.length === 0 || ids.length > 500) return reply.code(400).send({ error: 'Tick the people first.' });
     const action = b['action'];
     if (action === 'suspend' && readReason(request) === null) return reply.code(400).send({ error: REASON_REQUIRED });
-    const plan = str(b['plan'], 20);
-    if (action === 'plan' && (plan === null || !(PLANS as readonly string[]).includes(plan))) return reply.code(400).send({ error: 'Pick Plus, Gold, Platinum or Student.' });
+    const plan = await planWord(tx, str(b['plan'], 40));
+    if (action === 'plan' && plan === null) return reply.code(400).send({ error: await pickSentence(tx) });
     if (action !== 'suspend' && action !== 'activate' && action !== 'plan') return reply.code(400).send({ error: 'Suspend, activate or change the plan.' });
     const done = await cms(tx, request, reply, async (sp) => {
       await sp`select app.require_cms('Users')`;

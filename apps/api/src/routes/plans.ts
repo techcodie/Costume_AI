@@ -1,13 +1,14 @@
 /**
  * PLANS, PAYMENTS AND LIMITS — Update 5, Prompt 11 (D14, D33, D38).
  *
- *   GET  /v1/billing/plans                 the plans, one source (billing/plans.ts)
+ *   GET  /v1/billing/plans                 the plans: limits from billing/plans.ts, names and prices from the catalogue (0192)
  *   GET  /v1/usage                         this organisation's plan, status, use and limits
  *   GET  /v1/billing/profile               the billing profile, and the GST states
  *   PUT  /v1/billing/profile               set it (owner or admin)
- *   POST /v1/billing/checkout {plan}       start paying: a Razorpay subscription, and what Checkout needs
+ *   POST /v1/billing/checkout {plan, cycle?}  start paying, monthly (the default) or yearly: a Razorpay
+ *                                          subscription on the Razorpay plan for that price, and what Checkout needs
  *   POST /v1/billing/checkout/verify       Checkout's handler: the signed payment, checked
- *   POST /v1/billing/change {plan}         upgrade now, or downgrade at the period's end
+ *   POST /v1/billing/change {plan}         upgrade now, or downgrade at the period's end, on the same cycle
  *   POST /v1/billing/cancel                cancel at the end of this period
  *   GET  /v1/billing/invoices              the invoices issued
  *   GET  /v1/billing/invoices/:id/pdf      one invoice's PDF
@@ -17,6 +18,10 @@
  * status that applies is worked out from the subscription and the clock
  * (billing/state.ts): a trial that has run out is read-only from that
  * moment, and the first request that notices writes it down.
+ *
+ * The webhook also carries one-off payments (credits, add-ons, the Shop,
+ * the Marketplace, rentals: billing/orders.ts), as `order.paid` and
+ * `payment.captured` for an order this server made.
  *
  * The webhook is the authority on payment: Checkout's handler shows the
  * person their new plan at once, and the webhook's `subscription.charged`
@@ -30,14 +35,18 @@ import type postgres from 'postgres';
 import type { DeferredReply, OrgRouteWrapper } from '../app.js';
 import { withOrgContext, type Membership, type OrgTx } from '../org-context.js';
 import type { Storage } from '../storage.js';
-import { GST_PERCENT, GST_STATES, GSTIN, isGstState, withGstMinor } from '../billing/gst.js';
+import { entryOf, isUpgrade, namesOf, priceOf, readCatalogue, withGst, type CatalogueEntry } from '../billing/catalogue.js';
+import { GST_PERCENT, GST_STATES, GSTIN, isGstState } from '../billing/gst.js';
 import { InvoiceCannotIssue, issueInvoice, mailReceipt, readBillingProfile, readCompany } from '../billing/invoice.js';
-import { GB, PAID_PLANS, PLANS, PLAN_COLOURS, PLAN_NAMES, TRIAL_DAYS, isPaidPlan, limitsFor, planRank, type PaidPlan, type PlanKey } from '../billing/plans.js';
+import { orderDelivery } from '../billing/orders.js';
+import { GB, PLANS, PLAN_COLOURS, TRIAL_DAYS, isCycle, isPaidPlan, limitsFor, type Cycle, type PaidPlan, type PlanKey } from '../billing/plans.js';
 import {
-  cancelSubscription, changeSubscriptionPlan, createSubscription, fetchSubscription, paymentSignatureValid,
-  planOfRazorpayPlan, toSubscription, webhookSignatureValid, type RazorpayConfig, type RazorpaySubscription,
+  cancelSubscription, changeSubscriptionPlan, createPlan, createSubscription, fetchSubscription, paymentSignatureValid,
+  planOfRazorpayPlan, toSubscription, webhookSignatureValid, type RazorpayAnswer, type RazorpayConfig, type RazorpaySubscription,
 } from '../billing/razorpay.js';
-import { daysLeft, effectiveStatus, holdSentence, readOnlySentence, readSubscription, readUsage, settleStatus, studioHold, type Subscription } from '../billing/state.js';
+import {
+  addonStorageGb, daysLeft, effectiveStatus, holdSentence, readOnlySentence, readSubscription, readUsage, settleStatus, studioHold, type Subscription,
+} from '../billing/state.js';
 
 export interface BillingOptions { razorpay: RazorpayConfig | null }
 
@@ -49,7 +58,7 @@ const LEGAL_KEYS = ['legal.terms', 'legal.privacy', 'legal.refunds'] as const;
 const day = (d: Date): string => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 
 /** Whether this server can take a payment now, and if not, the sentence that says why. */
-async function paymentsState(tx: OrgTx, razorpay: RazorpayConfig | null): Promise<{ offered: boolean; why: string | null }> {
+export async function paymentsState(tx: OrgTx, razorpay: RazorpayConfig | null): Promise<{ offered: boolean; why: string | null }> {
   if (razorpay === null) return { offered: false, why: `${PAYMENTS_NOT_SET_UP}.` };
   const company = await readCompany(tx);
   if (!company.ok) return { offered: false, why: `${PAYMENTS_NOT_SET_UP}: the company’s GST details are not set.` };
@@ -58,10 +67,10 @@ async function paymentsState(tx: OrgTx, razorpay: RazorpayConfig | null): Promis
   return { offered: true, why: null };
 }
 
-/** What the banner under the Menu bar says, if anything. */
-export function bannerFor(sub: Subscription, status: ReturnType<typeof effectiveStatus>, now: Date): { tone: 'info' | 'warn' | 'stop'; text: string } | null {
-  const name = PLAN_NAMES[sub.plan];
-  if (status.status === 'read_only' && status.reason !== null) return { tone: 'stop', text: readOnlySentence(sub.plan, status.reason) };
+/** What the banner under the Menu bar says, if anything. `names` are the catalogue's (billing/catalogue.ts). */
+export function bannerFor(sub: Subscription, status: ReturnType<typeof effectiveStatus>, now: Date, names: Readonly<Record<PlanKey, string>>): { tone: 'info' | 'warn' | 'stop'; text: string } | null {
+  const name = names[sub.plan];
+  if (status.status === 'read_only' && status.reason !== null) return { tone: 'stop', text: readOnlySentence(name, status.reason) };
   if (status.status === 'trialing' && sub.trialEndsAt !== null) {
     const n = daysLeft(sub.trialEndsAt, now);
     return { tone: n <= 3 ? 'warn' : 'info', text: `Your ${name} trial ends in ${n} ${n === 1 ? 'day' : 'days'}` };
@@ -69,7 +78,7 @@ export function bannerFor(sub: Subscription, status: ReturnType<typeof effective
   if (status.status === 'past_due') return { tone: 'warn', text: `The last payment for your ${name} plan did not go through. Razorpay will try again; if it keeps failing, choose your plan again on Plans & pricing.` };
   if (status.status === 'cancelled' && sub.currentPeriodEnd !== null) return { tone: 'info', text: `Your ${name} plan was cancelled and ends on ${day(sub.currentPeriodEnd)}.` };
   if (sub.cancelAtPeriodEnd && sub.currentPeriodEnd !== null) return { tone: 'info', text: `Your ${name} plan ends on ${day(sub.currentPeriodEnd)}, as you asked.` };
-  if (sub.scheduledPlan !== null && sub.currentPeriodEnd !== null) return { tone: 'info', text: `Your plan changes to ${PLAN_NAMES[sub.scheduledPlan]} on ${day(sub.currentPeriodEnd)}.` };
+  if (sub.scheduledPlan !== null && sub.currentPeriodEnd !== null) return { tone: 'info', text: `Your plan changes to ${names[sub.scheduledPlan]} on ${day(sub.currentPeriodEnd)}.` };
   return null;
 }
 
@@ -80,8 +89,12 @@ export async function usageView(tx: OrgTx, razorpay: RazorpayConfig | null, now:
   const limits = limitsFor(sub.plan, sub.customLimits);
   // Prompt 16: a closing studio, or read-only imposed by the platform team, is read-only whatever the plan says.
   const hold = await studioHold(tx);
+  const names = namesOf(await readCatalogue(tx));
+  // Space on top of the plan: the platform team's (0173) and the add-ons running now (0192).
+  const addedStorageGb = (sub.extraStorageGb ?? 0) + await addonStorageGb(tx, now);
   return {
-    plan: { key: sub.plan, name: PLAN_NAMES[sub.plan], colour: PLAN_COLOURS[sub.plan] },
+    plan: { key: sub.plan, name: names[sub.plan], colour: PLAN_COLOURS[sub.plan] },
+    cycle: sub.billingCycle,
     status: status.status,
     readOnly: hold !== null || status.status === 'read_only',
     hold: hold === null ? null : hold.kind,
@@ -89,14 +102,14 @@ export async function usageView(tx: OrgTx, razorpay: RazorpayConfig | null, now:
     trialDaysLeft: status.status === 'trialing' && sub.trialEndsAt !== null ? daysLeft(sub.trialEndsAt, now) : null,
     currentPeriodEnd: sub.currentPeriodEnd?.toISOString() ?? null,
     cancelAtPeriodEnd: sub.cancelAtPeriodEnd,
-    scheduledPlan: sub.scheduledPlan === null ? null : { key: sub.scheduledPlan, name: PLAN_NAMES[sub.scheduledPlan] },
+    scheduledPlan: sub.scheduledPlan === null ? null : { key: sub.scheduledPlan, name: names[sub.scheduledPlan] },
     paying: sub.razorpaySubscriptionId !== null && (status.status === 'active' || status.status === 'past_due'),
-    limits: { ...limits, storageBytes: limits.storageGb * GB },
+    limits: { ...limits, storageBytes: limits.storageGb * GB, addedStorageGb, totalStorageBytes: (limits.storageGb + addedStorageGb) * GB },
     usage: {
       storageBytes: usage.storageBytes, generations: usage.generations, scripts: usage.scripts, productions: usage.productions,
       periodStart: usage.periodStart.toISOString(), periodEnd: usage.periodEnd.toISOString(),
     },
-    banner: hold === null ? bannerFor(sub, status, now) : { tone: 'stop', text: holdSentence(hold) },
+    banner: hold === null ? bannerFor(sub, status, now, names) : { tone: 'stop', text: holdSentence(hold) },
     payments: await paymentsState(tx, razorpay),
   };
 }
@@ -134,13 +147,22 @@ function readProfile(body: unknown): { ok: true; value: ProfileBody } | { ok: fa
   return { ok: true, value: { legalName, gstin, addressLine1, addressLine2, city, state, pin } };
 }
 
+/** Which plan and cycle a Razorpay plan id is: one made for a price (0192), or a legacy monthly one set by hand. */
+async function planOfRazorpay(tx: OrgTx, razorpay: RazorpayConfig, razorpayPlanId: string): Promise<{ plan: PaidPlan; cycle: Cycle } | null> {
+  const [made] = await tx<{ plan: string; cycle: string }[]>`select plan, cycle from app.razorpay_plan_of(${razorpayPlanId})`;
+  if (made !== undefined && isPaidPlan(made.plan) && isCycle(made.cycle)) return { plan: made.plan, cycle: made.cycle };
+  const legacy = planOfRazorpayPlan(razorpay, razorpayPlanId);
+  return legacy === null ? null : { plan: legacy, cycle: 'monthly' };
+}
+
 /** Our record, brought up to what Razorpay says the subscription is. */
 async function applyRazorpay(tx: OrgTx, razorpay: RazorpayConfig, rz: RazorpaySubscription, status: 'active' | 'past_due' | 'cancelled' | 'read_only'): Promise<PaidPlan | null> {
-  const plan = planOfRazorpayPlan(razorpay, rz.planId);
-  if (plan === null) return null;
+  const found = await planOfRazorpay(tx, razorpay, rz.planId);
+  if (found === null) return null;
+  const { plan, cycle } = found;
   await tx`
     update subscriptions set
-      plan = ${plan}, status = ${status}, trial_ends_at = null, custom_limits = null,
+      plan = ${plan}, billing_cycle = ${cycle}, status = ${status}, trial_ends_at = null, custom_limits = null,
       current_period_start = coalesce(${rz.currentStart}, current_period_start),
       current_period_end = coalesce(${rz.currentEnd}, current_period_end),
       razorpay_customer_id = coalesce(${rz.customerId}, razorpay_customer_id),
@@ -151,6 +173,25 @@ async function applyRazorpay(tx: OrgTx, razorpay: RazorpayConfig, rz: RazorpaySu
   return plan;
 }
 
+/**
+ * The Razorpay plan that charges this plan's price for this cycle, GST included: the one kept for that price,
+ * or one made now and kept. An administrator's new price is a new Razorpay plan.
+ */
+async function razorpayPlanFor(tx: OrgTx, razorpay: RazorpayConfig, entry: CatalogueEntry, cycle: Cycle): Promise<RazorpayAnswer<string>> {
+  const amount = withGst(priceOf(entry, cycle)).totalMinor;
+  const [kept] = await tx<{ id: string | null }[]>`select app.razorpay_plan_for(${entry.key}, ${cycle}, ${amount}) as id`;
+  if (kept?.id != null) return { kind: 'ok', value: kept.id };
+  const made = await createPlan(razorpay, { cycle, amountMinor: amount, name: `Costume AI ${entry.name}, ${cycle}`, notes: { plan: entry.key, cycle } });
+  if (made.kind !== 'ok') return made;
+  const [recorded] = await tx<{ id: string }[]>`select app.razorpay_plan_record(${made.value}, ${entry.key}, ${cycle}, ${amount}) as id`;
+  if (recorded === undefined) throw new Error('impossible: app.razorpay_plan_record returned no row');
+  return { kind: 'ok', value: recorded.id };
+}
+
+/** "₹1,499 a month" or "₹14,990 a year", before GST. */
+const priceWords = (minor: number, cycle: Cycle): string =>
+  `₹${(minor / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })} a ${cycle === 'yearly' ? 'year' : 'month'}`;
+
 function razorpayRefused(reply: DeferredReply | FastifyReply, answer: { kind: 'refused'; description: string } | { kind: 'unavailable' }): DeferredReply | FastifyReply {
   if (answer.kind === 'unavailable') return reply.code(502).send({ error: 'razorpay_unavailable', message: 'Razorpay did not answer. Nothing was changed; try again in a while.' });
   return reply.code(409).send({ error: 'razorpay_refused', message: `Razorpay refused: ${answer.description}` });
@@ -160,15 +201,22 @@ export function registerPlans(app: FastifyInstance, orgRoute: OrgRouteWrapper, s
   const { razorpay } = options;
   const now = options.now ?? (() => new Date());
 
-  app.get('/v1/billing/plans', orgRoute(async ({ tx }) => ({
-    plans: PAID_PLANS.map((k) => {
-      const p = PLANS[k];
-      return { key: p.key, name: p.name, priceInr: p.priceInr, withGstMinor: withGstMinor(p.priceInr).totalMinor, limits: p.limits, colour: p.colour };
-    }),
-    gstPercent: GST_PERCENT,
-    trialDays: TRIAL_DAYS,
-    payments: await paymentsState(tx, razorpay),
-  })));
+  app.get('/v1/billing/plans', orgRoute(async ({ tx }) => {
+    const catalogue = await readCatalogue(tx);
+    return {
+      plans: catalogue.map((e) => ({
+        key: e.key, name: e.name, badge: e.badge, offered: e.offered,
+        monthlyMinor: e.monthlyMinor, yearlyMinor: e.yearlyMinor,
+        monthlyWithGstMinor: withGst(e.monthlyMinor).totalMinor, yearlyWithGstMinor: withGst(e.yearlyMinor).totalMinor,
+        // The month's price in rupees and with GST, as before 0192, for the pages that read them.
+        priceInr: e.monthlyMinor / 100, withGstMinor: withGst(e.monthlyMinor).totalMinor,
+        limits: PLANS[e.key].limits, colour: PLANS[e.key].colour,
+      })),
+      gstPercent: GST_PERCENT,
+      trialDays: TRIAL_DAYS,
+      payments: await paymentsState(tx, razorpay),
+    };
+  }));
 
   app.get('/v1/usage', orgRoute(async ({ tx }) => usageView(tx, razorpay, now())));
 
@@ -196,17 +244,24 @@ export function registerPlans(app: FastifyInstance, orgRoute: OrgRouteWrapper, s
     const body = (request.body ?? {}) as Record<string, unknown>;
     const plan = body['plan'];
     if (!isPaidPlan(plan)) return reply.code(400).send({ error: 'plan must be plus, gold or platinum' });
+    const cycle = body['cycle'] === undefined ? 'monthly' : body['cycle'];
+    if (!isCycle(cycle)) return reply.code(400).send({ error: 'cycle must be monthly or yearly' });
+    const catalogue = await readCatalogue(tx);
+    const entry = entryOf(catalogue, plan);
+    if (!entry.offered) return reply.code(409).send({ error: 'plan_not_offered', message: `${entry.name} is not offered just now. Choose another plan.` });
     const payments = await paymentsState(tx, razorpay);
     if (!payments.offered || razorpay === null) return reply.code(503).send({ error: 'payments_not_set_up', message: payments.why });
     const sub = await readSubscription(tx);
     const status = effectiveStatus(sub, now());
     if (sub.plan === 'student') return reply.code(409).send({ error: 'student_plan', message: 'The Student plan is free, so there is nothing to pay.' });
     if (sub.razorpaySubscriptionId !== null && (status.status === 'active' || status.status === 'past_due')) {
-      return reply.code(409).send({ error: 'already_paying', message: `You already pay for ${PLAN_NAMES[sub.plan]}. Change the plan instead.` });
+      return reply.code(409).send({ error: 'already_paying', message: `You already pay for ${namesOf(catalogue)[sub.plan]}. Change the plan instead.` });
     }
     const profile = await readBillingProfile(tx);
     if (profile === null) return reply.code(409).send({ error: 'no_billing_profile', message: 'Add your billing details first, in Account › Billing: an invoice needs a name and an address.' });
-    const created = await createSubscription(razorpay, plan, { org_id: membership.orgId, plan });
+    const razorpayPlan = await razorpayPlanFor(tx, razorpay, entry, cycle);
+    if (razorpayPlan.kind !== 'ok') return razorpayRefused(reply, razorpayPlan);
+    const created = await createSubscription(razorpay, razorpayPlan.value, cycle, { org_id: membership.orgId, plan, cycle });
     if (created.kind !== 'ok') return razorpayRefused(reply, created);
     await tx`update subscriptions set razorpay_subscription_id = ${created.value.id}, updated_at = now()`;
     const [me] = await tx<{ email: string; display_name: string | null }[]>`select email, display_name from users where id = ${membership.userId}::uuid`;
@@ -216,9 +271,9 @@ export function registerPlans(app: FastifyInstance, orgRoute: OrgRouteWrapper, s
         key: razorpay.keyId,
         subscription_id: created.value.id,
         name: 'Costume AI',
-        description: `${PLANS[plan].name} plan — ₹${PLANS[plan].priceInr.toLocaleString('en-IN')} a month + ${GST_PERCENT}% GST`,
+        description: `${entry.name} plan — ${priceWords(priceOf(entry, cycle), cycle)} + ${GST_PERCENT}% GST`,
         prefill: { name: me?.display_name ?? profile.legalName, email: me?.email ?? '' },
-        notes: { org_id: membership.orgId, plan },
+        notes: { org_id: membership.orgId, plan, cycle },
         theme: { color: PLANS[plan].colour },
       },
     });
@@ -248,16 +303,32 @@ export function registerPlans(app: FastifyInstance, orgRoute: OrgRouteWrapper, s
   app.post('/v1/billing/change', orgRoute(async ({ tx, membership, request, reply }) => {
     if (!MAY_PAY.has(membership.role)) return reply.code(403).send({ error: 'forbidden', message: NOT_YOURS });
     if (razorpay === null) return reply.code(503).send({ error: 'payments_not_set_up', message: `${PAYMENTS_NOT_SET_UP}.` });
-    const plan = ((request.body ?? {}) as Record<string, unknown>)['plan'];
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const plan = body['plan'];
     if (!isPaidPlan(plan)) return reply.code(400).send({ error: 'plan must be plus, gold or platinum' });
+    if (body['cycle'] !== undefined && !isCycle(body['cycle'])) return reply.code(400).send({ error: 'cycle must be monthly or yearly' });
     const sub = await readSubscription(tx);
     const status = effectiveStatus(sub, now());
     if (sub.razorpaySubscriptionId === null || !isPaidPlan(sub.plan) || (status.status !== 'active' && status.status !== 'past_due')) {
       return reply.code(409).send({ error: 'not_paying', message: 'There is no paid plan to change. Choose a plan to start one.' });
     }
-    if (plan === sub.plan) return reply.code(409).send({ error: 'same_plan', message: `You are already on ${PLAN_NAMES[plan]}.` });
-    const upgrade = planRank(plan) > planRank(sub.plan);
-    const changed = await changeSubscriptionPlan(razorpay, sub.razorpaySubscriptionId, plan, upgrade ? 'now' : 'cycle_end');
+    const catalogue = await readCatalogue(tx);
+    const names = namesOf(catalogue);
+    const cycle: Cycle = sub.billingCycle ?? 'monthly';
+    // A Razorpay subscription charges one period; moving between monthly and yearly is a new subscription.
+    if (body['cycle'] !== undefined && body['cycle'] !== cycle) {
+      return reply.code(409).send({
+        error: 'cycle_change',
+        message: `Your plan is paid ${cycle}. To pay ${String(body['cycle'])} instead, cancel this plan at the end of its period, then choose the plan again ${String(body['cycle'])}.`,
+      });
+    }
+    if (plan === sub.plan) return reply.code(409).send({ error: 'same_plan', message: `You are already on ${names[plan]}.` });
+    const target = entryOf(catalogue, plan);
+    if (!target.offered) return reply.code(409).send({ error: 'plan_not_offered', message: `${target.name} is not offered just now. Choose another plan.` });
+    const upgrade = isUpgrade(catalogue, sub.plan, plan);
+    const razorpayPlan = await razorpayPlanFor(tx, razorpay, target, cycle);
+    if (razorpayPlan.kind !== 'ok') return razorpayRefused(reply, razorpayPlan);
+    const changed = await changeSubscriptionPlan(razorpay, sub.razorpaySubscriptionId, razorpayPlan.value, upgrade ? 'now' : 'cycle_end');
     if (changed.kind === 'refused') {
       return reply.code(409).send({ error: 'razorpay_refused', message: `Razorpay could not change this subscription (${changed.description}). A subscription set up with UPI cannot be changed: cancel it at the end of the period and choose the new plan then.` });
     }
@@ -288,13 +359,15 @@ export function registerPlans(app: FastifyInstance, orgRoute: OrgRouteWrapper, s
   }));
 
   app.get('/v1/billing/invoices', orgRoute(async ({ tx }) => {
-    const rows = await tx<{ id: string; number: string; plan: PlanKey; period_start: Date; period_end: Date; subtotal_minor: string; cgst_minor: string; sgst_minor: string; igst_minor: string; total_minor: string; issued_at: Date; pdf_file_id: string | null }[]>`
-      select id, number, plan, period_start, period_end, subtotal_minor::text, cgst_minor::text, sgst_minor::text, igst_minor::text,
+    const rows = await tx<{ id: string; number: string; plan: PlanKey | null; item: string | null; period_start: Date; period_end: Date; subtotal_minor: string; cgst_minor: string; sgst_minor: string; igst_minor: string; total_minor: string; issued_at: Date; pdf_file_id: string | null }[]>`
+      select id, number, plan, item, period_start, period_end, subtotal_minor::text, cgst_minor::text, sgst_minor::text, igst_minor::text,
              total_minor::text, issued_at, pdf_file_id
       from invoices order by issued_at desc, number desc`;
+    const names = namesOf(await readCatalogue(tx));
     return {
       invoices: rows.map((r) => ({
-        id: r.id, number: r.number, plan: { key: r.plan, name: PLAN_NAMES[r.plan] },
+        // A plan's invoice names its plan; an add-on's or credits' names its item (0192 invoices_plan_or_item).
+        id: r.id, number: r.number, plan: r.plan === null ? null : { key: r.plan, name: names[r.plan] }, item: r.item,
         periodStart: r.period_start.toISOString(), periodEnd: r.period_end.toISOString(),
         subtotalMinor: Number(r.subtotal_minor), cgstMinor: Number(r.cgst_minor), sgstMinor: Number(r.sgst_minor), igstMinor: Number(r.igst_minor),
         totalMinor: Number(r.total_minor), currency: 'INR', issuedAt: r.issued_at.toISOString(), hasPdf: r.pdf_file_id !== null,
@@ -333,6 +406,12 @@ export function registerPlans(app: FastifyInstance, orgRoute: OrgRouteWrapper, s
       try { event = JSON.parse(raw.toString('utf8')) as typeof event; } catch { return reply.code(400).send({ error: 'not JSON' }); }
       const name = typeof event.event === 'string' && /^[a-z_]+\.[a-z_]+$/.test(event.event) ? event.event : null;
       if (name === null) return reply.code(400).send({ error: 'no event name' });
+      // A one-off payment (0192): an order this server made. Anything else falls through to subscriptions.
+      const oneOff = await orderDelivery(sql, storage, { eventId, name, payment: event.payload?.payment?.entity ?? null }, (line) => request.log.error(line));
+      if (oneOff !== null) {
+        if (oneOff.kind === 'retry') return reply.code(503).send({ error: 'invoice_cannot_issue', message: oneOff.message });
+        return reply.code(200).send({ outcome: oneOff.outcome });
+      }
       const entity = event.payload?.subscription?.entity;
       const rz = entity === undefined ? null : toSubscription(entity);
 
@@ -361,10 +440,12 @@ export function registerPlans(app: FastifyInstance, orgRoute: OrgRouteWrapper, s
                 request.log.error({ event: name }, 'a charge without an INR amount, a payment id or its period');
                 result = 'failed';
               } else {
-                const invoice = await issueInvoice(tx, storage, { orgId, userId: ownerId }, { plan, periodStart: rz.currentStart, periodEnd: rz.currentEnd, chargedMinor: amount, paymentId });
+                // The plan's name when it was paid for, on the invoice for good.
+                const subject = { kind: 'plan' as const, plan, name: namesOf(await readCatalogue(tx))[plan] };
+                const invoice = await issueInvoice(tx, storage, { orgId, userId: ownerId }, { subject, periodStart: rz.currentStart, periodEnd: rz.currentEnd, chargedMinor: amount, paymentId });
                 if (invoice.issued) {
                   const [to] = await tx<{ email: string }[]>`select email from users where id = ${ownerId}::uuid`;
-                  if (to !== undefined) await mailReceipt(tx, { orgId, userId: ownerId }, to.email, invoice, plan);
+                  if (to !== undefined) await mailReceipt(tx, { orgId, userId: ownerId }, to.email, invoice, subject);
                 }
               }
             }
