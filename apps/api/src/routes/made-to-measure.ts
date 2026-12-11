@@ -34,6 +34,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import type { Membership, OrgTx } from '../org-context.js';
+import { imageModelLabel } from './image-generations.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -248,13 +249,19 @@ function look(v: unknown, what: string, min: number, max: number): Result<number
   return typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? { ok: true, value: v } : fail(`${what} is a whole number from ${min} to ${max}`);
 }
 
-interface BoardRow { id: string; name: string; project_label: string | null; movie: string | null; scene: string | null; client_id: string | null; created_at: Date }
+interface BoardRow {
+  id: string; name: string; project_label: string | null; movie: string | null; scene: string | null; client_id: string | null; created_at: Date;
+  /** 0193 · the Pinterest board it was last imported from. */
+  pinterest_board_id: string | null; pinterest_board_name: string | null; pinterest_imported_at: Date | null;
+}
 interface ItemRow {
   id: string; board_id: string; kind: string; file_id: string | null; pin_url: string | null; caption: string | null; category: string;
   project_label: string | null; movie: string | null; scene: string | null; client_id: string | null; points: Point[];
   brightness: number; contrast: number; saturation: number; grayscale: boolean; created_at: Date;
   /** 0178 · sir's 7 December board: the pin's remark and its place in Plan your mood board. */
   remark: string | null; plan_slot: number | null;
+  /** 0193 · the Pinterest pin it was imported as, or the generated picture it was saved from (and the model that drew it). */
+  pinterest_pin_id?: string | null; generation_id?: string | null; generation_model?: string | null;
 }
 
 const itemJson = (i: ItemRow) => ({
@@ -263,6 +270,8 @@ const itemJson = (i: ItemRow) => ({
   look: { brightness: i.brightness, contrast: i.contrast, saturation: i.saturation, grayscale: i.grayscale },
   createdAt: new Date(i.created_at).toISOString(),
   remark: i.remark, planSlot: i.plan_slot,
+  pinterestPinId: i.pinterest_pin_id ?? null, generationId: i.generation_id ?? null,
+  madeBy: i.generation_model == null ? null : imageModelLabel(i.generation_model),
 });
 
 async function boardTags(tx: OrgTx, b: Record<string, unknown>, partial: boolean): Promise<Result<Partial<{ name: string; project_label: string | null; movie: string | null; scene: string | null; client_id: string | null }>>> {
@@ -393,15 +402,21 @@ export function registerMadeToMeasure(app: FastifyInstance, orgRoute: OrgRouteWr
   /* ── reference boards ── */
 
   app.get('/v1/reference-boards', orgRoute(async ({ tx }) => {
-    const boards = await tx<BoardRow[]>`select id, name, project_label, movie, scene, client_id, created_at from reference_boards order by created_at desc, id desc`;
+    const boards = await tx<BoardRow[]>`select id, name, project_label, movie, scene, client_id, created_at,
+      pinterest_board_id, pinterest_board_name, pinterest_imported_at from reference_boards order by created_at desc, id desc`;
     const items = boards.length === 0 ? [] : await tx<ItemRow[]>`
-      select id, board_id, kind, file_id, pin_url, caption, category, project_label, movie, scene, client_id, points,
-             brightness, contrast, saturation, grayscale, created_at, remark, plan_slot
-      from reference_board_items where board_id = any(${boards.map((b) => b.id)}::uuid[]) order by created_at, id`;
+      select i.id, i.board_id, i.kind, i.file_id, i.pin_url, i.caption, i.category, i.project_label, i.movie, i.scene, i.client_id, i.points,
+             i.brightness, i.contrast, i.saturation, i.grayscale, i.created_at, i.remark, i.plan_slot,
+             i.pinterest_pin_id, i.generation_id, g.model as generation_model
+      from reference_board_items i left join image_generations g on g.id = i.generation_id
+      where i.board_id = any(${boards.map((b) => b.id)}::uuid[]) order by i.created_at, i.id`;
     return {
       boards: boards.map((b) => ({
         id: b.id, name: b.name, projectLabel: b.project_label, movie: b.movie, scene: b.scene, clientId: b.client_id,
         createdAt: new Date(b.created_at).toISOString(), items: items.filter((i) => i.board_id === b.id).map(itemJson),
+        pinterest: b.pinterest_board_id === null || b.pinterest_board_name === null || b.pinterest_imported_at === null ? null : {
+          boardId: b.pinterest_board_id, name: b.pinterest_board_name, importedAt: new Date(b.pinterest_imported_at).toISOString(),
+        },
       })),
     };
   }));

@@ -61,8 +61,8 @@ async function storeTokens(tx: OrgTx, config: PinterestConfig, membership: Membe
       status = 'active', updated_at = now()`;
 }
 
-/** A call made with the person's own connection, refreshing once on expiry or a 401. */
-async function withConnection(
+/** A call made with the person's own connection, refreshing once on expiry or a 401. Shared with routes/pinterest-boards.ts. */
+export async function withConnection(
   tx: OrgTx, config: PinterestConfig, membership: Membership, call: (accessToken: string) => Promise<ApiAnswer>,
 ): Promise<ApiAnswer | { kind: 'not_connected' } | { kind: 'reconnect' }> {
   const [row] = await tx<ConnectionRow[]>`
@@ -98,7 +98,7 @@ async function withConnection(
 }
 
 /** Every non-ok answer as the status and body the screen expects. */
-function refuse(reply: DeferredReply, answer: Exclude<Awaited<ReturnType<typeof withConnection>>, { kind: 'ok' }>): DeferredReply {
+export function refuse(reply: DeferredReply, answer: Exclude<Awaited<ReturnType<typeof withConnection>>, { kind: 'ok' }>): DeferredReply {
   switch (answer.kind) {
     case 'not_connected': return reply.code(409).send({ error: 'pinterest_not_connected' });
     case 'reconnect': return reply.code(409).send({ error: 'pinterest_reconnect' });
