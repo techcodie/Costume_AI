@@ -262,7 +262,7 @@ export const GUIDES: Readonly<Record<string, Guide>> = {
   },
   "plans": {
     "purpose": "Your plan, what the studio holds against its limits, and the plans to choose from.",
-    "about": "Every plan includes every feature; they differ in storage, image generations a month, scripts and projects. Prices are a month, plus 18% GST, paid through Razorpay, with a GST invoice for each payment in Account › Billing. A new studio starts with a 14-day Plus trial. The meters count what the studio holds now.",
+    "about": "Every plan includes every feature; they differ in team seats, image credits a month (5 credits an image), space and projects. Starter is free; Studio and Production House are paid monthly or yearly, plus 18% GST, through Razorpay, with a GST invoice for each payment in Account › Billing. A new studio starts with a 14-day Studio trial and, if it chooses no plan, goes on Starter: nothing it holds is hidden, and only making more than Starter allows is refused. Extra seats, space and credits are on Payments. The meters count what the studio holds now.",
     "steps": [
       "See what the studio holds against your plan.",
       "Choose a plan and pay through Razorpay; an upgrade applies at once, a downgrade at the end of the period.",
