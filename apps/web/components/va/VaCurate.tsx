@@ -7,15 +7,17 @@
  * His characters, looks, frames and garment tags are generated, each tag with a made-up confidence. Here each is
  * what a person kept (routes/video-analysis-curation.ts): a speaker is a label in the transcript and its name is
  * the one typed for it; a frame is a picture captured from the video; a look is the number a person gave it; a
- * garment is what a person tagged, in his five categories and his four words. Nothing reads the picture, so no
- * tag is suggested and no confidence is shown. Every row is addressed by its id or its label, never by position.
+ * garment is what a person tagged, in his five categories and his four words. No tag is suggested and no
+ * confidence is shown. A model that reads pictures can be asked what it sees in the kept frames ("Read the
+ * frames"): its answer is kept apart, under the frame it is about, with the model that wrote it, and never becomes
+ * a person's tag. Every row is addressed by its id or its label, never by position.
  */
 import { useEffect, useRef, useState } from 'react';
 
 import {
   FAVOURITES, GARMENT_CATEGORIES, GARMENT_FIELDS, LOOK_NUMBERS, NOT_IN_A_SCENE, dayOf, fmtTime, framesIn, garmentLine, garmentTag,
   looksOf, moodCsv, moodFolders, plotRows, sceneAt, sceneLabel, sceneSpeakers, speakerFacts, speakerLabels, timecode, wishPlace,
-  type GarmentCategory, type SceneRange, type VaCuration, type VaFrame,
+  writtenBy, type GarmentCategory, type SceneRange, type VaCuration, type VaFrame, type VaGarment,
 } from '../../lib/video-analysis';
 import { VA_COPY } from '../../lib/video-analysis-content';
 import { ServerImage } from '../ServerMedia';
@@ -353,6 +355,8 @@ export function CostumesTab({ api, kept }: Props): React.ReactElement {
         </div>
       )}
 
+      <FramesRead api={api} kept={kept} />
+
       <div className="va-bx va-mt" data-testid="va-garment-words">
         <h3 className="va-h3">Garments the transcript mentions</h3>
         <p className="va-s">Found by word. {VA_COPY.counted}</p>
@@ -363,6 +367,63 @@ export function CostumesTab({ api, kept }: Props): React.ReactElement {
 
       {open === undefined ? null : <FrameDrawer key={open.id} frame={open} api={api} kept={kept} onClose={() => setDrawer(null)} />}
     </>
+  );
+}
+
+/** Every word the model gave, its category first: "Top: navy striped cotton shirt". */
+const seenLine = (g: VaGarment): string => {
+  const what = [g.colour, g.pattern, g.fabric, g.type].filter((w): w is string => w !== null).join(' ');
+  return what === '' ? g.category : `${g.category}: ${what}`;
+};
+
+/**
+ * WHAT A MODEL SEES IN THE KEPT FRAMES. Asked on a button, never on its own; the answer is listed under each
+ * frame it is about (by the frame's id), says which model wrote it and when, and how many of the kept frames it
+ * was sent. A server whose text model reads no pictures answers in words, and the button says so.
+ */
+function FramesRead({ api, kept }: Props): React.ReactElement {
+  const read = api.saved?.garments ?? null;
+  const byId = new Map(kept.frames.map((f) => [f.id, f]));
+  const since = read === null ? 0 : kept.frames.filter((f) => !read.by.frameIds.includes(f.id)).length;
+  const busy = api.busy.gar === true;
+  return (
+    <div className="va-bx va-mt" data-testid="va-frames-read">
+      <div className="va-row" style={{ marginBottom: 8 }}>
+        <h3 className="va-h3" style={{ margin: 0, flex: 1 }}>What a model sees in the frames</h3>
+        <button type="button" className="va-btn va-sm" disabled={busy || kept.frames.length === 0}
+          onClick={() => { void api.run('gar'); }} data-testid="va-frames-read-run">
+          {busy ? 'Reading…' : read === null ? 'Read the frames' : 'Read them again'}
+        </button>
+      </div>
+      <p className="va-s">
+        A model that reads pictures is sent the kept frames, eight at most, and says what is worn in each. Its answer is
+        kept here, apart from your own tags, and you decide what to tag.
+      </p>
+      {api.problem.gar === undefined ? null : <p className="va-s" role="alert" data-testid="va-frames-read-problem">{api.problem.gar}</p>}
+      {read === null ? null : (
+        <>
+          <p className="va-s" data-testid="va-frames-read-by">
+            {writtenBy(read.by)} from {plural(read.by.frameIds.length, 'frame')}
+            {read.by.frameIds.length < read.by.framesKept ? ` of the ${read.by.framesKept} kept` : ''}.
+            {since > 0 ? ` ${plural(since, 'frame')} kept since ${since === 1 ? 'was' : 'were'} not read.` : ''}
+          </p>
+          <div className="va-g va-ga">
+            {read.result.frames.map((r) => {
+              const frame = byId.get(r.frameId);
+              return (
+                <div key={r.frameId} className="va-shot" data-testid="va-frame-read" data-frame={r.frameId}>
+                  <Thumb frame={frame} alt={frame === undefined ? 'A frame since deleted' : `${api.who(frame.speakerLabel)} at ${timecode(r.atMs / 1000)}`} />
+                  <b>{timecode(r.atMs / 1000)}</b>{frame === undefined ? ' · frame since deleted' : ''}
+                  {r.garments.length === 0 ? <span className="va-small">Nothing worn could be told.</span> : (
+                    <ul className="va-gl">{r.garments.map((g, i) => <li key={`${i}-${g.category}`}>{seenLine(g)}</li>)}</ul>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 

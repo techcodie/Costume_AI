@@ -262,10 +262,13 @@ export function youTubeIdOf(url: string): string | null {
 
 export type SourceKind = 'none' | 'file' | 'youtube';
 
+/** The service that answered: Anthropic, an OpenAI-compatible one (LLM_PROVIDER=compat), or the fake. */
+export type RunProvider = 'anthropic' | 'compat' | 'fake';
+
 export interface RunBy {
   model: string;
   modelLabel: string;
-  provider: 'anthropic' | 'fake';
+  provider: RunProvider;
   at: string;
   transcriptSha256: string;
   trimmed: boolean;
@@ -295,7 +298,7 @@ export type ScriptInput = 'transcript' | 'analysis' | 'speakers';
 export interface ScriptBy {
   model: string;
   modelLabel: string;
-  provider: 'anthropic' | 'fake';
+  provider: RunProvider;
   at: string;
   format: string;
   revised: boolean;
@@ -316,9 +319,23 @@ export interface SavedAnalysis {
   scriptBy: ScriptBy | null;
   analysis: { result: AnalysisResult; by: RunBy } | null;
   speakers: { result: SpeakersResult; by: RunBy } | null;
+  /** What a model that reads pictures saw in the kept frames; null until one has read them. Never a person's tags. */
+  garments?: { result: GarmentsRead; by: GarmentsBy } | null;
   by: string;
   createdAt: string;
   updatedAt: string;
+}
+
+/** One read of the kept frames: each answer filed under its frame by id. */
+export interface GarmentsRead { frames: { frameId: string; atMs: number; garments: VaGarment[] }[] }
+export interface GarmentsBy {
+  model: string;
+  modelLabel: string;
+  provider: RunProvider;
+  at: string;
+  /** The frames sent, in time order; fewer than `framesKept` when some were left out (eight at most, or not a picture it reads). */
+  frameIds: string[];
+  framesKept: number;
 }
 
 export interface SavedAnalysisItem {
