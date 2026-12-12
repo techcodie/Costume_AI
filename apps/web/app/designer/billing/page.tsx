@@ -14,6 +14,7 @@ import { PageShell } from '../../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../../components/StatePanels';
 import { BillingApp } from '../../../components/ops/BillingApp';
 import { StudioIcon } from '../../../components/studio/StudioIcon';
+import { GroupClose } from '../../../components/studio/GroupClose';
 import type { LedgerRead } from '../../../lib/ledger';
 import { apiFetch, readSession } from '../../../lib/proxy';
 
@@ -35,7 +36,7 @@ export default async function Billing(): Promise<React.ReactElement> {
           <span className="s7o-sub">Invoices, expenses, products and bank in one place</span>
           {/* Sir's 10 December: Billing also opens Payments, CostumeAI's own credits, add-ons and plan (0192). */}
           <Link className="sv-st-a" href="/payments" data-testid="s7-billing-payments">Credits, add-ons and plan</Link>
-          <Link className="sv-x sv-sp-x" href="/studio/operations" data-testid="s7-billing-close">✕ Close</Link>
+          <GroupClose slug="operations" className="sv-x sv-sp-x" testid="s7-billing-close" />
         </div>
         <div className="sv-bl-fr s7o-frame">
           <BillingApp initial={read.body} />

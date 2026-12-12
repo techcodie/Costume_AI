@@ -1,6 +1,6 @@
 # Putting everything up to 11 December on the live site (costumedesigner.live)
 
-For the next deploy. It takes the live site from main `96abb157` (PR #69, switched on 9 December) to the main that holds PR #70 to PR #80. **It replaces `deploy-10-dec.md`**, which was never run: everything that runbook put live is included here.
+For the next deploy. It takes the live site from main `96abb157` (PR #69, switched on 9 December) to the main that holds PR #70 to PR #81. **It replaces `deploy-10-dec.md`**, which was never run: everything that runbook put live is included here.
 
 What goes live:
 
@@ -51,6 +51,8 @@ What goes live:
 - **From 12 December (PR #80), two more guest fixes, no new migration:**
   - A look waiting in **Needs you** opens on its production's look reviews, at that look, where it is approved or given notes. It used to open the costume's printed sheet, and a production house following it read "Could not load this character."
   - The list of productions and **New project** tell a guest they are not open to them, instead of "The productions could not be read just now".
+- **From 12 December (PR #81), one fix, no new migration:**
+  - **✕ Close** on Components, Billing and Inventory goes to a section the account has, or home. A student closed them onto a "not found" page.
 
 Run every server command in hPanel ▸ VPS ▸ Browser terminal; this Mac cannot reach the server.
 
@@ -59,7 +61,7 @@ Run every server command in hPanel ▸ VPS ▸ Browser terminal; this Mac cannot
 - The build runs in the background. Step 6 refuses to switch until the build has finished cleanly.
 - Paste the build block **once only**.
 
-**Rehearsed again on 12 December, on the code of PR #77 (`4c0945a6`).** PR #78 to PR #80 change no migration and no package, so the rehearsal holds for them.
+**Rehearsed again on 12 December, on the code of PR #77 (`4c0945a6`).** PR #78 to PR #81 change no migration and no package, so the rehearsal holds for them.
 1. A fresh database was built on this Mac by the code that is live (`96abb157`), with the designer, student and role demo sign-ins made the same way.
 2. The new code then ran on it twice, step by step as below. These are the commands' own lines:
 
@@ -73,7 +75,7 @@ Where a step quotes output, that is what the rehearsal printed.
 
 ## Before you start
 
-- **PR #77 to PR #80 are merged.** The server clones `main`.
+- **PR #77 to PR #81 are merged.** The server clones `main`.
 - **No new packages.** The lockfile and every `package.json` are unchanged since `96abb157`.
 - **No new setting is needed to deploy.** Step 11 adds the optional ones (AI, Razorpay, Pinterest) when sir has them. Until then those features say plainly that they are not set up.
 - **The database needs 14 migrations.** Twelve only add tables, columns, checks and functions. Two change rows that already exist:
@@ -149,7 +151,7 @@ git -C app-new log --oneline -1
 git -C app-new status --short | wc -l
 ```
 
-**When it worked:** the second-to-last line ends in `(#80)`, the change that last brought this runbook up to date, and the last line is `0`. A higher number means something was merged after this runbook was written: stop and paste it back.
+**When it worked:** the second-to-last line ends in `(#81)`, the change that last brought this runbook up to date, and the last line is `0`. A higher number means something was merged after this runbook was written: stop and paste it back.
 
 ## 4 · Start the build, ONCE
 

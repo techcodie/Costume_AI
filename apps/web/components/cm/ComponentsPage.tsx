@@ -16,12 +16,12 @@
  * CMS groups, the components CostumeAI Studio published there
  * (our-content/PlatformComponents.tsx).
  */
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { PageShell } from '../PageShell';
 import { ApiUnreachable, NoSession } from '../StatePanels';
 import { StudioIcon } from '../studio/StudioIcon';
+import { GroupClose } from '../studio/GroupClose';
 import { apiFetch, readSession } from '../../lib/proxy';
 import type { CmPicture, CmSave, CmShared, CmSubject, CmSubjectSummary } from '../../lib/components-taxonomy';
 import { GROUP_OF_SUBJECT, type PublicComponent } from '../cms/content';
@@ -64,7 +64,7 @@ export async function ComponentsPage({ slug, active, search }: {
             <div className="sv-cm-bc">Components · Encyclopedia</div>
             <h1 className="sv-sp-title" data-testid="cm-title">{s.subject.name}</h1>
           </div>
-          <Link className="sv-x sv-sp-x sv-a" href="/studio/components" data-testid="cm-close">✕ Close</Link>
+          <GroupClose slug="components" className="sv-x sv-sp-x sv-a" testid="cm-close" />
         </div>
         {group === undefined ? null : ours !== null && ours.ok
           ? <PlatformComponents group={group} initial={ours.body.components} />
