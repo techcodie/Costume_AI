@@ -37,8 +37,8 @@ const CATS = ['Menswear', 'Womenswear', 'Kidswear', 'Accessories', 'Footwear', '
 const MADE = ['Made to measure', 'Ready to ship'] as const;
 const STATUSES = ['Live', 'Pending', 'Hidden', 'Rejected'] as const;
 export const PICTURES_MAX = 12;
-/** The Shop's fonts, which its own frame sets (app/studio.css `.sv-root`); the admin panel's frame does not. */
-const SHOP_FRAME = { '--sv-fd': "'Antonio','Arial Narrow',sans-serif", '--sv-fb': "'Inter',system-ui,sans-serif", '--sv-fm': "'JetBrains Mono',ui-monospace,monospace" } as CSSProperties;
+/** The site's fonts, which its own frame sets (app/studio.css `.sv-root`); the admin panel's frame does not. The Shop's and the Marketplace's previews both need them. */
+export const SITE_FRAME = { '--sv-fd': "'Antonio','Arial Narrow',sans-serif", '--sv-fb': "'Inter',system-ui,sans-serif", '--sv-fm': "'JetBrains Mono',ui-monospace,monospace" } as CSSProperties;
 
 /** A brand as the editor lists it: by name, with its reference where two brands share a name, so a pick names one brand. */
 export function brandLabel(b: { name: string; ref: string }, all: readonly { name: string }[]): string {
@@ -123,7 +123,7 @@ export function ProductEditor({ product: p, brands, onDone }: {
       </>}>
       <div style={{ position: 'sticky', top: -16, zIndex: 2, background: '#fff', padding: '4px 0 12px' }}>
         {/* Drawn, not used: the preview takes no clicks and no focus. */}
-        <div className="sv-shp" style={{ ...SHOP_FRAME, maxWidth: 230, margin: '0 auto', background: 'transparent' }} inert data-testid="shop-editor-preview">
+        <div className="sv-shp" style={{ ...SITE_FRAME, maxWidth: 230, margin: '0 auto', background: 'transparent' }} inert data-testid="shop-editor-preview">
           <ProductCard p={preview} now={now} onOpen={() => undefined} onSave={() => undefined} onShare={() => undefined} />
         </div>
         <p className={cx('sub')} style={{ textAlign: 'center', marginTop: 6 }} data-testid="shop-editor-where" data-on={where === 'it is on the Shop now' ? 'yes' : 'no'}>
