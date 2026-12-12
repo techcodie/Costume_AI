@@ -119,7 +119,7 @@ import type { CareState } from '../lib/care';
 import { readCareState } from '../lib/care-server';
 import { helpFor } from '../lib/help';
 import { navItem, nextOnPath, sidebarKeyFor, studentPageName, type NavCounts } from '../lib/nav';
-import { ROLE_MENUS, ROLE_SIDEBARS, currentSidebarKey, isGuest, litRoleItem, menuFor, sidebarFor, visibleNavKeys } from '../lib/role-nav';
+import { ROLE_MENUS, ROLE_SIDEBARS, currentSidebarKey, guestMayOpen, isGuest, litRoleItem, menuFor, sidebarFor, visibleNavKeys } from '../lib/role-nav';
 import { ROLES } from '../lib/roles';
 import { STUDIO_SIDE } from '../lib/studio';
 import { StudioIcon } from './studio/StudioIcon';
@@ -406,7 +406,15 @@ export async function PageShell({
           {/* A page that draws its own head keeps the band's research tag, under its crumbs. */}
           {bare && keepCrumbs && guide !== null ? <PageResearchTag page={active} member={member} /> : null}
           {(bare && !keepCrumbs) || facts === null ? null : <ContextBar facts={facts} />}
-          {children}
+          {guest && !guestMayOpen(active) ? (
+            /* A studio page opened by a guest (lib/role-nav.ts guestMayOpen): said, never drawn as an outage. */
+            <section className="panel panel--empty" data-testid="guest-not-open" data-page={active}>
+              <div className="panel__eyebrow">NOT OPEN TO YOUR ROLE</div>
+              <h2 className="panel__headline">This page is for the studio&rsquo;s own team</h2>
+              <p>You were invited as a guest, so you see what was shared with you.</p>
+              <p><Link href="/" data-testid="guest-not-open-way">Go to your home</Link></p>
+            </section>
+          ) : children}
           {/* Update 5, Prompt 15f: the main path's next page, drawn by the one next-step bar. */}
           {next === undefined || next.href === undefined ? null : <NextStepBar href={next.href} label={next.name} stepKey={`path:${next.key}`} />}
         </PageMain>

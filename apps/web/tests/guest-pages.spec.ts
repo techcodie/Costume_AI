@@ -210,6 +210,36 @@ test('a production house that opens a production’s own pages is told they are 
   } finally { await close(); }
 });
 
+test('a guest who opens one of the studio\'s own pages by its address is told it is not open to them, never shown an outage', async ({ browser }) => {
+  const org = await seedOrg('guest-studio-page');
+  const who = await guestOf(org, { name: 'Guest House', persona: 'production', role: 'production_house' });
+  const { page, close } = await browserFor(browser, who);
+  try {
+    // Four of the 12 December sweep's: each drew "API UNREACHABLE" for a house that typed its address.
+    for (const path of ['/notes', '/call-sheets', '/characters', '/budget']) {
+      await page.goto(path);
+      await pageReady(page);
+      await expect(page.getByTestId('guest-not-open'), `${path} does not say it is not open`).toBeVisible();
+      await expect(page.getByTestId('api-unreachable'), `${path} draws the refusal as an outage`).toHaveCount(0);
+    }
+    // Its way out is home, which for a house is its portal.
+    await page.getByTestId('guest-not-open-way').click();
+    await expect(page).toHaveURL(/\/portal\/house/);
+    // A page a guest does reach is untouched.
+    await page.goto('/discussion');
+    await pageReady(page);
+    await expect(page.getByTestId('guest-not-open')).toHaveCount(0);
+  } finally { await close(); }
+  // The studio's own member opens the same page as ever.
+  const { page: own, close: closeOwn } = await browserFor(browser, org);
+  try {
+    await own.goto('/notes');
+    await pageReady(own);
+    await expect(own.getByTestId('notepad-text')).toBeVisible();
+    await expect(own.getByTestId('guest-not-open')).toHaveCount(0);
+  } finally { await closeOwn(); }
+});
+
 /*
  * A GUEST'S GROUP PAGE IS ITS SIDE MENU'S CARD (the UI sweep, 9 December 2026). A production house invited to a
  * studio has two subjects in its side menu's My Space, and the card's title opened a page listing the designer's

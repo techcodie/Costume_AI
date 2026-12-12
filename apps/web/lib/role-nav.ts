@@ -154,6 +154,30 @@ export const GUEST_REACHES: ReadonlySet<string> = new Set([
   'discussion', 'care', 'role-home',
 ]);
 
+/**
+ * THE PAGES A GUEST OPENS (the 12 December sweep). A guest is shown no link
+ * into the studio's own pages, but one typed or pasted opened the page, every
+ * read on it was refused, and each page drew that as "API UNREACHABLE" — an
+ * outage that is not one, on 87 of a production house's pages. PageShell now
+ * says "not open to your role" on any page outside this list.
+ *
+ * The list: what a guest's token reaches (GUEST_REACHES), the portal's looks,
+ * Home and the roles pages, its own plan's billing, About and Plans (open to
+ * anybody), a production's pages (they answer a guest themselves, with the way
+ * to that production's portal: ProjectFrame), the CMS (its own gate), and the
+ * group, portal, My Space, site and Coming soon pages, by their prefixes.
+ */
+const GUEST_PAGES: ReadonlySet<string> = new Set([
+  ...GUEST_REACHES, 'portal-looks', 'home', 'roles', 'account-billing', 'about', 'plans', 'studio-not-open',
+  'projects', 'project', 'project-setup', 'admin',
+]);
+const GUEST_PAGE_PREFIXES = ['studio-', 'portal-', 'me-', 'p-', 'soon-'] as const;
+
+/** Whether a guest may open the page PageShell is drawing, by its key. */
+export function guestMayOpen(active: string): boolean {
+  return GUEST_PAGES.has(active) || GUEST_PAGE_PREFIXES.some((p) => active.startsWith(p));
+}
+
 /** Accounts that only ever join a production by invitation (apps/api/src/accounts/roles.ts `OWN_ORGANISATION`), so are always a studio's guests. */
 export const INVITED_ONLY: ReadonlySet<string> = new Set(['cast', 'crew', 'director']);
 
