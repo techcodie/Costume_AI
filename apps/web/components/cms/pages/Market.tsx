@@ -10,8 +10,13 @@
  * Where this departs from his file, and why:
  *   - The switch "New listings wait for review" is ours: his queue reviews
  *     listings, and the platform decides whether they wait. Off by default.
- *   - His "Edit card" waits for the card editor, which is the Our content
- *     group's; a listing's words are its seller's, edited on the site.
+ *   - Edit and a row's click open ONE drawer (ListingEditor): the
+ *     Marketplace's own card at its top as a live preview, the listing's
+ *     pictures, and the words a seller would want corrected. Save writes the
+ *     seller's listing and its published copy together (0203). His "Edit
+ *     card" is gone; it edited a likeness of the card, not the listing.
+ *   - No Add listing: a listing is a seller's, with their own photos from
+ *     their studio's library, so it is made on the site by that seller.
  */
 import { send, useRead } from '../api';
 import { Chip, Nmt, Sw } from '../bits';
@@ -20,8 +25,8 @@ import { useCms } from '../CmsShell';
 import { CmsTable, type Col } from '../CmsTable';
 import { ago, cx, fmt } from '../format';
 import { useLayer } from '../layer';
+import { ListingEditor } from '../ListingEditor';
 import { PageBar, Reading, rs } from './commerce-common';
-import { useEditCard } from '../EditCard';
 
 interface Listing {
   id: string; ref: string; item: string; seller: string; type: 'Rent' | 'Sell'; priceMinor: number; currency: string; unit: string;
@@ -40,7 +45,6 @@ export function MarketPage(): React.ReactElement {
 }
 
 function Market({ d, reload }: { d: MarketData; reload: () => void }): React.ReactElement {
-  const editCard = useEditCard('market');
   const layer = useLayer();
   const { refreshCounts } = useCms();
   const now = Date.now();
@@ -50,6 +54,10 @@ function Market({ d, reload }: { d: MarketData; reload: () => void }): React.Rea
     layer.toast(msg);
     reload();
     refreshCounts();
+  };
+  /* Edit and a row's click: one drawer, the Marketplace's card as its live preview (ListingEditor). */
+  const edit = (l: Listing): void => {
+    layer.open(<ListingEditor id={l.id} onDone={(msg) => { layer.toast(msg); reload(); }} />);
   };
   const setReview = async (on: boolean): Promise<void> => {
     const r = await send('/api/admin/cms/market/review', 'PUT', { on });
@@ -83,9 +91,9 @@ function Market({ d, reload }: { d: MarketData; reload: () => void }): React.Rea
         </div>
         <CmsTable<Listing> id="mk" name="marketplace" rows={d.listings} cols={cols}
           filters={[{ k: 'status', l: 'Status' }, { k: 'type', l: 'Rent or sell' }, { k: 'city', l: 'City' }]}
-          search={['item', 'seller', 'ref']}
+          search={['item', 'seller', 'ref']} onRow={edit}
           actions={[
-            { l: 'Edit card', i: 'pen', ico: true, fn: (r) => editCard({ id: r.id, item: r.item, seller: r.seller, type: r.type, price: r.priceMinor / 100, unit: r.unit, city: r.city, views: r.views, status: r.status }) },
+            { l: 'Edit', i: 'pen', fn: edit },
             { l: 'Approve', c: 'ok', if: (r) => r.status === 'Pending', fn: (r) => { void act(r, 'approve', 'Live'); } },
             { l: 'Remove', c: 'no', if: (r) => r.status === 'Live' || r.status === 'Pending', fn: (r) => { void act(r, 'remove', 'Removed'); } },
           ]} />

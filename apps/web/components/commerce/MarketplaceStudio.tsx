@@ -122,7 +122,8 @@ function SellerBlock({ item, onShare }: { item: MarketItem; onShare: () => void 
   );
 }
 
-function Card({ item, onOpen, onSave, onShare }: { item: MarketItem; onOpen: () => void; onSave: () => void; onShare: () => void }): React.ReactElement {
+/** A listing's card on the Marketplace. The admin's listing editor (components/cms/ListingEditor.tsx) draws it as its live preview. */
+export function MarketCard({ item, onOpen, onSave, onShare }: { item: MarketItem; onOpen: () => void; onSave: () => void; onShare: () => void }): React.ReactElement {
   const price = item.offer === 'sell' ? { amount: inr(item.priceMinor), unit: 'to buy' } : { amount: inr(item.priceMinor), unit: 'per day' };
   const cond = conditionLabel(item.condition);
   return (
@@ -232,7 +233,7 @@ export function MarketplaceStudio({ start }: { start: { view: 'home' | 'browse' 
   });
   const markSaved = (key: string, saved: boolean): void => setItems((xs) => (xs === null || xs === 'unread' ? xs : xs.map((x) => (x.key === key ? { ...x, saved } : x))));
   const card = (l: MarketItem): React.ReactElement => (
-    <Card key={l.key} item={l} onOpen={() => go({ v: 'item', key: l.key })} onSave={() => openSave(l)} onShare={() => openShare(l)} />
+    <MarketCard key={l.key} item={l} onOpen={() => go({ v: 'item', key: l.key })} onSave={() => openSave(l)} onShare={() => openShare(l)} />
   );
 
   return (

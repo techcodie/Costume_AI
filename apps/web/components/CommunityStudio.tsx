@@ -29,7 +29,7 @@ const toast = (detail: string): void => { window.dispatchEvent(new CustomEvent(T
 
 type Category = 'illustration' | 'tailoring' | 'embroidery' | 'textile' | 'styling' | 'accessories';
 interface Work { id: string; title: string; tag: string | null; url: string | null; fileId?: string }
-interface Shown {
+export interface Shown {
   id: string; name: string; role: string; category: Category; city: string | null; caption: string | null; bio: string | null; years: number | null;
   rateText: string | null; ratePer: string | null; instagram: string | null; tags: string[]; tools: string[];
   skills: { name: string; level: number }[]; jobs: { title: string; detail: string; note: string }[];
@@ -227,7 +227,7 @@ export function CommunityStudio({ initialQuery = '' }: { initialQuery?: string }
       <div className="cm-num" data-testid="cm-count">{data === null ? 'Reading the Community…' : `${list.length} ${list.length === 1 ? 'creator' : 'creators'} · tap a card to open the portfolio`}</div>
       {data === null ? null : (
         <Masonry items={list} onReset={() => { setCat('All'); setQ(''); setAvail(false); setOnlySaved(false); }} render={(f) => (
-          <Card key={f.id} f={f} saved={saved.has(f.id)} onOpen={() => setSheet(f.id)} onSave={() => { void toggleSave(f); }}
+          <CommunityCard key={f.id} f={f} saved={saved.has(f.id)} onOpen={() => setSheet(f.id)} onSave={() => { void toggleSave(f); }}
             onMessage={() => setHire({ id: f.id, mode: 'message' })} />
         )} empty={all.length === 0 ? 'Nobody has published a portfolio yet.' : 'Try another category or clear the filters.'} />
       )}
@@ -285,7 +285,8 @@ function Masonry({ items, render, onReset, empty }: { items: Shown[]; render: (f
   );
 }
 
-function Card({ f, saved, onOpen, onSave, onMessage }: { f: Shown; saved: boolean; onOpen: () => void; onSave: () => void; onMessage: () => void }): React.ReactElement {
+/** A freelancer's card in the Community. The admin's profile editor (components/cms/ProfileEditor.tsx) draws it as its live preview. */
+export function CommunityCard({ f, saved, onOpen, onSave, onMessage }: { f: Shown; saved: boolean; onOpen: () => void; onSave: () => void; onMessage: () => void }): React.ReactElement {
   const cat = catOf(f.category);
   const covers = f.works.slice(0, 3);
   const track = useRef<HTMLDivElement>(null);

@@ -14,6 +14,10 @@
  *   POST /v1/admin/cms/shop/brands/:id/:verb         verify | suspend
  *   GET  /v1/admin/cms/market                        {listings, review}
  *   GET  /v1/admin/cms/market/pending                the approval queue's "Marketplace listings"
+ *   GET  /v1/admin/cms/market/:id                    one listing in full for his drawer (0203), its seller's pictures as links
+ *   PUT  /v1/admin/cms/market/:id                    {title, offer, price, salePrice?, deposit?, city?, condition?, sizes?, description?}:
+ *                                                    the seller's listing AND its published copy, as one act (0203), so the
+ *                                                    seller's next publish keeps the change
  *   POST /v1/admin/cms/market/:id/:verb              approve | remove
  *   PUT  /v1/admin/cms/market/review                 {on}: new listings wait for review
  *   GET  /v1/admin/cms/orders                        {orders, days}
@@ -60,7 +64,7 @@ const SHA = /^[0-9a-f]{64}$/;
 /** A shop product's pictures at most (0202's CHECK says the same). */
 export const SHOP_PICTURES_MAX = 12;
 /** A picture link outlives a page left open, not a day (as the CMS's other pictures). */
-const PICTURE_LINK_SECONDS = 3600;
+export const PICTURE_LINK_SECONDS = 3600;
 
 /** A product's pictures as the CMS stored them, each with a short-lived link to show it by. */
 export const pictureLinks = (storage: Storage, shas: unknown): { sha: string; url: string }[] =>
@@ -83,6 +87,9 @@ export const PRODUCT_STATUSES = ['Live', 'Pending', 'Hidden', 'Rejected'] as con
 export const BRAND_TYPES = ['Brand', 'Budding designer', 'Made-to-measure maker'] as const;
 export const LEAD_STAGES = ['New', 'Contacted', 'Proposal', 'Negotiation', 'Won', 'Lost'] as const;
 export const PAYMENT_MODES = { cod: 'Cash on delivery', upi: 'UPI', card: 'Card', net_banking: 'Net banking' } as const;
+/** A marketplace listing's offer and condition, in 0178's words. */
+export const LISTING_OFFERS = ['rent', 'sell', 'both'] as const;
+export const LISTING_CONDITIONS = ['like_new', 'good', 'worn_in'] as const;
 
 /** Rupees as typed (a number, paise allowed) to paise; null when it is not a price. */
 export const rupees = (v: unknown, max = 1_000_000_000): number | null =>
@@ -91,13 +98,26 @@ const whole = (v: unknown, min: number, max: number): number | null => (typeof v
 const oneOf = <T extends string>(list: readonly T[], v: unknown): T | null => (typeof v === 'string' && (list as readonly string[]).includes(v) ? (v as T) : null);
 const body = (b: unknown): Record<string, unknown> => (typeof b === 'object' && b !== null && !Array.isArray(b) ? (b as Record<string, unknown>) : {});
 /** Optional text: undefined is "not given" (null), a blank is null, anything over the limit is refused (undefined). */
-const optional = (v: unknown, max: number): string | null | undefined => {
+export const optional = (v: unknown, max: number): string | null | undefined => {
   if (v === undefined || v === null) return null;
   if (typeof v !== 'string') return undefined;
   const t = v.trim();
   if (t === '') return null;
   return t.length <= max ? t : undefined;
 };
+
+/** Nothing given: an optional amount or word left empty. */
+const blank = (v: unknown): boolean => v === undefined || v === null || v === '';
+
+/** A listing's sizes as sent: short words in their order, blanks dropped; anything else is the sentence that refuses it. */
+export function readSizes(v: unknown): { sizes: string[] } | { error: string } {
+  if (v === undefined || v === null) return { sizes: [] };
+  if (!Array.isArray(v) || !v.every((x): x is string => typeof x === 'string')) return { error: 'The sizes are a list of words.' };
+  const sizes = v.map((x) => x.trim()).filter((x) => x !== '');
+  if (sizes.length > 20) return { error: 'A listing has 20 sizes at most.' };
+  if (sizes.some((x) => x.length > 20)) return { error: 'A size is 20 characters at most.' };
+  return { sizes };
+}
 
 /** His channels in one order, as the CHECKs on updates_via write them: "WhatsApp + Email + SMS". */
 export function channelWords(list: readonly Channel[]): string {
@@ -194,6 +214,46 @@ export function registerCmsCommerce(app: FastifyInstance, orgRoute: OrgRouteWrap
   app.get('/v1/admin/cms/market/pending', orgRoute(async ({ tx, request, reply }) => {
     const v = await cmsJson<unknown[]>(tx, request, reply, (sp) => sp`select app.cms_queue_listings() as v`);
     return isReply(v) ? v : { listings: v };
+  }));
+
+  /* His drawer for one listing (0203): what buyers read, and the seller's own pictures as links. The keys stay here. */
+  app.get('/v1/admin/cms/market/:id', orgRoute(async ({ tx, request, reply }) => {
+    const { id } = request.params as { id: string };
+    if (!UUID.test(id)) return reply.code(404).send({ error: 'There is no such listing.' });
+    const v = await cmsJson<Record<string, unknown> & { pictures: { id: string; title: string; key: string }[] }>(tx, request, reply,
+      (sp) => sp`select app.cms_listing(${id}::uuid) as v`);
+    if (isReply(v)) return v;
+    const { pictures, ...rest } = v;
+    return { ...rest, pictures: pictures.map((p) => ({ id: p.id, title: p.title, url: storage.presignDownload(p.key, PICTURE_LINK_SECONDS).url })) };
+  }));
+
+  /* His Save (0203): the seller's listing and its published copy change together, so the seller's next publish keeps it. */
+  app.put('/v1/admin/cms/market/:id', orgRoute(async ({ tx, request, reply }) => {
+    const { id } = request.params as { id: string };
+    if (!UUID.test(id)) return reply.code(404).send({ error: 'There is no such listing.' });
+    const b = body(request.body);
+    const title = str(b['title'], 200);
+    if (title === null) return reply.code(400).send({ error: 'A listing needs its title, 200 characters at most.' });
+    const offer = oneOf(LISTING_OFFERS, b['offer']);
+    if (offer === null) return reply.code(400).send({ error: 'A listing is for rent, for sale, or both.' });
+    const price = rupees(b['price'], 10_000_000_000);
+    if (price === null) return reply.code(400).send({ error: 'The price is a number of rupees, 0 or more.' });
+    const salePrice = blank(b['salePrice']) ? null : rupees(b['salePrice'], 10_000_000_000);
+    if (salePrice === null && !blank(b['salePrice'])) return reply.code(400).send({ error: 'The sale price is a number of rupees, 0 or more.' });
+    const deposit = blank(b['deposit']) ? null : rupees(b['deposit'], 10_000_000_000);
+    if (deposit === null && !blank(b['deposit'])) return reply.code(400).send({ error: 'The deposit is a number of rupees, 0 or more.' });
+    const city = optional(b['city'], 80);
+    if (city === undefined) return reply.code(400).send({ error: 'The city is 80 characters at most.' });
+    const condition = blank(b['condition']) ? null : oneOf(LISTING_CONDITIONS, b['condition']);
+    if (condition === null && !blank(b['condition'])) return reply.code(400).send({ error: 'The condition is Like new, Good or Worn-in, or not said.' });
+    const sizes = readSizes(b['sizes']);
+    if ('error' in sizes) return reply.code(400).send({ error: sizes.error });
+    const description = optional(b['description'], 4000);
+    if (description === undefined) return reply.code(400).send({ error: 'The description is 4,000 characters at most.' });
+    // Rent, sale and deposit together (a sale price only for both, no deposit on a sale) are the database's to refuse, in its words.
+    const done = await cms(tx, request, reply, (sp) => sp`select app.cms_listing_edit(${id}::uuid, ${title}, ${offer}, ${price}::bigint,
+      ${salePrice}::bigint, ${deposit}::bigint, ${city}, ${condition}, ${sizes.sizes}::text[], ${description})`);
+    return isReply(done) ? done : { saved: true };
   }));
 
   app.put('/v1/admin/cms/market/review', orgRoute(async ({ tx, request, reply }) => {
