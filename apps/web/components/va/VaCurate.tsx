@@ -16,7 +16,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import {
   FAVOURITES, GARMENT_CATEGORIES, GARMENT_FIELDS, LOOK_NUMBERS, NOT_IN_A_SCENE, dayOf, fmtTime, framesIn, garmentLine, garmentTag,
-  looksOf, moodCsv, moodFolders, plotRows, sceneAt, sceneLabel, sceneSpeakers, speakerFacts, speakerLabels, timecode, wishPlace,
+  looksOf, moodCsv, moodFolders, namesToFill, plotRows, sceneAt, sceneLabel, sceneSpeakers, speakerFacts, speakerLabels, timecode, wishPlace,
   writtenBy, type GarmentCategory, type SceneRange, type VaCuration, type VaFrame, type VaGarment,
 } from '../../lib/video-analysis';
 import { VA_COPY } from '../../lib/video-analysis-content';
@@ -50,12 +50,27 @@ function Tile({ value, label, from, none, testid }: { value: number; label: stri
 
 /* ── 3 · Name characters ─────────────────────────────────────────────── */
 
-export function NamesTab({ api, kept }: Props): React.ReactElement {
+/**
+ * His "Fill sample names" fills every speaker of his made-up film with a made-up name. Here it does that only in a
+ * sample-data studio (`sample`); on a real video a made-up name would be an invented person, so the button writes
+ * each label that is already a name as one instead ("VESNA" as "Vesna"), and leaves "SPEAKER 2" for a person. It
+ * never writes over a name somebody typed (lib/video-analysis.ts namesToFill).
+ */
+export function NamesTab({ api, kept, sample = false }: Props & { sample?: boolean }): React.ReactElement {
   const facts = speakerFacts(api.stats.items, kept.frames);
   const named = facts.filter((f) => kept.names.some((n) => n.label === f.label)).length;
+  const fill = namesToFill(facts.map((f) => f.label), kept.names, sample ? 'sample' : 'labels');
   const clear = async (): Promise<void> => {
     for (const n of kept.names) if (await api.curate('/names', 'PUT', { label: n.label, name: '' }) === null) return;
     toast('Names cleared');
+  };
+  const doFill = async (): Promise<void> => {
+    let filled = 0;
+    for (const n of fill) {
+      if (await api.curate('/names', 'PUT', n) === null) break;
+      filled += 1;
+    }
+    if (filled > 0) toast(sample ? 'Sample names filled' : `${plural(filled, 'name')} filled from the labels`);
   };
   return (
     <>
@@ -65,6 +80,11 @@ export function NamesTab({ api, kept }: Props): React.ReactElement {
             <h2 className="va-h2">Name your characters</h2>
             <p className="va-s" style={{ margin: 0 }}>{VA_COPY.namesHelp}</p>
           </div>
+          <button type="button" className="va-btn va-w va-sm" disabled={fill.length === 0 || api.busy.curate === true}
+            title={sample ? 'Made-up names, for trying the page in this sample-data studio.' : 'Writes each label that is a name as a name you can change, like VESNA as Vesna. Labels like SPEAKER 2 are left for you.'}
+            onClick={() => { void doFill(); }} data-testid="va-fill-names" data-from={sample ? 'sample' : 'labels'}>
+            {sample ? 'Fill sample names' : 'Fill names from the labels'}
+          </button>
           <button type="button" className="va-btn va-w va-sm" disabled={kept.names.length === 0 || api.busy.curate === true}
             onClick={() => { void clear(); }} data-testid="va-clear-names">Clear names</button>
         </div>

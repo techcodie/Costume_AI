@@ -68,7 +68,7 @@ export interface VaApi {
   ranges: SceneRange[];
 }
 
-export function VideoAnalysisApp({ initialItems, initial, initialCuration, missing, tab: tab0, transcriptId }: {
+export function VideoAnalysisApp({ initialItems, initial, initialCuration, missing, tab: tab0, transcriptId, sample = false }: {
   initialItems: SavedAnalysisItem[];
   initial: SavedAnalysis | null;
   /** What is kept on `initial`, read by the page; null when it could not be read (the page reads it again). */
@@ -78,6 +78,8 @@ export function VideoAnalysisApp({ initialItems, initial, initialCuration, missi
   tab: VaTab;
   /** ?transcript=: a Video transcription transcript to bring into a new draft. */
   transcriptId: string | null;
+  /** A sample-data studio (`source = 'demo'`): his "Fill sample names" may fill made-up names here, and only here. */
+  sample?: boolean;
 }): React.ReactElement {
   const [items, setItems] = useState(initialItems);
   const [saved, setSaved] = useState<SavedAnalysis | null>(initial);
@@ -348,16 +350,16 @@ export function VideoAnalysisApp({ initialItems, initial, initialCuration, missi
                   </>
                 )}
               </div>
-            ) : <Tab tab={tab} api={api} kept={kept} />}
+            ) : <Tab tab={tab} api={api} kept={kept} sample={sample} />}
       </div>
     </div>
   );
 }
 
-function Tab({ tab, api, kept }: { tab: VaTab; api: VaApi; kept: VaCuration }): React.ReactElement {
+function Tab({ tab, api, kept, sample }: { tab: VaTab; api: VaApi; kept: VaCuration; sample: boolean }): React.ReactElement {
   switch (tab) {
     case 'script': return <ScriptTab api={api} />;
-    case 'names': return <NamesTab api={api} kept={kept} />;
+    case 'names': return <NamesTab api={api} kept={kept} sample={sample} />;
     case 'costumes': return <CostumesTab api={api} kept={kept} />;
     case 'boards': return <BoardsTab api={api} kept={kept} />;
     case 'mood': return <MoodTab api={api} kept={kept} />;
