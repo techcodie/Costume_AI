@@ -119,7 +119,7 @@ import type { CareState } from '../lib/care';
 import { readCareState } from '../lib/care-server';
 import { helpFor } from '../lib/help';
 import { navItem, nextOnPath, sidebarKeyFor, studentPageName, type NavCounts } from '../lib/nav';
-import { ROLE_MENUS, ROLE_SIDEBARS, currentSidebarKey, isGuest, litRoleItem, menuFor, sidebarFor, visibleNavKeys } from '../lib/role-nav';
+import { ROLE_MENUS, ROLE_SIDEBARS, currentSidebarKey, guestMayOpen, isGuest, litRoleItem, menuFor, sidebarFor, visibleNavKeys } from '../lib/role-nav';
 import { ROLES } from '../lib/roles';
 import { STUDIO_SIDE } from '../lib/studio';
 import { StudioIcon } from './studio/StudioIcon';
@@ -302,6 +302,9 @@ export async function PageShell({
      designer; an account with its own items (lib/role-nav.ts) keeps them, drawn in his cards and buttons. */
   const persona = me?.persona ?? null;
   const guest = me !== null && isGuest(persona, me.role);
+  /* A studio page a guest opened by its address (lib/role-nav.ts guestMayOpen): its crumb is the page's own read,
+     which was refused, so it is not drawn above the panel that says why. */
+  const shut = guest && !guestMayOpen(active);
   const ownSide = guest || (persona !== null && ROLE_SIDEBARS[persona] !== undefined);
   const site = await siteRead;
   const groups = ownSide ? applyToRoleGroups(toStudioGroups(sidebarFor(persona, me?.role)), site) : arrangeSide(STUDIO_SIDE, site);
@@ -393,7 +396,7 @@ export async function PageShell({
             <div className="sv-sup sv-msup sv-own pageshell__svhead">
               <header className="sv-sp-head page-head pageshell__head">
                 <span className="sv-sp-logo" aria-hidden="true"><StudioIcon n={studioPlace?.i.icon ?? 'layers'} s={12} sw={1.8} /></span>
-                <PageTitles title={title} purpose={help?.purpose} persona={me?.persona ?? null} compact={{ group: studioPlace?.g.n ?? null, crumb }} />
+                <PageTitles title={title} purpose={help?.purpose} persona={me?.persona ?? null} compact={{ group: studioPlace?.g.n ?? null, crumb: shut ? null : crumb }} />
                 {action === undefined ? null : <div className="pageshell__actions">{action}</div>}
                 {/* The research tagged to this page, and the page's guide, closed unless opened (GuideToggle). */}
                 {guide === null ? null : <PageResearchTag page={active} member={member} />}
@@ -406,7 +409,15 @@ export async function PageShell({
           {/* A page that draws its own head keeps the band's research tag, under its crumbs. */}
           {bare && keepCrumbs && guide !== null ? <PageResearchTag page={active} member={member} /> : null}
           {(bare && !keepCrumbs) || facts === null ? null : <ContextBar facts={facts} />}
-          {children}
+          {shut ? (
+            /* A studio page opened by a guest (lib/role-nav.ts guestMayOpen): said, never drawn as an outage. */
+            <section className="panel panel--empty" data-testid="guest-not-open" data-page={active}>
+              <div className="panel__eyebrow">NOT OPEN TO YOUR ROLE</div>
+              <h2 className="panel__headline">This page is for the studio&rsquo;s own team</h2>
+              <p>You were invited as a guest, so you see what was shared with you.</p>
+              <p><Link href="/" data-testid="guest-not-open-way">Go to your home</Link></p>
+            </section>
+          ) : children}
           {/* Update 5, Prompt 15f: the main path's next page, drawn by the one next-step bar. */}
           {next === undefined || next.href === undefined ? null : <NextStepBar href={next.href} label={next.name} stepKey={`path:${next.key}`} />}
         </PageMain>
