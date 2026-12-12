@@ -1,6 +1,6 @@
 # Putting everything up to 11 December on the live site (costumedesigner.live)
 
-For the next deploy. It takes the live site from main `96abb157` (PR #69, switched on 9 December) to the main that holds PR #70 to PR #77. **It replaces `deploy-10-dec.md`**, which was never run: everything that runbook put live is included here.
+For the next deploy. It takes the live site from main `96abb157` (PR #69, switched on 9 December) to the main that holds PR #70 to PR #78. **It replaces `deploy-10-dec.md`**, which was never run: everything that runbook put live is included here.
 
 What goes live:
 
@@ -46,6 +46,8 @@ What goes live:
   - **Proposals:** the production house's "Open the proposal" link (in the mail, and now in its workspace) opens the proposal as it was sent. Before this it said "This production could not be read." Its "Print or save as PDF" counts as a download, shown on Send proposal's Sent list (0200).
   - **Notepad ▸ Attach a file:** a picture, document or recording kept on a note, opened from it, at most ten (0201).
   - A fit card of another production offers the switch; "Find designers in {city}" opens the directory on that city; Track orders opens each purchase order.
+- **From 12 December (PR #78), one fix, no new migration:**
+  - A guest (a production house, crew, cast or a director) who types or pastes the address of one of the studio's own pages sees "Not open to your role" with **Go to your home**. Before this the page said "API UNREACHABLE", as if the site were down.
 
 Run every server command in hPanel ▸ VPS ▸ Browser terminal; this Mac cannot reach the server.
 
@@ -54,7 +56,7 @@ Run every server command in hPanel ▸ VPS ▸ Browser terminal; this Mac cannot
 - The build runs in the background. Step 6 refuses to switch until the build has finished cleanly.
 - Paste the build block **once only**.
 
-**Rehearsed again on 12 December, on the code of PR #77 (`4c0945a6`).**
+**Rehearsed again on 12 December, on the code of PR #77 (`4c0945a6`).** PR #78 changes no migration and no package, so the rehearsal holds for it.
 1. A fresh database was built on this Mac by the code that is live (`96abb157`), with the designer, student and role demo sign-ins made the same way.
 2. The new code then ran on it twice, step by step as below. These are the commands' own lines:
 
@@ -68,7 +70,7 @@ Where a step quotes output, that is what the rehearsal printed.
 
 ## Before you start
 
-- **Merge PR #77 first.** The server clones `main`.
+- **PR #77, PR #78 and PR #79 (this runbook's update) are merged.** The server clones `main`.
 - **No new packages.** The lockfile and every `package.json` are unchanged since `96abb157`.
 - **No new setting is needed to deploy.** Step 11 adds the optional ones (AI, Razorpay, Pinterest) when sir has them. Until then those features say plainly that they are not set up.
 - **The database needs 14 migrations.** Twelve only add tables, columns, checks and functions. Two change rows that already exist:
@@ -144,7 +146,7 @@ git -C app-new log --oneline -1
 git -C app-new status --short | wc -l
 ```
 
-**When it worked:** the second-to-last line ends in `(#77)`, and the last line is `0`.
+**When it worked:** the second-to-last line ends in `(#79)`, the change that brought this runbook up to PR #78, and the last line is `0`. A higher number means something was merged after this runbook was written: stop and paste it back.
 
 ## 4 · Start the build, ONCE
 
