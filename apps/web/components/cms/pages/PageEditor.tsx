@@ -18,10 +18,18 @@
  * session only; here they are saved, so the note says what saving does. His
  * picture is read into the page; here it is stored (the CMS's image store)
  * and the section keeps its address.
+ *
+ * The four long texts (the hero's text, a text section's text, a card's text,
+ * an answer) are rich fields (components/cms/RichField.tsx): fonts, sizes, bold,
+ * italic, underline, colour, links, lists, subheadings and alignment, kept as a
+ * document beside the words (lib/rich-text.ts), never as HTML. Headings, labels,
+ * captions and links stay plain. A card or answer is found by its minted id when
+ * its text changes, not by its place in the list.
  */
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 
+import type { RichValue } from '../../../lib/rich-text';
 import { BLOCK_KINDS, BLOCK_NAMES, asBlocks, newBlock, newCard, newQuestion, type Block, type BlockKind, type CardItem, type FaqItem } from '../../../lib/site-blocks';
 import { CmsBlocks } from '../../site/CmsBlocks';
 import { send, uploadImage, useRead } from '../api';
@@ -29,6 +37,7 @@ import { Btn, Chip, Empty, Note } from '../bits';
 import { cx } from '../format';
 import { Icon } from '../icons';
 import { useLayer } from '../layer';
+import { RichField } from '../RichField';
 
 interface PageFull { id: string; title: string; slug: string; seo: string | null; status: string; blocks: unknown }
 interface Ed { id: string; block: Block; itemIds: string[] }
@@ -41,15 +50,13 @@ const draftOf = (p: PageFull): Draft => ({ title: p.title, slug: p.slug, seo: p.
 /** What is saved, and what Discard goes back to: the page without the editor's ids. */
 const saved = (d: Draft): string => JSON.stringify({ title: d.title, slug: d.slug, seo: d.seo, blocks: d.blocks.map((e) => e.block) });
 
-/** His `pf(l, path, v, ty)`: a labelled field. */
-function Field({ l, v, area, onChange, testId, style }: { l: string; v: string; area?: boolean; onChange: (v: string) => void; testId?: string; style?: React.CSSProperties }): React.ReactElement {
+/** His `pf(l, path, v, ty)`: a labelled field. His text areas are rich fields (RichField). */
+function Field({ l, v, onChange, testId, style }: { l: string; v: string; onChange: (v: string) => void; testId?: string; style?: React.CSSProperties }): React.ReactElement {
   const fid = useId();
   return (
     <div style={style ?? { margin: '6px 0' }}>
       <label className={cx('fl')} htmlFor={fid}>{l}</label>
-      {area === true
-        ? <textarea id={fid} rows={3} value={v} onChange={(e) => onChange(e.target.value)} data-testid={testId} />
-        : <input id={fid} type="text" value={v} onChange={(e) => onChange(e.target.value)} data-testid={testId} />}
+      <input id={fid} type="text" value={v} onChange={(e) => onChange(e.target.value)} data-testid={testId} />
     </div>
   );
 }
@@ -128,6 +135,16 @@ export function PageEditor({ id }: { id: string }): React.ReactElement {
     patch(bid, (b) => (b.t === 'cards' ? { ...b, items: b.items.map((c, x) => (x === j ? { ...c, [k]: v } : c)) } : b));
   const question = (bid: string, j: number, k: keyof FaqItem, v: string): void =>
     patch(bid, (b) => (b.t === 'faq' ? { ...b, items: b.items.map((c, x) => (x === j ? { ...c, [k]: v } : c)) } : b));
+  const cardText = (bid: string, iid: string, v: RichValue): void => setBlocks((bs) => bs.map((e) => {
+    if (e.id !== bid || e.block.t !== 'cards') return e;
+    const j = e.itemIds.indexOf(iid);
+    return { ...e, block: { ...e.block, items: e.block.items.map((c, x) => (x === j ? { ...c, text: v.text, textRich: v.rich } : c)) } };
+  }));
+  const answer = (bid: string, iid: string, v: RichValue): void => setBlocks((bs) => bs.map((e) => {
+    if (e.id !== bid || e.block.t !== 'faq') return e;
+    const j = e.itemIds.indexOf(iid);
+    return { ...e, block: { ...e.block, items: e.block.items.map((c, x) => (x === j ? { ...c, a: v.text, aRich: v.rich } : c)) } };
+  }));
 
   const save = async (status: 'Published' | 'Draft'): Promise<void> => {
     setBusy(true);
@@ -154,13 +171,18 @@ export function PageEditor({ id }: { id: string }): React.ReactElement {
     if (b.t === 'hero') {
       fields = <>
         <Field l="Heading" v={b.title} onChange={set('title')} testId="pe-hero-title" />
-        <Field l="Text under heading" v={b.sub} area onChange={set('sub')} />
+        <RichField key={`${e.id}-sub`} l="Text under heading" text={b.sub} rich={b.subRich} testId="pe-hero-sub"
+          onChange={(v) => patch(e.id, (x) => (x.t === 'hero' ? { ...x, sub: v.text, subRich: v.rich } : x))} />
         <Picture l="Image" v={b.img} onChange={set('img')} />
         <Field l="Button label" v={b.btn} onChange={set('btn')} />
         <Field l="Button link" v={b.link} onChange={set('link')} />
       </>;
     } else if (b.t === 'text') {
-      fields = <><Field l="Heading" v={b.h} onChange={set('h')} testId="pe-text-h" /><Field l="Text (new line for a new paragraph)" v={b.body} area onChange={set('body')} testId="pe-text-body" /></>;
+      fields = <>
+        <Field l="Heading" v={b.h} onChange={set('h')} testId="pe-text-h" />
+        <RichField key={`${e.id}-body`} l="Text (new line for a new paragraph)" text={b.body} rich={b.bodyRich} testId="pe-text-body"
+          onChange={(v) => patch(e.id, (x) => (x.t === 'text' ? { ...x, body: v.text, bodyRich: v.rich } : x))} />
+      </>;
     } else if (b.t === 'image') {
       fields = <><Picture l="Image" v={b.img} onChange={set('img')} /><Field l="Caption" v={b.cap} onChange={set('cap')} /></>;
     } else if (b.t === 'cta') {
@@ -176,7 +198,7 @@ export function PageEditor({ id }: { id: string }): React.ReactElement {
               <Picture l="Image" v={c.img} onChange={(v) => card(e.id, j, 'img', v)} />
               <Field l="Small tag" v={c.tag} onChange={(v) => card(e.id, j, 'tag', v)} />
               <Field l="Title" v={c.title} onChange={(v) => card(e.id, j, 'title', v)} />
-              <Field l="Text" v={c.text} area onChange={(v) => card(e.id, j, 'text', v)} />
+              <RichField key={`${iid}-text`} l="Text" text={c.text} rich={c.textRich} testId="pe-card-text" onChange={(v) => cardText(e.id, iid, v)} />
             </div>
           );
         })}
@@ -191,7 +213,7 @@ export function PageEditor({ id }: { id: string }): React.ReactElement {
             <div key={iid} className={cx('peit')} data-testid="pe-question">
               <div className={cx('row')}><b style={{ fontSize: 12 }}>Question {j + 1}</b><span className={cx('sp')} /><Btn c="g sm" onClick={() => removeItem(e.id, iid)}>Remove</Btn></div>
               <Field l="Question" v={c.q} onChange={(v) => question(e.id, j, 'q', v)} />
-              <Field l="Answer" v={c.a} area onChange={(v) => question(e.id, j, 'a', v)} />
+              <RichField key={`${iid}-a`} l="Answer" text={c.a} rich={c.aRich} testId="pe-question-a" onChange={(v) => answer(e.id, iid, v)} />
             </div>
           );
         })}
