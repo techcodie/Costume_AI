@@ -36,7 +36,11 @@
  *   students      student registrations waiting for you to approve or decline
  *
  * Each item says what it is, where (the production) and since when, with the
- * record its chip opens.
+ * record its chip opens. A look also names its production (`project`): it opens
+ * on that production's look reviews, where the approval and the notes are given
+ * and which everyone on the production can open. Its costume's printed sheet is
+ * the studio's, and a production house or director is refused it (the guest
+ * sweep, 12 December 2026).
  */
 import type { FastifyInstance } from 'fastify';
 
@@ -56,13 +60,15 @@ export interface NeedItem {
   parent: string | null;
   where: string | null;
   since: string | null;
+  /** The production a look belongs to, so it can open on that production's look reviews; null for every other item. */
+  project: string | null;
 }
 export interface NeedSource { key: string; count: number; items: NeedItem[] }
 
 export const NEED_LIMIT = 6;
 const APPROVERS = ['designer', 'director', 'producer', 'production_house'];
 
-type Row = Omit<NeedItem, 'since'> & { since: Date | string | null; total: number };
+type Row = Omit<NeedItem, 'since' | 'project'> & { since: Date | string | null; total: number; project?: string | null };
 
 const iso = (v: Date | string | null): string | null => (v === null ? null : v instanceof Date ? v.toISOString() : String(v));
 
@@ -70,7 +76,7 @@ function toSource(key: string, rows: Row[]): NeedSource {
   return {
     key,
     count: rows[0]?.total ?? 0,
-    items: rows.slice(0, NEED_LIMIT).map(({ total: _total, since, ...item }) => ({ ...item, since: iso(since) })),
+    items: rows.slice(0, NEED_LIMIT).map(({ total: _total, since, project, ...item }) => ({ ...item, since: iso(since), project: project ?? null })),
   };
 }
 
@@ -111,7 +117,7 @@ async function looks(tx: OrgTx, m: Membership): Promise<NeedSource> {
         coalesce((r.last).created_at, r.updated_at) as since
       from reviews r)
     select w.review_id::text as key, w.what, w.name as label, 'costume' as kind, w.costume_id::text as id, w.character_id::text as parent,
-      (select p.title from projects p where p.id = w.project_id) as "where", w.since, count(*) over ()::int as total
+      (select p.title from projects p where p.id = w.project_id) as "where", w.since, w.project_id::text as project, count(*) over ()::int as total
     from waiting w where w.what is not null
     order by w.since desc, w.review_id desc limit ${NEED_LIMIT}`, [m.userId]);
   return toSource('looks', rows);
@@ -224,7 +230,7 @@ async function plan(tx: OrgTx, m: Membership, now: Date): Promise<NeedSource> {
     const days = Math.ceil((sub.trialEndsAt.getTime() - now.getTime()) / 86_400_000);
     if (days >= 0 && days <= 7) {
       // Appendix D: "Your Plus trial ends in <n> days."
-      items.push({ key: 'trial', what: `Your ${names[sub.plan]} trial ends in ${days} ${days === 1 ? 'day' : 'days'}.`, label: 'Plans & pricing', kind: null, id: null, parent: null, where: null, since: sub.trialEndsAt.toISOString() });
+      items.push({ key: 'trial', what: `Your ${names[sub.plan]} trial ends in ${days} ${days === 1 ? 'day' : 'days'}.`, label: 'Plans & pricing', kind: null, id: null, parent: null, where: null, since: sub.trialEndsAt.toISOString(), project: null });
     }
   }
   const usage = await readUsage(tx);
@@ -238,7 +244,7 @@ async function plan(tx: OrgTx, m: Membership, now: Date): Promise<NeedSource> {
   ];
   for (const [words, key, have, limit] of reached) {
     if (limit !== null && have >= limit) {
-      items.push({ key: `limit:${key}`, what: `Your plan, ${names[sub.plan]}, has reached its ${words} limit`, label: 'Plans & pricing', kind: null, id: null, parent: null, where: null, since: null });
+      items.push({ key: `limit:${key}`, what: `Your plan, ${names[sub.plan]}, has reached its ${words} limit`, label: 'Plans & pricing', kind: null, id: null, parent: null, where: null, since: null, project: null });
     }
   }
   return { key: 'plan', count: items.length, items };

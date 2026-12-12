@@ -22,7 +22,7 @@ import { useEvents } from '../lib/use-events';
 import { EntityChip } from './EntityChip';
 import { NavIcon } from './NavIcon';
 
-interface NeedItem { key: string; what: string; label: string; kind: string | null; id: string | null; parent: string | null; where: string | null; since: string | null }
+interface NeedItem { key: string; what: string; label: string; kind: string | null; id: string | null; parent: string | null; where: string | null; since: string | null; project?: string | null }
 interface NeedSource { key: string; count: number; items: NeedItem[] }
 type Read = { state: 'loading' } | { state: 'unreadable' } | { state: 'ok'; sources: NeedSource[]; failed: string[] };
 
@@ -46,16 +46,24 @@ export const NEED_SOURCES: readonly { key: string; title: string }[] = [
 const EVENTS = ['notification', 'look-review', 'tailor-request', 'proposal', 'activity'];
 
 /**
- * WHERE A SOURCE'S ITEM OPENS, when that is not the record's own page.
+ * WHERE A SOURCE'S ITEM OPENS, when that is not the record's own page; null
+ * when it cannot be said, and the record's own chip is drawn instead.
  *
  * A production house is a guest of the studio (D32): the production's own
  * pages are closed to it, so a chip to `/projects/<id>` would open a refusal.
  * The proposals source lists only productions you are the house of
  * (routes/needs-me.ts), and the house decides a proposal in its portal, so
  * the item opens the portal's production (Appendix J, J.2).
+ *
+ * A look waiting for an approval or for notes opens on its production's look
+ * reviews, at that look, where both are given and which everyone on the
+ * production can open. Its costume's printed sheet, which it opened before, is
+ * the studio's: a production house or a director following it read "Could not
+ * load this character" (the guest sweep, 12 December 2026).
  */
-const OPENS_IN_PORTAL: Partial<Record<string, (id: string) => string>> = {
-  proposals: (id) => `/portal/house/${encodeURIComponent(id)}`,
+const OPENS_IN_PORTAL: Partial<Record<string, (item: { id: string; project: string | null }) => string | null>> = {
+  proposals: ({ id }) => `/portal/house/${encodeURIComponent(id)}`,
+  looks: ({ id, project }) => (project === null ? null : `/portal/looks/${encodeURIComponent(project)}?look=${encodeURIComponent(id)}`),
 };
 
 /**
@@ -72,14 +80,14 @@ const OPENS_ON_PAGE: Partial<Record<string, (id: string) => string>> = {
 
 function Item({ item, source }: { item: NeedItem; source: string }): React.ReactElement {
   const kind = item.kind !== null && isEntityKey(item.kind) ? item.kind as EntityKey : null;
-  const portal = OPENS_IN_PORTAL[source];
+  const portal = item.id === null ? null : OPENS_IN_PORTAL[source]?.({ id: item.id, project: item.project ?? null }) ?? null;
   const onPage = OPENS_ON_PAGE[source];
   return (
     <li className="needs__item" data-testid="needs-item" data-item={item.key}>
       <span className="needs__what">{item.what}</span>
-      {kind !== null && item.id !== null && portal !== undefined
+      {kind !== null && item.id !== null && portal !== null
         ? (
-          <Link className="echip" href={portal(item.id)} data-state="linked" data-kind={kind} data-identity={item.id} data-testid="needs-chip">
+          <Link className="echip" href={portal} data-state="linked" data-kind={kind} data-identity={item.id} data-testid="needs-chip">
             <NavIcon name={ENTITY_KINDS[kind].icon} />
             <span className="echip__label">{item.label}</span>
           </Link>

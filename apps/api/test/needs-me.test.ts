@@ -144,6 +144,19 @@ describe('Needs you lists exactly what is waiting', () => {
     expect(items.map((i) => [i.key, i.kind, i.id])).toEqual([[ids['hire'], null, ids['hire']]]);
   });
 
+  it('a look names its production, so it opens on that production’s look reviews; no other item names one (the guest sweep)', async () => {
+    // The director is a guest: the costume's printed sheet refused them, the production's look reviews do not.
+    for (const [who, review] of [['dan', ids['waitingReview']], ['alice', ids['notesReview']]] as const) {
+      const n = await needs(who);
+      const looks = n.sources.find((s) => s.key === 'looks')?.items ?? [];
+      expect(looks.map((i) => [i.key, i.kind, i.project]), who).toEqual([[review, 'costume', ids['project']]]);
+      const others = n.sources.filter((s) => s.key !== 'looks').flatMap((s) => s.items);
+      // Not vacuous: the designer has items in other sources, and none of them names a production to open on.
+      if (who === 'alice') expect(others.length).toBeGreaterThan(0);
+      expect(others.filter((i) => i.project !== null).map((i) => i.key), who).toEqual([]);
+    }
+  });
+
   it('for the production house, the proposal waiting for its decision', async () => {
     const n = await needs('hugo');
     expect(keys(n, 'proposals')).toEqual([ids['proposal']]);
