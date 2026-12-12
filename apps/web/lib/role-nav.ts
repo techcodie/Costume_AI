@@ -162,14 +162,14 @@ export const GUEST_REACHES: ReadonlySet<string> = new Set([
  * says "not open to your role" on any page outside this list.
  *
  * The list: what a guest's token reaches (GUEST_REACHES), the portal's looks,
- * Home and the roles pages, its own plan's billing, About and Plans (open to
- * anybody), a production's pages (they answer a guest themselves, with the way
- * to that production's portal: ProjectFrame), the CMS (its own gate), and the
- * group, portal, My Space, site and Coming soon pages, by their prefixes.
+ * Home and the roles pages, About (open to anybody), a production's pages
+ * (they answer a guest themselves, with the way to that production's portal:
+ * ProjectFrame), the CMS (its own gate), and the group, portal, My Space, site
+ * and Coming soon pages, by their prefixes. Plans, plan billing and a new
+ * production's setup are the studio's: a guest's every read there is refused.
  */
 const GUEST_PAGES: ReadonlySet<string> = new Set([
-  ...GUEST_REACHES, 'portal-looks', 'home', 'roles', 'account-billing', 'about', 'plans', 'studio-not-open',
-  'projects', 'project', 'project-setup', 'admin',
+  ...GUEST_REACHES, 'portal-looks', 'home', 'roles', 'about', 'studio-not-open', 'projects', 'project', 'admin',
 ]);
 const GUEST_PAGE_PREFIXES = ['studio-', 'portal-', 'me-', 'p-', 'soon-'] as const;
 

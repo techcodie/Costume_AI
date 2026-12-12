@@ -302,6 +302,9 @@ export async function PageShell({
      designer; an account with its own items (lib/role-nav.ts) keeps them, drawn in his cards and buttons. */
   const persona = me?.persona ?? null;
   const guest = me !== null && isGuest(persona, me.role);
+  /* A studio page a guest opened by its address (lib/role-nav.ts guestMayOpen): its crumb is the page's own read,
+     which was refused, so it is not drawn above the panel that says why. */
+  const shut = guest && !guestMayOpen(active);
   const ownSide = guest || (persona !== null && ROLE_SIDEBARS[persona] !== undefined);
   const site = await siteRead;
   const groups = ownSide ? applyToRoleGroups(toStudioGroups(sidebarFor(persona, me?.role)), site) : arrangeSide(STUDIO_SIDE, site);
@@ -393,7 +396,7 @@ export async function PageShell({
             <div className="sv-sup sv-msup sv-own pageshell__svhead">
               <header className="sv-sp-head page-head pageshell__head">
                 <span className="sv-sp-logo" aria-hidden="true"><StudioIcon n={studioPlace?.i.icon ?? 'layers'} s={12} sw={1.8} /></span>
-                <PageTitles title={title} purpose={help?.purpose} persona={me?.persona ?? null} compact={{ group: studioPlace?.g.n ?? null, crumb }} />
+                <PageTitles title={title} purpose={help?.purpose} persona={me?.persona ?? null} compact={{ group: studioPlace?.g.n ?? null, crumb: shut ? null : crumb }} />
                 {action === undefined ? null : <div className="pageshell__actions">{action}</div>}
                 {/* The research tagged to this page, and the page's guide, closed unless opened (GuideToggle). */}
                 {guide === null ? null : <PageResearchTag page={active} member={member} />}
@@ -406,7 +409,7 @@ export async function PageShell({
           {/* A page that draws its own head keeps the band's research tag, under its crumbs. */}
           {bare && keepCrumbs && guide !== null ? <PageResearchTag page={active} member={member} /> : null}
           {(bare && !keepCrumbs) || facts === null ? null : <ContextBar facts={facts} />}
-          {guest && !guestMayOpen(active) ? (
+          {shut ? (
             /* A studio page opened by a guest (lib/role-nav.ts guestMayOpen): said, never drawn as an outage. */
             <section className="panel panel--empty" data-testid="guest-not-open" data-page={active}>
               <div className="panel__eyebrow">NOT OPEN TO YOUR ROLE</div>

@@ -216,11 +216,13 @@ test('a guest who opens one of the studio\'s own pages by its address is told it
   const { page, close } = await browserFor(browser, who);
   try {
     // Four of the 12 December sweep's: each drew "API UNREACHABLE" for a house that typed its address.
-    for (const path of ['/notes', '/call-sheets', '/characters', '/budget']) {
+    for (const path of ['/notes', '/call-sheets', '/characters', '/budget', '/plans', '/account/billing']) {
       await page.goto(path);
       await pageReady(page);
       await expect(page.getByTestId('guest-not-open'), `${path} does not say it is not open`).toBeVisible();
       await expect(page.getByTestId('api-unreachable'), `${path} draws the refusal as an outage`).toHaveCount(0);
+      // Nor does the page's own crumb say its refused read "could not be read" above the panel that says why.
+      await expect(page.locator('main'), `${path} still reports a failed read`).not.toContainText(/could not be read/i);
     }
     // Its way out is home, which for a house is its portal.
     await page.getByTestId('guest-not-open-way').click();
