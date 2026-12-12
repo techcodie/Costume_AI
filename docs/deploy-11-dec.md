@@ -70,7 +70,7 @@ Where a step quotes output, that is what the rehearsal printed.
 
 ## Before you start
 
-- **PR #77 and PR #78 are merged.** The server clones `main`.
+- **PR #77, PR #78 and PR #79 (this runbook's update) are merged.** The server clones `main`.
 - **No new packages.** The lockfile and every `package.json` are unchanged since `96abb157`.
 - **No new setting is needed to deploy.** Step 11 adds the optional ones (AI, Razorpay, Pinterest) when sir has them. Until then those features say plainly that they are not set up.
 - **The database needs 14 migrations.** Twelve only add tables, columns, checks and functions. Two change rows that already exist:
@@ -146,7 +146,7 @@ git -C app-new log --oneline -1
 git -C app-new status --short | wc -l
 ```
 
-**When it worked:** the second-to-last line ends in `(#78)`, and the last line is `0`.
+**When it worked:** the second-to-last line ends in `(#79)`, the change that brought this runbook up to PR #78, and the last line is `0`. A higher number means something was merged after this runbook was written: stop and paste it back.
 
 ## 4 · Start the build, ONCE
 
