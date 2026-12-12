@@ -70,7 +70,7 @@ Status key:
 | Admin audit log | `admin_audit` (0164: ip) | built |
 | Settings | roles and permissions (`cms_role_permissions`, 0164), feature switches, plans and limits, integrations by env-var NAME, backups, admin team (`cms_admin_invites`); the old console's studios, health, AI budgets and care settings sit inside his cards | built |
 
-His Edit card (the card editor, `cms_card_styles`, 0167) is on the Tailor network. Shop, Marketplace and Freelancers no longer carry it: there, Edit and a row's click open the item itself in one drawer whose top is the site's own card, drawn live from what is typed, and one Save writes the item (0202 for the Shop; 0203 for a listing or a profile, saved to the owner's row and its published copy together). A picture an admin puts on a CMS page has a permanent address, `/api/cms-image/<sha>` (0174), so a page's pictures do not expire with a signed link.
+His Edit card (the card editor, `cms_card_styles`, 0167) is on Design Studio, Movie Merchandise and Components, the three kinds whose card look the site reads. The Tailor network has none (a workshop is never shown as a card on the site), and Shop, Marketplace and Freelancers no longer carry it: there, Edit and a row's click open the item itself in one drawer whose top is the site's own card, drawn live from what is typed, and one Save writes the item (0202 for the Shop; 0203 for a listing or a profile, saved to the owner's row and its published copy together). A picture an admin puts on a CMS page has a permanent address, `/api/cms-image/<sha>` (0174), so a page's pictures do not expire with a signed link.
 
 ## Where this departs from his file, and why
 
