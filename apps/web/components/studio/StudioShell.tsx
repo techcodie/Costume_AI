@@ -21,6 +21,7 @@ import type { NavCounts } from '../../lib/nav';
 import { CODE_FRAME, addedKey, type Frame, type TopEntry } from '../../lib/site-menus';
 import { chooseStudioTone, onStudioPrefs, readStudioPrefs } from '../../lib/studio-prefs';
 import { STUDIO_ORDER, STUDIO_PATTERN, STUDIO_TOP, SV_COLOUR, type StudioGroup, type StudioMenu } from '../../lib/studio';
+import { signOut as endSession } from '../../lib/sign-out';
 import { useEvents } from '../../lib/use-events';
 import { Arr, BellPanel, LeadPanel, MixPanel, RegisterPanel, ResearchComposer, SearchPanel, SupportPanel } from './StudioPanels';
 import { ResearchIcon, StudioIcon } from './StudioIcon';
@@ -232,10 +233,13 @@ export function StudioShell({
     say(t === 'B' ? 'White theme' : t === 'A' ? 'Cream theme' : 'Light grey theme');
   };
   const side = (off: boolean): void => { setSbOff(off); setSbOn(!off); write(SIDE_KEY, off ? 'off' : 'on'); };
+  /* One click from every page: the top bar's Sign out, the side menu's and the account panel's all end here, and a
+     second click while the first is on its way does nothing (lib/sign-out.ts). */
+  const [signingOut, setSigningOut] = useState(false);
   const signOut = (): void => {
-    void fetch('/api/account/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
-      .catch(() => null)
-      .then(() => { window.location.assign('/sign-in'); });
+    if (signingOut) return;
+    setSigningOut(true);
+    void endSession();
   };
   /* The research box hands over the Research page's address, holding the question and what it is to be researched from. */
   const runResearch = (href: string): void => {
@@ -408,15 +412,24 @@ export function StudioShell({
                       <span className="sv-ui"><StudioIcon n="notepad" s={16} /></span><span className="sv-ul">{u.label}</span>
                     </button>
                   );
+                  /* His Register is for a visitor. Signed in, the same button is the account's menu (who you are, your
+                     studios, Sign out), so it says Account and shows a person, not a plus. */
                   case 'reg': return (
-                    <button key="reg" type="button" disabled={!hydrated} className={`sv-ub-l sv-ub-r${cur === 'reg' ? ' sv-on' : ''}`} data-k="reg" data-tip={u.label}
-                      onMouseEnter={() => hoverOpen('reg')} onClick={() => openMenu('reg')} data-testid="studio-register">
-                      <span className="sv-ui"><StudioIcon n="plus" s={17} sw={2.2} /></span><span className="sv-ul">{u.label}</span>
+                    <button key="reg" type="button" disabled={!hydrated} className={`sv-ub-l sv-ub-r${cur === 'reg' ? ' sv-on' : ''}`} data-k="reg" data-tip={me === null ? u.label : 'Account'}
+                      onMouseEnter={() => hoverOpen('reg')} onClick={() => openMenu('reg')} data-testid="studio-register" data-signed-in={me === null ? 'false' : 'true'}>
+                      <span className="sv-ui">{me === null ? <StudioIcon n="plus" s={17} sw={2.2} /> : <StudioIcon n="user" s={17} sw={2} />}</span><span className="sv-ul">{me === null ? u.label : 'Account'}</span>
                     </button>
                   );
                 }
                 return null;
               })}
+              {/* Sign out in one click, wherever the person is: outside his configurable list, so no menu setting can
+                  hide it, and its word is always shown (studio-app.css), never only an icon. */}
+              {me === null ? null : (
+                <button type="button" disabled={!hydrated || signingOut} className="sv-ub-b sv-so" onClick={signOut} data-testid="topbar-sign-out">
+                  <span className="sv-ui"><StudioIcon n="arrowr" s={16} sw={2} /></span><span className="sv-ul">Sign out</span>
+                </button>
+              )}
             </div>
             {notice == null ? null : <span className="sv-tbn" data-testid="topbar-notices">{notice}</span>}
             {me === null ? null : (

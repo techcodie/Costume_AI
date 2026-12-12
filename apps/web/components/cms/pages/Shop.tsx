@@ -16,6 +16,7 @@
  */
 import { useState } from 'react';
 
+import { whereOnShop } from '../../../lib/shop-where';
 import { send, useRead } from '../api';
 import { Chip, Nm, Nmt, Tabs } from '../bits';
 import { Kpi } from '../charts';
@@ -39,6 +40,13 @@ const STATUSES = ['Live', 'Pending', 'Hidden', 'Rejected'] as const;
 const TYPES = ['Brand', 'Budding designer', 'Made-to-measure maker'] as const;
 /* Sir's 7 December Shop sells through two kinds of seller (0178): his "Instagram sellers" and "Brands". */
 const SELLS_ON = ['Own storefront', 'Instagram'] as const;
+/* A brand the team adds itself is one it vouches for, so it starts Verified; Pending keeps it off the Shop for now. */
+const NEW_BRAND_STATUSES = ['Verified', 'Pending'] as const;
+
+/** A brand as the product form lists it: by name, with its reference where two brands share a name, so a pick names one brand. */
+function brandLabel(b: Brand, all: readonly Brand[]): string {
+  return all.filter((x) => x.name === b.name).length > 1 ? `${b.name} · ${b.ref}` : b.name;
+}
 
 export function ShopPage(): React.ReactElement {
   const [load, reload] = useRead<ShopData>('/api/admin/cms/shop');
@@ -71,12 +79,12 @@ function Shop({ d, reload }: { d: ShopData; reload: () => void }): React.ReactEl
   /* His sForm: name, brand, category, price, stock, status — and fulfilment, which his card editor's details carry. */
   const productForm = (p: Product | null): void => {
     if (d.brands.length === 0) { layer.toast('Add a brand first: every product belongs to one.'); return; }
-    const brandName = (id: string): string => d.brands.find((b) => b.id === id)?.name ?? '';
+    const labelOf = (id: string): string => { const b = d.brands.find((x) => x.id === id); return b === undefined ? '' : brandLabel(b, d.brands); };
     layer.open(
-      <FormModal title={p === null ? 'Add product' : 'Edit product'} sub={p === null ? 'On the Shop once it is Live and its brand is Verified' : p.ref}
+      <FormModal title={p === null ? 'Add product' : 'Edit product'} sub={p === null ? 'A Live product of a Verified brand is on the Shop as soon as it is saved' : p.ref}
         fields={[
           { k: 'name', l: 'Name', half: true },
-          { k: 'brand', l: 'Brand', t: 'select', o: d.brands.map((b) => b.name), half: true },
+          { k: 'brand', l: 'Brand', t: 'select', o: d.brands.map((b) => brandLabel(b, d.brands)), half: true },
           { k: 'cat', l: 'Category', t: 'select', o: CATS, half: true },
           { k: 'price', l: 'Price in rupees', t: 'number', half: true },
           { k: 'stock', l: 'Stock', t: 'number', half: true },
@@ -84,16 +92,16 @@ function Shop({ d, reload }: { d: ShopData; reload: () => void }): React.ReactEl
           { k: 'status', l: 'Status', t: 'select', o: STATUSES, half: true },
           { k: 'description', l: 'Description', t: 'textarea', ph: 'What a buyer reads on the Shop' },
         ]}
-        vals={p === null ? { status: 'Pending', cat: CATS[0], made: 'Ready to ship', price: 0, stock: 0 }
-          : { name: p.name, brand: brandName(p.brandId), cat: p.cat, price: p.priceMinor / 100, stock: p.stock, made: p.made, status: p.status, description: p.description ?? '' }}
+        vals={p === null ? { status: 'Live', cat: CATS[0], made: 'Ready to ship', price: 0, stock: 0 }
+          : { name: p.name, brand: labelOf(p.brandId), cat: p.cat, price: p.priceMinor / 100, stock: p.stock, made: p.made, status: p.status, description: p.description ?? '' }}
         save={async (o: FormValues) => {
-          const brand = d.brands.find((b) => b.name === o['brand']);
+          const brand = d.brands.find((b) => brandLabel(b, d.brands) === o['brand']);
           if (brand === undefined) return 'Pick one of the brands.';
           const body = { brandId: brand.id, name: String(o['name'] ?? '').trim(), cat: o['cat'], price: Number(o['price']), stock: Number(o['stock']),
             made: o['made'], status: o['status'], description: String(o['description'] ?? '') };
           const r = p === null ? await send('/api/admin/cms/shop/products', 'POST', body) : await send(`/api/admin/cms/shop/products/${encodeURIComponent(p.id)}`, 'PUT', body);
           if (r.error !== null) return r.error;
-          done(p === null ? 'Product added' : 'Saved');
+          done(`${p === null ? 'Product added' : 'Saved'}: ${whereOnShop(String(o['status']), brand)}`);
           return null;
         }} />,
     );
@@ -101,10 +109,11 @@ function Shop({ d, reload }: { d: ShopData; reload: () => void }): React.ReactEl
 
   const brandForm = (b: Brand | null): void => {
     layer.open(
-      <FormModal title={b === null ? 'Add brand' : 'Edit brand'} sub={b === null ? 'A brand or budding designer starts Pending until you verify it' : b.ref}
+      <FormModal title={b === null ? 'Add brand' : 'Edit brand'} sub={b === null ? 'Verified: its Live products are on the Shop. Pending: kept off the Shop until you verify it' : b.ref}
         fields={[{ k: 'name', l: 'Name', half: true }, { k: 'city', l: 'City', half: true }, { k: 'type', l: 'Type', t: 'select', o: TYPES, half: true },
-          { k: 'sells', l: 'Sells on', t: 'select', o: SELLS_ON, half: true }, { k: 'instagram', l: 'Instagram handle (without @)', half: true }]}
-        vals={b === null ? { type: 'Brand', sells: 'Own storefront' } : { name: b.name, city: b.city, type: b.type, sells: b.channel === 'instagram' ? 'Instagram' : 'Own storefront', instagram: b.instagram ?? '' }}
+          { k: 'sells', l: 'Sells on', t: 'select', o: SELLS_ON, half: true }, { k: 'instagram', l: 'Instagram handle (without @)', half: true },
+          ...(b === null ? [{ k: 'status', l: 'Status', t: 'select' as const, o: NEW_BRAND_STATUSES, half: true }] : [])]}
+        vals={b === null ? { type: 'Brand', sells: 'Own storefront', status: 'Verified' } : { name: b.name, city: b.city, type: b.type, sells: b.channel === 'instagram' ? 'Instagram' : 'Own storefront', instagram: b.instagram ?? '' }}
         save={async (o: FormValues) => {
           const handle = String(o['instagram'] ?? '').trim().replace(/^@/, '');
           const channel = o['sells'] === 'Instagram' ? 'instagram' : 'brand';
@@ -118,7 +127,14 @@ function Shop({ d, reload }: { d: ShopData; reload: () => void }): React.ReactEl
             const c = await send(`/api/admin/cms/brands/${encodeURIComponent(id)}/channel`, 'PUT', { channel, instagram: handle === '' ? null : handle });
             if (c.error !== null) return c.error;
           }
-          done(b === null ? 'Brand added' : 'Saved');
+          if (b === null && o['status'] === 'Verified') {
+            const v = await send(`/api/admin/cms/shop/brands/${encodeURIComponent(id)}/verify`, 'POST');
+            if (v.error !== null) { done(`Brand added, but it could not be verified: ${v.error}`); return null; }
+            done('Brand added and verified: its Live products are on the Shop');
+            return null;
+          }
+          if (b === null) { done('Brand added as Pending: its products stay off the Shop until you Verify it'); return null; }
+          done('Saved');
           return null;
         }} />,
     );

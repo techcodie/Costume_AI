@@ -188,7 +188,8 @@ for (const width of [1519, 1349, 1263]) {
     await pageReady(page);
     await expect(page.getByTestId('plan-banner')).toBeVisible();
     const row = page.locator('.sv-tb .sv-tbr');
-    await expect(row.locator('.sv-uu > *')).toHaveCount(6);
+    // His six utilities, then Sign out (13 December 2026), which is the app's and keeps its word at every width.
+    await expect(row.locator('.sv-uu > *')).toHaveCount(7);
     const laid = (): Promise<string[]> => row.evaluate((tbr) => {
       const items = Array.from(tbr.querySelectorAll(':scope > :not(.sv-tbn), :scope > .sv-tbn > *'));
       const edge = document.documentElement.clientWidth;
@@ -207,7 +208,8 @@ for (const width of [1519, 1349, 1263]) {
     });
     await expect.poll(laid).toEqual([]);
     expect(await page.getByTestId('studio-search').evaluate((b) => b.getBoundingClientRect().width)).toBeGreaterThanOrEqual(38);
-    for (const n of ['Support', 'Post a lead', 'Send proposal', 'My Library', 'Notepad', 'Register']) {
+    // Signed in, his Register is the account's menu, so it is named Account.
+    for (const n of ['Support', 'Post a lead', 'Send proposal', 'My Library', 'Notepad', 'Account', 'Sign out']) {
       await expect(row.getByRole('button', { name: n, exact: true })).toBeVisible();
     }
   });

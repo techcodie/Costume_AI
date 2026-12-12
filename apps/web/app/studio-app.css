@@ -162,6 +162,16 @@
   .sv-root .sv-tbn > .plan-notice { flex-shrink: 0; }
   .sv-tb .sv-uu > :is(button, a)::after { display: none; }
 }
+/* SIGN OUT KEEPS ITS WORD AT EVERY WIDTH (13 December 2026: "logout should be easy"). An arrow on its own does not
+   say what it does, so unlike the utilities above it never folds to an icon, and it needs no tooltip. */
+.sv-tb .sv-uu > .sv-so.sv-so .sv-ul { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+.sv-tb .sv-uu > .sv-so.sv-so::after { content: none; }
+/* On a phone the top bar's row scrolls, and the side menu (☰) is the way to the account: its Sign out is a word 15px
+   tall, so a finger gets a bigger target around it, without moving anything beside it. */
+@media (max-width: 1139px) {
+  .sv-sb .sv-brand .sv-bwho u[data-signout] { position: relative; }
+  .sv-sb .sv-brand .sv-bwho u[data-signout]::before { content: ""; position: absolute; inset: -12px -8px; }
+}
 
 /*
  * A TABLET (768–900px): beside the page his side menu would leave it too narrow

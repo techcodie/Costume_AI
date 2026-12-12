@@ -573,6 +573,7 @@ table td, table th, .sidebar__count, .menubar__count { font-variant-numeric: tab
 .signin__tab:disabled { cursor: not-allowed; opacity: .55; }
 .signin__form { margin-top: 18px; }
 .signin__form > .acct__note { margin: 0 0 14px; }
+.signin__who { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 0 0 14px; }
 .signin__grid, .signin__qgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
 .signin__full { grid-column: 1 / -1; }
 .signin__pw-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }

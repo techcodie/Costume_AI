@@ -15,6 +15,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
+import { signOut } from '../../lib/sign-out';
 import { getJson } from './api';
 import { Av } from './bits';
 import { presetTableQuery } from './CmsTable';
@@ -150,6 +151,7 @@ export function CmsShell({ me, children }: { me: CmsMe; children: ReactNode }): 
   /* Marked, as the sign-in form marks itself, so a test waits for React before it types, clicks or attaches a file. */
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => { setHydrated(true); }, []);
+  const [signingOut, setSigningOut] = useState(false);
   return (
     <Ctx.Provider value={value}>
       <LayerProvider>
@@ -163,6 +165,11 @@ export function CmsShell({ me, children }: { me: CmsMe; children: ReactNode }): 
                 <Link className={cx('ib')} href="/admin/approvals" title="Approval queue" aria-label={`Approval queue, ${pending} waiting`}>
                   <Icon n="bell" />{pending > 0 ? <i data-testid="cms-bell-count">{fmt(pending)}</i> : null}
                 </Link>
+                {/* His frame had no way out of the account; the admin signs out here, in one click (lib/sign-out.ts). */}
+                <button type="button" className={cx('btn g')} disabled={!hydrated || signingOut} data-testid="cms-sign-out"
+                  onClick={() => { setSigningOut(true); void signOut(); }}>
+                  Sign out
+                </button>
               </div>
             </header>
             <main className={cx('mn')} id="mn" ref={main}>{children}</main>
