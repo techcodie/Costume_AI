@@ -1,6 +1,6 @@
 # Putting the 13 December fixes on the live site (costumedesigner.live)
 
-For the next deploy. It takes the live site from main `8d6c8ea0` (PR #81, switched on 12 December at 09:34 server time) to the main that holds PR #NN. **No migration, no new package and no new setting**, so it is shorter than `deploy-11-dec.md`, and going back is a plain folder swap.
+For the next deploy. It takes the live site from main `8d6c8ea0` (PR #81, switched on 12 December at 09:34 server time) to the main that holds PR #82. **No migration, no new package and no new setting**, so it is shorter than `deploy-11-dec.md`, and going back is a plain folder swap.
 
 What goes live:
 
@@ -25,7 +25,7 @@ Run every server command in hPanel ▸ VPS ▸ Browser terminal.
 
 ## Before you start
 
-- **PR #NN is merged.** The server clones `main`.
+- **PR #82 is merged.** The server clones `main`.
 - **Nothing in the database changes.** The newest migration stays `0201_note_files.sql`. Step 6 still runs the migration command, and it applies nothing.
 - **Touch only `costume-api` and `costume-web`.** The server is shared.
 
@@ -70,7 +70,7 @@ git -C app-new status --short | wc -l
 ```
 
 **When it worked:**
-- The second-to-last line ends in `(#NN)`, the change that last brought this runbook up to date.
+- The second-to-last line ends in `(#82)`, the change that last brought this runbook up to date.
 - The last line is `0`.
 
 A higher number at the end of the second-to-last line means something was merged after this runbook was written. Stop and paste it back.
