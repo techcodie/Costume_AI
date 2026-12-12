@@ -117,6 +117,12 @@ test.describe('every role, in the teacher\'s frame', () => {
  */
 // /discussion is left out: its rooms draw their own bare frame, with no ✕ Close at all.
 const CLOSE_FROM = ['/content', '/reports', '/vendors', '/merchandise'];
+/* Three pages draw their own head and Close, and linked their section outright: a student closed Components onto a
+   404 (the member sweep, 12 December 2026). They follow the same rule now (lib/studio-close.ts). A guest is told these
+   pages are not open to them (guest-pages.spec.ts), so it is shown no Close of theirs. */
+const OWN_CLOSE: readonly (readonly [string, string])[] = [
+  ['/components', 'cm-close'], ['/designer/billing', 's7-billing-close'], ['/designer/inventory', 's7-inventory-close'],
+];
 for (const role of ROLES) {
   test(`${role.name}: ✕ Close goes to a section this account has, or home`, async ({ browser }) => {
     const who = await accountFor(role);
@@ -132,6 +138,19 @@ for (const role of ROLES) {
         const r = await page.goto(href);
         expect(r?.status(), `${from} → ${href}`).toBe(200);
         await expect(page.getByTestId('studio-group-not-open'), `${from} → ${href}`).toHaveCount(0);
+      }
+      if (role.guestAs === undefined) {
+        for (const [from, testid] of OWN_CLOSE) {
+          await page.goto(from);
+          await pageReady(page);
+          const x = page.getByTestId(testid);
+          await expect(x, `${from} draws its own Close`).toHaveCount(1);
+          const href = await x.getAttribute('href') ?? '';
+          expect(href, `${from}: Close has an address`).not.toBe('');
+          const r = await page.goto(href);
+          expect(r?.status(), `${from} → ${href}`).toBe(200);
+          await expect(page.getByTestId('studio-group-not-open'), `${from} → ${href}`).toHaveCount(0);
+        }
       }
     } finally {
       await close();

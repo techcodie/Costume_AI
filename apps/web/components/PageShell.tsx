@@ -126,6 +126,7 @@ import { StudioIcon } from './studio/StudioIcon';
 import { applyToRoleBar, applyToRoleGroups, arrangeSide, frameOf } from '../lib/site-menus';
 import { readSiteMenus } from '../lib/site-server';
 import { toStudioBar, toStudioGroups } from '../lib/studio-roles';
+import { closeHrefFor } from '../lib/studio-close';
 import { PageMain } from './PageMain';
 import { apiFetch, readSession } from '../lib/proxy';
 import { loadProjectRows } from '../lib/project-profile';
@@ -314,15 +315,10 @@ export async function PageShell({
   const groups = ownSide ? applyToRoleGroups(toStudioGroups(sidebarFor(persona, me?.role)), site) : arrangeSide(STUDIO_SIDE, site);
   const bar = guest || (persona !== null && ROLE_MENUS[persona] !== undefined) ? applyToRoleBar(toStudioBar(menuFor(persona, me?.role)), site) : null;
   const visible = visibleNavKeys(persona, me?.role);
-  /* ✕ Close goes to the page's section in his side menu only when that section is a page for this account, decided
-     as app/studio/[group]/page.tsx decides it; otherwise home. A student's, a freelancer's or a guest's Close on
-     Content Studio or Operations opened "Not part of your account" (the 12 December crawl). */
-  const closeSlug = studioPlace?.g.slug;
-  const closeHub = closeSlug !== undefined && arrangeSide(STUDIO_SIDE, site).some((x) => x.slug === closeSlug && x.hub !== false);
-  const closeOwn = closeHub ? groups.find((x) => x.slug === closeSlug) : undefined;
-  const closeOpen = closeOwn !== undefined
-    && (ownSide ? closeOwn.items.length > 0 : visible === null || closeOwn.items.some((i) => visible.has(i.key)));
-  const closeHref = closeOpen && closeSlug !== undefined ? `/studio/${closeSlug}` : '/';
+  /* ✕ Close goes to the page's section in his side menu only when that section is a page for this account; otherwise
+     home. A student's, a freelancer's or a guest's Close on Content Studio or Operations opened "Not part of your
+     account" (the 12 December crawl). One rule for every Close: lib/studio-close.ts. */
+  const closeHref = closeHrefFor(studioPlace?.g.slug, me, site);
   /* The item a page lights: its own key, or the sidebar key it falls under. His side menu names three pages anew:
      Freelancers, Scene Research, and Budgeting, whose item is `budget` (it opens /budget, 7 December) while
      lib/nav.ts files every budget page under `budget-overview`. So the rename applies after that mapping too, or a
