@@ -10904,6 +10904,36 @@ describe('sir’s CMS, the overview and system (0172, 0173)', () => {
   });
 });
 
+describe('a shop product\'s pictures (0202)', () => {
+  const tag = (): string => Math.random().toString(36).slice(2, 10);
+  const product = async (): Promise<string> => {
+    const [b] = await sql<{ id: string }[]>`insert into cms_brands (name, kind, created_by) values (${`Brand ${tag()}`}, 'brand', ${userId}) returning id`;
+    const [p] = await sql<{ id: string }[]>`insert into cms_shop_products (brand_id, name, category, price_minor, fulfilment, created_by)
+      values (${b?.id ?? ''}, 'Hand-block kurta', 'Ethnic', 120000, 'ready_to_ship', ${userId}) returning id`;
+    return p?.id ?? '';
+  };
+  const picture = async (): Promise<string> => {
+    const sha = Array.from({ length: 64 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('');
+    await sql`insert into cms_images (sha256, content_type, byte_size, purpose, created_by) values (${sha}, 'image/png', 10, 'shop', ${userId})`;
+    return sha;
+  };
+
+  it('keeps a picture in place 0 to 11', async () => {
+    const p = await product();
+    await expect(sql`insert into cms_shop_product_images (product_id, image_sha, position) values (${p}, ${await picture()}, 0)`).resolves.toBeDefined();
+    await expect(sql`insert into cms_shop_product_images (product_id, image_sha, position) values (${p}, ${await picture()}, 11)`).resolves.toBeDefined();
+  });
+  it('cms_shop_product_images_position_valid refuses a thirteenth place and a negative one', async () => {
+    const p = await product();
+    await expectCheckViolation('cms_shop_product_images_position_valid', async () => sql`insert into cms_shop_product_images (product_id, image_sha, position) values (${p}, ${await picture()}, 12)`);
+    await expectCheckViolation('cms_shop_product_images_position_valid', async () => sql`insert into cms_shop_product_images (product_id, image_sha, position) values (${p}, ${await picture()}, -1)`);
+  });
+  it('cms_shop_product_images_sha_shape refuses what is not a sha', async () => {
+    const p = await product();
+    await expectCheckViolation('cms_shop_product_images_sha_shape', () => sql`insert into cms_shop_product_images (product_id, image_sha, position) values (${p}, ${ORG}, 0)`);
+  });
+});
+
 describe('sir’s CMS, the people pages (0170)', () => {
   it('orgs_house_type_valid and orgs_founded_year_range refuse what his table cannot show', async () => {
     await expectCheckViolation('orgs_house_type_valid', () => sql`update orgs set house_type = 'Bakery' where id = ${ORG}`);
@@ -12878,6 +12908,9 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['cms_brands', 'name', 'cms_brands_name_usable'],
     ['cms_brands', 'kind', 'cms_brands_kind_valid'],
     ['cms_brands', 'status', 'cms_brands_status_valid'],
+    // 0202: a picture's place and sha are read bare.
+    ['cms_shop_product_images', 'position', 'cms_shop_product_images_position_valid'],
+    ['cms_shop_product_images', 'image_sha', 'cms_shop_product_images_sha_shape'],
     ['cms_shop_products', 'name', 'cms_shop_products_name_usable'],
     ['cms_shop_products', 'category', 'cms_shop_products_category_valid'],
     ['cms_shop_products', 'price_minor', 'cms_shop_products_price_valid'],
@@ -15737,6 +15770,8 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'users_presence_valid',
       /* 0200 · a proposal's download count. One. `download_count` is NOT NULL, so the CHECK is total. */
       'proposals_download_count_valid',
+      /* 0202 · a shop product's pictures. Two. `position` and `image_sha` are NOT NULL, so both CHECKs are total. */
+      'cms_shop_product_images_position_valid', 'cms_shop_product_images_sha_shape',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

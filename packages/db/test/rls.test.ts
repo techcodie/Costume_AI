@@ -225,6 +225,8 @@ describe('the enforcement flags themselves', () => {
       cms_images: 'purpose', cms_designs: 'status', cms_merch_products: 'status', cms_components: 'status',
       cms_size_charts: 'unit', cms_measurements: 'status', cms_content_events: 'kind', cms_card_styles: 'kind',
       cms_brands: 'kind', cms_shop_products: 'category', cms_orders: 'source', cms_leads: 'source',
+      // 0202 · a shop product's pictures.
+      cms_shop_product_images: 'image_sha',
       // 0169 · the site: menus, pages, Consult us banners, announcements.
       cms_menu_items: 'menu', cms_pages: 'status', cms_banners: 'page', cms_notices: 'kind',
     };
