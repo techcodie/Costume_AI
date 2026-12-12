@@ -22,6 +22,7 @@ import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
 import { clickSideItem, pageReady, seedOrg, useSession } from './fixtures';
+import { withOwner } from './moodboard-helpers';
 
 /* tests/no-model-claims.spec.ts's patterns, as unit/video-analysis.test.ts copies them: run over the page's own text. */
 const MODEL = String.raw`(?:\bAI\b|\bA\.I\.|artificial intelligence|\ban? model\b|\bthe model\b|\bGPT\b|\bLLM\b)`;
@@ -333,6 +334,57 @@ test('his eight tabs on a real video: analyse, script, names, frames, looks, boa
   } finally {
     clip.done();
   }
+});
+
+/*
+ * HIS "FILL SAMPLE NAMES" (the 10 December file's Name characters tab). On a real video a made-up name would be an
+ * invented person, so the button writes each label that is already a name as one, and leaves "SPEAKER 2" for a
+ * person. In a sample-data studio it is his own button and fills his made-up names. It never writes over a name
+ * somebody typed. Speakers are addressed by their labels, never by position.
+ */
+test('Fill names: from the labels on a real video, his sample names only in a sample-data studio, never over a typed name', async ({ page, context }) => {
+  const org = await seedOrg('va10-fill');
+  await useSession(context, org);
+  await page.goto('/video-analysis?new=1');
+  await pageReady(page);
+  const made = await page.request.post('/api/video-analyses', { data: { title: 'Fill names', transcript: [
+    `[00:02] ${VESNA}: The wool coat is too heavy.`,
+    '[00:09] SPEAKER 2: Try the linen jacket.',
+    `[00:15] ${DRAGUTIN}: Then boots.`,
+  ].join('\n') } });
+  expect(made.status(), await made.text()).toBe(201);
+  const id = ((await made.json()) as { analysis: { id: string } }).analysis.id;
+  const card = (label: string) => page.locator(`[data-testid="va-name-card"][data-speaker="${label}"]`);
+
+  await page.goto(`/video-analysis?id=${id}&tab=names`);
+  await expect(page.getByTestId('va-name-card')).toHaveCount(3);
+  const fill = page.getByTestId('va-fill-names');
+  await expect(fill).toHaveAttribute('data-from', 'labels');
+  await expect(fill).toHaveText('Fill names from the labels');
+  // A name typed first, key by key, is never written over.
+  await card(DRAGUTIN).getByTestId('va-name').pressSequentially('Dragan');
+  await expect(card(DRAGUTIN).getByTestId('va-name')).toHaveValue('Dragan');
+  await card(DRAGUTIN).getByTestId('va-name').press('Enter');
+  await expect(page.getByTestId('va-named')).toHaveText('Named 1 of 3');
+  await fill.click();
+  await expect(page.getByTestId('va-named')).toHaveText('Named 2 of 3');
+  await expect(card(VESNA).getByTestId('va-name')).toHaveValue('Vesna');
+  await expect(card(DRAGUTIN).getByTestId('va-name')).toHaveValue('Dragan');
+  await expect(card('SPEAKER 2').getByTestId('va-name')).toHaveValue('');
+  await expect(fill).toBeDisabled();
+  expect((await kept(page, id)).names.map((n) => `${n.label}=${n.name}`).sort()).toEqual([`${DRAGUTIN}=Dragan`, `${VESNA}=Vesna`]);
+
+  // The same studio marked as sample data: his own button, and his first made-up name for the one left.
+  await withOwner(async (sql) => { await sql`update orgs set source = 'demo' where id = ${org.orgId}::uuid`; });
+  await page.reload();
+  await expect(fill).toHaveAttribute('data-from', 'sample');
+  await expect(fill).toHaveText('Fill sample names');
+  await fill.click();
+  await expect(page.getByTestId('va-named')).toHaveText('Named 3 of 3');
+  await expect(card('SPEAKER 2').getByTestId('va-name')).toHaveValue('Mira Kapoor');
+  await expect(card(DRAGUTIN).getByTestId('va-name')).toHaveValue('Dragan');
+  expect((await kept(page, id)).names.map((n) => `${n.label}=${n.name}`).sort())
+    .toEqual([`${DRAGUTIN}=Dragan`, 'SPEAKER 2=Mira Kapoor', `${VESNA}=Vesna`]);
 });
 
 test('a transcript from Video transcription is brought in, and nothing is written until Save', async ({ page, context }) => {

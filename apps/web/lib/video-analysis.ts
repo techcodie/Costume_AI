@@ -453,6 +453,47 @@ export function speakerLabels(items: readonly TranscriptItem[], frames: readonly
   return out;
 }
 
+/**
+ * HIS "FILL SAMPLE NAMES" (`data-fill`, `NAMES`): the thirty made-up names his sample film is filled with, his own
+ * list. Offered only in a sample-data studio, where every screen already says "Sample data": a made-up name on a
+ * real video would be an invented person in a real record.
+ */
+export const VA_SAMPLE_NAMES = [
+  'Mira Kapoor', 'Jonas Weir', 'Anaya Rao', 'Tomas Ruiz', 'Leila Haddad', 'Owen Pryce', 'Priya Menon', 'Karl Voss',
+  'Sana Qureshi', 'Ivo Petrov', 'Noor Ali', 'Felix Hart', 'Dara Okafor', 'Hugo Lang', 'Isha Nair', 'Rafael Cruz',
+  'Yuki Mori', 'Elena Sorel', 'Bram Dekker', 'Zara Khan', 'Theo Marsh', 'Mei Lin', 'Arjun Bhat', 'Clara Voigt',
+  'Sami Rahal', 'Nina Costa', 'Otto Brandt', 'Lucia Ferro', 'Kabir Shah', 'Edda Holm',
+] as const;
+
+/** A label that names nobody: "SPEAKER 2", "S1", "VOICE", "UNKNOWN", or anything with a digit in it. */
+const NAMELESS = /^(?:speaker|spk|voice|person|unknown|unidentified|interviewer|interviewee)\b|\d/i;
+
+/**
+ * A SPEAKER LABEL WRITTEN AS A NAME: "VESNA" → "Vesna", "DRAGUTIN MILOSAVLJEVIC" → "Dragutin Milosavljevic". Null for
+ * a label that names nobody (NAMELESS), and for one already written as its own name, where there is nothing to fill.
+ * Each word keeps its first letter, and the letter after an apostrophe or a hyphen, as a capital.
+ */
+export function nameFromLabel(label: string): string | null {
+  const t = label.trim().replace(/\s+/g, ' ');
+  if (t === '' || NAMELESS.test(t) || !/\p{L}/u.test(t)) return null;
+  const name = t.toLowerCase().replace(/(^|[\s'’-])(\p{L})/gu, (_m, before: string, letter: string) => before + letter.toUpperCase());
+  return name === t ? null : name;
+}
+
+/**
+ * WHAT A FILL WRITES: a name for each speaker with none yet, never over a name a person typed. "labels" writes each
+ * label that reads as a name (nameFromLabel); "sample" writes his sample names, one each, skipping any already used.
+ * Speakers are matched by label; sample names go to the speakers in the order the page lists them.
+ */
+export function namesToFill(labels: readonly string[], names: readonly VaName[], from: 'labels' | 'sample'): VaName[] {
+  const has = new Set(names.filter((n) => n.name.trim() !== '').map((n) => n.label));
+  const open = labels.filter((l) => !has.has(l));
+  if (from === 'labels') return open.flatMap((label) => { const name = nameFromLabel(label); return name === null ? [] : [{ label, name }]; });
+  const used = new Set(names.map((n) => n.name.trim()));
+  const free = VA_SAMPLE_NAMES.filter((n) => !used.has(n));
+  return open.flatMap((label, i) => { const name = free[i]; return name === undefined ? [] : [{ label, name }]; });
+}
+
 export interface SpeakerFacts {
   label: string;
   /** Lines said under the label, its own and the unlabelled lines after them. */

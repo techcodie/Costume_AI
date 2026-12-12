@@ -11,6 +11,7 @@
  */
 import { redirect } from 'next/navigation';
 import { PageShell } from '../../components/PageShell';
+import { isDemoOrg, type CurrentOrg } from '../../components/SamplePrintNote';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { VideoAnalysisApp } from '../../components/va/VideoAnalysisApp';
 import { apiFetch, readSession } from '../../lib/proxy';
@@ -76,10 +77,13 @@ export default async function VideoAnalysisPage({ searchParams }: {
       kept = c !== null && c.ok && Array.isArray(c.body.curation?.scenes) ? c.body.curation : null;
     }
   }
+  // A sample-data studio may fill made-up names (his "Fill sample names"); a failed read is not a sample studio.
+  const org = await apiFetch<CurrentOrg>(session, '/v1/orgs/current').catch(() => null);
+  const sample = org !== null && isDemoOrg(org);
   return (
     <PageShell active="video-analysis" title={TITLE} crumb="Content Studio · Video analysis" bare keepCrumbs>
       <VideoAnalysisApp initialItems={list.body.analyses} initial={initial} initialCuration={kept} missing={missing}
-        tab={transcriptId !== null ? 'analyse' : vaTabOf(one(sp['tab']), one(sp['step']))} transcriptId={transcriptId} />
+        tab={transcriptId !== null ? 'analyse' : vaTabOf(one(sp['tab']), one(sp['step']))} transcriptId={transcriptId} sample={sample} />
     </PageShell>
   );
 }
