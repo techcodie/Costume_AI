@@ -1,6 +1,6 @@
 # Putting the one-place editors on the live site (costumedesigner.live)
 
-For the next deploy. It takes the live site to the main that holds PR #NN. **Three migrations (0202, 0203, 0204), no new package and no new setting.**
+For the next deploy. It takes the live site to the main that holds PR #83. **Three migrations (0202, 0203, 0204), no new package and no new setting.**
 
 **If `deploy-13-dec.md` was never run, run this one instead.** This main also holds PR #82 (Sign out in one click, Shop additions reaching the Shop, Fill sample names), so it carries everything that runbook would have put live. Both start from migration `0201_note_files.sql`.
 
@@ -36,7 +36,7 @@ Run every server command in hPanel ▸ VPS ▸ Browser terminal.
 
 ## Before you start
 
-- **PR #NN is merged.** The server clones `main`.
+- **PR #83 is merged.** The server clones `main`.
 - **The database changes.** Three migrations add to it and remove nothing:
   - `0202_shop_product_pictures.sql`: a product's pictures.
   - `0203_cms_listing_profile_edits.sql`: the admin's listing and profile edits.
@@ -88,11 +88,11 @@ ls app-new/packages/db/migrations | tail -n 4
 ```
 
 **When it worked:**
-- The line after the clone ends in `(#NN)`, the change that last brought this runbook up to date.
+- The line after the clone ends in `(#83)`, the change that last brought this runbook up to date.
 - The next line is `0`.
 - The last three file names are `0202_shop_product_pictures.sql`, `0203_cms_listing_profile_edits.sql` and `0204_cms_rich_text_content.sql`, followed by `meta`.
 
-A higher number than `(#NN)` means something was merged after this runbook was written. Stop and paste it back.
+A higher number than `(#83)` means something was merged after this runbook was written. Stop and paste it back.
 
 ## 4 · Start the build, ONCE
 
