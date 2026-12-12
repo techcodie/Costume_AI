@@ -52,6 +52,7 @@ const ROUTES = (projectId: string): string[] => [
   `/v1/portal/house/${projectId}/scenes/${KEY(0)}`,
   `/v1/portal/house/${projectId}/characters/${ids.vesna}`,
   `/v1/portal/house/${projectId}/script`,
+  `/v1/portal/house/${projectId}/proposal`, // the proposal as it was sent (routes/portal-house.ts)
 ];
 
 beforeAll(async () => {
@@ -240,8 +241,8 @@ describe('nobody else reads it', () => {
     return wrong;
   };
 
-  it('has six routes to try — an empty list would pass vacuously', () => {
-    expect(ROUTES(ids.project)).toHaveLength(6);
+  it('has seven routes to try — an empty list would pass vacuously', () => {
+    expect(ROUTES(ids.project)).toHaveLength(7);
   });
 
   it('a house of ANOTHER production in the same studio gets the 404 a missing production gets', async () => {
@@ -275,7 +276,7 @@ describe('nobody else reads it', () => {
 
   it('only reads: every route under a house’s production is a GET', () => {
     const under = app.registeredRoutes.filter((r) => r.url.startsWith('/v1/portal/house/:projectId'));
-    expect(under.length).toBe(6);
+    expect(under.length).toBe(7);
     expect(under.filter((r) => r.method !== 'GET').map((r) => `${r.method} ${r.url}`)).toEqual([]);
   });
 });
