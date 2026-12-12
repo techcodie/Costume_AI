@@ -203,6 +203,7 @@ async function loadChrome(withContext: boolean): Promise<{
 
 export async function PageShell({
   active, title, crumb, children, item, action, workspace = 'designer', section, menuCounts, bare = false, keepCrumbs = false,
+  studioOnly = false,
 }: {
   /** The page key. Matched by `Sidebar` and `MenuBar` against `lib/nav.ts`,
    *  and by `lib/help.ts` for the page's help. */
@@ -226,6 +227,9 @@ export async function PageShell({
   bare?: boolean;
   /** With `bare`: keep the crumbs (and the production switcher in them), and Scene Studio's context bar, above a design that draws its own head. */
   keepCrumbs?: boolean;
+  /** The studio's own page under a key a guest may open (`projects` is also a production's page, which answers a guest
+   *  with the way to its portal): a guest is told it is not open to them, as on any page outside `guestMayOpen`. */
+  studioOnly?: boolean;
 }): Promise<React.ReactElement> {
   /* Update 5, Prompt 12: the care details, read beside the chrome's own reads (never a failed read shown as none). */
   const careRead: Promise<CareState> = readCareState();
@@ -304,7 +308,7 @@ export async function PageShell({
   const guest = me !== null && isGuest(persona, me.role);
   /* A studio page a guest opened by its address (lib/role-nav.ts guestMayOpen): its crumb is the page's own read,
      which was refused, so it is not drawn above the panel that says why. */
-  const shut = guest && !guestMayOpen(active);
+  const shut = guest && (studioOnly || !guestMayOpen(active));
   const ownSide = guest || (persona !== null && ROLE_SIDEBARS[persona] !== undefined);
   const site = await siteRead;
   const groups = ownSide ? applyToRoleGroups(toStudioGroups(sidebarFor(persona, me?.role)), site) : arrangeSide(STUDIO_SIDE, site);

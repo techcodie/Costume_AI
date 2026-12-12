@@ -15,6 +15,8 @@
  * Links are read from the sidebar and matched to the role table by nav key;
  * nothing is matched by position. Text fields are typed key by key.
  */
+import { createHash } from 'node:crypto';
+
 import { expect, test, type Page } from '@playwright/test';
 
 import { EVERY_ROLE_TOOLS, sidebarFor } from '../lib/role-nav';
@@ -216,7 +218,9 @@ test('a guest who opens one of the studio\'s own pages by its address is told it
   const { page, close } = await browserFor(browser, who);
   try {
     // Four of the 12 December sweep's: each drew "API UNREACHABLE" for a house that typed its address.
-    for (const path of ['/notes', '/call-sheets', '/characters', '/budget', '/plans', '/account/billing']) {
+    // The studio's list of productions and its New project share the key of a production's own page, which a
+    // guest does open (it answers with the way to the portal), so they are marked the studio's on the page itself.
+    for (const path of ['/notes', '/call-sheets', '/characters', '/budget', '/plans', '/account/billing', '/projects', '/projects/new']) {
       await page.goto(path);
       await pageReady(page);
       await expect(page.getByTestId('guest-not-open'), `${path} does not say it is not open`).toBeVisible();
@@ -240,6 +244,43 @@ test('a guest who opens one of the studio\'s own pages by its address is told it
     await expect(own.getByTestId('notepad-text')).toBeVisible();
     await expect(own.getByTestId('guest-not-open')).toHaveCount(0);
   } finally { await closeOwn(); }
+});
+
+/*
+ * A LOOK WAITING FOR A GUEST OPENS ON ITS PRODUCTION'S LOOK REVIEWS (the guest sweep, 12 December 2026). The chip
+ * in Needs you opened the costume's printed sheet, which is the studio's: a production house following it from its
+ * own Home read "Could not load this character." It now opens the production's look reviews at that look, where the
+ * house gives its approval. Addressed by the review's and the costume's identities, never by text.
+ */
+test('a look waiting for a production house opens on its production\'s look reviews, never the studio\'s costume sheet', async ({ browser }) => {
+  const org = await seedOrg('guest-look-chip');
+  const { costume, review } = await withOwner(async (sql) => {
+    const vesna = (await sql<{ id: string }[]>`insert into characters (org_id, project_id, normalized, canonical_name)
+      values (${org.orgId}::uuid, ${org.projectId}::uuid, 'VESNA', 'Vesna') returning id`)[0]?.id ?? '';
+    const c = (await sql<{ id: string }[]>`insert into costumes (org_id, project_id, character_id, name)
+      values (${org.orgId}::uuid, ${org.projectId}::uuid, ${vesna}::uuid, 'Travel coat') returning id`)[0]?.id ?? '';
+    const sha = createHash('sha256').update(`guest-look-${org.orgId}`).digest('hex');
+    const file = (await sql<{ id: string }[]>`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${org.orgId}::uuid, 'picture', ${`orgs/${org.orgId}/org/${sha}`}, ${sha}, 10, 'image/png', 'coat.png', ${org.userId}::uuid) returning id`)[0]?.id ?? '';
+    const r = (await sql<{ id: string }[]>`insert into look_reviews (org_id, costume_id, picture_file_id, created_by)
+      values (${org.orgId}::uuid, ${c}::uuid, ${file}::uuid, ${org.userId}::uuid) returning id`)[0]?.id ?? '';
+    return { costume: c, review: r };
+  });
+  expect(costume).not.toBe('');
+  expect(review).not.toBe('');
+  const who = await guestOf(org, { name: 'Guest Approver', persona: 'production', role: 'production_house' });
+  const { page, close } = await browserFor(browser, who);
+  try {
+    await page.goto('/home');
+    const item = page.getByTestId('needs-you').locator(`[data-testid="needs-source"][data-source="looks"] [data-item="${review}"]`);
+    const chip = item.getByTestId('needs-chip');
+    const opens = `/portal/looks/${org.projectId}?look=${costume}`;
+    await expect(chip).toHaveAttribute('href', opens);
+    await chip.click();
+    await expect(page).toHaveURL((u) => `${u.pathname}${u.search}` === opens);
+    await expect(page.locator(`[data-testid="lrv-look"][data-look="${costume}"]`)).toHaveAttribute('aria-current', 'true');
+    await expect(page.locator('main')).not.toContainText('Could not load this character');
+  } finally { await close(); }
 });
 
 /*
