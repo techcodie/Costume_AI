@@ -6,17 +6,22 @@
  * now. Rate, experience and availability are the freelancer's own words, as
  * the Community shows them; the rating is the average of real reviews and
  * says so when there are none. "Verified" here is an admin's verification,
- * apart from the email check the Community already shows. The Edit card
- * button waits for the card editor (docs/cms.md).
+ * apart from the email check the Community already shows.
+ *
+ * A profile's row, and its Edit, open ONE drawer (ProfileEditor): the
+ * Community's own card at its top as a live preview, the words on it, one
+ * Save to the freelancer's profile and its published copy together (0203),
+ * then Verify and Show or Hide, and their latest applications. His "Edit card"
+ * is gone; it edited a likeness of the card, not the profile.
  */
 import { useMemo, useState } from 'react';
 
 import { send, useRead } from '../api';
-import { Btn, Chip, Empty, Kv, Mini, Nm, Tabs } from '../bits';
+import { Chip, Empty, Nm, Tabs } from '../bits';
 import { CmsTable, type Col } from '../CmsTable';
-import { ago, cx, dS, fmt } from '../format';
-import { Drawer, useLayer } from '../layer';
-import { useEditCard } from '../EditCard';
+import { ago, cx, fmt } from '../format';
+import { useLayer } from '../layer';
+import { ProfileEditor } from '../ProfileEditor';
 
 interface Profile {
   id: string; name: string; role: string; category: string; city: string; rate: string; ratePer: string | null; exp: number | null; avail: string;
@@ -27,34 +32,7 @@ interface App { id: string; who: string; role: string; gig: string; org: string;
 
 const rating = (p: Profile): string => (p.rating === null ? 'No reviews' : `${p.rating} ★`);
 
-function ProfileDrawer({ p, apps, changed }: { p: Profile; apps: App[]; changed: () => void }): React.ReactElement {
-  const { close, toast } = useLayer();
-  const set = async (body: Record<string, unknown>, msg: string): Promise<void> => {
-    const r = await send(`/api/admin/cms/freelancers/${p.id}`, 'PATCH', body);
-    toast(r.error ?? msg);
-    if (r.error === null) { changed(); close(); }
-  };
-  const mine = apps.filter((a) => a.who === p.name).slice(0, 5);
-  return (
-    <Drawer title={p.name} sub={`${p.role} · ${p.city || 'City not given'}`}
-      foot={<>
-        {p.publicId !== null ? <Btn c={p.status === 'Hidden' ? 'ok' : 'g'} onClick={() => void set({ hidden: p.status !== 'Hidden' }, 'Updated')}>{p.status === 'Hidden' ? 'Show profile' : 'Hide profile'}</Btn> : null}
-        <Btn c={p.verified === 'Verified' ? 'g' : 'ok'} onClick={() => void set({ verified: p.verified !== 'Verified' }, p.verified === 'Verified' ? 'Verification removed' : 'Verified')}>{p.verified === 'Verified' ? 'Remove verification' : 'Verify'}</Btn>
-      </>}>
-      <Mini a={[['Rating', rating(p)], ['Jobs done', p.done], ['Reviews', p.reviews]]} />
-      <Kv a={[['Rate', p.rate ? `${p.rate}${p.ratePer ? ` / ${p.ratePer}` : ''}` : '-'], ['Experience', p.exp === null ? '-' : `${p.exp} years`], ['Availability', p.avail],
-        ['Verification', <Chip key="v" t={p.verified} />], ['Status', <Chip key="s" t={p.status} />], ['Email', p.emailVerified ? 'Confirmed' : 'Not confirmed'],
-        ['Joined', dS(p.joined)], ['City', p.city || '-']]} />
-      <h4 className={cx('ch')} style={{ marginTop: 16 }}>Recent applications</h4>
-      {mine.length === 0 ? <Empty>No applications yet.</Empty> : (
-        <div className={cx('lst')}>{mine.map((a) => <div key={a.id} className={cx('li')}><div><b>{a.gig}</b><small>{a.org}</small></div><span className={cx('sp')} /><Chip t={a.status} /></div>)}</div>
-      )}
-    </Drawer>
-  );
-}
-
 export function FreelancersPage(): React.ReactElement {
-  const editCard = useEditCard('fl');
   const { open, toast } = useLayer();
   const [tab, setTab] = useState('p');
   const [load, reload] = useRead<{ profiles: Profile[]; gigs: Gig[]; apps: App[] }>('/api/admin/cms/freelancers');
@@ -65,7 +43,8 @@ export function FreelancersPage(): React.ReactElement {
     toast(r.error ?? msg);
     if (r.error === null) reload();
   };
-  const show = (p: Profile): void => open(<ProfileDrawer p={p} apps={data.apps} changed={reload} />);
+  /* A row's click and its Edit: one drawer, the Community's card as its live preview (ProfileEditor). */
+  const show = (p: Profile): void => open(<ProfileEditor id={p.id} onDone={(msg) => { toast(msg); reload(); }} changed={reload} />);
 
   const profileCols: Col<Profile>[] = [
     { k: 'name', l: 'Freelancer', f: (r) => <Nm n={r.name} s={r.sample ? 'Sample profile' : r.category} /> },
@@ -95,8 +74,7 @@ export function FreelancersPage(): React.ReactElement {
       {tab === 'p' ? (
         <CmsTable<Profile> id="fl" name="freelancers" rows={data.profiles} cols={profileCols} search={['name', 'role', 'city', 'id']}
           filters={[{ k: 'role', l: 'Role' }, { k: 'status', l: 'Status' }, { k: 'verified', l: 'Verified' }, { k: 'city', l: 'City' }, { k: 'avail', l: 'Availability' }]}
-          onRow={show} actions={[{ l: 'View', i: 'eye', ico: true, fn: show },
-            { l: 'Edit card', i: 'pen', ico: true, fn: (r) => editCard({ id: r.id, name: r.name, role: r.role, city: r.city, rate: Number(r.rate.replace(/[^0-9]/g, '')) || 0, exp: r.exp ?? 0, avail: r.avail, status: r.status, verified: r.verified, rating: r.rating ?? 'New', done: r.done }) }]} />
+          onRow={show} actions={[{ l: 'Edit', i: 'pen', fn: show }]} />
       ) : null}
       {tab === 'g' ? (
         <CmsTable<Gig> id="gg" name="requirements" rows={data.gigs} cols={gigCols} search={['title', 'org', 'role', 'id']}
