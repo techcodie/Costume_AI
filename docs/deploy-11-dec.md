@@ -1,5 +1,7 @@
 # Putting everything up to 11 December on the live site (costumedesigner.live)
 
+**Done: run on 12 December 2026.** Live switched to `8d6c8ea0` (#81) at 09:34 server time; the old folder is `app-prev-20261212-0934`. The next deploy follows **`deploy-13-dec.md`**.
+
 For the next deploy. It takes the live site from main `96abb157` (PR #69, switched on 9 December) to the main that holds PR #70 to PR #81. **It replaces `deploy-10-dec.md`**, which was never run: everything that runbook put live is included here.
 
 What goes live:
