@@ -218,7 +218,9 @@ test('a guest who opens one of the studio\'s own pages by its address is told it
   const { page, close } = await browserFor(browser, who);
   try {
     // Four of the 12 December sweep's: each drew "API UNREACHABLE" for a house that typed its address.
-    for (const path of ['/notes', '/call-sheets', '/characters', '/budget', '/plans', '/account/billing']) {
+    // The studio's list of productions and its New project share the key of a production's own page, which a
+    // guest does open (it answers with the way to the portal), so they are marked the studio's on the page itself.
+    for (const path of ['/notes', '/call-sheets', '/characters', '/budget', '/plans', '/account/billing', '/projects', '/projects/new']) {
       await page.goto(path);
       await pageReady(page);
       await expect(page.getByTestId('guest-not-open'), `${path} does not say it is not open`).toBeVisible();

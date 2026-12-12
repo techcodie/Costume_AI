@@ -106,6 +106,7 @@ export default async function Projects(): Promise<React.ReactElement> {
                 : `${projects.length} in this organisation`}
       bare={session !== null && !unreachable}
       keepCrumbs
+      studioOnly
     >
       {session === null ? <NoSession /> : null}
       {session === null || unreachable ? null : <TeacherProjects currentProjectId={session.projectId} />}
