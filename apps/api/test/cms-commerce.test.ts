@@ -132,6 +132,51 @@ describe('his Shop', () => {
     expect(Object.keys(row)).not.toContain('rating');
   });
 
+  it('a product keeps its pictures in order, saved with its details as one act; the Shop shows them, cover first (0202)', async () => {
+    /* A real PNG's first bytes, varied by seed so each is its own picture. */
+    const png = (seed: number): string => `data:image/png;base64,${Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.from('0000000d49484452000000010000000108060000001f15c489', 'hex'), Buffer.from([seed])]).toString('base64')}`;
+    const upload = async (seed: number): Promise<string> => {
+      const r = await call('finance', 'POST', '/v1/admin/cms/images', { dataUrl: png(seed), purpose: 'shop' });
+      expect(r.statusCode, r.body).toBe(201);
+      return (r.json() as { sha: string }).sha;
+    };
+    const [a, b, c] = [await upload(41), await upload(42), await upload(43)];
+    const body = { brandId, name: 'Hand-block kurta', cat: 'Ethnic', price: 1499.5, stock: 3, made: 'Ready to ship', status: 'Live' };
+    const before = await audits('shop_product');
+
+    const saved = await call('finance', 'PUT', `/v1/admin/cms/shop/products/${productId}`, { ...body, pictures: [b, a, c] });
+    expect(saved.statusCode, saved.body).toBe(200);
+    const row = (await shop()).products.find((x) => x.id === productId) as unknown as { pictures: { sha: string; url: string }[] };
+    expect(row.pictures.map((x) => x.sha), 'in the order sent; the first is the cover').toEqual([b, a, c]);
+    expect(row.pictures.every((x) => x.url.includes(`cms/${x.sha}`))).toBe(true);
+    // One audit row for the details and one for the pictures.
+    expect(await audits('shop_product')).toBe(before + 2);
+
+    const site = ((await call('buyer', 'GET', '/v1/shop/storefront')).json() as { products: { id: string; pictures: { sha: string; url: string }[] }[] }).products;
+    const mine = site.find((x) => x.id === productId);
+    expect(mine?.pictures.map((x) => x.sha)).toEqual([b, a, c]);
+    expect(mine?.pictures[0]?.url).toContain(`cms/${b}`);
+
+    // Left out, the pictures stay; the same list again leaves no audit row.
+    expect((await call('finance', 'PUT', `/v1/admin/cms/shop/products/${productId}`, body)).statusCode).toBe(200);
+    expect((await call('finance', 'PUT', `/v1/admin/cms/shop/products/${productId}`, { ...body, pictures: [b, a, c] })).statusCode).toBe(200);
+    expect(((await shop()).products.find((x) => x.id === productId) as unknown as { pictures: { sha: string }[] }).pictures.map((x) => x.sha)).toEqual([b, a, c]);
+    expect(await audits('shop_product')).toBe(before + 4);
+
+    const twice = await call('finance', 'PUT', `/v1/admin/cms/shop/products/${productId}`, { ...body, pictures: [a, a] });
+    expect([twice.statusCode, twice.json()]).toEqual([400, { error: 'The same picture is in the list twice.' }]);
+    const many = await call('finance', 'PUT', `/v1/admin/cms/shop/products/${productId}`, { ...body, pictures: Array.from({ length: 13 }, (_, i) => i.toString(16).padStart(64, '0')) });
+    expect([many.statusCode, many.json()]).toEqual([400, { error: 'A product has 12 pictures at most.' }]);
+    // A sha nobody uploaded is refused by the database, and the details sent with it are not kept either: one act.
+    const stranger = await call('finance', 'PUT', `/v1/admin/cms/shop/products/${productId}`, { ...body, name: 'Renamed kurta', pictures: ['f'.repeat(64)] });
+    expect([stranger.statusCode, stranger.json()]).toEqual([400, { error: 'That image was not uploaded. Choose it again.' }]);
+    expect((await shop()).products.find((x) => x.id === productId)?.name).toBe('Hand-block kurta');
+
+    expect((await call('finance', 'PUT', `/v1/admin/cms/shop/products/${productId}`, { ...body, pictures: [] })).statusCode).toBe(200);
+    expect(((await shop()).products.find((x) => x.id === productId) as unknown as { pictures: unknown[] }).pictures).toEqual([]);
+  });
+
   it('refuses a product that is not whole, by sentence, and a second brand of the same name', async () => {
     const bad = await call('finance', 'POST', '/v1/admin/cms/shop/products', { brandId, name: 'Cap', cat: 'Hats', price: 10, stock: 1, made: 'Ready to ship' });
     expect(bad.json()).toEqual({ error: 'Pick a category: Menswear, Womenswear, Kidswear, Accessories, Footwear, Ethnic, Streetwear.' });

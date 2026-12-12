@@ -75,7 +75,7 @@ BEGIN
 END;
 $$;--> statement-breakpoint
 
--- The CMS's Shop (0179's, each product with its pictures).
+-- The CMS's Shop (0179's, each product with its pictures and when it was added, so the editor's preview says New as the Shop does).
 CREATE OR REPLACE FUNCTION app.cms_shop() RETURNS jsonb
   LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 BEGIN
@@ -84,7 +84,7 @@ BEGIN
     'products', coalesce((SELECT jsonb_agg(jsonb_build_object(
         'id', p.id, 'ref', 'SP-' || p.num, 'name', p.name, 'brandId', p.brand_id, 'brand', b.name, 'brandStatus', initcap(b.status),
         'cat', p.category, 'made', app.cms_fulfilment_name(p.fulfilment), 'priceMinor', p.price_minor, 'stock', p.stock, 'sold', p.sold,
-        'status', initcap(p.status), 'description', p.description, 'updated', p.updated_at,
+        'status', initcap(p.status), 'description', p.description, 'updated', p.updated_at, 'createdAt', p.created_at,
         'pictures', app.cms_shop_product_pictures(p.id)) ORDER BY p.created_at DESC, p.id)
       FROM cms_shop_products p JOIN cms_brands b ON b.id = p.brand_id), '[]'::jsonb),
     -- A brand's sales: what its products' paid orders came to, refunds taken out.

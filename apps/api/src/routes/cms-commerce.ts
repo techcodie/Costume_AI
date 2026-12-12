@@ -4,8 +4,10 @@
  * site's Shop, where a person orders what an admin put live.
  *
  *   GET  /v1/admin/cms/shop                          {products, brands}
- *   POST /v1/admin/cms/shop/products                 {brandId, name, cat, price, stock, made, status, description?}
- *   PUT  /v1/admin/cms/shop/products/:id             the same
+ *   POST /v1/admin/cms/shop/products                 {brandId, name, cat, price, stock, made, status, description?, pictures?}
+ *   PUT  /v1/admin/cms/shop/products/:id             the same. `pictures` (0202) is the product's pictures in order, as the
+ *                                                    shas the image upload answered, the first being the cover; left out,
+ *                                                    the product keeps the ones it has. Details and pictures save as one act
  *   POST /v1/admin/cms/shop/products/:id/:verb       approve | reject | hide
  *   POST /v1/admin/cms/shop/brands                   {name, city, type}
  *   PUT  /v1/admin/cms/shop/brands/:id               the same
@@ -46,6 +48,7 @@ import { openPayment } from '../billing/orders.js';
 import type { RazorpayConfig } from '../billing/razorpay.js';
 import { CHANNELS, channelsOf, sendCmsMessage, type Channel, type Recipient } from '../cms/messages.js';
 import type { OrgTx } from '../org-context.js';
+import type { Storage } from '../storage.js';
 import { cms, cmsJson, isReply, str } from './cms.js';
 import { RazorpayFailed, placeAndOpen } from './payments.js';
 import { PAYMENTS_NOT_SET_UP, paymentsState } from './plans.js';
@@ -53,6 +56,26 @@ import { PAYMENTS_NOT_SET_UP, paymentsState } from './plans.js';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const PHONE = /^\+?[0-9][0-9 ()-]{5,29}$/;
+const SHA = /^[0-9a-f]{64}$/;
+/** A shop product's pictures at most (0202's CHECK says the same). */
+export const SHOP_PICTURES_MAX = 12;
+/** A picture link outlives a page left open, not a day (as the CMS's other pictures). */
+const PICTURE_LINK_SECONDS = 3600;
+
+/** A product's pictures as the CMS stored them, each with a short-lived link to show it by. */
+export const pictureLinks = (storage: Storage, shas: unknown): { sha: string; url: string }[] =>
+  (Array.isArray(shas) ? shas : []).filter((x): x is string => typeof x === 'string' && SHA.test(x))
+    .map((sha) => ({ sha, url: storage.presignDownload(`cms/${sha}`, PICTURE_LINK_SECONDS).url }));
+
+/** `pictures` as sent: absent (keep what it has), or up to twelve distinct stored-picture shas; anything else is the sentence that refuses it. */
+export function readPictures(v: unknown): { keep: true } | { shas: string[] } | { error: string } {
+  if (v === undefined) return { keep: true };
+  if (!Array.isArray(v)) return { error: 'The pictures are a list.' };
+  if (v.length > SHOP_PICTURES_MAX) return { error: `A product has ${SHOP_PICTURES_MAX} pictures at most.` };
+  if (!v.every((x): x is string => typeof x === 'string' && SHA.test(x))) return { error: 'That image was not uploaded. Choose it again.' };
+  if (new Set(v).size !== v.length) return { error: 'The same picture is in the list twice.' };
+  return { shas: v };
+}
 
 export const SHOP_CATEGORIES = ['Menswear', 'Womenswear', 'Kidswear', 'Accessories', 'Footwear', 'Ethnic', 'Streetwear'] as const;
 export const FULFILMENT = ['Made to measure', 'Ready to ship'] as const;
@@ -84,9 +107,14 @@ export function channelWords(list: readonly Channel[]): string {
 interface Item { name: string; qty: number; priceMinor: number }
 const itemWords = (items: Item[]): string => items.map((i) => (i.qty > 1 ? `${i.qty} × ${i.name}` : i.name)).join(', ');
 
-export function registerCmsCommerce(app: FastifyInstance, orgRoute: OrgRouteWrapper, options: { razorpay: RazorpayConfig | null } = { razorpay: null }): void {
+export function registerCmsCommerce(app: FastifyInstance, orgRoute: OrgRouteWrapper, options: { razorpay: RazorpayConfig | null; storage: Storage }): void {
+  const { storage } = options;
   /* ── Shop ── */
-  app.get('/v1/admin/cms/shop', orgRoute(async ({ tx, request, reply }) => cmsJson(tx, request, reply, (sp) => sp`select app.cms_shop() as v`)));
+  app.get('/v1/admin/cms/shop', orgRoute(async ({ tx, request, reply }) => {
+    const v = await cmsJson<{ products: Record<string, unknown>[]; brands: unknown[] }>(tx, request, reply, (sp) => sp`select app.cms_shop() as v`);
+    if (isReply(v)) return v;
+    return { ...v, products: v.products.map((p) => ({ ...p, pictures: pictureLinks(storage, p['pictures']) })) };
+  }));
 
   const saveProduct = async (tx: OrgTx, request: FastifyRequest, reply: DeferredReply, id: string | null): Promise<unknown> => {
     const b = body(request.body);
@@ -106,8 +134,15 @@ export function registerCmsCommerce(app: FastifyInstance, orgRoute: OrgRouteWrap
     if (status === null) return reply.code(400).send({ error: 'A product is Live, Pending, Hidden or Rejected.' });
     const description = optional(b['description'], 2000);
     if (description === undefined) return reply.code(400).send({ error: 'The description is 2,000 characters at most.' });
-    const done = await cms(tx, request, reply, async (sp) => (await sp<{ id: string }[]>`
-      select app.cms_shop_product_save(${id}::uuid, ${brandId}::uuid, ${name}, ${cat}, ${price}, ${stock}, ${made}, ${status}, ${description}) as id`)[0]?.id);
+    const pictures = readPictures(b['pictures']);
+    if ('error' in pictures) return reply.code(400).send({ error: pictures.error });
+    // One act: the details and the pictures commit together or neither does.
+    const done = await cms(tx, request, reply, async (sp) => {
+      const saved = (await sp<{ id: string }[]>`
+        select app.cms_shop_product_save(${id}::uuid, ${brandId}::uuid, ${name}, ${cat}, ${price}, ${stock}, ${made}, ${status}, ${description}) as id`)[0]?.id;
+      if (saved !== undefined && 'shas' in pictures) await sp`select app.cms_shop_product_pictures_set(${saved}::uuid, ${pictures.shas}::text[])`;
+      return saved;
+    });
     if (isReply(done)) return done;
     return reply.code(id === null ? 201 : 200).send({ id: done });
   };
