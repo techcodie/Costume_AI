@@ -30,7 +30,7 @@ test('bold, a font and a link set in a section’s text show in the preview, are
   const sentence = 'Measure twice, cut once';
   const blocks = [{ t: 'text', h: 'Before the fitting', body: 'Old words.' }];
   const made = await withOwner(async (sql) => sql<{ id: string }[]>`
-    insert into cms_pages (title, slug, status, blocks) values (${title}, ${slug}, 'draft', ${JSON.stringify(blocks)}::jsonb) returning id`);
+    insert into cms_pages (title, slug, status, blocks) values (${title}, ${slug}, 'draft', ${sql.json(blocks as never)}) returning id`);
   expect(made).toHaveLength(1);
   const id = made[0]?.id ?? '';
   const anon = await browser.newContext();
