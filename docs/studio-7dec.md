@@ -161,3 +161,69 @@ Collected as the groups found them.
 - Should per-person access (edit, comment, view) be built for a proposal, as his Access panel shows?
 - His Approvals named people who sign off inside the studio; the app shows the real steps (saved, sent, opened, decided). Does he want an internal sign-off before sending?
 - Upload a proposal: should an uploaded PDF or Word file be sendable to the house too?
+
+## The questions, decided (12 December)
+
+Every question above now has an answer, so nothing waits on a reply before the app is used. **Built** means it works on real data and is tested. **Decided** means the app already does the answer, or the answer is "not now" and the app says nothing false meanwhile. **Needs sir** means only he can supply it: a business account, a number, a person's permission.
+
+### People
+| Question | Answer | State |
+|---|---|---|
+| Rooms "Open to community"? | No. The Global forum is the shared space; a room stays private to its studio. | Decided |
+| Shared mood boards across studios? | Not now. The tab opens the studio's own boards and says so. | Decided |
+| Who moderates the Global forum? | The CMS. Approvals › Forum lists the newest posts and replies; Hide and Show again each take a reason, kept in the audit log (0197). | **Built** |
+| Busy and Away from a status a person sets? | Yes. "My status" in the Community head sets Available, Busy or Unavailable; people marked so show it, never "Active now" (0199). | **Built** |
+| Post a requirement: Starts and Skills? | Kept: the form has Starts and the card shows Skills. | Decided |
+| Track orders to a page per purchase order? | Yes: each order links to its own printed purchase order. | **Built** |
+
+### Frame
+| Question | Answer | State |
+|---|---|---|
+| Website fonts set by an admin for everyone? | No. A font change stays the person's own, in their browser; one admin choice would move every screen at once. | Decided |
+| Quotes credited to job titles? | Not shown as testimonials until there are real quotes with permission. | Decided |
+
+### Commerce
+| Question | Answer | State |
+|---|---|---|
+| Payment gateway, damage cover, deposits, commission, paying Instagram sellers through CostumeAI | Business decisions, and a gateway needs a business account. Nothing is charged on the platform today, and no page says otherwise. | Needs sir |
+| Listing review switch on by default? | Off by default. No page promises a review, so nothing false is shown while it is off; the CMS can turn it on. | Decided |
+| "Verified ✓" on Marketplace owners? | Not until a seller is verified one by one. The Marketplace prints no badge. (The Shop's badge is true: a product shows only once its brand is Verified.) | Decided |
+| Who marks a brand as an Instagram seller? | The admin team, in the CMS form. | Decided |
+| The WhatsApp number in his design | Not printed until he gives the studio's real number. | Needs sir |
+| Shop options, ratings, multi-item cart; Plan a collection workspace | Later. | Decided |
+| A real Pinterest connection | Needs Pinterest to approve an app. Pins are added by link today. | Needs sir |
+
+### Operations
+| Question | Answer | State |
+|---|---|---|
+| E-mail an invoice or quotation from the editor? | Yes: "Save & e-mail" sends it to the party's e-mail with every line and the totals, and marks it sent. | **Built** |
+| Record a payment by hand? | Yes: the editor's Payments card records cash, a cheque or a transfer, never more than is owed, and removes one made by hand. | **Built** |
+| Low stock rule | Quantity below MOQ, on both sheets. | Decided |
+| Workshop stock joins the new sheet? | No, they stay separate. | Decided |
+| Statement lines belong to a bank account? | Later. | Decided |
+| A credit or debit note names the invoice it corrects? | Yes: picked in the editor, printed on the note and in its e-mail; the invoice cannot be deleted while a note names it (0198). | **Built** |
+| Numbers per calendar year or financial year? | Calendar year in the number (INV-2026-0001); every number stays unique. | Decided |
+| Seller details from Account › Billing? | Yes. | Decided |
+
+### Customize, About, Demo Studio
+| Question | Answer | State |
+|---|---|---|
+| Per-product charges; "Ship to merchandise"; look book; MOU draft; leads board; one wish list; hours, cost and era per component type | Later. Each page says what it does today and nothing more. | Decided |
+| Shop products in the Design Studio library; saved designs belong to the studio; ask (not force) a transparent PNG | As built. | Decided |
+| "Find designers in {city}" filters by city? | Yes: the city link opens the directory already searching that city. | **Built** |
+| Transcripts in place of scripts from YouTube links | Yes; YouTube's terms forbid downloading the video. | Decided |
+| Real interviews as quotes; hours saved from a pilot | Need real people's permission and a pilot production. | Needs sir |
+
+### Settings and Send proposal
+| Question | Answer | State |
+|---|---|---|
+| Change one's own role? | No. A role is given by the studio's owner or an admin; raising one's own would bypass them. | Decided |
+| Seat limits per plan ("5 of 5 seats")? | Yes: each plan has its seats, and inviting past them is refused with the plan's sentence. | Decided (built earlier) |
+| Hindi and Marathi; 2-step verification, Google sign-in, changing e-mail, deleting one's own account; credit wallet | Later. | Decided |
+| WhatsApp, Google Drive, Google Calendar | Each needs an approved app with that company; none is connected yet. | Needs sir |
+| Privacy switches | Only what is stored is drawn. | Decided |
+| A model drafting proposal text | Not until its cost is shown before it runs; the chips fill from the production's records. | Decided |
+| Clause wording | Plain starting words; a lawyer should write the studio's standard clauses. | Needs sir |
+| Should downloads be counted ("9 downloaded")? | Yes: the house pressing "Print or save as PDF" on the sent proposal is counted, and Sent says how many times; the studio's own prints are not counted (0200). | **Built** |
+| Can the house open the proposal it was sent? | Yes: the mail's "Open the proposal" link, and the same link in the house's workspace, open the proposal as it was sent. Before this the house was refused there. | **Built** |
+| Other recipients, attachments, per-person access, internal sign-off, sending an uploaded file | Later. The proposal goes to the house's contact as a link to the printed proposal. | Decided |

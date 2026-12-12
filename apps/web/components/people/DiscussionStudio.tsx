@@ -24,7 +24,7 @@
  */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { hrefFor } from '../../lib/entities';
 import { uploadFile } from '../../lib/files';
@@ -69,19 +69,30 @@ const nameColour = (name: string): string => `hsl(${hueHash(name) % 360} 55% 36%
 const roomStyle = (name: string): React.CSSProperties => ({ '--sv-h': String(hueHash(name) % 360) } as React.CSSProperties);
 const activeAt = (r: Room): string => r.lastMessageAt ?? r.createdAt;
 
-/** His `av(p, size)`: initials on a tint, with a green dot only for somebody seen in the last five minutes. */
-function Avatar({ name, size, active }: { name: string; size: number; active: boolean }): React.ReactElement {
-  return <span className="sv-cu-av" style={avatarStyle(name, size)}>{initialsOf(name)}{active ? <i className="sv-d sv-active" /> : null}</span>;
+/**
+ * Busy and Away, as each person of the studio set them (0199), by user id. His `stL(p)` words them Busy and
+ * Unavailable; a person marked either is never also Active now (the API leaves them out of the active ids).
+ */
+const StatusOf = createContext<ReadonlyMap<string, 'busy' | 'away'>>(new Map());
+const STATUS_WORDS = { busy: 'Busy', away: 'Unavailable' } as const;
+
+/** His `av(p, size)`: initials on a tint, with a green dot only for somebody seen in the last five minutes, amber for Busy, grey for Unavailable. */
+function Avatar({ name, size, active, status }: { name: string; size: number; active: boolean; status?: 'busy' | 'away' }): React.ReactElement {
+  const dot = status !== undefined ? `sv-d sv-${status}` : active ? 'sv-d sv-active' : null;
+  return <span className="sv-cu-av" style={avatarStyle(name, size)}>{initialsOf(name)}{dot === null ? null : <i className={dot} />}</span>;
 }
 
 /** His `who2(p)`: avatar, name, place and whether they are active now. */
-function Who({ name, you, city, country, active }: { name: string; you: boolean; city: string | null; country: string | null; active: boolean }): React.ReactElement {
+function Who({ name, you, city, country, active, userId = null }: { name: string; you: boolean; city: string | null; country: string | null; active: boolean; userId?: string | null }): React.ReactElement {
+  const statuses = useContext(StatusOf);
+  const status = userId === null ? undefined : statuses.get(userId);
+  const word = status !== undefined ? STATUS_WORDS[status] : active ? 'Active now' : null;
   return (
     <span className="sv-cu-wh">
-      <Avatar name={name} size={34} active={active} />
+      <Avatar name={name} size={34} active={active} status={status} />
       <span>
         <b>{name}{you ? ' (you)' : ''}</b>
-        <small><Flag code={countryCode(country)} />{city ?? ''}{active ? <>{city === null ? '' : ' · '}<em className="sv-s sv-active">Active now</em></> : null}</small>
+        <small><Flag code={countryCode(country)} />{city ?? ''}{word === null ? null : <>{city === null ? '' : ' · '}<em className={`sv-s sv-${status ?? 'active'}`} data-status={status ?? 'active'}>{word}</em></>}</small>
       </span>
     </span>
   );
@@ -125,6 +136,9 @@ export function DiscussionStudio({ projectId, projectTitle, me, role, initialGro
   // A guest's page never asks who of the studio is active: the API refuses them that read (see usePresence).
   const presence = usePresence(!guest);
   const active = useMemo(() => new Set(presence?.userIds ?? []), [presence]);
+  const statuses = useMemo(() => new Map<string, 'busy' | 'away'>([
+    ...(presence?.busy ?? []).map((id) => [id, 'busy'] as const), ...(presence?.away ?? []).map((id) => [id, 'away'] as const),
+  ]), [presence]);
 
   const [mode, setMode] = useState<'team' | 'global'>('team');
   const [guestPreview, setGuestPreview] = useState(false);
@@ -263,7 +277,7 @@ export function DiscussionStudio({ projectId, projectTitle, me, role, initialGro
             .map((m) => (
               <div key={m.id} className="sv-mm" data-member={m.id}>
                 <Who name={m.displayName} you={m.userId === me.userId} city={m.userId === me.userId ? me.city : null} country={m.userId === me.userId ? me.country : null}
-                  active={m.userId !== null && active.has(m.userId)} />
+                  active={m.userId !== null && active.has(m.userId)} userId={m.userId} />
               </div>
             ))}
         </aside>
@@ -272,6 +286,7 @@ export function DiscussionStudio({ projectId, projectTitle, me, role, initialGro
   );
 
   return (
+    <StatusOf.Provider value={statuses}>
     <div className="sv-abp sv-sup sv-cup sv-own sv-wa-mode" data-testid="s7-discussion" data-project={projectId} data-hydrated={state === 'loading' ? 'false' : 'true'}>
       <CommunityHead view="disc" presence={presence} guest={guest} />
       <div className="sv-cu-m">
@@ -314,6 +329,7 @@ export function DiscussionStudio({ projectId, projectTitle, me, role, initialGro
         <InviteToRoom room={room} people={peopleList} onClose={() => setInviting(false)} onDone={() => { setInviting(false); void loadRooms(); }} />
       ) : null}
     </div>
+    </StatusOf.Provider>
   );
 }
 
@@ -654,7 +670,7 @@ function QueriesBody({ room, queries, boards, me, active, now, canQuery, openQ, 
           </div>
           <h3>{openQ.title}</h3>
           <div className="sv-by">
-            <Who name={openQ.author} you={openQ.authorId === me.userId} city={openQ.authorCity} country={null} active={active.has(openQ.authorId)} />
+            <Who name={openQ.author} you={openQ.authorId === me.userId} city={openQ.authorCity} country={null} active={active.has(openQ.authorId)} userId={openQ.authorId} />
             <small>{agoOf(openQ.at, now)}</small>
           </div>
           {openQ.body === '' ? null : <p>{openQ.body}</p>}
@@ -722,7 +738,7 @@ function QueriesBody({ room, queries, boards, me, active, now, canQuery, openQ, 
           </div>
           <h4>{q.title}</h4>
           <div className="sv-by">
-            <Who name={q.author} you={q.authorId === me.userId} city={q.authorCity} country={null} active={active.has(q.authorId)} />
+            <Who name={q.author} you={q.authorId === me.userId} city={q.authorCity} country={null} active={active.has(q.authorId)} userId={q.authorId} />
             <small>{agoOf(q.at, now)}</small>
           </div>
           {q.moodboard === null ? null : <span className="sv-att sv-sm"><b>{q.moodboard.title}</b></span>}

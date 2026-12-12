@@ -174,3 +174,32 @@ test('viewing as a guest locks the team rooms and offers sign-in instead of post
   await page.locator('[data-testid="s7-view-as"][data-as="me"]').click();
   await expect(page.getByTestId('s7-rooms')).toBeVisible();
 });
+
+test('a person sets their own status in the head: Busy is stored on them, survives a reload, and Available clears it', async ({ page, context }) => {
+  const org = await seedOrg('s7-room-status');
+  await useSession(context, org);
+  await open(page);
+  const pick = page.getByTestId('s7-my-status');
+  await expect(pick).toHaveValue('available');
+  const stored = async (): Promise<string | null | undefined> =>
+    withOwner(async (sql) => (await sql<{ presence: string | null }[]>`select presence from users where id = ${org.userId}::uuid`)[0]?.presence);
+  expect(await stored()).toBeNull();
+
+  const [set] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/api/people/presence')),
+    pick.selectOption('busy'),
+  ]);
+  expect(set.status()).toBe(200);
+  expect(await stored()).toBe('busy');
+  await open(page);
+  await expect(page.getByTestId('s7-my-status')).toHaveValue('busy');
+  // Marked Busy, this person is not counted Active now.
+  await expect(page.getByTestId('s7-active-now')).toHaveText('0 active now');
+
+  const [back] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/api/people/presence')),
+    page.getByTestId('s7-my-status').selectOption('available'),
+  ]);
+  expect(back.status()).toBe(200);
+  expect(await stored()).toBeNull();
+});

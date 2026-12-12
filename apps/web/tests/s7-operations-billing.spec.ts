@@ -206,3 +206,127 @@ test('at 390px nothing on the Billing page scrolls sideways, the editor included
   await expect(page.getByTestId('s7-bill-expense-form')).toBeVisible();
   expect(await overflow(), 'horizontal overflow on Add Expense').toBeLessThanOrEqual(0);
 });
+
+test('Save & e-mail sends the invoice to the party’s e-mail and only then marks it sent; no e-mail, no button', async ({ page, context }) => {
+  const org = await seedOrg('s7-bill-email');
+  await useSession(context, org);
+  await open(page);
+  await page.getByTestId('s7-bill-home-new-invoice').click();
+  const editor = page.getByTestId('s7-bill-editor');
+  await expect(editor).toHaveAttribute('data-doc', 'new');
+  await editor.locator('[data-p="partyName"]').pressSequentially('Lantern Pictures');
+  // With no e-mail for the party there is nobody to send it to.
+  await expect(page.getByTestId('s7-bill-saveemail')).toBeDisabled();
+  const to = `accounts-${org.orgId.slice(0, 8)}@lantern.test`;
+  await editor.locator('[data-p="partyEmail"]').pressSequentially(to);
+  const items = editor.locator('[data-line]');
+  await expect(items).toHaveCount(1);
+  await items.locator('[data-it="name"]').pressSequentially('Costume design, 4 looks');
+  await items.locator('[data-it="qty"]').fill('');
+  await items.locator('[data-it="qty"]').pressSequentially('4');
+  await items.locator('[data-it="rate"]').fill('');
+  await items.locator('[data-it="rate"]').pressSequentially('12500');
+  const [mailed] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'POST' && /\/api\/ledger\/documents\/[0-9a-f-]+\/email$/.test(r.url())),
+    page.getByTestId('s7-bill-saveemail').click(),
+  ]);
+  expect(mailed.status()).toBe(201);
+  const id = ((await mailed.json()) as { document: { id: string } }).document.id;
+  await expect(page.getByTestId('s7-bill-toast')).toContainText(`Saved and e-mailed to ${to}`);
+  const row = await withOwner(async (sql) => (await sql<{ status: string; mails: number }[]>`
+    select d.status, (select count(*)::int from mail_outbox m where m.to_email = ${to}) as mails from bill_documents d where d.id = ${id}::uuid`)[0]);
+  expect(row).toEqual({ status: 'sent', mails: 1 });
+});
+
+test('a payment by hand: cash against a sent invoice lowers what is owed, never past it, and can be taken back; a draft takes none', async ({ page, context }) => {
+  const org = await seedOrg('s7-bill-hand');
+  await useSession(context, org);
+  await open(page);
+  const id = await makeInvoice(page, { customer: 'Lantern Pictures', item: 'Costume design, 2 looks', qty: '2', rate: '10000', tax: '', sent: true });
+  await docRow(page, id).click();
+  const editor = page.getByTestId('s7-bill-editor');
+  await expect(editor).toHaveAttribute('data-doc', id);
+  const card = page.getByTestId('s7-bill-payments');
+  await expect(card.getByTestId('s7-bill-balance')).toHaveText('₹20,000.00');
+  await expect(card.getByTestId('s7-bill-nopay')).toBeVisible();
+
+  await card.getByTestId('s7-bill-payamount').fill('');
+  await card.getByTestId('s7-bill-payamount').pressSequentially('8000');
+  const [paid] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith(`/api/ledger/documents/${id}/payments`)),
+    card.getByTestId('s7-bill-pay').click(),
+  ]);
+  expect(paid.status()).toBe(201);
+  await expect(page.getByTestId('s7-bill-toast')).toContainText('₹8,000.00 recorded on');
+  await expect(card.getByTestId('s7-bill-payment')).toHaveCount(1);
+  await expect(card.getByTestId('s7-bill-payment')).toContainText('Recorded by hand');
+  await expect(card.getByTestId('s7-bill-paid')).toHaveText('₹8,000.00');
+  await expect(card.getByTestId('s7-bill-balance')).toHaveText('₹12,000.00');
+  const rows = await withOwner(async (sql) => sql<{ amount: string; line: string | null }[]>`
+    select amount_minor::text as amount, bank_line_id::text as line from bill_payments where document_id = ${id}::uuid`);
+  expect(rows).toEqual([{ amount: '800000', line: null }]);
+
+  // More than is owed cannot be sent at all.
+  await card.getByTestId('s7-bill-payamount').fill('');
+  await card.getByTestId('s7-bill-payamount').pressSequentially('13000');
+  await expect(card.getByTestId('s7-bill-paywhy')).toHaveText('That is more than the ₹12,000.00 still owed.');
+  await expect(card.getByTestId('s7-bill-pay')).toBeDisabled();
+
+  const [gone] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'DELETE' && /\/api\/ledger\/payments\/[0-9a-f-]+$/.test(r.url())),
+    card.getByTestId('s7-bill-unpay').click(),
+  ]);
+  expect(gone.status()).toBe(200);
+  await expect(card.getByTestId('s7-bill-payment')).toHaveCount(0);
+  await expect(card.getByTestId('s7-bill-balance')).toHaveText('₹20,000.00');
+
+  // A draft is not owed yet: the card says so and offers no payment. Back leaves the editor for the Sales list.
+  await editor.getByRole('button', { name: '← Back' }).click();
+  await page.getByTestId('s7-bill-tab-home').click();
+  const draft = await makeInvoice(page, { customer: 'Lantern Pictures', item: 'Fitting, 1 day', qty: '1', rate: '4000', tax: '', sent: false });
+  await docRow(page, draft).click();
+  await expect(editor).toHaveAttribute('data-doc', draft);
+  await expect(card.getByTestId('s7-bill-paywhy')).toHaveText('A draft is not owed yet; save it as sent first.');
+  await expect(card.getByTestId('s7-bill-pay')).toHaveCount(0);
+});
+
+test('a credit note names the tax invoice it corrects: chosen in the editor, printed on the note, and the invoice cannot be deleted from under it', async ({ page, context }) => {
+  const org = await seedOrg('s7-bill-note');
+  await useSession(context, org);
+  await open(page);
+  const invoiceId = await makeInvoice(page, { customer: 'Lantern Pictures', item: 'Costume design, 3 looks', qty: '3', rate: '10000', tax: '', sent: true });
+  const invoiceNumber = await withOwner(async (sql) => (await sql<{ number: string }[]>`select number from bill_documents where id = ${invoiceId}::uuid`)[0]?.number ?? '');
+  expect(invoiceNumber).not.toBe('');
+
+  await page.getByTestId('s7-bill-tab-home').click();
+  await page.getByTestId('s7-bill-home-new-credit').click();
+  const editor = page.getByTestId('s7-bill-editor');
+  await expect(editor).toHaveAttribute('data-type', 'credit');
+  await editor.locator('[data-p="partyName"]').pressSequentially('Lantern Pictures');
+  const items = editor.locator('[data-line]');
+  await expect(items).toHaveCount(1);
+  await items.locator('[data-it="name"]').pressSequentially('One look returned');
+  await items.locator('[data-it="rate"]').fill('');
+  await items.locator('[data-it="rate"]').pressSequentially('10000');
+  // The invoice is chosen by its id, never by its place in the list.
+  await page.getByTestId('s7-bill-against').selectOption(invoiceId);
+  await expect(page.getByTestId('s7-bill-preview-against')).toContainText(`Against Tax Invoice ${invoiceNumber} of`);
+
+  const [saved, linked] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/ledger/documents')),
+    page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/ledger\/documents\/[0-9a-f-]+\/against$/.test(r.url())),
+    page.getByTestId('s7-bill-savesent').click(),
+  ]);
+  expect([saved.status(), linked.status()]).toEqual([201, 200]);
+  const noteId = ((await saved.json()) as { document: { id: string } }).document.id;
+  const corrects = await withOwner(async (sql) => (await sql<{ corrects: string | null }[]>`select corrects_id::text as corrects from bill_documents where id = ${noteId}::uuid`)[0]?.corrects);
+  expect(corrects).toBe(invoiceId);
+
+  // Deleting the invoice is refused, in words that name the note.
+  await docRow(page, invoiceId).click();
+  await expect(editor).toHaveAttribute('data-doc', invoiceId);
+  await page.getByTestId('s7-bill-delete').click();
+  await expect(page.getByTestId('s7-bill-toast')).toContainText('corrects this document. Delete that note, or point it at another document, first.');
+  const still = await withOwner(async (sql) => (await sql<{ n: number }[]>`select count(*)::int as n from bill_documents where id = ${invoiceId}::uuid`)[0]?.n);
+  expect(still).toBe(1);
+});

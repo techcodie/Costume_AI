@@ -42,6 +42,8 @@ export interface ProposalRow {
   templateKey: string | null;
   pages: number | null;
   bodySavedAt: string | null;
+  /** 0200: how many times the house pressed "Print or save as PDF" on it (sir's "downloaded"). */
+  downloads: number;
 }
 
 /** The production whose proposal is open in the editor. */

@@ -127,6 +127,8 @@ export const users = pgTable('users', {
   notesLimit: integer('notes_limit'),
   /** 0181. Sir's "What should we call you?": a short name for greetings; NULL uses the full name. */
   callName: text('call_name'),
+  /** 0199. busy | away, set by the person; NULL is available (Active now still needs a session seen in 5 minutes). */
+  presence: text('presence'),
 }, (t) => [
   uniqueIndex('users_email_key').on(t.email),
 ]);
@@ -2813,6 +2815,28 @@ export const budgetLines = pgTable('budget_lines', {
   check('budget_lines_currency_shape', sql`${t.currency} ~ '^[A-Z]{3}$'`),
   check('budget_lines_note_usable',
     sql`${t.note} is null or (btrim(${t.note}) <> '' and length(${t.note}) <= 500)`),
+]);
+
+/** 0196 — preview36's Fabric Library: what a supplier sells, at what price per unit. Adding one to a costing writes a `budget_lines` row. */
+export const vendorMaterials = pgTable('vendor_materials', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  unit: text('unit').notNull(),
+  priceMinor: bigint('price_minor', { mode: 'number' }).notNull(),
+  currency: text('currency').notNull(),
+  note: text('note'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  uniqueIndex('vendor_materials_name_once').on(t.vendorId, sql`lower(btrim(${t.name}))`),
+  index('vendor_materials_org_idx').on(t.orgId),
+  check('vendor_materials_name_usable', sql`btrim(${t.name}) <> '' and length(${t.name}) <= 120`),
+  check('vendor_materials_unit_valid', sql`${t.unit} in ('m', 'pc', 'set', 'pair', 'lot')`),
+  check('vendor_materials_price_in_range', sql`${t.priceMinor} >= 0 and ${t.priceMinor} <= 100000000000`),
+  check('vendor_materials_currency_shape', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+  check('vendor_materials_note_usable', sql`${t.note} is null or (btrim(${t.note}) <> '' and length(${t.note}) <= 500)`),
 ]);
 
 /**
@@ -5534,6 +5558,9 @@ export const proposals = pgTable('proposals', {
   decidedBy: uuid('decided_by'),
   /** 0168 · the first time the house opened the production in its portal while the proposal waited for it (sir's "Viewed"). */
   viewedAt: timestamp('viewed_at', { withTimezone: true }),
+  /** 0200 · how many times the house pressed "Print or save as PDF" on the sent proposal (sir's "downloaded"); the studio's own prints are not counted. */
+  downloadCount: integer('download_count').notNull().default(0),
+  lastDownloadedAt: timestamp('last_downloaded_at', { withTimezone: true }),
   /** 0182 · sir's 7 December Send proposal: the proposal's own title. */
   title: text('title'),
   /** 0182 · the starting structure it began from (one of his twelve templates). */
@@ -8203,6 +8230,19 @@ export const notepadNoteTags = pgTable('notepad_note_tags', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/* 0201 · the files attached to a note (sir's "Attach a file"): an uploaded org_files row, each once per note. */
+export const notepadNoteFiles = pgTable('notepad_note_files', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  noteId: uuid('note_id').notNull().references(() => notepadNotes.id, { onDelete: 'cascade' }),
+  fileId: uuid('file_id').notNull().references(() => orgFiles.id, { onDelete: 'cascade' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex('notepad_note_files_once').on(t.noteId, t.fileId),
+  index('notepad_note_files_org_idx').on(t.orgId),
+]);
+
 /* 0156 · the research box's documents: an attachment given with a question, or a book on the
    studio's shelf, and its text in passages short enough for one source (see the migration). */
 export const researchDocuments = pgTable('research_documents', {
@@ -8646,11 +8686,17 @@ export const billDocuments = pgTable('bill_documents', {
   /** draft · sent. Paid, partial and overdue are computed from payments and the due date. */
   status: text('status').notNull(),
   currency: text('currency').notNull(),
+  /**
+   * 0198 — the tax invoice a credit note corrects, or the purchase invoice a debit note does (GST asks a note
+   * to carry its invoice's number and date). Deleting a named invoice is refused (ON DELETE RESTRICT).
+   */
+  correctsId: uuid('corrects_id').references((): AnyPgColumn => billDocuments.id, { onDelete: 'restrict' }),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
   updatedAt,
 }, (t) => [
   index('bill_documents_by_day').on(t.orgId, t.issuedOn, t.createdAt),
+  index('bill_documents_corrects').on(t.correctsId).where(sql`${t.correctsId} IS NOT NULL`),
 ]);
 
 export const billDocumentLines = pgTable('bill_document_lines', {

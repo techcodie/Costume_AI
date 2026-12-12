@@ -309,3 +309,156 @@ describe('his Add Expense', () => {
     expect(n).toBe(1);
   });
 });
+
+describe('e-mailing a document', () => {
+  it('sends the party every line and the totals, from the sender, and marks a draft sent', async () => {
+    const draft = await call('POST', '/v1/ledger/documents', firstInvoice({ number: 'INV-MAIL-1', status: 'draft' }));
+    expect(draft.statusCode, draft.body).toBe(201);
+    const id = draft.json<{ document: DocumentRead }>().document.id;
+    const r = await call('POST', `/v1/ledger/documents/${id}/email`);
+    expect(r.statusCode, r.body).toBe(201);
+    const out = r.json<{ document: DocumentRead; mail: { to: string; label: string } }>();
+    expect(out.document.status).toBe('sent');
+    expect(out.mail.to).toBe('accounts@lantern.test');
+    const rows = await owner<{ to_email: string; reply_to: string | null; subject: string; text_body: string }[]>`
+      select to_email, reply_to, subject, text_body from mail_outbox where subject like ${'%INV-MAIL-1%'}`;
+    expect(rows).toHaveLength(1);
+    const m = rows[0];
+    expect([m?.to_email, m?.reply_to, m?.subject]).toEqual(['accounts@lantern.test', 'ana@ledger.test', 'Tax Invoice INV-MAIL-1 from Atelier Nine']);
+    expect(m?.text_body).toContain('Costume design, lead cast, 12 looks: 12 pcs × ₹9,500 = ₹1,14,000');
+    expect(m?.text_body).toContain('Total: ₹1,50,662');
+    expect(m?.text_body).toContain('IFSC: HDFC0000123');
+  });
+
+  it('refuses a document with no e-mail for the party, and a viewer; neither leaves a mail', async () => {
+    const none = await call('POST', '/v1/ledger/documents', firstInvoice({ number: 'INV-MAIL-2', status: 'draft', partyEmail: null }));
+    expect(none.statusCode, none.body).toBe(201);
+    const id = none.json<{ document: DocumentRead }>().document.id;
+    const r = await call('POST', `/v1/ledger/documents/${id}/email`);
+    expect(r.statusCode).toBe(400);
+    expect(r.json()).toEqual({ error: 'This tax invoice has no e-mail for the party. Add their e-mail in the party details, save, and send again.' });
+    expect((await call('POST', `/v1/ledger/documents/${id}/email`, undefined, as(viewer))).statusCode).toBe(403);
+    const [{ n } = { n: -1 }] = await owner<{ n: number }[]>`select count(*)::int as n from mail_outbox where subject like ${'%INV-MAIL-2%'}`;
+    expect(n).toBe(0);
+    const [{ status } = { status: '' }] = await owner<{ status: string }[]>`select status from bill_documents where id = ${id}::uuid`;
+    expect(status).toBe('draft');
+  });
+});
+
+describe('a payment recorded by hand', () => {
+  it('records cash against a sent invoice, never more than is owed or after today, and removes it again', async () => {
+    const made = await call('POST', '/v1/ledger/documents', firstInvoice({ number: 'INV-HAND-1', issuedOn: '2026-01-05', dueOn: null }));
+    expect(made.statusCode, made.body).toBe(201);
+    const doc = made.json<{ document: DocumentRead }>().document;
+    expect(doc.totals.grandMinor).toBe(15066200);
+    const url = `/v1/ledger/documents/${doc.id}/payments`;
+
+    const part = await call('POST', url, { amountMinor: 5000000, paidOn: '2026-01-20' });
+    expect(part.statusCode, part.body).toBe(201);
+    const after = part.json<{ document: DocumentRead }>().document;
+    expect([after.paidMinor, after.balanceMinor, after.payStatus]).toEqual([5000000, 10066200, 'partial']);
+    expect(after.payments.map((p) => [p.amountMinor, p.paidOn, p.bankLineId])).toEqual([[5000000, '2026-01-20', null]]);
+
+    const over = await call('POST', url, { amountMinor: 10066201, paidOn: today });
+    expect(over.statusCode).toBe(409);
+    expect(over.json()).toEqual({ error: 'That is more than the ₹1,00,662 still owed on INV-HAND-1.' });
+    const tomorrow = new Date(Date.parse(`${today}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
+    expect((await call('POST', url, { amountMinor: 100, paidOn: tomorrow })).json()).toEqual({ error: 'A payment cannot be dated after today.' });
+    expect((await call('POST', url, { amountMinor: 100, paidOn: '2026-01-01' })).json()).toEqual({ error: 'INV-HAND-1 was issued on 2026-01-05; a payment for it comes after.' });
+    expect((await call('POST', url, { amountMinor: 0, paidOn: today })).json()).toEqual({ error: 'Give an amount above zero.' });
+    expect((await call('POST', url, { amountMinor: 100, paidOn: '2026-02-30' })).json()).toEqual({ error: 'Give the day it was paid.' });
+    expect((await call('POST', url, { amountMinor: 100, paidOn: today, method: 'cash' })).json()).toEqual({ error: 'unknown field(s): method' });
+    expect((await call('POST', url, { amountMinor: 100, paidOn: today }, as(viewer))).statusCode).toBe(403);
+
+    const rest = await call('POST', url, { amountMinor: 10066200, paidOn: today });
+    expect(rest.statusCode, rest.body).toBe(201);
+    const paid = rest.json<{ document: DocumentRead }>().document;
+    expect([paid.balanceMinor, paid.payStatus]).toEqual([0, 'paid']);
+    expect((await call('POST', url, { amountMinor: 100, paidOn: today })).json()).toEqual({ error: 'INV-HAND-1 is already paid.' });
+
+    const first = paid.payments.find((p) => p.amountMinor === 5000000);
+    expect(first).toBeDefined();
+    const gone = await call('DELETE', `/v1/ledger/payments/${first?.id ?? ''}`);
+    expect(gone.statusCode, gone.body).toBe(200);
+    const back = gone.json<{ document: DocumentRead }>().document;
+    expect([back.paidMinor, back.balanceMinor, back.payStatus]).toEqual([10066200, 5000000, 'partial']);
+  });
+
+  it('refuses a draft and a quotation, and will not remove a payment matched from a bank statement line', async () => {
+    const draft = await call('POST', '/v1/ledger/documents', firstInvoice({ number: 'INV-HAND-2', status: 'draft' }));
+    const draftId = draft.json<{ document: DocumentRead }>().document.id;
+    const d = await call('POST', `/v1/ledger/documents/${draftId}/payments`, { amountMinor: 100, paidOn: today });
+    expect([d.statusCode, d.json()]).toEqual([409, { error: 'A draft is not owed yet; mark it sent first.' }]);
+
+    const quote = await call('POST', '/v1/ledger/documents', firstInvoice({ type: 'quote', number: 'QT-HAND-1' }));
+    expect(quote.statusCode, quote.body).toBe(201);
+    const q = await call('POST', `/v1/ledger/documents/${quote.json<{ document: DocumentRead }>().document.id}/payments`, { amountMinor: 100, paidOn: today });
+    expect([q.statusCode, q.json()]).toEqual([409, { error: 'A quotation is not paid; record payments on a tax invoice or a purchase invoice.' }]);
+
+    // The statement credit the bank-line tests left open again pays a fresh invoice; that payment is the bank's to undo.
+    const inv = await call('POST', '/v1/ledger/documents', firstInvoice({ number: 'INV-HAND-3' }));
+    expect(inv.statusCode, inv.body).toBe(201);
+    const line = (await workspace()).bankLines.find((l) => l.inMinor === 5841000 && l.state === 'open');
+    expect(line).toBeDefined();
+    const m = await call('POST', `/v1/ledger/bank-lines/${line?.id ?? ''}/match`, { documentId: inv.json<{ document: DocumentRead }>().document.id });
+    expect(m.statusCode, m.body).toBe(200);
+    const pay = m.json<{ document: DocumentRead }>().document.payments.find((p) => p.bankLineId === line?.id);
+    expect(pay).toBeDefined();
+    const r = await call('DELETE', `/v1/ledger/payments/${pay?.id ?? ''}`);
+    expect([r.statusCode, r.json()]).toEqual([409, { error: 'This payment came from a bank statement line; undo it from Cash & Bank.' }]);
+    const [{ n } = { n: -1 }] = await owner<{ n: number }[]>`select count(*)::int as n from bill_payments where id = ${pay?.id ?? ''}::uuid`;
+    expect(n).toBe(1);
+  });
+});
+
+describe('a note names the invoice it corrects (0198)', () => {
+  it('a credit note names a sent tax invoice; the read, the mail and the delete all keep to it', async () => {
+    const inv = await call('POST', '/v1/ledger/documents', firstInvoice({ number: 'INV-NOTE-1', issuedOn: '2026-02-01', dueOn: null }));
+    expect(inv.statusCode, inv.body).toBe(201);
+    const invoice = inv.json<{ document: DocumentRead }>().document;
+    const cn = await call('POST', '/v1/ledger/documents', firstInvoice({ type: 'credit', number: 'CN-NOTE-1', issuedOn: '2026-02-10', dueOn: null }));
+    expect(cn.statusCode, cn.body).toBe(201);
+    const note = cn.json<{ document: DocumentRead }>().document;
+    expect(note.against).toBeNull();
+
+    const set = await call('PUT', `/v1/ledger/documents/${note.id}/against`, { documentId: invoice.id });
+    expect(set.statusCode, set.body).toBe(200);
+    expect(set.json<{ document: DocumentRead }>().document.against).toEqual({ id: invoice.id, type: 'invoice', typeName: 'Tax Invoice', number: 'INV-NOTE-1', issuedOn: '2026-02-01' });
+    expect((await workspace()).documents.find((d) => d.id === note.id)?.against?.number).toBe('INV-NOTE-1');
+
+    // The mail to the party says which invoice it corrects.
+    expect((await call('POST', `/v1/ledger/documents/${note.id}/email`)).statusCode).toBe(201);
+    const [m] = await owner<{ text_body: string }[]>`select text_body from mail_outbox where subject like ${'%CN-NOTE-1%'}`;
+    expect(m?.text_body).toContain('It corrects Tax Invoice INV-NOTE-1, issued 2026-02-01.');
+
+    // The invoice cannot be deleted from under its note.
+    const del = await call('DELETE', `/v1/ledger/documents/${invoice.id}`);
+    expect([del.statusCode, del.json()]).toEqual([409, { error: 'Credit Note CN-NOTE-1 corrects this document. Delete that note, or point it at another document, first.' }]);
+    // Cleared, it can.
+    const cleared = await call('PUT', `/v1/ledger/documents/${note.id}/against`, { documentId: null });
+    expect(cleared.json<{ document: DocumentRead }>().document.against).toBeNull();
+    expect((await call('DELETE', `/v1/ledger/documents/${invoice.id}`)).statusCode).toBe(204);
+  });
+
+  it('refuses the wrong pairings, a draft invoice, an invoice dated after the note, and a note on an invoice', async () => {
+    const inv = await call('POST', '/v1/ledger/documents', firstInvoice({ number: 'INV-NOTE-2', issuedOn: '2026-03-05', dueOn: null }));
+    const invoice = inv.json<{ document: DocumentRead }>().document;
+    const draft = await call('POST', '/v1/ledger/documents', firstInvoice({ number: 'INV-NOTE-3', issuedOn: '2026-03-01', dueOn: null, status: 'draft' }));
+    const draftId = draft.json<{ document: DocumentRead }>().document.id;
+    const cn = await call('POST', '/v1/ledger/documents', firstInvoice({ type: 'credit', number: 'CN-NOTE-2', issuedOn: '2026-03-02', dueOn: null }));
+    const note = cn.json<{ document: DocumentRead }>().document;
+    const put = (id: string, body: unknown) => call('PUT', `/v1/ledger/documents/${id}/against`, body);
+    const said = async (id: string, body: unknown): Promise<[number, unknown]> => { const r = await put(id, body); return [r.statusCode, r.json()]; };
+
+    expect(await said(note.id, { documentId: invoice.id })).toEqual([409, { error: 'INV-NOTE-2 is dated 2026-03-05, after this note (2026-03-02); a note comes after the invoice it corrects.' }]);
+    expect(await said(note.id, { documentId: draftId })).toEqual([409, { error: 'INV-NOTE-3 is still a draft; a note corrects an invoice that was sent.' }]);
+    expect(await said(invoice.id, { documentId: draftId })).toEqual([409, { error: 'Only a credit note or a debit note names the invoice it corrects.' }]);
+    const quote = await call('POST', '/v1/ledger/documents', firstInvoice({ type: 'quote', number: 'QT-NOTE-1', issuedOn: '2026-03-01', dueOn: null }));
+    expect(await said(note.id, { documentId: quote.json<{ document: DocumentRead }>().document.id })).toEqual([409, { error: 'A credit note corrects a tax invoice.' }]);
+    expect(await said(note.id, { documentId: 'not-a-uuid' })).toEqual([400, { error: 'documentId must be a uuid or null' }]);
+    expect(await said(note.id, { documentId: null, extra: 1 })).toEqual([400, { error: 'unknown field(s): extra' }]);
+    expect((await call('PUT', `/v1/ledger/documents/${note.id}/against`, { documentId: null }, as(viewer))).statusCode).toBe(403);
+    const [{ corrects } = { corrects: 'unread' }] = await owner<{ corrects: string | null }[]>`select corrects_id::text as corrects from bill_documents where id = ${note.id}::uuid`;
+    expect(corrects).toBeNull();
+  });
+});

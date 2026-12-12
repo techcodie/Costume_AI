@@ -86,6 +86,8 @@ test('Catalogues, Send requests and Track orders read the records, each row by i
 
   await page.locator('[data-testid="s7-tailor-pill"][data-pill="trk"]').click();
   await expect(page.locator(`[data-testid="s7-tailor-order"][data-order="${s.po}"]`)).toContainText('Gold bugle-bead bustier');
+  // Track orders opens that purchase order itself, not the workshop's page.
+  await expect(page.locator(`[data-testid="s7-tailor-order"][data-order="${s.po}"]`)).toHaveAttribute('href', `/designer/billing/orders/${s.po}/print`);
   await expect(page.getByTestId('s7-tailor-shipment')).toHaveCount(0);
 
   // The app's own inbox, with its replies, gallery and orders board, is one link away.

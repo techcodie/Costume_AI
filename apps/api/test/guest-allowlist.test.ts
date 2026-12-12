@@ -75,6 +75,7 @@ const GUEST_ROUTES = [
   'GET /v1/portal/house/:projectId',
   'GET /v1/portal/house/:projectId/breakdown',
   'GET /v1/portal/house/:projectId/characters/:characterId',
+  'GET /v1/portal/house/:projectId/proposal', // the proposal as it was sent: the mail's link opens it
   'GET /v1/portal/house/:projectId/scenes/:sceneKey',
   'GET /v1/portal/house/:projectId/script',
   'GET /v1/portal/house/:projectId/team',
@@ -119,6 +120,7 @@ const GUEST_ROUTES = [
   'POST /v1/notifications/look-note',
   'POST /v1/notifications/read',
   'POST /v1/portal/house/proposals/:projectId',
+  'POST /v1/portal/house/proposals/:projectId/downloaded', // 0200 · the house saved or printed the sent proposal
   'POST /v1/portal/me/boards',
   'POST /v1/portal/me/boards/:id/images',
   'POST /v1/portal/me/gallery',

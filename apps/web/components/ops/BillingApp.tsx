@@ -16,8 +16,8 @@
  *     the studio's own are, and an empty list says so.
  *   - A new document's notes, terms and bank details are the studio's last
  *     document's (his were a sample studio's); a rate of tax is never chosen.
- *   - "Save & send" on a quotation reads "Save & mark sent", as on the other
- *     four: nothing is emailed, so the button does not say it is.
+ *   - "Save & send" is two buttons: "Save & mark sent" (sent by hand) and "Save & e-mail", which mails
+ *     the document to the party's e-mail and only then marks it sent (apps/api/src/routes/ledger-mail.ts).
  *   - The studio's bills recorded before this page are in his lists and
  *     totals as "Sales bill" and "Purchase bill", opened on their own pages.
  */
@@ -88,16 +88,48 @@ export function BillingApp({ initial }: { initial: LedgerRead }): React.ReactEle
     if (d !== undefined) { setScreen({ kind: 'edit', key: mintKey(), start: editOf(d) }); window.scrollTo(0, 0); }
   };
 
-  const saveDoc = async (doc: EditDoc, lines: EditLine[], markSent: boolean): Promise<void> => {
+  const saveDoc = async (doc: EditDoc, lines: EditLine[], mode: 'draft' | 'sent' | 'email'): Promise<void> => {
     const body = bodyOf(doc, lines);
     if ('error' in body && typeof body['error'] === 'string') { say(body['error']); return; }
     const r = doc.id === null
-      ? await send<{ document: { number: string } }>('POST', '/api/ledger/documents', body)
-      : await send<{ document: { number: string } }>('PUT', `/api/ledger/documents/${encodeURIComponent(doc.id)}`, body);
+      ? await send<{ document: { id: string; number: string } }>('POST', '/api/ledger/documents', body)
+      : await send<{ document: { id: string; number: string } }>('PUT', `/api/ledger/documents/${encodeURIComponent(doc.id)}`, body);
+    if (!r.ok) { say(r.error, true); return; }
+    const { id, number } = r.body.document;
+    /* A note's invoice is saved by its own route (0198), after the note and before any mail, so the mail names it. */
+    if (doc.type === 'credit' || doc.type === 'debit') {
+      const before = doc.id === null ? '' : data.documents.find((x) => x.id === doc.id)?.against?.id ?? '';
+      if (doc.against !== before) {
+        const a = await send<{ document: { id: string } }>('PUT', `/api/ledger/documents/${encodeURIComponent(id)}/against`, { documentId: doc.against === '' ? null : doc.against });
+        if (!a.ok) { await reload(); say(`Saved · ${number}. The invoice it corrects was not saved: ${a.error}`, true); go(TYPES[doc.type].side); return; }
+      }
+    }
+    if (mode === 'email') {
+      /* Saved first, so a refused mail never loses the edit; the server marks it sent only when the mail is queued. */
+      const m = await send<{ mail: { to: string; label: string } }>('POST', `/api/ledger/documents/${encodeURIComponent(id)}/email`);
+      await reload();
+      if (m.ok) say(`Saved and e-mailed to ${m.body.mail.to} · ${number} · ${m.body.mail.label}`);
+      else say(`Saved · ${number}. Not e-mailed: ${m.error}`, true);
+      go(TYPES[doc.type].side);
+      return;
+    }
+    await reload();
+    say(`${mode === 'sent' ? 'Saved and marked sent · ' : 'Draft saved · '}${number}`);
+    go(TYPES[doc.type].side);
+  };
+  /* A payment recorded by hand (cash, a cheque, a transfer with no statement imported); the editor stays open. */
+  const payDoc = async (id: string, amountMinor: number, paidOn: string): Promise<boolean> => {
+    const r = await send<{ document: { number: string; balanceMinor: number } }>('POST', `/api/ledger/documents/${encodeURIComponent(id)}/payments`, { amountMinor, paidOn });
+    if (!r.ok) { say(r.error, true); return false; }
+    await reload();
+    say(`${money(amountMinor)} recorded on ${r.body.document.number}${r.body.document.balanceMinor === 0 ? ' · paid in full' : ` · ${money(r.body.document.balanceMinor)} still owed`}`);
+    return true;
+  };
+  const unpay = async (paymentId: string): Promise<void> => {
+    const r = await send<{ document: { number: string } }>('DELETE', `/api/ledger/payments/${encodeURIComponent(paymentId)}`);
     if (!r.ok) { say(r.error, true); return; }
     await reload();
-    say(`${markSent ? 'Saved and marked sent · ' : 'Draft saved · '}${r.body.document.number}`);
-    go(TYPES[doc.type].side);
+    say(`Payment removed · ${r.body.document.number}`);
   };
   const deleteDoc = async (id: string): Promise<void> => {
     const d = data.documents.find((x) => x.id === id);
@@ -166,7 +198,7 @@ export function BillingApp({ initial }: { initial: LedgerRead }): React.ReactEle
 
   let body: React.ReactNode;
   if (screen.kind === 'edit') {
-    body = <Editor key={screen.key} data={data} start={screen.start} ro={ro} onBack={() => go(TYPES[screen.start.doc.type].side)} onSave={saveDoc} onDelete={deleteDoc} />;
+    body = <Editor key={screen.key} data={data} start={screen.start} ro={ro} onBack={() => go(TYPES[screen.start.doc.type].side)} onSave={saveDoc} onDelete={deleteDoc} onPay={payDoc} onUnpay={unpay} />;
   } else if (screen.kind === 'expadd') {
     body = (
       <ExpenseForm key={screen.key} data={data} ro={ro} pickOnOpen={screen.pick} say={say} onCancel={() => go('expenses')} goExpenses={() => go('expenses')}

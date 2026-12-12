@@ -13,11 +13,13 @@ import { notFound } from 'next/navigation';
 
 import { FitCard } from '../../../../components/body/FitCard';
 import type { CopiedFrom } from '../../../../components/body/CharacterBody';
+import { RecordElsewhere } from '../../../../components/RecordElsewhere';
 import { ApiUnreachable, NoSessionPrint } from '../../../../components/StatePanels';
 import { chosenBuild, numbersOf, type RecordedGender } from '../../../../lib/body-view';
 import { loadCharacterPage } from '../../../../lib/character-page';
 import { utcDate } from '../../../../lib/format';
-import { apiFetch } from '../../../../lib/proxy';
+import { findElsewhere } from '../../../../lib/elsewhere';
+import { apiFetch, readSession } from '../../../../lib/proxy';
 import { PrintButtonClient } from '../../../measurements/specs/[id]/print/PrintButtonClient';
 import { hrefFor } from '../../../../lib/entities';
 
@@ -32,7 +34,14 @@ interface Casting {
 export default async function FitCardPage({ params }: { params: Promise<{ id: string }> }): Promise<React.ReactElement> {
   const { id } = await params;
   const page = await loadCharacterPage(id);
-  if (page.state === 'not-found') notFound();
+  if (page.state === 'not-found') {
+    /* A character in another of the studio's productions is one switch away, as on its costume sheet
+       (Update 5, Prompt 15b): a tailor's request links here whatever production is open. */
+    const session = await readSession();
+    const where = session === null ? null : await findElsewhere(session, 'character', id);
+    if (where === null) notFound();
+    return <main className="print-sheet"><RecordElsewhere where={where} noun="Character" href={`/characters/${encodeURIComponent(id)}/fit-card`} /></main>;
+  }
   if (page.state === 'no-session') return <NoSessionPrint what="this fit card" />;
   if (page.state !== 'ready') {
     return <main className="print-sheet"><ApiUnreachable what="this fit card." /></main>;

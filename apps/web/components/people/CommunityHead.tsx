@@ -16,8 +16,40 @@ import { useEffect, useState } from 'react';
 
 import { people } from '../../lib/people';
 import { StudioIcon } from '../studio/StudioIcon';
+import { toast } from '../Toast';
 
-export interface Presence { minutes: number; activeNow: number; userIds: string[]; designers: number }
+export interface Presence {
+  minutes: number; activeNow: number; userIds: string[]; designers: number;
+  /** 0199: who of the studio set Busy or Away, and what this person set. A person marked either is not in userIds. */
+  busy: string[]; away: string[]; me: 'available' | 'busy' | 'away';
+}
+
+/** A person's own status, set here and read back by every studio page that shows people (0199). */
+function MyStatus({ initial }: { initial: Presence['me'] }): React.ReactElement {
+  const [value, setValue] = useState<Presence['me']>(initial);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setValue(initial); }, [initial]);
+  return (
+    <span title="Your status, as the studio sees it" data-testid="s7-my-status-wrap">
+      <i className={`sv-d sv-${value === 'available' ? 'active' : value}`} />
+      <select aria-label="My status" value={value} disabled={busy} data-testid="s7-my-status"
+        style={{ border: 0, background: 'transparent', font: 'inherit', padding: 0 }}
+        onChange={(e) => {
+          const next = e.target.value as Presence['me'];
+          const was = value;
+          setValue(next);
+          setBusy(true);
+          void people<{ presence: string }>('PUT', '/api/people/presence', { presence: next }).then((r) => {
+            if (!r.ok) { setValue(was); toast(r.error); } else toast(next === 'available' ? 'You are available' : next === 'busy' ? 'You are marked Busy' : 'You are marked Unavailable');
+          }).finally(() => setBusy(false));
+        }}>
+        <option value="available">Available</option>
+        <option value="busy">Busy</option>
+        <option value="away">Unavailable</option>
+      </select>
+    </span>
+  );
+}
 
 /**
  * Who of this studio is active now, read once and again every minute while the page is open.
@@ -73,7 +105,8 @@ export function CommunityHead({ view, presence, guest = false }: { view: Communi
           ))}
         </div>
         {guest ? null : <div className="sv-cu-on">
-          <span title={`Signed in and used the studio in the last ${presence?.minutes ?? 5} minutes`} data-testid="s7-active-now">
+          {presence === null ? null : <MyStatus initial={presence.me} />}
+          <span title={`Signed in and used the studio in the last ${presence?.minutes ?? 5} minutes, and not marked Busy or Unavailable`} data-testid="s7-active-now">
             <i className="sv-d sv-active" />{presence === null ? 'Active now' : `${presence.activeNow} active now`}
           </span>
           <span title="Published portfolios in the Designer directory" data-testid="s7-designers">

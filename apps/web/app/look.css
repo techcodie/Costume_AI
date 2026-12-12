@@ -3903,3 +3903,20 @@ p.streg__alert { padding-left: 12px; }
  *
  * @prefix pay
  */
+
+/* ══ Fabric library (0196) ══
+ * preview36's fabric supplier card: a supplier's materials with a price per unit, each added to a
+ * costume's costing in the open production. Rendered by components/FabricLibrary.tsx on a supplier's page.
+ *
+ * @prefix fablib
+ */
+.fablib__list { list-style: none; margin: 10px 0; padding: 0; border-top: 1px solid var(--rule-soft); }
+.fablib__row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 9px 0;
+  border-bottom: 1px solid var(--rule-soft);
+}
+.fablib__name { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.fablib__add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.fablib__qty { width: 72px; }
+.fablib__new { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin-top: 12px; }
+.fablib__new .tprof__field { flex: 1 1 150px; min-width: 0; }

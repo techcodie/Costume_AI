@@ -9,6 +9,7 @@
  * Portals:
  *   GET  /v1/portal/house                                  houses you are linked to, their productions and counts
  *   POST /v1/portal/house/proposals/:projectId             {decision: accepted|declined}
+ *   POST /v1/portal/house/proposals/:projectId/downloaded  the house saved or printed it (0200)
  *   GET  /v1/portal/cast                                   your productions as cast, with counts
  *   GET  /v1/portal/cast/:projectId                        the characters you play, their scenes, co-stars, your size chart
  *   GET  /v1/portal/cast/:projectId/scenes/:sceneKey       the scene, your looks there, co-stars' looks
@@ -288,6 +289,21 @@ export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper,
       summary: decision === 'accepted' ? 'The production house accepted the proposal' : 'The production house declined the proposal',
     }, request);
     return { status: decision };
+  }));
+
+  /*
+   * 0200: the house pressed "Print or save as PDF" on the sent proposal (sir's "downloaded"). Counted only
+   * for the production's house and only for a proposal that was sent; anybody else's print is answered
+   * `counted: false` and changes nothing, so the studio printing its own proposal never reads as the house.
+   */
+  app.post('/v1/portal/house/proposals/:projectId/downloaded', orgRoute(async ({ tx, membership, request }) => {
+    const { projectId } = request.params as { projectId: string };
+    if (!UUID.test(projectId)) return { counted: false };
+    const [link] = await tx`select 1 from project_members where project_id = ${projectId}::uuid and user_id = ${membership.userId}::uuid and role = 'production_house'`;
+    if (link === undefined) return { counted: false };
+    const done = await tx<{ n: number }[]>`update proposals set download_count = download_count + 1, last_downloaded_at = now()
+      where project_id = ${projectId}::uuid and status in ('sent', 'accepted', 'declined') returning download_count as n`;
+    return done.length === 0 ? { counted: false } : { counted: true, downloads: done[0]?.n ?? 0 };
   }));
 
   /* ── the cast's portal ── */

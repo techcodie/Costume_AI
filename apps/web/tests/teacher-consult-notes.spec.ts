@@ -242,6 +242,54 @@ test('the Notepad (his 4 December design): typed and tagged from the studio, sho
   expect(await withOwner((sql) => sql`select 1 from notepad_notes where id = ${second}::uuid`)).toHaveLength(0);
 });
 
+/** One transparent pixel, a real PNG: the studio checks a picture's first bytes, so a name alone is not one. */
+const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+
+test('the Notepad’s "Attach a file" (0201): a picture is uploaded and kept on the note, opened from it, counted on its card, and taken off', async ({ page, context }) => {
+  const org = await seedOrg('notepad-files');
+  await useSession(context, org);
+  const note = await withOwner(async (sql) => (await sql<{ id: string }[]>`
+    insert into notepad_notes (org_id, user_id, title, body, format) values (${org.orgId}::uuid, ${org.userId}::uuid, 'Swatches', 'The indigo batch.', 'bullets') returning id`)[0]?.id ?? '');
+  await page.goto(`/notes?note=${note}`);
+  await expect(page.getByTestId('note-editor')).toHaveAttribute('data-note', note);
+  await page.getByTestId('note-tab-in').click();
+  await expect(page.getByTestId('note-file')).toHaveCount(0);
+
+  const [attached] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === `/api/notes/${note}/files`),
+    page.getByTestId('note-file-input').setInputFiles({ name: 'swatch.png', mimeType: 'image/png', buffer: PIXEL }),
+  ]);
+  expect(attached.status()).toBe(200);
+  await expect(page.getByTestId('note-files-said')).toHaveText('swatch.png attached.');
+  await expect(page.getByTestId('note-file')).toHaveCount(1);
+  await expect(page.getByTestId('note-file-open')).toHaveText('swatch.png');
+  // Read back from the rows: the studio's file, uploaded by the author, and the note's link to it.
+  const [link] = await withOwner((sql) => sql<{ file_id: string; name: string; kind: string; by: string }[]>`
+    select nf.file_id, f.original_name as name, f.kind, f.created_by as by
+    from notepad_note_files nf join org_files f on f.id = nf.file_id where nf.note_id = ${note}::uuid`);
+  expect(link).toMatchObject({ name: 'swatch.png', kind: 'picture', by: org.userId });
+  await expect(page.locator(`[data-testid="note-file"][data-file="${link?.file_id ?? ''}"]`)).toHaveCount(1);
+  // The card says how many.
+  await expect(page.locator(`[data-testid="note-row"][data-note="${note}"]`).getByTestId('note-files-count')).toHaveText('1 file');
+
+  // Opened: a new tab on the stored file's signed address.
+  const [tab] = await Promise.all([page.waitForEvent('popup'), page.getByTestId('note-file-open').click()]);
+  await expect.poll(() => tab.url()).toContain('X-Amz-Signature');
+  await tab.close();
+
+  // Taken off: the note's link goes, the studio's file stays.
+  const [removed] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'DELETE' && new URL(r.url()).pathname === `/api/notes/${note}/files/${link?.file_id ?? ''}`),
+    page.getByTestId('note-file-remove').click(),
+  ]);
+  expect(removed.status()).toBe(200);
+  await expect(page.getByTestId('note-file')).toHaveCount(0);
+  await expect(page.getByTestId('note-files-said')).toHaveText('swatch.png taken off the note.');
+  await expect(page.locator(`[data-testid="note-row"][data-note="${note}"]`).getByTestId('note-files-count')).toHaveCount(0);
+  expect(await withOwner((sql) => sql`select 1 from notepad_note_files where note_id = ${note}::uuid`)).toHaveLength(0);
+  expect(await withOwner((sql) => sql`select 1 from org_files where id = ${link?.file_id ?? ''}::uuid`)).toHaveLength(1);
+});
+
 /** A stand-in for the browser's speech recognition: the test says what was heard. */
 interface HeardEvent { resultIndex: number; results: { isFinal: boolean; 0: { transcript: string } }[] }
 interface StandIn { onresult: ((e: HeardEvent) => void) | null }

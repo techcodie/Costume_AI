@@ -49,6 +49,7 @@ import { RecordNote } from './RecordNote';
 import { ServerImage } from './ServerMedia';
 import { hrefFor } from '../lib/entities';
 import { ProposalPages } from './proposal/ProposalPages';
+import { printCounted } from '../lib/proposal-print';
 
 /* ── dates: read on the client after it mounts, so the server's clock and
       time zone never disagree with the reader's ── */
@@ -269,7 +270,7 @@ export function ProposalSheet({ data }: { data: ProposalData }): React.ReactElem
     return (
       <main className="print-sheet pvw__sheet prop__sheet" data-testid="proposal-sheet" data-edited="true">
         <div className="pvw__sheet-bar no-print">
-          <button type="button" className="button button--primary" onClick={() => window.print()}>Print or save as PDF</button>
+          <button type="button" className="button button--primary" onClick={() => printCounted(data.project.id)} data-testid="proposal-sheet-print">Print or save as PDF</button>
           <a className="button button--ghost" href={`/designer/proposal?project=${encodeURIComponent(data.project.id)}&tab=prep`}>Back to the proposal</a>
         </div>
         <ProposalPages pages={edited.body} images={images} watermark={edited.watermark} />
@@ -283,7 +284,7 @@ export function ProposalSheet({ data }: { data: ProposalData }): React.ReactElem
   return (
     <main className="print-sheet pvw__sheet prop__sheet" data-testid="proposal-sheet">
       <div className="pvw__sheet-bar no-print">
-        <button type="button" className="button button--primary" onClick={() => window.print()}>Print or save as PDF</button>
+        <button type="button" className="button button--primary" onClick={() => printCounted(data.project.id)} data-testid="proposal-sheet-print">Print or save as PDF</button>
         <a className="button button--ghost" href={hrefFor('production', data.project.id, { view: 'proposal' })}>Back to the proposal</a>
       </div>
       <ProposalDocument data={data} kept={kept} edit={null} />

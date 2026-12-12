@@ -26,6 +26,8 @@ export interface EditDoc {
   gstMode: GstMode; roundOff: boolean; shipLabel: string; ship: string; discount: string; notes: string; terms: string;
   bankAccountName: string; bankBranch: string; bankAccountNumber: string; bankIfsc: string; bankUpi: string;
   template: 'reg' | 'red' | 'min'; status: 'draft' | 'sent';
+  /** A credit or debit note's invoice, by id ('' = none). Saved by its own route after the document (0198). */
+  against: string;
 }
 
 const s = (v: string | null | undefined): string => v ?? '';
@@ -43,7 +45,7 @@ export function newDoc(type: DocType, data: LedgerRead): { doc: EditDoc; lines: 
       gstMode: 'intra', roundOff: true, shipLabel: last?.shipLabel ?? 'Shipping & handling', ship: '0', discount: '0',
       notes: s(last?.notes), terms: s(last?.terms), bankAccountName: s(last?.bank.accountName), bankBranch: s(last?.bank.branch),
       bankAccountNumber: s(last?.bank.accountNumber), bankIfsc: s(last?.bank.ifsc), bankUpi: s(last?.bank.upi),
-      template: last?.template ?? 'reg', status: 'draft',
+      template: last?.template ?? 'reg', status: 'draft', against: '',
     },
     lines: [blankLine()],
   };
@@ -57,7 +59,7 @@ export function editOf(d: Doc): { doc: EditDoc; lines: EditLine[] } {
       partyAddress: s(d.partyAddress), partyGstin: s(d.partyGstin), gstMode: d.gstMode, roundOff: d.roundOff, shipLabel: s(d.shipLabel),
       ship: rupees(d.shipMinor), discount: rupees(d.discountMinor), notes: s(d.notes), terms: s(d.terms),
       bankAccountName: s(d.bank.accountName), bankBranch: s(d.bank.branch), bankAccountNumber: s(d.bank.accountNumber),
-      bankIfsc: s(d.bank.ifsc), bankUpi: s(d.bank.upi), template: d.template, status: d.status,
+      bankIfsc: s(d.bank.ifsc), bankUpi: s(d.bank.upi), template: d.template, status: d.status, against: d.against?.id ?? '',
     },
     lines: d.lines.length === 0 ? [blankLine()] : d.lines.map((l) => ({
       key: mintKey(), name: s(l.name), hsn: s(l.hsn), description: s(l.description), quantity: String(l.quantity), unit: s(l.unit),
@@ -108,7 +110,11 @@ export function bodyOf(doc: EditDoc, lines: readonly EditLine[]): Record<string,
 
 /* ── his live preview ─────────────────────────────────────────────────────── */
 
-export function Preview({ doc, lines, seller }: { doc: EditDoc; lines: readonly EditLine[]; seller: LedgerRead['seller'] }): React.ReactElement {
+export function Preview({ doc, lines, seller, against = null }: {
+  doc: EditDoc; lines: readonly EditLine[]; seller: LedgerRead['seller'];
+  /** The invoice a note corrects, as GST asks the note to print it. */
+  against?: { typeName: string; number: string; issuedOn: string } | null;
+}): React.ReactElement {
   const T = TYPES[doc.type];
   const { totals: t, shown } = figures(doc, lines);
   const sales = T.side === 'sales';
@@ -145,6 +151,7 @@ export function Preview({ doc, lines, seller }: { doc: EditDoc; lines: readonly 
           <div><b>Date</b> {fd(doc.issuedOn)}</div>
           {doc.type !== 'credit' && doc.type !== 'debit' ? <div><b>{doc.type === 'quote' ? 'Valid till' : 'Due'}</b> {fd(doc.dueOn === '' ? null : doc.dueOn)}</div> : null}
           {doc.reference.trim() === '' ? null : <div><b>Ref</b> {doc.reference}</div>}
+          {against === null ? null : <div data-testid="s7-bill-preview-against"><b>Against</b> {against.typeName} {against.number} of {fd(against.issuedOn)}</div>}
         </div>
       </div>
       <div className={b('bill')}>
@@ -235,11 +242,75 @@ function Acc({ title, children, id }: { title: string; children: React.ReactNode
   );
 }
 
-export function Editor({ data, start, ro, onBack, onSave, onDelete }: {
+/**
+ * Payments on a saved tax invoice or purchase invoice: the ones matched from a bank statement line and the
+ * ones recorded by hand (cash, a cheque, a transfer with no statement imported). It reads the SAVED document,
+ * so what it shows is the server's paid and balance, never the form's unsaved figures.
+ */
+function Payments({ saved, ro, today, onPay, onUnpay }: {
+  saved: Doc; ro: boolean; today: string;
+  onPay: (id: string, amountMinor: number, paidOn: string) => Promise<boolean>;
+  onUnpay: (paymentId: string) => Promise<void>;
+}): React.ReactElement {
+  const [amount, setAmount] = useState(rupees(saved.balanceMinor));
+  const [paidOn, setPaidOn] = useState(today);
+  const [busy, setBusy] = useState(false);
+  const owed = saved.balanceMinor > 0;
+  const minorIn = toMinor(amount);
+  const why = saved.status === 'draft' ? 'A draft is not owed yet; save it as sent first.'
+    : !owed ? 'Paid in full.'
+    : Number.isNaN(minorIn) || minorIn <= 0 ? 'Give an amount above zero.'
+    : minorIn > saved.balanceMinor ? `That is more than the ${money(saved.balanceMinor)} still owed.`
+    : paidOn === '' ? 'Give the day it was paid.' : null;
+  return (
+    <div className={b('bx', 'card')} data-testid="s7-bill-payments">
+      <h4>Payments<small>Matched from a bank statement, or recorded by hand for cash, a cheque or a transfer</small></h4>
+      <div className={b('fg', 'c2')}>
+        <div><small style={{ color: 'var(--obl-mut)' }}>Paid</small><div><b data-testid="s7-bill-paid">{money(saved.paidMinor)}</b></div></div>
+        <div><small style={{ color: 'var(--obl-mut)' }}>Still owed</small><div><b data-testid="s7-bill-balance">{money(saved.balanceMinor)}</b></div></div>
+      </div>
+      {saved.payments.length === 0 ? <p style={{ color: 'var(--obl-mut)', margin: '8px 0' }} data-testid="s7-bill-nopay">No payment recorded yet.</p> : (
+        <div style={{ marginTop: 8 }}>
+          {saved.payments.map((p) => (
+            <div key={p.id} data-testid="s7-bill-payment" data-payment={p.id} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '4px 0', borderTop: '1px solid var(--obl-bx2)' }}>
+              <span className={b('mono')}>{fd(p.paidOn)}</span>
+              <b>{money(p.amountMinor)}</b>
+              <span style={{ color: 'var(--obl-mut)', flex: 1 }}>{p.bankLineId === null ? 'Recorded by hand' : 'From a bank statement line'}</span>
+              {p.bankLineId === null ? (
+                <button type="button" className={b('btn', 'sec2')} disabled={ro || busy} data-testid="s7-bill-unpay"
+                  onClick={() => { setBusy(true); void onUnpay(p.id).finally(() => setBusy(false)); }}>Remove</button>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      )}
+      {saved.status === 'sent' && owed ? (
+        <div className={b('fg', 'c2')} style={{ marginTop: 8 }}>
+          <label className={b('f')}>Amount received (₹)<input className={b('in')} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} data-testid="s7-bill-payamount" /></label>
+          <label className={b('f')}>Paid on<input className={b('in')} type="date" value={paidOn} max={today} onChange={(e) => setPaidOn(e.target.value)} data-testid="s7-bill-payon" /></label>
+        </div>
+      ) : null}
+      {why === null ? null : <p style={{ color: 'var(--obl-mut)', margin: '6px 0 0' }} data-testid="s7-bill-paywhy">{why}</p>}
+      {saved.status === 'sent' && owed ? (
+        <button type="button" className={b('btn')} style={{ marginTop: 8 }} disabled={ro || busy || why !== null} data-testid="s7-bill-pay"
+          onClick={() => {
+            setBusy(true);
+            void onPay(saved.id, minorIn, paidOn).then((ok) => { if (ok) setAmount('0'); }).finally(() => setBusy(false));
+          }}>Record payment</button>
+      ) : null}
+    </div>
+  );
+}
+
+export function Editor({ data, start, ro, onBack, onSave, onDelete, onPay, onUnpay }: {
   data: LedgerRead; start: { doc: EditDoc; lines: EditLine[] }; ro: boolean;
   onBack: () => void;
-  onSave: (doc: EditDoc, lines: EditLine[], markSent: boolean) => Promise<void>;
+  /** 'email' saves, then mails the document to the party's e-mail (which marks it sent). */
+  onSave: (doc: EditDoc, lines: EditLine[], mode: 'draft' | 'sent' | 'email') => Promise<void>;
   onDelete: (id: string) => Promise<void>;
+  /** A payment recorded by hand on the saved document; true when it was recorded. */
+  onPay: (id: string, amountMinor: number, paidOn: string) => Promise<boolean>;
+  onUnpay: (paymentId: string) => Promise<void>;
 }): React.ReactElement {
   const [doc, setDoc] = useState<EditDoc>(start.doc);
   const [lines, setLines] = useState<EditLine[]>(start.lines);
@@ -249,6 +320,7 @@ export function Editor({ data, start, ro, onBack, onSave, onDelete }: {
   const directory: Party[] = sales ? data.parties.customers : data.parties.suppliers;
   const products: Product[] = data.products.filter((p) => p.name !== null);
   const { totals: t } = figures(doc, lines);
+  const againstDoc = doc.against === '' ? undefined : data.documents.find((x) => x.id === doc.against);
   const set = <K extends keyof EditDoc>(k: K, v: EditDoc[K]): void => setDoc((d) => ({ ...d, [k]: v }));
   const setLine = (key: string, field: keyof EditLine, v: string): void => setLines((ls) => ls.map((l) => {
     if (l.key !== key) return l;
@@ -296,9 +368,9 @@ export function Editor({ data, start, ro, onBack, onSave, onDelete }: {
     if (h !== undefined) setBoxH(h * scale + 28);
   }, [doc, lines, scale]);
 
-  const save = async (markSent: boolean): Promise<void> => {
+  const save = async (mode: 'draft' | 'sent' | 'email'): Promise<void> => {
     setSaving(true);
-    await onSave({ ...doc, status: markSent ? 'sent' : doc.status }, lines, markSent);
+    await onSave({ ...doc, status: mode === 'sent' ? 'sent' : doc.status }, lines, mode);
     setSaving(false);
   };
   const party = (field: 'partyName' | 'partyPerson' | 'partyEmail' | 'partyPhone' | 'partyGstin', label: string, ph?: string): React.ReactElement => (
@@ -318,8 +390,11 @@ export function Editor({ data, start, ro, onBack, onSave, onDelete }: {
         {doc.id === null ? null : (
           <button type="button" className={b('btn', 'sec2')} disabled={ro || saving} data-testid="s7-bill-delete" onClick={() => { if (doc.id !== null) void onDelete(doc.id); }}>Delete</button>
         )}
-        <button type="button" className={b('btn', 'sec2')} disabled={ro || saving} data-testid="s7-bill-savedraft" onClick={() => { void save(false); }}>Save draft</button>
-        <button type="button" className={b('btn')} disabled={ro || saving} data-testid="s7-bill-savesent" onClick={() => { void save(true); }}>Save &amp; mark sent</button>
+        <button type="button" className={b('btn', 'sec2')} disabled={ro || saving} data-testid="s7-bill-savedraft" onClick={() => { void save('draft'); }}>Save draft</button>
+        <button type="button" className={b('btn', 'sec2')} disabled={ro || saving} data-testid="s7-bill-savesent" onClick={() => { void save('sent'); }}>Save &amp; mark sent</button>
+        <button type="button" className={b('btn')} disabled={ro || saving || doc.partyEmail.trim() === ''} data-testid="s7-bill-saveemail"
+          title={doc.partyEmail.trim() === '' ? 'Add the party’s e-mail to send it' : `Save, then e-mail it to ${doc.partyEmail.trim()}`}
+          onClick={() => { void save('email'); }}>Save &amp; e-mail</button>
       </div>
       <div className={b('ed')}>
         <div>
@@ -331,6 +406,17 @@ export function Editor({ data, start, ro, onBack, onSave, onDelete }: {
               <label className={b('f')}>Due date<input className={b('in')} type="date" value={doc.dueOn} onChange={(e) => set('dueOn', e.target.value)} data-testid="s7-bill-due" /></label>
               <label className={b('f')}>Reference / PO<input className={b('in')} value={doc.reference} placeholder="Optional" onChange={(e) => set('reference', e.target.value)} /></label>
             </div>
+            {doc.type === 'credit' || doc.type === 'debit' ? (
+              <label className={b('f')} style={{ marginTop: 8 }}>{doc.type === 'credit' ? 'Against tax invoice' : 'Against purchase invoice'}
+                <select className={b('in')} value={doc.against} onChange={(e) => set('against', e.target.value)} data-testid="s7-bill-against">
+                  <option value="">Not named yet</option>
+                  {/* A sent invoice of the matching kind, dated on or before this note; the one already named stays listed. */}
+                  {data.documents.filter((x) => x.id === doc.against || (x.type === (doc.type === 'credit' ? 'invoice' : 'purchase') && x.status === 'sent' && x.issuedOn <= doc.issuedOn && x.id !== doc.id))
+                    .map((x) => <option key={x.id} value={x.id}>{x.number} · {fd(x.issuedOn)} · {x.partyName ?? '—'} · {money(x.totals.grandMinor)}</option>)}
+                </select>
+                <small style={{ color: 'var(--obl-mut)' }}>Under GST a note carries the number and date of the invoice it corrects.</small>
+              </label>
+            ) : null}
           </div>
           <div className={b('bx', 'card')}>
             <h4>Seller / Company<small>Filled from your workspace profile · editable for this document only</small></h4>
@@ -420,6 +506,12 @@ export function Editor({ data, start, ro, onBack, onSave, onDelete }: {
               ))}
             </div>
           </div>
+          {(() => {
+            const saved = doc.id === null ? undefined : data.documents.find((x) => x.id === doc.id);
+            return saved !== undefined && (saved.type === 'invoice' || saved.type === 'purchase')
+              ? <Payments key={`${saved.id}:${saved.balanceMinor}`} saved={saved} ro={ro} today={data.today} onPay={onPay} onUnpay={onUnpay} />
+              : null;
+          })()}
           <div className={b('tot')}>
             <div><small>Subtotal</small><b data-testid="s7-bill-sub">{money(t.subMinor)}</b></div>
             <div><small>Tax</small><b data-testid="s7-bill-tax">{money(t.taxMinor)}</b></div>
@@ -434,7 +526,7 @@ export function Editor({ data, start, ro, onBack, onSave, onDelete }: {
           </div>
           <div className={b('pvbox')} ref={boxRef} style={boxH === null ? undefined : { height: boxH }}>
             <div className={b('pvs')} ref={pageRef} style={{ transform: `scale(${scale})` }}>
-              <Preview doc={doc} lines={lines} seller={data.seller} />
+              <Preview doc={doc} lines={lines} seller={data.seller} against={againstDoc === undefined ? null : againstDoc} />
             </div>
           </div>
         </div>

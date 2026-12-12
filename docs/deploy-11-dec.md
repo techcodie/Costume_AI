@@ -1,6 +1,6 @@
 # Putting everything up to 11 December on the live site (costumedesigner.live)
 
-For the next deploy. It takes the live site from main `96abb157` (PR #69, switched on 9 December) to the main that holds PR #70 to PR #76. **It replaces `deploy-10-dec.md`**, which was never run: everything that runbook put live is included here.
+For the next deploy. It takes the live site from main `96abb157` (PR #69, switched on 9 December) to the main that holds PR #70 to PR #77. **It replaces `deploy-10-dec.md`**, which was never run: everything that runbook put live is included here.
 
 What goes live:
 
@@ -38,6 +38,14 @@ What goes live:
   - Roles shows a guest where each role starts, without links into the studio's own pages.
   - The CMS Menus page opens on its first tab for every admin.
   - AI Research says the passages it found still stand when written answers are off.
+- **From 12 December (PR #77), the last open items, six new migrations:**
+  - **Fabric Library:** a fabric supplier's page lists the materials it sells with a price per unit, and Add to costing puts one on a costume's budget (0196).
+  - **Billing:** Save & e-mail sends an invoice to the party; a payment can be recorded by hand (cash, cheque, transfer); a credit or debit note names the invoice it corrects, prints it, and keeps that invoice from being deleted (0198).
+  - **CMS ▸ Approvals ▸ Forum:** hide a Global forum post or reply, or show it again, each with a reason (0197).
+  - **Busy and Away:** "My status" in the Community head; people marked Busy or Unavailable show it instead of "Active now" (0199).
+  - **Proposals:** the production house's "Open the proposal" link (in the mail, and now in its workspace) opens the proposal as it was sent. Before this it said "This production could not be read." Its "Print or save as PDF" counts as a download, shown on Send proposal's Sent list (0200).
+  - **Notepad ▸ Attach a file:** a picture, document or recording kept on a note, opened from it, at most ten (0201).
+  - A fit card of another production offers the switch; "Find designers in {city}" opens the directory on that city; Track orders opens each purchase order.
 
 Run every server command in hPanel ▸ VPS ▸ Browser terminal; this Mac cannot reach the server.
 
@@ -46,24 +54,24 @@ Run every server command in hPanel ▸ VPS ▸ Browser terminal; this Mac cannot
 - The build runs in the background. Step 6 refuses to switch until the build has finished cleanly.
 - Paste the build block **once only**.
 
-**Rehearsed on 11 December.**
+**Rehearsed again on 12 December, on the code of PR #77 (`4c0945a6`).**
 1. A fresh database was built on this Mac by the code that is live (`96abb157`), with the designer, student and role demo sign-ins made the same way.
 2. The new code then ran on it twice, step by step as below. These are the commands' own lines:
 
 | | Live code | New code, first run | New code, second run |
 |---|---|---|---|
-| Migrations | `applied 187 migration(s)` | `applied 8 migration(s)` | `applied 0 migration(s)` |
+| Migrations | `applied 187 migration(s)` | `applied 14 migration(s)` | `applied 0 migration(s)` |
 | Exit codes (migrate, designer demo, student demo, roles demo) | every one 0 | every one 0 | every one 0 |
-| Row count of every table (367) | — | — | none changed |
+| Row count of every table (369) | — | — | none changed |
 
 Where a step quotes output, that is what the rehearsal printed.
 
 ## Before you start
 
-- **Merge PR #76 first.** The server clones `main`.
+- **Merge PR #77 first.** The server clones `main`.
 - **No new packages.** The lockfile and every `package.json` are unchanged since `96abb157`.
 - **No new setting is needed to deploy.** Step 11 adds the optional ones (AI, Razorpay, Pinterest) when sir has them. Until then those features say plainly that they are not set up.
-- **The database needs 8 migrations.** Six only add tables, checks and functions. Two change rows that already exist:
+- **The database needs 14 migrations.** Twelve only add tables, columns, checks and functions. Two change rows that already exist:
 
   | | What it does |
   |---|---|
@@ -75,6 +83,12 @@ Where a step quotes output, that is what the rehearsal printed.
   | `0193` | Pinterest on reference boards (new tables, new columns) |
   | `0194` | Lets the free providers' health check and speech jobs be recorded (widens two checks) |
   | `0195` | Turns on the twelve breakdown categories that said SOON. **Changes 12 rows** of the category list |
+  | `0196` | A supplier's materials and prices (new table) |
+  | `0197` | The CMS can hide and show forum posts and replies (functions only) |
+  | `0198` | A note names the invoice it corrects (new column on billing documents, empty on every row) |
+  | `0199` | Busy and Away (new column on people, empty on every row: everybody starts Available) |
+  | `0200` | Proposal downloads (two new columns on proposals: a count that starts at 0, and a date that starts empty) |
+  | `0201` | Files on a note (new table) |
 
   **`0192` changes two things:**
   - **Every sample-data studio** (`source = 'demo'`, not paying through Razorpay) moves to **Production House, active**, so the demos never meet a limit. Rehearsal: 12 of 12 demo studios moved from a Studio trial to Production House, active.
@@ -130,7 +144,7 @@ git -C app-new log --oneline -1
 git -C app-new status --short | wc -l
 ```
 
-**When it worked:** the second-to-last line ends in `(#76)`, and the last line is `0`.
+**When it worked:** the second-to-last line ends in `(#77)`, and the last line is `0`.
 
 ## 4 · Start the build, ONCE
 
@@ -194,7 +208,7 @@ fi
 ```
 
 **When it worked:**
-- The first line is exactly what the rehearsal printed: `applied 8 migration(s): 0188_video_analysis_curation.sql, 0189_look_studio.sql, 0190_consult_bookings.sql, 0191_student_registrations.sql, 0192_payments_complete.sql, 0193_pinterest_boards.sql, 0194_free_providers.sql, 0195_element_categories_enabled.sql`
+- The first line is: `applied 14 migration(s): 0188_video_analysis_curation.sql, 0189_look_studio.sql, 0190_consult_bookings.sql, 0191_student_registrations.sql, 0192_payments_complete.sql, 0193_pinterest_boards.sql, 0194_free_providers.sql, 0195_element_categories_enabled.sql, 0196_vendor_materials.sql, 0197_forum_moderation.sql, 0198_note_against_invoice.sql, 0199_people_presence.sql, 0200_proposal_downloads.sql, 0201_note_files.sql`
 - Both processes are `online`, and you see `web 200` and `api 200`.
 - `the old folder is app-prev-…`. **Note that name**; step 13 needs it.
 
@@ -353,7 +367,7 @@ pm2 restart costume-api costume-web
 sleep 15; pm2 ls | grep costume
 ```
 
-**When it worked:** `copied 8 migration files`, `UPDATE N` (or a few more), and both processes `online`.
+**When it worked:** `copied 14 migration files`, `UPDATE N` (or a few more), and both processes `online`.
 
 The demo studios stay on Production House, which the old code knows.
 

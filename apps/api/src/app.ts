@@ -37,6 +37,8 @@ import { registerCharacters } from './routes/characters.js';
 import { registerCostumes } from './routes/costumes.js';
 // PROPOSAL — the tailor network. Migration 0072.
 import { registerVendors } from './routes/vendors.js';
+import { registerLedgerMail, registerLedgerNotes, registerLedgerPayments } from './routes/ledger-mail.js';
+import { registerVendorMaterials } from './routes/vendor-materials.js';
 // PROPOSAL — actors and families. Migration 0091.
 import { registerPerformers } from './routes/performers.js';
 import { registerBody } from './routes/body.js';
@@ -982,6 +984,9 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   // Sir's 7 December Operations (0176): his Inventory sheet and his Billing & Expenses app.
   registerCatalogue(app, orgRoute);
   registerLedger(app, orgRoute);
+  registerLedgerMail(app, orgRoute, options.mail != null);
+  registerLedgerPayments(app, orgRoute);
+  registerLedgerNotes(app, orgRoute);
   registerCharacterProfiles(app, orgRoute, storage);
   registerStudents(app, orgRoute, storage);
   // Sir's 10 December "Register as Student": a student's registration with their studio, and its approval (0191).
@@ -1005,6 +1010,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerSpend(app, orgRoute);
   // PROPOSAL — the tailor network. Migration 0072.
   registerVendors(app, orgRoute);
+  registerVendorMaterials(app, orgRoute);
   // PROPOSAL — actors and families: sizes that outlive one production. Migration 0091.
   registerPerformers(app, orgRoute);
   // PROPOSAL — the body, reached from a person: Update 5, Prompt 14, migration 0131.
@@ -1088,7 +1094,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   // preview36 completion: the productions a person is on, so a guest's pages can name theirs.
   registerPortalProductions(app, orgRoute);
   // preview36 completion: one production as its production house reads it — team, scenes, characters, script.
-  registerPortalHouse(app, orgRoute);
+  registerPortalHouse(app, orgRoute, storage);
   registerPublicBoards(app, orgRoute);
   registerImports(app, orgRoute);
   registerProductionRecords(app, orgRoute, storage);

@@ -189,6 +189,55 @@ describe('the house portal', () => {
       await owner`delete from proposals where project_id = ${ids.project}::uuid`;
     }
   });
+
+  it('counts the house saving or printing a sent proposal (0200); a draft, and anybody but the house, count nothing', async () => {
+    await owner`insert into proposals (org_id, project_id, status, created_by) values (${ORG}, ${ids.project}::uuid, 'draft', ${users['designer'] ?? ''}::uuid)`;
+    const url = `/v1/portal/house/proposals/${ids.project}/downloaded`;
+    const count = async (): Promise<number> =>
+      (await owner<{ n: number }[]>`select download_count as n from proposals where project_id = ${ids.project}::uuid`)[0]?.n ?? -1;
+    try {
+      expect((await call('house', 'POST', url)).json()).toEqual({ counted: false });
+      await owner`update proposals set status = 'sent', sent_at = now() where project_id = ${ids.project}::uuid`;
+      expect((await call('house', 'POST', url)).json()).toEqual({ counted: true, downloads: 1 });
+      expect((await call('house', 'POST', url)).json()).toEqual({ counted: true, downloads: 2 });
+      // The studio printing its own proposal, and a cast member, are not the house downloading it.
+      expect((await call('designer', 'POST', url)).json()).toEqual({ counted: false });
+      expect((await call('actor', 'POST', url)).json()).toEqual({ counted: false });
+      expect(await count()).toBe(2);
+      const listed = (await call('designer', 'GET', '/v1/proposals/list')).json() as { proposals: { projectId: string; downloads: number }[] };
+      expect(listed.proposals.filter((x) => x.projectId === ids.project).map((x) => x.downloads)).toEqual([2]);
+    } finally {
+      await owner`delete from proposals where project_id = ${ids.project}::uuid`;
+    }
+  });
+
+  it('the house reads the proposal as it was sent, never a draft, and nobody but the house reads it here', async () => {
+    const [p] = await owner<{ id: string }[]>`insert into proposals (org_id, project_id, status, title, body_pages, body_saved_at, created_by)
+      values (${ORG}, ${ids.project}::uuid, 'draft', 'Draft title', ${JSON.stringify(['<p>draft words</p>'])}::text::jsonb, now(), ${users['designer'] ?? ''}::uuid) returning id`;
+    const url = `/v1/portal/house/${ids.project}/proposal`;
+    try {
+      expect((await call('house', 'GET', url)).statusCode).toBe(404);
+      // Sent: the version kept at sending is what the house reads, even after the live row moves on.
+      const sent = { title: 'For VESNA', body: ['<h2>The look</h2><p>Wool, worn.</p>'], watermark: 'CONFIDENTIAL', intro: '', refs: [],
+        timeline: [{ id: 't1', when: 'Week 1', what: 'Fittings', detail: '' }], signingChecks: ['kept by the designer'] };
+      await owner`update proposals set status = 'sent', sent_at = '2026-12-01T10:00:00Z' where id = ${p?.id ?? ''}::uuid`;
+      await owner`insert into proposal_versions (org_id, proposal_id, snapshot, sent_at, created_by)
+        values (${ORG}, ${p?.id ?? ''}::uuid, ${JSON.stringify(sent)}::text::jsonb, '2026-12-01T10:00:00Z', ${users['designer'] ?? ''}::uuid)`;
+      await owner`update proposals set title = 'Changed after sending' where id = ${p?.id ?? ''}::uuid`;
+      const r = await call('house', 'GET', url);
+      expect(r.statusCode).toBe(200);
+      const b = r.json() as Record<string, unknown>;
+      expect(b).toMatchObject({ status: 'sent', sentOn: '2026-12-01', title: 'For VESNA', body: sent.body, watermark: 'CONFIDENTIAL', intro: null,
+        timeline: [{ when: 'Week 1', what: 'Fittings', detail: '' }], images: [], refs: [], refsGone: 0 });
+      expect(JSON.stringify(b)).not.toContain('kept by the designer');
+      // The studio reads its own proposal through its own routes; a cast member is not the house.
+      expect((await call('designer', 'GET', url)).statusCode).toBe(404);
+      expect((await call('actor', 'GET', url)).statusCode).toBe(404);
+    } finally {
+      await owner`delete from proposal_versions where proposal_id = ${p?.id ?? ''}::uuid`;
+      await owner`delete from proposals where project_id = ${ids.project}::uuid`;
+    }
+  });
 });
 
 describe('a shared chart', () => {

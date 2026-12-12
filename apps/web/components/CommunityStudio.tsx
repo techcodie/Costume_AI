@@ -143,12 +143,13 @@ function useEsc(close: () => void): void {
   }, []);
 }
 
-export function CommunityStudio(): React.ReactElement {
+/** `initialQuery`: the About page's "Find designers in {city}" opens the directory already searched for that city. */
+export function CommunityStudio({ initialQuery = '' }: { initialQuery?: string } = {}): React.ReactElement {
   const [data, setData] = useState<Community | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [mine, setMine] = useState<Mine | null>(null);
   const [requests, setRequests] = useState<{ received: Req[]; sent: Req[] } | null>(null);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(initialQuery);
   const [cat, setCat] = useState<Category | 'All'>('All');
   const [avail, setAvail] = useState(false);
   const [onlySaved, setOnlySaved] = useState(false);

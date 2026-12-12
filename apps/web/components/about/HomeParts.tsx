@@ -143,7 +143,7 @@ function HubCard({ hub }: { hub: FilmHub | null }): React.ReactElement {
       <p>{hub.about}</p>
       <div className="sv-hm-tg">{hub.crafts.map((t) => <span key={t} style={{ '--sv-c': hub.colour } as React.CSSProperties}>{t}</span>)}</div>
       <div className="sv-hm-cdf">
-        <Link className="sv-btn sv-dk sv-a" href="/graphic-designers" data-testid="about-hub-find">Find designers in {hub.city}</Link>
+        <Link className="sv-btn sv-dk sv-a" href={`/graphic-designers?q=${encodeURIComponent(hub.city)}`} data-testid="about-hub-find">Find designers in {hub.city}</Link>
         <Link className="sv-btn sv-gh sv-a" href="/discussion" data-testid="about-hub-room">Open a discussion room</Link>
       </div>
     </div>

@@ -9,6 +9,7 @@
  *   GET /v1/portal/house/:projectId/scenes/:sceneKey         one scene: its text, who speaks, their looks for it
  *   GET /v1/portal/house/:projectId/characters/:characterId  one character: their scenes and looks
  *   GET /v1/portal/house/:projectId/script                   the script, every scene, in order
+ *   GET /v1/portal/house/:projectId/proposal                 the proposal as it was sent, with its pictures
  *
  * WHO READS THIS: the production house the production LINKED (D36,
  * `project_members.role = 'production_house'`). Nobody else — not a cast
@@ -36,6 +37,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import type { Membership, OrgTx } from '../org-context.js';
+import type { Storage } from '../storage.js';
 import { sketchOf } from '../look-sketch.js';
 import { awaitingNotes, reviewsFor, scenesOf } from './portals.js';
 
@@ -82,7 +84,7 @@ async function charactersOf(tx: OrgTx, projectId: string): Promise<Character[]> 
 const lookOut = (l: Look) => ({ costumeId: l.costumeId, name: l.name, garments: l.garments });
 const garmentsIn = (looks: readonly Look[]): number => looks.reduce((n, l) => n + l.garments.length, 0);
 
-export function registerPortalHouse(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
+export function registerPortalHouse(app: FastifyInstance, orgRoute: OrgRouteWrapper, storage: Storage): void {
   app.get('/v1/portal/house/:projectId', orgRoute(async ({ tx, membership, request, reply }) => {
     const p = await linkedProduction(tx, membership, (request.params as { projectId: string }).projectId);
     if (p === null) return reply.code(404).send(NOT_FOUND);
@@ -193,6 +195,63 @@ export function registerPortalHouse(app: FastifyInstance, orgRoute: OrgRouteWrap
       })),
       characters: characters.map((c) => ({ id: c.id, name: c.name, garments: garmentsIn(looks.filter((l) => l.characterId === c.id)) })),
       counts: { scenes: scenes.length, characters: characters.length, looks: looks.length, garments: garmentsIn(looks) },
+    };
+  }));
+
+  /*
+   * THE PROPOSAL AS IT WAS SENT. The mail's "Open the proposal" link opens
+   * /projects/:id/proposal/print, and that page reads the studio's own routes —
+   * which a house's guest token does not reach, so the house the proposal was
+   * sent to read "This production could not be read." This answers the house
+   * the version kept at sending (proposal_versions): the document it was sent,
+   * not whatever the studio's records say now. A draft is still the designer's
+   * own, as above. The signing checks are the designer's and are not sent.
+   * Pictures are the production's own board images the pages or references
+   * name, signed for this read; one whose file is gone is said, not dropped.
+   */
+  app.get('/v1/portal/house/:projectId/proposal', orgRoute(async ({ tx, membership, request, reply }) => {
+    const p = await linkedProduction(tx, membership, (request.params as { projectId: string }).projectId);
+    if (p === null) return reply.code(404).send(NOT_FOUND);
+    const [prop] = await tx<{ id: string; status: string; sent_at: Date | null }[]>`
+      select id, status, sent_at from proposals where project_id = ${p.id}::uuid and status in ('sent', 'accepted', 'declined')`;
+    if (prop === undefined) return reply.code(404).send({ error: 'No proposal has been sent for this production yet.' });
+    // A proposal taken back to draft and sent again has two versions; the house holds the one sent last, by its date.
+    const [v] = await tx<{ snapshot: unknown; sent_at: Date }[]>`
+      select snapshot, sent_at from proposal_versions where proposal_id = ${prop.id}::uuid order by sent_at desc, created_at desc, id desc limit 1`;
+    if (v === undefined) return reply.code(404).send({ error: 'The sent proposal was not kept, so it cannot be shown here; ask the studio for a copy.' });
+    const snap = (typeof v.snapshot === 'object' && v.snapshot !== null ? v.snapshot : {}) as Record<string, unknown>;
+    const text = (x: unknown): string | null => (typeof x === 'string' && x.trim() !== '' ? x : null);
+    const body = Array.isArray(snap['body']) ? snap['body'].filter((x): x is string => typeof x === 'string') : [];
+    const refs = Array.isArray(snap['refs']) ? snap['refs'].filter((x): x is string => typeof x === 'string' && UUID.test(x)) : [];
+    const timeline = (Array.isArray(snap['timeline']) ? snap['timeline'] : [])
+      .filter((x): x is Record<string, unknown> => typeof x === 'object' && x !== null)
+      .map((x) => ({ when: text(x['when']) ?? '', what: text(x['what']) ?? '', detail: text(x['detail']) ?? '' }))
+      .filter((x) => x.when !== '' || x.what !== '' || x.detail !== '');
+    const named = new Set(refs);
+    for (const page of body) for (const m of page.matchAll(/data-image="([0-9a-f-]{36})"/gi)) if (m[1] !== undefined && UUID.test(m[1])) named.add(m[1]);
+    const rows = named.size === 0 ? [] : await tx<{ id: string; storage_key: string; note: string | null; board: string }[]>`
+      select i.id, i.storage_key, i.note, b.name as board from moodboard_images i join moodboards b on b.id = i.moodboard_id
+      where i.id = any(${[...named]}::uuid[]) and b.project_id = ${p.id}::uuid`;
+    const images = [];
+    for (const r of rows) {
+      const head = await storage.head(r.storage_key).catch(() => null);
+      images.push({ id: r.id, url: head === null ? null : storage.presignDownload(r.storage_key).url, label: r.note ?? r.board });
+    }
+    const [org] = await tx<{ name: string | null }[]>`select name from orgs where id = ${membership.orgId}::uuid`;
+    return {
+      project: { id: p.id, title: p.title, house: p.house },
+      studio: org?.name ?? null,
+      status: prop.status,
+      sentOn: new Date(v.sent_at).toISOString().slice(0, 10),
+      title: text(snap['title']),
+      body: body.length === 0 ? null : body,
+      watermark: text(snap['watermark']),
+      intro: text(snap['intro']),
+      refs: refs.filter((id) => rows.some((r) => r.id === id)),
+      // A reference whose picture has left its board since: counted, so the sheet says so rather than drop it.
+      refsGone: refs.filter((id) => !rows.some((r) => r.id === id)).length,
+      timeline,
+      images,
     };
   }));
 }

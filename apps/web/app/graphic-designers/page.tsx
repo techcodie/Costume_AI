@@ -24,9 +24,11 @@ export const dynamic = 'force-dynamic';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ request?: string | string[] }> }): Promise<React.ReactElement> {
+export default async function Page({ searchParams }: { searchParams: Promise<{ request?: string | string[]; q?: string | string[] }> }): Promise<React.ReactElement> {
   const session = await readSession();
-  const { request } = await searchParams;
+  const { request, q } = await searchParams;
+  /* "Find designers in {city}" on the About page: the directory opens searched for that city. */
+  const query = typeof q === 'string' ? q.trim().slice(0, 80) : '';
   const asked = typeof request === 'string' && UUID.test(request) ? request : null;
   return (
     <PageShell active="graphic-designers" title={<>Community <em>· Freelancers</em></>} bare={session !== null} keepCrumbs
@@ -36,7 +38,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
           {/* Sir's 7 December Community: this is its Designer directory, under his header and its three tabs. */}
           <CommunityDirectoryHead />
           <div className="s7-dir-body">
-            <CommunityStudio />
+            <CommunityStudio initialQuery={query} />
             {/* First of the older surfaces, where nothing loading above can push it away; it draws nothing when there is no request. */}
             <HireRequests asked={asked} />
             <TalentLibrary />

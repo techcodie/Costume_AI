@@ -7697,6 +7697,7 @@ describe("a production's records (0120): every CHECK refuses its bad row, by nam
     await expectCheckViolation('proposals_intro_usable', prop({ intro: '' }));
     await expectCheckViolation('proposals_sections_known', prop({ sections_off: ['cover', 'gossip'] }));
     await expectCheckViolation('proposals_status_valid', prop({ status: 'lost', sent_at: new Date() }));
+    await expectCheckViolation('proposals_download_count_valid', prop({ download_count: -1 }));
     await expectCheckViolation('proposals_sent_iff', prop({ status: 'sent' }));
     await expectCheckViolation('proposals_sent_iff', prop({ status: 'draft', sent_at: new Date() }));
     await expectCheckViolation('proposals_decided_whole', prop({ status: 'accepted', sent_at: new Date() }));
@@ -15717,6 +15718,25 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        */
       'reference_boards_pinterest_whole', 'reference_board_items_pinterest_pin_whole', 'reference_board_items_generation_whole',
       'reference_board_plans_fields_usable', 'reference_board_plans_name_usable', 'reference_board_plans_prompt_usable',
+      /*
+       * 0196 · a supplier's price list (preview36's Fabric Library). Five.
+       * `name`, `unit`, `price_minor` and `currency` are NOT NULL, so their CHECKs are total.
+       * `vendor_materials_note_usable` names its NULL arm first. One refusal test each below.
+       */
+      'vendor_materials_name_usable', 'vendor_materials_unit_valid', 'vendor_materials_price_in_range',
+      'vendor_materials_currency_shape', 'vendor_materials_note_usable',
+      /*
+       * 0198 · a credit or debit note names the invoice it corrects. One.
+       * `bill_documents_corrects_is_note` opens on `corrects_id IS NULL`, a total arm; `doc_type` is NOT NULL and
+       * `id` is the primary key, so the other arm is total too. Refusal tests below, and NULL accepted on every row.
+       */
+      'bill_documents_corrects_is_note',
+      /*
+       * 0199 · Busy and Away. One. `users_presence_valid` opens on `presence IS NULL` (available), its own arm.
+       */
+      'users_presence_valid',
+      /* 0200 · a proposal's download count. One. `download_count` is NOT NULL, so the CHECK is total. */
+      'proposals_download_count_valid',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
@@ -16865,5 +16885,84 @@ describe("sir's Pinterest mood board wired to Pinterest (0193): an imported pin,
     try { await add(); } catch (error) { caught = error; }
     expect((caught as { code?: string } | undefined)?.code).toBe('23505');
     expect((caught as { constraint_name?: string } | undefined)?.constraint_name).toBe('reference_board_items_pin_once');
+  });
+});
+
+describe("a supplier's price list (0196): a material refuses its bad rows, by name", () => {
+  let n = 0;
+  const material = async (over: Record<string, unknown>) => {
+    n += 1;
+    const [v] = await sql<{ id: string }[]>`insert into vendors (org_id, name, created_by) values (${ORG}, ${`Fabric rig ${n}`}, ${userId}) returning id`;
+    return () => sql`insert into vendor_materials ${sql({
+      org_id: ORG, vendor_id: v?.id ?? '', name: 'Charcoal wool', unit: 'm', price_minor: 380000, currency: 'INR', note: null, created_by: userId, ...over,
+    } as Record<string, unknown> as Record<string, string>)} returning id, vendor_id`;
+  };
+
+  it('refuses an empty or overlong name, a unit a costing line cannot carry, a negative price, a bad currency and a blank note', async () => {
+    await expectCheckViolation('vendor_materials_name_usable', await material({ name: '   ' }));
+    await expectCheckViolation('vendor_materials_name_usable', await material({ name: 'w'.repeat(121) }));
+    await expectCheckViolation('vendor_materials_unit_valid', await material({ unit: 'day' }));
+    await expectCheckViolation('vendor_materials_price_in_range', await material({ price_minor: -1 }));
+    await expectCheckViolation('vendor_materials_currency_shape', await material({ currency: 'inr' }));
+    await expectCheckViolation('vendor_materials_note_usable', await material({ note: '  ' }));
+  });
+
+  it('accepts a whole row and a NULL note, so each refusal above is its CHECK; a second of the same name is refused', async () => {
+    const ok = await material({ note: null });
+    // The vendor is read from the row just inserted, by its own RETURNING, never as "the latest row".
+    const [v] = (await ok()) as unknown as { id: string; vendor_id: string }[];
+    expect(v?.vendor_id).toMatch(/^[0-9a-f-]{36}$/);
+    let caught: unknown;
+    try {
+      await sql`insert into vendor_materials (org_id, vendor_id, name, unit, price_minor, currency, created_by)
+        values (${ORG}, ${v?.vendor_id ?? ''}, ' charcoal WOOL ', 'm', 1, 'INR', ${userId})`;
+    } catch (error) { caught = error; }
+    expect((caught as { code?: string } | undefined)?.code).toBe('23505');
+    expect((caught as { constraint_name?: string } | undefined)?.constraint_name).toBe('vendor_materials_name_once');
+  });
+});
+
+describe('a note names the invoice it corrects (0198)', () => {
+  let n = 0;
+  const bill = async (type: string): Promise<string> => {
+    n += 1;
+    const [row] = await sql<{ id: string }[]>`insert into bill_documents ${sql({
+      org_id: ORG, doc_type: type, number: `NOTE-T-${n}`, issued_on: '2026-12-01', gst_mode: 'intra', round_off: true, ship_minor: 0,
+      discount_minor: 0, template: 'reg', status: 'draft', currency: 'INR', created_by: userId,
+    } as Record<string, unknown> as Record<string, string>)} returning id`;
+    return row?.id ?? '';
+  };
+
+  it('a credit note may name an invoice; an invoice may not name anything, and a note never names itself', async () => {
+    const invoice = await bill('invoice');
+    const credit = await bill('credit');
+    await expect(sql`update bill_documents set corrects_id = ${invoice}::uuid where id = ${credit}::uuid`).resolves.toBeDefined();
+    const other = await bill('invoice');
+    await expectCheckViolation('bill_documents_corrects_is_note', () => sql`update bill_documents set corrects_id = ${invoice}::uuid where id = ${other}::uuid`);
+    await expectCheckViolation('bill_documents_corrects_is_note', () => sql`update bill_documents set corrects_id = id where id = ${credit}::uuid`);
+  });
+
+  it('an invoice a note names cannot be deleted from under it: the foreign key refuses, it does not empty the note', async () => {
+    const invoice = await bill('invoice');
+    const credit = await bill('credit');
+    await sql`update bill_documents set corrects_id = ${invoice}::uuid where id = ${credit}::uuid`;
+    let caught: unknown;
+    try { await sql`delete from bill_documents where id = ${invoice}::uuid`; } catch (error) { caught = error; }
+    expect((caught as { code?: string } | undefined)?.code).toBe('23503');
+    expect((caught as { constraint_name?: string } | undefined)?.constraint_name).toBe('bill_documents_corrects_fk');
+    const [still] = await sql<{ corrects_id: string | null }[]>`select corrects_id from bill_documents where id = ${credit}::uuid`;
+    expect(still?.corrects_id).toBe(invoice);
+  });
+});
+
+describe('a person sets Busy or Away (0199)', () => {
+  it('busy, away and NULL (available) go in; any other word is refused by the CHECK', async () => {
+    const [u] = await sql<{ id: string }[]>`insert into users (email) values (${`presence-${Date.now()}@constraints.test`}) returning id`;
+    const id = u?.id ?? '';
+    for (const p of ['busy', 'away', null]) {
+      await expect(sql`update users set presence = ${p} where id = ${id}::uuid`).resolves.toBeDefined();
+    }
+    await expectCheckViolation('users_presence_valid', () => sql`update users set presence = 'available' where id = ${id}::uuid`);
+    await expectCheckViolation('users_presence_valid', () => sql`update users set presence = '' where id = ${id}::uuid`);
   });
 });

@@ -18,7 +18,9 @@
  *     from the API; his popover listed sample data;
  *   - dictation is the browser's own speech recognition, where the browser has
  *     one; where it has none, the microphone says so and does nothing;
- *   - attaching a file is not here yet: nothing would keep the file;
+ *   - his "Attach a file" (0201): a picture, a document or a recording,
+ *     uploaded the studio's way and kept on the note; the files are listed in
+ *     the side document, opened from there, and the cards say how many;
  *   - kept from the notepad before it: search, a production, mine or team,
  *     pinned first, sharing with the team, and printing.
  */
@@ -27,6 +29,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { StudioIcon } from '../studio/StudioIcon';
+import { fileUrl, uploadFile, type FileKind } from '../../lib/files';
 import {
   NOTE_FORMATS, formatNote, noteFileName, noteMarkdown, noteTitle,
   type NoteBlock, type NoteFormat,
@@ -34,9 +37,11 @@ import {
 
 export type TagKind = 'project' | 'character' | 'moodboard';
 export interface NoteTag { kind: TagKind; id: string; name: string; sub: string | null }
+/** A file on a note (0201): the studio's file, by its id. */
+export interface NoteFile { id: string; name: string; kind: string; contentType: string; byteSize: number }
 export interface Note {
   id: string; title: string | null; body: string; projectId: string | null; projectTitle: string | null;
-  pinned: boolean; shared: boolean; format: NoteFormat; tags: NoteTag[]; mine: boolean; author: string; createdAt: string; updatedAt: string;
+  pinned: boolean; shared: boolean; format: NoteFormat; tags: NoteTag[]; files: NoteFile[]; mine: boolean; author: string; createdAt: string; updatedAt: string;
 }
 type Taggable = Record<TagKind, { id: string; name: string; sub: string | null }[]>;
 
@@ -367,6 +372,7 @@ export function NotepadStudio({ initial, productions, startNew, open }: {
                 <div className="sv-npn-b">{t === 'in' ? <p>{n.body === '' ? '(no text)' : n.body}</p> : <Blocks blocks={formatNote(n.format, n.title, n.body)} />}</div>
                 {n.tags.length > 0 ? <div className="sv-npn-c">{n.tags.map((g) => <span key={`${g.kind}:${g.id}`} className="sv-npc"><i className="sv-npk">{KIND_LABEL[g.kind]}</i>{g.name}</span>)}</div> : null}
                 <div className="sv-npn-f">
+                  {n.files.length === 0 ? null : <span data-testid="note-files-count">{n.files.length === 1 ? '1 file' : `${n.files.length} files`}</span>}
                   <button type="button" className="sv-npn-o" onClick={(e) => { e.stopPropagation(); openNote(n.id, t); }} aria-label={`Open ${noteTitle(n.title, n.body)}`} data-testid="note-open">
                     <Glyph n="open" /> Open
                   </button>
@@ -461,6 +467,7 @@ function SideDocument({ note, productions, tab, setTab, onClose, onSaved, onDele
                 </div>
               </>
             ) : null}
+            <NoteFiles note={note} readOnly={readOnly} onChanged={onSaved} />
             <div className="sv-npd-r">
               <label>Show it as{' '}
                 <select value={draft.format} disabled={readOnly} onChange={(e) => setDraft((d) => ({ ...d, format: e.target.value as NoteFormat }))} data-testid="note-format">
@@ -499,5 +506,102 @@ function SideDocument({ note, productions, tab, setTab, onClose, onSaved, onDele
         )}
       </div>
     </aside>
+  );
+}
+
+/** What kind of the studio's file a chosen file is uploaded as (routes/files.ts checks its contents). */
+function kindOf(f: File): FileKind {
+  if (f.type.startsWith('image/')) return 'picture';
+  if (f.type.startsWith('audio/')) return 'audio';
+  if (f.type.startsWith('video/')) return 'video';
+  return 'document';
+}
+
+/** What the studio's upload accepts (routes/files.ts FILE_RULES), so the picker offers only those. */
+const ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,application/pdf,.docx,audio/mpeg,audio/mp4,audio/wav,audio/ogg,video/mp4,video/webm,video/quicktime';
+
+const FILE_KIND: Record<string, string> = { picture: 'Picture', document: 'Document', audio: 'Recording', video: 'Video' };
+
+function sizeOf(bytes: number): string {
+  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/**
+ * His "Attach a file" (0201). The author uploads and attaches; anybody who can
+ * read the note opens its files; only the author takes one off. Taking one off
+ * leaves the file in the studio — it is the note's link that goes.
+ */
+function NoteFiles({ note, readOnly, onChanged }: { note: Note; readOnly: boolean; onChanged: (n: Note) => void }): React.ReactElement | null {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<Said>(null);
+  const answer = async (r: Response | null, done: string): Promise<void> => {
+    const body = r === null ? null : await r.json().catch(() => null) as { note?: Note; error?: string } | null;
+    if (r === null || !r.ok || body?.note === undefined) { setSaid({ bad: true, text: body?.error ?? 'The studio could not be reached. Try again.' }); return; }
+    setSaid({ bad: false, text: done });
+    onChanged(body.note);
+  };
+  const attach = async (f: File | null): Promise<void> => {
+    if (f === null) return;
+    setBusy(true);
+    setSaid({ bad: false, text: `Uploading ${f.name}…` });
+    try {
+      const up = await uploadFile(f, { kind: kindOf(f), projectId: null });
+      if (!up.ok) { setSaid({ bad: true, text: up.error }); return; }
+      const r = await fetch(`/api/notes/${note.id}/files`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fileId: up.file.id }) }).catch(() => null);
+      await answer(r, `${f.name} attached.`);
+    } finally {
+      setBusy(false);
+      if (input.current !== null) input.current.value = '';
+    }
+  };
+  const open = async (f: NoteFile): Promise<void> => {
+    // The window opens on the click, so the browser does not take it for a pop-up; the address follows.
+    const w = window.open('', '_blank');
+    const got = await fileUrl(f.id, { fresh: true });
+    if ('url' in got) {
+      if (w === null) window.location.href = got.url;
+      else { w.opener = null; w.location.href = got.url; }
+    } else {
+      w?.close();
+      setSaid({ bad: true, text: `${f.name} could not be opened: ${got.error}` });
+    }
+  };
+  const remove = async (f: NoteFile): Promise<void> => {
+    setBusy(true);
+    try {
+      const r = await fetch(`/api/notes/${note.id}/files/${f.id}`, { method: 'DELETE' }).catch(() => null);
+      await answer(r, `${f.name} taken off the note.`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (readOnly && note.files.length === 0) return null;
+  return (
+    <>
+      <label className="sv-npd-l">Files</label>
+      <div className="sv-npn-c" data-testid="note-files">
+        {note.files.map((f) => (
+          <span key={f.id} className="sv-npc" data-testid="note-file" data-file={f.id}>
+            <i className="sv-npk">{FILE_KIND[f.kind] ?? 'File'}</i>
+            <button type="button" onClick={() => { void open(f); }} aria-label={`Open ${f.name}, ${sizeOf(f.byteSize)}`} data-testid="note-file-open">{f.name}</button>
+            {readOnly ? null : (
+              <button type="button" disabled={busy} aria-label={`Take ${f.name} off the note`} onClick={() => { void remove(f); }} data-testid="note-file-remove">
+                <Glyph n="x" s={11} w={2.4} />
+              </button>
+            )}
+          </span>
+        ))}
+        {readOnly ? null : (
+          <>
+            <input ref={input} type="file" hidden accept={ACCEPT} onChange={(e) => { void attach(e.target.files?.item(0) ?? null); }} data-testid="note-file-input" />
+            <button type="button" className="sv-npb" disabled={busy || note.files.length >= 10} onClick={() => input.current?.click()} data-testid="note-attach">
+              {busy ? 'Working…' : note.files.length >= 10 ? 'Ten files is the most' : 'Attach a file'}
+            </button>
+          </>
+        )}
+      </div>
+      {said === null ? null : <p role="status" aria-live="polite" className={said.bad ? 'sv-np-said sv-bad' : 'sv-np-said'} data-testid="note-files-said">{said.text}</p>}
+    </>
   );
 }

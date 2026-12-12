@@ -270,3 +270,70 @@ describe('the notepad’s forms and tags (0161)', () => {
     expect([wild['project']?.length, wild['character']?.length, wild['moodboard']?.length]).toEqual([0, 0, 0]);
   });
 });
+
+describe('files on a note (0201, his "Attach a file")', () => {
+  interface F { id: string; name: string; kind: string; contentType: string; byteSize: number }
+  const file = async (who: keyof typeof users, kind: string, name: string): Promise<string> => one(owner<{ id: string }[]>`
+    insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+    values (${ORG}, ${kind}, ${`org/${ORG}/org/${randomHex()}`}, ${randomHex()}, 2048, ${kind === 'picture' ? 'image/png' : 'application/pdf'}, ${name}, ${users[who]}::uuid)
+    returning id`);
+  const randomHex = (): string => Array.from({ length: 64 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('');
+  const filesOf = async (who: keyof typeof users, id: string): Promise<F[]> =>
+    ((await call(who, 'GET', `/v1/notes/${id}`)).json() as { note: { files: F[] } }).note.files;
+
+  it('the author attaches files they uploaded; the note reads them back from the rows, in the order attached, each once', async () => {
+    const note = ((await call('designer', 'POST', '/v1/notes', { title: 'Fabric swatches' })).json() as { note: { id: string } }).note.id;
+    const swatch = await file('designer', 'picture', 'swatch.png');
+    const quote = await file('designer', 'document', 'dyer-quote.pdf');
+    for (const f of [swatch, quote, swatch]) {
+      const r = await call('designer', 'POST', `/v1/notes/${note}/files`, { fileId: f });
+      expect(r.statusCode, r.body).toBe(200);
+    }
+    expect(await filesOf('designer', note)).toEqual([
+      { id: swatch, name: 'swatch.png', kind: 'picture', contentType: 'image/png', byteSize: 2048 },
+      { id: quote, name: 'dyer-quote.pdf', kind: 'document', contentType: 'application/pdf', byteSize: 2048 },
+    ]);
+    const rows = await owner<{ file_id: string }[]>`select file_id from notepad_note_files where note_id = ${note}::uuid order by created_at, id`;
+    expect(rows.map((x) => x.file_id)).toEqual([swatch, quote]);
+    // In the list too, so the cards can say how many.
+    expect((await list('designer')).find((n) => n.id === note)).toMatchObject({ files: [{ id: swatch }, { id: quote }] });
+
+    // Taken off: the link goes; the studio's file stays.
+    const off = await call('designer', 'DELETE', `/v1/notes/${note}/files/${swatch}`);
+    expect(off.statusCode, off.body).toBe(200);
+    expect((await filesOf('designer', note)).map((f) => f.id)).toEqual([quote]);
+    expect((await owner`select 1 from org_files where id = ${swatch}::uuid`).length).toBe(1);
+    const again = await call('designer', 'DELETE', `/v1/notes/${note}/files/${swatch}`);
+    expect([again.statusCode, (again.json() as { error: string }).error]).toEqual([404, 'That file is not on this note.']);
+  });
+
+  it('refuses somebody else’s file, an identity document, a colleague attaching to a shared note, and an eleventh file — writing nothing', async () => {
+    const note = ((await call('designer', 'POST', '/v1/notes', { title: 'Shared plan', shared: true })).json() as { note: { id: string } }).note.id;
+    const theirs = await file('assistant', 'picture', 'their.png');
+    const id = await file('designer', 'kyc', 'passport.pdf');
+    const mine = await file('designer', 'document', 'mine.pdf');
+    const refused = async (who: keyof typeof users, fileId: unknown): Promise<[number, string]> => {
+      const r = await call(who, 'POST', `/v1/notes/${note}/files`, { fileId });
+      return [r.statusCode, (r.json() as { error: string }).error];
+    };
+    expect(await refused('designer', theirs)).toEqual([403, 'Attach a file you uploaded yourself; this one is somebody else’s.']);
+    expect(await refused('designer', id)).toEqual([400, 'An identity document is not attached to a note; it stays where it was uploaded.']);
+    expect(await refused('designer', 'not-an-id')).toEqual([400, 'Send the file as {fileId}, the id its upload gave.']);
+    expect(await refused('designer', NIL)).toEqual([404, 'There is no such file in this studio.']);
+    expect(await refused('assistant', theirs)).toEqual([403, 'Only the person who wrote a note can attach a file to it.']);
+    expect((await owner`select 1 from notepad_note_files where note_id = ${note}::uuid`).length).toBe(0);
+    // The colleague reads the shared note's files, and cannot take one off.
+    expect((await call('designer', 'POST', `/v1/notes/${note}/files`, { fileId: mine })).statusCode).toBe(200);
+    expect((await filesOf('assistant', note)).map((f) => f.id)).toEqual([mine]);
+    const take = await call('assistant', 'DELETE', `/v1/notes/${note}/files/${mine}`);
+    expect([take.statusCode, (take.json() as { error: string }).error]).toEqual([403, 'Only the person who wrote a note can take a file off it.']);
+    // Ten is the most.
+    for (let i = 0; i < 9; i += 1) expect((await call('designer', 'POST', `/v1/notes/${note}/files`, { fileId: await file('designer', 'document', `page-${i}.pdf`) })).statusCode).toBe(200);
+    expect(await refused('designer', await file('designer', 'document', 'eleventh.pdf'))).toEqual([400, 'A note takes at most 10 files. Remove one to attach another.']);
+    expect((await owner<{ n: number }[]>`select count(*)::int as n from notepad_note_files where note_id = ${note}::uuid`)[0]?.n).toBe(10);
+    // Removing the note removes its links, not the files.
+    expect((await call('designer', 'DELETE', `/v1/notes/${note}`)).statusCode).toBe(200);
+    expect((await owner`select 1 from notepad_note_files where note_id = ${note}::uuid`).length).toBe(0);
+    expect((await owner`select 1 from org_files where id = ${mine}::uuid`).length).toBe(1);
+  });
+});
