@@ -1,4 +1,4 @@
--- 0202: a page's Content set from Settings no longer leaves stale formatting behind.
+-- 0204: a page's Content set from Settings no longer leaves stale formatting behind.
 --
 -- A page section's long text may carry its formatting beside it (`bodyRich` beside `body`,
 -- apps/api/src/cms/rich.ts), and the site draws the formatting when it is there. His page form's

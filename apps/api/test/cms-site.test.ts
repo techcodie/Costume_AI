@@ -12,7 +12,7 @@
  *     refused by sentence; his ensurePage finds by title, then by part of it,
  *     then makes a draft; formatting beside a text is stored, the page list
  *     reads the words derived from it, and Settings keeps it only while the
- *     words stand (0202);
+ *     words stand (0204);
  *   - banners: his five are seeded off; switching one on puts it on the
  *     Consult us read; a new one takes his next colour;
  *   - announcements: a member sees the ones switched on, each dismissable by
