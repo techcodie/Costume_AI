@@ -72,8 +72,8 @@ function Shop({ d, reload }: { d: ShopData; reload: () => void }): React.ReactEl
   };
 
   /* Add product, Edit and a row's click: one drawer, the Shop's card as its live preview (ProductEditor). */
+  // Always opens: whether there is a brand to pick is the drawer's own fresh read, not this page's list.
   const productForm = (p: Product | null): void => {
-    if (d.brands.length === 0) { layer.toast('Add a brand first: every product belongs to one.'); return; }
     layer.open(<ProductEditor product={p} brands={d.brands} onDone={done} />);
   };
 

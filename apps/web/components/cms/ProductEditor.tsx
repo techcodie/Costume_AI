@@ -16,12 +16,17 @@
  *
  * Pictures are keyed by their stored picture's sha, which is what the server
  * keeps and which does not change as they move.
+ *
+ * The brands are read again when the drawer opens: the page's own list can be
+ * a moment old (a brand added just before is still being read back), and a
+ * drawer holds what it was opened with. So "add a brand first" is decided
+ * here, on that fresh read, and never by the page before opening.
  */
 import { useState, type CSSProperties } from 'react';
 
 import { whereOnShop } from '../../lib/shop-where';
 import { ProductCard, type ShopProduct } from '../commerce/ShopStudio';
-import { send } from './api';
+import { send, useRead } from './api';
 import { Btn } from './bits';
 import { uploadCmsImage } from './content';
 import { cx } from './format';
@@ -47,15 +52,19 @@ export function brandLabel(b: { name: string; ref: string }, all: readonly { nam
 
 const sentence = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
-export function ProductEditor({ product: p, brands, onDone }: {
+export function ProductEditor({ product: p, brands: opened, onDone }: {
   product: EditedProduct | null; brands: readonly ProductBrand[];
   /** Told what to say once the product is saved; the page reloads its rows. */
   onDone: (message: string) => void;
 }): React.ReactElement {
   const { close, toast } = useLayer();
+  const [fresh] = useRead<{ brands: ProductBrand[] }>('/api/admin/cms/shop');
+  const brands = fresh.state === 'ok' ? fresh.value.brands : opened;
   const [now] = useState(() => Date.now());
   const [name, setName] = useState(p?.name ?? '');
-  const [brandId, setBrandId] = useState(p?.brandId ?? brands[0]?.id ?? '');
+  const [picked, setBrandId] = useState(p?.brandId ?? '');
+  // A new product's brand is the first one listed until one is picked.
+  const brandId = picked !== '' ? picked : brands[0]?.id ?? '';
   const [cat, setCat] = useState(p?.cat ?? CATS[0]);
   const [made, setMade] = useState(p?.made ?? 'Ready to ship');
   const [price, setPrice] = useState(p === null ? '' : String(p.priceMinor / 100));
@@ -68,6 +77,7 @@ export function ProductEditor({ product: p, brands, onDone }: {
   const [busy, setBusy] = useState(false);
 
   const brand = brands.find((b) => b.id === brandId);
+  const noBrands = fresh.state === 'ok' && brands.length === 0;
   const where = whereOnShop(status, brand);
   const preview: ShopProduct = {
     id: p?.id ?? 'new-product', ref: p?.ref ?? '', name: name.trim() === '' ? 'Name of the product' : name.trim(), brandId,
@@ -118,7 +128,7 @@ export function ProductEditor({ product: p, brands, onDone }: {
     <Drawer title={p === null ? 'Add product' : 'Edit product'} testId="shop-editor"
       sub={p === null ? 'Everything about the product in one place. The card is the Shop card as buyers will see it.' : `${p.ref} · the card is the Shop card as buyers see it`}
       foot={<>
-        <Btn c="vi" onClick={() => void save()} disabled={busy || uploading !== null} testId="shop-editor-save">{p === null ? 'Add product' : 'Save'}</Btn>
+        <Btn c="vi" onClick={() => void save()} disabled={busy || uploading !== null || noBrands} testId="shop-editor-save">{p === null ? 'Add product' : 'Save'}</Btn>
         <Btn onClick={close}>Cancel</Btn>
       </>}>
       <div style={{ position: 'sticky', top: -16, zIndex: 2, background: '#fff', padding: '4px 0 12px' }}>
@@ -157,6 +167,7 @@ export function ProductEditor({ product: p, brands, onDone }: {
       {uploading !== null ? <p className={cx('sub')} role="status" style={{ marginTop: 6 }}>{uploading}</p> : null}
 
       <h4 className={cx('ch')} style={{ marginTop: 16 }}>Details</h4>
+      {noBrands ? <p className={cx('note')} style={{ marginBottom: 10 }} data-testid="shop-editor-no-brands">Add a brand first, in Brands and designers: every product belongs to one.</p> : null}
       <div className={cx('g2')}>
         <div style={{ gridColumn: '1/-1' }}><label className={cx('fl')} htmlFor="se-name">Name</label>
           <input id="se-name" type="text" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} /></div>
