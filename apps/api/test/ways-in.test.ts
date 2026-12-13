@@ -317,7 +317,9 @@ describe('the ways in are exactly these', () => {
     // the raw body is its credential, and an unsigned delivery is refused with 400 (payments.test.ts).
     // Shiprocket's tracking updates (preview36 completion) are the other: the studio's token in x-api-key is
     // their credential, and every refusal answers alike (shiprocket.test.ts). Neither creates a person or a tenant.
-    expect(unauthenticated).toEqual(['/v1/auth/demo', '/v1/auth/forgot', '/v1/auth/login', '/v1/auth/refresh', '/v1/auth/reset', '/v1/auth/signup', '/v1/auth/verify', '/v1/billing/webhooks/razorpay', '/v1/courier-updates/:connectionId']);
+    // 0215 · the unsubscribe link in a marketing email: its 32-hex token is its credential, and all it can do is
+    // switch that one address's newsletter off or back on (cms-marketing.test.ts). It creates no person or tenant.
+    expect(unauthenticated).toEqual(['/v1/auth/demo', '/v1/auth/forgot', '/v1/auth/login', '/v1/auth/refresh', '/v1/auth/reset', '/v1/auth/signup', '/v1/auth/verify', '/v1/billing/webhooks/razorpay', '/v1/courier-updates/:connectionId', '/v1/marketing/unsubscribe/:token']);
     // And the workshop's link, which is its own credential (Update 3, Prompt 4b), is the only other.
     expect(routes.some((r) => r.method === 'POST' && r.url === '/v1/tailor/enter')).toBe(true);
   });

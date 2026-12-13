@@ -108,6 +108,7 @@ import { registerAdminConsole } from './routes/admin-console.js';
 import { registerCms } from './routes/cms.js';
 import { registerMeCms } from './routes/me-cms.js';
 import { registerCmsContent } from './routes/cms-content.js';
+import { registerCmsMarketing } from './routes/cms-marketing.js';
 import { registerCmsMessaging } from './routes/cms-messaging.js';
 import { registerCmsPeople } from './routes/cms-people.js';
 import { registerCmsSystem } from './routes/cms-system.js';
@@ -1152,7 +1153,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   // Update 5, Prompt 11: plans, payments through Razorpay, GST invoices, and the limits a plan holds.
   {
     const clock = options.now;
-    registerPlans(app, orgRoute, storage, sql, { razorpay: options.razorpay ?? null, ...(clock === undefined ? {} : { now: () => new Date(clock()) }) });
+    registerPlans(app, orgRoute, storage, sql, { razorpay: options.razorpay ?? null, publicUrl: options.publicUrl ?? 'http://localhost:3000', ...(clock === undefined ? {} : { now: () => new Date(clock()) }) });
   }
   // 0192: the credit wallet, add-ons, one-off Razorpay payments (the Shop, the Marketplace, rentals), and sir's Billing & plans and Payouts.
   registerPayments(app, orgRoute, storage, { razorpay: options.razorpay ?? null });
@@ -1172,6 +1173,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   // Sir's 7 December Design customizations and styling (0180): the shop, the productions it is made for, saved designs.
   registerDesignCustomizations(app, orgRoute, storage);
   registerCmsSite(app, orgRoute, sql, { storage });
+  // Sir's 14 December Marketing (0215): campaigns, audiences, templates, welcome emails and the unsubscribe link.
+  registerCmsMarketing(app, orgRoute, sql, { publicUrl: options.publicUrl ?? 'http://localhost:3000' });
   // Update 5, Prompt 16a: the studio's control room.
   const presence = presenceFrom(options.environment ?? process.env, {
     mail: options.mail != null, razorpay: options.razorpay != null, stock: (options.stock ?? null) !== null,
