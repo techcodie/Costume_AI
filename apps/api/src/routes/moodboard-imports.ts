@@ -1,26 +1,14 @@
 /**
- * PINTEREST LINK IMPORT — the server fetches a picture a user pointed at.
+ * PINTEREST LINK IMPORT — REMOVED, AND WHAT IS LEFT HERE.
  *
- * The most security-sensitive route in the moodboards feature. Every
- * protection lives in `../moodboards/link-import/` and is tested there; this
- * file validates the request, applies the switch and the per-org limit, and
- * stores the result exactly as an upload is stored: the key derived from the
- * org, the board's project and the sha256 of the bytes, never accepted.
+ * This route used to fetch the picture behind a pasted Pinterest link and keep a
+ * copy, built in knowing conflict with Pinterest's developer guidelines. It now
+ * answers 410 with one sentence (moodboards/pinterest-policy.ts has the quoted
+ * rules), and `capabilities` reports `linkFetch: false` so pages hide the box.
  *
- * ── THE DECISION THIS IMPLEMENTS ──
- *
- * Requested by the project lead and approved by the owner, in knowing conflict
- * with Pinterest's developer guidelines — see docs/moodboards.md, which quotes
- * them. So every imported picture keeps its canonical Pinterest link and its
- * creator, is marked an internal reference, and the import can be switched off
- * with MOODBOARD_LINK_FETCH=off, which answers 404 here.
- *
- * ── HELD INSIDE THE TRANSACTION ──
- *
- * ponytail: the fetch runs inside the org-scoped transaction, the same shape
- * the image-generation routes already use for provider calls. It holds one
- * pooled connection for at most ~45s (three hops at 15s). Move the fetch
- * before the transaction if imports become frequent.
+ * What stays is `saveImportedImage`, which the stock-photo import uses to store a
+ * licensed picture exactly as an upload is stored: the key derived from the org,
+ * the board's project and the sha256 of the bytes, never accepted.
  */
 import { createHash } from 'node:crypto';
 
@@ -29,26 +17,13 @@ import type { FastifyInstance } from 'fastify';
 import type { OrgRouteWrapper } from '../app.js';
 import type { MoodboardConfig } from '../moodboards/config.js';
 import type { OrgTx } from '../org-context.js';
-import { importFromText, type ImportDeps, type ImportFailure } from '../moodboards/link-import/import.js';
-import { ImportLimiter } from '../moodboards/link-import/limiter.js';
-import { defaultNetDeps } from '../moodboards/link-import/net.js';
-import { recognise } from '../moodboards/link-import/recognise.js';
+import type { ImportDeps } from '../moodboards/link-import/import.js';
+import type { ImportLimiter } from '../moodboards/link-import/limiter.js';
+import { PINTEREST_NOT_COPIED } from '../moodboards/pinterest-policy.js';
 import { storageKeyFor, type Storage } from '../storage.js';
 import {
-  CATEGORIES, IMAGE_COLUMNS, MAX_NOTE, UUID, readCategory, readNote, requireProjectId,
-  resolveBoardInProject, toImageShape, type ImageRow,
+  IMAGE_COLUMNS, toImageShape, type ImageRow,
 } from './moodboards.js';
-
-/** Status per outcome. Every one is an expected answer, never a thrown 500. */
-const STATUS: Record<ImportFailure, number> = {
-  not_a_pinterest_link: 400,
-  board_link_not_supported: 400,
-  pin_unavailable: 422,
-  no_image_found: 422,
-  image_too_large: 413,
-  not_an_image: 415,
-  pinterest_refused: 502,
-};
 
 export interface MoodboardImportOptions {
   config: MoodboardConfig;
@@ -62,83 +37,17 @@ export interface MoodboardImportOptions {
 export function registerMoodboardImports(
   app: FastifyInstance, orgRoute: OrgRouteWrapper, storage: Storage, options: MoodboardImportOptions,
 ): void {
-  const { config } = options;
-  const limiter = options.limiter ?? new ImportLimiter();
-
+  // `linkFetch` is always false now: the studio no longer brings a Pinterest picture
+  // in from a link (see below). Kept as a field so a page reading it hides the box.
   app.get('/v1/moodboards/capabilities', orgRoute(async () => ({
-    linkFetch: config.linkFetch, ...options.extraCapabilities,
+    linkFetch: false, ...options.extraCapabilities,
   })));
 
-  app.post('/v1/moodboards/:id/images/from-link', orgRoute(async ({ tx, membership, request, reply }) => {
-    // THE SWITCH FIRST, and as 404: with the import off, the route does not exist.
-    if (!config.linkFetch) return reply.code(404).send({ error: 'not found' });
-
-    const boardId = (request.params as { id: string }).id;
-    if (!UUID.test(boardId)) return reply.code(400).send({ error: 'moodboard id must be a uuid' });
-    const projectId = requireProjectId(request);
-    if (projectId === null) {
-      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
-    }
-    const board = await resolveBoardInProject(tx, boardId, projectId);
-    if (board === null) return reply.code(404).send({ error: 'moodboard not found' });
-
-    const body = (request.body ?? {}) as Record<string, unknown>;
-    const KNOWN = new Set(['text', 'confirmRights', 'category', 'note']);
-    const unknown = Object.keys(body).filter((k) => !KNOWN.has(k));
-    if (unknown.length > 0) return reply.code(400).send({ error: `unknown field(s): ${unknown.join(', ')}` });
-    if (typeof body['text'] !== 'string' || body['text'].trim() === '') {
-      return reply.code(400).send({ error: 'not_a_pinterest_link', detail: 'Paste a Pinterest pin or image link.' });
-    }
-    const text = body['text'];
-    const category = readCategory(body['category']);
-    if (category === 'invalid') {
-      return reply.code(400).send({ error: `category must be one of ${CATEGORIES.join(', ')}` });
-    }
-    const note = readNote(body['note']);
-    if (note === 'invalid') return reply.code(400).send({ error: `note must be 1-${MAX_NOTE} characters, or omitted` });
-
-    // Recognised before the rights check and before the limit: a refused link
-    // costs nothing and fetches nothing.
-    const recognised = recognise(text);
-    if (recognised.kind === 'not_a_pinterest_link' || recognised.kind === 'board') {
-      const error = recognised.kind === 'board' ? 'board_link_not_supported' : 'not_a_pinterest_link';
-      return reply.code(400).send({ error });
-    }
-    if (body['confirmRights'] !== true) {
-      return reply.code(400).send({
-        error: 'rights_not_confirmed',
-        detail: 'Confirm the picture is an internal reference for this production before importing it.',
-      });
-    }
-
-    const slot = limiter.tryStart(membership.orgId);
-    if (!slot.ok) {
-      return reply.code(429).send({ error: 'rate_limited', retryAfterSeconds: slot.retryAfterSeconds });
-    }
-
-    const started = Date.now();
-    let result;
-    try {
-      result = await importFromText(text, {
-        net: defaultNetDeps(config.fetchTestOrigin),
-        // Host, outcome, size and time only. Never the pasted text or a full URL.
-        log: (hop) => request.log.info(hop, 'moodboard link import hop'),
-        ...options.importDeps,
-      });
-    } finally {
-      slot.release();
-    }
-    const bytes = result.outcome === 'ok' ? result.bytes.length : 0;
-    request.log.info({ outcome: result.outcome, bytes, ms: Date.now() - started }, 'moodboard link import');
-    if (result.outcome !== 'ok') return reply.code(STATUS[result.outcome]).send({ error: result.outcome });
-
-    const saved = await saveImportedImage(tx, storage, {
-      orgId: membership.orgId, userId: membership.userId, boardId, projectId: board.project_id,
-      bytes: result.bytes, mediaType: result.mediaType, sourceUrl: result.sourceUrl,
-      title: result.title, author: result.author, category, note,
-    });
-    return reply.code(saved.duplicate ? 200 : 201).send(saved.duplicate ? { image: saved.image, duplicate: true } : { image: saved.image });
-  }));
+  // PINTEREST LINKS ARE NO LONGER FETCHED. Reading a pin's page to take its picture
+  // is the scraping Pinterest's guidelines ban, and keeping the picture is the
+  // storing they ban (moodboards/pinterest-policy.ts). The route answers so that an
+  // old page gets a sentence rather than a 404.
+  app.post('/v1/moodboards/:id/images/from-link', orgRoute(async ({ reply }) => reply.code(410).send(PINTEREST_NOT_COPIED)));
 }
 
 /**

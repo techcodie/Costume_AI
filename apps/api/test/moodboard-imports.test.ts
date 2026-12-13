@@ -126,141 +126,35 @@ afterAll(async () => {
   await fake?.close();
 });
 
-describe('capabilities', () => {
-  it('reports linkFetch true when on, false when switched off', async () => {
+/*
+ * THE LINK IMPORT IS GONE. Reading a pin's page to take its picture is the
+ * scraping Pinterest's guidelines ban, and keeping it is the storing they ban
+ * (src/moodboards/pinterest-policy.ts). What is asserted is what became
+ * impossible: a row, a stored picture, and any request to Pinterest.
+ */
+describe('the Pinterest link import', () => {
+  it('capabilities report linkFetch false, whatever the switch says', async () => {
     const on = await app.inject({ method: 'GET', url: '/v1/moodboards/capabilities', headers: auth() });
-    expect(on.json()).toMatchObject({ linkFetch: true, pinterestConnect: false });
+    expect(on.json()).toMatchObject({ linkFetch: false, pinterestConnect: false });
     const offAnswer = await off.inject({ method: 'GET', url: '/v1/moodboards/capabilities', headers: auth('me', off) });
     expect(offAnswer.json()).toMatchObject({ linkFetch: false });
   });
-});
 
-describe('importing a pin link', () => {
-  it('stores the picture under the derived key, with the canonical link, title, creator and rights', async () => {
-    const before = await rowCount();
-    const res = await importLink({
-      text: 'Check out this Pin https://in.pinterest.com/pin/striped--1001/sent/?invite_code=SECRET&sender=99',
-      confirmRights: true, category: 'costume', note: 'For the act two dress',
-    });
-    expect(res.statusCode, res.body).toBe(201);
-    const { image } = res.json() as { image: Record<string, unknown> };
-    const sha = createHash('sha256').update(IMAGE).digest('hex');
-    expect(image).toMatchObject({
-      contentHash: sha, byteSize: IMAGE.length, mediaType: 'image/png', category: 'costume',
-      note: 'For the act two dress', available: true, sourceKind: 'pinterest_link',
-      sourceUrl: 'https://www.pinterest.com/pin/1001/', sourceTitle: 'Striped collar dress',
-      sourceAuthor: 'Costume Maker',
-    });
-    expect(await rowCount()).toBe(before + 1);
-
-    const [row] = await owner<{ storage_key: string; rights_confirmed_by: string; rights_confirmed_at: Date | null; source_url: string }[]>`
-      select storage_key, rights_confirmed_by, rights_confirmed_at, source_url from moodboard_images
-      where id = ${String(image['id'])}::uuid`;
-    expect(row?.storage_key).toBe(`orgs/${ORG}/projects/${projectId}/${sha}`);
-    expect(row?.rights_confirmed_by).toBe(userId);
-    expect(row?.rights_confirmed_at).not.toBeNull();
-    // The pasted invite code is stored nowhere.
-    expect(row?.source_url).not.toContain('SECRET');
-    const stored = await createS3Storage(TEST_STORAGE).get(row?.storage_key ?? '');
-    expect(Buffer.from(stored).equals(IMAGE)).toBe(true);
-  });
-
-  it('the board list carries the source fields on every image (additive)', async () => {
-    const list = await app.inject({ method: 'GET', url: `/v1/projects/${projectId}/moodboards`, headers: auth() });
-    const board = (list.json() as { moodboards: { id: string; images: Record<string, unknown>[] }[] })
-      .moodboards.find((b) => b.id === boardId);
-    expect(board?.images.length).toBeGreaterThan(0);
-    for (const image of board?.images ?? []) {
-      expect(image).toHaveProperty('sourceKind');
-      expect(image).toHaveProperty('sourceUrl');
-      expect(image).toHaveProperty('sourceTitle');
-      expect(image).toHaveProperty('sourceAuthor');
+  it('a pin link with the rights confirmed answers 410, stores nothing and fetches nothing', async () => {
+    fake.hits.length = 0;
+    for (const text of ['https://www.pinterest.com/pin/1001/', 'https://pin.it/Short1', 'https://i.pinimg.com/originals/cc/two.png']) {
+      const res = await importLink({ text, confirmRights: true });
+      expect(res.statusCode, res.body).toBe(410);
+      expect(res.json()).toMatchObject({ error: 'pinterest_not_copied' });
     }
-  });
-
-  it('the same link twice answers duplicate and leaves one row', async () => {
-    const before = await rowCount();
-    const res = await importLink({ text: 'https://www.pinterest.com/pin/1001/', confirmRights: true });
-    expect(res.statusCode, res.body).toBe(200);
-    expect(res.json()).toMatchObject({ duplicate: true, image: { sourceUrl: 'https://www.pinterest.com/pin/1001/' } });
-    expect(await rowCount()).toBe(before);
-  });
-
-  it('a pin.it link arrives through the two-hop chain', async () => {
-    const res = await importLink({ text: 'https://pin.it/Short1', confirmRights: true });
-    expect(res.statusCode, res.body).toBe(201);
-    expect(res.json()).toMatchObject({ image: { sourceUrl: 'https://www.pinterest.com/pin/1003/' } });
-  });
-
-  it('an image address is stored with the address as found', async () => {
-    const res = await importLink({ text: 'https://i.pinimg.com/originals/dd/three.png', confirmRights: true });
-    expect(res.statusCode, res.body).toBe(201);
-    expect(res.json()).toMatchObject({
-      image: { sourceUrl: 'https://i.pinimg.com/originals/dd/three.png', sourceTitle: null, sourceAuthor: null },
-    });
+    const switchedOff = await importLink({ text: 'https://www.pinterest.com/pin/1001/', confirmRights: true }, { server: off });
+    expect(switchedOff.statusCode).toBe(410);
+    expect(await rowCount()).toBe(0);
+    expect(fake.hits).toEqual([]);
   });
 });
 
-describe('every refusal stores nothing', () => {
-  it.each([
-    [{ text: 'https://www.example.com/pin/1/', confirmRights: true }, 400, 'not_a_pinterest_link'],
-    [{ text: 'https://www.pinterest.com/someone/dresses/', confirmRights: true }, 400, 'board_link_not_supported'],
-    [{ text: 'https://www.pinterest.com/pin/1001/' }, 400, 'rights_not_confirmed'],
-    [{ text: 'https://www.pinterest.com/pin/1001/', confirmRights: 'yes' }, 400, 'rights_not_confirmed'],
-    [{ text: 'https://www.pinterest.com/pin/1002/', confirmRights: true }, 422, 'no_image_found'],
-    [{ text: 'https://www.pinterest.com/pin/9999/', confirmRights: true }, 422, 'pin_unavailable'],
-    [{ text: 'https://www.pinterest.com/pin/1004/', confirmRights: true }, 415, 'not_an_image'],
-    [{ text: 'https://www.pinterest.com/pin/1005/', confirmRights: true }, 502, 'pinterest_refused'],
-  ])('%o -> %i %s', async (payload, status, error) => {
-    const before = await rowCount();
-    const res = await importLink(payload);
-    expect(res.statusCode, res.body).toBe(status);
-    expect((res.json() as { error: string }).error).toBe(error);
-    expect(await rowCount()).toBe(before);
-  });
-
-  it('refuses unknown fields — an image address from the client is never trusted', async () => {
-    const res = await importLink({ text: 'https://www.pinterest.com/pin/1001/', confirmRights: true, imageUrl: 'https://i.pinimg.com/x/y.png' });
-    expect(res.statusCode).toBe(400);
-    expect(res.body).toContain('unknown field');
-  });
-
-  it('a wrong projectId is 404, and so is another org', async () => {
-    expect((await importLink({ text: 'https://www.pinterest.com/pin/1001/', confirmRights: true }, { project: otherProjectId })).statusCode).toBe(404);
-    expect((await importLink({ text: 'https://www.pinterest.com/pin/1001/', confirmRights: true }, { as: 'other' })).statusCode).toBe(404);
-  });
-
-  it('switched off, the route is 404 — not 403 — and fetches nothing', async () => {
-    const hitsBefore = fake.hits.length;
-    const res = await importLink({ text: 'https://www.pinterest.com/pin/1001/', confirmRights: true }, { server: off });
-    expect(res.statusCode).toBe(404);
-    expect(fake.hits.length).toBe(hitsBefore);
-  });
-});
-
-describe('the per-org limit', () => {
-  it('answers 429 rate_limited with retryAfterSeconds after 20 imports in 10 minutes', async () => {
-    const limiter = new ImportLimiter();
-    for (let i = 0; i < 20; i += 1) {
-      const slot = limiter.tryStart(ORG);
-      if (slot.ok) slot.release();
-    }
-    const limited = await buildServer({
-      databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 1, storage: TEST_STORAGE,
-      moodboards: { ...readMoodboardConfig({}), linkFetch: true, fetchTestOrigin: fake.origin }, moodboardImports: { limiter },
-    });
-    try {
-      const res = await importLink({ text: 'https://www.pinterest.com/pin/1001/', confirmRights: true }, { server: limited });
-      expect(res.statusCode).toBe(429);
-      const body = res.json() as { error: string; retryAfterSeconds: number };
-      expect(body.error).toBe('rate_limited');
-      expect(body.retryAfterSeconds).toBeGreaterThan(0);
-      expect(body.retryAfterSeconds).toBeLessThanOrEqual(600);
-    } finally {
-      await limited.close();
-    }
-  });
-
+describe('the per-org limit (the limiter on its own)', () => {
   it('one at a time: a second start while one runs is refused, and released afterwards', () => {
     const limiter = new ImportLimiter();
     const first = limiter.tryStart(ORG);

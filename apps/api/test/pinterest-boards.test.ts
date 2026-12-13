@@ -21,7 +21,6 @@ import { migrate, resetSchema } from '@costume/db';
 import { buildServer } from '../src/app.js';
 import { readMoodboardConfig } from '../src/moodboards/config.js';
 import { readPinterestConfig, type PinterestConfig } from '../src/moodboards/pinterest.js';
-import { IMPORT_PAGE_SIZE } from '../src/routes/pinterest-boards.js';
 import { createS3Storage } from '../src/storage.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import { TEST_STORAGE } from './s3-url.js';
@@ -135,7 +134,6 @@ async function handler(req: IncomingMessage, res: ServerResponse): Promise<void>
 
 let app: FastifyInstance;
 let unset: FastifyInstance;
-let noFetch: FastifyInstance;
 let owner: postgres.Sql;
 let config: PinterestConfig;
 const users: Record<'a' | 'b' | 'viewer' | 'outsider', string> = { a: '', b: '', viewer: '', outsider: '' };
@@ -160,27 +158,6 @@ async function newBoard(name: string): Promise<string> {
   const res = await call('POST', '/v1/reference-boards', { name });
   expect(res.statusCode, res.body).toBe(201);
   return (res.json() as { id: string }).id;
-}
-
-interface Page { pinterestBoard: { id: string; name: string; pinCount: number | null } | null; added: number; alreadyOnBoard: number; failed: { pinId: string; reason: string }[]; bookmark: string | null }
-
-/** What the screen does: ask for a page, then the next, until Pinterest has no next bookmark. */
-async function importWhole(board: string): Promise<{ pages: Page[]; added: number; alreadyOnBoard: number; failed: { pinId: string; reason: string }[] }> {
-  const pages: Page[] = [];
-  let bookmark: string | null = null;
-  do {
-    const res = await call('POST', `/v1/reference-boards/${board}/pinterest/import`, { pinterestBoardId: BOARD, confirmRights: true, bookmark });
-    expect(res.statusCode, res.body).toBe(200);
-    const page = res.json() as Page;
-    pages.push(page);
-    bookmark = page.bookmark;
-  } while (bookmark !== null && pages.length < 20);
-  return {
-    pages,
-    added: pages.reduce((n, p) => n + p.added, 0),
-    alreadyOnBoard: pages.reduce((n, p) => n + p.alreadyOnBoard, 0),
-    failed: pages.flatMap((p) => p.failed),
-  };
 }
 
 const boardPins = (board: string) => owner<{ pinterest_pin_id: string; pin_url: string; caption: string | null; storage_key: string; kind: string; consented: boolean }[]>`
@@ -215,14 +192,12 @@ beforeAll(async () => {
   const moodboards = { ...readMoodboardConfig({}), fetchTestOrigin: new URL(fakeOrigin) };
   app = await buildServer({ databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 3, storage: TEST_STORAGE, moodboards, pinterest: read });
   unset = await buildServer({ databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 1, storage: TEST_STORAGE, moodboards, pinterest: readPinterestConfig({}) });
-  noFetch = await buildServer({ databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 1, storage: TEST_STORAGE, moodboards: { ...moodboards, linkFetch: false }, pinterest: read });
-  await Promise.all([app.ready(), unset.ready(), noFetch.ready()]);
+  await Promise.all([app.ready(), unset.ready()]);
 }, 60_000);
 
 afterAll(async () => {
   await app?.close();
   await unset?.close();
-  await noFetch?.close();
   await owner?.end({ timeout: 5 });
   await closeFake();
 });
@@ -242,7 +217,7 @@ describe('connecting', () => {
     expect((await call('GET', '/v1/pinterest/status')).json()).toEqual({ connected: true, username: 'frost_board_maker', status: 'active' });
   });
 
-  it('without the Pinterest settings the import and the status say the feature is not set up, and nothing is fetched', async () => {
+  it('without the Pinterest settings the status says the feature is not set up, the import is refused, and nothing is fetched', async () => {
     const board = await newBoard('Not set up');
     const h = { authorization: `Bearer ${unset.jwt.sign({ sub: users.a })}`, 'x-org-id': ORG };
     const status = await unset.inject({ method: 'GET', url: '/v1/pinterest/status', headers: h });
@@ -250,187 +225,52 @@ describe('connecting', () => {
     expect(status.json()).toEqual({ error: 'pinterest connect is not set up on this server' });
     fake.hits = [];
     const res = await unset.inject({ method: 'POST', url: `/v1/reference-boards/${board}/pinterest/import`, headers: h, payload: { pinterestBoardId: BOARD, confirmRights: true } });
-    expect(res.statusCode).toBe(404);
+    expect(res.statusCode).toBe(410);
     expect(fake.hits).toEqual([]);
   });
 });
 
-describe('importing a whole Pinterest board', () => {
-  it('pages through every pin by bookmark, copies each picture into storage with its canonical link, and counts the pins it could not copy', async () => {
+/*
+ * PINS ARE SHOWN, NEVER COPIED. Pinterest's developer guidelines forbid an app
+ * storing what it reads through the API (src/moodboards/pinterest-policy.ts), so
+ * the import routes answer 410 and the browsing route hands the browser
+ * Pinterest's own picture address. What is asserted is what became impossible:
+ * a pin row, a stored file, and the server downloading a picture.
+ */
+describe('Pinterest pins are shown, never copied', () => {
+  const filesNow = async (): Promise<number> => (await owner<{ n: number }[]>`select count(*)::int as n from org_files where org_id = ${ORG}`)[0]?.n ?? -1;
+
+  it('importing a whole board, or one pin, answers 410 and copies nothing, asking Pinterest nothing', async () => {
     await connect();
-    const board = await newBoard('Frost references');
+    const board = await newBoard('Never copied');
+    const files = await filesNow();
     fake.hits = [];
-    const run = await importWhole(board);
-
-    // Every page asked for the page size and the bookmark the last page gave; the board itself read once.
-    const pageCalls = fake.hits.filter((h) => h.startsWith(`api /v5/boards/${BOARD}/pins`));
-    expect(pageCalls).toEqual([
-      `api /v5/boards/${BOARD}/pins?page_size=${IMPORT_PAGE_SIZE}`,
-      `api /v5/boards/${BOARD}/pins?page_size=${IMPORT_PAGE_SIZE}&bookmark=o25`,
-      `api /v5/boards/${BOARD}/pins?page_size=${IMPORT_PAGE_SIZE}&bookmark=o50`,
-    ]);
-    expect(fake.hits.filter((h) => h === `api /v5/boards/${BOARD}`)).toHaveLength(1);
-    expect(run.pages[0]?.pinterestBoard).toEqual({ id: BOARD, name: 'Frost palette', pinCount: 60 });
-    expect(run.pages.slice(1).every((p) => p.pinterestBoard === null)).toBe(true);
-
-    // The arithmetic: every listed pin was added or counted as failed, with its reason — none vanished.
-    expect(run.added).toBe(58);
-    expect(run.alreadyOnBoard).toBe(0);
-    expect(run.failed.sort((x, y) => x.pinId.localeCompare(y.pinId))).toEqual([
-      { pinId: NO_MEDIA, reason: 'no_image_found' },
-      { pinId: GONE, reason: 'pin_unavailable' },
-    ]);
-
-    const rows = await boardPins(board);
-    expect(rows).toHaveLength(58);
-    const byPin = new Map(rows.map((r) => [r.pinterest_pin_id, r]));
-    for (const id of fake.pins.filter((p) => p !== NO_MEDIA && p !== GONE)) {
-      const row = byPin.get(id);
-      expect(row, `pin ${id} is on the board`).toBeDefined();
-      expect(row?.pin_url).toBe(`https://www.pinterest.com/pin/${id}/`);
-      expect(row?.caption).toBe(`Frost pin ${id}`);
-      expect(row?.kind).toBe('picture');
-      expect(row?.consented).toBe(true);
+    for (const [url, payload] of [
+      [`/v1/reference-boards/${board}/pinterest/import`, { pinterestBoardId: BOARD, confirmRights: true }],
+      [`/v1/reference-boards/${board}/pinterest/pin`, { pinId: pinId(1), confirmRights: true }],
+    ] as const) {
+      const res = await call('POST', url, payload);
+      expect(res.statusCode, res.body).toBe(410);
+      expect((res.json() as { error: string; message: string }).error).toBe('pinterest_not_copied');
+      expect((res.json() as { message: string }).message).toMatch(/Pinterest/);
     }
-    // The picture is OURS now: the stored bytes are that pin's own picture.
-    const sample = byPin.get(pinId(42));
-    const kept = await storage.get(sample?.storage_key ?? '');
-    expect(createHash('sha256').update(kept).digest('hex')).toBe(createHash('sha256').update(pictureOf(pinId(42))).digest('hex'));
-
-    const [b] = await owner<{ pinterest_board_id: string | null; pinterest_board_name: string | null; imported: boolean }[]>`
-      select pinterest_board_id, pinterest_board_name, pinterest_imported_at is not null as imported from reference_boards where id = ${board}::uuid`;
-    expect(b).toEqual({ pinterest_board_id: BOARD, pinterest_board_name: 'Frost palette', imported: true });
-    const listed = (await call('GET', '/v1/reference-boards')).json() as { boards: { id: string; pinterest: unknown; items: { pinterestPinId: string | null }[] }[] };
-    const shown = listed.boards.find((x) => x.id === board);
-    expect(shown?.pinterest).toMatchObject({ boardId: BOARD, name: 'Frost palette' });
-    expect(shown?.items.filter((i) => i.pinterestPinId !== null)).toHaveLength(58);
-  });
-
-  it('a re-import adds only the pins that are new, and fetches no picture it already has', async () => {
-    await connect();
-    const board = await newBoard('Frost, again');
-    await importWhole(board);
-    const before = (await boardPins(board)).length;
-
-    // Pinterest lists newest first: three pins arrive at the top of the board.
-    const fresh = [pinId(101), pinId(102), pinId(103)];
-    fake.pins = [...fresh, ...fake.pins];
-    try {
-      fake.hits = [];
-      const again = await importWhole(board);
-      expect(again.added).toBe(3);
-      expect(again.alreadyOnBoard).toBe(58);
-      expect(again.failed.map((f) => f.pinId).sort()).toEqual([NO_MEDIA, GONE].sort());
-      // Pictures fetched: the three new pins, and the one whose picture failed before. Nothing already on the board.
-      expect(imageHits().sort()).toEqual([...fresh, GONE].sort());
-      const after = await boardPins(board);
-      expect(after.length).toBe(before + 3);
-      expect(new Set(after.map((r) => r.pinterest_pin_id)).size).toBe(after.length);
-      for (const id of fresh) expect(after.some((r) => r.pinterest_pin_id === id), `new pin ${id} arrived`).toBe(true);
-    } finally {
-      fake.pins = fake.pins.filter((p) => !fresh.includes(p));
-    }
-  });
-
-  it('two imports of the same page at once still put each pin on the board once', async () => {
-    await connect();
-    const board = await newBoard('Raced');
-    const both = await Promise.all([0, 1].map(() => call('POST', `/v1/reference-boards/${board}/pinterest/import`, { pinterestBoardId: BOARD, confirmRights: true })));
-    for (const res of both) expect(res.statusCode, res.body).toBe(200);
-    const pages = both.map((r) => r.json() as Page);
-    // The first 25 pins hold both failing pins, so 23 can be copied: once, by whichever import ran first.
-    expect(pages.map((p) => p.added).sort()).toEqual([0, 23]);
-    expect(pages.map((p) => p.alreadyOnBoard).sort()).toEqual([0, 23]);
-    const rows = await boardPins(board);
-    expect(rows).toHaveLength(23);
-    expect(new Set(rows.map((r) => r.pinterest_pin_id)).size).toBe(23);
-  });
-
-  it('refreshes an expired token mid-import, and the next refresh uses the refresh token the last one returned', async () => {
-    await connect();
-    const board = await newBoard('Refreshed');
-    fake.refreshesSeen = [];
-    for (let i = 0; i < 2; i += 1) {
-      await owner`update pinterest_connections set access_expires_at = now() - interval '1 minute' where user_id = ${users.a}::uuid`;
-      const res = await call('POST', `/v1/reference-boards/${board}/pinterest/import`, { pinterestBoardId: BOARD, confirmRights: true, bookmark: `o${25 * (i + 1)}` });
-      expect(res.statusCode, res.body).toBe(200);
-    }
-    // The fake refuses a used refresh token, so two successes mean the second presented the NEW one.
-    expect(fake.refreshesSeen).toHaveLength(2);
-    expect(fake.refreshesSeen[0]).not.toBe(fake.refreshesSeen[1]);
-  });
-
-  it('403 PINNER_DATA_ACCESS_DENIED is its own state, adds nothing, is not retried and leaves the connection active', async () => {
-    await connect();
-    const board = await newBoard('Denied');
-    fake.next = 403;
-    fake.hits = [];
-    const denied = await call('POST', `/v1/reference-boards/${board}/pinterest/import`, { pinterestBoardId: BOARD, confirmRights: true });
-    expect(denied.statusCode).toBe(403);
-    expect(denied.json()).toEqual({ error: 'pinterest_access_denied' });
-    expect(fake.hits.filter((h) => h.startsWith('api '))).toHaveLength(1);
     expect(await boardPins(board)).toHaveLength(0);
-    const [b] = await owner<{ pinterest_board_id: string | null }[]>`select pinterest_board_id from reference_boards where id = ${board}::uuid`;
-    expect(b?.pinterest_board_id).toBeNull();
-    expect((await call('GET', '/v1/pinterest/status')).json()).toMatchObject({ status: 'active' });
-
-    // The same on a later page: the pins page itself refused.
-    fake.next = 403;
-    const later = await call('POST', `/v1/reference-boards/${board}/pinterest/import`, { pinterestBoardId: BOARD, confirmRights: true, bookmark: 'o25' });
-    expect(later.json()).toEqual({ error: 'pinterest_access_denied' });
-  });
-
-  it('429 and 500 are their own states, and a failed refresh asks to reconnect', async () => {
-    await connect();
-    const board = await newBoard('Limited');
-    fake.next = 429;
-    const limited = await call('POST', `/v1/reference-boards/${board}/pinterest/import`, { pinterestBoardId: BOARD, confirmRights: true });
-    expect(limited.statusCode).toBe(429);
-    expect((limited.json() as { error: string; resetAt: string | null }).error).toBe('pinterest_rate_limited');
-    fake.next = 500;
-    expect((await call('POST', `/v1/reference-boards/${board}/pinterest/import`, { pinterestBoardId: BOARD, confirmRights: true })).json()).toEqual({ error: 'pinterest_unavailable' });
-    await owner`update pinterest_connections set access_expires_at = now() - interval '1 minute' where user_id = ${users.a}::uuid`;
-    fake.failRefresh = true;
-    const reconnect = await call('POST', `/v1/reference-boards/${board}/pinterest/import`, { pinterestBoardId: BOARD, confirmRights: true });
-    expect(reconnect.statusCode).toBe(409);
-    expect(reconnect.json()).toEqual({ error: 'pinterest_reconnect' });
-  });
-
-  it('refuses without the rights confirmation, with an unknown field, for a viewer, for another person\'s connection, and when fetching is switched off', async () => {
-    await connect();
-    const board = await newBoard('Refusals');
-    fake.hits = [];
-    expect((await call('POST', `/v1/reference-boards/${board}/pinterest/import`, { pinterestBoardId: BOARD })).json()).toMatchObject({ error: 'rights_not_confirmed' });
-    expect((await call('POST', `/v1/reference-boards/${board}/pinterest/import`, { pinterestBoardId: BOARD, confirmRights: true, imageUrl: 'https://i.pinimg.com/x.png' })).statusCode).toBe(400);
-    expect((await call('POST', `/v1/reference-boards/${board}/pinterest/import`, { pinterestBoardId: 'abc', confirmRights: true })).statusCode).toBe(400);
-    expect((await call('POST', `/v1/reference-boards/${board}/pinterest/import`, { pinterestBoardId: BOARD, confirmRights: true }, users.viewer)).statusCode).toBe(403);
-    await owner`delete from pinterest_connections where user_id = ${users.b}::uuid`;
-    expect((await call('POST', `/v1/reference-boards/${board}/pinterest/import`, { pinterestBoardId: BOARD, confirmRights: true }, users.b)).json()).toEqual({ error: 'pinterest_not_connected' });
-    expect((await call('POST', `/v1/reference-boards/${board}/pinterest/import`, { pinterestBoardId: BOARD, confirmRights: true }, users.outsider, OTHER_ORG)).statusCode).toBe(404);
-    const off = await noFetch.inject({
-      method: 'POST', url: `/v1/reference-boards/${board}/pinterest/import`,
-      headers: { authorization: `Bearer ${noFetch.jwt.sign({ sub: users.a })}`, 'x-org-id': ORG }, payload: { pinterestBoardId: BOARD, confirmRights: true },
-    });
-    expect(off.statusCode).toBe(404);
+    expect(await filesNow()).toBe(files);
     expect(fake.hits).toEqual([]);
   });
-});
 
-describe('one pin', () => {
-  it('is looked up through the API, copied once, and a second add is a duplicate that fetches nothing', async () => {
+  it('browsing a board reads its pins live, each with its canonical link and Pinterest’s own picture, and downloads no picture', async () => {
     await connect();
-    const board = await newBoard('Single pins');
+    const files = await filesNow();
     fake.hits = [];
-    const first = await call('POST', `/v1/reference-boards/${board}/pinterest/pin`, { pinId: pinId(5), confirmRights: true });
-    expect(first.statusCode, first.body).toBe(201);
-    expect(fake.hits).toEqual([`api /v5/pins/${pinId(5)}`, `i.pinimg.com /1200x/fk/${pinId(5)}.png`]);
-    fake.hits = [];
-    const again = await call('POST', `/v1/reference-boards/${board}/pinterest/pin`, { pinId: pinId(5), confirmRights: true });
-    expect(again.statusCode).toBe(200);
-    expect(again.json()).toMatchObject({ duplicate: true, itemId: (first.json() as { itemId: string }).itemId });
-    expect(fake.hits).toEqual([]);
-    expect((await call('POST', `/v1/reference-boards/${board}/pinterest/pin`, { pinId: NO_MEDIA, confirmRights: true })).json()).toEqual({ error: 'no_image_found' });
-    expect((await boardPins(board)).map((r) => r.pinterest_pin_id)).toEqual([pinId(5)]);
+    const res = await call('GET', `/v1/pinterest/boards/${BOARD}/pins`);
+    expect(res.statusCode, res.body).toBe(200);
+    const pins = (res.json() as { pins: { id: string; link: string; imageUrl: string | null }[] }).pins;
+    expect(pins.length).toBeGreaterThan(0);
+    for (const p of pins) expect(p.link).toBe(`https://www.pinterest.com/pin/${p.id}/`);
+    expect(pins.filter((p) => p.imageUrl !== null).length).toBeGreaterThan(0);
+    expect(imageHits()).toEqual([]);
+    expect(await filesNow()).toBe(files);
   });
 });
 
@@ -535,7 +375,7 @@ describe('secrets stay secret', () => {
     for (const body of responses) for (const token of tokens) expect(body).not.toContain(token);
   });
 
-  it('a captured log of a connect, a refresh and a whole import holds no token and no picture address', async () => {
+  it('a captured log of a connect, a refresh and browsing a board holds no token and no picture address', async () => {
     const lines: string[] = [];
     const logged = await buildServer({
       databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 1, storage: TEST_STORAGE,
@@ -548,20 +388,14 @@ describe('secrets stay secret', () => {
       const state = new URL((start.json() as { url: string }).url).searchParams.get('state');
       await logged.inject({ method: 'POST', url: '/v1/pinterest/connect/callback', headers: h, payload: { code: 'good-code', state } });
       await owner`update pinterest_connections set access_expires_at = now() - interval '1 minute' where user_id = ${users.a}::uuid`;
-      const made = await logged.inject({ method: 'POST', url: '/v1/reference-boards', headers: h, payload: { name: 'Logged import' } });
-      const board = (made.json() as { id: string }).id;
-      let bookmark: string | null = null;
-      let pages = 0;
-      do {
-        const res: { statusCode: number; body: string; json: () => unknown } = await logged.inject({ method: 'POST', url: `/v1/reference-boards/${board}/pinterest/import`, headers: h, payload: { pinterestBoardId: BOARD, confirmRights: true, bookmark } });
+      // This fake serves one board's pins (not the board list); the expired token makes the first call refresh.
+      for (const path of [`/v1/pinterest/boards/${BOARD}/pins`, `/v1/pinterest/boards/${BOARD}/pins?bookmark=o25`]) {
+        const res = await logged.inject({ method: 'GET', url: path, headers: h });
         expect(res.statusCode, res.body).toBe(200);
-        bookmark = (res.json() as Page).bookmark;
-        pages += 1;
-      } while (bookmark !== null && pages < 10);
+      }
     } finally {
       await logged.close();
     }
-    expect(lines.some((l) => l.includes('pinterest board import page'))).toBe(true);
     const tokens = [...fake.issued, ...fake.refreshValid, ...fake.refreshesSeen].filter((t) => t !== '');
     for (const line of lines) {
       for (const token of tokens) expect(line).not.toContain(token);
