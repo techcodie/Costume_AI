@@ -129,8 +129,16 @@ export const users = pgTable('users', {
   callName: text('call_name'),
   /** 0199. busy | away, set by the person; NULL is available (Active now still needs a session seen in 5 minutes). */
   presence: text('presence'),
+  /** 0206. How the account was made: self | invitation | admin; NULL is not recorded (every account before 0206). */
+  registeredVia: text('registered_via'),
+  /** 0206. Who sent the invitation, or the admin who made the account (SET NULL when that account goes). */
+  registeredBy: uuid('registered_by').references((): AnyPgColumn => users.id, { onDelete: 'set null' }),
+  /** 0206. The studio the invitation came from (SET NULL when it goes). */
+  registeredByOrg: uuid('registered_by_org').references(() => orgs.id, { onDelete: 'set null' }),
 }, (t) => [
   uniqueIndex('users_email_key').on(t.email),
+  index('users_registered_by_idx').on(t.registeredBy),
+  index('users_registered_by_org_idx').on(t.registeredByOrg),
 ]);
 
 export const memberships = pgTable('memberships', {
@@ -7279,6 +7287,27 @@ export const cmsShopProductImages = pgTable('cms_shop_product_images', {
   primaryKey({ columns: [t.productId, t.imageSha] }),
   uniqueIndex('cms_shop_product_images_place_once').on(t.productId, t.position),
 ]);
+
+/**
+ * 0206 · sir's Instagram brands: brands found on Instagram before they register, and where each stands
+ * (Not contacted, Invited, Interested, Onboarded, Declined). Onboarded exactly when `brand_id` names the
+ * Shop brand it became. Functions only; constraints in the migration.
+ */
+export const cmsInstagramBrands = pgTable('cms_instagram_brands', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  num: integer('num').notNull().generatedAlwaysAsIdentity({ startWith: 101 }),
+  handle: text('handle').notNull(),
+  name: text('name').notNull(),
+  followers: integer('followers').notNull().default(0),
+  category: text('category').notNull(),
+  city: text('city'),
+  productsSeen: integer('products_seen').notNull().default(0),
+  stage: text('stage').notNull().default('not_contacted'),
+  brandId: uuid('brand_id').references(() => cmsBrands.id, { onDelete: 'restrict' }),
+  lastContactAt: timestamp('last_contact_at', { withTimezone: true }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
 
 /** 0168 · sir's Orders and payments. Placed on the site; stock and sold move when first paid or shipped. Functions only. */
 export const cmsOrders = pgTable('cms_orders', {

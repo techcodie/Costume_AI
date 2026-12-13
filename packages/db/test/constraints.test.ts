@@ -10942,6 +10942,50 @@ describe('sir’s CMS, the people pages (0170)', () => {
   });
 });
 
+describe('sir’s 14 December Registrations (0206)', () => {
+  const person = async (): Promise<string> => (await sql<{ id: string }[]>`
+    insert into users (email) values (${`reg-${Math.random().toString(36).slice(2, 10)}@constraints.test`}) returning id`)[0]?.id ?? '';
+
+  it('users_registered_via_valid refuses a way that is not one of the three, and NULL (not recorded) is accepted', async () => {
+    const u = await person();
+    await expectCheckViolation('users_registered_via_valid', () => sql`update users set registered_via = 'guessed' where id = ${u}`);
+    await expect(sql`update users set registered_via = 'self' where id = ${u}`).resolves.toBeDefined();
+    await expect(sql`update users set registered_via = null where id = ${u}`).resolves.toBeDefined();
+  });
+
+  it('users_registered_by_fits refuses a registrar beside a way that has none, including beside NULL', async () => {
+    const u = await person();
+    await expectCheckViolation('users_registered_by_fits', () => sql`update users set registered_via = 'self', registered_by = ${userId} where id = ${u}`);
+    await expectCheckViolation('users_registered_by_fits', () => sql`update users set registered_via = null, registered_by_org = ${ORG} where id = ${u}`);
+    await expect(sql`update users set registered_via = 'invitation', registered_by = ${userId}, registered_by_org = ${ORG} where id = ${u}`).resolves.toBeDefined();
+    // The inviter's account or studio gone: the row still says it came from an invitation.
+    await expect(sql`update users set registered_by = null, registered_by_org = null where id = ${u}`).resolves.toBeDefined();
+  });
+
+  const insta = (over: Record<string, unknown>) => () => sql`insert into cms_instagram_brands ${sql({
+    handle: `label_${Math.random().toString(36).slice(2, 10)}`, name: 'Thread And Loom', category: 'Ethnic', created_by: userId, ...over } as Record<string, string>)}`;
+  it('keeps a well-formed Instagram brand, with no city', async () => {
+    await expect(insta({})()).resolves.toBeDefined();
+  });
+  it.each([
+    ['cms_instagram_brands_handle_shape', { handle: 'has space' }],
+    ['cms_instagram_brands_name_usable', { name: '   ' }],
+    ['cms_instagram_brands_followers_range', { followers: '-1' }],
+    ['cms_instagram_brands_products_range', { products_seen: '-2' }],
+    ['cms_instagram_brands_category_valid', { category: 'Sarees' }],
+    ['cms_instagram_brands_city_usable', { city: ' ' }],
+    ['cms_instagram_brands_stage_valid', { stage: 'ghosted' }],
+    ['cms_instagram_brands_onboarded_has_brand', { stage: 'onboarded' }],
+  ] as [string, Record<string, string>][])('%s refuses its bad Instagram brand', async (name, over) => {
+    await expectCheckViolation(name, insta(over));
+  });
+  it('cms_instagram_brands_onboarded_has_brand refuses a Shop brand on a row that is not onboarded', async () => {
+    const [b] = await sql<{ id: string }[]>`insert into cms_brands (name, kind, created_by) values (${`Insta ${Math.random().toString(36).slice(2, 9)}`}, 'brand', ${userId}) returning id`;
+    await expectCheckViolation('cms_instagram_brands_onboarded_has_brand', insta({ stage: 'invited', brand_id: b?.id ?? '' }));
+    await expect(insta({ stage: 'onboarded', brand_id: b?.id ?? '' })()).resolves.toBeDefined();
+  });
+});
+
 describe('sir’s CMS, commerce and growth (0168)', () => {
   const tag = (): string => Math.random().toString(36).slice(2, 10);
   const brandId = async (): Promise<string> => (await sql<{ id: string }[]>`
@@ -13019,6 +13063,13 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['design_map_rays', 'palette', 'design_map_rays_palette_valid'],
     ['design_map_rays', 'images', 'design_map_rays_images_valid'],
     ['design_map_rays', 'note', 'design_map_rays_note_bounded'],
+    // 0206: an Instagram brand's handle, name, figures, category and stage are read bare.
+    ['cms_instagram_brands', 'handle', 'cms_instagram_brands_handle_shape'],
+    ['cms_instagram_brands', 'name', 'cms_instagram_brands_name_usable'],
+    ['cms_instagram_brands', 'followers', 'cms_instagram_brands_followers_range'],
+    ['cms_instagram_brands', 'products_seen', 'cms_instagram_brands_products_range'],
+    ['cms_instagram_brands', 'category', 'cms_instagram_brands_category_valid'],
+    ['cms_instagram_brands', 'stage', 'cms_instagram_brands_onboarded_has_brand'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -15772,6 +15823,20 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'proposals_download_count_valid',
       /* 0202 · a shop product's pictures. Two. `position` and `image_sha` are NOT NULL, so both CHECKs are total. */
       'cms_shop_product_images_position_valid', 'cms_shop_product_images_sha_shape',
+      /*
+       * 0206 · sir's 14 December Registrations. Ten.
+       * `users_registered_via_valid` opens on `registered_via IS NULL` (not recorded), its own arm.
+       * `users_registered_by_fits` is two arms of IS [NOT] NULL tests, the second reading `registered_via` only after
+       *   saying IS NOT NULL, so a registrar beside a NULL way is FALSE, not UNKNOWN.
+       * The Instagram brand's handle, name, followers, products_seen, category and stage are NOT NULL (pinned in
+       *   LOAD_BEARING above), so their CHECKs are total; `city_usable` opens on `city IS NULL`; `onboarded_has_brand`
+       *   compares two booleans that are never NULL (`stage` NOT NULL, `brand_id IS NOT NULL` total).
+       * One refusal test each above, and NULL accepted where it is allowed.
+       */
+      'users_registered_via_valid', 'users_registered_by_fits',
+      'cms_instagram_brands_handle_shape', 'cms_instagram_brands_name_usable', 'cms_instagram_brands_followers_range',
+      'cms_instagram_brands_products_range', 'cms_instagram_brands_category_valid', 'cms_instagram_brands_city_usable',
+      'cms_instagram_brands_stage_valid', 'cms_instagram_brands_onboarded_has_brand',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

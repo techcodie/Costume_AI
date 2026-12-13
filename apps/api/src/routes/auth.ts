@@ -262,9 +262,13 @@ export function registerAuth(app: FastifyInstance, options: AuthRouteOptions): v
       const [acc] = await sql<{ org_id: string }[]>`select org_id from app.invitation_accept(${invitationHash}, ${userId}::uuid)`;
       if (acc === undefined) return reply.code(409).send(SIGNUP_REFUSED);
       orgId = acc.org_id;
+      /* Sir's Registrations (0206): who sent the invitation this account was made from. */
+      await sql`select app.auth_record_registration(${userId}::uuid, ${invitationHash})`;
     } else {
       const [org] = await sql<{ id: string }[]>`select app.auth_create_org(${userId}::uuid, ${organisationName(persona, checked.answers, name)}) as id`;
       orgId = org?.id ?? '';
+      /* Sir's Registrations (0206): an account made on its own. */
+      await sql`select app.auth_record_registration(${userId}::uuid, ${null})`;
       // A studio opens on a production of its own, which it renames; every page is a production's.
       await withOrgContext(sql, userId, orgId, (tx) => tx`insert into projects (org_id, title) values (${orgId}, 'My first production')`);
       await sendVerify(userId, orgId, email);
