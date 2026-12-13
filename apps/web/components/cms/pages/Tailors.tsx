@@ -24,7 +24,7 @@ import { Kpi } from '../charts';
 import { ago, cx, fmt, sum } from '../format';
 import { FormModal, useLayer } from '../layer';
 
-interface Workshop { id: string; name: string; owner: string; city: string; skill: string; capacity: string | null; rating: number | null; jobs: number; status: string; joined: string }
+export interface Workshop { id: string; name: string; owner: string; city: string; skill: string; capacity: string | null; rating: number | null; jobs: number; status: string; joined: string }
 interface Request { id: string; client: string; workshop: string; garment: string; qty: number | null; amount: number | null; currency: string | null; at: string; status: string }
 
 const money = (minor: number | null, currency: string | null): string => {

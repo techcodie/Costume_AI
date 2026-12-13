@@ -22,13 +22,13 @@ import { MessageForm } from './Users';
 const TYPES = ['Production house', 'Studio', 'Ad agency', 'OTT originals'] as const;
 const STAGE: Record<string, string> = { development: 'Planning', pre_production: 'Pre-production', shooting: 'Shooting', post: 'Post', wrapped: 'Wrapped' };
 
-interface House {
+export interface House {
   id: string; name: string; ownerId: string; contact: string; email: string; phone: string | null; type: string; city: string; since: number | null;
   verified: string; projects: number; chars: number; openGigs: number; team: number; plan: string; status: string; bytes: number; joined: string;
 }
 interface HouseDetail { projects: { id: string; title: string; type: string; chars: number; stage: string }[]; gigs: { id: string; title: string; pay: string; status: string; apps: number }[] }
 
-function HouseDrawer({ h, changed }: { h: House; changed: () => void }): React.ReactElement {
+export function HouseDrawer({ h, changed }: { h: House; changed: () => void }): React.ReactElement {
   const { open, close, toast } = useLayer();
   const [load] = useRead<HouseDetail>(`/api/admin/cms/houses/${h.id}`);
   const set = async (body: Record<string, unknown>, msg: string): Promise<void> => {

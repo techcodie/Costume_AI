@@ -12,7 +12,7 @@
  * stamp is not drawn.
  */
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { signOut } from '../../lib/sign-out';
@@ -22,10 +22,11 @@ import { presetTableQuery } from './CmsTable';
 import { cx, fmt } from './format';
 import { Icon } from './icons';
 import { LayerOutlet, LayerProvider } from './layer';
-import { hrefOf, keyOfPath, NAV, TTL, type CmsKey, type CmsModule } from './nav';
+import { HIDDEN_PAGES, hrefOf, keyOfPath, NAV, TTL, type CmsKey, type CmsModule, type NavItem } from './nav';
 
 export interface CmsMe { name: string; email: string; role: string; modules: CmsModule[] }
-export type Counts = Partial<Record<CmsKey, number>>;
+/** The sidebar's figures by page, and (14 December) a drop-down's figures by `<page>.<category>`. */
+export type Counts = Partial<Record<string, number>>;
 
 interface CmsCtx { me: CmsMe; counts: Counts; refreshCounts: () => void; can: (m: CmsModule) => boolean }
 const Ctx = createContext<CmsCtx | null>(null);
@@ -82,30 +83,97 @@ function GlobalSearch(): React.ReactElement {
   );
 }
 
+const CHEV = (s: number): React.ReactElement => (
+  <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+);
+
+/** His NARROW(): at 1100px and under the sidebar is icons only, and every group stays open. */
+function useNarrow(): boolean {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const m = window.matchMedia('(max-width: 1100px)');
+    const on = (): void => setNarrow(m.matches);
+    on();
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  return narrow;
+}
+
+/** The group a page that is not in the sidebar belongs to (his REGSUB: Registrations' own tabs). */
+const HIDDEN_GROUP: Partial<Record<CmsKey, string>> = { houses: 'Registrations', reghouse: 'Registrations', regtail: 'Registrations' };
+
+/**
+ * His sidebar as his 14 December file leaves it (`side`, his line ~2008): every group folds, open while it holds the
+ * page you are on or after you open it, all open while you search; Costume designers and Production houses carry a
+ * drop-down of who they registered, by role, open on their own page.
+ */
 function Sidebar({ active, counts, me }: { active: CmsKey | 'pageedit'; counts: Counts; me: CmsMe }): React.ReactElement {
   const [q, setQ] = useState('');
+  const params = useSearchParams();
+  const cat = params?.get('cat') ?? 'All';
   const on = active === 'pageedit' ? 'menus' : active;
+  const narrow = useNarrow();
+  const [gopen, setGopen] = useState<Record<string, boolean>>({});
+  const [dropX, setDropX] = useState<Record<string, boolean>>({});
+  useEffect(() => { setDropX({}); }, [on]);
   const ql = q.toLowerCase();
+  const holds = (group: string, items: NavItem[]): boolean => items.some((i) => i.k === on) || (HIDDEN_PAGES.includes(on as CmsKey) && HIDDEN_GROUP[on as CmsKey] === group);
+  const figure = (i: NavItem): React.ReactElement | null => {
+    const n = i.count ? counts[i.k] : undefined;
+    return n !== undefined && n > 0 ? <em className={i.hot ? cx('hot') : undefined}>{fmt(n)}</em> : null;
+  };
   return (
     <aside className={cx('sb')} id="sb">
       <div className={cx('sb-h')}><div className={cx('logo')}><Icon n="scissors" s={18} /></div><div><b>Costume CMS</b><small>Admin panel</small></div></div>
       <div className={cx('sb-s')}><input id="sbq" aria-label="Find a section" placeholder="Find a section" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       <nav className={cx('sb-n')} aria-label="Admin sections">
         {NAV.map(([group, items]) => {
-          const it = items.filter((i) => ql === '' || i.l.toLowerCase().includes(ql));
+          const it = items.filter((i) => ql === '' || i.l.toLowerCase().includes(ql) || group.toLowerCase().includes(ql));
           if (it.length === 0) return null;
+          const open = ql !== '' || narrow ? true : (gopen[group] ?? holds(group, items));
+          const toggle = (): void => setGopen((g) => ({ ...g, [group]: !open }));
           return (
             <div key={group}>
-              <div className={cx('gl')}>{group}</div>
-              {it.map((i) => {
-                const n = i.count ? counts[i.k] : undefined;
+              <div className={cx(open ? 'gl rgh o' : 'gl rgh')} role="button" tabIndex={0} aria-expanded={open} data-grp={group}
+                onClick={toggle} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } }}>
+                <span>{group}</span><i className={cx('rgc')}>{CHEV(12)}</i>
+              </div>
+              {open ? it.map((i) => {
+                if (i.drop === undefined) {
+                  return (
+                    <Link key={i.k} href={hrefOf(i.k)} className={cx(i.k === on ? 'ni on' : 'ni')} aria-current={i.k === on ? 'page' : undefined} data-nav={i.k}>
+                      <Icon n={i.i} /><span>{i.l}</span>{figure(i)}
+                    </Link>
+                  );
+                }
+                const dOpen = ql !== '' ? true : (dropX[i.k] ?? i.k === on);
+                const here = i.k === on;
                 return (
-                  <Link key={i.k} href={hrefOf(i.k)} className={cx(i.k === on ? 'ni on' : 'ni')} aria-current={i.k === on ? 'page' : undefined} data-nav={i.k}>
-                    <Icon n={i.i} /><span>{i.l}</span>
-                    {n !== undefined && n > 0 ? <em className={i.hot ? cx('hot') : undefined}>{fmt(n)}</em> : null}
-                  </Link>
+                  <div key={i.k}>
+                    <div style={{ position: 'relative' }}>
+                      <Link href={hrefOf(i.k)} className={cx(here && cat === 'All' ? 'ni rgp2 on' : 'ni rgp2')} aria-current={here ? 'page' : undefined} data-nav={i.k} style={{ paddingRight: 34 }}>
+                        <Icon n={i.i} /><span>{i.l}</span>{figure(i)}
+                      </Link>
+                      <button type="button" className={cx(dOpen ? 'rgc2 o' : 'rgc2')} title="Show or hide" aria-label={`Show or hide who ${i.l.toLowerCase()} registered`} aria-expanded={dOpen}
+                        data-rgx={i.k} onClick={() => setDropX((x) => ({ ...x, [i.k]: !dOpen }))}
+                        style={{ position: 'absolute', right: 6, top: 'calc(50% - 10px)', border: 0, background: 'none', padding: 0, cursor: 'pointer', color: 'inherit' }}>
+                        {CHEV(14)}
+                      </button>
+                    </div>
+                    {dOpen ? (
+                      <div className={cx('rgs2')}>
+                        {i.drop.map((d) => (
+                          <Link key={d.cat} href={`${hrefOf(i.k)}?cat=${encodeURIComponent(d.cat)}`} className={cx(here && cat === d.cat ? 'ni rgi2 on' : 'ni rgi2')}
+                            data-nav-drop={`${i.k}|${d.cat}`}>
+                            <span>{d.l}</span>{counts[i.k] !== undefined ? <em>{fmt(counts[d.count] ?? 0)}</em> : null}
+                          </Link>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
                 );
-              })}
+              }) : null}
             </div>
           );
         })}

@@ -11,6 +11,7 @@
 export type CmsKey =
   | 'dash' | 'analytics' | 'geo'
   | 'users' | 'approvals' | 'houses' | 'freelancers' | 'tailors'
+  | 'regs' | 'rcd' | 'rph' | 'regfree' | 'rcast' | 'rcrew' | 'rdir' | 'rstu' | 'regbrand' | 'reginsta' | 'reghouse' | 'regtail'
   | 'projects' | 'scripts' | 'notepad'
   | 'designstudio' | 'merch' | 'components' | 'sizes' | 'measure'
   | 'shop' | 'market' | 'orders' | 'payments'
@@ -20,7 +21,15 @@ export type CmsKey =
 
 export type CmsModule = 'Users' | 'Content' | 'Commerce' | 'Leads' | 'Logs' | 'Settings' | 'Storage' | 'Messaging';
 
-export interface NavItem { k: CmsKey; l: string; i: string; count?: boolean; hot?: boolean }
+/** One line of an item's drop-down (sir's `rgs2`): the page with `?cat=`, and the counts key of its figure. */
+export interface NavDrop { l: string; cat: string; count: string }
+export interface NavItem { k: CmsKey; l: string; i: string; count?: boolean; hot?: boolean; drop?: NavDrop[] }
+
+/** Sir's 14 December drop-downs under Costume designers and Production houses: who each kind of authority registered. */
+const regDrop = (k: 'rcd' | 'rph', cats: readonly (readonly [string, string])[]): NavDrop[] =>
+  [{ l: 'Everyone registered', cat: 'All', count: `${k}.All` }, ...cats.map(([cat, l]) => ({ l, cat, count: `${k}.${cat}` }))];
+export const RCD_CATS = [['Production house', 'Production houses'], ['Tailor', 'Tailors'], ['Freelancer', 'Freelancers'], ['Crew', 'Crew'], ['Cast', 'Cast'], ['Director', 'Directors']] as const;
+export const RPH_CATS = [['Costume designer', 'Costume designers'], ['Tailor', 'Tailors'], ['Freelancer', 'Freelancers'], ['Crew', 'Crew'], ['Cast', 'Cast'], ['Director', 'Directors']] as const;
 
 export const NAV: [string, NavItem[]][] = [
   ['Overview', [
@@ -31,9 +40,21 @@ export const NAV: [string, NavItem[]][] = [
   ['People', [
     { k: 'users', l: 'Users', i: 'users', count: true },
     { k: 'approvals', l: 'Approval queue', i: 'shield', count: true, hot: true },
-    { k: 'houses', l: 'Production houses', i: 'building', count: true },
+  ]],
+  // Sir's 14 December Registrations group, in his order (his line ~1599 and the role pages after it).
+  ['Registrations', [
+    { k: 'regs', l: 'Overview', i: 'home', count: true },
+    { k: 'rcd', l: 'Costume designers', i: 'pen', count: true, drop: regDrop('rcd', RCD_CATS) },
+    { k: 'rph', l: 'Production houses', i: 'building', count: true, drop: regDrop('rph', RPH_CATS) },
+    { k: 'regfree', l: 'Freelancers by category', i: 'briefcase', count: true },
     { k: 'freelancers', l: 'Freelancers and gigs', i: 'briefcase', count: true },
     { k: 'tailors', l: 'Tailor network', i: 'scissors', count: true },
+    { k: 'rcast', l: 'Cast', i: 'users', count: true },
+    { k: 'rcrew', l: 'Crew', i: 'film', count: true },
+    { k: 'rdir', l: 'Directors', i: 'eye', count: true },
+    { k: 'rstu', l: 'Students', i: 'note', count: true },
+    { k: 'regbrand', l: 'Brands', i: 'building', count: true },
+    { k: 'reginsta', l: 'Instagram brands', i: 'target', count: true },
   ]],
   ['Projects', [
     { k: 'projects', l: 'Projects and characters', i: 'film', count: true },
@@ -80,6 +101,18 @@ export const TTL: Record<CmsKey | 'pageedit', [string, string, string]> = {
   houses: ['Production houses', 'Houses, studios and agencies on the platform', 'building'],
   freelancers: ['Freelancers and gigs', 'Profiles, requirements and applications', 'briefcase'],
   tailors: ['Tailor network', 'Workshops and tailor requests', 'scissors'],
+  regs: ['Registrations', 'Everyone who has registered, by type', 'users'],
+  rcd: ['Costume designers', 'Designers, and the people each one has registered', 'pen'],
+  rph: ['Production houses', 'Houses, and the people each one has registered', 'building'],
+  regfree: ['Freelancers by category', 'Registered freelancers, category wise', 'briefcase'],
+  rcast: ['Cast', 'People who registered as cast, and who registered them', 'users'],
+  rcrew: ['Crew', 'People who registered as crew, and who registered them', 'film'],
+  rdir: ['Directors', 'People who registered as directors, and who registered them', 'eye'],
+  rstu: ['Students', 'People who registered as students, and who registered them', 'note'],
+  regbrand: ['Registered brands', 'Brands, designers and makers selling in the Shop', 'building'],
+  reginsta: ['Instagram brands', 'Brands we are bringing over from Instagram', 'target'],
+  reghouse: ['Registered production houses', 'Studios, houses and agencies', 'building'],
+  regtail: ['Registered tailors', 'Tailor and workshop network', 'scissors'],
   projects: ['Projects and characters', 'Every project, its scale and its characters', 'film'],
   scripts: ['Scripts', 'Every script uploaded to a project, with its breakdown', 'note'],
   notepad: ['Notepad usage', 'How people use notes. Counts only, never content', 'note'],
@@ -107,11 +140,18 @@ export const TTL: Record<CmsKey | 'pageedit', [string, string, string]> = {
 
 export const hrefOf = (k: CmsKey): string => (k === 'dash' ? '/admin' : `/admin/${k}`);
 
+/**
+ * Pages that are reached from another page rather than the sidebar: his 14 December file drops Production houses
+ * from it (Registrations' Production houses tab shows that table now) and opens the registered-houses and
+ * registered-tailors tables from Registrations' tabs.
+ */
+export const HIDDEN_PAGES: readonly CmsKey[] = ['houses', 'reghouse', 'regtail'];
+
 /** The page a path shows; the page editor lights Menus and pages, as in his file. */
 export function keyOfPath(path: string): CmsKey | 'pageedit' {
   const seg = path.replace(/^\/admin\/?/, '').split('/')[0] ?? '';
   if (seg === '') return 'dash';
   if (seg === 'pages') return 'pageedit';
-  const all = NAV.flatMap(([, items]) => items.map((i) => i.k));
+  const all = [...NAV.flatMap(([, items]) => items.map((i) => i.k)), ...HIDDEN_PAGES];
   return (all as string[]).includes(seg) ? (seg as CmsKey) : 'dash';
 }

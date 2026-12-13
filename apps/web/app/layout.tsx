@@ -27,6 +27,8 @@ import './studio-oin.css';
 import './studio-s7-ops.css';
 /* Sir's 7 December CMS (copied, scripts/studio-css.mts, cms- prefix), then our glue for it. */
 import './cms.css';
+/* Sir's 14 December CMS additions (the same script, over the rules of his 14 December file that the pages here use). */
+import './cms-14dec.css';
 import './cms-app.css';
 import './cms-site.css';
 /* Sir's 7 December People pages (Discussion room, Tailor Requests, Freelance gigs): our glue for his frame. */
