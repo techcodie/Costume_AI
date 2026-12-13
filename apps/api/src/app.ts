@@ -109,6 +109,7 @@ import { registerCms } from './routes/cms.js';
 import { registerMeCms } from './routes/me-cms.js';
 import { registerCmsContent } from './routes/cms-content.js';
 import { registerCmsMarketing } from './routes/cms-marketing.js';
+import { registerCmsPageCards } from './routes/cms-page-cards.js';
 import { registerCmsMessaging } from './routes/cms-messaging.js';
 import { registerCmsPeople } from './routes/cms-people.js';
 import { registerCmsSystem } from './routes/cms-system.js';
@@ -1175,6 +1176,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerCmsSite(app, orgRoute, sql, { storage });
   // Sir's 14 December Marketing (0215): campaigns, audiences, templates, welcome emails and the unsubscribe link.
   registerCmsMarketing(app, orgRoute, sql, { publicUrl: options.publicUrl ?? 'http://localhost:3000' });
+  registerCmsPageCards(app, orgRoute, sql);
   // Update 5, Prompt 16a: the studio's control room.
   const presence = presenceFrom(options.environment ?? process.env, {
     mail: options.mail != null, razorpay: options.razorpay != null, stock: (options.stock ?? null) !== null,
