@@ -58,6 +58,10 @@ const WARNING_COPY: Record<string, (n: number) => string> = {
     'We were less sure about where some scenes begin. This script did not give us enough ' +
     'clean page geometry to measure against, so we fell back on the text alone. The ' +
     'breakdown below is real — check the boundaries before you schedule from it.',
+  repeated_heading: (n) =>
+    `${n === 1 ? 'One scene heading is' : `${n} scene headings are`} printed twice in a row with ` +
+    'nothing between — usually once at the foot of a page and again at the top of the next. ' +
+    `We read ${n === 1 ? 'it' : 'each'} as one scene, so the count matches the scenes, not the heading lines.`,
   no_header_style_detected: () =>
     'We could not tell which heading convention this script uses, so scene boundaries are a ' +
     'best effort. Pick the format below if you know it.',
