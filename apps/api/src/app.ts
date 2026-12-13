@@ -110,6 +110,7 @@ import { registerMeCms } from './routes/me-cms.js';
 import { registerCmsContent } from './routes/cms-content.js';
 import { registerCmsMarketing } from './routes/cms-marketing.js';
 import { registerCmsPageCards } from './routes/cms-page-cards.js';
+import { registerCmsLive } from './routes/cms-live.js';
 import { registerCmsPageDesigner } from './routes/cms-page-designer.js';
 import { registerCmsMessaging } from './routes/cms-messaging.js';
 import { registerCmsPeople } from './routes/cms-people.js';
@@ -1179,6 +1180,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerCmsMarketing(app, orgRoute, sql, { publicUrl: options.publicUrl ?? 'http://localhost:3000' });
   registerCmsPageCards(app, orgRoute, sql);
   registerCmsPageDesigner(app, orgRoute);
+  registerCmsLive(app, orgRoute);
   // Update 5, Prompt 16a: the studio's control room.
   const presence = presenceFrom(options.environment ?? process.env, {
     mail: options.mail != null, razorpay: options.razorpay != null, stock: (options.stock ?? null) !== null,
