@@ -173,6 +173,34 @@ export type PageKind = 'page' | 'article' | 'lookbook' | 'guide';
 export const PAGE_KINDS: Readonly<Record<PageKind, string>> = { page: 'Site page', article: 'Article', lookbook: 'Lookbook', guide: 'Guide' };
 export const asKind = (v: unknown): PageKind => (v === 'article' || v === 'lookbook' || v === 'guide' ? v : 'page');
 
+/**
+ * His content pages' starting layouts (pdNew('content'), PTP and pdBlocks), in
+ * his order, with his starter words. His Landing has a Numbers strip, which the
+ * site cannot fill with figures it does not keep, so it is left out; its quotes
+ * start empty, as every quote here does, because a quote nobody gave is not
+ * drawn. A layout that is a kind starts as that kind; Landing and Blank start
+ * as an article, and the kind can be changed before creating.
+ */
+export type ContentLayout = 'Article' | 'Lookbook' | 'Guide' | 'Landing' | 'Blank';
+export const CONTENT_LAYOUTS: readonly (readonly [ContentLayout, string, Exclude<PageKind, 'page'>])[] = [
+  ['Article', 'Hero, text, picture', 'article'],
+  ['Lookbook', 'Hero and gallery', 'lookbook'],
+  ['Guide', 'Steps, split, questions', 'guide'],
+  ['Landing', 'Hero, features, split, quotes', 'article'],
+  ['Blank', 'Empty canvas', 'article'],
+];
+export function layoutBlocks(layout: ContentLayout, title: string): Block[] {
+  const hero = (sub: string, btn = ''): Block => ({ ...(newBlock('hero') as Extract<Block, { t: 'hero' }>), title, sub, btn, link: btn === '' ? '' : '/' });
+  const b = (k: BlockKind): Block => newBlock(k);
+  switch (layout) {
+    case 'Article': return [hero('A short summary of the story.'), b('text'), b('image'), b('text'), b('cta')];
+    case 'Lookbook': return [hero('Looks from the season.'), b('gallery'), b('text'), b('cards'), b('cta')];
+    case 'Guide': return [hero('A guide for costume teams.'), b('text'), b('split'), b('faq'), b('cta')];
+    case 'Landing': return [hero('Say what this page is about in one line.', 'Learn more'), b('features'), b('split'), b('quotes'), b('cta')];
+    case 'Blank': return [];
+  }
+}
+
 /** A published page, as the site reads it (GET /v1/site/pages/:slug). */
 export interface SitePage {
   id: string; title: string; slug: string; seo: string | null; blocks: Block[]; updatedAt: string;

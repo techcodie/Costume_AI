@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { BLOCK_KINDS, asBlocks, asKind, asTheme, newBlock, themeStyle } from '../lib/site-blocks';
+import { BLOCK_KINDS, CONTENT_LAYOUTS, asBlocks, asKind, asTheme, layoutBlocks, newBlock, themeStyle } from '../lib/site-blocks';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 
@@ -63,5 +63,35 @@ describe('a page’s look and kind', () => {
   it('reads a kind it does not know as a site page', () => {
     expect(asKind('lookbook')).toBe('lookbook');
     expect(asKind('blog')).toBe('page');
+  });
+});
+
+describe('his content pages’ starting layouts', () => {
+  it('are his five, in his order, each starting as an article, a lookbook or a guide', () => {
+    expect(CONTENT_LAYOUTS.map(([k, , kind]) => [k, kind])).toEqual([
+      ['Article', 'article'], ['Lookbook', 'lookbook'], ['Guide', 'guide'], ['Landing', 'article'], ['Blank', 'article'],
+    ]);
+  });
+
+  it('are his sections, with the title in the hero, and every one is a section the site keeps', () => {
+    const kinds = (l: Parameters<typeof layoutBlocks>[0]): string[] => layoutBlocks(l, 'Festive lookbook').map((b) => b.t);
+    expect(kinds('Article')).toEqual(['hero', 'text', 'image', 'text', 'cta']);
+    expect(kinds('Lookbook')).toEqual(['hero', 'gallery', 'text', 'cards', 'cta']);
+    expect(kinds('Guide')).toEqual(['hero', 'text', 'split', 'faq', 'cta']);
+    expect(kinds('Landing')).toEqual(['hero', 'features', 'split', 'quotes', 'cta']);
+    expect(layoutBlocks('Blank', 'Festive lookbook')).toEqual([]);
+    for (const [l] of CONTENT_LAYOUTS) {
+      const blocks = layoutBlocks(l, 'Festive lookbook');
+      expect(asBlocks(blocks), l).toEqual(blocks);
+      const hero = blocks[0];
+      if (hero !== undefined) expect(hero).toMatchObject({ t: 'hero', title: 'Festive lookbook' });
+    }
+  });
+
+  it('start Landing’s quotes empty, and give no button where his layout has none', () => {
+    const quotes = layoutBlocks('Landing', 'A').find((b) => b.t === 'quotes');
+    expect(quotes).toMatchObject({ t: 'quotes', items: [{ q: '', name: '', role: '' }] });
+    expect(layoutBlocks('Article', 'A')[0]).toMatchObject({ btn: '', link: '' });
+    expect(layoutBlocks('Landing', 'A')[0]).toMatchObject({ btn: 'Learn more', link: '/' });
   });
 });

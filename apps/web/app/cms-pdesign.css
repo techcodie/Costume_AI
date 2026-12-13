@@ -66,3 +66,10 @@
 @media(max-width:1250px){.cms-pdmain{grid-template-columns:210px minmax(0,1fr) 270px}}
 @media(max-width:980px){.cms-pdw{height:auto}.cms-pdmain{grid-template-columns:1fr}.cms-pdstage{min-height:520px}}
 @media(prefers-reduced-motion:reduce){.cms-pdfrw,.cms-pdpvf{transition:none}}
+/* His wizard (pdNew): the starting layouts. */
+.cms-md[data-testid="cpg-new"]{width:min(760px,95vw);max-width:none}
+.cms-pdtp{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.cms-pdtc{border:0;background:#fff;box-shadow:inset 0 0 0 1px #e5dfd0;border-radius:14px;padding:10px;text-align:left;cursor:pointer;display:grid;gap:3px;font-family:var(--cms-fb)}
+.cms-pdtc b{font-size:13px;margin-top:4px}
+.cms-pdtc small{color:#888;font-size:11px}
+.cms-pdtc.cms-on{box-shadow:inset 0 0 0 2px #6a4fd0;background:#faf7ff}

@@ -12,7 +12,7 @@ export type CmsKey =
   | 'dash' | 'analytics' | 'geo'
   | 'users' | 'approvals' | 'houses' | 'freelancers' | 'tailors'
   | 'projects' | 'notepad'
-  | 'designstudio' | 'merch' | 'components' | 'sizes' | 'measure'
+  | 'designstudio' | 'merch' | 'cpages' | 'components' | 'sizes' | 'measure'
   | 'shop' | 'market' | 'orders' | 'payments'
   | 'leads' | 'consult' | 'proposals'
   | 'menus' | 'pcards' | 'messaging'
@@ -43,6 +43,7 @@ export const NAV: [string, NavItem[]][] = [
   ['Our content', [
     { k: 'designstudio', l: 'Design Studio library', i: 'pen', count: true },
     { k: 'merch', l: 'Movie Merchandise', i: 'shop', count: true },
+    { k: 'cpages', l: 'Content pages', i: 'pen', count: true },
     { k: 'components', l: 'Components', i: 'layers', count: true },
     { k: 'sizes', l: 'Size Universe', i: 'ruler' },
     { k: 'measure', l: 'Measurements library', i: 'ruler', count: true },
@@ -83,7 +84,7 @@ export const NAV: [string, NavItem[]][] = [
 
 /**
  * Pages of his that no sidebar item names: the 7 December page editor, and his
- * 14 December Page designer (opened from Menus and pages).
+ * 14 December Page designer (opened from Menus and pages, or Content pages).
  * Each lights the sidebar item it is opened from.
  */
 export type OffNav = 'pageedit' | 'pdesign';
@@ -116,6 +117,7 @@ export const TTL: Record<CmsPageKey, [string, string, string]> = {
   menus: ['Menus and pages', 'Top menu, side menu, pages, banners and notices', 'menu'],
   pcards: ['Profile cards', 'The real card for each page, with live design tools', 'layers'],
   pdesign: ['Page designer', 'Design the page, then check Desktop, Tablet and Mobile', 'pen'],
+  cpages: ['Content pages', 'Lookbooks, articles and guides, designed with the page designer', 'pen'],
   messaging: ['Messaging', 'WhatsApp, email and SMS templates, broadcasts and delivery', 'mail'],
   mkov: ['Marketing overview', 'Subscribers, campaigns and results', 'chart'],
   mkemail: ['Email marketing', 'Newsletters, promotional offers and welcome emails', 'mail'],
