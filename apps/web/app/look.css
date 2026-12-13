@@ -3273,6 +3273,10 @@ button.stucomm__action { cursor: pointer; }
 .pvr-iw .iws__wrap { grid-template-columns: 270px minmax(0, 1fr); gap: 14px; }
 .pvr-iw .iws__briefs, .pvr-iw .iws__out { grid-column: 1 / -1; }
 .pvr-iw .iws__panel { padding: 18px; background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius-panel); }
+/* Opened for a look (ImageWorkspaceLook): whose look, which one, and the way to Look review — one quiet band above the work. */
+.pvr-iw .iws__for { margin-bottom: 14px; gap: 8px; }
+.pvr-iw .iws__for-pick { display: flex; align-items: center; gap: 10px; max-width: 460px; font: 500 13px var(--font-sans); color: var(--ink-secondary); }
+.pvr-iw .iws__for-pick select { flex: 1; min-width: 0; }
 /* The panels' titles (`.u-panel h4`): small caps in Inter, a quiet hint beside. "Generated" keeps the serif, as preview36's. */
 .pvr-iw .iws__title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font: 400 14px var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-secondary); }
 .pvr-iw .iws__title small { font: 500 11.5px var(--font-sans); letter-spacing: normal; text-transform: none; color: var(--ink-label); }
