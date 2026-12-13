@@ -97,6 +97,7 @@ const ZERO_CLASS: Record<string, { klass: ZeroClass; why: string }> = {
   'scene kind::series_of_shots': { klass: 'corpus', why: 'KIND_TOKENS in scenes.ts; proved live on a planted SERIES OF SHOTS' },
   'element type::shot': { klass: 'corpus', why: 'ONLY producer is the FDX TYPE_MAP — unreachable in text/pdf by construction' },
   'element type::unknown': { klass: 'corpus', why: 'ONLY producer is the FDX unmapped-type fallback; classifyLines defaults to action, so text/pdf can never emit it' },
+  'story-day reason::printed-day': { klass: 'corpus', why: 'a DAY <n> label leading the heading (heading.ts RE_STORY_DAY_HEAD); no corpus fixture prints one, a series script prints it on every scene' },
   'story-day reason::stated-jump': { klass: 'corpus', why: 'STATED_JUMP in story-day.ts; proved live on a planted THE NEXT DAY. Also 0 on both real scripts' },
   'costume rule::costume.split.wardrobe_line.v1': { klass: 'corpus', why: 'WARDROBE_LINE in costumes.ts; fires 9 times on the real scripts' },
 
@@ -206,8 +207,8 @@ const INT_EXT: Record<'INT' | 'EXT' | 'INT/EXT' | 'EST' | 'none', 0> = {
   INT: 0, EXT: 0, 'INT/EXT': 0, EST: 0, none: 0,
 };
 const EIGHTHS_SOURCE: Record<'measured' | 'estimated', 0> = { measured: 0, estimated: 0 };
-const STORY_DAY_REASON: Record<'left-night' | 'stated-jump', 0> = {
-  'left-night': 0, 'stated-jump': 0,
+const STORY_DAY_REASON: Record<'left-night' | 'stated-jump' | 'printed-day', 0> = {
+  'left-night': 0, 'stated-jump': 0, 'printed-day': 0,
 };
 const PROVENANCE: Record<'observed' | 'assumed' | 'chosen', 0> = {
   observed: 0, assumed: 0, chosen: 0,
