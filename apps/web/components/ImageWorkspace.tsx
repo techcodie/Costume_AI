@@ -20,6 +20,7 @@
  * pictures and the reference pictures — and any picture can be
  * uploaded or dropped on the reference. The stock sites are not connected.
  */
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 
 import { useStarterTerms } from '../lib/use-starter-terms';
@@ -41,6 +42,7 @@ import { SectionHead } from './SectionHead';
 import { ServerImage } from './ServerMedia';
 import { FeatureOff } from './FeatureOff';
 import { isOff, useFeatures } from '../lib/features';
+import { ImageWorkspaceLook, lookReviewHref, type ChosenLook, type LookFor } from './ImageWorkspaceLook';
 
 interface Picture { key: string; fileId: string; title: string; kind: 'Glossary' | 'References' }
 interface Draft {
@@ -80,10 +82,14 @@ function cssToken(name: string, fallback: string): string {
   return v === '' ? fallback : v;
 }
 
-export function ImageWorkspace({ orgId, initialPrompt }: {
+export function ImageWorkspace({ orgId, initialPrompt, startPicture = null, lookFor = null }: {
   orgId: string;
   /** A prompt handed over by Costume AI Research's "Image" output (sir's research box): the question asked there. */
   initialPrompt?: string;
+  /** A picture from My Library ("Open in Image workspace"): it becomes the reference, ready for markers. */
+  startPicture?: string | null;
+  /** Opened from a character or one of their looks: generated pictures can be attached to the look (ImageWorkspaceLook). */
+  lookFor?: LookFor | null;
 }): React.ReactElement {
   const briefs = useKeptCollection<ImageBrief[]>(IMAGE_BRIEFS, null, []);
   const glossary = useKnowledge<GlossaryDoc>(KNOWLEDGE_COLLECTIONS.glossary, EMPTY_GLOSSARY);
@@ -115,6 +121,9 @@ export function ImageWorkspace({ orgId, initialPrompt }: {
   /** A stock picture copied for a brief not yet saved: removed again if the brief never keeps it. */
   const stockCopy = useRef<string | null>(null);
   const rec = useRef<Recognition | null>(null);
+  const [look, setLook] = useState<ChosenLook | null>(null);
+  /** Per generated picture AND look: 'yes' once attached, or the sentence the server refused with. */
+  const [attached, setAttached] = useState<Record<string, 'working' | 'yes' | { problem: string }>>({});
   const ready = briefs.state === 'ready';
 
   const loadMade = async (): Promise<void> => {
@@ -230,6 +239,33 @@ export function ImageWorkspace({ orgId, initialPrompt }: {
       if (blob === null) { toast('That picture could not be read; try again.'); return; }
       takeBlob(blob, p.title);
     })();
+  };
+
+  // A picture opened from My Library: taken once, as the reference, when the page opens.
+  const startTaken = useRef(false);
+  useEffect(() => {
+    if (startPicture === null || startTaken.current) return;
+    startTaken.current = true;
+    takePicture({ key: `start:${startPicture}`, fileId: startPicture, title: 'Picture from My Library', kind: 'References' });
+    // takePicture reads only its argument; the effect runs once per page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startPicture]);
+
+  const attachKey = (g: Generation, l: ChosenLook): string => `${g.id}:${l.costumeId}`;
+  const attach = async (g: Generation, l: ChosenLook): Promise<void> => {
+    const key = attachKey(g, l);
+    setAttached((m) => ({ ...m, [key]: 'working' }));
+    const r = await fetch(`/api/look-reviews/costumes/${encodeURIComponent(l.costumeId)}/picture`, {
+      method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fileId: g.fileId }),
+    }).catch(() => null);
+    const body = r === null ? null : await r.json().catch(() => null) as { error?: unknown } | null;
+    if (r === null || !r.ok) {
+      const said = typeof body?.error === 'string' ? body.error : 'The picture was not attached. Try again.';
+      setAttached((m) => ({ ...m, [key]: { problem: said } }));
+      return;
+    }
+    setAttached((m) => ({ ...m, [key]: 'yes' }));
+    toast(`Attached to ${l.costumeName}. Look review shows it now.`);
   };
 
   const placeMarker = (x: number, y: number): void => {
@@ -417,6 +453,7 @@ export function ImageWorkspace({ orgId, initialPrompt }: {
       <RecordNote state={briefs.state} what="Image briefs" />
       {briefs.error === null ? null : <p className="prj__note" role="alert" data-testid="iws-save-error">Not saved: {briefs.error}</p>}
       <KeptImports orgId={orgId} collection={IMAGE_BRIEFS} onMoved={briefs.reload} />
+      {lookFor === null ? null : <ImageWorkspaceLook target={lookFor} chosen={look} onChoose={setLook} />}
       {/* preview36's u-head: the title and its line, the plan's image credits left at the right (`.iw-cred`). */}
       <SectionHead
         title="Image workspace"
@@ -652,6 +689,19 @@ export function ImageWorkspace({ orgId, initialPrompt }: {
                       <small>{g.caption.slice(0, 46) || 'Untitled'} · {g.size} px</small>
                       <small className="know__hint" data-testid="iws-generation-by">Drawn by {g.modelLabel}</small>
                       <button type="button" className="button button--ghost button--sm" onClick={() => { void downloadMade(g); }} data-testid="iws-generation-download">Download ⬇</button>
+                      {look === null ? null : (() => {
+                        const state = attached[attachKey(g, look)];
+                        return state === 'yes' ? (
+                          <small data-testid="iws-generation-attached">Attached to {look.costumeName} · <Link href={lookReviewHref(look)}>Open in Look review</Link></small>
+                        ) : (
+                          <>
+                            <button type="button" className="button button--sm" disabled={state === 'working'} onClick={() => { void attach(g, look); }} data-testid="iws-generation-attach">
+                              {state === 'working' ? 'Attaching…' : `Attach to ${look.costumeName}`}
+                            </button>
+                            {state !== undefined && state !== 'working' ? <small className="prj__note" role="alert" data-testid="iws-generation-attach-problem">{state.problem}</small> : null}
+                          </>
+                        );
+                      })()}
                     </li>
                   ))}
                 </ul>

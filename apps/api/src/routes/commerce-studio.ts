@@ -203,7 +203,8 @@ async function readBookings(tx: OrgTx, userId: string, where: string, params: un
  */
 interface FolderSpec { key: string; name: string; group: string; icon: string; hint: string; sql: string; list: string }
 const LIB_GROUPS = ['Media & images', 'Design', 'Documents', 'Research & scenes', 'Business'] as const;
-/* Each `sql` selects n, bytes, last, recent(text[]); each `list` selects id, name, source, bytes, at, href. $1 is the person. */
+/* Each `sql` selects n, bytes, last, recent(text[]); each `list` selects id, name, source, bytes, at, href — and `picture`, the
+   file id, where the row IS a picture kept as a file, so the Library can open it in the Image workspace. $1 is the person. */
 const FOLDERS: readonly FolderSpec[] = [
   { key: 'scripts', name: 'Scenes & scripts', group: 'Research & scenes', icon: 'film', hint: 'Upload a script in Scene Studio',
     sql: `select count(*)::int n, sum(byte_size)::bigint bytes, max(created_at) last, (array_agg(coalesce(filename, 'Script') order by created_at desc))[1:3] recent from scripts`,
@@ -225,7 +226,7 @@ const FOLDERS: readonly FolderSpec[] = [
            from moodboard_images order by created_at desc, id desc limit 200` },
   { key: 'ai-images', name: 'AI-generated images', group: 'Media & images', icon: 'spark', hint: 'Images drawn in the Image workspace',
     sql: `select count(*)::int n, null::bigint bytes, max(created_at) last, (array_agg(left(prompt, 60) order by created_at desc))[1:3] recent from image_generations`,
-    list: `select id, left(prompt, 120) as name, 'Created' as source, null::bigint as bytes, created_at as at, '/image-workspace#generated' as href from image_generations order by created_at desc, id desc limit 200` },
+    list: `select id, left(prompt, 120) as name, 'Created' as source, null::bigint as bytes, created_at as at, '/image-workspace#generated' as href, file_id as picture from image_generations order by created_at desc, id desc limit 200` },
   { key: 'worked-by-ai', name: 'Worked by Costume AI', group: 'Media & images', icon: 'spark', hint: 'Pictures Costume AI edited for you',
     sql: `select count(*)::int n, sum(byte_size)::bigint bytes, max(created_at) last, (array_agg(left(prompt, 60) order by created_at desc))[1:3] recent from moodboard_image_edits`,
     list: `select id, left(prompt, 120) as name, 'Created' as source, byte_size::bigint as bytes, created_at as at, '/moodboards' as href from moodboard_image_edits order by created_at desc, id desc limit 200` },
@@ -307,7 +308,8 @@ const FOLDERS: readonly FolderSpec[] = [
     list: `select id, canonical_name as name, 'Created' as source, null::bigint as bytes, created_at as at, '/characters/' || id as href from characters order by created_at desc, id desc limit 200` },
   { key: 'uploads', name: 'Uploads', group: 'Documents', icon: 'upload', hint: 'Upload files here',
     sql: `select count(*)::int n, sum(byte_size)::bigint bytes, max(created_at) last, (array_agg(original_name order by created_at desc))[1:3] recent from org_files`,
-    list: `select id, original_name as name, 'Uploaded' as source, byte_size::bigint as bytes, created_at as at, null::text as href from org_files order by created_at desc, id desc limit 200` },
+    list: `select id, original_name as name, 'Uploaded' as source, byte_size::bigint as bytes, created_at as at, null::text as href,
+                 case when kind = 'picture' then id end as picture from org_files order by created_at desc, id desc limit 200` },
 ];
 export const LIBRARY_FOLDER_KEYS = FOLDERS.map((f) => f.key);
 
@@ -503,9 +505,9 @@ export function registerCommerceStudio(app: FastifyInstance, orgRoute: OrgRouteW
     const f = FOLDERS.find((x) => x.key === key);
     if (f === undefined) return reply.code(404).send({ error: 'There is no such folder.' });
     const params = f.list.includes('$1') ? [membership.userId] : [];
-    const rows = await tx.unsafe<{ id: string; name: string; source: string; bytes: string | null; at: Date | null; href: string | null }[]>(f.list, params as never[]);
+    const rows = await tx.unsafe<{ id: string; name: string; source: string; bytes: string | null; at: Date | null; href: string | null; picture?: string | null }[]>(f.list, params as never[]);
     return { folder: { key: f.key, name: f.name, group: f.group, icon: f.icon, hint: f.hint },
-      files: rows.map((r) => ({ id: r.id, name: r.name, source: r.source, bytes: r.bytes === null ? null : Number(r.bytes), at: iso(r.at), href: r.href })) };
+      files: rows.map((r) => ({ id: r.id, name: r.name, source: r.source, bytes: r.bytes === null ? null : Number(r.bytes), at: iso(r.at), href: r.href, picture: r.picture ?? null })) };
   }));
 
   app.get('/v1/library/saves', orgRoute(async ({ tx, request }) => {
