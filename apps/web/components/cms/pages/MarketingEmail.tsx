@@ -303,9 +303,9 @@ function Composer({ ed, setEd, templates, onDone }: { ed: Editing; setEd: (e: Ed
         <Btn c="g sm" onClick={() => void draft()} disabled={busy} testId="mk-draft">Save draft</Btn>
         <Btn c="g sm" onClick={test} testId="mk-test">Send a test</Btn>
         {auto ? (
-          <label className={cx('row')} style={{ gap: 8, fontWeight: 600, fontSize: 13 }} data-testid="mk-switch">
+          <div className={cx('row')} style={{ gap: 8, fontWeight: 600, fontSize: 13 }} data-testid="mk-switch">
             <Sw on={ed.status === 'On'} disabled={busy} label="Switched on" onChange={(v) => void switchOn(v)} />{ed.status === 'On' ? 'Switched on' : 'Switched off'}
-          </label>
+          </div>
         ) : <Btn c="vi" i="send" onClick={sendModal} disabled={busy} testId="mk-send">Send or schedule</Btn>}
       </div>
       <div className={cx('mkgrid')}>

@@ -137,8 +137,8 @@ export function Audience({ spec, onChange, opts, reloadOpts }: {
       <div className={cx('mkrow')}><label className={cx('fl')}>Imported lists</label><div className={cx('mkcs')}>
         {(opts?.lists ?? []).map((l) => <Chip key={l.id} on={spec.lists.includes(l.id)} label={`${l.name} (${fmt(l.n)})`} onClick={() => set({ lists: toggle(spec.lists, l.id) })} testId={`mk-list-${l.id}`} />)}
         <Btn c="g sm" onClick={importList} testId="mk-import">Import a CSV list</Btn></div></div>
-      <div className={cx('mkrow')}><label className={cx('row')} style={{ gap: 8, fontSize: 12.5, fontWeight: 600 }}>
-        <Sw on={spec.skip} label="Leave out suspended and on-hold accounts" onChange={(v) => set({ skip: v })} />Leave out suspended and on-hold accounts</label></div>
+      <div className={cx('mkrow')}><div className={cx('row')} style={{ gap: 8, fontSize: 12.5, fontWeight: 600 }}>
+        <Sw on={spec.skip} label="Leave out suspended and on-hold accounts" onChange={(v) => set({ skip: v })} />Leave out suspended and on-hold accounts</div></div>
       <div className={cx('mkcount')} data-testid="mk-count">
         <b data-testid="mk-count-n">{n === null ? '…' : fmt(n)}</b> {n === 1 ? 'person' : 'people'} will get this
         <span className={cx('sp')} />
