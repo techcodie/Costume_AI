@@ -13042,6 +13042,9 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['marketing_campaigns', 'status', 'marketing_campaigns_status_valid'],
     ['marketing_campaigns', 'status', 'marketing_campaigns_whatsapp_waits'],
     ['marketing_campaigns', 'status', 'marketing_campaigns_sent_whole'],
+    // 0216 · sir's Profile cards.
+    ['cms_page_card_designs', 'page', 'cms_page_card_designs_page_valid'],
+    ['cms_page_card_designs', 'design', 'cms_page_card_designs_design_object'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -15820,6 +15823,11 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'marketing_campaigns_audience_object', 'marketing_campaigns_status_valid', 'marketing_campaigns_switch_is_welcome',
       'marketing_campaigns_auto_never_sent', 'marketing_campaigns_whatsapp_waits', 'marketing_campaigns_sent_whole',
       'marketing_campaigns_ready_when_live',
+      /*
+       * 0216 · sir's Profile cards. `page_valid` and `design_object` are over NOT NULL columns (pinned in
+       * LOAD_BEARING), so neither has a NULL to decide; each has a refusal test at the end of this file.
+       */
+      'cms_page_card_designs_page_valid', 'cms_page_card_designs_design_object',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
@@ -17145,3 +17153,20 @@ describe("sir's Marketing (0215): every CHECK refuses its bad row, by name", () 
     expect((caught as { constraint_name?: string } | undefined)?.constraint_name).toBe('marketing_campaigns_one_welcome_on');
   });
 });
+
+describe("sir's Profile cards (0216): every CHECK refuses its bad row, by name", () => {
+  afterAll(async () => { await sql`delete from cms_page_card_designs where page in ('market', 'fl')`; });
+
+  it('a page that has no cards is refused by cms_page_card_designs_page_valid', async () => {
+    await expectCheckViolation('cms_page_card_designs_page_valid', () => sql`insert into cms_page_card_designs (page, design) values ('tailors', '{}'::jsonb)`);
+  });
+
+  it('a design that is not an object is refused by cms_page_card_designs_design_object', async () => {
+    await expectCheckViolation('cms_page_card_designs_design_object', () => sql`insert into cms_page_card_designs (page, design) values ('market', '["bg"]'::jsonb)`);
+  });
+
+  it('a page of cards with an object design is accepted, so each refusal above is its CHECK', async () => {
+    await expect(sql`insert into cms_page_card_designs (page, design) values ('fl', '{"bg":"#ffffff"}'::jsonb)`).resolves.toBeDefined();
+  });
+});
+

@@ -9208,3 +9208,11 @@ export const studentJoinLinks = pgTable('student_join_links', {
   check('student_join_links_revoked_whole', sql`(${t.revokedAt} is null and ${t.revokedBy} is null)
     or (${t.revokedAt} is not null and ${t.revokedBy} is not null and ${t.createdAt} is not null and ${t.revokedAt} >= ${t.createdAt})`),
 ]);
+
+/** 0216 · sir's Profile cards: one design per site page whose cards an admin restyled (shop, merch, ds, market, fl). Functions only. */
+export const cmsPageCardDesigns = pgTable('cms_page_card_designs', {
+  page: text('page').primaryKey(),
+  design: jsonb('design').notNull(),
+  updatedBy: uuid('updated_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});

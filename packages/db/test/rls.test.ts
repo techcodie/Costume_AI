@@ -232,6 +232,7 @@ describe('the enforcement flags themselves', () => {
       // 0215 · sir's Marketing: contacts, imported lists, tags, saved audiences, email templates, campaigns.
       marketing_contacts: 'email', marketing_lists: 'source', marketing_tags: 'applies_to',
       marketing_audiences: 'kind', marketing_templates: 'kind', marketing_campaigns: 'channel',
+      cms_page_card_designs: 'page',
     };
     const TWO_PARTY: Record<string, [string, string]> = {
       lead_applications: ['poster_org_id', 'applicant_org_id'],
