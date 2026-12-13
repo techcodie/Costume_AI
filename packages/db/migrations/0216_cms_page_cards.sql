@@ -34,7 +34,8 @@ ALTER TABLE "cms_page_card_designs" FORCE ROW LEVEL SECURITY;--> statement-break
 CREATE POLICY "cms_page_card_designs_functions_only" ON "cms_page_card_designs" FOR SELECT USING ("page" = app.current_org()::text);--> statement-breakpoint
 
 -- His tools' ranges: colours are #rrggbb, roundness 0-40, title size 12-34, the
--- three card sizes, the two photo fits, his fonts, and each page's own parts.
+-- three card sizes, the two photo fits, the site's house faces (lib/site-fonts.ts)
+-- with Georgia and the system face, and each page's own parts.
 CREATE OR REPLACE FUNCTION app.page_card_design_check(p_page text, p_design jsonb) RETURNS void
   LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, public AS $$
 DECLARE k text; v jsonb;
@@ -60,7 +61,7 @@ BEGIN
     ELSIF k = 'fit' THEN
       IF jsonb_typeof(v) <> 'string' OR (v #>> '{}') NOT IN ('contain', 'cover') THEN RAISE EXCEPTION 'Photo fit shows the whole photo or fills the area.' USING ERRCODE = '22023'; END IF;
     ELSIF k = 'tf' THEN
-      IF jsonb_typeof(v) <> 'string' OR (v #>> '{}') NOT IN ('Inter', 'Antonio', 'Georgia', 'Playfair', 'Courier', 'System') THEN
+      IF jsonb_typeof(v) <> 'string' OR (v #>> '{}') NOT IN ('Inter', 'Instrument Serif', 'Antonio', 'JetBrains Mono', 'Georgia', 'System') THEN
         RAISE EXCEPTION 'Pick one of the title fonts.' USING ERRCODE = '22023';
       END IF;
     ELSIF k = 'hide' THEN
