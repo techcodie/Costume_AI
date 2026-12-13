@@ -93,6 +93,11 @@ export interface ParsedHeading {
   timeOfDayRaw: string | null;
   time: TimeResolution | null;
   omitted: boolean;
+  /**
+   * The story day the heading PRINTS (`DAY 3 <location>` gives 3), or null.
+   * A day count stated by the page, never a time of day — see RE_STORY_DAY_HEAD.
+   */
+  storyDay: number | null;
 }
 
 /**
@@ -186,6 +191,7 @@ export function parseHeading(slug: string): ParsedHeading {
       timeOfDayRaw: null,
       time: null,
       omitted: true,
+      storyDay: null,
     };
   }
 
@@ -207,8 +213,9 @@ export function parseHeading(slug: string): ParsedHeading {
   // A printed STORY-DAY label in front of the place is not part of the place:
   // `SCENE 12  DAY 3  <location>`. Left in, one location becomes a different
   // location on every story day of the script.
-  const storyDay = RE_STORY_DAY_HEAD.exec(rest);
-  if (storyDay) rest = rest.slice(storyDay[0].length).trim();
+  const storyDayLabel = RE_STORY_DAY_HEAD.exec(rest);
+  if (storyDayLabel) rest = rest.slice(storyDayLabel[0].length).trim();
+  const storyDay = storyDayLabel ? Number(/\d+/.exec(storyDayLabel[0])?.[0] ?? '') : null;
 
   const segments = normalizeDashes(rest)
     // A dash with whitespace on at least one side. `A-B` keeps its hyphen.
@@ -241,5 +248,6 @@ export function parseHeading(slug: string): ParsedHeading {
     timeOfDayRaw,
     time,
     omitted: false,
+    storyDay: storyDay !== null && Number.isFinite(storyDay) ? storyDay : null,
   };
 }
