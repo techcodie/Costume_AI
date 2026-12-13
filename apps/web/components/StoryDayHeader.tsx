@@ -117,6 +117,13 @@ export function StoryDayHeader({ scenes, corrections = [] }: {
   const chosen = out.days.filter((d) => d.provenance === 'chosen').length;
   const printedDays = out.days.filter((d) => d.provenance === 'observed' && d.startedBy === 'printed-day').length;
   const assumed = out.days.length - observed - chosen;
+  /*
+   * DAY ONE crosses no boundary, so the parser calls it assumed. When its own
+   * heading prints its DAY number the page states it, and the header says the
+   * day came from the headings rather than from nowhere.
+   */
+  const firstPrinted = out.days.some((d) => d.startsAtScene === 0 && d.provenance === 'assumed' && d.printedDay !== null) ? 1 : 0;
+  const fromHeadings = printedDays + firstPrinted;
   const settledTotal = out.days.reduce((n, d) => n + d.settledTransitions, 0);
 
   let summary: string;
@@ -131,10 +138,11 @@ export function StoryDayHeader({ scenes, corrections = [] }: {
       detail = [
         // A day the heading PRINTS is observed too, but it is said apart: the
         // reader can check it against the DAY number on the page.
-        ...(printedDays > 0 ? [`${printedDays} from the DAY numbers in the headings`] : []),
-        ...(printedDays === 0 || observed > printedDays ? [`${observed - printedDays} from observed boundaries`] : []),
+        ...(fromHeadings > 0 ? [`${fromHeadings} from the DAY numbers in the headings`] : []),
+        ...(fromHeadings === 0 || observed > printedDays ? [`${observed - printedDays} from observed boundaries`] : []),
         ...(chosen > 0 ? [`${chosen} you recorded`] : []),
-        `${assumed} assumed`,
+        // With no printed days the split is always stated, "0 assumed" included.
+        ...(fromHeadings === 0 || assumed - firstPrinted > 0 ? [`${assumed - firstPrinted} assumed`] : []),
       ].join(', ');
       break;
     case 'one-day-settled':

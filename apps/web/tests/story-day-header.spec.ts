@@ -52,7 +52,29 @@ const REGIMES = [
   },
 ] as const;
 
+/**
+ * A script whose headings PRINT the story day (`INT. DAY 2 <place>`) and no time of day. Invented here, so no
+ * corpus file is added: three printed days, the middle one across two scenes.
+ */
+const PRINTED_DAYS = ['INT. DAY 1 WAITING AREA', 'INT. DAY 1 CONSULTING ROOM', 'EXT. DAY 2 CAR PARK', 'INT. DAY 2 WAITING AREA', 'EXT. DAY 4 CAR PARK']
+  .map((h, i) => `${h}\n\nDEVLIN waits. CARSTAIRS does not.\n\n                      DEVLIN\n          Scene ${i + 1}, and still here.\n\n\n`)
+  .join('');
+
 test.describe('the story-day header', () => {
+  test('counts the days the headings print, day one included, and assumes none', async ({ page, context }) => {
+    const org = await seedOrg('story-day-printed');
+    await useSession(context, org);
+    await page.goto('/scene');
+    await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
+    await page.setInputFiles('[data-testid="file-input"]', { name: 'printed-days.txt', mimeType: 'text/plain', buffer: Buffer.from(PRINTED_DAYS) });
+    await expectBreakdown(page);
+    await expect(page.getByTestId('scene-count')).toHaveText('5 scenes');
+    const header = page.getByTestId('story-day-header');
+    await expect(header).toHaveAttribute('data-regime', 'boundaries');
+    await expect(page.getByTestId('story-day-summary')).toHaveText('3 days');
+    await expect(page.getByTestId('story-day-detail')).toHaveText('3 from the DAY numbers in the headings');
+  });
+
   for (const spec of REGIMES) {
     test(`renders regime ${spec.regime} on ${spec.fixture}`, async ({ page, context }) => {
       const org = await seedOrg(`story-day-${spec.regime}`);
