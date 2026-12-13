@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 
 import { apiFetch, readSession } from '../../../../../../lib/proxy';
 
-/** `{ text, confirmRights, category?, note? }` — the server fetches the picture; the browser never does. */
+/** Passed through as it was; the server answers 410 — Pinterest pictures are not copied (apps/api/src/moodboards/pinterest-policy.ts). */
 export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },

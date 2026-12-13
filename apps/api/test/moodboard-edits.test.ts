@@ -195,6 +195,22 @@ describe('refusals', () => {
     expect(await editRows(ok)).toHaveLength(0);
   });
 
+  it('a picture that came from Pinterest is refused before any spend: 422 pinterest_not_editable, no row', async () => {
+    // Pinterest's guidelines forbid making new content from a pin (src/moodboards/pinterest-policy.ts).
+    const fromPin = await image();
+    await owner`update moodboard_images set source_kind = 'pinterest_link', source_url = 'https://www.pinterest.com/pin/4242/',
+      rights_confirmed_by = ${userId}::uuid, rights_confirmed_at = now() where id = ${fromPin}::uuid`;
+    await pin(app, fromPin, 'Hem', 'Shorten the hem');
+    const res = await edit(app, fromPin, 'pinterest-1');
+    expect(res.statusCode, res.body).toBe(422);
+    expect(res.json()).toMatchObject({ error: 'pinterest_not_editable' });
+    expect(await editRows(fromPin)).toHaveLength(0);
+    // An upload with the same pin text is still edited: the refusal is about the source, nothing else.
+    const own = await image();
+    await pin(app, own, 'Hem', 'Shorten the hem');
+    expect((await edit(app, own, 'own-1')).statusCode).toBe(201);
+  });
+
   it('the same Idempotency-Key twice is one run, and pays once', async () => {
     const img = await image();
     await pin(app, img, 'Belt', 'Make it narrower');
