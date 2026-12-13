@@ -792,7 +792,7 @@ DECLARE v_q text := app.cms_like(p_query);
 BEGIN
   PERFORM app.require_cms(NULL);
   RETURN coalesce((SELECT jsonb_agg(h) FROM (
-    (SELECT jsonb_build_object('kind', 'Campaigns', 'page', CASE WHEN c.channel = 'whatsapp' THEN 'mkwa' ELSE 'mkemail' END, 'table', 'mkc', 'id', c.id,
+    (SELECT jsonb_build_object('kind', 'Campaigns', 'page', CASE WHEN c.channel = 'whatsapp' THEN 'mkwa' ELSE 'mkemail' END, 'table', CASE WHEN c.channel = 'whatsapp' THEN 'mkw' ELSE 'mkc' END, 'id', c.id,
         'title', c.name, 'sub', coalesce(c.subject, c.message, '')) h
      FROM marketing_campaigns c WHERE c.name ILIKE v_q OR coalesce(c.subject, '') ILIKE v_q ORDER BY c.updated_at DESC LIMIT 3)
     UNION ALL
