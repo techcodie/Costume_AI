@@ -1,0 +1,196 @@
+'use client';
+
+/**
+ * SIR'S PROFILE CARDS (Costume CMS, 14 December: Site → Profile cards, "the
+ * real card for each page, with live design tools"; 0216).
+ *
+ * A tab for each page with cards (Shop, Movie merchandise, Design Studio,
+ * Marketplace, Freelance gigs); the card shown here, chosen from the page's
+ * real records and drawn by the page's own card component; his design tools
+ * (Colours and shape, Layout and image, Show or hide parts, Save design,
+ * Reset design); and every card of the page below, in the design as it is
+ * being changed. Saved, the design is what the page draws for every visitor
+ * (components/site/PageCards.tsx).
+ *
+ * Not built, and said on screen: his Sections (bands added to a card and
+ * moved), changing one part of one card (its own words, font or icon), the
+ * Customise options tiles, and his rating placement. These tools change every
+ * card of the page at once.
+ */
+import { useMemo, useState } from 'react';
+
+import { send, useRead } from '../api';
+import { Btn, Chip, Note, Sw, Tabs } from '../bits';
+import { cx, fmt } from '../format';
+import { ConfirmBox, useLayer } from '../layer';
+import { ProductCard, type ShopProduct } from '../../commerce/ShopStudio';
+import { MarketCard, type MarketItem } from '../../commerce/MarketplaceStudio';
+import { JobCard, type Gig } from '../../people/GigsStudio';
+import { MerchCatalogue } from '../../our-content/MerchCatalogue';
+import { DesignLibrary } from '../../our-content/DesignLibrary';
+import type { PublicDesign, PublicMerch } from '../content';
+import { PageCards } from '../../site/PageCards';
+import {
+  asDesign, CARD_FONTS, CARD_PAGES, CARD_PARTS, CARD_SIZES, PAGE_LOOK, type CardPage, type PageCardDesign,
+} from '../../../lib/page-cards';
+
+export interface CardRecords {
+  shop: ShopProduct[] | null; merch: PublicMerch[] | null; ds: PublicDesign[] | null; market: MarketItem[] | null; fl: Gig[] | null;
+}
+
+const noop = (): void => {};
+const NOW = Date.now();
+
+/** One page's records, as a uniform list of ids and names for the pickers and the search. */
+function named(r: CardRecords, k: CardPage): { id: string; name: string }[] {
+  if (k === 'shop') return (r.shop ?? []).map((p) => ({ id: p.id, name: p.name }));
+  if (k === 'merch') return (r.merch ?? []).map((p) => ({ id: p.id, name: p.name }));
+  if (k === 'ds') return (r.ds ?? []).map((p) => ({ id: p.id, name: p.title }));
+  if (k === 'market') return (r.market ?? []).map((p) => ({ id: p.key, name: p.title }));
+  return (r.fl ?? []).map((g) => ({ id: g.id, name: g.title }));
+}
+
+/** The page's own card component, for the records whose ids are given, inside that page's own grid. */
+function Cards({ r, k, ids, one }: { r: CardRecords; k: CardPage; ids: ReadonlySet<string>; one?: boolean }): React.ReactElement {
+  const solo = one === true ? { gridTemplateColumns: 'minmax(0,1fr)' } : undefined;
+  if (k === 'shop') {
+    return <div className="sv-sc-grid" style={solo}>{(r.shop ?? []).filter((p) => ids.has(p.id)).map((p) => <ProductCard key={p.id} p={p} now={NOW} onOpen={noop} onSave={noop} onShare={noop} />)}</div>;
+  }
+  if (k === 'market') {
+    return <div className="sv-mkp"><div className="sv-mk-grid" style={{ padding: 0, ...solo }}>{(r.market ?? []).filter((p) => ids.has(p.key)).map((p) => <MarketCard key={p.key} item={p} onOpen={noop} onSave={noop} onShare={noop} />)}</div></div>;
+  }
+  if (k === 'fl') {
+    return <div className="sv-ld-gr" style={solo}>{(r.fl ?? []).filter((g) => ids.has(g.id)).map((g, i) => <JobCard key={g.id} g={g} saved={false} now={NOW} index={i} onSlide={noop} onSave={noop} onPortfolio={noop} onAct={noop} onMine={noop} />)}</div>;
+  }
+  if (k === 'merch') return <MerchCatalogue products={(r.merch ?? []).filter((p) => ids.has(p.id))} />;
+  return <DesignLibrary designs={(r.ds ?? []).filter((d) => ids.has(d.id))} />;
+}
+
+export function ProfileCards({ records }: { records: CardRecords }): React.ReactElement {
+  const { open, toast } = useLayer();
+  const [saved, reload] = useRead<{ designs: Record<string, { design: unknown }> }>('/api/admin/cms/page-cards');
+  const [k, setK] = useState<CardPage>('shop');
+  const [edits, setEdits] = useState<Partial<Record<CardPage, PageCardDesign>>>({});
+  const [pick, setPick] = useState<Partial<Record<CardPage, string>>>({});
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const stored = (p: CardPage): PageCardDesign => (saved.state === 'ok' ? asDesign(p, saved.value.designs[p]?.design) ?? {} : {});
+  const d: PageCardDesign = edits[k] ?? stored(k);
+  const set = (o: Partial<PageCardDesign>): void => setEdits({ ...edits, [k]: { ...d, ...o } });
+  const look = PAGE_LOOK[k];
+  const page = CARD_PAGES.find((p) => p.k === k) ?? CARD_PAGES[0];
+  const list = named(records, k);
+  const shownId = pick[k] ?? list[0]?.id ?? null;
+  const matches = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    return new Set(list.filter((x) => t === '' || x.name.toLowerCase().includes(t)).slice(0, 30).map((x) => x.id));
+  }, [list, q]);
+  const hidden = new Set(d.hide ?? []);
+  const changed = edits[k] !== undefined;
+
+  const save = async (): Promise<void> => {
+    setBusy(true);
+    const r = await send(`/api/admin/cms/page-cards/${k}`, 'PUT', { design: d });
+    setBusy(false);
+    if (r.error !== null) { toast(r.error); return; }
+    const rest = { ...edits };
+    delete rest[k];
+    setEdits(rest);
+    reload();
+    toast(`Saved. Every ${page?.page ?? ''} card now looks like this.`);
+  };
+  const reset = (): void => {
+    open(<ConfirmBox msg={`Reset the design? Every ${page?.page ?? ''} card goes back to the page's own look.`} label="Reset design" onYes={async () => {
+      const r = await send(`/api/admin/cms/page-cards/${k}`, 'DELETE');
+      if (r.error !== null) return r.error;
+      const rest = { ...edits };
+      delete rest[k];
+      setEdits(rest);
+      reload();
+      toast('Design reset');
+      return null;
+    }} />);
+  };
+  const colour = (l: string, key: 'accent' | 'bg' | 'btn' | 'btx' | 'tc'): React.ReactElement => (
+    <div><label className={cx('fl')} htmlFor={`pk_${key}`}>{l}</label>
+      <input id={`pk_${key}`} type="color" value={d[key] ?? look[key]} onChange={(e) => set({ [key]: e.target.value })} data-testid={`pk-${key}`} style={{ height: 34, padding: 3, width: '100%' }} /></div>
+  );
+
+  return (
+    <div className={cx('card')} data-card data-testid="pk">
+      <Tabs cur={k} onPick={(x) => { setK(x as CardPage); setQ(''); }} tabs={CARD_PAGES.map((p) => ({ k: p.k, l: p.l, n: fmt(named(records, p.k).length) }))} />
+      {saved.state === 'refused' ? <Note>{saved.error}</Note> : null}
+      <div className={cx('pk2')}>
+        <div className={cx('pk2-st')}>
+          <label className={cx('fl')} htmlFor="pksel">Card shown here</label>
+          {list.length === 0 ? <p className={cx('sub')} data-testid="pk-empty">{records[k] === null ? `The ${page?.page ?? ''} page could not be read, so there is no card to show.` : `The ${page?.page ?? ''} page has no cards yet, so there is none to show here.`}</p> : (
+            <select id="pksel" value={shownId ?? ''} onChange={(e) => setPick({ ...pick, [k]: e.target.value })} data-testid="pk-pick">
+              {list.slice(0, 30).map((x) => <option key={x.id} value={x.id}>{x.name.slice(0, 60)}</option>)}
+            </select>
+          )}
+          <div className={cx('pk2-back')} data-testid="pk-stage">
+            <div style={{ maxWidth: d.w ?? 290 }}>
+              {shownId === null ? null : <PageCards page={k} design={d}><Cards r={records} k={k} ids={new Set([shownId])} one /></PageCards>}
+            </div>
+          </div>
+          <p className={cx('sub')} style={{ margin: '8px 2px 0' }}>
+            This is the card as users see it on the {page?.page} page. Colours, shape, fonts and the parts shown change all {fmt(list.length)} cards.
+          </p>
+        </div>
+        <aside className={cx('pk2-tools')} data-testid="pk-tools">
+          <div className={cx('pk2-s')}>
+            <div className={cx('row')}><b style={{ font: '700 15px var(--cms-fh)', letterSpacing: '.06em', textTransform: 'uppercase' }}>Design tools</b><span className={cx('sp')} /><Chip t={`All ${page?.l ?? ''} cards`} tone="v" /></div>
+            <p className={cx('sub')} style={{ margin: '6px 0 0' }}>Sections, and changing one part of one card (its own words, font or icon), are not built yet: these tools change every card on the page.</p>
+          </div>
+          <div className={cx('pk2-s')}><h4>Colours and shape</h4>
+            <div className={cx('g2')}>
+              {colour('Accent', 'accent')}{colour('Card background', 'bg')}{colour('Button', 'btn')}{colour('Button text', 'btx')}{colour('Title colour', 'tc')}
+              <div><label className={cx('fl')} htmlFor="pk_rad">Corner roundness</label><input id="pk_rad" type="range" min={0} max={40} value={d.rad ?? look.rad} onChange={(e) => set({ rad: Number(e.target.value) })} /></div>
+              <div><label className={cx('fl')} htmlFor="pk_ts">Title size</label><input id="pk_ts" type="range" min={12} max={34} value={d.ts ?? look.ts} onChange={(e) => set({ ts: Number(e.target.value) })} /></div>
+              <div style={{ gridColumn: '1/-1' }}><label className={cx('fl')} htmlFor="pk_tf">Title font</label>
+                <select id="pk_tf" value={d.tf ?? ''} onChange={(e) => { const v = e.target.value; const next = { ...d }; if (v === '') delete next.tf; else next.tf = v; setEdits({ ...edits, [k]: next }); }} data-testid="pk-tf">
+                  <option value="">The page&apos;s own</option>
+                  {Object.keys(CARD_FONTS).map((f) => <option key={f} value={f} style={{ fontFamily: CARD_FONTS[f] }}>{f}</option>)}
+                </select></div>
+            </div>
+          </div>
+          <div className={cx('pk2-s')}><h4>Layout and image</h4>
+            <label className={cx('fl')}>Card size</label>
+            <div className={cx('seg')}>{CARD_SIZES.map(([w, l]) => <button key={w} type="button" className={d.w === w ? cx('on') : undefined} onClick={() => set({ w })}>{l}</button>)}</div>
+            <label className={cx('fl')} style={{ marginTop: 8 }}>Photo fit</label>
+            <div className={cx('seg')}>{([['contain', 'Show whole photo'], ['cover', 'Fill the area']] as const).map(([f, l]) => <button key={f} type="button" className={d.fit === f ? cx('on') : undefined} onClick={() => set({ fit: f })}>{l}</button>)}</div>
+          </div>
+          <div className={cx('pk2-s')}><h4>Show or hide parts</h4>
+            <div className={cx('g2')}>
+              {CARD_PARTS[k].map(([part, l]) => (
+                <div key={part} className={cx('row')} style={{ gap: 8, fontSize: 12.5, fontWeight: 600 }} data-testid={`pk-part-${part}`}>
+                  <Sw on={!hidden.has(part)} label={l} onChange={(on) => set({ hide: on ? [...hidden].filter((x) => x !== part) : [...hidden, part] })} />{l}
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className={cx('pk2-s')}>
+            <div className={cx('row')} style={{ flexWrap: 'wrap', gap: 6 }}>
+              <Btn c="vi sm" onClick={() => void save()} disabled={busy || !changed} testId="pk-save">Save design</Btn>
+              <Btn c="g sm" onClick={reset} testId="pk-reset">Reset design</Btn>
+              <span className={cx('sp')} />
+              <a className={cx('btn g sm')} href={page?.href ?? '/'} target="_blank" rel="noreferrer">Open the {page?.page} page</a>
+            </div>
+            {changed ? <p className={cx('sub')} style={{ margin: '6px 0 0' }} data-testid="pk-unsaved">Not saved yet. The page shows these changes after Save design.</p> : null}
+          </div>
+        </aside>
+      </div>
+      <div className={cx('row')} style={{ marginTop: 18 }}>
+        <h4 style={{ margin: 0, font: '700 13px var(--cms-fh)', letterSpacing: '.06em', textTransform: 'uppercase' }}>All {page?.l} cards</h4>
+        <span className={cx('sp')} />
+        <input type="text" placeholder="Search cards" aria-label="Search cards" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 220 }} data-testid="pk-search" />
+      </div>
+      <div className={cx('pk2-grid')} data-testid="pk-grid">
+        {matches.size === 0 ? <p className={cx('sub')}>{list.length === 0 ? 'No cards on this page yet.' : 'Nothing matches.'}</p>
+          : <PageCards page={k} design={d}><Cards r={records} k={k} ids={matches} /></PageCards>}
+      </div>
+      {list.length > 30 ? <p className={cx('sub')}>Showing the first 30 of {fmt(list.length)}; search to find the others.</p> : null}
+    </div>
+  );
+}

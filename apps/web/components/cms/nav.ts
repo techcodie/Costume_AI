@@ -15,7 +15,7 @@ export type CmsKey =
   | 'designstudio' | 'merch' | 'components' | 'sizes' | 'measure'
   | 'shop' | 'market' | 'orders' | 'payments'
   | 'leads' | 'consult' | 'proposals'
-  | 'menus' | 'messaging'
+  | 'menus' | 'pcards' | 'messaging'
   | 'mkov' | 'mkemail' | 'mkwa' | 'mkaud' | 'mkdesign' | 'mktpl'
   | 'storage' | 'ai' | 'logs' | 'audit' | 'settings';
 
@@ -69,6 +69,7 @@ export const NAV: [string, NavItem[]][] = [
   ]],
   ['Site', [
     { k: 'menus', l: 'Menus and pages', i: 'menu' },
+    { k: 'pcards', l: 'Profile cards', i: 'layers' },
     { k: 'messaging', l: 'Messaging', i: 'mail' },
   ]],
   ['System', [
@@ -104,6 +105,7 @@ export const TTL: Record<CmsKey | 'pageedit', [string, string, string]> = {
   consult: ['Consult us requests', 'Movie projects, calls, scripts and AI services', 'chat'],
   proposals: ['Proposals', 'Proposals sent between users and houses', 'send'],
   menus: ['Menus and pages', 'Top menu, side menu, pages, banners and notices', 'menu'],
+  pcards: ['Profile cards', 'The real card for each page, with live design tools', 'layers'],
   messaging: ['Messaging', 'WhatsApp, email and SMS templates, broadcasts and delivery', 'mail'],
   mkov: ['Marketing overview', 'Subscribers, campaigns and results', 'chart'],
   mkemail: ['Email marketing', 'Newsletters, promotional offers and welcome emails', 'mail'],

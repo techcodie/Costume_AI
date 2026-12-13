@@ -281,7 +281,8 @@ function Slides({ urls, index, onSlide, alt, cls, prev }: { urls: string[]; inde
   );
 }
 
-function JobCard({ g, saved, now, index, onSlide, onSave, onPortfolio, onAct, onMine }: {
+/** One gig in the Hiring tab; also drawn by the CMS's Profile cards (components/cms/pages/ProfileCards.tsx). */
+export function JobCard({ g, saved, now, index, onSlide, onSave, onPortfolio, onAct, onMine }: {
   g: Gig; saved: boolean; now: number; index: number; onSlide: (i: number) => void; onSave: () => void; onPortfolio: () => void; onAct: (via: 'wa' | 'dash') => void;
   onMine: () => void;
 }): React.ReactElement {
