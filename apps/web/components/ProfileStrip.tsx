@@ -13,6 +13,7 @@ import { useState } from 'react';
 
 import { COLOR } from '../lib/tokens';
 import type { ParseProfile, ParseWarning } from '../lib/api';
+import { closeCall } from '../lib/close-call';
 
 const STYLE_LABEL: Record<string, string> = {
   intext: 'Standard US (INT./EXT.)',
@@ -57,6 +58,10 @@ const WARNING_COPY: Record<string, (n: number) => string> = {
     'We were less sure about where some scenes begin. This script did not give us enough ' +
     'clean page geometry to measure against, so we fell back on the text alone. The ' +
     'breakdown below is real — check the boundaries before you schedule from it.',
+  repeated_heading: (n) =>
+    `${n === 1 ? 'One scene heading is' : `${n} scene headings are`} printed twice in a row with ` +
+    'nothing between — usually once at the foot of a page and again at the top of the next. ' +
+    `We read ${n === 1 ? 'it' : 'each'} as one scene, so the count matches the scenes, not the heading lines.`,
   no_header_style_detected: () =>
     'We could not tell which heading convention this script uses, so scene boundaries are a ' +
     'best effort. Pick the format below if you know it.',
@@ -126,21 +131,10 @@ export function ProfileStrip({
    */
   if (profile == null) return null;
 
-  /**
-   * A close call is worth surfacing even when nothing warned.
-   *
-   * The real 124-page script came back `intext` at 0.74 — with `custom`
-   * scoring 88 candidates against intext's 84. Precedence decided it, and
-   * precedence was right, but the margin is thin enough that the user must be
-   * able to SEE it and override rather than discover a wrong breakdown later.
-   */
-  const counts = Object.entries(profile.candidateCounts ?? {})
-    .filter(([, n]) => n > 0)
-    .sort((a, b) => b[1] - a[1]);
-  const runnerUp = counts.find(([style]) => style !== profile.style);
-  const chosen = counts.find(([style]) => style === profile.style);
-  const close =
-    runnerUp !== undefined && chosen !== undefined && runnerUp[1] >= chosen[1] * 0.9;
+  // A close call is worth surfacing even when nothing warned — and a style a
+  // gate rejected is not a runner-up. See lib/close-call.ts.
+  const call = closeCall(profile);
+  const close = call !== null;
 
   /*
    * FOLDED WHEN NOTHING IS WRONG. The scene and page counts and the
@@ -231,10 +225,10 @@ export function ProfileStrip({
         </select>
       </label>
 
-      {close ? (
+      {call !== null ? (
         <div className="profile-strip__close" data-testid="profile-close-call">
-          Close call — {runnerUp?.[0]} matched {runnerUp?.[1]} headings against{' '}
-          {chosen?.[1]}. Worth a look.
+          Close call — {call.runnerUp[0]} matched {call.runnerUp[1]} headings against{' '}
+          {call.chosen[1]}. Worth a look.
         </div>
       ) : null}
     </div>
