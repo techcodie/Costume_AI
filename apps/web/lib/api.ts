@@ -580,6 +580,11 @@ export interface ParseProfile {
   candidateCounts: Record<string, number>;
   hasSceneNumbers: boolean;
   isShootingScript: boolean;
+  /** Which profiling gates ran, and which style each rejected. See lib/close-call.ts. */
+  gates?: {
+    run?: string[];
+    rejections?: { style: string; by: string }[];
+  };
 }
 
 export interface Script {
