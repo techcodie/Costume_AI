@@ -1,8 +1,12 @@
 /**
  * Pinterest connect, end to end against tests/fake-sources.mts: its OAuth
  * page redirects straight back with a code, and its API serves boards, pins
- * and Get Pin. The browser never reaches the real Pinterest; the API reaches
- * the fake through PINTEREST_API_BASE and MOODBOARD_FETCH_TEST_ORIGIN.
+ * and Get Pin. The browser never reaches the real Pinterest (a pin's picture
+ * address is refused in the test); the API reaches the fake through
+ * PINTEREST_API_BASE and MOODBOARD_FETCH_TEST_ORIGIN.
+ *
+ * Pins are SHOWN, never copied — Pinterest's rules for apps forbid keeping
+ * them — so a pin offers "Open on Pinterest" and "Copy link", and no Add.
  */
 import { expect, test, type Page } from '@playwright/test';
 
@@ -24,10 +28,12 @@ async function connect(page: Page): Promise<void> {
 }
 
 test.describe('Pinterest connect', () => {
-  test('connect through the fake, browse boards and pins, add a pin with both badges, disconnect', async ({ page, context }) => {
+  test('connect through the fake, browse boards and pins, copy a pin\'s link, nothing stored, disconnect', async ({ page, context }) => {
     const org = await seedOrg('pinterest-connect');
     await seedBoard(org, 'From my Pinterest');
     await useSession(context, org);
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await context.route('https://i.pinimg.com/**', (r) => r.abort());
     await connect(page);
 
     const boards = page.getByTestId('pinterest-board');
@@ -46,22 +52,15 @@ test.describe('Pinterest connect', () => {
     const tile = page.locator('[data-testid="pinterest-pin"][data-pin-id="8100102"]');
     await expect(tile.getByTestId('pinterest-pin-open')).toHaveAttribute('href', 'https://www.pinterest.com/pin/8100102/');
     await expect(tile.locator('img')).toHaveAttribute('referrerpolicy', 'no-referrer');
-    await tile.getByTestId('pinterest-pin-add').click();
-    await expect(tile.getByTestId('pinterest-add-confirm')).toBeDisabled();
-    await tile.getByTestId('pinterest-add-rights').check();
-    await tile.getByTestId('pinterest-add-confirm').click();
-    await expect(tile.getByTestId('pinterest-pin-added')).toHaveText('Added to the board.');
+    await tile.getByTestId('pinterest-pin-copy').click();
+    await expect(tile.getByTestId('pinterest-pin-copy')).toHaveText('Link copied');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://www.pinterest.com/pin/8100102/');
+    await expect(tile.getByTestId('pinterest-pin-add')).toHaveCount(0);
 
-    const stored = (await boardsNow(page)).find((b) => b.name === 'From my Pinterest')?.images ?? [];
-    expect(stored).toHaveLength(1);
-    expect(stored[0]).toMatchObject({ sourceKind: 'pinterest_link', sourceUrl: 'https://www.pinterest.com/pin/8100102/', sourceTitle: 'Pinned coat 8100102' });
+    const board = (await boardsNow(page)).find((b) => b.name === 'From my Pinterest');
+    expect(board?.name).toBe('From my Pinterest');
+    expect(board?.images).toEqual([]);
 
-    await page.getByTestId('moodboards-view-boards').click();
-    const card = page.locator('[data-testid="moodboards-board"][data-board-name="From my Pinterest"]').getByTestId('moodboards-image');
-    await expect(card.getByTestId('moodboards-badge-pinterest')).toBeVisible();
-    await expect(card.getByTestId('moodboards-badge-internal')).toBeVisible();
-
-    await page.getByTestId('moodboards-view-pinterest').click();
     await page.getByTestId('pinterest-disconnect').click();
     await expect(page.getByTestId('pinterest-not-connected')).toBeVisible();
   });
