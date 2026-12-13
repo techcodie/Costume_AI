@@ -15,7 +15,7 @@ export type CmsKey =
   | 'orderview' | 'invoice'
   | 'projects' | 'scripts' | 'notepad'
   | 'designstudio' | 'merch' | 'components' | 'sizes' | 'measure'
-  | 'shop' | 'market' | 'orders' | 'payments'
+  | 'subs' | 'shop' | 'market' | 'orders' | 'payments'
   | 'leads' | 'consult' | 'proposals'
   | 'menus' | 'messaging'
   | 'storage' | 'ai' | 'logs' | 'audit' | 'settings';
@@ -70,6 +70,7 @@ export const NAV: [string, NavItem[]][] = [
     { k: 'measure', l: 'Measurements library', i: 'ruler', count: true },
   ]],
   ['Commerce', [
+    { k: 'subs', l: 'Subscriptions', i: 'coin', count: true, hot: true },
     { k: 'shop', l: 'Shop', i: 'cart', count: true },
     { k: 'market', l: 'Marketplace', i: 'box', count: true },
     { k: 'orders', l: 'Orders and payments', i: 'coin', count: true },
@@ -124,6 +125,7 @@ export const TTL: Record<CmsKey | 'pageedit', [string, string, string]> = {
   components: ['Components', 'Garments, embroideries, prints, accessories, fabrics', 'layers'],
   sizes: ['Size Universe', 'Size charts used across the platform', 'ruler'],
   measure: ['Measurements library', 'Every body measurement users can record, and how to take it', 'ruler'],
+  subs: ['Subscriptions', 'Paid members, what they bought and the teams they added', 'coin'],
   shop: ['Shop', 'Brands and budding designers, curated products', 'cart'],
   market: ['Marketplace', 'Rent and sell listings from houses and individuals', 'box'],
   orders: ['Orders and payments', 'Every order, payment mode and status', 'coin'],

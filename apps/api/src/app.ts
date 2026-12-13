@@ -118,6 +118,7 @@ import { registerCmsSite } from './routes/cms-site.js';
 import { registerCmsInvoices } from './routes/cms-invoices.js';
 import { registerCmsRegistrations } from './routes/cms-registrations.js';
 import { registerCmsScripts } from './routes/cms-scripts.js';
+import { registerCmsSubscriptions } from './routes/cms-subscriptions.js';
 import { registerOrgConsole } from './routes/org-console.js';
 import { registerOrgData } from './routes/org-data.js';
 import { createOrgJobs, type OrgJobs } from './org/jobs.js';
@@ -1175,10 +1176,11 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   // Sir's 7 December Design customizations and styling (0180): the shop, the productions it is made for, saved designs.
   registerDesignCustomizations(app, orgRoute, storage);
   registerCmsSite(app, orgRoute, sql, { storage });
-  // Sir's 14 December additions: Scripts, Registrations, an order's tax invoice.
+  // Sir's 14 December additions: Scripts, Registrations, an order's tax invoice, Subscriptions.
   registerCmsScripts(app, orgRoute, { storage });
   registerCmsRegistrations(app, orgRoute);
   registerCmsInvoices(app, orgRoute);
+  registerCmsSubscriptions(app, orgRoute);
   // Update 5, Prompt 16a: the studio's control room.
   const presence = presenceFrom(options.environment ?? process.env, {
     mail: options.mail != null, razorpay: options.razorpay != null, stock: (options.stock ?? null) !== null,
