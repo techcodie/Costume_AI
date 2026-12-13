@@ -40,6 +40,27 @@ import { isDisabled } from '../mutation.js';
  *      KNOWN LIMIT: a footer set at exactly body size is not caught here. It
  *      would need the repetition rule, which a per-page recipient name defeats
  *      by design.
+ *
+ *      SMALL IS NOT ENOUGH ON ITS OWN. "A screenplay is 12pt throughout" is a
+ *      proxy, and it came apart on a script that sets every scene heading as a
+ *      9pt label ("Scene 12  DAY 3  <location>") over 12pt body text: the rule
+ *      removed every heading and the script parsed as ONE scene. The premise
+ *      the rule needs is PAGE FURNITURE, and furniture is two things at once:
+ *
+ *        - IN THE MARGIN. Its box lies wholly within the page's top or bottom
+ *          inch, the margin a screenplay page keeps clear of body text.
+ *        - OUTSIDE THE TEXT BLOCK. Its box lies wholly above or wholly below
+ *          every body-sized run in the document, ALL pages taken together — a
+ *          heading that is the last line of a short page is still inside the
+ *          block a full page defines.
+ *
+ *      Either alone deletes headings. The block alone took every heading that
+ *      opens a page, wherever each page opened on a heading: nothing body-sized
+ *      sat above them anywhere. The margin alone takes a heading in a document
+ *      whose body runs into the margin — which the block then covers. Both
+ *      hold for the recipient footer. A body-sized line in a margin (a title
+ *      page's contact block, a page number) widens the block, so the error
+ *      falls on KEEPING a footer line, never on deleting a heading.
  */
 
 /** A run this much larger than the modal body size is not body text. */
@@ -53,6 +74,9 @@ const WIDE_SPAN_RATIO = 0.6;
 
 /** A run this much smaller than the modal body size is not body text. */
 const UNDERSIZE_RATIO = 0.85;
+
+/** A screenplay page's top and bottom margin, one inch, in points. */
+const MARGIN_BAND = 72;
 
 export interface WatermarkReport {
   kept: PositionedItem[];
@@ -96,7 +120,7 @@ export function partitionWatermarks(items: PositionedItem[]): WatermarkReport {
     byPage.set(item.page, bucket);
   }
 
-  for (const pageItems of byPage.values()) {
+  const pages = [...byPage.values()].map((pageItems) => {
     // The page's own baselines, not an assumed 0: a landscape insert that has
     // already been rotation-normalised is uniformly non-zero and entirely
     // legitimate.
@@ -104,12 +128,47 @@ export function partitionWatermarks(items: PositionedItem[]): WatermarkReport {
       pageItems.map((i) => i.angle ?? 0),
       ANGLE_TOLERANCE,
     ) ?? 0;
+    // Only runs with a height. pdf.js reports whitespace runs at height 0, and
+    // on a page where the spaces outnumber any one text size the mode WAS 0:
+    // every visible run then counted as oversize and the whole page went —
+    // a cover page that also opened the script lost its first scene heading.
     const bodySize = modal(
-      pageItems.filter((i) => Math.abs((i.angle ?? 0) - dominantAngle) <= ANGLE_TOLERANCE)
+      pageItems.filter((i) => i.height > 0
+        && Math.abs((i.angle ?? 0) - dominantAngle) <= ANGLE_TOLERANCE)
         .map((i) => i.height),
       0.5,
     ) ?? 12;
     const pageWidth = pageItems.reduce((max, i) => Math.max(max, i.x + i.width), 0);
+    return { pageItems, dominantAngle, bodySize, pageWidth };
+  });
+
+  // The text block: from the top of the highest body-sized run to the
+  // baseline of the lowest, over every page. y is a baseline measured from
+  // the top, so a run's box is [y - height, y].
+  let blockTop = Number.POSITIVE_INFINITY;
+  let blockBottom = Number.NEGATIVE_INFINITY;
+  for (const { pageItems, dominantAngle, bodySize } of pages) {
+    for (const item of pageItems) {
+      const onAngle = Math.abs((item.angle ?? 0) - dominantAngle) <= ANGLE_TOLERANCE;
+      const bodySized = item.height >= bodySize * UNDERSIZE_RATIO
+        && item.height <= bodySize * OVERSIZE_RATIO;
+      if (!onAngle || !bodySized) continue;
+      blockTop = Math.min(blockTop, item.y - item.height);
+      blockBottom = Math.max(blockBottom, item.y);
+    }
+  }
+  // No body text anywhere: nothing to be outside of, so small means furniture
+  // as it always did.
+  const outsideBlock = (item: PositionedItem): boolean =>
+    blockTop > blockBottom || item.y < blockTop || item.y - item.height > blockBottom;
+  // A format that does not know its page height cannot place a bottom margin,
+  // so only the top one is tested there.
+  const inMargin = (item: PositionedItem): boolean =>
+    item.y <= MARGIN_BAND
+    || (item.pageHeight !== undefined && item.y - item.height >= item.pageHeight - MARGIN_BAND);
+  const furniture = (item: PositionedItem): boolean => inMargin(item) && outsideBlock(item);
+
+  for (const { pageItems, dominantAngle, bodySize, pageWidth } of pages) {
     for (const item of pageItems) {
       const angle = item.angle ?? 0;
       const offAngle = Math.abs(angle - dominantAngle) > ANGLE_TOLERANCE;
@@ -117,7 +176,9 @@ export function partitionWatermarks(items: PositionedItem[]): WatermarkReport {
       const wide = pageWidth > 0 && item.width > pageWidth * WIDE_SPAN_RATIO;
       // Width alone is not enough — a long line of action is wide too. It has
       // to be wide AND set larger than the body.
-      const undersize = item.height > 0 && item.height < bodySize * UNDERSIZE_RATIO;
+      // Small AND page furniture: see SMALL IS NOT ENOUGH above.
+      const undersize = item.height > 0 && item.height < bodySize * UNDERSIZE_RATIO
+        && furniture(item);
       if (offAngle || oversize || undersize || (wide && item.height > bodySize * 1.2)) {
         removed.push(item);
       } else {
