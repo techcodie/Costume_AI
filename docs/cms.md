@@ -72,6 +72,22 @@ Status key:
 
 His Edit card (the card editor, `cms_card_styles`, 0167) is on Design Studio, Movie Merchandise and Components, the three kinds whose card look the site reads. The Tailor network has none (a workshop is never shown as a card on the site), and Shop, Marketplace and Freelancers no longer carry it: there, Edit and a row's click open the item itself in one drawer whose top is the site's own card, drawn live from what is typed, and one Save writes the item (0202 for the Shop; 0203 for a listing or a profile, saved to the owner's row and its published copy together). A picture an admin puts on a CMS page has a permanent address, `/api/cms-image/<sha>` (0174), so a page's pictures do not expire with a signed link.
 
+## Sir's 14 December additions (`Costume CMS 14th dec.html`)
+
+Built on branch `web/cms-14-dec-people`. Each page is his view, on real rows; where a button of his has nothing real behind it, it is disabled with one sentence saying why.
+
+| His page | Backed by | Status |
+|---|---|---|
+| Scripts (Projects) | `scripts` and the parser's breakdown; `scripts.admin_reviewed_at` for Mark reviewed (0205) | built |
+| Registrations: Overview, Costume designers, Production houses (with his drop-downs by role), Freelancers by category, Cast, Crew, Directors, Students, Brands, Instagram brands, registered houses and tailors | `users.registered_via` and who registered whom, recorded from sign-up onwards and never backfilled; `cms_instagram_brands` (0206) | built |
+| Order page and tax invoice (from Orders and payments) | `cms_order_invoices` (0207): issued once per paid order, every printed figure copied at that moment; the number is the company's one GST series; the rate and place of supply are the admin's to choose | built |
+| Subscriptions | `subscriptions`, `invoices`, `payment_orders`, `org_addons`, `plan_catalogue` (functions only, 0208). A purchase is an invoice, so there is no failed or refunded purchase to show; money-moving buttons are the member's, from their Billing page | built |
+| Team management, a team member's page, Preview as | the `team` admin role, `cms_sections`, `cms_section_routes`, `cms_team_profiles` (0209). `app.cms_route_gate` runs before every `/v1/admin` route, so a team member reaches only their sections' routes; the sidebar follows it. Only the Aadhaar's last four digits are kept; OTP sign-in and the card and resume uploads are not built | built |
+| Influencers: Registered influencers, scripts, coupons, conversions | nothing: his Coming soon cards, in his words | Coming soon |
+| Catalog management | nothing yet: question 20 | todo |
+
+A new page that calls a new `/v1/admin` route needs a `cms_section_routes` row for its section, or a team member given that section is refused by the gate. The e2e test `cms-team.spec.ts` checks that every sidebar page is a section.
+
 ## Where this departs from his file, and why
 
 - **Row identity.** His tables address a row by its position on the page; ours by its id.
@@ -131,6 +147,11 @@ The site
 17. **His About-us copy** names "Mohit" as Founder. It is stored as a draft. Should it be published as written?
 18. **Added menu items** open a CMS page. Should an added item be able to point at any address instead?
 19. **Plans:** should plan prices and limits be editable from Settings, or stay fixed in code?
+
+14 December
+20. **Catalog management** ("add stock once, and its category decides where it goes") is not built, because each place it can send stock to needs things the others do not: a Shop product needs a brand and a fulfilment, Merchandise a minimum order and a template, a Component a group and an era, and a Marketplace listing belongs to a studio, not to the CostumeAI team. Which brand is the team's own stock sold under, should the catalog place stock into the Marketplace at all, and is cost price to be kept (nothing stores it today)?
+21. **Influencers:** his file draws the four pages as Coming soon and, further down, as full pages (registered influencers with applications, scripts sent by email or WhatsApp, coupons, conversions and commission). They are built as Coming soon. Which should come first when they are built for real?
+22. **Team sign-in by mobile OTP** and the **KYC and resume uploads** on a team member's page are not built. Should a team member sign in with an OTP, and should their Aadhaar and PAN cards be kept as images (question 3 applies)?
 
 ### Decided on 12 December, until sir says otherwise
 
