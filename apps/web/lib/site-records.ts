@@ -34,3 +34,24 @@ export async function siteRecords(blocks: readonly Block[], next: string): Promi
   ]);
   return { ds, merch, cards: { ds: dsCards, merch: merchCards }, signIn: null };
 }
+
+/**
+ * Everything a grid can be chosen from, for the CMS's designer and previews:
+ * both pages' published records as this admin reads them, and both saved card
+ * designs. A list that could not be read is null, and the designer says so.
+ */
+export async function designerRecords(): Promise<SiteRecords> {
+  const session = await readSession();
+  const read = async <T, R>(path: string, pick: (body: T) => R): Promise<R | null> => {
+    if (session === null) return null;
+    const r = await apiFetch<T>(session, path).catch(() => null);
+    return r !== null && r.ok ? pick(r.body) : null;
+  };
+  const [ds, merch, dsCards, merchCards] = await Promise.all([
+    read<{ designs: PublicDesign[] }, PublicDesign[]>('/v1/design-library', (b) => b.designs),
+    read<{ products: PublicMerch[] }, PublicMerch[]>('/v1/merch-catalogue', (b) => b.products),
+    pageCardDesign('ds'),
+    pageCardDesign('merch'),
+  ]);
+  return { ds, merch, cards: { ds: dsCards, merch: merchCards }, signIn: null };
+}

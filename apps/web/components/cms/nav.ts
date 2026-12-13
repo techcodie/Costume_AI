@@ -81,7 +81,16 @@ export const NAV: [string, NavItem[]][] = [
   ]],
 ];
 
-export const TTL: Record<CmsKey | 'pageedit', [string, string, string]> = {
+/**
+ * Pages of his that no sidebar item names: the 7 December page editor, and his
+ * 14 December Page designer (opened from Menus and pages).
+ * Each lights the sidebar item it is opened from.
+ */
+export type OffNav = 'pageedit' | 'pdesign';
+export type CmsPageKey = CmsKey | OffNav;
+export const OFF_NAV_HOME: Readonly<Record<OffNav, CmsKey>> = { pageedit: 'menus', pdesign: 'menus' };
+
+export const TTL: Record<CmsPageKey, [string, string, string]> = {
   dash: ['Dashboard', 'Everything happening on CostumeAI Studio, at a glance', 'home'],
   analytics: ['Usage analytics', 'Who uses which feature, and how often', 'chart'],
   geo: ['Login geography', 'Where people sign in from: country, then state and city for India', 'globe'],
@@ -106,6 +115,7 @@ export const TTL: Record<CmsKey | 'pageedit', [string, string, string]> = {
   proposals: ['Proposals', 'Proposals sent between users and houses', 'send'],
   menus: ['Menus and pages', 'Top menu, side menu, pages, banners and notices', 'menu'],
   pcards: ['Profile cards', 'The real card for each page, with live design tools', 'layers'],
+  pdesign: ['Page designer', 'Design the page, then check Desktop, Tablet and Mobile', 'pen'],
   messaging: ['Messaging', 'WhatsApp, email and SMS templates, broadcasts and delivery', 'mail'],
   mkov: ['Marketing overview', 'Subscribers, campaigns and results', 'chart'],
   mkemail: ['Email marketing', 'Newsletters, promotional offers and welcome emails', 'mail'],
@@ -124,10 +134,11 @@ export const TTL: Record<CmsKey | 'pageedit', [string, string, string]> = {
 export const hrefOf = (k: CmsKey): string => (k === 'dash' ? '/admin' : `/admin/${k}`);
 
 /** The page a path shows; the page editor lights Menus and pages, as in his file. */
-export function keyOfPath(path: string): CmsKey | 'pageedit' {
+export function keyOfPath(path: string): CmsPageKey {
   const seg = path.replace(/^\/admin\/?/, '').split('/')[0] ?? '';
   if (seg === '') return 'dash';
   if (seg === 'pages') return 'pageedit';
+  if (seg === 'pdesign') return 'pdesign';
   const all = NAV.flatMap(([, items]) => items.map((i) => i.k));
   return (all as string[]).includes(seg) ? (seg as CmsKey) : 'dash';
 }

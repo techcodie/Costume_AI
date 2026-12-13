@@ -22,7 +22,7 @@ import { presetTableQuery } from './CmsTable';
 import { cx, fmt } from './format';
 import { Icon } from './icons';
 import { LayerOutlet, LayerProvider } from './layer';
-import { hrefOf, keyOfPath, NAV, TTL, type CmsKey, type CmsModule } from './nav';
+import { hrefOf, keyOfPath, NAV, OFF_NAV_HOME, TTL, type CmsKey, type CmsModule, type CmsPageKey } from './nav';
 
 export interface CmsMe { name: string; email: string; role: string; modules: CmsModule[] }
 export type Counts = Partial<Record<CmsKey, number>>;
@@ -82,9 +82,9 @@ function GlobalSearch(): React.ReactElement {
   );
 }
 
-function Sidebar({ active, counts, me }: { active: CmsKey | 'pageedit'; counts: Counts; me: CmsMe }): React.ReactElement {
+function Sidebar({ active, counts, me }: { active: CmsPageKey; counts: Counts; me: CmsMe }): React.ReactElement {
   const [q, setQ] = useState('');
-  const on = active === 'pageedit' ? 'menus' : active;
+  const on = active === 'pageedit' || active === 'pdesign' ? OFF_NAV_HOME[active] : active;
   const ql = q.toLowerCase();
   return (
     <aside className={cx('sb')} id="sb">
