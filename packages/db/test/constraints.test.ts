@@ -15799,7 +15799,7 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       /* 0202 · a shop product's pictures. Two. `position` and `image_sha` are NOT NULL, so both CHECKs are total. */
       'cms_shop_product_images_position_valid', 'cms_shop_product_images_sha_shape',
       /*
-       * 0215 · sir's Marketing. Thirty-three.
+       * 0215 · sir's Marketing. Thirty-seven (pg_constraint holds 37 CHECKs on the marketing_ tables).
        * Bare over NOT NULL columns, so total (pinned in LOAD_BEARING): the contacts' email, source and token; the
        *   lists' name and source; the tags' name and applies_to; the audiences' name, kind and spec; the templates'
        *   name, kind and html; the campaigns' channel, type, type-of-channel, name, audience and status.
