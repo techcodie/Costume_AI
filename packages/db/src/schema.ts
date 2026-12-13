@@ -7348,6 +7348,95 @@ export const cmsMessages = pgTable('cms_messages', {
   mailId: uuid('mail_id'),
   createdBy: uuid('created_by'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  /** 0215 · the marketing campaign this message belongs to, if any. */
+  campaignId: uuid('campaign_id'),
+});
+
+/** 0215 · one row per email address marketing knows: its opt-in, its opt-out and its unsubscribe token. Functions only. */
+export const marketingContacts = pgTable('marketing_contacts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  email: text('email').notNull(),
+  userId: uuid('user_id'),
+  name: text('name'),
+  phone: text('phone'),
+  city: text('city'),
+  /** user | import */
+  source: text('source').notNull(),
+  subscribedAt: timestamp('subscribed_at', { withTimezone: true }),
+  unsubscribedAt: timestamp('unsubscribed_at', { withTimezone: true }),
+  token: text('token').notNull(),
+  tags: text('tags').array().notNull().default(sql`'{}'::text[]`),
+  lists: uuid('lists').array().notNull().default(sql`'{}'::uuid[]`),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0215 · sir's imported CSV lists. Functions only. */
+export const marketingLists = pgTable('marketing_lists', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  /** csv | pasted */
+  source: text('source').notNull(),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0215 · sir's tags; a contact carries the names it is tagged with. Functions only. */
+export const marketingTags = pgTable('marketing_tags', {
+  name: text('name').primaryKey(),
+  appliesTo: text('applies_to').notNull().default('contact'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0215 · sir's saved audiences: the filter, read again each time. Functions only. */
+export const marketingAudiences = pgTable('marketing_audiences', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  kind: text('kind').notNull().default('filter'),
+  spec: jsonb('spec').notNull(),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0215 · sir's Email templates: pasted HTML, or his Email designer's blocks and the HTML they make. Functions only. */
+export const marketingTemplates = pgTable('marketing_templates', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  /** newsletter | promo | welcome */
+  kind: text('kind').notNull(),
+  html: text('html').notNull(),
+  design: jsonb('design'),
+  createdBy: uuid('created_by'),
+  updatedBy: uuid('updated_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0215 · every email and WhatsApp campaign; a welcome email can be switched on for its moment. Functions only. */
+export const marketingCampaigns = pgTable('marketing_campaigns', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  num: integer('num').notNull().generatedAlwaysAsIdentity({ startWith: 1001 }),
+  /** email | whatsapp */
+  channel: text('channel').notNull(),
+  /** newsletter | promo | welcome | whatsapp */
+  type: text('type').notNull(),
+  /** joining | subscribing | paid | non, for a welcome email */
+  welcomeFor: text('welcome_for'),
+  name: text('name').notNull(),
+  subject: text('subject'),
+  preview: text('preview'),
+  html: text('html'),
+  design: jsonb('design'),
+  templateId: uuid('template_id'),
+  message: text('message'),
+  pictureSha: text('picture_sha'),
+  audience: jsonb('audience').notNull().default(sql`'{}'::jsonb`),
+  /** draft | scheduled | sent | on | off */
+  status: text('status').notNull().default('draft'),
+  sendAt: timestamp('send_at', { withTimezone: true }),
+  recipients: integer('recipients'),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 /** 0167 · every picture sir's content forms upload, kept under `cms/<sha256>`. Functions only. */
