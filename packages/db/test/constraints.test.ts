@@ -10986,6 +10986,45 @@ describe('sir’s 14 December Registrations (0206)', () => {
   });
 });
 
+describe('sir’s 14 December tax invoice for an order (0207)', () => {
+  const orderId = async (): Promise<string> => (await sql<{ id: string }[]>`
+    insert into cms_orders (org_id, user_id, customer_name, source, items, amount_minor, mode, status, deliver_to, paid_at)
+    values (${ORG}, ${userId}, 'Asha Rao', 'shop', ${sql.json([{ name: 'Kurta', qty: 1, priceMinor: 11200 }])}, 11200, 'upi', 'paid', '12 Hill Road', now())
+    returning id`)[0]?.id ?? '';
+  let seq = 0;
+  const invoice = (over: Record<string, unknown>) => async () => {
+    seq += 1;
+    // `lines` is given as a plain list and wrapped here: `sql` does not exist yet when the table below is built.
+    const { lines, ...rest } = over;
+    const row: Record<string, unknown> = {
+      order_id: await orderId(), number: `CAI/2026-27/${String(9000 + seq)}`, gst_percent: 12, place_of_supply: '27',
+      supplier_name: 'Style It Fashion Private Limited', supplier_gstin: '27AABCS1234F1Z5', supplier_state: '27', supplier_address: '4 Linking Road',
+      bill_to_name: 'Asha Rao', bill_to_email: null, bill_to_address: '12 Hill Road', payment_mode: 'UPI', source: 'Shop',
+      lines: sql.json(Array.isArray(lines) ? lines : [{ name: 'Kurta', qty: 1, grossMinor: 11200, taxableMinor: 10000 }]),
+      taxable_minor: 10000, cgst_minor: 600, sgst_minor: 600, igst_minor: 0, total_minor: 11200, issued_by: userId, ...rest,
+    };
+    return sql`insert into cms_order_invoices ${sql(row as Record<string, string>)}`;
+  };
+  it('keeps a well-formed invoice, with no email', async () => {
+    await expect(invoice({})()).resolves.toBeDefined();
+  });
+  it.each([
+    ['cms_order_invoices_number_shape', { number: 'INV-1' }],
+    ['cms_order_invoices_gst_range', { gst_percent: 41 }],
+    // Both sides spelt the same way, so the place still matches the supplier and only the shape is wrong.
+    ['cms_order_invoices_states_shape', { place_of_supply: 'MH', supplier_state: 'MH' }],
+    ['cms_order_invoices_gstin_shape', { supplier_gstin: '27-not-a-gstin' }],
+    ['cms_order_invoices_parties_usable', { bill_to_name: '  ' }],
+    ['cms_order_invoices_email_usable', { bill_to_email: ' ' }],
+    ['cms_order_invoices_lines_list', { lines: [] }],
+    ['cms_order_invoices_amounts_non_negative', { taxable_minor: 11800, cgst_minor: -300, sgst_minor: -300 }],
+    ['cms_order_invoices_total_adds_up', { total_minor: 11201 }],
+    ['cms_order_invoices_gst_follows_place', { place_of_supply: '29' }],
+  ] as [string, Record<string, unknown>][])('%s refuses its bad invoice', async (name, over) => {
+    await expectCheckViolation(name, invoice(over));
+  });
+});
+
 describe('sir’s CMS, commerce and growth (0168)', () => {
   const tag = (): string => Math.random().toString(36).slice(2, 10);
   const brandId = async (): Promise<string> => (await sql<{ id: string }[]>`
@@ -13070,6 +13109,22 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['cms_instagram_brands', 'products_seen', 'cms_instagram_brands_products_range'],
     ['cms_instagram_brands', 'category', 'cms_instagram_brands_category_valid'],
     ['cms_instagram_brands', 'stage', 'cms_instagram_brands_onboarded_has_brand'],
+    // 0207: an order's invoice reads its number, rate, states, GSTIN, parties, lines and amounts bare.
+    ['cms_order_invoices', 'number', 'cms_order_invoices_number_shape'],
+    ['cms_order_invoices', 'gst_percent', 'cms_order_invoices_gst_range'],
+    ['cms_order_invoices', 'place_of_supply', 'cms_order_invoices_gst_follows_place'],
+    ['cms_order_invoices', 'supplier_state', 'cms_order_invoices_gst_follows_place'],
+    ['cms_order_invoices', 'supplier_gstin', 'cms_order_invoices_gstin_shape'],
+    ['cms_order_invoices', 'supplier_name', 'cms_order_invoices_parties_usable'],
+    ['cms_order_invoices', 'supplier_address', 'cms_order_invoices_parties_usable'],
+    ['cms_order_invoices', 'bill_to_name', 'cms_order_invoices_parties_usable'],
+    ['cms_order_invoices', 'bill_to_address', 'cms_order_invoices_parties_usable'],
+    ['cms_order_invoices', 'lines', 'cms_order_invoices_lines_list'],
+    ['cms_order_invoices', 'taxable_minor', 'cms_order_invoices_total_adds_up'],
+    ['cms_order_invoices', 'cgst_minor', 'cms_order_invoices_gst_follows_place'],
+    ['cms_order_invoices', 'sgst_minor', 'cms_order_invoices_gst_follows_place'],
+    ['cms_order_invoices', 'igst_minor', 'cms_order_invoices_gst_follows_place'],
+    ['cms_order_invoices', 'total_minor', 'cms_order_invoices_total_adds_up'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -15837,6 +15892,15 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'cms_instagram_brands_handle_shape', 'cms_instagram_brands_name_usable', 'cms_instagram_brands_followers_range',
       'cms_instagram_brands_products_range', 'cms_instagram_brands_category_valid', 'cms_instagram_brands_city_usable',
       'cms_instagram_brands_stage_valid', 'cms_instagram_brands_onboarded_has_brand',
+      /*
+       * 0207 · an order's tax invoice. Ten. Every column a CHECK reads is NOT NULL (pinned in LOAD_BEARING above), so
+       * each is total, except `email_usable`, which opens on `bill_to_email IS NULL`. `gst_follows_place` is two arms
+       * of comparisons over NOT NULL columns, so a row in neither arm is FALSE. One refusal test each above.
+       */
+      'cms_order_invoices_number_shape', 'cms_order_invoices_gst_range', 'cms_order_invoices_states_shape',
+      'cms_order_invoices_gstin_shape', 'cms_order_invoices_parties_usable', 'cms_order_invoices_email_usable',
+      'cms_order_invoices_lines_list', 'cms_order_invoices_amounts_non_negative', 'cms_order_invoices_total_adds_up',
+      'cms_order_invoices_gst_follows_place',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

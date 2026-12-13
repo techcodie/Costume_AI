@@ -12,6 +12,7 @@ export type CmsKey =
   | 'dash' | 'analytics' | 'geo'
   | 'users' | 'approvals' | 'houses' | 'freelancers' | 'tailors'
   | 'regs' | 'rcd' | 'rph' | 'regfree' | 'rcast' | 'rcrew' | 'rdir' | 'rstu' | 'regbrand' | 'reginsta' | 'reghouse' | 'regtail'
+  | 'orderview' | 'invoice'
   | 'projects' | 'scripts' | 'notepad'
   | 'designstudio' | 'merch' | 'components' | 'sizes' | 'measure'
   | 'shop' | 'market' | 'orders' | 'payments'
@@ -113,6 +114,8 @@ export const TTL: Record<CmsKey | 'pageedit', [string, string, string]> = {
   reginsta: ['Instagram brands', 'Brands we are bringing over from Instagram', 'target'],
   reghouse: ['Registered production houses', 'Studios, houses and agencies', 'building'],
   regtail: ['Registered tailors', 'Tailor and workshop network', 'scissors'],
+  orderview: ['Order', 'Details, items and invoice', 'coin'],
+  invoice: ['Invoice', 'Tax invoice for this order', 'coin'],
   projects: ['Projects and characters', 'Every project, its scale and its characters', 'film'],
   scripts: ['Scripts', 'Every script uploaded to a project, with its breakdown', 'note'],
   notepad: ['Notepad usage', 'How people use notes. Counts only, never content', 'note'],
@@ -141,17 +144,20 @@ export const TTL: Record<CmsKey | 'pageedit', [string, string, string]> = {
 export const hrefOf = (k: CmsKey): string => (k === 'dash' ? '/admin' : `/admin/${k}`);
 
 /**
- * Pages that are reached from another page rather than the sidebar: his 14 December file drops Production houses
- * from it (Registrations' Production houses tab shows that table now) and opens the registered-houses and
- * registered-tailors tables from Registrations' tabs.
+ * Pages that are reached from another page rather than the sidebar, each with the sidebar item it lights: his
+ * 14 December file drops Production houses from the sidebar (Registrations' Production houses tab shows that table
+ * now), opens the registered-houses and registered-tailors tables from Registrations' tabs, and an order's page and
+ * its invoice from Orders and payments.
  */
-export const HIDDEN_PAGES: readonly CmsKey[] = ['houses', 'reghouse', 'regtail'];
+export const HIDDEN_PAGES: Readonly<Partial<Record<CmsKey, CmsKey>>> = {
+  houses: 'rph', reghouse: 'regs', regtail: 'regs', orderview: 'orders', invoice: 'orders',
+};
 
 /** The page a path shows; the page editor lights Menus and pages, as in his file. */
 export function keyOfPath(path: string): CmsKey | 'pageedit' {
   const seg = path.replace(/^\/admin\/?/, '').split('/')[0] ?? '';
   if (seg === '') return 'dash';
   if (seg === 'pages') return 'pageedit';
-  const all = [...NAV.flatMap(([, items]) => items.map((i) => i.k)), ...HIDDEN_PAGES];
+  const all = [...NAV.flatMap(([, items]) => items.map((i) => i.k)), ...Object.keys(HIDDEN_PAGES)];
   return (all as string[]).includes(seg) ? (seg as CmsKey) : 'dash';
 }

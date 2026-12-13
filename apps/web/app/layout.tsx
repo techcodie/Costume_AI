@@ -29,6 +29,8 @@ import './studio-s7-ops.css';
 import './cms.css';
 /* Sir's 14 December CMS additions (the same script, over the rules of his 14 December file that the pages here use). */
 import './cms-14dec.css';
+/* His 14 December tax invoice, copied by hand (the file says why). */
+import './cms-14dec-app.css';
 import './cms-app.css';
 import './cms-site.css';
 /* Sir's 7 December People pages (Discussion room, Tailor Requests, Freelance gigs): our glue for his frame. */

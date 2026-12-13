@@ -7338,6 +7338,34 @@ export const cmsOrders = pgTable('cms_orders', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** 0207 · sir's 14 December tax invoice for an order: issued once, everything printed on it copied from that moment. Functions only. */
+export const cmsOrderInvoices = pgTable('cms_order_invoices', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orderId: uuid('order_id').notNull().references(() => cmsOrders.id, { onDelete: 'restrict' }),
+  /** The company's GST series, CAI/2026-27/0001 (0128's app.next_invoice_number). */
+  number: text('number').notNull(),
+  gstPercent: integer('gst_percent').notNull(),
+  placeOfSupply: text('place_of_supply').notNull(),
+  supplierName: text('supplier_name').notNull(),
+  supplierGstin: text('supplier_gstin').notNull(),
+  supplierState: text('supplier_state').notNull(),
+  supplierAddress: text('supplier_address').notNull(),
+  billToName: text('bill_to_name').notNull(),
+  billToEmail: text('bill_to_email'),
+  billToAddress: text('bill_to_address').notNull(),
+  paymentMode: text('payment_mode').notNull(),
+  source: text('source').notNull(),
+  /** [{name, qty, priceMinor, grossMinor, taxableMinor}] */
+  lines: jsonb('lines').notNull(),
+  taxableMinor: bigint('taxable_minor', { mode: 'number' }).notNull(),
+  cgstMinor: bigint('cgst_minor', { mode: 'number' }).notNull(),
+  sgstMinor: bigint('sgst_minor', { mode: 'number' }).notNull(),
+  igstMinor: bigint('igst_minor', { mode: 'number' }).notNull(),
+  totalMinor: bigint('total_minor', { mode: 'number' }).notNull(),
+  issuedBy: uuid('issued_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  issuedAt: timestamp('issued_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** 0168 · sir's Leads: the company's sales pipeline, made by the events themselves (a consult request, a call, an order). Functions only. */
 export const cmsLeads = pgTable('cms_leads', {
   id: uuid('id').primaryKey().defaultRandom(),

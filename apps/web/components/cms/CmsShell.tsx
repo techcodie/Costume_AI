@@ -100,9 +100,6 @@ function useNarrow(): boolean {
   return narrow;
 }
 
-/** The group a page that is not in the sidebar belongs to (his REGSUB: Registrations' own tabs). */
-const HIDDEN_GROUP: Partial<Record<CmsKey, string>> = { houses: 'Registrations', reghouse: 'Registrations', regtail: 'Registrations' };
-
 /**
  * His sidebar as his 14 December file leaves it (`side`, his line ~2008): every group folds, open while it holds the
  * page you are on or after you open it, all open while you search; Costume designers and Production houses carry a
@@ -112,13 +109,14 @@ function Sidebar({ active, counts, me }: { active: CmsKey | 'pageedit'; counts: 
   const [q, setQ] = useState('');
   const params = useSearchParams();
   const cat = params?.get('cat') ?? 'All';
-  const on = active === 'pageedit' ? 'menus' : active;
+  // A page the sidebar does not list lights the item it is reached from, and opens that item's group.
+  const on = active === 'pageedit' ? 'menus' : HIDDEN_PAGES[active] ?? active;
   const narrow = useNarrow();
   const [gopen, setGopen] = useState<Record<string, boolean>>({});
   const [dropX, setDropX] = useState<Record<string, boolean>>({});
   useEffect(() => { setDropX({}); }, [on]);
   const ql = q.toLowerCase();
-  const holds = (group: string, items: NavItem[]): boolean => items.some((i) => i.k === on) || (HIDDEN_PAGES.includes(on as CmsKey) && HIDDEN_GROUP[on as CmsKey] === group);
+  const holds = (items: NavItem[]): boolean => items.some((i) => i.k === on);
   const figure = (i: NavItem): React.ReactElement | null => {
     const n = i.count ? counts[i.k] : undefined;
     return n !== undefined && n > 0 ? <em className={i.hot ? cx('hot') : undefined}>{fmt(n)}</em> : null;
@@ -131,7 +129,7 @@ function Sidebar({ active, counts, me }: { active: CmsKey | 'pageedit'; counts: 
         {NAV.map(([group, items]) => {
           const it = items.filter((i) => ql === '' || i.l.toLowerCase().includes(ql) || group.toLowerCase().includes(ql));
           if (it.length === 0) return null;
-          const open = ql !== '' || narrow ? true : (gopen[group] ?? holds(group, items));
+          const open = ql !== '' || narrow ? true : (gopen[group] ?? holds(items));
           const toggle = (): void => setGopen((g) => ({ ...g, [group]: !open }));
           return (
             <div key={group}>
