@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 
 import { apiFetch, readSession } from '../../../../../../lib/proxy';
 
-/** `{ pinId, confirmRights, category?, note? }` — the server looks the pin up itself. */
+/** Passed through as it was; the server answers 410 — Pinterest pictures are not copied (apps/api/src/moodboards/pinterest-policy.ts). */
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
   const session = await readSession();
   if (session === null) return NextResponse.json({ error: 'no session' }, { status: 401 });
