@@ -9,7 +9,7 @@
  * belongs to — an admin whose role lacks it is refused by the server.
  */
 export type CmsKey =
-  | 'dash' | 'analytics' | 'geo'
+  | 'dash' | 'team' | 'teamedit' | 'analytics' | 'geo'
   | 'users' | 'approvals' | 'houses' | 'freelancers' | 'tailors'
   | 'regs' | 'rcd' | 'rph' | 'regfree' | 'rcast' | 'rcrew' | 'rdir' | 'rstu' | 'regbrand' | 'reginsta' | 'reghouse' | 'regtail'
   | 'orderview' | 'invoice'
@@ -35,6 +35,8 @@ export const RPH_CATS = [['Costume designer', 'Costume designers'], ['Tailor', '
 export const NAV: [string, NavItem[]][] = [
   ['Overview', [
     { k: 'dash', l: 'Dashboard', i: 'home' },
+    // Sir's 14 December Team management: the super admin's alone, so nobody else's sidebar lists it.
+    { k: 'team', l: 'Team management', i: 'lock', count: true },
     { k: 'analytics', l: 'Usage analytics', i: 'chart' },
     { k: 'geo', l: 'Login geography', i: 'globe' },
   ]],
@@ -96,6 +98,8 @@ export const NAV: [string, NavItem[]][] = [
 
 export const TTL: Record<CmsKey | 'pageedit', [string, string, string]> = {
   dash: ['Dashboard', 'Everything happening on CostumeAI Studio, at a glance', 'home'],
+  team: ['Team management', 'Logins, access, KYC, timings and salaries for your team', 'lock'],
+  teamedit: ['Team member', 'Details, login, access, KYC and pay', 'lock'],
   analytics: ['Usage analytics', 'Who uses which feature, and how often', 'chart'],
   geo: ['Login geography', 'Where people sign in from: country, then state and city for India', 'globe'],
   users: ['Users', 'Every registered account, with usage, storage and logs', 'users'],
@@ -149,11 +153,17 @@ export const hrefOf = (k: CmsKey): string => (k === 'dash' ? '/admin' : `/admin/
  * Pages that are reached from another page rather than the sidebar, each with the sidebar item it lights: his
  * 14 December file drops Production houses from the sidebar (Registrations' Production houses tab shows that table
  * now), opens the registered-houses and registered-tailors tables from Registrations' tabs, and an order's page and
- * its invoice from Orders and payments.
+ * its invoice from Orders and payments, and a team member's page from Team management.
  */
 export const HIDDEN_PAGES: Readonly<Partial<Record<CmsKey, CmsKey>>> = {
-  houses: 'rph', reghouse: 'regs', regtail: 'regs', orderview: 'orders', invoice: 'orders',
+  houses: 'rph', reghouse: 'regs', regtail: 'regs', orderview: 'orders', invoice: 'orders', teamedit: 'team',
 };
+
+/** The sidebar item a page belongs to, which is also the section a team member needs to open it (sir's BASEK). */
+export const sectionOf = (k: CmsKey | 'pageedit'): CmsKey => (k === 'pageedit' ? 'menus' : HIDDEN_PAGES[k] ?? k);
+
+/** Pages only the super admin opens, whoever else's sections are picked. */
+export const SUPER_ADMIN_ONLY: readonly CmsKey[] = ['team'];
 
 /** The page a path shows; the page editor lights Menus and pages, as in his file. */
 export function keyOfPath(path: string): CmsKey | 'pageedit' {

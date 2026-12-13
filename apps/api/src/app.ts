@@ -119,6 +119,7 @@ import { registerCmsInvoices } from './routes/cms-invoices.js';
 import { registerCmsRegistrations } from './routes/cms-registrations.js';
 import { registerCmsScripts } from './routes/cms-scripts.js';
 import { registerCmsSubscriptions } from './routes/cms-subscriptions.js';
+import { registerCmsTeam } from './routes/cms-team.js';
 import { registerOrgConsole } from './routes/org-console.js';
 import { registerOrgData } from './routes/org-data.js';
 import { createOrgJobs, type OrgJobs } from './org/jobs.js';
@@ -806,6 +807,16 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
         const { reply: deferred, dispatch } = deferredReply();
         const returned = await withOrgContext(sql, userId, orgId, async (tx, membership) => {
           /*
+           * A TEAM MEMBER OPENS THEIR SECTIONS AND NOTHING ELSE (sir's 14 December Team management, 0209). Every
+           * admin route asks the database, by the route's own pattern, before it runs; only a team member is ever
+           * refused here, and only the gate opens the CMS functions to them.
+           */
+          const route = request.routeOptions.url ?? '';
+          if (route.startsWith('/v1/admin/')) {
+            const [gate] = await tx<{ refusal: string | null }[]>`select app.cms_route_gate(${route}) as refusal`;
+            if (gate !== undefined && gate.refusal !== null) return deferred.code(403).send({ error: gate.refusal });
+          }
+          /*
            * READ-ONLY (Update 5, Prompts 11 and 16). A studio that is closing,
            * or that the platform team made read-only, refuses every write
            * except billing, the person's own account, administration and
@@ -1176,11 +1187,12 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   // Sir's 7 December Design customizations and styling (0180): the shop, the productions it is made for, saved designs.
   registerDesignCustomizations(app, orgRoute, storage);
   registerCmsSite(app, orgRoute, sql, { storage });
-  // Sir's 14 December additions: Scripts, Registrations, an order's tax invoice, Subscriptions.
+  // Sir's 14 December additions: Scripts, Registrations, an order's tax invoice, Subscriptions, Team management.
   registerCmsScripts(app, orgRoute, { storage });
   registerCmsRegistrations(app, orgRoute);
   registerCmsInvoices(app, orgRoute);
   registerCmsSubscriptions(app, orgRoute);
+  registerCmsTeam(app, orgRoute, { publicUrl: options.publicUrl ?? 'http://localhost:3000' });
   // Update 5, Prompt 16a: the studio's control room.
   const presence = presenceFrom(options.environment ?? process.env, {
     mail: options.mail != null, razorpay: options.razorpay != null, stock: (options.stock ?? null) !== null,

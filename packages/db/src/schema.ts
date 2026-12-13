@@ -7366,6 +7366,54 @@ export const cmsOrderInvoices = pgTable('cms_order_invoices', {
   issuedAt: timestamp('issued_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/* 0209 · sir's 14 December Team management. */
+
+/** A section of the panel a team member can be given: his sidebar's items, in his order. Reached only through functions. */
+export const cmsSections = pgTable('cms_sections', {
+  key: text('key').primaryKey(),
+  label: text('label').notNull(),
+  grp: text('grp').notNull(),
+  position: integer('position').notNull(),
+});
+
+/** The /v1/admin route roots a section's page calls; app.cms_route_gate lets a team member reach these and no others. */
+export const cmsSectionRoutes = pgTable('cms_section_routes', {
+  section: text('section').notNull().references(() => cmsSections.key, { onDelete: 'cascade' }),
+  route: text('route').notNull(),
+}, (t) => [primaryKey({ columns: [t.section, t.route] })]);
+
+/** A team member's details, by email so an invited member has them before the account exists. Only the Aadhaar's last four digits are kept. */
+export const cmsTeamProfiles = pgTable('cms_team_profiles', {
+  email: text('email').primaryKey(),
+  roleTitle: text('role_title').notNull(),
+  mobile: text('mobile'),
+  sections: text('sections').array().notNull(),
+  kycStatus: text('kyc_status').notNull(),
+  pan: text('pan'),
+  aadhaarLast4: text('aadhaar_last4'),
+  addressLine1: text('address_line1'),
+  addressLine2: text('address_line2'),
+  city: text('city'),
+  state: text('state'),
+  pin: text('pin'),
+  stay: text('stay'),
+  altPhone: text('alt_phone'),
+  emergencyName: text('emergency_name'),
+  emergencyPhone: text('emergency_phone'),
+  workDays: text('work_days').array().notNull(),
+  workFrom: time('work_from').notNull(),
+  workTo: time('work_to').notNull(),
+  workBreak: text('work_break'),
+  workMode: text('work_mode').notNull(),
+  workPlace: text('work_place'),
+  salaryMinor: bigint('salary_minor', { mode: 'number' }).notNull(),
+  payday: text('payday').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** 0168 · sir's Leads: the company's sales pipeline, made by the events themselves (a consult request, a call, an order). Functions only. */
 export const cmsLeads = pgTable('cms_leads', {
   id: uuid('id').primaryKey().defaultRandom(),

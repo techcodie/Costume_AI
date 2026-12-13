@@ -11025,6 +11025,58 @@ describe('sir’s 14 December tax invoice for an order (0207)', () => {
   });
 });
 
+describe('sir’s 14 December Team management (0209)', () => {
+  const team = (over: Record<string, unknown>) => () => {
+    const { sections, work_days: days, ...rest } = over;
+    const row: Record<string, unknown> = {
+      email: `member_${Math.random().toString(36).slice(2, 10)}@team.test`, role_title: 'Customer support lead', mobile: '9000011201',
+      sections: Array.isArray(sections) ? sections : ['orders'], kyc_status: 'pending', pan: null, aadhaar_last4: null,
+      work_days: Array.isArray(days) ? days : ['Mon', 'Tue'], work_from: '10:00', work_to: '19:00', work_mode: 'Office', salary_minor: 2800000,
+      payday: '1st', created_by: userId, updated_by: userId, ...rest,
+    };
+    return sql`insert into cms_team_profiles ${sql(row as Record<string, string>)}`;
+  };
+  it('keeps a well-formed team member, with no PAN, Aadhaar or address', async () => {
+    await expect(team({})()).resolves.toBeDefined();
+  });
+  it.each([
+    ['cms_team_profiles_email_shape', { email: 'Not An Email' }],
+    ['cms_team_profiles_role_usable', { role_title: '  ' }],
+    ['cms_team_profiles_phones_shape', { mobile: '12345' }],
+    ['cms_team_profiles_sections_list', { sections: [] }],
+    ['cms_team_profiles_kyc_valid', { kyc_status: 'done' }],
+    ['cms_team_profiles_pan_shape', { pan: 'abcde1234f' }],
+    ['cms_team_profiles_aadhaar_last4', { aadhaar_last4: '123456789012' }],
+    ['cms_team_profiles_verified_has_ids', { kyc_status: 'verified', pan: 'ABCDE1234F' }],
+    ['cms_team_profiles_address_usable', { city: ' ' }],
+    ['cms_team_profiles_pin_shape', { pin: '012345' }],
+    ['cms_team_profiles_stay_valid', { stay: 'Tent' }],
+    ['cms_team_profiles_days_valid', { work_days: ['Mon', 'Funday'] }],
+    ['cms_team_profiles_hours_ordered', { work_from: '19:00', work_to: '10:00' }],
+    ['cms_team_profiles_mode_valid', { work_mode: 'Moon' }],
+    ['cms_team_profiles_salary_range', { salary_minor: -1 }],
+    ['cms_team_profiles_payday_valid', { payday: '31st' }],
+  ] as [string, Record<string, unknown>][])('%s refuses its bad team member', async (name, over) => {
+    await expectCheckViolation(name, team(over));
+  });
+  it('cms_team_profiles_sections_list refuses a NULL among the sections', async () => {
+    await expectCheckViolation('cms_team_profiles_sections_list', team({ sections: ['orders', null] }));
+  });
+  it.each([
+    ['cms_sections_key_shape', { key: 'Has Space' }],
+    ['cms_sections_words_usable', { label: ' ' }],
+    ['cms_sections_position_valid', { position: 5000 }],
+  ] as [string, Record<string, unknown>][])('%s refuses its bad section', async (name, over) => {
+    await expectCheckViolation(name, () => sql`insert into cms_sections ${sql({ key: `s${Math.random().toString(36).slice(2, 8)}`, label: 'A section', grp: 'Overview', position: 500, ...over } as Record<string, string>)}`);
+  });
+  it('cms_section_routes_route_shape refuses a route given with its /v1/admin/ prefix', async () => {
+    await expectCheckViolation('cms_section_routes_route_shape', () => sql`insert into cms_section_routes (section, route) values ('orders', '/v1/admin/cms/orders')`);
+  });
+  it('users_admin_role_valid and cms_admin_invites_role_valid admit the team role', async () => {
+    await expect(sql`insert into cms_admin_invites (email, role, invited_by) values (${`t${Math.random().toString(36).slice(2, 8)}@team.test`}, 'team', ${userId})`).resolves.toBeDefined();
+  });
+});
+
 describe('sir’s CMS, commerce and growth (0168)', () => {
   const tag = (): string => Math.random().toString(36).slice(2, 10);
   const brandId = async (): Promise<string> => (await sql<{ id: string }[]>`
@@ -13125,6 +13177,22 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['cms_order_invoices', 'sgst_minor', 'cms_order_invoices_gst_follows_place'],
     ['cms_order_invoices', 'igst_minor', 'cms_order_invoices_gst_follows_place'],
     ['cms_order_invoices', 'total_minor', 'cms_order_invoices_total_adds_up'],
+    // 0209: a section, its routes and a team member's details read these bare.
+    ['cms_sections', 'key', 'cms_sections_key_shape'],
+    ['cms_sections', 'label', 'cms_sections_words_usable'],
+    ['cms_sections', 'grp', 'cms_sections_words_usable'],
+    ['cms_sections', 'position', 'cms_sections_position_valid'],
+    ['cms_section_routes', 'route', 'cms_section_routes_route_shape'],
+    ['cms_team_profiles', 'email', 'cms_team_profiles_email_shape'],
+    ['cms_team_profiles', 'role_title', 'cms_team_profiles_role_usable'],
+    ['cms_team_profiles', 'sections', 'cms_team_profiles_sections_list'],
+    ['cms_team_profiles', 'kyc_status', 'cms_team_profiles_verified_has_ids'],
+    ['cms_team_profiles', 'work_days', 'cms_team_profiles_days_valid'],
+    ['cms_team_profiles', 'work_from', 'cms_team_profiles_hours_ordered'],
+    ['cms_team_profiles', 'work_to', 'cms_team_profiles_hours_ordered'],
+    ['cms_team_profiles', 'work_mode', 'cms_team_profiles_mode_valid'],
+    ['cms_team_profiles', 'salary_minor', 'cms_team_profiles_salary_range'],
+    ['cms_team_profiles', 'payday', 'cms_team_profiles_payday_valid'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -15901,6 +15969,19 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'cms_order_invoices_gstin_shape', 'cms_order_invoices_parties_usable', 'cms_order_invoices_email_usable',
       'cms_order_invoices_lines_list', 'cms_order_invoices_amounts_non_negative', 'cms_order_invoices_total_adds_up',
       'cms_order_invoices_gst_follows_place',
+      /*
+       * 0209 · Team management. The sections' three and the routes' one read NOT NULL columns (pinned in LOAD_BEARING
+       * above) and say so first. A team member's: every NOT NULL column read is pinned and tested IS NOT NULL first;
+       * every nullable one (mobile, phones, PAN, Aadhaar, address lines, PIN, stay, break, place) opens on its own
+       * `IS NULL OR`. `verified_has_ids` reads `pan` and `aadhaar_last4` only under `kyc_status <> 'verified' OR`, with
+       * each tested IS NOT NULL. `sections_list` and `days_valid` refuse a NULL element with array_position, since
+       * `<@` and cardinality ignore one. One refusal test each above.
+       */
+      'cms_sections_key_shape', 'cms_sections_words_usable', 'cms_sections_position_valid', 'cms_section_routes_route_shape',
+      'cms_team_profiles_email_shape', 'cms_team_profiles_role_usable', 'cms_team_profiles_phones_shape', 'cms_team_profiles_sections_list',
+      'cms_team_profiles_kyc_valid', 'cms_team_profiles_pan_shape', 'cms_team_profiles_aadhaar_last4', 'cms_team_profiles_verified_has_ids',
+      'cms_team_profiles_address_usable', 'cms_team_profiles_pin_shape', 'cms_team_profiles_stay_valid', 'cms_team_profiles_days_valid',
+      'cms_team_profiles_hours_ordered', 'cms_team_profiles_mode_valid', 'cms_team_profiles_salary_range', 'cms_team_profiles_payday_valid',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
