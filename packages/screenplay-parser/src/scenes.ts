@@ -331,6 +331,65 @@ export function assembleScenes(doc: ExtractedDocument, ctx: AssembleContext): Sc
     return total <= 1 ? 0 : (ordinalOf.get(line.index) ?? 0) / (total - 1);
   };
 
+  /** A heading's full text — the rule's match, plus its wrapped second line (see headingWrap). */
+  const headingAt = (lineStart: number): { slug: string; wrap: ClassifiedLine | null } | null => {
+    const head = lines[lineStart];
+    if (!head) return null;
+    const printed = collapseWhitespace(ctx.boundaries.get(lineStart)?.match.slug ?? head.text);
+    const wrap = parseHeading(printed).time === null ? headingWrap(head, lines[lineStart + 1], pitch) : null;
+    return { slug: wrap === null ? printed : collapseWhitespace(`${printed} ${wrap.text}`), wrap };
+  };
+  const numberAt = (lineStart: number): string | null =>
+    ctx.boundaries.get(lineStart)?.match.displayNumber ?? sceneNumbers.get(lineStart) ?? null;
+
+  /*
+   * ── ONE HEADING PRINTED TWICE IS ONE SCENE ──
+   *
+   * A scene heading must not sit alone at the foot of a page; screenwriting
+   * software carries it over to the next page with its scene. Some exports
+   * print it in both places instead: once alone at the bottom of a page, and
+   * again at the top of the next, where the scene actually starts. Read
+   * literally that is two scenes with the same number, the first one empty —
+   * a card nobody can cost, and a count one higher than the script's own.
+   *
+   * The test is identity, all three parts of it: the SAME printed scene
+   * number (never null — a spec script has no number to confirm the pair, so
+   * it is left alone), the SAME heading words, and NOT ONE body line between
+   * the two. The first copy then becomes page furniture — what a carried-over
+   * heading is, like a (CONTINUED) mark — so it is neither a scene nor stray
+   * action in the scene before it. Nothing is dropped: the copy had no body.
+   *
+   * Counted, not silent: the paper has one more heading line than the
+   * breakdown has scenes, and the warning says why.
+   */
+  for (let s = starts.length - 2; s >= 0; s -= 1) {
+    const at = starts[s];
+    const next = starts[s + 1];
+    if (at === undefined || next === undefined) continue;
+    const number = numberAt(at);
+    if (number === null || number !== numberAt(next)) continue;
+    const first = headingAt(at);
+    const second = headingAt(next);
+    if (first === null || second === null) continue;
+    if (normalizeName(first.slug) !== normalizeName(second.slug)) continue;
+    const bodyFrom = at + 1 + (first.wrap === null ? 0 : 1);
+    if (lines.slice(bodyFrom, next).some(isBodyLine)) continue;
+    for (let i = at; i < bodyFrom; i += 1) {
+      const line = lines[i];
+      if (line) line.type = 'page_furniture';
+    }
+    starts.splice(s, 1);
+    const page = lines[at]?.page;
+    ctx.warn({
+      code: 'repeated_heading',
+      message: `The heading of scene ${number} is printed twice in a row with nothing between, so it was read as one scene.`,
+      lineIndex: at,
+      ...(page === undefined ? {} : { page }),
+      // 'warn', so the strip SHOWS it: 'info' is filtered out of the page.
+      severity: 'warn',
+    });
+  }
+
   const scenes: Scene[] = [];
   const slugCounts = new Map<string, number>();
   /** How many scenes so far had each content hash — the twin rule in `sceneFingerprint`. */
@@ -373,10 +432,10 @@ export function assembleScenes(doc: ExtractedDocument, ctx: AssembleContext): Sc
         + 'format that did not declare it — see scenes.ts.',
       );
     }
-    const printed = collapseWhitespace(decision?.match.slug ?? head.text);
     // A heading too long for one line continues on the next — see headingWrap.
-    const wrap = parseHeading(printed).time === null ? headingWrap(head, lines[lineStart + 1], pitch) : null;
-    const slug = wrap === null ? printed : collapseWhitespace(`${printed} ${wrap.text}`);
+    const heading = headingAt(lineStart);
+    if (heading === null) continue;
+    const { slug, wrap } = heading;
     const parsed = parseHeading(slug);
 
     // --- time of day, per the three-class rule -----------------------------
@@ -510,6 +569,32 @@ export function assembleScenes(doc: ExtractedDocument, ctx: AssembleContext): Sc
       characters: extractCharacters(lines.slice(lineStart, lineEnd + 1)),
       boundaryRuleId: ruleId,
       confidence: head.confidence,
+    });
+  }
+
+  /*
+   * Scene numbers are locked production identifiers (47, 47A, 47B), and the
+   * parser never renumbers. So a number on two scenes is shown as printed —
+   * and SAID, once per number, because a schedule or call sheet that cites it
+   * now names two scenes. The code was declared with its UI copy and never
+   * raised, so until now a duplicate went unmentioned.
+   */
+  const byNumber = new Map<string, Scene[]>();
+  for (const scene of scenes) {
+    if (scene.displayNumber === null) continue;
+    const bucket = byNumber.get(scene.displayNumber);
+    if (bucket === undefined) byNumber.set(scene.displayNumber, [scene]);
+    else bucket.push(scene);
+  }
+  for (const [number, sharing] of byNumber) {
+    const second = sharing[1];
+    if (second === undefined) continue;
+    ctx.warn({
+      code: 'duplicate_scene_number',
+      message: `Scene number ${number} is printed on ${sharing.length} scenes.`,
+      lineIndex: second.lineStart,
+      page: second.pageStart,
+      severity: 'warn',
     });
   }
 

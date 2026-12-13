@@ -785,6 +785,14 @@ export type ParseWarningCode =
    * something is broken, either in the source or in our reader.
    */
   | 'duplicate_scene_number'
+  /**
+   * A heading was printed twice in a row — same scene number, same words,
+   * nothing between — and was read as ONE scene. The usual cause is a page
+   * break: the heading lands alone at the foot of one page and is printed again
+   * at the top of the next. Counted rather than silent, because the scene count
+   * is one lower than the number of heading lines on the paper.
+   */
+  | 'repeated_heading'
   | 'unpaired_dual_dialogue'
   | 'unrecognized_time_of_day'
   /**
