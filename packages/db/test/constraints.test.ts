@@ -13045,6 +13045,9 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     // 0216 · sir's Profile cards.
     ['cms_page_card_designs', 'page', 'cms_page_card_designs_page_valid'],
     ['cms_page_card_designs', 'design', 'cms_page_card_designs_design_object'],
+    // 0217 · sir's Page designer and Content pages.
+    ['cms_pages', 'kind', 'cms_pages_kind_valid'],
+    ['cms_pages', 'theme', 'cms_pages_theme_object'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -15828,6 +15831,13 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        * LOAD_BEARING), so neither has a NULL to decide; each has a refusal test at the end of this file.
        */
       'cms_page_card_designs_page_valid', 'cms_page_card_designs_design_object',
+      /*
+       * 0217 · sir's Page designer and Content pages. Three.
+       * `cms_pages_kind_valid` and `cms_pages_theme_object` are over NOT NULL columns (pinned in LOAD_BEARING), so
+       *   each is total. `cms_pages_description_usable` is over a nullable column and opens on its own
+       *   `description IS NULL` arm. Each has a refusal test at the end of this file.
+       */
+      'cms_pages_kind_valid', 'cms_pages_theme_object', 'cms_pages_description_usable',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
@@ -17170,3 +17180,26 @@ describe("sir's Profile cards (0216): every CHECK refuses its bad row, by name",
   });
 });
 
+describe("sir's Page designer and Content pages (0217): every CHECK refuses its bad row, by name", () => {
+  let n = 0;
+  const slug = (): string => { n += 1; return `check-designed-${n}`; };
+  afterAll(async () => { await sql`delete from cms_pages where slug like 'check-designed-%'`; });
+
+  it('a kind that is not a site page, an article, a lookbook or a guide is refused by cms_pages_kind_valid', async () => {
+    await expectCheckViolation('cms_pages_kind_valid', () => sql`insert into cms_pages (title, slug, kind) values ('A page', ${slug()}, 'blog')`);
+  });
+
+  it('a look that is not an object is refused by cms_pages_theme_object', async () => {
+    await expectCheckViolation('cms_pages_theme_object', () => sql`insert into cms_pages (title, slug, theme) values ('A page', ${slug()}, '["#ffffff"]'::jsonb)`);
+  });
+
+  it('a search description of spaces, or past 300 characters, is refused by cms_pages_description_usable', async () => {
+    await expectCheckViolation('cms_pages_description_usable', () => sql`insert into cms_pages (title, slug, description) values ('A page', ${slug()}, '   ')`);
+    await expectCheckViolation('cms_pages_description_usable', () => sql`insert into cms_pages (title, slug, description) values ('A page', ${slug()}, ${'x'.repeat(301)})`);
+  });
+
+  it('a lookbook with a look and no description, and one with a description, are accepted, so each refusal above is its CHECK', async () => {
+    await expect(sql`insert into cms_pages (title, slug, kind, theme) values ('A lookbook', ${slug()}, 'lookbook', '{"accent":"#aa0000"}'::jsonb)`).resolves.toBeDefined();
+    await expect(sql`insert into cms_pages (title, slug, kind, description) values ('A guide', ${slug()}, 'guide', 'How a fitting is run.')`).resolves.toBeDefined();
+  });
+});

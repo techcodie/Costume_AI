@@ -7522,7 +7522,13 @@ export const cmsPages = pgTable('cms_pages', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   publishedAt: timestamp('published_at', { withTimezone: true }),
-}, (t) => [uniqueIndex('cms_pages_slug').on(t.slug)]);
+  /** 0217 · a site page ('page'), or one of sir's content pages: 'article', 'lookbook', 'guide'. */
+  kind: text('kind').notNull().default('page'),
+  /** 0217 · his Look and feel: accent, bg, font. Empty is the site's own look. */
+  theme: jsonb('theme').notNull().default(sql`'{}'::jsonb`),
+  /** 0217 · his Search description. */
+  description: text('description'),
+}, (t) => [uniqueIndex('cms_pages_slug').on(t.slug), index('cms_pages_kind').on(t.kind, t.updatedAt)]);
 
 /**
  * 0169 · sir's Top menu, Utility links and Side menu, as the admin arranged them over the code's menus
