@@ -16,6 +16,7 @@ export type CmsKey =
   | 'shop' | 'market' | 'orders' | 'payments'
   | 'leads' | 'consult' | 'proposals'
   | 'menus' | 'messaging'
+  | 'mkov' | 'mkemail' | 'mkwa' | 'mkaud' | 'mkdesign' | 'mktpl'
   | 'storage' | 'ai' | 'logs' | 'audit' | 'settings';
 
 export type CmsModule = 'Users' | 'Content' | 'Commerce' | 'Leads' | 'Logs' | 'Settings' | 'Storage' | 'Messaging';
@@ -57,6 +58,15 @@ export const NAV: [string, NavItem[]][] = [
     { k: 'consult', l: 'Consult us requests', i: 'chat', count: true },
     { k: 'proposals', l: 'Proposals', i: 'send', count: true },
   ]],
+  // His 14 December Marketing group, after Growth, with the Email designer before Email templates.
+  ['Marketing', [
+    { k: 'mkov', l: 'Overview', i: 'chart' },
+    { k: 'mkemail', l: 'Email marketing', i: 'mail', count: true },
+    { k: 'mkwa', l: 'WhatsApp campaigns', i: 'chat', count: true },
+    { k: 'mkaud', l: 'Audiences and lists', i: 'users', count: true },
+    { k: 'mkdesign', l: 'Email designer', i: 'layers' },
+    { k: 'mktpl', l: 'Email templates', i: 'layers', count: true },
+  ]],
   ['Site', [
     { k: 'menus', l: 'Menus and pages', i: 'menu' },
     { k: 'messaging', l: 'Messaging', i: 'mail' },
@@ -95,6 +105,12 @@ export const TTL: Record<CmsKey | 'pageedit', [string, string, string]> = {
   proposals: ['Proposals', 'Proposals sent between users and houses', 'send'],
   menus: ['Menus and pages', 'Top menu, side menu, pages, banners and notices', 'menu'],
   messaging: ['Messaging', 'WhatsApp, email and SMS templates, broadcasts and delivery', 'mail'],
+  mkov: ['Marketing overview', 'Subscribers, campaigns and results', 'chart'],
+  mkemail: ['Email marketing', 'Newsletters, promotional offers and welcome emails', 'mail'],
+  mkwa: ['WhatsApp campaigns', 'Messages to people on the WhatsApp number they registered', 'chat'],
+  mkaud: ['Audiences and lists', 'Saved filters, imported CSV lists and tags', 'users'],
+  mkdesign: ['Email designer', 'Build an email with blocks, like Mailchimp or Brevo', 'layers'],
+  mktpl: ['Email templates', 'Ready-made emails you can use or change', 'layers'],
   storage: ['Storage and images', 'Where every image lives, and what can go', 'db'],
   ai: ['AI usage', 'Requests, tokens, cost and limits', 'cpu'],
   logs: ['Activity log', 'Everything users do, as it happens', 'list'],
