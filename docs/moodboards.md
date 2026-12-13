@@ -5,6 +5,28 @@ What exists, where it lives, and the decisions behind it. Built on the
 
 ## Pinterest link import
 
+**Switched off on 14 Dec 2026, for good — not behind a setting.** The project
+lead asked whether Pinterest allows keeping its pictures; its developer
+guidelines (quoted below) say it does not. So:
+
+- every route that copied a Pinterest picture into the studio answers **410**
+  with one sentence and stores nothing: `POST /v1/moodboards/:id/images/from-link`,
+  `…/from-pinterest`, and `POST /v1/reference-boards/:id/pinterest/import` and
+  `…/pinterest/pin` (`apps/api/src/moodboards/pinterest-policy.ts` holds the
+  words and the quotes);
+- `GET /v1/moodboards/capabilities` says `linkFetch: false` whatever
+  `MOODBOARD_LINK_FETCH` is, so no board offers the link box;
+- a connected Pinterest account's boards and pins are SHOWN, straight from
+  Pinterest, with "Open on Pinterest" and "Copy link" — never Add or Import;
+- a picture that came from Pinterest before the switch is not edited with AI
+  (422 `pinterest_not_editable`), because the guidelines also forbid making new
+  content from a pin. Pictures already imported stay where they are, still
+  linked back to their pin;
+- the way to work on a look from Pinterest is the person's OWN picture: upload
+  it to a board or to the Image workspace, mark it, and generate.
+
+The rest of this section describes the import as it was built, for the history.
+
 A designer pastes a link copied from Pinterest into a board's "Paste a
 Pinterest link" box (or drops the link on the board), and the picture arrives on
 the board as a normal reference, ready for pins, AI edits and comments.
@@ -169,6 +191,9 @@ What the build does about it:
 
 Switching it off stops new imports. It does not stop AI edits of pictures that
 were already imported; a separate switch for that is proposed in the handover.
+
+(14 Dec 2026: both now happen unconditionally — see the note at the top of this
+section.)
 
 ## Pinterest connect (optional)
 
