@@ -1,6 +1,6 @@
 # Putting the one-place editors on the live site (costumedesigner.live)
 
-For the next deploy. It takes the live site to the main that holds PR #83. **Three migrations (0202, 0203, 0204), no new package and no new setting.**
+For the next deploy. It takes the live site to the main that holds PR #84 (and #83 before it). **Three migrations (0202, 0203, 0204), no new package and no new setting.**
 
 **If `deploy-13-dec.md` was never run, run this one instead.** This main also holds PR #82 (Sign out in one click, Shop additions reaching the Shop, Fill sample names), so it carries everything that runbook would have put live. Both start from migration `0201_note_files.sql`.
 
@@ -27,6 +27,8 @@ What goes live (sir asked for all of it on 13 December):
   - The page's preview shows it as you type, and the published page shows it the same way.
   - No HTML is stored. The words are always kept as plain text too.
 - **"Edit card" is gone from Shop, Marketplace, Freelancers and Tailor network.** What it saved for those four was never shown on the site. Design Studio, Movie Merchandise and Components keep it, because the site does show their card looks.
+- **Scripts whose scene headings are printed small now split into scenes (PR #84).** Sir's series scripts print each heading as a small label (`Scene 12   DAY 3   <place>`) over larger body text. The parser treated those small labels as a page footer and removed them, so a 24-page episode came back as one scene. Now every scene is found, numbered as printed, and the place is listed without the day.
+  - **A script uploaded before this deploy keeps its old one-scene breakdown.** Upload it again after the deploy. Other scripts parse exactly as before.
 
 Run every server command in hPanel ▸ VPS ▸ Browser terminal.
 
@@ -36,7 +38,7 @@ Run every server command in hPanel ▸ VPS ▸ Browser terminal.
 
 ## Before you start
 
-- **PR #83 is merged.** The server clones `main`.
+- **PR #84 is merged.** The server clones `main`.
 - **The database changes.** Three migrations add to it and remove nothing:
   - `0202_shop_product_pictures.sql`: a product's pictures.
   - `0203_cms_listing_profile_edits.sql`: the admin's listing and profile edits.
@@ -88,11 +90,11 @@ ls app-new/packages/db/migrations | tail -n 4
 ```
 
 **When it worked:**
-- The line after the clone ends in `(#83)`, the change that last brought this runbook up to date.
+- The line after the clone ends in `(#84)`, the change that last brought this runbook up to date.
 - The next line is `0`.
 - The last three file names are `0202_shop_product_pictures.sql`, `0203_cms_listing_profile_edits.sql` and `0204_cms_rich_text_content.sql`, followed by `meta`.
 
-A higher number than `(#83)` means something was merged after this runbook was written. Stop and paste it back.
+A higher number than `(#84)` means something was merged after this runbook was written. Stop and paste it back.
 
 ## 4 · Start the build, ONCE
 
@@ -183,6 +185,9 @@ Sign in to https://costumedesigner.live/admin as sir.
   - Select a word, click **B**, and pick a font. The preview shows it bold and in that font.
   - Publish. The page on the site shows the same.
 - **Tailor network:** a workshop's row has no Edit card. Verify and Remove verification are still there.
+- **Sir's script:** upload the episode again (a new script in its project).
+  - The contact sheet shows one card per scene, not `1 scenes`, numbered as the script prints them.
+  - A card's place reads as the place alone, with no `DAY …` in front of it.
 
 ## 8 · If anything is wrong
 

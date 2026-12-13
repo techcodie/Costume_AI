@@ -105,6 +105,19 @@ export interface ParsedHeading {
 const RE_MONTAGE_HEAD = /^(MONTAGE|SERIES OF SHOTS)\b\s*[-:]\s*/i;
 
 /**
+ * A story-day label LEADING the place: `DAY 3 <location>`, `DAY 3 - <location>`.
+ *
+ * Some series scripts print the story day in every heading, between the scene
+ * number and the place. It is a day COUNT, not a time of day — the numbers run
+ * up through an episode (1, 4, 9 …), so it never sets `timeOfDay`. Only the
+ * leading position, and only with a number and more words after it: a time
+ * of day ends a heading, and a place never begins with "DAY <n>". The slug
+ * keeps the label, as it keeps everything printed, so scene identity (which
+ * hashes the slug) does not move.
+ */
+const RE_STORY_DAY_HEAD = /^DAY\s+\d{1,4}(?:\s*[-–—:·,.]\s*|\s+)(?=\S)/i;
+
+/**
  * Interior/exterior spellings, longest first.
  *
  * `EXT./INT.` normalizes to INT/EXT even though the source order is reversed:
@@ -190,6 +203,12 @@ export function parseHeading(slug: string): ParsedHeading {
       break;
     }
   }
+
+  // A printed STORY-DAY label in front of the place is not part of the place:
+  // `SCENE 12  DAY 3  <location>`. Left in, one location becomes a different
+  // location on every story day of the script.
+  const storyDay = RE_STORY_DAY_HEAD.exec(rest);
+  if (storyDay) rest = rest.slice(storyDay[0].length).trim();
 
   const segments = normalizeDashes(rest)
     // A dash with whitespace on at least one side. `A-B` keeps its hyphen.
