@@ -69,6 +69,12 @@ Status key:
 | Activity log | `user_events` (0165) | built |
 | Admin audit log | `admin_audit` (0164: ip) | built |
 | Settings | roles and permissions (`cms_role_permissions`, 0164), feature switches, plans and limits, integrations by env-var NAME, backups, admin team (`cms_admin_invites`); the old console's studios, health, AI budgets and care settings sit inside his cards | built |
+| Marketing → Overview | `app.cms_mk_overview()` (0215): subscribed contacts, mails taken by the mail server and still waiting, campaigns sent, welcomes on, the recent campaigns | built |
+| Marketing → Email marketing | `marketing_campaigns` (0215), sent through the existing mail outbox, one mail per person with their own unsubscribe link, each with its line in Messaging → History (`cms_messages.campaign_id`); a scheduled one waits in the outbox until its time | built |
+| Marketing → WhatsApp campaigns | `marketing_campaigns` with channel `whatsapp`: written and kept as drafts only. No WhatsApp provider is connected (question 2), and the screen says so | built (sending waits for a provider) |
+| Marketing → Audiences and lists | `marketing_audiences` (saved filters over real users), `marketing_lists` + `marketing_contacts` (imported CSV), `marketing_tags` | built |
+| Marketing → Email designer | his fourteen blocks (`components/cms/marketing/email-blocks.ts`); what it builds is saved as a template with its blocks (`marketing_templates.design`) | built |
+| Marketing → Email templates | `marketing_templates`: his Plain letter is seeded; the rest are pasted or designed | built |
 
 His Edit card (the card editor, `cms_card_styles`, 0167) is on Design Studio, Movie Merchandise and Components, the three kinds whose card look the site reads. The Tailor network has none (a workshop is never shown as a card on the site), and Shop, Marketplace and Freelancers no longer carry it: there, Edit and a row's click open the item itself in one drawer whose top is the site's own card, drawn live from what is typed, and one Save writes the item (0202 for the Shop; 0203 for a listing or a profile, saved to the owner's row and its published copy together). A picture an admin puts on a CMS page has a permanent address, `/api/cms-image/<sha>` (0174), so a page's pictures do not expire with a signed link.
 
@@ -77,6 +83,27 @@ His Edit card (the card editor, `cms_card_styles`, 0167) is on Design Studio, Mo
 - **Row identity.** His tables address a row by its position on the page; ours by its id.
 - **The "Sample data" stamp** is not drawn. Nothing on these pages is sample data.
 - **Plans** are ours, not his Free/Pro/Studio. Those three names exist only in his file.
+
+## Marketing (0215)
+
+Sir's 14 December Marketing group, after Growth. Every page is refused by the API unless the admin's role has **Messaging** (`app.require_cms('Messaging')`), as his Messaging page is.
+
+**Who a campaign reaches.** His audience filter over real people: users (by kind, city, when they joined, membership, subscription, activity, KYC), production houses, tailor workshops and freelancer profiles, tags, and imported CSV lists. An address that unsubscribed is never counted and never mailed. "Subscribed" is a person who switched the newsletter on (Settings → Privacy) or subscribed again from a link; an imported address is not subscribed until it does.
+
+**Unsubscribe.** Every newsletter, offer and welcome carries a link to `/unsubscribe?t=<token>` (one token per address). Opening the page changes nothing (mail programs open links to check them); its button unsubscribes, and "Subscribe again" undoes it. Where an email has no `{unsubscribe}`, a footer line with the link is added, so no campaign can go out without one. The same state is the switch in Settings → Privacy.
+
+**Welcome emails** go out by themselves at three moments, each while its welcome is switched On (one at a time per moment): **joining** (sign-up, through the sign-up route; not when the account is held for approval), **subscribing** (the Settings switch, or subscribing again from a link), and **becoming a paid member** (the Razorpay checkout or webhook that moves the studio into a paid plan). His fourth, "people not subscribing", is sent by hand like a newsletter. A failed welcome is logged and never fails the sign-up or the payment.
+
+**Where this departs from his file**
+- Brands and Instagram brands are not offered as audiences: no email address is kept for them. "Registered by" is not offered: who registered an account is not recorded.
+- `{uid}` is not offered: nobody has such an ID here. `{name}`, `{city}` and `{unsubscribe}` are.
+- Opened and Clicked are not tracked (no tracking picture, no rewritten links). The table shows what is known: mails taken by the mail server, and failed. His average open rate on the Overview is replaced by mails still waiting.
+- From is the mail server's address; the outbox has no other.
+- His Email marketing sub-menu (Newsletters, Promotional offers, Welcome emails) is the page's tabs. A fourth welcome card was added for paid members.
+- Only his Plain letter template is seeded: the other seven promise a Pro plan, a discount code and gigs that do not exist. The designer's blocks start without his sample products, prices, quote and pictures, which would go out as facts.
+- Email HTML is stored for templates and campaigns: it is the email itself. (The site's pages still never store HTML.)
+- Without headings, a CSV is read name-first or email-first, whichever the first row shows; his reader took email first while his dialog asked for name first.
+- WhatsApp: his Offer template (a Pro plan, a code) is left out, and a picture is JPG, PNG or WebP (the CMS image store takes no GIF).
 
 ## The site's menus, pages, banners and announcements (0169)
 
