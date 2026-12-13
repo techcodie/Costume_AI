@@ -46,6 +46,7 @@ import { notifyUsers } from '../notify.js';
 import type { Membership, OrgTx } from '../org-context.js';
 import type { Storage } from '../storage.js';
 import { productionBreakdown } from '../tailor/production.js';
+import { pictureLinks } from './cms-commerce.js';
 import { orgMembers } from './moodboard-comments.js';
 import { paymentsState } from './plans.js';
 
@@ -583,7 +584,11 @@ export function registerCommerceStudio(app: FastifyInstance, orgRoute: OrgRouteW
     const ids = products.map((p) => p['id'] as string);
     const saves = ids.length === 0 ? [] : await tx<{ ref_id: string }[]>`select ref_id from library_saves where kind = 'shop_product' and ref_id = any(${ids}::uuid[])`;
     const saved = new Set(saves.map((s) => s.ref_id));
-    return { products: products.map((p) => ({ ...p, saved: saved.has(p['id'] as string) })), brands: r?.v.brands ?? [], payments: await paymentsState(tx, razorpay) };
+    // A product's pictures (0202), in order, each its stored picture's sha and a link to show it by; the first is the cover.
+    return {
+      products: products.map((p) => ({ ...p, pictures: pictureLinks(storage, p['pictures']), saved: saved.has(p['id'] as string) })),
+      brands: r?.v.brands ?? [], payments: await paymentsState(tx, razorpay),
+    };
   }));
 
   app.put('/v1/admin/cms/brands/:id/channel', orgRoute(async ({ tx, request, reply }) => {

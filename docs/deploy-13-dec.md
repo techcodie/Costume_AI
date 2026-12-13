@@ -1,5 +1,7 @@
 # Putting the 13 December fixes on the live site (costumedesigner.live)
 
+> **If this has not been run yet, run `deploy-13-dec-editors.md` instead.** Its main holds PR #82 as well, so it puts all of this live too, together with the one-place editors.
+
 For the next deploy. It takes the live site from main `8d6c8ea0` (PR #81, switched on 12 December at 09:34 server time) to the main that holds PR #82. **No migration, no new package and no new setting**, so it is shorter than `deploy-11-dec.md`, and going back is a plain folder swap.
 
 What goes live:

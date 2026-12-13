@@ -7266,6 +7266,18 @@ export const cmsShopProducts = pgTable('cms_shop_products', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** 0202 · a shop product's pictures, in order (0 is the cover), each a picture the CMS stored. Functions only. */
+export const cmsShopProductImages = pgTable('cms_shop_product_images', {
+  productId: uuid('product_id').notNull(),
+  imageSha: text('image_sha').notNull(),
+  position: smallint('position').notNull(),
+  addedBy: uuid('added_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ columns: [t.productId, t.imageSha] }),
+  uniqueIndex('cms_shop_product_images_place_once').on(t.productId, t.position),
+]);
+
 /** 0168 · sir's Orders and payments. Placed on the site; stock and sold move when first paid or shipped. Functions only. */
 export const cmsOrders = pgTable('cms_orders', {
   id: uuid('id').primaryKey().defaultRandom(),

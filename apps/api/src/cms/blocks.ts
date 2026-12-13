@@ -13,13 +13,20 @@
  * length. His file keeps an image as a data: URL read in the browser; here an
  * image is the address of a stored picture, and a link is an address on this
  * site, an anchor, or an http(s) or mailto: address — never `javascript:`.
+ *
+ * The four long texts (the hero's text, a text section's text, a card's text,
+ * an answer) may carry formatting beside them (`subRich`, `bodyRich`,
+ * `textRich`, `aRich`; cms/rich.ts). When one does, the plain text is derived
+ * from it here and the client's plain text is not used.
  */
+import { RichRefused, readRich, richPlain, type RichDoc } from './rich.js';
+
 export type Block =
-  | { t: 'hero'; title: string; sub: string; img: string; btn: string; link: string }
-  | { t: 'text'; h: string; body: string }
+  | { t: 'hero'; title: string; sub: string; subRich?: RichDoc; img: string; btn: string; link: string }
+  | { t: 'text'; h: string; body: string; bodyRich?: RichDoc }
   | { t: 'image'; img: string; cap: string }
-  | { t: 'cards'; h: string; items: { img: string; tag: string; title: string; text: string }[] }
-  | { t: 'faq'; h: string; items: { q: string; a: string }[] }
+  | { t: 'cards'; h: string; items: { img: string; tag: string; title: string; text: string; textRich?: RichDoc }[] }
+  | { t: 'faq'; h: string; items: { q: string; a: string; aRich?: RichDoc }[] }
   | { t: 'cta'; h: string; btn: string; link: string };
 
 export const BLOCK_KINDS = ['hero', 'text', 'image', 'cards', 'faq', 'cta'] as const;
@@ -32,6 +39,26 @@ const IMAGE = /^(|\/(?!\/)[^\s]*|https?:\/\/[^\s]+)$/;
 const LINK = /^(|\/(?!\/)[^\s]*|#[A-Za-z0-9_-]+|https?:\/\/[^\s]+|mailto:[^\s]+)$/;
 
 class Refused extends Error {}
+
+/**
+ * A long text and its formatting. With no formatting it is the plain field,
+ * exactly as before. With formatting, the words are the document's words, held
+ * to the field's own length.
+ */
+function longText(o: Record<string, unknown>, k: string, max: number, what: string): { text: string; rich?: RichDoc } {
+  const raw = o[`${k}Rich`];
+  if (raw === undefined || raw === null) return { text: field(o, k, max, what) };
+  let rich: RichDoc;
+  try {
+    rich = readRich(raw);
+  } catch (e) {
+    if (e instanceof RichRefused) throw new Refused(e.message);
+    throw e;
+  }
+  const text = richPlain(rich);
+  if (text.length > max) throw new Refused(`${what} is ${max.toLocaleString('en-IN')} characters at most.`);
+  return { text, rich };
+}
 
 function field(o: Record<string, unknown>, k: string, max: number, what: string): string {
   const v = o[k];
@@ -71,21 +98,31 @@ function block(raw: unknown): Block {
   const o = obj(raw);
   if (o === null) throw new Refused('A section is a set of fields.');
   switch (o['t']) {
-    case 'hero':
-      return { t: 'hero', title: field(o, 'title', 200, 'A heading'), sub: field(o, 'sub', 2000, 'The text under a heading'), img: image(o, 'img'),
+    case 'hero': {
+      const title = field(o, 'title', 200, 'A heading');
+      const sub = longText(o, 'sub', 2000, 'The text under a heading');
+      return { t: 'hero', title, sub: sub.text, ...(sub.rich === undefined ? {} : { subRich: sub.rich }), img: image(o, 'img'),
         btn: field(o, 'btn', 80, 'A button label'), link: link(o, 'link') };
-    case 'text':
-      return { t: 'text', h: field(o, 'h', 200, 'A heading'), body: field(o, 'body', 20000, 'A section’s text') };
+    }
+    case 'text': {
+      const h = field(o, 'h', 200, 'A heading');
+      const body = longText(o, 'body', 20000, 'A section’s text');
+      return { t: 'text', h, body: body.text, ...(body.rich === undefined ? {} : { bodyRich: body.rich }) };
+    }
     case 'image':
       return { t: 'image', img: image(o, 'img'), cap: field(o, 'cap', 300, 'A caption') };
     case 'cards':
-      return { t: 'cards', h: field(o, 'h', 200, 'A section heading'), items: items(o, (it) => ({
-        img: image(it, 'img'), tag: field(it, 'tag', 80, 'A small tag'), title: field(it, 'title', 200, 'A card’s title'), text: field(it, 'text', 2000, 'A card’s text'),
-      })) };
+      return { t: 'cards', h: field(o, 'h', 200, 'A section heading'), items: items(o, (it) => {
+        const img = image(it, 'img'), tag = field(it, 'tag', 80, 'A small tag'), title = field(it, 'title', 200, 'A card’s title');
+        const text = longText(it, 'text', 2000, 'A card’s text');
+        return { img, tag, title, text: text.text, ...(text.rich === undefined ? {} : { textRich: text.rich }) };
+      }) };
     case 'faq':
-      return { t: 'faq', h: field(o, 'h', 200, 'A section heading'), items: items(o, (it) => ({
-        q: field(it, 'q', 300, 'A question'), a: field(it, 'a', 4000, 'An answer'),
-      })) };
+      return { t: 'faq', h: field(o, 'h', 200, 'A section heading'), items: items(o, (it) => {
+        const q = field(it, 'q', 300, 'A question');
+        const a = longText(it, 'a', 4000, 'An answer');
+        return { q, a: a.text, ...(a.rich === undefined ? {} : { aRich: a.rich }) };
+      }) };
     case 'cta':
       return { t: 'cta', h: field(o, 'h', 200, 'A heading'), btn: field(o, 'btn', 80, 'A button label'), link: link(o, 'link') };
     default:

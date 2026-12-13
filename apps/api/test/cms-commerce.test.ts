@@ -14,6 +14,10 @@
  *     is not public until approved, and it is in the approval count and the
  *     queue; another studio opening a listing is a view, the seller is not;
  *     Remove takes a live one down and settles its reports;
+ *   - his listing drawer (0203): a Save changes the seller's row and the
+ *     published copy together, with one audit row, so the seller publishing
+ *     again keeps it; a bad value is refused in its sentence and changes
+ *     neither; a role without Commerce is refused;
  *   - Leads: a Consult us request, a demo call and a shop order each make one;
  *     stages and edits are audited; the owner is an admin;
  *   - Consult us: Send next update moves one step, sends on the channel the
@@ -130,6 +134,51 @@ describe('his Shop', () => {
   it('no rating is invented: a product carries none', async () => {
     const row = (await shop()).products.find((x) => x.id === productId) as unknown as Record<string, unknown>;
     expect(Object.keys(row)).not.toContain('rating');
+  });
+
+  it('a product keeps its pictures in order, saved with its details as one act; the Shop shows them, cover first (0202)', async () => {
+    /* A real PNG's first bytes, varied by seed so each is its own picture. */
+    const png = (seed: number): string => `data:image/png;base64,${Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.from('0000000d49484452000000010000000108060000001f15c489', 'hex'), Buffer.from([seed])]).toString('base64')}`;
+    const upload = async (seed: number): Promise<string> => {
+      const r = await call('finance', 'POST', '/v1/admin/cms/images', { dataUrl: png(seed), purpose: 'shop' });
+      expect(r.statusCode, r.body).toBe(201);
+      return (r.json() as { sha: string }).sha;
+    };
+    const [a, b, c] = [await upload(41), await upload(42), await upload(43)];
+    const body = { brandId, name: 'Hand-block kurta', cat: 'Ethnic', price: 1499.5, stock: 3, made: 'Ready to ship', status: 'Live' };
+    const before = await audits('shop_product');
+
+    const saved = await call('finance', 'PUT', `/v1/admin/cms/shop/products/${productId}`, { ...body, pictures: [b, a, c] });
+    expect(saved.statusCode, saved.body).toBe(200);
+    const row = (await shop()).products.find((x) => x.id === productId) as unknown as { pictures: { sha: string; url: string }[] };
+    expect(row.pictures.map((x) => x.sha), 'in the order sent; the first is the cover').toEqual([b, a, c]);
+    expect(row.pictures.every((x) => x.url.includes(`cms/${x.sha}`))).toBe(true);
+    // One audit row for the details and one for the pictures.
+    expect(await audits('shop_product')).toBe(before + 2);
+
+    const site = ((await call('buyer', 'GET', '/v1/shop/storefront')).json() as { products: { id: string; pictures: { sha: string; url: string }[] }[] }).products;
+    const mine = site.find((x) => x.id === productId);
+    expect(mine?.pictures.map((x) => x.sha)).toEqual([b, a, c]);
+    expect(mine?.pictures[0]?.url).toContain(`cms/${b}`);
+
+    // Left out, the pictures stay; the same list again leaves no audit row.
+    expect((await call('finance', 'PUT', `/v1/admin/cms/shop/products/${productId}`, body)).statusCode).toBe(200);
+    expect((await call('finance', 'PUT', `/v1/admin/cms/shop/products/${productId}`, { ...body, pictures: [b, a, c] })).statusCode).toBe(200);
+    expect(((await shop()).products.find((x) => x.id === productId) as unknown as { pictures: { sha: string }[] }).pictures.map((x) => x.sha)).toEqual([b, a, c]);
+    expect(await audits('shop_product')).toBe(before + 4);
+
+    const twice = await call('finance', 'PUT', `/v1/admin/cms/shop/products/${productId}`, { ...body, pictures: [a, a] });
+    expect([twice.statusCode, twice.json()]).toEqual([400, { error: 'The same picture is in the list twice.' }]);
+    const many = await call('finance', 'PUT', `/v1/admin/cms/shop/products/${productId}`, { ...body, pictures: Array.from({ length: 13 }, (_, i) => i.toString(16).padStart(64, '0')) });
+    expect([many.statusCode, many.json()]).toEqual([400, { error: 'A product has 12 pictures at most.' }]);
+    // A sha nobody uploaded is refused by the database, and the details sent with it are not kept either: one act.
+    const stranger = await call('finance', 'PUT', `/v1/admin/cms/shop/products/${productId}`, { ...body, name: 'Renamed kurta', pictures: ['f'.repeat(64)] });
+    expect([stranger.statusCode, stranger.json()]).toEqual([400, { error: 'That image was not uploaded. Choose it again.' }]);
+    expect((await shop()).products.find((x) => x.id === productId)?.name).toBe('Hand-block kurta');
+
+    expect((await call('finance', 'PUT', `/v1/admin/cms/shop/products/${productId}`, { ...body, pictures: [] })).statusCode).toBe(200);
+    expect(((await shop()).products.find((x) => x.id === productId) as unknown as { pictures: unknown[] }).pictures).toEqual([]);
   });
 
   it('refuses a product that is not whole, by sentence, and a second brand of the same name', async () => {
@@ -283,6 +332,107 @@ describe('the marketplace', () => {
     expect(await row()).toMatchObject({ reports: 0, status: 'Rejected' });
     expect(await publicIds()).not.toContain(publicId);
     expect((await owner<{ status: string }[]>`select status from moderation_reports where target_id = ${publicId}::uuid`).map((r) => r.status)).toEqual(['hidden']);
+  });
+});
+
+describe('his listing drawer: the seller’s listing and its published copy, edited as one (0203)', () => {
+  interface Words { title: string; offer: string; price: string; sale: string | null; deposit: string | null; city: string | null; condition: string | null; sizes: string[]; description: string | null }
+  let listingId = '';
+  let listedId = '';
+  /** Both copies of the listing's words, read from the database: what the seller's studio reads and what other studios read. */
+  const both = async (): Promise<{ seller: Words | undefined; published: Words | undefined }> => {
+    const cols = (t: 'market_listings' | 'public_listings', id: string) => owner<Words[]>`
+      select title, offer, price_minor::text as price, sale_price_minor::text as sale, deposit_minor::text as deposit, city, condition, sizes, description
+      from ${owner(t)} where id = ${id}::uuid`;
+    return { seller: (await cols('market_listings', listingId))[0], published: (await cols('public_listings', listedId))[0] };
+  };
+  const edits = (): Promise<number> => n(owner`select count(*)::text as n from admin_audit where action = 'listing.edit' and target_id = ${listedId}`);
+  const saved = { title: 'Vesna bridal sari, hand-woven', offer: 'both', price: 2400, salePrice: 65000, deposit: 6000, city: 'Udaipur',
+    condition: 'like_new', sizes: ['S', ' M ', ''], description: 'Worn once on set.' };
+  const want: Words = { title: 'Vesna bridal sari, hand-woven', offer: 'both', price: '240000', sale: '6500000', deposit: '600000', city: 'Udaipur',
+    condition: 'like_new', sizes: ['S', 'M'], description: 'Worn once on set.' };
+
+  it('the drawer reads the listing as buyers read it, with the seller’s own pictures as links (never their keys)', async () => {
+    const l = await call('seller', 'POST', '/v1/market/listings', {
+      title: 'Vesna wedding sari', priceMinor: 180000, currency: 'INR', category: 'bridal', status: 'listed', offer: 'rent', city: 'Jaipur', depositMinor: 500000, sizes: ['M'] });
+    expect(l.statusCode, l.body).toBe(201);
+    listingId = (l.json() as { listing: { id: string } }).listing.id;
+    await owner`insert into library_items (org_id, library, listing_id, title, storage_key, sha256, media_type, byte_size, created_by)
+      values (${SELLER}, 'listing', ${listingId}::uuid, 'Front', ${`listings/${listingId}/front.png`}, ${'a'.repeat(64)}, 'image/png', 1200, ${ids.seller}::uuid)`;
+    const p = await call('seller', 'POST', `/v1/market/listings/${listingId}/publish`);
+    expect(p.statusCode, p.body).toBe(200);
+    listedId = (p.json() as { publicId: string }).publicId;
+
+    const r = await call('finance', 'GET', `/v1/admin/cms/market/${listedId}`);
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json()).toMatchObject({ id: listedId, listingId, sellerRow: true, title: 'Vesna wedding sari', offer: 'rent', priceMinor: 180000,
+      salePriceMinor: null, depositMinor: 500000, city: 'Jaipur', sizes: ['M'], seller: 'Marwar Costume House', status: 'Live' });
+    const pictures = (r.json() as { pictures: Record<string, unknown>[] }).pictures;
+    expect(pictures.map((x) => x['title'])).toEqual(['Front']);
+    expect(String(pictures[0]?.['url'])).toContain(`listings/${listingId}/front.png`);
+    expect(Object.keys(pictures[0] ?? {}).sort()).toEqual(['id', 'title', 'url']);
+  });
+
+  it('an admin’s Save changes the seller’s row AND the published copy, with one audit row; other studios read it', async () => {
+    const before = await edits();
+    expect(before).toBe(0);
+    const r = await call('finance', 'PUT', `/v1/admin/cms/market/${listedId}`, saved);
+    expect([r.statusCode, r.json()]).toEqual([200, { saved: true }]);
+    expect(await both()).toEqual({ seller: want, published: want });
+
+    const rows = await owner<{ before: Record<string, unknown>; after: Record<string, unknown> }[]>`
+      select before, after from admin_audit where action = 'listing.edit' and target_id = ${listedId}`;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.before).toMatchObject({ title: 'Vesna wedding sari', offer: 'rent', priceMinor: 180000 });
+    expect(rows[0]?.after).toMatchObject({ title: want.title, offer: 'both', priceMinor: 240000, salePriceMinor: 6500000, sellerRowChanged: true });
+
+    const board = ((await call('buyer', 'GET', '/v1/market/board')).json() as { listings: { key: string; title: string; offer: string; priceMinor: number; salePriceMinor: number | null; city: string }[] }).listings;
+    expect(board.find((x) => x.key === `pub.${listedId}`)).toMatchObject({ title: want.title, offer: 'both', priceMinor: 240000, salePriceMinor: 6500000, city: 'Udaipur' });
+
+    // The same words again write nothing and leave no second audit row.
+    expect((await call('finance', 'PUT', `/v1/admin/cms/market/${listedId}`, saved)).statusCode).toBe(200);
+    expect(await edits()).toBe(1);
+  });
+
+  it('the seller publishing again keeps the admin’s change, and the seller’s own page reads it', async () => {
+    const p = await call('seller', 'POST', `/v1/market/listings/${listingId}/publish`);
+    expect(p.statusCode, p.body).toBe(200);
+    expect((p.json() as { publicId: string }).publicId).toBe(listedId);
+    expect(await both()).toEqual({ seller: want, published: want });
+    expect(((await call('seller', 'GET', `/v1/market/listings/${listingId}`)).json() as { listing: { title: string } }).listing.title).toBe(want.title);
+  });
+
+  it('refuses a bad value in its own sentence, and changes neither copy', async () => {
+    const was = await both();
+    const cases: [Record<string, unknown>, string][] = [
+      [{ title: '   ' }, 'A listing needs its title, 200 characters at most.'],
+      [{ offer: 'swap' }, 'A listing is for rent, for sale, or both.'],
+      [{ price: -5 }, 'The price is a number of rupees, 0 or more.'],
+      [{ salePrice: null }, 'Add a sale price: a piece to rent and to buy has both.'],
+      [{ offer: 'rent', salePrice: 900 }, 'Only a piece to rent and to buy has a separate sale price.'],
+      [{ offer: 'sell', salePrice: null }, 'A deposit is held on a rental; a piece only for sale has none.'],
+      [{ deposit: 'a lot' }, 'The deposit is a number of rupees, 0 or more.'],
+      [{ condition: 'mint' }, 'The condition is Like new, Good or Worn-in, or not said.'],
+      [{ sizes: Array.from({ length: 21 }, (_, i) => `S${i}`) }, 'A listing has 20 sizes at most.'],
+      [{ city: 'C'.repeat(81) }, 'The city is 80 characters at most.'],
+    ];
+    for (const [over, sentence] of cases) {
+      // A new title rides along with each bad value, so a refusal that let the rest through would show.
+      const r = await call('finance', 'PUT', `/v1/admin/cms/market/${listedId}`, { ...saved, title: 'Dragutin coat', ...over });
+      expect([r.statusCode, r.json()], JSON.stringify(over)).toEqual([400, { error: sentence }]);
+    }
+    expect(await both()).toEqual(was);
+    expect(await edits()).toBe(1);
+    const none = await call('finance', 'PUT', '/v1/admin/cms/market/00000000-0000-4000-8000-000000000000', saved);
+    expect([none.statusCode, none.json()]).toEqual([404, { error: 'There is no such listing.' }]);
+  });
+
+  it('Support, whose role has no Commerce, is refused the drawer and the Save', async () => {
+    const read = await call('support', 'GET', `/v1/admin/cms/market/${listedId}`);
+    expect([read.statusCode, read.json()]).toEqual([403, { error: 'Your admin role does not include Commerce.' }]);
+    const save = await call('support', 'PUT', `/v1/admin/cms/market/${listedId}`, { ...saved, title: 'Dragutin coat' });
+    expect([save.statusCode, save.json()]).toEqual([403, { error: 'Your admin role does not include Commerce.' }]);
+    expect((await both()).published?.title).toBe(want.title);
   });
 });
 

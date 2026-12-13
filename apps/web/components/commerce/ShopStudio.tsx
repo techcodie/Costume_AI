@@ -31,6 +31,8 @@ import { InstagramMark, PicturePlace, PinMark } from './glyphs';
 export interface ShopProduct {
   id: string; ref: string; name: string; brandId: string; brand: string; brandType: string; channel: 'brand' | 'instagram'; instagram: string | null;
   city: string | null; cat: string; madeToMeasure: boolean; made: string; priceMinor: number; stock: number; description: string | null; createdAt: string; saved: boolean;
+  /** The product's pictures (0202), in order: the first is the cover. Each is named by its stored picture's sha. */
+  pictures: { sha: string; url: string }[];
 }
 export interface ShopBrand { id: string; name: string; type: string; channel: 'brand' | 'instagram'; instagram: string | null; city: string | null; products: number }
 interface MyOrder { id: string; ref: string; items: { name: string; qty: number }[]; amountMinor: number; mode: string; status: string; at: string; paymentId?: string | null }
@@ -340,11 +342,14 @@ function SrcTag({ p }: { p: ShopProduct }): React.ReactElement {
     : <i className="sv-sc-brt"><StudioIcon n="tag" s={12} sw={2.2} />Brand</i>;
 }
 
-function ProductCard({ p, now, onOpen, onSave, onShare }: { p: ShopProduct; now: number; onOpen: () => void; onSave: () => void; onShare: () => void }): React.ReactElement {
+/** A product's card. The admin panel's product editor draws this same card as its live preview. */
+export function ProductCard({ p, now, onOpen, onSave, onShare }: { p: ShopProduct; now: number; onOpen: () => void; onSave: () => void; onShare: () => void }): React.ReactElement {
+  const cover = p.pictures[0];
   return (
     <article className="sv-sc-card" data-prod={p.id} data-testid="shop-card" onClick={onOpen} role="link" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }}>
       <div className="sv-sc-im">
-        <PicturePlace seed={p.id} icon={iconFor(p.cat)} size={60} />
+        {/* eslint-disable-next-line @next/next/no-img-element -- a picture from the platform's own store, by a short-lived link */}
+        {cover === undefined ? <PicturePlace seed={p.id} icon={iconFor(p.cat)} size={60} /> : <img className="sv-sc-pic" src={cover.url} alt={p.name} data-testid="shop-card-picture" />}
         <span className="sv-sc-tg"><SrcTag p={p} />{now - Date.parse(p.createdAt) < WEEK ? <i>New</i> : null}</span>
         <button type="button" className={`sv-sc-hb${p.saved ? ' sv-on' : ''}`} aria-label={`Save ${p.name}`} aria-pressed={p.saved} onClick={(e) => { e.stopPropagation(); onSave(); }} data-testid="shop-save"><StudioIcon n="bookmark" s={15} sw={2} /></button>
       </div>
@@ -447,6 +452,7 @@ function Product({ id, products, payments, go, onSave, onShare, onOrdered }: {
   const [busy, setBusy] = useState(false);
   const [payBy, setPayBy] = useState<'upi' | 'card' | 'net_banking'>('upi');
   const [now] = useState(() => Date.now());
+  const [shown, setShown] = useState<string | null>(null);
   const online = payments?.offered === true;
   if (p === undefined) return <><div className="sv-pd-bc"><a onClick={() => go({ view: 'home' })} role="link" tabIndex={0}>Shop</a></div><p className="sv-mk-empty" data-testid="shop-missing">That product is not on sale.</p></>;
   const src: Src = p.channel === 'instagram' ? 'ig' : 'brand';
@@ -478,9 +484,30 @@ function Product({ id, products, payments, go, onSave, onShare, onOrdered }: {
       </div>
       <div className="sv-pd-w" data-testid="shop-product" data-prod={p.id}>
         <div className="sv-pd-g">
-          <div className="sv-pd-main"><PicturePlace seed={p.id} icon={iconFor(p.cat)} size={150} big />
-            <span className="sv-sc-tg">{now - Date.parse(p.createdAt) < WEEK ? <i>New</i> : null}{p.madeToMeasure ? <i className="sv-m">Made to measure</i> : null}</span></div>
-          <p className="sv-pd-note">No photos yet. The maker&rsquo;s own photos will appear here.</p>
+          {/* The picture chosen from the thumbnails, by its sha; the cover until one is chosen, or when the chosen one is gone. */}
+          {(() => {
+            const main = p.pictures.find((x) => x.sha === shown) ?? p.pictures[0];
+            return (
+              <>
+                <div className="sv-pd-main">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- a picture from the platform's own store, by a short-lived link */}
+                  {main === undefined ? <PicturePlace seed={p.id} icon={iconFor(p.cat)} size={150} big /> : <img className="sv-sc-pic" src={main.url} alt={p.name} data-testid="shop-product-picture" data-sha={main.sha} />}
+                  <span className="sv-sc-tg">{now - Date.parse(p.createdAt) < WEEK ? <i>New</i> : null}{p.madeToMeasure ? <i className="sv-m">Made to measure</i> : null}</span></div>
+                {p.pictures.length > 1 ? (
+                  <div className="sv-pd-th" data-testid="shop-product-thumbs">
+                    {p.pictures.map((x, i) => (
+                      <button key={x.sha} type="button" className={x.sha === main?.sha ? 'sv-on' : undefined} aria-pressed={x.sha === main?.sha}
+                        aria-label={`Picture ${i + 1} of ${p.pictures.length}`} onClick={() => setShown(x.sha)} data-sha={x.sha}>
+                        {/* eslint-disable-next-line @next/next/no-img-element -- as above */}
+                        <img className="sv-sc-pic" src={x.url} alt="" />
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                {main === undefined ? <p className="sv-pd-note">No photos yet. The maker&rsquo;s own photos will appear here.</p> : null}
+              </>
+            );
+          })()}
         </div>
         <div className="sv-pd-i">
           <div className="sv-sh-tags">

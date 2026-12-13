@@ -14,7 +14,11 @@
  *     ends the person's sessions;
  *   - a KYC document uploaded by the person waits in his queue, is opened
  *     through a short link (audited) and is verified;
- *   - a production house is verified and suspended (read-only, with reason).
+ *   - a production house is verified and suspended (read-only, with reason);
+ *   - his freelancer drawer (0203): a Save changes the freelancer's row and
+ *     the published copy together, with one audit row, so her publishing
+ *     again keeps it; a bad value is refused in its sentence and changes
+ *     neither; a role without Users is refused.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
@@ -169,6 +173,124 @@ describe('KYC', () => {
     expect(await n(owner`select count(*)::text as n from admin_audit where action = 'kyc.view'`)).toBe(1);
     expect((await asBoss('POST', `/v1/admin/cms/kyc/${id}`, { verified: true })).json()).toEqual({ kyc: 'Verified' });
     expect(await one(owner<{ k: string }[]>`select kyc_status as k from users where id = ${id}`)).toEqual({ k: 'verified' });
+  });
+});
+
+describe('a freelancer’s profile, edited in his drawer: her row and its published copy as one (0203)', () => {
+  const FREE = 'e2e2e2e2-e2e2-4e2e-8e2e-e2e2e2e2e2e2';
+  const STUDIO = 'e3e3e3e3-e3e3-4e3e-8e3e-e3e3e3e3e3e3';
+  const who = { free: '', studio: '', finance: '' };
+  const orgOf = { free: FREE, studio: STUDIO, finance: HOME };
+  let portfolio = '';
+  let publicId = '';
+  const as = (k: keyof typeof who, method: 'GET' | 'POST' | 'PUT', url: string, payload?: Record<string, unknown>) => app.inject({
+    method, url, headers: { authorization: `Bearer ${app.jwt.sign({ sub: who[k] })}`, 'x-org-id': orgOf[k] }, ...(payload === undefined ? {} : { payload }),
+  });
+  const asBossPut = (url: string, payload: Record<string, unknown>) => app.inject({
+    method: 'PUT', url, payload, headers: { authorization: `Bearer ${app.jwt.sign({ sub: boss })}`, 'x-org-id': HOME },
+  });
+  interface Words { name: string; role: string; category: string; caption: string | null; city: string | null; years: number | null; rate_text: string | null; rate_per: string | null; available: boolean }
+  /** Both copies of the profile's words, read from the database: the freelancer's own row and what every studio reads. */
+  const both = async (): Promise<{ own: Words | undefined; published: Words | undefined }> => {
+    const cols = (t: 'freelancer_portfolios' | 'public_portfolios', id: string) => owner<Words[]>`
+      select name, role, category, caption, city, years, rate_text, rate_per, available from ${owner(t)} where id = ${id}::uuid`;
+    return { own: (await cols('freelancer_portfolios', portfolio))[0], published: (await cols('public_portfolios', publicId))[0] };
+  };
+  const edits = (): Promise<number> => n(owner`select count(*)::text as n from admin_audit where action = 'portfolio.edit' and target_id = ${portfolio}`);
+  const saved = { name: 'Vesna Petrović', role: 'Costume Illustrator', category: 'illustration', caption: 'Sketches for period film.', city: 'Pune',
+    years: 12, rateText: '₹8,000', ratePer: '/ sketch', available: false };
+  const want: Words = { name: 'Vesna Petrović', role: 'Costume Illustrator', category: 'illustration', caption: 'Sketches for period film.', city: 'Pune',
+    years: 12, rate_text: '₹8,000', rate_per: '/ sketch', available: false };
+
+  beforeAll(async () => {
+    await owner`insert into orgs (id, org_id, name) values (${FREE}, ${FREE}, 'Vesna Studio'), (${STUDIO}, ${STUDIO}, 'Dragutin Pictures')`;
+    for (const [k, org, persona, admin] of [['free', FREE, 'freelancer', false], ['studio', STUDIO, 'designer', false], ['finance', HOME, 'designer', true]] as const) {
+      who[k] = (await one(owner<{ id: string }[]>`insert into users (email, display_name, persona, is_platform_admin, email_verified_at)
+        values (${`${k}@profile.test`}, ${`Person ${k}`}, ${persona}, ${admin}, now()) returning id`))?.id ?? '';
+      await owner`insert into memberships (org_id, user_id, role) values (${org}, ${who[k]}::uuid, 'owner')`;
+    }
+    await owner`update users set admin_role = 'finance' where id = ${who.finance}::uuid`;
+    // The freelancer writes her own portfolio, with one work, and publishes it.
+    const put = await as('free', 'PUT', '/v1/community/mine', { name: 'Vesna Petrovic', role: 'Master Tailor', category: 'tailoring', city: 'Mumbai, IN',
+      caption: 'Hand-padded jackets, cut to the actor.', years: 9, rateText: '₹6,500', ratePer: '/ garment', available: true });
+    expect(put.statusCode, put.body).toBe(200);
+    portfolio = (put.json() as { id: string }).id;
+    const file = await one(owner<{ id: string }[]>`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${FREE}, 'picture', ${`files/${FREE}/jacket.png`}, ${'b'.repeat(64)}, 1200, 'image/png', 'jacket.png', ${who.free}::uuid) returning id`);
+    await owner`insert into portfolio_works (org_id, portfolio_id, file_id, title, position, created_by)
+      values (${FREE}, ${portfolio}::uuid, ${file?.id ?? ''}::uuid, 'Single breasted, hand padded', 0, ${who.free}::uuid)`;
+    const pub = await as('free', 'POST', '/v1/community/mine/publish');
+    expect(pub.statusCode, pub.body).toBe(200);
+    publicId = (pub.json() as { id: string }).id;
+  });
+
+  it('the drawer reads the profile as the Community shows it, works as links (never their keys)', async () => {
+    const r = await asBoss('GET', `/v1/admin/cms/freelancers/${portfolio}`);
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json()).toMatchObject({ id: portfolio, publicId, name: 'Vesna Petrovic', role: 'Master Tailor', category: 'tailoring', city: 'Mumbai, IN',
+      years: 9, rateText: '₹6,500', ratePer: '/ garment', available: true, status: 'Live', verified: 'Pending', emailVerified: true, rating: null, applications: [] });
+    const works = (r.json() as { works: Record<string, unknown>[] }).works;
+    expect(works.map((w) => w['title'])).toEqual(['Single breasted, hand padded']);
+    expect(String(works[0]?.['url'])).toContain(`files/${FREE}/jacket.png`);
+    expect(Object.keys(works[0] ?? {}).sort()).toEqual(['id', 'tag', 'title', 'url']);
+  });
+
+  it('an admin’s Save changes her row AND the published copy, with one audit row; other studios read it', async () => {
+    expect(await edits()).toBe(0);
+    const r = await asBossPut(`/v1/admin/cms/freelancers/${portfolio}`, saved);
+    expect([r.statusCode, r.json()]).toEqual([200, { saved: true }]);
+    expect(await both()).toEqual({ own: want, published: want });
+    const rows = await owner<{ before: Record<string, unknown>; after: Record<string, unknown> }[]>`
+      select before, after from admin_audit where action = 'portfolio.edit' and target_id = ${portfolio}`;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.before).toMatchObject({ name: 'Vesna Petrovic', role: 'Master Tailor', available: true });
+    expect(rows[0]?.after).toMatchObject({ name: want.name, role: want.role, available: false, publishedChanged: true });
+
+    const seen = ((await as('studio', 'GET', '/v1/community')).json() as { portfolios: { id: string; name: string; caption: string; available: boolean; rateText: string }[] }).portfolios;
+    expect(seen.find((p) => p.id === publicId)).toMatchObject({ name: want.name, caption: want.caption, available: false, rateText: '₹8,000' });
+
+    // The same words again write nothing and leave no second audit row.
+    expect((await asBossPut(`/v1/admin/cms/freelancers/${portfolio}`, saved)).statusCode).toBe(200);
+    expect(await edits()).toBe(1);
+  });
+
+  it('the freelancer publishing again keeps the admin’s change, and her own editor reads it', async () => {
+    const pub = await as('free', 'POST', '/v1/community/mine/publish');
+    expect(pub.statusCode, pub.body).toBe(200);
+    expect((pub.json() as { id: string }).id).toBe(publicId);
+    expect(await both()).toEqual({ own: want, published: want });
+    expect(((await as('free', 'GET', '/v1/community/mine')).json() as { portfolio: { name: string; role: string } }).portfolio).toMatchObject({ name: want.name, role: want.role });
+  });
+
+  it('refuses a bad value in its own sentence, and changes neither copy', async () => {
+    const was = await both();
+    const cases: [Record<string, unknown>, string][] = [
+      [{ name: '   ' }, 'A profile needs a name, 120 characters at most.'],
+      [{ role: '' }, 'Say what they do, for example Costume Illustrator, in 80 characters at most.'],
+      [{ category: 'knitting' }, 'Pick one of the six crafts.'],
+      [{ caption: 'C'.repeat(161) }, 'The caption is 160 characters at most.'],
+      [{ years: 71 }, 'Years of experience is a whole number from 0 to 70.'],
+      [{ years: 2.5 }, 'Years of experience is a whole number from 0 to 70.'],
+      [{ rateText: 'R'.repeat(41) }, 'The rate is 40 characters at most.'],
+      [{ available: 'yes' }, 'Say whether they are available now.'],
+    ];
+    for (const [over, sentence] of cases) {
+      // A new city rides along with each bad value, so a refusal that let the rest through would show.
+      const r = await asBossPut(`/v1/admin/cms/freelancers/${portfolio}`, { ...saved, city: 'Belgrade', ...over });
+      expect([r.statusCode, r.json()], JSON.stringify(over)).toEqual([400, { error: sentence }]);
+    }
+    expect(await both()).toEqual(was);
+    expect(await edits()).toBe(1);
+    const none = await asBossPut('/v1/admin/cms/freelancers/00000000-0000-4000-8000-000000000000', saved);
+    expect([none.statusCode, none.json()]).toEqual([404, { error: 'There is no such profile.' }]);
+  });
+
+  it('Finance, whose role has no Users, is refused the drawer and the Save', async () => {
+    const read = await as('finance', 'GET', `/v1/admin/cms/freelancers/${portfolio}`);
+    expect([read.statusCode, read.json()]).toEqual([403, { error: 'Your admin role does not include Users.' }]);
+    const save = await as('finance', 'PUT', `/v1/admin/cms/freelancers/${portfolio}`, { ...saved, city: 'Belgrade' });
+    expect([save.statusCode, save.json()]).toEqual([403, { error: 'Your admin role does not include Users.' }]);
+    expect((await both()).published?.city).toBe('Pune');
   });
 });
 

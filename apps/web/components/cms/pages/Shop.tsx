@@ -11,12 +11,14 @@
  *     rather than a figure.
  *   - Add product and Add brand: his file has neither, because his data is
  *     generated. Nothing else creates them yet, so the table's add button does.
- *   - Edit opens his `sForm` fields (with fulfilment and a description). His
- *     "Edit card" is the card editor, which is the Our content group's.
+ *   - Add product, Edit and a row's click open ONE drawer (ProductEditor):
+ *     the Shop's own product card as a live preview, the product's pictures
+ *     and every detail, saved together (sir, 13 December 2026). His separate
+ *     "Edit card" is gone from this page: what it saved never reached the
+ *     Shop, which draws its cards its own way.
  */
 import { useState } from 'react';
 
-import { whereOnShop } from '../../../lib/shop-where';
 import { send, useRead } from '../api';
 import { Chip, Nm, Nmt, Tabs } from '../bits';
 import { Kpi } from '../charts';
@@ -24,29 +26,23 @@ import { useCms } from '../CmsShell';
 import { CmsTable, type Col } from '../CmsTable';
 import { cx, fmt } from '../format';
 import { FormModal, useLayer, type FormValues } from '../layer';
+import { ProductEditor } from '../ProductEditor';
 import { PageBar, Reading, rs } from './commerce-common';
-import { useEditCard } from '../EditCard';
 
 interface Product {
   id: string; ref: string; name: string; brandId: string; brand: string; brandStatus: string; cat: string; made: string;
-  priceMinor: number; stock: number; sold: number; status: string; description: string | null;
+  priceMinor: number; stock: number; sold: number; status: string; description: string | null; createdAt: string;
+  /** Its pictures in order, the first being the cover (0202). */
+  pictures: { sha: string; url: string }[];
 }
 interface Brand { id: string; ref: string; name: string; city: string; type: string; products: number; salesMinor: number; status: string; channel: 'brand' | 'instagram'; instagram: string | null }
 interface ShopData { products: Product[]; brands: Brand[] }
 
-const CATS = ['Menswear', 'Womenswear', 'Kidswear', 'Accessories', 'Footwear', 'Ethnic', 'Streetwear'] as const;
-const MADE = ['Made to measure', 'Ready to ship'] as const;
-const STATUSES = ['Live', 'Pending', 'Hidden', 'Rejected'] as const;
 const TYPES = ['Brand', 'Budding designer', 'Made-to-measure maker'] as const;
 /* Sir's 7 December Shop sells through two kinds of seller (0178): his "Instagram sellers" and "Brands". */
 const SELLS_ON = ['Own storefront', 'Instagram'] as const;
 /* A brand the team adds itself is one it vouches for, so it starts Verified; Pending keeps it off the Shop for now. */
 const NEW_BRAND_STATUSES = ['Verified', 'Pending'] as const;
-
-/** A brand as the product form lists it: by name, with its reference where two brands share a name, so a pick names one brand. */
-function brandLabel(b: Brand, all: readonly Brand[]): string {
-  return all.filter((x) => x.name === b.name).length > 1 ? `${b.name} · ${b.ref}` : b.name;
-}
 
 export function ShopPage(): React.ReactElement {
   const [load, reload] = useRead<ShopData>('/api/admin/cms/shop');
@@ -59,7 +55,6 @@ export function ShopPage(): React.ReactElement {
 }
 
 function Shop({ d, reload }: { d: ShopData; reload: () => void }): React.ReactElement {
-  const editCard = useEditCard('shop');
   const [tab, setTab] = useState<'p' | 'b'>('p');
   const layer = useLayer();
   const { refreshCounts } = useCms();
@@ -76,35 +71,10 @@ function Shop({ d, reload }: { d: ShopData; reload: () => void }): React.ReactEl
     done(msg);
   };
 
-  /* His sForm: name, brand, category, price, stock, status — and fulfilment, which his card editor's details carry. */
+  /* Add product, Edit and a row's click: one drawer, the Shop's card as its live preview (ProductEditor). */
+  // Always opens: whether there is a brand to pick is the drawer's own fresh read, not this page's list.
   const productForm = (p: Product | null): void => {
-    if (d.brands.length === 0) { layer.toast('Add a brand first: every product belongs to one.'); return; }
-    const labelOf = (id: string): string => { const b = d.brands.find((x) => x.id === id); return b === undefined ? '' : brandLabel(b, d.brands); };
-    layer.open(
-      <FormModal title={p === null ? 'Add product' : 'Edit product'} sub={p === null ? 'A Live product of a Verified brand is on the Shop as soon as it is saved' : p.ref}
-        fields={[
-          { k: 'name', l: 'Name', half: true },
-          { k: 'brand', l: 'Brand', t: 'select', o: d.brands.map((b) => brandLabel(b, d.brands)), half: true },
-          { k: 'cat', l: 'Category', t: 'select', o: CATS, half: true },
-          { k: 'price', l: 'Price in rupees', t: 'number', half: true },
-          { k: 'stock', l: 'Stock', t: 'number', half: true },
-          { k: 'made', l: 'Fulfilment', t: 'select', o: MADE, half: true },
-          { k: 'status', l: 'Status', t: 'select', o: STATUSES, half: true },
-          { k: 'description', l: 'Description', t: 'textarea', ph: 'What a buyer reads on the Shop' },
-        ]}
-        vals={p === null ? { status: 'Live', cat: CATS[0], made: 'Ready to ship', price: 0, stock: 0 }
-          : { name: p.name, brand: labelOf(p.brandId), cat: p.cat, price: p.priceMinor / 100, stock: p.stock, made: p.made, status: p.status, description: p.description ?? '' }}
-        save={async (o: FormValues) => {
-          const brand = d.brands.find((b) => brandLabel(b, d.brands) === o['brand']);
-          if (brand === undefined) return 'Pick one of the brands.';
-          const body = { brandId: brand.id, name: String(o['name'] ?? '').trim(), cat: o['cat'], price: Number(o['price']), stock: Number(o['stock']),
-            made: o['made'], status: o['status'], description: String(o['description'] ?? '') };
-          const r = p === null ? await send('/api/admin/cms/shop/products', 'POST', body) : await send(`/api/admin/cms/shop/products/${encodeURIComponent(p.id)}`, 'PUT', body);
-          if (r.error !== null) return r.error;
-          done(`${p === null ? 'Product added' : 'Saved'}: ${whereOnShop(String(o['status']), brand)}`);
-          return null;
-        }} />,
-    );
+    layer.open(<ProductEditor product={p} brands={d.brands} onDone={done} />);
   };
 
   const brandForm = (b: Brand | null): void => {
@@ -177,7 +147,6 @@ function Shop({ d, reload }: { d: ShopData; reload: () => void }): React.ReactEl
             search={['name', 'brand', 'ref']} add="Add product" onAdd={() => productForm(null)} onRow={(r) => productForm(r)}
             actions={[
               { l: 'Edit', i: 'pen', fn: (r) => productForm(r) },
-              { l: 'Edit card', i: 'image', ico: true, fn: (r) => editCard({ id: r.id, name: r.name, brand: r.brand, cat: r.cat, price: r.priceMinor / 100, stock: r.stock, made: r.made, status: r.status, rating: 'New', sold: r.sold }) },
               { l: 'Approve', c: 'ok', if: (r) => r.status === 'Pending', fn: (r) => { void act(r, 'approve', 'Live'); } },
               { l: 'Reject', c: 'no', if: (r) => r.status === 'Pending', fn: (r) => { void act(r, 'reject', 'Rejected'); } },
               { l: 'Hide', if: (r) => r.status === 'Live', fn: (r) => { void act(r, 'hide', 'Hidden'); } },

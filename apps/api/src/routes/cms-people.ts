@@ -20,6 +20,10 @@
  *   PATCH  /v1/admin/cms/houses/:id                {verified?, type?, founded?}
  *   POST   /v1/admin/cms/houses/:id/suspend        {reason} / activate: 0133's read-only
  *   GET    /v1/admin/cms/freelancers               profiles, requirements, applications
+ *   GET    /v1/admin/cms/freelancers/:id           one profile in full for his drawer (0203): works as links, rating, applications
+ *   PUT    /v1/admin/cms/freelancers/:id           {name, role, category, caption?, city?, years?, rateText?, ratePer?, available}:
+ *                                                  the freelancer's profile AND its published copy, as one act (0203), so
+ *                                                  the freelancer's next publish keeps the change
  *   PATCH  /v1/admin/cms/freelancers/:id           {verified?, hidden?}
  *   POST   /v1/admin/cms/gigs/:id                  {state: Flagged|Closed|Open}
  *   POST   /v1/admin/cms/applications/:id         {state: Shortlisted|Hired}
@@ -41,6 +45,8 @@ import { layout } from '../mail/templates/layout.js';
 import type { OrgTx } from '../org-context.js';
 import type { Storage } from '../storage.js';
 import { cms, cmsJson, isReply, str } from './cms.js';
+import { PICTURE_LINK_SECONDS, optional } from './cms-commerce.js';
+import { CATEGORIES } from './community.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
@@ -319,6 +325,47 @@ export function registerCmsPeople(app: FastifyInstance, orgRoute: OrgRouteWrappe
   }
 
   app.get('/v1/admin/cms/freelancers', orgRoute(async ({ tx, request, reply }) => cmsJson(tx, request, reply, (sp) => sp`select app.cms_freelancers() as v`)));
+
+  /* His drawer for one profile (0203): its words, the works the Community shows as links (the keys stay here), its rating and applications. */
+  app.get('/v1/admin/cms/freelancers/:id', orgRoute(async ({ tx, request, reply }) => {
+    const id = idOf(request.params);
+    if (id === null) return reply.code(404).send({ error: 'There is no such profile.' });
+    const v = await cmsJson<Record<string, unknown> & { works: { id: string; title: string; tag: string | null; key: string }[] }>(tx, request, reply,
+      (sp) => sp`select app.cms_portfolio(${id}::uuid) as v`);
+    if (isReply(v)) return v;
+    const { works, ...rest } = v;
+    return { ...rest, works: works.map((w) => ({ id: w.id, title: w.title, tag: w.tag, url: options.storage.presignDownload(w.key, PICTURE_LINK_SECONDS).url })) };
+  }));
+
+  /* His Save (0203): the freelancer's profile and its published copy change together, so the freelancer's next publish keeps it. */
+  app.put('/v1/admin/cms/freelancers/:id', orgRoute(async ({ tx, request, reply }) => {
+    const id = idOf(request.params);
+    if (id === null) return reply.code(404).send({ error: 'There is no such profile.' });
+    const b = (typeof request.body === 'object' && request.body !== null && !Array.isArray(request.body) ? request.body : {}) as Record<string, unknown>;
+    const name = str(b['name'], 120);
+    if (name === null) return reply.code(400).send({ error: 'A profile needs a name, 120 characters at most.' });
+    const role = str(b['role'], 80);
+    if (role === null) return reply.code(400).send({ error: 'Say what they do, for example Costume Illustrator, in 80 characters at most.' });
+    const category = typeof b['category'] === 'string' && (CATEGORIES as readonly string[]).includes(b['category']) ? b['category'] : null;
+    if (category === null) return reply.code(400).send({ error: 'Pick one of the six crafts.' });
+    const caption = optional(b['caption'], 160);
+    if (caption === undefined) return reply.code(400).send({ error: 'The caption is 160 characters at most.' });
+    const city = optional(b['city'], 80);
+    if (city === undefined) return reply.code(400).send({ error: 'The city is 80 characters at most.' });
+    const given = b['years'];
+    const years = given === undefined || given === null || given === '' ? null
+      : typeof given === 'number' && Number.isInteger(given) && given >= 0 && given <= 70 ? given : undefined;
+    if (years === undefined) return reply.code(400).send({ error: 'Years of experience is a whole number from 0 to 70.' });
+    const rateText = optional(b['rateText'], 40);
+    if (rateText === undefined) return reply.code(400).send({ error: 'The rate is 40 characters at most.' });
+    const ratePer = optional(b['ratePer'], 40);
+    if (ratePer === undefined) return reply.code(400).send({ error: 'What the rate is per is 40 characters at most.' });
+    if (typeof b['available'] !== 'boolean') return reply.code(400).send({ error: 'Say whether they are available now.' });
+    const available = b['available'];
+    const done = await cms(tx, request, reply, (sp) => sp`select app.cms_portfolio_edit(${id}::uuid, ${name}, ${role}, ${category}, ${caption}, ${city},
+      ${years}::integer, ${rateText}, ${ratePer}, ${available}::boolean)`);
+    return isReply(done) ? done : { saved: true };
+  }));
 
   app.patch('/v1/admin/cms/freelancers/:id', orgRoute(async ({ tx, request, reply }) => {
     const id = idOf(request.params);

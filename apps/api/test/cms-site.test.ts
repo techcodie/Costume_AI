@@ -10,7 +10,9 @@
  *     public; publishing from his editor makes it public and each read counts
  *     one view; a section that is not his, or a `javascript:` link, is
  *     refused by sentence; his ensurePage finds by title, then by part of it,
- *     then makes a draft;
+ *     then makes a draft; formatting beside a text is stored, the page list
+ *     reads the words derived from it, and Settings keeps it only while the
+ *     words stand (0204);
  *   - banners: his five are seeded off; switching one on puts it on the
  *     Consult us read; a new one takes his next colour;
  *   - announcements: a member sees the ones switched on, each dismissable by
@@ -266,6 +268,36 @@ describe('his pages', () => {
     await as('boss', 'PATCH', `/v1/admin/cms/pages/${p.id}`, { status: 'Draft' });
     expect(await lastAudit()).toMatchObject({ action: 'page.unpublish' });
     expect((await anyone('/v1/site/pages/costume-care')).statusCode).toBe(404);
+  });
+
+  it('formatting is stored beside the words, the page list reads the derived words, and Settings keeps it only while the words stand', async () => {
+    const p = pageOf(await site(), 'Caring for costumes');
+    const rich = [
+      { t: 'p', runs: [{ text: 'Hang, ' }, { text: 'never', b: true, font: 'serif' }, { text: ' fold.' }] },
+      { t: 'ul', items: [[{ text: 'Silk' }], [{ text: 'Velvet', i: true }]] },
+    ];
+    const words = 'Hang, never fold.\nSilk\nVelvet';
+    const blocks = (await blocksOf(p.id)).map((b) => (b.t === 'text' ? { ...b, body: 'the client’s words, not used', bodyRich: rich } : b));
+    const put = await as('boss', 'PUT', `/v1/admin/cms/pages/${p.id}`, { title: 'Caring for costumes', slug: '/costume-care', seo: '', blocks, status: 'Draft' });
+    expect(put.statusCode).toBe(200);
+    const stored = async (): Promise<{ body: string; rich: unknown }> =>
+      (await owner<{ body: string; rich: unknown }[]>`
+        select b ->> 'body' as body, b -> 'bodyRich' as rich from cms_pages, jsonb_array_elements(blocks) b where id = ${p.id} and b ->> 't' = 'text'`)[0]
+        ?? { body: '-', rich: '-' };
+    expect(await stored()).toEqual({ body: words, rich });
+    expect((await site()).pages.find((x) => x.id === p.id)?.content).toBe(words);
+
+    // Settings sends the Content back as it read it: the section is untouched, formatting and all.
+    const settings = (content: string) => as('boss', 'PATCH', `/v1/admin/cms/pages/${p.id}`, { title: 'Caring for costumes', slug: 'costume-care', status: 'Draft', content });
+    expect((await settings(words)).statusCode).toBe(200);
+    expect(await stored()).toEqual({ body: words, rich });
+    // New words from Settings are plain: the old formatting described the old words, so it goes with them.
+    expect((await settings('Hang, do not fold.')).statusCode).toBe(200);
+    expect(await stored()).toEqual({ body: 'Hang, do not fold.', rich: null });
+
+    expect((await as('boss', 'PUT', `/v1/admin/cms/pages/${p.id}`, { title: 'Caring for costumes', slug: '/costume-care', seo: '', status: 'Draft',
+      blocks: [{ t: 'text', h: '', body: '', bodyRich: [{ t: 'p', runs: [{ text: 'x', href: 'javascript:alert(1)' }] }] }] })).json())
+      .toEqual({ error: 'A link is an address on this site (starting with /), or an http, mailto or # link.' });
   });
 
   it('his ensurePage: the exact title, else the first title containing it, else a new draft with his sections', async () => {

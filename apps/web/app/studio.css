@@ -2489,6 +2489,9 @@
 .sv-pd-th .sv-sh-ph{width:100%;height:100%;border-radius:0}
 .sv-pd-th .sv-sh-ph b svg{width:50%;height:auto}
 .sv-pd-note{font:400 11.5px var(--sv-fm);color:#8a8576;margin:8px 0 0}
+/* A product's own pictures (0202): the cover on its card and the product page, and the thumbnails under it. */
+.sv-sc-im .sv-sc-pic,.sv-pd-main .sv-sc-pic{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.sv-pd-th .sv-sc-pic{width:100%;height:100%;object-fit:cover;display:block}
 .sv-pd-i h1{font:500 clamp(28px,3vw,42px)/1.05 var(--sv-fb);letter-spacing:-.04em;margin:16px 0 14px}
 .sv-pd-sl{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:#f7f6f2;margin-bottom:14px}
 .sv-pd-av{width:40px;height:40px;border-radius:50%;background:#cfeee0;display:grid;place-items:center;font:700 15px var(--sv-fb)}
