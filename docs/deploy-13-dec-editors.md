@@ -28,7 +28,7 @@ What goes live (sir asked for all of it on 13 December):
   - No HTML is stored. The words are always kept as plain text too.
 - **"Edit card" is gone from Shop, Marketplace, Freelancers and Tailor network.** What it saved for those four was never shown on the site. Design Studio, Movie Merchandise and Components keep it, because the site does show their card looks.
 - **Scripts whose scene headings are printed small now split into scenes (PR #84).** Sir's series scripts print each heading as a small label (`Scene 12   DAY 3   <place>`) over larger body text. The parser treated those small labels as a page footer and removed them, so a 24-page episode came back as one scene. Now every scene is found, numbered as printed, and the place is listed without the day.
-  - **A script uploaded before this deploy keeps its old one-scene breakdown.** Upload it again after the deploy. Other scripts parse exactly as before.
+  - **A script uploaded before this deploy keeps its old one-scene breakdown.** Re-parse it after the deploy. Uploading the same file again does not work: a file already in the project is matched by its contents, and the stored breakdown comes back unchanged. Other scripts parse exactly as before.
 
 Run every server command in hPanel ▸ VPS ▸ Browser terminal.
 
@@ -185,7 +185,7 @@ Sign in to https://costumedesigner.live/admin as sir.
   - Select a word, click **B**, and pick a font. The preview shows it bold and in that font.
   - Publish. The page on the site shows the same.
 - **Tailor network:** a workshop's row has no Edit card. Verify and Remove verification are still there.
-- **Sir's script:** upload the episode again (a new script in its project).
+- **Sir's script:** re-parse it. There is no button for this while the parser version is unchanged, so it is one request from a signed-in browser (`POST /api/scripts/<id>/reparse`); `GET /api/scripts/<id>/reparse/preview` first says what will change and writes nothing. Done for sir's episode on 13 December, after this deploy.
   - The contact sheet shows one card per scene, not `1 scenes`, numbered as the script prints them.
   - A card's place reads as the place alone, with no `DAY …` in front of it.
 
