@@ -128,7 +128,8 @@ describe('templates and audiences', () => {
 
 describe('sending a campaign', () => {
   it('one mail per person through the outbox, each with its own unsubscribe link, History naming the campaign, one audit row', async () => {
-    const id = await draft({ type: 'newsletter', name: 'December news', subject: 'News for {name}', html: '<p>Hello {name} in {city}</p>', audience: DESIGNERS });
+    const picture = `/api/cms-image/${'a'.repeat(64)}`;
+    const id = await draft({ type: 'newsletter', name: 'December news', subject: 'News for {name}', html: `<p>Hello {name} in {city}</p><img src="${picture}">`, audience: DESIGNERS });
     const before = Number((await owner<{ n: string }[]>`select count(*)::text as n from admin_audit`)[0]?.n);
     const r = await as('boss', 'POST', `/v1/admin/cms/marketing/campaigns/${id}/send`, {});
     expect(r.statusCode, r.body).toBe(200);
@@ -136,6 +137,8 @@ describe('sending a campaign', () => {
     const [m] = await mailsTo('designer@mk.test');
     expect(m?.subject).toBe('News for Person designer');
     expect(m?.html_body).toContain('Hello Person designer in Mumbai');
+    // A picture from the email designer is made whole: a mail program has no site to resolve /api/… against.
+    expect(m?.html_body).toContain(`src="https://studio.example${picture}"`);
     expect(tokenIn(m?.html_body ?? null)).toMatch(/^[0-9a-f]{32}$/);
     const [h] = await owner<{ campaign_id: string; status: string; to_address: string }[]>`select campaign_id, status, to_address from cms_messages where mail_id = ${m?.id ?? ''}::uuid`;
     expect(h).toEqual({ campaign_id: id, status: 'Queued', to_address: 'designer@mk.test' });

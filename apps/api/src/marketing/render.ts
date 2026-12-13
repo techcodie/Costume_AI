@@ -27,9 +27,15 @@ export function withUnsubscribe(html: string): string {
   return at < 0 ? `${html}${line}` : `${html.slice(0, at)}${line}${html.slice(at)}`;
 }
 
-/** {name}, {city} and {unsubscribe} filled for one person. Names and cities are escaped: they are typed by people. */
+/**
+ * {name}, {city} and {unsubscribe} filled for one person. Names and cities are escaped: they are typed by people.
+ * A picture uploaded in the email designer is kept at the site's own address (/api/cms-image/<sha>, 0174); a mail
+ * program has no site to resolve it against, so it is made whole here.
+ */
 export function personalise(html: string, p: Person, publicUrl: string): string {
+  const site = publicUrl.replace(/\/$/, '');
   return withUnsubscribe(html)
+    .replace(/(src|href)="\/api\/cms-image\/([0-9a-f]{64})"/g, (_m, attr: string, sha: string) => `${attr}="${esc(site)}/api/cms-image/${sha}"`)
     .replace(/\{name\}/g, esc(p.name))
     .replace(/\{city\}/g, esc(p.city ?? ''))
     .replace(/\{unsubscribe\}/g, esc(unsubscribeUrl(publicUrl, p.token)));
