@@ -63,6 +63,7 @@ Status key:
 | Consult us requests | `consult_requests`, `call_requests` (statuses widened to his, 0168) | built |
 | Proposals | `proposals` + `proposal_reads` (0168) | built |
 | Menus and pages | `cms_menu_items` (over the code's menus), `cms_pages`, `cms_banners`, `cms_notices` (0169), and the site reads them: see "The site's menus, pages, banners and announcements" below | built |
+| Profile cards | `cms_page_card_designs` (0216): one card design per site page (Shop, Movie Merchandise, Design Studio, Marketplace, Freelance gigs), and those five pages draw their cards in it: see "Profile cards (0216)" below | partly built (no Sections, no per-part editing) |
 | Messaging | `cms_message_templates`, `cms_messages` (0166). Email goes through the existing outbox. WhatsApp and SMS wait for a provider (question 2) | built |
 | Storage and images | every file table, the MinIO orphan scan and clean, per-studio extra quota (`subscriptions.extra_storage_gb`, 0173) | built |
 | AI usage | `usage_events` (0173: user, latency, ok) | built |
@@ -104,6 +105,20 @@ Sir's 14 December Marketing group, after Growth. Every page is refused by the AP
 - Email HTML is stored for templates and campaigns: it is the email itself. (The site's pages still never store HTML.)
 - Without headings, a CSV is read name-first or email-first, whichever the first row shows; his reader took email first while his dialog asked for name first.
 - WhatsApp: his Offer template (a Pro plan, a code) is left out, and a picture is JPG, PNG or WebP (the CMS image store takes no GIF).
+
+## Profile cards (0216)
+
+Sir's 14 December Site page, after Menus and pages. Refused by the API unless the admin's role has **Content** (`app.require_cms('Content')`).
+
+**What is real.** One tab per page: Shop, Movie Merchandise, Design Studio, Marketplace and Freelance gigs. The stage draws that page's own card component (`ProductCard`, `MarketCard`, `JobCard`, the merchandise and design-library cards) from the page's own records, read with the admin's session; "Card shown here" picks which record. His tools are the accent, background, button and title colours, roundness, title size and font, card size, photo fit, and which parts show. **Save design** stores the design, and the five site pages wrap their cards in it (`components/site/PageCards.tsx`, read with no session through `GET /v1/site/page-cards`). **Reset design** deletes it, and the page draws its own look again. With nothing saved, or a failed read, each page renders exactly as before. Save and Reset are in the admin audit log (`page_card.save`, `page_card.reset`).
+
+**Where this departs from his file**
+- **Sections are not built.** His Sections are bands on a card (add, move up and down, hide, reset). The parts list (show or hide) is built; adding bands, per-part text editing, icons and his rating placement are not.
+- His Tailors and Components tabs are not offered: a workshop is never shown as a card on the site, and a component's card look is the existing Edit card on Components.
+- Title fonts are the faces the site already loads (Inter, Instrument Serif, Antonio, JetBrains Mono) plus Georgia and the system face, so a saved font is one a visitor's browser has.
+- On Design Studio and Movie Merchandise, a page design's colours win over a single card's Edit card colours (`cms_card_styles`). His file does not say which should win.
+- Shop's home view draws its own rows rather than `ProductCard`, so the design shows on the store views (All, Instagram, Brands).
+- A design is a closed set of keys checked by `app.page_card_design_check`: colours are `#rrggbb`, sizes are his ranges, and no CSS is stored.
 
 ## The site's menus, pages, banners and announcements (0169)
 
