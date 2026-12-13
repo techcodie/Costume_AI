@@ -21,8 +21,9 @@ import { CmsTable, type Col } from '../CmsTable';
 import { Donut, HBars, Kpi, LineChart } from '../charts';
 import { ago, by, colAt, cx, fmt, gb, sum } from '../format';
 import { Drawer, FormModal, useLayer } from '../layer';
+import { ProjectScripts } from './Scripts';
 
-interface Project {
+export interface Project {
   id: string; title: string; house: string; type: string; genre: string; chars: number; scenes: number; songs: number;
   budget: number | null; currency: string | null; stage: string; looks: number; images: number; updated: string;
 }
@@ -37,7 +38,7 @@ const money = (minor: number | null, currency: string | null): string => {
   return currency === null || currency === 'INR' ? `₹${fmt(v)}` : `${currency} ${fmt(v)}`;
 };
 
-function ProjectDrawer({ p, changed }: { p: Project; changed: () => void }): React.ReactElement {
+export function ProjectDrawer({ p, changed }: { p: Project; changed: () => void }): React.ReactElement {
   const { close, toast } = useLayer();
   const [load] = useRead<ProjectDetail>(`/api/admin/cms/projects/${p.id}`);
   const next = async (): Promise<void> => {
@@ -61,6 +62,8 @@ function ProjectDrawer({ p, changed }: { p: Project; changed: () => void }): Rea
               <td>{c.first !== null ? `Scene ${c.first}` : c.firstIndex !== null ? `#${c.firstIndex + 1}` : '-'}</td><td>{c.looks}</td></tr>
           ))}</tbody></table></div>
       )}
+      <h4 className={cx('ch')} style={{ marginTop: 16 }}>Scripts uploaded</h4>
+      <ProjectScripts pid={p.id} changed={changed} />
     </Drawer>
   );
 }

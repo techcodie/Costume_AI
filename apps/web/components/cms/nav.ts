@@ -11,7 +11,7 @@
 export type CmsKey =
   | 'dash' | 'analytics' | 'geo'
   | 'users' | 'approvals' | 'houses' | 'freelancers' | 'tailors'
-  | 'projects' | 'notepad'
+  | 'projects' | 'scripts' | 'notepad'
   | 'designstudio' | 'merch' | 'components' | 'sizes' | 'measure'
   | 'shop' | 'market' | 'orders' | 'payments'
   | 'leads' | 'consult' | 'proposals'
@@ -37,6 +37,7 @@ export const NAV: [string, NavItem[]][] = [
   ]],
   ['Projects', [
     { k: 'projects', l: 'Projects and characters', i: 'film', count: true },
+    { k: 'scripts', l: 'Scripts', i: 'note', count: true },
     { k: 'notepad', l: 'Notepad usage', i: 'note' },
   ]],
   ['Our content', [
@@ -80,6 +81,7 @@ export const TTL: Record<CmsKey | 'pageedit', [string, string, string]> = {
   freelancers: ['Freelancers and gigs', 'Profiles, requirements and applications', 'briefcase'],
   tailors: ['Tailor network', 'Workshops and tailor requests', 'scissors'],
   projects: ['Projects and characters', 'Every project, its scale and its characters', 'film'],
+  scripts: ['Scripts', 'Every script uploaded to a project, with its breakdown', 'note'],
   notepad: ['Notepad usage', 'How people use notes. Counts only, never content', 'note'],
   designstudio: ['Design Studio library', 'Designs owned by us, uploaded from the backend', 'pen'],
   merch: ['Movie Merchandise', 'Merchandise catalogue and canvas templates', 'shop'],

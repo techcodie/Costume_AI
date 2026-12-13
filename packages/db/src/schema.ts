@@ -315,6 +315,8 @@ export const scripts = pgTable('scripts', {
   error: jsonb('error'),
 
   status: text('status').notNull().default('uploaded'),
+  /** 0205. When an admin marked a breakdown that needed a review as reviewed (sir's Scripts page); NULL until one does. */
+  adminReviewedAt: timestamp('admin_reviewed_at', { withTimezone: true }),
   createdAt,
   updatedAt,
 }, (t) => [
