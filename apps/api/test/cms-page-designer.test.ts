@@ -9,6 +9,8 @@
  *     takes the page off the site again;
  *   - Content pages lists articles, lookbooks and guides and never a site page,
  *     and the sidebar counts them;
+ *   - Publish and Unpublish in Content pages put a page on the site and take
+ *     it off;
  *   - Duplicate makes a draft beside the original with a free address;
  *     Delete removes a content page and refuses a site page;
  *   - every write is one audit row; bad looks and bad sections are refused by
@@ -77,10 +79,10 @@ describe('a content page, from "Add a content page" to the site', () => {
   let id = '';
 
   it('is made as a draft of the kind asked for, with its starting sections, and the site does not show it', async () => {
-    const r = await as('boss', 'POST', '/v1/admin/cms/pages/designed', { title: 'Festive lookbook', slug: '', kind: 'lookbook', blocks: EVERY });
+    const r = await as('boss', 'POST', '/v1/admin/cms/content-pages', { title: 'Festive lookbook', slug: '', kind: 'lookbook', blocks: EVERY });
     expect(r.statusCode, r.body).toBe(201);
     id = (r.json() as { id: string }).id;
-    const page = (await as('boss', 'GET', `/v1/admin/cms/pages/${id}`)).json() as Record<string, unknown>;
+    const page = (await as('boss', 'GET', `/v1/admin/cms/page-designer/${id}`)).json() as Record<string, unknown>;
     expect(page).toMatchObject({ title: 'Festive lookbook', slug: '/festive-lookbook', status: 'Draft', kind: 'lookbook', theme: {}, description: null });
     expect(page['blocks']).toEqual(EVERY);
     expect((await anyone('/v1/site/pages/festive-lookbook')).statusCode).toBe(404);
@@ -89,7 +91,7 @@ describe('a content page, from "Add a content page" to the site', () => {
 
   it('Publish keeps every section, the look and the search description, and the site reads them with no session', async () => {
     const theme = { accent: '#aa0000', bg: '#fffaf2', font: 'Serif' };
-    const r = await as('boss', 'PUT', `/v1/admin/cms/pages/${id}/design`, {
+    const r = await as('boss', 'PUT', `/v1/admin/cms/page-designer/${id}`, {
       title: 'Festive lookbook 2026', slug: '/festive-lookbook', seo: 'Festive lookbook | CostumeAI Studio', description: 'Looks from the season.',
       theme, blocks: EVERY, status: 'Published',
     });
@@ -113,51 +115,60 @@ describe('a content page, from "Add a content page" to the site', () => {
   it('0169’s Save and publish keeps a designed page’s sections and its look', async () => {
     const r = await as('boss', 'PUT', `/v1/admin/cms/pages/${id}`, { title: 'Festive lookbook 2026', slug: '/festive-lookbook', seo: '', blocks: EVERY, status: 'Published' });
     expect(r.statusCode, r.body).toBe(200);
-    const page = (await as('boss', 'GET', `/v1/admin/cms/pages/${id}`)).json() as Record<string, unknown>;
+    const page = (await as('boss', 'GET', `/v1/admin/cms/page-designer/${id}`)).json() as Record<string, unknown>;
     expect(page['blocks']).toEqual(EVERY);
     expect(page['theme']).toEqual({ accent: '#aa0000', bg: '#fffaf2', font: 'Serif' });
   });
 
   it('Save draft takes it off the site', async () => {
-    const r = await as('boss', 'PUT', `/v1/admin/cms/pages/${id}/design`, {
+    const r = await as('boss', 'PUT', `/v1/admin/cms/page-designer/${id}`, {
       title: 'Festive lookbook 2026', slug: '/festive-lookbook', seo: '', description: '', theme: {}, blocks: EVERY, status: 'Draft',
     });
     expect(r.statusCode, r.body).toBe(200);
     expect((await anyone('/v1/site/pages/festive-lookbook')).statusCode).toBe(404);
   });
 
+  it('Publish and Unpublish in Content pages put it on the site and take it off, each audited', async () => {
+    expect((await as('boss', 'PATCH', `/v1/admin/cms/content-pages/${id}`, { status: 'Published' })).statusCode).toBe(200);
+    expect((await anyone('/v1/site/pages/festive-lookbook')).statusCode).toBe(200);
+    expect((await as('boss', 'PATCH', `/v1/admin/cms/content-pages/${id}`, { status: 'Draft' })).statusCode).toBe(200);
+    expect((await anyone('/v1/site/pages/festive-lookbook')).statusCode).toBe(404);
+    expect((await as('boss', 'PATCH', `/v1/admin/cms/content-pages/${id}`, { status: 'Live' })).statusCode).toBe(400);
+    expect((await audit(id)).slice(-2)).toEqual(['page.publish', 'page.unpublish']);
+  });
+
   it('Duplicate makes a draft beside it with a free address, twice over', async () => {
-    const one = await as('boss', 'POST', `/v1/admin/cms/pages/${id}/duplicate`);
+    const one = await as('boss', 'POST', `/v1/admin/cms/content-pages/${id}/duplicate`);
     expect(one.statusCode, one.body).toBe(201);
-    const two = await as('boss', 'POST', `/v1/admin/cms/pages/${id}/duplicate`);
-    const a = (await as('boss', 'GET', `/v1/admin/cms/pages/${(one.json() as { id: string }).id}`)).json() as Record<string, unknown>;
-    const b = (await as('boss', 'GET', `/v1/admin/cms/pages/${(two.json() as { id: string }).id}`)).json() as Record<string, unknown>;
+    const two = await as('boss', 'POST', `/v1/admin/cms/content-pages/${id}/duplicate`);
+    const a = (await as('boss', 'GET', `/v1/admin/cms/page-designer/${(one.json() as { id: string }).id}`)).json() as Record<string, unknown>;
+    const b = (await as('boss', 'GET', `/v1/admin/cms/page-designer/${(two.json() as { id: string }).id}`)).json() as Record<string, unknown>;
     expect(a).toMatchObject({ title: 'Festive lookbook 2026 (copy)', slug: '/festive-lookbook-copy', status: 'Draft', kind: 'lookbook', blocks: EVERY });
     expect(b).toMatchObject({ slug: '/festive-lookbook-copy-2', status: 'Draft' });
     expect(await audit((one.json() as { id: string }).id)).toEqual(['page.create']);
   });
 
   it('Delete removes a content page, and refuses a site page and a page that is not there', async () => {
-    const copy = (await as('boss', 'POST', `/v1/admin/cms/pages/${id}/duplicate`)).json() as { id: string };
-    const r = await as('boss', 'DELETE', `/v1/admin/cms/pages/${copy.id}`);
+    const copy = (await as('boss', 'POST', `/v1/admin/cms/content-pages/${id}/duplicate`)).json() as { id: string };
+    const r = await as('boss', 'DELETE', `/v1/admin/cms/content-pages/${copy.id}`);
     expect(r.statusCode, r.body).toBe(200);
-    expect((await as('boss', 'GET', `/v1/admin/cms/pages/${copy.id}`)).statusCode).toBe(404);
+    expect((await as('boss', 'GET', `/v1/admin/cms/page-designer/${copy.id}`)).statusCode).toBe(404);
     expect(await audit(copy.id)).toEqual(['page.create', 'page.delete']);
 
     const [faq] = await owner<{ id: string }[]>`select id from cms_pages where slug = 'faq'`;
-    const site = await as('boss', 'DELETE', `/v1/admin/cms/pages/${faq?.id ?? NOWHERE}`);
+    const site = await as('boss', 'DELETE', `/v1/admin/cms/content-pages/${faq?.id ?? NOWHERE}`);
     expect(site.statusCode).toBe(400);
     expect(site.json()).toEqual({ error: 'A site page is taken off the site by unpublishing it, not deleted.' });
-    expect((await as('boss', 'DELETE', `/v1/admin/cms/pages/${NOWHERE}`)).statusCode).toBe(404);
+    expect((await as('boss', 'DELETE', `/v1/admin/cms/content-pages/${NOWHERE}`)).statusCode).toBe(404);
   });
 });
 
 describe('what the designer refuses, by sentence, keeping nothing', () => {
   let id = '';
   beforeAll(async () => {
-    id = ((await as('boss', 'POST', '/v1/admin/cms/pages/designed', { title: 'A guide', slug: 'a-guide', kind: 'guide', blocks: [] })).json() as { id: string }).id;
+    id = ((await as('boss', 'POST', '/v1/admin/cms/content-pages', { title: 'A guide', slug: 'a-guide', kind: 'guide', blocks: [] })).json() as { id: string }).id;
   });
-  const put = (over: Record<string, unknown>) => as('boss', 'PUT', `/v1/admin/cms/pages/${id}/design`, {
+  const put = (over: Record<string, unknown>) => as('boss', 'PUT', `/v1/admin/cms/page-designer/${id}`, {
     title: 'A guide', slug: '/a-guide', seo: '', description: '', theme: {}, blocks: [], status: 'Draft', ...over,
   });
 
@@ -179,14 +190,14 @@ describe('what the designer refuses, by sentence, keeping nothing', () => {
     const r = await put(over);
     expect(r.statusCode).toBe(400);
     expect(r.json()).toEqual({ error });
-    const page = (await as('boss', 'GET', `/v1/admin/cms/pages/${id}`)).json() as Record<string, unknown>;
+    const page = (await as('boss', 'GET', `/v1/admin/cms/page-designer/${id}`)).json() as Record<string, unknown>;
     expect(page['theme']).toEqual({});
     expect(page['blocks']).toEqual([]);
   });
 
   it('refuses a kind of page he does not have, and makes nothing', async () => {
     const before = (await owner<{ n: number }[]>`select count(*)::int as n from cms_pages`)[0]?.n;
-    const r = await as('boss', 'POST', '/v1/admin/cms/pages/designed', { title: 'A blog', slug: '', kind: 'blog', blocks: [] });
+    const r = await as('boss', 'POST', '/v1/admin/cms/content-pages', { title: 'A blog', slug: '', kind: 'blog', blocks: [] });
     expect(r.statusCode).toBe(400);
     expect(r.json()).toEqual({ error: 'Pick an article, a lookbook or a guide.' });
     expect((await owner<{ n: number }[]>`select count(*)::int as n from cms_pages`)[0]?.n).toBe(before);
@@ -199,11 +210,13 @@ describe('who may design pages', () => {
     const page = faq?.id ?? NOWHERE;
     const calls = [
       await as(who, 'GET', '/v1/admin/cms/content-pages'),
-      await as(who, 'POST', '/v1/admin/cms/pages/designed', { title: 'Nope', slug: '', kind: 'article', blocks: [] }),
-      await as(who, 'PUT', `/v1/admin/cms/pages/${page}/design`, { title: 'FAQ', slug: '/faq', seo: '', description: '', theme: {}, blocks: [], status: 'Draft' }),
-      await as(who, 'POST', `/v1/admin/cms/pages/${page}/duplicate`),
-      await as(who, 'DELETE', `/v1/admin/cms/pages/${page}`),
+      await as(who, 'POST', '/v1/admin/cms/content-pages', { title: 'Nope', slug: '', kind: 'article', blocks: [] }),
+      await as(who, 'GET', `/v1/admin/cms/page-designer/${page}`),
+      await as(who, 'PUT', `/v1/admin/cms/page-designer/${page}`, { title: 'FAQ', slug: '/faq', seo: '', description: '', theme: {}, blocks: [], status: 'Draft' }),
+      await as(who, 'POST', `/v1/admin/cms/content-pages/${page}/duplicate`),
+      await as(who, 'PATCH', `/v1/admin/cms/content-pages/${page}`, { status: 'Published' }),
+      await as(who, 'DELETE', `/v1/admin/cms/content-pages/${page}`),
     ];
-    expect(calls.map((c) => c.statusCode)).toEqual([403, 403, 403, 403, 403]);
+    expect(calls.map((c) => c.statusCode)).toEqual([403, 403, 403, 403, 403, 403, 403]);
   });
 });

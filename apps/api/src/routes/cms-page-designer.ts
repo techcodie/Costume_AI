@@ -2,16 +2,19 @@
  * SIR'S PAGE DESIGNER AND CONTENT PAGES (Costume CMS, 14 December: VIEWS.pdesign,
  * VIEWS.cpages; 0217). Both work on the pages of 0169 (cms_pages).
  *
- *   GET    /v1/admin/cms/content-pages          his Content pages table: every article, lookbook and guide
- *   POST   /v1/admin/cms/pages/designed         {title, slug, kind, blocks}: his "Add a content page" → {id}, a draft
- *   PUT    /v1/admin/cms/pages/:id/design       {title, slug, seo, description, theme, blocks, status}: Save draft / Publish
- *   POST   /v1/admin/cms/pages/:id/duplicate    his Duplicate → {id}, a draft
- *   DELETE /v1/admin/cms/pages/:id              his Delete, on a content page only
+ * Each page of his has its own prefix, so a role's sections can name them:
  *
- * Reading one page (GET /v1/admin/cms/pages/:id) and Publish / Unpublish
- * (PATCH /v1/admin/cms/pages/:id {status}) are 0169's routes (routes/cms-site.ts),
- * which now carry a page's kind, look and description. Every write is one 0217
- * function: the Content module, and one admin_audit row.
+ *   GET    /v1/admin/cms/page-designer/:id                 the page, its sections, look and description
+ *   PUT    /v1/admin/cms/page-designer/:id                 {title, slug, seo, description, theme, blocks, status}: Save draft / Publish
+ *
+ *   GET    /v1/admin/cms/content-pages                     his Content pages table: every article, lookbook and guide
+ *   POST   /v1/admin/cms/content-pages                     {title, slug, kind, blocks}: "Add a content page" → {id}, a draft
+ *   POST   /v1/admin/cms/content-pages/:id/duplicate       his Duplicate → {id}, a draft
+ *   PATCH  /v1/admin/cms/content-pages/:id                 {status}: his Publish and Unpublish
+ *   DELETE /v1/admin/cms/content-pages/:id                 his Delete, on a content page only
+ *
+ * Every read and write is one function of 0169 or 0217: the Content module, and
+ * one admin_audit row for each write.
  */
 import type { FastifyInstance } from 'fastify';
 
@@ -53,7 +56,7 @@ export function registerCmsPageDesigner(app: FastifyInstance, orgRoute: OrgRoute
     return isReply(v) ? v : { pages: v };
   }));
 
-  app.post('/v1/admin/cms/pages/designed', orgRoute(async ({ tx, request, reply }) => {
+  app.post('/v1/admin/cms/content-pages', orgRoute(async ({ tx, request, reply }) => {
     const b = body(request.body);
     const title = words(b['title'], 120), slug = words(b['slug'], 200), kind = b['kind'];
     if (title === null || title.trim() === '') return reply.code(400).send({ error: 'Add a page title' });
@@ -66,7 +69,13 @@ export function registerCmsPageDesigner(app: FastifyInstance, orgRoute: OrgRoute
     return isReply(id) ? id : reply.code(201).send({ id });
   }));
 
-  app.put('/v1/admin/cms/pages/:id/design', orgRoute(async ({ tx, request, reply }) => {
+  app.get('/v1/admin/cms/page-designer/:id', orgRoute(async ({ tx, request, reply }) => {
+    const { id } = request.params as { id: string };
+    if (!UUID.test(id)) return reply.code(404).send({ error: 'There is no such page.' });
+    return cmsJson(tx, request, reply, (sp) => sp`select app.cms_page(${id}::uuid) as v`);
+  }));
+
+  app.put('/v1/admin/cms/page-designer/:id', orgRoute(async ({ tx, request, reply }) => {
     const { id } = request.params as { id: string };
     if (!UUID.test(id)) return reply.code(404).send({ error: 'There is no such page.' });
     const b = body(request.body);
@@ -86,7 +95,7 @@ export function registerCmsPageDesigner(app: FastifyInstance, orgRoute: OrgRoute
     return isReply(done) ? done : { saved: true };
   }));
 
-  app.post('/v1/admin/cms/pages/:id/duplicate', orgRoute(async ({ tx, request, reply }) => {
+  app.post('/v1/admin/cms/content-pages/:id/duplicate', orgRoute(async ({ tx, request, reply }) => {
     const { id } = request.params as { id: string };
     if (!UUID.test(id)) return reply.code(404).send({ error: 'There is no such page.' });
     const copy = await cms(tx, request, reply, async (sp) =>
@@ -94,7 +103,16 @@ export function registerCmsPageDesigner(app: FastifyInstance, orgRoute: OrgRoute
     return isReply(copy) ? copy : reply.code(201).send({ id: copy });
   }));
 
-  app.delete('/v1/admin/cms/pages/:id', orgRoute(async ({ tx, request, reply }) => {
+  app.patch('/v1/admin/cms/content-pages/:id', orgRoute(async ({ tx, request, reply }) => {
+    const { id } = request.params as { id: string };
+    if (!UUID.test(id)) return reply.code(404).send({ error: 'There is no such page.' });
+    const status = body(request.body)['status'];
+    if (status !== 'Published' && status !== 'Draft') return reply.code(400).send({ error: 'Pick Published or Draft.' });
+    const done = await cms(tx, request, reply, (sp) => sp`select app.cms_page_set_status(${id}::uuid, ${status})`);
+    return isReply(done) ? done : { saved: true };
+  }));
+
+  app.delete('/v1/admin/cms/content-pages/:id', orgRoute(async ({ tx, request, reply }) => {
     const { id } = request.params as { id: string };
     if (!UUID.test(id)) return reply.code(404).send({ error: 'There is no such page.' });
     const done = await cms(tx, request, reply, (sp) => sp`select app.cms_page_delete(${id}::uuid)`);
