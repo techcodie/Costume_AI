@@ -13,13 +13,40 @@
  * <span> whose only styles come from the font, size and colour lists. No stored
  * text is ever read as markup. A link inside the text follows the button's rule:
  * on the site a real link, in the preview drawn as one but going nowhere.
+ *
+ * His 14 December designer's sections (0217) are drawn the same way: a quote
+ * nobody wrote, a picture nobody chose and an empty heading are not drawn on
+ * the site. A grid of records draws the chosen Design Studio designs or Movie
+ * Merchandise products with those pages' own cards, in the order chosen, and
+ * in the card design saved for that page (Profile cards). The records are read
+ * as the visitor reads those pages, so a visitor who is not signed in is asked
+ * to sign in rather than shown them.
  */
+import '../../app/site-blocks.css';
+
 import Link from 'next/link';
 
+import type { PageCardDesign } from '../../lib/page-cards';
 import { isSitePath, linkOk, runCss, type RichDoc, type Run } from '../../lib/rich-text';
-import type { Block } from '../../lib/site-blocks';
+import { RECORDS_OF, type Block, type RecordsOf } from '../../lib/site-blocks';
+import type { PublicDesign, PublicMerch } from '../cms/content';
 import { cx } from '../cms/format';
 import { Icon } from '../cms/icons';
+import { DesignLibrary } from '../our-content/DesignLibrary';
+import { MerchCatalogue } from '../our-content/MerchCatalogue';
+import { PageCards } from './PageCards';
+
+/**
+ * What a grid of records is drawn from: each page's published records as this
+ * visitor reads them (null when they could not be read), the saved card design
+ * of each page, and where to sign in when the visitor is not signed in.
+ */
+export interface SiteRecords {
+  ds: readonly PublicDesign[] | null;
+  merch: readonly PublicMerch[] | null;
+  cards: Partial<Record<RecordsOf, PageCardDesign | null>>;
+  signIn: string | null;
+}
 
 /** One section with the keys it is drawn under: the editor's own ids (sections move), or its place on a page that does not change. */
 export interface KeyedBlock { key: string; block: Block; itemKeys: readonly string[] }
@@ -96,7 +123,101 @@ function Button({ label, link, site }: { label: string; link: string; site: bool
 
 const Heading = ({ text, site }: { text: string; site: boolean }): React.ReactElement | null => (site && text === '' ? null : <h2>{text}</h2>);
 
-export function CmsBlocks({ blocks, site }: { blocks: readonly KeyedBlock[]; site: boolean }): React.ReactElement {
+/** The chosen records, in the order chosen, found by id; a record no longer published is simply not among them. */
+function chosen<T extends { id: string }>(ids: readonly string[], list: readonly T[]): T[] {
+  return ids.flatMap((id) => list.filter((r) => r.id === id));
+}
+
+function Records({ b, records, site }: { b: Extract<Block, { t: 'records' }>; records: SiteRecords | undefined; site: boolean }): React.ReactElement | null {
+  const what = RECORDS_OF[b.of];
+  if (records === undefined) return <p className={cx('pg-note')}>{`${what} are drawn here from the site, as each visitor sees them.`}</p>;
+  if (records.signIn !== null) {
+    return <p className={cx('pg-note')} data-testid="cms-records-sign-in">{`Sign in to see these ${what.toLowerCase()}. `}<Link href={records.signIn}>Sign in</Link></p>;
+  }
+  const cards = records.cards[b.of] ?? null;
+  if (b.of === 'ds') {
+    const list = records.ds;
+    if (list === null) return <p className={cx('pg-note')}>{`The ${what.toLowerCase()} could not be read just now.`}</p>;
+    const pick = chosen(b.ids, list);
+    if (pick.length === 0) return site ? null : <p className={cx('pg-note')}>{b.ids.length === 0 ? 'Choose the designs to show.' : 'None of the chosen designs is published now.'}</p>;
+    return <PageCards page="ds" design={cards}><DesignLibrary designs={pick} /></PageCards>;
+  }
+  const list = records.merch;
+  if (list === null) return <p className={cx('pg-note')}>{`The ${what.toLowerCase()} could not be read just now.`}</p>;
+  const pick = chosen(b.ids, list);
+  if (pick.length === 0) return site ? null : <p className={cx('pg-note')}>{b.ids.length === 0 ? 'Choose the products to show.' : 'None of the chosen products is live now.'}</p>;
+  return <PageCards page="merch" design={cards}><MerchCatalogue products={pick} /></PageCards>;
+}
+
+/** One of his designer's eight sections (0217). */
+function Designed({ k, b, itemKeys, site, records }: { k: string; b: Block; itemKeys: readonly string[]; site: boolean; records: SiteRecords | undefined }): React.ReactElement | null {
+  const ik = (j: number): string => itemKeys[j] ?? `${k}-${j}`;
+  switch (b.t) {
+    case 'button':
+      if (site && b.label === '') return null;
+      return <section className={cx('pg-btnrow')} style={{ textAlign: b.align }} data-block="button"><Button label={b.label} link={b.link} site={site} /></section>;
+    case 'split':
+      return (
+        <section className={cx(b.side === 'left' ? 'pg-split pg-flip' : 'pg-split')} data-block="split">
+          <div><Heading text={b.h} site={site} /><Lines text={b.body} /><Button label={b.btn} link={b.link} site={site} /></div>
+          <Picture src={b.img} alt={b.h} site={site} />
+        </section>
+      );
+    case 'features':
+      return (
+        <section data-block="features">
+          <Heading text={b.h} site={site} />
+          {b.sub === '' ? null : <p className={cx('pg-lead')}>{b.sub}</p>}
+          <div className={cx('pg-grid')}>
+            {b.items.map((f, j) => (
+              <div key={ik(j)} className={cx('pg-ft')}>{f.icon === '' ? null : <i>{f.icon}</i>}<b>{f.title}</b><p>{f.text}</p></div>
+            ))}
+          </div>
+        </section>
+      );
+    case 'quotes': {
+      const shown = b.items.map((q, j) => ({ q, key: ik(j) })).filter(({ q }) => !site || q.q !== '');
+      if (site && shown.length === 0) return null;
+      return (
+        <section data-block="quotes">
+          <Heading text={b.h} site={site} />
+          <div className={cx('pg-grid pg-two')}>
+            {shown.map(({ q, key }) => (
+              <blockquote key={key} className={cx('pg-q')}>
+                <p>{q.q === '' ? 'Write the quote here.' : `“${q.q}”`}</p>
+                <footer><b>{q.name}</b>{q.role === '' ? null : ` ${q.role}`}</footer>
+              </blockquote>
+            ))}
+          </div>
+        </section>
+      );
+    }
+    case 'gallery': {
+      const shown = b.items.map((g, j) => ({ g, key: ik(j) })).filter(({ g }) => !site || g.img !== '');
+      if (site && shown.length === 0) return null;
+      return (
+        <section data-block="gallery">
+          <Heading text={b.h} site={site} />
+          <div className={cx('pg-grid pg-gal')}>
+            {shown.map(({ g, key }) => (
+              <figure key={key}><Picture src={g.img} alt={g.cap} site={site} />{g.cap === '' ? null : <figcaption>{g.cap}</figcaption>}</figure>
+            ))}
+          </div>
+        </section>
+      );
+    }
+    case 'spacer':
+      return <div className={cx('pg-space')} style={{ height: b.px }} data-block="spacer" aria-hidden="true" />;
+    case 'divider':
+      return <hr className={cx('pg-hr')} data-block="divider" />;
+    case 'records':
+      return <section data-block="records" data-of={b.of}><Heading text={b.h} site={site} /><Records b={b} records={records} site={site} /></section>;
+    default:
+      return null;
+  }
+}
+
+export function CmsBlocks({ blocks, site, records }: { blocks: readonly KeyedBlock[]; site: boolean; records?: SiteRecords }): React.ReactElement {
   return (
     <>
       {blocks.map(({ key, block: b, itemKeys }) => {
@@ -133,6 +254,9 @@ export function CmsBlocks({ blocks, site }: { blocks: readonly KeyedBlock[]; sit
               </div>
             </section>
           );
+        }
+        if (b.t !== 'faq' && b.t !== 'cta') {
+          return <Designed key={key} k={key} b={b} itemKeys={itemKeys} site={site} records={records} />;
         }
         if (b.t === 'faq') {
           return (

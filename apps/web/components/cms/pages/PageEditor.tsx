@@ -187,6 +187,11 @@ export function PageEditor({ id }: { id: string }): React.ReactElement {
       fields = <><Picture l="Image" v={b.img} onChange={set('img')} /><Field l="Caption" v={b.cap} onChange={set('cap')} /></>;
     } else if (b.t === 'cta') {
       fields = <><Field l="Heading" v={b.h} onChange={set('h')} /><Field l="Button label" v={b.btn} onChange={set('btn')} /><Field l="Button link" v={b.link} onChange={set('link')} /></>;
+    } else if (b.t !== 'cards' && b.t !== 'faq') {
+      // A section his 14 December designer added (0217): kept exactly as it is, and edited there.
+      fields = <p className={cx('note')} style={{ margin: '6px 0' }} data-testid="pe-designed">
+        This section is edited in the Page designer. It is kept as it is when you save here. <a href={`/admin/pdesign?page=${encodeURIComponent(id)}`}>Open the Page designer</a>
+      </p>;
     } else if (b.t === 'cards') {
       fields = <>
         <Field l="Section heading" v={b.h} onChange={set('h')} />
@@ -204,7 +209,7 @@ export function PageEditor({ id }: { id: string }): React.ReactElement {
         })}
         <Btn c="g sm" style={{ marginTop: 8 }} onClick={() => addItem(e.id)}>+ Add card</Btn>
       </>;
-    } else {
+    } else if (b.t === 'faq') {
       fields = <>
         <Field l="Section heading" v={b.h} onChange={set('h')} />
         {b.items.map((c, j) => {
