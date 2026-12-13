@@ -15,6 +15,8 @@ import { Marketplace } from '../../components/TalentMarket';
 import { NoSession } from '../../components/StatePanels';
 import { MarketplaceStudio } from '../../components/commerce/MarketplaceStudio';
 import { readSession } from '../../lib/proxy';
+import { PageCards } from '../../components/site/PageCards';
+import { pageCardDesign } from '../../lib/page-cards-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,7 +45,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   };
   return (
     <PageShell active="marketplace" title={<><em>Marketplace</em></>} crumb="Rent, buy and list costumes" bare>
-      <MarketplaceStudio start={start} />
+      <PageCards page="market" design={await pageCardDesign('market')}><MarketplaceStudio start={start} /></PageCards>
     </PageShell>
   );
 }

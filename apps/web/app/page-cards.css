@@ -1,0 +1,72 @@
+/*
+ * SIR'S PROFILE CARDS (0216; lib/page-cards.ts). A page's saved card design,
+ * over that page's own card classes. Every rule sits under the attribute of
+ * ONE key of the design, so a key the design does not have changes nothing,
+ * and a page with no design has no .pcd wrapper at all. The wrapper takes no
+ * box of its own (display: contents), so the page's layout is untouched.
+ *
+ * The cards' own stylesheets set most of these with !important (studio.css),
+ * so these do too, at a higher specificity.
+ */
+.pcd{display:contents}
+
+/* ── Shop and Marketplace: one card shell (studio.css .sv-sc-card,.sv-mk-card) ── */
+.pcd[data-pcd-bg] :is(.sv-sc-card,.sv-mk-card){background:var(--pcd-bg)!important}
+.pcd[data-pcd-rad] :is(.sv-sc-card,.sv-mk-card){border-radius:var(--pcd-rad)!important}
+.pcd[data-pcd-tc] :is(.sv-sc-b,.sv-mk-cb)>h4{color:var(--pcd-tc)!important}
+.pcd[data-pcd-ts] :is(.sv-sc-b,.sv-mk-cb)>h4{font-size:var(--pcd-ts)!important}
+.pcd[data-pcd-tf] :is(.sv-sc-b,.sv-mk-cb)>h4{font-family:var(--pcd-tf)!important}
+.pcd[data-pcd-btn] :is(.sv-sc-card,.sv-mk-card) .sv-sc-cart{background:var(--pcd-btn)!important}
+.pcd[data-pcd-btx] :is(.sv-sc-card,.sv-mk-card) :is(.sv-sc-cart,.sv-sc-cart b,.sv-sc-cart i){color:var(--pcd-btx)!important}
+.pcd[data-pcd-accent] .sv-sc-card .sv-sc-mt{background:var(--pcd-accent)!important;color:#fff!important;border-color:var(--pcd-accent)!important}
+.pcd[data-pcd-accent] .sv-mk-card .sv-mk-b i{background:var(--pcd-accent)!important;color:#fff!important}
+.pcd[data-pcd-w] :is(.sv-sc-grid,.sv-mk-grid){grid-template-columns:repeat(auto-fill,minmax(min(var(--pcd-w),100%),1fr))!important}
+.pcd[data-pcd-fit] .sv-sc-card .sv-sc-pic,.pcd[data-pcd-fit] .sv-mk-card .sv-sh-pimg{object-fit:var(--pcd-fit)!important}
+.pcd[data-pcd="shop"][data-pcd-hide~="tags"] .sv-sc-card .sv-sc-tg,
+.pcd[data-pcd="shop"][data-pcd-hide~="save"] .sv-sc-card .sv-sc-hb,
+.pcd[data-pcd="shop"][data-pcd-hide~="mtm"] .sv-sc-card .sv-sc-mtr,
+.pcd[data-pcd="shop"][data-pcd-hide~="maker"] .sv-sc-card .sv-sc-br,
+.pcd[data-pcd="shop"][data-pcd-hide~="share"] .sv-sc-card .sv-shr-b,
+.pcd[data-pcd="shop"][data-pcd-hide~="buy"] .sv-sc-card .sv-sc-cart,
+.pcd[data-pcd="market"][data-pcd-hide~="badge"] .sv-mk-card .sv-mk-b,
+.pcd[data-pcd="market"][data-pcd-hide~="save"] .sv-mk-card .sv-sc-hb,
+.pcd[data-pcd="market"][data-pcd-hide~="seller"] .sv-mk-card .sv-sc-br,
+.pcd[data-pcd="market"][data-pcd-hide~="meta"] .sv-mk-card .sv-mk-meta,
+.pcd[data-pcd="market"][data-pcd-hide~="share"] .sv-mk-card .sv-shr-b,
+.pcd[data-pcd="market"][data-pcd-hide~="buy"] .sv-mk-card .sv-sc-cart{display:none!important}
+
+/* ── Freelance gigs (studio.css .sv-ld-c.sv-tc) ── */
+.pcd[data-pcd-accent] .sv-ld-c.sv-tc{--sv-c:var(--pcd-accent)!important}
+.pcd[data-pcd-bg] .sv-ld-c.sv-tc{background:var(--pcd-bg)!important}
+.pcd[data-pcd-rad] .sv-ld-c.sv-tc{border-radius:var(--pcd-rad)!important}
+.pcd[data-pcd-tc] .sv-ld-c.sv-tc h3{color:var(--pcd-tc)!important}
+.pcd[data-pcd-ts] .sv-ld-c.sv-tc h3{font-size:var(--pcd-ts)!important}
+.pcd[data-pcd-tf] .sv-ld-c.sv-tc h3{font-family:var(--pcd-tf)!important}
+.pcd[data-pcd-btn] .sv-ld-c.sv-tc .sv-tc-bd .sv-ld-ac button{background:var(--pcd-btn)!important}
+.pcd[data-pcd-btx] .sv-ld-c.sv-tc .sv-tc-bd .sv-ld-ac button{color:var(--pcd-btx)!important}
+.pcd[data-pcd-w] .sv-ld-gr{grid-template-columns:repeat(auto-fill,minmax(min(var(--pcd-w),100%),1fr))!important}
+.pcd[data-pcd-fit] .sv-ld-c.sv-tc .sv-tc-ph img{object-fit:var(--pcd-fit)!important}
+.pcd[data-pcd="fl"][data-pcd-hide~="role"] .sv-ld-c.sv-tc .sv-tc-tab,
+.pcd[data-pcd="fl"][data-pcd-hide~="stats"] .sv-ld-c.sv-tc .sv-tc-st,
+.pcd[data-pcd="fl"][data-pcd-hide~="desc"] .sv-ld-c.sv-tc .sv-tc-bd>p,
+.pcd[data-pcd="fl"][data-pcd-hide~="tags"] .sv-ld-c.sv-tc .sv-tc-tg,
+.pcd[data-pcd="fl"][data-pcd-hide~="poster"] .sv-ld-c.sv-tc .sv-tc-ps,
+.pcd[data-pcd="fl"][data-pcd-hide~="buttons"] .sv-ld-c.sv-tc .sv-ld-ac{display:none!important}
+
+/* ── Movie merchandise and the Design Studio library (cms.css .cms-cpv, styled inline per card) ── */
+.pcd[data-pcd-accent] .cms-cpv{--cms-ac:var(--pcd-accent)!important}
+.pcd[data-pcd-bg] .cms-cpv{background:var(--pcd-bg)!important}
+.pcd[data-pcd-rad] .cms-cpv{border-radius:var(--pcd-rad)!important;--cms-r:var(--pcd-rad)!important}
+.pcd[data-pcd-tc] .cms-cpv>h4{color:var(--pcd-tc)!important}
+.pcd[data-pcd-ts] .cms-cpv>h4{font-size:var(--pcd-ts)!important}
+.pcd[data-pcd-tf] .cms-cpv>h4{font-family:var(--pcd-tf)!important}
+.pcd[data-pcd-btn] .cms-cpv .cms-cpv-btn{background:var(--pcd-btn)!important}
+.pcd[data-pcd-btx] .cms-cpv .cms-cpv-btn{color:var(--pcd-btx)!important}
+.pcd[data-pcd-w] .cms-cgrid{grid-template-columns:repeat(auto-fill,minmax(min(var(--pcd-w),100%),1fr))!important}
+.pcd[data-pcd-fit] .cms-cpv-im img{object-fit:var(--pcd-fit)!important}
+.pcd:is([data-pcd="merch"],[data-pcd="ds"])[data-pcd-hide~="badge"] .cms-cpv .cms-cpv-b,
+.pcd:is([data-pcd="merch"],[data-pcd="ds"])[data-pcd-hide~="tag"] .cms-cpv .cms-cpv-t,
+.pcd:is([data-pcd="merch"],[data-pcd="ds"])[data-pcd-hide~="sub"] .cms-cpv>h4+p,
+.pcd:is([data-pcd="merch"],[data-pcd="ds"])[data-pcd-hide~="sub"] .cms-cpv>h4+p+p:not(:last-child),
+.pcd:is([data-pcd="merch"],[data-pcd="ds"])[data-pcd-hide~="price"] .cms-cpv .cms-cpv-r,
+.pcd:is([data-pcd="merch"],[data-pcd="ds"])[data-pcd-hide~="button"] .cms-cpv .cms-cpv-btn{display:none!important}
