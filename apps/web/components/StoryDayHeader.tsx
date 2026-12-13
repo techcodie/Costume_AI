@@ -115,6 +115,7 @@ export function StoryDayHeader({ scenes, corrections = [] }: {
    * `chosen` hold everywhere else in this product.
    */
   const chosen = out.days.filter((d) => d.provenance === 'chosen').length;
+  const printedDays = out.days.filter((d) => d.provenance === 'observed' && d.startedBy === 'printed-day').length;
   const assumed = out.days.length - observed - chosen;
   const settledTotal = out.days.reduce((n, d) => n + d.settledTransitions, 0);
 
@@ -128,12 +129,21 @@ export function StoryDayHeader({ scenes, corrections = [] }: {
       // "5 days" and "4 boundaries" differ by one.
       summary = plural(out.days.length, 'day');
       detail = [
-        `${observed} from observed boundaries`,
+        // A day the heading PRINTS is observed too, but it is said apart: the
+        // reader can check it against the DAY number on the page.
+        ...(printedDays > 0 ? [`${printedDays} from the DAY numbers in the headings`] : []),
+        ...(printedDays === 0 || observed > printedDays ? [`${observed - printedDays} from observed boundaries`] : []),
         ...(chosen > 0 ? [`${chosen} you recorded`] : []),
         `${assumed} assumed`,
       ].join(', ');
       break;
     case 'one-day-settled':
+      if (out.days[0]?.printedDay != null && out.scenesWithPrintedDay === out.scenesTotal) {
+        // Every heading prints the same day: the page says so, nothing is assumed.
+        summary = '1 day';
+        detail = `every heading prints DAY ${out.days[0].printedDay}`;
+        break;
+      }
       summary = '1 day, assumed';
       /*
        * "NOTHING DIVIDES IT" AND "YOU CHECKED" ARE DIFFERENT FACTS, and both
