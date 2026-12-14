@@ -115,7 +115,15 @@ export function StoryDayHeader({ scenes, corrections = [] }: {
    * `chosen` hold everywhere else in this product.
    */
   const chosen = out.days.filter((d) => d.provenance === 'chosen').length;
+  const printedDays = out.days.filter((d) => d.provenance === 'observed' && d.startedBy === 'printed-day').length;
   const assumed = out.days.length - observed - chosen;
+  /*
+   * DAY ONE crosses no boundary, so the parser calls it assumed. When its own
+   * heading prints its DAY number the page states it, and the header says the
+   * day came from the headings rather than from nowhere.
+   */
+  const firstPrinted = out.days.some((d) => d.startsAtScene === 0 && d.provenance === 'assumed' && d.printedDay !== null) ? 1 : 0;
+  const fromHeadings = printedDays + firstPrinted;
   const settledTotal = out.days.reduce((n, d) => n + d.settledTransitions, 0);
 
   let summary: string;
@@ -128,12 +136,22 @@ export function StoryDayHeader({ scenes, corrections = [] }: {
       // "5 days" and "4 boundaries" differ by one.
       summary = plural(out.days.length, 'day');
       detail = [
-        `${observed} from observed boundaries`,
+        // A day the heading PRINTS is observed too, but it is said apart: the
+        // reader can check it against the DAY number on the page.
+        ...(fromHeadings > 0 ? [`${fromHeadings} from the DAY numbers in the headings`] : []),
+        ...(fromHeadings === 0 || observed > printedDays ? [`${observed - printedDays} from observed boundaries`] : []),
         ...(chosen > 0 ? [`${chosen} you recorded`] : []),
-        `${assumed} assumed`,
+        // With no printed days the split is always stated, "0 assumed" included.
+        ...(fromHeadings === 0 || assumed - firstPrinted > 0 ? [`${assumed - firstPrinted} assumed`] : []),
       ].join(', ');
       break;
     case 'one-day-settled':
+      if (out.days[0]?.printedDay != null && out.scenesWithPrintedDay === out.scenesTotal) {
+        // Every heading prints the same day: the page says so, nothing is assumed.
+        summary = '1 day';
+        detail = `every heading prints DAY ${out.days[0].printedDay}`;
+        break;
+      }
       summary = '1 day, assumed';
       /*
        * "NOTHING DIVIDES IT" AND "YOU CHECKED" ARE DIFFERENT FACTS, and both

@@ -384,3 +384,27 @@ describe('Pinterest mood board: a pin’s remark and its place in the plan', () 
     expect(other.statusCode).toBe(404);
   });
 });
+
+describe('My Library: a row that is a picture kept as a file names that file, for the Image workspace', () => {
+  it('names the file of an uploaded picture and of a generated image, and no file for anything else', async () => {
+    const sha = (c: string): string => c.repeat(64);
+    const [pic] = await owner<{ id: string }[]>`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, 'picture', ${`orgs/${ORG}/org/${sha('7')}`}, ${sha('7')}, 10, 'image/png', 'fitting.png', ${users.seller}::uuid) returning id`;
+    const [doc] = await owner<{ id: string }[]>`insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, 'document', ${`orgs/${ORG}/org/${sha('8')}`}, ${sha('8')}, 10, 'application/pdf', 'notes.pdf', ${users.seller}::uuid) returning id`;
+    const [gen] = await owner<{ id: string }[]>`insert into image_generations (org_id, file_id, model, size, prompt, created_by)
+      values (${ORG}, ${pic?.id ?? ''}::uuid, 'fake-image', '1024', 'A long wool coat', ${users.seller}::uuid) returning id`;
+    expect(pic?.id).toMatch(/^[0-9a-f-]{36}$/);
+
+    type Row = { id: string; picture: string | null };
+    const uploads = (await call('seller', 'GET', '/v1/library/folders/uploads')).json() as { files: Row[] };
+    expect(uploads.files.find((f) => f.id === pic?.id)).toMatchObject({ picture: pic?.id });
+    expect(uploads.files.find((f) => f.id === doc?.id)).toMatchObject({ picture: null });
+    const generated = (await call('seller', 'GET', '/v1/library/folders/ai-images')).json() as { files: Row[] };
+    expect(generated.files.find((f) => f.id === gen?.id)).toMatchObject({ picture: pic?.id });
+    // A folder of things that are not pictures names no file, rather than leaving the field out.
+    const [board] = await owner<{ id: string }[]>`insert into reference_boards (org_id, name, created_by) values (${ORG}, 'Library check', ${users.seller}::uuid) returning id`;
+    const boards = (await call('seller', 'GET', '/v1/library/folders/pinterest-boards')).json() as { files: Row[] };
+    expect(boards.files.find((f) => f.id === board?.id)).toMatchObject({ picture: null });
+  });
+});

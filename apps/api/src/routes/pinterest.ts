@@ -20,18 +20,13 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { DeferredReply, OrgRouteWrapper } from '../app.js';
 import type { Membership, OrgTx } from '../org-context.js';
 import type { MoodboardConfig } from '../moodboards/config.js';
-import { canonicalPinUrl } from '../moodboards/link-import/recognise.js';
-import { importImageAddress, type ImportFailure } from '../moodboards/link-import/import.js';
-import { defaultNetDeps } from '../moodboards/link-import/net.js';
 import {
   apiGet, decryptToken, encryptToken, pinImage, PINTEREST_SCOPES, tokenRequest,
   type ApiAnswer, type PinterestConfig, type TokenSet,
 } from '../moodboards/pinterest.js';
+import { canonicalPinUrl } from '../moodboards/link-import/recognise.js';
 import type { Storage } from '../storage.js';
-import {
-  CATEGORIES, MAX_NOTE, UUID, readCategory, readNote, requireProjectId, resolveBoardInProject,
-} from './moodboards.js';
-import { saveImportedImage } from './moodboard-imports.js';
+import { PINTEREST_NOT_COPIED } from '../moodboards/pinterest-policy.js';
 
 const STATE_TTL_MS = 10 * 60 * 1000;
 const PAGE_SIZE = 50;
@@ -115,13 +110,9 @@ function bookmarkParam(request: { query: unknown }): string | null | 'invalid' {
   return BOOKMARK.test(raw) ? raw : 'invalid';
 }
 
-const IMPORT_STATUS: Record<ImportFailure, number> = {
-  not_a_pinterest_link: 502, board_link_not_supported: 502, pin_unavailable: 422, no_image_found: 422,
-  image_too_large: 413, not_an_image: 415, pinterest_refused: 502,
-};
 
 export function registerPinterest(app: FastifyInstance, orgRoute: OrgRouteWrapper, storage: Storage, options: PinterestRouteOptions): void {
-  const { pinterest: config, moodboards } = options;
+  const { pinterest: config } = options;
   const off = (reply: DeferredReply | FastifyReply) => reply.code(404).send({ error: 'pinterest connect is not set up on this server' });
 
   app.get('/v1/pinterest/status', orgRoute(async ({ tx, membership, reply }) => {
@@ -217,44 +208,8 @@ export function registerPinterest(app: FastifyInstance, orgRoute: OrgRouteWrappe
   }));
 
   /* ── one pin onto a moodboard, looked up through the API, never from the client ── */
-  app.post('/v1/moodboards/:id/images/from-pinterest', orgRoute(async ({ tx, membership, request, reply }) => {
-    if (!moodboards.linkFetch) return reply.code(404).send({ error: 'not found' });
-    if (config === null) return off(reply);
-    const boardId = (request.params as { id: string }).id;
-    if (!UUID.test(boardId)) return reply.code(400).send({ error: 'moodboard id must be a uuid' });
-    const projectId = requireProjectId(request);
-    if (projectId === null) return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
-    const board = await resolveBoardInProject(tx, boardId, projectId);
-    if (board === null) return reply.code(404).send({ error: 'moodboard not found' });
-    const body = (request.body ?? {}) as Record<string, unknown>;
-    const KNOWN = new Set(['pinId', 'confirmRights', 'category', 'note']);
-    const unknown = Object.keys(body).filter((k) => !KNOWN.has(k));
-    if (unknown.length > 0) return reply.code(400).send({ error: `unknown field(s): ${unknown.join(', ')}` });
-    const pinId = body['pinId'];
-    if (typeof pinId !== 'string' || !/^[0-9]{1,25}$/.test(pinId)) return reply.code(400).send({ error: 'pinId must be a Pinterest pin id' });
-    if (body['confirmRights'] !== true) {
-      return reply.code(400).send({ error: 'rights_not_confirmed', detail: 'Confirm the picture is an internal reference for this production before adding it.' });
-    }
-    const category = readCategory(body['category']);
-    if (category === 'invalid') return reply.code(400).send({ error: `category must be one of ${CATEGORIES.join(', ')}` });
-    const note = readNote(body['note']);
-    if (note === 'invalid') return reply.code(400).send({ error: `note must be 1-${MAX_NOTE} characters, or omitted` });
-
-    const answer = await withConnection(tx, config, membership, (token) => apiGet(config, `/v5/pins/${pinId}`, token));
-    if (answer.kind !== 'ok') return refuse(reply, answer);
-    const imageUrl = pinImage(answer.body, '1200x');
-    if (imageUrl === null) return reply.code(422).send({ error: 'no_image_found' });
-    const result = await importImageAddress(imageUrl, {
-      net: defaultNetDeps(moodboards.fetchTestOrigin),
-      log: (hop) => request.log.info(hop, 'pinterest pin image hop'),
-    });
-    if (result.outcome !== 'ok') return reply.code(IMPORT_STATUS[result.outcome]).send({ error: result.outcome });
-    const title = typeof answer.body['title'] === 'string' && answer.body['title'].trim() !== '' ? answer.body['title'].trim().slice(0, 300) : null;
-    const saved = await saveImportedImage(tx, storage, {
-      orgId: membership.orgId, userId: membership.userId, boardId, projectId: board.project_id,
-      bytes: result.bytes, mediaType: result.mediaType, sourceUrl: canonicalPinUrl(pinId),
-      title, author: null, category, note,
-    });
-    return reply.code(saved.duplicate ? 200 : 201).send(saved.duplicate ? { image: saved.image, duplicate: true } : { image: saved.image });
-  }));
+  // A PIN IS NOT COPIED ONTO A MOODBOARD. Pinterest's guidelines forbid an app
+  // storing what it reads through the API (moodboards/pinterest-policy.ts); the
+  // Pinterest tab shows pins live with their link back instead.
+  app.post('/v1/moodboards/:id/images/from-pinterest', orgRoute(async ({ reply }) => reply.code(410).send(PINTEREST_NOT_COPIED)));
 }

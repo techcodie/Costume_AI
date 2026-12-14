@@ -39,6 +39,7 @@
  *
  * See `docs/story-day.md` for the measurement this rule was derived from.
  */
+import { parseHeading } from './heading.js';
 import type { Scene } from './types.js';
 
 /** The page stating a jump outright. The only unambiguous new-day signal. */
@@ -46,7 +47,7 @@ const STATED_JUMP =
   /\b(?:the\s+)?next\s+(?:day|morning|night|evening|afternoon)\b|\b(?:day|days|week|weeks|month|months|year|years)\s+later\b|\bthat\s+(?:night|evening)\b|\blater\s+that\s+(?:day|night|evening)\b/i;
 
 /** Why a candidate boundary was proposed. Never a free string. */
-export type StoryDayReason = 'left-night' | 'stated-jump';
+export type StoryDayReason = 'left-night' | 'stated-jump' | 'printed-day';
 
 /**
  * THE THREE THINGS A PERSON CAN SAY, named exactly as the log stores them.
@@ -164,6 +165,12 @@ export interface StoryDay {
    * than one with none — collapsing them would throw that away.
    */
   settledTransitions: number;
+  /**
+   * The story day the headings PRINT for this day (`DAY 12 <location>` gives
+   * 12), read from its first scene that prints one; null when none does.
+   * What the page says, beside `index`, which is only our own count.
+   */
+  printedDay: number | null;
 }
 
 export interface StoryDayCandidates {
@@ -221,6 +228,12 @@ export interface StoryDayCandidates {
    * a supervisor acts differently on them.
    */
   scenesWithPrintedTime: number;
+  /**
+   * Scenes whose heading PRINTS a story day (`DAY 3 <location>`). Separate from
+   * the two time figures: a printed day is a count, not a time of day, so a
+   * script can carry one on every scene and still be `0 of N timed`.
+   */
+  scenesWithPrintedDay: number;
   /** Total scenes. The denominator for every figure above. */
   scenesTotal: number;
   /**
@@ -274,6 +287,15 @@ export function storyDayCandidates(
   const scenesTotal = scenes.length;
   const scenesWithTime = scenes.filter((s) => s.timeOfDay !== null).length;
   const scenesWithPrintedTime = scenes.filter((s) => s.timeOfDayRaw !== null).length;
+  /*
+   * THE DAY THE PAGE PRINTS. Some series scripts state the story day in every
+   * heading (`DAY 12 <location>`), and the numbers run on across episodes.
+   * That is the writer saying which day it is — more direct than leaving a
+   * night, and as unambiguous as a stated jump. Read from the slug, which keeps
+   * everything printed, so it needs nothing stored beside the scene.
+   */
+  const printed = scenes.map((s) => (typeof s.slug === 'string' ? parseHeading(s.slug).storyDay : null));
+  const scenesWithPrintedDay = printed.filter((d) => d !== null).length;
 
   /*
    * THESE NEST IN PARSER OUTPUT, AND THAT IS NOT ASSERTED HERE. IT WAS, AND
@@ -308,11 +330,25 @@ export function storyDayCandidates(
   const boundaries: StoryDayBoundary[] = [];
   /** Scene indices where the page spoke and did not settle it. */
   const openAt: number[] = [];
+  let lastPrinted: number | null = printed[0] ?? null;
 
   for (let i = 1; i < scenes.length; i += 1) {
     const previous = scenes[i - 1];
     const current = scenes[i];
     if (previous === undefined || current === undefined) continue;
+
+    // 0. THE PAGE PRINTED THE DAY on this scene and on an earlier one. The
+    //    printed numbers decide, and the times cannot overrule them: a day
+    //    that differs begins a new day, one that matches continues it — even
+    //    across a NIGHT, because the writer has said which day it is.
+    const day = printed[i] ?? null;
+    if (day !== null && lastPrinted !== null) {
+      const before = lastPrinted;
+      lastPrinted = day;
+      if (day !== before) boundaries.push({ sceneIndex: i, reason: 'printed-day', from: `DAY ${before}`, to: `DAY ${day}` });
+      continue;
+    }
+    if (day !== null) lastPrinted = day;
 
     const from = previous.timeOfDay;
     const to = current.timeOfDay;
@@ -426,7 +462,7 @@ export function storyDayCandidates(
    */
   const days: StoryDay[] = [];
   const chosenStarts = [...startAt.values()].filter((c) => c !== null).length;
-  if (scenesTotal > 0 && (scenesWithTime > 0 || chosenStarts > 0)) {
+  if (scenesTotal > 0 && (scenesWithTime > 0 || scenesWithPrintedDay > 0 || chosenStarts > 0)) {
     const starts = [0, ...[...startAt.keys()].sort((a, b) => a - b)];
     for (let d = 0; d < starts.length; d += 1) {
       const startsAtScene = starts[d] ?? 0;
@@ -463,6 +499,7 @@ export function storyDayCandidates(
         chosenBySeq: correction?.seq ?? null,
         openTransitions: stillOpen.filter(inThisDay).length,
         settledTransitions: [...settledAt].filter(inThisDay).length,
+        printedDay: printed.slice(startsAtScene, endsAtScene + 1).find((p) => p !== null) ?? null,
       });
     }
   }
@@ -473,6 +510,7 @@ export function storyDayCandidates(
     dayCount: days.length === 0 ? null : days.length,
     scenesWithTime,
     scenesWithPrintedTime,
+    scenesWithPrintedDay,
     scenesTotal,
     undecidable: stillOpen.length,
     settled: settledAt.size,

@@ -41,6 +41,7 @@ import {
 import type { MoodboardConfig } from '../moodboards/config.js';
 import { quoteEdit } from '../moodboards/edit-estimate.js';
 import { buildEditPrompt, type EditView } from '../moodboards/edit-prompt.js';
+import { PINTEREST_NOT_EDITABLE } from '../moodboards/pinterest-policy.js';
 import { storageKeyFor, type Storage } from '../storage.js';
 import { UUID, requireProjectId, resolveBoardInProject } from './moodboards.js';
 import { pinsFor, resolveViews, type ResolvedViews } from './moodboard-studio.js';
@@ -244,6 +245,14 @@ export function registerMoodboardEdits(
         base[k] = v;
       }
     }
+
+    // 0. NOT A PICTURE THAT CAME FROM PINTEREST. Its guidelines forbid making new
+    //    content from a pin (moodboards/pinterest-policy.ts). Checked before the
+    //    lock and the spend, so a refusal costs nothing.
+    const fromPinterest = await tx<{ n: number }[]>`
+      select count(*)::int as n from moodboard_images
+      where id = any(${all.map((v) => v.image.id)}::uuid[]) and source_kind = 'pinterest_link'`;
+    if ((fromPinterest[0]?.n ?? 0) > 0) return reply.code(422).send(PINTEREST_NOT_EDITABLE);
 
     // 1. ONE CLICK AT A TIME PER IMAGE PAIR. Never waits.
     const [lock] = await tx<{ locked: boolean }[]>`

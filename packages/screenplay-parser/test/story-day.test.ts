@@ -496,3 +496,59 @@ describe('printed time versus resolved time', () => {
     ).toBeGreaterThan(0);
   }, 120_000);
 });
+
+/*
+ * A DAY THE HEADING PRINTS. Some series scripts state the story day in every
+ * heading, `DAY 12 <location>`, and print no time of day at all. Before this
+ * rule such a script read `no days · 0 of N timed`: true about the times and
+ * silent about the day the writer had printed on every scene.
+ */
+describe('a story day the headings print', () => {
+  const at = (day: number | null, time: string | null = null): Scene =>
+    scene(time, { slug: day === null ? 'HARBOUR OFFICE' : `DAY ${day} HARBOUR OFFICE` });
+
+  it('begins a day where the printed number changes, and only there', () => {
+    const out = storyDayCandidates([at(2), at(2), at(5), at(5), at(11)]);
+    expect(out.boundaries.map((b) => [b.sceneIndex, b.reason, b.from, b.to])).toEqual([
+      [2, 'printed-day', 'DAY 2', 'DAY 5'],
+      [4, 'printed-day', 'DAY 5', 'DAY 11'],
+    ]);
+    expect(out.days.map((d) => [d.startsAtScene, d.endsAtScene, d.printedDay, d.provenance])).toEqual([
+      [0, 1, 2, 'assumed'], [2, 3, 5, 'observed'], [4, 4, 11, 'observed'],
+    ]);
+    expect(out.dayCount).toBe(3);
+    expect(out.scenesWithPrintedDay).toBe(5);
+    // A printed day is a count, not a time of day: the script is still untimed.
+    expect(out.scenesWithTime).toBe(0);
+  });
+
+  it('cannot propose a boundary between two scenes printing the same day', () => {
+    const out = storyDayCandidates([at(7), at(7, 'NIGHT'), at(7, 'DAY'), at(7, 'NIGHT'), at(7, 'NIGHT')]);
+    // Leaving night would split this, and two nights would be left open. The
+    // page says DAY 7 on every scene, so neither happens.
+    expect(out.boundaries).toEqual([]);
+    expect(out.openTransitionScenes).toEqual([]);
+    expect(out.days.map((d) => [d.startsAtScene, d.endsAtScene, d.printedDay])).toEqual([[0, 4, 7]]);
+    for (const b of storyDayCandidates([at(1), at(2), at(2), at(9)]).boundaries) {
+      if (b.reason === 'printed-day' && b.from === b.to) throw new Error(`impossible: ${b.from} -> ${b.to} from the printed-day rule`);
+    }
+  });
+
+  it('carries an unlabelled scene in the day before it, and compares with the last printed day', () => {
+    const out = storyDayCandidates([at(3), at(null), at(4)]);
+    expect(out.boundaries.map((b) => [b.sceneIndex, b.from, b.to])).toEqual([[2, 'DAY 3', 'DAY 4']]);
+    expect(out.days.map((d) => [d.startsAtScene, d.endsAtScene, d.printedDay])).toEqual([[0, 1, 3], [2, 2, 4]]);
+  });
+
+  it('leaves a script that prints no day exactly as before', () => {
+    const out = storyDayCandidates([at(null, 'DAY'), at(null, 'NIGHT'), at(null, 'DAY')]);
+    expect(out.boundaries.map((b) => b.reason)).toEqual(['left-night']);
+    expect(out.scenesWithPrintedDay).toBe(0);
+    expect(out.days.every((d) => d.printedDay === null)).toBe(true);
+  });
+
+  it('a person can still say a printed boundary is the same day', () => {
+    const out = storyDayCandidates([at(1), at(2)], [{ sceneIndex: 1, kind: 'story_day_continue', seq: 1 }]);
+    expect(out.days.map((d) => d.startsAtScene)).toEqual([0]);
+  });
+});

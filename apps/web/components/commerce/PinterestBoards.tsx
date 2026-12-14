@@ -13,10 +13,12 @@
  *     (POST …/plan, refused with a sentence when four are taken); Plan your mood board shows those pins, their
  *     remarks and his typed sheet (MoodBoardPlan.tsx), and Clear sheet empties all of it.
  *
- * Pinterest is the person's own account, connected through Pinterest's sign-in (PinterestConnect.tsx): a whole board
- * imported page by page, or pins picked one by one, each picture copied into the studio's storage with its link back
- * to its pin. Without the studio's Pinterest settings the page says so plainly and every board still works with
- * uploaded pictures and kept links. The older reference boards page is at `?tab=reference`.
+ * Pinterest is the person's own account, connected through Pinterest's sign-in (PinterestConnect.tsx): its boards and
+ * pins are SHOWN, straight from Pinterest, each with "Open on Pinterest" and "Copy link". Nothing is copied into the
+ * studio — Pinterest's rules for apps forbid keeping what its API returns (apps/api/src/moodboards/pinterest-policy.ts).
+ * A board keeps a pin as a link with a picture the person uploads (AddPin). Without the studio's Pinterest settings
+ * the page says so plainly and every board still works with uploaded pictures and kept links. Boards imported before
+ * the copy was switched off keep what they hold. The older reference boards page is at `?tab=reference`.
  */
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -28,12 +30,12 @@ import { StudioIcon } from '../studio/StudioIcon';
 import { say } from './Dialogs';
 import { Glyph } from './glyphs';
 import { GeneratedView, PlanView, type GenerationsState } from './MoodBoardPlan';
-import { PinterestImport, PinterestStrip, usePinterest, type PinterestState } from './PinterestConnect';
+import { PinterestBrowse, PinterestStrip, usePinterest, type PinterestState } from './PinterestConnect';
 
 type Tab = 'boards' | 'plan' | 'gen';
 type Filter = 'all' | 'remark' | 'plan';
-/** The import dialog: onto a board (from its page) or onto a new one, and the Pinterest board already chosen, if any. */
-type Importing = { target: Board | null; preselect: { id: string; name: string } | null };
+/** The Pinterest window, with the Pinterest board already chosen when opened from a board made from one. */
+type Browsing = { preselect: { id: string; name: string } | null };
 
 const PIN_URL = /^https?:\/\/([a-z0-9-]+\.)*(pinterest\.[a-z.]+|pin\.it)(\/|$)/i;
 /** His pins' heights in the masonry (`SHAPES`): a pin's shape comes from its own id, so it does not move. */
@@ -62,8 +64,7 @@ export function PinterestBoards({ productions, startBoard, outcome }: {
   const [gens, setGens] = useState<GenerationsState | { error: string } | null>(null);
   const [planEpoch, setPlanEpoch] = useState(0);
   const [creating, setCreating] = useState(false);
-  const [importing, setImporting] = useState<Importing | null>(null);
-  const [imported, setImported] = useState<string | null>(null);
+  const [browsing, setBrowsing] = useState<Browsing | null>(null);
   const pinterest = usePinterest();
   const load = useCallback(async () => {
     const r = await api<{ boards: Board[] }>('GET', 'reference-boards');
@@ -101,11 +102,6 @@ export function PinterestBoards({ productions, startBoard, outcome }: {
     setPlanEpoch((n) => n + 1);
     say(!cleared.ok ? `The sheet's fields were not cleared: ${cleared.error}` : 'The sheet is clear.');
   };
-  const closeImport = (): void => {
-    setImporting(null);
-    if (imported !== null && imported !== cur) open(imported);
-    setImported(null);
-  };
 
   return (
     <div className="sv-abp sv-sup sv-mmp sv-mbp sv-own" data-testid="mb-page">
@@ -138,7 +134,7 @@ export function PinterestBoards({ productions, startBoard, outcome }: {
                   <p className="sv-mut">Make one board per film, scene or look. Open a board to see every pin, enlarge it, add a remark and push it to your plan.</p></div>
                 <button type="button" className="sv-mmb sv-dk" onClick={() => setCreating(true)} data-testid="mb-create"><StudioIcon n="plus" s={13} sw={2.4} /> Create board</button>
               </div>
-              <PinterestStrip state={pinterest.state} outcome={outcome} reload={pinterest.reload} onImport={() => setImporting({ target: null, preselect: null })} />
+              <PinterestStrip state={pinterest.state} outcome={outcome} reload={pinterest.reload} onBrowse={() => setBrowsing({ preselect: null })} />
               <div className="sv-mbb-g" data-testid="mb-boards">
                 {all.map((b) => (
                   <article key={b.id} className="sv-mbc" data-board={b.id} data-testid="mb-board" onClick={() => open(b.id)} role="link" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') open(b.id); }}>
@@ -155,16 +151,13 @@ export function PinterestBoards({ productions, startBoard, outcome }: {
             </>
           ) : (
             <BoardPage key={board.id} board={board} onBack={() => open(null)} reload={load} onPlan={() => toPlan(board.id)}
-              pinterest={pinterest.state} onImport={(preselect) => setImporting({ target: board, preselect })} />
+              pinterest={pinterest.state} onBrowse={(preselect) => setBrowsing({ preselect })} />
           )}
       </div>
       {creating ? (
         <CreateBoard productions={productions} onClose={() => setCreating(false)} onCreated={async (id) => { setCreating(false); await load(); open(id); }} />
       ) : null}
-      {importing === null ? null : (
-        <PinterestImport boards={all} target={importing.target} preselect={importing.preselect} onClose={closeImport}
-          onImported={async (id) => { setImported(id); await load(); }} />
-      )}
+      {browsing === null ? null : <PinterestBrowse preselect={browsing.preselect} onClose={() => setBrowsing(null)} />}
     </div>
   );
 }
@@ -193,11 +186,11 @@ function CreateBoard({ productions, onClose, onCreated }: { productions: readonl
 }
 
 /** His board page: every pin, a side panel for the chosen one, his filters, and the lightbox. */
-function BoardPage({ board, onBack, reload, onPlan, pinterest, onImport }: {
+function BoardPage({ board, onBack, reload, onPlan, pinterest, onBrowse }: {
   board: Board; onBack: () => void; reload: () => Promise<void>; onPlan: () => void;
   pinterest: PinterestState;
-  /** Open the Pinterest import onto this board, with the Pinterest board already chosen when it is the one imported before. */
-  onImport: (preselect: { id: string; name: string } | null) => void;
+  /** Open the Pinterest window, with the Pinterest board already chosen when this board was made from one. */
+  onBrowse: (preselect: { id: string; name: string } | null) => void;
 }): React.ReactElement {
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
@@ -267,7 +260,7 @@ function BoardPage({ board, onBack, reload, onPlan, pinterest, onImport }: {
           {board.pinterest === null ? null : (
             <small className="sv-mbbh-pi" data-testid="mb-board-pinterest" data-pinterest-board={board.pinterest.boardId}>
               <Glyph n="pin" s={11} /> From the Pinterest board <b>{board.pinterest.name}</b>, imported {new Date(board.pinterest.importedAt).toLocaleDateString('en-IN', { dateStyle: 'medium' })}
-              {connected ? <> · <button type="button" className="sv-mbx sv-txt" onClick={() => onImport(board.pinterest === null ? null : { id: board.pinterest.boardId, name: board.pinterest.name })} data-testid="mb-reimport">Import new pins</button></> : null}
+              {connected ? <> · <button type="button" className="sv-mbx sv-txt" onClick={() => onBrowse(board.pinterest === null ? null : { id: board.pinterest.boardId, name: board.pinterest.name })} data-testid="mb-see-pinterest-board">See it on Pinterest</button></> : null}
             </small>
           )}
         </div>
@@ -276,7 +269,7 @@ function BoardPage({ board, onBack, reload, onPlan, pinterest, onImport }: {
           <label className="sv-mmb sv-dk" style={{ cursor: 'pointer' }} data-testid="mb-add-images"><Glyph n="download" s={13} /> {busy ? 'Adding…' : 'Add images'}
             <input type="file" accept="image/*" multiple hidden disabled={busy} onChange={(e) => { void upload(e.currentTarget.files); e.currentTarget.value = ''; }} />
           </label>
-          {connected ? <button type="button" className="sv-mmb sv-dk" onClick={() => onImport(null)} data-testid="mb-from-pinterest"><Glyph n="pin" s={13} /> From Pinterest</button> : null}
+          {connected ? <button type="button" className="sv-mmb sv-dk" onClick={() => onBrowse(null)} data-testid="mb-browse-pinterest"><Glyph n="pin" s={13} /> Browse Pinterest</button> : null}
           <button type="button" className="sv-mmb" onClick={() => setAdding(true)} data-testid="mb-add-pin"><Glyph n="link" s={13} /> Pinterest pin</button>
           <button type="button" className="sv-mmb" onClick={onPlan}><Glyph n="layout" s={13} /> Plan with this board</button>
           <button type="button" className="sv-mmb sv-ghost" aria-label="Delete board" onClick={() => { void remove(); }}><Glyph n="trash" s={13} /></button>

@@ -105,16 +105,6 @@ export const PINTEREST_SAYS: Record<string, string> = {
   rights_not_confirmed: 'Confirm the pictures are internal references for this production first.',
 };
 
-/** Why one pin could not be copied, in words. */
-export const PIN_FAILURE: Record<string, string> = {
-  no_image_found: 'Pinterest names no picture for it',
-  pin_unavailable: 'its picture is no longer on Pinterest',
-  image_too_large: 'its picture is larger than 20 MB',
-  not_an_image: 'what Pinterest sent was not a picture',
-  pinterest_refused: 'Pinterest refused to send its picture',
-  not_a_pinterest_link: 'its picture is not on Pinterest’s picture server',
-};
-
 /** What a plan save sends: every field the sheet shows (written whole), the name, and the prompt or null. */
 export interface PlanBody { fields: PlanFields; name: string | null; prompt: string | null }
 

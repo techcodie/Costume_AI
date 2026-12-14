@@ -24,7 +24,8 @@ import { ShareDialog, say, type ShareTarget } from './Dialogs';
 
 interface Folder { key: string; name: string; group: string; icon: string; hint: string; files: number; bytes: number | null; lastUsed: string | null; recent: string[] }
 interface Overview { groups: string[]; folders: Folder[]; storage: { usedBytes: number; limitBytes: number; plan: string }; ai: { generated: number; worked: number; transcripts: number; scenes: number; research: number } }
-interface Entry { id: string; name: string; source: string; bytes: number | null; at: string | null; href: string | null }
+/** `picture`: the file, when the row IS a picture kept as one — it can open in the Image workspace. */
+interface Entry { id: string; name: string; source: string; bytes: number | null; at: string | null; href: string | null; picture?: string | null }
 type Sort = 'recent' | 'name' | 'size' | 'files';
 
 /** His six folder colours (`PAL`), in his order: app/studio-commerce.css `.sv-lbc0` … `.sv-lbc5`. */
@@ -205,6 +206,7 @@ function FolderView({ folder, now, onBack }: { folder: Folder; now: number; onBa
       <button type="button" onClick={() => { void openRow(r); }}>Open</button>
       <button type="button" onClick={() => setShare({ title: r.name, subtitle: folder.name, kind: 'My Library', link: r.href ?? `/library?folder=${folder.key}` })}>Share</button>
       {folder.key === 'uploads' ? <button type="button" onClick={() => { void fileUrl(r.id).then((u) => { if ('url' in u) window.open(u.url, '_blank', 'noopener'); else say(u.error); }); }}>Download</button> : null}
+      {(r.picture ?? null) === null ? null : <button type="button" onClick={() => window.location.assign(`/image-workspace?picture=${encodeURIComponent(r.picture ?? '')}`)} data-testid="library-open-workspace">Open in Image workspace</button>}
     </span>
   );
   return (

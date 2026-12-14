@@ -299,6 +299,11 @@ export function Review({ look, character, director, review, read, reload, projec
                 <span>Add a picture of the look: a fitting photo or a render</span>
                 <input type="file" accept="image/*" className="visually-hidden" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) void keepPicture(f); }} data-testid="lrv-upload" />
               </label>
+            ) : null}
+            {teamMember ? (
+              <Link href={`/image-workspace?costume=${encodeURIComponent(current.costumeId)}`} className="room__link" data-testid="lrv-make-picture">
+                Or make one in the Image workspace: a reference, markers with notes, and generate
+              </Link>
             ) : <p className="know__hint" data-testid="lrv-no-picture">The costume team has not added a picture of this look yet.</p>}
           </div>
         ) : url === null ? (

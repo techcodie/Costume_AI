@@ -5,6 +5,8 @@
  * with `?costume=<id>` opening one) and the scenes they appear in, in script
  * order: the costume work his profile counts, kept where it always was.
  */
+import Link from 'next/link';
+
 import { CostumeEditor } from '../../../components/CostumeEditor';
 import { CharacterLooks } from '../../../components/CharacterProfileFrame';
 import { CharacterPage } from '../../../components/pc/CharacterPage';
@@ -35,7 +37,10 @@ export default async function Page({ params, searchParams }: {
           <NextFitting characterId={c.id} projectId={c.projectId} name={c.canonicalName} />
           <div className="pc-card" style={{ marginTop: 14 }} data-testid="pc-costumes">
             <h3 style={{ fontSize: 24 }}>Costumes</h3>
-            <p className="pc-mut" style={{ margin: '4px 0 10px', fontSize: 13 }}>Each costume, the scenes it is worn in, and its sheet for the tailor.</p>
+            <p className="pc-mut" style={{ margin: '4px 0 10px', fontSize: 13 }}>
+              Each costume, the scenes it is worn in, and its sheet for the tailor.{' '}
+              <Link href={`/image-workspace?character=${c.id}`} data-testid="pc-costumes-image-workspace">Design a look in the Image workspace →</Link>
+            </p>
             <CharacterLooks character={c} />
             <CostumeEditor characterId={c.id} characterName={c.canonicalName} initial={c.costumes} appearances={c.appearances} linkedCostumeId={linkedCostume} />
           </div>

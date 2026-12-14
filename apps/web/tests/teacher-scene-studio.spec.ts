@@ -7,7 +7,7 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { pageReady, seedOrg, seedWarnedScript, useSession } from './fixtures';
+import { expectBreakdown, fixturePath, pageReady, seedOrg, seedWarnedScript, useSession } from './fixtures';
 
 test('no script yet: his head, and nothing counted', async ({ page, context }) => {
   const org = await seedOrg('ss-empty');
@@ -42,4 +42,37 @@ test('a parsed script: his figures are the breakdown’s, and his box routes que
   await page.getByTestId('ss-hero').getByTestId('ss-ask').pressSequentially('what did naval officers wear in 1962');
   await page.getByTestId('ss-hero').getByTestId('ss-ask').press('Enter');
   await expect(page).toHaveURL(/\/research\?q=what%20did%20naval%20officers%20wear%20in%201962$/);
+});
+
+/*
+ * THE FIGURES FOLLOW AN UPLOAD (sir, 14 Dec: "when a script is uploaded the UI breaks"). The head is drawn on the
+ * server, and an upload happens in the browser after it: the bar went on saying "—" under a sheet of scenes. It now
+ * reads its figures again for the script the studio announces. Compared with the studio's own count, not a constant.
+ */
+test('an upload: the figures and the composer follow the new script without a reload', async ({ page, context }) => {
+  const org = await seedOrg('ss-follows-upload');
+  await useSession(context, org);
+  await page.goto('/scene');
+  await pageReady(page);
+  const hero = page.getByTestId('ss-hero');
+  const stats = hero.getByTestId('ss-stats');
+  await expect(stats).toHaveAttribute('data-script', '');
+  await expect(hero.getByTestId('ss-stat-scenes').locator('b')).toHaveText('—');
+
+  // A mark on this document: a reload would replace the document and lose it.
+  await page.evaluate(() => { Object.assign(window, { costumeNoReload: true }); });
+  await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
+  await expectBreakdown(page);
+  const count = page.getByTestId('scene-count');
+  await expect(count).toHaveText(/^\d+ scenes$/);
+  const scenes = (await count.textContent())?.replace(/ scenes$/, '') ?? '';
+  expect(Number(scenes)).toBeGreaterThan(0);
+
+  // Read again for the uploaded script: named by identity, settled, and the same count the studio shows.
+  await expect(stats).not.toHaveAttribute('data-script', '');
+  await expect(stats).toHaveAttribute('data-state', 'read');
+  await expect(hero.getByTestId('ss-stat-scenes').locator('b')).toHaveText(scenes);
+  await expect(hero.getByTestId('ss-stat-characters').locator('b')).toHaveText(/^\d+$/);
+  // Without a reload: the document that was marked before the upload is the one showing the new figures.
+  expect(await page.evaluate(() => 'costumeNoReload' in window)).toBe(true);
 });

@@ -295,36 +295,27 @@ describe('browsing', () => {
   });
 });
 
+/*
+ * A PIN IS NOT COPIED ONTO A MOODBOARD (src/moodboards/pinterest-policy.ts). The
+ * route answers 410 whatever it is sent, stores no row and asks Pinterest nothing.
+ */
 describe('adding a pin through the API', () => {
-  it('downloads only what Get Pin returned (1200x), stores the canonical link and title, and refuses a client address', async () => {
+  it('answers 410 pinterest_not_copied, stores nothing and asks Pinterest nothing, switched on or off', async () => {
     await connect();
-    const withAddress = await call('POST', `/v1/moodboards/${boardId}/images/from-pinterest?projectId=${projectId}`, userA,
-      { pinId: '7002', confirmRights: true, imageUrl: 'https://i.pinimg.com/originals/evil.png' });
-    expect(withAddress.statusCode).toBe(400);
-    expect(withAddress.body).toContain('unknown field');
-
+    const rows = async (): Promise<number> => (await owner<{ n: number }[]>`select count(*)::int as n from moodboard_images where moodboard_id = ${boardId}::uuid`)[0]?.n ?? -1;
+    const before = await rows();
     fake.hits = [];
     const res = await call('POST', `/v1/moodboards/${boardId}/images/from-pinterest?projectId=${projectId}`, userA,
       { pinId: '7002', confirmRights: true, category: 'costume' });
-    expect(res.statusCode, res.body).toBe(201);
-    expect(res.json()).toMatchObject({ image: {
-      sourceKind: 'pinterest_link', sourceUrl: 'https://www.pinterest.com/pin/7002/', sourceTitle: 'Fake pin 7002', category: 'costume',
-    } });
-    expect(fake.hits).toEqual(['api /v5/pins/7002', 'i.pinimg.com /1200x/fk/7002.png']);
-    const again = await call('POST', `/v1/moodboards/${boardId}/images/from-pinterest?projectId=${projectId}`, userA, { pinId: '7002', confirmRights: true });
-    expect(again.statusCode).toBe(200);
-    expect(again.json()).toMatchObject({ duplicate: true });
-  });
-
-  it('refuses without the rights confirmation, and is 404 when link import is switched off', async () => {
-    await connect();
-    expect((await call('POST', `/v1/moodboards/${boardId}/images/from-pinterest?projectId=${projectId}`, userA, { pinId: '7001' })).json())
-      .toMatchObject({ error: 'rights_not_confirmed' });
-    const res = await off.inject({
+    expect(res.statusCode, res.body).toBe(410);
+    expect(res.json()).toMatchObject({ error: 'pinterest_not_copied' });
+    const switchedOff = await off.inject({
       method: 'POST', url: `/v1/moodboards/${boardId}/images/from-pinterest?projectId=${projectId}`,
       headers: { authorization: `Bearer ${off.jwt.sign({ sub: userA })}`, 'x-org-id': ORG }, payload: { pinId: '7001', confirmRights: true },
     });
-    expect(res.statusCode).toBe(404);
+    expect(switchedOff.statusCode).toBe(410);
+    expect(fake.hits).toEqual([]);
+    expect(await rows()).toBe(before);
   });
 });
 
