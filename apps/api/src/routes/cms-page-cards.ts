@@ -10,8 +10,9 @@
  * And for every visitor, signed in or not (the pages that show the cards):
  *   GET    /v1/site/page-cards                the saved designs, and nothing else
  *
- * The database checks every key and value (app.page_card_design_check); the
- * admin routes need the Content module, as Menus and pages do.
+ * The database checks every key and value (app.page_card_design_check),
+ * his Sections included (0218: app.page_card_sections_check); the admin
+ * routes need the Content module, as Menus and pages do.
  */
 import type { FastifyInstance } from 'fastify';
 import type postgres from 'postgres';
@@ -20,6 +21,8 @@ import type { OrgRouteWrapper } from '../app.js';
 import { cms, cmsJson, isReply } from './cms.js';
 
 const PAGES = new Set(['shop', 'merch', 'ds', 'market', 'fl']);
+/** The longest a design may be, sections included; 0218 refuses past the same length. */
+const MAX_DESIGN = 32000;
 
 export function registerCmsPageCards(app: FastifyInstance, orgRoute: OrgRouteWrapper, sql: postgres.Sql): void {
   app.get('/v1/admin/cms/page-cards', orgRoute(async ({ tx, request, reply }) => {
@@ -32,7 +35,7 @@ export function registerCmsPageCards(app: FastifyInstance, orgRoute: OrgRouteWra
     if (!PAGES.has(page)) return reply.code(404).send({ error: 'There is no such page of cards.' });
     const b = request.body;
     const design = typeof b === 'object' && b !== null && !Array.isArray(b) ? (b as Record<string, unknown>)['design'] : undefined;
-    if (typeof design !== 'object' || design === null || Array.isArray(design) || JSON.stringify(design).length > 4000) {
+    if (typeof design !== 'object' || design === null || Array.isArray(design) || JSON.stringify(design).length > MAX_DESIGN) {
       return reply.code(400).send({ error: 'That design could not be kept.' });
     }
     const done = await cms(tx, request, reply, (sp) => sp`select app.cms_page_card_save(${page}, ${JSON.stringify(design)}::text::jsonb)`);

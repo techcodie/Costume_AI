@@ -9,7 +9,14 @@
  *     #rrggbb, a size outside his sliders, a part the page's card does not
  *     have and a key nobody draws are all refused, and nothing is kept;
  *   - an admin whose role lacks Content, and a member who is not an admin,
- *     are refused by the API.
+ *     are refused by the API;
+ *   - his Sections (0218) are kept and read back whole: the order, a band
+ *     renamed, hidden and styled, his None background, and sections of the
+ *     admin's own with every kind of thing inside; and each shape the card
+ *     could not draw is refused with nothing kept: a band the page's card does
+ *     not have, a band twice, an id made from a name, one id twice, more than
+ *     eight sections or twelve things, a thing he does not offer, text past
+ *     its length, a picture the CMS did not store, a value past his slider.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
@@ -102,6 +109,77 @@ describe('a page of cards', () => {
       expect((await as(k, 'PUT', '/v1/admin/cms/page-cards/shop', { design: { bg: '#ffffff' } })).statusCode).toBe(403);
       expect((await as(k, 'DELETE', '/v1/admin/cms/page-cards/shop')).statusCode).toBe(403);
     }
+    expect(await site()).toEqual({});
+  });
+});
+
+const SHA = 'a'.repeat(64);
+const SECTIONS = {
+  order: ['photo', 'xk3m9q2a', 'title', 'price', 'seller', 'mtm'],
+  names: { seller: 'Who makes it' },
+  hide: { mtm: true },
+  st: { seller: { bg: '#fff1d6', rad: 12, pt: 8, pb: 10 }, price: { bg: null } },
+  custom: [
+    { id: 'xk3m9q2a', name: 'Fitting note', blocks: [
+      { t: 'text', v: 'Made by {seller} in {city}', sz: 14, col: '#3b2a1a', b: true, al: 'center' },
+      { t: 'tags', v: 'Silk, Hand stitched' },
+      { t: 'btn', v: 'Message {seller}', o: true, col: '#6a4fd0' },
+      { t: 'img', img: `/api/cms-image/${SHA}`, h: 140, rad: 8 },
+      { t: 'hr' },
+      { t: 'sp', h: 16 },
+    ] },
+    { id: 'xq7w2e9r', name: 'Empty for now', blocks: [] },
+  ],
+};
+const custom = (over: Record<string, unknown>): Record<string, unknown> => ({ id: 'xk3m9q2a', name: 'Fitting note', blocks: [], ...over });
+
+describe("a card's sections (0218)", () => {
+  afterAll(async () => { await owner`delete from cms_page_card_designs`; });
+
+  it('keeps the sections whole and the site reads them back as saved', async () => {
+    const design = { tc: '#3b2a1a', sec: SECTIONS };
+    const r = await as('boss', 'PUT', '/v1/admin/cms/page-cards/shop', { design });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(await site()).toEqual({ shop: design });
+    const gigs = { sec: { order: ['title', 'photo'], hide: { actions: true } } };
+    expect((await as('boss', 'PUT', '/v1/admin/cms/page-cards/fl', { design: gigs })).statusCode).toBe(200);
+    expect((await site())['fl']).toEqual(gigs);
+    await owner`delete from cms_page_card_designs`;
+  });
+
+  it.each([
+    ['a band the Shop card does not have', 'shop', { order: ['photo', 'stats'] }, 'That order names a section this card does not have.'],
+    ['a band named twice in the order', 'market', { order: ['photo', 'title', 'photo'] }, 'That order names a section this card does not have.'],
+    ['a band of another page hidden', 'ds', { hide: { seller: true } }, 'That hides a section this card does not have.'],
+    ['a switch that is not on or off', 'shop', { hide: { mtm: 'yes' } }, 'That hides a section this card does not have.'],
+    ['a new name for a band the card does not have', 'fl', { names: { photo2: 'Picture' } }, 'A section needs a name of 40 characters or fewer.'],
+    ['a band renamed to nothing', 'shop', { names: { title: '   ' } }, 'A section needs a name of 40 characters or fewer.'],
+    ['a band name past 40 characters', 'shop', { names: { title: 'n'.repeat(41) } }, 'A section needs a name of 40 characters or fewer.'],
+    ['a background that is not #rrggbb', 'merch', { st: { photo: { bg: 'red' } } }, 'A colour is #rrggbb.'],
+    ['section roundness past his slider', 'shop', { st: { title: { rad: 31 } } }, 'Section roundness is 0 to 30.'],
+    ['space above past his slider', 'shop', { st: { title: { pt: 41 } } }, 'Space above and below is 0 to 40.'],
+    ['a style he does not offer', 'shop', { st: { title: { margin: 4 } } }, 'That styles a section in a way the card cannot draw.'],
+    ['an id made from the name', 'shop', { custom: [custom({ id: 'New section' })] }, 'A section of your own needs its own id.'],
+    ['a section with no id', 'shop', { custom: [{ name: 'Fitting note', blocks: [] }] }, 'A section of your own needs its own id.'],
+    ['one id for two sections', 'shop', { custom: [custom({}), custom({ name: 'Another' })] }, 'A section of your own needs its own id.'],
+    ['a section of yours with no name', 'shop', { custom: [custom({ name: ' ' })] }, 'A section needs a name of 40 characters or fewer.'],
+    ['a section with no list of things', 'shop', { custom: [{ id: 'xk3m9q2a', name: 'Fitting note' }] }, 'A section holds at most twelve things.'],
+    ['nine sections of your own', 'shop', { custom: Array.from({ length: 9 }, (_, i) => custom({ id: `xsec${i}aaa` })) }, 'A card has at most eight sections of your own.'],
+    ['thirteen things in one section', 'shop', { custom: [custom({ blocks: Array.from({ length: 13 }, () => ({ t: 'hr' })) })] }, 'A section holds at most twelve things.'],
+    ['a thing he does not offer', 'shop', { custom: [custom({ blocks: [{ t: 'video', v: 'x' }] })] }, 'That is not something a section holds.'],
+    ['a text line past 200 characters', 'shop', { custom: [custom({ blocks: [{ t: 'text', v: 't'.repeat(201) }] })] }, 'That text is too long for a card.'],
+    ['button words past 60 characters', 'shop', { custom: [custom({ blocks: [{ t: 'btn', v: 'b'.repeat(61) }] })] }, 'That text is too long for a card.'],
+    ['a text size past his slider', 'shop', { custom: [custom({ blocks: [{ t: 'text', v: 'Hello', sz: 40 }] })] }, 'Text size is 10 to 28.'],
+    ['a picture the CMS did not store', 'shop', { custom: [custom({ blocks: [{ t: 'img', img: 'https://elsewhere.example/p.png' }] })] }, 'A picture must be one stored in the CMS.'],
+    ['a picture height past his slider', 'shop', { custom: [custom({ blocks: [{ t: 'img', h: 300 }] })] }, 'A picture is 40 to 260 high.'],
+    ['a setting that thing does not have', 'shop', { custom: [custom({ blocks: [{ t: 'text', v: 'Hello', img: `/api/cms-image/${SHA}` }] })] }, 'That is not something a section holds.'],
+    ['a section of yours renamed through the card bands', 'shop', { custom: [custom({})], names: { xk3m9q2a: 'Renamed' } }, 'A section needs a name of 40 characters or fewer.'],
+    ['a key nobody draws', 'shop', { css: 'x' }, 'Those sections could not be kept.'],
+    ['sections that are not an object', 'shop', ['photo'], 'Those sections could not be kept.'],
+  ])('refuses %s, saying why, and keeps nothing', async (_what, page, sec, why) => {
+    const r = await as('boss', 'PUT', `/v1/admin/cms/page-cards/${page}`, { design: { sec } });
+    expect(r.statusCode, r.body).toBe(400);
+    expect((r.json() as { error: string }).error).toBe(why);
     expect(await site()).toEqual({});
   });
 });
