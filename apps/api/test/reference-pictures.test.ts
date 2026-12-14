@@ -121,12 +121,17 @@ describe('a Pinterest link, as the embed draws it', () => {
     ['https://www.pinterest.com/costumelab/period-coats/collars/', 'board', 'https://www.pinterest.com/costumelab/period-coats/'],
     ['https://www.pinterest.com/costumelab/', 'profile', 'https://www.pinterest.com/costumelab/'],
     ['https://www.pinterest.com/costumelab/_saved/', 'profile', 'https://www.pinterest.com/costumelab/'],
+    ['Check out this Pin on Pinterest https://in.pinterest.com/pin/red-coat--99360735500167749/sent/?invite_code=abc.', 'pin', 'https://www.pinterest.com/pin/99360735500167749/'],
+    ['See (www.pinterest.com/costumelab/period-coats/), please', 'board', 'https://www.pinterest.com/costumelab/period-coats/'],
   ])('%s is a %s at %s', (raw, kind, url) => {
     expect(pinterestLink(raw)).toEqual({ ok: true, kind, url });
   });
 
   it.each([
     ['https://pin.it/3xAbCd', SHORT_LINK],
+    ['Check out this Pin on Pinterest https://pin.it/3xAbCd', SHORT_LINK],
+    ['https://www.pinterest.com/pin/123/sent/more/', NOT_PINTEREST],
+    ['a coat I like', NOT_PINTEREST],
     ['https://pinterest.example.com/pin/1/', NOT_PINTEREST],
     ['https://www.pinterest.com.evil.test/pin/1/', NOT_PINTEREST],
     ['https://www.pinterest.com/search/pins/?q=coat', NOT_PINTEREST],

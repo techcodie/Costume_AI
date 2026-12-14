@@ -14,6 +14,10 @@
  *
  * A `pin.it` short link is refused with what to do instead: it is a redirect the widget cannot follow, and following
  * it ourselves would be asking Pinterest for something.
+ *
+ * Pinterest's own Share copies words around the address ("Check out this Pin … https://…"), so the first address in
+ * what was pasted is the one read. A pin's address may carry a trailing part after its id (`/pin/<id>/sent/` from a
+ * shared invitation); the id alone names the pin.
  */
 
 export type PinterestKind = 'pin' | 'board' | 'profile';
@@ -35,9 +39,17 @@ const PIN = /^(?:[a-z0-9-]{1,200}--)?([0-9]{1,25})$/i;
 export const SHORT_LINK = 'That is a pin.it short link. Open it, then copy the address from the browser (it starts with pinterest.com) and paste that here.';
 export const NOT_PINTEREST = 'Paste the address of a Pinterest pin, board or profile, such as pinterest.com/pin/… or pinterest.com/<name>/<board>/.';
 
+/** The first word of pasted text that names a Pinterest or pin.it address, without the brackets and punctuation a
+ * sentence puts around it. Text with no such word is read whole, and refused below. */
+function addressIn(pasted: string): string {
+  const words = pasted.split(/\s+/).map((w) => w.replace(/^[(\[<"']+/, '').replace(/[)\]>"',.;:!?]+$/, ''));
+  return words.find((w) => /^(?:https?:\/\/)?(?:[a-z0-9-]+\.)*(?:pinterest\.[a-z.]+|pin\.it)(?:[/?#]|$)/i.test(w)) ?? pasted;
+}
+
 export function pinterestLink(raw: unknown): PinterestLink {
-  const text = typeof raw === 'string' ? raw.trim() : '';
-  if (text === '' || text.length > 500) return { ok: false, error: NOT_PINTEREST };
+  const pasted = typeof raw === 'string' ? raw.trim() : '';
+  if (pasted === '' || pasted.length > 500) return { ok: false, error: NOT_PINTEREST };
+  const text = addressIn(pasted);
   let url: URL;
   try {
     url = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`);
@@ -53,7 +65,7 @@ export function pinterestLink(raw: unknown): PinterestLink {
   const [first, second, ...rest] = parts;
   if (first === undefined) return { ok: false, error: NOT_PINTEREST };
   if (first.toLowerCase() === 'pin') {
-    const id = second === undefined || rest.length > 0 ? null : PIN.exec(second)?.[1] ?? null;
+    const id = second === undefined || rest.length > 1 ? null : PIN.exec(second)?.[1] ?? null;
     return id === null ? { ok: false, error: NOT_PINTEREST } : { ok: true, kind: 'pin', url: `https://www.pinterest.com/pin/${id}/` };
   }
   if (!USER.test(first) || NOT_A_USER.has(first.toLowerCase())) return { ok: false, error: NOT_PINTEREST };
