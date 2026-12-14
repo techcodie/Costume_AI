@@ -113,6 +113,13 @@ test('a paid order gets its tax invoice on its own page, and the invoice prints 
   await expect(doc.getByTestId('invoice-stamp')).toHaveText('PAID');
   await expect(page.locator('[data-nav="orders"]')).toHaveClass(/cms-on/);
 
+  // His print rule: on paper only the invoice shows. (That the rule does not blank OTHER pages' print is held by
+  // the costume sheet's and the production sheet's own print tests.)
+  await page.emulateMedia({ media: 'print' });
+  await expect(doc).toBeVisible();
+  await expect(page.locator('[data-nav="orders"]')).toBeHidden();
+  await page.emulateMedia({ media: 'screen' });
+
   await page.goto('/admin/orders');
   await page.getByTestId('cms-search-or').pressSequentially(customer);
   await expect(page.locator(`[data-row="${orderId}"]`)).toContainText(number);

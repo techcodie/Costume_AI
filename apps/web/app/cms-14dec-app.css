@@ -18,5 +18,8 @@
 .cms-inv small{color:#6b665a;display:block}
 .cms-inv .cms-st{display:inline-block;border:2px solid #2fae6b;color:#2fae6b;border-radius:6px;padding:2px 10px;font:700 12px var(--cms-fm);letter-spacing:.1em;transform:rotate(-4deg);margin-top:8px}
 
-/* His print rule: only the invoice goes to paper, so "Save as PDF" makes the file. */
-@media print{body *{visibility:hidden}#invdoc,#invdoc *{visibility:visible}#invdoc{position:absolute;left:0;top:0;width:100%;box-shadow:none;padding:10px}}
+/* His print rule: only the invoice goes to paper, so "Save as PDF" makes the file.
+   Only on a page that HAS the invoice: this file loads on every page, and his bare `body *` blanked every other
+   page's print (the costume and measurement sheets printed empty). `:where` keeps the guard at zero specificity:
+   a bare `:has(#invdoc)` counts as an id and would outrank `#invdoc` itself, hiding the invoice too. */
+@media print{:where(body:has(#invdoc)) *{visibility:hidden}#invdoc,#invdoc *{visibility:visible}#invdoc{position:absolute;left:0;top:0;width:100%;box-shadow:none;padding:10px}}
