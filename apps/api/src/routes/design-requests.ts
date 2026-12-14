@@ -645,9 +645,10 @@ export function registerDesignRequests(app: FastifyInstance, orgRoute: OrgRouteW
     const [concept] = await tx<ConceptRow[]>`
       insert into design_request_concepts
         (org_id, design_request_id, storage_key, width, height, provider, model, prompt,
-         input_tokens, output_tokens, cost_usd, created_by)
+         input_tokens, output_tokens, cost_usd, created_by, sha256)
       values (${membership.orgId}::uuid, ${row.id}::uuid, ${storageKey}, 1024, 1024, ${image.provider}, ${image.model},
-              ${prompt}, ${image.inputTokens}, ${image.outputTokens}, ${image.costUsd}, ${membership.userId}::uuid)
+              ${prompt}, ${image.inputTokens}, ${image.outputTokens}, ${image.costUsd}, ${membership.userId}::uuid,
+              ${createHash('sha256').update(image.bytes).digest('hex')})
       returning id, storage_key, width, height, provider, model, prompt,
                 input_tokens, output_tokens, cost_usd, created_at`;
     if (concept === undefined) throw new Error('design request concept insert returned no row');
