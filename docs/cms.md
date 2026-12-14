@@ -64,6 +64,9 @@ Status key:
 | Proposals | `proposals` + `proposal_reads` (0168) | built |
 | Menus and pages | `cms_menu_items` (over the code's menus), `cms_pages`, `cms_banners`, `cms_notices` (0169), and the site reads them: see "The site's menus, pages, banners and announcements" below | built |
 | Profile cards | `cms_page_card_designs` (0216): one card design per site page (Shop, Movie Merchandise, Design Studio, Marketplace, Freelance gigs), and those five pages draw their cards in it: see "Profile cards (0216)" below | partly built (no Sections, no per-part editing) |
+| Page designer | `cms_pages` (0169) with 0217's `kind`, `theme` and `description`; his fourteen block kinds the site can draw, checked by `apps/api/src/cms/blocks.ts` and `app.cms_blocks_check`: see "Page designer, Content pages and Live editing (0217)" below | built |
+| Content pages | `cms_pages` whose `kind` is `article`, `lookbook` or `guide` (0217); published ones are on the site at `/p/<address>` | built |
+| Live editing | the same `cms_pages`, saved through 0217's `app.cms_page_design_save`; an "Edit this page" button on every CMS page of the site for an admin whose role has Content | built (words only) |
 | Messaging | `cms_message_templates`, `cms_messages` (0166). Email goes through the existing outbox. WhatsApp and SMS wait for a provider (question 2) | built |
 | Storage and images | every file table, the MinIO orphan scan and clean, per-studio extra quota (`subscriptions.extra_storage_gb`, 0173) | built |
 | AI usage | `usage_events` (0173: user, latency, ok) | built |
@@ -119,6 +122,24 @@ Sir's 14 December Site page, after Menus and pages. Refused by the API unless th
 - On Design Studio and Movie Merchandise, a page design's colours win over a single card's Edit card colours (`cms_card_styles`). His file does not say which should win.
 - Shop's home view draws its own rows rather than `ProductCard`, so the design shows on the store views (All, Instagram, Brands).
 - A design is a closed set of keys checked by `app.page_card_design_check`: colours are `#rrggbb`, sizes are his ranges, and no CSS is stored.
+
+## Page designer, Content pages and Live editing (0217)
+
+Sir's 14 December Page designer (`/admin/pdesign?page=<id>`, opened from Menus and pages → Design page, and from Content pages), Content pages (Our content, after Movie Merchandise) and Live editing (Site, after Profile cards). All three are refused by the API unless the admin's role has **Content**. Every write is one row in the admin audit log (`page.create`, `page.publish`, `page.draft`, `page.unpublish`, `page.delete`).
+
+**What is real.**
+- **Page designer.** His three columns: Blocks, Layers and Page on the left; the page as the site draws it in the middle, at Desktop (full width), Tablet (768 px) or Mobile (375 px); the selected block's fields on the right, with move up and down, Duplicate and Delete, and repeated items with their own up, down and remove. The page is a size container (`app/site-blocks.css`), so the tablet and phone frames lay the page out exactly as a tablet and a phone do. Undo and Redo, Preview at each screen size, Save draft (takes a published page off the site) and Publish. His Page tab keeps the title, address, search title and search description, and his Look and feel: accent, background and font (Inter, Antonio, Serif). The blocks are his heading (hero), text, image, button, image and text side by side, cards, features, quotes, gallery, questions, call to action, spacer and divider, and a grid of real records ("Cards from the site": chosen Design Studio designs or Movie Merchandise products, drawn with those pages' own cards in the Profile cards design). Pictures are uploaded to the CMS image store.
+- **Content pages.** His four figures counted from the pages (Content pages, Published, Drafts, Views as the site counted them), his table with each page's kind, and Design, Preview, Publish or Unpublish, Duplicate (a draft, `-copy` address) and Delete after "Are you sure?". "Add content page" is his wizard: a title, an address made from it when left blank, his starting layouts (Article, Lookbook, Guide, Landing, Blank), then the designer.
+- **Live editing.** `/admin/live` is his sitemap (pages grouped by the menu that opens them, then other pages, then content pages, with "Find a page") beside the page as visitors see it, at Desktop, Tablet (820 px) or Mobile (390 px), with every word on it a place to type; his bar has the unsaved changes or the status, Undo, Discard, Save draft, Publish and Form editor. On the site, every CMS page (`/p/<address>`, and About us, Innovations and the policies when a CMS page stands for them) shows an admin whose role has Content an **Edit this page** button: the page's words become places to type, a bar says how many changes are unsaved, with Undo, Discard, Save and Done. Save keeps the page published, so visitors read the new words at once. Who may edit is the API's answer (`GET /v1/admin/cms/live/pages/:id` with the reader's session); everybody else is served the page exactly as before.
+
+**Where this departs from his file**
+- His Pricing, Video, Contact form, Animated globe, Timeline, Numbers strip, Scrolling strip and Custom HTML blocks are in the palette as Coming soon and cannot be added: there are no plans to sell, no video host, nowhere for a form to send, and no figures the site keeps; and a page never stores HTML.
+- His HTML export is not offered, for the same reason. "Show in the top menu" stays in Menus and pages, which owns the menus.
+- His Testimonials are called Quotes and start empty; an empty quote, an empty heading and a picture nobody chose are not drawn on the site.
+- A grid of records asks a visitor who is not signed in to sign in, because the Design Studio library and the merchandise catalogue are read with the visitor's own account.
+- His four sample content pages, with their made-up view counts, are not added. His Landing layout has no Numbers strip. His wizard asks for a kind (article, lookbook, guide), because a content page here is one of the three.
+- A site page (kind `page`) is taken off the site by unpublishing it, never deleted; only content pages can be deleted.
+- Live editing changes words only. His in-place picture replacing, hover controls to move, copy or delete a block, his formatting bar and his "+ Page" are the Page designer's, the Form editor's and Menus and pages' jobs. A formatted text is drawn as it is and changed in the Form editor. A live save is refused when the page's sections changed since it was opened, so a stale tab cannot put an old design back. His sitemap's list of a page's sections is not drawn.
 
 ## The site's menus, pages, banners and announcements (0169)
 
