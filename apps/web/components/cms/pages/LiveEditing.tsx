@@ -17,12 +17,20 @@
  * are the Page designer's, the Form editor's and Menus and pages' jobs, each
  * of which already does them; his sitemap's list of a page's sections is not
  * drawn.
+ *
+ * SIR'S DESIGNED PAGES (0228): the Home page, About us and Innovations are
+ * drawn by the app in his own design, so a block page standing in for them
+ * would be a different page. For those, the right-hand side is the page itself
+ * in a frame (`<path>?words=edit`), and its texts are the places to type
+ * (components/site/Words.tsx); the bar here drives it by message. Saving keeps
+ * the design and changes only its words.
  */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 
 import { asBlocks, asTheme, themeStyle, type Block } from '../../../lib/site-blocks';
+import { asWords, designedPageOf, type DesignedPage, type WordsMessage } from '../../../lib/site-words';
 import { CmsBlocks, type SiteRecords } from '../../site/CmsBlocks';
 import { changesLine, holdStill, useLive } from '../../site/LiveBlocks';
 import { send, useRead } from '../api';
@@ -66,7 +74,7 @@ export function LiveEditing({ initialPage, records }: { initialPage: string | nu
   };
   const ql = q.trim().toLowerCase();
   const shown = pages.filter((p) => ql === '' || p.title.toLowerCase().includes(ql) || p.slug.toLowerCase().includes(ql));
-  const live = pages.filter((p) => p.status === 'Published').length;
+  const live = pages.filter((p) => p.status === 'Published' || designedPageOf(p.slug) !== null).length;
 
   return (
     <div className={cx('lv-wrap')} data-testid="lv">
@@ -85,7 +93,8 @@ export function LiveEditing({ initialPage, records }: { initialPage: string | nu
               {list.map((p) => (
                 <button key={p.id} type="button" className={cx(p.id === id ? 'sm-n on' : 'sm-n')} aria-current={p.id === id ? 'page' : undefined}
                   onClick={() => go(p.id)} data-testid="lv-page" data-page={p.id}>
-                  <i className={cx(p.status === 'Published' ? 'sm-d ok' : 'sm-d dr')} aria-hidden="true" />
+                  {/* A designed page is on the site whatever its CMS status: the app draws it. */}
+                  <i className={cx(p.status === 'Published' || designedPageOf(p.slug) !== null ? 'sm-d ok' : 'sm-d dr')} aria-hidden="true" />
                   <span>{p.label ?? p.title}{p.shown === false ? ' (hidden)' : ''}</span>
                 </button>
               ))}
@@ -106,6 +115,8 @@ function LivePane({ id, records, onDirty, onSaved }: { id: string; records: Site
   const [load, reload] = useRead<PageFull>(`/api/admin/cms/live/pages/${encodeURIComponent(id)}`);
   if (load.state === 'loading') return <Empty>Opening the page…</Empty>;
   if (load.state === 'refused') return <div className={cx('card')}><Note>{load.error}</Note></div>;
+  const designed = designedPageOf(load.value.slug);
+  if (designed !== null) return <DesignedLive title={load.value.title} designed={designed} onDirty={onDirty} onSaved={onSaved} />;
   return <LiveSite page={load.value} start={asBlocks(load.value.blocks)} records={records} onDirty={onDirty} onSaved={() => { onSaved(); reload(); }} />;
 }
 
@@ -157,6 +168,111 @@ function LiveSite({ page, start, records, onDirty, onSaved }: {
             {live.keyed.length === 0 ? <Empty>This page has no sections yet. Add them in the Page designer.</Empty>
               : <CmsBlocks blocks={live.keyed} site records={records} edit={live.edit} />}
           </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+interface StoredWords { words: unknown; draft: unknown; publishedAt: string | null }
+interface FrameState { changes: number; canUndo: boolean; texts: number; orphans: number }
+
+/**
+ * A designed page: the page itself, in a frame, its texts places to type. What the frame says arrives as messages
+ * (lib/site-words.ts WordsMessage), from this origin and from this frame only.
+ */
+function DesignedLive({ title, designed, onDirty, onSaved }: {
+  title: string; designed: DesignedPage; onDirty: (d: boolean) => void; onSaved: () => void;
+}): React.ReactElement {
+  const { toast } = useLayer();
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [stored, reloadStored] = useRead<StoredWords>(`/api/admin/cms/live/words/${encodeURIComponent(designed.key)}`);
+  const [dev, setDev] = useState<Dev>('d');
+  const [state, setState] = useState<FrameState | null>(null);
+  const [unavailable, setUnavailable] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const saving = useRef<'Published' | 'Draft' | null>(null);
+  const changed = (state?.changes ?? 0) > 0;
+  useEffect(() => { onDirty(changed); }, [changed, onDirty]);
+
+  const tell = useCallback((m: WordsMessage): void => {
+    frame.current?.contentWindow?.postMessage(m, window.location.origin);
+  }, []);
+
+  const store = useCallback(async (to: 'Published' | 'Draft', words: Record<string, string>): Promise<void> => {
+    const r = await send(`/api/admin/cms/live/words/${encodeURIComponent(designed.key)}`, 'PUT', { words, status: to });
+    setBusy(false);
+    if (r.error !== null) { toast(r.error); return; }
+    tell({ type: 'cms-words:saved', words });
+    toast(to === 'Published' ? 'Published. Live on the site' : 'Saved as draft');
+    reloadStored();
+    onSaved();
+  }, [designed.key, tell, toast, reloadStored, onSaved]);
+
+  useEffect(() => {
+    const onMessage = (e: MessageEvent): void => {
+      if (e.origin !== window.location.origin || e.source === null || e.source !== frame.current?.contentWindow) return;
+      const m = e.data as WordsMessage | null;
+      if (m === null || typeof m !== 'object' || !('page' in m) || m.page !== designed.key) return;
+      if (m.type === 'cms-words:state') {
+        setUnavailable(null);
+        setState({ changes: m.changes, canUndo: m.canUndo, texts: m.texts, orphans: m.orphans });
+      } else if (m.type === 'cms-words:unavailable') {
+        setUnavailable(m.reason);
+      } else if (m.type === 'cms-words:collected') {
+        const to = saving.current;
+        saving.current = null;
+        if (to === null) return;
+        if (m.empty > 0) { setBusy(false); toast('A text cannot be empty. Type its words, or Undo to put the design’s words back.'); return; }
+        void store(to, m.words);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [designed.key, store, toast]);
+
+  const save = (to: 'Published' | 'Draft'): void => {
+    if (state === null) return;
+    setBusy(true);
+    saving.current = to;
+    tell({ type: 'cms-words:collect' });
+  };
+
+  const hasDraft = stored.state === 'ok' && stored.value.draft !== null && stored.value.draft !== undefined;
+  const publishedCount = stored.state === 'ok' ? Object.keys(asWords(stored.value.words)).length : 0;
+  const ready = state !== null && unavailable === null;
+  return (
+    <>
+      <div className={cx('lv-top')}>
+        <div className={cx('lv-row')}>
+          <b style={{ font: '700 16px var(--cms-fh)', letterSpacing: '.05em', textTransform: 'uppercase' }} data-testid="lv-title">{title}</b>
+          <small className={cx('sub')} data-testid="lv-path">{designed.path}</small>
+          <div className={cx('seg')} role="group" aria-label="Screen size">
+            {([['d', 'Desktop'], ['t', 'Tablet'], ['m', 'Mobile']] as const).map(([k, name]) => (
+              <button key={k} type="button" className={dev === k ? cx('on') : undefined} aria-pressed={dev === k} onClick={() => setDev(k)} data-testid={`lv-dev-${k}`}>{name}</button>
+            ))}
+          </div>
+          <span className={cx('sp')} />
+          <span data-testid="lv-state">{state === null && unavailable === null ? <Chip t="Opening…" /> : changed ? <Chip t={changesLine(state?.changes ?? 0)} tone="a" /> : <Chip t={hasDraft ? 'Draft' : 'Published'} />}</span>
+          <Btn c="g sm" onClick={() => tell({ type: 'cms-words:undo' })} disabled={!ready || !(state?.canUndo ?? false)} testId="lv-undo">Undo</Btn>
+          <Btn c="g sm" onClick={() => tell({ type: 'cms-words:discard' })} disabled={!ready || !changed} testId="lv-discard">Discard</Btn>
+          <Btn c="g sm" onClick={() => save('Draft')} disabled={!ready || busy} testId="lv-draft">Save draft</Btn>
+          <Btn c="vi sm" onClick={() => save('Published')} disabled={!ready || busy} testId="lv-publish">Publish</Btn>
+          <a className={cx('btn g sm')} href={designed.path} target="_blank" rel="noopener" data-testid="lv-open">Open the page</a>
+        </div>
+      </div>
+      <p className={cx('lv-hint')} data-testid="lv-designed-hint">
+        This is the page itself, in its design. Click any text and type; Enter finishes a text. Links do not open while you edit.
+        {hasDraft ? ' A saved draft is shown here; visitors see the published words until you publish.' : ''}
+        {publishedCount > 0 ? ` ${publishedCount === 1 ? '1 text has' : `${publishedCount} texts have`} published words of their own.` : ''}
+        {(state?.orphans ?? 0) > 0 ? ` ${state?.orphans === 1 ? '1 saved text is' : `${state?.orphans ?? 0} saved texts are`} no longer on the page, because the design’s words for it changed; it is kept, not shown.` : ''}
+      </p>
+      {unavailable === null ? null : <div className={cx('card')} data-testid="lv-unavailable"><Note>{unavailable}</Note></div>}
+      {stored.state === 'refused' ? <div className={cx('card')}><Note>{stored.error}</Note></div> : null}
+      <div className={cx('lv-stage')}>
+        <div className={cx(`lv-site lv-${dev}`)} data-testid="lv-site" data-dev={dev} data-designed={designed.key}>
+          <iframe ref={frame} src={`${designed.path}?words=edit`} title={`${title}, as visitors see it, with its texts ready to type in`}
+            style={{ display: 'block', width: '100%', height: 'max(560px, calc(100vh - 250px))', border: 0 }} data-testid="lv-frame" />
         </div>
       </div>
     </>

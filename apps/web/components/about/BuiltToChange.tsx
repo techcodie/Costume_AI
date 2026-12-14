@@ -15,6 +15,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { CHANGES, CHANGES_LEAD, CHANGES_NOTE, IDEA_MAP } from '../../lib/about';
+import { W } from '../site/Words';
 import { PillLink } from './PillLink';
 
 const still = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -41,8 +42,8 @@ function ChangeCarousel(): React.ReactElement {
         <div className="sv-qbn-tr" style={{ transform: `translateX(-${k * 100}%)` }}>
           {CHANGES.map((c, i) => (
             <div key={c.id} className="sv-qbn-q" aria-hidden={i !== k} data-testid="about-change" data-change={c.id}>
-              <p className="sv-qbn-say">{c.text}</p>
-              <footer><b style={{ background: c.colour }}>{c.area.charAt(0)}</b>{c.area}</footer>
+              <p className="sv-qbn-say"><W s="inn.change">{c.text}</W></p>
+              <footer><b style={{ background: c.colour }}>{c.area.charAt(0)}</b><W s="inn.change">{c.area}</W></footer>
             </div>
           ))}
         </div>
@@ -52,7 +53,7 @@ function ChangeCarousel(): React.ReactElement {
         <button type="button" aria-label="Previous" onClick={() => show(k - 1)} data-testid="about-changes-prev">‹</button>
         <button type="button" aria-label="Next" onClick={() => show(k + 1)} data-testid="about-changes-next">›</button>
       </div>
-      <div className="sv-qbn-n">{CHANGES_NOTE}</div>
+      <div className="sv-qbn-n"><W s="inn.change">{CHANGES_NOTE}</W></div>
     </div>
   );
 }
@@ -62,10 +63,10 @@ export function BuiltToChange(): React.ReactElement {
     <section className="sv-qbn-w" id="ab-inn" data-testid="about-built-to-change">
       <div className="sv-qbn">
         <div>
-          <div className="sv-ab-ey">How the {IDEA_MAP.length} ideas connect</div>
-          <h2>One script in, <em>one connected studio</em> out</h2>
-          <p className="sv-ql">{CHANGES_LEAD}</p>
-          <PillLink href="/consult/ask" gold testId="about-inn-consult">Consult us</PillLink>
+          <div className="sv-ab-ey"><W s="inn.top">How the</W> {IDEA_MAP.length} <W s="inn.top">ideas connect</W></div>
+          <h2><W s="inn.top">One script in,</W> <em><W s="inn.top">one connected studio</W></em> <W s="inn.top">out</W></h2>
+          <p className="sv-ql"><W s="inn.top">{CHANGES_LEAD}</W></p>
+          <PillLink href="/consult/ask" gold testId="about-inn-consult"><W s="inn.top">Consult us</W></PillLink>
         </div>
         <ChangeCarousel />
       </div>

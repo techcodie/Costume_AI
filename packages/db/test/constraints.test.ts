@@ -13408,6 +13408,9 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['pinterest_links', 'kind', 'pinterest_links_kind_valid'],
     ['pinterest_links', 'kind', 'pinterest_links_url_canonical'],
     ['pinterest_links', 'url', 'pinterest_links_url_canonical'],
+    // 0228 · the words of sir's designed pages.
+    ['site_words', 'page', 'site_words_page_shape'],
+    ['site_words', 'words', 'site_words_words_object'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -16268,6 +16271,13 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        */
       'reference_only_pictures_sha256_shape', 'reference_only_pictures_origin_valid', 'reference_consents_version_shape',
       'pinterest_links_kind_valid', 'pinterest_links_url_canonical', 'design_request_concepts_sha256_shape',
+      /*
+       * 0228 · the words of sir's designed pages. Three.
+       * `page_shape` (the primary key) and `words_object` are over NOT NULL columns (pinned in LOAD_BEARING), so each
+       *   is total. `draft_object` is over a nullable column and opens on its own `draft IS NULL` arm (no draft). Each
+       *   has a refusal test at the end of this file.
+       */
+      'site_words_page_shape', 'site_words_words_object', 'site_words_draft_object',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
@@ -17708,5 +17718,28 @@ describe("sir's reference-only pictures (0227): the register, the portal's refus
     await expect(link('pin', 'https://www.pinterest.com/pin/99360735500167749/')()).resolves.toBeDefined();
     await expect(link('board', 'https://www.pinterest.com/costumelab/period-coats/')()).resolves.toBeDefined();
     await expect(link('profile', 'https://www.pinterest.com/costumelab/')()).resolves.toBeDefined();
+  });
+});
+
+describe("the words of sir's designed pages (0228): every CHECK refuses its bad row, by name", () => {
+  afterAll(async () => { await sql`delete from site_words where page like 'check-words-%'`; });
+
+  it('a page key that is not shaped like an address is refused by site_words_page_shape', async () => {
+    await expectCheckViolation('site_words_page_shape', () => sql`insert into site_words (page) values ('About Us')`);
+    await expectCheckViolation('site_words_page_shape', () => sql`insert into site_words (page) values ('/innovations')`);
+    await expectCheckViolation('site_words_page_shape', () => sql`insert into site_words (page) values (${`check-words-${'x'.repeat(80)}`})`);
+  });
+
+  it('published words that are not texts by key are refused by site_words_words_object', async () => {
+    await expectCheckViolation('site_words_words_object', () => sql`insert into site_words (page, words) values ('check-words-a', '["One studio"]'::jsonb)`);
+  });
+
+  it('a draft that is not texts by key is refused by site_words_draft_object', async () => {
+    await expectCheckViolation('site_words_draft_object', () => sql`insert into site_words (page, draft) values ('check-words-b', '"One studio"'::jsonb)`);
+  });
+
+  it('no draft, and a draft of texts by key, are accepted, so each refusal above is its CHECK', async () => {
+    await expect(sql`insert into site_words (page) values ('check-words-c')`).resolves.toBeDefined();
+    await expect(sql`insert into site_words (page, words, draft) values ('check-words-d', '{"inn.close.ey":"Put together"}'::jsonb, '{"inn.close.ey":"All together"}'::jsonb)`).resolves.toBeDefined();
   });
 });

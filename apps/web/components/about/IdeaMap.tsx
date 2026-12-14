@@ -18,6 +18,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { IDEA_MAP } from '../../lib/about';
+import { W } from '../site/Words';
 
 const CX = 280, CY = 240, R = 160;
 
@@ -48,7 +49,7 @@ export function IdeaMap(): React.ReactElement {
   if (n === undefined) return <section className="sv-imx" />;
   return (
     <section className="sv-imx sv-rv" id="in-map" data-testid="about-idea-map">
-      <p className="sv-imx-cap">Hover or tap an idea to see what feeds it and what it feeds.</p>
+      <p className="sv-imx-cap"><W s="inn.map">Hover or tap an idea to see what feeds it and what it feeds.</W></p>
       <div className="sv-imx-b">
         <div className="sv-imx-l">
           <svg viewBox="-50 0 660 480" role="img" aria-label={`The ${IDEA_MAP.length} ideas and how each feeds the next`}>
@@ -85,7 +86,7 @@ export function IdeaMap(): React.ReactElement {
             <div className="sv-imx-s sv-on">
               <div className="sv-imx-c" style={{ '--sv-c': n.colour } as React.CSSProperties} data-testid="about-idea-card" data-idea={n.id}>
                 <div className="sv-imx-ch"><span>{n.icon}</span><div><small>Idea {String(sel + 1).padStart(2, '0')} of {IDEA_MAP.length}</small><b>{n.title}</b></div></div>
-                <p>{n.text}</p>
+                <p><W s="inn.map">{n.text}</W></p>
                 <div className="sv-imx-kp"><div><b>{feeds.length}</b><small>feeds</small></div><div><b>{fedBy.length}</b><small>fed by</small></div></div>
                 <h5>Feeds</h5>
                 <div className="sv-imx-ch2">{feeds.length > 0 ? feeds.map(chip) : <em>It is the last step in the chain.</em>}</div>

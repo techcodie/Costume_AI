@@ -34,7 +34,9 @@
  *    through app.market_decide_booking, so the calendar strikes through real
  *    accepted days. The booker is the studio's other member, not another
  *    studio: another studio sees a listing only once it is published to every
- *    studio's marketplace, which a demo seed does not do on its own.
+ *    studio's marketplace, which a demo seed does not do on its own
+ *    (scripts/sample-catalogue.mts does, once, when an admin asks for sample
+ *    cards).
  *  - MY LIBRARY: four saves in two of his folders (Saved products, Movie
  *    collection planner), their words read from the things saved.
  *  - TAILOR REQUESTS: five more sample workshops beside tier F's, each with a

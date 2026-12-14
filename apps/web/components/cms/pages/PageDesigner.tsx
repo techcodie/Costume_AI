@@ -43,6 +43,8 @@ import { cx } from '../format';
 import { Icon } from '../icons';
 import { ConfirmBox, Modal, useLayer } from '../layer';
 import { RichField } from '../RichField';
+import { DesignedPageNote } from '../DesignedPageNote';
+import { designedPageOf } from '../../../lib/site-words';
 
 interface PageFull { id: string; title: string; slug: string; seo: string | null; status: string; kind: string; theme: unknown; description: string | null; blocks: unknown }
 interface Ed { id: string; block: Block; itemIds: string[] }
@@ -162,6 +164,8 @@ export function PageDesigner({ pageId, records }: { pageId: string; records: Sit
   }, [load]);
 
   if (load.state === 'refused') return <div className={cx('card')}><Note>{load.error}</Note></div>;
+  const designed = load.state === 'ok' ? designedPageOf(load.value.slug) : null;
+  if (designed !== null && load.state === 'ok') return <DesignedPageNote id={load.value.id} title={load.value.title} designed={designed} />;
   if (d === null) return <Empty>Opening the page…</Empty>;
 
   const changed = savedOf(d) !== saved;

@@ -38,6 +38,8 @@ import { cx } from '../format';
 import { Icon } from '../icons';
 import { useLayer } from '../layer';
 import { RichField } from '../RichField';
+import { DesignedPageNote } from '../DesignedPageNote';
+import { designedPageOf } from '../../../lib/site-words';
 
 interface PageFull { id: string; title: string; slug: string; seo: string | null; status: string; blocks: unknown }
 interface Ed { id: string; block: Block; itemIds: string[] }
@@ -103,6 +105,8 @@ export function PageEditor({ id }: { id: string }): React.ReactElement {
   }, [load]);
 
   if (load.state === 'refused') return <div className={cx('card')}><Note>{load.error}</Note></div>;
+  const designed = load.state === 'ok' ? designedPageOf(load.value.slug) : null;
+  if (designed !== null && load.state === 'ok') return <DesignedPageNote id={load.value.id} title={load.value.title} designed={designed} />;
   if (d === null) return <Empty>Opening the page…</Empty>;
 
   const setBlocks = (f: (b: Ed[]) => Ed[]): void => setD((x) => (x === null ? x : { ...x, blocks: f(x.blocks) }));

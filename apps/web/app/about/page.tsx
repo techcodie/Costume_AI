@@ -23,11 +23,17 @@
  *   - the star-cast phone's animated run (a sample actor with "5 projects · 4
  *     looks waiting"): the phone shows the panel's sign-in, which is real.
  * "239 Countries" is his headline, kept as he wrote it.
+ *
+ * Its words are sir's to change in Live editing (0228): each text is a <W>, and
+ * what was published replaces the design's own words for it, never the design.
+ * The counts beside them ("239", "16") are figures, not words, and stay.
  */
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import { AboutFrame, readAboutCare } from '../../components/about/AboutFrame';
+import { W, WordsProvider } from '../../components/site/Words';
+import { readPageWords } from '../../lib/site-words-server';
 import { CastSteps } from '../../components/about/AboutMotion';
 import { CraftWall, DotsModel, GapStrip, HomeRail, HookGlobe, IndustriesGlobe, Moves, QuestionReply } from '../../components/about/HomeParts';
 import { IdeasBanner } from '../../components/about/IdeasBanner';
@@ -48,109 +54,114 @@ const CAST_STEPS = [
   { b: 'Look reaches the cast panel', small: 'It appears with the actor’s scenes' },
   { b: 'Actor leaves notes', small: 'Pinned on the picture, for the people they choose' },
   { b: 'The look is approved', small: 'By the designer, director or producer, and the actor is told' },
-];
+].map((x) => ({ id: x.b, b: <W s="home.cast.step">{x.b}</W>, small: <W s="home.cast.step">{x.small}</W> }));
 
-export default async function AboutHome(): Promise<React.ReactElement> {
-  const { signedIn } = await readAboutCare();
+export default async function AboutHome({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }): Promise<React.ReactElement> {
+  const [words, { signedIn }] = await Promise.all([
+    readPageWords('home', (await searchParams)['words'] === 'edit'),
+    readAboutCare(),
+  ]);
   return (
     <AboutFrame current="home" title="About us">
-      <div className="sv-hm" data-testid="about-home">
-        <HomeRail />
-        <div className="sv-hm-p">
-          <div className="sv-hm-hook sv-hm-s" id="ab-home"><HookGlobe countries={HEADLINE_COUNTRIES} /></div>
-          <div className="sv-hm-grow sv-hm-s">
-            <div className="sv-hm-gw">
-              <div className="sv-hm-gwl">
-                <div className="sv-hm-eyb sv-dk">Why we are building this</div>
-                <h2 className="sv-hm-gh">Costume design,<br /><span>organised</span>,<br /><span>supported</span><br />and <span>growing</span>.</h2>
-                <p className="sv-hm-gp">Costume designers work across every film industry in the world, yet the craft has no organised home: no shared standards, no common place to be found, and little support for people who work alone. CostumeAI Studio is being built to change that, with affordable access for students and independent designers.</p>
-                <Link className="sv-btn sv-dk sv-a" href="/sign-in?tab=signup">Join the platform</Link>
+      <WordsProvider page="home" words={words.words} edit={words.mode === 'edit'} refused={words.mode === 'refused' ? words.reason : null}>
+        <div className="sv-hm" data-testid="about-home">
+          <HomeRail />
+          <div className="sv-hm-p">
+            <div className="sv-hm-hook sv-hm-s" id="ab-home"><HookGlobe countries={HEADLINE_COUNTRIES} /></div>
+            <div className="sv-hm-grow sv-hm-s">
+              <div className="sv-hm-gw">
+                <div className="sv-hm-gwl">
+                  <div className="sv-hm-eyb sv-dk"><W s="home.why">Why we are building this</W></div>
+                  <h2 className="sv-hm-gh"><W s="home.why">Costume design,</W><br /><span><W s="home.why">organised</W></span>,<br /><span><W s="home.why">supported</W></span><br /><W s="home.why">and</W> <span><W s="home.why">growing</W></span>.</h2>
+                  <p className="sv-hm-gp"><W s="home.why">Costume designers work across every film industry in the world, yet the craft has no organised home: no shared standards, no common place to be found, and little support for people who work alone. CostumeAI Studio is being built to change that, with affordable access for students and independent designers.</W></p>
+                  <Link className="sv-btn sv-dk sv-a" href="/sign-in?tab=signup"><W s="home.why">Join the platform</W></Link>
+                </div>
+                <DotsModel />
               </div>
-              <DotsModel />
+              {/* His 7 December file shows the "16 ideas" banner here as well as on Innovations. */}
+              <div className="sv-hm-ibn"><IdeasBanner /></div>
+              <GapStrip />
             </div>
-            {/* His 7 December file shows the "16 ideas" banner here as well as on Innovations. */}
-            <div className="sv-hm-ibn"><IdeasBanner /></div>
-            <GapStrip />
-          </div>
-          <div className="sv-hm-gs sv-hm-s" id="hm-globe" data-testid="about-industries">
-            <div className="sv-hm-gh">
-              <div className="sv-hm-eyb sv-dk">Every film industry</div>
-              <h2 className="sv-hm-h2s">Home to the world’s <em>costume designers</em></h2>
-              <p>From Bollywood to Hollywood, Nollywood to K-cinema. One platform, one community, every craft.</p>
+            <div className="sv-hm-gs sv-hm-s" id="hm-globe" data-testid="about-industries">
+              <div className="sv-hm-gh">
+                <div className="sv-hm-eyb sv-dk"><W s="home.globe">Every film industry</W></div>
+                <h2 className="sv-hm-h2s"><W s="home.globe">Home to the world’s</W> <em><W s="home.globe">costume designers</W></em></h2>
+                <p><W s="home.globe">From Bollywood to Hollywood, Nollywood to K-cinema. One platform, one community, every craft.</W></p>
+              </div>
+              <IndustriesGlobe />
             </div>
-            <IndustriesGlobe />
           </div>
-        </div>
 
-        <div className="sv-hm-p" id="hm-ideation">
-          <section className="sv-cph" id="hm-cast">
-            <div className="sv-cph-tx">
-              <span className="sv-cph-ey">New · the star-cast panel</span>
-              <h2>No more look books <em>on WhatsApp</em></h2>
-              <p>Every actor logs in to their own panel. They see their productions and the looks made for them, scene by scene, each with its picture. They leave notes pinned on the picture, and the people they choose are told in the app and by email.</p>
-              <ul>
-                <li>A private login for each cast member, with their productions and looks</li>
-                <li>Looks per production and scene, each with its picture</li>
-                <li>Notes pinned on the picture, for the designer, the director or whoever they choose</li>
-                <li>Every production an actor is doing with the studio, in one place on the phone</li>
-              </ul>
-              <CastSteps steps={CAST_STEPS} />
-              <Link className="sv-cph-bt sv-a" href="/about/innovations">See all {INNOVATIONS.length} ideas</Link>
-            </div>
-            <div className="sv-cph-ph">
-              <div className="sv-cpa">
-                <div className="sv-cpa-ph">
-                  <div className="sv-cpa-no" />
-                  <div className="sv-cpa-top"><div className="sv-cpa-br"><i>✦</i><div><b>COSTUMEAI STUDIO</b><small>CAST PANEL</small></div></div></div>
-                  <div className="sv-cpa-vp">
-                    <div className="sv-cpa-s sv-s-login sv-on">
-                      <div className="sv-cpa-lo">Costume<b>AI</b></div>
-                      <p>Cast login. Your looks, scene by scene.</p>
-                      <Link className="sv-cpa-bt sv-a" href="/sign-in" data-testid="about-cast-sign-in">Log in</Link>
+          <div className="sv-hm-p" id="hm-ideation">
+            <section className="sv-cph" id="hm-cast">
+              <div className="sv-cph-tx">
+                <span className="sv-cph-ey"><W s="home.cast">New · the star-cast panel</W></span>
+                <h2><W s="home.cast">No more look books</W> <em><W s="home.cast">on WhatsApp</W></em></h2>
+                <p><W s="home.cast">Every actor logs in to their own panel. They see their productions and the looks made for them, scene by scene, each with its picture. They leave notes pinned on the picture, and the people they choose are told in the app and by email.</W></p>
+                <ul>
+                  <li><W s="home.cast">A private login for each cast member, with their productions and looks</W></li>
+                  <li><W s="home.cast">Looks per production and scene, each with its picture</W></li>
+                  <li><W s="home.cast">Notes pinned on the picture, for the designer, the director or whoever they choose</W></li>
+                  <li><W s="home.cast">Every production an actor is doing with the studio, in one place on the phone</W></li>
+                </ul>
+                <CastSteps steps={CAST_STEPS} />
+                <Link className="sv-cph-bt sv-a" href="/about/innovations"><W s="home.cast">See all</W> {INNOVATIONS.length} <W s="home.cast">ideas</W></Link>
+              </div>
+              <div className="sv-cph-ph">
+                <div className="sv-cpa">
+                  <div className="sv-cpa-ph">
+                    <div className="sv-cpa-no" />
+                    <div className="sv-cpa-top"><div className="sv-cpa-br"><i>✦</i><div><b>COSTUMEAI STUDIO</b><small>CAST PANEL</small></div></div></div>
+                    <div className="sv-cpa-vp">
+                      <div className="sv-cpa-s sv-s-login sv-on">
+                        <div className="sv-cpa-lo">Costume<b>AI</b></div>
+                        <p><W s="home.cast.phone">Cast login. Your looks, scene by scene.</W></p>
+                        <Link className="sv-cpa-bt sv-a" href="/sign-in" data-testid="about-cast-sign-in"><W s="home.cast.phone">Log in</W></Link>
+                      </div>
                     </div>
                   </div>
+                  <div className="sv-cpa-cap"><W s="home.cast.phone">The cast panel’s own sign-in</W></div>
                 </div>
-                <div className="sv-cpa-cap">The cast panel’s own sign-in</div>
               </div>
+            </section>
+
+            <CraftWall rows={[[null, null, 'Built', null, null], [null, null, 'by the', null, null], [null, 'makers', null, null, null], [null, null, null, null, null]]} />
+
+            <div className="sv-hm-mvs sv-hm-s" id="hm-moves">
+              <div className="sv-hm-eyb sv-dk"><W s="home.moves">The idea, in detail</W></div>
+              <h2 className="sv-hm-h2s"><W s="home.moves">Three moves to</W> <em><W s="home.moves">organise a global craft</W></em></h2>
+              <Moves />
             </div>
-          </section>
 
-          <CraftWall rows={[[null, null, 'Built', null, null], [null, null, 'by the', null, null], [null, 'makers', null, null, null], [null, null, null, null, null]]} />
-
-          <div className="sv-hm-mvs sv-hm-s" id="hm-moves">
-            <div className="sv-hm-eyb sv-dk">The idea, in detail</div>
-            <h2 className="sv-hm-h2s">Three moves to <em>organise a global craft</em></h2>
-            <Moves />
-          </div>
-
-          <div className="sv-hm-ids sv-hm-s" data-testid="about-questions">
-            <div className="sv-hm-eyb sv-dk">Ideation</div>
-            <h2 className="sv-hm-h2s">Questions we are <em>working through</em></h2>
-            <p className="sv-hm-lede">Each card is a question we are exploring for the global costume community. Tell us what you think, with your number, and we will reply.</p>
-            <div className="sv-hm-id">
-              {OPEN_QUESTIONS.map((x, i) => {
-                const no = String(i + 1).padStart(2, '0');
-                return (
-                  <article key={x.question} className="sv-pf-c" style={{ '--sv-h': (i * 47 + 20) % 360 } as React.CSSProperties} data-testid="about-question" data-question={no}>
-                    <div className="sv-pf-top"><span className="sv-pf-im" /><div><small>Open question {no}</small><span className="sv-pf-ic">{x.icon}</span></div></div>
-                    <h3>{x.question}</h3>
-                    <p>{x.body}</p>
-                    <QuestionReply no={no} question={x.question} signedIn={signedIn} />
-                  </article>
-                );
-              })}
-            </div>
-            <div className="sv-hm-end">
-              <div><h3>One global platform for costume designers.</h3><p>Register to be part of it, or talk to us about your film or series.</p></div>
-              <div className="sv-hm-cta">
-                <Link className="sv-btn sv-gold sv-a" href="/sign-in?tab=signup" data-testid="about-end-register">Register</Link>
-                <PillLink href="/consult/ask" gold testId="about-end-consult">Consult us</PillLink>
-                <Link className="sv-btn sv-gh2 sv-a" href="/about/innovations" data-testid="about-end-innovations">See the innovations</Link>
+            <div className="sv-hm-ids sv-hm-s" data-testid="about-questions">
+              <div className="sv-hm-eyb sv-dk"><W s="home.q">Ideation</W></div>
+              <h2 className="sv-hm-h2s"><W s="home.q">Questions we are</W> <em><W s="home.q">working through</W></em></h2>
+              <p className="sv-hm-lede"><W s="home.q">Each card is a question we are exploring for the global costume community. Tell us what you think, with your number, and we will reply.</W></p>
+              <div className="sv-hm-id">
+                {OPEN_QUESTIONS.map((x, i) => {
+                  const no = String(i + 1).padStart(2, '0');
+                  return (
+                    <article key={x.question} className="sv-pf-c" style={{ '--sv-h': (i * 47 + 20) % 360 } as React.CSSProperties} data-testid="about-question" data-question={no}>
+                      <div className="sv-pf-top"><span className="sv-pf-im" /><div><small><W s="home.q">Open question</W> {no}</small><span className="sv-pf-ic">{x.icon}</span></div></div>
+                      <h3><W s="home.q">{x.question}</W></h3>
+                      <p><W s="home.q">{x.body}</W></p>
+                      <QuestionReply no={no} question={x.question} signedIn={signedIn} />
+                    </article>
+                  );
+                })}
+              </div>
+              <div className="sv-hm-end">
+                <div><h3><W s="home.end">One global platform for costume designers.</W></h3><p><W s="home.end">Register to be part of it, or talk to us about your film or series.</W></p></div>
+                <div className="sv-hm-cta">
+                  <Link className="sv-btn sv-gold sv-a" href="/sign-in?tab=signup" data-testid="about-end-register"><W s="home.end">Register</W></Link>
+                  <PillLink href="/consult/ask" gold testId="about-end-consult"><W s="home.end">Consult us</W></PillLink>
+                  <Link className="sv-btn sv-gh2 sv-a" href="/about/innovations" data-testid="about-end-innovations"><W s="home.end">See the innovations</W></Link>
+                </div>
               </div>
             </div>
           </div>
         </div>
-      </div>
+      </WordsProvider>
     </AboutFrame>
   );
 }

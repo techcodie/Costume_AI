@@ -209,9 +209,10 @@ export interface SitePage {
 
 /**
  * The coded pages a CMS page stands in for once it is published. Every page is
- * also at /p/<address>.
+ * also at /p/<address>. Sir's designed pages — the Home page, About us and
+ * Innovations — are not here: a block page never stands in for them, and their
+ * words are changed on the pages themselves (0228, lib/site-words.ts).
  */
 export const CODED_PAGE_OF: Readonly<Record<string, string>> = {
-  'about-us': '/about/us', innovations: '/about/innovations',
   terms: '/legal/terms', privacy: '/legal/privacy', cookies: '/legal/cookies', refunds: '/legal/refunds',
 };
