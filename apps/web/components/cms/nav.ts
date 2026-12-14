@@ -15,7 +15,7 @@ export type CmsKey =
   | 'designstudio' | 'merch' | 'cpages' | 'components' | 'sizes' | 'measure'
   | 'shop' | 'market' | 'orders' | 'payments'
   | 'leads' | 'consult' | 'proposals'
-  | 'menus' | 'pcards' | 'messaging'
+  | 'menus' | 'pcards' | 'live' | 'messaging'
   | 'mkov' | 'mkemail' | 'mkwa' | 'mkaud' | 'mkdesign' | 'mktpl'
   | 'storage' | 'ai' | 'logs' | 'audit' | 'settings';
 
@@ -71,6 +71,7 @@ export const NAV: [string, NavItem[]][] = [
   ['Site', [
     { k: 'menus', l: 'Menus and pages', i: 'menu' },
     { k: 'pcards', l: 'Profile cards', i: 'layers' },
+    { k: 'live', l: 'Live editing', i: 'edit' },
     { k: 'messaging', l: 'Messaging', i: 'mail' },
   ]],
   ['System', [
@@ -116,6 +117,7 @@ export const TTL: Record<CmsPageKey, [string, string, string]> = {
   proposals: ['Proposals', 'Proposals sent between users and houses', 'send'],
   menus: ['Menus and pages', 'Top menu, side menu, pages, banners and notices', 'menu'],
   pcards: ['Profile cards', 'The real card for each page, with live design tools', 'layers'],
+  live: ['Live editing', 'Open any page as visitors see it, and edit it in place', 'edit'],
   pdesign: ['Page designer', 'Design the page, then check Desktop, Tablet and Mobile', 'pen'],
   cpages: ['Content pages', 'Lookbooks, articles and guides, designed with the page designer', 'pen'],
   messaging: ['Messaging', 'WhatsApp, email and SMS templates, broadcasts and delivery', 'mail'],

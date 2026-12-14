@@ -468,8 +468,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/admin/storage', '/admin/ai', '/admin/logs',
   // Sir's 14 December CMS: the Marketing group (0215) and Profile cards (0216).
   '/admin/mkov', '/admin/mkemail', '/admin/mkwa', '/admin/mkaud', '/admin/mkdesign', '/admin/mktpl', '/admin/pcards',
-  // Sir's 14 December CMS: the Page designer and Content pages (0217).
-  '/admin/pdesign', '/admin/cpages',
+  // Sir's 14 December CMS: the Page designer and Content pages (0217), and Live editing.
+  '/admin/pdesign', '/admin/cpages', '/admin/live',
   // Payments, complete (0192): the studio's wallet, seats and payments, and the CMS's payouts and prices.
   '/payments', '/admin/payments',
   // Sir's CMS, what the studio sees of it: the Design Studio library (0167) and the platform's merchandise shop (0168).

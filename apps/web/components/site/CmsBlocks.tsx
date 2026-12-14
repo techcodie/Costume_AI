@@ -21,6 +21,11 @@
  * in the card design saved for that page (Profile cards). The records are read
  * as the visitor reads those pages, so a visitor who is not signed in is asked
  * to sign in rather than shown them.
+ *
+ * Live editing (components/site/LiveBlocks.tsx) draws the same sections with
+ * each word field as a place to type (`edit`): a button is then a label, and a
+ * formatted text is drawn as it is and changed in the Form editor. Without
+ * `edit` nothing here is drawn differently.
  */
 import '../../app/site-blocks.css';
 
@@ -47,6 +52,14 @@ export interface SiteRecords {
   cards: Partial<Record<RecordsOf, PageCardDesign | null>>;
   signIn: string | null;
 }
+
+/**
+ * Live editing: a word field drawn as a place to type. `at` names the field by
+ * identity: `<section key>|<field>`, or `<section key>|<item key>|<field>` for
+ * a card's, question's, feature's, quote's or picture's own field.
+ */
+export type LiveEdit = (at: string, text: string, multi: boolean) => React.ReactNode;
+const say = (e: LiveEdit | undefined, at: string, text: string, multi = false): React.ReactNode => (e === undefined ? text : e(at, text, multi));
 
 /** One section with the keys it is drawn under: the editor's own ids (sections move), or its place on a page that does not change. */
 export interface KeyedBlock { key: string; block: Block; itemKeys: readonly string[] }
@@ -103,25 +116,36 @@ function RichText({ doc, site }: { doc: RichDoc; site: boolean }): React.ReactEl
  * A long text: its formatting when it has any, else its plain words — as `Lines`, or as the one paragraph a
  * card's text and an answer have always been drawn as (`single`).
  */
-function LongText({ text, rich, site, single, style }: { text: string; rich: RichDoc | undefined; site: boolean; single?: boolean; style?: React.CSSProperties }): React.ReactElement {
-  if (rich !== undefined) return style === undefined ? <RichText doc={rich} site={site} /> : <div style={style}><RichText doc={rich} site={site} /></div>;
+function LongText({ text, rich, site, single, style, e, at }: {
+  text: string; rich: RichDoc | undefined; site: boolean; single?: boolean; style?: React.CSSProperties; e?: LiveEdit; at?: string;
+}): React.ReactElement {
+  if (rich !== undefined) {
+    const drawn = style === undefined ? <RichText doc={rich} site={site} /> : <div style={style}><RichText doc={rich} site={site} /></div>;
+    return e === undefined ? drawn : <div data-live-locked="" title="Formatted text is changed in the Form editor.">{drawn}</div>;
+  }
+  if (e !== undefined && at !== undefined) return single === true ? <p style={style}>{e(at, text, false)}</p> : <>{e(at, text, true)}</>;
   return single === true ? <p style={style}>{text}</p> : <Lines text={text} />;
 }
+
+/** Plain lines of words, or in live editing one place to type them. */
+const Words = ({ text, e, at }: { text: string; e?: LiveEdit; at: string }): React.ReactElement => (e === undefined ? <Lines text={text} /> : <>{e(at, text, true)}</>);
 
 function Picture({ src, alt, site }: { src: string; alt: string; site: boolean }): React.ReactElement | null {
   if (src !== '') return <img src={src} alt={alt} />;
   return site ? null : <div className={cx('pv-ph')}><Icon n="image" s={34} /></div>;
 }
 
-function Button({ label, link, site }: { label: string; link: string; site: boolean }): React.ReactElement | null {
+function Button({ label, link, site, e, at }: { label: string; link: string; site: boolean; e?: LiveEdit; at?: string }): React.ReactElement | null {
   if (label === '') return null;
+  if (e !== undefined && at !== undefined) return <span className={cx('pv-btn')}>{e(at, label, false)}</span>;
   if (!site || link === '') return <span className={cx('pv-btn')}>{label}</span>;
   return link.startsWith('/') && !link.startsWith('//')
     ? <Link className={cx('pv-btn')} href={link} data-testid="cms-page-button">{label}</Link>
     : <a className={cx('pv-btn')} href={link} data-testid="cms-page-button">{label}</a>;
 }
 
-const Heading = ({ text, site }: { text: string; site: boolean }): React.ReactElement | null => (site && text === '' ? null : <h2>{text}</h2>);
+const Heading = ({ text, site, e, at }: { text: string; site: boolean; e?: LiveEdit; at?: string }): React.ReactElement | null =>
+  (site && text === '' ? null : <h2>{e !== undefined && at !== undefined ? e(at, text, false) : text}</h2>);
 
 /** The chosen records, in the order chosen, found by id; a record no longer published is simply not among them. */
 function chosen<T extends { id: string }>(ids: readonly string[], list: readonly T[]): T[] {
@@ -150,27 +174,30 @@ function Records({ b, records, site }: { b: Extract<Block, { t: 'records' }>; re
 }
 
 /** One of his designer's eight sections (0217). */
-function Designed({ k, b, itemKeys, site, records }: { k: string; b: Block; itemKeys: readonly string[]; site: boolean; records: SiteRecords | undefined }): React.ReactElement | null {
+function Designed({ k, b, itemKeys, site, records, e }: {
+  k: string; b: Block; itemKeys: readonly string[]; site: boolean; records: SiteRecords | undefined; e: LiveEdit | undefined;
+}): React.ReactElement | null {
   const ik = (j: number): string => itemKeys[j] ?? `${k}-${j}`;
+  const at = (f: string, item?: string): string => (item === undefined ? `${k}|${f}` : `${k}|${item}|${f}`);
   switch (b.t) {
     case 'button':
       if (site && b.label === '') return null;
-      return <section className={cx('pg-btnrow')} style={{ textAlign: b.align }} data-block="button"><Button label={b.label} link={b.link} site={site} /></section>;
+      return <section className={cx('pg-btnrow')} style={{ textAlign: b.align }} data-block="button"><Button label={b.label} link={b.link} site={site} e={e} at={at('label')} /></section>;
     case 'split':
       return (
         <section className={cx(b.side === 'left' ? 'pg-split pg-flip' : 'pg-split')} data-block="split">
-          <div><Heading text={b.h} site={site} /><Lines text={b.body} /><Button label={b.btn} link={b.link} site={site} /></div>
+          <div><Heading text={b.h} site={site} e={e} at={at('h')} /><Words text={b.body} e={e} at={at('body')} /><Button label={b.btn} link={b.link} site={site} e={e} at={at('btn')} /></div>
           <Picture src={b.img} alt={b.h} site={site} />
         </section>
       );
     case 'features':
       return (
         <section data-block="features">
-          <Heading text={b.h} site={site} />
-          {b.sub === '' ? null : <p className={cx('pg-lead')}>{b.sub}</p>}
+          <Heading text={b.h} site={site} e={e} at={at('h')} />
+          {b.sub === '' ? null : <p className={cx('pg-lead')}>{say(e, at('sub'), b.sub)}</p>}
           <div className={cx('pg-grid')}>
             {b.items.map((f, j) => (
-              <div key={ik(j)} className={cx('pg-ft')}>{f.icon === '' ? null : <i>{f.icon}</i>}<b>{f.title}</b><p>{f.text}</p></div>
+              <div key={ik(j)} className={cx('pg-ft')}>{f.icon === '' ? null : <i>{f.icon}</i>}<b>{say(e, at('title', ik(j)), f.title)}</b><p>{say(e, at('text', ik(j)), f.text)}</p></div>
             ))}
           </div>
         </section>
@@ -180,12 +207,12 @@ function Designed({ k, b, itemKeys, site, records }: { k: string; b: Block; item
       if (site && shown.length === 0) return null;
       return (
         <section data-block="quotes">
-          <Heading text={b.h} site={site} />
+          <Heading text={b.h} site={site} e={e} at={at('h')} />
           <div className={cx('pg-grid pg-two')}>
             {shown.map(({ q, key }) => (
               <blockquote key={key} className={cx('pg-q')}>
-                <p>{q.q === '' ? 'Write the quote here.' : `“${q.q}”`}</p>
-                <footer><b>{q.name}</b>{q.role === '' ? null : ` ${q.role}`}</footer>
+                <p>{e !== undefined ? <>“{e(at('q', key), q.q, false)}”</> : q.q === '' ? 'Write the quote here.' : `“${q.q}”`}</p>
+                <footer><b>{say(e, at('name', key), q.name)}</b>{q.role === '' ? null : <>{' '}{say(e, at('role', key), q.role)}</>}</footer>
               </blockquote>
             ))}
           </div>
@@ -197,10 +224,10 @@ function Designed({ k, b, itemKeys, site, records }: { k: string; b: Block; item
       if (site && shown.length === 0) return null;
       return (
         <section data-block="gallery">
-          <Heading text={b.h} site={site} />
+          <Heading text={b.h} site={site} e={e} at={at('h')} />
           <div className={cx('pg-grid pg-gal')}>
             {shown.map(({ g, key }) => (
-              <figure key={key}><Picture src={g.img} alt={g.cap} site={site} />{g.cap === '' ? null : <figcaption>{g.cap}</figcaption>}</figure>
+              <figure key={key}><Picture src={g.img} alt={g.cap} site={site} />{g.cap === '' ? null : <figcaption>{say(e, at('cap', key), g.cap)}</figcaption>}</figure>
             ))}
           </div>
         </section>
@@ -211,66 +238,82 @@ function Designed({ k, b, itemKeys, site, records }: { k: string; b: Block; item
     case 'divider':
       return <hr className={cx('pg-hr')} data-block="divider" />;
     case 'records':
-      return <section data-block="records" data-of={b.of}><Heading text={b.h} site={site} /><Records b={b} records={records} site={site} /></section>;
+      return <section data-block="records" data-of={b.of}><Heading text={b.h} site={site} e={e} at={at('h')} /><Records b={b} records={records} site={site} /></section>;
     default:
       return null;
   }
 }
 
-export function CmsBlocks({ blocks, site, records }: { blocks: readonly KeyedBlock[]; site: boolean; records?: SiteRecords }): React.ReactElement {
+export function CmsBlocks({ blocks, site, records, edit }: { blocks: readonly KeyedBlock[]; site: boolean; records?: SiteRecords; edit?: LiveEdit }): React.ReactElement {
+  const e = edit;
   return (
     <>
       {blocks.map(({ key, block: b, itemKeys }) => {
+        const at = (f: string, item?: string): string => (item === undefined ? `${key}|${f}` : `${key}|${item}|${f}`);
         if (b.t === 'hero') {
           return (
             <section key={key} className={cx(site && b.img === '' ? 'pv-hero noimg' : 'pv-hero')} data-block="hero">
               {/* On the site the hero's title is the page's; in the page editor's preview the editor's title is, so there it
                   is an h2 drawn the same (one h1 a page; the UI sweep, 9 December 2026). */}
-              <div>{site ? <h1>{b.title}</h1> : <h2 data-hero="">{b.title}</h2>}<LongText text={b.sub} rich={b.subRich} site={site} /><Button label={b.btn} link={b.link} site={site} /></div>
+              <div>
+                {site ? <h1>{say(e, at('title'), b.title)}</h1> : <h2 data-hero="">{say(e, at('title'), b.title)}</h2>}
+                <LongText text={b.sub} rich={b.subRich} site={site} e={e} at={at('sub')} /><Button label={b.btn} link={b.link} site={site} e={e} at={at('btn')} />
+              </div>
               <Picture src={b.img} alt="" site={site} />
             </section>
           );
         }
-        if (b.t === 'text') return <section key={key} data-block="text"><Heading text={b.h} site={site} /><LongText text={b.body} rich={b.bodyRich} site={site} /></section>;
+        if (b.t === 'text') {
+          return <section key={key} data-block="text"><Heading text={b.h} site={site} e={e} at={at('h')} /><LongText text={b.body} rich={b.bodyRich} site={site} e={e} at={at('body')} /></section>;
+        }
         if (b.t === 'image') {
           if (site && b.img === '' && b.cap === '') return null;
           return (
             <figure key={key} data-block="image">
               <Picture src={b.img} alt={b.cap} site={site} />
-              <p style={{ textAlign: 'center', marginTop: 6, fontSize: 11.5 }}>{b.cap}</p>
+              <p style={{ textAlign: 'center', marginTop: 6, fontSize: 11.5 }}>{say(e, at('cap'), b.cap)}</p>
             </figure>
           );
         }
         if (b.t === 'cards') {
           return (
             <section key={key} data-block="cards">
-              <Heading text={b.h} site={site} />
+              <Heading text={b.h} site={site} e={e} at={at('h')} />
               <div className={cx('pv-g')}>
-                {b.items.map((c, j) => (
-                  <div key={itemKeys[j] ?? `${key}-${j}`} className={cx('pv-c')}>
-                    <Picture src={c.img} alt={c.title} site={site} /><small>{c.tag}</small><b>{c.title}</b><LongText text={c.text} rich={c.textRich} site={site} single />
-                  </div>
-                ))}
+                {b.items.map((c, j) => {
+                  const ik = itemKeys[j] ?? `${key}-${j}`;
+                  return (
+                    <div key={ik} className={cx('pv-c')}>
+                      <Picture src={c.img} alt={c.title} site={site} /><small>{say(e, at('tag', ik), c.tag)}</small><b>{say(e, at('title', ik), c.title)}</b>
+                      <LongText text={c.text} rich={c.textRich} site={site} single e={e} at={at('text', ik)} />
+                    </div>
+                  );
+                })}
               </div>
             </section>
           );
         }
         if (b.t !== 'faq' && b.t !== 'cta') {
-          return <Designed key={key} k={key} b={b} itemKeys={itemKeys} site={site} records={records} />;
+          return <Designed key={key} k={key} b={b} itemKeys={itemKeys} site={site} records={records} e={e} />;
         }
         if (b.t === 'faq') {
           return (
             <section key={key} data-block="faq">
-              <Heading text={b.h} site={site} />
-              {b.items.map((c, j) => (
-                <details key={itemKeys[j] ?? `${key}-${j}`} open><summary>{c.q}</summary><LongText text={c.a} rich={c.aRich} site={site} single style={{ marginTop: 6 }} /></details>
-              ))}
+              <Heading text={b.h} site={site} e={e} at={at('h')} />
+              {b.items.map((c, j) => {
+                const ik = itemKeys[j] ?? `${key}-${j}`;
+                return (
+                  <details key={ik} open>
+                    <summary>{say(e, at('q', ik), c.q)}</summary><LongText text={c.a} rich={c.aRich} site={site} single style={{ marginTop: 6 }} e={e} at={at('a', ik)} />
+                  </details>
+                );
+              })}
             </section>
           );
         }
         return (
           <section key={key} className={cx('pv-cta')} data-block="cta">
-            <Heading text={b.h} site={site} /><Button label={b.btn} link={b.link} site={site} />
+            <Heading text={b.h} site={site} e={e} at={at('h')} /><Button label={b.btn} link={b.link} site={site} e={e} at={at('btn')} />
           </section>
         );
       })}
