@@ -1,0 +1,74 @@
+/*
+ * REFERENCE PICTURES (sir, 14 December 2026; 0227): the consent form, the watermark, saving turned off, and Pinterest
+ * shown by Pinterest. components/ReferencePictures.tsx, PinterestLinks.tsx, PinterestEmbed.tsx.
+ */
+
+/* ── the guard ── */
+/* No stacking context of its own: a dialog opened inside (fixed, z-index 1200 and up) must still rise above the app's
+   sidebar and top bar, which sit outside. */
+.ref-guard { position: relative; }
+.ref-guard img, .ref-guard canvas, .ref-guard video {
+  -webkit-user-select: none; user-select: none; -webkit-user-drag: none; -webkit-touch-callout: none;
+}
+/* The watermark: faint, tiled, and never in the way of a click. It sits beside a picture inside designs that style
+   every span of a card (sir's `.sv-mbsel span`, `.sv-mbc-c span`), so its box is pinned against those rules. */
+.ref-guard .ref-mark {
+  position: absolute !important; inset: 0 !important; width: auto !important; height: auto !important; margin: 0 !important;
+  padding: 0 !important; border: 0 !important; z-index: 30; pointer-events: none; background-repeat: repeat; border-radius: inherit;
+}
+/* The page's mark lies over the whole screen, above every dialog (the highest is 100000), so a picture opened in one
+   is marked too. It never takes a click. */
+.ref-guard .ref-mark.ref-mark--page { position: fixed !important; z-index: 100001; border-radius: 0; }
+.ref-pic { position: relative; display: block; width: 100%; height: 100%; }
+/* Blurred while the window is not in front, while the screenshot keys are held, and for a moment after Print Screen. */
+.ref-guard[data-veiled="true"] img, .ref-guard[data-veiled="true"] canvas, .ref-guard[data-veiled="true"] video { filter: blur(28px); }
+.ref-guard__notice {
+  position: fixed; left: 50%; bottom: 24px; z-index: 1002; transform: translateX(-50%); margin: 0;
+  padding: 10px 16px; border-radius: 10px; background: var(--ink); color: var(--surface); font-size: 13px; font-weight: 600;
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--ink) 30%, transparent);
+}
+@media print {
+  .ref-guard[data-ref-guard="hide"] img, .ref-guard[data-ref-guard="hide"] canvas, .ref-guard[data-ref-guard="hide"] video { visibility: hidden !important; }
+  .ref-guard[data-ref-guard="hide"]::before { content: "Reference pictures are not printed."; display: block; margin: 0 0 8pt; font: 600 11pt system-ui, sans-serif; }
+  .ref-mark { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .ref-guard__notice, .ref-consent { display: none !important; }
+}
+
+/* ── the consent form ── */
+.ref-consent {
+  position: fixed; inset: 0; z-index: 1001; display: grid; place-items: center; padding: 20px;
+  background: color-mix(in srgb, var(--ink) 55%, transparent);
+}
+.ref-consent__card {
+  width: min(560px, 100%); max-height: calc(100vh - 40px); overflow: auto; padding: 24px 26px;
+  border-radius: 16px; background: var(--surface); color: var(--ink); border: 1px solid var(--rule);
+  box-shadow: 0 24px 60px color-mix(in srgb, var(--ink) 35%, transparent);
+}
+.ref-consent__card h2 { margin: 0 0 12px; font-size: 20px; }
+.ref-consent__card ul { margin: 0 0 16px; padding-left: 20px; color: var(--ink-body); line-height: 1.5; }
+.ref-consent__card li + li { margin-top: 8px; }
+.ref-consent__agree { display: flex; gap: 10px; align-items: flex-start; font-weight: 600; cursor: pointer; }
+.ref-consent__agree input { margin-top: 3px; }
+.ref-consent__error { margin: 12px 0 0; color: var(--warn-ink); }
+.ref-consent__actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
+
+/* ── Pinterest, shown by Pinterest ── */
+.pinlinks { display: grid; gap: 12px; }
+.pinlinks__head h2 { margin: 0 0 4px; font-size: 18px; }
+.pinlinks__head p, .pinlinks__note { margin: 0; color: var(--ink-muted); font-size: 13px; }
+.pinlinks__add { display: flex; gap: 8px; flex-wrap: wrap; }
+.pinlinks__add input {
+  flex: 1 1 280px; min-width: 0; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--rule-strong);
+  background: var(--surface); color: var(--ink); font: inherit;
+}
+.pinlinks__error { margin: 0; color: var(--warn-ink); }
+.pinlinks__empty { margin: 0; color: var(--ink-muted); }
+.pinlinks__list { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); align-items: start; }
+.pinlinks__item--board, .pinlinks__item--profile { grid-column: 1 / -1; }
+.pinlinks__item { border: 1px solid var(--rule); border-radius: 14px; background: var(--surface); padding: 10px; }
+.pinlinks__bar { display: flex; gap: 12px; align-items: baseline; margin: 0 0 8px; font-size: 13px; }
+.pinlinks__bar a { color: var(--accent); }
+.pinlinks__remove { margin-left: auto; border: 0; background: none; color: var(--ink-muted); cursor: pointer; font: inherit; }
+.pinlinks__remove:hover { color: var(--warn-ink); }
+.pin-embed { width: 100%; min-height: 60px; }
+.pin-embed iframe { display: block; width: 100%; border: 0; background: transparent; }

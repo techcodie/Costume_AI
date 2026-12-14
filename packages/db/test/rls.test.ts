@@ -245,6 +245,8 @@ describe('the enforcement flags themselves', () => {
       marketing_contacts: 'email', marketing_lists: 'source', marketing_tags: 'applies_to',
       marketing_audiences: 'kind', marketing_templates: 'kind', marketing_campaigns: 'channel',
       cms_page_card_designs: 'page',
+      // 0227 · the reference-only register: written and read only by 0227's triggers, never by the app role.
+      reference_only_pictures: 'sha256',
     };
     const TWO_PARTY: Record<string, [string, string]> = {
       lead_applications: ['poster_org_id', 'applicant_org_id'],

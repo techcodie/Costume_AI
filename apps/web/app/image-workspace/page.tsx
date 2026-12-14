@@ -11,6 +11,7 @@
 import { ImageWorkspace } from '../../components/ImageWorkspace';
 import type { LookFor } from '../../components/ImageWorkspaceLook';
 import { PageShell } from '../../components/PageShell';
+import { ReferencePictures } from '../../components/ReferencePictures';
 import { NoSession } from '../../components/StatePanels';
 import { readSession } from '../../lib/proxy';
 
@@ -36,7 +37,9 @@ export default async function ImageWorkspacePage({ searchParams }: {
   if (session === null) return <PageShell active="image-workspace" title={title} crumb="Not signed in"><NoSession /></PageShell>;
   return (
     <PageShell active="image-workspace" title={title} crumb="Reference, markers, prompt">
-      <ImageWorkspace orgId={session.orgId} {...(prompt === undefined ? {} : { initialPrompt: prompt })} startPicture={startPicture} lookFor={lookFor} />
+      <ReferencePictures>
+        <ImageWorkspace orgId={session.orgId} {...(prompt === undefined ? {} : { initialPrompt: prompt })} startPicture={startPicture} lookFor={lookFor} />
+      </ReferencePictures>
     </PageShell>
   );
 }

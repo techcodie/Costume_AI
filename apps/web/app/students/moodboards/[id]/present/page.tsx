@@ -22,6 +22,7 @@ import {
 import { apiFetch, readSession, unreadable } from '../../../../../lib/proxy';
 import { NoSession, ApiUnreachable } from '../../../../../components/StatePanels';
 import { PresentToolbar } from './PresentToolbar';
+import { ReferencePictures } from '../../../../../components/ReferencePictures';
 
 export const dynamic = 'force-dynamic';
 
@@ -81,6 +82,8 @@ export default async function PresentStudyBoard(
   const marks = board.images.reduce((n, image) => n + image.annotations.length, 0);
 
   return (
+    // 0227 · a sheet to hand in: it prints its pictures, with the reference watermark on them.
+    <ReferencePictures print="marked">
     <main className="print-sheet study-sheet" data-testid="study-sheet" data-board-id={board.id}>
       <PresentToolbar boardId={board.id} />
 
@@ -174,5 +177,6 @@ export default async function PresentStudyBoard(
 
       <footer className="print-sheet__footer">Printed from Costume AI on {printedOn}.</footer>
     </main>
+    </ReferencePictures>
   );
 }
