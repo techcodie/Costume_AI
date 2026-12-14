@@ -70,7 +70,7 @@ describe('the sidebar is sir’s, item for item', () => {
   });
 
   it('every item of his that shows a figure shows one here', () => {
-    const counted = new Set(NAV.flatMap(([, items]) => items.filter((i) => i.count === true).map((i) => i.k)));
+    const counted = new Set<string>(NAV.flatMap(([, items]) => items.filter((i) => i.count === true).map((i) => i.k)));
     expect(SIRS_FIGURES.filter((k) => !counted.has(k))).toEqual([]);
   });
 
