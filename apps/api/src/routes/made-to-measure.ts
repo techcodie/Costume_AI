@@ -34,7 +34,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import type { Membership, OrgTx } from '../org-context.js';
-import { pinEmbedUrl } from '../moodboards/pinterest-url.js';
+import { pinEmbedUrl, pinterestLinkFollowing, shortLinkCode, type ShortLinkResolver } from '../moodboards/pinterest-url.js';
 import { imageModelLabel } from './image-generations.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -298,7 +298,7 @@ async function boardTags(tx: OrgTx, b: Record<string, unknown>, partial: boolean
   return { ok: true, value: out };
 }
 
-export function registerMadeToMeasure(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
+export function registerMadeToMeasure(app: FastifyInstance, orgRoute: OrgRouteWrapper, followShortLink: ShortLinkResolver): void {
   app.get('/v1/made-to-measure', orgRoute(async ({ tx }) => {
     const rows = await tx.unsafe<Row[]>(`
       select pc.id as client_id, pc.name, pc.note, p.client_id as has_profile, ${PROFILE_SELECT},
@@ -476,7 +476,10 @@ export function registerMadeToMeasure(app: FastifyInstance, orgRoute: OrgRouteWr
       const raw = typeof b['pinUrl'] === 'string' ? b['pinUrl'].trim() : '';
       if (!PIN_URL.test(raw) || raw.length > 500) return reply.code(400).send({ error: 'Paste a Pinterest link: https://pin.it/… or pinterest.com/pin/…' });
       if (b['consent'] !== true) return reply.code(400).send({ error: 'Say the picture belongs to its creator on Pinterest and is kept as an internal reference.' });
-      pinUrl = raw;
+      // A pin.it link is kept as the pin it leads to, so Pinterest's embed can draw it; one that leads elsewhere, or
+      // nowhere, is kept as pasted and said in words.
+      const followed = shortLinkCode(raw) === null ? null : await pinterestLinkFollowing(raw, followShortLink);
+      pinUrl = followed?.ok === true && followed.kind === 'pin' ? followed.url : raw;
     }
     const category = b['category'] ?? 'other';
     if (!(CATEGORIES as readonly unknown[]).includes(category)) return reply.code(400).send({ error: `category is one of ${CATEGORIES.join(', ')}` });
