@@ -20,7 +20,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import type { Membership } from '../org-context.js';
-import { pinterestLink } from '../moodboards/pinterest-url.js';
+import { pinterestLinkFollowing, type ShortLinkResolver } from '../moodboards/pinterest-url.js';
 
 /** The date the consent form's words were written. Keep in step with apps/web/components/ReferenceConsent.tsx. */
 export const REFERENCE_CONSENT_VERSION = '2026-12-14';
@@ -34,7 +34,7 @@ const linkJson = (l: LinkRow, me: string) => ({
   id: l.id, kind: l.kind, url: l.url, mine: l.added_by === me, createdAt: new Date(l.created_at).toISOString(),
 });
 
-export function registerReferencePictures(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
+export function registerReferencePictures(app: FastifyInstance, orgRoute: OrgRouteWrapper, followShortLink: ShortLinkResolver): void {
   app.get('/v1/reference-consent', orgRoute(async ({ tx, membership }) => {
     const [row] = await tx<{ accepted_at: Date }[]>`
       select accepted_at from reference_consents
@@ -81,7 +81,8 @@ export function registerReferencePictures(app: FastifyInstance, orgRoute: OrgRou
 
   app.post('/v1/pinterest-links', orgRoute(async ({ tx, membership, request, reply }) => {
     const b = (request.body ?? {}) as Record<string, unknown>;
-    const link = pinterestLink(b['url']);
+    // A pin.it link — what Pinterest's phone app copies — is followed to the pin or board it names.
+    const link = await pinterestLinkFollowing(b['url'], followShortLink);
     if (!link.ok) return reply.code(400).send({ error: link.error });
     const board = b['board'] ?? null;
     if (board !== null) {

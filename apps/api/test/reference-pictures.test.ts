@@ -12,7 +12,9 @@ import postgres from 'postgres';
 import { migrate, resetSchema } from '@costume/db';
 
 import { buildServer } from '../src/app.js';
-import { NOT_PINTEREST, pinterestLink, SHORT_LINK } from '../src/moodboards/pinterest-url.js';
+import { NOT_PINTEREST, pinterestLink, resolveShortLink, SHORT_LINK, shortLinkCode } from '../src/moodboards/pinterest-url.js';
+import { defaultNetDeps } from '../src/moodboards/link-import/net.js';
+import { startFake, type FakeServer } from './fake-pinterest.js';
 import { REFERENCE_CONSENT_VERSION } from '../src/routes/reference-pictures.js';
 import { createS3Storage, storageKeyFor } from '../src/storage.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
@@ -48,6 +50,20 @@ const onMoodboard = (digest: string) => owner`
   insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
   values (${STUDIO}, ${board}::uuid, ${`orgs/${STUDIO}/projects/${project}/${digest}`}, ${digest}, 10, 'image/png', ${users['designer']?.id ?? ''}::uuid)`;
 
+/** pin.it codes as these tests play them: where each one leads, as Pinterest's shortener answers. */
+const SHORT: Record<string, string> = {
+  P4242: 'https://www.pinterest.com/pin/4242/sent/?invite_code=x&sender=y',
+  P5151: 'https://www.pinterest.com/pin/5151/',
+  Brd1: 'https://in.pinterest.com/costume_maker/long-capes/?invite_code=abc',
+  '3xAbCd': 'https://www.pinterest.com/',
+};
+const asked: string[] = [];
+async function follow(code: string): Promise<string | null> {
+  asked.push(code);
+  if (code === 'Boom') throw new Error('Pinterest did not answer');
+  return SHORT[code] ?? null;
+}
+
 beforeAll(async () => {
   await resetSchema(OWNER_URL);
   await migrate(OWNER_URL);
@@ -68,7 +84,7 @@ beforeAll(async () => {
     values (${STUDIO}, ${project}, 'VESNA', 'Vesna') returning id`);
   board = await one(owner<{ id: string }[]>`insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
     values (${STUDIO}, ${project}, 'character', ${character}::uuid, 'Vesna', ${users['designer']?.id ?? ''}::uuid) returning id`);
-  app = await buildServer({ databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 2, storage: TEST_STORAGE, throttle: { trustedProxyHops: 0 }, publicUrl: 'https://studio.example' });
+  app = await buildServer({ databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 2, storage: TEST_STORAGE, throttle: { trustedProxyHops: 0 }, publicUrl: 'https://studio.example', pinterestShortLinks: follow });
   await app.ready();
 }, 120_000);
 
@@ -152,6 +168,7 @@ describe('Pinterest links kept by a person and on a board', () => {
     expect((await call('designer', 'POST', '/v1/pinterest-links', { url: 'https://www.pinterest.com/costumelab/period-coats/' })).statusCode).toBe(201);
     const again = await call('designer', 'POST', '/v1/pinterest-links', { url: 'pinterest.com/pin/99360735500167749' });
     expect(again.statusCode).toBe(409);
+    // A pin.it link that leads to Pinterest's home page names nothing, and is refused with the way round it.
     const short = await call('designer', 'POST', '/v1/pinterest-links', { url: 'https://pin.it/3xAbCd' });
     expect(short.statusCode).toBe(400);
     expect(short.json()).toEqual({ error: SHORT_LINK });
@@ -181,16 +198,45 @@ describe('Pinterest links kept by a person and on a board', () => {
     expect(((await call('designer', 'GET', '/v1/pinterest-links')).json() as { links: unknown[] }).links).toHaveLength(2);
   });
 
+  it('a pin.it link, as the phone app copies it, is kept as the pin or board it leads to', async () => {
+    asked.length = 0;
+    const pin = await call('designer', 'POST', '/v1/pinterest-links', { url: 'Check out this Pin on Pinterest https://pin.it/P4242' });
+    expect(pin.statusCode, pin.body).toBe(201);
+    expect(pin.json()).toMatchObject({ kind: 'pin', url: 'https://www.pinterest.com/pin/4242/' });
+    const board = await call('designer', 'POST', '/v1/pinterest-links', { url: 'pin.it/Brd1' });
+    expect(board.statusCode, board.body).toBe(201);
+    expect(board.json()).toMatchObject({ kind: 'board', url: 'https://www.pinterest.com/costume_maker/long-capes/' });
+    // The same pin by its short link and by its address is one link.
+    const again = await call('designer', 'POST', '/v1/pinterest-links', { url: 'https://www.pinterest.com/pin/4242/' });
+    expect(again.statusCode).toBe(409);
+    // Pinterest not answering, or a code it does not know, is the way round it — never a 500, never a stored pin.it.
+    for (const url of ['https://pin.it/Boom', 'https://pin.it/Unknown9']) {
+      const r = await call('designer', 'POST', '/v1/pinterest-links', { url });
+      expect(r.statusCode, url).toBe(400);
+      expect(r.json()).toEqual({ error: SHORT_LINK });
+    }
+    // Only a pin.it code is ever followed: a pasted pinterest.com address asks nobody.
+    expect(asked).toEqual(['P4242', 'Brd1', 'Boom', 'Unknown9']);
+    const stored = await owner<{ url: string }[]>`select url from pinterest_links where url like '%pin.it%'`;
+    expect(stored).toEqual([]);
+  });
+
   it('a pin kept on a board before 0227 says where its embed is, or null for a pin.it link', async () => {
     const b = await call('designer', 'POST', '/v1/reference-boards', { name: 'Pins' });
     const boardId = (b.json() as { id: string }).id;
-    for (const pinUrl of ['https://in.pinterest.com/pin/123456789/', 'https://pin.it/3xAbCd']) {
+    // The third is a pin.it link that leads to a pin: kept as that pin, so the embed draws it.
+    for (const pinUrl of ['https://in.pinterest.com/pin/123456789/', 'https://pin.it/3xAbCd', 'https://pin.it/P5151']) {
       const r = await call('designer', 'POST', `/v1/reference-boards/${boardId}/items`, { kind: 'pin', pinUrl, consent: true, category: 'costume' });
       expect(r.statusCode, r.body).toBe(201);
     }
     const boards = (await call('designer', 'GET', '/v1/reference-boards')).json() as { boards: { id: string; items: { pinUrl: string; pinEmbed: string | null }[] }[] };
     const items = boards.boards.find((x) => x.id === boardId)?.items ?? [];
-    expect(items.map((i) => i.pinEmbed)).toEqual(['https://www.pinterest.com/pin/123456789/', null]);
+    expect(items).toHaveLength(3);
+    const byUrl = new Map(items.map((i) => [i.pinUrl, i.pinEmbed]));
+    expect(byUrl.get('https://in.pinterest.com/pin/123456789/')).toBe('https://www.pinterest.com/pin/123456789/');
+    // One that leads nowhere is kept as pasted, and said in words.
+    expect(byUrl.get('https://pin.it/3xAbCd')).toBeNull();
+    expect(byUrl.get('https://www.pinterest.com/pin/5151/')).toBe('https://www.pinterest.com/pin/5151/');
   });
 });
 
@@ -277,5 +323,50 @@ describe('the portal refuses a picture that has been on a mood board or in the I
     expect(r.statusCode, r.body).toBe(409);
     expect(r.json()).toEqual({ error: REFUSAL, code: 'reference_only' });
     expect((await call('boss', 'POST', '/v1/admin/cms/images', { dataUrl: dataUrl(png(11)), purpose: 'design' })).statusCode).toBe(201);
+  });
+});
+
+describe('following a pin.it short link (the guarded GET, through a stand-in Pinterest)', () => {
+  let fake: FakeServer | null = null;
+  afterAll(async () => { await fake?.close(); });
+  const shortener = (to: string) => (host: string, path: string) => {
+    if (host === 'pin.it' && path === '/AbC12xYz') return { status: 308, headers: { location: 'https://api.pinterest.com/url_shortener/AbC12xYz/redirect/' } };
+    if (host === 'api.pinterest.com' && path === '/url_shortener/AbC12xYz/redirect/') return { status: 302, headers: { location: to } };
+    return undefined;
+  };
+
+  it('reads the code out of share text, and nothing else is a code', () => {
+    expect(shortLinkCode('Check out this Pin on Pinterest https://pin.it/AbC12xYz')).toBe('AbC12xYz');
+    expect(shortLinkCode('pin.it/AbC12xYz/')).toBe('AbC12xYz');
+    expect(shortLinkCode('http://pin.it/AbC12xYz')).toBe('AbC12xYz');
+    for (const raw of ['https://www.pinterest.com/pin/1/', 'https://pin.it/', 'https://pin.it/a/b', 'https://pin.it.evil.test/AbC12xYz', 'a coat', 7]) {
+      expect(shortLinkCode(raw), String(raw)).toBeNull();
+    }
+  });
+
+  it('takes the two hops Pinterest answers with (308, then 302) and stops at the address, never fetching it', async () => {
+    await fake?.close();
+    fake = await startFake(shortener('https://www.pinterest.com/pin/777/sent/?invite_code=x'));
+    expect(await resolveShortLink('AbC12xYz', defaultNetDeps(fake.origin))).toBe('https://www.pinterest.com/pin/777/sent/?invite_code=x');
+    expect(fake.hits).toEqual(['pin.it /AbC12xYz', 'api.pinterest.com /url_shortener/AbC12xYz/redirect/']);
+    expect(pinterestLink('https://www.pinterest.com/pin/777/sent/?invite_code=x')).toEqual({ ok: true, kind: 'pin', url: 'https://www.pinterest.com/pin/777/' });
+  });
+
+  it('gives back whatever the last hop names; the home page is then refused by the parser like a pasted one', async () => {
+    await fake?.close();
+    fake = await startFake(shortener('https://www.pinterest.com/'));
+    const home = await resolveShortLink('AbC12xYz', defaultNetDeps(fake.origin));
+    expect(home).toBe('https://www.pinterest.com/');
+    expect(pinterestLink(home)).toEqual({ ok: false, error: NOT_PINTEREST });
+  });
+
+  it('a short link that does not redirect, or redirects round in circles, names nothing', async () => {
+    await fake?.close();
+    fake = await startFake((host) => (host === 'pin.it' ? { status: 200, body: 'hello' } : undefined));
+    expect(await resolveShortLink('AbC12xYz', defaultNetDeps(fake.origin))).toBeNull();
+    await fake.close();
+    fake = await startFake((host, path) => (host === 'pin.it' ? { status: 308, headers: { location: `https://pin.it${path}` } } : undefined));
+    expect(await resolveShortLink('AbC12xYz', defaultNetDeps(fake.origin))).toBeNull();
+    expect(fake.hits).toHaveLength(3);
   });
 });
