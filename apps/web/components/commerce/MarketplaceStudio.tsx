@@ -28,6 +28,8 @@ import {
 import { startAndPay, type PayOutcome } from '../../lib/razorpay-checkout';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../../lib/upload';
 import { StudioIcon } from '../studio/StudioIcon';
+import { CardBands } from '../site/CardSections';
+import { useCardParts, type CardPartTools } from '../site/CardParts';
 import { SaveDialog, ShareDialog, ShareGlyph, say, type SaveTarget, type ShareTarget } from './Dialogs';
 import { FacebookMark, InstagramMark, PicturePlace, PinMark, YouTubeMark } from './glyphs';
 import { plural } from '../../lib/sizes';
@@ -79,11 +81,12 @@ async function send(url: string, method: 'POST' | 'PATCH' | 'DELETE', body?: unk
   return { ok: true, body: json };
 }
 
-/** His sale/rent badge (`.mk-b`). */
-function Badge({ offer }: { offer: Offer }): React.ReactElement {
+/** His sale/rent badge (`.mk-b`). On the card (`part`) its words carry the badge's part key for the card design (0219). */
+function Badge({ offer, part }: { offer: Offer; part?: boolean }): React.ReactElement {
+  const k = part === true ? 'badge' : undefined;
   return (
     <span className="sv-mk-b">
-      {offer === 'sell' ? <i className="sv-s">For sale</i> : offer === 'rent' ? <i className="sv-r">For rent</i> : <><i className="sv-r">Rent</i><i className="sv-s">Buy</i></>}
+      {offer === 'sell' ? <i className="sv-s" data-part={k}>For sale</i> : offer === 'rent' ? <i className="sv-r" data-part={k}>For rent</i> : <><i className="sv-r" data-part={k}>Rent</i><i className="sv-s" data-part={k}>Buy</i></>}
     </span>
   );
 }
@@ -105,50 +108,57 @@ function Pictures({ item, size = 64 }: { item: MarketItem; size?: number }): Rea
 }
 
 /** His `brandBlk`: who sells it, what kind of seller, where, and the handle they gave. */
-function SellerBlock({ item, onShare }: { item: MarketItem; onShare: () => void }): React.ReactElement {
+/** The card's seller line. Each part carries its key for the Marketplace's card design (0219); `t` gives the design's icons, if any. */
+function SellerBlock({ item, t, onShare }: { item: MarketItem; t: CardPartTools; onShare: () => void }): React.ReactElement {
   const kind = sellerKindLabel(item.sellerKind);
   return (
     <div className="sv-sc-br">
       <div className="sv-sc-bi">
-        <b>{item.sellerName}</b>
-        {kind === null ? <span className="sv-sc-ty">{item.studio === item.sellerName ? 'Studio' : item.studio}</span> : <span className="sv-sc-ty">{kind}</span>}
+        <b data-part="sname">{item.sellerName}</b>
+        {kind === null ? <span className="sv-sc-ty" data-part="stype">{item.studio === item.sellerName ? 'Studio' : item.studio}</span> : <span className="sv-sc-ty" data-part="stype">{kind}</span>}
         <div className="sv-sc-lk">
-          {item.city === null ? null : <a href={mapsUrl(item.sellerName, item.city)} target="_blank" rel="noopener noreferrer" title="Open location in Google Maps" onClick={(e) => e.stopPropagation()}><PinMark />{item.city}</a>}
-          {item.instagram === null ? null : <a href={instagramUrl(item.instagram)} target="_blank" rel="noopener noreferrer" title="Open Instagram page" onClick={(e) => e.stopPropagation()}><InstagramMark id={`ig-${item.key}`} />@{item.instagram}</a>}
+          {item.city === null ? null : <a href={mapsUrl(item.sellerName, item.city)} target="_blank" rel="noopener noreferrer" title="Open location in Google Maps" onClick={(e) => e.stopPropagation()} data-part="city">{t.icon('city', <PinMark />)}{item.city}</a>}
+          {item.instagram === null ? null : <a href={instagramUrl(item.instagram)} target="_blank" rel="noopener noreferrer" title="Open Instagram page" onClick={(e) => e.stopPropagation()} data-part="handle">{t.icon('handle', <InstagramMark id={`ig-${item.key}`} />)}@{item.instagram}</a>}
         </div>
       </div>
-      <button type="button" className="sv-shr-b" aria-label="Share to team or WhatsApp" title="Share to team DM or WhatsApp" onClick={(e) => { e.stopPropagation(); onShare(); }}><ShareGlyph /></button>
+      <button type="button" className="sv-shr-b" aria-label="Share to team or WhatsApp" title="Share to team DM or WhatsApp" onClick={(e) => { e.stopPropagation(); onShare(); }} data-part="share">{t.icon('share', <ShareGlyph />)}</button>
     </div>
   );
 }
 
-/** A listing's card on the Marketplace. The admin's listing editor (components/cms/ListingEditor.tsx) draws it as its live preview. */
+/**
+ * A listing's card on the Marketplace. The admin's listing editor (components/cms/ListingEditor.tsx) draws it as its live preview.
+ * Its bands go through <CardBands>, which draws them exactly as here unless the Marketplace's card design in the CMS has sections (0218).
+ * Each part carries its key (data-part) for the design's per-part look (0219); its icons come through `useCardParts`. A listing's
+ * words are its own, so the design changes none of them.
+ */
 export function MarketCard({ item, onOpen, onSave, onShare }: { item: MarketItem; onOpen: () => void; onSave: () => void; onShare: () => void }): React.ReactElement {
   const price = item.offer === 'sell' ? { amount: inr(item.priceMinor), unit: 'to buy' } : { amount: inr(item.priceMinor), unit: 'per day' };
   const cond = conditionLabel(item.condition);
+  const t = useCardParts('market');
   return (
     <article className="sv-mk-card" data-item={item.key} data-testid="market-card" onClick={onOpen} role="link" tabIndex={0}
       onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }}>
-      <div className="sv-mk-im">
-        <Pictures item={item} />
-        <Badge offer={item.offer} />
-        <button type="button" className={`sv-sc-hb${item.saved ? ' sv-on' : ''}`} aria-label={item.saved ? 'Saved to My Library' : 'Save to My Library'} aria-pressed={item.saved}
-          data-testid="market-save" onClick={(e) => { e.stopPropagation(); onSave(); }}><StudioIcon n="bookmark" s={15} sw={2} /></button>
-      </div>
-      <div className="sv-mk-cb">
-        <h4>{item.title}</h4>
-        <SellerBlock item={item} onShare={onShare} />
-        <div className="sv-mk-meta">
-          {cond === null ? null : <span>{cond}</span>}
-          {item.sizes.length === 0 ? null : <span>Size {item.sizes.join(', ')}</span>}
-          {item.pieces === null ? null : <span>{item.pieces} pc</span>}
-          {item.mine && item.status !== 'listed' ? <span data-testid="market-card-status">{item.status === 'draft' ? 'Draft' : item.status === 'sold' ? 'Sold' : 'Withdrawn'}</span> : null}
-        </div>
-        <button type="button" className="sv-sc-cart" aria-label={`Open ${item.title}`} onClick={(e) => { e.stopPropagation(); onOpen(); }}>
-          <span className="sv-pp"><b data-testid="market-card-price">{price.amount}</b><i>{price.unit}</i></span>
-          <span className="sv-ci"><StudioIcon n="bag" s={17} sw={1.9} /></span>
-        </button>
-      </div>
+      <CardBands page="market" head={1} bodyClass="sv-mk-cb" tokens={{ title: item.title, price: price.amount, city: item.city ?? '', seller: item.sellerName }} bands={[
+        ['photo', <div key="photo" className="sv-mk-im">
+          <Pictures item={item} />
+          <Badge offer={item.offer} part />
+          <button type="button" className={`sv-sc-hb${item.saved ? ' sv-on' : ''}`} aria-label={item.saved ? 'Saved to My Library' : 'Save to My Library'} aria-pressed={item.saved}
+            data-testid="market-save" onClick={(e) => { e.stopPropagation(); onSave(); }} data-part="save">{t.icon('save', <StudioIcon n="bookmark" s={15} sw={2} />)}</button>
+        </div>],
+        ['title', <h4 key="title" data-part="title">{item.title}</h4>],
+        ['seller', <SellerBlock key="seller" item={item} t={t} onShare={onShare} />],
+        ['meta', <div key="meta" className="sv-mk-meta">
+          {cond === null ? null : <span data-part="meta">{cond}</span>}
+          {item.sizes.length === 0 ? null : <span data-part="meta">Size {item.sizes.join(', ')}</span>}
+          {item.pieces === null ? null : <span data-part="meta">{item.pieces} pc</span>}
+          {item.mine && item.status !== 'listed' ? <span data-testid="market-card-status" data-part="meta">{item.status === 'draft' ? 'Draft' : item.status === 'sold' ? 'Sold' : 'Withdrawn'}</span> : null}
+        </div>],
+        ['price', <button key="price" type="button" className="sv-sc-cart" aria-label={`Open ${item.title}`} onClick={(e) => { e.stopPropagation(); onOpen(); }} data-part="buy">
+          <span className="sv-pp"><b data-testid="market-card-price" data-part="price">{price.amount}</b><i data-part="unit">{price.unit}</i></span>
+          <span className="sv-ci" data-part="cart">{t.icon('cart', <StudioIcon n="bag" s={17} sw={1.9} />)}</span>
+        </button>],
+      ]} />
     </article>
   );
 }

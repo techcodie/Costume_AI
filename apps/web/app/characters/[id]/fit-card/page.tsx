@@ -40,7 +40,7 @@ export default async function FitCardPage({ params }: { params: Promise<{ id: st
     const session = await readSession();
     const where = session === null ? null : await findElsewhere(session, 'character', id);
     if (where === null) notFound();
-    return <main className="print-sheet"><RecordElsewhere where={where} noun="Character" href={`/characters/${encodeURIComponent(id)}/fit-card`} /></main>;
+    return <main className="print-sheet"><RecordElsewhere where={where} noun="Character" href={hrefFor('character', id, { view: 'fit-card' })} /></main>;
   }
   if (page.state === 'no-session') return <NoSessionPrint what="this fit card" />;
   if (page.state !== 'ready') {

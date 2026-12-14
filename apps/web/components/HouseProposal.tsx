@@ -10,6 +10,7 @@
  */
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { hrefFor } from '../lib/entities';
 
 export function HouseProposal({ projectId, status }: { projectId: string; status: string | null }): React.ReactElement {
   const router = useRouter();
@@ -40,7 +41,7 @@ export function HouseProposal({ projectId, status }: { projectId: string; status
           </div>
         ) : <p className="know__hint" data-testid="portal-proposal" data-status={status}>You {status} the proposal.</p>}
       {status === null ? null : (
-        <a className="button button--ghost button--sm" href={`/projects/${encodeURIComponent(projectId)}/proposal/print`} target="_blank" rel="noopener noreferrer" data-testid="portal-proposal-open">
+        <a className="button button--ghost button--sm" href={hrefFor('production', projectId, { view: 'proposal/print' })} target="_blank" rel="noopener noreferrer" data-testid="portal-proposal-open">
           Open the proposal
         </a>
       )}

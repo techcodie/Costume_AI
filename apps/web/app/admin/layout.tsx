@@ -27,5 +27,6 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       </PageShell>
     );
   }
-  return <CmsShell me={{ name: me.body.name, email: me.body.email, role: me.body.role, modules: me.body.modules }}>{children}</CmsShell>;
+  const { name, email, role, modules, roleKey, sections } = me.body;
+  return <CmsShell me={{ name, email, role, modules, roleKey, sections: sections ?? null }}>{children}</CmsShell>;
 }

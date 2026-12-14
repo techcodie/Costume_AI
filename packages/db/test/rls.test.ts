@@ -227,8 +227,24 @@ describe('the enforcement flags themselves', () => {
       cms_brands: 'kind', cms_shop_products: 'category', cms_orders: 'source', cms_leads: 'source',
       // 0202 · a shop product's pictures.
       cms_shop_product_images: 'image_sha',
+      // 0206 · Instagram brands, before they register.
+      cms_instagram_brands: 'handle',
+      // 0207 · an order's tax invoice.
+      cms_order_invoices: 'number',
+      // 0209 · Team management: the sections, their routes, a team member's details.
+      cms_sections: 'key', cms_section_routes: 'route', cms_team_profiles: 'email',
+      // 0211 · Catalog management: the team's cost price.
+      cms_catalog_costs: 'place',
+      // 0212 · his Influencers group.
+      cms_influencers: 'email', cms_influencer_channels: 'platform', cms_influencer_scripts: 'format', cms_influencer_briefs: 'subject',
+      cms_influencer_brief_recipients: 'email', cms_coupons: 'code', cms_coupon_influencers: 'code', cms_coupon_orders: 'code',
+      cms_influencer_payouts: 'method',
       // 0169 · the site: menus, pages, Consult us banners, announcements.
       cms_menu_items: 'menu', cms_pages: 'status', cms_banners: 'page', cms_notices: 'kind',
+      // 0215 · sir's Marketing: contacts, imported lists, tags, saved audiences, email templates, campaigns.
+      marketing_contacts: 'email', marketing_lists: 'source', marketing_tags: 'applies_to',
+      marketing_audiences: 'kind', marketing_templates: 'kind', marketing_campaigns: 'channel',
+      cms_page_card_designs: 'page',
     };
     const TWO_PARTY: Record<string, [string, string]> = {
       lead_applications: ['poster_org_id', 'applicant_org_id'],

@@ -247,5 +247,15 @@ test('dangerouslySetInnerHTML appears only where the build log justifies it', ()
   //   output (lib/proposal-page.ts), rebuilt node by node from PAGE_TAGS, so only allowed tags and tested
   //   attribute values survive, scripts and frames are dropped, links are http(s) or mailto, and a picture's
   //   address is the production's own image or a fixed data URI. The API admits the same list when it stores one.
-  expect(uses).toEqual(['app/layout.tsx', 'components/GarmentThumbnail.tsx', 'components/proposal/ProposalPages.tsx']);
+  // components/cms/pages/EmailDesigner.tsx (14 December 2026, sir's Email designer): each block is renderBlock's output
+  //   (components/cms/marketing/email-blocks.ts), the email itself: every word goes through `esc`, a colour only as
+  //   #hex (`col`), sizes as bounded numbers, a font from FONTS, and a link or picture only as http(s), mailto,
+  //   {unsubscribe} or our own /api/cms-image/<sha256> (`safeLink`). Nothing else from the design reaches the markup.
+  // components/site/PageCards.tsx (14 December 2026, Profile cards parts): a <style> of `partsCss` (lib/page-cards.ts),
+  //   built only from #hex colours, numbers inside their ranges, fonts from CARD_FONTS and part keys from
+  //   CARD_PART_LIST, every selector scoped to the page's own card. 0219 refuses any other value when it is stored.
+  expect(uses).toEqual([
+    'app/layout.tsx', 'components/GarmentThumbnail.tsx', 'components/cms/pages/EmailDesigner.tsx',
+    'components/proposal/ProposalPages.tsx', 'components/site/PageCards.tsx',
+  ]);
 });

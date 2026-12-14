@@ -24,6 +24,8 @@ import { isOff, useFeatures } from '../../lib/features';
 import { uploadFile } from '../../lib/files';
 import { initialsOf, people, postedOf, whatsappLink } from '../../lib/people';
 import { StudioIcon, WhatsAppIcon } from '../studio/StudioIcon';
+import { CardBands } from '../site/CardSections';
+import { useCardParts } from '../site/CardParts';
 import { FeatureOff } from '../FeatureOff';
 import { toast } from '../Toast';
 
@@ -259,8 +261,9 @@ export function GigsStudio({ initialTab, startPosting, startOffering, me }: {
   );
 }
 
-function Stat({ a, b }: { a: string; b: string }): React.ReactElement {
-  return <div><u>{a}</u><b>{b}</b></div>;
+/** One of his pay, city and availability pills; on a gig card (`ka`, `kb`) its label and value carry their part keys (0219). */
+function Stat({ a, b, ka, kb }: { a: string; b: string; ka?: string; kb?: string }): React.ReactElement {
+  return <div><u data-part={ka}>{a}</u><b data-part={kb}>{b}</b></div>;
 }
 
 /** His `refHTML(j)` / `port(t)`: the pictures, one at a time, with arrows and dots. */
@@ -281,62 +284,72 @@ function Slides({ urls, index, onSlide, alt, cls, prev }: { urls: string[]; inde
   );
 }
 
-function JobCard({ g, saved, now, index, onSlide, onSave, onPortfolio, onAct, onMine }: {
+/**
+ * One gig in the Hiring tab; also drawn by the CMS's Profile cards (components/cms/pages/ProfileCards.tsx).
+ * Its bands go through <CardBands>, which draws them exactly as here unless the gigs' card design in the CMS has sections (0218).
+ * Each part carries its key (data-part) for the design's per-part look (0219), and its words and icons come through
+ * `useCardParts`, which gives back the card's own unless the design changes them. "No WhatsApp given" is a fact about the
+ * gig, so the design's words for the WhatsApp button never replace it.
+ */
+export function JobCard({ g, saved, now, index, onSlide, onSave, onPortfolio, onAct, onMine }: {
   g: Gig; saved: boolean; now: number; index: number; onSlide: (i: number) => void; onSave: () => void; onPortfolio: () => void; onAct: (via: 'wa' | 'dash') => void;
   onMine: () => void;
 }): React.ReactElement {
   const wa = whatsappLink(g.whatsapp, '');
+  const t = useCardParts('fl', g.id);
+  const title = t.words('title', g.title);
+  const note = t.words('desc', g.note);
   return (
     <article className="sv-ld-c sv-tc sv-gg-j" style={tint(g.role)} data-testid="s7-gig" data-gig={g.id}>
-      <div className="sv-tc-ph">
-        {g.pictures.length > 0 ? <Slides urls={g.pictures} index={index} onSlide={onSlide} alt="Reference image" cls="sv-gg-rf sv-tc-hero" prev="reference" />
-          : <div className="sv-ld-im sv-no sv-tc-mono"><span>{initialsOf(g.poster)}</span></div>}
-        <span className="sv-tc-tab">{g.role}</span>
-        <div className="sv-tc-st">
-          <Stat a="Pay" b={g.pay ?? 'Not given'} />
-          <Stat a="City" b={g.city ?? 'Not given'} />
-          <Stat a="Availability" b={g.start ?? 'Not given'} />
-          <div className="sv-tc-pf">
-            <b className="sv-gg-who" role="button" tabIndex={0} onClick={onPortfolio} onKeyDown={(e) => { if (e.key === 'Enter') onPortfolio(); }}>{g.poster}</b>
-            <button type="button" onClick={onPortfolio} data-testid="s7-gig-portfolio">View our portfolio <StudioIcon n="arrowr" s={11} sw={2.4} /></button>
+      <CardBands page="fl" head={1} bodyClass="sv-tc-bd" tokens={{ title, price: g.pay ?? '', city: g.city ?? '', seller: g.poster }} bands={[
+        ['photo', <div key="photo" className="sv-tc-ph">
+          {g.pictures.length > 0 ? <Slides urls={g.pictures} index={index} onSlide={onSlide} alt="Reference image" cls="sv-gg-rf sv-tc-hero" prev="reference" />
+            : <div className="sv-ld-im sv-no sv-tc-mono"><span>{initialsOf(g.poster)}</span></div>}
+          <span className="sv-tc-tab" data-part="role">{g.role}</span>
+          <div className="sv-tc-st">
+            <Stat a={t.label('pay_l', 'Pay')} b={g.pay ?? 'Not given'} ka="pay_l" kb="pay" />
+            <Stat a={t.label('city_l', 'City')} b={g.city ?? 'Not given'} ka="city_l" kb="city" />
+            <Stat a={t.label('avail_l', 'Availability')} b={g.start ?? 'Not given'} ka="avail_l" kb="avail" />
+            <div className="sv-tc-pf">
+              <b className="sv-gg-who" role="button" tabIndex={0} onClick={onPortfolio} onKeyDown={(e) => { if (e.key === 'Enter') onPortfolio(); }} data-part="org">{g.poster}</b>
+              <button type="button" onClick={onPortfolio} data-testid="s7-gig-portfolio" data-part="port">{t.label('port', 'View our portfolio')} {t.icon('port', <StudioIcon n="arrowr" s={11} sw={2.4} />)}</button>
+            </div>
           </div>
-        </div>
-      </div>
-      <div className="sv-tc-bd">
-        <h3>{g.title}</h3>
-        {g.note === '' ? null : <p>{g.note}</p>}
-        <div className="sv-tc-tg">
+        </div>],
+        ['title', <h3 key="title" data-part="title">{title}</h3>],
+        ['details', note === '' ? null : <p key="details" data-part="desc">{note}</p>],
+        ['tags', <div key="tags" className="sv-tc-tg">
           <div className="sv-gg-sk">
-            {g.engagement === null ? null : <span>{g.engagement}</span>}
-            {g.crew !== null && g.crew > 1 ? <span>{g.crew} needed</span> : null}
-            {g.skills.slice(0, 1).map((s) => <span key={s}>{s}</span>)}
+            {g.engagement === null ? null : <span data-part="skills">{g.engagement}</span>}
+            {g.crew !== null && g.crew > 1 ? <span data-part="skills">{g.crew} needed</span> : null}
+            {g.skills.slice(0, 1).map((s) => <span key={s} data-part="skills">{s}</span>)}
           </div>
-          {g.duration === null ? null : <span className="sv-tc-du" title="Required duration"><StudioIcon n="clock" s={11} sw={2.2} /> {g.duration}</span>}
-        </div>
-        <div className="sv-tc-ps">
+          {g.duration === null ? null : <span className="sv-tc-du" title="Required duration" data-part="dur">{t.icon('dur', <StudioIcon n="clock" s={11} sw={2.2} />)} {g.duration}</span>}
+        </div>],
+        ['poster', <div key="poster" className="sv-tc-ps">
           <span className="sv-ld-av" style={{ background: avatarColour(g.poster) }}>{initialsOf(g.poster)}</span>
           <div>
-            <b className="sv-gg-who" role="button" tabIndex={0} title="View our portfolio" onClick={onPortfolio} onKeyDown={(e) => { if (e.key === 'Enter') onPortfolio(); }}>{g.poster}</b>
-            <small>{g.posterKind ?? 'Studio'} · {postedOf(g.publishedAt, now)}</small>
+            <b className="sv-gg-who" role="button" tabIndex={0} title="View our portfolio" onClick={onPortfolio} onKeyDown={(e) => { if (e.key === 'Enter') onPortfolio(); }} data-part="pname">{g.poster}</b>
+            <small data-part="pkind">{g.posterKind ?? 'Studio'} · {postedOf(g.publishedAt, now)}</small>
           </div>
-          <button type="button" className={`sv-ld-sv${saved ? ' sv-on' : ''}`} aria-label="Save job" aria-pressed={saved} onClick={onSave} data-testid="s7-gig-save"><StudioIcon n="bookmark" s={16} sw={2} /></button>
-        </div>
-        {g.mine ? (
-          <div className="sv-ld-ac">
+          <button type="button" className={`sv-ld-sv${saved ? ' sv-on' : ''}`} aria-label="Save job" aria-pressed={saved} onClick={onSave} data-testid="s7-gig-save" data-part="save">{t.icon('save', <StudioIcon n="bookmark" s={16} sw={2} />)}</button>
+        </div>],
+        ['actions', g.mine ? (
+          <div key="actions" className="sv-ld-ac">
             <button type="button" className="sv-ld-wa" onClick={onMine} data-testid="s7-gig-applicants"><StudioIcon n="users" s={14} sw={2} /> {g.applicants ?? 0} applicant{g.applicants === 1 ? '' : 's'}</button>
             <button type="button" className="sv-ld-ds" onClick={onMine}>Your requirement</button>
           </div>
         ) : (
-          <div className="sv-ld-ac">
-            <button type="button" className="sv-ld-wa" disabled={wa === null} title={wa === null ? 'The poster gave no WhatsApp number' : undefined} onClick={() => onAct('wa')} data-testid="s7-gig-wa">
-              <StudioIcon n="phone" s={14} sw={2} /> {wa === null ? 'No WhatsApp given' : 'Apply on WhatsApp'}
+          <div key="actions" className="sv-ld-ac">
+            <button type="button" className="sv-ld-wa" disabled={wa === null} title={wa === null ? 'The poster gave no WhatsApp number' : undefined} onClick={() => onAct('wa')} data-testid="s7-gig-wa" data-part="wa">
+              {t.icon('wa', <StudioIcon n="phone" s={14} sw={2} />)} {wa === null ? 'No WhatsApp given' : t.label('wa', 'Apply on WhatsApp')}
             </button>
             {g.myApplication !== null
               ? <button type="button" className="sv-ld-ds" disabled data-testid="s7-gig-applied">Applied · {APP_STATUS[g.myApplication] ?? g.myApplication}</button>
-              : <button type="button" className="sv-ld-ds" onClick={() => onAct('dash')} data-testid="s7-gig-dash"><StudioIcon n="send" s={13} sw={2} /> Send to dashboard</button>}
+              : <button type="button" className="sv-ld-ds" onClick={() => onAct('dash')} data-testid="s7-gig-dash" data-part="dash">{t.icon('dash', <StudioIcon n="send" s={13} sw={2} />)} {t.label('dash', 'Send to dashboard')}</button>}
           </div>
-        )}
-      </div>
+        )],
+      ]} />
     </article>
   );
 }

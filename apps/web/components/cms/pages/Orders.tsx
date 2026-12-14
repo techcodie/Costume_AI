@@ -17,6 +17,8 @@
  *   - Refund records the refund. No payment gateway is connected for shop
  *     orders, so the money goes back by hand, and the box says so.
  */
+import { useRouter } from 'next/navigation';
+
 import { getJson, send, useRead } from '../api';
 import { Chip, Kv, Nm } from '../bits';
 import { Donut, Kpi, LineChart } from '../charts';
@@ -27,15 +29,18 @@ import { Icon } from '../icons';
 import { ConfirmBox, Drawer, useLayer } from '../layer';
 import { Reading, rs, sentWords } from './commerce-common';
 
-interface Item { productId?: string; name: string; qty: number; priceMinor: number }
-interface Order {
+export interface Item { productId?: string; name: string; qty: number; priceMinor: number }
+export interface Order {
   id: string; ref: string; at: string; cust: string; email: string | null; src: string; items: Item[]; n: number; amountMinor: number;
   mode: string; status: string; deliverTo: string; phone: string | null;
   paidAt: string | null; shippedAt: string | null; deliveredAt: string | null; refundedAt: string | null; failedAt: string | null;
+  /** Its tax invoice's number, once issued (0207). */
+  invoice: string | null;
 }
-interface OrdersData { orders: Order[]; days: { day: string; amountMinor: number }[] }
+export interface OrdersData { orders: Order[]; days: { day: string; amountMinor: number }[] }
 
-const PATH = '/api/admin/cms/orders';
+export const ORDERS_PATH = '/api/admin/cms/orders';
+const PATH = ORDERS_PATH;
 const revenueOf = (o: Order): boolean => o.paidAt !== null && o.status !== 'Refunded';
 
 export function OrdersPage(): React.ReactElement {
@@ -43,7 +48,7 @@ export function OrdersPage(): React.ReactElement {
   return <Reading load={load}>{(d) => <Orders d={d} reload={reload} />}</Reading>;
 }
 
-function Timeline({ o }: { o: Order }): React.ReactElement {
+export function Timeline({ o }: { o: Order }): React.ReactElement {
   const cod = o.mode === 'COD';
   const steps: [string, string | null][] = [
     ['Order placed', o.at],
@@ -97,6 +102,7 @@ function OrderDrawer({ o, step }: { o: Order; step: (o: Order, verb: Verb, reope
 
 function Orders({ d, reload }: { d: OrdersData; reload: () => void }): React.ReactElement {
   const layer = useLayer();
+  const router = useRouter();
   const { refreshCounts } = useCms();
 
   /* After a step: the table and the counts read again, and (as his file does) the drawer opens again on the order as it is now. */
@@ -129,8 +135,11 @@ function Orders({ d, reload }: { d: OrdersData; reload: () => void }): React.Rea
     { k: 'n', l: 'Items', a: 'right', f: (r) => fmt(r.n) },
     { k: 'amount', l: 'Amount', a: 'right', f: (r) => rs(r.amountMinor), v: (r) => r.amountMinor },
     { k: 'mode', l: 'Payment' },
+    { k: 'invoice', l: 'Invoice', f: (r) => (r.invoice === null ? <span className={cx('sub')}>None</span> : <span className={cx('chip ch-g')}>{r.invoice}</span>) },
     { k: 'status', l: 'Status', f: (r) => <Chip t={r.status} /> },
   ];
+  /* Sir's 14 December order page and its invoice. */
+  const page = (o: Order): void => router.push(`/admin/orderview?id=${encodeURIComponent(o.id)}`);
   return (
     <div className={cx('bento')}>
       <div className={cx('c3')}><Kpi l="Revenue" v={rs(revenue)} d={`${fmt(paid.length)} paid orders`} k="#1f9a7b" ico="coin" sp={days.slice(-12)} testId="kpi-revenue" /></div>
@@ -149,7 +158,12 @@ function Orders({ d, reload }: { d: OrdersData; reload: () => void }): React.Rea
         <CmsTable<Order> id="or" name="orders" rows={d.orders} cols={cols}
           filters={[{ k: 'status', l: 'Status' }, { k: 'mode', l: 'Payment' }, { k: 'src', l: 'Source' }]}
           search={['ref', 'cust']} onRow={open}
-          actions={[{ l: 'View', i: 'eye', fn: open }]} />
+          actions={[
+            { l: 'View', i: 'eye', fn: open },
+            { l: 'View order', fn: page },
+            { l: 'Invoice', c: 'ok', if: (r) => r.invoice !== null || (r.paidAt !== null && ['Paid', 'Shipped', 'Delivered'].includes(r.status)),
+              fn: (r) => router.push(r.invoice !== null ? `/admin/invoice?id=${encodeURIComponent(r.id)}` : `/admin/orderview?id=${encodeURIComponent(r.id)}&invoice=1`) },
+          ]} />
       </div>
     </div>
   );

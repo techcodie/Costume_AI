@@ -466,6 +466,10 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/admin/designstudio', '/admin/merch', '/admin/components', '/admin/sizes', '/admin/measure',
   '/admin/shop', '/admin/market', '/admin/orders', '/admin/leads', '/admin/consult', '/admin/proposals',
   '/admin/storage', '/admin/ai', '/admin/logs',
+  // Sir's 14 December CMS: the Marketing group (0215) and Profile cards (0216).
+  '/admin/mkov', '/admin/mkemail', '/admin/mkwa', '/admin/mkaud', '/admin/mkdesign', '/admin/mktpl', '/admin/pcards',
+  // Sir's 14 December CMS: the Page designer and Content pages (0217), and Live editing.
+  '/admin/pdesign', '/admin/cpages', '/admin/live',
   // Payments, complete (0192): the studio's wallet, seats and payments, and the CMS's payouts and prices.
   '/payments', '/admin/payments',
   // Sir's CMS, what the studio sees of it: the Design Studio library (0167) and the platform's merchandise shop (0168).
@@ -476,6 +480,13 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/leads',
   '/wishlist',
   '/designer/mou',
+  /* Sir's 14 December CMS (docs/cms.md): Registrations, Scripts, Subscriptions, an order and its invoice, Team
+     management, Catalog management and the Influencers group. The admin layout shows the sign-in panel before
+     any of them loads, so an order page with no order in its query refuses like the rest. */
+  '/admin/regs', '/admin/regbrand', '/admin/regfree', '/admin/reghouse', '/admin/reginsta', '/admin/regtail',
+  '/admin/rcast', '/admin/rcd', '/admin/rcrew', '/admin/rdir', '/admin/rph', '/admin/rstu',
+  '/admin/scripts', '/admin/subs', '/admin/orderview', '/admin/invoice', '/admin/team', '/admin/teamedit',
+  '/admin/catalog', '/admin/infl', '/admin/inscr', '/admin/incp', '/admin/incv',
 ];
 
 /*
@@ -806,6 +817,9 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       /* Sir's CMS (0169): a published CMS page is public, like the policies and About us — it never offers the
          sign-in form. cms-site.spec.ts publishes one and opens it with no session. */
       '/p/[slug]',
+      /* Sir's 14 December Marketing (0215): what a mailed unsubscribe link opens is public, and asks before it changes
+         anything. cms-marketing.spec.ts opens it with no session. */
+      '/unsubscribe',
     ];
     const covered = new Set([
       ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...SIGNED_OUT_DESK_GATE, ...SIGNED_OUT_DESK_PRINT, ...EXCEPTIONS,

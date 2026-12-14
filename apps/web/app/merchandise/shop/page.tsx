@@ -12,6 +12,8 @@ import { MerchCatalogue } from '../../../components/our-content/MerchCatalogue';
 import { ApiUnreachable, NoSession } from '../../../components/StatePanels';
 import type { PublicMerch } from '../../../components/cms/content';
 import { apiFetch, readSession } from '../../../lib/proxy';
+import { PageCards } from '../../../components/site/PageCards';
+import { pageCardDesign } from '../../../lib/page-cards-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,7 +33,7 @@ export default async function Page(): Promise<React.ReactElement> {
     <PageShell active="merchandise" title={title}
       crumb={<span data-testid="merchandise-shop-crumb"><Link href="/merchandise">Movie Merchandise</Link>{' · designs by CostumeAI Studio'}</span>}>
       <MerchTabs active="shop" />
-      <MerchCatalogue products={r.body.products} />
+      <PageCards page="merch" design={await pageCardDesign('merch')}><MerchCatalogue products={r.body.products} /></PageCards>
     </PageShell>
   );
 }

@@ -9,6 +9,8 @@ import { DesignLibrary } from '../../components/our-content/DesignLibrary';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import type { PublicDesign } from '../../components/cms/content';
 import { apiFetch, readSession } from '../../lib/proxy';
+import { PageCards } from '../../components/site/PageCards';
+import { pageCardDesign } from '../../lib/page-cards-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,7 +28,7 @@ export default async function Page(): Promise<React.ReactElement> {
   }
   return (
     <PageShell active="design-library" title={title} crumb="Designs by CostumeAI Studio: fit sheets, tech packs, patterns and boards">
-      <DesignLibrary designs={r.body.designs} />
+      <PageCards page="ds" design={await pageCardDesign('ds')}><DesignLibrary designs={r.body.designs} /></PageCards>
     </PageShell>
   );
 }

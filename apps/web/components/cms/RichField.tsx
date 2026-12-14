@@ -151,6 +151,13 @@ export function RichField({ l, text, rich, onChange, testId }: {
     }
     command('styleWithCSS', 'true');
     command(name, value);
+    // The command moved the words it acted on, and the range kept above still points where they were. Keep the
+    // selection it left now, not when the browser's `selectionchange` arrives: a font picked straight after Bold
+    // otherwise found no words and was refused.
+    const after = window.getSelection();
+    if (after !== null && after.rangeCount > 0 && el.contains(after.getRangeAt(0).commonAncestorContainer)) {
+      range.current = after.getRangeAt(0).cloneRange();
+    }
     return el;
   };
   const act = (name: string, value?: string): void => {

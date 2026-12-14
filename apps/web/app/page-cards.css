@@ -1,0 +1,129 @@
+/*
+ * SIR'S PROFILE CARDS (0216; lib/page-cards.ts). A page's saved card design,
+ * over that page's own card classes. Every rule sits under the attribute of
+ * ONE key of the design, so a key the design does not have changes nothing,
+ * and a page with no design has no .pcd wrapper at all. The wrapper takes no
+ * box of its own (display: contents), so the page's layout is untouched.
+ *
+ * The cards' own stylesheets set most of these with !important (studio.css),
+ * so these do too, at a higher specificity.
+ */
+.pcd{display:contents}
+
+/* ── Shop and Marketplace: one card shell (studio.css .sv-sc-card,.sv-mk-card) ── */
+.pcd[data-pcd-bg] :is(.sv-sc-card,.sv-mk-card){background:var(--pcd-bg)!important}
+.pcd[data-pcd-rad] :is(.sv-sc-card,.sv-mk-card){border-radius:var(--pcd-rad)!important}
+.pcd[data-pcd-tc] :is(.sv-sc-b,.sv-mk-cb)>h4{color:var(--pcd-tc)!important}
+.pcd[data-pcd-ts] :is(.sv-sc-b,.sv-mk-cb)>h4{font-size:var(--pcd-ts)!important}
+.pcd[data-pcd-tf] :is(.sv-sc-b,.sv-mk-cb)>h4{font-family:var(--pcd-tf)!important}
+.pcd[data-pcd-btn] :is(.sv-sc-card,.sv-mk-card) .sv-sc-cart{background:var(--pcd-btn)!important}
+.pcd[data-pcd-btx] :is(.sv-sc-card,.sv-mk-card) :is(.sv-sc-cart,.sv-sc-cart b,.sv-sc-cart i){color:var(--pcd-btx)!important}
+.pcd[data-pcd-accent] .sv-sc-card .sv-sc-mt{background:var(--pcd-accent)!important;color:#fff!important;border-color:var(--pcd-accent)!important}
+.pcd[data-pcd-accent] .sv-mk-card .sv-mk-b i{background:var(--pcd-accent)!important;color:#fff!important}
+.pcd[data-pcd-w] :is(.sv-sc-grid,.sv-mk-grid){grid-template-columns:repeat(auto-fill,minmax(min(var(--pcd-w),100%),1fr))!important}
+.pcd[data-pcd-fit] .sv-sc-card .sv-sc-pic,.pcd[data-pcd-fit] .sv-mk-card .sv-sh-pimg{object-fit:var(--pcd-fit)!important}
+.pcd[data-pcd="shop"][data-pcd-hide~="tags"] .sv-sc-card .sv-sc-tg,
+.pcd[data-pcd="shop"][data-pcd-hide~="save"] .sv-sc-card .sv-sc-hb,
+.pcd[data-pcd="shop"][data-pcd-hide~="mtm"] .sv-sc-card .sv-sc-mtr,
+.pcd[data-pcd="shop"][data-pcd-hide~="maker"] .sv-sc-card .sv-sc-br,
+.pcd[data-pcd="shop"][data-pcd-hide~="share"] .sv-sc-card .sv-shr-b,
+.pcd[data-pcd="shop"][data-pcd-hide~="buy"] .sv-sc-card .sv-sc-cart,
+.pcd[data-pcd="market"][data-pcd-hide~="badge"] .sv-mk-card .sv-mk-b,
+.pcd[data-pcd="market"][data-pcd-hide~="save"] .sv-mk-card .sv-sc-hb,
+.pcd[data-pcd="market"][data-pcd-hide~="seller"] .sv-mk-card .sv-sc-br,
+.pcd[data-pcd="market"][data-pcd-hide~="meta"] .sv-mk-card .sv-mk-meta,
+.pcd[data-pcd="market"][data-pcd-hide~="share"] .sv-mk-card .sv-shr-b,
+.pcd[data-pcd="market"][data-pcd-hide~="buy"] .sv-mk-card .sv-sc-cart{display:none!important}
+
+/* ── Freelance gigs (studio.css .sv-ld-c.sv-tc) ── */
+.pcd[data-pcd-accent] .sv-ld-c.sv-tc{--sv-c:var(--pcd-accent)!important}
+.pcd[data-pcd-bg] .sv-ld-c.sv-tc{background:var(--pcd-bg)!important}
+.pcd[data-pcd-rad] .sv-ld-c.sv-tc{border-radius:var(--pcd-rad)!important}
+.pcd[data-pcd-tc] .sv-ld-c.sv-tc h3{color:var(--pcd-tc)!important}
+.pcd[data-pcd-ts] .sv-ld-c.sv-tc h3{font-size:var(--pcd-ts)!important}
+.pcd[data-pcd-tf] .sv-ld-c.sv-tc h3{font-family:var(--pcd-tf)!important}
+.pcd[data-pcd-btn] .sv-ld-c.sv-tc .sv-tc-bd .sv-ld-ac button{background:var(--pcd-btn)!important}
+.pcd[data-pcd-btx] .sv-ld-c.sv-tc .sv-tc-bd .sv-ld-ac button{color:var(--pcd-btx)!important}
+.pcd[data-pcd-w] .sv-ld-gr{grid-template-columns:repeat(auto-fill,minmax(min(var(--pcd-w),100%),1fr))!important}
+.pcd[data-pcd-fit] .sv-ld-c.sv-tc .sv-tc-ph img{object-fit:var(--pcd-fit)!important}
+.pcd[data-pcd="fl"][data-pcd-hide~="role"] .sv-ld-c.sv-tc .sv-tc-tab,
+.pcd[data-pcd="fl"][data-pcd-hide~="stats"] .sv-ld-c.sv-tc .sv-tc-st,
+.pcd[data-pcd="fl"][data-pcd-hide~="desc"] .sv-ld-c.sv-tc .sv-tc-bd>p,
+.pcd[data-pcd="fl"][data-pcd-hide~="tags"] .sv-ld-c.sv-tc .sv-tc-tg,
+.pcd[data-pcd="fl"][data-pcd-hide~="poster"] .sv-ld-c.sv-tc .sv-tc-ps,
+.pcd[data-pcd="fl"][data-pcd-hide~="buttons"] .sv-ld-c.sv-tc .sv-ld-ac{display:none!important}
+
+/* ── Movie merchandise and the Design Studio library (cms.css .cms-cpv, styled inline per card).
+   The title rules reach the h4 inside a section band too (descendant, not child). ── */
+.pcd[data-pcd-accent] .cms-cpv{--cms-ac:var(--pcd-accent)!important}
+.pcd[data-pcd-bg] .cms-cpv{background:var(--pcd-bg)!important}
+.pcd[data-pcd-rad] .cms-cpv{border-radius:var(--pcd-rad)!important;--cms-r:var(--pcd-rad)!important}
+.pcd[data-pcd-tc] .cms-cpv h4{color:var(--pcd-tc)!important}
+.pcd[data-pcd-ts] .cms-cpv h4{font-size:var(--pcd-ts)!important}
+.pcd[data-pcd-tf] .cms-cpv h4{font-family:var(--pcd-tf)!important}
+.pcd[data-pcd-btn] .cms-cpv .cms-cpv-btn{background:var(--pcd-btn)!important}
+.pcd[data-pcd-btx] .cms-cpv .cms-cpv-btn{color:var(--pcd-btx)!important}
+.pcd[data-pcd-w] .cms-cgrid{grid-template-columns:repeat(auto-fill,minmax(min(var(--pcd-w),100%),1fr))!important}
+.pcd[data-pcd-fit] .cms-cpv-im img{object-fit:var(--pcd-fit)!important}
+.pcd:is([data-pcd="merch"],[data-pcd="ds"])[data-pcd-hide~="badge"] .cms-cpv .cms-cpv-b,
+.pcd:is([data-pcd="merch"],[data-pcd="ds"])[data-pcd-hide~="tag"] .cms-cpv .cms-cpv-t,
+.pcd:is([data-pcd="merch"],[data-pcd="ds"])[data-pcd-hide~="sub"] .cms-cpv>h4+p,
+.pcd:is([data-pcd="merch"],[data-pcd="ds"])[data-pcd-hide~="sub"] .cms-cpv>h4+p+p:not(:last-child),
+.pcd:is([data-pcd="merch"],[data-pcd="ds"])[data-pcd-hide~="sub"] .cms-cpv>[data-band="sub"],
+.pcd:is([data-pcd="merch"],[data-pcd="ds"])[data-pcd-hide~="price"] .cms-cpv .cms-cpv-r,
+.pcd:is([data-pcd="merch"],[data-pcd="ds"])[data-pcd-hide~="button"] .cms-cpv .cms-cpv-btn{display:none!important}
+
+/* ── His Sections (0218; components/site/CardSections.tsx) ──
+   A sectioned card draws every shown band inside its body container, in the
+   design's order, each in a .pcs band of its own. The body container's side
+   space moves onto the bands, so a band's background runs edge to edge; a
+   band marked data-edge (the photo) has none, as his SECNP bands have none.
+   The last band sits at the foot of the card, where the card's own last part
+   sat. */
+.pcd[data-pcd-sec] .pcs{position:relative;min-width:0}
+.pcd[data-pcd-sec] :is(.sv-sc-card>.sv-sc-b,.sv-mk-card>.sv-mk-cb){padding:0 0 20px!important}
+.pcd[data-pcd-sec] :is(.sv-sc-b,.sv-mk-cb)>.pcs:not([data-edge]){padding-left:20px;padding-right:20px}
+.pcd[data-pcd-sec] .sv-ld-c.sv-tc>.sv-tc-bd{padding:0 0 4px!important}
+.pcd[data-pcd-sec] .sv-tc-bd>.pcs:not([data-edge]){padding-left:6px;padding-right:6px}
+.pcd[data-pcd-sec] :is(.sv-sc-b,.sv-mk-cb,.sv-tc-bd)>.pcs:last-child{margin-top:auto}
+
+/* What an admin's own section holds: his pkBlock, in the card's colours where the design has them. */
+.pcs-tx{line-height:1.4;margin:3px 0;overflow-wrap:anywhere}
+.pcs-tags{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.pcs-tag{font:500 11px Inter,system-ui,sans-serif;padding:3px 9px;border-radius:99px;background:color-mix(in srgb,var(--pcd-accent,#6a4fd0) 9%,#fff);color:color-mix(in srgb,var(--pcd-accent,#6a4fd0) 80%,#000);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pcd-accent,#6a4fd0) 28%,#fff)}
+.pcs-btn{display:block;width:100%;margin:4px 0;border:0;border-radius:99px;background:var(--pcd-btn,#111);color:var(--pcd-btx,#fff);font:700 12px Inter,system-ui,sans-serif;padding:10px 8px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pcs-btn.pcs-o{background:#fff;color:var(--pcd-tc,#111);box-shadow:inset 0 0 0 1.5px #d8d8e0}
+.pcs-img{display:block;width:100%;object-fit:cover;margin:4px 0}
+.pcs-hr{border:0;border-top:1px solid #ececec;margin:12px 0}
+
+/* The CMS's "Sections" view only (data-pcd-sec="edit"): his outlines, chips and "+ Add a section here". */
+.pcd[data-pcd-sec="edit"] .pcs-x{outline:1.5px dashed var(--sc);outline-offset:-1px;border-radius:10px;margin-top:24px;min-height:22px;cursor:pointer;transition:background .1s}
+.pcd[data-pcd-sec="edit"] .pcs-x:first-child{margin-top:14px}
+.pcd[data-pcd-sec="edit"] .pcs-x{padding-top:8px}
+.pcd[data-pcd-sec="edit"] .pcs-x:hover{background:color-mix(in srgb,var(--sc) 6%,transparent)}
+.pcd[data-pcd-sec="edit"] .pcs-x.pcs-sel{outline:2.5px solid var(--sc);background:color-mix(in srgb,var(--sc) 9%,transparent)}
+.pcd[data-pcd-sec="edit"] :is(.sv-sc-card>.sv-sc-b,.sv-mk-card>.sv-mk-cb,.sv-ld-c.sv-tc>.sv-tc-bd){padding-bottom:30px!important}
+.pcd[data-pcd-sec="edit"] .cms-cpv{padding-bottom:30px!important}
+.pcs-chip{position:absolute;left:8px;top:-10px;z-index:8;display:flex;align-items:center;gap:3px;background:var(--sc);color:#fff;border-radius:99px;padding:2px 4px 2px 7px;font:700 9.5px Inter,system-ui,sans-serif;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.28);cursor:default}
+.pcs-chip i{cursor:grab;font-style:normal;letter-spacing:-2px;padding-right:3px;font-size:11px;user-select:none}
+.pcs-chip button{border:0;background:rgba(255,255,255,.28);color:#fff;font:700 8.5px Inter,system-ui,sans-serif;border-radius:99px;padding:1px 6px;cursor:pointer}
+.pcs-chip button:first-of-type{background:transparent;font-size:9.5px;padding:0 4px}
+.pcs-addw{position:absolute;right:8px;bottom:-20px;z-index:7}
+.pcs-addw button{border:1px dashed #9a8fd0;background:#fff;color:#6a4fd0;font:600 9px Inter,system-ui,sans-serif;border-radius:99px;padding:1px 9px;cursor:pointer;white-space:nowrap}
+.pcs-addw button:hover{background:#6a4fd0;color:#fff}
+.pcs-hidn{font:600 11px Inter,system-ui,sans-serif;color:#999;text-align:center;padding:8px}
+.pcs-imgph{border:2px dashed #cfcfe0;border-radius:12px;display:grid;place-items:center;font:500 11px Inter,system-ui,sans-serif;color:#999;margin:4px 0}
+.pcs-db{box-shadow:0 -3px 0 #6a4fd0}
+.pcs-da{box-shadow:0 3px 0 #6a4fd0}
+
+/* ── His per-part editing (0219; components/site/CardParts.tsx) ──
+   Each part's own look and switch are rules PageCards writes for the design
+   (lib/page-cards.ts partsCss). These are the parts' frame: his icon picture,
+   a picture that fills its button, his letter T, and in the CMS stage the
+   dashed outline a part shows under the pointer (the chosen one is solid). */
+.pcp{display:contents}
+.pcd .pcp-ui{display:inline-block;vertical-align:middle;object-fit:contain;max-width:100%;max-height:100%;flex:none}
+.pcd .pcp-cov{display:block;width:100%!important;height:100%!important;object-fit:cover!important;border-radius:inherit}
+.pcd .pcp-t{font-family:Georgia,serif;font-weight:700;line-height:1;font-style:normal}
+.pcd[data-pcd-parts="edit"] [data-part]{cursor:pointer;outline:1.5px dashed transparent;outline-offset:2px;transition:outline-color .1s}
+.pcd[data-pcd-parts="edit"] [data-part]:hover{outline-color:rgba(106,79,208,.7)}

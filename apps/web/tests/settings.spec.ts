@@ -86,12 +86,15 @@ test.describe('settings', () => {
   /**
    * NO SWITCH THAT RECORDS NOTHING. His Privacy draws switches for training on projects, keeping history,
    * sharing boards and marketing consent, and his Account draws two-step verification and a Google sign-in;
-   * nothing stores any of them, so none is drawn: Privacy and Account have no switch at all.
+   * nothing stores any of them, so none is drawn. The one switch Privacy has records something: Newsletters
+   * and offers (sir's 14 December Marketing, 0215), the same stored state the unsubscribe link changes.
    */
   test('Privacy and Account draw no switch that records nothing', async ({ page }) => {
     await page.goto('/settings?tab=privacy');
     await expect(page.getByTestId('cfg-llm-provider')).toBeVisible();
-    await expect(page.getByTestId('s7set-section-privacy').getByRole('switch')).toHaveCount(0);
+    // Exactly one switch, and it is the stored one, named for what it records.
+    await expect(page.getByTestId('s7set-section-privacy').getByRole('switch', { name: 'Newsletters and offers' })).toHaveCount(1);
+    await expect(page.getByTestId('s7set-section-privacy').getByRole('switch')).toHaveCount(1);
     await page.getByTestId('s7set-nav-account').click();
     await expect(page.getByTestId('s7set-email')).toBeVisible();
     await expect(page.getByTestId('s7set-section-account').getByRole('switch')).toHaveCount(0);

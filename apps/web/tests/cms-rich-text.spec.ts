@@ -98,3 +98,53 @@ test('bold, a font and a link set in a section’s text show in the preview, are
     await withOwner(async (sql) => { await sql`delete from cms_pages where id = ${id}::uuid`; });
   }
 });
+
+/*
+ * A FONT PICKED STRAIGHT AFTER BOLD acts on the same words, however late the browser reports the selection.
+ *
+ * Bold rewrites the words it acts on, so the selection kept from before it points at words that have moved. The
+ * field used to learn the new place only from the browser's `selectionchange` event, which arrives later; a font
+ * picked before it arrived found "no words" and was refused. That is how the test above once failed, with the
+ * toast "Select the words first, then pick a font." in its trace.
+ *
+ * Timing cannot prove a race gone, so this removes the timing: once the word is selected, `selectionchange` is never
+ * delivered to the page again, so Bold's moved words are reported to nobody. Before the fix the font is refused
+ * every time; after it, never.
+ */
+test('a font picked straight after bold goes on the same words, even if the browser never reports the selection again', async ({ page, context }) => {
+  const a = await admin('cms-rich-text-race');
+  await useSession(context, a);
+  const tag = a.orgId.slice(0, 8);
+  const blocks = [{ t: 'text', h: 'Before the fitting', body: 'Old words.' }];
+  const made = await withOwner(async (sql) => sql<{ id: string }[]>`
+    insert into cms_pages (title, slug, status, blocks) values (${`Race notes ${tag}`}, ${`race-notes-${tag}`}, 'draft', ${sql.json(blocks as never)}) returning id`);
+  expect(made).toHaveLength(1);
+  const id = made[0]?.id ?? '';
+  try {
+    await page.goto(`/admin/pages/${id}`);
+    await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
+    const section = page.locator('[data-testid="pe-block"][data-kind="text"]');
+    await expect(section).toHaveCount(1);
+    const body = section.getByTestId('pe-text-body');
+    await expect(body).toHaveText('Old words.');
+    await body.fill('');
+    await body.pressSequentially('Measure twice, cut once');
+    const preview = page.getByTestId('pe-preview').locator('[data-block="text"]');
+    await expect(preview.locator('p')).toHaveText('Measure twice, cut once');
+
+    for (let k = 0; k < 'once'.length; k += 1) await body.press('Shift+ArrowLeft');
+    // Let the reports of that selection arrive (a frame, then a task), so the field holds the word; then stop every
+    // later report. Nothing below waits between Bold and the font, as the failing run did not: 1 ms apart.
+    await page.evaluate(() => new Promise<void>((done) => { requestAnimationFrame(() => { setTimeout(done, 0); }); }));
+    await page.evaluate(() => { window.addEventListener('selectionchange', (e) => { e.stopImmediatePropagation(); }, true); });
+    await section.getByTestId('rt-bold').click();
+    await section.getByTestId('rt-font').selectOption('serif');
+    // Bold acted on the selected word, and so did the font.
+    await expect(preview.locator('strong')).toHaveText('once');
+    await expect(preview.locator('[data-font="serif"]')).toHaveText('once');
+    // A refusal is raised on the pick itself, so by now it would be on screen.
+    await expect(page.getByTestId('cms-toast').filter({ hasText: 'Select the words first' })).toHaveCount(0);
+  } finally {
+    await withOwner(async (sql) => { await sql`delete from cms_pages where id = ${id}::uuid`; });
+  }
+});

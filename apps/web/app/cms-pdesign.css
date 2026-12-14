@@ -1,0 +1,75 @@
+/*
+ * Sir's 14 December page designer: his pd* layout and values, with the cms-
+ * prefix. Where his canvas is an iframe, ours is the page itself in a frame of
+ * the chosen width; the page is a size container (app/site-blocks.css), so the
+ * frame's width is the width the page lays itself out at. The frame keeps its
+ * content width (768 px, 375 px) inside his device border, and grows with the
+ * page, so no scrollbar inside it takes from that width.
+ */
+.cms-pdw{display:flex;flex-direction:column;height:calc(100vh - 118px);min-height:560px;background:#fff;border-radius:18px;box-shadow:inset 0 0 0 1px #ece8dd;overflow:hidden}
+.cms-pdbar{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid #eee;flex-wrap:wrap}
+.cms-pdtt{font:700 16px var(--cms-fh);text-transform:uppercase;letter-spacing:.05em;margin:0 4px}
+.cms-pdmain{flex:1;display:grid;grid-template-columns:250px minmax(0,1fr) 310px;min-height:0}
+.cms-pdl,.cms-pdr{overflow:auto;background:#fcfbf8;min-height:0}
+.cms-pdl{border-right:1px solid #eee}
+.cms-pdr{border-left:1px solid #eee}
+.cms-pdtabs{display:flex;gap:4px;padding:10px;position:sticky;top:0;background:#fcfbf8;z-index:2}
+.cms-pdtabs button{flex:1;border:0;background:#f1eee6;border-radius:99px;padding:7px 0;font:600 12px var(--cms-fb);cursor:pointer}
+.cms-pdtabs .cms-on{background:#1d1b16;color:#fff}
+.cms-pdlb{padding:0 10px 14px}
+.cms-pdg{font:700 10.5px var(--cms-fm);text-transform:uppercase;letter-spacing:.1em;color:#999;margin:12px 2px 6px}
+.cms-pdpal{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.cms-pdtile{border:0;background:#fff;box-shadow:inset 0 0 0 1px #e9e4d8;border-radius:12px;padding:9px 4px 7px;cursor:grab;font:600 11px var(--cms-fb);display:flex;flex-direction:column;align-items:center;gap:5px;color:#333}
+.cms-pdtile:hover:not(:disabled){box-shadow:inset 0 0 0 2px #b9a8f5;background:#faf7ff}
+.cms-pdtile.cms-soon{cursor:not-allowed;color:#9a958a;background:#f7f5ef}
+.cms-pdtile.cms-soon small{font:600 9px var(--cms-fm);text-transform:uppercase;letter-spacing:.08em;color:#b0aa9c}
+.cms-pdly{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:10px;background:#fff;box-shadow:inset 0 0 0 1px #ece8dd;margin-bottom:6px}
+.cms-pdly.cms-on{box-shadow:inset 0 0 0 2px #6a4fd0;background:#faf7ff}
+.cms-pdly-b{flex:1;min-width:0;display:flex;align-items:center;gap:8px;border:0;background:transparent;padding:3px 2px;cursor:pointer;text-align:left;font-family:var(--cms-fb)}
+.cms-pdly-b b{font-size:12.5px}
+.cms-pdly-b small{color:#999;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;text-align:right}
+.cms-pdc{display:flex;flex-direction:column;min-width:0;background:#eeebf5}
+.cms-pdsz{padding:7px 12px;font:600 11px var(--cms-fm);color:#777;text-align:center;letter-spacing:.06em;text-transform:uppercase}
+.cms-pdstage{flex:1;overflow:auto;padding:0 16px 16px;display:flex;justify-content:safe center;align-items:flex-start;min-height:0}
+.cms-pdfrw{position:relative;background:#fff;box-shadow:0 8px 30px rgba(40,30,80,.18);border-radius:10px;overflow:hidden;transition:width .25s;min-height:400px;flex:none;box-sizing:content-box}
+.cms-pdfrw.cms-t{border-radius:22px;border:10px solid #1d1b16}
+.cms-pdfrw.cms-m{border-radius:30px;border:10px solid #1d1b16}
+.cms-pdfrw .cms-pepv{min-height:400px}
+.cms-pd-b{position:relative;cursor:pointer}
+.cms-pd-b:hover{outline:2px dashed #b9a8f5;outline-offset:-2px}
+.cms-pd-b.cms-sel{outline:2px solid #6a4fd0;outline-offset:-2px}
+.cms-pd-b.cms-sel::before{content:attr(data-name);position:absolute;top:0;left:0;z-index:3;background:#6a4fd0;color:#fff;font:700 9.5px var(--cms-fm);text-transform:uppercase;letter-spacing:.08em;padding:3px 8px;border-radius:0 0 8px 0}
+.cms-pd-empty{padding:60px 24px;text-align:center;color:#888;font:500 13px var(--cms-fb)}
+.cms-pdrh{display:flex;align-items:center;gap:5px;padding:10px;position:sticky;top:0;background:#fcfbf8;z-index:2;border-bottom:1px solid #eee;flex-wrap:wrap}
+.cms-pdrh b{font:700 13px var(--cms-fh);text-transform:uppercase;letter-spacing:.06em;margin-right:auto}
+.cms-pdfm{padding:10px;display:grid;gap:10px}
+.cms-pd-f{display:grid;gap:4px}
+.cms-pd-f label,.cms-pdfm>label{font:600 11.5px var(--cms-fb);color:#555}
+.cms-pdfm input[type=text],.cms-pdfm input[type=number],.cms-pdfm select,.cms-pdfm textarea{width:100%;box-sizing:border-box;border:1px solid #e6e0d0;background:#fff;border-radius:7px;padding:7px 9px;font:500 12.5px var(--cms-fb);outline:0}
+.cms-pdfm input[type=color]{width:100%;height:32px;border:1px solid #e6e0d0;border-radius:7px;background:#fff;padding:2px}
+.cms-pdfm input[type=file]{font:500 11px var(--cms-fb);max-width:100%}
+.cms-pd-mu{color:#888;font-size:11.5px;line-height:1.45}
+.cms-pdhint{padding:30px 20px;color:#888;font-size:13px}
+.cms-pdhint b{color:#333;display:block;margin-bottom:6px;font-size:14px}
+.cms-pdrep{display:grid;gap:8px}
+.cms-pdrep>span{font:700 10.5px var(--cms-fm);text-transform:uppercase;letter-spacing:.08em;color:#999}
+.cms-pdri{background:#fff;border-radius:12px;box-shadow:inset 0 0 0 1px #e9e4d8;padding:10px;display:grid;gap:8px}
+.cms-pdri .cms-row b{font-size:12px}
+.cms-pdimg>span{font:600 11.5px var(--cms-fb);color:#555;display:block;margin-bottom:4px}
+.cms-pdth{width:54px;height:54px;border-radius:10px;background:#eee;flex:none;display:grid;place-items:center;overflow:hidden;color:#aaa}
+.cms-pdth img{width:100%;height:100%;object-fit:cover}
+.cms-pd-rec{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;background:#fff;border-radius:9px;box-shadow:inset 0 0 0 1px #ece8dd;padding:6px 9px;font:500 12px var(--cms-fb);cursor:pointer}
+.cms-pd-rec small{color:#999;font:600 10px var(--cms-fm)}
+.cms-md[data-testid="pd-preview-modal"]{width:min(1100px,95vw);max-width:none}
+.cms-pdpvs{background:#eeebf5;border-radius:14px;padding:16px;display:flex;justify-content:safe center;align-items:flex-start;height:62vh;overflow:auto}
+.cms-pdpvf{background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 8px 30px rgba(40,30,80,.18);transition:width .25s;flex:none}
+@media(max-width:1250px){.cms-pdmain{grid-template-columns:210px minmax(0,1fr) 270px}}
+@media(max-width:980px){.cms-pdw{height:auto}.cms-pdmain{grid-template-columns:1fr}.cms-pdstage{min-height:520px}}
+@media(prefers-reduced-motion:reduce){.cms-pdfrw,.cms-pdpvf{transition:none}}
+/* His wizard (pdNew): the starting layouts. */
+.cms-md[data-testid="cpg-new"]{width:min(760px,95vw);max-width:none}
+.cms-pdtp{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.cms-pdtc{border:0;background:#fff;box-shadow:inset 0 0 0 1px #e5dfd0;border-radius:14px;padding:10px;text-align:left;cursor:pointer;display:grid;gap:3px;font-family:var(--cms-fb)}
+.cms-pdtc b{font-size:13px;margin-top:4px}
+.cms-pdtc small{color:#888;font-size:11px}
+.cms-pdtc.cms-on{box-shadow:inset 0 0 0 2px #6a4fd0;background:#faf7ff}

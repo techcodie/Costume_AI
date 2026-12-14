@@ -18,6 +18,7 @@
  */
 import { expect, test } from '@playwright/test';
 
+import { NAV } from '../components/cms/nav';
 import { seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 
@@ -52,13 +53,21 @@ test('a platform admin runs the service from one menu: counts, a reason for ever
   await withOwner(async (sql) => { await sql`update users set is_platform_admin = true where id = ${admin.userId}::uuid`; });
   await useSession(context, admin);
 
-  // One menu: sir's sidebar, his eight groups and their twenty-eight pages (docs/cms.md),
-  // plus Payouts and prices, which the payments work added beside Orders and payments.
+  // One menu: sir's sidebar, every group and page that nav.ts gives it (docs/cms.md), Payouts and prices among them,
+  // which the payments work added beside Orders and payments. His 14 December groups fold, so each one is opened
+  // first; the figures come from nav.ts rather than being written here, so adding a page does not edit this test.
   const people = await withOwner(async (sql) => Number((await sql<{ n: string }[]>`select count(*)::text as n from users`)[0]?.n ?? '-1'));
   await page.goto('/admin');
   await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
-  await expect(page.getByTestId('cms-root').locator('[data-nav]')).toHaveCount(29);
-  await expect(page.getByTestId('cms-root').locator('[data-nav="payments"]')).toHaveCount(1);
+  const menu = page.getByTestId('cms-root');
+  await expect(menu.locator('[data-grp]')).toHaveCount(NAV.length);
+  for (const [group] of NAV) {
+    const closed = menu.locator(`[data-grp="${group}"][aria-expanded="false"]`);
+    if (await closed.count() === 1) await closed.click();
+    await expect(menu.locator(`[data-grp="${group}"]`)).toHaveAttribute('aria-expanded', 'true');
+  }
+  await expect(menu.locator('[data-nav]')).toHaveCount(NAV.reduce((n, [, items]) => n + items.length, 0));
+  await expect(menu.locator('[data-nav="payments"]')).toHaveCount(1);
   await expect(page.getByTestId('kpi-users-value')).toHaveText(people.toLocaleString('en-IN'));
 
   // A person: suspended only with a reason, and the log keeps it.

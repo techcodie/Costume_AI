@@ -10,24 +10,40 @@
  * His file shows a "Sample data" stamp because every figure in it is
  * generated. Nothing here is: every count is read from the database, so the
  * stamp is not drawn.
+ *
+ * Sir's 14 December Team management (0209): a team member's sidebar lists their
+ * sections and nothing else, and a page outside them sends them to the first
+ * one they have. That is the courtesy; the refusal is the API's
+ * (app.cms_route_gate). His "Preview as" draws the same sidebar for the super
+ * admin, with his bar to leave it.
  */
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { signOut } from '../../lib/sign-out';
 import { getJson } from './api';
-import { Av } from './bits';
+import { Av, Empty } from './bits';
 import { presetTableQuery } from './CmsTable';
 import { cx, fmt } from './format';
 import { Icon } from './icons';
-import { LayerOutlet, LayerProvider } from './layer';
-import { hrefOf, keyOfPath, NAV, TTL, type CmsKey, type CmsModule } from './nav';
+import { LayerOutlet, LayerProvider, useLayer } from './layer';
+import { hrefOf, keyOfPath, NAV, sectionOf, sectionsOpening, SUPER_ADMIN_ONLY, TTL, type CmsKey, type CmsModule, type CmsPageKey, type NavItem } from './nav';
 
-export interface CmsMe { name: string; email: string; role: string; modules: CmsModule[] }
-export type Counts = Partial<Record<CmsKey, number>>;
+/** `roleKey` is the admin role's key; `sections` are a team member's, and null for every other admin. */
+export interface CmsMe { name: string; email: string; role: string; modules: CmsModule[]; roleKey?: string; sections?: string[] | null }
+/** Sir's "Preview as": whose panel the super admin is looking at, and their sections. */
+export interface Preview { name: string; sections: string[] }
+/** The sidebar's figures by page, and (14 December) a drop-down's figures by `<page>.<category>`. */
+export type Counts = Partial<Record<string, number>>;
 
-interface CmsCtx { me: CmsMe; counts: Counts; refreshCounts: () => void; can: (m: CmsModule) => boolean }
+interface CmsCtx {
+  me: CmsMe; counts: Counts; refreshCounts: () => void; can: (m: CmsModule) => boolean;
+  preview: Preview | null;
+  /** False when none of their sections is a page of this panel, so there is nowhere to show them. */
+  startPreview: (p: Preview) => boolean;
+  endPreview: () => void;
+}
 const Ctx = createContext<CmsCtx | null>(null);
 
 export function useCms(): CmsCtx {
@@ -82,30 +98,95 @@ function GlobalSearch(): React.ReactElement {
   );
 }
 
-function Sidebar({ active, counts, me }: { active: CmsKey | 'pageedit'; counts: Counts; me: CmsMe }): React.ReactElement {
+const CHEV = (s: number): React.ReactElement => (
+  <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+);
+
+/** His NARROW(): at 1100px and under the sidebar is icons only, and every group stays open. */
+function useNarrow(): boolean {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const m = window.matchMedia('(max-width: 1100px)');
+    const on = (): void => setNarrow(m.matches);
+    on();
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  return narrow;
+}
+
+/**
+ * His sidebar as his 14 December file leaves it (`side`, his line ~2008): every group folds, open while it holds the
+ * page you are on or after you open it, all open while you search; Costume designers and Production houses carry a
+ * drop-down of who they registered, by role, open on their own page.
+ */
+function Sidebar({ active, counts, me, shown }: { active: CmsPageKey; counts: Counts; me: CmsMe; shown: (k: CmsKey) => boolean }): React.ReactElement {
   const [q, setQ] = useState('');
-  const on = active === 'pageedit' ? 'menus' : active;
+  const params = useSearchParams();
+  const cat = params?.get('cat') ?? 'All';
+  // A page the sidebar does not list lights the item it is reached from, and opens that item's group.
+  const on = sectionOf(active);
+  const narrow = useNarrow();
+  const [gopen, setGopen] = useState<Record<string, boolean>>({});
+  const [dropX, setDropX] = useState<Record<string, boolean>>({});
+  useEffect(() => { setDropX({}); }, [on]);
   const ql = q.toLowerCase();
+  const holds = (items: NavItem[]): boolean => items.some((i) => i.k === on);
+  const figure = (i: NavItem): React.ReactElement | null => {
+    const n = i.count ? counts[i.k] : undefined;
+    return n !== undefined && n > 0 ? <em className={i.hot ? cx('hot') : undefined}>{fmt(n)}</em> : null;
+  };
   return (
     <aside className={cx('sb')} id="sb">
       <div className={cx('sb-h')}><div className={cx('logo')}><Icon n="scissors" s={18} /></div><div><b>Costume CMS</b><small>Admin panel</small></div></div>
       <div className={cx('sb-s')}><input id="sbq" aria-label="Find a section" placeholder="Find a section" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       <nav className={cx('sb-n')} aria-label="Admin sections">
         {NAV.map(([group, items]) => {
-          const it = items.filter((i) => ql === '' || i.l.toLowerCase().includes(ql));
+          const it = items.filter((i) => shown(i.k) && (ql === '' || i.l.toLowerCase().includes(ql) || group.toLowerCase().includes(ql)));
           if (it.length === 0) return null;
+          const open = ql !== '' || narrow ? true : (gopen[group] ?? holds(items));
+          const toggle = (): void => setGopen((g) => ({ ...g, [group]: !open }));
           return (
             <div key={group}>
-              <div className={cx('gl')}>{group}</div>
-              {it.map((i) => {
-                const n = i.count ? counts[i.k] : undefined;
+              <div className={cx(open ? 'gl rgh o' : 'gl rgh')} role="button" tabIndex={0} aria-expanded={open} data-grp={group}
+                onClick={toggle} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } }}>
+                <span>{group}</span><i className={cx('rgc')}>{CHEV(12)}</i>
+              </div>
+              {open ? it.map((i) => {
+                if (i.drop === undefined) {
+                  return (
+                    <Link key={i.k} href={hrefOf(i.k)} className={cx(i.k === on ? 'ni on' : 'ni')} aria-current={i.k === on ? 'page' : undefined} data-nav={i.k}>
+                      <Icon n={i.i} /><span>{i.l}</span>{figure(i)}
+                    </Link>
+                  );
+                }
+                const dOpen = ql !== '' ? true : (dropX[i.k] ?? i.k === on);
+                const here = i.k === on;
                 return (
-                  <Link key={i.k} href={hrefOf(i.k)} className={cx(i.k === on ? 'ni on' : 'ni')} aria-current={i.k === on ? 'page' : undefined} data-nav={i.k}>
-                    <Icon n={i.i} /><span>{i.l}</span>
-                    {n !== undefined && n > 0 ? <em className={i.hot ? cx('hot') : undefined}>{fmt(n)}</em> : null}
-                  </Link>
+                  <div key={i.k}>
+                    <div style={{ position: 'relative' }}>
+                      <Link href={hrefOf(i.k)} className={cx(here && cat === 'All' ? 'ni rgp2 on' : 'ni rgp2')} aria-current={here ? 'page' : undefined} data-nav={i.k} style={{ paddingRight: 34 }}>
+                        <Icon n={i.i} /><span>{i.l}</span>{figure(i)}
+                      </Link>
+                      <button type="button" className={cx(dOpen ? 'rgc2 o' : 'rgc2')} title="Show or hide" aria-label={`Show or hide who ${i.l.toLowerCase()} registered`} aria-expanded={dOpen}
+                        data-rgx={i.k} onClick={() => setDropX((x) => ({ ...x, [i.k]: !dOpen }))}
+                        style={{ position: 'absolute', right: 6, top: 'calc(50% - 10px)', border: 0, background: 'none', padding: 0, cursor: 'pointer', color: 'inherit' }}>
+                        {CHEV(14)}
+                      </button>
+                    </div>
+                    {dOpen ? (
+                      <div className={cx('rgs2')}>
+                        {i.drop.map((d) => (
+                          <Link key={d.cat} href={`${hrefOf(i.k)}?cat=${encodeURIComponent(d.cat)}`} className={cx(here && cat === d.cat ? 'ni rgi2 on' : 'ni rgi2')}
+                            data-nav-drop={`${i.k}|${d.cat}`}>
+                            <span>{d.l}</span>{counts[i.k] !== undefined ? <em>{fmt(counts[d.count] ?? 0)}</em> : null}
+                          </Link>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
                 );
-              })}
+              }) : null}
             </div>
           );
         })}
@@ -132,6 +213,34 @@ function useCardGlow(root: React.RefObject<HTMLDivElement | null>): void {
   }, [root]);
 }
 
+/**
+ * A page outside the sections being shown: sir's hashchange rule, "This section is not part of <name>’s access", and
+ * on to the first section they have. The first page of a visit moves without the sentence (a team member signing in
+ * lands on the Dashboard whether or not it is theirs). While a preview is starting, its own navigation is under way.
+ */
+function Guard({ blocked, to, who, starting, children }: {
+  blocked: boolean; to: string | null; who: string; starting: React.RefObject<string | null>; children: ReactNode;
+}): React.ReactElement {
+  const { toast } = useLayer();
+  const router = useRouter();
+  const first = useRef(true);
+  useEffect(() => {
+    const quiet = first.current;
+    first.current = false;
+    if (!blocked || to === null || starting.current !== null) return;
+    if (!quiet) toast(`This section is not part of ${who} access`);
+    router.replace(to);
+  }, [blocked, to, who, starting, toast, router]);
+  if (!blocked) return <>{children}</>;
+  return (
+    <div className={cx('card')} data-card data-testid="cms-not-yours">
+      <Empty>{to === null ? 'Nothing in this panel is open to you yet. The super admin picks your sections on Team management.' : `This section is not part of ${who} access.`}</Empty>
+    </div>
+  );
+}
+
+const firstName = (n: string): string => n.trim().split(/\s+/)[0] ?? n;
+
 export function CmsShell({ me, children }: { me: CmsMe; children: ReactNode }): React.ReactElement {
   const path = usePathname();
   const active = keyOfPath(path);
@@ -145,7 +254,32 @@ export function CmsShell({ me, children }: { me: CmsMe; children: ReactNode }): 
   const main = useRef<HTMLElement | null>(null);
   useEffect(() => { main.current?.scrollTo({ top: 0 }); }, [path]);
   const can = useCallback((m: CmsModule) => me.modules.includes(m), [me.modules]);
-  const value = useMemo(() => ({ me, counts, refreshCounts, can }), [me, counts, refreshCounts, can]);
+  const router = useRouter();
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const superAdmin = me.roleKey === 'super_admin';
+  // The sections shown: the previewed member's, a team member's own, or (null) every page there is.
+  const allowed = useMemo<ReadonlySet<string> | null>(
+    () => (preview !== null ? new Set(preview.sections) : me.roleKey === 'team' ? new Set(me.sections ?? []) : null),
+    [preview, me.roleKey, me.sections],
+  );
+  const shown = useCallback(
+    (k: CmsKey): boolean => (SUPER_ADMIN_ONLY.includes(k) ? superAdmin && preview === null : allowed === null || allowed.has(k)),
+    [allowed, superAdmin, preview],
+  );
+  const firstShown = useMemo(() => NAV.flatMap(([, items]) => items).find((i) => shown(i.k))?.k ?? null, [shown]);
+  const starting = useRef<string | null>(null);
+  useEffect(() => { starting.current = null; }, [path]);
+  const startPreview = useCallback((p: Preview): boolean => {
+    const to = NAV.flatMap(([, items]) => items).find((i) => !SUPER_ADMIN_ONLY.includes(i.k) && p.sections.includes(i.k));
+    if (to === undefined) return false;
+    starting.current = hrefOf(to.k);
+    setPreview(p);
+    router.push(hrefOf(to.k));
+    return true;
+  }, [router]);
+  const endPreview = useCallback(() => { setPreview(null); router.push(hrefOf('team')); }, [router]);
+  const value = useMemo(() => ({ me, counts, refreshCounts, can, preview, startPreview, endPreview }), [me, counts, refreshCounts, can, preview, startPreview, endPreview]);
+  const blocked = !sectionsOpening(active).some(shown);
   const [title, line, icon] = TTL[active];
   const pending = counts.approvals ?? 0;
   /* Marked, as the sign-in form marks itself, so a test waits for React before it types, clicks or attaches a file. */
@@ -156,15 +290,18 @@ export function CmsShell({ me, children }: { me: CmsMe; children: ReactNode }): 
     <Ctx.Provider value={value}>
       <LayerProvider>
         <div className={cx('root own app')} ref={root} data-testid="cms-root" data-hydrated={hydrated ? 'true' : 'false'}>
-          <Sidebar active={active} counts={counts} me={me} />
+          <Sidebar active={active} counts={counts} me={me} shown={shown} />
           <div className={cx('rt')}>
             <header className={cx('tp')} id="tp">
               <div className={cx('tp-t')}><div className={cx('tp-i')}><Icon n={icon} /></div><h1 data-testid="cms-title">{title}</h1><span className={cx('tp-c')}>{line}</span></div>
               <div className={cx('tp-r')}>
-                <GlobalSearch />
-                <Link className={cx('ib')} href="/admin/approvals" title="Approval queue" aria-label={`Approval queue, ${pending} waiting`}>
-                  <Icon n="bell" />{pending > 0 ? <i data-testid="cms-bell-count">{fmt(pending)}</i> : null}
-                </Link>
+                {/* The search reads Users and the bell opens the Approval queue: shown to whoever has those sections. */}
+                {shown('users') ? <GlobalSearch /> : null}
+                {shown('approvals') ? (
+                  <Link className={cx('ib')} href="/admin/approvals" title="Approval queue" aria-label={`Approval queue, ${pending} waiting`}>
+                    <Icon n="bell" />{pending > 0 ? <i data-testid="cms-bell-count">{fmt(pending)}</i> : null}
+                  </Link>
+                ) : null}
                 {/* His frame had no way out of the account; the admin signs out here, in one click (lib/sign-out.ts). */}
                 <button type="button" className={cx('btn g')} disabled={!hydrated || signingOut} data-testid="cms-sign-out"
                   onClick={() => { setSigningOut(true); void signOut(); }}>
@@ -172,9 +309,19 @@ export function CmsShell({ me, children }: { me: CmsMe; children: ReactNode }): 
                 </button>
               </div>
             </header>
-            <main className={cx('mn')} id="mn" ref={main}>{children}</main>
+            <main className={cx('mn')} id="mn" ref={main}>
+              <Guard blocked={blocked} to={firstShown === null ? null : hrefOf(firstShown)} who={preview === null ? 'your' : `${firstName(preview.name)}’s`} starting={starting}>
+                {children}
+              </Guard>
+            </main>
           </div>
           <LayerOutlet />
+          {preview !== null ? (
+            <div id="pvbar" data-testid="cms-preview-bar">
+              <span>Viewing as <b>{preview.name}</b>, {fmt(preview.sections.length)} sections</span>
+              <button type="button" onClick={endPreview}>Exit preview</button>
+            </div>
+          ) : null}
         </div>
       </LayerProvider>
     </Ctx.Provider>

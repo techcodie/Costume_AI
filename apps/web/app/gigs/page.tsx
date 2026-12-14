@@ -21,6 +21,8 @@ import { GIG_CATEGORIES } from '../../lib/gigs';
 import { PageShell } from '../../components/PageShell';
 import { NoSession } from '../../components/StatePanels';
 import { apiFetch, readSession } from '../../lib/proxy';
+import { PageCards } from '../../components/site/PageCards';
+import { pageCardDesign } from '../../lib/page-cards-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -63,7 +65,9 @@ export default async function Gigs({ searchParams }: { searchParams: Promise<Que
   const tab: GigTab = q.tab === 'services' ? 'talent' : q.tab === 'mine' ? 'mine' : 'jobs';
   return (
     <PageShell active="gigs" title={title} crumb="Costume crew, on demand" bare keepCrumbs>
-      <GigsStudio initialTab={tab} startPosting={q.post === '1'} startOffering={q.offer === '1'} me={{ name: who.name === '' ? who.email : who.name }} />
+      <PageCards page="fl" design={await pageCardDesign('fl')}>
+        <GigsStudio initialTab={tab} startPosting={q.post === '1'} startOffering={q.offer === '1'} me={{ name: who.name === '' ? who.email : who.name }} />
+      </PageCards>
     </PageShell>
   );
 }

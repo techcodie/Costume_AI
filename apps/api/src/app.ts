@@ -108,6 +108,10 @@ import { registerAdminConsole } from './routes/admin-console.js';
 import { registerCms } from './routes/cms.js';
 import { registerMeCms } from './routes/me-cms.js';
 import { registerCmsContent } from './routes/cms-content.js';
+import { registerCmsMarketing } from './routes/cms-marketing.js';
+import { registerCmsPageCards } from './routes/cms-page-cards.js';
+import { registerCmsLive } from './routes/cms-live.js';
+import { registerCmsPageDesigner } from './routes/cms-page-designer.js';
 import { registerCmsMessaging } from './routes/cms-messaging.js';
 import { registerCmsPeople } from './routes/cms-people.js';
 import { registerCmsSystem } from './routes/cms-system.js';
@@ -115,6 +119,13 @@ import { registerCmsCommerce } from './routes/cms-commerce.js';
 import { registerCommerceStudio } from './routes/commerce-studio.js';
 import { registerDesignCustomizations } from './routes/design-customizations.js';
 import { registerCmsSite } from './routes/cms-site.js';
+import { registerCmsInvoices } from './routes/cms-invoices.js';
+import { registerCmsRegistrations } from './routes/cms-registrations.js';
+import { registerCmsScripts } from './routes/cms-scripts.js';
+import { registerCmsSubscriptions } from './routes/cms-subscriptions.js';
+import { registerCmsTeam } from './routes/cms-team.js';
+import { registerCmsCatalog } from './routes/cms-catalog.js';
+import { registerCmsInfluencers } from './routes/cms-influencers.js';
 import { registerOrgConsole } from './routes/org-console.js';
 import { registerOrgData } from './routes/org-data.js';
 import { createOrgJobs, type OrgJobs } from './org/jobs.js';
@@ -802,6 +813,16 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
         const { reply: deferred, dispatch } = deferredReply();
         const returned = await withOrgContext(sql, userId, orgId, async (tx, membership) => {
           /*
+           * A TEAM MEMBER OPENS THEIR SECTIONS AND NOTHING ELSE (sir's 14 December Team management, 0209). Every
+           * admin route asks the database, by the route's own pattern, before it runs; only a team member is ever
+           * refused here, and only the gate opens the CMS functions to them.
+           */
+          const route = request.routeOptions.url ?? '';
+          if (route.startsWith('/v1/admin/')) {
+            const [gate] = await tx<{ refusal: string | null }[]>`select app.cms_route_gate(${route}) as refusal`;
+            if (gate !== undefined && gate.refusal !== null) return deferred.code(403).send({ error: gate.refusal });
+          }
+          /*
            * READ-ONLY (Update 5, Prompts 11 and 16). A studio that is closing,
            * or that the platform team made read-only, refuses every write
            * except billing, the person's own account, administration and
@@ -1152,7 +1173,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   // Update 5, Prompt 11: plans, payments through Razorpay, GST invoices, and the limits a plan holds.
   {
     const clock = options.now;
-    registerPlans(app, orgRoute, storage, sql, { razorpay: options.razorpay ?? null, ...(clock === undefined ? {} : { now: () => new Date(clock()) }) });
+    registerPlans(app, orgRoute, storage, sql, { razorpay: options.razorpay ?? null, publicUrl: options.publicUrl ?? 'http://localhost:3000', ...(clock === undefined ? {} : { now: () => new Date(clock()) }) });
   }
   // 0192: the credit wallet, add-ons, one-off Razorpay payments (the Shop, the Marketplace, rentals), and sir's Billing & plans and Payouts.
   registerPayments(app, orgRoute, storage, { razorpay: options.razorpay ?? null });
@@ -1172,6 +1193,19 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   // Sir's 7 December Design customizations and styling (0180): the shop, the productions it is made for, saved designs.
   registerDesignCustomizations(app, orgRoute, storage);
   registerCmsSite(app, orgRoute, sql, { storage });
+  // Sir's 14 December additions: Scripts, Registrations, an order's tax invoice, Subscriptions, Team management.
+  registerCmsScripts(app, orgRoute, { storage });
+  registerCmsRegistrations(app, orgRoute);
+  registerCmsInvoices(app, orgRoute);
+  registerCmsSubscriptions(app, orgRoute);
+  registerCmsTeam(app, orgRoute, { publicUrl: options.publicUrl ?? 'http://localhost:3000' });
+  registerCmsCatalog(app, orgRoute);
+  registerCmsInfluencers(app, orgRoute, storage);
+  // Sir's 14 December Marketing (0215): campaigns, audiences, templates, welcome emails and the unsubscribe link.
+  registerCmsMarketing(app, orgRoute, sql, { publicUrl: options.publicUrl ?? 'http://localhost:3000' });
+  registerCmsPageCards(app, orgRoute, sql);
+  registerCmsPageDesigner(app, orgRoute);
+  registerCmsLive(app, orgRoute);
   // Update 5, Prompt 16a: the studio's control room.
   const presence = presenceFrom(options.environment ?? process.env, {
     mail: options.mail != null, razorpay: options.razorpay != null, stock: (options.stock ?? null) !== null,

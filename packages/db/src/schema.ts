@@ -129,8 +129,16 @@ export const users = pgTable('users', {
   callName: text('call_name'),
   /** 0199. busy | away, set by the person; NULL is available (Active now still needs a session seen in 5 minutes). */
   presence: text('presence'),
+  /** 0206. How the account was made: self | invitation | admin; NULL is not recorded (every account before 0206). */
+  registeredVia: text('registered_via'),
+  /** 0206. Who sent the invitation, or the admin who made the account (SET NULL when that account goes). */
+  registeredBy: uuid('registered_by').references((): AnyPgColumn => users.id, { onDelete: 'set null' }),
+  /** 0206. The studio the invitation came from (SET NULL when it goes). */
+  registeredByOrg: uuid('registered_by_org').references(() => orgs.id, { onDelete: 'set null' }),
 }, (t) => [
   uniqueIndex('users_email_key').on(t.email),
+  index('users_registered_by_idx').on(t.registeredBy),
+  index('users_registered_by_org_idx').on(t.registeredByOrg),
 ]);
 
 export const memberships = pgTable('memberships', {
@@ -315,6 +323,8 @@ export const scripts = pgTable('scripts', {
   error: jsonb('error'),
 
   status: text('status').notNull().default('uploaded'),
+  /** 0205. When an admin marked a breakdown that needed a review as reviewed (sir's Scripts page); NULL until one does. */
+  adminReviewedAt: timestamp('admin_reviewed_at', { withTimezone: true }),
   createdAt,
   updatedAt,
 }, (t) => [
@@ -7278,6 +7288,27 @@ export const cmsShopProductImages = pgTable('cms_shop_product_images', {
   uniqueIndex('cms_shop_product_images_place_once').on(t.productId, t.position),
 ]);
 
+/**
+ * 0206 · sir's Instagram brands: brands found on Instagram before they register, and where each stands
+ * (Not contacted, Invited, Interested, Onboarded, Declined). Onboarded exactly when `brand_id` names the
+ * Shop brand it became. Functions only; constraints in the migration.
+ */
+export const cmsInstagramBrands = pgTable('cms_instagram_brands', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  num: integer('num').notNull().generatedAlwaysAsIdentity({ startWith: 101 }),
+  handle: text('handle').notNull(),
+  name: text('name').notNull(),
+  followers: integer('followers').notNull().default(0),
+  category: text('category').notNull(),
+  city: text('city'),
+  productsSeen: integer('products_seen').notNull().default(0),
+  stage: text('stage').notNull().default('not_contacted'),
+  brandId: uuid('brand_id').references(() => cmsBrands.id, { onDelete: 'restrict' }),
+  lastContactAt: timestamp('last_contact_at', { withTimezone: true }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** 0168 · sir's Orders and payments. Placed on the site; stock and sold move when first paid or shipped. Functions only. */
 export const cmsOrders = pgTable('cms_orders', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -7303,6 +7334,82 @@ export const cmsOrders = pgTable('cms_orders', {
   refundedAt: timestamp('refunded_at', { withTimezone: true }),
   failedAt: timestamp('failed_at', { withTimezone: true }),
   updatedBy: uuid('updated_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0207 · sir's 14 December tax invoice for an order: issued once, everything printed on it copied from that moment. Functions only. */
+export const cmsOrderInvoices = pgTable('cms_order_invoices', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orderId: uuid('order_id').notNull().references(() => cmsOrders.id, { onDelete: 'restrict' }),
+  /** The company's GST series, CAI/2026-27/0001 (0128's app.next_invoice_number). */
+  number: text('number').notNull(),
+  gstPercent: integer('gst_percent').notNull(),
+  placeOfSupply: text('place_of_supply').notNull(),
+  supplierName: text('supplier_name').notNull(),
+  supplierGstin: text('supplier_gstin').notNull(),
+  supplierState: text('supplier_state').notNull(),
+  supplierAddress: text('supplier_address').notNull(),
+  billToName: text('bill_to_name').notNull(),
+  billToEmail: text('bill_to_email'),
+  billToAddress: text('bill_to_address').notNull(),
+  paymentMode: text('payment_mode').notNull(),
+  source: text('source').notNull(),
+  /** [{name, qty, priceMinor, grossMinor, taxableMinor}] */
+  lines: jsonb('lines').notNull(),
+  taxableMinor: bigint('taxable_minor', { mode: 'number' }).notNull(),
+  cgstMinor: bigint('cgst_minor', { mode: 'number' }).notNull(),
+  sgstMinor: bigint('sgst_minor', { mode: 'number' }).notNull(),
+  igstMinor: bigint('igst_minor', { mode: 'number' }).notNull(),
+  totalMinor: bigint('total_minor', { mode: 'number' }).notNull(),
+  issuedBy: uuid('issued_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  issuedAt: timestamp('issued_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* 0209 · sir's 14 December Team management. */
+
+/** A section of the panel a team member can be given: his sidebar's items, in his order. Reached only through functions. */
+export const cmsSections = pgTable('cms_sections', {
+  key: text('key').primaryKey(),
+  label: text('label').notNull(),
+  grp: text('grp').notNull(),
+  position: integer('position').notNull(),
+});
+
+/** The /v1/admin route roots a section's page calls; app.cms_route_gate lets a team member reach these and no others. */
+export const cmsSectionRoutes = pgTable('cms_section_routes', {
+  section: text('section').notNull().references(() => cmsSections.key, { onDelete: 'cascade' }),
+  route: text('route').notNull(),
+}, (t) => [primaryKey({ columns: [t.section, t.route] })]);
+
+/** A team member's details, by email so an invited member has them before the account exists. Only the Aadhaar's last four digits are kept. */
+export const cmsTeamProfiles = pgTable('cms_team_profiles', {
+  email: text('email').primaryKey(),
+  roleTitle: text('role_title').notNull(),
+  mobile: text('mobile'),
+  sections: text('sections').array().notNull(),
+  kycStatus: text('kyc_status').notNull(),
+  pan: text('pan'),
+  aadhaarLast4: text('aadhaar_last4'),
+  addressLine1: text('address_line1'),
+  addressLine2: text('address_line2'),
+  city: text('city'),
+  state: text('state'),
+  pin: text('pin'),
+  stay: text('stay'),
+  altPhone: text('alt_phone'),
+  emergencyName: text('emergency_name'),
+  emergencyPhone: text('emergency_phone'),
+  workDays: text('work_days').array().notNull(),
+  workFrom: time('work_from').notNull(),
+  workTo: time('work_to').notNull(),
+  workBreak: text('work_break'),
+  workMode: text('work_mode').notNull(),
+  workPlace: text('work_place'),
+  salaryMinor: bigint('salary_minor', { mode: 'number' }).notNull(),
+  payday: text('payday').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  updatedBy: uuid('updated_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -7348,6 +7455,95 @@ export const cmsMessages = pgTable('cms_messages', {
   mailId: uuid('mail_id'),
   createdBy: uuid('created_by'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  /** 0215 · the marketing campaign this message belongs to, if any. */
+  campaignId: uuid('campaign_id'),
+});
+
+/** 0215 · one row per email address marketing knows: its opt-in, its opt-out and its unsubscribe token. Functions only. */
+export const marketingContacts = pgTable('marketing_contacts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  email: text('email').notNull(),
+  userId: uuid('user_id'),
+  name: text('name'),
+  phone: text('phone'),
+  city: text('city'),
+  /** user | import */
+  source: text('source').notNull(),
+  subscribedAt: timestamp('subscribed_at', { withTimezone: true }),
+  unsubscribedAt: timestamp('unsubscribed_at', { withTimezone: true }),
+  token: text('token').notNull(),
+  tags: text('tags').array().notNull().default(sql`'{}'::text[]`),
+  lists: uuid('lists').array().notNull().default(sql`'{}'::uuid[]`),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0215 · sir's imported CSV lists. Functions only. */
+export const marketingLists = pgTable('marketing_lists', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  /** csv | pasted */
+  source: text('source').notNull(),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0215 · sir's tags; a contact carries the names it is tagged with. Functions only. */
+export const marketingTags = pgTable('marketing_tags', {
+  name: text('name').primaryKey(),
+  appliesTo: text('applies_to').notNull().default('contact'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0215 · sir's saved audiences: the filter, read again each time. Functions only. */
+export const marketingAudiences = pgTable('marketing_audiences', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  kind: text('kind').notNull().default('filter'),
+  spec: jsonb('spec').notNull(),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0215 · sir's Email templates: pasted HTML, or his Email designer's blocks and the HTML they make. Functions only. */
+export const marketingTemplates = pgTable('marketing_templates', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  /** newsletter | promo | welcome */
+  kind: text('kind').notNull(),
+  html: text('html').notNull(),
+  design: jsonb('design'),
+  createdBy: uuid('created_by'),
+  updatedBy: uuid('updated_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0215 · every email and WhatsApp campaign; a welcome email can be switched on for its moment. Functions only. */
+export const marketingCampaigns = pgTable('marketing_campaigns', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  num: integer('num').notNull().generatedAlwaysAsIdentity({ startWith: 1001 }),
+  /** email | whatsapp */
+  channel: text('channel').notNull(),
+  /** newsletter | promo | welcome | whatsapp */
+  type: text('type').notNull(),
+  /** joining | subscribing | paid | non, for a welcome email */
+  welcomeFor: text('welcome_for'),
+  name: text('name').notNull(),
+  subject: text('subject'),
+  preview: text('preview'),
+  html: text('html'),
+  design: jsonb('design'),
+  templateId: uuid('template_id'),
+  message: text('message'),
+  pictureSha: text('picture_sha'),
+  audience: jsonb('audience').notNull().default(sql`'{}'::jsonb`),
+  /** draft | scheduled | sent | on | off */
+  status: text('status').notNull().default('draft'),
+  sendAt: timestamp('send_at', { withTimezone: true }),
+  recipients: integer('recipients'),
+  createdBy: uuid('created_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 /** 0167 · every picture sir's content forms upload, kept under `cms/<sha256>`. Functions only. */
@@ -7418,6 +7614,144 @@ export const cmsComponents = pgTable('cms_components', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** 0211 · sir's Catalog management "Cost price": the team's own figure for a Shop product, Merchandise or a design. Functions only, never public. */
+export const cmsCatalogCosts = pgTable('cms_catalog_costs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** shop | merch | ds, and the one column below it names. */
+  place: text('place').notNull(),
+  shopProductId: uuid('shop_product_id').references(() => cmsShopProducts.id, { onDelete: 'cascade' }),
+  merchId: uuid('merch_id').references(() => cmsMerchProducts.id, { onDelete: 'cascade' }),
+  designId: uuid('design_id').references(() => cmsDesigns.id, { onDelete: 'cascade' }),
+  /** Rupees, in paise. */
+  costPaise: bigint('cost_paise', { mode: 'number' }).notNull(),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex('cms_catalog_costs_shop_product').on(t.shopProductId),
+  uniqueIndex('cms_catalog_costs_merch').on(t.merchId),
+  uniqueIndex('cms_catalog_costs_design').on(t.designId),
+  check('cms_catalog_costs_place_valid', sql`${t.place} is not null and ${t.place} in ('shop', 'merch', 'ds')`),
+  check('cms_catalog_costs_names_its_item', sql`${t.place} is not null and num_nonnulls(${t.shopProductId}, ${t.merchId}, ${t.designId}) = 1
+    and (${t.place} <> 'shop' or ${t.shopProductId} is not null) and (${t.place} <> 'merch' or ${t.merchId} is not null)
+    and (${t.place} <> 'ds' or ${t.designId} is not null)`),
+  check('cms_catalog_costs_cost_range', sql`${t.costPaise} is not null and ${t.costPaise} >= 0 and ${t.costPaise} <= 1000000000`),
+]);
+
+/** 0212 · sir's Influencers group: a creator the team works with, and the campaign they applied to. Functions only; the CHECKs are 0212's. */
+export const cmsInfluencers = pgTable('cms_influencers', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  num: integer('num').notNull().generatedAlwaysAsIdentity({ startWith: 8001 }),
+  name: text('name').notNull(),
+  email: text('email').notNull(),
+  phone: text('phone'),
+  city: text('city'),
+  country: text('country'),
+  niche: text('niche'),
+  payoutMethod: text('payout_method'),
+  verified: boolean('verified').notNull().default(false),
+  appCampaign: text('app_campaign'),
+  appRatePaise: bigint('app_rate_paise', { mode: 'number' }),
+  appStatus: text('app_status'),
+  appAt: timestamp('app_at', { withTimezone: true }),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0212 · an influencer's channels, as the team typed them. */
+export const cmsInfluencerChannels = pgTable('cms_influencer_channels', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  influencerId: uuid('influencer_id').notNull().references(() => cmsInfluencers.id, { onDelete: 'cascade' }),
+  platform: text('platform').notNull(),
+  handle: text('handle').notNull(),
+  followers: integer('followers').notNull(),
+  engagement: numeric('engagement', { precision: 4, scale: 1 }).notNull(),
+}, (t) => [uniqueIndex('cms_influencer_channels_one_each').on(t.influencerId, t.platform)]);
+
+/** 0212 · his influencer scripts. */
+export const cmsInfluencerScripts = pgTable('cms_influencer_scripts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  title: text('title').notNull(),
+  campaign: text('campaign'),
+  format: text('format').notNull(),
+  postBy: date('post_by'),
+  body: text('body').notNull().default(''),
+  images: jsonb('images').notNull().default(sql`'[]'::jsonb`),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0212 · one Send: the brief as it was offered. */
+export const cmsInfluencerBriefs = pgTable('cms_influencer_briefs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  subject: text('subject').notNull(),
+  message: text('message').notNull(),
+  scriptIds: uuid('script_ids').array().notNull(),
+  scripts: text('scripts').notNull(),
+  payout: text('payout').notNull(),
+  terms: text('terms').notNull(),
+  couponCode: text('coupon_code'),
+  whatsapp: boolean('whatsapp').notNull(),
+  sample: text('sample').notNull(),
+  sentBy: uuid('sent_by').references(() => users.id, { onDelete: 'set null' }),
+  sentAt: timestamp('sent_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0212 · who a brief went to. */
+export const cmsInfluencerBriefRecipients = pgTable('cms_influencer_brief_recipients', {
+  briefId: uuid('brief_id').notNull().references(() => cmsInfluencerBriefs.id, { onDelete: 'cascade' }),
+  influencerId: uuid('influencer_id').notNull().references(() => cmsInfluencers.id, { onDelete: 'cascade' }),
+  email: text('email').notNull(),
+}, (t) => [primaryKey({ name: 'cms_influencer_brief_recipients_pk', columns: [t.briefId, t.influencerId] })]);
+
+/** 0212 · his influencer coupons. */
+export const cmsCoupons = pgTable('cms_coupons', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  code: text('code').notNull(),
+  name: text('name').notNull(),
+  kind: text('kind').notNull(),
+  value: integer('value').notNull(),
+  minOrder: integer('min_order').notNull().default(0),
+  useLimit: integer('use_limit').notNull().default(0),
+  scope: text('scope').notNull(),
+  commissionPct: numeric('commission_pct', { precision: 4, scale: 1 }).notNull(),
+  personal: boolean('personal').notNull().default(false),
+  paused: boolean('paused').notNull().default(false),
+  startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+  endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex('cms_coupons_code_key').on(t.code)]);
+
+/** 0212 · who a coupon is given to, with the code they share. */
+export const cmsCouponInfluencers = pgTable('cms_coupon_influencers', {
+  couponId: uuid('coupon_id').notNull().references(() => cmsCoupons.id, { onDelete: 'cascade' }),
+  influencerId: uuid('influencer_id').notNull().references(() => cmsInfluencers.id, { onDelete: 'cascade' }),
+  code: text('code').notNull(),
+}, (t) => [primaryKey({ name: 'cms_coupon_influencers_pk', columns: [t.couponId, t.influencerId] })]);
+
+/** 0212 · an order that carried a coupon. Checkout does not take a coupon yet, so nothing writes one today. */
+export const cmsCouponOrders = pgTable('cms_coupon_orders', {
+  orderId: uuid('order_id').primaryKey().references(() => cmsOrders.id, { onDelete: 'cascade' }),
+  couponId: uuid('coupon_id').notNull().references(() => cmsCoupons.id, { onDelete: 'restrict' }),
+  influencerId: uuid('influencer_id').references(() => cmsInfluencers.id, { onDelete: 'set null' }),
+  code: text('code').notNull(),
+  discountMinor: bigint('discount_minor', { mode: 'number' }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0212 · his Mark paid: one row per commission payment. */
+export const cmsInfluencerPayouts = pgTable('cms_influencer_payouts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  influencerId: uuid('influencer_id').notNull().references(() => cmsInfluencers.id, { onDelete: 'restrict' }),
+  amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+  method: text('method'),
+  paidBy: uuid('paid_by').references(() => users.id, { onDelete: 'set null' }),
+  paidAt: timestamp('paid_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** 0169 · sir's pages: his six section types, Published or Draft, shown at /p/<slug>. Functions only. */
 export const cmsPages = pgTable('cms_pages', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -7433,7 +7767,13 @@ export const cmsPages = pgTable('cms_pages', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   publishedAt: timestamp('published_at', { withTimezone: true }),
-}, (t) => [uniqueIndex('cms_pages_slug').on(t.slug)]);
+  /** 0217 · a site page ('page'), or one of sir's content pages: 'article', 'lookbook', 'guide'. */
+  kind: text('kind').notNull().default('page'),
+  /** 0217 · his Look and feel: accent, bg, font. Empty is the site's own look. */
+  theme: jsonb('theme').notNull().default(sql`'{}'::jsonb`),
+  /** 0217 · his Search description. */
+  description: text('description'),
+}, (t) => [uniqueIndex('cms_pages_slug').on(t.slug), index('cms_pages_kind').on(t.kind, t.updatedAt)]);
 
 /**
  * 0169 · sir's Top menu, Utility links and Side menu, as the admin arranged them over the code's menus
@@ -9119,3 +9459,11 @@ export const studentJoinLinks = pgTable('student_join_links', {
   check('student_join_links_revoked_whole', sql`(${t.revokedAt} is null and ${t.revokedBy} is null)
     or (${t.revokedAt} is not null and ${t.revokedBy} is not null and ${t.createdAt} is not null and ${t.revokedAt} >= ${t.createdAt})`),
 ]);
+
+/** 0216 · sir's Profile cards: one design per site page whose cards an admin restyled (shop, merch, ds, market, fl). Functions only. */
+export const cmsPageCardDesigns = pgTable('cms_page_card_designs', {
+  page: text('page').primaryKey(),
+  design: jsonb('design').notNull(),
+  updatedBy: uuid('updated_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
