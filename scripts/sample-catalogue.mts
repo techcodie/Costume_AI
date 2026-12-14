@@ -17,8 +17,11 @@
  * This adds, all of it marked as a sample where a person reads it:
  *   - SHOP: three verified brands, each named "(sample)", with six live
  *     products and a drawn picture each. Their descriptions say they are not
- *     for sale. No Instagram seller: a sample handle could be somebody's real
- *     account.
+ *     for sale, and their stock is 0 so that is true: the Shop takes a cash on
+ *     delivery order with no payments set up, and app.shop_place_order (0192)
+ *     refuses only a product that is not live or out of stock. A sample with
+ *     stock would take a real person's order for a garment nobody makes. No
+ *     Instagram seller: a sample handle could be somebody's real account.
  *   - MOVIE MERCHANDISE: six live products, each named "(sample)", each with a
  *     drawn picture.
  *   - DESIGN STUDIO: six published designs, each named "(sample)", free, each
@@ -32,10 +35,9 @@
  * deleted, and the demo seed is run again on every deploy that refreshes it.
  * Run it once; a second run adds nothing.
  *
- * REMOVE THEM BEFORE TAKING PAYMENTS. A sample product is live in the Shop.
- * Payments are offered only once Razorpay, the company's GST details and the
- * three legal texts are all set (apps/api/src/routes/plans.ts paymentsState);
- * until then nothing can be bought. `--remove` deletes the brands, products,
+ * REMOVE THEM BEFORE THE SHOP OPENS FOR REAL. A sample product is live in the
+ * Shop, out of stock; an admin who raises its stock makes it orderable by cash
+ * on delivery at once, payments or not. `--remove` deletes the brands, products,
  * merchandise and designs by their fixed ids, and takes the demo studio's listings
  * it publishes off the other studios' marketplaces (app.unpublish_listing),
  * found by their titles. Their pictures stay in the
@@ -68,18 +70,18 @@ const BRANDS = [
 
 const NOT_FOR_SALE = 'A sample, added so the Shop page and its card design can be tried. It is not for sale.';
 
-const SHOP: readonly { id: string; brand: string; name: string; category: string; rupees: number; stock: number; made: 'made_to_measure' | 'ready_to_ship'; picture: () => Buffer }[] = [
-  { id: id(11), brand: id(1), name: 'Saffron silk sherwani (sample)', category: 'Ethnic', rupees: 18499, stock: 4, made: 'ready_to_ship',
+const SHOP: readonly { id: string; brand: string; name: string; category: string; rupees: number; made: 'made_to_measure' | 'ready_to_ship'; picture: () => Buffer }[] = [
+  { id: id(11), brand: id(1), name: 'Saffron silk sherwani (sample)', category: 'Ethnic', rupees: 18499, made: 'ready_to_ship',
     picture: () => garmentCard({ garment: 'sherwani', cloth: hex('#d9922b'), trim: hex('#6e1d2f'), weave: 'silk' }) },
-  { id: id(12), brand: id(1), name: 'Rani pink evening gown (sample)', category: 'Womenswear', rupees: 12999, stock: 6, made: 'ready_to_ship',
+  { id: id(12), brand: id(1), name: 'Rani pink evening gown (sample)', category: 'Womenswear', rupees: 12999, made: 'ready_to_ship',
     picture: () => garmentCard({ garment: 'gown', cloth: hex('#cf3f7c'), trim: hex('#e9c46a'), weave: 'zari' }) },
-  { id: id(13), brand: id(2), name: 'Tailored bandhgala jacket (sample)', category: 'Menswear', rupees: 15500, stock: 10, made: 'made_to_measure',
+  { id: id(13), brand: id(2), name: 'Tailored bandhgala jacket (sample)', category: 'Menswear', rupees: 15500, made: 'made_to_measure',
     picture: () => garmentCard({ garment: 'jacket', cloth: hex('#24324f'), trim: hex('#b89b5e'), weave: 'twill' }) },
-  { id: id(14), brand: id(2), name: 'Chikankari kurta, made to measure (sample)', category: 'Ethnic', rupees: 4800, stock: 10, made: 'made_to_measure',
+  { id: id(14), brand: id(2), name: 'Chikankari kurta, made to measure (sample)', category: 'Ethnic', rupees: 4800, made: 'made_to_measure',
     picture: () => garmentCard({ garment: 'kurta', cloth: hex('#f3efe2'), trim: hex('#9db4a0'), weave: 'linen' }) },
-  { id: id(15), brand: id(3), name: 'Embroidered potli bag (sample)', category: 'Accessories', rupees: 1950, stock: 12, made: 'ready_to_ship',
+  { id: id(15), brand: id(3), name: 'Embroidered potli bag (sample)', category: 'Accessories', rupees: 1950, made: 'ready_to_ship',
     picture: () => bagCard('potli', hex('#5d2b63'), hex('#e0b84f')) },
-  { id: id(16), brand: id(3), name: 'Hand-stitched juttis (sample)', category: 'Footwear', rupees: 2400, stock: 8, made: 'ready_to_ship',
+  { id: id(16), brand: id(3), name: 'Hand-stitched juttis (sample)', category: 'Footwear', rupees: 2400, made: 'ready_to_ship',
     picture: () => footwearCard('jutti', hex('#9a4a26'), hex('#d8b25a')) },
 ];
 
@@ -177,8 +179,9 @@ async function addAll(sql: postgres.Sql, log: (s: string) => void): Promise<void
         values (${b.id}::uuid, ${b.name}, ${b.city}, ${b.kind}, 'verified', 'brand', ${author.id}::uuid) on conflict (id) do nothing returning id`).length);
     }
     for (const s of SHOP) {
+      // Stock 0: a sample must not take a cash on delivery order (the header says why).
       const row = await tx`insert into cms_shop_products (id, brand_id, name, category, price_minor, stock, fulfilment, status, description, created_by)
-        values (${s.id}::uuid, ${s.brand}::uuid, ${s.name}, ${s.category}, ${s.rupees * 100}, ${s.stock}, ${s.made}, 'live', ${NOT_FOR_SALE}, ${author.id}::uuid)
+        values (${s.id}::uuid, ${s.brand}::uuid, ${s.name}, ${s.category}, ${s.rupees * 100}, 0, ${s.made}, 'live', ${NOT_FOR_SALE}, ${author.id}::uuid)
         on conflict (id) do nothing returning id`;
       add('shop products', row.length);
       // Its picture only with the product it was drawn for: one an admin has since changed is theirs.

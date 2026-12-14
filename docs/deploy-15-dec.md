@@ -14,7 +14,12 @@ What goes live:
   - Design Studio: 6 free designs;
   - Marketplace: the demo studio's listed pieces, shared with every studio.
 
-  They show on the real Shop, Movie merchandise, Design Studio and Marketplace pages too, for everyone. Nothing can be bought while payments are off, which they are until Razorpay, the company's GST details and the three legal texts are all set. **Remove them before payments go on** (the command is in step 8).
+  They show on the real Shop, Movie merchandise, Design Studio and Marketplace pages too, for everyone signed in. None of them can be bought:
+  - **Shop:** the samples are out of stock. The Shop takes cash on delivery orders even while online payments are off, so a sample with stock could be ordered. The first run on live, on 14 Dec, added them with stock; step 8b sets it to 0.
+  - **Movie merchandise** takes no orders, and **Design Studio** buying is not open.
+  - **Marketplace:** buying is paid online only, and online payments are off.
+
+  **Remove them before the Shop opens for real** (the command is in step 8). An admin who raises a sample's stock in /admin ▸ Shop makes it orderable at once.
 
 Run every server command in hPanel ▸ VPS ▸ Browser terminal.
 
@@ -177,13 +182,36 @@ cd /opt/costume-ai/app
 
 To take every sample away later, the same block with `--remove` after `sample-catalogue.mts`. It deletes exactly what this step added, and nothing an admin made.
 
+## 8b · Make the sample Shop products out of stock
+
+Only for a site where step 8 ran before this step existed (live: 14 Dec). The script now adds them out of stock; this does the same for the six already there, found by their fixed ids. It changes nothing else, and running it again changes nothing.
+
+```sh
+cd /opt/costume-ai
+docker compose -f compose.yml exec -T postgres psql -U costume -d costume -At <<'SQL'
+update cms_shop_products set stock = 0
+  where id in ('5a3b1e00-0000-4000-8000-000000000011', '5a3b1e00-0000-4000-8000-000000000012', '5a3b1e00-0000-4000-8000-000000000013',
+               '5a3b1e00-0000-4000-8000-000000000014', '5a3b1e00-0000-4000-8000-000000000015', '5a3b1e00-0000-4000-8000-000000000016')
+    and stock <> 0;
+select count(*) || ' sample products can be ordered' from cms_shop_products
+  where id in ('5a3b1e00-0000-4000-8000-000000000011', '5a3b1e00-0000-4000-8000-000000000012', '5a3b1e00-0000-4000-8000-000000000013',
+               '5a3b1e00-0000-4000-8000-000000000014', '5a3b1e00-0000-4000-8000-000000000015', '5a3b1e00-0000-4000-8000-000000000016')
+    and stock > 0;
+select count(*) || ' orders for a sample' from cms_orders o, jsonb_array_elements(o.items) i
+  where i->>'productId' in ('5a3b1e00-0000-4000-8000-000000000011', '5a3b1e00-0000-4000-8000-000000000012', '5a3b1e00-0000-4000-8000-000000000013',
+                            '5a3b1e00-0000-4000-8000-000000000014', '5a3b1e00-0000-4000-8000-000000000015', '5a3b1e00-0000-4000-8000-000000000016');
+SQL
+```
+
+**When it worked:** `UPDATE 6` (or `UPDATE 0` on a second run), then `0 sample products can be ordered` and `0 orders for a sample`. A number above 0 on the last line means somebody ordered a sample before this ran: it is in /admin ▸ Commerce ▸ Orders and payments, to cancel.
+
 ## 9 · Look at it in a browser
 
 1. Open https://costumedesigner.live/about/us signed out. It is the designed About us: "One studio for every look in…", Who we are, the team cards, Vision, the questions and Contact us. The first team card says **Mohit Dandwani**, with **M** in its circle.
 2. Sign in to https://costumedesigner.live/admin as sir. Open **Site ▸ Live editing ▸ Innovations**. The right side is the Innovations page itself, with dashed outlines round its texts. Click "Put together" near the bottom and type a word: the bar says `1 unsaved change`. Press **Discard**.
 3. Open **About us** in the same sitemap. Its founder card says Mohit Dandwani. The state reads `Published`.
 4. Open the **Home page**: the globe page, in its design.
-5. Open **Site ▸ Profile cards**. Shop, Movie merchandise and Design Studio each read 6, and Marketplace reads the number step 8 printed. Each tab shows a card with its picture.
+5. Open **Site ▸ Profile cards**. Shop, Movie merchandise and Design Studio each read 6, each with a card and its picture. Marketplace reads 0 while live has **New listings wait for review** on: the shared pieces wait in **Commerce ▸ Marketplace**, and once each is approved there, Marketplace reads the number step 8 printed.
 
 ## 10 · If anything is wrong
 
