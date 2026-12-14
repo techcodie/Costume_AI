@@ -63,7 +63,7 @@ Status key:
 | Consult us requests | `consult_requests`, `call_requests` (statuses widened to his, 0168) | built |
 | Proposals | `proposals` + `proposal_reads` (0168) | built |
 | Menus and pages | `cms_menu_items` (over the code's menus), `cms_pages`, `cms_banners`, `cms_notices` (0169), and the site reads them: see "The site's menus, pages, banners and announcements" below | built |
-| Profile cards | `cms_page_card_designs` (0216): one card design per site page (Shop, Movie Merchandise, Design Studio, Marketplace, Freelance gigs), and those five pages draw their cards in it: see "Profile cards (0216)" below | partly built (no Sections, no per-part editing) |
+| Profile cards | `cms_page_card_designs` (0216): one card design per site page (Shop, Movie Merchandise, Design Studio, Marketplace, Freelance gigs), with his Sections (0218), and those five pages draw their cards in it: see "Profile cards (0216) and Sections (0218)" below | built, but for per-part editing |
 | Page designer | `cms_pages` (0169) with 0217's `kind`, `theme` and `description`; his fourteen block kinds the site can draw, checked by `apps/api/src/cms/blocks.ts` and `app.cms_blocks_check`: see "Page designer, Content pages and Live editing (0217)" below | built |
 | Content pages | `cms_pages` whose `kind` is `article`, `lookbook` or `guide` (0217); published ones are on the site at `/p/<address>` | built |
 | Live editing | the same `cms_pages`, saved through 0217's `app.cms_page_design_save`; an "Edit this page" button on every CMS page of the site for an admin whose role has Content | built (words only) |
@@ -109,14 +109,31 @@ Sir's 14 December Marketing group, after Growth. Every page is refused by the AP
 - Without headings, a CSV is read name-first or email-first, whichever the first row shows; his reader took email first while his dialog asked for name first.
 - WhatsApp: his Offer template (a Pro plan, a code) is left out, and a picture is JPG, PNG or WebP (the CMS image store takes no GIF).
 
-## Profile cards (0216)
+## Profile cards (0216) and Sections (0218)
 
 Sir's 14 December Site page, after Menus and pages. Refused by the API unless the admin's role has **Content** (`app.require_cms('Content')`).
 
 **What is real.** One tab per page: Shop, Movie Merchandise, Design Studio, Marketplace and Freelance gigs. The stage draws that page's own card component (`ProductCard`, `MarketCard`, `JobCard`, the merchandise and design-library cards) from the page's own records, read with the admin's session; "Card shown here" picks which record. His tools are the accent, background, button and title colours, roundness, title size and font, card size, photo fit, and which parts show. **Save design** stores the design, and the five site pages wrap their cards in it (`components/site/PageCards.tsx`, read with no session through `GET /v1/site/page-cards`). **Reset design** deletes it, and the page draws its own look again. With nothing saved, or a failed read, each page renders exactly as before. Save and Reset are in the admin audit log (`page_card.save`, `page_card.reset`).
 
+**Sections (0218).** "Without sections | Sections" above the card. In Sections every band of the real card is outlined in its colour with his chip (name, ▲ ▼, Hide or Show, and a ⋮⋮ grip to drag it), a hidden band shows as "Hidden section", and "+ Add a section here" follows each band. The Sections list in the tools has the same rows with "(yours)" and "hidden", and "+ Add a section". Clicking a band, on the card or in the list, opens its panel: Section name, Background (with None), Roundness 0–30, Space above and Space below 0–40, Show this section, Move up, Move down, and Reset section (a card band: its own name, look and place in view again) or Delete section (one of yours). His "Add a section" asks for a name, where it goes and the first thing inside. A section of the admin's own holds up to twelve things (his text line, tags, button, picture, divider and space, each with his settings), and its text fills in `{title}` and `{price}` on every page, and `{city}` and `{seller}` on Shop, Marketplace and Freelance gigs, from each card's own record. Saved with the design (`design.sec`), the five pages draw their cards' bands in that order and look, a hidden band not at all, and the admin's sections among them (`components/site/CardSections.tsx`); a design that moves, hides, styles and adds nothing draws each card exactly as before. `app.page_card_sections_check` refuses anything the card could not draw: a band the page's card does not have, a band twice, an id that is not minted (`x` and 4–16 lowercase letters or digits), more than eight sections of one's own or twelve things in one, text past 200 characters (a button's past 60), a value past his sliders, and a picture that is not one the CMS stored (`/api/cms-image/<sha256>`).
+
+The bands are each page's real card's, named in his words where his band and ours are the same thing:
+
+| Page | Bands, top to bottom |
+|---|---|
+| Shop | Photo, Title, Made to measure, Seller and location, Price bar |
+| Marketplace | Photo, Title, Seller and location, Condition, size and pieces, Price bar |
+| Freelance gigs | Photo, role and pay; Gig title; Gig details; Tags and duration; Posted by; Buttons |
+| Movie Merchandise, Design Studio | Photo, Tag, Name, Description, Price and meta line, Main button |
+
 **Where this departs from his file**
-- **Sections are not built.** His Sections are bands on a card (add, move up and down, hide, reset). The parts list (show or hide) is built; adding bands, per-part text editing, icons and his rating placement are not.
+- **Bands are the real cards'.** His sample cards are not the site's cards, so his band lists (for example Shop's separate Seller and Location and details) are not used where our card has one band for both. On Freelance gigs the role label and the pay, city and availability pills sit on the photo in our card, so they move with it.
+- **"Space above" and "Space below" start at 0**, not his 6: they add space to what our card already draws, and the slider shows what is applied.
+- **A picture inside a section is JPG, PNG or WebP**, not his GIF: the CMS image store takes those three. On the site, a picture not chosen yet draws nothing (the CMS shows where it will go).
+- **A section's Button has nowhere of its own to go**, as in his file: a press is a press on the card, so on Shop and Marketplace it opens the item and elsewhere it does nothing. Where it should go is a question for sir.
+- **Sections are not grouped by date.** Nothing in his Profile cards file groups sections by date, and "clearing" is his Reset section, Delete section and Reset design, which are built.
+- A band this card has nothing in (a gig with no details) is not drawn on the site; the CMS shows it as "Nothing here on this card".
+- Per-part text editing ("Click any part of the card"), icons and his rating placement are not built. The parts list (show or hide) is built.
 - His Tailors and Components tabs are not offered: a workshop is never shown as a card on the site, and a component's card look is the existing Edit card on Components.
 - Title fonts are the faces the site already loads (Inter, Instrument Serif, Antonio, JetBrains Mono) plus Georgia and the system face, so a saved font is one a visitor's browser has.
 - On Design Studio and Movie Merchandise, a page design's colours win over a single card's Edit card colours (`cms_card_styles`). His file does not say which should win.
