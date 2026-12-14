@@ -28,7 +28,7 @@ import { presetTableQuery } from './CmsTable';
 import { cx, fmt } from './format';
 import { Icon } from './icons';
 import { LayerOutlet, LayerProvider, useLayer } from './layer';
-import { hrefOf, keyOfPath, NAV, sectionOf, SUPER_ADMIN_ONLY, TTL, type CmsKey, type CmsModule, type NavItem } from './nav';
+import { hrefOf, keyOfPath, NAV, sectionOf, SUPER_ADMIN_ONLY, TTL, type CmsKey, type CmsModule, type CmsPageKey, type NavItem } from './nav';
 
 /** `roleKey` is the admin role's key; `sections` are a team member's, and null for every other admin. */
 export interface CmsMe { name: string; email: string; role: string; modules: CmsModule[]; roleKey?: string; sections?: string[] | null }
@@ -120,7 +120,7 @@ function useNarrow(): boolean {
  * page you are on or after you open it, all open while you search; Costume designers and Production houses carry a
  * drop-down of who they registered, by role, open on their own page.
  */
-function Sidebar({ active, counts, me, shown }: { active: CmsKey | 'pageedit'; counts: Counts; me: CmsMe; shown: (k: CmsKey) => boolean }): React.ReactElement {
+function Sidebar({ active, counts, me, shown }: { active: CmsPageKey; counts: Counts; me: CmsMe; shown: (k: CmsKey) => boolean }): React.ReactElement {
   const [q, setQ] = useState('');
   const params = useSearchParams();
   const cat = params?.get('cat') ?? 'All';

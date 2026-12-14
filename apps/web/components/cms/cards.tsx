@@ -14,12 +14,13 @@
  * item does (a design's image, a product's mockup), the item's is shown rather
  * than the icon — a user should see the design they are being offered.
  */
-import type { CSSProperties, ReactNode } from 'react';
+import { Fragment, type CSSProperties, type ReactNode } from 'react';
 
 import type { CardStyle } from './content';
 import { DSC, ERAS, GR, GROUPS, MT, SC, TEMPLATES } from './content';
 import { cx, inr } from './format';
 import { Icon } from './icons';
+import { CardBands } from '../site/CardSections';
 
 export type CardKind = 'market' | 'ds' | 'merch' | 'comp' | 'shop' | 'fl' | 'ws';
 export type Rec = Record<string, unknown>;
@@ -107,7 +108,11 @@ export const styleOf = (k: CardKind, saved: CardStyle | null | undefined): FullS
 /** What a card's button does where it is drawn: a link, a press, or nothing (the editor's preview). */
 export interface CardAction { href?: string; download?: boolean; onClick?: () => void; label?: string; disabled?: boolean; testId?: string }
 
-/** His `cardHTML(k, o, c)`. */
+/**
+ * His `cardHTML(k, o, c)`. Its bands go through <CardBands>, which draws them exactly as here
+ * unless the page's card design in the CMS's Profile cards has sections (0218); only the Movie
+ * merchandise and Design Studio library pages can have one, so every other card is drawn as before.
+ */
 export function ContentCard({ kind, item, style, imgUrl, action, after, testId }: {
   kind: CardKind; item: Rec; style: CardStyle | null | undefined;
   /** The card's own picture, else the item's; the icon when neither. */
@@ -130,20 +135,20 @@ export function ContentCard({ kind, item, style, imgUrl, action, after, testId }
     <div className={cx('cpv')} data-card data-testid={testId} data-kind={kind}
       style={{ '--cms-ac': c.accent, '--cms-r': `${c.rad}px`, borderRadius: c.rad,
         background: `radial-gradient(260px circle at var(--cms-mx,70%) var(--cms-my,20%),${hv}40,transparent 65%),${c.bg}` } as CSSProperties}>
-      <div className={cx('cpv-im')} style={{ background: `linear-gradient(135deg,${c.accent}2e,#fff)` }}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- a picture from the platform's own store, by a short-lived link */}
-        {imgUrl !== null ? <img src={imgUrl} alt="" /> : <Icon n={c.icon} s={32} />}
-        {c.sB && bd !== '' ? <span className={cx('cpv-b')}>{bd}</span> : null}
-      </div>
-      {c.sT && c.tag !== '' ? <div className={cx('cpv-t')}>{c.tag}</div> : <div style={{ height: 10 }} />}
-      <h4>{s(item, K.t)}</h4>
-      <p>{sub}</p>
-      {c.sD && c.desc !== '' ? <p>{c.desc}</p> : null}
-      {c.sP || c.sM ? (
-        <div className={cx('cpv-r')}>{c.sP ? <span>{K.price(item)}</span> : <span />}{c.sM ? <small>{K.meta(item)}</small> : null}</div>
-      ) : null}
-      {btn}
-      {after}
+      <CardBands page={kind === 'merch' || kind === 'ds' ? kind : null} tokens={{ title: s(item, K.t), price: K.price(item) }} tail={after} bands={[
+        ['photo', <div key="photo" className={cx('cpv-im')} style={{ background: `linear-gradient(135deg,${c.accent}2e,#fff)` }}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- a picture from the platform's own store, by a short-lived link */}
+          {imgUrl !== null ? <img src={imgUrl} alt="" /> : <Icon n={c.icon} s={32} />}
+          {c.sB && bd !== '' ? <span className={cx('cpv-b')}>{bd}</span> : null}
+        </div>],
+        ['tag', c.sT && c.tag !== '' ? <div key="tag" className={cx('cpv-t')}>{c.tag}</div> : <div key="tag" style={{ height: 10 }} />],
+        ['title', <h4 key="title">{s(item, K.t)}</h4>],
+        ['sub', <Fragment key="sub"><p>{sub}</p>{c.sD && c.desc !== '' ? <p>{c.desc}</p> : null}</Fragment>],
+        ['price', c.sP || c.sM ? (
+          <div key="price" className={cx('cpv-r')}>{c.sP ? <span>{K.price(item)}</span> : <span />}{c.sM ? <small>{K.meta(item)}</small> : null}</div>
+        ) : null],
+        ['button', btn],
+      ]} />
     </div>
   );
 }

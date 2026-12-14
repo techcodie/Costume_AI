@@ -9,7 +9,7 @@
 import { cache } from 'react';
 
 import { API_BASE } from './api';
-import { asBlocks, type SitePage } from './site-blocks';
+import { asBlocks, asKind, asTheme, type SitePage } from './site-blocks';
 import { asSiteMenus, type SiteMenus } from './site-menus';
 
 /** The arrangement, or null when it could not be read (the code is drawn then). */
@@ -45,6 +45,7 @@ export const readSitePage = cache(async (slug: string): Promise<PageRead> => {
       page: {
         id: p['id'], title: p['title'], slug: p['slug'], seo: typeof p['seo'] === 'string' ? p['seo'] : null,
         blocks: asBlocks(p['blocks']), updatedAt: typeof p['updatedAt'] === 'string' ? p['updatedAt'] : '',
+        kind: asKind(p['kind']), theme: asTheme(p['theme']), description: typeof p['description'] === 'string' ? p['description'] : null,
       },
     };
   } catch {

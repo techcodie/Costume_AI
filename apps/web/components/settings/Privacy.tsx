@@ -7,18 +7,20 @@
  *   Your data and AI   which model provider writes the parts a model writes, set on the server and
  *                      read-only here; a fake one says so, and says the breakdown is not a model's.
  *   Verification       the KYC state and the Aadhaar and PAN uploads, opened only by the CostumeAI team.
+ *   Newsletter         his marketing consent: newsletters and offers from the platform (0215), the same
+ *                      state the unsubscribe link in every such email changes.
  *   Legal and consent  the terms, privacy, cookie and refund pages the platform team publishes.
  *
  * Not drawn, because nothing stores them: his switches for training on projects, keeping history, how
- * long data is kept, sharing boards by default, a public Marketplace profile and marketing consent, and
- * his consent forms and consent record. A switch that records nothing would be a promise the app does
+ * long data is kept, sharing boards by default and a public Marketplace profile, and his consent forms
+ * and consent record. A switch that records nothing would be a promise the app does
  * not keep.
  */
 import Link from 'next/link';
 import { useState } from 'react';
 
 import { aiServiceLines, type AiServiceSettings } from '../../lib/ai-services';
-import { Card, Pill, Row, Said, Unread, getJson, useLoad } from './parts';
+import { Card, Pill, Row, Said, Switch, Unread, getJson, send, useLoad } from './parts';
 
 type Settings = AiServiceSettings;
 interface Kyc { status: 'not_submitted' | 'pending' | 'verified' | 'rejected'; documents: { kind: 'aadhaar' | 'pan'; uploadedAt: string }[] }
@@ -36,6 +38,7 @@ export function Privacy(): React.ReactElement {
     <div data-testid="s7set-privacy">
       <DataAndAi />
       <Verification />
+      <Newsletter />
       <Card title="Legal and consent" testid="s7set-legal">
         <Row label="Terms of use" desc="What you agree to when you use Costume AI"><Link className="sv-st-a" href="/legal/terms">Read</Link></Row>
         <Row label="Privacy policy" desc="What we collect and who can see it"><Link className="sv-st-a" href="/legal/privacy">Read</Link></Row>
@@ -127,5 +130,33 @@ function Verification(): React.ReactElement {
         ))}
       </Card>
     </div>
+  );
+}
+
+/**
+ * Newsletters and offers from the platform (0215). Switching on is subscribing, and sends the welcome
+ * for people subscribing when one is switched on in the CMS; switching off is the unsubscribe link's
+ * own change. Emails about the person's own account are not affected either way.
+ */
+function Newsletter(): React.ReactElement {
+  const [load] = useLoad<{ state: 'subscribed' | 'unsubscribed' | 'not_subscribed' }>('/api/me/newsletter');
+  const [on, setOn] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
+  const shown = on ?? (load.state === 'ok' ? load.value.state === 'subscribed' : null);
+  const change = async (next: boolean): Promise<void> => {
+    setBusy(true);
+    const r = await send('/api/me/newsletter', 'PUT', { on: next });
+    setBusy(false);
+    if (!r.ok) { setSaid({ ok: false, text: r.error ?? 'Nothing was changed.' }); return; }
+    setOn(next);
+    setSaid({ ok: true, text: next ? 'Subscribed.' : 'Unsubscribed. No more newsletters or offers.' });
+  };
+  return (
+    <Card title="Newsletter" testid="settings-newsletter" extra={<Said said={said} testid="settings-newsletter-said" />}>
+      <Row label="Newsletters and offers" desc="News, offers and updates from Costume AI Studio, by email. Emails about your own account always come.">
+        {shown === null ? <Unread load={load} /> : <Switch on={shown} label="Newsletters and offers" disabled={busy} onChange={(v) => void change(v)} testid="settings-newsletter-switch" />}
+      </Row>
+    </Card>
   );
 }

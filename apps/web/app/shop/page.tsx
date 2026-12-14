@@ -20,6 +20,8 @@ import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import type { Session } from '../../lib/api';
 import { loadProjects } from '../../lib/project-profile';
 import { apiFetch, readSession } from '../../lib/proxy';
+import { PageCards } from '../../components/site/PageCards';
+import { pageCardDesign } from '../../lib/page-cards-server';
 import type { ShopPiece } from '../../lib/shop';
 
 export const dynamic = 'force-dynamic';
@@ -50,7 +52,7 @@ export default async function Shop({ searchParams }: { searchParams: Promise<{ k
   if (tab !== 'workshops' && (typeof kind !== 'string' || kind === '')) {
     const start: ShopStart = typeof product === 'string' && UUID.test(product) ? { view: 'product', id: product }
       : tab === 'instagram' ? { view: 'store', src: 'ig' } : tab === 'brands' ? { view: 'store', src: 'brand' } : tab === 'all' ? { view: 'store', src: 'all' } : { view: 'home' };
-    return <PageShell active="shop" title={title} crumb="Brands and Instagram sellers" bare><ShopStudio start={start} /></PageShell>;
+    return <PageShell active="shop" title={title} crumb="Brands and Instagram sellers" bare><PageCards page="shop" design={await pageCardDesign('shop')}><ShopStudio start={start} /></PageCards></PageShell>;
   }
   const [vendors, productions, me] = await Promise.all([
     apiFetch<{ vendors?: VendorRow[] }>(session, '/v1/vendors').catch(() => null),

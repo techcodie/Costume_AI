@@ -240,7 +240,7 @@ describe('his pages', () => {
   it('refuses a section that is not his, a javascript: link, an image held in the page, and another page’s address', async () => {
     const p = pageOf(await site(), 'FAQ');
     const put = (blocks: unknown[], slug = '/faq') => as('boss', 'PUT', `/v1/admin/cms/pages/${p.id}`, { title: 'FAQ', slug, seo: '', blocks, status: 'Draft' });
-    expect((await put([{ t: 'video', src: 'x' }])).json()).toEqual({ error: 'A section is a hero, text, image, cards, questions or a call to action.' });
+    expect((await put([{ t: 'video', src: 'x' }])).json()).toEqual({ error: 'That section cannot be kept on a page.' });
     expect((await put([{ t: 'cta', h: 'Go', btn: 'Go', link: 'javascript:alert(1)' }])).json())
       .toEqual({ error: 'A button link is an address on this site (starting with /), or an http, mailto or # link.' });
     expect((await put([{ t: 'image', img: 'data:image/png;base64,AAAA', cap: '' }])).json()).toEqual({ error: 'An image is a picture stored here, or an http address.' });

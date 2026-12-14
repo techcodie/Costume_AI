@@ -14,11 +14,12 @@ export type CmsKey =
   | 'regs' | 'rcd' | 'rph' | 'regfree' | 'rcast' | 'rcrew' | 'rdir' | 'rstu' | 'regbrand' | 'reginsta' | 'reghouse' | 'regtail'
   | 'orderview' | 'invoice'
   | 'projects' | 'scripts' | 'notepad'
-  | 'designstudio' | 'merch' | 'components' | 'catalog' | 'sizes' | 'measure'
+  | 'designstudio' | 'merch' | 'cpages' | 'components' | 'catalog' | 'sizes' | 'measure'
   | 'subs' | 'shop' | 'market' | 'orders' | 'payments'
   | 'leads' | 'consult' | 'proposals'
+  | 'mkov' | 'mkemail' | 'mkwa' | 'mkaud' | 'mkdesign' | 'mktpl'
   | 'infl' | 'inscr' | 'incp' | 'incv'
-  | 'menus' | 'messaging'
+  | 'menus' | 'pcards' | 'live' | 'messaging'
   | 'storage' | 'ai' | 'logs' | 'audit' | 'settings';
 
 export type CmsModule = 'Users' | 'Content' | 'Commerce' | 'Leads' | 'Logs' | 'Settings' | 'Storage' | 'Messaging';
@@ -68,6 +69,7 @@ export const NAV: [string, NavItem[]][] = [
   ['Our content', [
     { k: 'designstudio', l: 'Design Studio library', i: 'pen', count: true },
     { k: 'merch', l: 'Movie Merchandise', i: 'shop', count: true },
+    { k: 'cpages', l: 'Content pages', i: 'pen', count: true },
     { k: 'components', l: 'Components', i: 'layers', count: true },
     // Sir's 14 December Catalog management, after Components as his file splices it.
     { k: 'catalog', l: 'Catalog management', i: 'box', count: true },
@@ -86,7 +88,17 @@ export const NAV: [string, NavItem[]][] = [
     { k: 'consult', l: 'Consult us requests', i: 'chat', count: true },
     { k: 'proposals', l: 'Proposals', i: 'send', count: true },
   ]],
-  // Sir's 14 December Influencers group, after Growth: the full pages his file renders (pages/Influencers.tsx, 0212).
+  // His 14 December Marketing group, after Growth, with the Email designer before Email templates. His file splices
+  // Influencers in after Growth first and Marketing after Growth later, so Marketing comes first.
+  ['Marketing', [
+    { k: 'mkov', l: 'Overview', i: 'chart' },
+    { k: 'mkemail', l: 'Email marketing', i: 'mail', count: true },
+    { k: 'mkwa', l: 'WhatsApp campaigns', i: 'chat', count: true },
+    { k: 'mkaud', l: 'Audiences and lists', i: 'users', count: true },
+    { k: 'mkdesign', l: 'Email designer', i: 'layers' },
+    { k: 'mktpl', l: 'Email templates', i: 'layers', count: true },
+  ]],
+  // Sir's 14 December Influencers group: the full pages his file renders (pages/Influencers.tsx, 0212).
   ['Influencers', [
     { k: 'infl', l: 'Registered influencers', i: 'users', count: true },
     { k: 'inscr', l: 'Influencer scripts', i: 'note', count: true },
@@ -95,6 +107,8 @@ export const NAV: [string, NavItem[]][] = [
   ]],
   ['Site', [
     { k: 'menus', l: 'Menus and pages', i: 'menu' },
+    { k: 'pcards', l: 'Profile cards', i: 'layers' },
+    { k: 'live', l: 'Live editing', i: 'edit' },
     { k: 'messaging', l: 'Messaging', i: 'mail' },
   ]],
   ['System', [
@@ -106,7 +120,16 @@ export const NAV: [string, NavItem[]][] = [
   ]],
 ];
 
-export const TTL: Record<CmsKey | 'pageedit', [string, string, string]> = {
+/**
+ * Pages of his that no sidebar item names: the 7 December page editor, and his
+ * 14 December Page designer (opened from Menus and pages, or Content pages).
+ * Each lights the sidebar item it is opened from.
+ */
+export type OffNav = 'pageedit' | 'pdesign';
+export type CmsPageKey = CmsKey | OffNav;
+export const OFF_NAV_HOME: Readonly<Record<OffNav, CmsKey>> = { pageedit: 'menus', pdesign: 'menus' };
+
+export const TTL: Record<CmsPageKey, [string, string, string]> = {
   dash: ['Dashboard', 'Everything happening on CostumeAI Studio, at a glance', 'home'],
   team: ['Team management', 'Logins, access, KYC, timings and salaries for your team', 'lock'],
   teamedit: ['Team member', 'Details, login, access, KYC and pay', 'lock'],
@@ -154,7 +177,17 @@ export const TTL: Record<CmsKey | 'pageedit', [string, string, string]> = {
   incp: ['Influencer coupons', 'Create, time and send coupons', 'coin'],
   incv: ['Influencer conversions', 'Sales and commission per coupon', 'chart'],
   menus: ['Menus and pages', 'Top menu, side menu, pages, banners and notices', 'menu'],
+  pcards: ['Profile cards', 'The real card for each page, with live design tools', 'layers'],
+  live: ['Live editing', 'Open any page as visitors see it, and edit it in place', 'edit'],
+  pdesign: ['Page designer', 'Design the page, then check Desktop, Tablet and Mobile', 'pen'],
+  cpages: ['Content pages', 'Lookbooks, articles and guides, designed with the page designer', 'pen'],
   messaging: ['Messaging', 'WhatsApp, email and SMS templates, broadcasts and delivery', 'mail'],
+  mkov: ['Marketing overview', 'Subscribers, campaigns and results', 'chart'],
+  mkemail: ['Email marketing', 'Newsletters, promotional offers and welcome emails', 'mail'],
+  mkwa: ['WhatsApp campaigns', 'Messages to people on the WhatsApp number they registered', 'chat'],
+  mkaud: ['Audiences and lists', 'Saved filters, imported CSV lists and tags', 'users'],
+  mkdesign: ['Email designer', 'Build an email with blocks, like Mailchimp or Brevo', 'layers'],
+  mktpl: ['Email templates', 'Ready-made emails you can use or change', 'layers'],
   storage: ['Storage and images', 'Where every image lives, and what can go', 'db'],
   ai: ['AI usage', 'Requests, tokens, cost and limits', 'cpu'],
   logs: ['Activity log', 'Everything users do, as it happens', 'list'],
@@ -176,16 +209,17 @@ export const HIDDEN_PAGES: Readonly<Partial<Record<CmsKey, CmsKey>>> = {
 };
 
 /** The sidebar item a page belongs to, which is also the section a team member needs to open it (sir's BASEK). */
-export const sectionOf = (k: CmsKey | 'pageedit'): CmsKey => (k === 'pageedit' ? 'menus' : HIDDEN_PAGES[k] ?? k);
+export const sectionOf = (k: CmsPageKey): CmsKey => (k === 'pageedit' || k === 'pdesign' ? OFF_NAV_HOME[k] : HIDDEN_PAGES[k] ?? k);
 
 /** Pages only the super admin opens, whoever else's sections are picked. */
 export const SUPER_ADMIN_ONLY: readonly CmsKey[] = ['team'];
 
 /** The page a path shows; the page editor lights Menus and pages, as in his file. */
-export function keyOfPath(path: string): CmsKey | 'pageedit' {
+export function keyOfPath(path: string): CmsPageKey {
   const seg = path.replace(/^\/admin\/?/, '').split('/')[0] ?? '';
   if (seg === '') return 'dash';
   if (seg === 'pages') return 'pageedit';
+  if (seg === 'pdesign') return 'pdesign';
   const all = [...NAV.flatMap(([, items]) => items.map((i) => i.k)), ...Object.keys(HIDDEN_PAGES)];
   return (all as string[]).includes(seg) ? (seg as CmsKey) : 'dash';
 }

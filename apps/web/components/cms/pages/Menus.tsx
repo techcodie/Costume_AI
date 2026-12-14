@@ -278,13 +278,14 @@ export function Menus({ initialTab }: { initialTab?: string }): React.ReactEleme
   return <div className={cx('card')} data-card data-testid="cms-menus">{tabs}{body}</div>;
 }
 
-/** His Pages tab: the table, New page and Settings (pgForm), Publish and Unpublish, Edit content. */
+/** His Pages tab: the table, New page and Settings (pgForm), Publish and Unpublish, Edit content, and his 14 December Design page and Edit live. */
 function PagesTable({ pages, now, act, write, openEditor }: {
   pages: PageRow[]; now: number; openEditor: (id: string) => void;
   act: (path: string, method: 'PATCH', body?: unknown, ok?: string) => Promise<void>;
   write: (path: string, method: 'POST' | 'PATCH', body?: unknown, ok?: string) => Promise<string | null>;
 }): React.ReactElement {
   const { open } = useLayer();
+  const router = useRouter();
   const form = (r: PageRow | null): void => open(
     <FormModal title={r === null ? 'New page' : 'Edit page'} sub={r === null ? 'Shown at /p/ and its address once published' : r.slug}
       fields={[{ k: 'title', l: 'Title', half: true }, { k: 'slug', l: 'Address', half: true }, { k: 'status', l: 'Status', t: 'select', o: ['Published', 'Draft'] }, { k: 'body', l: 'Content', t: 'textarea' }]}
@@ -309,6 +310,8 @@ function PagesTable({ pages, now, act, write, openEditor }: {
       ]}
       actions={[
         { l: 'Edit content', i: 'pen', fn: (r) => openEditor(r.id) },
+        { l: 'Design page', i: 'layers', fn: (r) => router.push(`/admin/pdesign?page=${encodeURIComponent(r.id)}`) },
+        { l: 'Edit live', i: 'edit', fn: (r) => router.push(`/admin/live?page=${encodeURIComponent(r.id)}`) },
         { l: 'Settings', fn: (r) => form(r) },
         { l: 'Publish', c: 'ok', if: (r) => r.status === 'Draft', fn: (r) => void act(`${API}/pages/${r.id}`, 'PATCH', { status: 'Published' }, 'Published') },
         { l: 'Unpublish', if: (r) => r.status === 'Published', fn: (r) => void act(`${API}/pages/${r.id}`, 'PATCH', { status: 'Draft' }, 'Moved to draft') },

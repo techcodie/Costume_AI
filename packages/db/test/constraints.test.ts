@@ -13371,6 +13371,35 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     // 0211: a catalog cost's place and amount are read bare.
     ['cms_catalog_costs', 'place', 'cms_catalog_costs_names_its_item'],
     ['cms_catalog_costs', 'cost_paise', 'cms_catalog_costs_cost_range'],
+    // 0215: sir's Marketing. Each of these CHECKs reads its column bare, sound only while it is NOT NULL.
+    ['marketing_contacts', 'email', 'marketing_contacts_email_shape'],
+    ['marketing_contacts', 'source', 'marketing_contacts_source_valid'],
+    ['marketing_contacts', 'token', 'marketing_contacts_token_shape'],
+    ['marketing_lists', 'name', 'marketing_lists_name_usable'],
+    ['marketing_lists', 'source', 'marketing_lists_source_valid'],
+    ['marketing_tags', 'name', 'marketing_tags_name_usable'],
+    ['marketing_tags', 'applies_to', 'marketing_tags_applies_to_valid'],
+    ['marketing_audiences', 'name', 'marketing_audiences_name_usable'],
+    ['marketing_audiences', 'kind', 'marketing_audiences_kind_valid'],
+    ['marketing_audiences', 'spec', 'marketing_audiences_spec_object'],
+    ['marketing_templates', 'name', 'marketing_templates_name_usable'],
+    ['marketing_templates', 'kind', 'marketing_templates_kind_valid'],
+    ['marketing_templates', 'html', 'marketing_templates_html_usable'],
+    ['marketing_campaigns', 'channel', 'marketing_campaigns_channel_valid'],
+    ['marketing_campaigns', 'type', 'marketing_campaigns_type_valid'],
+    ['marketing_campaigns', 'type', 'marketing_campaigns_type_of_channel'],
+    ['marketing_campaigns', 'channel', 'marketing_campaigns_each_channel_body'],
+    ['marketing_campaigns', 'name', 'marketing_campaigns_name_usable'],
+    ['marketing_campaigns', 'audience', 'marketing_campaigns_audience_object'],
+    ['marketing_campaigns', 'status', 'marketing_campaigns_status_valid'],
+    ['marketing_campaigns', 'status', 'marketing_campaigns_whatsapp_waits'],
+    ['marketing_campaigns', 'status', 'marketing_campaigns_sent_whole'],
+    // 0216 · sir's Profile cards.
+    ['cms_page_card_designs', 'page', 'cms_page_card_designs_page_valid'],
+    ['cms_page_card_designs', 'design', 'cms_page_card_designs_design_object'],
+    // 0217 · sir's Page designer and Content pages.
+    ['cms_pages', 'kind', 'cms_pages_kind_valid'],
+    ['cms_pages', 'theme', 'cms_pages_theme_object'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -16184,6 +16213,43 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'cms_coupons_scope_valid', 'cms_coupons_commission_range', 'cms_coupons_ends_after_start',
       'cms_coupon_influencers_code_shape', 'cms_coupon_orders_code_shape', 'cms_coupon_orders_discount_range',
       'cms_influencer_payouts_amount_range', 'cms_influencer_payouts_method_valid',
+      /*
+       * 0215 · sir's Marketing. Thirty-seven (pg_constraint holds 37 CHECKs on the marketing_ tables).
+       * Bare over NOT NULL columns, so total (pinned in LOAD_BEARING): the contacts' email, source and token; the
+       *   lists' name and source; the tags' name and applies_to; the audiences' name, kind and spec; the templates'
+       *   name, kind and html; the campaigns' channel, type, type-of-channel, name, audience and status.
+       * A nullable column opens on its own `IS NULL` arm: the contacts' name, phone and city, and `one_state`
+       *   (subscribed_at IS NULL OR unsubscribed_at IS NULL, both arms total); the templates' design; the
+       *   campaigns' subject, preview, html, design, message and picture.
+       * The campaign rules over several columns decide every NULL with IS [NOT] NULL before any comparison:
+       *   `welcome_for_valid` (welcome_for IS NOT NULL before IN), `each_channel_body`, `switch_is_welcome`,
+       *   `auto_never_sent`, `whatsapp_waits`, `sent_whole` (recipients IS NOT NULL before > 0) and
+       *   `ready_when_live`. Each has a refusal test at the end of this file.
+       */
+      'marketing_contacts_email_shape', 'marketing_contacts_source_valid', 'marketing_contacts_token_shape', 'marketing_contacts_one_state',
+      'marketing_contacts_name_usable', 'marketing_contacts_phone_usable', 'marketing_contacts_city_usable',
+      'marketing_lists_name_usable', 'marketing_lists_source_valid', 'marketing_tags_name_usable', 'marketing_tags_applies_to_valid',
+      'marketing_audiences_name_usable', 'marketing_audiences_kind_valid', 'marketing_audiences_spec_object',
+      'marketing_templates_name_usable', 'marketing_templates_kind_valid', 'marketing_templates_html_usable', 'marketing_templates_design_object',
+      'marketing_campaigns_channel_valid', 'marketing_campaigns_type_valid', 'marketing_campaigns_type_of_channel',
+      'marketing_campaigns_welcome_for_valid', 'marketing_campaigns_name_usable', 'marketing_campaigns_subject_usable',
+      'marketing_campaigns_preview_usable', 'marketing_campaigns_html_usable', 'marketing_campaigns_design_object',
+      'marketing_campaigns_message_usable', 'marketing_campaigns_picture_shape', 'marketing_campaigns_each_channel_body',
+      'marketing_campaigns_audience_object', 'marketing_campaigns_status_valid', 'marketing_campaigns_switch_is_welcome',
+      'marketing_campaigns_auto_never_sent', 'marketing_campaigns_whatsapp_waits', 'marketing_campaigns_sent_whole',
+      'marketing_campaigns_ready_when_live',
+      /*
+       * 0216 · sir's Profile cards. `page_valid` and `design_object` are over NOT NULL columns (pinned in
+       * LOAD_BEARING), so neither has a NULL to decide; each has a refusal test at the end of this file.
+       */
+      'cms_page_card_designs_page_valid', 'cms_page_card_designs_design_object',
+      /*
+       * 0217 · sir's Page designer and Content pages. Three.
+       * `cms_pages_kind_valid` and `cms_pages_theme_object` are over NOT NULL columns (pinned in LOAD_BEARING), so
+       *   each is total. `cms_pages_description_usable` is over a nullable column and opens on its own
+       *   `description IS NULL` arm. Each has a refusal test at the end of this file.
+       */
+      'cms_pages_kind_valid', 'cms_pages_theme_object', 'cms_pages_description_usable',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
@@ -17411,5 +17477,141 @@ describe('a person sets Busy or Away (0199)', () => {
     }
     await expectCheckViolation('users_presence_valid', () => sql`update users set presence = 'available' where id = ${id}::uuid`);
     await expectCheckViolation('users_presence_valid', () => sql`update users set presence = '' where id = ${id}::uuid`);
+  });
+});
+
+describe("sir's Marketing (0215): every CHECK refuses its bad row, by name", () => {
+  type Over = Record<string, string | number | null>;
+  let n = 0;
+  const hex = (): string => Array.from({ length: 32 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('');
+  const contact = (over: Over) => () => {
+    n += 1;
+    return sql`insert into marketing_contacts ${sql({ email: `person${n}@marketing.test`, source: 'import', token: hex(), ...over } as Record<string, unknown> as Record<string, string>)}`;
+  };
+  const EMAIL: Over = { channel: 'email', type: 'newsletter', welcome_for: null, name: 'December letter', subject: 'News', html: '<p>Hi</p>' };
+  const campaign = (over: Over) => () => sql`insert into marketing_campaigns ${sql({ ...EMAIL, ...over } as Record<string, unknown> as Record<string, string>)}`;
+
+  it.each([
+    ['marketing_contacts_email_shape', { email: 'Upper@Marketing.test' }],
+    ['marketing_contacts_email_shape', { email: 'no-at-sign' }],
+    ['marketing_contacts_source_valid', { source: 'scraped' }],
+    ['marketing_contacts_token_shape', { token: 'ABC' }],
+    ['marketing_contacts_one_state', { subscribed_at: '2026-12-01T00:00:00Z', unsubscribed_at: '2026-12-02T00:00:00Z' }],
+    ['marketing_contacts_name_usable', { name: '  ' }],
+    ['marketing_contacts_phone_usable', { phone: '' }],
+    ['marketing_contacts_city_usable', { city: 'c'.repeat(81) }],
+  ] as [string, Over][])('%s refuses its bad contact', async (name, over) => {
+    await expectCheckViolation(name, contact(over));
+  });
+
+  it('a contact with every NULL it allows, subscribed or unsubscribed, is accepted, so each refusal above is its CHECK', async () => {
+    await expect(contact({ name: null, phone: null, city: null })()).resolves.toBeDefined();
+    await expect(contact({ subscribed_at: '2026-12-01T00:00:00Z' })()).resolves.toBeDefined();
+    await expect(contact({ unsubscribed_at: '2026-12-01T00:00:00Z', name: 'Vesna', city: 'Pune', phone: '+91 98200 00000' })()).resolves.toBeDefined();
+  });
+
+  it.each([
+    ['marketing_lists_name_usable', 'marketing_lists', { name: ' ', source: 'csv' }],
+    ['marketing_lists_source_valid', 'marketing_lists', { name: 'Fair visitors', source: 'scraped' }],
+    ['marketing_tags_name_usable', 'marketing_tags', { name: ' padded ' }],
+    ['marketing_tags_applies_to_valid', 'marketing_tags', { name: 'vip', applies_to: 'campaign' }],
+    ['marketing_audiences_name_usable', 'marketing_audiences', { name: '', spec: '{}' }],
+    ['marketing_audiences_kind_valid', 'marketing_audiences', { name: 'Pune designers', kind: 'frozen', spec: '{}' }],
+    ['marketing_audiences_spec_object', 'marketing_audiences', { name: 'Pune designers', spec: '[]' }],
+    ['marketing_templates_name_usable', 'marketing_templates', { name: ' ', kind: 'promo', html: '<p>x</p>' }],
+    ['marketing_templates_kind_valid', 'marketing_templates', { name: 'Offer', kind: 'sms', html: '<p>x</p>' }],
+    ['marketing_templates_html_usable', 'marketing_templates', { name: 'Offer', kind: 'promo', html: '  ' }],
+    ['marketing_templates_design_object', 'marketing_templates', { name: 'Offer', kind: 'promo', html: '<p>x</p>', design: '"blocks"' }],
+  ] as [string, string, Over][])('%s refuses its bad row', async (name, table, over) => {
+    // A string goes as an untyped parameter, so the server reads '{}' and '[]' into the jsonb columns as they are.
+    await expectCheckViolation(name, () => sql`insert into ${sql(table)} ${sql(over as Record<string, unknown> as Record<string, string>)}`);
+  });
+
+  it.each([
+    ['marketing_campaigns_channel_valid', { channel: 'sms' }],
+    ['marketing_campaigns_type_valid', { type: 'survey' }],
+    ['marketing_campaigns_type_of_channel', { type: 'whatsapp' }],
+    ['marketing_campaigns_welcome_for_valid', { type: 'welcome', welcome_for: null }],
+    ['marketing_campaigns_welcome_for_valid', { type: 'welcome', welcome_for: 'birthday' }],
+    ['marketing_campaigns_welcome_for_valid', { welcome_for: 'joining' }],
+    ['marketing_campaigns_name_usable', { name: '  ' }],
+    ['marketing_campaigns_subject_usable', { subject: ' ' }],
+    ['marketing_campaigns_preview_usable', { preview: 'p'.repeat(201) }],
+    ['marketing_campaigns_html_usable', { html: '' }],
+    ['marketing_campaigns_message_usable', { channel: 'whatsapp', type: 'whatsapp', subject: null, html: null, message: ' ' }],
+    ['marketing_campaigns_picture_shape', { channel: 'whatsapp', type: 'whatsapp', subject: null, html: null, message: 'Hi', picture_sha: 'abc' }],
+    ['marketing_campaigns_each_channel_body', { message: 'A WhatsApp line in an email' }],
+    ['marketing_campaigns_each_channel_body', { channel: 'whatsapp', type: 'whatsapp', html: null, message: 'Hi' }],
+    ['marketing_campaigns_status_valid', { status: 'paused' }],
+    ['marketing_campaigns_switch_is_welcome', { status: 'on' }],
+    ['marketing_campaigns_switch_is_welcome', { type: 'welcome', welcome_for: 'non', status: 'off' }],
+    ['marketing_campaigns_auto_never_sent', { type: 'welcome', welcome_for: 'joining', status: 'sent', send_at: '2026-12-01T00:00:00Z', recipients: 3 }],
+    ['marketing_campaigns_whatsapp_waits', { channel: 'whatsapp', type: 'whatsapp', subject: null, html: null, message: 'Hi', status: 'sent', send_at: '2026-12-01T00:00:00Z', recipients: 3 }],
+    ['marketing_campaigns_sent_whole', { status: 'sent', send_at: null, recipients: null }],
+    ['marketing_campaigns_sent_whole', { status: 'sent', send_at: '2026-12-01T00:00:00Z', recipients: null }],
+    ['marketing_campaigns_sent_whole', { status: 'sent', send_at: '2026-12-01T00:00:00Z', recipients: 0 }],
+    ['marketing_campaigns_sent_whole', { send_at: '2026-12-01T00:00:00Z' }],
+    ['marketing_campaigns_ready_when_live', { status: 'sent', send_at: '2026-12-01T00:00:00Z', recipients: 3, html: null }],
+    ['marketing_campaigns_ready_when_live', { type: 'welcome', welcome_for: 'paid', status: 'on', subject: null }],
+  ] as [string, Over][])('%s refuses its bad campaign', async (name, over) => {
+    await expectCheckViolation(name, campaign(over));
+  });
+
+  it('jsonb columns refuse what is not an object, and a whole draft, WhatsApp draft, sent letter and On welcome are accepted', async () => {
+    await expectCheckViolation('marketing_campaigns_design_object', () => sql`insert into marketing_campaigns (channel, type, name, design) values ('email', 'promo', 'Offer', '[]'::jsonb)`);
+    await expectCheckViolation('marketing_campaigns_audience_object', () => sql`insert into marketing_campaigns (channel, type, name, audience) values ('email', 'promo', 'Offer', '"all"'::jsonb)`);
+    await expect(campaign({ subject: null, html: null })()).resolves.toBeDefined();
+    await expect(campaign({ channel: 'whatsapp', type: 'whatsapp', subject: null, html: null, message: 'Hi {name}', picture_sha: 'a'.repeat(64) })()).resolves.toBeDefined();
+    await expect(campaign({ status: 'sent', send_at: '2026-12-01T00:00:00Z', recipients: 2 })()).resolves.toBeDefined();
+    await expect(campaign({ type: 'welcome', welcome_for: 'non', status: 'sent', send_at: '2026-12-01T00:00:00Z', recipients: 1 })()).resolves.toBeDefined();
+    await expect(campaign({ type: 'welcome', welcome_for: 'joining', status: 'on' })()).resolves.toBeDefined();
+  });
+
+  it('a second welcome On for the same moment is refused by the index, by name', async () => {
+    await campaign({ type: 'welcome', welcome_for: 'subscribing', status: 'on' })();
+    let caught: unknown;
+    try { await campaign({ type: 'welcome', welcome_for: 'subscribing', status: 'on', name: 'Another welcome' })(); } catch (error) { caught = error; }
+    expect((caught as { code?: string } | undefined)?.code).toBe('23505');
+    expect((caught as { constraint_name?: string } | undefined)?.constraint_name).toBe('marketing_campaigns_one_welcome_on');
+  });
+});
+
+describe("sir's Profile cards (0216): every CHECK refuses its bad row, by name", () => {
+  afterAll(async () => { await sql`delete from cms_page_card_designs where page in ('market', 'fl')`; });
+
+  it('a page that has no cards is refused by cms_page_card_designs_page_valid', async () => {
+    await expectCheckViolation('cms_page_card_designs_page_valid', () => sql`insert into cms_page_card_designs (page, design) values ('tailors', '{}'::jsonb)`);
+  });
+
+  it('a design that is not an object is refused by cms_page_card_designs_design_object', async () => {
+    await expectCheckViolation('cms_page_card_designs_design_object', () => sql`insert into cms_page_card_designs (page, design) values ('market', '["bg"]'::jsonb)`);
+  });
+
+  it('a page of cards with an object design is accepted, so each refusal above is its CHECK', async () => {
+    await expect(sql`insert into cms_page_card_designs (page, design) values ('fl', '{"bg":"#ffffff"}'::jsonb)`).resolves.toBeDefined();
+  });
+});
+
+describe("sir's Page designer and Content pages (0217): every CHECK refuses its bad row, by name", () => {
+  let n = 0;
+  const slug = (): string => { n += 1; return `check-designed-${n}`; };
+  afterAll(async () => { await sql`delete from cms_pages where slug like 'check-designed-%'`; });
+
+  it('a kind that is not a site page, an article, a lookbook or a guide is refused by cms_pages_kind_valid', async () => {
+    await expectCheckViolation('cms_pages_kind_valid', () => sql`insert into cms_pages (title, slug, kind) values ('A page', ${slug()}, 'blog')`);
+  });
+
+  it('a look that is not an object is refused by cms_pages_theme_object', async () => {
+    await expectCheckViolation('cms_pages_theme_object', () => sql`insert into cms_pages (title, slug, theme) values ('A page', ${slug()}, '["#ffffff"]'::jsonb)`);
+  });
+
+  it('a search description of spaces, or past 300 characters, is refused by cms_pages_description_usable', async () => {
+    await expectCheckViolation('cms_pages_description_usable', () => sql`insert into cms_pages (title, slug, description) values ('A page', ${slug()}, '   ')`);
+    await expectCheckViolation('cms_pages_description_usable', () => sql`insert into cms_pages (title, slug, description) values ('A page', ${slug()}, ${'x'.repeat(301)})`);
+  });
+
+  it('a lookbook with a look and no description, and one with a description, are accepted, so each refusal above is its CHECK', async () => {
+    await expect(sql`insert into cms_pages (title, slug, kind, theme) values ('A lookbook', ${slug()}, 'lookbook', '{"accent":"#aa0000"}'::jsonb)`).resolves.toBeDefined();
+    await expect(sql`insert into cms_pages (title, slug, kind, description) values ('A guide', ${slug()}, 'guide', 'How a fitting is run.')`).resolves.toBeDefined();
   });
 });

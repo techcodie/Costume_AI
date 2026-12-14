@@ -45,6 +45,7 @@ import { mintToken, newSecret, sha256hex, splitRefresh, type SessionCache, TOKEN
 import { clientKey, type LoginThrottle, type ThrottleConfig } from '../auth/throttle.js';
 import { enqueueMail } from '../mail/outbox.js';
 import { layout } from '../mail/templates/layout.js';
+import { sendWelcomeToUser, tryWelcome } from '../marketing/welcome.js';
 import { withOrgContext } from '../org-context.js';
 
 export { TOKEN_TTL_SECONDS } from '../auth/session.js';
@@ -279,6 +280,12 @@ export function registerAuth(app: FastifyInstance, options: AuthRouteOptions): v
         return reply.code(202).send(SIGNUP_WAITING);
       }
     }
+    /* 0215 · sir's welcome email for people joining, when the admin has one switched on. Never costs the sign-up. */
+    const newUser = userId;
+    await withOrgContext(sql, newUser, orgId, (tx, m) =>
+      tryWelcome(tx, options.log, (sp) => sendWelcomeToUser(sp, m, 'joining', newUser, options.publicUrl))).catch((error: unknown) => {
+      options.log(`welcome email not sent: ${(error as Error).message}`);
+    });
     options.accountThrottle.succeed(g.key, g.at);
     const issued = await issue(userId, orgId, request);
     return reply.code(201).send({ ...issued, secure: isSecureConnection(request, options.trustProxy) });
@@ -434,8 +441,12 @@ export function isPublicAuthPath(method: string, path: string): boolean {
   // 0169 · sir's CMS: the site's menus, a published page and the Consult us banners, for every visitor signed in or not.
   // `:?` lets the route walk match `:slug`.
   if (method === 'GET' && (path === '/v1/site/menus' || path === '/v1/site/banners' || /^\/v1\/site\/pages\/:?[a-z0-9-]+$/.test(path))) return true;
+  // 0216 · sir's Profile cards: each page's card design, read by those same pages for every visitor.
+  if (method === 'GET' && path === '/v1/site/page-cards') return true;
   // 0174 · a CMS picture's permanent address, shown on those same public pages.
   if (method === 'GET' && /^\/v1\/site\/images\/(:sha|[0-9a-f]{64})$/.test(path)) return true;
+  // 0215 · sir's Marketing: an email's unsubscribe link, for whoever holds it — the token in it is the credential.
+  if ((method === 'GET' || method === 'POST') && /^\/v1\/marketing\/unsubscribe\/(:token|[0-9a-f]{32})$/.test(path)) return true;
   if (method !== 'POST') return false;
   return ['/v1/auth/login', '/v1/auth/signup', '/v1/auth/refresh', '/v1/auth/verify', '/v1/auth/forgot', '/v1/auth/reset', '/v1/auth/demo'].includes(path);
 }

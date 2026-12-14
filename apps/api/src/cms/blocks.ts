@@ -18,6 +18,19 @@
  * an answer) may carry formatting beside them (`subRich`, `bodyRich`,
  * `textRich`, `aRich`; cms/rich.ts). When one does, the plain text is derived
  * from it here and the client's plain text is not used.
+ *
+ * His 14 December page designer (0217, VIEWS.pdesign and its SCH) adds eight:
+ *
+ *   button    label, link, alignment
+ *   split     his "Image and text": heading, text, image, button label and link, which side the image is on
+ *   features  heading, text under it, items of a short symbol, title and text
+ *   quotes    his "Testimonials": heading, items of a quote, a name and a role
+ *   gallery   heading, pictures with captions
+ *   spacer    a height in pixels, 8 to 240
+ *   divider   nothing but itself
+ *   records   heading, and real Design Studio designs or Movie Merchandise
+ *             products chosen one by one (`of`, `ids`); the site draws them with
+ *             the pages' own cards, so nothing about a record is copied here
  */
 import { RichRefused, readRich, richPlain, type RichDoc } from './rich.js';
 
@@ -27,9 +40,22 @@ export type Block =
   | { t: 'image'; img: string; cap: string }
   | { t: 'cards'; h: string; items: { img: string; tag: string; title: string; text: string; textRich?: RichDoc }[] }
   | { t: 'faq'; h: string; items: { q: string; a: string; aRich?: RichDoc }[] }
-  | { t: 'cta'; h: string; btn: string; link: string };
+  | { t: 'cta'; h: string; btn: string; link: string }
+  | { t: 'button'; label: string; link: string; align: Align }
+  | { t: 'split'; h: string; body: string; img: string; btn: string; link: string; side: 'right' | 'left' }
+  | { t: 'features'; h: string; sub: string; items: { icon: string; title: string; text: string }[] }
+  | { t: 'quotes'; h: string; items: { q: string; name: string; role: string }[] }
+  | { t: 'gallery'; h: string; items: { img: string; cap: string }[] }
+  | { t: 'spacer'; px: number }
+  | { t: 'divider' }
+  | { t: 'records'; h: string; of: 'ds' | 'merch'; ids: string[] };
 
-export const BLOCK_KINDS = ['hero', 'text', 'image', 'cards', 'faq', 'cta'] as const;
+type Align = 'center' | 'left' | 'right';
+export const BLOCK_KINDS = ['hero', 'text', 'image', 'cards', 'faq', 'cta', 'button', 'split', 'features', 'quotes', 'gallery', 'spacer', 'divider', 'records'] as const;
+const ALIGNS: readonly Align[] = ['center', 'left', 'right'];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** Real records a grid may show: a row of a page, not a catalogue. */
+const MAX_RECORDS = 12;
 const MAX_BLOCKS = 60;
 const MAX_ITEMS = 40;
 
@@ -125,8 +151,45 @@ function block(raw: unknown): Block {
       }) };
     case 'cta':
       return { t: 'cta', h: field(o, 'h', 200, 'A heading'), btn: field(o, 'btn', 80, 'A button label'), link: link(o, 'link') };
+    case 'button': {
+      const align = o['align'] === undefined ? 'center' : o['align'];
+      if (!ALIGNS.some((a) => a === align)) throw new Refused('A button sits in the centre, on the left or on the right.');
+      return { t: 'button', label: field(o, 'label', 80, 'A button label'), link: link(o, 'link'), align: align as Align };
+    }
+    case 'split': {
+      const side = o['side'] === undefined ? 'right' : o['side'];
+      if (side !== 'right' && side !== 'left') throw new Refused('The picture sits on the right or on the left.');
+      return { t: 'split', h: field(o, 'h', 200, 'A heading'), body: field(o, 'body', 4000, 'The text'), img: image(o, 'img'),
+        btn: field(o, 'btn', 80, 'A button label'), link: link(o, 'link'), side };
+    }
+    case 'features':
+      return { t: 'features', h: field(o, 'h', 200, 'A section heading'), sub: field(o, 'sub', 600, 'The text under a heading'), items: items(o, (it) => ({
+        icon: field(it, 'icon', 4, 'A symbol'), title: field(it, 'title', 200, 'A feature’s title'), text: field(it, 'text', 1000, 'A feature’s text'),
+      })) };
+    case 'quotes':
+      return { t: 'quotes', h: field(o, 'h', 200, 'A section heading'), items: items(o, (it) => ({
+        q: field(it, 'q', 1000, 'A quote'), name: field(it, 'name', 120, 'A name'), role: field(it, 'role', 120, 'A role'),
+      })) };
+    case 'gallery':
+      return { t: 'gallery', h: field(o, 'h', 200, 'A section heading'), items: items(o, (it) => ({ img: image(it, 'img'), cap: field(it, 'cap', 300, 'A caption') })) };
+    case 'spacer': {
+      const px = o['px'];
+      if (typeof px !== 'number' || !Number.isInteger(px) || px < 8 || px > 240) throw new Refused('A spacer is 8 to 240 pixels high.');
+      return { t: 'spacer', px };
+    }
+    case 'divider':
+      return { t: 'divider' };
+    case 'records': {
+      const of = o['of'];
+      if (of !== 'ds' && of !== 'merch') throw new Refused('A grid shows Design Studio designs or Movie Merchandise products.');
+      const ids = o['ids'];
+      if (!Array.isArray(ids) || ids.length > MAX_RECORDS) throw new Refused(`A grid shows up to ${MAX_RECORDS} chosen records.`);
+      if (!ids.every((x): x is string => typeof x === 'string' && UUID.test(x))) throw new Refused('A grid’s records are chosen from the list.');
+      if (new Set(ids).size !== ids.length) throw new Refused('A record is in a grid once.');
+      return { t: 'records', h: field(o, 'h', 200, 'A section heading'), of, ids };
+    }
     default:
-      throw new Refused('A section is a hero, text, image, cards, questions or a call to action.');
+      throw new Refused('That section cannot be kept on a page.');
   }
 }
 

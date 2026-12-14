@@ -19,7 +19,8 @@ export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const read = await readSitePage((await params).slug);
-  return read.state === 'ok' ? { title: read.page.seo ?? `${read.page.title} | CostumeAI Studio` } : {};
+  if (read.state !== 'ok') return {};
+  return { title: read.page.seo ?? `${read.page.title} | CostumeAI Studio`, ...(read.page.description === null ? {} : { description: read.page.description }) };
 }
 
 export default async function CmsPage({ params }: { params: Promise<{ slug: string }> }): Promise<React.ReactElement> {

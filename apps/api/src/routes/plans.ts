@@ -33,6 +33,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import type postgres from 'postgres';
 
 import type { DeferredReply, OrgRouteWrapper } from '../app.js';
+import { sendWelcomeToUser, tryWelcome } from '../marketing/welcome.js';
 import { withOrgContext, type Membership, type OrgTx } from '../org-context.js';
 import type { Storage } from '../storage.js';
 import { entryOf, isUpgrade, namesOf, priceOf, readCatalogue, withGst, type CatalogueEntry } from '../billing/catalogue.js';
@@ -185,6 +186,21 @@ async function applyRazorpay(tx: OrgTx, razorpay: RazorpayConfig, rz: RazorpaySu
 }
 
 /**
+ * The same, and sir's paid-membership welcome email (0215) when this is the moment the studio became a paid
+ * membership: not paying before Razorpay's word, paying after. Sent to the person acting (the payer at checkout,
+ * the owner on a webhook), only while the admin has that welcome switched On, and never at the cost of the payment.
+ */
+async function applyRazorpayAndWelcome(tx: OrgTx, who: { orgId: string; userId: string }, razorpay: RazorpayConfig, rz: RazorpaySubscription,
+  welcome: { publicUrl: string; log: (line: string) => void }): Promise<PaidPlan | null> {
+  const [before] = await tx<{ paid: boolean }[]>`select app.mk_org_paid(${who.orgId}::uuid) as paid`;
+  const plan = await applyRazorpay(tx, razorpay, rz, 'active');
+  if (plan === null || before?.paid === true) return plan;
+  const [after] = await tx<{ paid: boolean }[]>`select app.mk_org_paid(${who.orgId}::uuid) as paid`;
+  if (after?.paid === true) await tryWelcome(tx, welcome.log, (sp) => sendWelcomeToUser(sp, who, 'paid', who.userId, welcome.publicUrl));
+  return plan;
+}
+
+/**
  * The Razorpay plan that charges this plan's price for this cycle, GST included: the one kept for that price,
  * or one made now and kept. An administrator's new price is a new Razorpay plan.
  */
@@ -208,7 +224,8 @@ function razorpayRefused(reply: DeferredReply | FastifyReply, answer: { kind: 'r
   return reply.code(409).send({ error: 'razorpay_refused', message: `Razorpay refused: ${answer.description}` });
 }
 
-export function registerPlans(app: FastifyInstance, orgRoute: OrgRouteWrapper, storage: Storage, sql: postgres.Sql, options: BillingOptions & { now?: () => Date }): void {
+export function registerPlans(app: FastifyInstance, orgRoute: OrgRouteWrapper, storage: Storage, sql: postgres.Sql, options: BillingOptions & { now?: () => Date; publicUrl?: string }): void {
+  const publicUrl = options.publicUrl ?? 'http://localhost:3000';
   const { razorpay } = options;
   const now = options.now ?? (() => new Date());
 
@@ -308,7 +325,7 @@ export function registerPlans(app: FastifyInstance, orgRoute: OrgRouteWrapper, s
     }
     const fetched = await fetchSubscription(razorpay, sub.razorpaySubscriptionId);
     if (fetched.kind !== 'ok') return razorpayRefused(reply, fetched);
-    const plan = await applyRazorpay(tx, razorpay, fetched.value, 'active');
+    const plan = await applyRazorpayAndWelcome(tx, membership, razorpay, fetched.value, { publicUrl, log: (line) => request.log.error(line) });
     if (plan === null) return reply.code(502).send({ error: 'unknown_plan', message: 'Razorpay names a plan this server is not set up for.' });
     return usageView(tx, razorpay, now());
   }));
@@ -440,7 +457,7 @@ export function registerPlans(app: FastifyInstance, orgRoute: OrgRouteWrapper, s
           if (fresh?.fresh !== true) return 'duplicate';
           let result: 'applied' | 'ignored' | 'failed' = 'applied';
           if (name === 'subscription.activated' || name === 'subscription.charged' || name === 'subscription.updated' || name === 'subscription.resumed') {
-            const plan = await applyRazorpay(tx, razorpay, rz, 'active');
+            const plan = await applyRazorpayAndWelcome(tx, { orgId, userId: ownerId }, razorpay, rz, { publicUrl, log: (line) => request.log.error(line) });
             if (plan === null) {
               request.log.error({ event: name }, 'a Razorpay plan id this server is not set up for');
               result = 'failed';
