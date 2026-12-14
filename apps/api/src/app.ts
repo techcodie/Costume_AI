@@ -86,6 +86,7 @@ import { registerResearch } from './routes/research.js';
 import { registerResearchDocuments } from './routes/research-documents.js';
 import { readWebSearchConfig, type WebSearchConfig } from './research/web.js';
 import { defaultNetDeps } from './moodboards/link-import/net.js';
+import { resolveShortLink, type ShortLinkResolver } from './moodboards/pinterest-url.js';
 import { registerResearchTags } from './routes/research-tags.js';
 import { registerProposalFigures, registerProposalReads } from './routes/proposal-reads.js';
 import { registerProposalEditor } from './routes/proposal-editor.js';
@@ -224,6 +225,8 @@ export interface ServerOptions {
    * absent means the defaults — link import on, no test origin.
    */
   moodboards?: MoodboardConfig;
+  /** Tests only: a stand-in for following a pin.it short link (moodboards/pinterest-url.ts). */
+  pinterestShortLinks?: ShortLinkResolver;
   /** Tests only: a stand-in network or limiter for the link importer. */
   moodboardImports?: Omit<MoodboardImportOptions, 'config'>;
   /** Tests only: a stand-in for the AI edit provider call. */
@@ -1095,8 +1098,11 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   // Update 5, Prompt 7: the Discussion room, the bell, care, freelancer messages, proposal send.
   registerDiscussion(app, orgRoute, events, options.publicUrl ?? 'http://localhost:3000');
   // The teacher's Made to Measure design (26 November 2026, 0141): client profiles and references, and reference boards.
-  registerMadeToMeasure(app, orgRoute);
-  registerReferencePictures(app, orgRoute);
+  // A pin.it link pasted anywhere a Pinterest link is kept is followed through the link importer's guarded GET.
+  const followShortLink: ShortLinkResolver = options.pinterestShortLinks
+    ?? ((code) => resolveShortLink(code, defaultNetDeps((options.moodboards ?? readMoodboardConfig({})).fetchTestOrigin)));
+  registerMadeToMeasure(app, orgRoute, followShortLink);
+  registerReferencePictures(app, orgRoute, followShortLink);
   // The teacher's Measurement Library (27 November 2026, 0142): size profiles, project sets, the size chart, the training video.
   registerMeasurementLibrary(app, orgRoute);
   registerCommunity(app, orgRoute, storage);

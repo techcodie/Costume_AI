@@ -136,7 +136,8 @@ test('a board shows a pasted Pinterest board in Pinterest\'s own frame: the link
   const links = board.getByTestId('pinterest-links');
   await expect(links.getByTestId('pinterest-links-empty')).toHaveText('No Pinterest links here yet.');
 
-  // A short link cannot be read without asking Pinterest, so it is refused with the way round it.
+  // A short link that leads to no pin (the stand-in shortener sends an unknown code to the home page) is refused with
+  // the way round it.
   const input = links.getByTestId('pinterest-link-input');
   await input.fill('https://pin.it/4242abc');
   await links.getByTestId('pinterest-link-add').click();
@@ -167,4 +168,15 @@ test('a board shows a pasted Pinterest board in Pinterest\'s own frame: the link
   await shown.getByTestId('pinterest-link-remove').click();
   await expect(links.getByTestId('pinterest-links-empty')).toBeVisible();
   expect(await withOwner((sql) => sql`select id from pinterest_links where org_id = ${org.orgId}::uuid`)).toHaveLength(0);
+
+  // A pin.it link, as Pinterest's phone app copies it with words round it, is followed to its pin and kept as that pin.
+  await input.fill('Check out this Pin on Pinterest https://pin.it/P4242');
+  await links.getByTestId('pinterest-link-add').click();
+  await expect(link).toHaveCount(1);
+  const [followed] = await withOwner((sql) => sql<{ id: string; kind: string; url: string }[]>`
+    select id, kind, url from pinterest_links where org_id = ${org.orgId}::uuid`);
+  expect(followed).toMatchObject({ kind: 'pin', url: 'https://www.pinterest.com/pin/4242/' });
+  await expect(links.locator(`[data-testid="pinterest-link"][data-link="${followed?.id ?? ''}"]`)
+    .frameLocator('[data-testid="pinterest-embed-frame"]').getByTestId('pinit-stub'))
+    .toHaveAttribute('data-url', 'https://www.pinterest.com/pin/4242/');
 });

@@ -95,7 +95,7 @@ export function PinterestLinks({ board, canEdit, buttonClass = 'button', title, 
       ) : null}
       <p className="pinlinks__note">
         Shown by Pinterest itself: nothing is copied into the studio. Public pins, boards and profiles only; a board shows up to 50 pins.
-        A pin.it short link: open it first, then copy the pinterest.com address.
+        A pin.it link from the Pinterest app works too: it is opened for the pin or board it leads to.
       </p>
       {error === null ? null : <p className="pinlinks__error" role="alert" data-testid="pinterest-link-error">{error}</p>}
       {failed !== null ? <p className="pinlinks__error" role="alert">{failed}</p>

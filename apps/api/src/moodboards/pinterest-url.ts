@@ -12,13 +12,16 @@
  *   - a profile   /<username>/
  * Country sites (in.pinterest.com, pinterest.co.uk, …) are the same pins and boards under another host.
  *
- * A `pin.it` short link is refused with what to do instead: it is a redirect the widget cannot follow, and following
- * it ourselves would be asking Pinterest for something.
+ * A `pin.it` short link — what Pinterest's phone app copies — is a redirect the widget cannot follow. `resolveShortLink`
+ * follows it to the address it names, as a browser opening it would: no app, no key, nothing kept but the address.
  *
  * Pinterest's own Share copies words around the address ("Check out this Pin … https://…"), so the first address in
  * what was pasted is the one read. A pin's address may carry a trailing part after its id (`/pin/<id>/sent/` from a
  * shared invitation); the id alone names the pin.
  */
+
+import { classifyUrl } from './link-import/recognise.js';
+import { guardedGet, type FetchPolicy, type NetDeps } from './link-import/net.js';
 
 export type PinterestKind = 'pin' | 'board' | 'profile';
 export type PinterestLink = { ok: true; kind: PinterestKind; url: string } | { ok: false; error: string };
@@ -36,7 +39,8 @@ const USER = /^[A-Za-z0-9_]{3,30}$/;
 const BOARD = /^[A-Za-z0-9_%.-]{1,120}$/;
 const PIN = /^(?:[a-z0-9-]{1,200}--)?([0-9]{1,25})$/i;
 
-export const SHORT_LINK = 'That is a pin.it short link. Open it, then copy the address from the browser (it starts with pinterest.com) and paste that here.';
+/** What is said when a pin.it link could not be followed to a pin, board or profile. */
+export const SHORT_LINK = 'That pin.it link could not be opened from here. Open it, then copy the address from the browser (it starts with pinterest.com) and paste that here.';
 export const NOT_PINTEREST = 'Paste the address of a Pinterest pin, board or profile, such as pinterest.com/pin/… or pinterest.com/<name>/<board>/.';
 
 /** The first word of pasted text that names a Pinterest or pin.it address, without the brackets and punctuation a
@@ -83,4 +87,64 @@ export function pinEmbedUrl(pinUrl: string | null): string | null {
   if (pinUrl === null) return null;
   const link = pinterestLink(pinUrl);
   return link.ok && link.kind === 'pin' ? link.url : null;
+}
+
+/** The code of the pin.it short link in pasted text (Pinterest's Share puts words around it), or null. */
+export function shortLinkCode(raw: unknown): string | null {
+  const pasted = typeof raw === 'string' ? raw.trim() : '';
+  if (pasted === '' || pasted.length > 500) return null;
+  const text = addressIn(pasted);
+  const found = classifyUrl(/^https?:\/\//i.test(text) ? text.replace(/^http:/i, 'https:') : `https://${text}`);
+  return found.kind === 'short' ? found.code : null;
+}
+
+/**
+ * A pin.it short link, followed to the Pinterest address it names — or null when it names none.
+ *
+ * Observed 2026-10-24 and again 2026-12-14: `pin.it/<code>` answers 308 to `api.pinterest.com/url_shortener/<code>/
+ * redirect/`, which answers 302 to the pin or board; an unknown code goes to Pinterest's home page. Only those two hosts
+ * are ever asked, through the link importer's guarded GET (public addresses only, no cookies, no proxy, a byte cap and
+ * timeouts), and no redirect is followed blindly: each Location is read, and the first one that is not another short
+ * hop is the answer. That page is never fetched — its address is all the widget needs. At most three hops.
+ *
+ * The answer is a raw address; the caller passes it through `pinterestLink`, so a home page or a login wall is refused
+ * exactly as if it had been pasted.
+ */
+const SHORT_HOSTS: ReadonlySet<string> = new Set(['pin.it', 'api.pinterest.com']);
+const SHORT_POLICY: FetchPolicy = {
+  allowedHosts: SHORT_HOSTS, maxBytes: 64 * 1024, overCap: 'truncate', connectTimeoutMs: 4_000, requestTimeoutMs: 6_000,
+};
+
+export async function resolveShortLink(code: string, net: NetDeps): Promise<string | null> {
+  let current = `https://pin.it/${code}`;
+  for (let hops = 0; hops < 3; hops += 1) {
+    const r = await guardedGet(new URL(current), SHORT_POLICY, net);
+    if (r.kind !== 'response' || r.status < 300 || r.status >= 400 || r.location === null) return null;
+    let next: string;
+    try {
+      next = new URL(r.location, current).toString();
+    } catch {
+      return null;
+    }
+    const seen = classifyUrl(next);
+    if (seen.kind === 'short') { current = `https://pin.it/${seen.code}`; continue; }
+    if (seen.kind === 'shortener') { current = `https://api.pinterest.com/url_shortener/${seen.code}/redirect/`; continue; }
+    return next;
+  }
+  return null;
+}
+
+/** Follows one pin.it code to the address it names. `resolveShortLink` over the real network; tests pass their own. */
+export type ShortLinkResolver = (code: string) => Promise<string | null>;
+
+/** `pinterestLink`, with a pin.it short link first followed to the address it names. One that leads to no pin, board
+ * or profile — an unknown code, Pinterest not answering — is refused with SHORT_LINK, the way round it. */
+export async function pinterestLinkFollowing(raw: unknown, follow: ShortLinkResolver): Promise<PinterestLink> {
+  const link = pinterestLink(raw);
+  if (link.ok || link.error !== SHORT_LINK) return link;
+  const code = shortLinkCode(raw);
+  const found = code === null ? null : await follow(code).catch(() => null);
+  if (found === null) return link;
+  const named = pinterestLink(found);
+  return named.ok ? named : link;
 }
