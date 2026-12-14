@@ -63,7 +63,7 @@ Status key:
 | Consult us requests | `consult_requests`, `call_requests` (statuses widened to his, 0168) | built |
 | Proposals | `proposals` + `proposal_reads` (0168) | built |
 | Menus and pages | `cms_menu_items` (over the code's menus), `cms_pages`, `cms_banners`, `cms_notices` (0169), and the site reads them: see "The site's menus, pages, banners and announcements" below | built |
-| Profile cards | `cms_page_card_designs` (0216): one card design per site page (Shop, Movie Merchandise, Design Studio, Marketplace, Freelance gigs), with his Sections (0218), and those five pages draw their cards in it: see "Profile cards (0216) and Sections (0218)" below | built, but for per-part editing |
+| Profile cards | `cms_page_card_designs` (0216): one card design per site page (Shop, Movie Merchandise, Design Studio, Marketplace, Freelance gigs), with his Sections (0218), and those five pages draw their cards in it: see "Profile cards (0216), Sections (0218) and parts (0219)" below | built |
 | Page designer | `cms_pages` (0169) with 0217's `kind`, `theme` and `description`; his fourteen block kinds the site can draw, checked by `apps/api/src/cms/blocks.ts` and `app.cms_blocks_check`: see "Page designer, Content pages and Live editing (0217)" below | built |
 | Content pages | `cms_pages` whose `kind` is `article`, `lookbook` or `guide` (0217); published ones are on the site at `/p/<address>` | built |
 | Live editing | the same `cms_pages`, saved through 0217's `app.cms_page_design_save`; an "Edit this page" button on every CMS page of the site for an admin whose role has Content | built (words only) |
@@ -109,7 +109,7 @@ Sir's 14 December Marketing group, after Growth. Every page is refused by the AP
 - Without headings, a CSV is read name-first or email-first, whichever the first row shows; his reader took email first while his dialog asked for name first.
 - WhatsApp: his Offer template (a Pro plan, a code) is left out, and a picture is JPG, PNG or WebP (the CMS image store takes no GIF).
 
-## Profile cards (0216) and Sections (0218)
+## Profile cards (0216), Sections (0218) and parts (0219)
 
 Sir's 14 December Site page, after Menus and pages. Refused by the API unless the admin's role has **Content** (`app.require_cms('Content')`).
 
@@ -126,6 +126,15 @@ The bands are each page's real card's, named in his words where his band and our
 | Freelance gigs | Photo, role and pay; Gig title; Gig details; Tags and duration; Posted by; Buttons |
 | Movie Merchandise, Design Studio | Photo, Tag, Name, Description, Price and meta line, Main button |
 
+**Parts (0219).** His "Click any part of the card". With no part chosen the tools say so, and list every part of the card as a button (the keyboard's way in, and the only way to the rating, which no card draws). Clicking a part on the stage's card chooses it and outlines it; double-clicking also puts the cursor in its words. "Editing: <part>" then has, by part: **Text (all cards)** for the card's own fixed words, or **Text (this card only)** for words a card may have of its own, kept by the id of the real record the card draws; or one sentence saying where the words are changed instead. Then, for a part drawn as text, Font, Text colour, Size (9–40), Bold, Italic and Capitals; for a decoration, Fill colour, Corner roundness (0–40) and No fill. A part with an icon has **Icon or image**: one of his 32 icons or an uploaded picture, a size (10–48), Use default, and on a button "Picture fills the whole button". The rating has **Place the rating** (his places for that card), Show stars, Show number, Show review count, Star size and Star colour. Every part has **Show this part** (the same list as Show or hide parts, which now lists every part) and **Reset this part**. Saved with the design (`el`, `tx`, `ico`, `pos`, `rt`, `card`), the five pages draw it: each part's look and switch as CSS for that card only (`partsCss`), its words and icon through `components/site/CardParts.tsx`, which gives the card its own words and icons wherever the design says nothing. `app.page_card_parts_check` refuses a part the card does not have, a setting that part cannot take, words for a part that is the record's own fact, a rating on a card with none, an icon that is both one of his and a picture, a picture the CMS did not store, a value past his sliders, and more than 60 cards' own words.
+
+| Page | Words for every card | One card's own words | The record's own (look only) | Decorations | Icons |
+|---|---|---|---|---|---|
+| Shop | Instagram seller tag, Brand tag, New tag, Made to measure | Title | Seller name, Seller type, City, Instagram handle, Price | Save button, Share button, Price bar, Cart button | both tags, Save, City, Handle, Share, Cart |
+| Marketplace | none | none | Rent or sale badge, Title, Seller name, Seller type, City, Instagram handle, Condition, size and pieces, Price, Price unit | Save button, Share button, Price bar, Cart button | Save, City, Handle, Share, Cart |
+| Freelance gigs | Pay, City and Availability labels, Portfolio button, WhatsApp button, Dashboard button | Gig title, Description | Role tab, Pay, City, Availability, Production house, Tags, Duration, Poster name, Poster type | Save button | Portfolio, Duration, Save, WhatsApp, Dashboard |
+| Movie Merchandise, Design Studio | none | Name | Price, Meta line (and Badge, Tag, Sub-line, Description and Main button, whose words the item's own Edit card keeps) | none | Main button |
+
 **Where this departs from his file**
 - **Bands are the real cards'.** His sample cards are not the site's cards, so his band lists (for example Shop's separate Seller and Location and details) are not used where our card has one band for both. On Freelance gigs the role label and the pay, city and availability pills sit on the photo in our card, so they move with it.
 - **"Space above" and "Space below" start at 0**, not his 6: they add space to what our card already draws, and the slider shows what is applied.
@@ -133,7 +142,17 @@ The bands are each page's real card's, named in his words where his band and our
 - **A section's Button has nowhere of its own to go**, as in his file: a press is a press on the card, so on Shop and Marketplace it opens the item and elsewhere it does nothing. Where it should go is a question for sir.
 - **Sections are not grouped by date.** Nothing in his Profile cards file groups sections by date, and "clearing" is his Reset section, Delete section and Reset design, which are built.
 - A band this card has nothing in (a gig with no details) is not drawn on the site; the CMS shows it as "Nothing here on this card".
-- Per-part text editing ("Click any part of the card"), icons and his rating placement are not built. The parts list (show or hide) is built.
+- **No card draws a rating.** None of the Shop, Movie merchandise or the Design Studio library keeps reviews (his sample cards' 4.4 and 86 reviews are not real). The rating's tools are built and saved, and the panel says in one sentence why nothing is drawn; there is nothing on the card to drag, so his "drag the rating" is not offered. The Marketplace and Freelance gigs cards have no rating in his file either.
+- **A part that is the record's own fact takes no words here** (a price, a seller, a city, a gig's pay): the panel says it is changed on the record itself. His file lets any card's words be typed over; a price typed on a card would be a price nobody charges.
+- **Marketplace cards take no words here.** A listing's words are its seller's, and a listing is named differently for each visitor (`own.` or `pub.`), so words kept for one card could not be matched to it on the page.
+- **Movie merchandise and Design Studio**: the Badge, Tag, Sub-line, Description and Main button words are already each item's own (its Edit card, `cms_card_styles`), so the panel sends the admin there rather than keeping them twice. Only the Name takes this card's own words here.
+- **Words are typed in the panel**, live on the card, rather than on the card itself: the card is the page's own component, and a double-click puts the cursor in the panel's box.
+- **His icons** are his 32, from his file's paths. An uploaded picture is JPG, PNG or WebP (the CMS image store takes no GIF or SVG).
+- **Starting values are read from the card as drawn** (its colour, size, fill and roundness), not his #111111, 14, #ffffff and 17, so a slider shows what is applied. Fonts are the card fonts above.
+- **Reset this part also clears this card's own words**; his kept them.
+- **One card's own words** are kept for at most 60 cards a page. Words kept for a record that is later deleted are drawn nowhere.
+- `{title}` in a section of your own is the card's own words on Shop and Freelance gigs, and the item's name on Movie merchandise and the Design Studio library.
+- His **Customise options** tiles are not built: no real card here has them.
 - His Tailors and Components tabs are not offered: a workshop is never shown as a card on the site, and a component's card look is the existing Edit card on Components.
 - Title fonts are the faces the site already loads (Inter, Instrument Serif, Antonio, JetBrains Mono) plus Georgia and the system face, so a saved font is one a visitor's browser has.
 - On Design Studio and Movie Merchandise, a page design's colours win over a single card's Edit card colours (`cms_card_styles`). His file does not say which should win.
