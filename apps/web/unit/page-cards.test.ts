@@ -16,14 +16,24 @@
  *     section and Delete section take only that band's entries, and only a
  *     change the page would draw counts as one (a rename alone does not);
  *   - {title}, {price}, {city} and {seller} fill in the card's own details,
- *     and any other {word} is left as typed.
+ *     and any other {word} is left as typed;
+ *   - his per-part editing (0219): a part is named by its key; words are kept
+ *     as typed, space between words included, and words that are nothing but
+ *     space are none; one card's own words belong to one record id and
+ *     typing the record's own words back keeps nothing; a library icon and a
+ *     picture replace each other; Reset this part takes only that part's
+ *     entries; a design read back keeps only what 0219 would keep (a fact
+ *     part never takes words, a card with no rating never takes one); and
+ *     the CSS a design becomes carries only checked values for real parts.
  */
 import { describe, expect, it } from 'vitest';
 
 import {
-  addSection, asDesign, asSections, CARD_BANDS, CARD_PARTS, deleteSection, designAttrs, editBlocks, fillTokens, mintSectionId, moveBand, placeBand,
-  renameBand, resetBand, resolveSections, styleBand, toggleBand, type CardSections,
+  addSection, asDesign, asSections, CARD_BANDS, CARD_PART_LIST, CARD_PARTS, cardWords, deleteSection, designAttrs, editBlocks, fillTokens, hasPartContent,
+  iconPart, labelPart, mintSectionId, moveBand, NO_RATING, partRows, partsCss, placeBand, RATING_SLOTS, renameBand, resetBand, resetPart, resolveSections,
+  showPart, styleBand, stylePart, toggleBand, type CardSections,
 } from '../lib/page-cards';
+import { CARD_ICON_NAMES, CARD_ICON_PATHS } from '../lib/card-icons';
 
 describe('a page card design', () => {
   it('adds one property and one attribute per key it has, and nothing for the keys it does not', () => {
@@ -159,3 +169,102 @@ describe("a card's sections", () => {
     expect(fillTokens('{size} and {constructor}', tok)).toBe('{size} and {constructor}');
   });
 });
+
+describe("a card's parts", () => {
+  const SHA = `/api/cms-image/${'a'.repeat(64)}`;
+
+  it('lists each part once, by a key, and every rating card has his places and a reason it draws none', () => {
+    for (const parts of Object.values(CARD_PART_LIST)) expect(new Set(parts.map((p) => p.k)).size).toBe(parts.length);
+    for (const [page, parts] of Object.entries(CARD_PART_LIST)) {
+      const rated = parts.some((p) => p.kind === 'rt');
+      expect(RATING_SLOTS[page as keyof typeof RATING_SLOTS] !== undefined).toBe(rated);
+      expect(NO_RATING[page as keyof typeof NO_RATING] !== undefined).toBe(rated);
+    }
+    // The Marketplace's words are the listing's own: no part of its card takes words here.
+    expect(CARD_PART_LIST.market.filter((p) => p.kind === 'l' || p.kind === 'f')).toEqual([]);
+    expect(partRows('shop').map(([k]) => k)).toEqual([...CARD_PART_LIST.shop.map((p) => p.k), 'tags', 'maker']);
+    expect(CARD_ICON_NAMES).toHaveLength(32);
+    for (const n of CARD_ICON_NAMES) if (n !== 'T') expect(CARD_ICON_PATHS[n]).toMatch(/^M/);
+  });
+
+  it('keeps words as typed, the space between two words included, and words of nothing but space as none', () => {
+    let d = labelPart({}, 'mtm', 'Made ');
+    expect(d.tx).toEqual({ mtm: 'Made ' });
+    d = labelPart(d, 'mtm', 'Made for you');
+    expect(d.tx).toEqual({ mtm: 'Made for you' });
+    expect(labelPart(d, 'mtm', '   ').tx).toEqual({});
+  });
+
+  it("keeps one card's own words under its record, and the record's own words back keep nothing", () => {
+    let d = cardWords({}, 'p-1', 'title', 'Silk stole, hand loomed', 'Silk stole');
+    d = cardWords(d, 'p-2', 'title', 'Wool wrap for winter', 'Wool wrap');
+    expect(d.card).toEqual({ 'p-1': { title: 'Silk stole, hand loomed' }, 'p-2': { title: 'Wool wrap for winter' } });
+    expect(cardWords(d, 'p-1', 'title', 'Silk stole', 'Silk stole').card).toEqual({ 'p-2': { title: 'Wool wrap for winter' } });
+    expect(cardWords(d, 'p-2', 'title', '', 'Wool wrap').card).toEqual({ 'p-1': { title: 'Silk stole, hand loomed' } });
+  });
+
+  it('a library icon and a picture replace each other, and Use default takes the icon away', () => {
+    let d = iconPart({}, 'save', { lib: 'heart', sz: 20 });
+    d = iconPart(d, 'save', { img: SHA });
+    expect(d.ico).toEqual({ save: { img: SHA, sz: 20 } });
+    d = iconPart(d, 'save', { lib: 'star' });
+    expect(d.ico).toEqual({ save: { lib: 'star', sz: 20 } });
+    expect(iconPart(d, 'save', null).ico).toEqual({});
+  });
+
+  it('a style setting set to nothing is removed, and the rest of the look is kept', () => {
+    const d = stylePart(stylePart({}, 'title', { col: '#aa0000', b: true }), 'title', { b: undefined, sz: 22 });
+    expect(d.el).toEqual({ title: { col: '#aa0000', sz: 22 } });
+  });
+
+  it('Reset this part takes only that part\'s entries, this card\'s own words with them', () => {
+    let d = stylePart(stylePart({}, 'title', { col: '#aa0000' }), 'price', { sz: 18 });
+    d = showPart(cardWords(cardWords(d, 'p-1', 'title', 'Silk stole, hand loomed', ''), 'p-2', 'title', 'Wool wrap for winter', ''), 'title', false);
+    d = showPart(d, 'mtm', false);
+    const r = resetPart(d, 'title', 'p-1');
+    expect(r.el).toEqual({ price: { sz: 18 } });
+    expect(r.hide).toEqual(['mtm']);
+    expect(r.card).toEqual({ 'p-2': { title: 'Wool wrap for winter' } });
+    expect(resetPart(placeRatingDesign(), 'rating', null).pos).toEqual({});
+  });
+
+  it('reads back only what 0219 would keep', () => {
+    expect(asDesign('shop', {
+      el: { title: { col: '#aa0000', sz: 41, f: 'Georgia', b: true, rad: 12 }, save: { col: '#ffffff', rad: 12, tr: true, sz: 20 }, nope: { col: '#000000' }, rating: { col: '#000000' } },
+      tx: { mtm: 'Made for you', title: 'Not a label', pill: '   ', new: 'x'.repeat(61) },
+      ico: { save: { lib: 'heart', img: SHA, sz: 20, cover: true }, city: { img: SHA, cover: true }, title: { lib: 'star' }, cart: { lib: 'skull' } },
+      pos: { rating: 'seller' }, rt: { stars: false, ss: 30, sc: '#f5a524' },
+      card: { 'p-1': { title: 'Silk stole, hand loomed', seller: 'Not this card\'s to change' }, 'bad id': { title: 'x' }, 'p-2': { price: '1' } },
+      hide: ['rating', 'pill', 'maker', 'nope'],
+    })).toEqual({
+      el: { title: { col: '#aa0000', f: 'Georgia', b: true }, save: { col: '#ffffff', rad: 12, tr: true } },
+      tx: { mtm: 'Made for you' },
+      ico: { save: { lib: 'heart', sz: 20, cover: true }, city: { img: SHA }, cart: {} },
+      pos: { rating: 'seller' }, rt: { stars: false, sc: '#f5a524' },
+      card: { 'p-1': { title: 'Silk stole, hand loomed' } },
+      hide: ['rating', 'pill', 'maker'],
+    });
+    // A card with no rating keeps no rating setting; a place another card has is not this card's.
+    expect(asDesign('market', { pos: { rating: 'end' }, rt: { stars: true }, card: { 'own.x': { title: 'x' } }, tx: { pill: 'seller' } })).toEqual({ tx: {}, card: {} });
+    expect(asDesign('merch', { pos: { rating: 'seller' } })).toEqual({});
+  });
+
+  it('becomes CSS for real parts and checked values only, in the card\'s order, and the chosen part is outlined only in the CMS', () => {
+    const d = asDesign('shop', { el: { title: { col: '#aa0000', sz: 22, b: false, f: 'Georgia', i: true, u: true }, save: { col: '#00ff00', rad: 4, tr: true } }, hide: ['new', 'maker'] }) ?? {};
+    expect(partsCss('shop', d, 'title').split('\n')).toEqual([
+      `.pcd[data-pcd="shop"] [data-part="save"]:not(#pp){background:#00ff00!important;border-radius:4px!important;background:transparent!important;box-shadow:none!important}`,
+      `.pcd[data-pcd="shop"] [data-part="title"]:not(#pp){color:#aa0000!important;font-size:22px!important;font-weight:400!important;font-family:Georgia, serif!important;font-style:italic!important;text-transform:uppercase!important;letter-spacing:.04em!important}`,
+      `.pcd[data-pcd="shop"] [data-part="new"]:not(#pp){display:none!important}`,
+      `.pcd[data-pcd="shop"][data-pcd-parts="edit"] [data-part="title"]:not(#pp){outline:2px solid #6a4fd0!important;outline-offset:2px!important}`,
+    ]);
+    // A value that did not come through asDesign is checked again: nothing but a hex, a number in range or a listed font reaches the sheet.
+    expect(partsCss('shop', { el: { title: { col: 'red;}body{display:none', f: 'Comic Sans', sz: 99 }, nope: { col: '#000000' } } })).toBe('');
+    expect(partsCss('shop', {})).toBe('');
+    expect(hasPartContent({ el: { title: { col: '#aa0000' } }, hide: ['new'] })).toBe(false);
+    expect(hasPartContent({ tx: { mtm: 'Made for you' } })).toBe(true);
+  });
+});
+
+function placeRatingDesign(): { pos: { rating: string } } {
+  return { pos: { rating: 'title' } };
+}
