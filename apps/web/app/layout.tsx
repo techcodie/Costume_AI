@@ -45,6 +45,8 @@ import './studio-s7-proposal.css';
 import './studio-s7-deals.css';
 /* Sir's 10 December Payments (0192): the wallet, add-ons, the plans' cycle switch and the admin console's Payments. */
 import './payments.css';
+// 0227 · reference pictures: the consent form, the watermark, saving turned off, Pinterest shown by Pinterest.
+import './reference-pictures.css';
 
 import { Suspense } from 'react';
 
