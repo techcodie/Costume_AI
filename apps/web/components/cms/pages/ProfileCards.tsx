@@ -12,10 +12,15 @@
  * being changed. Saved, the design is what the page draws for every visitor
  * (components/site/PageCards.tsx).
  *
- * Not built, and said on screen: his Sections (bands added to a card and
- * moved), changing one part of one card (its own words, font or icon), the
- * Customise options tiles, and his rating placement. These tools change every
- * card of the page at once.
+ * His Sections (0218; CardSectionTools.tsx): "Without sections | Sections"
+ * above the card; in Sections, every band of the real card outlined with his
+ * chip (move, hide, drag) and "+ Add a section here"; the Sections list; one
+ * band's panel; and his "Add a section". Saved with the design, the bands are
+ * what the page draws (components/site/CardSections.tsx).
+ *
+ * Not built, and said on screen: changing one part of one card (its own
+ * words, font or icon), the Customise options tiles, and his rating
+ * placement. These tools change every card of the page at once.
  */
 import { useMemo, useState } from 'react';
 
@@ -30,8 +35,11 @@ import { MerchCatalogue } from '../../our-content/MerchCatalogue';
 import { DesignLibrary } from '../../our-content/DesignLibrary';
 import type { PublicDesign, PublicMerch } from '../content';
 import { PageCards } from '../../site/PageCards';
+import type { SectionEdit } from '../../site/CardSections';
+import { AddSection, SectionList, SectionPanel } from './CardSectionTools';
 import {
-  asDesign, CARD_FONTS, CARD_PAGES, CARD_PARTS, CARD_SIZES, PAGE_LOOK, type CardPage, type PageCardDesign,
+  addSection, asDesign, CARD_FONTS, CARD_PAGES, CARD_PARTS, CARD_SIZES, deleteSection, editBlocks, moveBand, PAGE_LOOK, placeBand, renameBand, resetBand,
+  resolveSections, styleBand, toggleBand, type CardPage, type CardSections, type PageCardDesign, type SecBlockKind,
 } from '../../../lib/page-cards';
 
 export interface CardRecords {
@@ -74,6 +82,8 @@ export function ProfileCards({ records }: { records: CardRecords }): React.React
   const [pick, setPick] = useState<Partial<Record<CardPage, string>>>({});
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
+  const [secMode, setSecMode] = useState<Partial<Record<CardPage, boolean>>>({});
+  const [secSel, setSecSel] = useState<Partial<Record<CardPage, string | null>>>({});
 
   const stored = (p: CardPage): PageCardDesign => (saved.state === 'ok' ? asDesign(p, saved.value.designs[p]?.design) ?? {} : {});
   const d: PageCardDesign = edits[k] ?? stored(k);
@@ -88,6 +98,32 @@ export function ProfileCards({ records }: { records: CardRecords }): React.React
   }, [list, q]);
   const hidden = new Set(d.hide ?? []);
   const changed = edits[k] !== undefined;
+
+  // His Sections. A band is named by its id; the panel shows the band chosen on the card or in the list.
+  const sec: CardSections = d.sec ?? {};
+  const setSec = (next: CardSections): void => set({ sec: next });
+  const bandIds = resolveSections(k, d.sec).ids;
+  const selected = secSel[k] ?? null;
+  const shownSel = selected !== null && bandIds.includes(selected) ? selected : null;
+  const select = (id: string | null): void => setSecSel({ ...secSel, [k]: id });
+  const sectionsOn = secMode[k] === true;
+  const openAdd = (after: string): void => {
+    open(<AddSection page={k} sec={d.sec} after={after} onAdd={(name: string, at: string, first: SecBlockKind) => {
+      const made = addSection(k, sec, name, at, first);
+      setEdits({ ...edits, [k]: { ...d, sec: made.sec } });
+      setSecSel({ ...secSel, [k]: made.id });
+      setSecMode({ ...secMode, [k]: true });
+      toast('Section added');
+    }} />);
+  };
+  const edit: SectionEdit | undefined = sectionsOn ? {
+    selected: shownSel,
+    select: (id) => select(id),
+    move: (id, by) => setSec(moveBand(k, sec, id, by)),
+    place: (id, at, after) => setSec(placeBand(k, sec, id, at, after)),
+    toggle: (id) => setSec(toggleBand(sec, id)),
+    addAfter: openAdd,
+  } : undefined;
 
   const save = async (): Promise<void> => {
     setBusy(true);
@@ -129,19 +165,43 @@ export function ProfileCards({ records }: { records: CardRecords }): React.React
               {list.slice(0, 30).map((x) => <option key={x.id} value={x.id}>{x.name.slice(0, 60)}</option>)}
             </select>
           )}
+          <div className={cx('pk2-mode')}>
+            <div className={cx('seg')} data-testid="pk-mode">
+              <button type="button" className={sectionsOn ? undefined : cx('on')} aria-pressed={!sectionsOn} onClick={() => setSecMode({ ...secMode, [k]: false })}>Without sections</button>
+              <button type="button" className={sectionsOn ? cx('on') : undefined} aria-pressed={sectionsOn} onClick={() => setSecMode({ ...secMode, [k]: true })} data-testid="pk-mode-sections">Sections</button>
+            </div>
+          </div>
           <div className={cx('pk2-back')} data-testid="pk-stage">
             <div style={{ maxWidth: d.w ?? 290 }}>
-              {shownId === null ? null : <PageCards page={k} design={d}><Cards r={records} k={k} ids={new Set([shownId])} one /></PageCards>}
+              {shownId === null ? null : <PageCards page={k} design={d} edit={edit}><Cards r={records} k={k} ids={new Set([shownId])} one /></PageCards>}
             </div>
           </div>
           <p className={cx('sub')} style={{ margin: '8px 2px 0' }}>
-            This is the card as users see it on the {page?.page} page. Colours, shape, fonts and the parts shown change all {fmt(list.length)} cards.
+            {sectionsOn ? 'Each coloured band is a section. Click a band to change it, use the ▲ ▼ buttons or drag ⋮⋮ to move it, and use + to add a new one. ' : ''}
+            This is the card as users see it on the {page?.page} page. Colours, shape, fonts, sections and the parts shown change all {fmt(list.length)} cards.
           </p>
         </div>
         <aside className={cx('pk2-tools')} data-testid="pk-tools">
-          <div className={cx('pk2-s')}>
+          <div className={cx('pk2-s w')}>
             <div className={cx('row')}><b style={{ font: '700 15px var(--cms-fh)', letterSpacing: '.06em', textTransform: 'uppercase' }}>Design tools</b><span className={cx('sp')} /><Chip t={`All ${page?.l ?? ''} cards`} tone="v" /></div>
-            <p className={cx('sub')} style={{ margin: '6px 0 0' }}>Sections, and changing one part of one card (its own words, font or icon), are not built yet: these tools change every card on the page.</p>
+            <p className={cx('sub')} style={{ margin: '6px 0 0' }}>Changing one part of one card (its own words, font or icon) is not built yet: these tools change every card on the page.</p>
+          </div>
+          {shownSel === null ? null : (
+            <div className={cx('pk2-s w')}>
+              <SectionPanel key={`${k}:${shownSel}`} page={k} sec={d.sec} id={shownSel}
+                onDone={() => select(null)}
+                onRename={(name) => setSec(renameBand(k, sec, shownSel, name))}
+                onStyle={(patch) => setSec(styleBand(sec, shownSel, patch))}
+                onToggle={() => setSec(toggleBand(sec, shownSel))}
+                onMove={(by) => setSec(moveBand(k, sec, shownSel, by))}
+                onBlocks={(blocks) => setSec(editBlocks(sec, shownSel, () => blocks))}
+                onDelete={() => { setSec(deleteSection(sec, shownSel)); select(null); toast('Section deleted'); }}
+                onReset={() => setSec(resetBand(sec, shownSel))} />
+            </div>
+          )}
+          <div className={cx('pk2-s w')}>
+            <SectionList page={k} sec={d.sec} selected={shownSel} onSelect={(id) => select(id)} onMove={(id, by) => setSec(moveBand(k, sec, id, by))}
+              onToggle={(id) => setSec(toggleBand(sec, id))} onAdd={openAdd} />
           </div>
           <div className={cx('pk2-s')}><h4>Colours and shape</h4>
             <div className={cx('g2')}>
@@ -161,7 +221,7 @@ export function ProfileCards({ records }: { records: CardRecords }): React.React
             <label className={cx('fl')} style={{ marginTop: 8 }}>Photo fit</label>
             <div className={cx('seg')}>{([['contain', 'Show whole photo'], ['cover', 'Fill the area']] as const).map(([f, l]) => <button key={f} type="button" className={d.fit === f ? cx('on') : undefined} onClick={() => set({ fit: f })}>{l}</button>)}</div>
           </div>
-          <div className={cx('pk2-s')}><h4>Show or hide parts</h4>
+          <div className={cx('pk2-s w')}><h4>Show or hide parts</h4>
             <div className={cx('g2')}>
               {CARD_PARTS[k].map(([part, l]) => (
                 <div key={part} className={cx('row')} style={{ gap: 8, fontSize: 12.5, fontWeight: 600 }} data-testid={`pk-part-${part}`}>
@@ -170,7 +230,7 @@ export function ProfileCards({ records }: { records: CardRecords }): React.React
               ))}
             </div>
           </div>
-          <div className={cx('pk2-s')}>
+          <div className={cx('pk2-s w')}>
             <div className={cx('row')} style={{ flexWrap: 'wrap', gap: 6 }}>
               <Btn c="vi sm" onClick={() => void save()} disabled={busy || !changed} testId="pk-save">Save design</Btn>
               <Btn c="g sm" onClick={reset} testId="pk-reset">Reset design</Btn>
