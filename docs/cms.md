@@ -276,6 +276,10 @@ The site
 20. **Catalog management** is built as a tab per place the team owns, not as his one inventory whose category decides the place (see "Catalog management, as built"). Is that right, or should one item be able to move between places? Which brand should the team's own stock be sold under, and should the catalog ever place stock into the Marketplace, which today holds only studios' listings?
 21. **Influencers** are built as his full pages (see "Influencers, as built"). Two things need him: should creators sign up themselves on a public page, and when should checkout take a coupon (until it does, no order carries one, so conversions and commission stay empty)? Which WhatsApp provider should briefs and coupons go through?
 22. **Team sign-in by mobile OTP** and the **KYC and resume uploads** on a team member's page are not built. Should a team member sign in with an OTP, and should their Aadhaar and PAN cards be kept as images (question 3 applies)?
+23. **Ratings on cards.** His Profile cards place a star rating on the Shop, merchandise and Design Studio cards, but nothing here collects reviews, so no card draws one (his 4.4 and 86 reviews are sample figures). The rating's tools are built and wait. Should buyers be able to leave reviews?
+24. **A section's Button** (Profile cards ▸ Sections) has nowhere of its own to go, as in his file: a press opens the item on Shop and Marketplace and does nothing elsewhere. Where should it go?
+25. **Email opens and clicks** are not tracked: that needs a tracking picture in every mail and rewritten links. Should campaigns track them?
+26. **The Page designer's Coming soon blocks** (Pricing, Video, Contact form, Animated globe, Timeline, Numbers strip, Scrolling strip, Custom HTML) each need something we do not have yet: plans to sell, a video host, somewhere for a form to send, real figures. Which should come first?
 
 ### Decided on 12 December, until sir says otherwise
 
