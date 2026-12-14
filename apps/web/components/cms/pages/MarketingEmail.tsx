@@ -23,8 +23,8 @@
  *     and how many failed.
  *   - From is the mail server's address; the outbox has no other.
  */
-import { useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 
 import { send, useRead } from '../api';
 import { Btn, Empty, Note, Sw, Tabs } from '../bits';
@@ -38,7 +38,12 @@ import {
 } from '../marketing/model';
 
 type Kind = 'all' | CampaignType | `welcome:${Wcat}`;
-let lastKind: Kind = 'all';
+/**
+ * The kind shown is in the address (`?type=`), so his sidebar's sub-list under Email marketing (nav.ts MK_DROP) opens
+ * it and a tab here lights the same line there, as his MKXE.type drives both.
+ */
+const KINDS: readonly Kind[] = ['all', 'newsletter', 'promo', 'welcome', 'welcome:joining', 'welcome:subscribing', 'welcome:paid', 'welcome:non'];
+const asKind = (v: string | null | undefined): Kind => KINDS.find((k) => k === v) ?? 'all';
 
 const TITLE = (k: Kind): string => (k === 'all' ? 'All email campaigns' : k === 'newsletter' ? 'Newsletters' : k === 'promo' ? 'Promotional offers'
   : k === 'welcome' ? 'Welcome emails' : `Welcome emails · ${WC[k.split(':')[1] as Wcat]}`);
@@ -73,12 +78,18 @@ const fresh = (type: CampaignType, wcat: Wcat | null, tpl: Template | null): Edi
 
 export function MarketingEmail(): React.ReactElement {
   const { open, toast } = useLayer();
-  const [kind, setKind] = useState<Kind>(lastKind);
+  const router = useRouter();
+  const kind = asKind(useSearchParams()?.get('type'));
   const [load, reload] = useRead<{ campaigns: Campaign[] }>('/api/admin/cms/marketing/campaigns');
   const [tpls] = useRead<{ templates: Template[] }>('/api/admin/cms/marketing/templates');
   const [ed, setEd] = useState<Editing | null>(null);
   const templates = tpls.state === 'ok' ? tpls.value.templates : [];
-  const pick = (k: Kind): void => { lastKind = k; setKind(k); setEd(null); };
+  const pick = (k: Kind): void => { router.replace(k === 'all' ? '/admin/mkemail' : `/admin/mkemail?type=${encodeURIComponent(k)}`); setEd(null); };
+  // A pick in his sidebar closes an open composer, as his data-mkt does (MKXE.on=false).
+  const shownKind = useRef(kind);
+  useEffect(() => {
+    if (shownKind.current !== kind) { shownKind.current = kind; setEd(null); }
+  }, [kind]);
 
   useEffect(() => {
     const seed = takeHandoff('compose');
