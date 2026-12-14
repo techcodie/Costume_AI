@@ -25,6 +25,7 @@ import { inr, instagramUrl, mapsUrl } from '../../lib/commerce';
 import { payOrder, payWaiting, type OrderCheckout, type PayOutcome } from '../../lib/razorpay-checkout';
 import type { StudioIconName } from '../../lib/studio-icons';
 import { StudioIcon } from '../studio/StudioIcon';
+import { CardBands } from '../site/CardSections';
 import { SaveDialog, ShareDialog, ShareGlyph, say, type SaveTarget, type ShareTarget } from './Dialogs';
 import { InstagramMark, PicturePlace, PinMark } from './glyphs';
 
@@ -342,25 +343,29 @@ function SrcTag({ p }: { p: ShopProduct }): React.ReactElement {
     : <i className="sv-sc-brt"><StudioIcon n="tag" s={12} sw={2.2} />Brand</i>;
 }
 
-/** A product's card. The admin panel's product editor draws this same card as its live preview. */
+/**
+ * A product's card. The admin panel's product editor draws this same card as its live preview.
+ * Its bands go through <CardBands>, which draws them exactly as here unless the Shop's card
+ * design in the CMS has sections (0218).
+ */
 export function ProductCard({ p, now, onOpen, onSave, onShare }: { p: ShopProduct; now: number; onOpen: () => void; onSave: () => void; onShare: () => void }): React.ReactElement {
   const cover = p.pictures[0];
   return (
     <article className="sv-sc-card" data-prod={p.id} data-testid="shop-card" onClick={onOpen} role="link" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }}>
-      <div className="sv-sc-im">
-        {/* eslint-disable-next-line @next/next/no-img-element -- a picture from the platform's own store, by a short-lived link */}
-        {cover === undefined ? <PicturePlace seed={p.id} icon={iconFor(p.cat)} size={60} /> : <img className="sv-sc-pic" src={cover.url} alt={p.name} data-testid="shop-card-picture" />}
-        <span className="sv-sc-tg"><SrcTag p={p} />{now - Date.parse(p.createdAt) < WEEK ? <i>New</i> : null}</span>
-        <button type="button" className={`sv-sc-hb${p.saved ? ' sv-on' : ''}`} aria-label={`Save ${p.name}`} aria-pressed={p.saved} onClick={(e) => { e.stopPropagation(); onSave(); }} data-testid="shop-save"><StudioIcon n="bookmark" s={15} sw={2} /></button>
-      </div>
-      <div className="sv-sc-b">
-        <h4>{p.name}</h4>
-        <div className="sv-sc-mtr">{p.madeToMeasure ? <span className="sv-sc-mt">Made to measure</span> : null}</div>
-        <Maker p={p} onShare={onShare} />
-        <button type="button" className="sv-sc-cart" aria-label={`Open ${p.name}`} onClick={(e) => { e.stopPropagation(); onOpen(); }}>
+      <CardBands page="shop" head={1} bodyClass="sv-sc-b" tokens={{ title: p.name, price: inr(p.priceMinor), city: p.city ?? '', seller: p.brand }} bands={[
+        ['photo', <div key="photo" className="sv-sc-im">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a picture from the platform's own store, by a short-lived link */}
+          {cover === undefined ? <PicturePlace seed={p.id} icon={iconFor(p.cat)} size={60} /> : <img className="sv-sc-pic" src={cover.url} alt={p.name} data-testid="shop-card-picture" />}
+          <span className="sv-sc-tg"><SrcTag p={p} />{now - Date.parse(p.createdAt) < WEEK ? <i>New</i> : null}</span>
+          <button type="button" className={`sv-sc-hb${p.saved ? ' sv-on' : ''}`} aria-label={`Save ${p.name}`} aria-pressed={p.saved} onClick={(e) => { e.stopPropagation(); onSave(); }} data-testid="shop-save"><StudioIcon n="bookmark" s={15} sw={2} /></button>
+        </div>],
+        ['title', <h4 key="title">{p.name}</h4>],
+        ['mtm', <div key="mtm" className="sv-sc-mtr">{p.madeToMeasure ? <span className="sv-sc-mt">Made to measure</span> : null}</div>],
+        ['seller', <Maker key="seller" p={p} onShare={onShare} />],
+        ['price', <button key="price" type="button" className="sv-sc-cart" aria-label={`Open ${p.name}`} onClick={(e) => { e.stopPropagation(); onOpen(); }}>
           <span className="sv-pp"><b data-testid="shop-card-price">{inr(p.priceMinor)}</b></span><span className="sv-ci"><StudioIcon n="bag" s={17} sw={1.9} /></span>
-        </button>
-      </div>
+        </button>],
+      ]} />
     </article>
   );
 }

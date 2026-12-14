@@ -24,6 +24,7 @@ import { isOff, useFeatures } from '../../lib/features';
 import { uploadFile } from '../../lib/files';
 import { initialsOf, people, postedOf, whatsappLink } from '../../lib/people';
 import { StudioIcon, WhatsAppIcon } from '../studio/StudioIcon';
+import { CardBands } from '../site/CardSections';
 import { FeatureOff } from '../FeatureOff';
 import { toast } from '../Toast';
 
@@ -281,7 +282,10 @@ function Slides({ urls, index, onSlide, alt, cls, prev }: { urls: string[]; inde
   );
 }
 
-/** One gig in the Hiring tab; also drawn by the CMS's Profile cards (components/cms/pages/ProfileCards.tsx). */
+/**
+ * One gig in the Hiring tab; also drawn by the CMS's Profile cards (components/cms/pages/ProfileCards.tsx).
+ * Its bands go through <CardBands>, which draws them exactly as here unless the gigs' card design in the CMS has sections (0218).
+ */
 export function JobCard({ g, saved, now, index, onSlide, onSave, onPortfolio, onAct, onMine }: {
   g: Gig; saved: boolean; now: number; index: number; onSlide: (i: number) => void; onSave: () => void; onPortfolio: () => void; onAct: (via: 'wa' | 'dash') => void;
   onMine: () => void;
@@ -289,46 +293,46 @@ export function JobCard({ g, saved, now, index, onSlide, onSave, onPortfolio, on
   const wa = whatsappLink(g.whatsapp, '');
   return (
     <article className="sv-ld-c sv-tc sv-gg-j" style={tint(g.role)} data-testid="s7-gig" data-gig={g.id}>
-      <div className="sv-tc-ph">
-        {g.pictures.length > 0 ? <Slides urls={g.pictures} index={index} onSlide={onSlide} alt="Reference image" cls="sv-gg-rf sv-tc-hero" prev="reference" />
-          : <div className="sv-ld-im sv-no sv-tc-mono"><span>{initialsOf(g.poster)}</span></div>}
-        <span className="sv-tc-tab">{g.role}</span>
-        <div className="sv-tc-st">
-          <Stat a="Pay" b={g.pay ?? 'Not given'} />
-          <Stat a="City" b={g.city ?? 'Not given'} />
-          <Stat a="Availability" b={g.start ?? 'Not given'} />
-          <div className="sv-tc-pf">
-            <b className="sv-gg-who" role="button" tabIndex={0} onClick={onPortfolio} onKeyDown={(e) => { if (e.key === 'Enter') onPortfolio(); }}>{g.poster}</b>
-            <button type="button" onClick={onPortfolio} data-testid="s7-gig-portfolio">View our portfolio <StudioIcon n="arrowr" s={11} sw={2.4} /></button>
+      <CardBands page="fl" head={1} bodyClass="sv-tc-bd" tokens={{ title: g.title, price: g.pay ?? '', city: g.city ?? '', seller: g.poster }} bands={[
+        ['photo', <div key="photo" className="sv-tc-ph">
+          {g.pictures.length > 0 ? <Slides urls={g.pictures} index={index} onSlide={onSlide} alt="Reference image" cls="sv-gg-rf sv-tc-hero" prev="reference" />
+            : <div className="sv-ld-im sv-no sv-tc-mono"><span>{initialsOf(g.poster)}</span></div>}
+          <span className="sv-tc-tab">{g.role}</span>
+          <div className="sv-tc-st">
+            <Stat a="Pay" b={g.pay ?? 'Not given'} />
+            <Stat a="City" b={g.city ?? 'Not given'} />
+            <Stat a="Availability" b={g.start ?? 'Not given'} />
+            <div className="sv-tc-pf">
+              <b className="sv-gg-who" role="button" tabIndex={0} onClick={onPortfolio} onKeyDown={(e) => { if (e.key === 'Enter') onPortfolio(); }}>{g.poster}</b>
+              <button type="button" onClick={onPortfolio} data-testid="s7-gig-portfolio">View our portfolio <StudioIcon n="arrowr" s={11} sw={2.4} /></button>
+            </div>
           </div>
-        </div>
-      </div>
-      <div className="sv-tc-bd">
-        <h3>{g.title}</h3>
-        {g.note === '' ? null : <p>{g.note}</p>}
-        <div className="sv-tc-tg">
+        </div>],
+        ['title', <h3 key="title">{g.title}</h3>],
+        ['details', g.note === '' ? null : <p key="details">{g.note}</p>],
+        ['tags', <div key="tags" className="sv-tc-tg">
           <div className="sv-gg-sk">
             {g.engagement === null ? null : <span>{g.engagement}</span>}
             {g.crew !== null && g.crew > 1 ? <span>{g.crew} needed</span> : null}
             {g.skills.slice(0, 1).map((s) => <span key={s}>{s}</span>)}
           </div>
           {g.duration === null ? null : <span className="sv-tc-du" title="Required duration"><StudioIcon n="clock" s={11} sw={2.2} /> {g.duration}</span>}
-        </div>
-        <div className="sv-tc-ps">
+        </div>],
+        ['poster', <div key="poster" className="sv-tc-ps">
           <span className="sv-ld-av" style={{ background: avatarColour(g.poster) }}>{initialsOf(g.poster)}</span>
           <div>
             <b className="sv-gg-who" role="button" tabIndex={0} title="View our portfolio" onClick={onPortfolio} onKeyDown={(e) => { if (e.key === 'Enter') onPortfolio(); }}>{g.poster}</b>
             <small>{g.posterKind ?? 'Studio'} · {postedOf(g.publishedAt, now)}</small>
           </div>
           <button type="button" className={`sv-ld-sv${saved ? ' sv-on' : ''}`} aria-label="Save job" aria-pressed={saved} onClick={onSave} data-testid="s7-gig-save"><StudioIcon n="bookmark" s={16} sw={2} /></button>
-        </div>
-        {g.mine ? (
-          <div className="sv-ld-ac">
+        </div>],
+        ['actions', g.mine ? (
+          <div key="actions" className="sv-ld-ac">
             <button type="button" className="sv-ld-wa" onClick={onMine} data-testid="s7-gig-applicants"><StudioIcon n="users" s={14} sw={2} /> {g.applicants ?? 0} applicant{g.applicants === 1 ? '' : 's'}</button>
             <button type="button" className="sv-ld-ds" onClick={onMine}>Your requirement</button>
           </div>
         ) : (
-          <div className="sv-ld-ac">
+          <div key="actions" className="sv-ld-ac">
             <button type="button" className="sv-ld-wa" disabled={wa === null} title={wa === null ? 'The poster gave no WhatsApp number' : undefined} onClick={() => onAct('wa')} data-testid="s7-gig-wa">
               <StudioIcon n="phone" s={14} sw={2} /> {wa === null ? 'No WhatsApp given' : 'Apply on WhatsApp'}
             </button>
@@ -336,8 +340,8 @@ export function JobCard({ g, saved, now, index, onSlide, onSave, onPortfolio, on
               ? <button type="button" className="sv-ld-ds" disabled data-testid="s7-gig-applied">Applied · {APP_STATUS[g.myApplication] ?? g.myApplication}</button>
               : <button type="button" className="sv-ld-ds" onClick={() => onAct('dash')} data-testid="s7-gig-dash"><StudioIcon n="send" s={13} sw={2} /> Send to dashboard</button>}
           </div>
-        )}
-      </div>
+        )],
+      ]} />
     </article>
   );
 }
