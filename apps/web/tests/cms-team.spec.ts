@@ -108,16 +108,23 @@ test('the super admin adds a team member, and previews the panel as them', async
   // His "Preview as": their sidebar, his bar, and the first page they have.
   await row.locator('[data-action="Preview as"]').click();
   await expect(page.getByTestId('cms-preview-bar')).toContainText(`Viewing as ${name}, 4 sections`);
-  await expect(page).toHaveURL(/\/admin\/analytics$/);
+  // His preview opens the first item of the first group left (NAV[0][1][0][0]): Orders and payments, which his 14 December
+  // Overview lists before Usage analytics.
+  await expect(page).toHaveURL(/\/admin\/orders$/);
   // His groups fold: only the two holding their sections are listed.
   await expect(page.locator('[data-grp]')).toHaveCount(2);
-  // Overview holds the page they are on, so it is open; Commerce is opened by hand.
+  // Orders and payments is in Overview and in Commerce, as in his file, and his inGrp opens every group holding the page.
   await expect(page.locator('[data-grp="Overview"]')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('[data-grp="Commerce"]')).toHaveAttribute('aria-expanded', 'true');
+  // A group folds by hand and opens again.
+  await page.locator('[data-grp="Commerce"]').click();
   await expect(page.locator('[data-grp="Commerce"]')).toHaveAttribute('aria-expanded', 'false');
   await page.locator('[data-grp="Commerce"]').click();
   await expect(page.locator('[data-grp="Commerce"]')).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.locator('[data-nav]')).toHaveCount(4);
-  for (const k of ['analytics', 'subs', 'market', 'orders']) await expect(page.locator(`[data-nav="${k}"]`)).toBeVisible();
+  // Their four sections, Orders and payments listed in both groups.
+  await expect(page.locator('[data-nav]')).toHaveCount(5);
+  await expect(page.locator('[data-nav="orders"]')).toHaveCount(2);
+  for (const k of ['analytics', 'subs', 'market']) await expect(page.locator(`[data-nav="${k}"]`)).toBeVisible();
   await expect(page.getByTestId('cms-global-search')).toHaveCount(0);
 
   // A page outside them is refused with his sentence, and the panel goes back to the first page they have.
@@ -126,7 +133,7 @@ test('the super admin adds a team member, and previews the panel as them', async
   await page.locator('[data-sptab="plan"]').click();
   await page.locator('[data-plan="plus"]').getByRole('link', { name: 'Edit plan' }).click();
   await expect(page.getByTestId('cms-toast').filter({ hasText: `This section is not part of ${name.split(' ')[0] ?? ''}’s access` })).toBeVisible();
-  await expect(page).toHaveURL(/\/admin\/analytics$/);
+  await expect(page).toHaveURL(/\/admin\/orders$/);
 
   await page.getByTestId('cms-preview-bar').getByRole('button', { name: 'Exit preview' }).click();
   await expect(page).toHaveURL(/\/admin\/team$/);
@@ -152,18 +159,22 @@ test('a team member sees their sections only, and the API refuses the rest', asy
   });
 
   await useSession(context, member);
-  // The first page of a visit moves without a word: the Dashboard is not theirs, Subscriptions is.
+  // The first page of a visit moves without a word: the Dashboard is not theirs; Orders and payments, first in his
+  // Overview, is.
   await page.goto('/admin');
-  await expect(page).toHaveURL(/\/admin\/subs$/);
+  await expect(page).toHaveURL(/\/admin\/orders$/);
   await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
-  await expect(page.getByTestId('cms-title')).toHaveText('Subscriptions');
-  // One group holds both, and it is open because it holds the page they are on.
-  await expect(page.locator('[data-grp]')).toHaveCount(1);
+  await expect(page.getByTestId('cms-title')).toHaveText('Orders and payments');
+  // Overview and Commerce both hold the page they are on, so both are listed and open.
+  await expect(page.locator('[data-grp]')).toHaveCount(2);
+  await expect(page.locator('[data-grp="Overview"]')).toHaveAttribute('aria-expanded', 'true');
   await expect(page.locator('[data-grp="Commerce"]')).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.locator('[data-nav]')).toHaveCount(2);
+  await expect(page.locator('[data-nav]')).toHaveCount(3);
+  await expect(page.locator('[data-nav="orders"]')).toHaveCount(2);
   await expect(page.locator('[data-nav="subs"]')).toBeVisible();
-  await expect(page.locator('[data-nav="orders"]')).toBeVisible();
   await expect(page.getByTestId('cms-global-search')).toHaveCount(0);
+  await page.locator('[data-nav="subs"]').click();
+  await expect(page).toHaveURL(/\/admin\/subs$/);
   await expect(page.getByTestId('subs-paying')).toBeVisible();
 
   // The refusal is the API's.
@@ -179,5 +190,5 @@ test('a team member sees their sections only, and the API refuses the rest', asy
   await page.locator('[data-sptab="plan"]').click();
   await page.locator('[data-plan="plus"]').getByRole('link', { name: 'Edit plan' }).click();
   await expect(page.getByTestId('cms-toast').filter({ hasText: 'This section is not part of your access' })).toBeVisible();
-  await expect(page).toHaveURL(/\/admin\/subs$/);
+  await expect(page).toHaveURL(/\/admin\/orders$/);
 });

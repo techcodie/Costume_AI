@@ -28,7 +28,7 @@ import { presetTableQuery } from './CmsTable';
 import { cx, fmt } from './format';
 import { Icon } from './icons';
 import { LayerOutlet, LayerProvider, useLayer } from './layer';
-import { hrefOf, keyOfPath, NAV, sectionOf, sectionsOpening, SUPER_ADMIN_ONLY, TTL, type CmsKey, type CmsModule, type CmsPageKey, type NavItem } from './nav';
+import { hrefOf, keyOfPath, NAV, sectionOf, sectionsOpening, SUPER_ADMIN_ONLY, TTL, type CmsKey, type CmsModule, type CmsPageKey, type NavDrop, type NavItem } from './nav';
 
 /** `roleKey` is the admin role's key; `sections` are a team member's, and null for every other admin. */
 export interface CmsMe { name: string; email: string; role: string; modules: CmsModule[]; roleKey?: string; sections?: string[] | null }
@@ -118,24 +118,37 @@ function useNarrow(): boolean {
 /**
  * His sidebar as his 14 December file leaves it (`side`, his line ~2008): every group folds, open while it holds the
  * page you are on or after you open it, all open while you search; Costume designers and Production houses carry a
- * drop-down of who they registered, by role, open on their own page.
+ * drop-down of who they registered, by role, open on their own page; Email marketing carries his kinds of campaign,
+ * open once you have been to it (his MKXO.mkemail), with Welcome emails folding its own three.
+ * A figure shows whenever the item has one, 0 included, as his `cnt` does.
  */
 function Sidebar({ active, counts, me, shown }: { active: CmsPageKey; counts: Counts; me: CmsMe; shown: (k: CmsKey) => boolean }): React.ReactElement {
   const [q, setQ] = useState('');
   const params = useSearchParams();
-  const cat = params?.get('cat') ?? 'All';
   // A page the sidebar does not list lights the item it is reached from, and opens that item's group.
   const on = sectionOf(active);
   const narrow = useNarrow();
   const [gopen, setGopen] = useState<Record<string, boolean>>({});
   const [dropX, setDropX] = useState<Record<string, boolean>>({});
-  useEffect(() => { setDropX({}); }, [on]);
+  // His registration drop-downs close when you leave their page (RGX); Email marketing's stays open once visited (MKXO).
+  const [mkSeen, setMkSeen] = useState(false);
+  useEffect(() => {
+    if (on === 'mkemail') setMkSeen(true);
+    setDropX((x) => Object.fromEntries(Object.entries(x).filter(([k]) => k === 'mkemail' || k.startsWith('mkemail|'))));
+  }, [on]);
   const ql = q.toLowerCase();
   const holds = (items: NavItem[]): boolean => items.some((i) => i.k === on);
   const figure = (i: NavItem): React.ReactElement | null => {
     const n = i.count ? counts[i.k] : undefined;
-    return n !== undefined && n > 0 ? <em className={i.hot ? cx('hot') : undefined}>{fmt(n)}</em> : null;
+    return n !== undefined ? <em className={i.hot ? cx('hot') : undefined}>{fmt(n)}</em> : null;
   };
+  const chev = (key: string, open: boolean, label: string): React.ReactElement => (
+    <button type="button" className={cx(open ? 'rgc2 o' : 'rgc2')} title="Show or hide" aria-label={label} aria-expanded={open}
+      data-rgx={key} onClick={() => setDropX((x) => ({ ...x, [key]: !open }))}
+      style={{ position: 'absolute', right: 6, top: 'calc(50% - 10px)', border: 0, background: 'none', padding: 0, cursor: 'pointer', color: 'inherit' }}>
+      {CHEV(14)}
+    </button>
+  );
   return (
     <aside className={cx('sb')} id="sb">
       <div className={cx('sb-h')}><div className={cx('logo')}><Icon n="scissors" s={18} /></div><div><b>Costume CMS</b><small>Admin panel</small></div></div>
@@ -160,30 +173,45 @@ function Sidebar({ active, counts, me, shown }: { active: CmsPageKey; counts: Co
                     </Link>
                   );
                 }
-                const dOpen = ql !== '' ? true : (dropX[i.k] ?? i.k === on);
+                const param = i.drop[0]?.param ?? 'cat';
+                const allCat = param === 'type' ? 'all' : 'All';
                 const here = i.k === on;
+                const cur = here ? params?.get(param) ?? allCat : null;
+                const dOpen = ql !== '' ? true : (dropX[i.k] ?? (here || (i.k === 'mkemail' && mkSeen)));
+                const line = (d: NavDrop): React.ReactElement => {
+                  const href = `${hrefOf(i.k)}?${param}=${encodeURIComponent(d.cat)}`;
+                  const lit = cur === d.cat;
+                  const figureOf = counts[i.k] !== undefined ? <em>{fmt(counts[d.count] ?? 0)}</em> : null;
+                  if (d.sub === undefined) {
+                    return (
+                      <Link key={d.cat} href={href} className={cx(lit ? 'ni rgi2 on' : 'ni rgi2')} data-nav-drop={`${i.k}|${d.cat}`}>
+                        <span>{d.l}</span>{figureOf}
+                      </Link>
+                    );
+                  }
+                  const sKey = `${i.k}|${d.cat}`;
+                  const sOpen = ql !== '' ? true : (dropX[sKey] ?? (cur !== null && (cur === d.cat || cur.startsWith(`${d.cat}:`))));
+                  return (
+                    <div key={d.cat}>
+                      <div style={{ position: 'relative' }}>
+                        <Link href={href} className={cx(lit ? 'ni rgi2 on' : 'ni rgi2')} data-nav-drop={sKey} style={{ paddingRight: 34 }}>
+                          <span>{d.l}</span>{figureOf}
+                        </Link>
+                        {chev(sKey, sOpen, `Show or hide ${d.l.toLowerCase()}`)}
+                      </div>
+                      {sOpen ? <div className={cx('rgs2')} style={{ marginLeft: 10 }}>{d.sub.map(line)}</div> : null}
+                    </div>
+                  );
+                };
                 return (
                   <div key={i.k}>
                     <div style={{ position: 'relative' }}>
-                      <Link href={hrefOf(i.k)} className={cx(here && cat === 'All' ? 'ni rgp2 on' : 'ni rgp2')} aria-current={here ? 'page' : undefined} data-nav={i.k} style={{ paddingRight: 34 }}>
+                      <Link href={hrefOf(i.k)} className={cx(here && cur === allCat ? 'ni rgp2 on' : 'ni rgp2')} aria-current={here ? 'page' : undefined} data-nav={i.k} style={{ paddingRight: 34 }}>
                         <Icon n={i.i} /><span>{i.l}</span>{figure(i)}
                       </Link>
-                      <button type="button" className={cx(dOpen ? 'rgc2 o' : 'rgc2')} title="Show or hide" aria-label={`Show or hide who ${i.l.toLowerCase()} registered`} aria-expanded={dOpen}
-                        data-rgx={i.k} onClick={() => setDropX((x) => ({ ...x, [i.k]: !dOpen }))}
-                        style={{ position: 'absolute', right: 6, top: 'calc(50% - 10px)', border: 0, background: 'none', padding: 0, cursor: 'pointer', color: 'inherit' }}>
-                        {CHEV(14)}
-                      </button>
+                      {chev(i.k, dOpen, i.k === 'mkemail' ? 'Show or hide the kinds of email campaign' : `Show or hide who ${i.l.toLowerCase()} registered`)}
                     </div>
-                    {dOpen ? (
-                      <div className={cx('rgs2')}>
-                        {i.drop.map((d) => (
-                          <Link key={d.cat} href={`${hrefOf(i.k)}?cat=${encodeURIComponent(d.cat)}`} className={cx(here && cat === d.cat ? 'ni rgi2 on' : 'ni rgi2')}
-                            data-nav-drop={`${i.k}|${d.cat}`}>
-                            <span>{d.l}</span>{counts[i.k] !== undefined ? <em>{fmt(counts[d.count] ?? 0)}</em> : null}
-                          </Link>
-                        ))}
-                      </div>
-                    ) : null}
+                    {dOpen ? <div className={cx('rgs2')}>{i.drop.map(line)}</div> : null}
                   </div>
                 );
               }) : null}

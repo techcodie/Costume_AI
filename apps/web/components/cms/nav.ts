@@ -24,8 +24,11 @@ export type CmsKey =
 
 export type CmsModule = 'Users' | 'Content' | 'Commerce' | 'Leads' | 'Logs' | 'Settings' | 'Storage' | 'Messaging';
 
-/** One line of an item's drop-down (sir's `rgs2`): the page with `?cat=`, and the counts key of its figure. */
-export interface NavDrop { l: string; cat: string; count: string }
+/**
+ * One line of an item's drop-down (sir's `rgs2`): the page with `?<param>=<cat>` (`cat` unless it says), the counts
+ * key of its figure, and, for his Welcome emails, a drop-down of its own.
+ */
+export interface NavDrop { l: string; cat: string; count: string; param?: 'cat' | 'type'; sub?: NavDrop[] }
 export interface NavItem { k: CmsKey; l: string; i: string; count?: boolean; hot?: boolean; drop?: NavDrop[] }
 
 /** Sir's 14 December drop-downs under Costume designers and Production houses: who each kind of authority registered. */
@@ -34,11 +37,25 @@ const regDrop = (k: 'rcd' | 'rph', cats: readonly (readonly [string, string])[])
 export const RCD_CATS = [['Production house', 'Production houses'], ['Tailor', 'Tailors'], ['Freelancer', 'Freelancers'], ['Crew', 'Crew'], ['Cast', 'Cast'], ['Director', 'Directors']] as const;
 export const RPH_CATS = [['Costume designer', 'Costume designers'], ['Tailor', 'Tailors'], ['Freelancer', 'Freelancers'], ['Crew', 'Crew'], ['Cast', 'Cast'], ['Director', 'Directors']] as const;
 
+/**
+ * Sir's 14 December sub-list under Email marketing (his side(): subMK, and mkxN for the figures): each kind of email
+ * campaign, and under Welcome emails the three his sidebar names. Email marketing itself is every kind, as his
+ * `data-mkt="all"` is.
+ */
+const mk = (l: string, type: string, sub?: NavDrop[]): NavDrop => ({ l, cat: type, count: `mkemail.${type}`, param: 'type', ...(sub === undefined ? {} : { sub }) });
+export const MK_DROP: NavDrop[] = [
+  mk('Newsletters', 'newsletter'),
+  mk('Promotional offers', 'promo'),
+  mk('Welcome emails', 'welcome', [mk('People joining', 'welcome:joining'), mk('People subscribing', 'welcome:subscribing'), mk('Not subscribing', 'welcome:non')]),
+];
+
 export const NAV: [string, NavItem[]][] = [
   ['Overview', [
     { k: 'dash', l: 'Dashboard', i: 'home' },
     // Sir's 14 December Team management: the super admin's alone, so nobody else's sidebar lists it.
     { k: 'team', l: 'Team management', i: 'lock', count: true },
+    // His 14 December Overview lists Orders and payments too (it stays in Commerce as well, as in his file).
+    { k: 'orders', l: 'Orders and payments', i: 'coin', count: true },
     { k: 'analytics', l: 'Usage analytics', i: 'chart' },
     { k: 'geo', l: 'Login geography', i: 'globe' },
   ]],
@@ -92,7 +109,7 @@ export const NAV: [string, NavItem[]][] = [
   // Influencers in after Growth first and Marketing after Growth later, so Marketing comes first.
   ['Marketing', [
     { k: 'mkov', l: 'Overview', i: 'chart' },
-    { k: 'mkemail', l: 'Email marketing', i: 'mail', count: true },
+    { k: 'mkemail', l: 'Email marketing', i: 'mail', count: true, drop: MK_DROP },
     { k: 'mkwa', l: 'WhatsApp campaigns', i: 'chat', count: true },
     { k: 'mkaud', l: 'Audiences and lists', i: 'users', count: true },
     { k: 'mkdesign', l: 'Email designer', i: 'layers' },

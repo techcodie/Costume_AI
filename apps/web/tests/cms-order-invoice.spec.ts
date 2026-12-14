@@ -72,7 +72,8 @@ test('a paid order gets its tax invoice on its own page, and the invoice prints 
   const view = page.locator(`[data-testid="order-page"][data-order="${orderId}"]`);
   await expect(view).toBeVisible();
   await expect(page.getByTestId('cms-title')).toHaveText('Order');
-  await expect(page.locator('[data-nav="orders"]')).toHaveClass(/cms-on/);
+  // Orders and payments is in Overview and in Commerce, as in sir's 14 December file: both are lit.
+  await expect(page.locator('[data-nav="orders"]')).toHaveClass([/cms-on/, /cms-on/]);
   // No figure for the tax until there is an invoice: the rate is the admin's to say.
   await expect(view.getByTestId('order-totals')).toContainText('The tax is worked out on the invoice');
   await expect(view.getByTestId('order-totals')).toContainText('₹2,573.33');
@@ -111,13 +112,14 @@ test('a paid order gets its tax invoice on its own page, and the invoice prints 
   await expect(doc).toContainText('Total₹2,573.33');
   await expect(doc.locator('tbody tr', { hasText: 'Hand-block kurta' })).toContainText('₹2,000.00');
   await expect(doc.getByTestId('invoice-stamp')).toHaveText('PAID');
-  await expect(page.locator('[data-nav="orders"]')).toHaveClass(/cms-on/);
+  await expect(page.locator('[data-nav="orders"]')).toHaveClass([/cms-on/, /cms-on/]);
 
   // His print rule: on paper only the invoice shows. (That the rule does not blank OTHER pages' print is held by
   // the costume sheet's and the production sheet's own print tests.)
   await page.emulateMedia({ media: 'print' });
   await expect(doc).toBeVisible();
-  await expect(page.locator('[data-nav="orders"]')).toBeHidden();
+  await expect(page.locator('[data-nav="orders"]')).toHaveCount(2);
+  await expect(page.locator('[data-nav="orders"]:visible')).toHaveCount(0);
   await page.emulateMedia({ media: 'screen' });
 
   await page.goto('/admin/orders');
