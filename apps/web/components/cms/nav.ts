@@ -86,12 +86,12 @@ export const NAV: [string, NavItem[]][] = [
     { k: 'consult', l: 'Consult us requests', i: 'chat', count: true },
     { k: 'proposals', l: 'Proposals', i: 'send', count: true },
   ]],
-  // Sir's 14 December Influencers group, after Growth: his file marks the four pages Coming soon (pages/ComingSoon.tsx).
+  // Sir's 14 December Influencers group, after Growth: the full pages his file renders (pages/Influencers.tsx, 0212).
   ['Influencers', [
-    { k: 'infl', l: 'Registered influencers', i: 'users' },
-    { k: 'inscr', l: 'Influencer scripts', i: 'note' },
-    { k: 'incp', l: 'Influencer coupons', i: 'coin' },
-    { k: 'incv', l: 'Influencer conversions', i: 'chart' },
+    { k: 'infl', l: 'Registered influencers', i: 'users', count: true },
+    { k: 'inscr', l: 'Influencer scripts', i: 'note', count: true },
+    { k: 'incp', l: 'Influencer coupons', i: 'coin', count: true },
+    { k: 'incv', l: 'Influencer conversions', i: 'chart', count: true },
   ]],
   ['Site', [
     { k: 'menus', l: 'Menus and pages', i: 'menu' },
@@ -148,10 +148,11 @@ export const TTL: Record<CmsKey | 'pageedit', [string, string, string]> = {
   leads: ['Leads', 'Post a lead, proposals and consult, as one pipeline', 'target'],
   consult: ['Consult us requests', 'Movie projects, calls, scripts and AI services', 'chat'],
   proposals: ['Proposals', 'Proposals sent between users and houses', 'send'],
-  infl: ['Registered influencers', 'Planned, to be built later', 'users'],
-  inscr: ['Influencer scripts', 'Planned, to be built later', 'note'],
-  incp: ['Influencer coupons', 'Planned, to be built later', 'coin'],
-  incv: ['Influencer conversions', 'Planned, to be built later', 'chart'],
+  // His subtitles, except Registered influencers: creators do not register themselves yet, the team adds them.
+  infl: ['Registered influencers', 'Every creator we work with, and who applied to our campaigns', 'users'],
+  inscr: ['Influencer scripts', 'Placeholders you can write, illustrate and send', 'note'],
+  incp: ['Influencer coupons', 'Create, time and send coupons', 'coin'],
+  incv: ['Influencer conversions', 'Sales and commission per coupon', 'chart'],
   menus: ['Menus and pages', 'Top menu, side menu, pages, banners and notices', 'menu'],
   messaging: ['Messaging', 'WhatsApp, email and SMS templates, broadcasts and delivery', 'mail'],
   storage: ['Storage and images', 'Where every image lives, and what can go', 'db'],

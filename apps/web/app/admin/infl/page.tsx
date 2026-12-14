@@ -1,8 +1,9 @@
-/** Sir's 14 December Influencers group: his Coming soon card (docs/cms.md). */
-import { ComingSoonPage } from '../../../components/cms/pages/ComingSoon';
+/** Sir's 14 December Influencers group: Registered influencers (components/cms/pages/Influencers.tsx; docs/cms.md). */
+import { InfluencersPage } from '../../../components/cms/pages/Influencers';
+import '../../cms-influencers.css';
 
 export const dynamic = 'force-dynamic';
 
 export default function Page(): React.ReactElement {
-  return <ComingSoonPage k="infl" />;
+  return <div data-testid="cms-page-infl"><InfluencersPage /></div>;
 }
