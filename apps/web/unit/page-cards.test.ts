@@ -252,10 +252,10 @@ describe("a card's parts", () => {
   it('becomes CSS for real parts and checked values only, in the card\'s order, and the chosen part is outlined only in the CMS', () => {
     const d = asDesign('shop', { el: { title: { col: '#aa0000', sz: 22, b: false, f: 'Georgia', i: true, u: true }, save: { col: '#00ff00', rad: 4, tr: true } }, hide: ['new', 'maker'] }) ?? {};
     expect(partsCss('shop', d, 'title').split('\n')).toEqual([
-      `.pcd[data-pcd="shop"] [data-part="save"]:not(#pp){background:#00ff00!important;border-radius:4px!important;background:transparent!important;box-shadow:none!important}`,
-      `.pcd[data-pcd="shop"] [data-part="title"]:not(#pp){color:#aa0000!important;font-size:22px!important;font-weight:400!important;font-family:Georgia, serif!important;font-style:italic!important;text-transform:uppercase!important;letter-spacing:.04em!important}`,
-      `.pcd[data-pcd="shop"] [data-part="new"]:not(#pp){display:none!important}`,
-      `.pcd[data-pcd="shop"][data-pcd-parts="edit"] [data-part="title"]:not(#pp){outline:2px solid #6a4fd0!important;outline-offset:2px!important}`,
+      `.pcd[data-pcd="shop"] .sv-sc-card [data-part="save"]:not(#pp){background:#00ff00!important;border-radius:4px!important;background:transparent!important;box-shadow:none!important}`,
+      `.pcd[data-pcd="shop"] .sv-sc-card [data-part="title"]:not(#pp){color:#aa0000!important;font-size:22px!important;font-weight:400!important;font-family:Georgia, serif!important;font-style:italic!important;text-transform:uppercase!important;letter-spacing:.04em!important}`,
+      `.pcd[data-pcd="shop"] .sv-sc-card [data-part="new"]:not(#pp){display:none!important}`,
+      `.pcd[data-pcd="shop"][data-pcd-parts="edit"] .sv-sc-card [data-part="title"]:not(#pp){outline:2px solid #6a4fd0!important;outline-offset:2px!important}`,
     ]);
     // A value that did not come through asDesign is checked again: nothing but a hex, a number in range or a listed font reaches the sheet.
     expect(partsCss('shop', { el: { title: { col: 'red;}body{display:none', f: 'Comic Sans', sz: 99 }, nope: { col: '#000000' } } })).toBe('');

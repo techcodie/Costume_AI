@@ -618,6 +618,9 @@ export function hasPartContent(d: PageCardDesign): boolean {
   return [d.tx, d.ico, d.card].some((o) => o !== undefined && Object.keys(o).length > 0);
 }
 
+/** Each page's card element (0216's rules reach the same): a part's rule applies inside a card, never to the rest of the page the wrapper holds. */
+const CARD_ROOT: Record<CardPage, string> = { shop: '.sv-sc-card', market: '.sv-mk-card', fl: '.sv-ld-c.sv-tc', merch: '.cms-cpv', ds: '.cms-cpv' };
+
 /**
  * Each part's look and switch as CSS for one page's wrapper. Every value is
  * checked again here (a hex, a number in range, a font of the list, a part of
@@ -627,7 +630,7 @@ export function hasPartContent(d: PageCardDesign): boolean {
  * whole design's.
  */
 export function partsCss(page: CardPage, d: PageCardDesign, selected: string | null = null): string {
-  const at = (k: string, edit = false): string => `.pcd[data-pcd="${page}"]${edit ? '[data-pcd-parts="edit"]' : ''} [data-part="${k}"]:not(#pp)`;
+  const at = (k: string, edit = false): string => `.pcd[data-pcd="${page}"]${edit ? '[data-pcd-parts="edit"]' : ''} ${CARD_ROOT[page]} [data-part="${k}"]:not(#pp)`;
   const rules: string[] = [];
   for (const p of CARD_PART_LIST[page]) {
     const e = d.el?.[p.k];
