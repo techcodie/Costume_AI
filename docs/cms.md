@@ -84,9 +84,23 @@ Built on branch `web/cms-14-dec-people`. Each page is his view, on real rows; wh
 | Subscriptions | `subscriptions`, `invoices`, `payment_orders`, `org_addons`, `plan_catalogue` (functions only, 0208). A purchase is an invoice, so there is no failed or refunded purchase to show; money-moving buttons are the member's, from their Billing page | built |
 | Team management, a team member's page, Preview as | the `team` admin role, `cms_sections`, `cms_section_routes`, `cms_team_profiles` (0209). `app.cms_route_gate` runs before every `/v1/admin` route, so a team member reaches only their sections' routes; the sidebar follows it. Only the Aadhaar's last four digits are kept; OTP sign-in and the card and resume uploads are not built | built |
 | Influencers: Registered influencers, scripts, coupons, conversions | nothing: his Coming soon cards, in his words | Coming soon |
-| Catalog management | nothing yet: question 20 | todo |
+| Catalog management (Our content) | the tables each place already reads: `cms_shop_products`, `cms_merch_products`, `cms_designs`, `cms_components`, so what is placed is on that place's public page; `cms_catalog_costs` for his Cost price, and `app.cms_catalog_place` for Place, Take down and Hold (0211). The Marketplace is shown read only. See "Catalog management, as built" below | built |
 
 A new page that calls a new `/v1/admin` route needs a `cms_section_routes` row for its section, or a team member given that section is refused by the gate. The e2e test `cms-team.spec.ts` checks that every sidebar page is a section.
+
+### Catalog management, as built (question 20, decided without waiting for sir)
+
+His page is one inventory whose category decides the place an item goes to. It is built as **one page with a tab per place the CostumeAI team owns** (Shop products, Merchandise, Design Studio, Components), because each place needs fields the others do not. What was assumed, each of which sir can change:
+
+- **An item is made in its place.** Each tab's Add stock and Edit form is that place's own fields: a Shop product's brand, category, fulfilment, quantity, selling price, description and photo; Merchandise's product type, canvas template, minimum order, quantity and selling price (₹2,000 or more); a design's category and price (0 for free); a Component's group, era and region. The form writes through that place's own routes, to the table its public page reads. So his "Placed in" drop-down, which moves an item between places, and his "Categories and placement" tab are not built: an item cannot move between places whose fields differ.
+- **Place, Take down, Hold** are each place's own statuses: Place sets Live (Shop, Merchandise) or Published (Design Studio, Components); Take down sets Hidden on the Shop and Draft elsewhere; Hold sets Hidden on the Shop and on Merchandise, and Draft where a place has no hidden state. His bulk Place selected and Hold selected do the same for the rows ticked. Each act is one audit row, `catalog_item.place`, `catalog_item.take_down` or `catalog_item.hold`, naming every item it moved.
+- **The Shop's brand is chosen in the form**, from the brands the Shop already has. The team's own stock is sold under whichever brand the admin picks; nothing here creates a brand. A Live product of a brand that is not verified is not on the Shop, and the row and the message after saving say so.
+- **Cost price** is kept, because his form has it: for a Shop product, Merchandise and a design (Components carry no price). It is in `cms_catalog_costs`, read and written only by functions that check the admin's role (the Shop's under Commerce, the rest under Content), shown only in the catalog's form, and carried by no public read. A change is audited as `catalog_item.cost`. An item with no cost has none: it is never shown as 0.
+- **Delete** asks first. A Shop product that has sold, or that an order names, is kept, with the sentence "This product has orders, so it is kept. Take it down instead." Merchandise, designs and components delete as their own pages do.
+- **The Marketplace** is the studios' own listings, so its tab is read only. His file has Approve and Remove (no reason) on his Marketplace page, and they stay there; the catalog adds no moderation of its own.
+- **Tiles and cards.** His Items in inventory, Placed live and Waiting or on hold count the four places the admin's role opens; a place the role does not open is named under the tiles rather than counted as nothing. His Marketplace card counts the live listings and says they are listed by studios.
+- **His subtitle** "Add stock once, and its category decides where it goes" describes the inventory model that is not built; the page's subtitle is "Add stock to each place we own, and place it live".
+- A team member given Catalog management reaches the catalog's routes and those of the four places it writes to (`cms/catalog`, `cms/shop`, `cms/merch`, `cms/designs`, `cms/components`, `cms/images`), and not the Marketplace's.
 
 ## Where this departs from his file, and why
 
@@ -149,7 +163,7 @@ The site
 19. **Plans:** should plan prices and limits be editable from Settings, or stay fixed in code?
 
 14 December
-20. **Catalog management** ("add stock once, and its category decides where it goes") is not built, because each place it can send stock to needs things the others do not: a Shop product needs a brand and a fulfilment, Merchandise a minimum order and a template, a Component a group and an era, and a Marketplace listing belongs to a studio, not to the CostumeAI team. Which brand is the team's own stock sold under, should the catalog place stock into the Marketplace at all, and is cost price to be kept (nothing stores it today)?
+20. **Catalog management** is built as a tab per place the team owns, not as his one inventory whose category decides the place (see "Catalog management, as built"). Is that right, or should one item be able to move between places? Which brand should the team's own stock be sold under, and should the catalog ever place stock into the Marketplace, which today holds only studios' listings?
 21. **Influencers:** his file draws the four pages as Coming soon and, further down, as full pages (registered influencers with applications, scripts sent by email or WhatsApp, coupons, conversions and commission). They are built as Coming soon. Which should come first when they are built for real?
 22. **Team sign-in by mobile OTP** and the **KYC and resume uploads** on a team member's page are not built. Should a team member sign in with an OTP, and should their Aadhaar and PAN cards be kept as images (question 3 applies)?
 

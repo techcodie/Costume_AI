@@ -233,6 +233,8 @@ describe('the enforcement flags themselves', () => {
       cms_order_invoices: 'number',
       // 0209 · Team management: the sections, their routes, a team member's details.
       cms_sections: 'key', cms_section_routes: 'route', cms_team_profiles: 'email',
+      // 0211 · Catalog management: the team's cost price.
+      cms_catalog_costs: 'place',
       // 0169 · the site: menus, pages, Consult us banners, announcements.
       cms_menu_items: 'menu', cms_pages: 'status', cms_banners: 'page', cms_notices: 'kind',
     };

@@ -14,7 +14,7 @@ export type CmsKey =
   | 'regs' | 'rcd' | 'rph' | 'regfree' | 'rcast' | 'rcrew' | 'rdir' | 'rstu' | 'regbrand' | 'reginsta' | 'reghouse' | 'regtail'
   | 'orderview' | 'invoice'
   | 'projects' | 'scripts' | 'notepad'
-  | 'designstudio' | 'merch' | 'components' | 'sizes' | 'measure'
+  | 'designstudio' | 'merch' | 'components' | 'catalog' | 'sizes' | 'measure'
   | 'subs' | 'shop' | 'market' | 'orders' | 'payments'
   | 'leads' | 'consult' | 'proposals'
   | 'infl' | 'inscr' | 'incp' | 'incv'
@@ -69,6 +69,8 @@ export const NAV: [string, NavItem[]][] = [
     { k: 'designstudio', l: 'Design Studio library', i: 'pen', count: true },
     { k: 'merch', l: 'Movie Merchandise', i: 'shop', count: true },
     { k: 'components', l: 'Components', i: 'layers', count: true },
+    // Sir's 14 December Catalog management, after Components as his file splices it.
+    { k: 'catalog', l: 'Catalog management', i: 'box', count: true },
     { k: 'sizes', l: 'Size Universe', i: 'ruler' },
     { k: 'measure', l: 'Measurements library', i: 'ruler', count: true },
   ]],
@@ -135,6 +137,7 @@ export const TTL: Record<CmsKey | 'pageedit', [string, string, string]> = {
   designstudio: ['Design Studio library', 'Designs owned by us, uploaded from the backend', 'pen'],
   merch: ['Movie Merchandise', 'Merchandise catalogue and canvas templates', 'shop'],
   components: ['Components', 'Garments, embroideries, prints, accessories, fabrics', 'layers'],
+  catalog: ['Catalog management', 'Add stock to each place we own, and place it live', 'box'],
   sizes: ['Size Universe', 'Size charts used across the platform', 'ruler'],
   measure: ['Measurements library', 'Every body measurement users can record, and how to take it', 'ruler'],
   subs: ['Subscriptions', 'Paid members, what they bought and the teams they added', 'coin'],

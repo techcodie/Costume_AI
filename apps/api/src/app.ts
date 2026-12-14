@@ -120,6 +120,7 @@ import { registerCmsRegistrations } from './routes/cms-registrations.js';
 import { registerCmsScripts } from './routes/cms-scripts.js';
 import { registerCmsSubscriptions } from './routes/cms-subscriptions.js';
 import { registerCmsTeam } from './routes/cms-team.js';
+import { registerCmsCatalog } from './routes/cms-catalog.js';
 import { registerOrgConsole } from './routes/org-console.js';
 import { registerOrgData } from './routes/org-data.js';
 import { createOrgJobs, type OrgJobs } from './org/jobs.js';
@@ -1193,6 +1194,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerCmsInvoices(app, orgRoute);
   registerCmsSubscriptions(app, orgRoute);
   registerCmsTeam(app, orgRoute, { publicUrl: options.publicUrl ?? 'http://localhost:3000' });
+  registerCmsCatalog(app, orgRoute);
   // Update 5, Prompt 16a: the studio's control room.
   const presence = presenceFrom(options.environment ?? process.env, {
     mail: options.mail != null, razorpay: options.razorpay != null, stock: (options.stock ?? null) !== null,

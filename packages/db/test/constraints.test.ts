@@ -11077,6 +11077,59 @@ describe('sir’s 14 December Team management (0209)', () => {
   });
 });
 
+describe('sir’s 14 December Catalog management cost price (0211)', () => {
+  const tag = (): string => Math.random().toString(36).slice(2, 10);
+  const items = async (): Promise<{ shop: string; merch: string; ds: string }> => {
+    const brand = (await sql<{ id: string }[]>`
+      insert into cms_brands (name, kind, created_by) values (${`Brand ${tag()}`}, 'brand', ${userId}) returning id`)[0]?.id ?? '';
+    const shop = (await sql<{ id: string }[]>`
+      insert into cms_shop_products (brand_id, name, category, price_minor, fulfilment, created_by)
+      values (${brand}, ${`Kurta ${tag()}`}, 'Ethnic', 240000, 'ready_to_ship', ${userId}) returning id`)[0]?.id ?? '';
+    const merch = (await sql<{ id: string }[]>`
+      insert into cms_merch_products (name, product_type, price_rupees, moq, stock, template, status)
+      values (${`Crew tee ${tag()}`}, 'T-shirt', 2100, 25, 0, 'Flat mockup', 'Draft') returning id`)[0]?.id ?? '';
+    const ds = (await sql<{ id: string }[]>`
+      insert into cms_designs (title, category, price_rupees, status) values (${`Armour ${tag()}`}, 'Pattern', 900, 'Draft') returning id`)[0]?.id ?? '';
+    return { shop, merch, ds };
+  };
+  const cost = (row: Record<string, unknown>) => () => sql`insert into cms_catalog_costs ${sql(row as Record<string, string>)}`;
+
+  it('keeps one cost for each of the three places', async () => {
+    const it3 = await items();
+    await expect(cost({ place: 'shop', shop_product_id: it3.shop, cost_paise: 130000 })()).resolves.toBeDefined();
+    await expect(cost({ place: 'merch', merch_id: it3.merch, cost_paise: 0 })()).resolves.toBeDefined();
+    await expect(cost({ place: 'ds', design_id: it3.ds, cost_paise: 1000000000 })()).resolves.toBeDefined();
+  });
+  it('cms_catalog_costs_place_valid refuses a place that has no cost (Components)', async () => {
+    const it3 = await items();
+    await expectCheckViolation('cms_catalog_costs_place_valid', cost({ place: 'comp', merch_id: it3.merch, cost_paise: 100 }));
+  });
+  it('cms_catalog_costs_names_its_item refuses a cost that names no item', async () => {
+    await expectCheckViolation('cms_catalog_costs_names_its_item', cost({ place: 'shop', cost_paise: 100 }));
+  });
+  it('cms_catalog_costs_names_its_item refuses a cost that names two items', async () => {
+    const it3 = await items();
+    await expectCheckViolation('cms_catalog_costs_names_its_item', cost({ place: 'shop', shop_product_id: it3.shop, merch_id: it3.merch, cost_paise: 100 }));
+  });
+  it('cms_catalog_costs_names_its_item refuses an item of another place than the one it says', async () => {
+    const it3 = await items();
+    await expectCheckViolation('cms_catalog_costs_names_its_item', cost({ place: 'shop', merch_id: it3.merch, cost_paise: 100 }));
+  });
+  it.each([
+    ['below zero', -1],
+    ['above 1,00,00,000 rupees', 1000000001],
+  ] as [string, number][])('cms_catalog_costs_cost_range refuses a cost %s', async (_, paise) => {
+    const it3 = await items();
+    await expectCheckViolation('cms_catalog_costs_cost_range', cost({ place: 'ds', design_id: it3.ds, cost_paise: paise }));
+  });
+  it('a deleted item takes its cost with it', async () => {
+    const it3 = await items();
+    await cost({ place: 'merch', merch_id: it3.merch, cost_paise: 5000 })();
+    await sql`delete from cms_merch_products where id = ${it3.merch}`;
+    expect((await sql<{ n: number }[]>`select count(*)::int as n from cms_catalog_costs where merch_id = ${it3.merch}`)[0]?.n).toBe(0);
+  });
+});
+
 describe('sir’s CMS, commerce and growth (0168)', () => {
   const tag = (): string => Math.random().toString(36).slice(2, 10);
   const brandId = async (): Promise<string> => (await sql<{ id: string }[]>`
@@ -13193,6 +13246,9 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['cms_team_profiles', 'work_mode', 'cms_team_profiles_mode_valid'],
     ['cms_team_profiles', 'salary_minor', 'cms_team_profiles_salary_range'],
     ['cms_team_profiles', 'payday', 'cms_team_profiles_payday_valid'],
+    // 0211: a catalog cost's place and amount are read bare.
+    ['cms_catalog_costs', 'place', 'cms_catalog_costs_names_its_item'],
+    ['cms_catalog_costs', 'cost_paise', 'cms_catalog_costs_cost_range'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -15982,6 +16038,13 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'cms_team_profiles_kyc_valid', 'cms_team_profiles_pan_shape', 'cms_team_profiles_aadhaar_last4', 'cms_team_profiles_verified_has_ids',
       'cms_team_profiles_address_usable', 'cms_team_profiles_pin_shape', 'cms_team_profiles_stay_valid', 'cms_team_profiles_days_valid',
       'cms_team_profiles_hours_ordered', 'cms_team_profiles_mode_valid', 'cms_team_profiles_salary_range', 'cms_team_profiles_payday_valid',
+      /*
+       * 0211 · Catalog management's cost price. `place` and `cost_paise` are NOT NULL (pinned in LOAD_BEARING above) and
+       * each CHECK tests them IS NOT NULL first. `names_its_item` counts with num_nonnulls, which is never NULL, and each
+       * place's arm tests its own column IS NOT NULL, so a cost naming no item, two items, or an item of another place
+       * is FALSE, never UNKNOWN. One refusal test each above.
+       */
+      'cms_catalog_costs_place_valid', 'cms_catalog_costs_names_its_item', 'cms_catalog_costs_cost_range',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

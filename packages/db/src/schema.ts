@@ -7525,6 +7525,29 @@ export const cmsComponents = pgTable('cms_components', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** 0211 · sir's Catalog management "Cost price": the team's own figure for a Shop product, Merchandise or a design. Functions only, never public. */
+export const cmsCatalogCosts = pgTable('cms_catalog_costs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** shop | merch | ds, and the one column below it names. */
+  place: text('place').notNull(),
+  shopProductId: uuid('shop_product_id').references(() => cmsShopProducts.id, { onDelete: 'cascade' }),
+  merchId: uuid('merch_id').references(() => cmsMerchProducts.id, { onDelete: 'cascade' }),
+  designId: uuid('design_id').references(() => cmsDesigns.id, { onDelete: 'cascade' }),
+  /** Rupees, in paise. */
+  costPaise: bigint('cost_paise', { mode: 'number' }).notNull(),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex('cms_catalog_costs_shop_product').on(t.shopProductId),
+  uniqueIndex('cms_catalog_costs_merch').on(t.merchId),
+  uniqueIndex('cms_catalog_costs_design').on(t.designId),
+  check('cms_catalog_costs_place_valid', sql`${t.place} is not null and ${t.place} in ('shop', 'merch', 'ds')`),
+  check('cms_catalog_costs_names_its_item', sql`${t.place} is not null and num_nonnulls(${t.shopProductId}, ${t.merchId}, ${t.designId}) = 1
+    and (${t.place} <> 'shop' or ${t.shopProductId} is not null) and (${t.place} <> 'merch' or ${t.merchId} is not null)
+    and (${t.place} <> 'ds' or ${t.designId} is not null)`),
+  check('cms_catalog_costs_cost_range', sql`${t.costPaise} is not null and ${t.costPaise} >= 0 and ${t.costPaise} <= 1000000000`),
+]);
+
 /** 0169 · sir's pages: his six section types, Published or Draft, shown at /p/<slug>. Functions only. */
 export const cmsPages = pgTable('cms_pages', {
   id: uuid('id').primaryKey().defaultRandom(),
