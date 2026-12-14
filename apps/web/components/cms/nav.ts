@@ -211,6 +211,12 @@ export const HIDDEN_PAGES: Readonly<Partial<Record<CmsKey, CmsKey>>> = {
 /** The sidebar item a page belongs to, which is also the section a team member needs to open it (sir's BASEK). */
 export const sectionOf = (k: CmsPageKey): CmsKey => (k === 'pageedit' || k === 'pdesign' ? OFF_NAV_HOME[k] : HIDDEN_PAGES[k] ?? k);
 
+/**
+ * Every section that opens a page. One, its own, except the Page designer: Menus and pages opens it, and so does
+ * Content pages (0225 lists the designer's routes under both), so a team member with either reaches it.
+ */
+export const sectionsOpening = (k: CmsPageKey): CmsKey[] => (k === 'pdesign' ? ['menus', 'cpages'] : [sectionOf(k)]);
+
 /** Pages only the super admin opens, whoever else's sections are picked. */
 export const SUPER_ADMIN_ONLY: readonly CmsKey[] = ['team'];
 

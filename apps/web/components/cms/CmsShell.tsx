@@ -28,7 +28,7 @@ import { presetTableQuery } from './CmsTable';
 import { cx, fmt } from './format';
 import { Icon } from './icons';
 import { LayerOutlet, LayerProvider, useLayer } from './layer';
-import { hrefOf, keyOfPath, NAV, sectionOf, SUPER_ADMIN_ONLY, TTL, type CmsKey, type CmsModule, type CmsPageKey, type NavItem } from './nav';
+import { hrefOf, keyOfPath, NAV, sectionOf, sectionsOpening, SUPER_ADMIN_ONLY, TTL, type CmsKey, type CmsModule, type CmsPageKey, type NavItem } from './nav';
 
 /** `roleKey` is the admin role's key; `sections` are a team member's, and null for every other admin. */
 export interface CmsMe { name: string; email: string; role: string; modules: CmsModule[]; roleKey?: string; sections?: string[] | null }
@@ -279,7 +279,7 @@ export function CmsShell({ me, children }: { me: CmsMe; children: ReactNode }): 
   }, [router]);
   const endPreview = useCallback(() => { setPreview(null); router.push(hrefOf('team')); }, [router]);
   const value = useMemo(() => ({ me, counts, refreshCounts, can, preview, startPreview, endPreview }), [me, counts, refreshCounts, can, preview, startPreview, endPreview]);
-  const blocked = !shown(sectionOf(active));
+  const blocked = !sectionsOpening(active).some(shown);
   const [title, line, icon] = TTL[active];
   const pending = counts.approvals ?? 0;
   /* Marked, as the sign-in form marks itself, so a test waits for React before it types, clicks or attaches a file. */
