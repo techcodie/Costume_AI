@@ -264,3 +264,33 @@ describe('who may', () => {
     expect((await as('designer', 'GET', '/v1/admin/cms/marketing/overview')).statusCode).toBe(403);
   });
 });
+
+describe('the sidebar’s figures under Email marketing (0226)', () => {
+  it('each kind sir’s sub-list names is counted, and they add up to Email marketing’s own figure', async () => {
+    await draft({ type: 'newsletter', name: 'Figures: news', subject: 'n', html: '<p>n</p>', audience: DESIGNERS });
+    await draft({ type: 'promo', name: 'Figures: offer', subject: 'p', html: '<p>p</p>', audience: DESIGNERS });
+    await draft({ type: 'welcome', wcat: 'joining', name: 'Figures: joining', subject: 'j', html: '<p>j</p>' });
+    await draft({ type: 'welcome', wcat: 'subscribing', name: 'Figures: subscribing', subject: 's', html: '<p>s</p>' });
+    await draft({ type: 'welcome', wcat: 'non', name: 'Figures: not subscribing', subject: 'x', html: '<p>x</p>' });
+    const r = await as('boss', 'GET', '/v1/admin/cms/counts');
+    expect(r.statusCode, r.body).toBe(200);
+    const c = (r.json() as { counts: Record<string, number> }).counts;
+    const n = async (where: { type?: string; wfor?: string }): Promise<number> => Number((await owner<{ n: string }[]>`
+      select count(*)::text as n from marketing_campaigns where channel = 'email'
+        and (${where.type ?? null}::text is null or type = ${where.type ?? null})
+        and (${where.wfor ?? null}::text is null or welcome_for = ${where.wfor ?? null})`)[0]?.n);
+    const want = {
+      'mkemail': await n({}),
+      'mkemail.newsletter': await n({ type: 'newsletter' }),
+      'mkemail.promo': await n({ type: 'promo' }),
+      'mkemail.welcome': await n({ type: 'welcome' }),
+      'mkemail.welcome:joining': await n({ type: 'welcome', wfor: 'joining' }),
+      'mkemail.welcome:subscribing': await n({ type: 'welcome', wfor: 'subscribing' }),
+      'mkemail.welcome:non': await n({ type: 'welcome', wfor: 'non' }),
+    };
+    // Not vacuous: every kind has at least the one drafted above.
+    for (const v of Object.values(want)) expect(v).toBeGreaterThan(0);
+    expect(Object.fromEntries(Object.keys(want).map((k) => [k, c[k]]))).toEqual(want);
+    expect(want['mkemail']).toBe(want['mkemail.newsletter'] + want['mkemail.promo'] + want['mkemail.welcome']);
+  });
+});
