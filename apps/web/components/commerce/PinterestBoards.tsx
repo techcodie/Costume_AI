@@ -13,29 +13,30 @@
  *     (POST …/plan, refused with a sentence when four are taken); Plan your mood board shows those pins, their
  *     remarks and his typed sheet (MoodBoardPlan.tsx), and Clear sheet empties all of it.
  *
- * Pinterest is the person's own account, connected through Pinterest's sign-in (PinterestConnect.tsx): its boards and
- * pins are SHOWN, straight from Pinterest, each with "Open on Pinterest" and "Copy link". Nothing is copied into the
- * studio — Pinterest's rules for apps forbid keeping what its API returns (apps/api/src/moodboards/pinterest-policy.ts).
- * A board keeps a pin as a link with a picture the person uploads (AddPin). Without the studio's Pinterest settings
- * the page says so plainly and every board still works with uploaded pictures and kept links. Boards imported before
- * the copy was switched off keep what they hold. The older reference boards page is at `?tab=reference`.
+ * PINTEREST, SHOWN BY PINTEREST (sir, 14 December 2026; 0227). There is no Pinterest app and no sign-in: a board shows
+ * a Pinterest board, profile or pin the person pastes (PinterestLinks.tsx), drawn live by Pinterest's own embed, and a
+ * pin kept as a link (AddPin) is drawn the same way when it has no picture of its own. Nothing from Pinterest is
+ * copied into the studio. Boards imported before the copy was switched off keep what they hold.
+ *
+ * REFERENCE ONLY (0227). Every picture on this page carries the reference watermark (PinImage.tsx) and the page asks
+ * the consent form first (ReferencePictures.tsx); the portal refuses these pictures. Pinterest's embeds are never
+ * marked. The older reference boards page is at `?tab=reference`.
  */
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { uploadFile } from '../../lib/files';
 import { api, EMPTY_FIELDS, savePlan, titleOf, type Board, type Pin } from '../../lib/mood-board';
-import { ServerImage } from '../ServerMedia';
+import { PinterestLinks } from '../PinterestLinks';
+import { ReferencePictures } from '../ReferencePictures';
 import { StudioIcon } from '../studio/StudioIcon';
 import { say } from './Dialogs';
 import { Glyph } from './glyphs';
 import { GeneratedView, PlanView, type GenerationsState } from './MoodBoardPlan';
-import { PinterestBrowse, PinterestStrip, usePinterest, type PinterestState } from './PinterestConnect';
+import { isEmbedded, PinImage } from './PinImage';
 
 type Tab = 'boards' | 'plan' | 'gen';
 type Filter = 'all' | 'remark' | 'plan';
-/** The Pinterest window, with the Pinterest board already chosen when opened from a board made from one. */
-type Browsing = { preselect: { id: string; name: string } | null };
 
 const PIN_URL = /^https?:\/\/([a-z0-9-]+\.)*(pinterest\.[a-z.]+|pin\.it)(\/|$)/i;
 /** His pins' heights in the masonry (`SHAPES`): a pin's shape comes from its own id, so it does not move. */
@@ -46,14 +47,8 @@ const shapeOf = (id: string): number => {
   return SHAPES[h % SHAPES.length] ?? 1;
 };
 
-function PinImage({ pin }: { pin: Pin }): React.ReactElement {
-  return pin.fileId === null ? <span className="sv-mbe">No picture yet</span> : <ServerImage fileId={pin.fileId} alt={titleOf(pin)} />;
-}
-
-export function PinterestBoards({ productions, startBoard, outcome }: {
+export function PinterestBoards({ productions, startBoard }: {
   productions: readonly string[]; startBoard: string | null;
-  /** How the Pinterest sign-in just ended, when the person has come back from it (`?pinterest=`). */
-  outcome: 'connected' | 'failed' | null;
 }): React.ReactElement {
   const [boards, setBoards] = useState<Board[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -64,8 +59,6 @@ export function PinterestBoards({ productions, startBoard, outcome }: {
   const [gens, setGens] = useState<GenerationsState | { error: string } | null>(null);
   const [planEpoch, setPlanEpoch] = useState(0);
   const [creating, setCreating] = useState(false);
-  const [browsing, setBrowsing] = useState<Browsing | null>(null);
-  const pinterest = usePinterest();
   const load = useCallback(async () => {
     const r = await api<{ boards: Board[] }>('GET', 'reference-boards');
     if (!r.ok) { setFailed(r.error); return; }
@@ -104,6 +97,7 @@ export function PinterestBoards({ productions, startBoard, outcome }: {
   };
 
   return (
+    <ReferencePictures mark="pictures">
     <div className="sv-abp sv-sup sv-mmp sv-mbp sv-own" data-testid="mb-page">
       <div className="sv-sp-head">
         <span className="sv-sp-logo"><StudioIcon n="pinI" s={12} sw={2} /></span>
@@ -134,7 +128,6 @@ export function PinterestBoards({ productions, startBoard, outcome }: {
                   <p className="sv-mut">Make one board per film, scene or look. Open a board to see every pin, enlarge it, add a remark and push it to your plan.</p></div>
                 <button type="button" className="sv-mmb sv-dk" onClick={() => setCreating(true)} data-testid="mb-create"><StudioIcon n="plus" s={13} sw={2.4} /> Create board</button>
               </div>
-              <PinterestStrip state={pinterest.state} outcome={outcome} reload={pinterest.reload} onBrowse={() => setBrowsing({ preselect: null })} />
               <div className="sv-mbb-g" data-testid="mb-boards">
                 {all.map((b) => (
                   <article key={b.id} className="sv-mbc" data-board={b.id} data-testid="mb-board" onClick={() => open(b.id)} role="link" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') open(b.id); }}>
@@ -150,15 +143,14 @@ export function PinterestBoards({ productions, startBoard, outcome }: {
               </div>
             </>
           ) : (
-            <BoardPage key={board.id} board={board} onBack={() => open(null)} reload={load} onPlan={() => toPlan(board.id)}
-              pinterest={pinterest.state} onBrowse={(preselect) => setBrowsing({ preselect })} />
+            <BoardPage key={board.id} board={board} onBack={() => open(null)} reload={load} onPlan={() => toPlan(board.id)} />
           )}
       </div>
       {creating ? (
         <CreateBoard productions={productions} onClose={() => setCreating(false)} onCreated={async (id) => { setCreating(false); await load(); open(id); }} />
       ) : null}
-      {browsing === null ? null : <PinterestBrowse preselect={browsing.preselect} onClose={() => setBrowsing(null)} />}
     </div>
+    </ReferencePictures>
   );
 }
 
@@ -186,11 +178,8 @@ function CreateBoard({ productions, onClose, onCreated }: { productions: readonl
 }
 
 /** His board page: every pin, a side panel for the chosen one, his filters, and the lightbox. */
-function BoardPage({ board, onBack, reload, onPlan, pinterest, onBrowse }: {
+function BoardPage({ board, onBack, reload, onPlan }: {
   board: Board; onBack: () => void; reload: () => Promise<void>; onPlan: () => void;
-  pinterest: PinterestState;
-  /** Open the Pinterest window, with the Pinterest board already chosen when this board was made from one. */
-  onBrowse: (preselect: { id: string; name: string } | null) => void;
 }): React.ReactElement {
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
@@ -208,7 +197,6 @@ function BoardPage({ board, onBack, reload, onPlan, pinterest, onBrowse }: {
   const inPlan = board.items.filter((p) => p.planSlot !== null).length;
   const withRemark = board.items.filter((p) => p.remark !== null).length;
   const selected = board.items.find((p) => p.id === sel) ?? null;
-  const connected = pinterest.kind === 'connected' && !pinterest.needsReconnect;
   const upload = async (files: FileList | null): Promise<void> => {
     if (files === null || files.length === 0) return;
     setBusy(true);
@@ -260,7 +248,6 @@ function BoardPage({ board, onBack, reload, onPlan, pinterest, onBrowse }: {
           {board.pinterest === null ? null : (
             <small className="sv-mbbh-pi" data-testid="mb-board-pinterest" data-pinterest-board={board.pinterest.boardId}>
               <Glyph n="pin" s={11} /> From the Pinterest board <b>{board.pinterest.name}</b>, imported {new Date(board.pinterest.importedAt).toLocaleDateString('en-IN', { dateStyle: 'medium' })}
-              {connected ? <> · <button type="button" className="sv-mbx sv-txt" onClick={() => onBrowse(board.pinterest === null ? null : { id: board.pinterest.boardId, name: board.pinterest.name })} data-testid="mb-see-pinterest-board">See it on Pinterest</button></> : null}
             </small>
           )}
         </div>
@@ -269,7 +256,6 @@ function BoardPage({ board, onBack, reload, onPlan, pinterest, onBrowse }: {
           <label className="sv-mmb sv-dk" style={{ cursor: 'pointer' }} data-testid="mb-add-images"><Glyph n="download" s={13} /> {busy ? 'Adding…' : 'Add images'}
             <input type="file" accept="image/*" multiple hidden disabled={busy} onChange={(e) => { void upload(e.currentTarget.files); e.currentTarget.value = ''; }} />
           </label>
-          {connected ? <button type="button" className="sv-mmb sv-dk" onClick={() => onBrowse(null)} data-testid="mb-browse-pinterest"><Glyph n="pin" s={13} /> Browse Pinterest</button> : null}
           <button type="button" className="sv-mmb" onClick={() => setAdding(true)} data-testid="mb-add-pin"><Glyph n="link" s={13} /> Pinterest pin</button>
           <button type="button" className="sv-mmb" onClick={onPlan}><Glyph n="layout" s={13} /> Plan with this board</button>
           <button type="button" className="sv-mmb sv-ghost" aria-label="Delete board" onClick={() => { void remove(); }}><Glyph n="trash" s={13} /></button>
@@ -305,11 +291,17 @@ function BoardPage({ board, onBack, reload, onPlan, pinterest, onBrowse }: {
         </aside>
         <div className="sv-mbmain">
           {pins.length === 0 ? (
-            <div className="sv-mm-e"><b>{q !== '' || filter !== 'all' ? 'No images match these filters.' : 'This board is empty.'}</b><span>{q !== '' || filter !== 'all' ? 'Reset the filters on the left to see every image.' : connected ? 'Bring pins in from Pinterest, add images from your computer, or keep a Pinterest pin.' : 'Add images from your computer, or keep a Pinterest pin.'}</span></div>
+            <div className="sv-mm-e"><b>{q !== '' || filter !== 'all' ? 'No images match these filters.' : 'This board is empty.'}</b><span>{q !== '' || filter !== 'all' ? 'Reset the filters on the left to see every image.' : 'Add images from your computer, keep a Pinterest pin, or show a Pinterest board below.'}</span></div>
           ) : (
             <div className="sv-mbm" data-testid="mb-pins">
               {pins.map((p) => (
                 <figure key={p.id} className={`sv-mbpn${sel === p.id ? ' sv-sel' : ''}`} data-pin={p.id} data-testid="mb-pin" onClick={() => setSel(p.id)}>
+                  {isEmbedded(p) ? (
+                    // Drawn by Pinterest: nothing laid over it (Pinterest's rules), its actions underneath.
+                    <div className="sv-mbpn-i sv-mbpn-pi" data-testid="mb-pin-embedded">
+                      <PinImage pin={p} mode="embed" />
+                    </div>
+                  ) : (
                   <div className="sv-mbpn-i" style={{ aspectRatio: `1 / ${shapeOf(p.id)}` }}>
                     <PinImage pin={p} />
                     <div className="sv-mbp-a">
@@ -322,12 +314,25 @@ function BoardPage({ board, onBack, reload, onPlan, pinterest, onBrowse }: {
                     {p.pinterestPinId === null ? null : <span className="sv-mbpn-o" data-testid="mb-pin-from-pinterest"><Glyph n="pin" s={10} /> Pinterest</span>}
                     {p.madeBy === null ? null : <span className="sv-mbpn-o" data-testid="mb-pin-generated"><Glyph n="wand" s={10} /> Generated</span>}
                   </div>
-                  <figcaption><b>{titleOf(p)}</b>{p.madeBy === null ? <small>{board.name}</small> : <small data-testid="mb-pin-made-by">Made by {p.madeBy}</small>}</figcaption>
+                  )}
+                  <figcaption><b>{titleOf(p)}</b>{p.madeBy === null ? <small>{board.name}</small> : <small data-testid="mb-pin-made-by">Made by {p.madeBy}</small>}
+                    {isEmbedded(p) ? (
+                      <span className="sv-mbpn-acts">
+                        <button type="button" className="sv-mbx sv-txt" onClick={(e) => { e.stopPropagation(); setLb(p.id); }}>Remark</button>
+                        <button type="button" className="sv-mbx sv-txt" onClick={(e) => { e.stopPropagation(); void toPlan(p); }}>Use in plan</button>
+                        <button type="button" className="sv-mbx sv-txt" onClick={(e) => { e.stopPropagation(); void removePin(p); }}>Remove</button>
+                      </span>
+                    ) : null}
+                  </figcaption>
                 </figure>
               ))}
             </div>
           )}
         </div>
+      </div>
+      <div className="sv-mbpi-sec">
+        <PinterestLinks board={board.id} canEdit buttonClass="sv-mmb sv-dk" title="From Pinterest"
+          intro="Show a Pinterest board, a profile or a single pin on this board. Pinterest draws it here, live, as it is on Pinterest." />
       </div>
       {lb === null ? null : <Lightbox board={board} pinId={lb} onMove={setLb} onClose={() => setLb(null)} reload={reload} onRemove={removePin} />}
       {adding ? <AddPin board={board} onClose={() => setAdding(false)} onAdded={async () => { setAdding(false); await reload(); say('Pin added'); }} /> : null}
@@ -380,7 +385,8 @@ function Lightbox({ board, pinId, onMove, onClose, reload, onRemove }: {
             <button type="button" className="sv-mbLb-n sv-r" aria-label="Next" style={{ transform: 'scaleX(-1)' }} onClick={() => onMove(board.items[(i + 1) % n]?.id ?? p.id)} data-testid="mb-next"><Glyph n="back" s={16} sw={2.4} /></button>
           </>
         ) : null}
-        <div className="sv-mbLb-i" title="Click to close" onClick={onClose}><PinImage pin={p} /></div>
+        {isEmbedded(p) ? <div className="sv-mbLb-i sv-mbLb-pi"><PinImage pin={p} mode="embed" /></div>
+          : <div className="sv-mbLb-i" title="Click to close" onClick={onClose}><PinImage pin={p} /></div>}
         <aside className="sv-mbLb-a">
           <small data-testid="mb-lightbox-pos">{board.name} · pin {i + 1} of {n}</small>
           <h3>{titleOf(p)}</h3>
@@ -424,7 +430,8 @@ function AddPin({ board, onClose, onAdded }: { board: Board; onClose: () => void
       <div className="sv-mbmo-c" role="dialog" aria-label="Keep a Pinterest pin" data-testid="mb-pin-dialog">
         <h3>Keep a Pinterest pin</h3>
         <label className="sv-mbf">Pinterest link<input value={url} onChange={(e) => setUrl(e.currentTarget.value)} placeholder="https://pin.it/…" data-testid="mb-pin-url" /></label>
-        <label className="sv-mbf">Its picture<input type="file" accept="image/*" onChange={(e) => setFile(e.currentTarget.files?.[0] ?? null)} /></label>
+        <label className="sv-mbf">Its picture (optional: without one, Pinterest shows the pin here)<input type="file" accept="image/*" onChange={(e) => setFile(e.currentTarget.files?.[0] ?? null)} /></label>
+        {/^https?:\/\/(www\.)?pin\.it\//i.test(url.trim()) ? <p className="sv-mut" data-testid="mb-pin-short">A pin.it link can be kept, but Pinterest can only show it here from its full address: open it, then copy the pinterest.com address.</p> : null}
         <label className="sv-mbf">Title<input value={caption} maxLength={200} onChange={(e) => setCaption(e.currentTarget.value)} /></label>
         <label className="sv-mb-ck"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.currentTarget.checked)} data-testid="mb-pin-consent" /> The picture belongs to its creator on Pinterest; I keep it as an internal reference.</label>
         {error === null ? null : <p className="sv-mb-err" role="alert">{error}</p>}

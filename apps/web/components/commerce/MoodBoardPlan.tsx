@@ -26,16 +26,15 @@ import {
   api, CAST_CHOICES, composePrompt, EMPTY_FIELDS, fieldsOf, filledFields, pickedOf, PLAN_FIELD_MAX, PLAN_FIELDS, savePlan, titleOf,
   type Board, type Generation, type ImageService, type Pin, type Plan, type PlanFields, type PlanKey,
 } from '../../lib/mood-board';
+import { ReferenceMark } from '../ReferencePictures';
 import { ServerImage } from '../ServerMedia';
 import { say } from './Dialogs';
 import { Glyph } from './glyphs';
+import { PinImage } from './PinImage';
 
 const MAX_PROMPT = 8000;
 const OTHER = '__other';
 
-function PinImage({ pin }: { pin: Pin }): React.ReactElement {
-  return pin.fileId === null ? <span className="sv-mbe">No picture yet</span> : <ServerImage fileId={pin.fileId} alt={titleOf(pin)} />;
-}
 
 type SaveState = { kind: 'saved'; at: string | null } | { kind: 'unsaved' } | { kind: 'saving' } | { kind: 'failed'; error: string };
 
@@ -403,7 +402,7 @@ function GenCard({ board, focused, service, drawn, reloadGens, reloadBoards, onP
         <div className="sv-mbgc-i" data-testid="mb-gen-images">
           {drawn.map((g) => (
             <figure key={g.id} data-generation={g.generationId} data-testid="mb-gen-image">
-              <ServerImage fileId={g.fileId} alt={`Generated picture for ${title}, made by ${g.modelLabel}`} />
+              <ServerImage fileId={g.fileId} alt={`Generated picture for ${title}, made by ${g.modelLabel}`} /><ReferenceMark />
               <small className="sv-mbgm" data-testid="mb-gen-madeby">Made by {g.modelLabel}</small>
               <figcaption>
                 {g.savedItemId === null
