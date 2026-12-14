@@ -11,6 +11,7 @@
  */
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { hrefFor } from '../lib/entities';
 
 export interface LookFor { kind: 'costume' | 'character'; id: string }
 export interface ChosenLook { costumeId: string; costumeName: string; characterId: string; characterName: string; projectId: string }
@@ -20,7 +21,7 @@ type Read = { state: 'reading' } | { state: 'unread'; why: string } | { state: '
 
 /** Look review, opened on this look. */
 export const lookReviewHref = (l: ChosenLook): string =>
-  `/projects/${encodeURIComponent(l.projectId)}/looks?character=${encodeURIComponent(l.characterId)}&look=${encodeURIComponent(l.costumeId)}`;
+  hrefFor('production', l.projectId, { view: 'looks', query: { character: l.characterId, look: l.costumeId } });
 
 const chosenOf = (c: CharacterRead, costumeId: string): ChosenLook | null => {
   const look = c.costumes.find((x) => x.id === costumeId);
@@ -74,7 +75,7 @@ export function ImageWorkspaceLook({ target, chosen, onChoose }: {
               <h3 className="iws__title">For <span data-testid="iws-for-character">{read.character.canonicalName}</span></h3>
               {read.character.costumes.length === 0 ? (
                 <p className="know__hint" data-testid="iws-for-no-looks">
-                  {read.character.canonicalName} has no looks yet. Add one on <Link href={`/characters/${read.character.id}`}>their page</Link>, then attach a picture to it here.
+                  {read.character.canonicalName} has no looks yet. Add one on <Link href={hrefFor('character', read.character.id)}>their page</Link>, then attach a picture to it here.
                 </p>
               ) : (
                 <label className="iws__for-pick">
