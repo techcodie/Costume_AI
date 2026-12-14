@@ -11,8 +11,9 @@
  *   GET    /v1/site/page-cards                the saved designs, and nothing else
  *
  * The database checks every key and value (app.page_card_design_check),
- * his Sections included (0218: app.page_card_sections_check); the admin
- * routes need the Content module, as Menus and pages do.
+ * his Sections included (0218: app.page_card_sections_check) and his
+ * per-part editing (0219: app.page_card_parts_check); the admin routes need
+ * the Content module, as Menus and pages do.
  */
 import type { FastifyInstance } from 'fastify';
 import type postgres from 'postgres';
@@ -21,8 +22,8 @@ import type { OrgRouteWrapper } from '../app.js';
 import { cms, cmsJson, isReply } from './cms.js';
 
 const PAGES = new Set(['shop', 'merch', 'ds', 'market', 'fl']);
-/** The longest a design may be, sections included; 0218 refuses past the same length. */
-const MAX_DESIGN = 32000;
+/** The longest a design may be, sections and one card's own words included; 0219 refuses past the same length. */
+const MAX_DESIGN = 64000;
 
 export function registerCmsPageCards(app: FastifyInstance, orgRoute: OrgRouteWrapper, sql: postgres.Sql): void {
   app.get('/v1/admin/cms/page-cards', orgRoute(async ({ tx, request, reply }) => {

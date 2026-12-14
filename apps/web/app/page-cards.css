@@ -115,3 +115,15 @@
 .pcs-imgph{border:2px dashed #cfcfe0;border-radius:12px;display:grid;place-items:center;font:500 11px Inter,system-ui,sans-serif;color:#999;margin:4px 0}
 .pcs-db{box-shadow:0 -3px 0 #6a4fd0}
 .pcs-da{box-shadow:0 3px 0 #6a4fd0}
+
+/* ── His per-part editing (0219; components/site/CardParts.tsx) ──
+   Each part's own look and switch are rules PageCards writes for the design
+   (lib/page-cards.ts partsCss). These are the parts' frame: his icon picture,
+   a picture that fills its button, his letter T, and in the CMS stage the
+   dashed outline a part shows under the pointer (the chosen one is solid). */
+.pcp{display:contents}
+.pcd .pcp-ui{display:inline-block;vertical-align:middle;object-fit:contain;max-width:100%;max-height:100%;flex:none}
+.pcd .pcp-cov{display:block;width:100%!important;height:100%!important;object-fit:cover!important;border-radius:inherit}
+.pcd .pcp-t{font-family:Georgia,serif;font-weight:700;line-height:1;font-style:normal}
+.pcd[data-pcd-parts="edit"] [data-part]{cursor:pointer;outline:1.5px dashed transparent;outline-offset:2px;transition:outline-color .1s}
+.pcd[data-pcd-parts="edit"] [data-part]:hover{outline-color:rgba(106,79,208,.7)}

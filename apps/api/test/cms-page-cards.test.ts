@@ -16,7 +16,15 @@
  *     could not draw is refused with nothing kept: a band the page's card does
  *     not have, a band twice, an id made from a name, one id twice, more than
  *     eight sections or twelve things, a thing he does not offer, text past
- *     its length, a picture the CMS did not store, a value past his slider.
+ *     its length, a picture the CMS did not store, a value past his slider;
+ *   - his per-part editing (0219) is kept and read back whole: a part's look,
+ *     words for every card, an icon from his list or a stored picture, the
+ *     rating's place and look, and one card's own words by its record's id;
+ *     and each shape a card could not draw is refused with the database's own
+ *     reason and nothing kept: a part the card does not have, a decoration
+ *     given a font, words for a part that is the record's own fact, words for
+ *     a Marketplace card, a rating on a card that has none, an icon that is
+ *     both a library icon and a picture, more than 60 cards' own words.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
@@ -178,6 +186,82 @@ describe("a card's sections (0218)", () => {
     ['sections that are not an object', 'shop', ['photo'], 'Those sections could not be kept.'],
   ])('refuses %s, saying why, and keeps nothing', async (_what, page, sec, why) => {
     const r = await as('boss', 'PUT', `/v1/admin/cms/page-cards/${page}`, { design: { sec } });
+    expect(r.statusCode, r.body).toBe(400);
+    expect((r.json() as { error: string }).error).toBe(why);
+    expect(await site()).toEqual({});
+  });
+});
+
+describe("a card's parts (0219)", () => {
+  afterAll(async () => { await owner`delete from cms_page_card_designs`; });
+  const PIC = `/api/cms-image/${'b'.repeat(64)}`;
+
+  it('keeps every part setting whole and the site reads them back as saved', async () => {
+    const design = {
+      el: { title: { f: 'Georgia', col: '#aa0000', sz: 22, b: true, i: true, u: false }, save: { col: '#ffffff', rad: 12, tr: true } },
+      tx: { mtm: 'Made for you', pill: 'maker' },
+      ico: { save: { lib: 'heart', sz: 20, cover: false }, city: { img: PIC, sz: 14 } },
+      pos: { rating: 'seller' }, rt: { stars: true, num: false, cnt: true, sc: '#f5a524', ss: 15 },
+      card: { '6b0c3d7e-1f2a-4b5c-8d9e-0a1b2c3d4e5f': { title: 'Silk stole, hand loomed' } },
+      hide: ['rating', 'new', 'maker'],
+    };
+    const r = await as('boss', 'PUT', '/v1/admin/cms/page-cards/shop', { design });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(await site()).toEqual({ shop: design });
+    const gigs = { tx: { wa: 'Apply here', port: 'Our work' }, card: { 'gig-1': { title: 'Tailor for a period film', desc: 'Two weeks in Pune' } }, ico: { save: { img: PIC, cover: true } } };
+    expect((await as('boss', 'PUT', '/v1/admin/cms/page-cards/fl', { design: gigs })).statusCode).toBe(200);
+    expect((await site())['fl']).toEqual(gigs);
+    const market = { el: { title: { col: '#112233' }, cart: { rad: 0 } }, ico: { cart: { lib: 'truck' } }, hide: ['sname', 'unit'] };
+    expect((await as('boss', 'PUT', '/v1/admin/cms/page-cards/market', { design: market })).statusCode).toBe(200);
+    expect((await site())['market']).toEqual(market);
+    await owner`delete from cms_page_card_designs`;
+  });
+
+  it('keeps a design of 60 cards\' own words, the most it takes', async () => {
+    const card = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`own.${String(i).padStart(3, '0')}`, { title: 't'.repeat(200) }]));
+    const r = await as('boss', 'PUT', '/v1/admin/cms/page-cards/ds', { design: { card } });
+    expect(r.statusCode, r.body).toBe(200);
+    await owner`delete from cms_page_card_designs`;
+  });
+
+  it.each([
+    ['a part the Shop card does not have', 'shop', { el: { stats: { col: '#000000' } } }, 'That part is not on this page\'s card.'],
+    ['the Marketplace card\'s seller name on the Shop', 'shop', { el: { sname: { col: '#000000' } } }, 'That part is not on this page\'s card.'],
+    ['a decoration given a font', 'shop', { el: { cart: { f: 'Georgia' } } }, 'That part cannot be styled that way.'],
+    ['text given a fill roundness', 'fl', { el: { title: { rad: 4 } } }, 'That part cannot be styled that way.'],
+    ['a part colour that is not #rrggbb', 'merch', { el: { title: { col: 'red' } } }, 'A colour is #rrggbb.'],
+    ['a text size past his slider', 'shop', { el: { title: { sz: 41 } } }, 'Text size is 9 to 40.'],
+    ['a roundness past his slider', 'market', { el: { buy: { rad: 41 } } }, 'Corner roundness is 0 to 40.'],
+    ['a switch that is not on or off', 'shop', { el: { title: { b: 'yes' } } }, 'That is a switch: on or off.'],
+    ['a font he does not offer', 'ds', { el: { title: { f: 'Comic Sans' } } }, 'Pick one of the card fonts.'],
+    ['a look that is not an object', 'shop', { el: { title: '#000000' } }, 'That part\'s look could not be kept.'],
+    ['words for a part that is the record\'s own fact', 'shop', { tx: { price: '₹1' } }, 'That part\'s words are not set for every card.'],
+    ['words for every Marketplace card', 'market', { tx: { badge: 'For hire' } }, 'That part\'s words are not set for every card.'],
+    ['words of nothing but space', 'fl', { tx: { wa: '   ' } }, 'A part\'s words are 1 to 60 characters.'],
+    ['words past 60 characters', 'shop', { tx: { mtm: 'm'.repeat(61) } }, 'A part\'s words are 1 to 60 characters.'],
+    ['an icon on a part that has none', 'shop', { ico: { title: { lib: 'star' } } }, 'That part has no icon.'],
+    ['an icon he does not offer', 'shop', { ico: { save: { lib: 'skull' } } }, 'Pick one of the icons.'],
+    ['an icon that is a library icon and a picture', 'market', { ico: { cart: { lib: 'cart', img: PIC } } }, 'An icon is one from the list or a picture, not both.'],
+    ['an icon picture the CMS did not store', 'fl', { ico: { wa: { img: 'https://elsewhere.example/i.png' } } }, 'A picture must be one stored in the CMS.'],
+    ['an icon size past his slider', 'shop', { ico: { cart: { sz: 49 } } }, 'Icon size is 10 to 48.'],
+    ['a picture filling a part that is not a button', 'shop', { ico: { city: { img: PIC, cover: true } } }, 'Only a button\'s picture can fill it.'],
+    ['an icon setting he does not have', 'shop', { ico: { cart: { spin: true } } }, 'That icon could not be kept.'],
+    ['a rating on the Marketplace card', 'market', { pos: { rating: 'end' } }, 'This page\'s card has no rating.'],
+    ['a rating look on a gig card', 'fl', { rt: { stars: true } }, 'This page\'s card has no rating.'],
+    ['a rating place another card has', 'merch', { pos: { rating: 'seller' } }, 'The rating goes in one of its places on the card.'],
+    ['a place for something that is not the rating', 'shop', { pos: { badge: 'end' } }, 'The rating goes in one of its places on the card.'],
+    ['a star size past his slider', 'ds', { rt: { ss: 27 } }, 'Star size is 10 to 26.'],
+    ['a star colour that is not #rrggbb', 'shop', { rt: { sc: 'gold' } }, 'A colour is #rrggbb.'],
+    ['a rating setting he does not have', 'shop', { rt: { half: true } }, 'That rating setting could not be kept.'],
+    ['one card\'s words for the record\'s own price', 'shop', { card: { 'p-1': { price: '₹1' } } }, 'That part\'s words are not changed card by card.'],
+    ['one card\'s words on the Marketplace', 'market', { card: { 'own.1': { title: 'Renamed' } } }, 'That part\'s words are not changed card by card.'],
+    ['a card that is not a record\'s id', 'shop', { card: { 'p 1; drop': { title: 'x' } } }, 'That is not a card on this page.'],
+    ['one card\'s words of nothing but space', 'fl', { card: { 'gig-1': { desc: ' ' } } }, 'A card\'s own words are 1 to 200 characters.'],
+    ['one card\'s words past 200 characters', 'ds', { card: { 'd-1': { title: 't'.repeat(201) } } }, 'A card\'s own words are 1 to 200 characters.'],
+    ['61 cards\' own words', 'merch', { card: Object.fromEntries(Array.from({ length: 61 }, (_, i) => [`m-${i}`, { title: 'x' }])) }, 'A card\'s own words are kept for at most 60 cards.'],
+    ['a part hidden that the card does not have', 'fl', { hide: ['rating'] }, 'That part is not on this page\'s card.'],
+  ])('refuses %s, saying why, and keeps nothing', async (_what, page, design, why) => {
+    const r = await as('boss', 'PUT', `/v1/admin/cms/page-cards/${page}`, { design });
     expect(r.statusCode, r.body).toBe(400);
     expect((r.json() as { error: string }).error).toBe(why);
     expect(await site()).toEqual({});
