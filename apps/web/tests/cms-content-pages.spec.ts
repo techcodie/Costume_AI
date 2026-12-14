@@ -4,7 +4,7 @@
  *
  * Asserted where a user reads it: "Add content page" with his Lookbook layout
  * opens the designer on a draft built from that layout, with the title typed
- * (more than one character, CLAUDE.md) and an address made from it; the list
+ * (more than one character, the repo rule for text fields) and an address made from it; the list
  * shows it as a Lookbook draft; Publish puts it at /p/<address> for somebody
  * signed out and Unpublish takes it off; Preview draws it at a phone's width;
  * Duplicate makes a draft copy; Delete asks first and removes only the copy.

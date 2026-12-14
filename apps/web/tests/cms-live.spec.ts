@@ -5,7 +5,7 @@
  *
  * Asserted where a user reads it:
  *   - /admin/live opens the page from his sitemap, under the menu that opens
- *     it; words typed in place (more than one character, CLAUDE.md) show as
+ *     it; words typed in place (more than one character, the repo rule for text fields) show as
  *     unsaved changes, Discard puts the saved words back, Undo takes back the
  *     last field typed in, Publish puts the rest on the site; Mobile draws the
  *     page at 390 px;

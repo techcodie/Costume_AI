@@ -17,7 +17,7 @@
  * Publish; Save draft takes a published page off it.
  *
  * Blocks and their items are keyed by ids minted here and never stored
- * (CLAUDE.md: a list keyed by its own content loses focus as you type; one
+ * (the repo rule: a list keyed by its own content loses focus as you type; one
  * keyed by place sends the wrong block's state along when it moves). The
  * selected block is held by its id, not its place.
  *

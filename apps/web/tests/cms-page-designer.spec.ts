@@ -5,7 +5,7 @@
  * Asserted where a user reads it:
  *   - blocks added from his palette land after the selected one, and Undo and
  *     Redo take a move back and forth;
- *   - typed words (more than one character, CLAUDE.md) are on the canvas as
+ *   - typed words (more than one character, the repo rule for text fields) are on the canvas as
  *     they are typed;
  *   - Tablet and Mobile draw the page at 768 and 375 px, and the page lays
  *     itself out by that width (three features across become two, then one);
