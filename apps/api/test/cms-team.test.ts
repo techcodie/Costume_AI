@@ -69,8 +69,16 @@ describe('sir’s Team management', () => {
     const v = r.json() as { members: { email: string; role: string }[]; sections: { key: string; opens: boolean }[] };
     expect(v.members.map((m) => [m.email, m.role])).toEqual([['boss@team.test', 'Super admin'], ['helper@team.test', 'Support']]);
     expect(v.sections.find((s) => s.key === 'orders')?.opens).toBe(true);
-    // His Influencers pages are Coming soon: a section with nothing behind it yet opens nothing.
-    expect(v.sections.find((s) => s.key === 'infl')?.opens).toBe(false);
+    // His Influencers pages are built (0212), so the section has routes behind it and opens them.
+    expect(v.sections.find((s) => s.key === 'infl')?.opens).toBe(true);
+    // A section with nothing behind it yet opens nothing: one added here with no route, then removed.
+    await owner`insert into cms_sections (key, label, grp, position) values ('zznoroute', 'Nothing built yet', 'Site', 999)`;
+    try {
+      const w = (await as('boss', 'GET', '/v1/admin/cms/team')).json() as { sections: { key: string; opens: boolean }[] };
+      expect(w.sections.find((s) => s.key === 'zznoroute')?.opens).toBe(false);
+    } finally {
+      await owner`delete from cms_sections where key = 'zznoroute'`;
+    }
     const counts = (await as('boss', 'GET', '/v1/admin/cms/counts')).json() as { counts: Record<string, number> };
     expect(counts.counts['team']).toBe(2);
   });

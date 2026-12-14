@@ -11130,6 +11130,128 @@ describe('sir’s 14 December Catalog management cost price (0211)', () => {
   });
 });
 
+describe('sir’s 14 December Influencers (0212)', () => {
+  const tag = (): string => Math.random().toString(36).slice(2, 10);
+  const row = (table: string, values: Record<string, unknown>) => () => sql`insert into ${sql(table)} ${sql(values as Record<string, string>)}`;
+  const person = async (): Promise<string> => (await sql<{ id: string }[]>`
+    insert into cms_influencers (name, email) values ('Vesna Petrovic', ${`v${tag()}@creators.test`}) returning id`)[0]?.id ?? '';
+  const coupon = async (): Promise<string> => (await sql<{ id: string }[]>`
+    insert into cms_coupons (code, name, kind, value, scope, commission_pct, starts_at, ends_at)
+    values (${`C${tag().toUpperCase()}`.slice(0, 20)}, 'An offer', 'pct', 20, 'Shop', 10, now(), now() + interval '1 day') returning id`)[0]?.id ?? '';
+  const order = async (): Promise<string> => (await sql<{ id: string }[]>`
+    insert into cms_orders (org_id, customer_name, source, items, amount_minor, mode, deliver_to)
+    values (${ORG}, 'Buyer', 'shop', ${sql.json([{ name: 'Kurta', qty: 1, priceMinor: 1000 }])}, 1000, 'upi', '12 Hill Road') returning id`)[0]?.id ?? '';
+  const influencer = (over: Record<string, unknown>) => row('cms_influencers', { name: 'Vesna Petrovic', email: `v${tag()}@creators.test`, ...over });
+
+  it('keeps a whole influencer, one with no application, and a NULL phone, place, niche and payout', async () => {
+    await expect(influencer({ phone: '+91 98200 11111', city: 'Mumbai', country: 'India', niche: 'Styling', payout_method: 'UPI',
+      app_campaign: 'Festive lookbook reel', app_rate_paise: 500000, app_status: 'pending', app_at: new Date() })()).resolves.toBeDefined();
+    await expect(influencer({})()).resolves.toBeDefined();
+  });
+  it.each([
+    ['cms_influencers_name_usable', { name: ' ' }],
+    ['cms_influencers_email_shape', { email: 'not an address' }],
+    ['cms_influencers_phone_shape', { phone: 'call me' }],
+    ['cms_influencers_place_usable', { city: ' ' }],
+    ['cms_influencers_place_usable', { country: '' }],
+    ['cms_influencers_niche_valid', { niche: 'Cooking' }],
+    ['cms_influencers_payout_valid', { payout_method: 'Cash' }],
+  ] as [string, Record<string, unknown>][])('%s refuses its bad value', async (name, over) => {
+    await expectCheckViolation(name, influencer(over));
+  });
+  it.each([
+    ['a campaign with no status or time', { app_campaign: 'Festive lookbook reel' }],
+    ['a status with no campaign', { app_status: 'pending', app_at: new Date() }],
+    ['a rate with no campaign', { app_rate_paise: 1000 }],
+    ['a status that is not his', { app_campaign: 'Festive lookbook reel', app_status: 'maybe', app_at: new Date() }],
+    ['a blank campaign', { app_campaign: ' ', app_status: 'pending', app_at: new Date() }],
+    ['a rate below zero', { app_campaign: 'Festive lookbook reel', app_status: 'pending', app_at: new Date(), app_rate_paise: -1 }],
+  ] as [string, Record<string, unknown>][])('cms_influencers_application_whole refuses %s', async (_, over) => {
+    await expectCheckViolation('cms_influencers_application_whole', influencer(over));
+  });
+
+  it.each([
+    ['cms_influencer_channels_platform_valid', { platform: 'MySpace' }],
+    ['cms_influencer_channels_handle_usable', { handle: ' ' }],
+    ['cms_influencer_channels_followers_range', { followers: -1 }],
+    ['cms_influencer_channels_engagement_range', { engagement: 100.5 }],
+  ] as [string, Record<string, unknown>][])('%s refuses its bad channel', async (name, over) => {
+    const id = await person();
+    await expect(row('cms_influencer_channels', { influencer_id: id, platform: 'Instagram', handle: '@vesna', followers: 1000, engagement: 4.5 })()).resolves.toBeDefined();
+    await expectCheckViolation(name, row('cms_influencer_channels', { influencer_id: id, platform: 'YouTube', handle: 'vesna', followers: 10, engagement: 1, ...over }));
+  });
+
+  const script = (over: Record<string, unknown>) => row('cms_influencer_scripts', { title: 'Festive lookbook reel', format: 'Instagram reel', ...over });
+  it('keeps a script with no campaign, date or words', async () => {
+    await expect(script({})()).resolves.toBeDefined();
+  });
+  it.each([
+    ['cms_influencer_scripts_title_usable', { title: '' }],
+    ['cms_influencer_scripts_campaign_usable', { campaign: ' ' }],
+    ['cms_influencer_scripts_format_valid', { format: 'Podcast' }],
+    ['cms_influencer_scripts_body_bounded', { body: 'x'.repeat(20001) }],
+    ['cms_influencer_scripts_images_list', { images: '{"sha": "a"}' }],
+  ] as [string, Record<string, unknown>][])('%s refuses its bad script', async (name, over) => {
+    await expectCheckViolation(name, script(over));
+  });
+
+  const brief = (over: Record<string, unknown>) => row('cms_influencer_briefs', { subject: 'Creator brief', message: '', script_ids: `{${crypto.randomUUID()}}`,
+    scripts: 'Festive lookbook reel', payout: 'Fixed fee ₹8,000', terms: 'Net 15 after posting', whatsapp: false, sample: 'Hi', ...over });
+  it('keeps a brief with one script', async () => {
+    await expect(brief({})()).resolves.toBeDefined();
+  });
+  it.each([
+    ['cms_influencer_briefs_subject_usable', { subject: ' ' }],
+    ['cms_influencer_briefs_text_bounded', { payout: ' ' }],
+    ['cms_influencer_briefs_text_bounded', { terms: '' }],
+    ['cms_influencer_briefs_has_scripts', { script_ids: '{}' }],
+  ] as [string, Record<string, unknown>][])('%s refuses its bad brief', async (name, over) => {
+    await expectCheckViolation(name, brief(over));
+  });
+
+  const couponRow = (over: Record<string, unknown>) => row('cms_coupons', { code: `C${tag().toUpperCase()}`.slice(0, 20), name: 'An offer', kind: 'pct', value: 20,
+    scope: 'Shop', commission_pct: 10, starts_at: new Date(Date.now() - 1000), ends_at: new Date(Date.now() + 86400000), ...over });
+  it('keeps a percentage and a flat coupon', async () => {
+    await expect(couponRow({})()).resolves.toBeDefined();
+    await expect(couponRow({ kind: 'flat', value: 500, min_order: 2999, use_limit: 300 })()).resolves.toBeDefined();
+  });
+  it.each([
+    ['cms_coupons_code_shape', { code: 'lower' }],
+    ['cms_coupons_code_shape', { code: 'AB' }],
+    ['cms_coupons_name_usable', { name: ' ' }],
+    ['cms_coupons_kind_valid', { kind: 'bogo' }],
+    ['cms_coupons_value_range', { value: 101 }],
+    ['cms_coupons_value_range', { kind: 'flat', value: 0 }],
+    ['cms_coupons_limits_range', { min_order: -1 }],
+    ['cms_coupons_limits_range', { use_limit: -1 }],
+    ['cms_coupons_scope_valid', { scope: 'Everything' }],
+    ['cms_coupons_commission_range', { commission_pct: 100.5 }],
+    ['cms_coupons_ends_after_start', { ends_at: new Date(Date.now() - 2000) }],
+  ] as [string, Record<string, unknown>][])('%s refuses its bad coupon', async (name, over) => {
+    await expectCheckViolation(name, couponRow(over));
+  });
+
+  it('cms_coupon_influencers_code_shape refuses a code with a space', async () => {
+    const [c, p] = [await coupon(), await person()];
+    await expectCheckViolation('cms_coupon_influencers_code_shape', row('cms_coupon_influencers', { coupon_id: c, influencer_id: p, code: 'STYLE 20' }));
+  });
+  it('cms_coupon_orders refuses a bad code and a discount below zero; a coupon on an order is kept', async () => {
+    const [c, o1, o2, o3] = [await coupon(), await order(), await order(), await order()];
+    await expectCheckViolation('cms_coupon_orders_code_shape', row('cms_coupon_orders', { order_id: o1, coupon_id: c, code: 'style20', discount_minor: 0 }));
+    await expectCheckViolation('cms_coupon_orders_discount_range', row('cms_coupon_orders', { order_id: o2, coupon_id: c, code: 'STYLE20', discount_minor: -1 }));
+    await row('cms_coupon_orders', { order_id: o3, coupon_id: c, code: 'STYLE20', discount_minor: 100 })();
+    await expect(sql`delete from cms_coupons where id = ${c}`).rejects.toMatchObject({ constraint_name: 'cms_coupon_orders_coupon_fk' });
+  });
+  it.each([
+    ['cms_influencer_payouts_amount_range', { amount_minor: 0 }],
+    ['cms_influencer_payouts_method_valid', { method: 'Cash' }],
+  ] as [string, Record<string, unknown>][])('%s refuses its bad payment', async (name, over) => {
+    const p = await person();
+    await expect(row('cms_influencer_payouts', { influencer_id: p, amount_minor: 100 })()).resolves.toBeDefined();
+    await expectCheckViolation(name, row('cms_influencer_payouts', { influencer_id: p, amount_minor: 100, method: 'UPI', ...over }));
+  });
+});
+
 describe('sir’s CMS, commerce and growth (0168)', () => {
   const tag = (): string => Math.random().toString(36).slice(2, 10);
   const brandId = async (): Promise<string> => (await sql<{ id: string }[]>`
@@ -16045,6 +16167,23 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        * is FALSE, never UNKNOWN. One refusal test each above.
        */
       'cms_catalog_costs_place_valid', 'cms_catalog_costs_names_its_item', 'cms_catalog_costs_cost_range',
+      /*
+       * 0212 · his Influencers group. Every CHECK decides NULL first: a NOT NULL column is tested IS NOT NULL before it
+       * is compared, and a nullable one (phone, city, country, niche, payout method, a script's campaign, a payment's
+       * method) has its own `IS NULL OR` arm. `application_whole` is all four application columns NULL, or each IS NOT
+       * NULL before its comparison, so a part-application is FALSE, never UNKNOWN. A refusal test each above.
+       */
+      'cms_influencers_name_usable', 'cms_influencers_email_shape', 'cms_influencers_phone_shape', 'cms_influencers_place_usable',
+      'cms_influencers_niche_valid', 'cms_influencers_payout_valid', 'cms_influencers_application_whole',
+      'cms_influencer_channels_platform_valid', 'cms_influencer_channels_handle_usable', 'cms_influencer_channels_followers_range',
+      'cms_influencer_channels_engagement_range',
+      'cms_influencer_scripts_title_usable', 'cms_influencer_scripts_campaign_usable', 'cms_influencer_scripts_format_valid',
+      'cms_influencer_scripts_body_bounded', 'cms_influencer_scripts_images_list',
+      'cms_influencer_briefs_subject_usable', 'cms_influencer_briefs_text_bounded', 'cms_influencer_briefs_has_scripts',
+      'cms_coupons_code_shape', 'cms_coupons_name_usable', 'cms_coupons_kind_valid', 'cms_coupons_value_range', 'cms_coupons_limits_range',
+      'cms_coupons_scope_valid', 'cms_coupons_commission_range', 'cms_coupons_ends_after_start',
+      'cms_coupon_influencers_code_shape', 'cms_coupon_orders_code_shape', 'cms_coupon_orders_discount_range',
+      'cms_influencer_payouts_amount_range', 'cms_influencer_payouts_method_valid',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

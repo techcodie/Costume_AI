@@ -7548,6 +7548,121 @@ export const cmsCatalogCosts = pgTable('cms_catalog_costs', {
   check('cms_catalog_costs_cost_range', sql`${t.costPaise} is not null and ${t.costPaise} >= 0 and ${t.costPaise} <= 1000000000`),
 ]);
 
+/** 0212 · sir's Influencers group: a creator the team works with, and the campaign they applied to. Functions only; the CHECKs are 0212's. */
+export const cmsInfluencers = pgTable('cms_influencers', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  num: integer('num').notNull().generatedAlwaysAsIdentity({ startWith: 8001 }),
+  name: text('name').notNull(),
+  email: text('email').notNull(),
+  phone: text('phone'),
+  city: text('city'),
+  country: text('country'),
+  niche: text('niche'),
+  payoutMethod: text('payout_method'),
+  verified: boolean('verified').notNull().default(false),
+  appCampaign: text('app_campaign'),
+  appRatePaise: bigint('app_rate_paise', { mode: 'number' }),
+  appStatus: text('app_status'),
+  appAt: timestamp('app_at', { withTimezone: true }),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0212 · an influencer's channels, as the team typed them. */
+export const cmsInfluencerChannels = pgTable('cms_influencer_channels', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  influencerId: uuid('influencer_id').notNull().references(() => cmsInfluencers.id, { onDelete: 'cascade' }),
+  platform: text('platform').notNull(),
+  handle: text('handle').notNull(),
+  followers: integer('followers').notNull(),
+  engagement: numeric('engagement', { precision: 4, scale: 1 }).notNull(),
+}, (t) => [uniqueIndex('cms_influencer_channels_one_each').on(t.influencerId, t.platform)]);
+
+/** 0212 · his influencer scripts. */
+export const cmsInfluencerScripts = pgTable('cms_influencer_scripts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  title: text('title').notNull(),
+  campaign: text('campaign'),
+  format: text('format').notNull(),
+  postBy: date('post_by'),
+  body: text('body').notNull().default(''),
+  images: jsonb('images').notNull().default(sql`'[]'::jsonb`),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0212 · one Send: the brief as it was offered. */
+export const cmsInfluencerBriefs = pgTable('cms_influencer_briefs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  subject: text('subject').notNull(),
+  message: text('message').notNull(),
+  scriptIds: uuid('script_ids').array().notNull(),
+  scripts: text('scripts').notNull(),
+  payout: text('payout').notNull(),
+  terms: text('terms').notNull(),
+  couponCode: text('coupon_code'),
+  whatsapp: boolean('whatsapp').notNull(),
+  sample: text('sample').notNull(),
+  sentBy: uuid('sent_by').references(() => users.id, { onDelete: 'set null' }),
+  sentAt: timestamp('sent_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0212 · who a brief went to. */
+export const cmsInfluencerBriefRecipients = pgTable('cms_influencer_brief_recipients', {
+  briefId: uuid('brief_id').notNull().references(() => cmsInfluencerBriefs.id, { onDelete: 'cascade' }),
+  influencerId: uuid('influencer_id').notNull().references(() => cmsInfluencers.id, { onDelete: 'cascade' }),
+  email: text('email').notNull(),
+}, (t) => [primaryKey({ name: 'cms_influencer_brief_recipients_pk', columns: [t.briefId, t.influencerId] })]);
+
+/** 0212 · his influencer coupons. */
+export const cmsCoupons = pgTable('cms_coupons', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  code: text('code').notNull(),
+  name: text('name').notNull(),
+  kind: text('kind').notNull(),
+  value: integer('value').notNull(),
+  minOrder: integer('min_order').notNull().default(0),
+  useLimit: integer('use_limit').notNull().default(0),
+  scope: text('scope').notNull(),
+  commissionPct: numeric('commission_pct', { precision: 4, scale: 1 }).notNull(),
+  personal: boolean('personal').notNull().default(false),
+  paused: boolean('paused').notNull().default(false),
+  startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+  endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex('cms_coupons_code_key').on(t.code)]);
+
+/** 0212 · who a coupon is given to, with the code they share. */
+export const cmsCouponInfluencers = pgTable('cms_coupon_influencers', {
+  couponId: uuid('coupon_id').notNull().references(() => cmsCoupons.id, { onDelete: 'cascade' }),
+  influencerId: uuid('influencer_id').notNull().references(() => cmsInfluencers.id, { onDelete: 'cascade' }),
+  code: text('code').notNull(),
+}, (t) => [primaryKey({ name: 'cms_coupon_influencers_pk', columns: [t.couponId, t.influencerId] })]);
+
+/** 0212 · an order that carried a coupon. Checkout does not take a coupon yet, so nothing writes one today. */
+export const cmsCouponOrders = pgTable('cms_coupon_orders', {
+  orderId: uuid('order_id').primaryKey().references(() => cmsOrders.id, { onDelete: 'cascade' }),
+  couponId: uuid('coupon_id').notNull().references(() => cmsCoupons.id, { onDelete: 'restrict' }),
+  influencerId: uuid('influencer_id').references(() => cmsInfluencers.id, { onDelete: 'set null' }),
+  code: text('code').notNull(),
+  discountMinor: bigint('discount_minor', { mode: 'number' }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0212 · his Mark paid: one row per commission payment. */
+export const cmsInfluencerPayouts = pgTable('cms_influencer_payouts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  influencerId: uuid('influencer_id').notNull().references(() => cmsInfluencers.id, { onDelete: 'restrict' }),
+  amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+  method: text('method'),
+  paidBy: uuid('paid_by').references(() => users.id, { onDelete: 'set null' }),
+  paidAt: timestamp('paid_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** 0169 · sir's pages: his six section types, Published or Draft, shown at /p/<slug>. Functions only. */
 export const cmsPages = pgTable('cms_pages', {
   id: uuid('id').primaryKey().defaultRandom(),

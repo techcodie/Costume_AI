@@ -235,6 +235,10 @@ describe('the enforcement flags themselves', () => {
       cms_sections: 'key', cms_section_routes: 'route', cms_team_profiles: 'email',
       // 0211 · Catalog management: the team's cost price.
       cms_catalog_costs: 'place',
+      // 0212 · his Influencers group.
+      cms_influencers: 'email', cms_influencer_channels: 'platform', cms_influencer_scripts: 'format', cms_influencer_briefs: 'subject',
+      cms_influencer_brief_recipients: 'email', cms_coupons: 'code', cms_coupon_influencers: 'code', cms_coupon_orders: 'code',
+      cms_influencer_payouts: 'method',
       // 0169 · the site: menus, pages, Consult us banners, announcements.
       cms_menu_items: 'menu', cms_pages: 'status', cms_banners: 'page', cms_notices: 'kind',
     };
