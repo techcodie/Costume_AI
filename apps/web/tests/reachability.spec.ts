@@ -476,6 +476,13 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/leads',
   '/wishlist',
   '/designer/mou',
+  /* Sir's 14 December CMS (docs/cms.md): Registrations, Scripts, Subscriptions, an order and its invoice, Team
+     management, Catalog management and the Influencers group. The admin layout shows the sign-in panel before
+     any of them loads, so an order page with no order in its query refuses like the rest. */
+  '/admin/regs', '/admin/regbrand', '/admin/regfree', '/admin/reghouse', '/admin/reginsta', '/admin/regtail',
+  '/admin/rcast', '/admin/rcd', '/admin/rcrew', '/admin/rdir', '/admin/rph', '/admin/rstu',
+  '/admin/scripts', '/admin/subs', '/admin/orderview', '/admin/invoice', '/admin/team', '/admin/teamedit',
+  '/admin/catalog', '/admin/infl', '/admin/inscr', '/admin/incp', '/admin/incv',
 ];
 
 /*
