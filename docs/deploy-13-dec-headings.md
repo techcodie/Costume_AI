@@ -1,5 +1,7 @@
 # Putting the repeated-heading fix on the live site (costumedesigner.live)
 
+**Superseded: do not run this one.** Run `deploy-14-dec.md` instead. It starts from the same live site, `(#84)`, and carries PR #85 with everything merged after it.
+
 For the deploy after `deploy-13-dec-editors.md`. It takes the live site from `(#84)` to the main that holds PR #85. **No migration, no new package and no new setting.**
 
 What goes live:
