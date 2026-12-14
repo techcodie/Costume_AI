@@ -18,9 +18,14 @@
  * band's panel; and his "Add a section". Saved with the design, the bands are
  * what the page draws (components/site/CardSections.tsx).
  *
- * Not built, and said on screen: changing one part of one card (its own
- * words, font or icon), the Customise options tiles, and his rating
- * placement. These tools change every card of the page at once.
+ * His per-part editing (0219; CardPartTools.tsx): "Click any part of the
+ * card", on the stage or in the list of parts; the part's panel (its words for
+ * every card or for this card only, or where they are changed instead; its
+ * look; its icon; Show this part; Reset this part); and his rating's place and
+ * look, with the sentence saying why no card draws a rating. Saved with the
+ * design, the parts are what the page draws (components/site/CardParts.tsx).
+ *
+ * Not built: his Customise options tiles, which no real card here has.
  */
 import { useMemo, useState } from 'react';
 
@@ -36,9 +41,11 @@ import { DesignLibrary } from '../../our-content/DesignLibrary';
 import type { PublicDesign, PublicMerch } from '../content';
 import { PageCards } from '../../site/PageCards';
 import type { SectionEdit } from '../../site/CardSections';
+import type { PartEdit } from '../../site/CardParts';
 import { AddSection, SectionList, SectionPanel } from './CardSectionTools';
+import { PartPanel, PartPicker } from './CardPartTools';
 import {
-  addSection, asDesign, CARD_FONTS, CARD_PAGES, CARD_PARTS, CARD_SIZES, deleteSection, editBlocks, moveBand, PAGE_LOOK, placeBand, renameBand, resetBand,
+  addSection, asDesign, CARD_FONTS, CARD_PAGES, CARD_SIZES, deleteSection, editBlocks, moveBand, PAGE_LOOK, partRows, placeBand, renameBand, resetBand,
   resolveSections, styleBand, toggleBand, type CardPage, type CardSections, type PageCardDesign, type SecBlockKind,
 } from '../../../lib/page-cards';
 
@@ -56,6 +63,12 @@ function named(r: CardRecords, k: CardPage): { id: string; name: string }[] {
   if (k === 'ds') return (r.ds ?? []).map((p) => ({ id: p.id, name: p.title }));
   if (k === 'market') return (r.market ?? []).map((p) => ({ id: p.key, name: p.title }));
   return (r.fl ?? []).map((g) => ({ id: g.id, name: g.title }));
+}
+
+/** A record's own words for one of its card's `f` parts: what the card shows when nothing is typed for it. */
+function ownWords(r: CardRecords, k: CardPage, id: string, part: string): string {
+  if (k === 'fl' && part === 'desc') return (r.fl ?? []).find((g) => g.id === id)?.note ?? '';
+  return part === 'title' ? named(r, k).find((x) => x.id === id)?.name ?? '' : '';
 }
 
 /** The page's own card component, for the records whose ids are given, inside that page's own grid. */
@@ -84,6 +97,7 @@ export function ProfileCards({ records }: { records: CardRecords }): React.React
   const [busy, setBusy] = useState(false);
   const [secMode, setSecMode] = useState<Partial<Record<CardPage, boolean>>>({});
   const [secSel, setSecSel] = useState<Partial<Record<CardPage, string | null>>>({});
+  const [partSel, setPartSel] = useState<Partial<Record<CardPage, { k: string; type: boolean } | null>>>({});
 
   const stored = (p: CardPage): PageCardDesign => (saved.state === 'ok' ? asDesign(p, saved.value.designs[p]?.design) ?? {} : {});
   const d: PageCardDesign = edits[k] ?? stored(k);
@@ -105,7 +119,14 @@ export function ProfileCards({ records }: { records: CardRecords }): React.React
   const bandIds = resolveSections(k, d.sec).ids;
   const selected = secSel[k] ?? null;
   const shownSel = selected !== null && bandIds.includes(selected) ? selected : null;
-  const select = (id: string | null): void => setSecSel({ ...secSel, [k]: id });
+  // A band and a part are never both chosen: choosing one lets the other go, as his file does.
+  const select = (id: string | null): void => { setSecSel({ ...secSel, [k]: id }); if (id !== null) setPartSel({ ...partSel, [k]: null }); };
+  const part = partSel[k] ?? null;
+  const pickPart = (key: string | null, type = false): void => {
+    setPartSel({ ...partSel, [k]: key === null ? null : { k: key, type } });
+    if (key !== null) setSecSel({ ...secSel, [k]: null });
+  };
+  const parts: PartEdit = { selected: part?.k ?? null, select: (key, type) => pickPart(key, type) };
   const sectionsOn = secMode[k] === true;
   const openAdd = (after: string): void => {
     open(<AddSection page={k} sec={d.sec} after={after} onAdd={(name: string, at: string, first: SecBlockKind) => {
@@ -124,6 +145,15 @@ export function ProfileCards({ records }: { records: CardRecords }): React.React
     toggle: (id) => setSec(toggleBand(sec, id)),
     addAfter: openAdd,
   } : undefined;
+
+  const choosePart = part === null ? (
+    <div className={cx('pk2-s w')}><PartPicker page={k} d={d} onPick={(key) => pickPart(key)} /></div>
+  ) : (
+    <div className={cx('pk2-s w')}>
+      <PartPanel key={`${k}:${part.k}:${shownId ?? ''}`} page={k} d={d} k={part.k} id={shownId} own={shownId === null ? '' : ownWords(records, k, shownId, part.k)} type={part.type}
+        onChange={(next) => setEdits({ ...edits, [k]: next })} onDone={() => pickPart(null)} />
+    </div>
+  );
 
   const save = async (): Promise<void> => {
     setBusy(true);
@@ -161,7 +191,7 @@ export function ProfileCards({ records }: { records: CardRecords }): React.React
         <div className={cx('pk2-st')}>
           <label className={cx('fl')} htmlFor="pksel">Card shown here</label>
           {list.length === 0 ? <p className={cx('sub')} data-testid="pk-empty">{records[k] === null ? `The ${page?.page ?? ''} page could not be read, so there is no card to show.` : `The ${page?.page ?? ''} page has no cards yet, so there is none to show here.`}</p> : (
-            <select id="pksel" value={shownId ?? ''} onChange={(e) => setPick({ ...pick, [k]: e.target.value })} data-testid="pk-pick">
+            <select id="pksel" value={shownId ?? ''} onChange={(e) => { setPick({ ...pick, [k]: e.target.value }); pickPart(null); }} data-testid="pk-pick">
               {list.slice(0, 30).map((x) => <option key={x.id} value={x.id}>{x.name.slice(0, 60)}</option>)}
             </select>
           )}
@@ -173,20 +203,19 @@ export function ProfileCards({ records }: { records: CardRecords }): React.React
           </div>
           <div className={cx('pk2-back')} data-testid="pk-stage">
             <div style={{ maxWidth: d.w ?? 290 }}>
-              {shownId === null ? null : <PageCards page={k} design={d} edit={edit}><Cards r={records} k={k} ids={new Set([shownId])} one /></PageCards>}
+              {shownId === null ? null : <PageCards page={k} design={d} edit={edit} parts={parts}><Cards r={records} k={k} ids={new Set([shownId])} one /></PageCards>}
             </div>
           </div>
           <p className={cx('sub')} style={{ margin: '8px 2px 0' }}>
             {sectionsOn ? 'Each coloured band is a section. Click a band to change it, use the ▲ ▼ buttons or drag ⋮⋮ to move it, and use + to add a new one. ' : ''}
-            This is the card as users see it on the {page?.page} page. Colours, shape, fonts, sections and the parts shown change all {fmt(list.length)} cards.
+            This is the card as users see it on the {page?.page} page. Words typed for this card only change this card; colours, shape, fonts, icons, sections and the parts shown change all {fmt(list.length)} cards.
           </p>
         </div>
         <aside className={cx('pk2-tools')} data-testid="pk-tools">
           <div className={cx('pk2-s w')}>
             <div className={cx('row')}><b style={{ font: '700 15px var(--cms-fh)', letterSpacing: '.06em', textTransform: 'uppercase' }}>Design tools</b><span className={cx('sp')} /><Chip t={`All ${page?.l ?? ''} cards`} tone="v" /></div>
-            <p className={cx('sub')} style={{ margin: '6px 0 0' }}>Changing one part of one card (its own words, font or icon) is not built yet: these tools change every card on the page.</p>
           </div>
-          {shownSel === null ? null : (
+          {shownSel === null ? choosePart : (
             <div className={cx('pk2-s w')}>
               <SectionPanel key={`${k}:${shownSel}`} page={k} sec={d.sec} id={shownSel}
                 onDone={() => select(null)}
@@ -223,9 +252,9 @@ export function ProfileCards({ records }: { records: CardRecords }): React.React
           </div>
           <div className={cx('pk2-s w')}><h4>Show or hide parts</h4>
             <div className={cx('g2')}>
-              {CARD_PARTS[k].map(([part, l]) => (
-                <div key={part} className={cx('row')} style={{ gap: 8, fontSize: 12.5, fontWeight: 600 }} data-testid={`pk-part-${part}`}>
-                  <Sw on={!hidden.has(part)} label={l} onChange={(on) => set({ hide: on ? [...hidden].filter((x) => x !== part) : [...hidden, part] })} />{l}
+              {partRows(k).map(([key, l]) => (
+                <div key={key} className={cx('row')} style={{ gap: 8, fontSize: 12.5, fontWeight: 600 }} data-testid={`pk-part-${key}`}>
+                  <Sw on={!hidden.has(key)} label={l} onChange={(on) => set({ hide: on ? [...hidden].filter((x) => x !== key) : [...hidden, key] })} />{l}
                 </div>
               ))}
             </div>
