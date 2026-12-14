@@ -9,13 +9,17 @@
  * portfolios are seen by every studio in this suite's database, so ours is
  * found by its identity (`data-portfolio`), never by position or by name.
  */
+import { randomInt } from 'node:crypto';
+
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import postgres from 'postgres';
 
 import { OWNER_URL, pageReady, seedOrg, useSession, type Seeded } from './fixtures';
+import { png } from './moodboard-helpers';
 
-// A 1x1 PNG, generated here rather than committed.
-const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAwS2OUAAAAABJRU5ErkJggg==', 'base64');
+// A PNG of this run's own, generated here rather than committed. Its own because the portal refuses a picture that has
+// been on any mood board (0227), and other specs put their fixed pictures on mood boards in the same database.
+const PNG = png(3, 2, [randomInt(256), randomInt(256), randomInt(256)]);
 
 async function withSql<T>(run: (sql: postgres.Sql) => Promise<T>): Promise<T> {
   const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
