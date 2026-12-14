@@ -355,3 +355,6 @@
   .sv-abp .sv-dm-g { position: static; }
   .sv-abp .sv-dmx .sv-dm-cap { display: none; }
 }
+
+/* Live editing (0228): the page opened in its frame to type in fills the frame, over the studio around it. */
+.sv-abp:has([data-w-edit]) { position: fixed; inset: 0; z-index: 2147483000; }

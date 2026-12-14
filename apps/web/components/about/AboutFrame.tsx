@@ -18,6 +18,7 @@ import { readCareState, readPublicCare } from '../../lib/care-server';
 import { readSession } from '../../lib/proxy';
 import { whatsAppHref } from '../../lib/about';
 import { AboutNav, Reveal } from './AboutMotion';
+import { W } from '../site/Words';
 
 /** The care details for this visitor: a member's through /v1/care, anybody else's through the public read. Null when unread. */
 export async function readAboutCare(): Promise<{ contacts: CareContacts | null; signedIn: boolean }> {
@@ -48,9 +49,9 @@ export async function AboutFrame({ current, title, children }: { current: string
 export function ContactSection({ contacts }: { contacts: CareContacts | null }): React.ReactElement {
   return (
     <section id="contact" data-testid="about-contact">
-      <div className="sv-ab-ey sv-rv">Contact us</div>
-      <h2 className="sv-rv sv-d1">Let’s <em>talk</em> about your project</h2>
-      <p className="sv-ab-lead sv-rv sv-d2">Tell us about your film, series or collection. We will set up the studio, or point you to the right service.</p>
+      <div className="sv-ab-ey sv-rv"><W s="frame.contact">Contact us</W></div>
+      <h2 className="sv-rv sv-d1"><W s="frame.contact">Let’s</W> <em><W s="frame.contact">talk</W></em> <W s="frame.contact">about your project</W></h2>
+      <p className="sv-ab-lead sv-rv sv-d2"><W s="frame.contact">Tell us about your film, series or collection. We will set up the studio, or point you to the right service.</W></p>
       {contacts === null ? (
         <p className="sv-ab-lead sv-rv sv-d2" role="alert" data-testid="about-contact-unread">
           The team’s contact details could not be read just now. <Link href="/care" className="sv-l" style={{ textDecoration: 'underline' }}>Customer care</Link> has them.
@@ -89,13 +90,13 @@ export function EndBand({ phone }: { phone: string | null }): React.ReactElement
   return (
     <div className="sv-ab-end sv-rv" data-testid="about-end">
       <div>
-        <h2>Let&rsquo;s dress your next story.</h2>
-        <p>Tell us about your project and we will set up the studio — or register and start exploring today.</p>
+        <h2><W s="frame.end">Let’s dress your next story.</W></h2>
+        <p><W s="frame.end">Tell us about your project and we will set up the studio — or register and start exploring today.</W></p>
         {phone === null ? null : <div className="sv-ab-ph" data-testid="about-end-phone">📞 {phone} · WhatsApp</div>}
       </div>
       <div className="sv-ab-cta" style={{ justifyContent: 'flex-end' }}>
-        <Link className="sv-btn sv-a" href="/sign-in?tab=signup" data-testid="about-register">Register</Link>
-        <Link className="sv-btn sv-gh sv-a" href="/consult/ask" data-testid="about-frame-consult">Consult us</Link>
+        <Link className="sv-btn sv-a" href="/sign-in?tab=signup" data-testid="about-register"><W s="frame.end">Register</W></Link>
+        <Link className="sv-btn sv-gh sv-a" href="/consult/ask" data-testid="about-frame-consult"><W s="frame.end">Consult us</W></Link>
       </div>
     </div>
   );

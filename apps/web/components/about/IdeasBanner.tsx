@@ -26,6 +26,7 @@ import {
   type BannerIdea, type BannerVisual,
 } from '../../lib/about';
 import { SvgNodes } from './SvgNodes';
+import { W } from '../site/Words';
 
 const still = (): boolean => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const css = (vars: Record<string, string | number>): React.CSSProperties => vars as React.CSSProperties;
@@ -195,7 +196,7 @@ function Spotlight({ idea }: { idea: BannerIdea }): React.ReactElement {
   return (
     <>
       <div className="ibx-vis"><div className="ibx-vmain"><Visual v={idea.visual} /></div><Tile colour={colourOf(idea.id)} icon={iconOf(idea.id)} caption={titleOf(idea.id)} /></div>
-      <div className="ibx-copy"><h2>{titleOf(idea.id)}</h2><p>{idea.text}</p></div>
+      <div className="ibx-copy"><h2>{titleOf(idea.id)}</h2><p><W s="ideas.stage">{idea.text}</W></p></div>
       <div className="ibx-meta">
         <div className={`ibx-stat${'count' in s ? '' : ' ibx-tx'}`} data-testid="about-banner-stat">{'count' in s ? <Count to={s.count} /> : s.words}</div>
         <div className="ibx-sb"><span className="ibx-statl">{s.label}</span><div className="ibx-chips">{idea.chips.map((c, k) => <i key={c} className="ibx-chip" style={css({ '--h': BANNER_COLOUR.chips[k % BANNER_COLOUR.chips.length] ?? BANNER_COLOUR.spot })}>{c}</i>)}</div></div>
@@ -285,9 +286,9 @@ export function IdeasBanner({ heading = 'h2' }: { heading?: 'h1' | 'h2' }): Reac
       <div ref={root} className="ibx">
         <div className="ibx-hero">
           <div>
-            <H className="ibx-h1"><span className="ibx-n" data-testid="about-idea-count">{total}</span>Ideas that change how a costume department will work</H>
-            <p className="ibx-lead">{BANNER_LEAD}</p>
-            <div className="ibx-tcap"><span>Click these tags to see the ideation</span><b>↓</b></div>
+            <H className="ibx-h1"><span className="ibx-n" data-testid="about-idea-count">{total}</span><W s="ideas.top">Ideas that change how a costume department will work</W></H>
+            <p className="ibx-lead"><W s="ideas.top">{BANNER_LEAD}</W></p>
+            <div className="ibx-tcap"><span><W s="ideas.top">Click these tags to see the ideation</W></span><b>↓</b></div>
             <div className="ibx-tags" role="group" aria-label={`The ${total} ideas`}
               onPointerEnter={() => { holdRef.current.tags = true; }} onPointerLeave={() => { holdRef.current.tags = false; window.clearTimeout(pickSoon.current); }}>
               {BANNER_IDEAS.map((x, k) => (
@@ -299,7 +300,7 @@ export function IdeasBanner({ heading = 'h2' }: { heading?: 'h1' | 'h2' }): Reac
                 </button>
               ))}
             </div>
-            <p className="ibx-hint"><i>◂</i> {BANNER_HINT}</p>
+            <p className="ibx-hint"><i>◂</i> <W s="ideas.top">{BANNER_HINT}</W></p>
           </div>
 
           <section ref={stage} className="ibx-stage" tabIndex={0} aria-label="Idea spotlight. Use the left and right arrow keys to change ideas."
@@ -327,7 +328,7 @@ export function IdeasBanner({ heading = 'h2' }: { heading?: 'h1' | 'h2' }): Reac
               {view === 'idea' ? <Spotlight key={idea.id} idea={idea} /> : <Impact key={impactMode} mode={impactMode} setMode={setImpactMode} />}
             </div>
             <div className="ibx-foot">
-              <span className="ibx-note">{view === 'idea' ? BANNER_NOTE : 'No figure until one is measured.'}</span>
+              <span className="ibx-note">{view === 'idea' ? <W s="ideas.stage">{BANNER_NOTE}</W> : 'No figure until one is measured.'}</span>
               {view === 'idea'
                 ? <Link className="ibx-btn sv-a" href={idea.href} data-testid="about-banner-open">Open {name.length > 20 ? 'in studio' : name} →</Link>
                 : <Link className="ibx-btn sv-a" href="/care?call=1#call" data-testid="about-banner-open">Book a walkthrough →</Link>}

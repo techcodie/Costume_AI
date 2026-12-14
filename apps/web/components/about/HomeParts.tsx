@@ -31,6 +31,7 @@ import {
 } from '../../lib/about';
 import { createGlobe, prefersStill, runFrames, type GlobeHandle } from './globe';
 import { PillLink } from './PillLink';
+import { W, useWordOf } from '../site/Words';
 import { SvgNodes } from './SvgNodes';
 
 /** His 18 × 12 flag, at a width. */
@@ -94,31 +95,32 @@ export function HookGlobe({ countries }: { countries: number }): React.ReactElem
     id = requestAnimationFrame(step);
     return () => cancelAnimationFrame(id);
   }, [countries]);
+  const word = useWordOf();
   return (
     <>
       {/* His 7 December sky: stars, and four clouds drifting (still under less motion, about.css). */}
       <div className="sv-hm-sky" aria-hidden="true"><i className="sv-st" /><i className="sv-cl sv-c1" /><i className="sv-cl sv-c2" /><i className="sv-cl sv-c3" /><i className="sv-cl sv-c4" /></div>
       <div className="sv-hm-hk-l">
-        <div className="sv-hm-eyb">CostumeAI Studio</div>
+        <div className="sv-hm-eyb"><W s="home.hook">CostumeAI Studio</W></div>
         <h1 className="sv-hm-h1">
-          <span className="sv-l1"><b data-testid="about-countries">{n}</b> Countries,</span>
+          <span className="sv-l1"><b data-testid="about-countries">{n}</b> <W s="home.hook">Countries,</W></span>
           <span className="sv-fls">
             {HOOK_COUNTRIES.map((f, i) => (
-              <button key={f.code} type="button" className="sv-hm-f" style={{ '--sv-i': i } as React.CSSProperties} aria-label={f.name}
+              <button key={f.code} type="button" className="sv-hm-f" style={{ '--sv-i': i } as React.CSSProperties} aria-label={word('home.flag', f.name)}
                 onMouseEnter={() => handle.current?.focus(f.lon, f.lat)} onFocus={() => handle.current?.focus(f.lon, f.lat)}
                 onClick={() => handle.current?.focus(f.lon, f.lat)} data-testid="about-flag" data-country={f.code}>
-                <Flag code={f.code} width={44} /><i><b>{f.name}</b>{f.what}</i>
+                <Flag code={f.code} width={44} /><i><b><W s="home.flag">{f.name}</W></b><W s="home.flag">{f.what}</W></i>
               </button>
             ))}
           </span>
-          <em>One Global<br />Movie Industry.</em>
+          <em><W s="home.hook">One Global</W><br /><W s="home.hook">Movie Industry.</W></em>
         </h1>
-        <p className="sv-hm-sub">One Global Platform for<br />Costume Designers.</p>
+        <p className="sv-hm-sub"><W s="home.hook">One Global Platform for</W><br /><W s="home.hook">Costume Designers.</W></p>
         <div className="sv-hm-cta">
-          <PillLink href="#hm-globe" testId="about-see-map">See the global map</PillLink>
-          <PillLink href="/consult/ask" gold testId="about-consult">Consult us</PillLink>
+          <PillLink href="#hm-globe" testId="about-see-map"><W s="home.hook">See the global map</W></PillLink>
+          <PillLink href="/consult/ask" gold testId="about-consult"><W s="home.hook">Consult us</W></PillLink>
         </div>
-        <div className="sv-hm-hint">Hover a flag. Drag the globe.</div>
+        <div className="sv-hm-hint"><W s="home.hook">Hover a flag. Drag the globe.</W></div>
       </div>
       <div ref={box} className="sv-hm-gl sv-hm-gl-d" aria-label="Interactive globe"><canvas ref={canvas} /></div>
     </>
@@ -332,13 +334,13 @@ export function DotsModel(): React.ReactElement {
         {DOT_TABS.map((t, i) => (
           <button key={t} type="button" role="tab" aria-selected={mode === i} className={mode === i ? 'sv-on' : undefined}
             onClick={() => choose(i, true)} data-testid="about-dots-mode" data-mode={i}>
-            {i > 0 ? <svg className="sv-hm-bm" viewBox="0 0 24 24" aria-hidden="true"><path d={DOT_ICONS[DOT_ICONS.length - 1] ?? ''} fill="currentColor" /></svg> : null}{t}
+            {i > 0 ? <svg className="sv-hm-bm" viewBox="0 0 24 24" aria-hidden="true"><path d={DOT_ICONS[DOT_ICONS.length - 1] ?? ''} fill="currentColor" /></svg> : null}<W s="home.dots">{t}</W>
           </button>
         ))}
       </div>
       <div ref={box} className="sv-hm-dcv"><canvas ref={canvas} /></div>
-      <p className="sv-hm-dcap" role="status" data-testid="about-dots-caption" data-mode={mode}>{DOT_CAPTIONS[mode]}</p>
-      <small>{DOT_NOTE}</small>
+      <p className="sv-hm-dcap" role="status" data-testid="about-dots-caption" data-mode={mode}><W s="home.dots">{DOT_CAPTIONS[mode] ?? ''}</W></p>
+      <small><W s="home.dots">{DOT_NOTE}</W></small>
     </div>
   );
 }
@@ -376,8 +378,8 @@ export function GapStrip(): React.ReactElement {
     <div className="sv-qt" data-testid="about-gaps">
       <div className="sv-qt-h">
         <div>
-          <div className="sv-hm-eyb sv-dk">{GAPS_EYEBROW}</div>
-          <h3 className="sv-qt-t">The gaps behind every <em>costume call sheet</em>{' '}
+          <div className="sv-hm-eyb sv-dk"><W s="home.gaps">{GAPS_EYEBROW}</W></div>
+          <h3 className="sv-qt-t"><W s="home.gaps">The gaps behind every</W> <em><W s="home.gaps">costume call sheet</W></em>{' '}
             <svg className="sv-qt-ar" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v14M6 13l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </h3>
         </div>
@@ -389,12 +391,12 @@ export function GapStrip(): React.ReactElement {
       <div className="sv-qt-k" ref={strip}>
         {GAPS.map((g, i) => (
           <article key={g.id} className="sv-qt-c" style={{ '--sv-h': (i * 53 + 190) % 360 } as React.CSSProperties} data-testid="about-gap" data-gap={g.id}>
-            <p>{g.text}</p>
-            <footer><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ROLE_GLYPHS[g.glyph]} fill="currentColor" /></svg></i><span><b>{g.forWhom}</b></span></footer>
+            <p><W s="home.gaps">{g.text}</W></p>
+            <footer><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ROLE_GLYPHS[g.glyph]} fill="currentColor" /></svg></i><span><b><W s="home.gaps">{g.forWhom}</W></b></span></footer>
           </article>
         ))}
       </div>
-      <small className="sv-qt-s">{GAPS_NOTE}</small>
+      <small className="sv-qt-s"><W s="home.gaps">{GAPS_NOTE}</W></small>
     </div>
   );
 }
@@ -422,9 +424,9 @@ export function HomeRail(): React.ReactElement {
     <>
       <div className="sv-hm-rail">
         <div>
-          <button type="button" className={second ? undefined : 'sv-on'} onClick={() => jump('ab-home')} aria-current={second ? undefined : 'location'} data-testid="about-rail" data-page="1"><b>01</b><span>Vision</span></button>
+          <button type="button" className={second ? undefined : 'sv-on'} onClick={() => jump('ab-home')} aria-current={second ? undefined : 'location'} data-testid="about-rail" data-page="1"><b>01</b><span><W s="home.rail">Vision</W></span></button>
           <i />
-          <button type="button" className={second ? 'sv-on' : undefined} onClick={() => jump('hm-ideation')} aria-current={second ? 'location' : undefined} data-testid="about-rail" data-page="2"><b>02</b><span>Ideation</span></button>
+          <button type="button" className={second ? 'sv-on' : undefined} onClick={() => jump('hm-ideation')} aria-current={second ? 'location' : undefined} data-testid="about-rail" data-page="2"><b>02</b><span><W s="home.rail">Ideation</W></span></button>
         </div>
       </div>
       <a href="#ab-home" className={`sv-hm-top sv-a${down ? ' sv-show' : ''}`} aria-label="Back to the start" data-testid="about-top">↑ Back to start</a>
@@ -442,8 +444,8 @@ export function Moves(): React.ReactElement {
           onMouseEnter={() => setOn(i)} onFocus={() => setOn(i)} onClick={() => setOn(i)} data-testid="about-move" data-open={on === i}>
           <div className="sv-hm-mn">{m.no}</div>
           <div className="sv-hm-mg"><Glyph i={m.glyph} colour={ABOUT_COLOUR.white} width={2.2} /></div>
-          <h3>{m.name}</h3>
-          <div className="sv-hm-mb"><b>{m.head}</b><ul>{m.points.map((p) => <li key={p}>{p}</li>)}</ul></div>
+          <h3><W s="home.moves">{m.name}</W></h3>
+          <div className="sv-hm-mb"><b><W s="home.moves">{m.head}</W></b><ul>{m.points.map((p) => <li key={p}><W s="home.moves">{p}</W></li>)}</ul></div>
         </div>
       ))}
     </div>
@@ -469,11 +471,11 @@ export function CraftWall({ rows }: { rows: readonly (readonly (string | null)[]
       <div className="sv-hm-wl">
         {rows.map((row, k) => (
           <div key={k} className="sv-hm-wr" style={{ '--sv-k': tilt[k] ?? 0 } as React.CSSProperties}>
-            {row.map((x, j) => (x === null ? tile() : <span key={`w${k}-${j}`} className="sv-hm-w">{x}</span>))}
+            {row.map((x, j) => (x === null ? tile() : <span key={`w${k}-${j}`} className="sv-hm-w"><W s="home.wall">{x}</W></span>))}
           </div>
         ))}
       </div>
-      <a className="sv-hm-menu sv-a" href="#hm-moves"><i>=</i> Next: the idea in three moves</a>
+      <a className="sv-hm-menu sv-a" href="#hm-moves"><i>=</i> <W s="home.wall">Next: the idea in three moves</W></a>
     </div>
   );
 }
@@ -482,14 +484,16 @@ const WALL_TINT = (i: number): string => WALL_TINTS[i % WALL_TINTS.length] ?? AB
 
 /** A reply to one of his open questions, sent to the care team as a message. */
 export function QuestionReply({ no, question, signedIn }: { no: string; question: string; signedIn: boolean }): React.ReactElement {
+  /* The question as the page shows it: when sir has reworded it, the team reads his words with the reply. */
+  const word = useWordOf();
   const [phone, setPhone] = useState('');
   const [reply, setReply] = useState('');
   const [state, setState] = useState<{ kind: 'idle' | 'sending' } | { kind: 'sent' } | { kind: 'refused'; text: string }>({ kind: 'idle' });
   if (!signedIn) {
     return (
       <div className="sv-pf-f" data-testid="about-question-reply" data-question={no}>
-        <b>What do you think?</b>
-        <Link href="/sign-in" className="sv-l" data-testid="about-question-sign-in">Sign in to send us your reply</Link>
+        <b><W s="home.q.reply">What do you think?</W></b>
+        <Link href="/sign-in" className="sv-l" data-testid="about-question-sign-in"><W s="home.q.reply">Sign in to send us your reply</W></Link>
       </div>
     );
   }
@@ -499,7 +503,7 @@ export function QuestionReply({ no, question, signedIn }: { no: string; question
     try {
       const r = await fetch('/api/care/messages', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ subject: `Open question ${no}: ${question}`, body: reply.trim(), contact: phone.trim(), name: '', page: '/about' }),
+        body: JSON.stringify({ subject: `Open question ${no}: ${word('home.q', question)}`, body: reply.trim(), contact: phone.trim(), name: '', page: '/about' }),
       });
       if (r.ok) { setState({ kind: 'sent' }); setReply(''); return; }
       const b = (await r.json().catch(() => ({}))) as { error?: unknown };
@@ -510,10 +514,10 @@ export function QuestionReply({ no, question, signedIn }: { no: string; question
   };
   return (
     <div className="sv-pf-f" data-testid="about-question-reply" data-question={no}>
-      <b>What do you think?</b>
+      <b><W s="home.q.reply">What do you think?</W></b>
       <input type="tel" placeholder="Your phone number" aria-label="Your phone number" value={phone} onChange={(e) => setPhone(e.target.value)} data-testid="about-question-phone" />
       <textarea rows={2} placeholder="Your reply" aria-label="Your reply" value={reply} onChange={(e) => setReply(e.target.value)} data-testid="about-question-text" />
-      <button type="button" onClick={() => { void send(); }} disabled={state.kind === 'sending'} data-testid="about-question-send">Send our way</button>
+      <button type="button" onClick={() => { void send(); }} disabled={state.kind === 'sending'} data-testid="about-question-send"><W s="home.q.reply">Send our way</W></button>
       <em role="status" data-testid="about-question-note">
         {state.kind === 'sent' ? 'Sent to the team. They reply by email or phone.' : state.kind === 'refused' ? state.text : ''}
       </em>

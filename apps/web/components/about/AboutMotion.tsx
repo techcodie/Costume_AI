@@ -74,7 +74,8 @@ export function RotatingWord(): React.ReactElement {
 
 /** His accordion (`.sv-ab-ac`): one open at a time; the first open to start with. */
 export function Accordion({ items, testId }: {
-  items: readonly { title: string; body: React.ReactNode; icon?: string; colour: string }[];
+  /** `title` is the item's identity (its key and data-title); `label`, when given, is what is drawn for it (a typed-over title). */
+  items: readonly { title: string; label?: React.ReactNode; body: React.ReactNode; icon?: string; colour: string }[];
   testId: string;
 }): React.ReactElement {
   const [open, setOpen] = useState<number | null>(0);
@@ -84,7 +85,7 @@ export function Accordion({ items, testId }: {
         <div key={x.title} className={`sv-ac${open === i ? ' sv-open' : ''}`} style={{ '--sv-c': x.colour } as React.CSSProperties}
           data-testid={testId} data-open={open === i} data-title={x.title}>
           <button type="button" aria-expanded={open === i} onClick={() => setOpen(open === i ? null : i)}>
-            {x.icon === undefined ? null : <span className="sv-ai">{x.icon}</span>}{x.title}<i>+</i>
+            {x.icon === undefined ? null : <span className="sv-ai">{x.icon}</span>}{x.label ?? x.title}<i>+</i>
           </button>
           <div className="sv-bd"><div>{x.body}</div></div>
         </div>
@@ -176,7 +177,7 @@ export function AboutNav({ current, closeTo }: { current: string; closeTo: strin
 }
 
 /** The star-cast timeline's steps light one after another (his `data-ctl`), or all at once when still. */
-export function CastSteps({ steps }: { steps: readonly { b: string; small: string }[] }): React.ReactElement {
+export function CastSteps({ steps }: { steps: readonly { id: string; b: React.ReactNode; small: React.ReactNode }[] }): React.ReactElement {
   const [k, setK] = useState(steps.length);
   useEffect(() => {
     if (still()) return;
@@ -187,7 +188,7 @@ export function CastSteps({ steps }: { steps: readonly { b: string; small: strin
   return (
     <ol className="sv-cph-tl">
       {steps.map((s, i) => (
-        <li key={s.b} className={i < k ? 'sv-done' : i === k ? 'sv-cur' : undefined}><i /><div><b>{s.b}</b><small>{s.small}</small></div></li>
+        <li key={s.id} className={i < k ? 'sv-done' : i === k ? 'sv-cur' : undefined}><i /><div><b>{s.b}</b><small>{s.small}</small></div></li>
       ))}
     </ol>
   );
