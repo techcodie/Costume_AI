@@ -26,6 +26,7 @@ import { payOrder, payWaiting, type OrderCheckout, type PayOutcome } from '../..
 import type { StudioIconName } from '../../lib/studio-icons';
 import { StudioIcon } from '../studio/StudioIcon';
 import { CardBands } from '../site/CardSections';
+import { useCardParts, type CardPartTools } from '../site/CardParts';
 import { SaveDialog, ShareDialog, ShareGlyph, say, type SaveTarget, type ShareTarget } from './Dialogs';
 import { InstagramMark, PicturePlace, PinMark } from './glyphs';
 
@@ -322,48 +323,53 @@ function Home({ products, brands, unread, loading, go }: { products: ShopProduct
 }
 
 /** His `brandBlk` for a shop product: the maker, its kind, its city and its Instagram. */
-function Maker({ p, onShare }: { p: ShopProduct; onShare: () => void }): React.ReactElement {
+/** The card's seller line. Each part carries its key for the Shop's card design (0219); `t` gives the design's icons, if any. */
+function Maker({ p, t, onShare }: { p: ShopProduct; t: CardPartTools; onShare: () => void }): React.ReactElement {
   return (
     <div className="sv-sc-br">
       <div className="sv-sc-bi">
-        <b>{p.brand}</b><span className="sv-sc-ty">{p.channel === 'instagram' ? 'Instagram seller' : p.brandType}</span>
+        <b data-part="seller">{p.brand}</b><span className="sv-sc-ty" data-part="stype">{p.channel === 'instagram' ? 'Instagram seller' : p.brandType}</span>
         <div className="sv-sc-lk">
-          {p.city === null ? null : <a href={mapsUrl(p.brand, p.city)} target="_blank" rel="noopener noreferrer" title="Open location in Google Maps" onClick={(e) => e.stopPropagation()}><PinMark />{p.city}</a>}
-          {p.instagram === null ? null : <a href={instagramUrl(p.instagram)} target="_blank" rel="noopener noreferrer" title="Open Instagram page" onClick={(e) => e.stopPropagation()}><InstagramMark id={`sig-${p.id}`} />@{p.instagram}</a>}
+          {p.city === null ? null : <a href={mapsUrl(p.brand, p.city)} target="_blank" rel="noopener noreferrer" title="Open location in Google Maps" onClick={(e) => e.stopPropagation()} data-part="city">{t.icon('city', <PinMark />)}{p.city}</a>}
+          {p.instagram === null ? null : <a href={instagramUrl(p.instagram)} target="_blank" rel="noopener noreferrer" title="Open Instagram page" onClick={(e) => e.stopPropagation()} data-part="handle">{t.icon('handle', <InstagramMark id={`sig-${p.id}`} />)}@{p.instagram}</a>}
         </div>
       </div>
-      <button type="button" className="sv-shr-b" aria-label="Share to team or WhatsApp" onClick={(e) => { e.stopPropagation(); onShare(); }}><ShareGlyph /></button>
+      <button type="button" className="sv-shr-b" aria-label="Share to team or WhatsApp" onClick={(e) => { e.stopPropagation(); onShare(); }} data-part="share">{t.icon('share', <ShareGlyph />)}</button>
     </div>
   );
 }
 
-function SrcTag({ p }: { p: ShopProduct }): React.ReactElement {
+function SrcTag({ p, t }: { p: ShopProduct; t: CardPartTools }): React.ReactElement {
   return p.channel === 'instagram'
-    ? <i className="sv-sc-igt"><InstagramMark id={`tag-${p.id}`} />seller</i>
-    : <i className="sv-sc-brt"><StudioIcon n="tag" s={12} sw={2.2} />Brand</i>;
+    ? <i className="sv-sc-igt" data-part="pill">{t.icon('pill', <InstagramMark id={`tag-${p.id}`} />)}{t.label('pill', 'seller')}</i>
+    : <i className="sv-sc-brt" data-part="brandtag">{t.icon('brandtag', <StudioIcon n="tag" s={12} sw={2.2} />)}{t.label('brandtag', 'Brand')}</i>;
 }
 
 /**
  * A product's card. The admin panel's product editor draws this same card as its live preview.
  * Its bands go through <CardBands>, which draws them exactly as here unless the Shop's card
- * design in the CMS has sections (0218).
+ * design in the CMS has sections (0218). Each part carries its key (data-part) for the design's
+ * per-part look (0219), and its words and icons come through `useCardParts`, which gives back
+ * the card's own unless the design changes them; the name a screen reader hears is the one shown.
  */
 export function ProductCard({ p, now, onOpen, onSave, onShare }: { p: ShopProduct; now: number; onOpen: () => void; onSave: () => void; onShare: () => void }): React.ReactElement {
   const cover = p.pictures[0];
+  const t = useCardParts('shop', p.id);
+  const name = t.words('title', p.name);
   return (
     <article className="sv-sc-card" data-prod={p.id} data-testid="shop-card" onClick={onOpen} role="link" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }}>
-      <CardBands page="shop" head={1} bodyClass="sv-sc-b" tokens={{ title: p.name, price: inr(p.priceMinor), city: p.city ?? '', seller: p.brand }} bands={[
+      <CardBands page="shop" head={1} bodyClass="sv-sc-b" tokens={{ title: name, price: inr(p.priceMinor), city: p.city ?? '', seller: p.brand }} bands={[
         ['photo', <div key="photo" className="sv-sc-im">
           {/* eslint-disable-next-line @next/next/no-img-element -- a picture from the platform's own store, by a short-lived link */}
-          {cover === undefined ? <PicturePlace seed={p.id} icon={iconFor(p.cat)} size={60} /> : <img className="sv-sc-pic" src={cover.url} alt={p.name} data-testid="shop-card-picture" />}
-          <span className="sv-sc-tg"><SrcTag p={p} />{now - Date.parse(p.createdAt) < WEEK ? <i>New</i> : null}</span>
-          <button type="button" className={`sv-sc-hb${p.saved ? ' sv-on' : ''}`} aria-label={`Save ${p.name}`} aria-pressed={p.saved} onClick={(e) => { e.stopPropagation(); onSave(); }} data-testid="shop-save"><StudioIcon n="bookmark" s={15} sw={2} /></button>
+          {cover === undefined ? <PicturePlace seed={p.id} icon={iconFor(p.cat)} size={60} /> : <img className="sv-sc-pic" src={cover.url} alt={name} data-testid="shop-card-picture" />}
+          <span className="sv-sc-tg"><SrcTag p={p} t={t} />{now - Date.parse(p.createdAt) < WEEK ? <i data-part="new">{t.label('new', 'New')}</i> : null}</span>
+          <button type="button" className={`sv-sc-hb${p.saved ? ' sv-on' : ''}`} aria-label={`Save ${name}`} aria-pressed={p.saved} onClick={(e) => { e.stopPropagation(); onSave(); }} data-testid="shop-save" data-part="save">{t.icon('save', <StudioIcon n="bookmark" s={15} sw={2} />)}</button>
         </div>],
-        ['title', <h4 key="title">{p.name}</h4>],
-        ['mtm', <div key="mtm" className="sv-sc-mtr">{p.madeToMeasure ? <span className="sv-sc-mt">Made to measure</span> : null}</div>],
-        ['seller', <Maker key="seller" p={p} onShare={onShare} />],
-        ['price', <button key="price" type="button" className="sv-sc-cart" aria-label={`Open ${p.name}`} onClick={(e) => { e.stopPropagation(); onOpen(); }}>
-          <span className="sv-pp"><b data-testid="shop-card-price">{inr(p.priceMinor)}</b></span><span className="sv-ci"><StudioIcon n="bag" s={17} sw={1.9} /></span>
+        ['title', <h4 key="title" data-part="title">{name}</h4>],
+        ['mtm', <div key="mtm" className="sv-sc-mtr">{p.madeToMeasure ? <span className="sv-sc-mt" data-part="mtm">{t.label('mtm', 'Made to measure')}</span> : null}</div>],
+        ['seller', <Maker key="seller" p={p} t={t} onShare={onShare} />],
+        ['price', <button key="price" type="button" className="sv-sc-cart" aria-label={`Open ${name}`} onClick={(e) => { e.stopPropagation(); onOpen(); }} data-part="buy">
+          <span className="sv-pp"><b data-testid="shop-card-price" data-part="price">{inr(p.priceMinor)}</b></span><span className="sv-ci" data-part="cart">{t.icon('cart', <StudioIcon n="bag" s={17} sw={1.9} />)}</span>
         </button>],
       ]} />
     </article>

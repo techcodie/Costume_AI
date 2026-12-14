@@ -21,6 +21,7 @@ import { DSC, ERAS, GR, GROUPS, MT, SC, TEMPLATES } from './content';
 import { cx, inr } from './format';
 import { Icon } from './icons';
 import { CardBands } from '../site/CardSections';
+import { PartIcon, PartText } from '../site/CardParts';
 
 export type CardKind = 'market' | 'ds' | 'merch' | 'comp' | 'shop' | 'fl' | 'ws';
 export type Rec = Record<string, unknown>;
@@ -112,6 +113,9 @@ export interface CardAction { href?: string; download?: boolean; onClick?: () =>
  * His `cardHTML(k, o, c)`. Its bands go through <CardBands>, which draws them exactly as here
  * unless the page's card design in the CMS's Profile cards has sections (0218); only the Movie
  * merchandise and Design Studio library pages can have one, so every other card is drawn as before.
+ * On those two pages each part also carries its key (data-part) for the design's per-part look
+ * (0219), the name may be this card's own words and the button may wear an icon (PartText,
+ * PartIcon); with no design they draw exactly what the card draws.
  */
 export function ContentCard({ kind, item, style, imgUrl, action, after, testId }: {
   kind: CardKind; item: Rec; style: CardStyle | null | undefined;
@@ -121,31 +125,35 @@ export function ContentCard({ kind, item, style, imgUrl, action, after, testId }
 }): React.ReactElement {
   const K = KD[kind];
   const c = styleOf(kind, style);
+  const page = kind === 'merch' || kind === 'ds' ? kind : null;
+  const part = (k: string): string | undefined => (page === null ? undefined : k);
+  const name = s(item, K.t);
   const hv = c.auto ? c.accent : c.hover;
   const sub = c.sub || K.sub(item);
   const bd = c.badge || K.badge(item);
   const label = action?.label ?? (c.btn || 'View details');
+  const icon = page === null ? null : <PartIcon page={page} k="button" />;
   const btn = !c.sBtn ? null
     : action?.href !== undefined && action.disabled !== true
-      ? <a className={cx('cpv-btn')} href={action.href} download={action.download === true ? '' : undefined} data-testid={action.testId}
-          style={{ display: 'block', textAlign: 'center', textDecoration: 'none', marginTop: 10, borderRadius: 9, padding: 8, color: '#fff', font: '600 12px var(--cms-fb)', background: 'var(--cms-ac)' }}>{label}</a>
-      : <button type="button" className={cx('cpv-btn')} onClick={action?.onClick} disabled={action?.disabled} data-testid={action?.testId}
-          style={action?.disabled === true ? { opacity: 0.6, cursor: 'default' } : undefined}>{label}</button>;
+      ? <a className={cx('cpv-btn')} href={action.href} download={action.download === true ? '' : undefined} data-testid={action.testId} data-part={part('button')}
+          style={{ display: 'block', textAlign: 'center', textDecoration: 'none', marginTop: 10, borderRadius: 9, padding: 8, color: '#fff', font: '600 12px var(--cms-fb)', background: 'var(--cms-ac)' }}>{icon}{label}</a>
+      : <button type="button" className={cx('cpv-btn')} onClick={action?.onClick} disabled={action?.disabled} data-testid={action?.testId} data-part={part('button')}
+          style={action?.disabled === true ? { opacity: 0.6, cursor: 'default' } : undefined}>{icon}{label}</button>;
   return (
     <div className={cx('cpv')} data-card data-testid={testId} data-kind={kind}
       style={{ '--cms-ac': c.accent, '--cms-r': `${c.rad}px`, borderRadius: c.rad,
         background: `radial-gradient(260px circle at var(--cms-mx,70%) var(--cms-my,20%),${hv}40,transparent 65%),${c.bg}` } as CSSProperties}>
-      <CardBands page={kind === 'merch' || kind === 'ds' ? kind : null} tokens={{ title: s(item, K.t), price: K.price(item) }} tail={after} bands={[
+      <CardBands page={page} tokens={{ title: name, price: K.price(item) }} tail={after} bands={[
         ['photo', <div key="photo" className={cx('cpv-im')} style={{ background: `linear-gradient(135deg,${c.accent}2e,#fff)` }}>
           {/* eslint-disable-next-line @next/next/no-img-element -- a picture from the platform's own store, by a short-lived link */}
           {imgUrl !== null ? <img src={imgUrl} alt="" /> : <Icon n={c.icon} s={32} />}
-          {c.sB && bd !== '' ? <span className={cx('cpv-b')}>{bd}</span> : null}
+          {c.sB && bd !== '' ? <span className={cx('cpv-b')} data-part={part('badge')}>{bd}</span> : null}
         </div>],
-        ['tag', c.sT && c.tag !== '' ? <div key="tag" className={cx('cpv-t')}>{c.tag}</div> : <div key="tag" style={{ height: 10 }} />],
-        ['title', <h4 key="title">{s(item, K.t)}</h4>],
-        ['sub', <Fragment key="sub"><p>{sub}</p>{c.sD && c.desc !== '' ? <p>{c.desc}</p> : null}</Fragment>],
+        ['tag', c.sT && c.tag !== '' ? <div key="tag" className={cx('cpv-t')} data-part={part('tag')}>{c.tag}</div> : <div key="tag" style={{ height: 10 }} />],
+        ['title', <h4 key="title" data-part={part('title')}>{page === null ? name : <PartText page={page} k="title" id={s(item, 'id')} def={name} />}</h4>],
+        ['sub', <Fragment key="sub"><p data-part={part('subl')}>{sub}</p>{c.sD && c.desc !== '' ? <p data-part={part('desc')}>{c.desc}</p> : null}</Fragment>],
         ['price', c.sP || c.sM ? (
-          <div key="price" className={cx('cpv-r')}>{c.sP ? <span>{K.price(item)}</span> : <span />}{c.sM ? <small>{K.meta(item)}</small> : null}</div>
+          <div key="price" className={cx('cpv-r')}>{c.sP ? <span data-part={part('amount')}>{K.price(item)}</span> : <span />}{c.sM ? <small data-part={part('meta')}>{K.meta(item)}</small> : null}</div>
         ) : null],
         ['button', btn],
       ]} />
