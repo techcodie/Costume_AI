@@ -431,7 +431,7 @@ function AddPin({ board, onClose, onAdded }: { board: Board; onClose: () => void
         <h3>Keep a Pinterest pin</h3>
         <label className="sv-mbf">Pinterest link<input value={url} onChange={(e) => setUrl(e.currentTarget.value)} placeholder="https://pin.it/…" data-testid="mb-pin-url" /></label>
         <label className="sv-mbf">Its picture (optional: without one, Pinterest shows the pin here)<input type="file" accept="image/*" onChange={(e) => setFile(e.currentTarget.files?.[0] ?? null)} /></label>
-        {/^https?:\/\/(www\.)?pin\.it\//i.test(url.trim()) ? <p className="sv-mut" data-testid="mb-pin-short">A pin.it link can be kept, but Pinterest can only show it here from its full address: open it, then copy the pinterest.com address.</p> : null}
+        {/^https?:\/\/(www\.)?pin\.it\//i.test(url.trim()) ? <p className="sv-mut" data-testid="mb-pin-short">A pin.it link is opened for the pin it leads to when you keep it, so Pinterest can show it here.</p> : null}
         <label className="sv-mbf">Title<input value={caption} maxLength={200} onChange={(e) => setCaption(e.currentTarget.value)} /></label>
         <label className="sv-mb-ck"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.currentTarget.checked)} data-testid="mb-pin-consent" /> The picture belongs to its creator on Pinterest; I keep it as an internal reference.</label>
         {error === null ? null : <p className="sv-mb-err" role="alert">{error}</p>}
