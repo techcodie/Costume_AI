@@ -37,6 +37,7 @@ import type postgres from 'postgres';
 import type { OrgRouteWrapper } from '../app.js';
 import { readBlocks } from '../cms/blocks.js';
 import { cms, cmsJson, isReply, str } from './cms.js';
+import { DESIGNED_PAGES } from './cms-live.js';
 import type { Storage } from '../storage.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -257,6 +258,14 @@ export function registerCmsSite(app: FastifyInstance, orgRoute: OrgRouteWrapper,
     const [row] = await sql<{ v: unknown }[]>`select app.site_page_view(${slug}) as v`;
     if (row?.v == null) return reply.code(404).send({ error: 'There is no such page.' });
     return reply.header('cache-control', 'no-store').send({ page: row.v });
+  });
+
+  /* 0228 · a designed page's published words (the texts typed on it in Live editing), for anyone. */
+  app.get('/v1/site/words/:page', async (request, reply) => {
+    const { page } = request.params as { page: string };
+    if (!DESIGNED_PAGES.has(page)) return reply.code(404).send({ error: 'There is no such page.' });
+    const [row] = await sql<{ v: unknown }[]>`select app.site_words(${page}) as v`;
+    return reply.header('cache-control', 'no-store').send({ words: row?.v ?? {} });
   });
 
   /* 0174 · a CMS picture's permanent address: a fresh storage link on every request, for a picture the CMS recorded. */

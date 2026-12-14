@@ -441,6 +441,8 @@ export function isPublicAuthPath(method: string, path: string): boolean {
   // 0169 · sir's CMS: the site's menus, a published page and the Consult us banners, for every visitor signed in or not.
   // `:?` lets the route walk match `:slug`.
   if (method === 'GET' && (path === '/v1/site/menus' || path === '/v1/site/banners' || /^\/v1\/site\/pages\/:?[a-z0-9-]+$/.test(path))) return true;
+  // 0228 · the published words of sir's designed pages (the Home page, About us, Innovations), for every visitor.
+  if (method === 'GET' && /^\/v1\/site\/words\/:?[a-z0-9-]+$/.test(path)) return true;
   // 0216 · sir's Profile cards: each page's card design, read by those same pages for every visitor.
   if (method === 'GET' && path === '/v1/site/page-cards') return true;
   // 0174 · a CMS picture's permanent address, shown on those same public pages.

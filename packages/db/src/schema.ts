@@ -9507,3 +9507,17 @@ export const pinterestLinks = pgTable('pinterest_links', {
   uniqueIndex('pinterest_links_once_for_person').on(t.orgId, t.addedBy, t.url).where(sql`${t.referenceBoardId} is null`),
   check('pinterest_links_kind_valid', sql`${t.kind} in ('pin', 'board', 'profile')`),
 ]);
+
+/**
+ * 0228 · the words of sir's designed pages (the Home page, About us, Innovations), typed in place in Live editing:
+ * only the texts that differ from the design's own, by the key the page gives each text. `draft` is NULL when there is
+ * no draft. Functions only: anyone reads the published words through app.site_words, an admin with Content saves.
+ */
+export const siteWords = pgTable('site_words', {
+  page: text('page').primaryKey(),
+  words: jsonb('words').notNull().default(sql`'{}'::jsonb`),
+  draft: jsonb('draft'),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  publishedAt: timestamp('published_at', { withTimezone: true }),
+});

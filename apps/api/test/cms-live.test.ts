@@ -12,6 +12,11 @@
  *     more) is refused, and changes nothing;
  *   - bad sections and statuses are refused by sentence; an admin whose role
  *     lacks Content, and a member who is not an admin, are refused.
+ *   - a designed page's words (0228): nobody has changed any, so the site reads
+ *     none; Save draft is the admin's alone, Publish is what the site reads and
+ *     clears the draft; each save is one audit row; bad texts, a page that is
+ *     not designed and a bad status are refused by sentence, and change
+ *     nothing; an admin whose role lacks Content and a member are refused.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
@@ -159,5 +164,75 @@ describe('who may edit live', () => {
       expect((await as(who, 'PUT', `/v1/admin/cms/live/pages/${page}`, { blocks: BLOCKS, status: 'Published' })).statusCode, who).toBe(403);
     }
     expect(await audit(page)).toEqual(['page.publish', 'page.draft', 'page.publish']);
+  });
+});
+
+describe("a designed page's words (0228)", () => {
+  const words = async (who: Who, pageKey: string) => as(who, 'GET', `/v1/admin/cms/live/words/${pageKey}`);
+  const save = async (who: Who, pageKey: string, body: Record<string, unknown>) => as(who, 'PUT', `/v1/admin/cms/live/words/${pageKey}`, body);
+  const stored = async () => (await owner<{ words: unknown; draft: unknown }[]>`select words, draft from site_words where page = 'innovations'`)[0] ?? null;
+
+  it('none changed yet: the site reads none, and the admin reads none and no draft', async () => {
+    const site = await anyone('/v1/site/words/innovations');
+    expect(site.statusCode).toBe(200);
+    expect(site.json()).toEqual({ words: {} });
+    const r = await words('boss', 'innovations');
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json()).toMatchObject({ page: 'innovations', words: {}, draft: null, publishedAt: null });
+    expect(await stored()).toBeNull();
+  });
+
+  it('Save draft is the admin’s alone; Publish is what the site reads, and clears the draft', async () => {
+    const draft = await save('boss', 'innovations', { words: { 'inn.close.ey': 'All of it, together' }, status: 'Draft' });
+    expect(draft.statusCode, draft.body).toBe(200);
+    expect(draft.json()).toMatchObject({ words: {}, draft: { 'inn.close.ey': 'All of it, together' } });
+    expect((await anyone('/v1/site/words/innovations')).json()).toEqual({ words: {} });
+
+    const live = { 'inn.close.ey': 'All of it, together', 'inn.idea.costume-graph.lead': 'Every look, in one connected map' };
+    const pub = await save('boss', 'innovations', { words: live, status: 'Published' });
+    expect(pub.statusCode, pub.body).toBe(200);
+    expect(pub.json()).toMatchObject({ words: live, draft: null, by: 'Person boss' });
+    expect((await anyone('/v1/site/words/innovations')).json()).toEqual({ words: live });
+    expect(await stored()).toEqual({ words: live, draft: null });
+    expect(await audit('innovations')).toEqual(['page.words_draft', 'page.words_publish']);
+  });
+
+  it('refuses bad texts, a page that is not designed and a bad status by sentence, and changes nothing', async () => {
+    const before = await stored();
+    const tries: [Record<string, unknown>, string][] = [
+      [{ words: ['All of it'], status: 'Published' }, 'Send the page’s words as texts by key.'],
+      [{ words: { 'Inn Close': 'All of it' }, status: 'Published' }, 'A text on this page has a key the page does not give its texts.'],
+      [{ words: { 'inn.close.ey': 3 }, status: 'Published' }, 'Each text is words.'],
+      [{ words: { 'inn.close.ey': '   ' }, status: 'Published' }, 'A text cannot be empty. Type its words, or Undo to put the design’s words back.'],
+      [{ words: { 'inn.close.ey': 'x'.repeat(4001) }, status: 'Published' }, 'A text is 4,000 characters at most.'],
+      [{ words: { 'inn.close.ey': 'All of it' }, status: 'Live' }, 'Pick Published or Draft.'],
+    ];
+    for (const [body, error] of tries) {
+      const r = await save('boss', 'innovations', body);
+      expect(r.statusCode, JSON.stringify(body).slice(0, 80)).toBe(400);
+      expect(r.json()).toEqual({ error });
+    }
+    expect((await save('boss', 'fitting-notes', { words: {}, status: 'Published' })).statusCode).toBe(404);
+    expect((await words('boss', 'fitting-notes')).statusCode).toBe(404);
+    expect((await anyone('/v1/site/words/fitting-notes')).statusCode).toBe(404);
+    expect(await stored()).toEqual(before);
+    expect(await audit('innovations')).toEqual(['page.words_draft', 'page.words_publish']);
+  });
+
+  it('the database refuses an empty text even past the API, by its own sentence', async () => {
+    let caught: unknown;
+    try {
+      await owner`select app.site_words_check('{"inn.close.ey":"  "}'::jsonb)`;
+    } catch (error) { caught = error; }
+    expect((caught as { message?: string } | undefined)?.message).toBe('A text cannot be empty. Type its words, or Undo to put the design’s words back.');
+  });
+
+  it('refuses an admin whose role lacks Content, and a member who is not an admin', async () => {
+    for (const who of ['analyst', 'member'] as const) {
+      expect((await words(who, 'innovations')).statusCode, who).toBe(403);
+      expect((await save(who, 'innovations', { words: { 'inn.close.ey': 'Taken over' }, status: 'Published' })).statusCode, who).toBe(403);
+    }
+    expect((await anyone('/v1/site/words/innovations')).json()).toEqual({ words: { 'inn.close.ey': 'All of it, together', 'inn.idea.costume-graph.lead': 'Every look, in one connected map' } });
+    expect(await audit('innovations')).toEqual(['page.words_draft', 'page.words_publish']);
   });
 });
