@@ -3998,6 +3998,8 @@ export const designRequestConcepts = pgTable('design_request_concepts', {
   costUsd: numeric('cost_usd', { precision: 12, scale: 8 }),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
+  /** 0227 · the picture's sha256, so the reference-only register can name it. NULL: drawn before 0227. */
+  sha256: text('sha256'),
 }, (t) => [
   index('design_request_concepts_org_idx').on(t.orgId),
   index('design_request_concepts_request_idx').on(t.designRequestId),
@@ -9467,3 +9469,41 @@ export const cmsPageCardDesigns = pgTable('cms_page_card_designs', {
   updatedBy: uuid('updated_by'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/*
+ * 0227 · REFERENCE-ONLY PICTURES (sir, 14 December 2026). Every picture that has been on a mood board or in the
+ * Image workspace, and every picture the studio's AI made from one, by sha256. Filled by triggers on the tables those
+ * pictures live in and append-only; the portal's tables refuse a picture on it. Functions only.
+ */
+export const referenceOnlyPictures = pgTable('reference_only_pictures', {
+  sha256: text('sha256').primaryKey(),
+  origin: text('origin').notNull(),
+  markedAt: timestamp('marked_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 0227 · the consent form: once per person and studio, per version of its words. Never edited or deleted by the app. */
+export const referenceConsents = pgTable('reference_consents', {
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  version: text('version').notNull(),
+  acceptedAt: timestamp('accepted_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ name: 'reference_consents_pk', columns: [t.orgId, t.userId, t.version] }),
+  check('reference_consents_version_shape', sql`${t.version} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'`),
+]);
+
+/** 0227 · a Pinterest pin, board or profile a person keeps, shown with Pinterest's own embed. Only the address is kept. */
+export const pinterestLinks = pgTable('pinterest_links', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  addedBy: uuid('added_by').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  /** The Pinterest mood board's board it is shown on; NULL is the person's own Pinterest tab on Moodboards. */
+  referenceBoardId: uuid('reference_board_id').references((): AnyPgColumn => referenceBoards.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull(),
+  url: text('url').notNull(),
+  createdAt,
+}, (t) => [
+  uniqueIndex('pinterest_links_once_on_board').on(t.referenceBoardId, t.url).where(sql`${t.referenceBoardId} is not null`),
+  uniqueIndex('pinterest_links_once_for_person').on(t.orgId, t.addedBy, t.url).where(sql`${t.referenceBoardId} is null`),
+  check('pinterest_links_kind_valid', sql`${t.kind} in ('pin', 'board', 'profile')`),
+]);

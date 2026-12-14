@@ -35,7 +35,8 @@ import { SectionHead } from './SectionHead';
 import { PinterestLinkImport, type DropRequest } from './PinterestLinkImport';
 import { CreateDesignRequestPanel } from './CreateDesignRequestPanel';
 import { MoodboardStudio } from './MoodboardStudio';
-import { PinterestBrowser } from './PinterestBrowser';
+import { PinterestLinks } from './PinterestLinks';
+import { ReferencePictures } from './ReferencePictures';
 import { StockSearch } from './StockSearch';
 import { RefreshingImage } from './studio/RefreshingImage';
 import { ordered, TYPE_LABEL } from './studio/pins';
@@ -423,6 +424,9 @@ export function MoodboardsWorkspace(
   /* preview36's "Moodboard Studio" line: the pins across the boards, counted from what is kept. */
   const pins = moodboards.reduce((n, b) => n + b.imagesTotal, 0);
   return (
+    // 0227 · sir's reference pictures: the consent form, the watermark and saving turned off. Never over the
+    // Pinterest view: Pinterest's rules forbid marking a pin.
+    <ReferencePictures mark={view === 'pinterest' ? 'none' : 'page'}>
     <div className="moodboards" data-testid="moodboards-page" data-hydrated={hydrated ? 'true' : 'false'}>
       <SectionHead title="Moodboard Studio" testid="moodboards-head"
         line={`${projectTitle === null ? 'Curated references' : `Curated references for ${projectTitle}`} — ${pins} pin${pins === 1 ? '' : 's'} across ${moodboards.length} board${moodboards.length === 1 ? '' : 's'}.`}
@@ -443,14 +447,9 @@ export function MoodboardsWorkspace(
       </nav>
 
       {view === 'pinterest' ? (
-        <PinterestBrowser
-          connectAvailable={capabilities?.pinterestConnect === true}
-          missing={capabilities?.pinterestMissing ?? []}
-          linkFetch={capabilities?.linkFetch === true}
-          boards={moodboards}
-          outcome={pinterestOutcome}
-          onAdded={refresh}
-        />
+        // 0227 · Pinterest shown by Pinterest's own embed: no app, no sign-in, nothing copied.
+        <PinterestLinks board={null} canEdit title="Your Pinterest"
+          intro="Paste the link of a Pinterest board, a profile or a single pin. Pinterest shows it here, live, exactly as it is on Pinterest." />
       ) : null}
 
       {view === 'stock' ? (
@@ -891,6 +890,7 @@ export function MoodboardsWorkspace(
         );
       })()}
     </div>
+    </ReferencePictures>
   );
 }
 

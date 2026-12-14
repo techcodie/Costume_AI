@@ -23,8 +23,6 @@
  *   img.youtube.com             that player's thumbnails
  *   images.pexels.com           Pexels results, shown before one is kept
  *   img.freepik.com             Freepik results, the same
- *   i.pinimg.com                a connected Pinterest board's pins
- *                               (PinterestBrowser; routes/pinterest.ts `pinImage`)
  *   fonts.googleapis.com        the design's faces (app/layout.tsx, lib/themes.ts)
  *   fonts.gstatic.com           and their files — both until next/font
  *                               self-hosts them (Prompt 17); remove both then
@@ -53,14 +51,13 @@ export const YOUTUBE_PLAYER = 'https://www.youtube-nocookie.com';
 export const YOUTUBE_THUMBNAILS = 'https://img.youtube.com';
 export const PEXELS_IMAGES = 'https://images.pexels.com';
 export const FREEPIK_IMAGES = 'https://img.freepik.com';
-export const PINTEREST_IMAGES = 'https://i.pinimg.com';
 export const GOOGLE_FONTS_CSS = 'https://fonts.googleapis.com';
 export const GOOGLE_FONTS_FILES = 'https://fonts.gstatic.com';
 
 /** Every fixed outside origin the policy names, for the tests and the build log. */
 export const OUTSIDE_ORIGINS = [
   RAZORPAY_CHECKOUT, RAZORPAY_API, YOUTUBE_PLAYER, YOUTUBE_THUMBNAILS,
-  PEXELS_IMAGES, FREEPIK_IMAGES, PINTEREST_IMAGES, GOOGLE_FONTS_CSS, GOOGLE_FONTS_FILES,
+  PEXELS_IMAGES, FREEPIK_IMAGES, GOOGLE_FONTS_CSS, GOOGLE_FONTS_FILES,
 ] as const;
 
 export interface CspConfig {
@@ -174,12 +171,13 @@ export function contentSecurityPolicy(config: CspConfig & { nonce: string }): st
     ['script-src', ["'self'", `'nonce-${config.nonce}'`, RAZORPAY_CHECKOUT, ...test, ...(config.development ? ["'unsafe-eval'"] : [])]],
     ['style-src', ["'self'", "'unsafe-inline'", GOOGLE_FONTS_CSS]],
     ['font-src', ["'self'", GOOGLE_FONTS_FILES]],
-    ['img-src', ["'self'", 'data:', 'blob:', ...storage, YOUTUBE_THUMBNAILS, PEXELS_IMAGES, FREEPIK_IMAGES, PINTEREST_IMAGES, ...test]],
+    ['img-src', ["'self'", 'data:', 'blob:', ...storage, YOUTUBE_THUMBNAILS, PEXELS_IMAGES, FREEPIK_IMAGES, ...test]],
     // The sign-in's video lives on the storage domain (Prompt 18.3, NEXT_PUBLIC_HERO_*); in the suite, on the stand-in.
     ['media-src', ["'self'", 'blob:', ...storage, ...test]],
     // data: — the merchandise mockup is a canvas's data: URL, read back with fetch to upload it (MerchProductionPanel).
     ['connect-src', ["'self'", 'data:', ...storage, RAZORPAY_API, ...test]],
-    ['frame-src', [...storage, RAZORPAY_CHECKOUT, RAZORPAY_API, YOUTUBE_PLAYER]],
+    // 'self': the sealed Pinterest embed page (app/api/pinterest-embed), framed sandboxed without allow-same-origin.
+    ['frame-src', ["'self'", ...storage, RAZORPAY_CHECKOUT, RAZORPAY_API, YOUTUBE_PLAYER]],
     ['object-src', ["'none'"]],
     ['base-uri', ["'self'"]],
     ['form-action', ["'self'"]],

@@ -168,8 +168,32 @@ export async function seedOrg(label: string): Promise<Seeded> {
   }
 }
 
-/** The session is set directly — a real `sessions` row behind a token naming it (seedOrg) — so specs about something else do not type a password. sign-in.spec.ts and accounts.spec.ts drive the forms. */
+/**
+ * The version of sir's reference-pictures consent form (14 Dec 2026), as components/ReferencePictures.tsx and
+ * apps/api/src/routes/reference-pictures.ts both name it. reference-pictures.spec.ts asserts the three agree.
+ */
+export const REFERENCE_CONSENT_VERSION = '2026-12-14';
+
+/** The consent recorded, as the person's own "Agree and continue" records it, so a spec about something else is not stopped by the form. */
+export async function seedReferenceConsent(s: Pick<Seeded, 'orgId' | 'userId'>): Promise<void> {
+  if (s.userId === '' || s.orgId === '') return;
+  const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  try {
+    // A spec may hand over a person or studio it has already removed; there is then nobody to record a consent for.
+    await sql`insert into reference_consents (org_id, user_id, version)
+              select o.id, u.id, ${REFERENCE_CONSENT_VERSION} from orgs o, users u where o.id = ${s.orgId}::uuid and u.id = ${s.userId}::uuid
+              on conflict do nothing`;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
+/**
+ * The session is set directly — a real `sessions` row behind a token naming it (seedOrg) — so specs about something else do not type a password. sign-in.spec.ts and accounts.spec.ts drive the forms.
+ * The reference-pictures consent is recorded with it; reference-pictures.spec.ts takes it away to meet the form.
+ */
 export async function useSession(context: BrowserContext, s: Seeded): Promise<void> {
+  await seedReferenceConsent(s);
   const url = new URL(WEB_BASE);
   await context.addCookies([
     { name: 'costume_token', value: s.token, domain: url.hostname, path: '/', httpOnly: true },

@@ -32,6 +32,7 @@
 import Link from 'next/link';
 
 import { PageShell } from '../../../components/PageShell';
+import { ReferencePictures } from '../../../components/ReferencePictures';
 import { ApiUnreachable, NoSession } from '../../../components/StatePanels';
 import { StudentMoodboards } from '../../../components/StudentMoodboards';
 import { apiFetch, readSession, unreadable } from '../../../lib/proxy';
@@ -96,7 +97,7 @@ export default async function StudentMoodboardsPage(): Promise<React.ReactElemen
             <Link className="button button--ghost button--sm" href="/students/library" data-testid="student-moodboards-library">Study library</Link>
           </div>
         </header>
-        <StudentMoodboards initial={load.data} />
+        <ReferencePictures><StudentMoodboards initial={load.data} /></ReferencePictures>
       </>
     ) : null}
     </PageShell>

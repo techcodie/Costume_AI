@@ -34,6 +34,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import type { Membership, OrgTx } from '../org-context.js';
+import { pinEmbedUrl } from '../moodboards/pinterest-url.js';
 import { imageModelLabel } from './image-generations.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -271,6 +272,8 @@ const itemJson = (i: ItemRow) => ({
   createdAt: new Date(i.created_at).toISOString(),
   remark: i.remark, planSlot: i.plan_slot,
   pinterestPinId: i.pinterest_pin_id ?? null, generationId: i.generation_id ?? null,
+  /** 0227 · the address Pinterest's own embed draws this pin from, or null (no link, or a pin.it link only Pinterest resolves). */
+  pinEmbed: i.kind === 'pin' ? pinEmbedUrl(i.pin_url) : null,
   madeBy: i.generation_model == null ? null : imageModelLabel(i.generation_model),
 });
 

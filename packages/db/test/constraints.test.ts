@@ -11414,7 +11414,8 @@ describe('sir’s CMS, our content (0167)', () => {
     ['cms_images_size_valid', { byte_size: 8388609 }],
     ['cms_images_purpose_shape', { purpose: 'Has Spaces' }],
   ] as [string, Over][])('%s refuses its bad image', async (name, over) => {
-    await expectCheckViolation(name, () => sql`insert into cms_images ${sql({ sha256: sha('1'), content_type: 'image/png', byte_size: 1000, purpose: 'design', ...over })}`);
+    // Its own picture: '1' × 64 is a mood board picture elsewhere in this file, and 0227 refuses that on cms_images first.
+    await expectCheckViolation(name, () => sql`insert into cms_images ${sql({ sha256: 'c167'.repeat(16), content_type: 'image/png', byte_size: 1000, purpose: 'design', ...over })}`);
   });
 
   it('keeps a design that is free and one that is paid', async () => {
@@ -13400,6 +13401,13 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     // 0217 · sir's Page designer and Content pages.
     ['cms_pages', 'kind', 'cms_pages_kind_valid'],
     ['cms_pages', 'theme', 'cms_pages_theme_object'],
+    // 0227 · reference-only pictures, the consent form, Pinterest links.
+    ['reference_only_pictures', 'sha256', 'reference_only_pictures_sha256_shape'],
+    ['reference_only_pictures', 'origin', 'reference_only_pictures_origin_valid'],
+    ['reference_consents', 'version', 'reference_consents_version_shape'],
+    ['pinterest_links', 'kind', 'pinterest_links_kind_valid'],
+    ['pinterest_links', 'kind', 'pinterest_links_url_canonical'],
+    ['pinterest_links', 'url', 'pinterest_links_url_canonical'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -16250,6 +16258,16 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        *   `description IS NULL` arm. Each has a refusal test at the end of this file.
        */
       'cms_pages_kind_valid', 'cms_pages_theme_object', 'cms_pages_description_usable',
+      /*
+       * 0227 · reference-only pictures (sir, 14 December). Six.
+       * The register's `sha256_shape` and `origin_valid`, the consent's `version_shape`, and Pinterest's `kind_valid`
+       *   and `url_canonical` are over NOT NULL columns (pinned in LOAD_BEARING), so each is total; `url_canonical`'s
+       *   three arms compare only NOT NULL kind and url.
+       * `design_request_concepts_sha256_shape` is over a nullable column and opens on its own `sha256 IS NULL` arm (a
+       *   concept drawn before 0227). Each has a refusal test at the end of this file.
+       */
+      'reference_only_pictures_sha256_shape', 'reference_only_pictures_origin_valid', 'reference_consents_version_shape',
+      'pinterest_links_kind_valid', 'pinterest_links_url_canonical', 'design_request_concepts_sha256_shape',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
@@ -17613,5 +17631,82 @@ describe("sir's Page designer and Content pages (0217): every CHECK refuses its 
   it('a lookbook with a look and no description, and one with a description, are accepted, so each refusal above is its CHECK', async () => {
     await expect(sql`insert into cms_pages (title, slug, kind, theme) values ('A lookbook', ${slug()}, 'lookbook', '{"accent":"#aa0000"}'::jsonb)`).resolves.toBeDefined();
     await expect(sql`insert into cms_pages (title, slug, kind, description) values ('A guide', ${slug()}, 'guide', 'How a fitting is run.')`).resolves.toBeDefined();
+  });
+});
+
+describe("sir's reference-only pictures (0227): the register, the portal's refusal and the new columns, by name", () => {
+  let boardId = '';
+  const hex = (seed: string): string => seed.repeat(64 / seed.length);
+  beforeAll(async () => {
+    const [b] = await sql<{ id: string }[]>`
+      insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG}, ${projectId}, 'character', ${characterId}::uuid, 'Reference rig', ${userId}::uuid) returning id`;
+    boardId = b?.id ?? '';
+  });
+  const pin = (sha: string) => sql`
+    insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
+    values (${ORG}, ${boardId}::uuid, ${`orgs/${ORG}/projects/${projectId}/${sha}`}, ${sha}, 40000, 'image/jpeg', ${userId}::uuid)
+    returning id`;
+  const marked = async (sha: string): Promise<string | null> => {
+    const [r] = await sql<{ origin: string }[]>`select origin from reference_only_pictures where sha256 = ${sha}`;
+    return r?.origin ?? null;
+  };
+  /** The portal's refusal is its own named state, not a CHECK: 55000 with CONSTRAINT reference_only_picture. */
+  async function expectReferenceRefusal(run: () => Promise<unknown>): Promise<void> {
+    let caught: unknown;
+    try { await run(); } catch (error) { caught = error; }
+    expect(caught, 'the picture was ACCEPTED on a portal table').toBeDefined();
+    const e = caught as { code?: string; constraint_name?: string; message?: string };
+    expect(e.code, `expected the reference-only refusal, got ${e.code}: ${e.message}`).toBe('55000');
+    expect(e.constraint_name).toBe('reference_only_picture');
+  }
+
+  it('a picture put on a mood board is marked, and stays marked when it is taken off', async () => {
+    const sha = hex('ab01');
+    expect(await marked(sha)).toBeNull();
+    const [row] = await pin(sha);
+    expect(await marked(sha)).toBe('moodboard');
+    await sql`delete from moodboard_images where id = ${row?.id ?? ''}::uuid`;
+    expect(await marked(sha)).toBe('moodboard');
+  });
+
+  it('the CMS refuses a marked picture and keeps an unmarked one, so the refusal is the register', async () => {
+    const sha = hex('ab02');
+    await pin(sha);
+    await expectReferenceRefusal(() => sql`insert into cms_images (sha256, content_type, byte_size, purpose) values (${sha}, 'image/png', 1000, 'design')`);
+    await expect(sql`insert into cms_images (sha256, content_type, byte_size, purpose) values (${hex('ab03')}, 'image/png', 1000, 'design')`).resolves.toBeDefined();
+  });
+
+  it('the register refuses a sha that is not 64 hex digits, and an origin it does not know, by name', async () => {
+    await expectCheckViolation('reference_only_pictures_sha256_shape', () => sql`insert into reference_only_pictures (sha256, origin) values ('not-a-sha', 'moodboard')`);
+    await expectCheckViolation('reference_only_pictures_origin_valid', () => sql`insert into reference_only_pictures (sha256, origin) values (${hex('ab05')}, 'pinterest')`);
+  });
+
+  it('a concept keeps a sha256 or none (drawn before 0227), and nothing else', async () => {
+    // Seeded by the design requests block earlier in this file; without it this test would check nothing.
+    const [r] = await sql<{ id: string }[]>`select id from design_request_concepts order by created_at limit 1`;
+    expect(r, 'no design request concept to exercise the column on').toBeDefined();
+    const id = r?.id ?? '';
+    await expectCheckViolation('design_request_concepts_sha256_shape', () => sql`update design_request_concepts set sha256 = 'ABC' where id = ${id}::uuid`);
+    await expect(sql`update design_request_concepts set sha256 = ${hex('ab06')} where id = ${id}::uuid`).resolves.toBeDefined();
+    expect(await marked(hex('ab06'))).toBe('design_concept');
+    await expect(sql`update design_request_concepts set sha256 = null where id = ${id}::uuid`).resolves.toBeDefined();
+  });
+
+  it('the consent version is a date, by name', async () => {
+    await expectCheckViolation('reference_consents_version_shape', () => sql`insert into reference_consents (org_id, user_id, version) values (${ORG}, ${userId}::uuid, 'v1')`);
+    await expect(sql`insert into reference_consents (org_id, user_id, version) values (${ORG}, ${userId}::uuid, '2026-12-14')`).resolves.toBeDefined();
+  });
+
+  it('a Pinterest link is a known kind with its canonical address, by name', async () => {
+    const link = (kind: string, url: string) => () => sql`insert into pinterest_links (org_id, added_by, kind, url) values (${ORG}, ${userId}::uuid, ${kind}, ${url})`;
+    await expectCheckViolation('pinterest_links_kind_valid', link('video', 'https://www.pinterest.com/pin/123/'));
+    await expectCheckViolation('pinterest_links_url_canonical', link('pin', 'https://pin.it/abc'));
+    await expectCheckViolation('pinterest_links_url_canonical', link('pin', 'https://www.pinterest.com/name/board/'));
+    await expectCheckViolation('pinterest_links_url_canonical', link('board', 'https://www.pinterest.com/a/board/'));
+    await expectCheckViolation('pinterest_links_url_canonical', link('profile', 'https://evil.example/name/'));
+    await expect(link('pin', 'https://www.pinterest.com/pin/99360735500167749/')()).resolves.toBeDefined();
+    await expect(link('board', 'https://www.pinterest.com/costumelab/period-coats/')()).resolves.toBeDefined();
+    await expect(link('profile', 'https://www.pinterest.com/costumelab/')()).resolves.toBeDefined();
   });
 });

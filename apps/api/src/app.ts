@@ -69,6 +69,7 @@ import { registerInvitations } from './routes/invitations.js';
 import { registerDiscussion } from './routes/discussion.js';
 import { registerPeopleStudio } from './routes/people-studio.js';
 import { registerMadeToMeasure } from './routes/made-to-measure.js';
+import { registerReferencePictures } from './routes/reference-pictures.js';
 import { registerMeasurementLibrary } from './routes/measurement-library.js';
 import { registerCommunity } from './routes/community.js';
 import { registerMessaging } from './routes/messaging.js';
@@ -858,6 +859,10 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
           // 0133: a write to an archived production, refused by the database in whichever table it touched.
           return reply.code(409).send({ error: ARCHIVED_SENTENCE });
         }
+        if (isReferenceRefusal(error)) {
+          // 0227: a mood board or Image workspace picture, refused by the database on whichever portal table it reached.
+          return reply.code(409).send({ error: REFERENCE_ONLY_SENTENCE, code: 'reference_only' });
+        }
         if (error instanceof ParseFailure) {
           // The transaction has already rolled back by the time we get here —
           // that is the point. Nothing the failed parse inserted survives, and
@@ -1091,6 +1096,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerDiscussion(app, orgRoute, events, options.publicUrl ?? 'http://localhost:3000');
   // The teacher's Made to Measure design (26 November 2026, 0141): client profiles and references, and reference boards.
   registerMadeToMeasure(app, orgRoute);
+  registerReferencePictures(app, orgRoute);
   // The teacher's Measurement Library (27 November 2026, 0142): size profiles, project sets, the size chart, the training video.
   registerMeasurementLibrary(app, orgRoute);
   registerCommunity(app, orgRoute, storage);
@@ -1278,6 +1284,17 @@ export function isArchivedRefusal(error: unknown): boolean {
   for (let e: unknown = error; e instanceof Error; e = (e as { cause?: unknown }).cause) {
     const pg = e as { code?: string; constraint_name?: string };
     if (pg.code === '55000' && pg.constraint_name === 'production_archived') return true;
+  }
+  return false;
+}
+
+export const REFERENCE_ONLY_SENTENCE = 'This picture has been on a mood board or in the Image workspace. Those pictures are for reference only and cannot be published on the portal.';
+
+/** True when the database refused a picture on a portal table because it is reference-only (0227, `reference_only_picture`). */
+export function isReferenceRefusal(error: unknown): boolean {
+  for (let e: unknown = error; e instanceof Error; e = (e as { cause?: unknown }).cause) {
+    const pg = e as { code?: string; constraint_name?: string };
+    if (pg.code === '55000' && pg.constraint_name === 'reference_only_picture') return true;
   }
   return false;
 }

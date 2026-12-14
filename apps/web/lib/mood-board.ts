@@ -14,6 +14,8 @@ export interface Pin {
   projectLabel: string | null; remark: string | null; planSlot: number | null; createdAt: string;
   /** 0193: the Pinterest pin it was imported as, the generated picture it was saved from, and who drew that. */
   pinterestPinId: string | null; generationId: string | null; madeBy: string | null;
+  /** 0227: the address Pinterest's own embed draws this pin from; null for a picture, a pin.it link or no link. */
+  pinEmbed: string | null;
 }
 export interface Board {
   id: string; name: string; projectLabel: string | null; movie: string | null; scene: string | null; items: Pin[];

@@ -3,6 +3,58 @@
 What exists, where it lives, and the decisions behind it. Built on the
 `web/moodboards` branch; this document grows with each part of the build.
 
+## Reference-only pictures, the consent form and Pinterest by embed (0227)
+
+Sir's decision on 14 Dec 2026, in four parts.
+
+**1 · Pinterest is shown by Pinterest.** Nothing is asked of Pinterest: no app,
+no sign-in, no review. A person pastes the link of a public pin, board or
+profile; only the address is kept (`pinterest_links`), rebuilt as one canonical
+`https://www.pinterest.com/…/` form by `apps/api/src/moodboards/pinterest-url.ts`
+(country sites and tracking are accepted; a `pin.it` short link is refused with
+the way round it, because reading one means asking Pinterest). The page draws it
+with Pinterest's own `pinit.js` inside `/api/pinterest-embed`, a frame with its
+own policy, sandboxed without `allow-same-origin`, so Pinterest's script never
+runs in the studio's origin. A board shows up to 50 pins; secret boards cannot be
+shown. Two places: Moodboards › Pinterest (the person's own links, nobody else's)
+and a board on the Pinterest mood board page (that board's links, the team's).
+The old "Connect Pinterest" screens are gone from the web app; the API's connect
+routes are unused and answer "not set up" on a server with no Pinterest app.
+
+**2 · The consent form.** `components/ReferencePictures.tsx` wraps every page
+where pictures are worked with: Moodboards, the Pinterest mood board page and its
+plan, Reference boards, a character's and a vendor's mood board, the students'
+and the person's own boards and the Image workspace. It asks once per person,
+studio and version of the words (`reference_consents`, `CONSENT_VERSION`
+`2026-12-14`, which the API's `REFERENCE_CONSENT_VERSION` must equal). New words
+mean a new version, and everybody is asked again.
+
+**3 · Saving is turned off, as far as a web page can.** On those pages:
+right-click and dragging a picture out are refused, Ctrl/⌘+S and Ctrl/⌘+P do
+nothing, printing leaves the pictures out (a student's presentation sheet,
+meant to be handed in, prints them with the mark), and the pictures blur while
+the window is away, while ⌘⇧ is held and for a moment after Print Screen. A
+faint mark with the person's name and the date lies over the pictures. **No web
+page can stop a screenshot or a phone camera**, and nothing on screen says it
+does; the mark is what makes a copy traceable. Pinterest's embeds are never
+marked or covered (Pinterest's rules).
+
+**4 · Reference pictures cannot be published on the portal.** Enforced by the
+database, not the page. Every picture that goes on a mood board or a reference
+board, is opened in the Image workspace, or is made by the studio's AI from one
+of those, has its sha256 recorded in `reference_only_pictures` by triggers
+(eight sources, backfilled). The tables the portal is built from refuse a
+recorded picture with SQLSTATE 55000 and constraint `reference_only_picture`:
+Community works and portraits, gig pictures, Marketplace listing and portfolio
+images, and every CMS image. The API answers 409 with one sentence. The record
+stays when the picture is taken off a board. It matches the exact file; an
+edited or re-photographed copy is a different file, which is what the consent
+form and the mark are for.
+
+Tests: `packages/db/test/constraints.test.ts` (the refusal by name),
+`apps/api/test/reference-pictures.test.ts` (every portal route),
+`apps/web/tests/reference-pictures.spec.ts` and `pinterest-board.spec.ts`.
+
 ## Pinterest link import
 
 **Switched off on 14 Dec 2026, for good — not behind a setting.** The project
@@ -16,8 +68,8 @@ guidelines (quoted below) say it does not. So:
   words and the quotes);
 - `GET /v1/moodboards/capabilities` says `linkFetch: false` whatever
   `MOODBOARD_LINK_FETCH` is, so no board offers the link box;
-- a connected Pinterest account's boards and pins are SHOWN, straight from
-  Pinterest, with "Open on Pinterest" and "Copy link" — never Add or Import;
+- Pinterest is shown with Pinterest's own embed (see the section above; the
+  connected-account browser that came first was removed the same day);
 - a picture that came from Pinterest before the switch is not edited with AI
   (422 `pinterest_not_editable`), because the guidelines also forbid making new
   content from a pin. Pictures already imported stay where they are, still
