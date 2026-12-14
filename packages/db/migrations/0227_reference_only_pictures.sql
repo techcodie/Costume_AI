@@ -155,12 +155,6 @@ CREATE TRIGGER "library_items_reference_only" BEFORE INSERT OR UPDATE OF "sha256
 CREATE TRIGGER "cms_images_reference_only" BEFORE INSERT OR UPDATE OF "sha256" ON "cms_images"
   FOR EACH ROW EXECUTE FUNCTION app.reference_only_refuses();--> statement-breakpoint
 
--- Asked before a picture is chosen, so the person is told before they try: true when this picture is reference-only.
-CREATE OR REPLACE FUNCTION app.is_reference_only(p_sha text) RETURNS boolean
-  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
-  SELECT p_sha IS NOT NULL AND EXISTS (SELECT 1 FROM public.reference_only_pictures r WHERE r.sha256 = p_sha)
-$$;--> statement-breakpoint
-
 -- ── 3. THE CONSENT FORM ─────────────────────────────────────────────────────
 CREATE TABLE "reference_consents" (
 	"org_id" uuid NOT NULL,
@@ -207,6 +201,4 @@ ALTER TABLE "pinterest_links" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "pinterest_links" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "pinterest_links_org_isolation" ON "pinterest_links" FOR ALL USING (org_id = app.current_org()) WITH CHECK (org_id = app.current_org());--> statement-breakpoint
 
-REVOKE ALL ON FUNCTION app.mark_reference_only(text, text), app.reference_only_mark(), app.reference_only_refuses() FROM PUBLIC;--> statement-breakpoint
-REVOKE ALL ON FUNCTION app.is_reference_only(text) FROM PUBLIC;--> statement-breakpoint
-GRANT EXECUTE ON FUNCTION app.is_reference_only(text) TO costume_app;
+REVOKE ALL ON FUNCTION app.mark_reference_only(text, text), app.reference_only_mark(), app.reference_only_refuses() FROM PUBLIC;
