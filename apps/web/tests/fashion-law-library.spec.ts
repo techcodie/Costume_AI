@@ -294,6 +294,9 @@ test.describe('asking', () => {
     // Shift+Enter is a new line, not a question.
     const box = page.getByTestId('fl-ask-input');
     await box.click();
+    // His box is the ring: the text inside it is drawn with none, and the site's own focus ring stays out of his page.
+    await expect(box).toHaveCSS('box-shadow', 'none');
+    await expect(box).toHaveCSS('outline-style', 'none');
     await box.pressSequentially('A first line');
     await box.press('Shift+Enter');
     await box.pressSequentially('and a second');
