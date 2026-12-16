@@ -29,7 +29,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 
-import { asBlocks, asTheme, themeStyle, type Block } from '../../../lib/site-blocks';
+import { CODED_PAGE_OF, asBlocks, asTheme, themeStyle, type Block } from '../../../lib/site-blocks';
 import { asWords, designedHref, designedPageOf, type DesignedPage, type WordsMessage } from '../../../lib/site-words';
 import { CmsBlocks, type SiteRecords } from '../../site/CmsBlocks';
 import { changesLine, holdStill, useLive } from '../../site/LiveBlocks';
@@ -162,6 +162,7 @@ function LiveSite({ page, start, records, onDirty, onSaved }: {
         </div>
       </div>
       <p className={cx('lv-hint')}>Click any text and type. Pictures, and adding, moving or removing sections, are changed in the Page designer; formatted text in the Form editor.</p>
+      <BlockPageWhere page={page} status={status} />
       <div className={cx('lv-stage')}>
         <div className={cx(`lv-site lv-${dev}`)} data-testid="lv-site" data-dev={dev} onClickCapture={holdStill}>
           <div className={cx('pepv')} data-look="" style={themeStyle(asTheme(page.theme)) as CSSProperties}>
@@ -171,6 +172,23 @@ function LiveSite({ page, start, records, onDirty, onSaved }: {
         </div>
       </div>
     </>
+  );
+}
+
+/**
+ * Where a block page shows on the site, said above it: it is not one of the pages the app draws (those open as
+ * themselves), so it is either the text of a coded page (the legal pages) or a page of its own at /p/<address>,
+ * which the site links to only once a menu does. Without this, its starter words read as the site's own page.
+ */
+function BlockPageWhere({ page, status }: { page: PageFull; status: string }): React.ReactElement {
+  const slug = page.slug.replace(/^\//, '');
+  const coded = CODED_PAGE_OF[slug];
+  return (
+    <div className={cx('card')} data-testid="lv-where" data-where={coded === undefined ? 'own' : 'coded'}>
+      <Note>{coded === undefined
+        ? `The site has no page of its own for ${page.title}. This page is written here: once published it is at /p/${slug}, and visitors find it when a menu links to it (Site ▸ Menus and pages).${status === 'Published' ? ' It is published.' : ''}`
+        : `These are the words of ${coded} on the site. Until this page is published, ${coded} says it is being prepared.${status === 'Published' ? ' It is published.' : ''}`}</Note>
+    </div>
   );
 }
 
