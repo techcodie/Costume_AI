@@ -183,7 +183,7 @@ function Shelf({ library, book, cat, active, onCat, onBook }: {
             const c = LAW_CATEGORIES.find((x) => x.id === b.cat);
             return (
               <button key={b.id} type="button" className={`fl-bk${on ? ' fl-on' : ''}`} style={coverStyle(b.cat)} aria-pressed={on}
-                aria-label={`${b.name}, ${b.chapters.length} ${word('fashion-law.library.shelf', 'chapters')}`} data-testid="fl-shelf-book" data-book={b.id} onClick={() => onBook(b.id)}>
+                data-testid="fl-shelf-book" data-book={b.id} onClick={() => onBook(b.id)}>
                 <i className="fl-pg" /><span className="fl-sp" />
                 {c === undefined ? null : <span className="fl-ptag">{c.name}</span>}
                 <b>{b.name}</b>
