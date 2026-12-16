@@ -27,6 +27,7 @@ import type { StudioIconName } from '../../lib/studio-icons';
 import { StudioIcon } from '../studio/StudioIcon';
 import { CardBands } from '../site/CardSections';
 import { useCardParts, type CardPartTools } from '../site/CardParts';
+import { W, useWordOf } from '../site/Words';
 import { SaveDialog, ShareDialog, ShareGlyph, say, type SaveTarget, type ShareTarget } from './Dialogs';
 import { InstagramMark, PicturePlace, PinMark } from './glyphs';
 
@@ -75,6 +76,7 @@ export function ShopStudio({ start }: { start: ShopStart }): React.ReactElement 
   const [share, setShare] = useState<ShareTarget | null>(null);
   const [save, setSave] = useState<SaveTarget | null>(null);
   const [ordersOpen, setOrdersOpen] = useState(false);
+  const word = useWordOf();
   const load = useCallback(async () => {
     const [s, o] = await Promise.all([readJson<Storefront>('/api/shop/storefront'), readJson<{ orders: MyOrder[] }>('/api/shop/orders/mine')]);
     setData(s ?? 'unread');
@@ -98,14 +100,14 @@ export function ShopStudio({ start }: { start: ShopStart }): React.ReactElement 
 
   const storeNav = (
     <header className="sv-sh-nav">
-      <a className="sv-sh-brand" onClick={() => go({ view: 'home' })} role="link" tabIndex={0}><span><StudioIcon n="cart" s={20} sw={1.8} /></span><b>Costume<em>AI</em> Shop</b><small>brands &amp; designers</small></a>
+      <a className="sv-sh-brand" onClick={() => go({ view: 'home' })} role="link" tabIndex={0}><span><StudioIcon n="cart" s={20} sw={1.8} /></span><b>Costume<em>AI</em> Shop</b><small><W s="shop.nav">brands &amp; designers</W></small></a>
       <nav>
-        <a onClick={() => go({ view: 'store', src: 'ig' })} role="link" tabIndex={0} data-testid="shop-nav-instagram">Instagram sellers</a>
-        <a onClick={() => go({ view: 'store', src: 'brand' })} role="link" tabIndex={0} data-testid="shop-nav-brands">Brands</a>
-        <Link className="sv-ul" href="/marketplace">Marketplace ↗</Link>
+        <a onClick={() => go({ view: 'store', src: 'ig' })} role="link" tabIndex={0} data-testid="shop-nav-instagram"><W s="shop.nav">Instagram sellers</W></a>
+        <a onClick={() => go({ view: 'store', src: 'brand' })} role="link" tabIndex={0} data-testid="shop-nav-brands"><W s="shop.nav">Brands</W></a>
+        <Link className="sv-ul" href="/marketplace"><W s="shop.nav">Marketplace</W> ↗</Link>
       </nav>
-      <button type="button" className="sv-sh-cartb" onClick={() => setOrdersOpen(true)} data-testid="shop-orders"><StudioIcon n="bag" s={17} sw={1.8} /> Your orders <i>{orders?.length ?? 0}</i></button>
-      <Link className="sv-x sv-sh-x" href="/studio/my-space">✕ Close</Link>
+      <button type="button" className="sv-sh-cartb" onClick={() => setOrdersOpen(true)} data-testid="shop-orders"><StudioIcon n="bag" s={17} sw={1.8} /> <W s="shop.orders">Your orders</W> <i>{orders?.length ?? 0}</i></button>
+      <Link className="sv-x sv-sh-x" href="/studio/my-space">✕ <W s="shop.nav">Close</W></Link>
     </header>
   );
 
@@ -126,9 +128,9 @@ export function ShopStudio({ start }: { start: ShopStart }): React.ReactElement 
       )}
       {ordersOpen ? (
         <div className="sv-mk-ov" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) setOrdersOpen(false); }}>
-          <div className="sv-mk-md" role="dialog" aria-label="Your orders" data-testid="shop-orders-list">
+          <div className="sv-mk-md" role="dialog" aria-label={word('shop.orders', 'Your orders')} data-testid="shop-orders-list">
             <button type="button" className="sv-mk-mx" onClick={() => setOrdersOpen(false)} aria-label="Close">✕</button>
-            <h4>Your orders</h4>
+            <h4><W s="shop.orders">Your orders</W></h4>
             <div className="sv-mk-mb">
               {orders === null ? <p role="alert">Your orders could not be read just now.</p> : orders.length === 0 ? <p>No orders yet.</p> : orders.map((o) => (
                 <div className="sv-ct-r" key={o.id} data-order={o.id}>
@@ -140,13 +142,13 @@ export function ShopStudio({ start }: { start: ShopStart }): React.ReactElement 
                       if (id == null) return;
                       setPaying(o.id); setPaidSaid(null);
                       void payWaiting(id).then(async (outcome) => { setPaidSaid(paidWords(outcome, o.ref)); setPaying(null); await load(); });
-                    }}>{paying === o.id ? 'Working…' : 'Pay'}</button>
+                    }}>{paying === o.id ? 'Working…' : <W s="shop.orders">Pay</W>}</button>
                   ) : null}
                 </div>
               ))}
               {paidSaid === null ? null : <p className={paidSaid.ok ? 'sv-mk-ok' : 'sv-mk-err'} role={paidSaid.ok ? 'status' : 'alert'} data-testid="shop-orders-said">{paidSaid.text}</p>}
             </div>
-            <div className="sv-mk-mf"><button type="button" className="sv-g" onClick={() => setOrdersOpen(false)}>Keep shopping</button></div>
+            <div className="sv-mk-mf"><button type="button" className="sv-g" onClick={() => setOrdersOpen(false)}><W s="shop.orders">Keep shopping</W></button></div>
           </div>
         </div>
       ) : null}
@@ -173,30 +175,30 @@ function Home({ products, brands, unread, loading, go }: { products: ShopProduct
   return (
     <>
       <header className="sv-sh-nav">
-        <a className="sv-sh-brand" onClick={() => scrollTo('shop-top')} role="link" tabIndex={0}><span><StudioIcon n="cart" s={20} sw={1.8} /></span><b>Costume<em>AI</em> Shop</b><small>marketplace</small></a>
+        <a className="sv-sh-brand" onClick={() => scrollTo('shop-top')} role="link" tabIndex={0}><span><StudioIcon n="cart" s={20} sw={1.8} /></span><b>Costume<em>AI</em> Shop</b><small><W s="shop.nav">marketplace</W></small></a>
         <nav>
-          <a onClick={() => scrollTo('shop-coll')} role="link" tabIndex={0}>Collections <sup>{cats.length}</sup></a>
-          <a onClick={() => scrollTo('shop-sell')} role="link" tabIndex={0}>Sellers <sup>{brands.length}</sup></a>
-          <a onClick={() => scrollTo('shop-cust')} role="link" tabIndex={0}>Customise</a>
-          <a onClick={() => scrollTo('shop-why')} role="link" tabIndex={0}>Why curated</a>
-          <Link className="sv-ul" href="/marketplace">Marketplace ↗</Link>
+          <a onClick={() => scrollTo('shop-coll')} role="link" tabIndex={0}><W s="shop.nav">Collections</W> <sup>{cats.length}</sup></a>
+          <a onClick={() => scrollTo('shop-sell')} role="link" tabIndex={0}><W s="shop.nav">Sellers</W> <sup>{brands.length}</sup></a>
+          <a onClick={() => scrollTo('shop-cust')} role="link" tabIndex={0}><W s="shop.nav">Customise</W></a>
+          <a onClick={() => scrollTo('shop-why')} role="link" tabIndex={0}><W s="shop.nav">Why curated</W></a>
+          <Link className="sv-ul" href="/marketplace"><W s="shop.nav">Marketplace</W> ↗</Link>
         </nav>
         <div className="sv-sh-auth">
-          <button type="button" onClick={() => go({ view: 'store', src: 'ig' })}>Instagram sellers</button>
-          <button type="button" className="sv-on" onClick={() => go({ view: 'store', src: 'brand' })}>Brands</button>
+          <button type="button" onClick={() => go({ view: 'store', src: 'ig' })}><W s="shop.nav">Instagram sellers</W></button>
+          <button type="button" className="sv-on" onClick={() => go({ view: 'store', src: 'brand' })}><W s="shop.nav">Brands</W></button>
         </div>
-        <Link className="sv-x sv-sh-x" href="/studio/my-space">✕ Close</Link>
+        <Link className="sv-x sv-sh-x" href="/studio/my-space">✕ <W s="shop.nav">Close</W></Link>
       </header>
       {unread ? <p className="sv-mk-empty" role="alert" data-testid="shop-unread">The shop could not be read just now.</p> : null}
       <section className="sv-sh-hero" id="shop-top">
         <div className="sv-sh-l">
-          <div className="sv-sh-tags"><span><Star /> Curated</span><span className="sv-p"><Star peach /> Made to measure</span></div>
-          <h1>Where every <span className="sv-sh-ring">costume</span><br /><Star s={26} />finds its maker</h1>
+          <div className="sv-sh-tags"><span><Star /> <W s="shop.hero">Curated</W></span><span className="sv-p"><Star peach /> <W s="shop.hero">Made to measure</W></span></div>
+          <h1><W s="shop.hero">Where every</W> <span className="sv-sh-ring"><W s="shop.hero">costume</W></span><br /><Star s={26} /><W s="shop.hero">finds its maker</W></h1>
           <hr />
-          <p>A marketplace of curated products from brands, budding designers and made-to-measure tailors. Fabrics, garments, embroidery, accessories and more.</p>
+          <p><W s="shop.hero">A marketplace of curated products from brands, budding designers and made-to-measure tailors. Fabrics, garments, embroidery, accessories and more.</W></p>
           <div className="sv-sh-cta">
-            <button type="button" className="sv-mint" onClick={() => go({ view: 'store', src: 'all' })} data-testid="shop-browse">Browse the shop</button>
-            <button type="button" onClick={() => scrollTo('shop-sell')}>Sell with us</button>
+            <button type="button" className="sv-mint" onClick={() => go({ view: 'store', src: 'all' })} data-testid="shop-browse"><W s="shop.hero">Browse the shop</W></button>
+            <button type="button" onClick={() => scrollTo('shop-sell')}><W s="shop.hero">Sell with us</W></button>
           </div>
           <div className="sv-sh-rnd">
             <button type="button" title="Customise" aria-label="Customise" onClick={() => scrollTo('shop-cust')}><StudioIcon n="pen" s={20} sw={1.8} /></button>
@@ -205,13 +207,13 @@ function Home({ products, brands, unread, loading, go }: { products: ShopProduct
         </div>
         <div className="sv-sh-c">
           <PicturePlace seed="shop-hero" icon="shirt" size={190} big />
-          <div className="sv-sh-glass sv-g1" data-testid="shop-products-count"><b>{figure(products.length)}</b><small>curated products from verified sellers</small><span>↗</span></div>
-          <div className="sv-sh-chips"><span><Star /> {mtm === 0 ? 'Ready to ship' : `${mtm} made to measure`}</span><span>Cash on delivery</span></div>
+          <div className="sv-sh-glass sv-g1" data-testid="shop-products-count"><b>{figure(products.length)}</b><small><W s="shop.hero">curated products from verified sellers</W></small><span>↗</span></div>
+          <div className="sv-sh-chips"><span><Star /> {mtm === 0 ? 'Ready to ship' : `${mtm} made to measure`}</span><span><W s="shop.hero">Cash on delivery</W></span></div>
           <i className="sv-sh-dots" />
         </div>
         <div className="sv-sh-r">
           <div className="sv-sh-drop" data-testid="shop-new-this-week">
-            <small>New this week <b>{figure(fresh.length)}</b></small><hr />
+            <small><W s="shop.hero">New this week</W> <b>{figure(fresh.length)}</b></small><hr />
             <p>{fresh.length === 0 ? 'Nothing new this week yet.' : `${fresh.length} new product${fresh.length === 1 ? '' : 's'} from ${freshMakers} seller${freshMakers === 1 ? '' : 's'}.`}</p>
           </div>
           <button type="button" className="sv-sh-circ" onClick={() => go({ view: 'store', src: 'all' })} aria-label="Explore catalog">
@@ -220,13 +222,13 @@ function Home({ products, brands, unread, loading, go }: { products: ShopProduct
           </button>
           <div className="sv-sh-card2">
             <PicturePlace seed="shop-sellers" icon="gem" size={120} />
-            <div className="sv-sh-tags sv-tg2"><span>Brands</span><span className="sv-p">Instagram</span></div>
-            <div className="sv-sh-glass sv-g2" data-testid="shop-sellers-count"><b>{figure(brands.length)}</b><small>verified sellers, from ateliers to tailors</small><span>↗</span></div>
+            <div className="sv-sh-tags sv-tg2"><span><W s="shop.hero">Brands</W></span><span className="sv-p"><W s="shop.hero">Instagram</W></span></div>
+            <div className="sv-sh-glass sv-g2" data-testid="shop-sellers-count"><b>{figure(brands.length)}</b><small><W s="shop.hero">verified sellers, from ateliers to tailors</W></small><span>↗</span></div>
           </div>
         </div>
       </section>
       <section className="sv-sh-sec" id="shop-coll">
-        <div className="sv-sh-hd"><div className="sv-sh-tags"><span><Star /> Collections</span></div><h2>What you will find in the shop</h2>
+        <div className="sv-sh-hd"><div className="sv-sh-tags"><span><Star /> <W s="shop.coll">Collections</W></span></div><h2><W s="shop.coll">What you will find in the shop</W></h2>
           <p>{cats.length === 0 ? 'Nothing is on sale yet. Collections appear here as sellers put products live.' : `${cats.length} collection${cats.length === 1 ? '' : 's'}, each with its own makers and price range.`}</p></div>
         <div className="sv-sh-lst" data-testid="shop-collections">
           {cats.map((c) => (
@@ -239,84 +241,97 @@ function Home({ products, brands, unread, loading, go }: { products: ShopProduct
         </div>
       </section>
       <section className="sv-sh-sec sv-alt">
-        <div className="sv-sh-hd"><div className="sv-sh-tags"><span><Star /> Shop by category</span></div><h2>Two ways to shop</h2></div>
+        <div className="sv-sh-hd"><div className="sv-sh-tags"><span><Star /> <W s="shop.ways">Shop by category</W></span></div><h2><W s="shop.ways">Two ways to shop</W></h2></div>
         <div className="sv-sh-cats">
           <button type="button" className="sv-sh-cat sv-rv sv-in" onClick={() => go({ view: 'store', src: 'ig' })} data-testid="shop-way-instagram">
-            <PicturePlace seed="ig" icon="spark" size={64} /><div><b>Instagram sellers</b><small>{ig} product{ig === 1 ? '' : 's'}</small><i className="sv-sh-und" /></div>
+            <PicturePlace seed="ig" icon="spark" size={64} /><div><b><W s="shop.ways">Instagram sellers</W></b><small>{ig} product{ig === 1 ? '' : 's'}</small><i className="sv-sh-und" /></div>
           </button>
           <button type="button" className="sv-sh-cat sv-rv sv-in" onClick={() => go({ view: 'store', src: 'brand' })} data-testid="shop-way-brands">
-            <PicturePlace seed="brand" icon="tag" size={64} /><div><b>Brands</b><small>{br} product{br === 1 ? '' : 's'}</small><i className="sv-sh-und" /></div>
+            <PicturePlace seed="brand" icon="tag" size={64} /><div><b><W s="shop.ways">Brands</W></b><small>{br} product{br === 1 ? '' : 's'}</small><i className="sv-sh-und" /></div>
           </button>
         </div>
       </section>
       <section className="sv-sh-sec" id="shop-sell">
-        <div className="sv-sh-hd"><div className="sv-sh-tags"><span><Star /> Who sells here</span></div><h2>Three kinds of sellers, one trusted place</h2>
-          <p>Brands, budding designers and made-to-measure makers show their work to costume designers, stylists and production houses.</p></div>
+        <div className="sv-sh-hd"><div className="sv-sh-tags"><span><Star /> <W s="shop.who">Who sells here</W></span></div><h2><W s="shop.who">Three kinds of sellers, one trusted place</W></h2>
+          <p><W s="shop.who">Brands, budding designers and made-to-measure makers show their work to costume designers, stylists and production houses.</W></p></div>
         <div className="sv-sh-who">
+          {/* These lists are keyed by a fixed id, never by their words: the words are texts an admin types over. */}
           {([
-            ['Brands', 'building', 'Labels and studios list their collections, on their own storefront or on Instagram.', ['Products live on the Shop once the CostumeAI team verifies the brand', 'Orders reach the CostumeAI team, who pass them on']],
-            ['Budding designers', 'pen', 'New designers get a first audience without a retail shop.', ['Listed the same way as brands', 'Sell on Instagram and through CostumeAI']],
-            ['Made-to-measure makers', 'ruler', 'Tailors make to your own measurements.', ['Products marked made to measure', 'Measurements and briefs are agreed with the maker']],
-          ] as const).map(([title, icon, text, points]) => (
-            <article key={title} className="sv-rv sv-in">
+            ['brands', 'building', <W s="shop.who">Brands</W>, <W s="shop.who">Labels and studios list their collections, on their own storefront or on Instagram.</W>, [
+              ['verified', <W s="shop.who">Products live on the Shop once the CostumeAI team verifies the brand</W>],
+              ['orders', <W s="shop.who">Orders reach the CostumeAI team, who pass them on</W>],
+            ]],
+            ['designers', 'pen', <W s="shop.who">Budding designers</W>, <W s="shop.who">New designers get a first audience without a retail shop.</W>, [
+              ['listed', <W s="shop.who">Listed the same way as brands</W>],
+              ['sell', <W s="shop.who">Sell on Instagram and through CostumeAI</W>],
+            ]],
+            ['makers', 'ruler', <W s="shop.who">Made-to-measure makers</W>, <W s="shop.who">Tailors make to your own measurements.</W>, [
+              ['marked', <W s="shop.who">Products marked made to measure</W>],
+              ['agreed', <W s="shop.who">Measurements and briefs are agreed with the maker</W>],
+            ]],
+          ] as const).map(([id, icon, title, text, points]) => (
+            <article key={id} className="sv-rv sv-in">
               <span className="sv-ico"><StudioIcon n={icon} s={22} sw={1.7} /></span>
-              <h3>{title}</h3><p>{text}</p><ul>{points.map((x) => <li key={x}>{x}</li>)}</ul>
-              <Link href="/care">Ask to sell here →</Link>
+              <h3>{title}</h3><p>{text}</p><ul>{points.map(([k, x]) => <li key={k}>{x}</li>)}</ul>
+              <Link href="/care"><W s="shop.who">Ask to sell here</W> →</Link>
             </article>
           ))}
         </div>
       </section>
       <section className="sv-sh-sec sv-alt" id="shop-cust">
-        <div className="sv-sh-hd"><div className="sv-sh-tags"><span><Star /> Customisation</span></div><h2>Make it yours before you buy</h2>
-          <p>Made-to-measure products are tailored to your own measurements: the maker confirms fabric, colour and fit with you before they cut.</p></div>
+        <div className="sv-sh-hd"><div className="sv-sh-tags"><span><Star /> <W s="shop.cust">Customisation</W></span></div><h2><W s="shop.cust">Make it yours before you buy</W></h2>
+          <p><W s="shop.cust">Made-to-measure products are tailored to your own measurements: the maker confirms fabric, colour and fit with you before they cut.</W></p></div>
         <div className="sv-sh-cz">
           <div className="sv-sh-pv"><PicturePlace seed="custom" icon="ruler" size={150} big /></div>
           <div className="sv-sh-op">
             <p data-testid="shop-made-to-measure">{mtm === 0 ? 'No product is made to measure yet.' : `${mtm} product${mtm === 1 ? ' is' : 's are'} made to measure.`}</p>
-            <div className="sv-sh-tot"><div><small>Find them</small><b>{mtm}</b></div><button type="button" onClick={() => go({ view: 'store', src: 'all' })}>See the products</button></div>
+            <div className="sv-sh-tot"><div><small><W s="shop.cust">Find them</W></small><b>{mtm}</b></div><button type="button" onClick={() => go({ view: 'store', src: 'all' })}><W s="shop.cust">See the products</W></button></div>
           </div>
         </div>
       </section>
       <section className="sv-sh-sec" id="shop-why">
-        <div className="sv-sh-hd"><div className="sv-sh-tags"><span><Star /> Why it matters</span></div><h2>Why a curated marketplace</h2>
-          <p>Costume work is deadline work. You need the right thing from someone you can trust.</p></div>
+        <div className="sv-sh-hd"><div className="sv-sh-tags"><span><Star /> <W s="shop.why">Why it matters</W></span></div><h2><W s="shop.why">Why a curated marketplace</W></h2>
+          <p><W s="shop.why">Costume work is deadline work. You need the right thing from someone you can trust.</W></p></div>
         <div className="sv-sh-why">
           {([
-            ['Curated, not crowded', 'A product reaches the Shop only when the CostumeAI team has put it live and verified its seller.'],
-            ['Made to measure, by choice', 'Made-to-measure makers sit beside ready-to-ship products, marked on every card.'],
-            ['Made for costume work', 'Save a find to My Library, in a folder you name, and share it with your team.'],
-            ['Plain to buy', 'Order with cash on delivery and follow each order as it is shipped and delivered.'],
-          ] as const).map(([h, p], i) => <div key={h} className="sv-rv sv-in"><b>0{i + 1}</b><h4>{h}</h4><p>{p}</p></div>)}
+            ['curated', <W s="shop.why">Curated, not crowded</W>, <W s="shop.why">A product reaches the Shop only when the CostumeAI team has put it live and verified its seller.</W>],
+            ['measure', <W s="shop.why">Made to measure, by choice</W>, <W s="shop.why">Made-to-measure makers sit beside ready-to-ship products, marked on every card.</W>],
+            ['costume', <W s="shop.why">Made for costume work</W>, <W s="shop.why">Save a find to My Library, in a folder you name, and share it with your team.</W>],
+            ['plain', <W s="shop.why">Plain to buy</W>, <W s="shop.why">Order with cash on delivery and follow each order as it is shipped and delivered.</W>],
+          ] as const).map(([id, h, p], i) => <div key={id} className="sv-rv sv-in"><b>0{i + 1}</b><h4>{h}</h4><p>{p}</p></div>)}
         </div>
         <div className="sv-sh-kp">
-          <div><b>{figure(products.length)}</b><small>curated products</small></div>
-          <div><b>{figure(brands.length)}</b><small>verified sellers</small></div>
+          <div><b>{figure(products.length)}</b><small><W s="shop.why">curated products</W></small></div>
+          <div><b>{figure(brands.length)}</b><small><W s="shop.why">verified sellers</W></small></div>
         </div>
       </section>
       <section className="sv-sh-sec sv-alt">
-        <div className="sv-sh-hd"><h2>How it works</h2></div>
+        <div className="sv-sh-hd"><h2><W s="shop.how">How it works</W></h2></div>
         <div className="sv-sh-steps">
-          {([['Discover', 'Browse Instagram sellers and brands, or search by product and seller.'], ['Ask', 'Reach an Instagram seller on Instagram about fabric, colour and fit.'],
-            ['Order', 'Order with cash on delivery, or pay online through Razorpay when it is open.'], ['Deliver', 'Your orders show where each one is: placed, shipped, delivered.']] as const)
-            .map(([h, p], i) => <div key={h} className="sv-rv sv-in"><i>{i + 1}</i><h4>{h}</h4><p>{p}</p></div>)}
+          {([
+            ['discover', <W s="shop.how">Discover</W>, <W s="shop.how">Browse Instagram sellers and brands, or search by product and seller.</W>],
+            ['ask', <W s="shop.how">Ask</W>, <W s="shop.how">Reach an Instagram seller on Instagram about fabric, colour and fit.</W>],
+            ['order', <W s="shop.how">Order</W>, <W s="shop.how">Order with cash on delivery, or pay online through Razorpay when it is open.</W>],
+            ['deliver', <W s="shop.how">Deliver</W>, <W s="shop.how">Your orders show where each one is: placed, shipped, delivered.</W>],
+          ] as const).map(([id, h, p], i) => <div key={id} className="sv-rv sv-in"><i>{i + 1}</i><h4>{h}</h4><p>{p}</p></div>)}
         </div>
       </section>
       <section className="sv-sh-sec" id="shop-faq">
-        <div className="sv-sh-hd"><h2>Questions</h2></div>
+        <div className="sv-sh-hd"><h2><W s="shop.faq">Questions</W></h2></div>
         <div className="sv-sh-faq">
           {([
-            ['Who can sell on the Shop?', 'Brands, budding designers, tailors and made-to-measure makers whom the CostumeAI team adds and verifies. Ask Support to sell here.'],
-            ['What does "curated" mean here?', 'The CostumeAI team checks each seller and puts each product live; nothing reaches the Shop on its own.'],
-            ['Can I order something custom?', 'Made-to-measure products are made to your measurements; agree the details with the maker.'],
-            ['How do I pay?', 'Cash on delivery, or online by UPI, card or net banking through Razorpay when the shop shows Pay online.'],
-            ['Does it connect to my projects?', 'Yes. Save any product to My Library, and share it with your team.'],
-          ] as const).map(([qq, a]) => <details key={qq}><summary>{qq}</summary><p>{a}</p></details>)}
+            ['sell', <W s="shop.faq">Who can sell on the Shop?</W>, <W s="shop.faq">Brands, budding designers, tailors and made-to-measure makers whom the CostumeAI team adds and verifies. Ask Support to sell here.</W>],
+            ['curated', <W s="shop.faq">What does &quot;curated&quot; mean here?</W>, <W s="shop.faq">The CostumeAI team checks each seller and puts each product live; nothing reaches the Shop on its own.</W>],
+            ['custom', <W s="shop.faq">Can I order something custom?</W>, <W s="shop.faq">Made-to-measure products are made to your measurements; agree the details with the maker.</W>],
+            ['pay', <W s="shop.faq">How do I pay?</W>, <W s="shop.faq">Cash on delivery, or online by UPI, card or net banking through Razorpay when the shop shows Pay online.</W>],
+            ['projects', <W s="shop.faq">Does it connect to my projects?</W>, <W s="shop.faq">Yes. Save any product to My Library, and share it with your team.</W>],
+          ] as const).map(([id, qq, a]) => <details key={id}><summary>{qq}</summary><p>{a}</p></details>)}
         </div>
       </section>
       <section className="sv-sh-band">
-        <h2>Ready to sell, or ready to shop?</h2>
-        <div className="sv-sh-cta"><button type="button" className="sv-mint" onClick={() => go({ view: 'store', src: 'all' })}>Browse the shop</button><Link href="/care">Ask to sell here</Link></div>
-        <p>Your workshops&rsquo; catalogues and purchase orders are <Link href="/shop?tab=workshops" data-testid="shop-workshops-link">here</Link>. Questions? <Link href="/care">Ask Support</Link></p>
+        <h2><W s="shop.band">Ready to sell, or ready to shop?</W></h2>
+        <div className="sv-sh-cta"><button type="button" className="sv-mint" onClick={() => go({ view: 'store', src: 'all' })}><W s="shop.band">Browse the shop</W></button><Link href="/care"><W s="shop.band">Ask to sell here</W></Link></div>
+        <p><W s="shop.band">Your workshops&rsquo; catalogues and purchase orders are</W> <Link href="/shop?tab=workshops" data-testid="shop-workshops-link"><W s="shop.band">here</W></Link><W s="shop.band">. Questions?</W> <Link href="/care"><W s="shop.band">Ask Support</W></Link></p>
       </section>
     </>
   );
@@ -409,19 +424,19 @@ function Store({ src: start, products, go, onSave, onShare }: { src: Src; produc
     <div data-testid="shop-store" data-src={src}>
       <div className="sv-sc-top">
         <div>
-          <div className="sv-sh-tags"><span><Star /> Shop</span></div>
-          <h1>{src === 'all' ? 'All sellers' : ig ? 'Instagram sellers' : 'Brands'}{grp === 'All' ? null : <em> · {grp}</em>}</h1>
-          <p>{src === 'all' ? 'Instagram sellers and established brands, in one place.'
-            : ig ? 'Independent makers who sell on Instagram. Order through CostumeAI with cash on delivery, or reach the seller on Instagram.'
-              : 'Labels and ateliers with their own storefronts, shopping direct from their own collections.'}</p>
+          <div className="sv-sh-tags"><span><Star /> <W s="shop.store">Shop</W></span></div>
+          <h1>{src === 'all' ? <W s="shop.store">All sellers</W> : ig ? <W s="shop.store">Instagram sellers</W> : <W s="shop.store">Brands</W>}{grp === 'All' ? null : <em> · {grp}</em>}</h1>
+          <p>{src === 'all' ? <W s="shop.store">Instagram sellers and established brands, in one place.</W>
+            : ig ? <W s="shop.store">Independent makers who sell on Instagram. Order through CostumeAI with cash on delivery, or reach the seller on Instagram.</W>
+              : <W s="shop.store">Labels and ateliers with their own storefronts, shopping direct from their own collections.</W>}</p>
         </div>
         <label className="sv-sc-s"><StudioIcon n="search" s={15} sw={2} /><input placeholder="Search products, sellers…" value={q} onChange={(e) => setQ(e.currentTarget.value)} aria-label="Search the shop" data-testid="shop-search" /></label>
       </div>
       <div className="sv-sc-src">
         <div className="sv-sc-seg">
-          <button type="button" className={`sv-sc-all${src === 'all' ? ' sv-on' : ''}`} onClick={() => { setSrc('all'); setGrp('All'); go({ view: 'store', src: 'all' }); }}><StudioIcon n="spark" s={14} sw={2} />All<em>{products.length}</em></button>
-          <button type="button" className={src === 'ig' ? 'sv-on' : ''} onClick={() => { setSrc('ig'); setGrp('All'); go({ view: 'store', src: 'ig' }); }} data-testid="shop-src-instagram"><InstagramMark id="seg-ig" />Instagram sellers<em>{of('ig').length}</em></button>
-          <button type="button" className={src === 'brand' ? 'sv-on' : ''} onClick={() => { setSrc('brand'); setGrp('All'); go({ view: 'store', src: 'brand' }); }} data-testid="shop-src-brands"><StudioIcon n="tag" s={14} sw={2} />Brands<em>{of('brand').length}</em></button>
+          <button type="button" className={`sv-sc-all${src === 'all' ? ' sv-on' : ''}`} onClick={() => { setSrc('all'); setGrp('All'); go({ view: 'store', src: 'all' }); }}><StudioIcon n="spark" s={14} sw={2} /><W s="shop.store">All</W><em>{products.length}</em></button>
+          <button type="button" className={src === 'ig' ? 'sv-on' : ''} onClick={() => { setSrc('ig'); setGrp('All'); go({ view: 'store', src: 'ig' }); }} data-testid="shop-src-instagram"><InstagramMark id="seg-ig" /><W s="shop.store">Instagram sellers</W><em>{of('ig').length}</em></button>
+          <button type="button" className={src === 'brand' ? 'sv-on' : ''} onClick={() => { setSrc('brand'); setGrp('All'); go({ view: 'store', src: 'brand' }); }} data-testid="shop-src-brands"><StudioIcon n="tag" s={14} sw={2} /><W s="shop.store">Brands</W><em>{of('brand').length}</em></button>
         </div>
         <div className="sv-sc-gr">
           {groups.map((g) => <button key={g} type="button" className={grp === g ? 'sv-on' : ''} onClick={() => setGrp(g)} data-group={g}>{g}<em>{g === 'All' ? base.length : base.filter((p) => p.cat === g).length}</em></button>)}
@@ -432,7 +447,7 @@ function Store({ src: start, products, go, onSave, onShare }: { src: Src; produc
           <h5>Price (₹)</h5>
           <div className="sv-sc-pr"><input type="number" placeholder="Min" value={min} onChange={(e) => setMin(e.currentTarget.value)} aria-label="Lowest price" /><span>to</span><input type="number" placeholder="Max" value={max} onChange={(e) => setMax(e.currentTarget.value)} aria-label="Highest price" /></div>
           <label className="sv-sc-ck"><input type="checkbox" checked={mtm} onChange={(e) => setMtm(e.currentTarget.checked)} />Made to measure only</label>
-          <button type="button" className="sv-sc-rs" onClick={() => { setMin(''); setMax(''); setMtm(false); setQ(''); setGrp('All'); }}>Clear filters</button>
+          <button type="button" className="sv-sc-rs" onClick={() => { setMin(''); setMax(''); setMtm(false); setQ(''); setGrp('All'); }}><W s="shop.store">Clear filters</W></button>
         </aside>
         <div>
           <div className="sv-sc-bar">
@@ -465,7 +480,7 @@ function Product({ id, products, payments, go, onSave, onShare, onOrdered }: {
   const [now] = useState(() => Date.now());
   const [shown, setShown] = useState<string | null>(null);
   const online = payments?.offered === true;
-  if (p === undefined) return <><div className="sv-pd-bc"><a onClick={() => go({ view: 'home' })} role="link" tabIndex={0}>Shop</a></div><p className="sv-mk-empty" data-testid="shop-missing">That product is not on sale.</p></>;
+  if (p === undefined) return <><div className="sv-pd-bc"><a onClick={() => go({ view: 'home' })} role="link" tabIndex={0}><W s="shop.product">Shop</W></a></div><p className="sv-mk-empty" data-testid="shop-missing">That product is not on sale.</p></>;
   const src: Src = p.channel === 'instagram' ? 'ig' : 'brand';
   const similar = products.filter((x) => x.id !== p.id && (x.cat === p.cat || x.brandId === p.brandId)).slice(0, 6);
   const order = async (mode: 'cod' | 'upi' | 'card' | 'net_banking'): Promise<void> => {
@@ -491,7 +506,7 @@ function Product({ id, products, payments, go, onSave, onShare, onOrdered }: {
   return (
     <>
       <div className="sv-pd-bc">
-        <a onClick={() => go({ view: 'home' })} role="link" tabIndex={0}>Shop</a> › <a onClick={() => go({ view: 'store', src })} role="link" tabIndex={0}>{src === 'ig' ? 'Instagram sellers' : 'Brands'}</a> › <span>{p.name}</span>
+        <a onClick={() => go({ view: 'home' })} role="link" tabIndex={0}><W s="shop.product">Shop</W></a> › <a onClick={() => go({ view: 'store', src })} role="link" tabIndex={0}>{src === 'ig' ? <W s="shop.store">Instagram sellers</W> : <W s="shop.store">Brands</W>}</a> › <span>{p.name}</span>
       </div>
       <div className="sv-pd-w" data-testid="shop-product" data-prod={p.id}>
         <div className="sv-pd-g">
@@ -503,7 +518,7 @@ function Product({ id, products, payments, go, onSave, onShare, onOrdered }: {
                 <div className="sv-pd-main">
                   {/* eslint-disable-next-line @next/next/no-img-element -- a picture from the platform's own store, by a short-lived link */}
                   {main === undefined ? <PicturePlace seed={p.id} icon={iconFor(p.cat)} size={150} big /> : <img className="sv-sc-pic" src={main.url} alt={p.name} data-testid="shop-product-picture" data-sha={main.sha} />}
-                  <span className="sv-sc-tg">{now - Date.parse(p.createdAt) < WEEK ? <i>New</i> : null}{p.madeToMeasure ? <i className="sv-m">Made to measure</i> : null}</span></div>
+                  <span className="sv-sc-tg">{now - Date.parse(p.createdAt) < WEEK ? <i><W s="shop.product">New</W></i> : null}{p.madeToMeasure ? <i className="sv-m"><W s="shop.product">Made to measure</W></i> : null}</span></div>
                 {p.pictures.length > 1 ? (
                   <div className="sv-pd-th" data-testid="shop-product-thumbs">
                     {p.pictures.map((x, i) => (
@@ -522,21 +537,21 @@ function Product({ id, products, payments, go, onSave, onShare, onOrdered }: {
         </div>
         <div className="sv-pd-i">
           <div className="sv-sh-tags">
-            {p.channel === 'instagram' ? <span className="sv-pd-ig"><InstagramMark id="pd-ig" /> Instagram seller</span> : <span className="sv-pd-bt"><StudioIcon n="tag" s={13} sw={2} /> Brand</span>}
-            <span><Star /> {p.cat}</span>{p.madeToMeasure ? <span className="sv-p"><Star /> Made to measure</span> : null}
+            {p.channel === 'instagram' ? <span className="sv-pd-ig"><InstagramMark id="pd-ig" /> <W s="shop.product">Instagram seller</W></span> : <span className="sv-pd-bt"><StudioIcon n="tag" s={13} sw={2} /> <W s="shop.product">Brand</W></span>}
+            <span><Star /> {p.cat}</span>{p.madeToMeasure ? <span className="sv-p"><Star /> <W s="shop.product">Made to measure</W></span> : null}
           </div>
           <h1>{p.name}</h1>
           <div className="sv-pd-sl">
             <span className="sv-pd-av">{p.brand.slice(0, 1).toUpperCase()}</span>
             <div><b>{p.brand}</b><small>{p.channel === 'instagram' ? 'Instagram seller' : p.brandType} · Verified ✓{p.city === null ? '' : ` · ${p.city}`}</small></div>
-            {p.instagram === null ? null : <a className="sv-pd-msg" href={instagramUrl(p.instagram)} target="_blank" rel="noopener noreferrer">Message on Instagram</a>}
+            {p.instagram === null ? null : <a className="sv-pd-msg" href={instagramUrl(p.instagram)} target="_blank" rel="noopener noreferrer"><W s="shop.product">Message on Instagram</W></a>}
           </div>
           {p.channel === 'instagram' ? (
-            <aside className="sv-pd-ds"><span className="sv-pd-dh"><InstagramMark id="pd-ds" /><b>You are buying from an Instagram seller</b></span>
+            <aside className="sv-pd-ds"><span className="sv-pd-dh"><InstagramMark id="pd-ds" /><b><W s="shop.product">You are buying from an Instagram seller</W></b></span>
               <p>You can order through CostumeAI with cash on delivery{online ? ' or pay online' : ''}, or reach the seller directly on Instagram. A conversation on Instagram is between you and the seller.</p></aside>
           ) : (
-            <aside className="sv-pd-ds sv-pd-bd"><span className="sv-pd-dh"><StudioIcon n="tag" s={16} sw={2} /><b>You are buying from a brand on CostumeAI</b></span>
-              <p>The CostumeAI team verified this brand and put this product live. {online ? 'Pay cash on delivery, or online through Razorpay to CostumeAI.' : 'Orders are cash on delivery; online payment is not open yet.'}</p></aside>
+            <aside className="sv-pd-ds sv-pd-bd"><span className="sv-pd-dh"><StudioIcon n="tag" s={16} sw={2} /><b><W s="shop.product">You are buying from a brand on CostumeAI</W></b></span>
+              <p><W s="shop.product">The CostumeAI team verified this brand and put this product live.</W> {online ? 'Pay cash on delivery, or online through Razorpay to CostumeAI.' : 'Orders are cash on delivery; online payment is not open yet.'}</p></aside>
           )}
           <div className="sv-pd-pr"><b data-testid="shop-product-price">{inr(p.priceMinor * qty)}</b></div>
           <small className="sv-pd-tax">{p.made} · {p.stock === 0 ? 'Out of stock' : p.stock < 10 ? `Only ${p.stock} left` : 'In stock'}</small>
@@ -551,13 +566,13 @@ function Product({ id, products, payments, go, onSave, onShare, onOrdered }: {
           <label className="sv-pd-addr">Deliver to<textarea rows={2} maxLength={500} value={deliverTo} onChange={(e) => setDeliverTo(e.currentTarget.value)} data-testid="shop-order-address" /></label>
           <label className="sv-pd-addr">Phone (for the delivery)<input maxLength={30} value={phone} onChange={(e) => setPhone(e.currentTarget.value)} data-testid="shop-order-phone" /></label>
           <div className="sv-pd-act">
-            <button type="button" className="sv-blk" disabled={p.stock === 0 || busy} onClick={() => { void order('cod'); }} data-testid="shop-buy">Buy now · cash on delivery</button>
+            <button type="button" className="sv-blk" disabled={p.stock === 0 || busy} onClick={() => { void order('cod'); }} data-testid="shop-buy"><W s="shop.product">Buy now · cash on delivery</W></button>
             {online ? (
               <>
                 <select value={payBy} onChange={(e) => setPayBy(e.currentTarget.value === 'card' ? 'card' : e.currentTarget.value === 'net_banking' ? 'net_banking' : 'upi')} aria-label="Pay online by" data-testid="shop-pay-by">
                   <option value="upi">UPI</option><option value="card">Card</option><option value="net_banking">Net banking</option>
                 </select>
-                <button type="button" className="sv-blk" disabled={p.stock === 0 || busy} onClick={() => { void order(payBy); }} data-testid="shop-buy-online">{busy ? 'Working…' : 'Pay online'}</button>
+                <button type="button" className="sv-blk" disabled={p.stock === 0 || busy} onClick={() => { void order(payBy); }} data-testid="shop-buy-online">{busy ? 'Working…' : <W s="shop.product">Pay online</W>}</button>
               </>
             ) : null}
             <button type="button" className={`sv-rnd${p.saved ? ' sv-on' : ''}`} title="Save to My Library" aria-label="Save to My Library" onClick={() => onSave(p)} data-testid="shop-product-save"><StudioIcon n="bookmark" s={18} sw={2} /></button>
@@ -565,20 +580,23 @@ function Product({ id, products, payments, go, onSave, onShare, onOrdered }: {
           </div>
           {said === null ? null : <p className={said.ok ? 'sv-mk-ok' : 'sv-mk-err'} role={said.ok ? 'status' : 'alert'} data-testid="shop-order-said">{said.text}</p>}
           {online || payments === null ? null : <p className="sv-pd-tax" data-testid="shop-online-off">{payments.why ?? 'Online payment is not open yet.'}</p>}
-          <ul className="sv-pd-tr"><li>Verified seller</li><li>{online ? 'Cash on delivery or online' : 'Cash on delivery'}</li><li>{p.madeToMeasure ? 'Made to your measurements' : 'Ready to ship'}</li></ul>
+          <ul className="sv-pd-tr"><li><W s="shop.product">Verified seller</W></li><li>{online ? 'Cash on delivery or online' : 'Cash on delivery'}</li><li>{p.madeToMeasure ? 'Made to your measurements' : 'Ready to ship'}</li></ul>
         </div>
       </div>
       <div className="sv-pd-tabs">
-        <nav>{['Description', 'Details'].map((t, i) => <button key={t} type="button" className={tab === i ? 'sv-on' : ''} onClick={() => setTab(i)}>{t}</button>)}</nav>
+        <nav>
+          <button type="button" className={tab === 0 ? 'sv-on' : ''} onClick={() => setTab(0)}><W s="shop.product">Description</W></button>
+          <button type="button" className={tab === 1 ? 'sv-on' : ''} onClick={() => setTab(1)}><W s="shop.product">Details</W></button>
+        </nav>
         {tab === 0 ? <div><p>{p.description ?? `${p.name} from ${p.brand}.`}</p></div> : (
           <div><table><tbody>
-            <tr><td>Category</td><td>{p.cat}</td></tr><tr><td>Fulfilment</td><td>{p.made}</td></tr><tr><td>Seller</td><td>{p.brand}</td></tr>
-            {p.city === null ? null : <tr><td>City</td><td>{p.city}</td></tr>}<tr><td>Reference</td><td>{p.ref}</td></tr>
+            <tr><td><W s="shop.product-details">Category</W></td><td>{p.cat}</td></tr><tr><td><W s="shop.product-details">Fulfilment</W></td><td>{p.made}</td></tr><tr><td><W s="shop.product-details">Seller</W></td><td>{p.brand}</td></tr>
+            {p.city === null ? null : <tr><td><W s="shop.product-details">City</W></td><td>{p.city}</td></tr>}<tr><td><W s="shop.product-details">Reference</W></td><td>{p.ref}</td></tr>
           </tbody></table></div>
         )}
       </div>
       {similar.length === 0 ? null : (
-        <><h3 className="sv-pd-h">You may also like</h3>
+        <><h3 className="sv-pd-h"><W s="shop.product">You may also like</W></h3>
           <div className="sv-sc-grid sv-sm">{similar.map((x) => <ProductCard key={x.id} p={x} now={now} onOpen={() => go({ view: 'product', id: x.id })} onSave={() => onSave(x)} onShare={() => onShare(x)} />)}</div></>
       )}
     </>

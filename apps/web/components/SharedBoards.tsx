@@ -19,6 +19,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { TALENT_CHANGED_EVENT } from '../lib/talent-events';
 import { ReportPublic } from './ReportPublic';
 import { AdminReason } from './admin/AdminReason';
+import { W } from './site/Words';
 
 type Json = Record<string, unknown>;
 
@@ -279,7 +280,7 @@ export function ShopShared({ workshop }: { workshop: boolean }): React.ReactElem
     <div className="pub" data-testid="shop-shared">
       {workshop ? (
         <section className="know__panel" aria-label="Your published pieces">
-          <h3 className="know__h">Your workshop&rsquo;s published pieces <span>{mine.published.length}</span></h3>
+          <h3 className="know__h"><W s="shop.shared">Your workshop&rsquo;s published pieces</W> <span>{mine.published.length}</span></h3>
           {pieces === 'unread' ? <p className="prj__note" role="alert">Your workshop&rsquo;s pieces could not be read.</p> : null}
           <PublishRows kind="catalogue" reload={reload} published={mine.published}
             items={(pieces === 'unread' || pieces === null ? [] : pieces).map((i) => ({ id: i.id, title: i.title, can: true }))}
@@ -287,7 +288,7 @@ export function ShopShared({ workshop }: { workshop: boolean }): React.ReactElem
         </section>
       ) : null}
       <section className="know__panel" aria-label="Published workshops">
-        <h3 className="know__h">From workshops on Costume AI <span>{others.length}</span></h3>
+        <h3 className="know__h"><W s="shop.shared">From workshops on Costume AI</W> <span>{others.length}</span></h3>
         {others.length === 0 ? <p className="know__hint" data-testid="shop-none">No workshop has published a piece yet.</p> : (
           <ul className="gig__grid">
             {others.map((p) => (
@@ -305,7 +306,7 @@ export function ShopShared({ workshop }: { workshop: boolean }): React.ReactElem
             ))}
           </ul>
         )}
-        <p className="know__hint">Ordering from a workshop goes through your network: add it first.</p>
+        <p className="know__hint"><W s="shop.shared">Ordering from a workshop goes through your network: add it first.</W></p>
       </section>
     </div>
   );

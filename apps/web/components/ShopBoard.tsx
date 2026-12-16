@@ -21,6 +21,7 @@ import { EMPTY_SHOP, KIND_LABEL, SHOP_COLLECTION, todayIso, type ShopKept, type 
 import { useKeptCollection } from '../lib/use-kept-collection';
 import { KeptImports } from './KeptImports';
 import { RecordNote } from './RecordNote';
+import { W, useWordOf } from './site/Words';
 import { hrefFor } from '../lib/entities';
 
 type Result = { vendorId: string; currency: string; ok: true; orderId: string; reference: string } | { vendorId: string; currency: string; ok: false; error: string };
@@ -62,6 +63,7 @@ export function ShopBoard({ orgId, pieces, unreadVendors, productions, current, 
   const [ordering, setOrdering] = useState(false);
   const [results, setResults] = useState<Result[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const word = useWordOf();
   const ready = state === 'ready';
   const byId = new Map(pieces.map((p) => [p.id, p]));
   const present = new Set(pieces.map((p) => p.vendor.kind));
@@ -149,10 +151,10 @@ export function ShopBoard({ orgId, pieces, unreadVendors, productions, current, 
           verified vendors" is not said: nothing verifies a workshop; the pieces are your network's. */}
       <div className="mpg-shop__hero">
         <div className="mpg-shop__hero-text">
-          <h3 className="mpg-shop__title">Shop</h3>
+          <h3 className="mpg-shop__title"><W s="shop.workshops">Shop</W></h3>
           <p className="mpg-shop__line">
-            Fabrics, trims, embroidery, accessories and costume rentals — from the workshops in your <Link href="/vendors">Tailor Network</Link>, at
-            the charge each one recorded, straight to a purchase order.
+            <W s="shop.workshops">Fabrics, trims, embroidery, accessories and costume rentals — from the workshops in your</W> <Link href="/vendors"><W s="shop.workshops">Tailor Network</W></Link>
+            <W s="shop.workshops">, at the charge each one recorded, straight to a purchase order.</W>
           </p>
         </div>
         <div className="mpg-shop__hs">
@@ -173,7 +175,7 @@ export function ShopBoard({ orgId, pieces, unreadVendors, productions, current, 
           );
         })}
         <button type="button" className={`mpg-shop__cat${onlySaved ? ' is-on' : ''}`} aria-pressed={onlySaved} onClick={() => setOnlySaved(!onlySaved)} data-testid="shop-saved-only">
-          <i aria-hidden="true">♡</i>Saved <span className="mpg-shop__n">{kept.saved.filter((id) => byId.has(id)).length}</span>
+          <i aria-hidden="true">♡</i><W s="shop.workshops">Saved</W> <span className="mpg-shop__n">{kept.saved.filter((id) => byId.has(id)).length}</span>
         </button>
       </div>
       <div className="mpg-shop__wrap">
@@ -206,7 +208,7 @@ export function ShopBoard({ orgId, pieces, unreadVendors, productions, current, 
                       <div className="mpg-shop__foot">
                         <span className="mpg-shop__price" data-testid="shop-price">{p.priceMinor === null || p.currency === null ? 'Price on request' : money(p.priceMinor, p.currency)}</span>
                         {p.priceMinor === null || p.currency === null ? (
-                          <Link className="button button--secondary button--sm" href={hrefFor('vendor', p.vendor.id)}>Ask the workshop</Link>
+                          <Link className="button button--secondary button--sm" href={hrefFor('vendor', p.vendor.id)}><W s="shop.workshops">Ask the workshop</W></Link>
                         ) : n === 0 ? (
                           <button type="button" className="button button--sm" aria-label={`＋ Add ${p.title}`} disabled={!ready} onClick={() => setQty(p.id, 1)} data-testid="shop-add">＋ Add</button>
                         ) : (
@@ -226,8 +228,8 @@ export function ShopBoard({ orgId, pieces, unreadVendors, productions, current, 
         </div>
 
         {/* preview36's cart panel (`.sh-cart`): the count, the lines by vendor, the total, the production and the order. */}
-        <aside className="mpg-shop__cart" aria-label="Cart" data-testid="shop-cart">
-          <h4 className="mpg-shop__cart-title">Cart <span className="mpg-shop__badge" data-testid="shop-cart-count">{inCart}</span></h4>
+        <aside className="mpg-shop__cart" aria-label={word('shop.cart', 'Cart')} data-testid="shop-cart">
+          <h4 className="mpg-shop__cart-title"><W s="shop.cart">Cart</W> <span className="mpg-shop__badge" data-testid="shop-cart-count">{inCart}</span></h4>
           {kept.cart.length === 0 ? <p className="mpg-shop__empty" data-testid="shop-cart-empty">Your cart is empty.</p> : (
             <>
               {[...groups.entries()].map(([k, g]) => {
@@ -259,7 +261,7 @@ export function ShopBoard({ orgId, pieces, unreadVendors, productions, current, 
             </>
           )}
           {/* The total: this page's own sum of the lines' charges, one figure per currency; an empty cart totals zero. */}
-          <p className="mpg-shop__total"><span>Total</span><b data-testid="shop-cart-total">{totals.length === 0 ? money(0, shopCurrency) : totals.map(([c, v]) => money(v, c)).join(' · ')}</b></p>
+          <p className="mpg-shop__total"><span><W s="shop.cart">Total</W></span><b data-testid="shop-cart-total">{totals.length === 0 ? money(0, shopCurrency) : totals.map(([c, v]) => money(v, c)).join(' · ')}</b></p>
           <div className="mpg-shop__order">
             <label className="mpg-shop__field"><span>For project</span>
               <select className="mpg-shop__select" value={projectId} onChange={(e) => setProjectId(e.target.value)} data-testid="shop-order-project">
@@ -273,7 +275,7 @@ export function ShopBoard({ orgId, pieces, unreadVendors, productions, current, 
               {ordering ? 'Raising the orders…' : groups.size === 0 ? 'Raise as purchase order' : `Raise ${groups.size} purchase order${groups.size === 1 ? '' : 's'}`}
               <span className="mpg__go" aria-hidden="true">→</span>
             </button>
-            <small className="mpg-shop__note">One draft purchase order per vendor, in Billing.</small>
+            <small className="mpg-shop__note"><W s="shop.cart">One draft purchase order per vendor, in Billing.</W></small>
           </div>
           {problem === null ? null : <p className="prj__note" role="alert" data-testid="shop-order-problem">{problem}</p>}
           {results === null ? null : (

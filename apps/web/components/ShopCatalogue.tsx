@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { payOrder, payWaiting, type OrderCheckout, type PayOutcome } from '../lib/razorpay-checkout';
+import { W, useWordOf } from './site/Words';
 
 interface Product {
   id: string; ref: string; name: string; brand: string; brandType: string; city: string | null; cat: string; made: string;
@@ -45,6 +46,7 @@ export function ShopCatalogue(): React.ReactElement {
   const [mine, setMine] = useState<MyOrder[] | null>(null);
   const [paying, setPaying] = useState<string | null>(null);
   const [paidSaid, setPaidSaid] = useState<{ ok: boolean; text: string } | null>(null);
+  const word = useWordOf();
   const load = useCallback(async () => {
     const [c, m] = await Promise.all([read<Catalogue>('/api/shop/catalogue'), read<{ orders: MyOrder[] }>('/api/shop/orders/mine')]);
     setCat(c ?? 'unread');
@@ -56,16 +58,16 @@ export function ShopCatalogue(): React.ReactElement {
   if (cat === 'unread') return <p className="prj__note" role="alert" data-testid="shop-catalogue-unread">The CostumeAI shop could not be read just now.</p>;
   return (
     <div className="pub" data-testid="shop-catalogue">
-      <section className="know__panel" aria-label="From the CostumeAI shop">
-        <h3 className="know__h">From the CostumeAI shop <span>{cat.products.length}</span></h3>
-        <p className="know__hint">Pieces from brands and budding designers the CostumeAI team has verified. {cat.payments?.offered === true
+      <section className="know__panel" aria-label={word('shop.catalogue', 'From the CostumeAI shop')}>
+        <h3 className="know__h"><W s="shop.catalogue">From the CostumeAI shop</W> <span>{cat.products.length}</span></h3>
+        <p className="know__hint"><W s="shop.catalogue">Pieces from brands and budding designers the CostumeAI team has verified.</W> {cat.payments?.offered === true
           ? 'Pay cash on delivery, or online by UPI, card or net banking through Razorpay.' : 'Pay cash on delivery; online payment is not open yet.'}</p>
         {cat.products.length === 0 ? <p className="know__hint" data-testid="shop-catalogue-none">Nothing is on sale yet.</p> : (
           <ul className="gig__grid">{cat.products.map((p) => <ProductCard key={p.id} p={p} modes={cat.modes} why={cat.payments?.why ?? null} onOrdered={load} />)}</ul>
         )}
       </section>
-      <section className="know__panel" aria-label="Your orders" data-testid="shop-my-orders">
-        <h3 className="know__h">Your orders <span>{mine?.length ?? 0}</span></h3>
+      <section className="know__panel" aria-label={word('shop.orders', 'Your orders')} data-testid="shop-my-orders">
+        <h3 className="know__h"><W s="shop.orders">Your orders</W> <span>{mine?.length ?? 0}</span></h3>
         {mine === null ? <p className="tlib__error" role="alert">Your orders could not be read just now.</p>
           : mine.length === 0 ? <p className="know__hint">None yet.</p> : (
             <ul className="gig__list">
@@ -80,7 +82,7 @@ export function ShopCatalogue(): React.ReactElement {
                         if (id == null) return;
                         setPaying(o.id); setPaidSaid(null);
                         void payWaiting(id).then(async (outcome) => { setPaidSaid(paidWords(outcome, o.ref)); setPaying(null); await load(); });
-                      }}>{paying === o.id ? 'Working…' : 'Pay'}</button>
+                      }}>{paying === o.id ? 'Working…' : <W s="shop.orders">Pay</W>}</button>
                     </>
                   ) : null}
                 </li>
@@ -150,13 +152,13 @@ function ProductCard({ p, modes, why, onOrdered }: { p: Product; modes: Mode[]; 
             <input className="phx__input" value={phone} maxLength={30} onChange={(e) => setPhone(e.target.value)} data-testid="shop-order-phone" />
           </label>
           <div className="know__acts">
-            <button type="button" className="button button--primary button--sm" disabled={chosen?.open !== true || busy} onClick={() => { void order(); }} data-testid="shop-order-place">{busy ? 'Working…' : chosen !== undefined && chosen.key !== 'cod' ? 'Place order and pay' : 'Place order'}</button>
-            <button type="button" className="button button--ghost button--sm" onClick={() => setOpen(false)}>Cancel</button>
+            <button type="button" className="button button--primary button--sm" disabled={chosen?.open !== true || busy} onClick={() => { void order(); }} data-testid="shop-order-place">{busy ? 'Working…' : chosen !== undefined && chosen.key !== 'cod' ? <W s="shop.catalogue">Place order and pay</W> : <W s="shop.catalogue">Place order</W>}</button>
+            <button type="button" className="button button--ghost button--sm" onClick={() => setOpen(false)}><W s="shop.catalogue">Cancel</W></button>
           </div>
         </div>
       ) : (
         <div className="know__acts">
-          <button type="button" className="button button--primary button--sm" disabled={p.stock === 0} onClick={() => { setOpen(true); setSaid(null); }} data-testid="shop-order-open">Order</button>
+          <button type="button" className="button button--primary button--sm" disabled={p.stock === 0} onClick={() => { setOpen(true); setSaid(null); }} data-testid="shop-order-open"><W s="shop.catalogue">Order</W></button>
         </div>
       )}
       {said === null ? null : <p className={said.ok ? 'know__hint' : 'tlib__error'} role={said.ok ? 'status' : 'alert'} data-testid="shop-order-said">{said.text}</p>}
