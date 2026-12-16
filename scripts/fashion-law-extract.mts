@@ -101,7 +101,7 @@ const HEAD = (what: string): string => `/**
 `;
 const rows = (list: readonly unknown[]): string => `[\n${list.map((x) => `  ${JSON.stringify(x)},`).join('\n')}\n]`;
 
-writeFileSync(API_OUT, `${HEAD('The Fashion Law Library: eleven books, their chapters, and the words retrieval ignores or widens.')}import type { LawBook } from './types';
+writeFileSync(API_OUT, `${HEAD('The Fashion Law Library: eleven books, their chapters, and the words retrieval ignores or widens.')}import type { LawBook } from './types.js';
 
 export const LAW_BOOKS: readonly LawBook[] = ${rows(books)};
 
