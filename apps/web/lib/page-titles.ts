@@ -161,7 +161,9 @@ export const PAGE_TITLES: Readonly<Record<string, PageTitle>> = {
   '/students/moodboards': t('Moodboard', 'Reference boards'),
   '/students/community': t('Community', 'Students across institutes'),
   '/students/chat': t('Chat', 'Classmates & mentors'),
-  '/students/laws': t('Fashion Laws', 'Copyright, labour & sourcing basics'),
+  // Sir's Fashion Law Library (16 December 2026), in his own words; the class's official sources moved to their own address.
+  '/students/laws': t('Fashion Laws', 'Designs, copyright and brand law for makers'),
+  '/students/laws/sources': t('Fashion Laws', 'Official sources your class keeps'),
   '/students/feedback': t('Instructor Feedback', 'Grades & comments'),
   '/students/library': t('Library', 'References for study'),
   '/students/glossary': t('Glossary', 'Costume & production terms'),

@@ -561,7 +561,13 @@ test.describe('navigation', () => {
     // (reachability.spec.ts lists them, s7-fonts.spec.ts uses the second).
     // 54 + 1 = 55. Video Analysis was built on 9 December 2026, which flips its
     // data-built and changes no count.
-    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(55);
+    //
+    // FIFTY-SIX since sir's Fashion Law Library (16 December 2026): Resources
+    // gains it (/fashion-law), the same library the Students workspace's Fashion
+    // Laws now draws. The review this forced: the page renders and the Resources
+    // menu reaches it (fashion-law-shell.spec.ts), and reachability.spec.ts lists
+    // it. 55 + 1 = 56.
+    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(56);
 
     const scene = page.getByTestId('nav-scene');
     await expect(scene).toHaveAttribute('data-built', 'true');
