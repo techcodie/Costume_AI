@@ -11,13 +11,14 @@ import { useState } from 'react';
 import type { SizeChart } from '../cms/content';
 import { CARD_FRAME } from '../cms/cards';
 import { cx } from '../cms/format';
+import { W } from '../site/Words';
 
 export function StandardSizeCharts({ charts }: { charts: readonly Omit<SizeChart, 'updatedBy'>[] }): React.ReactElement {
   const [cur, setCur] = useState<string | null>(charts[0]?.id ?? null);
   const chart = charts.find((c) => c.id === cur) ?? charts[0];
   return (
     <section className="suv__section" aria-labelledby="suv-standard" data-testid="standard-size-charts">
-      <h2 className="suv__title" id="suv-standard">Standard size charts</h2>
+      <h2 className="suv__title" id="suv-standard"><W s="size-universe.standard">Standard size charts</W></h2>
       {chart === undefined ? (
         <p className="prj__note" data-testid="standard-size-charts-none">CostumeAI Studio has not published a standard size chart yet.</p>
       ) : (

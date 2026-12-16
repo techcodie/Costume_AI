@@ -17,6 +17,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { HB } from '../../lib/hb';
 import { KB, KB_GROUPS, type KbDrawing } from '../../lib/size-universe-kb';
+import { W, useWordOf } from '../site/Words';
 
 type Gender = 'women' | 'men' | 'kids';
 interface Vocabulary {
@@ -37,6 +38,7 @@ const GENDER_LABEL: Record<Gender, string> = { women: "Women's", men: "Men's", k
 const toUnit = (cm: number, unit: 'cm' | 'in'): number => (unit === 'in' ? Math.round((cm / 2.54) * 10) / 10 : cm);
 
 export function SizeUniverse(): React.ReactElement {
+  const word = useWordOf();
   const [tab, setTab] = useState<'charts' | 'kb'>('charts');
   const [voc, setVoc] = useState<Vocabulary | 'loading' | 'failed'>('loading');
   const [country, setCountry] = useState('IN');
@@ -108,21 +110,21 @@ export function SizeUniverse(): React.ReactElement {
     <div className="hb-root hb-own" data-testid="hb-size" data-state={typeof voc === 'string' ? voc : 'ready'}>
       <div className="hb-wrap">
         <div className="hb-hdr">
-          <div><h1 className="hb-ttl">Size Universe</h1><div className="hb-sub">Country-wise size charts by gender and category — with a measurement guide.</div></div>
+          <div><h1 className="hb-ttl"><W s="size-universe.head">Size Universe</W></h1><div className="hb-sub"><W s="size-universe.head">Country-wise size charts by gender and category — with a measurement guide.</W></div></div>
           <span className="hb-sp" />
           {tab === 'charts' ? (
             <>
               <div className="hb-seg" role="group" aria-label="Unit">{(['cm', 'in'] as const).map((u) => (
                 <button key={u} type="button" className={unit === u ? 'hb-on' : ''} aria-pressed={unit === u} onClick={() => setUnit(u)} data-testid={`hb-unit-${u}`}>{u}</button>))}</div>
               <button type="button" className="hb-btn" disabled={c === null || c.values.length === 0} data-testid="hb-size-csv"
-                onClick={() => { void navigator.clipboard.writeText(csv()).then(() => say('CSV copied')).catch(() => say('The CSV could not be copied')); }}>Copy CSV</button>
-              <a className="hb-btn hb-p hb-a" href={`/size-universe/print?${kind}&unit=${unit}`} target="_blank" rel="noreferrer" data-testid="hb-size-pdf">Download PDF</a>
+                onClick={() => { void navigator.clipboard.writeText(csv()).then(() => say('CSV copied')).catch(() => say('The CSV could not be copied')); }}><W s="size-universe.actions">Copy CSV</W></button>
+              <a className="hb-btn hb-p hb-a" href={`/size-universe/print?${kind}&unit=${unit}`} target="_blank" rel="noreferrer" data-testid="hb-size-pdf"><W s="size-universe.actions">Download PDF</W></a>
             </>
           ) : null}
         </div>
-        <div className="hb-tabs" style={{ marginTop: 14 }} role="tablist" aria-label="Size Universe">
-          <button type="button" className={`hb-tab${tab === 'charts' ? ' hb-on' : ''}`} role="tab" aria-selected={tab === 'charts'} onClick={() => setTab('charts')} data-testid="hb-size-tab-charts">Size charts</button>
-          <button type="button" className={`hb-tab${tab === 'kb' ? ' hb-on' : ''}`} role="tab" aria-selected={tab === 'kb'} onClick={() => setTab('kb')} data-testid="hb-size-tab-kb">Knowledge base</button>
+        <div className="hb-tabs" style={{ marginTop: 14 }} role="tablist" aria-label={word('size-universe.head', 'Size Universe')}>
+          <button type="button" className={`hb-tab${tab === 'charts' ? ' hb-on' : ''}`} role="tab" aria-selected={tab === 'charts'} onClick={() => setTab('charts')} data-testid="hb-size-tab-charts"><W s="size-universe.tabs">Size charts</W></button>
+          <button type="button" className={`hb-tab${tab === 'kb' ? ' hb-on' : ''}`} role="tab" aria-selected={tab === 'kb'} onClick={() => setTab('kb')} data-testid="hb-size-tab-kb"><W s="size-universe.tabs">Knowledge base</W></button>
         </div>
 
         {tab === 'kb' ? <KnowledgeBase /> : voc === 'loading' ? <div className="hb-empty">Reading the size charts…</div>
@@ -151,7 +153,7 @@ export function SizeUniverse(): React.ReactElement {
                 ) : null}
               </div>
               <div className="hb-card" style={{ marginBottom: 12 }}>
-                <div className="hb-cap" style={{ marginBottom: 8 }}>Pick a category · {cat?.group}</div>
+                <div className="hb-cap" style={{ marginBottom: 8 }}><W s="size-universe.category">Pick a category</W> · {cat?.group}</div>
                 <div className="hb-row" style={{ flexWrap: 'wrap', marginBottom: 10 }}>
                   {['All', ...new Set(cats.map((x) => x.group))].map((g) => (
                     <button key={g} type="button" className={`hb-chip hb-chipb${group === g ? ' hb-on' : ''}`} aria-pressed={group === g} onClick={() => setGroup(g)}>{g}</button>))}
@@ -221,7 +223,7 @@ function ChartBody({ voc, c, gender, unit, rows, selRow, setSel, defaultTitle, c
           {empty ? (
             <div className="hb-row" style={{ margin: '6px 18px 10px', padding: '10px 12px', borderRadius: 8, background: 'var(--hb-shade)', flexWrap: 'wrap' }} data-testid="hb-size-empty">
               <span style={{ flex: '1 1 260px' }}>This chart is empty. Type your fit block&rsquo;s values, or start from the starting values and check them against it.</span>
-              <button type="button" className="hb-btn hb-p" onClick={() => { void send('POST', 'chart/start', {}); }} data-testid="hb-size-start">Start from the starting values</button>
+              <button type="button" className="hb-btn hb-p" onClick={() => { void send('POST', 'chart/start', {}); }} data-testid="hb-size-start"><W s="size-universe.chart">Start from the starting values</W></button>
             </div>
           ) : null}
           <table className="hb-tbl" style={{ marginTop: 6 }} data-testid="hb-size-chart">
@@ -241,7 +243,7 @@ function ChartBody({ voc, c, gender, unit, rows, selRow, setSel, defaultTitle, c
           </div>
         </div>
         <div className="hb-card" style={{ textAlign: 'center', position: 'sticky', top: 64 }}>
-          <div className="hb-cap" style={{ marginBottom: 6 }}>Model preview · {c.labels[sel]}</div>
+          <div className="hb-cap" style={{ marginBottom: 6 }}><W s="size-universe.chart">Model preview</W> · {c.labels[sel]}</div>
           <Mannequin gender={gender} theme={c.theme} unit={unit} size={c.labels[sel] ?? ''}
             vals={c.measures.map((m) => ({ k: m, l: labelOf(m), v: value(m, sel) })).filter((x): x is { k: string; l: string; v: Chart['values'][number] } => x.v !== undefined)} />
         </div>
@@ -380,8 +382,8 @@ function KnowledgeBase(): React.ReactElement {
     <div data-testid="hb-kb">
       <div className="hb-row" style={{ flexWrap: 'wrap', margin: '14px 0' }}>
         <div className="hb-seg" role="group" aria-label="Figure">
-          <button type="button" className={!men ? 'hb-on' : ''} aria-pressed={!men} onClick={() => setMen(false)}>Women</button>
-          <button type="button" className={men ? 'hb-on' : ''} aria-pressed={men} onClick={() => setMen(true)}>Men</button>
+          <button type="button" className={!men ? 'hb-on' : ''} aria-pressed={!men} onClick={() => setMen(false)}><W s="size-universe.kb">Women</W></button>
+          <button type="button" className={men ? 'hb-on' : ''} aria-pressed={men} onClick={() => setMen(true)}><W s="size-universe.kb">Men</W></button>
         </div>
         <span className="hb-sp" />
         <div style={{ width: 280 }}><input className="hb-in" placeholder="Search measurements, e.g. bicep" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search measurements" data-testid="hb-kb-search" /></div>
