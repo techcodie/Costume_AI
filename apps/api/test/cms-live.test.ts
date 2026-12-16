@@ -219,6 +219,18 @@ describe("a designed page's words (0228)", () => {
     expect(await audit('innovations')).toEqual(['page.words_draft', 'page.words_publish']);
   });
 
+  it('keeps a page drawn since 16 December (the Shop) the same way, apart from every other page', async () => {
+    const before = await stored();
+    expect((await anyone('/v1/site/words/shop')).json()).toEqual({ words: {} });
+    const shop = { 'shop.hero.1abcde': 'Everything a costume needs, in one shop' };
+    const pub = await save('boss', 'shop', { words: shop, status: 'Published' });
+    expect(pub.statusCode).toBe(200);
+    expect(pub.json()).toMatchObject({ page: 'shop', words: shop, draft: null });
+    expect((await anyone('/v1/site/words/shop')).json()).toEqual({ words: shop });
+    expect(await audit('shop')).toEqual(['page.words_publish']);
+    expect(await stored()).toEqual(before);
+  });
+
   it('the database refuses an empty text even past the API, by its own sentence', async () => {
     let caught: unknown;
     try {
