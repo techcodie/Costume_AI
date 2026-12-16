@@ -13,6 +13,12 @@
  *
  * Reference pictures are not on the board: a picture is a file of the studio
  * that posted it, and another studio cannot open it.
+ *
+ * The board's own words (its head, the figures' labels, the shared-board note,
+ * buttons and hints) are <W> texts of Freelance gigs in Live editing (key
+ * `freelance-gigs`); leads, counts, categories, form fields and state lines
+ * are not. The lead's own page (GigPage, /gigs/[id]) is not a designed page
+ * and is left as it is.
  */
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
@@ -25,6 +31,7 @@ import { ReportPublic } from './ReportPublic';
 import { FeatureOff } from './FeatureOff';
 import { isOff, useFeatures } from '../lib/features';
 import { hrefFor } from '../lib/entities';
+import { W } from './site/Words';
 
 export interface BoardLead { id: string; title: string; category: string; budget: string; neededBy: string | null; place: string; brief: string; needs: string[]; deliverables: string[]; status: string; poster: string; publishedAt: string; mine: boolean; myApplication: string | null }
 interface Application { id: string; name: string; message: string; portfolioUrl: string; status: string; at: string }
@@ -91,38 +98,38 @@ export function GigsBoard({ orgId, me, startPosting = false, prefill }: {
       {/* preview36's head (`.u-head`): "Freelance gigs", its line, the search and "Post a lead". */}
       <div className="mpg-head">
         <div className="mpg-head__text">
-          <h3 className="mpg-head__title">Freelance gigs</h3>
-          <p className="mpg-head__line">Post what you need — freelancers, tailors and studios see it instantly.</p>
+          <h3 className="mpg-head__title"><W s="freelance-gigs.head">Freelance gigs</W></h3>
+          <p className="mpg-head__line"><W s="freelance-gigs.leads-head">Post what you need — freelancers, tailors and studios see it instantly.</W></p>
         </div>
         <div className="mpg-head__acts">
           <input className="phx__input mpg-head__search" aria-label="Search leads" placeholder="Search leads…" value={q} onChange={(e) => setQ(e.target.value)} data-testid="gigs-search" />
           <button type="button" className="button mpg-gig__post" onClick={() => setPosting(!posting)} data-testid="gigs-post">
-            <span aria-hidden="true">📤</span>Post a lead <span className="mpg__go" aria-hidden="true">＋</span>
+            <span aria-hidden="true">📤</span><W s="freelance-gigs.leads-head">Post a lead</W> <span className="mpg__go" aria-hidden="true">＋</span>
           </button>
         </div>
       </div>
       {/* preview36's four figures (`.ld-kpi`), each read from the board. Another studio's applicants are theirs to see,
           so the second figure counts the applications to the leads your studio posted, and says so. */}
       <dl className="mpg-gig__kpis" data-testid="gigs-kpis">
-        <div><dt>Open leads</dt><dd data-testid="gigs-kpi-open">{board === null ? '—' : board.filter((g) => g.status === 'open').length}</dd></div>
-        <div><dt>Applications to you</dt><dd data-testid="gigs-kpi-applications">{mine === null ? '—' : mine.reduce((n, l) => n + l.applications.length, 0)}</dd></div>
-        <div><dt>You applied</dt><dd data-testid="gigs-kpi-applied">{board === null ? '—' : board.filter((g) => g.myApplication !== null).length}</dd></div>
-        <div><dt>You posted</dt><dd data-testid="gigs-kpi-posted">{board === null ? '—' : board.filter((g) => g.mine).length}</dd></div>
+        <div><dt><W s="freelance-gigs.leads-figures">Open leads</W></dt><dd data-testid="gigs-kpi-open">{board === null ? '—' : board.filter((g) => g.status === 'open').length}</dd></div>
+        <div><dt><W s="freelance-gigs.leads-figures">Applications to you</W></dt><dd data-testid="gigs-kpi-applications">{mine === null ? '—' : mine.reduce((n, l) => n + l.applications.length, 0)}</dd></div>
+        <div><dt><W s="freelance-gigs.leads-figures">You applied</W></dt><dd data-testid="gigs-kpi-applied">{board === null ? '—' : board.filter((g) => g.myApplication !== null).length}</dd></div>
+        <div><dt><W s="freelance-gigs.leads-figures">You posted</W></dt><dd data-testid="gigs-kpi-posted">{board === null ? '—' : board.filter((g) => g.mine).length}</dd></div>
       </dl>
       <p className="mpg-gig__shared" data-testid="gigs-shared">
-        <b>Every studio sees this board.</b> A lead you post appears here for everyone at once. Your contact details stay with your studio: people reach you by applying.
+        <b><W s="freelance-gigs.leads-shared">Every studio sees this board.</W></b> <W s="freelance-gigs.leads-shared">A lead you post appears here for everyone at once. Your contact details stay with your studio: people reach you by applying.</W>
       </p>
       <ImportBanner spec={importSpec} onMoved={() => { void reload(); }} />
       {posting ? <PostForm me={me} prefill={prefill} onCancel={() => setPosting(false)} onPosted={() => { setPosting(false); void reload(); }} /> : null}
       {unpublished.length === 0 ? null : (
         <section className="know__panel" aria-label="Not published" data-testid="gigs-unpublished">
-          <h3 className="know__h">Kept from this browser, not published</h3>
-          <p className="know__hint">These were private when kept. Nobody else sees them until you publish one.</p>
+          <h3 className="know__h"><W s="freelance-gigs.leads-kept">Kept from this browser, not published</W></h3>
+          <p className="know__hint"><W s="freelance-gigs.leads-kept">These were private when kept. Nobody else sees them until you publish one.</W></p>
           <ul className="gig__list">
             {unpublished.map((l) => (
               <li key={l.id} data-testid="gig-unpublished" data-lead={l.id}>
                 <b>{l.title}</b> <small>{l.category}</small>{' '}
-                <button type="button" className="button button--ghost button--sm" onClick={() => { void send(`/api/leads/${encodeURIComponent(l.id)}/publish`).then(() => reload()); }} data-testid="gig-publish">Publish</button>
+                <button type="button" className="button button--ghost button--sm" onClick={() => { void send(`/api/leads/${encodeURIComponent(l.id)}/publish`).then(() => reload()); }} data-testid="gig-publish"><W s="freelance-gigs.leads-kept">Publish</W></button>
               </li>
             ))}
           </ul>
@@ -231,10 +238,11 @@ function PostForm({ me, prefill, onCancel, onPosted }: { me: { name: string; ema
         {field('contactEmail', 'Email', { type: 'email' })}
         {field('contactPhone', 'Phone', { type: 'tel' })}
       </div>
-      <p className="know__hint">Posting publishes the lead for every studio. Who to contact is not shown to them.</p>
+      <p className="know__hint"><W s="freelance-gigs.leads-form">Posting publishes the lead for every studio. Who to contact is not shown to them.</W></p>
       <div className="know__acts">
-        <button type="button" className="button button--primary button--sm" disabled={busy} onClick={() => { void post(); }} data-testid="gig-form-save">Post the lead</button>
-        <button type="button" className="button button--ghost button--sm" onClick={onCancel}>Cancel</button>
+        <button type="button" className="button button--primary button--sm" disabled={busy} onClick={() => { void post(); }} data-testid="gig-form-save"><W s="freelance-gigs.leads-form">Post the lead</W></button>
+        <button type="button" className="button button--ghost button--sm" onClick={onCancel}><W s="freelance-gigs.leads-form">Cancel</W></button>
+
       </div>
       {problem === null ? null : <p className="prj__note" role="alert" data-testid="gig-form-problem">{problem}</p>}
     </section>

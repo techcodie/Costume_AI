@@ -8,6 +8,9 @@
  * studio view this page drew before his 7 December design (its own listings with their enquiries, publishing and
  * unpublishing to every studio: TalentMarket's Marketplace and MarketShared) is at `?tab=studio`, linked from My
  * listings.
+ *
+ * Its fixed words are the site owner's to type over in Live editing (key `marketplace`; `?words=edit` opens them):
+ * both views are wrapped so the header's title follows what was published.
  */
 import { MarketShared } from '../../components/SharedBoards';
 import { PageShell } from '../../components/PageShell';
@@ -16,25 +19,31 @@ import { NoSession } from '../../components/StatePanels';
 import { MarketplaceStudio } from '../../components/commerce/MarketplaceStudio';
 import { readSession } from '../../lib/proxy';
 import { PageCards } from '../../components/site/PageCards';
+import { W, WordsProvider } from '../../components/site/Words';
 import { pageCardDesign } from '../../lib/page-cards-server';
+import { readPageWords } from '../../lib/site-words-server';
 
 export const dynamic = 'force-dynamic';
 
 const KEY = /^(own|pub)\.[0-9a-f-]{36}$/i;
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ sell?: string; item?: string; view?: string; mode?: string; tab?: string }> }): Promise<React.ReactElement> {
+export default async function Page({ searchParams }: { searchParams: Promise<{ sell?: string; item?: string; view?: string; mode?: string; tab?: string; words?: string | string[] }> }): Promise<React.ReactElement> {
   const session = await readSession();
-  const { sell, item, view, mode, tab } = await searchParams;
+  const { sell, item, view, mode, tab, words: wordsAsked } = await searchParams;
+  const title = <><em><W s="marketplace.title">Marketplace</W></em></>;
   if (session === null) {
-    return <PageShell active="marketplace" title={<><em>Marketplace</em></>} crumb="Not signed in"><NoSession /></PageShell>;
+    return <PageShell active="marketplace" title={title} crumb="Not signed in"><NoSession /></PageShell>;
   }
   if (tab === 'studio') {
+    const words = await readPageWords('marketplace', wordsAsked === 'edit');
     return (
-      <PageShell active="marketplace" title={<><em>Marketplace</em></>} crumb="Your studio's listings, enquiries and publishing">
+      <WordsProvider page="marketplace" words={words.words} edit={words.mode === 'edit'} refused={words.mode === 'refused' ? words.reason : null} contents>
+      <PageShell active="marketplace" title={title} crumb="Your studio's listings, enquiries and publishing">
         <Marketplace startSelling={sell === '1'} />
         {/* Shared across studios (Update 5, Prompt 9, D15). */}
         <MarketShared />
       </PageShell>
+      </WordsProvider>
     );
   }
   const start = {
@@ -43,9 +52,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
     item: typeof item === 'string' && KEY.test(item) ? item : null,
     mode: mode === 'rent' ? 'rent' as const : mode === 'buy' ? 'buy' as const : 'all' as const,
   };
+  const [words, design] = await Promise.all([readPageWords('marketplace', wordsAsked === 'edit'), pageCardDesign('market')]);
   return (
-    <PageShell active="marketplace" title={<><em>Marketplace</em></>} crumb="Rent, buy and list costumes" bare>
-      <PageCards page="market" design={await pageCardDesign('market')}><MarketplaceStudio start={start} /></PageCards>
+    <WordsProvider page="marketplace" words={words.words} edit={words.mode === 'edit'} refused={words.mode === 'refused' ? words.reason : null} contents>
+    <PageShell active="marketplace" title={title} crumb="Rent, buy and list costumes" bare>
+      <PageCards page="market" design={design}><MarketplaceStudio start={start} /></PageCards>
     </PageShell>
+    </WordsProvider>
   );
 }
