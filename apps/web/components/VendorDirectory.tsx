@@ -35,6 +35,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
+import { W } from './site/Words';
+
 export interface Vendor {
   id: string;
   name: string;
@@ -177,9 +179,11 @@ export function VendorDirectory(): React.ReactElement {
         and not a vetted register.
       */}
       <p className="vendir__provenance" data-testid="vendor-provenance">
-        Every entry here was typed by someone on this production. Nothing is checked,
-        rated or vouched for by this system — a standing is one colleague&rsquo;s opinion,
-        recorded with their name against it.
+        <W s="tailor-network.directory">
+          Every entry here was typed by someone on this production. Nothing is checked,
+          rated or vouched for by this system — a standing is one colleague&rsquo;s opinion,
+          recorded with their name against it.
+        </W>
       </p>
 
       {phase === 'loading' ? (
@@ -307,7 +311,7 @@ export function VendorDirectory(): React.ReactElement {
           ) : null}
 
           <form className="vendir__form" onSubmit={(e) => { void submit(e); }}>
-            <h2 className="vendir__form-title">Add a workshop</h2>
+            <h2 className="vendir__form-title"><W s="tailor-network.directory">Add a workshop</W></h2>
             <div className="vendir__fields">
               <label className="vendir__field">
                 <span>Name</span>
@@ -370,7 +374,7 @@ export function VendorDirectory(): React.ReactElement {
               type="submit" className="button button--sm"
               data-testid="vendor-save" disabled={saving}
             >
-              {saving ? 'Adding…' : 'Add workshop'}
+              {saving ? 'Adding…' : <W s="tailor-network.directory">Add workshop</W>}
             </button>
           </form>
         </>

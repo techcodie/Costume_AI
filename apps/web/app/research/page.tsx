@@ -8,24 +8,32 @@
  */
 import { PageShell } from '../../components/PageShell';
 import { ResearchPanel } from '../../components/ResearchPanel';
+import { W, WordsProvider } from '../../components/site/Words';
 import { NoSession } from '../../components/StatePanels';
 import { apiFetch, readSession } from '../../lib/proxy';
 import { readResearchRequest } from '../../lib/research-request';
+import { readPageWords } from '../../lib/site-words-server';
 
 export const dynamic = 'force-dynamic';
 
 export default async function Research({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }): Promise<React.ReactElement> {
+  const sp = await searchParams;
   const session = await readSession();
-  const title = <>Costume AI <em>research</em></>;
+  const title = <><W s="costume-ai-research.title">Costume AI</W> <em><W s="costume-ai-research.title">research</W></em></>;
   if (session === null) return <PageShell active="ai-research" title={title} crumb="Not signed in"><NoSession /></PageShell>;
   // The tray offers the pages this role can open; a failed read offers a designer's, which the API still guards.
-  const me = await apiFetch<{ persona?: string | null }>(session, '/v1/me').catch(() => null);
+  const [me, words] = await Promise.all([
+    apiFetch<{ persona?: string | null }>(session, '/v1/me').catch(() => null),
+    readPageWords('costume-ai-research', sp.words === 'edit'),
+  ]);
   const persona = me !== null && me.ok ? me.body.persona ?? null : null;
   return (
+    <WordsProvider page="costume-ai-research" words={words.words} edit={words.mode === 'edit'} refused={words.mode === 'refused' ? words.reason : null} contents>
     <PageShell active="ai-research" title={title} crumb="Search everything you keep">
       {/* `?q=` — a question asked in the top bar's Costume AI Research box, with what the box was given
           (its files, a YouTube link, the books, the web, the output asked for; lib/research-request.ts). */}
-      <ResearchPanel mode="page" persona={persona} request={readResearchRequest(await searchParams)} />
+      <ResearchPanel mode="page" persona={persona} request={readResearchRequest(sp)} />
     </PageShell>
+    </WordsProvider>
   );
 }
