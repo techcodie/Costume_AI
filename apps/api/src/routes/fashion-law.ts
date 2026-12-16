@@ -35,7 +35,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { ProviderUnavailableError, modelLabel, runResearchAnswer } from '@costume/llm';
+import { ProviderUnavailableError, defaultProviderName, modelLabel, runResearchAnswer } from '@costume/llm';
 
 import { isUuid, type DeferredReply, type OrgRouteWrapper } from '../app.js';
 import { budgetFor, renewalWords } from '../ai-budget.js';
@@ -68,6 +68,15 @@ export const LAW_NOTES = {
   unanswerable: 'The chapters found do not answer this directly, so this shows what the library says in them.',
   budget: (renewsOn: string): string => `This month’s AI budget is used, so this shows the library text. It renews on ${renewalWords(renewsOn)}.`,
 } as const;
+
+/**
+ * Whether a model can be asked at all. A production server set to LLM_PROVIDER=fake has none connected (the live
+ * site runs so, to bill nobody): there the library answers in its own words, as sir's file does without a key. The
+ * fake's text is a test bench's, labelled as such, and never what a person reads on the real site.
+ */
+export function lawModelConnected(env: NodeJS.ProcessEnv = process.env): boolean {
+  return !(env['NODE_ENV'] === 'production' && defaultProviderName(env) === 'fake');
+}
 
 const RECIPIENT_NAMES = { styleit: 'the Styleit team', admin: 'the Admin', lawyer: 'a lawyer' } as const;
 type Recipient = keyof typeof RECIPIENT_NAMES;
@@ -245,6 +254,7 @@ export function registerFashionLaw(app: FastifyInstance, orgRoute: OrgRouteWrapp
     });
     const fromLibrary = (note: string) => answered(libraryAnswer(sources), 'library', null, note);
 
+    if (!lawModelConnected()) return fromLibrary(LAW_NOTES.unavailable);
     const budget = await budgetFor(tx);
     if (budget.used) return fromLibrary(LAW_NOTES.budget(budget.renewsOn));
 

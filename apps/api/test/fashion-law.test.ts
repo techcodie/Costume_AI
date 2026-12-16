@@ -35,7 +35,7 @@ import { setFakeJsonPlan } from '@costume/llm';
 import { buildServer } from '../src/app.js';
 import { libraryAnswer, chapterOf, type Located } from '../src/fashion-law/library.js';
 import { PICTURE_NOT_HERE } from '../src/fashion-law/drafts.js';
-import { LAW_NOTES } from '../src/routes/fashion-law.js';
+import { LAW_NOTES, lawModelConnected } from '../src/routes/fashion-law.js';
 import { createS3Storage } from '../src/storage.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import { TEST_STORAGE } from './s3-url.js';
@@ -276,6 +276,27 @@ describe('asking', () => {
     setFakeJsonPlan({ draws: [{ citeLabel: 'S9' }] });
     const refused = (await ask('designer', {})).json() as AskAnswer;
     expect(refused).toMatchObject({ writtenBy: 'library', modelLabel: null, note: LAW_NOTES.refused });
+  });
+
+  it('on a production server with no model connected (LLM_PROVIDER=fake), the library answers and says AI is off', async () => {
+    expect(lawModelConnected({ NODE_ENV: 'production', LLM_PROVIDER: 'fake' })).toBe(false);
+    expect(lawModelConnected({ NODE_ENV: 'production', LLM_PROVIDER: 'openai' })).toBe(true);
+    expect(lawModelConnected({ NODE_ENV: 'production' })).toBe(true);
+    expect(lawModelConnected({ NODE_ENV: 'test', LLM_PROVIDER: 'fake' })).toBe(true);
+    const was = { node: process.env['NODE_ENV'], llm: process.env['LLM_PROVIDER'] };
+    process.env['NODE_ENV'] = 'production';
+    process.env['LLM_PROVIDER'] = 'fake';
+    try {
+      const a = (await ask('designer', {})).json() as AskAnswer;
+      expect(a).toMatchObject({ writtenBy: 'library', modelLabel: null, note: LAW_NOTES.unavailable });
+      expect(a.answer).toBe(libraryAnswer(located(a.chapters)));
+      expect(a.answer).not.toMatch(/FAKE/);
+    } finally {
+      if (was.node === undefined) delete process.env['NODE_ENV']; else process.env['NODE_ENV'] = was.node;
+      if (was.llm === undefined) delete process.env['LLM_PROVIDER']; else process.env['LLM_PROVIDER'] = was.llm;
+    }
+    // Back on the test bench, the fake answers again: the switch above is the only thing that sent it to the library.
+    expect(((await ask('designer', {})).json() as AskAnswer).writtenBy).toBe('model');
   });
 
   it('with the month’s AI budget used, the library answers and says when it renews', async () => {
