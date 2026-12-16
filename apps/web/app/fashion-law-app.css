@@ -29,3 +29,15 @@
 
 /* The way to the official sources the class keeps (/students/laws/sources), above his disclaimer. */
 .fl-srcrow { max-width: 900px; margin: 0 auto 6px; padding: 0 14px; }
+
+/*
+ * His filled marker and stop square. He draws an icon "on" with a stroke width of 0 (a tagged chapter, a saved
+ * answer, Stop), which on its own draws nothing; filled, it is the solid marker his page means.
+ */
+.fl-root .fl-i[stroke-width="0"] { fill: currentColor; }
+
+/* The Law library's right-hand column: a grid item that never widens the page past the screen. */
+.fl-libmain { min-width: 0; }
+
+/* A chapter card's title is the button that opens it, for a keyboard, and looks as his title does. */
+.fl-root .fl-cc h4 .fl-cct { text-align: inherit; }
