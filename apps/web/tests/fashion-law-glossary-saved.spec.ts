@@ -224,7 +224,8 @@ test.describe('saved', () => {
     await expect(savedRow(tab, byLibrary.id).locator('.fl-ab')).not.toContainText('**');
 
     // A chapter named in the answer opens in the reader (the library's text names each of its chapters once).
-    await savedRow(tab, byLibrary.id).locator('.fl-ab .fl-ref[data-chapter="CA-45"]').click();
+    // A reference button's words are its code: the chapter's own identity.
+    await savedRow(tab, byLibrary.id).locator('.fl-ab .fl-ref', { hasText: /^CA-45$/ }).click();
     await expect(page.getByTestId('fl-reader')).toHaveAttribute('data-chapter', 'CA-45');
     await page.getByTestId('fl-reader-close').click();
 
