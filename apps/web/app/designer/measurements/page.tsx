@@ -10,14 +10,20 @@
 import { DesignerFrame } from '../../../components/DesignerFrame';
 import { MeasurementLibraryStudio } from '../../../components/MeasurementLibraryStudio';
 import { MeasureGuide } from '../../../components/our-content/MeasureGuide';
+import { W, WordsProvider } from '../../../components/site/Words';
+import { readPageWords } from '../../../lib/site-words-server';
 
 export const dynamic = 'force-dynamic';
 
-export default async function Page(): Promise<React.ReactElement> {
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }): Promise<React.ReactElement> {
+  const sp = await searchParams;
+  const words = await readPageWords('measurements', sp['words'] === 'edit');
   return (
-    <DesignerFrame active="measurements" title={<>Measurement Library <em>· Sizes and fit</em></>} crumb="Every character in one place, with size guidance for the workroom">
+    <WordsProvider page="measurements" words={words.words} edit={words.mode === 'edit'} refused={words.mode === 'refused' ? words.reason : null} contents>
+    <DesignerFrame active="measurements" title={<><W s="measurements.title">Measurement Library</W> <em><W s="measurements.title">· Sizes and fit</W></em></>} crumb="Every character in one place, with size guidance for the workroom">
       <MeasureGuide />
       <MeasurementLibraryStudio />
     </DesignerFrame>
+    </WordsProvider>
   );
 }
