@@ -512,6 +512,12 @@ const NOT_A_TOKEN: ReadonlyArray<readonly [string, string]> = [
   /* The page editor's text colour picker opens on his CMS accent: a starting value for a colour the admin chooses,
      not a colour the interface is painted in. */
   ['components/cms/RichField.tsx', '#6a4fd0'],
+  /* Live editing's own marks over sir's designed pages (15 December 2026): the focused text's outline and tint, and
+     the notice that the editor could not open. They are drawn on top of a page in sir's palette and must stand
+     apart from any of its colours, so they are the editor's, not the design system's. */
+  ['components/site/Words.tsx', '#7a4100'],
+  ['components/site/Words.tsx', '#7c3aed'],
+  ['components/site/Words.tsx', '#fff4e5'],
 ];
 
 function tsxFiles(dir: string, found: string[] = []): string[] {

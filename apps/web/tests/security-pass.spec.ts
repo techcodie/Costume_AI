@@ -254,8 +254,11 @@ test('dangerouslySetInnerHTML appears only where the build log justifies it', ()
   // components/site/PageCards.tsx (14 December 2026, Profile cards parts): a <style> of `partsCss` (lib/page-cards.ts),
   //   built only from #hex colours, numbers inside their ranges, fonts from CARD_FONTS and part keys from
   //   CARD_PART_LIST, every selector scoped to the page's own card. 0219 refuses any other value when it is stored.
+  // components/site/Words.tsx (15 December 2026, Live editing): the starting words of one place to type, written once
+  //   as `escapeText`'s output — every &, < and > escaped, so whatever was typed or published is only ever words —
+  //   on a contentEditable="plaintext-only" element that exists only in an admin's Live editing frame.
   expect(uses).toEqual([
     'app/layout.tsx', 'components/GarmentThumbnail.tsx', 'components/cms/pages/EmailDesigner.tsx',
-    'components/proposal/ProposalPages.tsx', 'components/site/PageCards.tsx',
+    'components/proposal/ProposalPages.tsx', 'components/site/PageCards.tsx', 'components/site/Words.tsx',
   ]);
 });

@@ -95,6 +95,8 @@
  * @prefix wspend
  * @prefix ptl
  * @prefix pub
+ * @prefix pinlinks     ref
+ *   (those two are styled in app/reference-pictures.css, 14 December 2026)
  */
 
 :root {
