@@ -53,6 +53,7 @@ export const DESIGNED_PAGES: Readonly<Record<string, DesignedPage>> = {
   community: { key: 'community', path: '/graphic-designers', title: 'Community' },
   'consult-us': { key: 'consult-us', path: '/consult', title: 'Consult us' },
   'made-to-measure': { key: 'made-to-measure', path: '/designer/made-to-measure', title: 'Made to measure' },
+  'fashion-law': { key: 'fashion-law', path: '/fashion-law', title: 'Fashion law library' },
 };
 
 /** The designed page a CMS page's address ("/about-us" or "about-us") stands for, or null. */

@@ -34,7 +34,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const DESIGNED_PAGES: ReadonlySet<string> = new Set([
   'home', 'about-us', 'innovations', 'design-studio', 'merchandise', 'freelance-gigs', 'pricing', 'tailor-network',
   'size-universe', 'measurements', 'components', 'costume-ai-research', 'shop', 'marketplace', 'community', 'consult-us',
-  'made-to-measure',
+  'made-to-measure', 'fashion-law',
 ]);
 const WORD_KEY = /^[a-z0-9][a-z0-9._-]{0,119}$/;
 
