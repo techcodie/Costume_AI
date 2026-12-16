@@ -112,7 +112,7 @@ interface DraftRow { kind: 'dossier' | 'letter' | 'checks'; body: unknown }
 
 async function storedDraft(tx: OrgTx, who: Membership, kind: DraftRow['kind']): Promise<unknown> {
   const [row] = await tx<{ body: unknown }[]>`
-    select body from law_drafts where org_id = ${who.orgId}::uuid and user_id = ${who.userId}::uuid and kind = ${kind}`;
+    select body from law_drafts where user_id = ${who.userId}::uuid and kind = ${kind}`;
   return row?.body;
 }
 
@@ -137,7 +137,7 @@ async function putDraft(tx: OrgTx, who: Membership, kind: DraftRow['kind'], valu
 
 async function mattersAside(tx: OrgTx, who: Membership): Promise<Matter[]> {
   const rows = await tx<{ id: string; matter: unknown }[]>`
-    select id, matter from law_matters where org_id = ${who.orgId}::uuid and user_id = ${who.userId}::uuid
+    select id, matter from law_matters where user_id = ${who.userId}::uuid
     order by put_aside_at desc, id`;
   return rows.flatMap((r) => {
     const read = readMatter({ ...(typeof r.matter === 'object' && r.matter !== null ? r.matter : {}), id: r.id });
@@ -169,7 +169,7 @@ async function uploadedSizes(tx: OrgTx, who: Membership, shas: readonly string[]
   if (wanted.length === 0) return new Map();
   const rows = await tx<{ sha256: string; width: number; height: number }[]>`
     select sha256, width, height from law_images
-    where org_id = ${who.orgId}::uuid and user_id = ${who.userId}::uuid and sha256 = any(${wanted}::text[])`;
+    where user_id = ${who.userId}::uuid and sha256 = any(${wanted}::text[])`;
   const sizes = new Map(rows.map((r) => [r.sha256, { w: r.width, h: r.height }]));
   return wanted.every((s) => sizes.has(s)) ? sizes : null;
 }
@@ -295,11 +295,11 @@ export function registerFashionLaw(app: FastifyInstance, orgRoute: OrgRouteWrapp
     const checksRaw = await storedDraft(tx, membership, 'checks');
     const answers = await tx<AnswerRow[]>`
       select id, question, answer, chapters, matter, written_by, model_label, asked_on::text as asked_on, saved_at
-      from law_answers where org_id = ${membership.orgId}::uuid and user_id = ${membership.userId}::uuid
+      from law_answers where user_id = ${membership.userId}::uuid
       order by saved_at desc, id`;
     const reviews = await tx<ReviewRow[]>`
       select id, recipient, matter_name, title, note, status, reply, replied_at, sent_at
-      from law_reviews where org_id = ${membership.orgId}::uuid and user_id = ${membership.userId}::uuid
+      from law_reviews where user_id = ${membership.userId}::uuid
       order by sent_at desc, id`;
     return {
       dossier,
@@ -333,7 +333,7 @@ export function registerFashionLaw(app: FastifyInstance, orgRoute: OrgRouteWrapp
       const kept = { name: m.name, date: m.date, event: m.event, notes: m.notes, files: m.files };
       // Its own id when it is free; a matter id is a uuid the page minted, so it is taken only if someone sent another's.
       const [own] = await tx<{ id: string }[]>`
-        select id from law_matters where id = ${m.id}::uuid and org_id = ${membership.orgId}::uuid and user_id = ${membership.userId}::uuid`;
+        select id from law_matters where id = ${m.id}::uuid and user_id = ${membership.userId}::uuid`;
       if (own === undefined) {
         const inserted = await tx<{ id: string }[]>`
           insert into law_matters (id, org_id, user_id, matter)
@@ -390,7 +390,7 @@ export function registerFashionLaw(app: FastifyInstance, orgRoute: OrgRouteWrapp
     if (fresh !== undefined) return reply.code(201).send({ answer: answerShape(fresh) });
     const [kept] = await tx<AnswerRow[]>`
       select id, question, answer, chapters, matter, written_by, model_label, asked_on::text as asked_on, saved_at
-      from law_answers where id = ${id}::uuid and org_id = ${membership.orgId}::uuid and user_id = ${membership.userId}::uuid`;
+      from law_answers where id = ${id}::uuid and user_id = ${membership.userId}::uuid`;
     if (kept === undefined) return reply.code(409).send({ error: 'That answer cannot be saved under this id. Ask again and save it.' });
     return reply.code(200).send({ answer: answerShape(kept) });
   }));
@@ -399,7 +399,7 @@ export function registerFashionLaw(app: FastifyInstance, orgRoute: OrgRouteWrapp
     const { id } = request.params as { id: string };
     if (!isUuid(id)) return reply.code(404).send({ error: 'There is no such saved answer.' });
     const gone = await tx`
-      delete from law_answers where id = ${id}::uuid and org_id = ${membership.orgId}::uuid and user_id = ${membership.userId}::uuid
+      delete from law_answers where id = ${id}::uuid and user_id = ${membership.userId}::uuid
       returning id`;
     if (gone.length === 0) return reply.code(404).send({ error: 'There is no such saved answer.' });
     return reply.code(204).send(undefined);
@@ -435,7 +435,7 @@ export function registerFashionLaw(app: FastifyInstance, orgRoute: OrgRouteWrapp
     const { sha } = request.params as { sha: string };
     if (!SHA256.test(sha)) return reply.code(404).send({ error: 'There is no such picture.' });
     const [row] = await tx<{ sha256: string }[]>`
-      select sha256 from law_images where org_id = ${membership.orgId}::uuid and user_id = ${membership.userId}::uuid and sha256 = ${sha}`;
+      select sha256 from law_images where user_id = ${membership.userId}::uuid and sha256 = ${sha}`;
     if (row === undefined) return reply.code(404).send({ error: 'There is no such picture.' });
     return sendPicture(reply, await storage.get(imageKey(membership.orgId, sha)));
   }));
