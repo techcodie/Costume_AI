@@ -185,7 +185,14 @@ Then sign in to https://costumedesigner.live/admin as sir:
 
 ## 8 · If anything is wrong
 
-The two migrations only add, and they stay. The old code never reads the new tables, and the code coming back later finds everything people saved in the meantime.
+The two migrations only add, and they stay. The code coming back later finds everything people saved in the meantime.
+
+The old code uses none of the new tables, with **one exception: a studio's Export everything.** It reads every table a studio has, and each law table refuses a reader who is not the person the papers belong to. So while the old code runs, every export fails and says "The export could not be built: no acting user is set". Nothing is lost, and exports work again once the fix is deployed.
+
+This was rehearsed on 16 December: main's API suite ran against a database carrying 0229 and 0230, giving `Tests  7 failed | 3124 passed (3131)`.
+- Five failures are that export.
+- One is a studio closure that went ahead without its export, because the export could not be built. That is why the block below checks for studios waiting to close.
+- One only counts sir's pages, which are now 26 instead of 25.
 
 But the old code checks at start that it knows every migration in the database. So going back takes one extra line: **the old folder is given the two new migration files**, which only lets it start. Nothing runs again.
 
@@ -197,9 +204,14 @@ mv app app-bad-$(date +%Y%m%d-%H%M) && mv "$PREV" app
 pm2 restart costume-api costume-web
 sleep 15; pm2 ls | grep costume
 curl -s -w ' api %{http_code}\n' http://127.0.0.1:3251/health
+docker compose -f compose.yml exec -T postgres psql -U costume -d costume -Atc \
+  "select count(*) from org_closures where completed_at is null and cancelled_at is null"
 ```
 
-**When it worked:** both processes `online`, and the API line is `{"ok":true,"migrations":{"expected":223,"applied":223}} api 200`.
+**When it worked:**
+- Both processes are `online`.
+- The API line is `{"ok":true,"migrations":{"expected":223,"applied":223}} api 200`.
+- The last line is the number of studios waiting to close. If it is **not `0`**, tell me straight away. A studio whose closing day comes while the old code runs would be closed without its export.
 
 - While the old code runs, Site ▸ Live editing lists "Fashion law library" (a draft page). Opening it there shows a plain template. Leave it alone.
 
