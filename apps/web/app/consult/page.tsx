@@ -18,16 +18,18 @@ import Link from 'next/link';
 
 import { PageShell } from '../../components/PageShell';
 import { ConsultBanners } from '../../components/site/ConsultBanners';
+import { W, WordsProvider } from '../../components/site/Words';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { telHref } from '../../lib/care';
 import { readPublicCare } from '../../lib/care-server';
 import { CONSULT_CAPTION, CONSULT_KEYS, consultMenuItem, dayTime, type ConsultMine, type ConsultProgress, type ConsultServiceDef } from '../../lib/consult';
 import { apiFetch, readSession } from '../../lib/proxy';
 import { readSiteBanners } from '../../lib/site-server';
+import { readPageWords } from '../../lib/site-words-server';
 
 export const dynamic = 'force-dynamic';
 
-const TITLE = <>Consult <em>us</em></>;
+const TITLE = <><W s="consult-us.title">Consult</W> <em><W s="consult-us.title">us</W></em></>;
 
 /**
  * Sir's "Progress shown to the customer" (0168): the same five steps the team sees in its drawer, ticked up to
@@ -55,7 +57,7 @@ function ServiceCards({ about, linked }: { about: ReadonlyMap<string, string>; l
             <span className="pc-tg pc-pu">{item?.caption ?? ''}</span>
             <h3>{label}</h3>
             <div className="pc-mut" style={{ fontSize: 13 }}>{about.get(key) ?? ''}</div>
-            {linked ? <span className="pc-mono" style={{ fontSize: 12, marginTop: 'auto' }}>Send a request →</span> : null}
+            {linked ? <span className="pc-mono" style={{ fontSize: 12, marginTop: 'auto' }}><W s="consult-us.services">Send a request</W> →</span> : null}
           </>
         );
         return linked
@@ -66,21 +68,24 @@ function ServiceCards({ about, linked }: { about: ReadonlyMap<string, string>; l
   );
 }
 
-export default async function Consult(): Promise<React.ReactElement> {
+export default async function Consult({ searchParams }: { searchParams: Promise<{ words?: string | string[] }> }): Promise<React.ReactElement> {
+  const sp = await searchParams;
   const session = await readSession();
   /* A failed read shows no banners: they are the team's words, not part of the page's job. */
   const banners = (await readSiteBanners()) ?? [];
   if (session === null) {
-    const contacts = await readPublicCare();
+    /* Signed out is the page a visitor reads, not a state panel: it carries the page's saved words too. */
+    const [contacts, words] = await Promise.all([readPublicCare(), readPageWords('consult-us', sp.words === 'edit')]);
     return (
+      <WordsProvider page="consult-us" words={words.words} edit={words.mode === 'edit'} refused={words.mode === 'refused' ? words.reason : null} contents>
       <PageShell active="consult-us" title={TITLE} crumb="Not signed in">
         <div className="pc-root pc-own" data-testid="consult-signed-out">
           <div className="pc-wrap">
             <ConsultBanners banners={banners} />
-            <p className="pc-mut" style={{ marginBottom: 14 }}>{CONSULT_CAPTION} Sign in to send a request — the team replies to your account’s email, and you can see where it has got to here.</p>
+            <p className="pc-mut" style={{ marginBottom: 14 }}>{CONSULT_CAPTION} <W s="consult-us.signed-out">Sign in to send a request — the team replies to your account’s email, and you can see where it has got to here.</W></p>
             <ServiceCards about={new Map()} linked={false} />
             <div className="pc-card" style={{ marginTop: 16 }} data-testid="consult-reach">
-              <div className="pc-lab">Or reach the team now</div>
+              <div className="pc-lab"><W s="consult-us.signed-out">Or reach the team now</W></div>
               {contacts === null ? <p className="pc-mut">The team’s details could not be read just now.</p> : (
                 <p style={{ margin: '6px 0 0' }}>
                   {contacts.phone === null ? null : <><a className="pc-a" href={telHref(contacts.phone)} data-testid="consult-phone">{contacts.phone}</a> · </>}
@@ -93,6 +98,7 @@ export default async function Consult(): Promise<React.ReactElement> {
         </div>
         <NoSession />
       </PageShell>
+      </WordsProvider>
     );
   }
   const [services, mine] = await Promise.all([
@@ -104,17 +110,19 @@ export default async function Consult(): Promise<React.ReactElement> {
   }
   const about = new Map((services.body.services ?? []).map((s) => [s.key, s.about]));
   const requests = mine !== null && mine.ok ? mine.body.requests ?? [] : null;
+  const words = await readPageWords('consult-us', sp.words === 'edit');
   return (
+    <WordsProvider page="consult-us" words={words.words} edit={words.mode === 'edit'} refused={words.mode === 'refused' ? words.reason : null} contents>
     <PageShell active="consult-us" title={TITLE} crumb="Talk to our team" bare keepCrumbs>
       <div className="pc-root pc-own" data-testid="consult">
         <div className="pc-wrap">
-          <div className="pc-lab">Consult us</div>
-          <h1 style={{ fontSize: 40, margin: '4px 0 6px' }}>Consult <em>us</em></h1>
+          <div className="pc-lab"><W s="consult-us.hero">Consult us</W></div>
+          <h1 style={{ fontSize: 40, margin: '4px 0 6px' }}><W s="consult-us.hero">Consult</W> <em><W s="consult-us.hero">us</W></em></h1>
           <p className="pc-mut" style={{ marginBottom: 16 }}>{CONSULT_CAPTION}</p>
           <ConsultBanners banners={banners} />
           <ServiceCards about={about} linked />
           <div className="pc-card" style={{ marginTop: 18 }} data-testid="consult-mine">
-            <div className="pc-lab">Your requests</div>
+            <div className="pc-lab"><W s="consult-us.mine">Your requests</W></div>
             {requests === null ? <p className="pc-mut" role="alert" data-testid="consult-mine-unread">Your requests could not be read just now.</p>
               : requests.length === 0 ? <p className="pc-mut" data-testid="consult-mine-none">None yet. Choose a service above to send one.</p> : (
                 <ul style={{ listStyle: 'none', padding: 0, margin: '8px 0 0' }}>
@@ -136,5 +144,6 @@ export default async function Consult(): Promise<React.ReactElement> {
         </div>
       </div>
     </PageShell>
+    </WordsProvider>
   );
 }

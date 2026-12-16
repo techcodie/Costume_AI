@@ -18,6 +18,7 @@ import Link from 'next/link';
 
 import type { MerchandiseCollectionListResponse } from '../lib/api';
 import { hrefFor } from '../lib/entities';
+import { W } from './site/Words';
 
 async function readJson(response: Response): Promise<Record<string, unknown>> {
   try { return await response.json(); } catch { return {}; }
@@ -89,7 +90,7 @@ export function MerchandiseWorkspace({ initial, printImageId, printLabel }: {
       {/* `id`: the studio front page's "Start" points here when there is no collection yet. */}
       <form className="merchandise__create" id="merchandise-new-collection" data-testid="merchandise-create" onSubmit={createCollection}>
         <div className="sheet-bar">
-          <span className="sheet-bar__label">NEW COLLECTION</span>
+          <span className="sheet-bar__label"><W s="merchandise.collections">NEW COLLECTION</W></span>
           <span className="sheet-bar__rule" />
         </div>
         <div className="merchandise__create-row">
@@ -121,7 +122,7 @@ export function MerchandiseWorkspace({ initial, printImageId, printLabel }: {
             data-testid="merchandise-create-submit"
             disabled={creating}
           >
-            {creating ? 'Creating…' : 'Create collection'}
+            {creating ? 'Creating…' : <W s="merchandise.collections">Create collection</W>}
           </button>
         </div>
         {createError !== null ? (
@@ -131,7 +132,7 @@ export function MerchandiseWorkspace({ initial, printImageId, printLabel }: {
 
       <p className="merchandise__designs-link">
         <Link href="/merchandise/designs" data-testid="merchandise-designs-link">
-          Browse every saved design in this project →
+          <W s="merchandise.collections">Browse every saved design in this project</W> →
         </Link>
       </p>
 
@@ -147,7 +148,7 @@ export function MerchandiseWorkspace({ initial, printImageId, printLabel }: {
       ) : (
         <>
           <div className="sheet-bar">
-            <span className="sheet-bar__label">COLLECTIONS</span>
+            <span className="sheet-bar__label"><W s="merchandise.collections">COLLECTIONS</W></span>
             <span className="sheet-bar__count" data-testid="merchandise-count">
               {collections.length} collection{collections.length === 1 ? '' : 's'}
             </span>
