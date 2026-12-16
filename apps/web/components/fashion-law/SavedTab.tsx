@@ -89,7 +89,7 @@ function SavedItem({ answer }: { answer: SavedAnswer }): React.ReactElement {
         {answeredBy(answer)}{answer.matter === '' ? '' : ` · ${answer.matter}`} · {formatDate(answer.askedOn)}
       </p>
       <div className="fl-ab">
-        <AnswerText text={answer.answer} isChapter={(c) => library.chapter(c) !== undefined} onChapter={(c) => shell.openChapter(c)} />
+        <AnswerText text={answer.answer} />
       </div>
       <ChapterButtons codes={answer.chapters} title={(c) => library.chapter(c)?.title ?? null} onOpen={(c) => shell.openChapter(c)} />
       <div className="fl-acts">
