@@ -17844,7 +17844,7 @@ describe("sir's Fashion Law Library (0229): every CHECK refuses its bad row, by 
     await expectCheckViolation('law_answers_written_by_valid', answer({ writtenBy: 'ai' }));
     await expectCheckViolation('law_answers_model_named_iff_model', answer({ writtenBy: 'model', modelLabel: null }));
     await expectCheckViolation('law_answers_model_named_iff_model', answer({ writtenBy: 'model', modelLabel: '  ' }));
-    await expectCheckViolation('law_answers_model_named_iff_model', answer({ writtenBy: 'library', modelLabel: 'Claude Sonnet 5.5' }));
+    await expectCheckViolation('law_answers_model_named_iff_model', answer({ writtenBy: 'library', modelLabel: 'Test Model 1' }));
   });
 
   it('a picture that is not a sha256, not a JPEG, or out of size is refused by name', async () => {
@@ -17884,7 +17884,7 @@ describe("sir's Fashion Law Library (0229): every CHECK refuses its bad row, by 
     await expect(asPerson((tx) => tx`
       insert into law_matters (id, org_id, user_id, matter) values (gen_random_uuid(), ${ORG}, ${userId}::uuid, '{"name": "Monsoon edit"}'::jsonb)`)()).resolves.toBeDefined();
     await expect(answer({})()).resolves.toBeDefined();
-    await expect(answer({ chapters: '{DA-2a,CA-51,EN-1}', writtenBy: 'model', modelLabel: 'Claude Sonnet 5.5', matter: 'Monsoon edit' })()).resolves.toBeDefined();
+    await expect(answer({ chapters: '{DA-2a,CA-51,EN-1}', writtenBy: 'model', modelLabel: 'Test Model 1', matter: 'Monsoon edit' })()).resolves.toBeDefined();
     await expect(image({ sha256: sha('c7'), bytes: 4_194_304, width: 4000, height: 1 })()).resolves.toBeDefined();
     await expect(review({})()).resolves.toBeDefined();
     await expect(review({ recipient: 'lawyer', status: 'downloaded' })()).resolves.toBeDefined();
