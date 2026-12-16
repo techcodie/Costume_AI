@@ -70,6 +70,10 @@ const NOT_A_SAVE = [
   // Sir's CMS usage analytics: every page reports itself once it is open (PageViewBeacon). It put "Saved" on
   // every page as it loaded.
   /^\/api\/events\/page$/,
+  // Sir's Fashion Law Library: asking a question saves nothing (it put "Saved" up as every answer arrived), and
+  // keeping or un-keeping an answer already says "Saved" / "Removed from saved" in the page's own toast.
+  /^\/api\/fashion-law\/ask$/,
+  /^\/api\/fashion-law\/answers(\/[^/]+)?$/,
 ];
 
 function isSave(url: URL, method: string): boolean {

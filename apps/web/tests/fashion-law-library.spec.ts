@@ -71,6 +71,21 @@ async function state(page: Page): Promise<LawState> {
   return (await r.json()) as LawState;
 }
 
+/**
+ * Every message the site-wide toast (components/Toast.tsx) is asked to show from here on. That toast says "Saved" after
+ * any write it has not been told is something else. Asking a question saves nothing, and keeping an answer is already
+ * said in the library's own toast. Recorded from the event itself, so a toast that came and went is still counted; a
+ * page that lost the recorder reads as a message, never as none.
+ */
+async function recordSiteToasts(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate((name) => {
+    const w = window as unknown as { flSiteToasts?: string[] };
+    w.flSiteToasts = [];
+    window.addEventListener(name, (e) => { w.flSiteToasts?.push(String((e as CustomEvent<unknown>).detail)); });
+  }, 'toast:show');
+  return () => page.evaluate(() => (window as unknown as { flSiteToasts?: string[] }).flSiteToasts ?? ['(the recorder is gone)']);
+}
+
 const card = (page: Page, code: string) => page.locator(`[data-testid="fl-chapter-card"][data-code="${code}"]`);
 const turn = (page: Page, id: string) => page.locator(`[data-testid="fl-turn"][data-id="${id}"]`);
 
@@ -269,6 +284,7 @@ test.describe('the chapter reader', () => {
 test.describe('asking', () => {
   test('asked from tagged chapters with no model to write, the answer is the library text from exactly those chapters, and its codes open them', async ({ page }) => {
     const { index } = await openLibrary(page, 'fl-lib-ask', { noModel: true });
+    const siteToasts = await recordSiteToasts(page);
     const tags = [nth(index, 'DA', 3), nth(index, 'TM', 0)];
     await card(page, tags[0] ?? '').getByTestId('fl-card-tag').click();
     await page.locator('[data-testid="fl-shelf-book"][data-book="TM"]').click();
@@ -291,6 +307,8 @@ test.describe('asking', () => {
     await expect(t.getByTestId('fl-answer-label')).toHaveText('From the library text');
     await expect(t.getByTestId('fl-answer-label')).toHaveAttribute('data-written-by', 'library');
     await expect(t.getByTestId('fl-answer-note')).toHaveText(/^This month’s AI budget is used, so this shows the library text\. It renews on /);
+    // The site's own toast stays quiet: an answer arriving is not something saved.
+    expect(await siteToasts()).toEqual([]);
     expect(await attrsIn(t.getByTestId('fl-source'), 'data-code', tags.length)).toEqual(tags);
     await expect(t.getByTestId('fl-answer-body')).toContainText('Here is what the library says on this.');
     // Each [CODE] the library holds is a reference, and opens its chapter.
@@ -304,6 +322,7 @@ test.describe('asking', () => {
 
   test('Save answer keeps it, Saved removes it, and a kept answer is still kept after a reload', async ({ page }) => {
     const { index } = await openLibrary(page, 'fl-lib-save', { noModel: true });
+    const siteToasts = await recordSiteToasts(page);
     const tag = nth(index, 'DA', 1);
     await card(page, tag).getByTestId('fl-card-tag').click();
     const id = await askTyped(page, 'What counts as a design under the Act?');
@@ -325,6 +344,8 @@ test.describe('asking', () => {
 
     await save.click();
     await expect(save).toHaveText('Saved');
+    // Only the library's toast spoke: the site's generic "Saved" / "Deleted" would have said it twice.
+    expect(await siteToasts()).toEqual([]);
     await page.reload();
     await pageReady(page);
     await expect(page.getByTestId('fl-saved-count')).toHaveText('1');
