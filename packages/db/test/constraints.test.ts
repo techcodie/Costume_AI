@@ -13411,6 +13411,30 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     // 0228 · the words of sir's designed pages.
     ['site_words', 'page', 'site_words_page_shape'],
     ['site_words', 'words', 'site_words_words_object'],
+    // 0229 · sir's Fashion Law Library: drafts, matters put aside, saved answers, pictures, review requests.
+    ['law_drafts', 'kind', 'law_drafts_kind_valid'],
+    ['law_drafts', 'body', 'law_drafts_body_object'],
+    ['law_matters', 'matter', 'law_matters_matter_named'],
+    ['law_answers', 'question', 'law_answers_question_usable'],
+    ['law_answers', 'answer', 'law_answers_answer_usable'],
+    ['law_answers', 'chapters', 'law_answers_chapters_are_codes'],
+    ['law_answers', 'matter', 'law_answers_matter_short'],
+    ['law_answers', 'written_by', 'law_answers_written_by_valid'],
+    ['law_answers', 'written_by', 'law_answers_model_named_iff_model'],
+    ['law_images', 'sha256', 'law_images_sha256_shape'],
+    ['law_images', 'media_type', 'law_images_media_type_valid'],
+    ['law_images', 'bytes', 'law_images_size_sane'],
+    ['law_images', 'width', 'law_images_size_sane'],
+    ['law_images', 'height', 'law_images_size_sane'],
+    ['law_reviews', 'recipient', 'law_reviews_recipient_valid'],
+    ['law_reviews', 'matter_name', 'law_reviews_matter_named'],
+    ['law_reviews', 'title', 'law_reviews_words_short'],
+    ['law_reviews', 'note', 'law_reviews_words_short'],
+    ['law_reviews', 'dossier', 'law_reviews_dossier_object'],
+    ['law_reviews', 'status', 'law_reviews_status_valid'],
+    ['law_reviews', 'recipient', 'law_reviews_lawyer_is_downloaded'],
+    ['law_reviews', 'status', 'law_reviews_lawyer_is_downloaded'],
+    ['law_reviews', 'status', 'law_reviews_reply_iff_reviewed'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -16278,6 +16302,23 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        *   has a refusal test at the end of this file.
        */
       'site_words_page_shape', 'site_words_words_object', 'site_words_draft_object',
+      /*
+       * 0229 · sir's Fashion Law Library. Nineteen.
+       * Every one is over NOT NULL columns (pinned in LOAD_BEARING), so each is total, and each that reads a nullable
+       *   column or a value inside one decides the NULL case first:
+       *   `matter_named` coalesces the name's type and text, so a matter with no name key is FALSE, never UNKNOWN;
+       *   `chapters_are_codes` compares the joined codes' count with the array's, so a NULL element (which
+       *   array_to_string skips) and an element holding the separator are refused, and takes one dimension only;
+       *   `model_named_iff_model` puts `model_label IS NOT NULL` before comparing it, and its library arm is
+       *   `model_label IS NULL`; `reply_iff_reviewed` does the same for the reply, when and by whom.
+       * Each has a refusal test at the end of this file.
+       */
+      'law_drafts_kind_valid', 'law_drafts_body_object', 'law_matters_matter_named',
+      'law_answers_question_usable', 'law_answers_answer_usable', 'law_answers_chapters_are_codes', 'law_answers_matter_short',
+      'law_answers_written_by_valid', 'law_answers_model_named_iff_model',
+      'law_images_sha256_shape', 'law_images_media_type_valid', 'law_images_size_sane',
+      'law_reviews_recipient_valid', 'law_reviews_matter_named', 'law_reviews_words_short', 'law_reviews_dossier_object',
+      'law_reviews_status_valid', 'law_reviews_lawyer_is_downloaded', 'law_reviews_reply_iff_reviewed',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
@@ -17741,5 +17782,113 @@ describe("the words of sir's designed pages (0228): every CHECK refuses its bad 
   it('no draft, and a draft of texts by key, are accepted, so each refusal above is its CHECK', async () => {
     await expect(sql`insert into site_words (page) values ('check-words-c')`).resolves.toBeDefined();
     await expect(sql`insert into site_words (page, words, draft) values ('check-words-d', '{"inn.close.ey":"Put together"}'::jsonb, '{"inn.close.ey":"All together"}'::jsonb)`).resolves.toBeDefined();
+  });
+});
+
+describe("sir's Fashion Law Library (0229): every CHECK refuses its bad row, by name", () => {
+  /** Each table is the studio AND the acting user, so every write here names the person, inside its own transaction. */
+  const asPerson = (run: (tx: postgres.TransactionSql) => Promise<unknown>) => () =>
+    sql.begin(async (tx) => {
+      await tx`select set_config('app.current_user', ${userId}, true)`;
+      return run(tx);
+    });
+  const sha = (seed: string): string => seed.repeat(64 / seed.length);
+  const answer = (over: { question?: string; answer?: string; chapters?: string; matter?: string; writtenBy?: string; modelLabel?: string | null }) =>
+    asPerson((tx) => tx`
+      insert into law_answers (id, org_id, user_id, question, answer, chapters, matter, written_by, model_label, asked_on)
+      values (gen_random_uuid(), ${ORG}, ${userId}::uuid, ${over.question ?? 'How long does a design last?'},
+        ${over.answer ?? 'Ten years, renewable once for five [DA-11].'}, ${over.chapters ?? '{DA-11}'}::text::text[], ${over.matter ?? ''},
+        ${over.writtenBy ?? 'library'}, ${over.modelLabel === undefined ? null : over.modelLabel}, '2026-12-16')`);
+  const image = (over: { sha256?: string; mediaType?: string; bytes?: number; width?: number; height?: number }) =>
+    asPerson((tx) => tx`
+      insert into law_images (org_id, user_id, sha256, media_type, bytes, width, height)
+      values (${ORG}, ${userId}::uuid, ${over.sha256 ?? sha('c1')}, ${over.mediaType ?? 'image/jpeg'}, ${over.bytes ?? 40_000},
+        ${over.width ?? 900}, ${over.height ?? 1200})`);
+  const review = (over: { recipient?: string; matterName?: string; title?: string; note?: string; dossier?: string; status?: string; reply?: string | null; replied?: boolean }) =>
+    asPerson((tx) => tx`
+      insert into law_reviews (org_id, user_id, recipient, matter_name, title, note, dossier, status, reply, replied_at, replied_by)
+      values (${ORG}, ${userId}::uuid, ${over.recipient ?? 'styleit'}, ${over.matterName ?? 'Monsoon edit'}, ${over.title ?? 'Ikat kurta'},
+        ${over.note ?? ''}, ${over.dossier ?? '{}'}::text::jsonb, ${over.status ?? 'sent'}, ${over.reply === undefined ? null : over.reply},
+        ${over.replied === true ? new Date() : null}, ${over.replied === true ? userId : null}::uuid)`);
+
+  it('a draft of another kind, or whose body is not an object, is refused by its CHECK', async () => {
+    await expectCheckViolation('law_drafts_kind_valid', asPerson((tx) => tx`
+      insert into law_drafts (org_id, user_id, kind, body) values (${ORG}, ${userId}::uuid, 'notes', '{}'::jsonb)`));
+    await expectCheckViolation('law_drafts_body_object', asPerson((tx) => tx`
+      insert into law_drafts (org_id, user_id, kind, body) values (${ORG}, ${userId}::uuid, 'letter', '[]'::jsonb)`));
+  });
+
+  it('a matter put aside with no name — no name key at all, a null one, blanks, a number — is refused by law_matters_matter_named', async () => {
+    for (const matter of ['{}', '{"name": null}', '{"name": "   "}', '{"name": 5}', '["Monsoon edit"]']) {
+      await expectCheckViolation('law_matters_matter_named', asPerson((tx) => tx`
+        insert into law_matters (id, org_id, user_id, matter) values (gen_random_uuid(), ${ORG}, ${userId}::uuid, ${matter}::text::jsonb)`));
+    }
+  });
+
+  it('a blank or overlong question, and a blank or overlong answer, are refused by name', async () => {
+    await expectCheckViolation('law_answers_question_usable', answer({ question: '   ' }));
+    await expectCheckViolation('law_answers_question_usable', answer({ question: 'q'.repeat(1001) }));
+    await expectCheckViolation('law_answers_answer_usable', answer({ answer: '' }));
+    await expectCheckViolation('law_answers_answer_usable', answer({ answer: 'a'.repeat(8001) }));
+    await expectCheckViolation('law_answers_matter_short', answer({ matter: 'm'.repeat(201) }));
+  });
+
+  it('chapters that are not one to eight chapter codes — none, nine, a NULL element, an element holding two — are refused by law_answers_chapters_are_codes', async () => {
+    for (const chapters of ['{}', '{DA-1,DA-2,DA-3,DA-4,DA-5,DA-6,DA-7,DA-8,DA-9}', '{DA-11,NULL}', '{da-11}', '{"DA-11 "}',
+      '{"DA-1|DA-2"}', '{{DA-1},{DA-2}}', '{""}']) {
+      await expectCheckViolation('law_answers_chapters_are_codes', answer({ chapters }));
+    }
+  });
+
+  it('a writer it does not know, a model answer with a NULL or blank label, and a library answer naming a model, are refused by name', async () => {
+    await expectCheckViolation('law_answers_written_by_valid', answer({ writtenBy: 'ai' }));
+    await expectCheckViolation('law_answers_model_named_iff_model', answer({ writtenBy: 'model', modelLabel: null }));
+    await expectCheckViolation('law_answers_model_named_iff_model', answer({ writtenBy: 'model', modelLabel: '  ' }));
+    await expectCheckViolation('law_answers_model_named_iff_model', answer({ writtenBy: 'library', modelLabel: 'Claude Sonnet 5.5' }));
+  });
+
+  it('a picture that is not a sha256, not a JPEG, or out of size is refused by name', async () => {
+    await expectCheckViolation('law_images_sha256_shape', image({ sha256: sha('C1') }));
+    await expectCheckViolation('law_images_media_type_valid', image({ sha256: sha('c2'), mediaType: 'image/png' }));
+    await expectCheckViolation('law_images_size_sane', image({ sha256: sha('c3'), bytes: 0 }));
+    await expectCheckViolation('law_images_size_sane', image({ sha256: sha('c4'), bytes: 4_194_305 }));
+    await expectCheckViolation('law_images_size_sane', image({ sha256: sha('c5'), width: 4001 }));
+    await expectCheckViolation('law_images_size_sane', image({ sha256: sha('c6'), height: 0 }));
+  });
+
+  it('a review to nobody known, unnamed, overlong, without a dossier object or with a status it does not know is refused by name', async () => {
+    await expectCheckViolation('law_reviews_recipient_valid', review({ recipient: 'court' }));
+    await expectCheckViolation('law_reviews_matter_named', review({ matterName: '  ' }));
+    await expectCheckViolation('law_reviews_words_short', review({ title: 't'.repeat(201) }));
+    await expectCheckViolation('law_reviews_words_short', review({ note: 'n'.repeat(2001) }));
+    await expectCheckViolation('law_reviews_dossier_object', review({ dossier: '"a dossier"' }));
+    await expectCheckViolation('law_reviews_status_valid', review({ status: 'closed' }));
+  });
+
+  it('a lawyer’s copy is downloaded and nothing else, and a request to the team is never downloaded', async () => {
+    await expectCheckViolation('law_reviews_lawyer_is_downloaded', review({ recipient: 'lawyer', status: 'sent' }));
+    await expectCheckViolation('law_reviews_lawyer_is_downloaded', review({ recipient: 'admin', status: 'downloaded' }));
+  });
+
+  it('reviewed with no reply (NULL or blank) or without when and by whom, and a reply on a request not reviewed, are refused by law_reviews_reply_iff_reviewed', async () => {
+    await expectCheckViolation('law_reviews_reply_iff_reviewed', review({ status: 'reviewed', reply: null, replied: true }));
+    await expectCheckViolation('law_reviews_reply_iff_reviewed', review({ status: 'reviewed', reply: '   ', replied: true }));
+    await expectCheckViolation('law_reviews_reply_iff_reviewed', review({ status: 'reviewed', reply: 'Class 02 is right.' }));
+    await expectCheckViolation('law_reviews_reply_iff_reviewed', review({ status: 'reviewed', reply: 'r'.repeat(4001), replied: true }));
+    await expectCheckViolation('law_reviews_reply_iff_reviewed', review({ status: 'in_review', reply: 'Early thoughts.', replied: true }));
+  });
+
+  it('a good row of each is accepted, so each refusal above is its CHECK', async () => {
+    await expect(asPerson((tx) => tx`
+      insert into law_drafts (org_id, user_id, kind, body) values (${ORG}, ${userId}::uuid, 'checks', '{"EN-1": true}'::jsonb)`)()).resolves.toBeDefined();
+    await expect(asPerson((tx) => tx`
+      insert into law_matters (id, org_id, user_id, matter) values (gen_random_uuid(), ${ORG}, ${userId}::uuid, '{"name": "Monsoon edit"}'::jsonb)`)()).resolves.toBeDefined();
+    await expect(answer({})()).resolves.toBeDefined();
+    await expect(answer({ chapters: '{DA-2a,CA-51,EN-1}', writtenBy: 'model', modelLabel: 'Claude Sonnet 5.5', matter: 'Monsoon edit' })()).resolves.toBeDefined();
+    await expect(image({ sha256: sha('c7'), bytes: 4_194_304, width: 4000, height: 1 })()).resolves.toBeDefined();
+    await expect(review({})()).resolves.toBeDefined();
+    await expect(review({ recipient: 'lawyer', status: 'downloaded' })()).resolves.toBeDefined();
+    await expect(review({ recipient: 'admin', status: 'in_review' })()).resolves.toBeDefined();
+    await expect(review({ status: 'reviewed', reply: 'Class 02 is right; file before the show.', replied: true })()).resolves.toBeDefined();
   });
 });
