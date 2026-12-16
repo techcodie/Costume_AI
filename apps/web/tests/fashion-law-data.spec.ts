@@ -7,7 +7,7 @@
  */
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
-import { blankLetter, type LawState, type LibraryIndex, type SavedAnswer } from '../lib/fashion-law/contract';
+import { blankLetter, type AskAnswer, type LawState, type LibraryIndex, type SavedAnswer } from '../lib/fashion-law/contract';
 import { LAW_TAB_LIST } from '../lib/fashion-law/tabs';
 import { pageReady, seedOrg, useSession } from './fixtures';
 
@@ -15,6 +15,25 @@ async function state(request: APIRequestContext): Promise<LawState> {
   const r = await request.get('/api/fashion-law/state');
   expect(r.status(), await r.text()).toBe(200);
   return (await r.json()) as LawState;
+}
+
+/**
+ * Asks as the page asks, in the book that holds `code` with `code` tagged, and saves what came back unchanged, as
+ * the page saves it. A library answer is checked against the library's own text, so a spec cannot invent one.
+ */
+async function askAndSave(request: APIRequestContext, id: string, question: string, code: string): Promise<{ status: number; text: string }> {
+  const lib = await request.get('/api/fashion-law/library');
+  expect(lib.status(), await lib.text()).toBe(200);
+  const book = ((await lib.json()) as LibraryIndex).books.find((b) => b.chapters.some((c) => c.code === code));
+  if (book === undefined) throw new Error(`no book of the library holds ${code}`);
+  const asked = await request.post('/api/fashion-law/ask', { data: { question, tags: [code], book: book.id, everyBook: false, matterId: null } });
+  expect(asked.status(), await asked.text()).toBe(200);
+  const a = (await asked.json()) as AskAnswer;
+  expect(a.chapters).toContain(code);
+  const saved = await request.post('/api/fashion-law/answers', { data: {
+    id, question, answer: a.answer, chapters: a.chapters, matter: '', writtenBy: a.writtenBy, modelLabel: a.modelLabel, askedOn: '2026-12-16',
+  } });
+  return { status: saved.status(), text: await saved.text() };
 }
 
 /** A JPEG made in the page, noisy enough to be large: the size a phone photo shrinks to before it is sent. */
@@ -56,23 +75,24 @@ test('a draft, a saved answer and a picture go through the proxies and come back
   await pageReady(page);
   const request = page.request;
 
-  // A draft: what is put is what is read.
+  // A draft: what is put is what is read, and putting a letter leaves the stored dossier as it was.
+  // (Until a dossier is stored, each read offers a fresh blank one: there is nothing to keep the same.)
+  const kept = await request.put('/api/fashion-law/drafts/dossier', { data: { body: { ...(await state(request)).dossier, title: 'Monsoon capsule' } } });
+  expect(kept.status(), await kept.text()).toBe(200);
   const before = await state(request);
+  expect(before.dossier.title).toBe('Monsoon capsule');
   const letter = { ...blankLetter(), me: 'Marigold Studio', product: 'Block-print kurta' };
   const put = await request.put('/api/fashion-law/drafts/letter', { data: { body: letter } });
   expect(put.status(), await put.text()).toBe(200);
   expect(typeof ((await put.json()) as { updatedAt?: unknown }).updatedAt).toBe('string');
   expect((await state(request)).letter).toEqual(letter);
-  expect((await state(request)).dossier.matter.id).toBe(before.dossier.matter.id);
+  expect((await state(request)).dossier).toEqual(before.dossier);
 
   // A saved answer: kept, then removed with a 204 that the proxy passes on empty.
   const id = '6f1c3c39-2a55-4c1e-9f8a-0d0c2f7e1a11';
-  const saved = await request.post('/api/fashion-law/answers', { data: {
-    id, question: 'How long does a registered design last?', answer: 'Ten years, then five more. [DA-4]', chapters: ['DA-4'],
-    matter: '', writtenBy: 'library', modelLabel: null, askedOn: '2026-12-16',
-  } });
-  expect(saved.status(), await saved.text()).toBe(201);
-  expect(((await saved.json()) as { answer: SavedAnswer }).answer.id).toBe(id);
+  const saved = await askAndSave(request, id, 'How long does a registered design last?', 'DA-4');
+  expect(saved.status, saved.text).toBe(201);
+  expect((JSON.parse(saved.text) as { answer: SavedAnswer }).answer.id).toBe(id);
   expect((await state(request)).answers.map((a) => a.id)).toContain(id);
   const removed = await request.delete(`/api/fashion-law/answers/${id}`);
   expect(removed.status()).toBe(204);
@@ -97,11 +117,8 @@ test('a draft, a saved answer and a picture go through the proxies and come back
 
 test('with the API in place no tab says a read failed, and Saved counts what is kept', async ({ page, context }) => {
   await useSession(context, await seedOrg('fl-data-tabs'));
-  const answer = await page.request.post('/api/fashion-law/answers', { data: {
-    id: '0c7d8a52-3b8e-4a8f-8d1f-5b3c2a9e7f10', question: 'Do I need to register copyright?', answer: 'No. [CA-1]', chapters: ['CA-1'],
-    matter: '', writtenBy: 'library', modelLabel: null, askedOn: '2026-12-16',
-  } });
-  expect(answer.status(), await answer.text()).toBe(201);
+  const answer = await askAndSave(page.request, '0c7d8a52-3b8e-4a8f-8d1f-5b3c2a9e7f10', 'How long does a registered design last?', 'DA-4');
+  expect(answer.status, answer.text).toBe(201);
   await page.goto('/fashion-law');
   await pageReady(page);
   for (const t of LAW_TAB_LIST) {
