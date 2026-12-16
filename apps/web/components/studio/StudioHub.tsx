@@ -9,12 +9,19 @@
  * ("2 overdue", "+6%", "4 members assigned"), so none is drawn: a card shows
  * the one real figure the app keeps for it, or none. A page not built yet
  * says "Coming soon" in his own status chip.
+ *
+ * On Design Studio, whose page wraps it in WordsProvider (0228), the cards'
+ * "Open" is a text typed over in Live editing; on every other group there is
+ * no provider and it is the design's own word. The group's name and line, the
+ * cards' names, captions and tags are the side menu's (lib/studio.ts, arranged
+ * in sir's CMS), and "Coming soon" is a state, so none of them is a text here.
  */
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 
 import type { NavCounts } from '../../lib/nav';
 import { STUDIO_TAGS, type StudioGroup, type StudioTypeCard } from '../../lib/studio';
+import { W } from '../site/Words';
 import { Arr } from './StudioPanels';
 import { StudioIcon } from './StudioIcon';
 
@@ -95,7 +102,7 @@ export function StudioHub({ group, number, counts, types }: { group: StudioGroup
               {real === undefined || i.count === undefined ? null : (
                 <span className="sv-gs"><b data-testid={`studio-count-${i.key}`}>{real}<small>{COUNT_WORD[i.count]}</small></b></span>
               )}
-              <span className="sv-gb"><span className="sv-cta">Open</span><span className="sv-rd"><StudioIcon n="arrowr" s={15} sw={2} /></span></span>
+              <span className="sv-gb"><span className="sv-cta"><W s="design-studio.card">Open</W></span><span className="sv-rd"><StudioIcon n="arrowr" s={15} sw={2} /></span></span>
             </Link>
           );
         })}
