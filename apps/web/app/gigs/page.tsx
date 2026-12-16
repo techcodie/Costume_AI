@@ -14,6 +14,10 @@
  * The top bar's quick "Post a lead" arrives with what it already said
  * (`?post=1&need=&budget=&note=&kind=`), and a lead's link with `?lead=`: both
  * are the Leads board's, so they open it.
+ *
+ * Its fixed words are the site owner's to type over in Live editing (key
+ * `freelance-gigs`; `?words=edit` opens them): both views are wrapped, so the
+ * header's title follows what was published.
  */
 import { GigsBoard, type LeadPrefill } from '../../components/GigsBoard';
 import { GigsStudio, type GigTab } from '../../components/people/GigsStudio';
@@ -22,7 +26,9 @@ import { PageShell } from '../../components/PageShell';
 import { NoSession } from '../../components/StatePanels';
 import { apiFetch, readSession } from '../../lib/proxy';
 import { PageCards } from '../../components/site/PageCards';
+import { W, WordsProvider } from '../../components/site/Words';
 import { pageCardDesign } from '../../lib/page-cards-server';
+import { readPageWords } from '../../lib/site-words-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,7 +37,7 @@ const NEED_CATEGORY: Readonly<Record<string, string>> = {
   Tailor: 'Tailors', 'Pattern maker': 'Pattern makers', Stylist: 'Stylists', Illustrator: 'Illustrators', 'Embroidery artist': 'Other',
 };
 
-interface Query { post?: string; need?: string; budget?: string; note?: string; kind?: string; tab?: string; offer?: string; lead?: string }
+interface Query { post?: string; need?: string; budget?: string; note?: string; kind?: string; tab?: string; offer?: string; lead?: string; words?: string | string[] }
 
 /** `?need=&budget=&note=&kind=` — what the top bar's "Post a lead" already said; the full form starts from it. */
 function prefillOf(q: Query): LeadPrefill | undefined {
@@ -50,24 +56,32 @@ function prefillOf(q: Query): LeadPrefill | undefined {
 export default async function Gigs({ searchParams }: { searchParams: Promise<Query> }): Promise<React.ReactElement> {
   const session = await readSession();
   const q = await searchParams;
-  const title = <>Freelance <em>gigs</em></>;
+  const title = <><W s="freelance-gigs.title">Freelance</W> <em><W s="freelance-gigs.title">gigs</W></em></>;
   if (session === null) return <PageShell active="gigs" title={title} crumb="Not signed in"><NoSession /></PageShell>;
-  const me = await apiFetch<{ displayName: string | null; email: string }>(session, '/v1/me').catch(() => null);
+  const [me, words] = await Promise.all([
+    apiFetch<{ displayName: string | null; email: string }>(session, '/v1/me').catch(() => null),
+    readPageWords('freelance-gigs', q.words === 'edit'),
+  ]);
   const who = me?.ok === true ? { name: me.body.displayName ?? '', email: me.body.email } : { name: '', email: '' };
   const prefill = prefillOf(q);
   if (q.tab === 'leads' || prefill !== undefined || typeof q.lead === 'string') {
     return (
-      <PageShell active="gigs" title={<>Freelance gigs <em>· Leads</em></>} crumb="Wish lists and real requirements">
+      <WordsProvider page="freelance-gigs" words={words.words} edit={words.mode === 'edit'} refused={words.mode === 'refused' ? words.reason : null} contents>
+      <PageShell active="gigs" title={<><W s="freelance-gigs.title">Freelance gigs</W> <em>· <W s="freelance-gigs.title">Leads</W></em></>} crumb="Wish lists and real requirements">
         <GigsBoard orgId={session.orgId} me={who} startPosting={q.post === '1'} prefill={prefill} />
       </PageShell>
+      </WordsProvider>
     );
   }
   const tab: GigTab = q.tab === 'services' ? 'talent' : q.tab === 'mine' ? 'mine' : 'jobs';
   return (
+    <WordsProvider page="freelance-gigs" words={words.words} edit={words.mode === 'edit'} refused={words.mode === 'refused' ? words.reason : null} contents>
     <PageShell active="gigs" title={title} crumb="Costume crew, on demand" bare keepCrumbs>
       <PageCards page="fl" design={await pageCardDesign('fl')}>
         <GigsStudio initialTab={tab} startPosting={q.post === '1'} startOffering={q.offer === '1'} me={{ name: who.name === '' ? who.email : who.name }} />
       </PageCards>
     </PageShell>
+    </WordsProvider>
   );
+
 }

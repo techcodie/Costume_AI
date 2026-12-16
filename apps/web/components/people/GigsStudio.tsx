@@ -16,6 +16,12 @@
  * wrote with + or 00 — a requirement's own field, or a number a freelancer
  * chose to show — and otherwise says there is none. "KYC verified" is the
  * platform's own identity check, a yes or no; no document number is shown.
+ *
+ * Its own words (headings, tab names, fixed labels, buttons and hints) are <W>
+ * texts the site owner types over in Live editing (lib/site-words.ts, key
+ * `freelance-gigs`). Records, counts, form fields and every state or error
+ * line are the app's and stay as they are; so do a gig card's parts, whose
+ * words are the CMS card design's (0219).
  */
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -26,6 +32,7 @@ import { initialsOf, people, postedOf, whatsappLink } from '../../lib/people';
 import { StudioIcon, WhatsAppIcon } from '../studio/StudioIcon';
 import { CardBands } from '../site/CardSections';
 import { useCardParts } from '../site/CardParts';
+import { W } from '../site/Words';
 import { FeatureOff } from '../FeatureOff';
 import { toast } from '../Toast';
 
@@ -165,10 +172,14 @@ export function GigsStudio({ initialTab, startPosting, startOffering, me }: {
   const head = (
     <div className="sv-sp-head">
       <span className="sv-sp-logo"><StudioIcon n="brief" s={26} sw={1.6} /></span>
-      <h1 className="sv-sp-title">Freelance gigs</h1>
+      <h1 className="sv-sp-title"><W s="freelance-gigs.head">Freelance gigs</W></h1>
       <div className="sv-gg-hb">
         <div className="sv-ld-cc sv-ld-big sv-gg-big">
-          {([['jobs', 'Hiring', 'brief'], ['talent', 'Offering services', 'user'], ['mine', 'My gigs', 'star']] as const).map(([k, label, icon]) => (
+          {([
+            ['jobs', <W s="freelance-gigs.tabs">Hiring</W>, 'brief'],
+            ['talent', <W s="freelance-gigs.tabs">Offering services</W>, 'user'],
+            ['mine', <W s="freelance-gigs.tabs">My gigs</W>, 'star'],
+          ] as const).map(([k, label, icon]) => (
             <button key={k} type="button" className={tab === k && pf === null ? 'sv-on' : undefined} aria-pressed={tab === k} data-k={k} onClick={() => switchTab(k)}
               data-testid="s7-gigs-tab" data-tab={k}>
               <StudioIcon n={icon} s={14} sw={2.2} />{label}<em data-testid="s7-gigs-count">{board === null ? '' : counts[k]}</em>
@@ -176,12 +187,12 @@ export function GigsStudio({ initialTab, startPosting, startOffering, me }: {
           ))}
         </div>
         <span className="sv-gg-sp" />
-        <button type="button" className="sv-x2-b" onClick={() => setOffering(true)} data-testid="s7-gigs-offer"><StudioIcon n="user" s={13} sw={2.2} /> Offer your services</button>
+        <button type="button" className="sv-x2-b" onClick={() => setOffering(true)} data-testid="s7-gigs-offer"><StudioIcon n="user" s={13} sw={2.2} /> <W s="freelance-gigs.head">Offer your services</W></button>
         {board?.me.canPost === false ? null : (
-          <button type="button" className="sv-x2-b sv-gold" onClick={() => setPosting(true)} data-testid="s7-gigs-post"><StudioIcon n="plus" s={13} sw={2.4} /> Post a requirement</button>
+          <button type="button" className="sv-x2-b sv-gold" onClick={() => setPosting(true)} data-testid="s7-gigs-post"><StudioIcon n="plus" s={13} sw={2.4} /> <W s="freelance-gigs.head">Post a requirement</W></button>
         )}
       </div>
-      <Link className="sv-x sv-sp-x sv-a" href="/studio/my-space" data-testid="s7-gigs-close">✕ Close</Link>
+      <Link className="sv-x sv-sp-x sv-a" href="/studio/my-space" data-testid="s7-gigs-close">✕ <W s="freelance-gigs.head">Close</W></Link>
     </div>
   );
 
@@ -247,7 +258,7 @@ export function GigsStudio({ initialTab, startPosting, startOffering, me }: {
               )) : null}
             </div>
             {tab === 'mine' && board !== null ? <MineExtras board={board} now={now} /> : null}
-            <div className="sv-gg-xl">Looking for garments, fabric or quotes instead of people? <Link href="/gigs?tab=leads" data-testid="s7-gigs-leads">Open Leads →</Link></div>
+            <div className="sv-gg-xl"><W s="freelance-gigs.leads-link">Looking for garments, fabric or quotes instead of people?</W> <Link href="/gigs?tab=leads" data-testid="s7-gigs-leads"><W s="freelance-gigs.leads-link">Open Leads</W> →</Link></div>
           </>
         )}
       </div>
@@ -373,7 +384,7 @@ function TalentCard({ t, index, onSlide, onPortfolio, onAct }: { t: Talent; inde
             <b className="sv-gg-who" role="button" tabIndex={0} onClick={onPortfolio} onKeyDown={(e) => { if (e.key === 'Enter') onPortfolio(); }}>
               {t.name}{t.kycVerified ? <i title="KYC verified"><StudioIcon n="check" s={9} sw={3.4} /></i> : null}
             </b>
-            <button type="button" onClick={onPortfolio} data-testid="s7-talent-portfolio">View my portfolio <StudioIcon n="arrowr" s={11} sw={2.4} /></button>
+            <button type="button" onClick={onPortfolio} data-testid="s7-talent-portfolio"><W s="freelance-gigs.talent">View my portfolio</W> <StudioIcon n="arrowr" s={11} sw={2.4} /></button>
           </div>
         </div>
       </div>
@@ -382,13 +393,13 @@ function TalentCard({ t, index, onSlide, onPortfolio, onAct }: { t: Talent; inde
         {t.bio === null ? null : <p>{t.bio}</p>}
         <div className="sv-gg-sk">{t.tags.slice(0, 3).map((s) => <span key={s}>{s}</span>)}</div>
         {t.mine ? (
-          <div className="sv-ld-ac"><Link className="sv-ld-ds" href="/graphic-designers" data-testid="s7-talent-edit">Edit your portfolio</Link></div>
+          <div className="sv-ld-ac"><Link className="sv-ld-ds" href="/graphic-designers" data-testid="s7-talent-edit"><W s="freelance-gigs.talent">Edit your portfolio</W></Link></div>
         ) : (
           <div className="sv-ld-ac">
             <button type="button" className="sv-ld-wa" disabled={wa === null} title={wa === null ? 'No WhatsApp number shown' : undefined} onClick={() => onAct('wa')} data-testid="s7-talent-wa">
-              <StudioIcon n="phone" s={14} sw={2} /> {wa === null ? 'No WhatsApp shown' : 'Hire on WhatsApp'}
+              <StudioIcon n="phone" s={14} sw={2} /> {wa === null ? 'No WhatsApp shown' : <W s="freelance-gigs.talent">Hire on WhatsApp</W>}
             </button>
-            <button type="button" className="sv-ld-ds" onClick={() => onAct('dash')} data-testid="s7-talent-dash"><StudioIcon n="send" s={13} sw={2} /> Send to dashboard</button>
+            <button type="button" className="sv-ld-ds" onClick={() => onAct('dash')} data-testid="s7-talent-dash"><StudioIcon n="send" s={13} sw={2} /> <W s="freelance-gigs.actions">Send to dashboard</W></button>
           </div>
         )}
       </div>
@@ -426,7 +437,7 @@ function MyCard({ g, now, index, onSlide, onApplicants, onClose }: { g: MyGig; n
           <button type="button" className="sv-ld-wa" onClick={onApplicants} data-testid="s7-mygig-applicants">
             <StudioIcon n="users" s={14} sw={2} /> {g.applications.length} applicant{g.applications.length === 1 ? '' : 's'}
           </button>
-          {open ? <button type="button" className="sv-ld-ds" onClick={onClose} data-testid="s7-mygig-close">Close job</button> : null}
+          {open ? <button type="button" className="sv-ld-ds" onClick={onClose} data-testid="s7-mygig-close"><W s="freelance-gigs.mine">Close job</W></button> : null}
         </div>
       </div>
     </article>
@@ -437,7 +448,7 @@ function MyCard({ g, now, index, onSlide, onApplicants, onClose }: { g: MyGig; n
 function MineExtras({ board, now }: { board: Board; now: number }): React.ReactElement {
   return (
     <div className="s7-gg-mine">
-      <h4>Your applications</h4>
+      <h4><W s="freelance-gigs.mine">Your applications</W></h4>
       {board.applications.length === 0 ? <p className="s7-gg-none">You have not applied to a requirement yet.</p> : (
         <ul data-testid="s7-gigs-applications">
           {board.applications.map((a) => (
@@ -445,7 +456,7 @@ function MineExtras({ board, now }: { board: Board; now: number }): React.ReactE
           ))}
         </ul>
       )}
-      <h4>Saved requirements</h4>
+      <h4><W s="freelance-gigs.mine">Saved requirements</W></h4>
       {board.savedGigs.length === 0 ? <p className="s7-gg-none">Nothing saved. The bookmark on a requirement saves it here.</p> : (
         <ul data-testid="s7-gigs-saved">
           {board.savedGigs.map((g) => (
@@ -521,8 +532,8 @@ function ActDialog({ act, me, onClose, onDone }: { act: Act; me: { name: string 
       <div className="sv-x2-fl"><label>From and to</label><p className="s7-x2-p">{first} (you) → {who}</p></div>
       <div className="sv-x2-fl"><label>Subject<input value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} data-testid="s7-act-subject" /></label></div>
       <div className="sv-x2-fl"><label>Message<textarea rows={5} value={message} maxLength={1800} onChange={(e) => setMessage(e.target.value)} data-testid="s7-act-message" /></label></div>
-      <p className="s7-x2-hint">{via === 'wa' ? 'Opens WhatsApp with this message ready to send, to the number they gave.'
-        : 'It lands in their dashboard and they can answer from there.'}{waOk ? '' : ` ${job ? 'The poster gave no WhatsApp number.' : 'They show no WhatsApp number.'}`}</p>
+      <p className="s7-x2-hint">{via === 'wa' ? <W s="freelance-gigs.act">Opens WhatsApp with this message ready to send, to the number they gave.</W>
+        : <W s="freelance-gigs.act">It lands in their dashboard and they can answer from there.</W>}{waOk ? '' : ` ${job ? 'The poster gave no WhatsApp number.' : 'They show no WhatsApp number.'}`}</p>
     </X2Modal>
   );
 }
@@ -580,7 +591,7 @@ function PostRequirement({ roles, engagements, onClose, onDone }: { roles: strin
           setFiles(picked.slice(0, 2));
         }} data-testid="s7-post-images" /></label>
       </div>
-      <p className="s7-x2-hint">The WhatsApp number is shown on the requirement so applicants can message you. Write it with the country code (+91 or 0091).</p>
+      <p className="s7-x2-hint"><W s="freelance-gigs.post">The WhatsApp number is shown on the requirement so applicants can message you. Write it with the country code (+91 or 0091).</W></p>
       <div className="sv-gg-rp">{/* eslint-disable-next-line @next/next/no-img-element -- a local preview of a chosen file */}
         {previews.map((u) => <span key={u}><img src={u} alt="" /></span>)}</div>
     </X2Modal>
@@ -631,7 +642,7 @@ function OfferServices({ me, freelancer, roles, onClose, onDone }: { me: { name:
   if (!freelancer) {
     return (
       <X2Modal title="Offer your services" sub="Show your skills and rate to people who are hiring." ok={null} onClose={onClose} testid="s7-gig-offer">
-        <p className="s7-x2-p">Services are offered from a freelancer’s own account, so that what is shown is yours to change. <Link href="/sign-up?role=freelancer">Register as a freelancer</Link>, then publish your profile here.</p>
+        <p className="s7-x2-p"><W s="freelance-gigs.offer">Services are offered from a freelancer’s own account, so that what is shown is yours to change.</W> <Link href="/sign-up?role=freelancer"><W s="freelance-gigs.offer">Register as a freelancer</W></Link><W s="freelance-gigs.offer">, then publish your profile here.</W></p>
       </X2Modal>
     );
   }
@@ -649,7 +660,7 @@ function OfferServices({ me, freelancer, roles, onClose, onDone }: { me: { name:
       </div>
       <div className="sv-x2-fl"><label>Skills <small>separate with commas</small><input placeholder="Menswear, Period, Budgeting" maxLength={300} value={v.skills} onChange={(e) => setV({ ...v, skills: e.target.value })} data-testid="s7-offer-skills" /></label></div>
       <div className="sv-x2-fl"><label>About you<textarea rows={3} placeholder="What you do best" maxLength={1200} value={v.bio} onChange={(e) => setV({ ...v, bio: e.target.value })} data-testid="s7-offer-bio" /></label></div>
-      <p className="s7-x2-hint">Pictures, recent work and contact details are kept in <Link href="/graphic-designers">your portfolio</Link>.</p>
+      <p className="s7-x2-hint"><W s="freelance-gigs.offer">Pictures, recent work and contact details are kept in</W> <Link href="/graphic-designers"><W s="freelance-gigs.offer">your portfolio</W></Link>.</p>
     </X2Modal>
   );
 }
@@ -669,11 +680,11 @@ function Applicants({ gig, onClose, onChanged }: { gig: MyGig | undefined; onClo
         <div key={a.id} className="sv-ld-vr" data-application={a.id}>
           <span className="sv-ld-av" style={{ background: avatarColour(a.name) }}>{initialsOf(a.name)}</span>
           <div><b>{a.name}</b><small>{APP_STATUS[a.status] ?? a.status}</small><p className="s7-x2-p">{a.message}</p>
-            {a.portfolioUrl === null ? null : <a href={a.portfolioUrl} target="_blank" rel="noopener noreferrer">Portfolio</a>}</div>
+            {a.portfolioUrl === null ? null : <a href={a.portfolioUrl} target="_blank" rel="noopener noreferrer"><W s="freelance-gigs.applicants">Portfolio</W></a>}</div>
           <div className="s7-app-acts">
             {(['shortlisted', 'hired', 'declined'] as const).filter((s) => s !== a.status).map((s) => (
               <button key={s} type="button" className="sv-x2-b sv-g sv-sm" onClick={() => { void decide(a.id, s); }} data-testid="s7-applicant-status" data-status={s}>
-                {s === 'shortlisted' ? 'Shortlist' : s === 'hired' ? 'Hire' : 'Decline'}
+                {s === 'shortlisted' ? <W s="freelance-gigs.applicants">Shortlist</W> : s === 'hired' ? <W s="freelance-gigs.applicants">Hire</W> : <W s="freelance-gigs.applicants">Decline</W>}
               </button>
             ))}
           </div>
@@ -735,20 +746,20 @@ function GigPortfolio({ pf, board, onClose, onAct }: { pf: Portfolio; board: Boa
   );
   const page2 = (
     <div className="sv-pf-pg sv-g">
-      <small className="sv-pf-kk">{T ? 'PROFILE' : 'PRODUCTION HOUSE PROFILE'}</small>
+      <small className="sv-pf-kk">{T ? <W s="freelance-gigs.portfolio">PROFILE</W> : <W s="freelance-gigs.portfolio">PRODUCTION HOUSE PROFILE</W>}</small>
       <h2>{sub}</h2>
       <div className="sv-pf-fa">
-        <div><u>Name</u><span>{name}</span></div>
-        <div><u>Location</u><span>{(T ? pf.talent.city : pf.gig.city) ?? 'Not given'}</span></div>
-        {T && pf.talent.since !== null ? <div><u>Working since</u><span>{pf.talent.since}</span></div> : null}
-        <div><u>{T ? 'Rate' : 'Pay offered'}</u><span>{(T ? rateOf(pf.talent) : pf.gig.pay) ?? 'Not given'}</span></div>
+        <div><u><W s="freelance-gigs.portfolio">Name</W></u><span>{name}</span></div>
+        <div><u><W s="freelance-gigs.portfolio">Location</W></u><span>{(T ? pf.talent.city : pf.gig.city) ?? 'Not given'}</span></div>
+        {T && pf.talent.since !== null ? <div><u><W s="freelance-gigs.portfolio">Working since</W></u><span>{pf.talent.since}</span></div> : null}
+        <div><u>{T ? <W s="freelance-gigs.portfolio">Rate</W> : <W s="freelance-gigs.portfolio">Pay offered</W>}</u><span>{(T ? rateOf(pf.talent) : pf.gig.pay) ?? 'Not given'}</span></div>
       </div>
       {para === '' ? null : <><h4>What {T ? 'I' : 'we'} do</h4><p>{para}</p></>}
       {recent.length === 0 ? null : (
-        <><h4>{T ? 'Recent work' : 'Other requirements'}</h4>
+        <><h4>{T ? <W s="freelance-gigs.portfolio">Recent work</W> : <W s="freelance-gigs.portfolio">Other requirements</W>}</h4>
           <ul className="sv-pf-rw">{recent.map((r) => <li key={`${r.t}|${r.r}|${r.y}`}><b>{r.t}</b><span>{r.r}</span><em>{r.y}</em></li>)}</ul></>
       )}
-      {skills.length === 0 ? null : <><h4>Expertise</h4><div className="sv-pf-sk">{skills.map((s) => <span key={s}>{s}</span>)}</div></>}
+      {skills.length === 0 ? null : <><h4><W s="freelance-gigs.portfolio">Expertise</W></h4><div className="sv-pf-sk">{skills.map((s) => <span key={s}>{s}</span>)}</div></>}
       {T && pf.talent.instagram !== null ? (
         <div className="sv-pf-lk"><h4>Find {T ? 'me' : 'us'} online</h4>
           <div className="sv-pf-sr"><a className="sv-pf-so sv-pf-brand" href={`https://instagram.com/${encodeURIComponent(pf.talent.instagram)}`} target="_blank" rel="noopener noreferrer"><span>Instagram</span></a></div>
@@ -775,24 +786,24 @@ function GigPortfolio({ pf, board, onClose, onAct }: { pf: Portfolio; board: Boa
   const page4 = (
     <div className="sv-pf-pg sv-a">
       <small className="sv-pf-kk">WORKING WITH {T ? 'ME' : 'US'}</small>
-      {T && pf.talent.services.length > 0 ? <><h4>Way of working</h4><ol className="sv-pf-ol">{pf.talent.services.map((s) => <li key={s.label}>{s.label}{s.value === '' ? '' : ` — ${s.value}`}</li>)}</ol></> : null}
-      {T && pf.talent.tools.length > 0 ? <><h4>Software and tools</h4><div className="sv-pf-sk">{pf.talent.tools.map((s) => <span key={s}>{s}</span>)}</div></> : null}
+      {T && pf.talent.services.length > 0 ? <><h4><W s="freelance-gigs.portfolio">Way of working</W></h4><ol className="sv-pf-ol">{pf.talent.services.map((s) => <li key={s.label}>{s.label}{s.value === '' ? '' : ` — ${s.value}`}</li>)}</ol></> : null}
+      {T && pf.talent.tools.length > 0 ? <><h4><W s="freelance-gigs.portfolio">Software and tools</W></h4><div className="sv-pf-sk">{pf.talent.tools.map((s) => <span key={s}>{s}</span>)}</div></> : null}
       <h4>Contact {T ? 'me' : 'us'}</h4>
       <ul className="sv-pf-ct">
-        {wa === null ? null : <li><u>WhatsApp</u><span>{wa}</span></li>}
-        {T && pf.talent.email !== null ? <li><u>Email</u><span>{pf.talent.email}</span></li> : null}
-        <li><u>Based in</u><span>{(T ? pf.talent.city : pf.gig.city) ?? 'Not given'}</span></li>
-        {T && pf.talent.replyTime !== null ? <li><u>Replies</u><span>{pf.talent.replyTime}</span></li> : null}
-        {T && pf.talent.languages !== null ? <li><u>Languages</u><span>{pf.talent.languages}</span></li> : null}
+        {wa === null ? null : <li><u><W s="freelance-gigs.portfolio">WhatsApp</W></u><span>{wa}</span></li>}
+        {T && pf.talent.email !== null ? <li><u><W s="freelance-gigs.portfolio">Email</W></u><span>{pf.talent.email}</span></li> : null}
+        <li><u><W s="freelance-gigs.portfolio">Based in</W></u><span>{(T ? pf.talent.city : pf.gig.city) ?? 'Not given'}</span></li>
+        {T && pf.talent.replyTime !== null ? <li><u><W s="freelance-gigs.portfolio">Replies</W></u><span>{pf.talent.replyTime}</span></li> : null}
+        {T && pf.talent.languages !== null ? <li><u><W s="freelance-gigs.portfolio">Languages</W></u><span>{pf.talent.languages}</span></li> : null}
       </ul>
       {mine ? null : (
         <div className="sv-pf-ac">
           <button type="button" disabled={whatsappLink(wa, '') === null} onClick={() => act('wa')}><StudioIcon n="phone" s={13} sw={2} /> {T ? 'Hire' : 'Apply'} on WhatsApp</button>
-          <button type="button" onClick={() => act('dash')}><StudioIcon n="send" s={12} sw={2} /> Send to dashboard</button>
+          <button type="button" onClick={() => act('dash')}><StudioIcon n="send" s={12} sw={2} /> <W s="freelance-gigs.actions">Send to dashboard</W></button>
         </div>
       )}
       {T ? (
-        <><h4>Identity check</h4>
+        <><h4><W s="freelance-gigs.portfolio">Identity check</W></h4>
           {pf.talent.kycVerified ? (
             <div className="sv-pf-kr"><div className="sv-pf-kc"><span className="sv-pf-ok"><StudioIcon n="check" s={13} sw={2.6} />KYC verified</span></div></div>
           ) : <p className="s7-pf-note">Not verified yet. The platform checks identity documents; nothing of them is shown here.</p>}</>
@@ -803,15 +814,16 @@ function GigPortfolio({ pf, board, onClose, onAct }: { pf: Portfolio; board: Boa
   return (
     <div className="sv-pf-wrap" style={{ '--sv-c': colour } as React.CSSProperties} data-testid="s7-portfolio" data-kind={pf.kind}>
       <div className="sv-pf-top">
-        <div><small>{T ? 'PORTFOLIO' : 'PRODUCTION HOUSE PORTFOLIO'}</small><h3>{name}</h3></div>
+        <div><small>{T ? <W s="freelance-gigs.portfolio">PORTFOLIO</W> : <W s="freelance-gigs.portfolio">PRODUCTION HOUSE PORTFOLIO</W>}</small><h3>{name}</h3></div>
         <div className="sv-pf-nv">
-          <button type="button" className={spread === 0 ? 'sv-on' : undefined} onClick={() => setSpread(0)}>Pages 1 to 2</button>
-          <button type="button" className={spread === 1 ? 'sv-on' : undefined} onClick={() => setSpread(1)}>Pages 3 to 4</button>
-          <button type="button" className="sv-pf-x" onClick={onClose} data-testid="s7-portfolio-close"><StudioIcon n="close" s={13} sw={2.2} /> Close</button>
+          <button type="button" className={spread === 0 ? 'sv-on' : undefined} onClick={() => setSpread(0)}><W s="freelance-gigs.portfolio">Pages 1 to 2</W></button>
+          <button type="button" className={spread === 1 ? 'sv-on' : undefined} onClick={() => setSpread(1)}><W s="freelance-gigs.portfolio">Pages 3 to 4</W></button>
+          <button type="button" className="sv-pf-x" onClick={onClose} data-testid="s7-portfolio-close"><StudioIcon n="close" s={13} sw={2.2} /> <W s="freelance-gigs.portfolio">Close</W></button>
         </div>
       </div>
       <div className="sv-pf-bk" data-sp={spread}>{spread === 0 ? <>{page1}{page2}</> : <>{page3}{page4}</>}</div>
-      <div className="sv-pf-dots"><button type="button" onClick={() => setSpread(1 - spread)} aria-label="Turn page">{spread === 1 ? '‹ Previous spread' : 'Next spread ›'}</button></div>
+      <div className="sv-pf-dots"><button type="button" onClick={() => setSpread(1 - spread)} aria-label="Turn page">{spread === 1 ? <>‹ <W s="freelance-gigs.portfolio">Previous spread</W></> : <><W s="freelance-gigs.portfolio">Next spread</W> ›</>}</button></div>
+
     </div>
   );
 }
