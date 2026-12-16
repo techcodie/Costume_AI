@@ -60,16 +60,21 @@ CREATE TABLE "law_answers" (
 	"saved_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "law_answers_question_usable" CHECK (btrim("question") <> '' AND length("question") <= 1000),
 	CONSTRAINT "law_answers_answer_usable" CHECK (btrim("answer") <> '' AND length("answer") <= 8000),
-	-- array_to_string skips a NULL element, so array_position refuses one first.
+	-- One to eight codes, one per element. The joined text alone is not enough: array_to_string skips a NULL element,
+	-- and an element holding the separator ('DA-1|DA-2') joins into what reads as two codes. So the joined text must
+	-- split back into exactly as many parts as the array has elements. One dimension: a nested array joins flat too.
+	-- (array_position, which would find a NULL, raises on a nested array rather than refusing it by name.)
 	CONSTRAINT "law_answers_chapters_are_codes" CHECK (cardinality("chapters") BETWEEN 1 AND 8
-		AND array_position("chapters", NULL) IS NULL
+		AND coalesce(array_ndims("chapters"), 0) = 1
+		AND cardinality(string_to_array(array_to_string("chapters", '|'), '|')) = cardinality("chapters")
 		AND array_to_string("chapters", '|') ~ '^[A-Z]{2}-[0-9A-Za-z-]{1,12}(\|[A-Z]{2}-[0-9A-Za-z-]{1,12})*$'),
 	CONSTRAINT "law_answers_matter_short" CHECK (length("matter") <= 200),
 	CONSTRAINT "law_answers_written_by_valid" CHECK ("written_by" IN ('library', 'model')),
 	-- A model's answer names the model; the library's names none. IS NOT NULL first, so a NULL label is FALSE.
+	-- Each arm speaks only of its own writer, so a writer neither names is written_by_valid's to refuse, by name.
 	CONSTRAINT "law_answers_model_named_iff_model" CHECK (
-		("written_by" = 'model' AND "model_label" IS NOT NULL AND btrim("model_label") <> '')
-		OR ("written_by" = 'library' AND "model_label" IS NULL))
+		("written_by" <> 'model' OR ("model_label" IS NOT NULL AND btrim("model_label") <> ''))
+		AND ("written_by" <> 'library' OR "model_label" IS NULL))
 );--> statement-breakpoint
 CREATE INDEX "law_answers_person" ON "law_answers" ("org_id", "user_id", "saved_at" DESC);--> statement-breakpoint
 
