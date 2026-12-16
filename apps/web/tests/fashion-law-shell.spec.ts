@@ -9,6 +9,7 @@
  * matters (a read that fails says so; Try again reads again), so the frame is checked the same before and after the
  * API is in place. What the API answers is fashion-law-data.spec.ts's.
  */
+import { AxeBuilder } from '@axe-core/playwright';
 import postgres from 'postgres';
 import { expect, test, type Page, type Route } from '@playwright/test';
 
@@ -161,6 +162,40 @@ test.describe('the law library frame', () => {
     await expect(page.getByTestId('nav-fashion-law')).toHaveAttribute('href', '/fashion-law');
     await expect(page.getByRole('heading', { level: 1, name: /Fashion law library/ })).toBeVisible();
     await expect(page.locator(FACES)).toHaveCount(1);
+  });
+});
+
+test.describe('the law library, read by a screen reader', () => {
+  /*
+   * Every tab and the chapter reader, each once drawn: the students' axe pass reaches only the first tab, and a
+   * name a button announces that is not the words it shows (the shelf's books, once) is found only where it is drawn.
+   */
+  test('axe finds nothing serious or critical on any tab, nor in the chapter reader', async ({ page, context }) => {
+    test.setTimeout(120_000);
+    await useSession(context, await seedOrg('fl-axe'));
+    await open(page, '/fashion-law');
+    const scan = async (where: string): Promise<void> => {
+      await expect(page.getByTestId('fl-loading')).toHaveCount(0);
+      const results = await new AxeBuilder({ page }).analyze();
+      const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
+        .map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`);
+      expect(serious, where).toEqual([]);
+    };
+    for (const t of LAW_TAB_LIST) {
+      await page.getByTestId(`fl-tabbtn-${t.key}`).click();
+      await expect(page.getByTestId('fl-app')).toHaveAttribute('data-tab', t.key);
+      await expect(section(page, t.key)).toBeVisible();
+      await scan(t.key);
+    }
+    await page.getByTestId('fl-tabbtn-lib').click();
+    await page.locator('[data-testid="fl-shelf-book"][data-book="DA"]').click();
+    const card = page.locator('[data-testid="fl-chapter-card"][data-code="DA-4"]');
+    await expect(card).toBeVisible();
+    await card.click();
+    await expect(page.getByTestId('fl-reader')).toHaveAttribute('data-chapter', 'DA-4');
+    // His reader slides in from transparent (fl-rin, 0.22s): scanned mid-way, every word reads as faint as it is.
+    await page.getByTestId('fl-reader').evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+    await scan('the chapter reader');
   });
 });
 
