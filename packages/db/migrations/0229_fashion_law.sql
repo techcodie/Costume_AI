@@ -248,7 +248,11 @@ BEGIN
   -- Like every other write in sir's panel: one audit row, in the same transaction.
   PERFORM app.admin_audit_write(v_actor, 'law_review.move', 'law_review', p_id::text, NULL,
     jsonb_build_object('status', v_now), jsonb_build_object('status', p_status, 'reply', v_reply));
-  RETURN jsonb_build_object('id', p_id, 'status', p_status);
+  -- A reply goes back to the designer: who they are, for the email that tells them (the route sends it).
+  RETURN jsonb_build_object('id', p_id, 'status', p_status, 'to', CASE WHEN p_status = 'reviewed' THEN (
+    SELECT jsonb_build_object('id', u.id, 'name', coalesce(nullif(btrim(u.display_name), ''), u.email), 'email', u.email, 'phone', NULL,
+        'matter', r.matter_name, 'title', r.title)
+      FROM law_reviews r JOIN users u ON u.id = r.user_id AND u.disabled_at IS NULL WHERE r.id = p_id) END);
 END;
 $$;--> statement-breakpoint
 

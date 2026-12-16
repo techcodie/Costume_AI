@@ -52,6 +52,7 @@ import { layout } from '../mail/templates/layout.js';
 import type { Membership, OrgTx } from '../org-context.js';
 import type { Storage } from '../storage.js';
 import { cms, cmsJson, isReply } from './cms.js';
+import { sendCmsMessage, type Recipient as MessageRecipient } from '../cms/messages.js';
 import { careAddress } from './messaging.js';
 
 const MAX_QUESTION = 500;
@@ -504,7 +505,7 @@ export function registerFashionLaw(app: FastifyInstance, orgRoute: OrgRouteWrapp
     return sendPicture(reply, await storage.get(key));
   }));
 
-  app.post('/v1/admin/cms/consult/law-reviews/:id/move', orgRoute(async ({ tx, request, reply }) => {
+  app.post('/v1/admin/cms/consult/law-reviews/:id/move', orgRoute(async ({ tx, membership, request, reply }) => {
     const id = reviewId(request);
     if (id === null) return reply.code(404).send({ error: 'There is no such review request.' });
     const b = body(request);
@@ -512,8 +513,20 @@ export function registerFashionLaw(app: FastifyInstance, orgRoute: OrgRouteWrapp
     if (status !== 'in_review' && status !== 'reviewed') return reply.code(400).send({ error: 'Move it to In review or Reviewed.' });
     const raw = b['reply'] ?? null;
     if (raw !== null && (typeof raw !== 'string' || raw.length > 4000)) return reply.code(400).send({ error: 'A reply is 4,000 characters at most.' });
-    const moved = await cms(tx, request, reply, async (sp) => (await sp<{ v: { id: string; status: string } }[]>`
-      select app.cms_law_review_move(${id}::uuid, ${status}, ${raw}) as v`)[0]?.v ?? null);
+    const moved = await cms(tx, request, reply, async (sp) => {
+      const v = (await sp<{ v: { id: string; status: string; to: (MessageRecipient & { matter: string; title: string }) | null } }[]>`
+        select app.cms_law_review_move(${id}::uuid, ${status}, ${raw}) as v`)[0]?.v ?? null;
+      if (v === null) return null;
+      // A reply is the designer's to read: an email says it is there, as Consult us tells a customer of a step.
+      const to = v.to;
+      const sent = to === null || typeof raw !== 'string' ? null : await sendCmsMessage(sp, membership, {
+        channels: ['Email'], template: 'Design review reply', to: [{ id: to.id, name: to.name, email: to.email, phone: null }],
+        subject: `Your design review: ${(to.title.trim() === '' ? to.matter : to.title).slice(0, 120)}`,
+        body: `Hi {name}, your design "${to.title.trim() === '' ? to.matter : to.title}" has been reviewed.\n\n${
+          raw.trim().length > 3000 ? `${raw.trim().slice(0, 3000)}…` : raw.trim()}\n\nThe whole reply is in the Fashion Law Library, under Saved: ${options.publicUrl}/fashion-law#saved`,
+      });
+      return { id: v.id, status: v.status, sent };
+    });
     if (isReply(moved)) return moved;
     if (moved === null) throw new Error('impossible: app.cms_law_review_move answered no row');
     return moved;

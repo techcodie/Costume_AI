@@ -586,10 +586,18 @@ describe('review requests', () => {
       const blank = await move('reviewed', '   ');
       expect(blank.statusCode).toBe(400);
       expect(blank.json()).toEqual({ error: 'Write the reply the designer will read.' });
-      expect((await move('in_review')).json()).toEqual({ id: sentId, status: 'in_review' });
+      expect((await move('in_review')).json()).toEqual({ id: sentId, status: 'in_review', sent: null });
       expect((await state('designer')).reviews.find((x) => x.id === sentId)).toMatchObject({ status: 'in_review', reply: null });
       const done = await move('reviewed', 'Class 02 is right. File before the show on 3 January.');
       expect(done.statusCode, done.body).toBe(200);
+      // The designer is told by email that the reply is there, with the reply in it.
+      expect(done.json()).toEqual({ id: sentId, status: 'reviewed', sent: { queued: 1, failed: 0 } });
+      const told = await owner<{ text_body: string; subject: string }[]>`
+        select text_body, subject from mail_outbox where to_email = 'designer@law.test' order by created_at, id`;
+      expect(told).toHaveLength(1);
+      expect(told[0]?.subject).toMatch(/^Your design review: /);
+      expect(told[0]?.text_body).toContain('Class 02 is right. File before the show on 3 January.');
+      expect(told[0]?.text_body).toContain('/fashion-law#saved');
       const seen = (await state('designer')).reviews.find((x) => x.id === sentId);
       expect(seen).toMatchObject({ status: 'reviewed', reply: 'Class 02 is right. File before the show on 3 January.' });
       expect(typeof seen?.repliedAt).toBe('string');
