@@ -12,6 +12,7 @@ What goes live:
   FAQ and Contact us open About us at their section. Help centre, Security, Consent forms and the three policies stay text pages, and Live editing now says where each shows on the site.
 - **About us, Innovations and Home in Live editing scroll again.** In sir's screenshot the About nav sat over the page and the page was cut at the sides ("BOUT US"); only its first screen could be reached. Now the page scrolls in the frame, whole, with its nav at the top.
 - Only words change. Products, listings, people, prices and counts are the app's records and change where they are kept. Design Studio's card names are renamed in Site ▸ Menus and pages.
+- **A guest's My mood boards asks the consent form.** Cast, crew and directors invited to a production have My mood boards. The consent form and the name on the watermark (14 Dec) did not reach them: the API refused a guest the consent. Now a guest is asked, like everybody else.
 
 Run every server command in hPanel ▸ VPS ▸ Browser terminal.
 
