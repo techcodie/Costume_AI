@@ -14,6 +14,8 @@
  *     it is still there on return, as in his page.
  *   - a hand-off between tabs (goTo(tab, intent)): his "Ask about this" in the Glossary opens the Law library with
  *     the term's chapter tagged; Saved's "Ask about it" opens it on a matter; "New matter" opens File a design.
+ *   - the chapters tagged for a question (LawTags), around the frame, because the Law library's cards and the
+ *     reader, which the frame draws, both tag them.
  *   - the chapter reader, which any tab opens (openChapter), and the HTML viewer (openViewer): the document in a
  *     sandboxed frame, Download .html, Copy source, Close.
  *   - one toast (role="status"), and Escape: the open thing ranked highest closes first (useLawEscape) — the
@@ -34,6 +36,7 @@ import { FileTab } from './FileTab';
 import { GlossaryTab } from './GlossaryTab';
 import { LawIcon } from './LawIcon';
 import { LawProvider, useLawActions, useLawState } from './LawProvider';
+import { LawTagsProvider } from './LawTags';
 import { LibraryTab } from './LibraryTab';
 import { ProtectTab } from './ProtectTab';
 import { SavedTab } from './SavedTab';
@@ -104,7 +107,10 @@ export function useLawIntent(tab: LawTab, handle: (intent: LawIntent) => void): 
 export function FashionLawApp({ frame }: { frame: 'designer' | 'students' }): React.ReactElement {
   return (
     <LawProvider>
-      <Frame frame={frame} />
+      {/* The chapters tagged for a question: the Law library's cards and the reader both tag them (LawTags). */}
+      <LawTagsProvider>
+        <Frame frame={frame} />
+      </LawTagsProvider>
     </LawProvider>
   );
 }
