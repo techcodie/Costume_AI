@@ -21,7 +21,9 @@ import type { Session } from '../../lib/api';
 import { loadProjects } from '../../lib/project-profile';
 import { apiFetch, readSession } from '../../lib/proxy';
 import { PageCards } from '../../components/site/PageCards';
+import { W, WordsProvider } from '../../components/site/Words';
 import { pageCardDesign } from '../../lib/page-cards-server';
+import { readPageWords } from '../../lib/site-words-server';
 import type { ShopPiece } from '../../lib/shop';
 
 export const dynamic = 'force-dynamic';
@@ -44,15 +46,21 @@ async function catalogue(session: Session, v: VendorRow): Promise<ShopPiece[] | 
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export default async function Shop({ searchParams }: { searchParams: Promise<{ kind?: string; tab?: string; product?: string }> }): Promise<React.ReactElement> {
-  const { kind, tab, product } = await searchParams;
+export default async function Shop({ searchParams }: { searchParams: Promise<{ kind?: string; tab?: string; product?: string; words?: string | string[] }> }): Promise<React.ReactElement> {
+  const sp = await searchParams;
+  const { kind, tab, product } = sp;
   const session = await readSession();
-  const title = <><em>Shop</em></>;
+  const title = <><em><W s="shop.title">Shop</W></em></>;
   if (session === null) return <PageShell active="shop" title={title} crumb="Not signed in"><NoSession /></PageShell>;
   if (tab !== 'workshops' && (typeof kind !== 'string' || kind === '')) {
     const start: ShopStart = typeof product === 'string' && UUID.test(product) ? { view: 'product', id: product }
       : tab === 'instagram' ? { view: 'store', src: 'ig' } : tab === 'brands' ? { view: 'store', src: 'brand' } : tab === 'all' ? { view: 'store', src: 'all' } : { view: 'home' };
-    return <PageShell active="shop" title={title} crumb="Brands and Instagram sellers" bare><PageCards page="shop" design={await pageCardDesign('shop')}><ShopStudio start={start} /></PageCards></PageShell>;
+    const [words, design] = await Promise.all([readPageWords('shop', sp.words === 'edit'), pageCardDesign('shop')]);
+    return (
+      <WordsProvider page="shop" words={words.words} edit={words.mode === 'edit'} refused={words.mode === 'refused' ? words.reason : null} contents>
+        <PageShell active="shop" title={title} crumb="Brands and Instagram sellers" bare><PageCards page="shop" design={design}><ShopStudio start={start} /></PageCards></PageShell>
+      </WordsProvider>
+    );
   }
   const [vendors, productions, me] = await Promise.all([
     apiFetch<{ vendors?: VendorRow[] }>(session, '/v1/vendors').catch(() => null),
@@ -66,7 +74,9 @@ export default async function Shop({ searchParams }: { searchParams: Promise<{ k
   const read = await Promise.all(usable.map((v) => catalogue(session, v)));
   const pieces = read.flatMap((r) => r ?? []);
   const unread = read.filter((r) => r === null).length;
+  const words = await readPageWords('shop', sp.words === 'edit');
   return (
+    <WordsProvider page="shop" words={words.words} edit={words.mode === 'edit'} refused={words.mode === 'refused' ? words.reason : null} contents>
     <PageShell active="shop" title={title} crumb="From your workshops’ catalogues">
       {/* Sir's CMS Shop (0168): what the platform's admins put live, ordered here. */}
       <ShopCatalogue />
@@ -86,5 +96,6 @@ export default async function Shop({ searchParams }: { searchParams: Promise<{ k
       {/* Published workshop catalogues (Update 5, Prompt 9, D34); a workshop publishes its own pieces here. */}
       <ShopShared workshop={me?.ok === true && me.body.persona === 'tailor'} />
     </PageShell>
+    </WordsProvider>
   );
 }

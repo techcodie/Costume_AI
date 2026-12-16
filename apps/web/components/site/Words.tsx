@@ -39,12 +39,25 @@ declare module 'react' {
 }
 
 const Ctx = createContext<{ words: Words; edit: EditApi | null }>({ words: {}, edit: null });
+const OFF = { words: {}, edit: null };
 
-export function WordsProvider({ page, words, edit, refused, children }: {
-  page: string; words: Words; edit: boolean; refused?: string | null; children: React.ReactNode;
+/**
+ * A shared part drawn on many pages (the menu bar's research box) shows the design's own words inside, never the
+ * page's: what is typed over in Live editing belongs to the page it was typed on, and that part is not the page.
+ */
+export function WordsOff({ children }: { children: React.ReactNode }): React.ReactElement {
+  return <Ctx.Provider value={OFF}>{children}</Ctx.Provider>;
+}
+
+/**
+ * `contents`: the editor's wrapper takes no box of its own (display: contents), for a provider wrapped around a whole
+ * page shell, whose layout must not gain an element. The designed About pages keep their wrapper as it was.
+ */
+export function WordsProvider({ page, words, edit, refused, contents = false, children }: {
+  page: string; words: Words; edit: boolean; refused?: string | null; contents?: boolean; children: React.ReactNode;
 }): React.ReactElement {
   const value = useMemo(() => ({ words, edit: null }), [words]);
-  if (edit) return <WordsEditor page={page} base={words}>{children}</WordsEditor>;
+  if (edit) return <WordsEditor page={page} base={words} contents={contents}>{children}</WordsEditor>;
   return (
     <Ctx.Provider value={value}>
       {refused === undefined || refused === null ? null : <Unavailable page={page} reason={refused} />}
@@ -147,7 +160,7 @@ w-t{display:inline}
 [data-w-edit] [data-w]:empty{display:inline-block;min-width:2ch;min-height:1em;background:rgba(220,38,38,.12)}
 `;
 
-function WordsEditor({ page, base, children }: { page: string; base: Words; children: React.ReactNode }): React.ReactElement {
+function WordsEditor({ page, base, contents, children }: { page: string; base: Words; contents: boolean; children: React.ReactNode }): React.ReactElement {
   const els = useRef(new Map<string, Set<HTMLElement>>());
   const originals = useRef(new Map<string, string>());
   const saved = useRef<Record<string, string>>({ ...base });
@@ -271,7 +284,7 @@ function WordsEditor({ page, base, children }: { page: string; base: Words; chil
   return (
     <Ctx.Provider value={value}>
       <style>{EDIT_LOOK}</style>
-      <div data-w-edit="" data-testid="words-editing" data-page={page}
+      <div data-w-edit="" data-testid="words-editing" data-page={page} style={contents ? { display: 'contents' } : undefined}
         onMouseDownCapture={(e) => {
           // A text inside a button: the button would take the click, so the caret is put where the click was.
           const w = (e.target as Element).closest<HTMLElement>('[data-w]');

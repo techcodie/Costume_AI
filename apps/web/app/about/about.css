@@ -356,5 +356,8 @@
   .sv-abp .sv-dmx .sv-dm-cap { display: none; }
 }
 
-/* Live editing (0228): the page opened in its frame to type in fills the frame, over the studio around it. */
-.sv-abp:has([data-w-edit]) { position: fixed; inset: 0; z-index: 2147483000; }
+/* Live editing (0228): the page opened in its frame to type in fills the frame, over the studio around it, and
+   scrolls on its own, as his overlay did. A fixed box never scrolls the document, so without overflow only its first
+   screen could be reached; and the bleed margins above would push it 30px past each side and 100px below the frame.
+   Its nav then sticks at the top: AboutNav measures no bars while the page covers them. */
+.sv-abp:has([data-w-edit]) { position: fixed; inset: 0; z-index: 2147483000; margin: 0; overflow-x: hidden; overflow-y: auto; }

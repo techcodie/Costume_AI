@@ -2,11 +2,17 @@
  * The teacher's group pages: My Space, Design Studio, Content Studio,
  * Operations, Components and Resources, each opened from its card's title in
  * his side menu (components/studio/StudioHub.tsx).
+ *
+ * Design Studio's fixed words are sir's to change in Live editing (0228; key
+ * "design-studio"). Only that group reads them and is wrapped in WordsProvider;
+ * every other group renders as it did, with no provider, so its texts are the
+ * design's own. The group's name, line and cards are the side menu's, not words.
  */
 import { notFound } from 'next/navigation';
 
 import { PageShell } from '../../../components/PageShell';
 import type { SidebarMe } from '../../../components/Sidebar';
+import { WordsProvider } from '../../../components/site/Words';
 import { StudioHub } from '../../../components/studio/StudioHub';
 import { NoSession } from '../../../components/StatePanels';
 import type { NavCounts } from '../../../lib/nav';
@@ -16,6 +22,7 @@ import { STUDIO_SIDE, studioTypeCards, type StudioGroup, type StudioTypeCard } f
 import { toStudioGroups } from '../../../lib/studio-roles';
 import { applyToRoleGroups, arrangeSide } from '../../../lib/site-menus';
 import { readSiteMenus } from '../../../lib/site-server';
+import { readPageWords } from '../../../lib/site-words-server';
 
 /**
  * WHAT THIS ACCOUNT'S GROUP HOLDS: the same subjects as its side menu's card, drawn as his cards. A production house
@@ -43,7 +50,10 @@ function forAccount(his: StudioGroup, me: SidebarMe | null, site: Awaited<Return
 
 export const dynamic = 'force-dynamic';
 
-export default async function StudioGroupPage({ params }: { params: Promise<{ group: string }> }): Promise<React.ReactElement> {
+export default async function StudioGroupPage({ params, searchParams }: {
+  params: Promise<{ group: string }>;
+  searchParams: Promise<{ words?: string | string[] }>;
+}): Promise<React.ReactElement> {
   const { group } = await params;
   /* His side menu as sir's CMS arranges it: a group hidden there has no page, and its items, names and order are the side menu's. */
   const site = await readSiteMenus();
@@ -73,9 +83,16 @@ export default async function StudioGroupPage({ params }: { params: Promise<{ gr
     counts = r !== null && r.ok ? r.body.counts ?? null : null;
     if (ct !== null && ct.ok) types = studioTypeCards(ct.body.contentTypes, cc !== null && cc.ok ? cc.body.counts : null);
   }
-  return (
+  const page = (
     <PageShell active={`studio-${g.slug}`} title={g.n} crumb={g.cap} bare>
       <StudioHub group={shown} number={at + 1} counts={counts} types={types} />
     </PageShell>
+  );
+  if (g.slug !== 'design-studio') return page;
+  const words = await readPageWords('design-studio', (await searchParams).words === 'edit');
+  return (
+    <WordsProvider page="design-studio" words={words.words} edit={words.mode === 'edit'} refused={words.mode === 'refused' ? words.reason : null} contents>
+      {page}
+    </WordsProvider>
   );
 }

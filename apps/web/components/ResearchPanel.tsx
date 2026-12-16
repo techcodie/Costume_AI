@@ -51,12 +51,13 @@ import { uploadFile } from '../lib/files';
 import { newId } from '../lib/new-id';
 import { downloadDeck } from '../lib/pptx';
 import {
-  RESEARCH_EXAMPLES, RESEARCH_LINE, RESEARCH_RECENT_PREFERENCE, RESEARCH_TITLE, allOwn, foundWhere, rememberQuestion, researchDeck, researchDocument, researchDocx, savedBody, writtenBy,
+  RESEARCH_EXAMPLES, RESEARCH_RECENT_PREFERENCE, allOwn, foundWhere, rememberQuestion, researchDeck, researchDocument, researchDocx, savedBody, writtenBy,
   type AttachedDocument, type ResearchAnswer, type ResearchSource, type SearchResult,
 } from '../lib/research';
 import { EMPTY_REQUEST, searchQuery, type ResearchOutput, type ResearchRequest } from '../lib/research-request';
 import { PICK_A_TAG, placeKey, placeLabel, samePlace, togglePlace, trayGroups, type Place } from '../lib/research-tags';
 import { usePreference } from '../lib/use-knowledge';
+import { W, useWordOf } from './site/Words';
 import { toast } from './Toast';
 
 const SHOWN_AT_FIRST = 12;
@@ -145,6 +146,7 @@ export function ResearchPanel({ mode, persona, onClose, initialQuestion, request
   request?: ResearchRequest;
 }): React.ReactElement {
   const ids = useId();
+  const word = useWordOf();
   const recent = usePreference<string[]>(RESEARCH_RECENT_PREFERENCE, []);
   const [question, setQuestion] = useState(request?.q ?? initialQuestion ?? '');
   /* The box's choices, kept for every search and answer of this question: the books, the web, its files and its video. */
@@ -343,11 +345,12 @@ export function ResearchPanel({ mode, persona, onClose, initialQuestion, request
   const chips = recent.state === 'ready' && recent.value.length > 0 ? recent.value : null;
 
   return (
-    <section className={`crp crp--${mode}`} aria-label="Costume AI Research" data-testid="research-panel" data-mode={mode}>
+    <section className={`crp crp--${mode}`} aria-label={word('costume-ai-research.panel', 'Costume AI Research')} data-testid="research-panel" data-mode={mode}>
       <header className="crp__head">
         <div>
-          <h3 className="crp__title">{RESEARCH_TITLE}</h3>
-          <p className="crp__line">{RESEARCH_LINE}</p>
+          {/* The HTML's heading and line (preview36 `crRender`). */}
+          <h3 className="crp__title">✦ <W s="costume-ai-research.panel">Costume AI Research</W></h3>
+          <p className="crp__line"><W s="costume-ai-research.panel">Period accuracy, fabric science, fashion history, cultural sensitivity — from your knowledge base and glossary. Private to you.</W></p>
         </div>
         {mode === 'menu' ? (
           <button type="button" className="crp__close" onClick={onClose} data-testid="research-panel-close">▴ Close</button>
@@ -367,16 +370,16 @@ export function ResearchPanel({ mode, persona, onClose, initialQuestion, request
           autoFocus={mode === 'menu'}
         />
         <button type="button" className="button button--primary crp__go" disabled={searching || question.trim() === ''} onClick={() => { void ask(); }} data-testid="research-search">
-          {searching ? 'Searching…' : '🔍 Research'}
+          {searching ? 'Searching…' : <>🔍 <W s="costume-ai-research.search">Research</W></>}
         </button>
       </div>
 
       <div className="crp__tools">
-        <button type="button" className={`crp__tool${web ? ' is-on' : ''}`} aria-pressed={web} onClick={() => setWeb(!web)} data-testid="research-web-toggle">🌐 Web sources</button>
-        <button type="button" className={`crp__tool${cite ? ' is-on' : ''}`} aria-pressed={cite} onClick={() => setCite(!cite)} data-testid="research-cite-toggle">📚 Citations</button>
+        <button type="button" className={`crp__tool${web ? ' is-on' : ''}`} aria-pressed={web} onClick={() => setWeb(!web)} data-testid="research-web-toggle">🌐 <W s="costume-ai-research.tools">Web sources</W></button>
+        <button type="button" className={`crp__tool${cite ? ' is-on' : ''}`} aria-pressed={cite} onClick={() => setCite(!cite)} data-testid="research-cite-toggle">📚 <W s="costume-ai-research.tools">Citations</W></button>
         {/* Sir's "Search books": the studio's own books, searched with the library when on. */}
         <button type="button" className={`crp__tool${opts.books ? ' is-on' : ''}`} aria-pressed={opts.books} onClick={() => choose({ books: !opts.books })} data-testid="research-books-toggle">
-          📖 Books{caps === null ? '' : ` · ${caps.books.count}`}
+          📖 <W s="costume-ai-research.tools">Books</W>{caps === null ? '' : ` · ${caps.books.count}`}
         </button>
         <button
           type="button"
@@ -386,7 +389,7 @@ export function ResearchPanel({ mode, persona, onClose, initialQuestion, request
           onClick={() => setTray(!tray)}
           data-testid="research-tag-toggle"
         >
-          🏷 Tag{tags.length === 0 ? '' : ` · ${tags.length}`}
+          🏷 <W s="costume-ai-research.tools">Tag</W>{tags.length === 0 ? '' : ` · ${tags.length}`}
         </button>
         {tags.map((t) => {
           const label = placeLabel(t, persona, list);
@@ -402,7 +405,7 @@ export function ResearchPanel({ mode, persona, onClose, initialQuestion, request
           <span className="crp__chips-label" role="status" data-testid="research-recent-unread">Your recent questions could not be read.</span>
         ) : recent.state === 'loading' ? null : (
           <span className="crp__chips" data-testid="research-chips" data-chips={chips === null ? 'examples' : 'recent'}>
-            <span className="crp__chips-label">{chips === null ? 'Examples' : 'Your recent questions'}</span>
+            <span className="crp__chips-label">{chips === null ? <W s="costume-ai-research.chips">Examples</W> : <W s="costume-ai-research.chips">Your recent questions</W>}</span>
             {(chips ?? RESEARCH_EXAMPLES).map((q) => (
               <button key={q} type="button" className="crp__chip" onClick={() => { setQuestion(q); void ask(q); }} data-testid="research-chip">{q}</button>
             ))}
@@ -453,7 +456,7 @@ export function ResearchPanel({ mode, persona, onClose, initialQuestion, request
       {/* What the box handed over with the question: its files, as their reading came out, and its video. */}
       {result?.attachments === undefined || result.attachments.length === 0 ? null : (
         <div className="crp__chips" data-testid="research-attachments">
-          <span className="crp__chips-label">Attached</span>
+          <span className="crp__chips-label"><W s="costume-ai-research.attached">Attached</W></span>
           {result.attachments.map((d) => (
             <span key={d.id} className="crp__pill" data-testid="research-attachment" data-document={d.id} data-state={d.textState}>
               📎 {d.title} — {readingOf(d)}
@@ -469,9 +472,9 @@ export function ResearchPanel({ mode, persona, onClose, initialQuestion, request
           {result.youtube.transcripts.length > 0 ? (
             <span data-testid="research-yt-transcripts">— its transcript on Video transcription ({result.youtube.transcripts.map((t) => `${t.title}, ${t.lines} line${t.lines === 1 ? '' : 's'}`).join('; ')}) is searched with your question.</span>
           ) : (
-            <span>— no transcript of this video is kept yet, so nothing from it can be cited. <Link href={`/transcription?link=${encodeURIComponent(result.youtube.url)}`} data-testid="research-yt-start">Start one on Video transcription →</Link></span>
+            <span>— no transcript of this video is kept yet, so nothing from it can be cited. <Link href={`/transcription?link=${encodeURIComponent(result.youtube.url)}`} data-testid="research-yt-start"><W s="costume-ai-research.youtube">Start one on Video transcription →</W></Link></span>
           )}
-          <button type="button" className="button button--ghost button--sm" onClick={() => choose({ youtube: null })} data-testid="research-yt-remove">Leave the video out</button>
+          <button type="button" className="button button--ghost button--sm" onClick={() => choose({ youtube: null })} data-testid="research-yt-remove"><W s="costume-ai-research.youtube">Leave the video out</W></button>
         </div>
       )}
       {opts.books && caps !== null && caps.books.count === 0 ? (
@@ -548,7 +551,7 @@ export function ResearchPanel({ mode, persona, onClose, initialQuestion, request
               ) : null}
               {cite && answer === null ? (
                 <div className="crp__citations" data-testid="research-citations">
-                  <h5>Citations (from your library)</h5>
+                  <h5><W s="costume-ai-research.citations">Citations (from your library)</W></h5>
                   <ul>{found.map((s) => <li key={s.id} data-testid="research-citation" data-source={s.id}>{s.kind} — {s.title}</li>)}</ul>
                 </div>
               ) : null}
@@ -558,7 +561,7 @@ export function ResearchPanel({ mode, persona, onClose, initialQuestion, request
           {found.length === 0 ? null : (
             <div className="rsch__ai no-print" data-testid="research-ai">
               <button type="button" className="button button--primary button--sm" disabled={writing.status === 'writing'} onClick={() => { void write(); }} data-testid="research-write">
-                {writing.status === 'writing' ? 'Writing…' : answer === null ? 'Write an answer with Costume AI' : 'Write it again'}
+                {writing.status === 'writing' ? 'Writing…' : answer === null ? <W s="costume-ai-research.write">Write an answer with Costume AI</W> : <W s="costume-ai-research.write">Write it again</W>}
               </button>
               <span className="know__hint">
                 {writing.status === 'writing'
@@ -586,23 +589,23 @@ export function ResearchPanel({ mode, persona, onClose, initialQuestion, request
                   🌐 Search the web for this — {caps.web.provider}
                 </button>
               ) : null}
-              <span className="know__hint">Search the web yourself:</span>
-              <a href={`https://www.google.com/search?q=${encodeURIComponent(asked)}`} target="_blank" rel="noopener noreferrer" data-testid="research-web-google">Google ↗</a>
-              <a href={`https://scholar.google.com/scholar?q=${encodeURIComponent(asked)}`} target="_blank" rel="noopener noreferrer">Google Scholar ↗</a>
-              <a href={`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(asked)}`} target="_blank" rel="noopener noreferrer">Google Images ↗</a>
+              <span className="know__hint"><W s="costume-ai-research.web">Search the web yourself:</W></span>
+              <a href={`https://www.google.com/search?q=${encodeURIComponent(asked)}`} target="_blank" rel="noopener noreferrer" data-testid="research-web-google"><W s="costume-ai-research.web">Google</W> ↗</a>
+              <a href={`https://scholar.google.com/scholar?q=${encodeURIComponent(asked)}`} target="_blank" rel="noopener noreferrer"><W s="costume-ai-research.web">Google Scholar</W> ↗</a>
+              <a href={`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(asked)}`} target="_blank" rel="noopener noreferrer"><W s="costume-ai-research.web">Google Images</W> ↗</a>
             </div>
           ) : null}
 
           {found.length === 0 ? null : (
             <div className="crp__out no-print" data-testid="research-out">
-              <span className="crp__out-label">Output as</span>
-              <button type="button" className={`button button--ghost button--sm${opts.out === 'pdf' ? ' is-on' : ''}`} onClick={() => printDocument(doc())} data-testid="research-pdf" data-asked={opts.out === 'pdf' || undefined}>📕 PDF</button>
-              <button type="button" className="button button--ghost button--sm" onClick={() => download('costume-ai-research.html', 'text/html', doc())} data-testid="research-html">🌐 HTML</button>
+              <span className="crp__out-label"><W s="costume-ai-research.output">Output as</W></span>
+              <button type="button" className={`button button--ghost button--sm${opts.out === 'pdf' ? ' is-on' : ''}`} onClick={() => printDocument(doc())} data-testid="research-pdf" data-asked={opts.out === 'pdf' || undefined}>📕 <W s="costume-ai-research.output">PDF</W></button>
+              <button type="button" className="button button--ghost button--sm" onClick={() => download('costume-ai-research.html', 'text/html', doc())} data-testid="research-html">🌐 <W s="costume-ai-research.output">HTML</W></button>
               {/* A real Word document (lib/docx.ts), not a web page renamed .doc. */}
               <button type="button" className={`button button--ghost button--sm${opts.out === 'word' ? ' is-on' : ''}`} data-testid="research-docx" data-asked={opts.out === 'word' || undefined}
-                onClick={() => download('costume-ai-research.docx', DOCX_MIME, docxBytes(researchDocx(asked, found, new Date(), answer)))}>📘 Word</button>
+                onClick={() => download('costume-ai-research.docx', DOCX_MIME, docxBytes(researchDocx(asked, found, new Date(), answer)))}>📘 <W s="costume-ai-research.output">Word</W></button>
               {/* The Image workspace, holding this question as its prompt; making the picture is its own click, budget and refusals. */}
-              <Link className={`button button--ghost button--sm${opts.out === 'image' ? ' is-on' : ''}`} href={`/image-workspace?prompt=${encodeURIComponent(asked)}`} data-testid="research-image" data-asked={opts.out === 'image' || undefined}>🖼 Image</Link>
+              <Link className={`button button--ghost button--sm${opts.out === 'image' ? ' is-on' : ''}`} href={`/image-workspace?prompt=${encodeURIComponent(asked)}`} data-testid="research-image" data-asked={opts.out === 'image' || undefined}>🖼 <W s="costume-ai-research.output">Image</W></Link>
               <button
                 type="button"
                 className="button button--ghost button--sm"
@@ -612,7 +615,7 @@ export function ResearchPanel({ mode, persona, onClose, initialQuestion, request
                 }}
                 data-testid="research-ppt"
               >
-                📙 PPT
+                📙 <W s="costume-ai-research.output">PPT</W>
               </button>
               <span className="crp__spacer" aria-hidden="true" />
               <button type="button" className="button button--primary button--sm" disabled={saving} onClick={() => { void save(); }} data-testid="research-save">
@@ -628,16 +631,16 @@ export function ResearchPanel({ mode, persona, onClose, initialQuestion, request
           {saved === null ? null : (
             <p className="know__hint" data-testid="research-saved">
               Saved to Knowledge base · tagged to {saved.places} place{saved.places === 1 ? '' : 's'}.{' '}
-              <Link href={`/designer/articles?folder=${encodeURIComponent(saved.folderId)}&article=${encodeURIComponent(saved.articleId)}`} data-testid="research-saved-open">Open it in the knowledge base</Link>
+              <Link href={`/designer/articles?folder=${encodeURIComponent(saved.folderId)}&article=${encodeURIComponent(saved.articleId)}`} data-testid="research-saved-open"><W s="costume-ai-research.saved">Open it in the knowledge base</W></Link>
             </p>
           )}
         </section>
       )}
 
       {mode !== 'page' ? null : (
-        <section className="rsch__result crp__result" aria-label="Your books" data-testid="research-shelf">
-          <h3 className="rsch__asked">📖 Your books</h3>
-          <p className="know__hint">Costume books the studio keeps, searched when 📖 Books is on and cited by their page. Add a PDF or Word copy; a scan has no text to search, and says so.</p>
+        <section className="rsch__result crp__result" aria-label={word('costume-ai-research.shelf', 'Your books')} data-testid="research-shelf">
+          <h3 className="rsch__asked">📖 <W s="costume-ai-research.shelf">Your books</W></h3>
+          <p className="know__hint"><W s="costume-ai-research.shelf">Costume books the studio keeps, searched when 📖 Books is on and cited by their page. Add a PDF or Word copy; a scan has no text to search, and says so.</W></p>
           {shelf.state === 'loading' ? <p className="know__hint" aria-live="polite">Reading your shelf…</p>
             : shelf.state === 'unread' ? <p className="tlib__error" role="alert" data-testid="research-shelf-unread">Your books could not be read just now.</p>
               : shelf.books.length === 0 ? <p className="know__hint" data-testid="research-shelf-empty">No books on the shelf yet.</p> : (
@@ -646,13 +649,13 @@ export function ResearchPanel({ mode, persona, onClose, initialQuestion, request
                     <li key={b.id} className="rsch__point" data-testid="research-book" data-document={b.id} data-state={b.textState}>
                       <a href={`/research/documents/${b.id}`} target="_blank" rel="noopener noreferrer"><b>{b.title}</b></a>{' '}
                       <small>{b.textState === 'text' ? `${b.passages} passage${b.passages === 1 ? '' : 's'}${b.pagesKnown ? ', by page' : ''}` : b.textState === 'no_text' ? 'no text to search' : 'could not be read'}</small>{' '}
-                      <button type="button" className="button button--ghost button--sm" onClick={() => { void removeBook(b.id); }} data-testid="research-book-remove">Remove</button>
+                      <button type="button" className="button button--ghost button--sm" onClick={() => { void removeBook(b.id); }} data-testid="research-book-remove"><W s="costume-ai-research.shelf">Remove</W></button>
                     </li>
                   ))}
                 </ul>
               )}
           <label className="button button--ghost button--sm">
-            {shelfBusy ? 'Adding…' : '＋ Add a book'}
+            {shelfBusy ? 'Adding…' : <>＋ <W s="costume-ai-research.shelf">Add a book</W></>}
             <input type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden disabled={shelfBusy}
               onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) void addBook(f); }} data-testid="research-book-add" />
           </label>

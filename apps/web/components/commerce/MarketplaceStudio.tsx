@@ -17,7 +17,13 @@
  *     are on, nothing is taken: "Buy now" goes to the seller as a request, and the page says so.
  *   - "Make an offer" goes to the seller as an offer; "Message owner" as a message.
  *   - His "How it works" and "Built for trust" say only what the product does: nobody verifies owners yet.
+ *
+ * Its own words (the header, the hero, How it works, Built for trust, headings, labels and buttons) are <W> texts the
+ * site owner types over in Live editing (lib/site-words.ts, key `marketplace`). Listings, prices, counts, what payments
+ * are on, form fields and every state or error line are the app's and stay as they are; so do a card's parts, whose
+ * words are the CMS card design's (0219).
  */
+
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
@@ -30,6 +36,7 @@ import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../../lib/upload';
 import { StudioIcon } from '../studio/StudioIcon';
 import { CardBands } from '../site/CardSections';
 import { useCardParts, type CardPartTools } from '../site/CardParts';
+import { W } from '../site/Words';
 import { SaveDialog, ShareDialog, ShareGlyph, say, type SaveTarget, type ShareTarget } from './Dialogs';
 import { FacebookMark, InstagramMark, PicturePlace, PinMark, YouTubeMark } from './glyphs';
 import { plural } from '../../lib/sizes';
@@ -176,7 +183,7 @@ function Modal({ title, children, onClose, foot }: { title: string; children: Re
         <button type="button" className="sv-mk-mx" onClick={onClose} aria-label="Close">✕</button>
         <h4>{title}</h4>
         <div className="sv-mk-mb">{children}</div>
-        <div className="sv-mk-mf">{foot ?? <button type="button" className="sv-p" onClick={onClose}>Got it</button>}</div>
+        <div className="sv-mk-mf">{foot ?? <button type="button" className="sv-p" onClick={onClose}><W s="marketplace.dialog">Got it</W></button>}</div>
       </div>
     </div>
   );
@@ -249,21 +256,21 @@ export function MarketplaceStudio({ start }: { start: { view: 'home' | 'browse' 
   return (
     <div className="sv-abp sv-sup sv-mkp sv-own" data-testid="market-page" data-view={view.v}>
       <header className="sv-mk-nav">
-        <a className="sv-mk-brand" onClick={() => go({ v: 'home' })} role="link" tabIndex={0}>Costume<b>AI</b> Market</a>
+        <a className="sv-mk-brand" onClick={() => go({ v: 'home' })} role="link" tabIndex={0}><W s="marketplace.nav">Costume</W><b><W s="marketplace.nav">AI</W></b> <W s="marketplace.nav">Market</W></a>
         <nav>
-          <a onClick={() => go({ v: 'home' })} role="link" tabIndex={0}>Home</a>
-          <a onClick={() => { setMode('rent'); setCat(''); go({ v: 'browse' }); }} role="link" tabIndex={0} data-testid="market-nav-rent">Rent</a>
-          <a onClick={() => { setMode('buy'); setCat(''); go({ v: 'browse' }); }} role="link" tabIndex={0} data-testid="market-nav-buy">Buy</a>
-          <a onClick={() => go({ v: 'list' })} role="link" tabIndex={0}>Sell or rent out</a>
-          <Link href="/shop">Shop ↗</Link>
+          <a onClick={() => go({ v: 'home' })} role="link" tabIndex={0}><W s="marketplace.nav">Home</W></a>
+          <a onClick={() => { setMode('rent'); setCat(''); go({ v: 'browse' }); }} role="link" tabIndex={0} data-testid="market-nav-rent"><W s="marketplace.nav">Rent</W></a>
+          <a onClick={() => { setMode('buy'); setCat(''); go({ v: 'browse' }); }} role="link" tabIndex={0} data-testid="market-nav-buy"><W s="marketplace.nav">Buy</W></a>
+          <a onClick={() => go({ v: 'list' })} role="link" tabIndex={0}><W s="marketplace.nav">Sell or rent out</W></a>
+          <Link href="/shop"><W s="marketplace.nav">Shop</W> ↗</Link>
         </nav>
         <span className="sv-mk-ln" />
         <div className="sv-mk-pl">
-          <button type="button" onClick={() => go({ v: 'list' })} data-testid="market-list-item">List an item</button>
-          <button type="button" onClick={() => setModal('mine')} data-testid="market-mine">My listings</button>
-          <button type="button" onClick={() => setModal('terms')} data-testid="market-terms">Rental terms</button>
+          <button type="button" onClick={() => go({ v: 'list' })} data-testid="market-list-item"><W s="marketplace.nav">List an item</W></button>
+          <button type="button" onClick={() => setModal('mine')} data-testid="market-mine"><W s="marketplace.nav">My listings</W></button>
+          <button type="button" onClick={() => setModal('terms')} data-testid="market-terms"><W s="marketplace.nav">Rental terms</W></button>
         </div>
-        <Link className="sv-mk-x" href="/studio/my-space">✕ Close</Link>
+        <Link className="sv-mk-x" href="/studio/my-space">✕ <W s="marketplace.nav">Close</W></Link>
       </header>
       <div className="sv-mk-body" data-body>
         {items === null ? <p className="sv-mk-empty" aria-busy="true">Reading the marketplace…</p>
@@ -274,14 +281,14 @@ export function MarketplaceStudio({ start }: { start: { view: 'home' | 'browse' 
             <>
               {CHECKER}<hr className="sv-mk-hr" />
               <div className="sv-mk-bh">
-                <h1>{mode === 'rent' ? 'Rent a costume' : mode === 'buy' ? 'Buy a costume' : 'All listings'}</h1>
+                <h1>{mode === 'rent' ? <W s="marketplace.browse">Rent a costume</W> : mode === 'buy' ? <W s="marketplace.browse">Buy a costume</W> : <W s="marketplace.browse">All listings</W>}</h1>
                 <label className="sv-mk-s"><StudioIcon n="search" s={15} sw={2} />
                   <input placeholder="Search era, costume, city…" value={q} onChange={(e) => setQ(e.currentTarget.value)} data-testid="market-search" aria-label="Search listings" />
                 </label>
               </div>
               <div className="sv-mk-fl">
                 <div className="sv-mk-seg">
-                  {([['all', 'All'], ['rent', 'Rent'], ['buy', 'Buy']] as const).map(([k, label]) => (
+                  {([['all', <W s="marketplace.mode">All</W>], ['rent', <W s="marketplace.mode">Rent</W>], ['buy', <W s="marketplace.mode">Buy</W>]] as const).map(([k, label]) => (
                     <button key={k} type="button" className={mode === k ? 'sv-on' : ''} aria-pressed={mode === k} onClick={() => setMode(k)} data-testid={`market-mode-${k}`}>{label}</button>
                   ))}
                 </div>
@@ -295,7 +302,7 @@ export function MarketplaceStudio({ start }: { start: { view: 'home' | 'browse' 
                 <span data-testid="market-count">{shown.length} listing{shown.length === 1 ? '' : 's'}</span>
               </div>
               <div className="sv-mk-chips">
-                <button type="button" className={cat === '' ? 'sv-on' : ''} onClick={() => setCat('')}>All</button>
+                <button type="button" className={cat === '' ? 'sv-on' : ''} onClick={() => setCat('')}><W s="marketplace.chips">All</W></button>
                 {MARKET_CATEGORIES.map((c) => <button key={c.key} type="button" className={cat === c.key ? 'sv-on' : ''} onClick={() => setCat(c.key)} data-category={c.key}>{c.label}</button>)}
               </div>
               {shown.length > 0 ? <div className="sv-mk-grid" data-testid="market-grid">{shown.map(card)}</div>
@@ -316,8 +323,8 @@ export function MarketplaceStudio({ start }: { start: { view: 'home' | 'browse' 
                   <><h1>Listed</h1><p><b>{view.title}</b> is live on the marketplace for every studio on CostumeAI.</p></>
                 )}
                 <div className="sv-mk-fa">
-                  <button type="button" className="sv-mk-cta sv-sm" onClick={() => go({ v: 'browse' })}>BROWSE LISTINGS <span>↘</span></button>
-                  <button type="button" className="sv-g" onClick={() => go({ v: 'home' })}>Back to home</button>
+                  <button type="button" className="sv-mk-cta sv-sm" onClick={() => go({ v: 'browse' })}><W s="marketplace.done">BROWSE LISTINGS</W> <span>↘</span></button>
+                  <button type="button" className="sv-g" onClick={() => go({ v: 'home' })}><W s="marketplace.done">Back to home</W></button>
                 </div>
               </div>
             </>
@@ -328,7 +335,7 @@ export function MarketplaceStudio({ start }: { start: { view: 'home' | 'browse' 
           {rules === null ? <p role="alert">The rental terms could not be read just now.</p> : (
             <ul className="sv-mk-tl" data-testid="market-terms-list">
               <li>Minimum rental is {rules.minDays} days.</li>
-              <li>A refundable deposit, stated on every rental, is held until the piece is inspected on return.</li>
+              <li><W s="marketplace.terms">A refundable deposit, stated on every rental, is held until the piece is inspected on return.</W></li>
               <li>Late returns are charged at {rules.lateDayRateTimes}x the day rate.</li>
               <li>Free cancellation up to {rules.freeCancelHours} hours before the start date.</li>
               <li>Damage is assessed on return. Optional damage cover ({rules.coverPercent}% of the rental fee) reduces your risk.</li>
@@ -361,40 +368,40 @@ function Home({ live, online, cardOf, go, setMode, setCat }: {
     <>
       {CHECKER}<hr className="sv-mk-hr" />
       <section className="sv-mk-hero">
-        <h1>Give every costume a second act.</h1>
+        <h1><W s="marketplace.hero">Give every costume a second act.</W></h1>
         <i className="sv-mk-sl" />
         <div className="sv-mk-hr2">
           <div className="sv-mk-globes"><span><StudioIcon n="globe" s={30} sw={1.3} /></span><span><StudioIcon n="globe" s={30} sw={1.3} /></span></div>
-          <p>Production houses and people with beautiful pieces rent them out or sell them on. Find period wear, bridal looks and one-off costumes you can hire by the day or own.</p>
-          <button type="button" className="sv-mk-cta" onClick={() => browse('all')}>BROWSE LISTINGS <span>↘</span></button>
+          <p><W s="marketplace.hero">Production houses and people with beautiful pieces rent them out or sell them on. Find period wear, bridal looks and one-off costumes you can hire by the day or own.</W></p>
+          <button type="button" className="sv-mk-cta" onClick={() => browse('all')}><W s="marketplace.hero">BROWSE LISTINGS</W> <span>↘</span></button>
         </div>
       </section>
       <hr className="sv-mk-hr" />
       <section className="sv-mk-three">
         {/* His first two cards name featured pieces; here they are the newest piece to rent and the newest of all, or say there is none. */}
         <article className="sv-o" onClick={() => (rent === undefined ? browse('rent') : go({ v: 'item', key: rent.key }))} data-testid="market-feature-rent">
-          <span className="sv-mk-pill">FOR RENT</span>
+          <span className="sv-mk-pill"><W s="marketplace.feature">FOR RENT</W></span>
           {rent === undefined || rent.images[0] === undefined ? <PicturePlace seed="rent" icon="shirt" size={120} big /> : <Pictures item={rent} size={120} />}
           <h3>{rent === undefined ? <>Nothing to rent yet.<br />Be the first to list.</> : rent.title}</h3>
         </article>
         <article onClick={() => (newest === undefined ? go({ v: 'list' }) : go({ v: 'item', key: newest.key }))} data-testid="market-feature-new">
-          <span className="sv-mk-dot">Just listed</span>
+          <span className="sv-mk-dot"><W s="marketplace.feature">Just listed</W></span>
           {newest === undefined || newest.images[0] === undefined ? <PicturePlace seed="new" icon="gem" size={120} big /> : <Pictures item={newest} size={120} />}
           <h3>{newest === undefined ? <>Nothing listed yet.</> : newest.title}</h3>
         </article>
         <article className="sv-w" onClick={() => go({ v: 'list' })}>
           <PicturePlace seed="owners" icon="star" size={120} big />
-          <span className="sv-mk-dot">For owners</span>
-          <h3>Own something special?<br />List it for rent or sale.</h3>
+          <span className="sv-mk-dot"><W s="marketplace.feature">For owners</W></span>
+          <h3><W s="marketplace.feature">Own something special?</W><br /><W s="marketplace.feature">List it for rent or sale.</W></h3>
           <button type="button" className="sv-mk-rnd" aria-label="List">↘</button>
         </article>
       </section>
       <section className="sv-mk-vs">
-        <div className="sv-mk-vs1"><small>Marketplace</small><h2>Rent it. Sell it. Pass it on.</h2><p>Pre-owned and one-off pieces from production houses, rental houses and private owners. Hire by the day for a shoot, or buy outright.</p></div>
-        <div className="sv-mk-vs2"><small>Shop</small><h2>New from brands and designers.</h2><p>Brand-new products from labels, budding designers and made-to-measure makers.</p><Link href="/shop">Visit the Shop ↗</Link></div>
+        <div className="sv-mk-vs1"><small><W s="marketplace.split">Marketplace</W></small><h2><W s="marketplace.split">Rent it. Sell it. Pass it on.</W></h2><p><W s="marketplace.split">Pre-owned and one-off pieces from production houses, rental houses and private owners. Hire by the day for a shoot, or buy outright.</W></p></div>
+        <div className="sv-mk-vs2"><small><W s="marketplace.split">Shop</W></small><h2><W s="marketplace.split">New from brands and designers.</W></h2><p><W s="marketplace.split">Brand-new products from labels, budding designers and made-to-measure makers.</W></p><Link href="/shop"><W s="marketplace.split">Visit the Shop</W> ↗</Link></div>
       </section>
       <section className="sv-mk-sec">
-        <div className="sv-mk-sh"><h2>Browse by category</h2><button type="button" onClick={() => browse('all')}>All listings →</button></div>
+        <div className="sv-mk-sh"><h2><W s="marketplace.categories">Browse by category</W></h2><button type="button" onClick={() => browse('all')}><W s="marketplace.categories">All listings</W> →</button></div>
         <div className="sv-mk-cats" data-testid="market-categories">
           {MARKET_CATEGORIES.map((c) => {
             const n = live.filter((l) => l.category === c.key).length;
@@ -408,39 +415,39 @@ function Home({ live, online, cardOf, go, setMode, setCat }: {
         </div>
       </section>
       <section className="sv-mk-sec">
-        <div className="sv-mk-sh"><h2>Fresh on the marketplace</h2><button type="button" onClick={() => browse('all')}>See all →</button></div>
+        <div className="sv-mk-sh"><h2><W s="marketplace.fresh">Fresh on the marketplace</W></h2><button type="button" onClick={() => browse('all')}><W s="marketplace.fresh">See all</W> →</button></div>
         {live.length === 0 ? <div className="sv-mk-empty" data-testid="market-none">Nothing is listed yet. List the first piece.</div> : <div className="sv-mk-grid">{live.slice(0, 8).map(cardOf)}</div>}
       </section>
       <section className="sv-mk-sec" id="mk-how">
-        <div className="sv-mk-sh"><h2>How it works</h2></div>
+        <div className="sv-mk-sh"><h2><W s="marketplace.how">How it works</W></h2></div>
         <div className="sv-mk-how">
-          <div><h3>Renting</h3><ol>
-            <li><b>Find</b> a costume and check the dates it is free.</li>
-            <li><b>Book</b> your days. The owner accepts or declines; the refundable deposit is stated up front.</li>
-            <li><b>Receive</b> it by courier or pick up. Fit check on arrival.</li>
-            <li><b>Return</b> it on time. The deposit is returned after inspection.</li>
+          <div><h3><W s="marketplace.how">Renting</W></h3><ol>
+            <li><b><W s="marketplace.how">Find</W></b> <W s="marketplace.how">a costume and check the dates it is free.</W></li>
+            <li><b><W s="marketplace.how">Book</W></b> <W s="marketplace.how">your days. The owner accepts or declines; the refundable deposit is stated up front.</W></li>
+            <li><b><W s="marketplace.how">Receive</W></b> <W s="marketplace.how">it by courier or pick up. Fit check on arrival.</W></li>
+            <li><b><W s="marketplace.how">Return</W></b> <W s="marketplace.how">it on time. The deposit is returned after inspection.</W></li>
           </ol></div>
-          <div><h3>Selling or renting out</h3><ol>
-            <li><b>List</b> with photos, condition, size and your price or day rate.</li>
-            <li><b>Go live</b>. Every studio on CostumeAI sees it once it is published.</li>
-            <li><b>Handle requests</b>. Accept bookings or answer offers in My listings.</li>
-            <li><b>Get paid</b>{online ? '. Buyers and renters pay CostumeAI online; CostumeAI pays you, less its commission.' : ' by the renter or buyer directly. No payment is taken on CostumeAI yet.'}</li>
+          <div><h3><W s="marketplace.how">Selling or renting out</W></h3><ol>
+            <li><b><W s="marketplace.how">List</W></b> <W s="marketplace.how">with photos, condition, size and your price or day rate.</W></li>
+            <li><b><W s="marketplace.how">Go live</W></b><W s="marketplace.how">. Every studio on CostumeAI sees it once it is published.</W></li>
+            <li><b><W s="marketplace.how">Handle requests</W></b><W s="marketplace.how">. Accept bookings or answer offers in My listings.</W></li>
+            <li><b><W s="marketplace.how">Get paid</W></b>{online ? '. Buyers and renters pay CostumeAI online; CostumeAI pays you, less its commission.' : ' by the renter or buyer directly. No payment is taken on CostumeAI yet.'}</li>
           </ol></div>
         </div>
       </section>
       <section className="sv-mk-sec sv-dark">
-        <div className="sv-mk-sh"><h2>Built for trust</h2></div>
+        <div className="sv-mk-sh"><h2><W s="marketplace.trust">Built for trust</W></h2></div>
         <div className="sv-mk-tr">
-          <div><b>Refundable deposits</b><p>Every rental states its deposit before you book.</p></div>
-          <div><b>Damage cover</b><p>Optional cover on every rental, worked out the same way for everyone.</p></div>
-          <div><b>Booked dates you can see</b><p>Dates already booked are struck through, and an overlapping request is refused.</p></div>
-          <div><b>Condition notes</b><p>Listings state condition, size and past use.</p></div>
+          <div><b><W s="marketplace.trust">Refundable deposits</W></b><p><W s="marketplace.trust">Every rental states its deposit before you book.</W></p></div>
+          <div><b><W s="marketplace.trust">Damage cover</W></b><p><W s="marketplace.trust">Optional cover on every rental, worked out the same way for everyone.</W></p></div>
+          <div><b><W s="marketplace.trust">Booked dates you can see</W></b><p><W s="marketplace.trust">Dates already booked are struck through, and an overlapping request is refused.</W></p></div>
+          <div><b><W s="marketplace.trust">Condition notes</W></b><p><W s="marketplace.trust">Listings state condition, size and past use.</W></p></div>
         </div>
       </section>
       <section className="sv-mk-band">
-        <h2>Got racks of costumes sitting idle?</h2>
-        <button type="button" className="sv-mk-cta" onClick={() => go({ v: 'list' })}>LIST AN ITEM <span>↘</span></button>
-        <p>Questions? <Link href="/care">Ask Support</Link></p>
+        <h2><W s="marketplace.band">Got racks of costumes sitting idle?</W></h2>
+        <button type="button" className="sv-mk-cta" onClick={() => go({ v: 'list' })}><W s="marketplace.band">LIST AN ITEM</W> <span>↘</span></button>
+        <p><W s="marketplace.band">Questions?</W> <Link href="/care"><W s="marketplace.band">Ask Support</W></Link></p>
       </section>
     </>
   );
@@ -469,7 +476,7 @@ function Item({ itemKey, rules, payments, all, go, cardOf, onSave, onShare, onCh
   }, [itemKey]);
   useEffect(() => { void load(); }, [load]);
   if (read === null) return <p className="sv-mk-empty" aria-busy="true">Opening the listing…</p>;
-  if (read === 'missing') return <><div className="sv-pd-bc"><a onClick={() => go({ v: 'home' })}>Marketplace</a></div><p className="sv-mk-empty" data-testid="market-missing">That listing is not on the marketplace.</p></>;
+  if (read === 'missing') return <><div className="sv-pd-bc"><a onClick={() => go({ v: 'home' })}><W s="marketplace.item">Marketplace</W></a></div><p className="sv-mk-empty" data-testid="market-missing">That listing is not on the marketplace.</p></>;
   const l = read.listing;
   const today = read.today ?? new Date().toISOString().slice(0, 10);
   const base = new Date(`${today}T00:00:00Z`);
@@ -508,7 +515,7 @@ function Item({ itemKey, rules, payments, all, go, cardOf, onSave, onShare, onCh
     <>
       {CHECKER}<hr className="sv-mk-hr" />
       <div className="sv-pd-bc">
-        <a onClick={() => go({ v: 'home' })} role="link" tabIndex={0}>Marketplace</a> › <a onClick={() => go({ v: 'browse' })} role="link" tabIndex={0}>{categoryLabel(l.category)}</a> › <span>{l.title}</span>
+        <a onClick={() => go({ v: 'home' })} role="link" tabIndex={0}><W s="marketplace.item">Marketplace</W></a> › <a onClick={() => go({ v: 'browse' })} role="link" tabIndex={0}>{categoryLabel(l.category)}</a> › <span>{l.title}</span>
       </div>
       <div className="sv-pd-w" data-testid="market-item" data-item={l.key}>
         <div className="sv-pd-g">
@@ -539,27 +546,27 @@ function Item({ itemKey, rules, payments, all, go, cardOf, onSave, onShare, onCh
           <div className="sv-pd-sl">
             <span className="sv-pd-av">{l.sellerName.slice(0, 1).toUpperCase()}</span>
             <div><b>{l.sellerName}</b><small>{[kind, l.sellerName === l.studio ? null : l.studio].filter((x): x is string => x !== null).join(' · ') || 'Studio on CostumeAI'}</small></div>
-            {l.mine ? null : <button type="button" onClick={() => setAsk('message')} data-testid="market-message">Message owner</button>}
+            {l.mine ? null : <button type="button" onClick={() => setAsk('message')} data-testid="market-message"><W s="marketplace.item">Message owner</W></button>}
           </div>
           <div className="sv-mk-spec">
-            <div><small>Condition</small><b>{cond ?? 'Not stated'}</b></div>
-            <div><small>Size</small><b>{l.sizes.length === 0 ? 'Not stated' : l.sizes.join(', ')}</b></div>
-            <div><small>Pieces</small><b>{l.pieces ?? 'Not stated'}</b></div>
-            <div><small>Used in</small><b>{l.pastUse ?? 'Not stated'}</b></div>
+            <div><small><W s="marketplace.item">Condition</W></small><b>{cond ?? 'Not stated'}</b></div>
+            <div><small><W s="marketplace.item">Size</W></small><b>{l.sizes.length === 0 ? 'Not stated' : l.sizes.join(', ')}</b></div>
+            <div><small><W s="marketplace.item">Pieces</W></small><b>{l.pieces ?? 'Not stated'}</b></div>
+            <div><small><W s="marketplace.item">Used in</W></small><b>{l.pastUse ?? 'Not stated'}</b></div>
           </div>
           {l.offer === 'both' ? (
             <div className="sv-mk-seg sv-two">
-              <button type="button" className={tab === 'rent' ? 'sv-on' : ''} onClick={() => setTab('rent')}>Rent it</button>
-              <button type="button" className={tab === 'buy' ? 'sv-on' : ''} onClick={() => setTab('buy')}>Buy it</button>
+              <button type="button" className={tab === 'rent' ? 'sv-on' : ''} onClick={() => setTab('rent')}><W s="marketplace.item">Rent it</W></button>
+              <button type="button" className={tab === 'buy' ? 'sv-on' : ''} onClick={() => setTab('buy')}><W s="marketplace.item">Buy it</W></button>
             </div>
           ) : null}
           <div className="sv-mk-box" data-testid="market-box">
             {tab === 'buy' ? (
               <>
-                <div className="sv-mk-pr2"><b>{inr(l.offer === 'both' ? l.salePriceMinor ?? l.priceMinor : l.priceMinor)}</b><small>one-time purchase · as priced by the owner</small></div>
+                <div className="sv-mk-pr2"><b>{inr(l.offer === 'both' ? l.salePriceMinor ?? l.priceMinor : l.priceMinor)}</b><small><W s="marketplace.item">one-time purchase · as priced by the owner</W></small></div>
                 <div className="sv-mk-act">
-                  {l.mine ? null : <button type="button" className="sv-blk" onClick={() => setAsk(online ? 'pay' : 'buy')} data-testid="market-buy">Buy now</button>}
-                  {l.mine ? null : <button type="button" className="sv-mint" onClick={() => setAsk('offer')} data-testid="market-offer">Make an offer</button>}
+                  {l.mine ? null : <button type="button" className="sv-blk" onClick={() => setAsk(online ? 'pay' : 'buy')} data-testid="market-buy"><W s="marketplace.item">Buy now</W></button>}
+                  {l.mine ? null : <button type="button" className="sv-mint" onClick={() => setAsk('offer')} data-testid="market-offer"><W s="marketplace.item">Make an offer</W></button>}
                   <button type="button" className={`sv-rnd${l.saved ? ' sv-on' : ''}`} aria-label="Save to My Library" onClick={() => onSave(l)}><StudioIcon n="bookmark" s={18} sw={2} /></button>
                 </div>
                 <small className="sv-pd-note" data-testid="market-buy-note">{online
@@ -588,15 +595,15 @@ function Item({ itemKey, rules, payments, all, go, cardOf, onSave, onShare, onCh
                       );
                     })}
                   </div>
-                  <small>Struck-through dates are already booked.</small>
+                  <small><W s="marketplace.item">Struck-through dates are already booked.</W></small>
                 </div>
                 <div className="sv-mk-sum" data-testid="market-summary">
                   {quote === null || l.depositMinor === null ? <p>{l.depositMinor === null ? 'The owner has not set a deposit yet, so it cannot be booked.' : range.a !== null ? 'Now pick your end date.' : 'Pick your start and end dates.'}</p> : (
                     <>
                       <div><span>{days} day{days === 1 ? '' : 's'} × {inr(l.priceMinor)}</span><b>{inr(quote.feeMinor)}</b></div>
                       <label className="sv-mk-cv"><input type="checkbox" checked={cover} onChange={(e) => setCover(e.currentTarget.checked)} data-testid="market-cover" />Damage cover ({rules?.coverPercent ?? 0}%)<b>{cover ? inr(quote.coverMinor) : ''}</b></label>
-                      <div><span>Refundable deposit</span><b>{inr(l.depositMinor)}</b></div>
-                      <div className="sv-tot"><span>Due to the owner</span><b data-testid="market-total">{inr(quote.totalMinor)}</b></div>
+                      <div><span><W s="marketplace.item">Refundable deposit</W></span><b>{inr(l.depositMinor)}</b></div>
+                      <div className="sv-tot"><span><W s="marketplace.item">Due to the owner</W></span><b data-testid="market-total">{inr(quote.totalMinor)}</b></div>
                     </>
                   )}
                 </div>
@@ -606,7 +613,7 @@ function Item({ itemKey, rules, payments, all, go, cardOf, onSave, onShare, onCh
                   </label>
                 )}
                 <div className="sv-mk-act">
-                  {l.mine ? null : <button type="button" className="sv-blk" disabled={days < minDays || l.depositMinor === null} onClick={() => { void book(); }} data-testid="market-book">Request to book</button>}
+                  {l.mine ? null : <button type="button" className="sv-blk" disabled={days < minDays || l.depositMinor === null} onClick={() => { void book(); }} data-testid="market-book"><W s="marketplace.item">Request to book</W></button>}
                   <button type="button" className={`sv-rnd${l.saved ? ' sv-on' : ''}`} aria-label="Save to My Library" onClick={() => onSave(l)}><StudioIcon n="bookmark" s={18} sw={2} /></button>
                 </div>
                 {days === 1 ? <small className="sv-mk-warn">Minimum rental is {minDays} days.</small> : null}
@@ -619,10 +626,10 @@ function Item({ itemKey, rules, payments, all, go, cardOf, onSave, onShare, onCh
               </>
             )}
           </div>
-          <ul className="sv-pd-tr"><li>Refundable deposit stated</li><li>Damage cover available</li><li>Booked dates shown</li></ul>
+          <ul className="sv-pd-tr"><li><W s="marketplace.item">Refundable deposit stated</W></li><li><W s="marketplace.item">Damage cover available</W></li><li><W s="marketplace.item">Booked dates shown</W></li></ul>
           {l.mine ? (
             <section className="sv-mk-own" data-testid="market-requests">
-              <h3 className="sv-pd-h">Booking requests</h3>
+              <h3 className="sv-pd-h"><W s="marketplace.requests">Booking requests</W></h3>
               {read.bookings.length === 0 ? <p className="sv-pd-note">No requests yet.</p> : read.bookings.map((b) => (
                 <div key={b.id} className="sv-mk-rq" data-booking={b.id} data-status={b.status}>
                   <b>{b.bookerName ?? 'Someone'}{b.bookerStudio === null ? '' : ` · ${b.bookerStudio}`}</b>
@@ -630,8 +637,8 @@ function Item({ itemKey, rules, payments, all, go, cardOf, onSave, onShare, onCh
                   {b.message === null ? null : <p>{b.message}</p>}
                   {b.status === 'requested' ? (
                     <div className="sv-mk-act">
-                      <button type="button" className="sv-blk" onClick={() => { void decide(b, true); }} data-testid="market-accept">Accept</button>
-                      <button type="button" className="sv-mint" onClick={() => { void decide(b, false); }}>Decline</button>
+                      <button type="button" className="sv-blk" onClick={() => { void decide(b, true); }} data-testid="market-accept"><W s="marketplace.requests">Accept</W></button>
+                      <button type="button" className="sv-mint" onClick={() => { void decide(b, false); }}><W s="marketplace.requests">Decline</W></button>
                     </div>
                   ) : null}
                 </div>
@@ -641,7 +648,11 @@ function Item({ itemKey, rules, payments, all, go, cardOf, onSave, onShare, onCh
         </div>
       </div>
       <div className="sv-pd-tabs">
-        <nav>{['About this costume', 'Rental terms', 'Seller'].map((t, i) => <button key={t} type="button" className={infoTab === i ? 'sv-on' : ''} onClick={() => setInfoTab(i)}>{t}</button>)}</nav>
+        <nav>{([
+          ['About this costume', <W s="marketplace.item-tabs">About this costume</W>],
+          ['Rental terms', <W s="marketplace.item-tabs">Rental terms</W>],
+          ['Seller', <W s="marketplace.item-tabs">Seller</W>],
+        ] as const).map(([t, label], i) => <button key={t} type="button" className={infoTab === i ? 'sv-on' : ''} onClick={() => setInfoTab(i)}>{label}</button>)}</nav>
         {infoTab === 0 ? (
           <div>
             <p>{l.description ?? `${l.title}, listed by ${l.sellerName}.`}</p>
@@ -655,11 +666,11 @@ function Item({ itemKey, rules, payments, all, go, cardOf, onSave, onShare, onCh
           <div>
             {rules === null ? <p role="alert">The rental terms could not be read just now.</p> : (
               <table><tbody>
-                <tr><td>Minimum rental</td><td>{plural(rules.minDays, 'day')}</td></tr>
-                <tr><td>Deposit</td><td>{l.depositMinor === null ? 'Not set yet' : `${inr(l.depositMinor)} (refundable)`}</td></tr>
-                <tr><td>Late return</td><td>{rules.lateDayRateTimes}x day rate per extra day</td></tr>
-                <tr><td>Damage</td><td>Assessed on return. Optional cover ({rules.coverPercent}%) covers minor wear.</td></tr>
-                <tr><td>Cancellation</td><td>Free up to {rules.freeCancelHours} hours before the start date</td></tr>
+                <tr><td><W s="marketplace.item-terms">Minimum rental</W></td><td>{plural(rules.minDays, 'day')}</td></tr>
+                <tr><td><W s="marketplace.item-terms">Deposit</W></td><td>{l.depositMinor === null ? 'Not set yet' : `${inr(l.depositMinor)} (refundable)`}</td></tr>
+                <tr><td><W s="marketplace.item-terms">Late return</W></td><td>{rules.lateDayRateTimes}x day rate per extra day</td></tr>
+                <tr><td><W s="marketplace.item-terms">Damage</W></td><td>Assessed on return. Optional cover ({rules.coverPercent}%) covers minor wear.</td></tr>
+                <tr><td><W s="marketplace.item-terms">Cancellation</W></td><td>Free up to {rules.freeCancelHours} hours before the start date</td></tr>
               </tbody></table>
             )}
           </div>
@@ -675,8 +686,8 @@ function Item({ itemKey, rules, payments, all, go, cardOf, onSave, onShare, onCh
           </div>
         )}
       </div>
-      {similar.length === 0 ? null : <><h3 className="sv-pd-h">Similar listings</h3><div className="sv-mk-grid">{similar.map(cardOf)}</div></>}
-      <div className="sv-mk-share-row"><button type="button" className="sv-g" onClick={() => onShare(l)}><ShareGlyph s={14} /> Share to team or WhatsApp</button></div>
+      {similar.length === 0 ? null : <><h3 className="sv-pd-h"><W s="marketplace.item">Similar listings</W></h3><div className="sv-mk-grid">{similar.map(cardOf)}</div></>}
+      <div className="sv-mk-share-row"><button type="button" className="sv-g" onClick={() => onShare(l)}><ShareGlyph s={14} /> <W s="marketplace.item">Share to team or WhatsApp</W></button></div>
       {ask === null ? null : ask === 'pay' ? <BuyOnline item={l} onClose={() => setAsk(null)} onPaid={onChanged} /> : <Ask kind={ask} item={l} onClose={() => setAsk(null)} />}
     </>
   );
@@ -697,7 +708,7 @@ function Ask({ kind, item, onClose }: { kind: 'message' | 'offer' | 'buy'; item:
   };
   const title = kind === 'offer' ? 'Make an offer' : kind === 'buy' ? 'Buy now' : 'Message the owner';
   return (
-    <Modal title={title} onClose={onClose} foot={<><button type="button" className="sv-g" onClick={onClose}>Cancel</button><button type="button" className="sv-p" onClick={() => { void go(); }} data-testid="market-ask-send">{kind === 'offer' ? 'Send offer' : kind === 'buy' ? 'Send request' : 'Send'}</button></>}>
+    <Modal title={title} onClose={onClose} foot={<><button type="button" className="sv-g" onClick={onClose}><W s="marketplace.dialog">Cancel</W></button><button type="button" className="sv-p" onClick={() => { void go(); }} data-testid="market-ask-send">{kind === 'offer' ? <W s="marketplace.dialog">Send offer</W> : kind === 'buy' ? <W s="marketplace.dialog">Send request</W> : <W s="marketplace.dialog">Send</W>}</button></>}>
       {kind === 'offer' ? <label>Your offer (₹)<input type="number" min={1} value={offer} onChange={(e) => setOffer(e.currentTarget.value)} data-testid="market-offer-amount" /></label> : null}
       {kind === 'buy' ? <p>Your request goes to {item.sellerName}, who replies to arrange payment and delivery. No payment is taken on CostumeAI yet.</p> : null}
       <label>{kind === 'message' ? 'Your message' : 'Message'}
@@ -726,7 +737,7 @@ function BuyOnline({ item, onClose, onPaid }: { item: MarketItem; onClose: () =>
     await onPaid();
   };
   return (
-    <Modal title="Buy now" onClose={onClose} foot={<><button type="button" className="sv-g" onClick={onClose} disabled={busy}>Cancel</button><button type="button" className="sv-p" disabled={busy} onClick={() => { void pay(); }} data-testid="market-pay-go">{busy ? 'Working…' : `Pay ${inr(item.offer === 'both' ? item.salePriceMinor ?? item.priceMinor : item.priceMinor)}`}</button></>}>
+    <Modal title="Buy now" onClose={onClose} foot={<><button type="button" className="sv-g" onClick={onClose} disabled={busy}><W s="marketplace.dialog">Cancel</W></button><button type="button" className="sv-p" disabled={busy} onClick={() => { void pay(); }} data-testid="market-pay-go">{busy ? 'Working…' : `Pay ${inr(item.offer === 'both' ? item.salePriceMinor ?? item.priceMinor : item.priceMinor)}`}</button></>}>
       <p>You pay CostumeAI through Razorpay; CostumeAI pays {item.sellerName}, who arranges delivery.</p>
       <label>Deliver to<textarea rows={2} maxLength={500} value={deliverTo} onChange={(e) => setDeliverTo(e.currentTarget.value)} data-testid="market-pay-address" /></label>
       <label>Phone (for the delivery)<input maxLength={30} value={phone} onChange={(e) => setPhone(e.currentTarget.value)} data-testid="market-pay-phone" /></label>
@@ -752,8 +763,8 @@ function Mine({ items, payments, onClose, onOpen, onList }: { items: MarketItem[
   return (
     <Modal title="My listings" onClose={onClose}>
       <div data-testid="market-mine-list">
-        <p className="sv-pd-note"><Link href="/marketplace?tab=studio" data-testid="market-studio-view">Publishing, enquiries and drafts</Link> are in your studio view.</p>
-        {mine.length === 0 ? <p>You have no listings yet. Tap <b>List an item</b> to add your first one. <button type="button" className="sv-g" onClick={onList}>List an item</button></p> : (
+        <p className="sv-pd-note"><Link href="/marketplace?tab=studio" data-testid="market-studio-view"><W s="marketplace.mine">Publishing, enquiries and drafts</W></Link> <W s="marketplace.mine">are in your studio view.</W></p>
+        {mine.length === 0 ? <p>You have no listings yet. Tap <b><W s="marketplace.nav">List an item</W></b> to add your first one. <button type="button" className="sv-g" onClick={onList}><W s="marketplace.nav">List an item</W></button></p> : (
           <ul className="sv-mk-tl">
             {mine.map((m) => (
               <li key={m.key} data-item={m.key}>
@@ -762,20 +773,20 @@ function Mine({ items, payments, onClose, onOpen, onList }: { items: MarketItem[
             ))}
           </ul>
         )}
-        <h4>Requests on your listings</h4>
+        <h4><W s="marketplace.mine">Requests on your listings</W></h4>
         {b === null ? <p aria-busy="true">Reading…</p> : b === 'unread' ? <p role="alert">Your bookings could not be read just now.</p>
           : b.received.length === 0 ? <p>None yet.</p> : (
             <ul className="sv-mk-tl">
               {b.received.map((x) => (
                 <li key={x.id} data-booking={x.id} data-status={x.status}>
                   <b>{x.title}</b> · {x.bookerName ?? 'Someone'}{x.bookerStudio === null ? '' : ` (${x.bookerStudio})`} · {x.startsOn} to {x.endsOn} · {inr(x.totalMinor)} · {STATUS_WORD[x.status] ?? x.status}{x.paidAt == null ? '' : ' · Paid to CostumeAI'}
-                  {x.status === 'requested' ? <> <button type="button" className="sv-p" onClick={() => { void act(`/api/market/bookings/${x.id}/decide`, { accept: true }, 'Booking accepted'); }}>Accept</button>
-                    <button type="button" className="sv-g" onClick={() => { void act(`/api/market/bookings/${x.id}/decide`, { accept: false }, 'Booking declined'); }}>Decline</button></> : null}
+                  {x.status === 'requested' ? <> <button type="button" className="sv-p" onClick={() => { void act(`/api/market/bookings/${x.id}/decide`, { accept: true }, 'Booking accepted'); }}><W s="marketplace.mine">Accept</W></button>
+                    <button type="button" className="sv-g" onClick={() => { void act(`/api/market/bookings/${x.id}/decide`, { accept: false }, 'Booking declined'); }}><W s="marketplace.mine">Decline</W></button></> : null}
                 </li>
               ))}
             </ul>
           )}
-        <h4>Your bookings</h4>
+        <h4><W s="marketplace.mine">Your bookings</W></h4>
         {b === null || b === 'unread' ? null : b.asked.length === 0 ? <p>None yet.</p> : (
           <ul className="sv-mk-tl">
             {b.asked.map((x) => (
@@ -786,7 +797,7 @@ function Mine({ items, payments, onClose, onOpen, onList }: { items: MarketItem[
                     void startAndPay(`/api/market/bookings/${x.id}/pay`, {}).then(async (o) => { say(payWords(o, `Paid ${inr(x.totalMinor)} for ${x.title}.`)); await load(); });
                   }}>Pay {inr(x.totalMinor)}</button></> : null}
                 {(x.status === 'requested' || x.status === 'accepted') && x.paidAt == null
-                  ? <> <button type="button" className="sv-g" onClick={() => { void act(`/api/market/bookings/${x.id}/cancel`, {}, 'Booking withdrawn'); }}>Withdraw</button></> : null}
+                  ? <> <button type="button" className="sv-g" onClick={() => { void act(`/api/market/bookings/${x.id}/cancel`, {}, 'Booking withdrawn'); }}><W s="marketplace.mine">Withdraw</W></button></> : null}
               </li>
             ))}
           </ul>
@@ -849,7 +860,7 @@ function ListForm({ onCancel, onDone }: { onCancel: () => void; onDone: (title: 
   return (
     <>
       {CHECKER}<hr className="sv-mk-hr" />
-      <div className="sv-mk-bh"><h1>List an item</h1><p>Rent it out, sell it, or both. Every studio on CostumeAI sees it once it is live.</p></div>
+      <div className="sv-mk-bh"><h1><W s="marketplace.list">List an item</W></h1><p><W s="marketplace.list">Rent it out, sell it, or both. Every studio on CostumeAI sees it once it is live.</W></p></div>
       <div className="sv-mk-lw">
         <div className="sv-mk-lf">
           <form className="sv-mk-form" noValidate onSubmit={(e) => { void submit(e); }} data-testid="market-form">
@@ -903,14 +914,15 @@ function ListForm({ onCancel, onDone }: { onCancel: () => void; onDone: (title: 
               <label className="sv-full sv-mk-ag"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.currentTarget.checked)} data-testid="market-form-agree" /> I own this item and agree to the rental and selling terms.</label>
             </div>
             <div className="sv-mk-fa">
-              <button type="button" className="sv-g" onClick={onCancel}>Cancel</button>
-              <button type="submit" className="sv-mk-cta sv-sm" disabled={busy} data-testid="market-form-submit">LIST IT <span>↘</span></button>
+              <button type="button" className="sv-g" onClick={onCancel}><W s="marketplace.list">Cancel</W></button>
+              <button type="submit" className="sv-mk-cta sv-sm" disabled={busy} data-testid="market-form-submit"><W s="marketplace.list">LIST IT</W> <span>↘</span></button>
             </div>
             <small className="sv-mk-err" role="alert" data-testid="market-form-error">{error ?? ''}</small>
           </form>
         </div>
         <aside className="sv-mk-pv">
-          <small className="sv-mk-pvh">LIVE PREVIEW <em>this is how buyers will see your card</em></small>
+          <small className="sv-mk-pvh"><W s="marketplace.list">LIVE PREVIEW</W> <em><W s="marketplace.list">this is how buyers will see your card</W></em></small>
+
           <div>
             <article className="sv-mk-card sv-pv">
               <div className="sv-mk-im">

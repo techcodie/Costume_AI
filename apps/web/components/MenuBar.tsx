@@ -83,6 +83,7 @@ import { NavIcon } from './NavIcon';
 import { ProposalPickerButton } from './ProposalPicker';
 import { ResearchPanel } from './ResearchPanel';
 import { OPEN_SCRIPTS_EVENT } from './ScriptsTab';
+import { WordsOff } from './site/Words';
 
 interface Place { top: number; left: number; width: number }
 
@@ -375,7 +376,8 @@ export function MenuBar({ active, counts = {}, persona = null, role, scripts = f
     </nav>
     {researching ? (
       <div id="menubar-research-panel" className="menubar__research-panel">
-        <ResearchPanel mode="menu" persona={persona} onClose={() => { setResearching(false); researchButton.current?.focus(); }} />
+        {/* The Research page's words are typed over on that page; here, over any page, the box keeps the design's own. */}
+        <WordsOff><ResearchPanel mode="menu" persona={persona} onClose={() => { setResearching(false); researchButton.current?.focus(); }} /></WordsOff>
       </div>
     ) : null}
     </>

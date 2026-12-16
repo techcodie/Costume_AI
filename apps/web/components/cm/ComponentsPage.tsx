@@ -15,6 +15,11 @@
  * Above the studio's own pictures, for the five subjects that are also sir's
  * CMS groups, the components CostumeAI Studio published there
  * (our-content/PlatformComponents.tsx).
+ *
+ * Its fixed words are sir's to change in Live editing (0228; key "components"),
+ * which opens /components. Every subject draws the same words, so every subject
+ * reads them: a text changed there never reverts when a visitor opens another
+ * subject. The subjects, categories, types and pictures are data, not words.
  */
 import { notFound } from 'next/navigation';
 
@@ -23,9 +28,11 @@ import { ApiUnreachable, NoSession } from '../StatePanels';
 import { StudioIcon } from '../studio/StudioIcon';
 import { GroupClose } from '../studio/GroupClose';
 import { apiFetch, readSession } from '../../lib/proxy';
+import { readPageWords } from '../../lib/site-words-server';
 import type { CmPicture, CmSave, CmShared, CmSubject, CmSubjectSummary } from '../../lib/components-taxonomy';
 import { GROUP_OF_SUBJECT, type PublicComponent } from '../cms/content';
 import { PlatformComponents } from '../our-content/PlatformComponents';
+import { W, WordsProvider } from '../site/Words';
 import { Encyclopedia } from './Encyclopedia';
 
 interface SubjectRead { subject: CmSubject; pictures: CmPicture[]; mine: CmSave[]; shared: CmShared[]; savedTotal: number }
@@ -55,13 +62,15 @@ export async function ComponentsPage({ slug, active, search }: {
     );
   }
   const s = sub.body;
+  const words = await readPageWords('components', search['words'] === 'edit');
   return (
+    <WordsProvider page="components" words={words.words} edit={words.mode === 'edit'} refused={words.mode === 'refused' ? words.reason : null} contents>
     <PageShell active={active} title={s.subject.name} crumb={`Components · ${s.subject.caption}`} bare>
       <div className="sv-abp sv-sup sv-cmp sv-own sv-cm-page" data-testid="cm-page" data-subject={s.subject.slug}>
         <div className="sv-sp-head">
           <span className="sv-sp-logo"><StudioIcon n="gem" s={26} sw={1.6} /></span>
           <div>
-            <div className="sv-cm-bc">Components · Encyclopedia</div>
+            <div className="sv-cm-bc"><W s="components.head">Components · Encyclopedia</W></div>
             <h1 className="sv-sp-title" data-testid="cm-title">{s.subject.name}</h1>
           </div>
           <GroupClose slug="components" className="sv-x sv-sp-x sv-a" testid="cm-close" />
@@ -82,5 +91,6 @@ export async function ComponentsPage({ slug, active, search }: {
         />
       </div>
     </PageShell>
+    </WordsProvider>
   );
 }

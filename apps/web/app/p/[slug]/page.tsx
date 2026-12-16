@@ -17,7 +17,7 @@ import { PageShell } from '../../../components/PageShell';
 import { ApiUnreachable } from '../../../components/StatePanels';
 import { CmsPageView } from '../../../components/site/CmsPageView';
 import { readSitePage } from '../../../lib/site-server';
-import { designedPageOf } from '../../../lib/site-words';
+import { designedHref, designedPageOf } from '../../../lib/site-words';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,7 +31,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function CmsPage({ params }: { params: Promise<{ slug: string }> }): Promise<React.ReactElement> {
   const { slug } = await params;
   const designed = designedPageOf(slug);
-  if (designed !== null) redirect(designed.path);
+  if (designed !== null) redirect(designedHref(designed));
   const read = await readSitePage(slug);
   if (read.state === 'none') notFound();
   if (read.state === 'unread') {

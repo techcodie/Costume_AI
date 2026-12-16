@@ -138,10 +138,13 @@ export function AboutNav({ current, closeTo }: { current: string; closeTo: strin
    */
   const [back, setBack] = useState(closeTo);
   useEffect(() => { setBack(readReturnTo() ?? closeTo); }, [closeTo]);
-  /* His nav sticks to the top of his overlay; here it sticks under the frame's own sticky bars, so it measures them. */
+  /* His nav sticks to the top of his overlay; here it sticks under the frame's own sticky bars, so it measures them.
+     In Live editing the page is fixed over those bars (about.css) and scrolls itself, so there are none above it. */
   useEffect(() => {
     const measure = (): void => {
-      const bars = [...document.querySelectorAll<HTMLElement>('.sv-root .sv-tb.sv-own, .sv-root nav.sv-mrow')]
+      const page = document.querySelector<HTMLElement>('.sv-abp');
+      const covered = page !== null && getComputedStyle(page).position === 'fixed';
+      const bars = covered ? [] : [...document.querySelectorAll<HTMLElement>('.sv-root .sv-tb.sv-own, .sv-root nav.sv-mrow')]
         .filter((el) => getComputedStyle(el).position === 'sticky');
       const bottom = Math.max(0, ...bars.map((el) => el.getBoundingClientRect().bottom));
       document.documentElement.style.setProperty('--about-top', `${Math.round(bottom)}px`);
@@ -161,8 +164,9 @@ export function AboutNav({ current, closeTo }: { current: string; closeTo: strin
       setLit(cur);
     };
     onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    /* Capture: in Live editing the page scrolls inside itself, and an element's scroll never bubbles to the window. */
+    window.addEventListener('scroll', onScroll, { passive: true, capture: true });
+    return () => window.removeEventListener('scroll', onScroll, { capture: true });
   }, [current]);
   return (
     <nav className="sv-ab-nav" aria-label="About us" data-testid="about-nav">

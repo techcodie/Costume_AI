@@ -27,6 +27,7 @@ import { LineArt } from './LineArt';
 import { Monogram } from './Monogram';
 import { NavIcon } from './NavIcon';
 import { OnboardTailor } from './OnboardTailor';
+import { W } from './site/Words';
 import { VendorDirectory } from './VendorDirectory';
 import { hrefFor } from '../lib/entities';
 
@@ -117,11 +118,11 @@ export function TailorLibrary({ assigned }: {
       <div className="tlib__toolbar">
         <div className="tlib__heading">
           <h2 className="tlib__title">
-            Tailor Network{' '}
+            <W s="tailor-network.head">Tailor Network</W>{' '}
             {phase === 'ready' ? <span className="tlib__count" data-testid="tlib-count">{shown.length}</span> : null}
           </h2>
           <p className="tlib__lede">
-            Click any tailor to open their full workspace — profile, clientele, patterns, inventory, budgeting &amp; shipping.
+            <W s="tailor-network.head">Click any tailor to open their full workspace — profile, clientele, patterns, inventory, budgeting &amp; shipping.</W>
           </p>
         </div>
         <label className="tlib__search">
@@ -135,11 +136,11 @@ export function TailorLibrary({ assigned }: {
         </label>
         <div className="tlib__actions">
           <div className="tlib__toggle" role="group" aria-label="View">
-            <button type="button" aria-pressed={view === 'cards'} data-testid="tlib-view-cards" onClick={() => choose('cards')}>Cards</button>
-            <button type="button" aria-pressed={view === 'table'} data-testid="tlib-view-table" onClick={() => choose('table')}>Table</button>
+            <button type="button" aria-pressed={view === 'cards'} data-testid="tlib-view-cards" onClick={() => choose('cards')}><W s="tailor-network.view">Cards</W></button>
+            <button type="button" aria-pressed={view === 'table'} data-testid="tlib-view-table" onClick={() => choose('table')}><W s="tailor-network.view">Table</W></button>
           </div>
           <button type="button" className="button button--ghost button--sm" data-testid="tlib-export" onClick={exportCsv} disabled={phase !== 'ready'}>
-            Export CSV
+            <W s="tailor-network.export">Export CSV</W>
           </button>
           <OnboardTailor onCreated={() => { void load(); }} />
         </div>
@@ -147,8 +148,8 @@ export function TailorLibrary({ assigned }: {
 
       {assigned === null ? null : (
         <p className="tlib__scope" data-testid="tlib-assigned">
-          Tailors on this production — the workshops assigned to a costume here.{' '}
-          <Link href="/vendors">Show every workshop</Link>
+          <W s="tailor-network.assigned">Tailors on this production — the workshops assigned to a costume here.</W>{' '}
+          <Link href="/vendors"><W s="tailor-network.assigned">Show every workshop</W></Link>
         </p>
       )}
 
@@ -202,7 +203,7 @@ export function TailorLibrary({ assigned }: {
                   <button type="button" className={`tlib__compare-toggle${picked ? ' is-on' : ''}`} aria-pressed={picked} disabled={full}
                     title={full ? `Compare up to ${COMPARE_MAX} at a time` : undefined} data-testid="compare-toggle" data-vendor={v.id}
                     onClick={() => toggleCompare(v.id)}>
-                    {picked ? '✓ Comparing' : '+ Compare'}<span className="visually-hidden"> {v.name}</span>
+                    {picked ? <>✓ <W s="tailor-network.compare">Comparing</W></> : <>+ <W s="tailor-network.compare">Compare</W></>}<span className="visually-hidden"> {v.name}</span>
                   </button>
                   <Link href={hrefFor('vendor', v.id)} className="tlib__tile" data-testid="tlib-tile" data-vendor={v.id}>
                     <div className="tlib__hero">
@@ -232,8 +233,8 @@ export function TailorLibrary({ assigned }: {
                       {v.tagline === null ? null : <p className="tlib__tagline">{v.tagline}</p>}
                       {/* preview36's `.tlt-meta`: Active · Done · days, each a figure read from the workshop's orders. */}
                       <p className="tlib__meta pvr-tile__meta" data-testid="tlib-meta">
-                        <span>Active <b>{v.stats.activeOrders}</b></span>
-                        <span>Done <b>{v.stats.deliveredOrders}</b></span>
+                        <span><W s="tailor-network.meta">Active</W> <b>{v.stats.activeOrders}</b></span>
+                        <span><W s="tailor-network.meta">Done</W> <b>{v.stats.deliveredOrders}</b></span>
                         {days === null ? null : <span>{days} day{days === 1 ? '' : 's'}</span>}
                       </p>
                       {v.services.length === 0 ? null : (

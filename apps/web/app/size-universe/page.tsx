@@ -31,11 +31,13 @@ import { PageShell } from '../../components/PageShell';
 import { SizeUniverseCast } from '../../components/SizeUniverseCast';
 import type { SizeChart } from '../../components/cms/content';
 import { StandardSizeCharts } from '../../components/our-content/StandardSizeCharts';
+import { W, WordsProvider } from '../../components/site/Words';
 import { NoSession } from '../../components/StatePanels';
 import { BODY_MEASUREMENTS, KIND_LABEL, KIND_NOTE, type MeasurementKind } from '../../lib/body-measurements';
 import { BODY_TYPES } from '../../lib/body-types';
 import { apiFetch, readSession } from '../../lib/proxy';
 import { SIZE_CATEGORY_NAME, SIZE_TABLES, hasSource, sourceLine } from '../../lib/size-systems';
+import { readPageWords } from '../../lib/site-words-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,25 +52,30 @@ function kindsInUse(): { kind: MeasurementKind; measurements: string[] }[] {
   return out;
 }
 
-export default async function SizeUniverse(): Promise<React.ReactElement> {
+export default async function SizeUniverse({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }): Promise<React.ReactElement> {
+  const sp = await searchParams;
   const session = await readSession();
-  const title = <>Size <em>Universe</em></>;
+  const title = <><W s="size-universe.title">Size</W> <em><W s="size-universe.title">Universe</W></em></>;
   if (session === null) return <PageShell active="size-universe" title={title} crumb="Not signed in"><NoSession /></PageShell>;
   const tables = SIZE_TABLES.filter(hasSource);
-  const standard = await apiFetch<{ charts: Omit<SizeChart, 'updatedBy'>[] }>(session, '/v1/standard-size-charts').catch(() => null);
+  const [standard, words] = await Promise.all([
+    apiFetch<{ charts: Omit<SizeChart, 'updatedBy'>[] }>(session, '/v1/standard-size-charts').catch(() => null),
+    readPageWords('size-universe', sp.words === 'edit'),
+  ]);
   return (
+    <WordsProvider page="size-universe" words={words.words} edit={words.mode === 'edit'} refused={words.mode === 'refused' ? words.reason : null} contents>
     <PageShell active="size-universe" title={title} crumb="Size guides · Body types · Conversions" bare keepCrumbs>
       <TeacherSizeUniverse />
       <div className="suv" data-testid="size-universe" style={{ padding: '0 28px' }}>
         {standard !== null && standard.ok ? <StandardSizeCharts charts={standard.body.charts} /> : (
           <section className="suv__section" data-testid="standard-size-charts-failed">
-            <h2 className="suv__title">Standard size charts</h2>
+            <h2 className="suv__title"><W s="size-universe.standard">Standard size charts</W></h2>
             <p className="prj__note" role="alert">CostumeAI’s standard size charts could not be read. Refresh to try again.</p>
           </section>
         )}
         <section className="suv__section" aria-labelledby="suv-systems" data-testid="size-systems">
-          <h2 className="suv__title" id="suv-systems">Size systems</h2>
-          <p className="suv__line">Conversion tables across India, the UK, the US, the EU and Japan, each with the published standard it comes from named under it.</p>
+          <h2 className="suv__title" id="suv-systems"><W s="size-universe.systems">Size systems</W></h2>
+          <p className="suv__line"><W s="size-universe.systems">Conversion tables across India, the UK, the US, the EU and Japan, each with the published standard it comes from named under it.</W></p>
           {tables.length === 0 ? (
             <p className="prj__note" data-testid="size-systems-none">
               No conversion table is shown yet. A table appears here only once every figure in it has been read from the published
@@ -89,10 +96,10 @@ export default async function SizeUniverse(): Promise<React.ReactElement> {
         </section>
 
         <section className="suv__section" aria-labelledby="suv-shapes" data-testid="body-shapes">
-          <h2 className="suv__title" id="suv-shapes">Body shapes</h2>
-          <p className="suv__line">The body types and the kinds of measurement the fitting tools use, as the app defines them.</p>
-          <h3 className="suv__sub">Body types</h3>
-          <p className="know__hint">Starting points for a fitting, nothing more: nobody’s body is one of them, and every number stays editable.</p>
+          <h2 className="suv__title" id="suv-shapes"><W s="size-universe.shapes">Body shapes</W></h2>
+          <p className="suv__line"><W s="size-universe.shapes">The body types and the kinds of measurement the fitting tools use, as the app defines them.</W></p>
+          <h3 className="suv__sub"><W s="size-universe.shapes">Body types</W></h3>
+          <p className="know__hint"><W s="size-universe.shapes">Starting points for a fitting, nothing more: nobody’s body is one of them, and every number stays editable.</W></p>
           <ul className="suv__cards" data-testid="body-types" data-count={BODY_TYPES.length}>
             {BODY_TYPES.map((t) => (
               <li key={t.id} className="suv__card" data-testid="body-type" data-type={t.id}>
@@ -101,7 +108,7 @@ export default async function SizeUniverse(): Promise<React.ReactElement> {
               </li>
             ))}
           </ul>
-          <h3 className="suv__sub">Kinds of measurement</h3>
+          <h3 className="suv__sub"><W s="size-universe.shapes">Kinds of measurement</W></h3>
           <ul className="suv__cards" data-testid="measurement-kinds">
             {kindsInUse().map((k) => (
               <li key={k.kind} className="suv__card" data-testid="measurement-kind" data-kind={k.kind}>
@@ -114,11 +121,12 @@ export default async function SizeUniverse(): Promise<React.ReactElement> {
         </section>
 
         <section className="suv__section" aria-labelledby="suv-cast" data-testid="size-cast-section">
-          <h2 className="suv__title" id="suv-cast">Your cast’s sizes</h2>
-          <p className="suv__line">Every character’s recorded sizes, from their measurements. Open a character to measure them.</p>
+          <h2 className="suv__title" id="suv-cast"><W s="size-universe.cast">Your cast’s sizes</W></h2>
+          <p className="suv__line"><W s="size-universe.cast">Every character’s recorded sizes, from their measurements. Open a character to measure them.</W></p>
           <SizeUniverseCast />
         </section>
       </div>
     </PageShell>
+    </WordsProvider>
   );
 }

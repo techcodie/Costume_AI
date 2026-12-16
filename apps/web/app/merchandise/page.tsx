@@ -17,8 +17,10 @@ import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { MerchandiseWorkspace } from '../../components/MerchandiseWorkspace';
 import { MerchStudio, type StudioFigures } from '../../components/MerchStudio';
 import { MerchTabs } from '../../components/merch/MerchTabs';
+import { W, WordsProvider } from '../../components/site/Words';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 import { loadProjectTitles } from '../../lib/project-profile';
+import { readPageWords } from '../../lib/site-words-server';
 import type { MerchandiseCollectionListResponse, MoodboardListResponse } from '../../lib/api';
 
 export const dynamic = 'force-dynamic';
@@ -76,17 +78,19 @@ async function loadProjectTitle(session: Awaited<ReturnType<typeof readSession>>
 export default async function MerchandisePage({
   searchParams,
 }: {
-  searchParams: Promise<{ printImage?: string; printLabel?: string }>;
+  searchParams: Promise<{ printImage?: string; printLabel?: string; words?: string | string[] }>;
 }): Promise<React.ReactElement> {
   const session = await readSession();
   const [{ data, unreachable }, projectTitle, params, studio, boards] = await Promise.all([
     loadInitial(), loadProjectTitle(session), searchParams, loadStudio(session), loadBoards(session),
   ]);
+  const words = await readPageWords('merchandise', params.words === 'edit');
 
   return (
+    <WordsProvider page="merchandise" words={words.words} edit={words.mode === 'edit'} refused={words.mode === 'refused' ? words.reason : null} contents>
     <PageShell
       active="merchandise"
-      title={<>Movie <em>Merchandise</em></>}
+      title={<><W s="merchandise.title">Movie</W> <em><W s="merchandise.title">Merchandise</W></em></>}
       crumb={<span data-testid="merchandise-project-crumb">{session === null ? 'Not signed in' : (
               <>
                 <span data-testid="merchandise-project-name">{projectTitle}</span>
@@ -117,5 +121,6 @@ export default async function MerchandisePage({
       </>
     )}
     </PageShell>
+    </WordsProvider>
   );
 }

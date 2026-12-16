@@ -29,8 +29,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 
-import { asBlocks, asTheme, themeStyle, type Block } from '../../../lib/site-blocks';
-import { asWords, designedPageOf, type DesignedPage, type WordsMessage } from '../../../lib/site-words';
+import { CODED_PAGE_OF, asBlocks, asTheme, themeStyle, type Block } from '../../../lib/site-blocks';
+import { asWords, designedHref, designedPageOf, type DesignedPage, type WordsMessage } from '../../../lib/site-words';
 import { CmsBlocks, type SiteRecords } from '../../site/CmsBlocks';
 import { changesLine, holdStill, useLive } from '../../site/LiveBlocks';
 import { send, useRead } from '../api';
@@ -162,6 +162,7 @@ function LiveSite({ page, start, records, onDirty, onSaved }: {
         </div>
       </div>
       <p className={cx('lv-hint')}>Click any text and type. Pictures, and adding, moving or removing sections, are changed in the Page designer; formatted text in the Form editor.</p>
+      <BlockPageWhere page={page} status={status} />
       <div className={cx('lv-stage')}>
         <div className={cx(`lv-site lv-${dev}`)} data-testid="lv-site" data-dev={dev} onClickCapture={holdStill}>
           <div className={cx('pepv')} data-look="" style={themeStyle(asTheme(page.theme)) as CSSProperties}>
@@ -171,6 +172,23 @@ function LiveSite({ page, start, records, onDirty, onSaved }: {
         </div>
       </div>
     </>
+  );
+}
+
+/**
+ * Where a block page shows on the site, said above it: it is not one of the pages the app draws (those open as
+ * themselves), so it is either the text of a coded page (the legal pages) or a page of its own at /p/<address>,
+ * which the site links to only once a menu does. Without this, its starter words read as the site's own page.
+ */
+function BlockPageWhere({ page, status }: { page: PageFull; status: string }): React.ReactElement {
+  const slug = page.slug.replace(/^\//, '');
+  const coded = CODED_PAGE_OF[slug];
+  return (
+    <div className={cx('card')} data-testid="lv-where" data-where={coded === undefined ? 'own' : 'coded'}>
+      <Note>{coded === undefined
+        ? `The site has no page of its own for ${page.title}. This page is written here: once published it is at /p/${slug}, and visitors find it when a menu links to it (Site ▸ Menus and pages).${status === 'Published' ? ' It is published.' : ''}`
+        : `These are the words of ${coded} on the site. Until this page is published, ${coded} says it is being prepared.${status === 'Published' ? ' It is published.' : ''}`}</Note>
+    </div>
   );
 }
 
@@ -246,7 +264,7 @@ function DesignedLive({ title, designed, onDirty, onSaved }: {
       <div className={cx('lv-top')}>
         <div className={cx('lv-row')}>
           <b style={{ font: '700 16px var(--cms-fh)', letterSpacing: '.05em', textTransform: 'uppercase' }} data-testid="lv-title">{title}</b>
-          <small className={cx('sub')} data-testid="lv-path">{designed.path}</small>
+          <small className={cx('sub')} data-testid="lv-path">{designedHref(designed)}</small>
           <div className={cx('seg')} role="group" aria-label="Screen size">
             {([['d', 'Desktop'], ['t', 'Tablet'], ['m', 'Mobile']] as const).map(([k, name]) => (
               <button key={k} type="button" className={dev === k ? cx('on') : undefined} aria-pressed={dev === k} onClick={() => setDev(k)} data-testid={`lv-dev-${k}`}>{name}</button>
@@ -258,11 +276,14 @@ function DesignedLive({ title, designed, onDirty, onSaved }: {
           <Btn c="g sm" onClick={() => tell({ type: 'cms-words:discard' })} disabled={!ready || !changed} testId="lv-discard">Discard</Btn>
           <Btn c="g sm" onClick={() => save('Draft')} disabled={!ready || busy} testId="lv-draft">Save draft</Btn>
           <Btn c="vi sm" onClick={() => save('Published')} disabled={!ready || busy} testId="lv-publish">Publish</Btn>
-          <a className={cx('btn g sm')} href={designed.path} target="_blank" rel="noopener" data-testid="lv-open">Open the page</a>
+          <a className={cx('btn g sm')} href={designedHref(designed)} target="_blank" rel="noopener" data-testid="lv-open">Open the page</a>
         </div>
       </div>
       <p className={cx('lv-hint')} data-testid="lv-designed-hint">
-        This is the page itself, in its design. Click any text and type; Enter finishes a text. Links do not open while you edit.
+        This is the page itself, in its design. Click a text with a dotted outline and type; Enter finishes a text. Links do not open while you edit.
+        {designed.anchor === undefined ? '' : ` It opens at its section of ${designed.title}; the words are ${designed.title}’s, saved with that page.`}
+        {' Listings, people, prices and counts are the app’s own records, not the page’s words: they change where they are kept.'}
+        {designed.note === undefined ? '' : ` ${designed.note}`}
         {hasDraft ? ' A saved draft is shown here; visitors see the published words until you publish.' : ''}
         {publishedCount > 0 ? ` ${publishedCount === 1 ? '1 text has' : `${publishedCount} texts have`} published words of their own.` : ''}
         {(state?.orphans ?? 0) > 0 ? ` ${state?.orphans === 1 ? '1 saved text is' : `${state?.orphans ?? 0} saved texts are`} no longer on the page, because the design’s words for it changed; it is kept, not shown.` : ''}
@@ -271,7 +292,7 @@ function DesignedLive({ title, designed, onDirty, onSaved }: {
       {stored.state === 'refused' ? <div className={cx('card')}><Note>{stored.error}</Note></div> : null}
       <div className={cx('lv-stage')}>
         <div className={cx(`lv-site lv-${dev}`)} data-testid="lv-site" data-dev={dev} data-designed={designed.key}>
-          <iframe ref={frame} src={`${designed.path}?words=edit`} title={`${title}, as visitors see it, with its texts ready to type in`}
+          <iframe ref={frame} src={designedHref(designed, '?words=edit')} title={`${title}, as visitors see it, with its texts ready to type in`}
             style={{ display: 'block', width: '100%', height: 'max(560px, calc(100vh - 250px))', border: 0 }} data-testid="lv-frame" />
         </div>
       </div>

@@ -24,6 +24,7 @@ import { useEffect, useRef, useState } from 'react';
 import { money } from '../lib/money';
 import { KIND_LABEL, type Catalogue, type TailorVendor } from '../lib/tailors';
 import { Monogram } from './Monogram';
+import { W } from './site/Words';
 import { hrefFor } from '../lib/entities';
 
 export const COMPARE_MAX = 3;
@@ -124,9 +125,9 @@ export function CompareBar({ picked, onRemove, onClear, onOpen }: {
           </li>
         ))}
       </ul>
-      <button type="button" className="button button--ghost button--sm" data-testid="compare-clear" onClick={onClear}>Clear</button>
+      <button type="button" className="button button--ghost button--sm" data-testid="compare-clear" onClick={onClear}><W s="tailor-network.compare">Clear</W></button>
       <button type="button" className="button button--sm" data-testid="compare-open" disabled={picked.length < 2} onClick={onOpen}>
-        {picked.length < 2 ? 'Pick one more to compare' : 'Compare side by side →'}
+        {picked.length < 2 ? 'Pick one more to compare' : <W s="tailor-network.compare">Compare side by side →</W>}
       </button>
     </div>
   );
@@ -165,8 +166,8 @@ export function CompareDialog({ vendors, covers, onClose }: {
     <div className="tcat__lightbox" data-testid="compare-backdrop" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="tlib__compare" role="dialog" aria-modal="true" aria-labelledby="compare-title" data-testid="compare-dialog">
         <div className="tlib__compare-head">
-          <h3 id="compare-title">Side by side</h3>
-          <p className="tsend__hint">Your team&rsquo;s own figures from orders and reviews, and each workshop&rsquo;s catalogue as recorded.</p>
+          <h3 id="compare-title"><W s="tailor-network.side">Side by side</W></h3>
+          <p className="tsend__hint"><W s="tailor-network.side">Your team&rsquo;s own figures from orders and reviews, and each workshop&rsquo;s catalogue as recorded.</W></p>
           <button ref={close} type="button" className="tcat__lb-close" data-testid="compare-close" onClick={onClose}>
             <span aria-hidden="true">×</span><span className="visually-hidden">Close</span>
           </button>
@@ -207,8 +208,8 @@ export function CompareDialog({ vendors, covers, onClose }: {
                 {vendors.map((v) => (
                   <td key={v.id} data-vendor={v.id} data-name={v.name}>
                     <span className="tlib__compare-acts">
-                      <Link className="button button--ghost button--sm" href={hrefFor('vendor', v.id)}>Open profile</Link>
-                      <Link className="button button--sm" href={`/tailor-requests?vendorId=${v.id}&new=1`}>New request</Link>
+                      <Link className="button button--ghost button--sm" href={hrefFor('vendor', v.id)}><W s="tailor-network.side">Open profile</W></Link>
+                      <Link className="button button--sm" href={`/tailor-requests?vendorId=${v.id}&new=1`}><W s="tailor-network.side">New request</W></Link>
                     </span>
                   </td>
                 ))}

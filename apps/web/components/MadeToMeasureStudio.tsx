@@ -31,6 +31,7 @@ import {
   type Client, type Fit, type MeasureDef, type Part, type Profile, type StepId, type Unit,
 } from '../lib/made-to-measure';
 import { ServerImage } from './ServerMedia';
+import { W } from './site/Words';
 import { TOAST_EVENT } from './Toast';
 
 const MAX_REFS = 12;
@@ -109,13 +110,13 @@ function Board({ clients, onOpen, onAdd }: { clients: Client[]; onOpen: (id: str
   return (
     <>
       <div className="mtm__bar">
-        <b>Made to measure</b>
-        <span>Pick a client to take measurements, or add a new one.</span>
-        <button type="button" className="mtm__btn is-pri" onClick={onAdd} data-testid="mtm-add">+ Add client</button>
+        <b><W s="made-to-measure.bar">Made to measure</W></b>
+        <span><W s="made-to-measure.bar">Pick a client to take measurements, or add a new one.</W></span>
+        <button type="button" className="mtm__btn is-pri" onClick={onAdd} data-testid="mtm-add"><W s="made-to-measure.bar">+ Add client</W></button>
       </div>
       <section className="mtm__panel" aria-labelledby="mtm-board-title" data-testid="mtm-board">
-        <h2 className="mtm__panel-title" id="mtm-board-title">Made to Measure Board</h2>
-        <p className="mtm__sub">Client profiles with measurements, references, timeline and budget.</p>
+        <h2 className="mtm__panel-title" id="mtm-board-title"><W s="made-to-measure.board">Made to Measure Board</W></h2>
+        <p className="mtm__sub"><W s="made-to-measure.board">Client profiles with measurements, references, timeline and budget.</W></p>
         <ul className="mtm__cards">
           {clients.map((c, i) => {
             const p = c.profile ?? emptyProfile();
@@ -146,7 +147,7 @@ function Board({ clients, onOpen, onAdd }: { clients: Client[]; onOpen: (id: str
           })}
           <li>
             <button type="button" className="mtm__add" onClick={onAdd} data-testid="mtm-add-tile">
-              <span><span className="mtm__plus" aria-hidden="true">+</span><b>Add client</b><span className="mtm__add-line" style={{ display: 'block' }}>Name, photo, gender and a small note</span></span>
+              <span><span className="mtm__plus" aria-hidden="true">+</span><b><W s="made-to-measure.board">Add client</W></b><span className="mtm__add-line" style={{ display: 'block' }}><W s="made-to-measure.board">Name, photo, gender and a small note</W></span></span>
             </button>
           </li>
         </ul>
@@ -202,14 +203,14 @@ function ClientModal({ state, onClose, onSaved, onRemoved }: {
     <div className="mtm__ov" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="mtm__md" role="dialog" aria-modal="true" aria-labelledby="mtm-modal-title" data-testid="mtm-client-modal">
         <h3 className="mtm__md-title" id="mtm-modal-title">{m.id === undefined ? 'Add client' : 'Edit client'}</h3>
-        <p className="mtm__sub">Name, photo, gender and a small note for the profile card.</p>
+        <p className="mtm__sub"><W s="made-to-measure.client">Name, photo, gender and a small note for the profile card.</W></p>
         <div className="mtm__pup">
           <span className="mtm__avatar is-big" style={colours(m.colour)} aria-hidden="true">
             {m.photoFileId === null ? initials2(m.name) : <ServerImage fileId={m.photoFileId} alt="" quiet />}
           </span>
           <div>
             <label className="mtm__btn">
-              Upload photo
+              <W s="made-to-measure.client">Upload photo</W>
               <input type="file" accept="image/png,image/jpeg,image/webp" className="visually-hidden" data-testid="mtm-client-photo" onChange={(e) => {
                 const f = e.target.files?.[0];
                 e.target.value = '';
@@ -221,7 +222,7 @@ function ClientModal({ state, onClose, onSaved, onRemoved }: {
                 });
               }} />
             </label>
-            {m.photoFileId === null ? null : <> <button type="button" className="mtm__btn is-ghost" onClick={() => setM({ ...m, photoFileId: null })}>Remove</button></>}
+            {m.photoFileId === null ? null : <> <button type="button" className="mtm__btn is-ghost" onClick={() => setM({ ...m, photoFileId: null })}><W s="made-to-measure.client">Remove</W></button></>}
           </div>
         </div>
         <label className="mtm__f" htmlFor="mtm-name">Client name</label>
@@ -254,7 +255,7 @@ function ClientModal({ state, onClose, onSaved, onRemoved }: {
             }}>{armed ? 'Click again to confirm' : 'Remove client'}</button>
           )}</div>
           <div className="mtm__sp" />
-          <button type="button" className="mtm__btn" onClick={onClose}>Cancel</button>
+          <button type="button" className="mtm__btn" onClick={onClose}><W s="made-to-measure.client">Cancel</W></button>
           <button type="button" className="mtm__btn is-pri" disabled={busy} onClick={() => { void save(); }} data-testid="mtm-client-save">{m.id === undefined ? 'Add client' : 'Save'}</button>
         </div>
       </div>
@@ -322,7 +323,7 @@ function ClientView({ client, colour, step, onStep: setStep, onBack, onEdit, onC
   return (
     <div data-testid="mtm-client" data-client={client.id}>
       <div className="mtm__crumb">
-        <button type="button" className="mtm__btn" data-testid="mtm-back" onClick={() => { void saver.flush().then(onBack); }}>← All clients</button>
+        <button type="button" className="mtm__btn" data-testid="mtm-back" onClick={() => { void saver.flush().then(onBack); }}><W s="made-to-measure.open">← All clients</W></button>
         <span className="mtm__avatar" style={colours(colour)} aria-hidden="true">
           {profile.photoFileId === null ? initials2(client.name) : <ServerImage fileId={profile.photoFileId} alt="" quiet />}
         </span>
@@ -337,7 +338,7 @@ function ClientView({ client, colour, step, onStep: setStep, onBack, onEdit, onC
               onClick={() => change({ ...profile, unit: u })} data-testid="mtm-unit" data-unit={u}>{u === 'cm' ? 'cm' : 'inches'}</button>
           ))}
         </div>
-        <button type="button" className="mtm__btn" data-testid="mtm-edit" onClick={() => { void saver.flush().then(() => onEdit(profile)); }}>Edit profile</button>
+        <button type="button" className="mtm__btn" data-testid="mtm-edit" onClick={() => { void saver.flush().then(() => onEdit(profile)); }}><W s="made-to-measure.open">Edit profile</W></button>
       </div>
 
       <nav className="mtm__stepper" aria-label="Steps" data-testid="mtm-stepper">
@@ -363,10 +364,10 @@ function ClientView({ client, colour, step, onStep: setStep, onBack, onEdit, onC
                   : id === 'design' ? <DesignStep profile={profile} onChange={change} goto={goto} />
                     : <ReviewStep client={client} profile={profile} refCount={refCount} goto={goto} />}
           <div className="mtm__nav">
-            <button type="button" className="mtm__btn" disabled={step === 0} onClick={() => goto(step - 1)} data-testid="mtm-prev">← Back</button>
+            <button type="button" className="mtm__btn" disabled={step === 0} onClick={() => goto(step - 1)} data-testid="mtm-prev"><W s="made-to-measure.open">← Back</W></button>
             {step === STEPS.length - 1 ? (
               <button type="button" className="mtm__btn is-red" data-testid="mtm-finish" onClick={() => { void saver.flush().then(async () => { toast(`Saved to ${client.name}`); await onBack(); }); }}>
-                Save &amp; back to clients
+                <W s="made-to-measure.open">Save &amp; back to clients</W>
               </button>
             ) : (
               <button type="button" className="mtm__btn is-pri" onClick={() => goto(step + 1)} data-testid="mtm-next">Next: {STEPS[step + 1]?.label} →</button>
@@ -424,9 +425,9 @@ function MeasureStep({ part, profile, onChange, onFocusLine }: { part: Part; pro
   return (
     <>
       <h2 className="mtm__h2">{part === 'top' ? 'Top' : 'Bottom'}</h2>
-      <p className="mtm__lead">{part === 'top' ? 'Choose the garment first, then take shoulders, chest, waist and sleeves.' : 'Choose the garment first, then take the waist. Add the rest if the garment needs them.'}</p>
+      <p className="mtm__lead">{part === 'top' ? <W s="made-to-measure.top">Choose the garment first, then take shoulders, chest, waist and sleeves.</W> : <W s="made-to-measure.bottom">Choose the garment first, then take the waist. Add the rest if the garment needs them.</W>}</p>
       <div className="mtm__gblock">
-        <p className="mtm__gh">{part === 'top' ? 'What are we making for the top?' : 'What are we making for the bottom?'}<span>Pick one or more{profile.gender === null ? '' : ` · suggestions for ${profile.gender}`}</span></p>
+        <p className="mtm__gh">{part === 'top' ? <W s="made-to-measure.top">What are we making for the top?</W> : <W s="made-to-measure.bottom">What are we making for the bottom?</W>}<span><W s="made-to-measure.garments">Pick one or more</W>{profile.gender === null ? '' : ` · suggestions for ${profile.gender}`}</span></p>
         <div className="mtm__chips">
           {garmentChoices(profile, part).map((g) => {
             const on = chosen.includes(g);
@@ -445,12 +446,12 @@ function MeasureStep({ part, profile, onChange, onFocusLine }: { part: Part; pro
         <div className="mtm__gadd">
           <input className="mtm__in" maxLength={30} placeholder="Add your own, e.g. Poncho" aria-label={`Add your own ${part} garment`} value={own}
             onChange={(e) => setOwn(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} data-testid="mtm-garment-own" data-part={part} />
-          <button type="button" className="mtm__btn" onClick={add} data-testid="mtm-garment-add" data-part={part}>+ Add</button>
+          <button type="button" className="mtm__btn" onClick={add} data-testid="mtm-garment-add" data-part={part}><W s="made-to-measure.garments">+ Add</W></button>
         </div>
       </div>
-      <h3 className="mtm__mgroup">Measurements</h3>
+      <h3 className="mtm__mgroup"><W s="made-to-measure.measures">Measurements</W></h3>
       {core.map((d) => <MeasureRow key={d.k} part={part} d={d} unit={profile.unit} value={profile.measurements[part][d.k] ?? null} onValue={(cm) => setMeasure(d.k, cm)} onFocusLine={onFocusLine} />)}
-      {extra.length === 0 ? null : <h3 className="mtm__mgroup">Optional extras</h3>}
+      {extra.length === 0 ? null : <h3 className="mtm__mgroup"><W s="made-to-measure.measures">Optional extras</W></h3>}
       {extra.map((d) => <MeasureRow key={d.k} part={part} d={d} unit={profile.unit} value={profile.measurements[part][d.k] ?? null} onValue={(cm) => setMeasure(d.k, cm)} onFocusLine={onFocusLine} />)}
     </>
   );
@@ -532,17 +533,17 @@ function RefsStep({ client, onCount }: { client: Client; onCount: (n: number) =>
 
   return (
     <>
-      <h2 className="mtm__h2">Reference images</h2>
-      <p className="mtm__lead">Inspirations, silhouettes, fabric swatches. Upload your own or pull from your moodboards. Tap an image to preview it.</p>
+      <h2 className="mtm__h2"><W s="made-to-measure.refs">Reference images</W></h2>
+      <p className="mtm__lead"><W s="made-to-measure.refs">Inspirations, silhouettes, fabric swatches. Upload your own or pull from your moodboards. Tap an image to preview it.</W></p>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
-        <button type="button" className="mtm__btn is-pri" onClick={() => setPicker(true)} data-testid="mtm-from-boards">+ From moodboards</button>
+        <button type="button" className="mtm__btn is-pri" onClick={() => setPicker(true)} data-testid="mtm-from-boards"><W s="made-to-measure.refs">+ From moodboards</W></button>
       </div>
       <label className={`mtm__drop${over ? ' is-over' : ''}`}
         onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
         onDrop={(e) => { e.preventDefault(); setOver(false); void addFiles(e.dataTransfer.files); }}>
         <input type="file" accept="image/png,image/jpeg,image/webp" multiple className="visually-hidden" disabled={busy} data-testid="mtm-ref-upload"
           onChange={(e) => { const fs = e.target.files; if (fs !== null) void addFiles([...fs]); e.target.value = ''; }} />
-        <b>{busy ? 'Uploading…' : 'Drop images here or tap to upload'}</b>JPG or PNG, up to 12 images
+        <b>{busy ? 'Uploading…' : <W s="made-to-measure.refs">Drop images here or tap to upload</W>}</b>JPG or PNG, up to 12 images
       </label>
       {refs === null ? <p className="mtm__muted" aria-live="polite">Reading the references…</p> : (
         <ul className="mtm__refs">
@@ -561,7 +562,7 @@ function RefsStep({ client, onCount }: { client: Client; onCount: (n: number) =>
       )}
       {old.length === 0 ? null : (
         <div className="mtm__old" data-testid="mtm-old-refs">
-          <h3 className="mtm__mgroup">Kept before this page changed</h3>
+          <h3 className="mtm__mgroup"><W s="made-to-measure.refs">Kept before this page changed</W></h3>
           <ul className="mtm__refs">
             {old.map((o) => (
               <li key={o.id} className="mtm__ref">
@@ -581,9 +582,9 @@ function RefsStep({ client, onCount }: { client: Client; onCount: (n: number) =>
           media={(i) => <ServerImage fileId={refs[i]?.fileId ?? ''} alt={refs[i]?.caption ?? 'Reference image'} />}
           info={(i) => (
             <>
-              <h4>Reference</h4>
+              <h4><W s="made-to-measure.preview">Reference</W></h4>
               <div className="mtm__lb-cap">{refs[i]?.caption ?? 'No caption'}</div>
-              <p className="mtm__sub" style={{ marginTop: 8 }}>Edit the caption in the References step.</p>
+              <p className="mtm__sub" style={{ marginTop: 8 }}><W s="made-to-measure.preview">Edit the caption in the References step.</W></p>
             </>
           )} />
       )}
@@ -630,7 +631,7 @@ function Picker({ client, refs, onClose, onChanged }: { client: Client; refs: Re
   return (
     <div className="mtm__ov" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="mtm__md is-wide" role="dialog" aria-modal="true" aria-labelledby="mtm-picker-title" data-testid="mtm-picker">
-        <h3 className="mtm__md-title" id="mtm-picker-title">Add from moodboards</h3>
+        <h3 className="mtm__md-title" id="mtm-picker-title"><W s="made-to-measure.picker">Add from moodboards</W></h3>
         <p className="mtm__sub">Tap images to add or remove them as references for {client.name}.</p>
         <div className="mtm__tabs" role="group" aria-label="Which pictures">
           <button type="button" className={`mtm__fp${tab === 'tagged' ? ' is-on' : ''}`} aria-pressed={tab === 'tagged'} onClick={() => setTab('tagged')} data-testid="mtm-picker-tab" data-tab="tagged">Tagged to {client.name} ({tagged.length})</button>
@@ -653,7 +654,7 @@ function Picker({ client, refs, onClose, onChanged }: { client: Client; refs: Re
           </div>
         )}
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 18 }}>
-          <button type="button" className="mtm__btn is-pri" onClick={onClose} data-testid="mtm-picker-done">Done</button>
+          <button type="button" className="mtm__btn is-pri" onClick={onClose} data-testid="mtm-picker-done"><W s="made-to-measure.picker">Done</W></button>
         </div>
       </div>
     </div>
@@ -693,9 +694,9 @@ function TimeStep({ profile, onChange }: { profile: Profile; onChange: (p: Profi
   return (
     <>
       <h2 className="mtm__h2">Timeline</h2>
-      <p className="mtm__lead">Set the delivery date and plan backwards, or fill each milestone yourself.</p>
+      <p className="mtm__lead"><W s="made-to-measure.time">Set the delivery date and plan backwards, or fill each milestone yourself.</W></p>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
-        <button type="button" className="mtm__btn" onClick={() => { onChange({ ...profile, timeline: planBack(profile) }); toast('Milestones planned'); }} data-testid="mtm-plan">Plan backwards from delivery</button>
+        <button type="button" className="mtm__btn" onClick={() => { onChange({ ...profile, timeline: planBack(profile) }); toast('Milestones planned'); }} data-testid="mtm-plan"><W s="made-to-measure.time">Plan backwards from delivery</W></button>
         <span className="mtm__sub" style={{ margin: 0 }}>Uses 30 days if no delivery date is set.</span>
       </div>
       <ol className="mtm__tl">
@@ -725,12 +726,12 @@ function BudgetStep({ profile, onChange }: { profile: Profile; onChange: (p: Pro
   return (
     <>
       <h2 className="mtm__h2">Budget</h2>
-      <p className="mtm__lead">Estimate the cost for this client. Amounts are in rupees.</p>
+      <p className="mtm__lead"><W s="made-to-measure.budget">Estimate the cost for this client. Amounts are in rupees.</W></p>
       <label className="mtm__f" htmlFor="mtm-cap">Client budget cap (optional)</label>
       <div className="mtm__cur" style={{ maxWidth: 220 }}>
         <NumberField id="mtm-cap" min={0} placeholder="0" value={b.cap} onValue={(v) => onChange({ ...profile, budget: { ...b, cap: v === null ? null : Math.max(0, v) } })} data-testid="mtm-cap" />
       </div>
-      <h3 className="mtm__mgroup">Cost breakdown</h3>
+      <h3 className="mtm__mgroup"><W s="made-to-measure.budget">Cost breakdown</W></h3>
       {COST_LINES.map((l) => (
         <div key={l.k} className="mtm__bi">
           <label className="mtm__bi-l" htmlFor={`mtm-cost-${l.k}`}>{l.label}</label>
@@ -764,12 +765,12 @@ function DesignStep({ profile, onChange, goto }: { profile: Profile; onChange: (
   return (
     <>
       <h2 className="mtm__h2">Design brief</h2>
-      <p className="mtm__lead">What the look is about. Garments are picked in the Top and Bottom steps.</p>
-      <p className="mtm__gh">Garments</p>
+      <p className="mtm__lead"><W s="made-to-measure.design">What the look is about. Garments are picked in the Top and Bottom steps.</W></p>
+      <p className="mtm__gh"><W s="made-to-measure.design">Garments</W></p>
       <div className="mtm__chips">
         {g.length > 0 ? g.map((v) => <span key={v} className="mtm__tg is-big" style={pastel(v) as React.CSSProperties}>{v}</span>) : <span className="mtm__muted">None picked yet.</span>}
-        <button type="button" className="mtm__btn is-sm" onClick={() => goto(0)} data-testid="mtm-goto" data-step="top">Choose top</button>
-        <button type="button" className="mtm__btn is-sm" onClick={() => goto(1)} data-testid="mtm-goto" data-step="bottom">Choose bottom</button>
+        <button type="button" className="mtm__btn is-sm" onClick={() => goto(0)} data-testid="mtm-goto" data-step="top"><W s="made-to-measure.design">Choose top</W></button>
+        <button type="button" className="mtm__btn is-sm" onClick={() => goto(1)} data-testid="mtm-goto" data-step="bottom"><W s="made-to-measure.design">Choose bottom</W></button>
       </div>
       <span className="mtm__f" id="mtm-fit">Fit</span>
       <div className="mtm__chips" role="group" aria-labelledby="mtm-fit">
@@ -867,12 +868,12 @@ function ReviewStep({ client, profile, refCount, goto }: { client: Client; profi
         <button type="button" className="mtm__btn" data-testid="mtm-copy" onClick={() => {
           const text = sheetText(client.name, profile, refCount);
           void navigator.clipboard.writeText(text).then(() => toast('Measurement sheet copied'), () => toast('Copy was blocked here'));
-        }}>Copy measurement sheet</button>
+        }}><W s="made-to-measure.review">Copy measurement sheet</W></button>
       </div>
       {lightbox === null || refs.length === 0 ? null : (
         <Lightbox count={refs.length} index={Math.min(lightbox, refs.length - 1)} onIndex={setLightbox} onClose={() => setLightbox(null)}
           media={(i) => <ServerImage fileId={refs[i]?.fileId ?? ''} alt={refs[i]?.caption ?? 'Reference image'} />}
-          info={(i) => <><h4>Reference</h4><div className="mtm__lb-cap">{refs[i]?.caption ?? 'No caption'}</div><p className="mtm__sub" style={{ marginTop: 8 }}>Edit the caption in the References step.</p></>} />
+          info={(i) => <><h4><W s="made-to-measure.preview">Reference</W></h4><div className="mtm__lb-cap">{refs[i]?.caption ?? 'No caption'}</div><p className="mtm__sub" style={{ marginTop: 8 }}><W s="made-to-measure.preview">Edit the caption in the References step.</W></p></>} />
       )}
     </>
   );

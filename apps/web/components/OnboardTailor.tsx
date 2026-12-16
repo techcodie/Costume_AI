@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { KIND_LABEL } from '../lib/tailors';
+import { W } from './site/Words';
 
 const KINDS = ['tailor', 'fabric', 'rental', 'embroidery', 'raw_material', 'factory', 'dyer', 'other'] as const;
 
@@ -69,7 +70,7 @@ export function OnboardTailor({ onCreated, label = '+ Onboard Tailor' }: {
         onClose={() => setIsOpen(false)}>
         {isOpen ? (
         <form className="tlib__form" onSubmit={(e) => { void submit(e); }}>
-          <h2 id="onboard-title" className="tlib__dialog-title">Onboard a workshop</h2>
+          <h2 id="onboard-title" className="tlib__dialog-title"><W s="tailor-network.onboard">Onboard a workshop</W></h2>
           <label className="phx__label" htmlFor="ob-name">Name</label>
           <input id="ob-name" className="phx__input" data-testid="ob-name" value={form.name} maxLength={200} onChange={set('name')} autoFocus />
           <div className="tlib__form-row">
@@ -100,9 +101,9 @@ export function OnboardTailor({ onCreated, label = '+ Onboard Tailor' }: {
           </div>
           {error === null ? null : <p className="tlib__error" role="alert" data-testid="ob-error">{error}</p>}
           <div className="tlib__dialog-actions">
-            <button type="button" className="button button--ghost button--sm" onClick={() => ref.current?.close()}>Cancel</button>
+            <button type="button" className="button button--ghost button--sm" onClick={() => ref.current?.close()}><W s="tailor-network.onboard">Cancel</W></button>
             <button type="submit" className="button button--sm" data-testid="ob-create" disabled={busy}>
-              {busy ? 'Adding…' : 'Add workshop'}
+              {busy ? 'Adding…' : <W s="tailor-network.onboard">Add workshop</W>}
             </button>
           </div>
         </form>

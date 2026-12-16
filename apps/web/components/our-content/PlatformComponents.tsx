@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { CARD_FRAME, ContentCard } from '../cms/cards';
 import type { PublicComponent } from '../cms/content';
 import { cx } from '../cms/format';
+import { W } from '../site/Words';
 
 export function PlatformComponents({ group, initial }: { group: string; initial: readonly PublicComponent[] }): React.ReactElement | null {
   const [items, setItems] = useState(initial);
@@ -29,7 +30,7 @@ export function PlatformComponents({ group, initial }: { group: string; initial:
   return (
     <section className="sv-cm-m" data-testid="platform-components" data-group={group} style={{ paddingBottom: 0 }}>
       <div className="sv-cm-bar">
-        <div><h3>From CostumeAI Studio</h3><small>{group} the platform keeps for everyone, beside your studio’s own pictures below.</small></div>
+        <div><h3><W s="components.platform">From CostumeAI Studio</W></h3><small>{group} the platform keeps for everyone, beside your studio’s own pictures below.</small></div>
       </div>
       {error === null ? null : <p className="sv-cm-note" role="status">{error}</p>}
       <div className={cx('cgrid')} style={CARD_FRAME}>
