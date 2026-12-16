@@ -358,3 +358,7 @@
 
 /* Live editing (0228): the page opened in its frame to type in fills the frame, over the studio around it. */
 .sv-abp:has([data-w-edit]) { position: fixed; inset: 0; z-index: 2147483000; }
+/* There the page covers the frame's bars, so its nav sticks at the very top (not under bars it hides), and an anchor
+   (#faq, #contact) lands just below the nav. */
+.sv-root .sv-abp:has([data-w-edit]) .sv-ab-nav { top: 0; }
+.sv-abp:has([data-w-edit]) [id] { scroll-margin-top: 56px; }

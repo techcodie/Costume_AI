@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { INNOVATIONS } from '../lib/about';
-import { asWords, designedPageOf, textKey } from '../lib/site-words';
+import { DESIGNED_PAGES, WORDS_PAGES, asWords, designedHref, designedPageOf, textKey } from '../lib/site-words';
 
 /* 0228's app.site_words_check and routes/cms-live.ts readWords: the shape of a key. */
 const DB_KEY = /^[a-z0-9][a-z0-9._-]{0,119}$/;
@@ -70,5 +70,25 @@ describe('the designed pages', () => {
     expect(designedPageOf('home')?.path).toBe('/about');
     expect(designedPageOf('terms')).toBeNull();
     expect(designedPageOf('fitting-notes')).toBeNull();
+  });
+
+  it('open the page the app draws, at the section a CMS page names inside another', () => {
+    expect(designedPageOf('shop')?.path).toBe('/shop');
+    expect(designedPageOf('/community')?.path).toBe('/graphic-designers');
+    const faq = designedPageOf('faq');
+    expect(faq?.key).toBe('about-us');
+    expect(faq === null ? 'none' : designedHref(faq, '?words=edit')).toBe('/about/us?words=edit#faq');
+    const shop = designedPageOf('shop');
+    expect(shop === null ? 'none' : designedHref(shop)).toBe('/shop');
+  });
+
+  it('keep words only under keys the API accepts, and the API accepts no others', () => {
+    // The API's list is its own source (apps/api/src/routes/cms-live.ts); two lists that drift save words nobody reads.
+    const src = readFileSync(join(__dirname, '../../api/src/routes/cms-live.ts'), 'utf8');
+    const block = /DESIGNED_PAGES: ReadonlySet<string> = new Set\(\[([\s\S]*?)\]\)/.exec(src)?.[1] ?? '';
+    const api = [...block.matchAll(/'([a-z0-9-]+)'/g)].map((m) => m[1] ?? '').sort();
+    expect(api.length).toBeGreaterThan(2);
+    expect(api).toEqual([...WORDS_PAGES]);
+    for (const d of Object.values(DESIGNED_PAGES)) expect(d.key).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
   });
 });

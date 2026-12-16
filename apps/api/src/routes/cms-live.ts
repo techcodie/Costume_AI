@@ -31,7 +31,11 @@ import { cms, cmsJson, isReply } from './cms.js';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The pages the app draws in sir's design, whose texts Live editing changes (apps/web/lib/site-words.ts DESIGNED_PAGES). */
-export const DESIGNED_PAGES: ReadonlySet<string> = new Set(['home', 'about-us', 'innovations']);
+export const DESIGNED_PAGES: ReadonlySet<string> = new Set([
+  'home', 'about-us', 'innovations', 'design-studio', 'merchandise', 'freelance-gigs', 'pricing', 'tailor-network',
+  'size-universe', 'measurements', 'components', 'costume-ai-research', 'shop', 'marketplace', 'community', 'consult-us',
+  'made-to-measure',
+]);
 const WORD_KEY = /^[a-z0-9][a-z0-9._-]{0,119}$/;
 
 /**
