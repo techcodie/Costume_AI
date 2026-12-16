@@ -12,6 +12,7 @@ import { useEffect } from 'react';
 
 import { LawIcon } from './LawIcon';
 import { useLawLibrary } from './LawProvider';
+import { ReaderTerm } from './ReaderTerm';
 
 export function ChapterReader({ code, term, onClose }: { code: string; term: string | null; onClose: () => void }): React.ReactElement {
   const library = useLawLibrary();
@@ -41,6 +42,7 @@ export function ChapterReader({ code, term, onClose }: { code: string; term: str
               <h2>{chapter.title}</h2>
             </>
           )}
+          {term === null ? null : <ReaderTerm term={term} />}
         </div>
       </div>
     </aside>
