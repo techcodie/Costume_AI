@@ -41,3 +41,6 @@
 .cms-root .cms-rt-ed h3 { margin: 0 0 6px; font: 700 14px/1.3 var(--cms-fb); }
 .cms-root .cms-rt-ed ul, .cms-root .cms-rt-ed ol { margin: 0 0 6px; padding-left: 20px; }
 .cms-root .cms-rt-ed a { color: var(--cms-ac); }
+
+/* Consult us ▸ Design reviews: a review's pictures, on sir's cream while they load. */
+.cms-root .cms-lr-pic { display: block; width: 100%; height: auto; border-radius: 10px; background: #faf8f3; }

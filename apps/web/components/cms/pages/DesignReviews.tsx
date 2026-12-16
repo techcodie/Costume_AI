@@ -123,8 +123,7 @@ function RunView({ run, src }: { run: Run; src: (key: string) => string }): Reac
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(160px,1fr))', gap: 10, marginBottom: 10 }}>
           {first.list.map((m, i) => (
             <figure key={`${i}:${m.key}`} style={{ margin: 0 }}>
-              <img src={src(m.key)} alt={m.c} width={m.w} height={m.h} data-testid="law-review-picture" data-sha={m.key}
-                style={{ display: 'block', width: '100%', height: 'auto', borderRadius: 10, background: '#faf8f3' }} />
+              <img src={src(m.key)} alt={m.c} width={m.w} height={m.h} data-testid="law-review-picture" data-sha={m.key} className="cms-lr-pic" />
               <figcaption className={cx('sub')} style={{ marginTop: 4 }}>{m.c}</figcaption>
             </figure>
           ))}
