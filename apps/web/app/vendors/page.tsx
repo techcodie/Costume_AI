@@ -21,16 +21,18 @@
  */
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { PageShell } from '../../components/PageShell';
+import { W, WordsProvider } from '../../components/site/Words';
 import { TailorLibrary } from '../../components/TailorLibrary';
 import { apiFetch, readSession } from '../../lib/proxy';
+import { readPageWords } from '../../lib/site-words-server';
 
 export const dynamic = 'force-dynamic';
 
 export default async function Vendors({ searchParams }: {
-  searchParams: Promise<{ assigned?: string }>;
+  searchParams: Promise<{ assigned?: string; words?: string | string[] }>;
 }): Promise<React.ReactElement> {
   const session = await readSession();
-  const { assigned } = await searchParams;
+  const { assigned, words: wordsAsked } = await searchParams;
   let assignedIds: string[] | null = null;
   let unreachable = false;
   if (session !== null && assigned === '1') {
@@ -51,15 +53,21 @@ export default async function Vendors({ searchParams }: {
     }
   }
 
+  const title = <><W s="tailor-network.title">Tailor</W> <em><W s="tailor-network.title">Network</W></em></>;
+  if (session === null) return <PageShell active="vendors" title={title} crumb="Not signed in"><NoSession /></PageShell>;
+  if (unreachable) {
+    return (
+      <PageShell active="vendors" title={title} crumb="This production house’s own list">
+        <ApiUnreachable what="the assignments in this production" />
+      </PageShell>
+    );
+  }
+  const words = await readPageWords('tailor-network', wordsAsked === 'edit');
   return (
-    <PageShell
-      active="vendors"
-      title={<>Tailor <em>Network</em></>}
-      crumb={session === null ? 'Not signed in' : 'This production house’s own list'}
-    >
-      {session === null ? <NoSession />
-        : unreachable ? <ApiUnreachable what="the assignments in this production" />
-          : <TailorLibrary assigned={assignedIds} />}
-    </PageShell>
+    <WordsProvider page="tailor-network" words={words.words} edit={words.mode === 'edit'} refused={words.mode === 'refused' ? words.reason : null} contents>
+      <PageShell active="vendors" title={title} crumb="This production house’s own list">
+        <TailorLibrary assigned={assignedIds} />
+      </PageShell>
+    </WordsProvider>
   );
 }
