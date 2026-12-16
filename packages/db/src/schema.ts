@@ -9521,3 +9521,112 @@ export const siteWords = pgTable('site_words', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   publishedAt: timestamp('published_at', { withTimezone: true }),
 });
+
+/*
+ * 0229 · SIR'S FASHION LAW LIBRARY (16 December 2026): what one person keeps while they use it. The library itself is
+ * sir's text in the API (apps/api/src/fashion-law/library-data.ts); a chapter is named by its code. Every table is the
+ * studio AND the acting user (app.actor()), so nothing here is a colleague's to read.
+ */
+
+/** 0229 · the design being filed (with its matter), the notice letter and the "If someone copies you" checklist. */
+export const lawDrafts = pgTable('law_drafts', {
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull(),
+  body: jsonb('body').notNull(),
+  updatedAt,
+}, (t) => [
+  primaryKey({ name: 'law_drafts_pk', columns: [t.orgId, t.userId, t.kind] }),
+  check('law_drafts_kind_valid', sql`${t.kind} in ('dossier', 'letter', 'checks')`),
+  check('law_drafts_body_object', sql`jsonb_typeof(${t.body}) = 'object'`),
+]);
+
+/** 0229 · a matter put aside by "Start a new design", under the id it was started with. Always named. */
+export const lawMatters = pgTable('law_matters', {
+  id: uuid('id').primaryKey(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  matter: jsonb('matter').notNull(),
+  putAsideAt: timestamp('put_aside_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  check('law_matters_matter_named', sql`jsonb_typeof(${t.matter}) = 'object'
+    and coalesce(jsonb_typeof(${t.matter} -> 'name'), '') = 'string'
+    and btrim(coalesce(${t.matter} ->> 'name', '')) <> ''`),
+]);
+
+/** 0229 · an answer saved from the thread: who wrote it (the library, or which model) and the chapters it came from. */
+export const lawAnswers = pgTable('law_answers', {
+  id: uuid('id').primaryKey(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  question: text('question').notNull(),
+  answer: text('answer').notNull(),
+  chapters: text('chapters').array().notNull(),
+  matter: text('matter').notNull().default(''),
+  writtenBy: text('written_by').notNull(),
+  modelLabel: text('model_label'),
+  askedOn: date('asked_on').notNull(),
+  savedAt: timestamp('saved_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('law_answers_person').on(t.orgId, t.userId, t.savedAt.desc()),
+  check('law_answers_question_usable', sql`btrim(${t.question}) <> '' and length(${t.question}) <= 1000`),
+  check('law_answers_answer_usable', sql`btrim(${t.answer}) <> '' and length(${t.answer}) <= 8000`),
+  check('law_answers_chapters_are_codes', sql`cardinality(${t.chapters}) between 1 and 8
+    and coalesce(array_ndims(${t.chapters}), 0) = 1
+    and cardinality(string_to_array(array_to_string(${t.chapters}, '|'), '|')) = cardinality(${t.chapters})
+    and array_to_string(${t.chapters}, '|') ~ '^[A-Z]{2}-[0-9A-Za-z-]{1,12}(\\|[A-Z]{2}-[0-9A-Za-z-]{1,12})*$'`),
+  check('law_answers_matter_short', sql`length(${t.matter}) <= 200`),
+  check('law_answers_written_by_valid', sql`${t.writtenBy} in ('library', 'model')`),
+  check('law_answers_model_named_iff_model', sql`(${t.writtenBy} <> 'model' or (${t.modelLabel} is not null and btrim(${t.modelLabel}) <> ''))
+    and (${t.writtenBy} <> 'library' or ${t.modelLabel} is null)`),
+]);
+
+/** 0229 · a picture added to a dossier or a matter, by its bytes' sha256; the bytes are in storage under fashion-law/<org>/<sha256>. */
+export const lawImages = pgTable('law_images', {
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  sha256: text('sha256').notNull(),
+  mediaType: text('media_type').notNull(),
+  bytes: integer('bytes').notNull(),
+  width: integer('width').notNull(),
+  height: integer('height').notNull(),
+  addedAt: timestamp('added_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ name: 'law_images_pk', columns: [t.orgId, t.userId, t.sha256] }),
+  check('law_images_sha256_shape', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+  check('law_images_media_type_valid', sql`${t.mediaType} = 'image/jpeg'`),
+  check('law_images_size_sane', sql`${t.bytes} between 1 and 4194304 and ${t.width} between 1 and 4000 and ${t.height} between 1 and 4000`),
+]);
+
+/**
+ * 0229 · a dossier sent for review — to the Styleit team or the Admin, who answer it in the CMS's Consult us — or
+ * downloaded to hand a lawyer, which is recorded only. The sender never edits it (UPDATE is revoked); the reply goes
+ * through app.cms_law_review_move.
+ */
+export const lawReviews = pgTable('law_reviews', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  recipient: text('recipient').notNull(),
+  matterName: text('matter_name').notNull(),
+  title: text('title').notNull().default(''),
+  note: text('note').notNull().default(''),
+  dossier: jsonb('dossier').notNull(),
+  status: text('status').notNull(),
+  reply: text('reply'),
+  repliedAt: timestamp('replied_at', { withTimezone: true }),
+  repliedBy: uuid('replied_by').references(() => users.id, { onDelete: 'set null' }),
+  sentAt: timestamp('sent_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('law_reviews_person').on(t.orgId, t.userId, t.sentAt.desc()),
+  index('law_reviews_inbox').on(t.sentAt.desc()).where(sql`${t.recipient} <> 'lawyer'`),
+  check('law_reviews_recipient_valid', sql`${t.recipient} in ('styleit', 'admin', 'lawyer')`),
+  check('law_reviews_matter_named', sql`btrim(${t.matterName}) <> '' and length(${t.matterName}) <= 200`),
+  check('law_reviews_words_short', sql`length(${t.title}) <= 200 and length(${t.note}) <= 2000`),
+  check('law_reviews_dossier_object', sql`jsonb_typeof(${t.dossier}) = 'object'`),
+  check('law_reviews_status_valid', sql`${t.status} in ('sent', 'in_review', 'reviewed', 'downloaded')`),
+  check('law_reviews_lawyer_is_downloaded', sql`(${t.recipient} = 'lawyer') = (${t.status} = 'downloaded')`),
+  check('law_reviews_reply_iff_reviewed', sql`(${t.status} = 'reviewed' and ${t.reply} is not null and btrim(${t.reply}) <> '' and length(${t.reply}) <= 4000
+      and ${t.repliedAt} is not null and ${t.repliedBy} is not null)
+    or (${t.status} <> 'reviewed' and ${t.reply} is null and ${t.repliedAt} is null and ${t.repliedBy} is null)`),
+]);
