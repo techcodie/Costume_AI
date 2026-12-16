@@ -83,6 +83,7 @@ import { registerPortals } from './routes/portals.js';
 import { registerPublicBoards } from './routes/public-boards.js';
 import { registerOperationsPeople } from './routes/operations-people.js';
 import { registerResearch } from './routes/research.js';
+import { registerFashionLaw } from './routes/fashion-law.js';
 import { registerResearchDocuments } from './routes/research-documents.js';
 import { readWebSearchConfig, type WebSearchConfig } from './research/web.js';
 import { defaultNetDeps } from './moodboards/link-import/net.js';
@@ -1141,6 +1142,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     net: defaultNetDeps((options.moodboards ?? readMoodboardConfig({})).fetchTestOrigin),
   };
   registerResearch(app, orgRoute, researchDeps);
+  // Sir's 16 December Fashion Law Library (0229): the library, asking it, a person's drafts and pictures, and review requests.
+  registerFashionLaw(app, orgRoute, storage, { publicUrl: options.publicUrl ?? 'http://localhost:3000' });
   registerResearchDocuments(app, orgRoute, storage, researchDeps);
   // Update 5, Prompt 13a: research saved into the knowledge base, tagged to pages and productions.
   registerResearchTags(app, orgRoute);
