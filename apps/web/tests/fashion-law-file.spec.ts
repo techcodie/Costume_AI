@@ -357,6 +357,33 @@ test.describe('File a design', () => {
     expect(posted).toBe(1);
   });
 
+  test('the Law library’s New matter opens step one with the name ready: on a first visit, and from another step', async ({ page }) => {
+    await useSession(page.context(), await seedOrg('fl-file-new-matter'));
+    await page.goto('/fashion-law');
+    await pageReady(page);
+    await expect(page.getByTestId('fl-app')).toHaveAttribute('data-tab', 'lib');
+    await expect(page.getByTestId('fl-lib')).toBeVisible();
+
+    // File a design has never been drawn: the hand-off draws it, at step one, with the name focused.
+    await page.getByTestId('fl-matter-new').click();
+    await expect(page.getByTestId('fl-app')).toHaveAttribute('data-tab', 'file');
+    await expect(page.getByTestId('fl-file-body')).toHaveAttribute('data-step', 'Your matter');
+    await expect(page.getByTestId('fl-m-name')).toBeFocused();
+    // Typed straight at the keyboard, so the focus is where a person types, not only reported there.
+    await page.keyboard.type('Monsoon prints');
+    await expect(page.getByTestId('fl-m-name')).toHaveValue('Monsoon prints');
+
+    // The tab is kept on another step; New matter brings it back to step one, the name focused again.
+    await goStep(page, 'Dossier');
+    await page.getByTestId('fl-tabbtn-lib').click();
+    await expect(page.getByTestId('fl-app')).toHaveAttribute('data-tab', 'lib');
+    await page.getByTestId('fl-matter-new').click();
+    await expect(page.getByTestId('fl-app')).toHaveAttribute('data-tab', 'file');
+    await expect(page.getByTestId('fl-file-body')).toHaveAttribute('data-step', 'Your matter');
+    await expect(page.getByTestId('fl-m-name')).toBeFocused();
+    await expect(page.getByTestId('fl-m-name')).toHaveValue('Monsoon prints');
+  });
+
   test('Start a new design asks first, then puts the named matter aside and clears the form', async ({ page }) => {
     await openFile(page, 'fl-file-new');
     await page.getByTestId('fl-m-name').pressSequentially('Monsoon prints');
