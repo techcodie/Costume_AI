@@ -10,14 +10,16 @@
 import Link from 'next/link';
 
 import { StudioIcon } from '../studio/StudioIcon';
+import { W } from '../site/Words';
 import type { StudioIconName } from '../../lib/studio-icons';
 
 export type MerchTab = 'shop' | 'selected' | 'library' | 'plan';
-const TABS: readonly { key: MerchTab; label: string; href: string; icon: StudioIconName }[] = [
-  { key: 'shop', label: 'Shop designs', href: '/merchandise/shop', icon: 'tag' },
-  { key: 'selected', label: 'My selected movie merchandise', href: '/merchandise/selected', icon: 'star' },
-  { key: 'library', label: 'My movie merchandise library', href: '/merchandise/designs', icon: 'folder' },
-  { key: 'plan', label: 'Plan your movie merchandise', href: '/merchandise', icon: 'list' },
+/* Each tab's name is a text of the Movie Merchandise page (Live editing); off that page it is drawn as written. */
+const TABS: readonly { key: MerchTab; label: React.ReactElement; href: string; icon: StudioIconName }[] = [
+  { key: 'shop', label: <W s="merchandise.tabs">Shop designs</W>, href: '/merchandise/shop', icon: 'tag' },
+  { key: 'selected', label: <W s="merchandise.tabs">My selected movie merchandise</W>, href: '/merchandise/selected', icon: 'star' },
+  { key: 'library', label: <W s="merchandise.tabs">My movie merchandise library</W>, href: '/merchandise/designs', icon: 'folder' },
+  { key: 'plan', label: <W s="merchandise.tabs">Plan your movie merchandise</W>, href: '/merchandise', icon: 'list' },
 ];
 
 export function MerchTabs({ active, counts = {} }: { active: MerchTab; counts?: Partial<Record<MerchTab, number>> }): React.ReactElement {
