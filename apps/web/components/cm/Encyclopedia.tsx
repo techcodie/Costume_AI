@@ -22,6 +22,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { StudioIcon } from '../studio/StudioIcon';
+import { W } from '../site/Words';
 import {
   CM_COLOUR, CM_ICON, cmPathKey, cmTile, cmTypeInk,
   type CmPicture, type CmSave, type CmShared, type CmSubject, type CmSubjectSummary,
@@ -133,7 +134,7 @@ export function Encyclopedia({ subjects, subject, pictures: firstPictures, mine:
         ))}
       </nav>
       <div className="sv-cm-note"><StudioIcon n="image" s={14} sw={2} />
-        <span>Every picture here is one the studio added, with its own caption and tags. A type nobody has added a picture of yet shows its name — add the first.</span>
+        <span><W s="components.note">Every picture here is one the studio added, with its own caption and tags. A type nobody has added a picture of yet shows its name — add the first.</W></span>
       </div>
       <div className="sv-cm-cats" role="group" aria-label="Categories">
         {subject.categories.map((c) => (
@@ -144,7 +145,7 @@ export function Encyclopedia({ subjects, subject, pictures: firstPictures, mine:
       </div>
       <section className="sv-cm-panel" style={{ '--sv-c': colour.c, '--sv-bg': colour.bg } as React.CSSProperties}>
         <div className="sv-cm-ph2">
-          <span className="sv-cm-wk"><StudioIcon n="tag" s={13} sw={2} /> Work on these · {category.name.replace(/^Fashion /, '')}</span>
+          <span className="sv-cm-wk"><StudioIcon n="tag" s={13} sw={2} /> <W s="components.panel">Work on these</W> · {category.name.replace(/^Fashion /, '')}</span>
           <div className="sv-cm-tabs" role="group" aria-label="Tabs">
             {category.tabs.map((t) => (
               <button key={t.name} type="button" className={t.name === tab.name ? 'sv-on' : undefined} aria-pressed={t.name === tab.name}
@@ -157,7 +158,7 @@ export function Encyclopedia({ subjects, subject, pictures: firstPictures, mine:
           <div className="sv-cm-sc" ref={strip} role="group" aria-label="Types">
             <button type="button" className={`sv-cm-t${typeName === null ? ' sv-on' : ''}`} aria-pressed={typeName === null}
               onClick={() => { setType(null); setMore(1); }} data-testid="cm-type" data-type="">
-              <span className="sv-cm-ti" style={{ color: colour.c }}><StudioIcon n="layers" s={24} sw={1.6} /></span><small>All</small>
+              <span className="sv-cm-ti" style={{ color: colour.c }}><StudioIcon n="layers" s={24} sw={1.6} /></span><small><W s="components.types">All</W></small>
             </button>
             {tab.types.map((t) => (
               <button key={t} type="button" className={`sv-cm-t${typeName === t ? ' sv-on' : ''}`} aria-pressed={typeName === t}
@@ -180,10 +181,10 @@ export function Encyclopedia({ subjects, subject, pictures: firstPictures, mine:
           <input value={q} onChange={(e) => { setQ(e.target.value); setMore(1); }} placeholder={`Search in ${subject.name}…`} aria-label={`Search in ${subject.name}`} data-testid="cm-search" />
         </label>
         <button type="button" className="sv-cm-sv" onClick={() => setUploading({ type: typeName })} data-testid="cm-add">
-          <StudioIcon n="plus" s={14} sw={2} /> Add a picture
+          <StudioIcon n="plus" s={14} sw={2} /> <W s="components.bar">Add a picture</W>
         </button>
         <button type="button" className={`sv-cm-sv${only ? ' sv-on' : ''}`} aria-pressed={only} onClick={() => { setOnly((o) => !o); setMore(1); }} data-testid="cm-saved-only">
-          <StudioIcon n="bookmark" s={14} sw={2} /> Saved ({savedTotal})
+          <StudioIcon n="bookmark" s={14} sw={2} /> <W s="components.bar">Saved</W> ({savedTotal})
         </button>
       </div>
       {status === null ? null : <p className="sv-cm-note" role="status" data-testid="cm-status">{status}</p>}
@@ -213,7 +214,7 @@ export function Encyclopedia({ subjects, subject, pictures: firstPictures, mine:
                         </div>
                         <div className="sv-cm-ac">
                           <button type="button" onClick={() => setSaving({ kind: 'picture', picture: p })}>{saved ? 'Saved ✓' : '+ Save'}</button>
-                          <button type="button" onClick={() => download(p.id)}>Download</button>
+                          <button type="button" onClick={() => download(p.id)}><W s="components.card">Download</W></button>
                         </div>
                       </div>
                     </div>
@@ -242,7 +243,7 @@ export function Encyclopedia({ subjects, subject, pictures: firstPictures, mine:
                       <div className="sv-cm-tg">{by.map((n) => <i key={`by-${n}`}>Saved by {n}</i>)}</div>
                       <div className="sv-cm-ac">
                         <button type="button" onClick={() => setSaving({ kind: 'type', subject: subject.slug, category: c.category, tab: c.tab, type: c.type })}>{saved ? 'Saved ✓' : '+ Save'}</button>
-                        <button type="button" onClick={() => setUploading({ type: c.type })}>Add a picture</button>
+                        <button type="button" onClick={() => setUploading({ type: c.type })}><W s="components.card">Add a picture</W></button>
                       </div>
                     </div>
                   </div>
@@ -252,7 +253,7 @@ export function Encyclopedia({ subjects, subject, pictures: firstPictures, mine:
           </div>
         )}
       {cards.length > shown.length
-        ? <div className="sv-cm-more"><button type="button" onClick={() => setMore((m) => m + 1)} data-testid="cm-more">Show more ({cards.length - shown.length})</button></div>
+        ? <div className="sv-cm-more"><button type="button" onClick={() => setMore((m) => m + 1)} data-testid="cm-more"><W s="components.more">Show more</W> ({cards.length - shown.length})</button></div>
         : null}
       {saving === null ? null : (
         <SaveModal

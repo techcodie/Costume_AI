@@ -16,11 +16,13 @@
 import { useEffect, useState } from 'react';
 
 import { formatDateTime } from '../lib/sizes';
+import { W, useWordOf } from './site/Words';
 
 interface HireRequest { id: string; profileName: string; from: string; message: string; status: string; at: string; sent: boolean }
 type Read = { state: 'loading' } | { state: 'failed'; why: string } | { state: 'ok'; requests: HireRequest[] };
 
 export function HireRequests({ asked = null }: { asked?: string | null }): React.ReactElement | null {
+  const word = useWordOf();
   const [read, setRead] = useState<Read>({ state: 'loading' });
   useEffect(() => {
     let live = true;
@@ -67,8 +69,8 @@ export function HireRequests({ asked = null }: { asked?: string | null }): React
   const received = read.requests.filter((r) => !r.sent);
   if (received.length === 0 && asked === null) return null;
   return (
-    <section className="know__panel" aria-label="Hire requests" data-testid="hire-requests">
-      <h3 className="know__h">Hire requests <span>{received.length}</span></h3>
+    <section className="know__panel" aria-label={word('community.hire-requests', 'Hire requests')} data-testid="hire-requests">
+      <h3 className="know__h"><W s="community.hire-requests">Hire requests</W> <span>{received.length}</span></h3>
       {received.length === 0 ? null : (
         <ul className="gig__list">
           {received.map((r) => (

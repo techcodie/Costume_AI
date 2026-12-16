@@ -16,6 +16,7 @@ import { useEffect, useState } from 'react';
 
 import { people } from '../../lib/people';
 import { StudioIcon } from '../studio/StudioIcon';
+import { W } from '../site/Words';
 import { toast } from '../Toast';
 
 export interface Presence {
@@ -94,7 +95,7 @@ export function CommunityHead({ view, presence, guest = false }: { view: Communi
   return (
     <div className="sv-sp-head" data-testid="s7-community-head">
       <span className="sv-sp-logo"><StudioIcon n="users" s={26} sw={1.6} /></span>
-      <h1 className="sv-sp-title">Community</h1>
+      <h1 className="sv-sp-title"><W s="community.head">Community</W></h1>
       <div className="sv-cu-hd">
         <div className="sv-cu-tabs" role="tablist" aria-label="Community">
           {tabs.map((t) => (
