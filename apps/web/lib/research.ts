@@ -123,10 +123,6 @@ export const RESEARCH_FOLDER_NAME = 'Costume AI Research';
 
 /* ── the panel under the Menu bar (Update 5, Prompt 13a: preview36 `crRender`) ── */
 
-/** The panel's heading and line, the HTML's words. */
-export const RESEARCH_TITLE = '✦ Costume AI Research';
-export const RESEARCH_LINE = 'Period accuracy, fabric science, fashion history, cultural sensitivity — from your knowledge base and glossary. Private to you.';
-
 /**
  * The HTML's four example questions (`crRender`'s `sugg`). D30: shown only to
  * somebody who has asked nothing yet, and labelled "Examples"; after that the
