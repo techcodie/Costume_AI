@@ -39,6 +39,15 @@ declare module 'react' {
 }
 
 const Ctx = createContext<{ words: Words; edit: EditApi | null }>({ words: {}, edit: null });
+const OFF = { words: {}, edit: null };
+
+/**
+ * A shared part drawn on many pages (the menu bar's research box) shows the design's own words inside, never the
+ * page's: what is typed over in Live editing belongs to the page it was typed on, and that part is not the page.
+ */
+export function WordsOff({ children }: { children: React.ReactNode }): React.ReactElement {
+  return <Ctx.Provider value={OFF}>{children}</Ctx.Provider>;
+}
 
 /**
  * `contents`: the editor's wrapper takes no box of its own (display: contents), for a provider wrapped around a whole
