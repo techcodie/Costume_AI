@@ -593,6 +593,11 @@ describe('review requests', () => {
       const seen = (await state('designer')).reviews.find((x) => x.id === sentId);
       expect(seen).toMatchObject({ status: 'reviewed', reply: 'Class 02 is right. File before the show on 3 January.' });
       expect(typeof seen?.repliedAt).toBe('string');
+      // Each move left one audit row, naming the request and the step, as every write in sir's panel does.
+      const audited = await owner<{ action: string; before: { status: string }; after: { status: string } }[]>`
+        select action, before, after from admin_audit where target_kind = 'law_review' and target_id = ${sentId} order by created_at, id`;
+      expect(audited.map((a) => [a.action, a.before.status, a.after.status])).toEqual([
+        ['law_review.move', 'sent', 'in_review'], ['law_review.move', 'in_review', 'reviewed']]);
       const later = await move('in_review');
       expect(later.statusCode).toBe(400);
       expect((await call('boss', 'POST', `/v1/admin/cms/consult/law-reviews/${sentId}/move`, { status: 'closed' })).statusCode).toBe(400);

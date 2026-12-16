@@ -117,10 +117,12 @@ CREATE TABLE "law_reviews" (
 	CONSTRAINT "law_reviews_status_valid" CHECK ("status" IN ('sent', 'in_review', 'reviewed', 'downloaded')),
 	-- A lawyer's copy is downloaded and nothing else; a request to the team is never "downloaded".
 	CONSTRAINT "law_reviews_lawyer_is_downloaded" CHECK (("recipient" = 'lawyer') = ("status" = 'downloaded')),
-	-- Reviewed means answered: a reply, when and by whom. IS NOT NULL first, so a missing one is FALSE.
+	-- Reviewed means answered: a reply and when. IS NOT NULL first, so a missing one is FALSE. Who replied is
+	-- written by app.cms_law_review_move every time; it is left free here because the FK sets it NULL when that
+	-- person's account is deleted, and the reply they wrote stays the designer's to read.
 	CONSTRAINT "law_reviews_reply_iff_reviewed" CHECK (
 		("status" = 'reviewed' AND "reply" IS NOT NULL AND btrim("reply") <> '' AND length("reply") <= 4000
-			AND "replied_at" IS NOT NULL AND "replied_by" IS NOT NULL)
+			AND "replied_at" IS NOT NULL)
 		OR ("status" <> 'reviewed' AND "reply" IS NULL AND "replied_at" IS NULL AND "replied_by" IS NULL))
 );--> statement-breakpoint
 CREATE INDEX "law_reviews_person" ON "law_reviews" ("org_id", "user_id", "sent_at" DESC);--> statement-breakpoint
@@ -161,6 +163,22 @@ CREATE POLICY "law_reviews_person" ON "law_reviews" FOR ALL
 	USING (org_id = app.current_org() AND user_id = app.actor()) WITH CHECK (org_id = app.current_org() AND user_id = app.actor());--> statement-breakpoint
 -- The sender never edits what was sent, and the reply is the reviewer's: both through the functions below.
 REVOKE UPDATE ON "law_reviews" FROM costume_app;--> statement-breakpoint
+
+-- ── THE AUDIT LOG NAMES A REVIEW (0212's list, plus law_review) ─────────────
+ALTER TABLE "admin_audit" DROP CONSTRAINT "admin_audit_target_kind_valid";--> statement-breakpoint
+ALTER TABLE "admin_audit" ADD CONSTRAINT "admin_audit_target_kind_valid" CHECK ("target_kind" IN (
+  'org','user','session','setting','feature','announcement','report','published','training_video','ai_budget','closure',
+  'care_message','call_request','consult_request',
+  -- 0164 onwards: what sir's panel changes.
+  'admin','role','kyc','house','portfolio','gig','application','workshop','tailor_request','project','note_limit',
+  'design','merch','component','size_chart','measurement','shop_product','brand','listing','order','lead','proposal',
+  'menu_item','page','banner','notice','template','message','storage','integration','backup','plan',
+  -- 0205 onwards: sir's 14 December pages.
+  'script','team_member','invoice','catalog_item','catalog_category',
+  -- 0212: his Influencers group.
+  'influencer','influencer_script','coupon','commission_payout',
+  -- 0229: Consult us ▸ Design reviews.
+  'law_review'));--> statement-breakpoint
 
 -- ── THE REVIEWER'S SIDE: Consult us ▸ Design reviews (sir's CMS, Leads) ─────
 -- Every request sent to the Styleit team or the Admin, newest first, without the dossier (read one at a time).
@@ -227,6 +245,9 @@ BEGIN
   ELSE
     RAISE EXCEPTION 'A request that is % cannot be moved to %.', v_now, coalesce(p_status, 'nothing') USING ERRCODE = '22023';
   END IF;
+  -- Like every other write in sir's panel: one audit row, in the same transaction.
+  PERFORM app.admin_audit_write(v_actor, 'law_review.move', 'law_review', p_id::text, NULL,
+    jsonb_build_object('status', v_now), jsonb_build_object('status', p_status, 'reply', v_reply));
   RETURN jsonb_build_object('id', p_id, 'status', p_status);
 END;
 $$;--> statement-breakpoint

@@ -17804,12 +17804,12 @@ describe("sir's Fashion Law Library (0229): every CHECK refuses its bad row, by 
       insert into law_images (org_id, user_id, sha256, media_type, bytes, width, height)
       values (${ORG}, ${userId}::uuid, ${over.sha256 ?? sha('c1')}, ${over.mediaType ?? 'image/jpeg'}, ${over.bytes ?? 40_000},
         ${over.width ?? 900}, ${over.height ?? 1200})`);
-  const review = (over: { recipient?: string; matterName?: string; title?: string; note?: string; dossier?: string; status?: string; reply?: string | null; replied?: boolean }) =>
+  const review = (over: { recipient?: string; matterName?: string; title?: string; note?: string; dossier?: string; status?: string; reply?: string | null; replied?: boolean; by?: boolean }) =>
     asPerson((tx) => tx`
       insert into law_reviews (org_id, user_id, recipient, matter_name, title, note, dossier, status, reply, replied_at, replied_by)
       values (${ORG}, ${userId}::uuid, ${over.recipient ?? 'styleit'}, ${over.matterName ?? 'Monsoon edit'}, ${over.title ?? 'Ikat kurta'},
         ${over.note ?? ''}, ${over.dossier ?? '{}'}::text::jsonb, ${over.status ?? 'sent'}, ${over.reply === undefined ? null : over.reply},
-        ${over.replied === true ? new Date() : null}, ${over.replied === true ? userId : null}::uuid)`);
+        ${over.replied === true ? new Date() : null}, ${over.replied === true && over.by !== false ? userId : null}::uuid)`);
 
   it('a draft of another kind, or whose body is not an object, is refused by its CHECK', async () => {
     await expectCheckViolation('law_drafts_kind_valid', asPerson((tx) => tx`
@@ -17870,7 +17870,7 @@ describe("sir's Fashion Law Library (0229): every CHECK refuses its bad row, by 
     await expectCheckViolation('law_reviews_lawyer_is_downloaded', review({ recipient: 'admin', status: 'downloaded' }));
   });
 
-  it('reviewed with no reply (NULL or blank) or without when and by whom, and a reply on a request not reviewed, are refused by law_reviews_reply_iff_reviewed', async () => {
+  it('reviewed with no reply (NULL or blank) or without when, and a reply on a request not reviewed, are refused by law_reviews_reply_iff_reviewed', async () => {
     await expectCheckViolation('law_reviews_reply_iff_reviewed', review({ status: 'reviewed', reply: null, replied: true }));
     await expectCheckViolation('law_reviews_reply_iff_reviewed', review({ status: 'reviewed', reply: '   ', replied: true }));
     await expectCheckViolation('law_reviews_reply_iff_reviewed', review({ status: 'reviewed', reply: 'Class 02 is right.' }));
@@ -17890,5 +17890,7 @@ describe("sir's Fashion Law Library (0229): every CHECK refuses its bad row, by 
     await expect(review({ recipient: 'lawyer', status: 'downloaded' })()).resolves.toBeDefined();
     await expect(review({ recipient: 'admin', status: 'in_review' })()).resolves.toBeDefined();
     await expect(review({ status: 'reviewed', reply: 'Class 02 is right; file before the show.', replied: true })()).resolves.toBeDefined();
+    // The replier's account deleted: the FK sets replied_by NULL and the reply stays.
+    await expect(review({ status: 'reviewed', reply: 'Class 02 is right.', replied: true, by: false })()).resolves.toBeDefined();
   });
 });
