@@ -22,12 +22,14 @@ import Link from 'next/link';
 
 import { PageShell } from '../../components/PageShell';
 import { PlanChoose } from '../../components/PlanChoose';
+import { W, WordsProvider } from '../../components/site/Words';
 import { NoSession } from '../../components/StatePanels';
 import {
   chooseFor, cyclePrice, dayWords, gbUsed, limitLines, meterPercent, rupeesMinor, rupeesShort, shownPlans, yearlySaving,
   type Cycle, type PlanLimits, type PlansAnswer, type UsageAnswer,
 } from '../../lib/plans';
 import { apiFetch, readSession } from '../../lib/proxy';
+import { readPageWords } from '../../lib/site-words-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,15 +49,16 @@ function Covers({ limits }: { limits: PlanLimits }): React.ReactElement {
   return (
     <ul className="plan__covers">
       {limitLines(limits).map((line) => <li key={line}>{line}</li>)}
-      <li>All features included</li>
+      <li><W s="pricing.covers">All features included</W></li>
     </ul>
   );
 }
 
-export default async function Plans({ searchParams }: { searchParams: Promise<{ cycle?: string | string[] }> }): Promise<React.ReactElement> {
-  const asked = (await searchParams).cycle;
+export default async function Plans({ searchParams }: { searchParams: Promise<{ cycle?: string | string[]; words?: string | string[] }> }): Promise<React.ReactElement> {
+  const sp = await searchParams;
+  const asked = sp.cycle;
   const session = await readSession();
-  const title = <>Plans &amp; <em>pricing</em></>;
+  const title = <><W s="pricing.title">Plans &amp;</W> <em><W s="pricing.title">pricing</W></em></>;
   if (session === null) return <PageShell active="plans" title={title} crumb="Not signed in"><NoSession /></PageShell>;
   const [plansRead, usageRead] = await Promise.all([
     apiFetch<PlansAnswer>(session, '/v1/billing/plans').catch(() => null),
@@ -66,11 +69,13 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
   // The cycle shown: the one asked for, else the one the studio pays on, else monthly.
   const cycle: Cycle = asked === 'yearly' || asked === 'monthly' ? asked : usage?.cycle ?? 'monthly';
 
+  const words = await readPageWords('pricing', sp.words === 'edit');
   return (
+    <WordsProvider page="pricing" words={words.words} edit={words.mode === 'edit'} refused={words.mode === 'refused' ? words.reason : null} contents>
     <PageShell active="plans" title={title} crumb="Storage and limits">
       <div className="plan" data-testid="plans">
         {/* preview36's "← Back" is the breadcrumb's Back, which every page has. */}
-        <p className="plan__lede">All plans include every feature — pick the space and limits that fit your work.</p>
+        <p className="plan__lede"><W s="pricing.lede">All plans include every feature — pick the space and limits that fit your work.</W></p>
 
         <section className="plan__use" aria-label="Your plan" data-testid="plans-use">
           {usage === null ? (
@@ -120,7 +125,7 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
                 <h4 className="plan__name">{plans.starter.name}</h4>
                 <div className="plan__price" data-testid="plan-price"><b>Free</b></div>
                 <Covers limits={plans.starter.limits} />
-                <p className="know__hint" data-testid="plan-starter-note">Where a studio is when it has no paid plan, after any trial. Nothing to buy.</p>
+                <p className="know__hint" data-testid="plan-starter-note"><W s="pricing.starter">Where a studio is when it has no paid plan, after any trial. Nothing to buy.</W></p>
               </article>
               {shownPlans(plans.plans, usage?.plan.key ?? null).map((p) => {
                 const current = usage !== null && usage.plan.key === p.key;
@@ -149,20 +154,21 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
               })}
               <article className="plan__card plan__card--ent" data-testid="plan" data-plan="enterprise">
                 {usage?.plan.key === 'enterprise' ? <span className="plan__tag" data-testid="plan-current-tag">Current plan</span> : null}
-                <h4 className="plan__name">Enterprise</h4>
-                <div className="plan__price"><b>Customisable</b></div>
+                <h4 className="plan__name"><W s="pricing.enterprise">Enterprise</W></h4>
+                <div className="plan__price"><b><W s="pricing.enterprise">Customisable</W></b></div>
                 <ul className="plan__covers">
-                  <li>Seats, image credits, space and projects <b>tailored to you</b></li>
-                  <li>Unlimited team seats &amp; single sign-on</li>
-                  <li>Priority support &amp; onboarding</li>
-                  <li>All features included</li>
+                  <li><W s="pricing.enterprise">Seats, image credits, space and projects</W> <b><W s="pricing.enterprise">tailored to you</W></b></li>
+                  <li><W s="pricing.enterprise">Unlimited team seats &amp; single sign-on</W></li>
+                  <li><W s="pricing.enterprise">Priority support &amp; onboarding</W></li>
+                  <li><W s="pricing.covers">All features included</W></li>
                 </ul>
-                <Link className="button button--secondary plan__go" href="/care" data-testid="plans-talk">Talk to us <span aria-hidden="true">☎</span></Link>
+                <Link className="button button--secondary plan__go" href="/care" data-testid="plans-talk"><W s="pricing.enterprise">Talk to us</W> <span aria-hidden="true">☎</span></Link>
               </article>
             </div>
           </>
         )}
       </div>
     </PageShell>
+    </WordsProvider>
   );
 }
