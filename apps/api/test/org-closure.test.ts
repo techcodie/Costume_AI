@@ -42,6 +42,7 @@ const cancels: string[] = [];
 const who = { owner: '', designer: '' };
 let storedKey = '';
 let idFileKey = '';
+let lawPictureKey = '';
 
 const as = (k: keyof typeof who, method: 'GET' | 'POST' | 'DELETE', url: string, payload?: Record<string, unknown>) => app.inject({
   method, url, headers: { authorization: `Bearer ${app.jwt.sign({ sub: who[k] })}`, 'x-org-id': ORG }, ...(payload === undefined ? {} : { payload }),
@@ -105,6 +106,11 @@ beforeAll(async () => {
     values (${ORG}, ${student}::uuid, 'Closing Institute', 'Costume design', '1st', ${who.owner}::uuid, ${['Theatre']}, ${['Learn']},
       ${idFileKey}, ${idSha}, 'image/png', 16, 'card.png', true, 'pending', now())`;
   await owner`insert into student_join_links (org_id, token_hash, created_by, expires_at) values (${ORG}, ${'3'.repeat(64)}, ${who.owner}, now() + interval '30 days')`;
+  // A picture of a design in the Fashion Law Library (0229), stored under its own prefix: it goes on the day too.
+  const lawSha = '4'.repeat(64);
+  lawPictureKey = `fashion-law/${ORG}/${lawSha}`;
+  await storage.put(lawPictureKey, new TextEncoder().encode('a design'), 'image/jpeg');
+  await owner`insert into law_images (org_id, user_id, sha256, media_type, bytes, width, height) values (${ORG}, ${student}::uuid, ${lawSha}, 'image/jpeg', 8, 10, 10)`;
   app = await buildServer({ databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 2, storage: TEST_STORAGE, razorpay, publicUrl: 'https://studio.example' });
   await app.ready();
   const lead = await as('owner', 'POST', '/v1/leads', {
@@ -196,7 +202,7 @@ describe('the day comes', () => {
     await app.orgJobs.runExports();
     const [zip] = await owner<{ storage_key: string | null; byte_size: number | null }[]>`
       select storage_key, byte_size from org_exports where org_id = ${ORG} and status = 'ready'`;
-    expect(zip?.storage_key, 'the export asked for while closing was not built').not.toBeNull();
+    expect(zip?.storage_key ?? null, 'the export asked for while closing was not built').not.toBeNull();
     const zipKey = zip?.storage_key ?? '';
     const zipBytes = Number(zip?.byte_size ?? 0);
     expect(await storage.head(zipKey)).not.toBeNull();
@@ -206,7 +212,9 @@ describe('the day comes', () => {
     const [c] = await owner<{ completed: boolean; removed: { rows: number; files: number; tables: Record<string, number> } }[]>`
       select completed_at is not null as completed, removed from org_closures where org_id = ${ORG}`;
     expect(c?.completed).toBe(true);
-    expect(c?.removed.files).toBe(3);
+    expect(c?.removed.files).toBe(4);
+    expect(c?.removed.tables['law_images']).toBe(1);
+    expect(await storage.head(lawPictureKey), 'a Fashion Law Library picture outlived the studio').toBeNull();
     expect(c?.removed.tables['student_registrations']).toBe(1);
     expect(c?.removed.tables['student_join_links']).toBe(1);
     expect(await storage.head(idFileKey), 'a student’s identity document outlived the studio').toBeNull();
@@ -220,7 +228,7 @@ describe('the day comes', () => {
     expect(left).toEqual([['mail_outbox', 1]]);
     const [mail] = await owner<{ to_email: string; text_body: string }[]>`select to_email, text_body from mail_outbox where org_id = ${ORG}`;
     expect(mail?.to_email).toBe('owner@closing.test');
-    expect(mail?.text_body).toContain(`including 3 productions, 0 scripts, 1 characters and 0 costumes; and 3 stored files (${18 + 16 + zipBytes} bytes).`);
+    expect(mail?.text_body).toContain(`including 3 productions, 0 scripts, 1 characters and 0 costumes; and 4 stored files (${18 + 16 + 8 + zipBytes} bytes).`);
     expect((await owner`select name from orgs where id = ${ORG}`)[0]?.['name']).toBe('Closed studio');
     expect(await rowsByTable(NEIGHBOUR)).toEqual(neighbourBefore);
   });

@@ -88,6 +88,9 @@ CREATE TABLE "law_images" (
 	"width" integer NOT NULL,
 	"height" integer NOT NULL,
 	"added_at" timestamp with time zone DEFAULT now() NOT NULL,
+	-- Where the picture is stored, derived, never written: named so, a studio's closing finds and deletes it
+	-- with every other stored file (app.org_storage_keys reads every storage_key column).
+	"storage_key" text GENERATED ALWAYS AS ('fashion-law/' || org_id::text || '/' || sha256) STORED,
 	CONSTRAINT "law_images_pk" PRIMARY KEY ("org_id", "user_id", "sha256"),
 	CONSTRAINT "law_images_sha256_shape" CHECK ("sha256" ~ '^[0-9a-f]{64}$'),
 	CONSTRAINT "law_images_media_type_valid" CHECK ("media_type" = 'image/jpeg'),

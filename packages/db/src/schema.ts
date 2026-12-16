@@ -9591,6 +9591,10 @@ export const lawImages = pgTable('law_images', {
   width: integer('width').notNull(),
   height: integer('height').notNull(),
   addedAt: timestamp('added_at', { withTimezone: true }).notNull().defaultNow(),
+  /** Where the picture is stored, derived: a studio's closing deletes it with every other storage_key. */
+  storageKey: text('storage_key').generatedAlwaysAs(
+    (): ReturnType<typeof sql> => sql`'fashion-law/' || org_id::text || '/' || sha256`,
+  ),
 }, (t) => [
   primaryKey({ name: 'law_images_pk', columns: [t.orgId, t.userId, t.sha256] }),
   check('law_images_sha256_shape', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
