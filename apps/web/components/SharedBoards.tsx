@@ -19,6 +19,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { TALENT_CHANGED_EVENT } from '../lib/talent-events';
 import { ReportPublic } from './ReportPublic';
 import { AdminReason } from './admin/AdminReason';
+import { W, useWordOf } from './site/Words';
 
 type Json = Record<string, unknown>;
 
@@ -96,6 +97,7 @@ function PublishRows({ kind, items, published, reload, label }: {
 interface PublicProfile { id: string; name: string; role: string; headline: string; skills: string[]; rate: string; city: string; studio: string; mine: boolean }
 
 export function CommunityShared(): React.ReactElement {
+  const word = useWordOf();
   const { data, error, reload } = useRead<Json>(['/api/talent', '/api/published/profile', '/api/public-profiles']);
   // A person added on this page (Creative Talent) is listed here at once, not when the page is next opened.
   useEffect(() => {
@@ -109,13 +111,13 @@ export function CommunityShared(): React.ReactElement {
   const others = pub.profiles.filter((p) => !p.mine);
   return (
     <div className="pub" data-testid="community-shared">
-      <section className="know__panel" aria-label="Shared with every studio">
-        <h3 className="know__h">Shared with every studio</h3>
+      <section className="know__panel" aria-label={word('community.shared', 'Shared with every studio')}>
+        <h3 className="know__h"><W s="community.shared">Shared with every studio</W></h3>
         <PublishRows kind="profile" items={own.talent.map((t) => ({ id: String(t['id']), title: String(t['name']), can: true }))} published={mine.published} reload={reload}
           label="A published profile shows the name, craft, headline, skills, rate and city. Email and phone stay with your studio: other studios reach them through Hire." />
       </section>
       <section className="know__panel" aria-label="From other studios">
-        <h3 className="know__h">Freelancers from other studios <span>{others.length}</span></h3>
+        <h3 className="know__h"><W s="community.shared">Freelancers from other studios</W> <span>{others.length}</span></h3>
         {others.length === 0 ? <p className="know__hint" data-testid="community-none">No other studio has published a freelancer yet.</p> : (
           <ul className="gig__grid">{others.map((p) => <ProfileCard key={p.id} p={p} />)}</ul>
         )}
@@ -148,7 +150,7 @@ function ProfileCard({ p }: { p: PublicProfile }): React.ReactElement {
         </div>
       ) : (
         <div className="know__acts">
-          <button type="button" className="button button--primary button--sm" onClick={() => setOpen(true)} data-testid="hire-open">Hire</button>
+          <button type="button" className="button button--primary button--sm" onClick={() => setOpen(true)} data-testid="hire-open"><W s="community.shared">Hire</W></button>
           <ReportPublic kind="profile" id={p.id} />
         </div>
       )}

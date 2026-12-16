@@ -23,6 +23,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { uploadFile } from '../lib/files';
+import { W } from './site/Words';
 import { TOAST_EVENT } from './Toast';
 
 const toast = (detail: string): void => { window.dispatchEvent(new CustomEvent(TOAST_EVENT, { detail })); };
@@ -211,13 +212,13 @@ export function CommunityStudio({ initialQuery = '' }: { initialQuery?: string }
         <label className="cm-sr"><Icon n="search" s={18} />
           <input type="search" placeholder="Search by name, skill or city" aria-label="Search freelancers" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" data-testid="cm-search" />
         </label>
-        <button type="button" className={`cm-tg2${avail ? ' is-on' : ''}`} aria-pressed={avail} onClick={() => setAvail(!avail)} data-testid="cm-avail"><i className="dot" aria-hidden="true" />Available now</button>
+        <button type="button" className={`cm-tg2${avail ? ' is-on' : ''}`} aria-pressed={avail} onClick={() => setAvail(!avail)} data-testid="cm-avail"><i className="dot" aria-hidden="true" /><W s="community.filters">Available now</W></button>
         <button type="button" className={`cm-tg2${onlySaved ? ' is-on' : ''}`} aria-pressed={onlySaved} onClick={() => setOnlySaved(!onlySaved)} data-testid="cm-saved">
-          <Icon n="heart" s={15} />Saved <b data-testid="cm-saved-count">{saved.size}</b>
+          <Icon n="heart" s={15} /><W s="community.filters">Saved</W> <b data-testid="cm-saved-count">{saved.size}</b>
         </button>
       </div>
       <div className="cm-pills" role="group" aria-label="Craft">
-        <button type="button" className={`cm-pill${cat === 'All' ? ' is-on' : ''}`} style={tint('All')} aria-pressed={cat === 'All'} onClick={() => setCat('All')} data-testid="cm-pill" data-cat="All">All <b>{all.length}</b></button>
+        <button type="button" className={`cm-pill${cat === 'All' ? ' is-on' : ''}`} style={tint('All')} aria-pressed={cat === 'All'} onClick={() => setCat('All')} data-testid="cm-pill" data-cat="All"><W s="community.filters">All</W> <b>{all.length}</b></button>
         {CATEGORIES.map((c) => (
           <button key={c.id} type="button" className={`cm-pill${cat === c.id ? ' is-on' : ''}`} style={tint(c.id)} aria-pressed={cat === c.id} onClick={() => setCat(c.id)} data-testid="cm-pill" data-cat={c.id}>
             <Icon n={c.icon} s={15} />{c.label} <b>{all.filter((f) => f.category === c.id).length}</b>
@@ -278,7 +279,7 @@ function Masonry({ items, render, onReset, empty }: { items: Shown[]; render: (f
     <div className="cm-grid" ref={ref} data-n={n} data-testid="cm-grid">
       {items.length === 0 ? (
         <div className="cm-empty" data-testid="cm-empty"><b>No creators match</b>{empty}<br />
-          <button type="button" className="mtm__btn" style={{ marginTop: 14 }} onClick={onReset}>Clear filters</button>
+          <button type="button" className="mtm__btn" style={{ marginTop: 14 }} onClick={onReset}><W s="community.filters">Clear filters</W></button>
         </div>
       ) : cols.map((c, i) => <div key={i} className="cm-col">{c.map(render)}</div>)}
     </div>
@@ -341,7 +342,7 @@ export function CommunityCard({ f, saved, onOpen, onSave, onMessage }: { f: Show
             {f.rateText === null ? null : <span className="cm-pz"><b>{f.rateText}</b> {f.ratePer ?? ''}</span>}
           </div>
           <div className="cm-bt">
-            <button type="button" className="cm-vp" onClick={(e) => { e.stopPropagation(); onOpen(); }} data-testid="cm-view">View portfolio <Icon n="arrUR" s={13} /></button>
+            <button type="button" className="cm-vp" onClick={(e) => { e.stopPropagation(); onOpen(); }} data-testid="cm-view"><W s="community.card">View portfolio</W> <Icon n="arrUR" s={13} /></button>
             {f.mine ? null : (
               <button type="button" className="cm-ic" title={f.available ? 'Available now' : 'Busy at the moment'} aria-label={`Message ${f.name} (${f.available ? 'available' : 'busy'})`}
                 onClick={(e) => { e.stopPropagation(); onMessage(); }} data-testid="cm-msg">
@@ -455,7 +456,7 @@ function Resume({ f, onZoom, onHire, onMessage, onReview, onEdit }: { f: Shown; 
     return (
       <section className={`rs-vd ${cls}`}><H>{title}</H>
         <div className="rs-vf"><iframe src={`https://www.youtube-nocookie.com/embed/${id}`} title={`${f.name}: ${title}`} allowFullScreen loading="lazy" referrerPolicy="strict-origin-when-cross-origin" /></div>
-        <div className="rs-vl"><a href={`https://www.youtube.com/watch?v=${id}`} target="_blank" rel="noopener noreferrer">Open on YouTube</a></div>
+        <div className="rs-vl"><a href={`https://www.youtube.com/watch?v=${id}`} target="_blank" rel="noopener noreferrer"><W s="community.portfolio">Open on YouTube</W></a></div>
       </section>
     );
   };
@@ -467,55 +468,55 @@ function Resume({ f, onZoom, onHire, onMessage, onReview, onEdit }: { f: Shown; 
       <div className="rs-pg">
         <div className="rs-c">
           <div className="rs-hi">
-            <div className="rs-top"><span className="rs-hit">hi!</span></div>
+            <div className="rs-top"><span className="rs-hit"><W s="community.portfolio">hi!</W></span></div>
             {f.portraitUrl !== null ? <div className="rs-ph is-img" style={bg(f.portraitUrl)} role="img" aria-label={`${f.name}, portrait`} />
               : f.mine ? <button type="button" className="rs-ph" onClick={onEdit}><Icon n="user" s={34} /><b>Add your photo</b><span>Portrait placeholder</span></button>
                 : <div className="rs-ph is-none"><Icon n="user" s={34} /><span>No portrait yet</span></div>}
           </div>
-          <section className="rs-pf"><H>Profile</H>
+          <section className="rs-pf"><H><W s="community.portfolio">Profile</W></H>
             <div className="rs-nm">{f.name.toUpperCase()}</div><div className="rs-rl">{f.role}</div>
             {f.bio === null ? null : <p>{f.bio}</p>}
             <dl className="rs-ct">
-              <div><dt>Phone</dt><dd>{f.contact?.phone ?? 'Shared on request'}</dd></div>
-              <div><dt>Email</dt><dd>{f.contact?.email ?? 'Shared on request'}</dd></div>
-              <div><dt>Address</dt><dd>{f.city ?? '—'}</dd></div>
-              <div><dt>Web</dt><dd>{f.instagram === null ? '—' : `instagram.com/${f.instagram}`}</dd></div>
+              <div><dt><W s="community.portfolio">Phone</W></dt><dd>{f.contact?.phone ?? 'Shared on request'}</dd></div>
+              <div><dt><W s="community.portfolio">Email</W></dt><dd>{f.contact?.email ?? 'Shared on request'}</dd></div>
+              <div><dt><W s="community.portfolio">Address</W></dt><dd>{f.city ?? '—'}</dd></div>
+              <div><dt><W s="community.portfolio">Web</W></dt><dd>{f.instagram === null ? '—' : `instagram.com/${f.instagram}`}</dd></div>
             </dl>
           </section>
           {video(f.showreelId, 'Showreel', 'rs-va', 'Showreel, process film or a scene breakdown')}
         </div>
         <div className="rs-c">
-          {f.jobs.length === 0 ? null : <section className="rs-jobs"><H>Jobs</H>{f.jobs.map((j, i) => <It key={i} a={j.title} b={j.detail} c={j.note} />)}</section>}
-          {f.education.length === 0 ? null : <section className="rs-y rs-edu"><H>Education</H>{f.education.map((e, i) => <It key={i} a={e.title} b={e.detail} />)}</section>}
-          {services.length === 0 ? null : <section className="rs-svc"><H>Services and rates</H>{services.map((s, i) => <div key={i} className="rs-kv"><span>{s.label}</span><b>{s.value}</b></div>)}</section>}
-          <section className="rs-avs"><H>Availability</H>
+          {f.jobs.length === 0 ? null : <section className="rs-jobs"><H><W s="community.portfolio">Jobs</W></H>{f.jobs.map((j, i) => <It key={i} a={j.title} b={j.detail} c={j.note} />)}</section>}
+          {f.education.length === 0 ? null : <section className="rs-y rs-edu"><H><W s="community.portfolio">Education</W></H>{f.education.map((e, i) => <It key={i} a={e.title} b={e.detail} />)}</section>}
+          {services.length === 0 ? null : <section className="rs-svc"><H><W s="community.portfolio">Services and rates</W></H>{services.map((s, i) => <div key={i} className="rs-kv"><span>{s.label}</span><b>{s.value}</b></div>)}</section>}
+          <section className="rs-avs"><H><W s="community.portfolio">Availability</W></H>
             <div className={`rs-live${f.available ? '' : ' is-off'}`}>{f.available ? 'Open to new projects' : 'Busy at the moment'}</div>
-            {f.replyTime === null ? null : <div className="rs-kv"><span>Replies in</span><b>{f.replyTime}</b></div>}
-            {f.nextFree === null ? null : <div className="rs-kv"><span>Next free slot</span><b>{day(f.nextFree)}</b></div>}
-            {f.languages === null ? null : <div className="rs-kv"><span>Languages</span><b>{f.languages}</b></div>}
+            {f.replyTime === null ? null : <div className="rs-kv"><span><W s="community.portfolio">Replies in</W></span><b>{f.replyTime}</b></div>}
+            {f.nextFree === null ? null : <div className="rs-kv"><span><W s="community.portfolio">Next free slot</W></span><b>{day(f.nextFree)}</b></div>}
+            {f.languages === null ? null : <div className="rs-kv"><span><W s="community.portfolio">Languages</W></span><b>{f.languages}</b></div>}
           </section>
         </div>
         <div className="rs-c">
-          {f.awards.length === 0 ? null : <section className="rs-aw"><H>Awards</H>{f.awards.map((a, i) => <It key={i} a={a.title} b={a.detail} />)}</section>}
+          {f.awards.length === 0 ? null : <section className="rs-aw"><H><W s="community.portfolio">Awards</W></H>{f.awards.map((a, i) => <It key={i} a={a.title} b={a.detail} />)}</section>}
           {f.skills.length === 0 ? null : (
-            <section className="rs-y rs-skl"><H>Skills</H>
+            <section className="rs-y rs-skl"><H><W s="community.portfolio">Skills</W></H>
               <p className="rs-own">As {first(f.name)} rates them</p>
               {f.skills.map((s, i) => <div key={i} className="rs-sk1"><span>{s.name}</span><div className="rs-sb" style={{ width: `${s.level}%` }} /></div>)}
             </section>
           )}
-          {f.testimonials.length === 0 ? null : <section className="rs-rf"><H>Reference</H>{f.testimonials.map((t, i) => <It key={i} a={t.name} b={t.role} c={t.quote} />)}</section>}
+          {f.testimonials.length === 0 ? null : <section className="rs-rf"><H><W s="community.portfolio">Reference</W></H>{f.testimonials.map((t, i) => <It key={i} a={t.name} b={t.role} c={t.quote} />)}</section>}
           {f.reviews.length === 0 && !f.canReview ? null : (
-            <section className="rs-rv" data-testid="cm-reviews-section"><H>Reviews from studios</H>
+            <section className="rs-rv" data-testid="cm-reviews-section"><H><W s="community.portfolio">Reviews from studios</W></H>
               {f.reviews.map((r, i) => <div key={i} className="rs-it"><b>{'★'.repeat(r.stars)}{'☆'.repeat(5 - r.stars)} · {r.name}</b><i>{day(r.at)}</i>{r.body === null ? null : <p>{r.body}</p>}</div>)}
               {f.canReview ? <button type="button" className="pf-b" onClick={onReview} data-testid="cm-review-open">{f.reviews.some((r) => r.yours) ? 'Change your review' : 'Write a review'}</button> : null}
             </section>
           )}
-          {chips.length === 0 ? null : <section className="rs-cl"><H>Worked with</H><div className="rs-chips">{chips.map((c) => <span key={c}>{c}</span>)}</div></section>}
+          {chips.length === 0 ? null : <section className="rs-cl"><H><W s="community.portfolio">Worked with</W></H><div className="rs-chips">{chips.map((c) => <span key={c}>{c}</span>)}</div></section>}
           {video(f.behindId, 'Behind the work', 'rs-vb', 'A time-lapse or making-of film')}
         </div>
-        {f.works.length === 0 ? (f.mine ? <section className="rs-t5"><H>Best five works</H><p className="rs-sb2">Add your strongest pieces in Edit portfolio.</p></section> : null) : (
-          <section className="rs-t5"><H>Best five works</H>
-            <p className="rs-sb2">Click any image to open it larger.</p>
+        {f.works.length === 0 ? (f.mine ? <section className="rs-t5"><H><W s="community.portfolio">Best five works</W></H><p className="rs-sb2">Add your strongest pieces in Edit portfolio.</p></section> : null) : (
+          <section className="rs-t5"><H><W s="community.portfolio">Best five works</W></H>
+            <p className="rs-sb2"><W s="community.portfolio">Click any image to open it larger.</W></p>
             <div className="rs-wg">
               {f.works.slice(0, 5).map((w, k) => (
                 <div key={w.id} className="rs-w">
@@ -530,7 +531,7 @@ function Resume({ f, onZoom, onHire, onMessage, onReview, onEdit }: { f: Shown; 
         )}
         {f.works.length === 0 ? null : (
           <section className="rs-gal">
-            <div className="rs-gh"><h4 className="rs-h">Selected work</h4>
+            <div className="rs-gh"><h4 className="rs-h"><W s="community.portfolio">Selected work</W></h4>
               <span className="rs-gn">
                 <button type="button" aria-label="Previous" onClick={() => track.current?.scrollBy({ left: -(track.current.clientWidth * 0.7), behavior: 'smooth' })}><Icon n="arrL" /></button>
                 <button type="button" aria-label="Next" onClick={() => track.current?.scrollBy({ left: track.current.clientWidth * 0.7, behavior: 'smooth' })}><Icon n="arrR" /></button>
@@ -549,8 +550,8 @@ function Resume({ f, onZoom, onHire, onMessage, onReview, onEdit }: { f: Shown; 
       </div>
       {f.mine ? null : (
         <div className="pf-dock">
-          <button type="button" className="pf-b is-pri" onClick={onHire}>Hire <Icon n="arrUR" s={15} /></button>
-          <button type="button" className="pf-b" onClick={onMessage}><Icon n="chat" s={15} />Message</button>
+          <button type="button" className="pf-b is-pri" onClick={onHire}><W s="community.portfolio">Hire</W> <Icon n="arrUR" s={15} /></button>
+          <button type="button" className="pf-b" onClick={onMessage}><Icon n="chat" s={15} /><W s="community.portfolio">Message</W></button>
         </div>
       )}
     </div>
@@ -674,7 +675,7 @@ function ReviewModal({ f, onClose, onSent }: { f: Shown; onClose: () => void; on
 function SentRequests({ sent }: { sent: Req[] }): React.ReactElement {
   return (
     <details className="cm-sent" data-testid="cm-sent">
-      <summary>Requests you sent <b>{sent.length}</b></summary>
+      <summary><W s="community.sent">Requests you sent</W> <b>{sent.length}</b></summary>
       <ul>{sent.map((r) => (
         <li key={r.id} data-request={r.id}><b>{r.kind === 'hire' ? `Hire · ${r.production ?? ''}` : 'Message'}</b> to {r.to} · {day(r.at)}
           <span className={`cm-st2 is-${r.status}`}>{r.status === 'new' ? 'Sent' : r.status === 'accepted' ? 'Accepted' : 'Declined'}</span></li>

@@ -20,6 +20,7 @@ import { addedBy } from '../lib/tailors';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
 import { LineArt } from './LineArt';
 import { Monogram } from './Monogram';
+import { W } from './site/Words';
 import { TalentExtras } from './TalentExtras';
 import { TOAST_EVENT } from './Toast';
 import { hrefFor } from '../lib/entities';
@@ -121,19 +122,19 @@ export function TalentLibrary(): React.ReactElement {
       {/* preview36's head (`.u-head`): "Freelancers" and its line; the app's search, + Add person and + Post a Job on the right. */}
       <div className="mpg-head">
         <div className="mpg-head__text">
-          <h3 className="mpg-head__title">Freelancers</h3>
-          <p className="mpg-head__line">Open a card to see the portfolio, rates and to hire or message.</p>
+          <h3 className="mpg-head__title"><W s="community.talent">Freelancers</W></h3>
+          <p className="mpg-head__line"><W s="community.talent">Open a card to see the portfolio, rates and to hire or message.</W></p>
         </div>
         <div className="mpg-head__acts">
           <input className="phx__input mpg-head__search" type="search" placeholder="Search name or skill" aria-label="Search talent" value={query} data-testid="talent-search" onChange={(e) => setQuery(e.target.value)} />
-          <button type="button" className="button button--secondary button--sm" data-testid="talent-add" onClick={() => setAdding((a) => !a)}>+ Add person</button>
-          <button type="button" className="button button--primary button--sm" data-testid="talent-post-job" onClick={() => setForm({ talent: null })}>+ Post a Job</button>
+          <button type="button" className="button button--secondary button--sm" data-testid="talent-add" onClick={() => setAdding((a) => !a)}>+ <W s="community.talent">Add person</W></button>
+          <button type="button" className="button button--primary button--sm" data-testid="talent-post-job" onClick={() => setForm({ talent: null })}>+ <W s="community.talent">Post a Job</W></button>
         </div>
       </div>
       <nav className="dbill__tabs" aria-label="Talent">
         {(['talent', 'jobs'] as const).map((t) => (
           <button key={t} type="button" className={`dhome__tab${tab === t ? ' is-current' : ''}`} aria-pressed={tab === t} data-testid={`talent-tab-${t}`} onClick={() => setTab(t)}>
-            {t === 'talent' ? 'Freelancers' : `Jobs (${(jobs ?? []).length})`}
+            {t === 'talent' ? <W s="community.talent-tab">Freelancers</W> : `Jobs (${(jobs ?? []).length})`}
           </button>
         ))}
       </nav>
@@ -160,7 +161,7 @@ export function TalentLibrary(): React.ReactElement {
           <div className="mpg-chips" role="group" aria-label="Role">
             {['all', ...Object.keys(ROLE_LABEL)].map((r) => (
               <button key={r} type="button" className={`mpg-chips__chip${role === r ? ' is-on' : ''}`} aria-pressed={role === r} data-testid={`talent-chip-${r}`} onClick={() => setRole(r)}>
-                {r === 'all' ? 'All' : ROLE_PEOPLE[r] ?? ROLE_LABEL[r]} <span className="mpg-chips__n">{(talent ?? []).filter((t) => r === 'all' || t.role === r).length}</span>
+                {r === 'all' ? <W s="community.talent-chips">All</W> : ROLE_PEOPLE[r] ?? ROLE_LABEL[r]} <span className="mpg-chips__n">{(talent ?? []).filter((t) => r === 'all' || t.role === r).length}</span>
               </button>
             ))}
           </div>
@@ -186,16 +187,16 @@ export function TalentLibrary(): React.ReactElement {
                     <p className="mpg-comm__skills">{t.skills.slice(0, 4).map((s, i) => <span key={`${i}:${s}`} data-tone={i % 4}>{s}</span>)}</p>
                   )}
                   <dl className="mpg-comm__stats">
-                    <div><dt>Portfolio</dt><dd data-testid={`talent-portfolio-${t.id}`}>{t.portfolio.length}</dd></div>
-                    <div><dt>Jobs with you</dt><dd data-testid={`talent-jobs-${t.id}`}>{t.jobCount}</dd></div>
-                    <div><dt>Rate, as quoted</dt><dd data-testid={`talent-rate-${t.id}`}>{t.rateNote ?? 'Not quoted'}</dd></div>
+                    <div><dt><W s="community.talent-card">Portfolio</W></dt><dd data-testid={`talent-portfolio-${t.id}`}>{t.portfolio.length}</dd></div>
+                    <div><dt><W s="community.talent-card">Jobs with you</W></dt><dd data-testid={`talent-jobs-${t.id}`}>{t.jobCount}</dd></div>
+                    <div><dt><W s="community.talent-card">Rate, as quoted</W></dt><dd data-testid={`talent-rate-${t.id}`}>{t.rateNote ?? 'Not quoted'}</dd></div>
                   </dl>
                   <Thumbs images={t.portfolio} name={t.name} />
                   <div className="mpg-comm__acts">
                     <Link className="button mpg-comm__view" href={hrefFor('talent', t.id)} data-testid={`talent-view-${t.id}`}>
-                      View portfolio <span className="mpg__go" aria-hidden="true">→</span>
+                      <W s="community.talent-card">View portfolio</W> <span className="mpg__go" aria-hidden="true">→</span>
                     </Link>
-                    <button type="button" className="button button--secondary button--sm" data-testid={`talent-hire-${t.id}`} onClick={() => setForm({ talent: t })}>Hire</button>
+                    <button type="button" className="button button--secondary button--sm" data-testid={`talent-hire-${t.id}`} onClick={() => setForm({ talent: t })}><W s="community.talent-card">Hire</W></button>
                   </div>
                 </li>
               ))}
