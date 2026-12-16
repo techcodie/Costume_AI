@@ -18,7 +18,11 @@ export type Words = Readonly<Record<string, string>>;
  * `key` is what its words are kept under; `path` is where the app draws it; `anchor` is the section a CMS page
  * names inside another page (FAQ and Contact us are sections of About us, so their words are About us's).
  */
-export interface DesignedPage { key: string; path: string; title: string; anchor?: string }
+export interface DesignedPage {
+  key: string; path: string; title: string; anchor?: string;
+  /** Said under the page in Live editing, where some of what it shows is changed somewhere else. */
+  note?: string;
+}
 
 /**
  * By the CMS page's address (0169's sitemap). Each is a page the app draws, so Live editing opens it and its texts
@@ -32,7 +36,10 @@ export const DESIGNED_PAGES: Readonly<Record<string, DesignedPage>> = {
   innovations: { key: 'innovations', path: '/about/innovations', title: 'Innovations' },
   faq: { key: 'about-us', path: '/about/us', anchor: 'faq', title: 'About us' },
   contact: { key: 'about-us', path: '/about/us', anchor: 'contact', title: 'About us' },
-  'design-studio': { key: 'design-studio', path: '/studio/design-studio', title: 'Design Studio' },
+  'design-studio': {
+    key: 'design-studio', path: '/studio/design-studio', title: 'Design Studio',
+    note: 'The group’s and the cards’ names are renamed in Site ▸ Menus and pages.',
+  },
   merchandise: { key: 'merchandise', path: '/merchandise', title: 'Movie Merchandise' },
   'freelance-gigs': { key: 'freelance-gigs', path: '/gigs', title: 'Freelance gigs' },
   pricing: { key: 'pricing', path: '/plans', title: 'Plans and pricing' },

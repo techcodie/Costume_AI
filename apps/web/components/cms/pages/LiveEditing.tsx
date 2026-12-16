@@ -282,6 +282,8 @@ function DesignedLive({ title, designed, onDirty, onSaved }: {
       <p className={cx('lv-hint')} data-testid="lv-designed-hint">
         This is the page itself, in its design. Click a text with a dotted outline and type; Enter finishes a text. Links do not open while you edit.
         {designed.anchor === undefined ? '' : ` It opens at its section of ${designed.title}; the words are ${designed.title}’s, saved with that page.`}
+        {' Listings, people, prices and counts are the app’s own records, not the page’s words: they change where they are kept.'}
+        {designed.note === undefined ? '' : ` ${designed.note}`}
         {hasDraft ? ' A saved draft is shown here; visitors see the published words until you publish.' : ''}
         {publishedCount > 0 ? ` ${publishedCount === 1 ? '1 text has' : `${publishedCount} texts have`} published words of their own.` : ''}
         {(state?.orphans ?? 0) > 0 ? ` ${state?.orphans === 1 ? '1 saved text is' : `${state?.orphans ?? 0} saved texts are`} no longer on the page, because the design’s words for it changed; it is kept, not shown.` : ''}
