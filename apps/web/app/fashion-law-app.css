@@ -1,0 +1,31 @@
+/*
+ * THE GLUE BETWEEN SIR'S FASHION LAW LIBRARY AND THE APP.
+ *
+ * app/fashion-law.css is his stylesheet from "Fashion Law Library" (16 December
+ * 2026), copied by scripts/studio-css.mts and never edited by hand. This file is
+ * ours: every rule here exists so his library sits inside the app's frame the way
+ * his own file draws it standing alone.
+ *
+ * @prefix fl — the class family his copy uses.
+ */
+
+/*
+ * His top (brand and tabs) is sticky at the top of HIS window. Inside the frame
+ * the top of the window belongs to the frame's own sticky bar, so his top stays
+ * where he draws it, at the head of the library, and scrolls with it.
+ */
+.sv-root .fl-root .fl-top { position: static; }
+
+/* His side rail, where it is sticky (wider than 900px), keeps clear of the frame's bar, as his keeps clear of his top. */
+@media (min-width: 901px) {
+  .sv-root .fl-root .fl-side { top: calc(var(--sv-bar-h) + 12px); max-height: calc(100vh - var(--sv-bar-h) - 24px); }
+}
+
+/* His chapter reader opens below the frame's bar, so the frame's own controls stay in reach. */
+.sv-root .fl-reader { top: var(--sv-bar-h); }
+
+/* A link where he drew a button (Download .html) looks like his button. */
+.fl-root a.fl-btn { text-decoration: none; }
+
+/* The way to the official sources the class keeps (/students/laws/sources), above his disclaimer. */
+.fl-srcrow { max-width: 900px; margin: 0 auto 6px; padding: 0 14px; }
