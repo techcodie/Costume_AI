@@ -36,7 +36,10 @@ const EXACT = new Set(['/v1/me', '/v1/roles', '/v1/events', '/v1/files/:id/url',
   '/v1/students/invites/:token', '/v1/students/invites/:token/accept',
   /* 0191 · the studio switcher: the person's own memberships and a session in one of them. About the person, not
      the studio they are in now — a guest of a production who owns a studio of their own must be able to go back. */
-  '/v1/me/studios', '/v1/me/studios/:orgId/switch']);
+  '/v1/me/studios', '/v1/me/studios/:orgId/switch',
+  /* 0227 · sir's consent form for reference pictures: a guest's own mood boards (My mood boards) ask it before they
+     work with pictures, and the watermark carries their name from it. It reads and writes only the person's own row. */
+  '/v1/reference-consent']);
 /* 0167 · sir's CMS, our content: the design library, the merchandise catalogue, the platform's components, the
    standard size charts and the measuring guide are studio tools, and are deliberately NOT here — a guest is
    confined to their production (routes/cms-content.ts). */
