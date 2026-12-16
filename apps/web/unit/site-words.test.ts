@@ -7,7 +7,7 @@
  * values worked out separately (FNV-1a, 32 bits, base 36), and every section
  * name the pages use is held to the shape the database accepts.
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -19,12 +19,19 @@ import { DESIGNED_PAGES, WORDS_PAGES, asWords, designedHref, designedPageOf, tex
 const DB_KEY = /^[a-z0-9][a-z0-9._-]{0,119}$/;
 
 const ROOT = join(__dirname, '..');
-const SOURCES = [
-  'app/about/page.tsx', 'app/about/us/page.tsx', 'app/about/innovations/page.tsx',
-  'components/about/AboutFrame.tsx', 'components/about/BuiltToChange.tsx', 'components/about/FaqCards.tsx',
-  'components/about/HomeParts.tsx', 'components/about/IdeaMap.tsx', 'components/about/IdeasBanner.tsx',
-  'components/about/ServicesSection.tsx',
-];
+/* Every source file that names a text, found on disk rather than listed, so a page wired later is checked too. */
+const tsx = (dir: string): string[] => readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) =>
+  e.isDirectory() ? tsx(join(dir, e.name)) : e.name.endsWith('.tsx') ? [join(dir, e.name)] : []);
+const NAMES_A_TEXT = /<W(?:Initial)? s=|[wW]ord\('/;
+const SOURCES = [...tsx('app'), ...tsx('components')].filter((f) => NAMES_A_TEXT.test(readFileSync(join(ROOT, f), 'utf8')));
+const sectionsOf = (file: string): string[] => {
+  const src = readFileSync(join(ROOT, file), 'utf8');
+  return [
+    ...[...src.matchAll(/<W(?:Initial)? s="([^"]+)"/g)].map((m) => m[1] ?? ''),
+    // useWord('us.faq', …) and a list's word('home.flag', …).
+    ...[...src.matchAll(/[wW]ord\('([^']+)'/g)].map((m) => m[1] ?? ''),
+  ];
+};
 
 describe('a text’s key', () => {
   it('is its section and the FNV-1a of the design’s words, and never changes', () => {
@@ -39,19 +46,26 @@ describe('a text’s key', () => {
 
   it('has the shape the database keeps, for every section the pages name', () => {
     const sections = new Set<string>();
-    for (const file of SOURCES) {
-      const src = readFileSync(join(ROOT, file), 'utf8');
-      for (const m of src.matchAll(/<W(?:Initial)? s="([^"]+)"/g)) sections.add(m[1] ?? '');
-      // useWord('us.faq', …) and a list's word('home.flag', …).
-      for (const m of src.matchAll(/[wW]ord\('([^']+)'/g)) sections.add(m[1] ?? '');
-    }
+    for (const file of SOURCES) for (const s of sectionsOf(file)) sections.add(s);
     for (const f of INNOVATIONS) sections.add(`inn.idea.${f.id}`);
     // Non-vacuous: the pages name dozens of sections; a scan that found none would pass the loop below.
-    expect(sections.size).toBeGreaterThan(30);
+    expect(sections.size).toBeGreaterThan(100);
     for (const s of sections) {
       expect(s, `section "${s}"`).toMatch(/^[a-z0-9]+([.-][a-z0-9]+)*$/);
       expect(textKey(s, 'The longest words any text on these pages has, and then some more.'), `section "${s}"`).toMatch(DB_KEY);
     }
+  });
+});
+
+describe('every page Live editing opens', () => {
+  /* About us, Innovations and Home name their sections by part (us., inn., home., frame.); the rest by page key. */
+  const BY_PART = new Set(['home', 'about-us', 'innovations']);
+  it('has texts of its own to type over, in sections named by its key', () => {
+    const named = new Set(SOURCES.flatMap(sectionsOf).map((s) => s.split('.')[0] ?? ''));
+    const pages = WORDS_PAGES.filter((k) => !BY_PART.has(k));
+    expect(pages.length).toBeGreaterThan(10);
+    expect(SOURCES).toContain('app/plans/page.tsx');
+    for (const k of pages) expect(named.has(k), `no <W s="${k}.…"> anywhere: Live editing would open ${k} with nothing to type`).toBe(true);
   });
 });
 
