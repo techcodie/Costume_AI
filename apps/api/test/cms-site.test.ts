@@ -201,8 +201,10 @@ describe('his pages', () => {
 
   it('his list is seeded as drafts, About us with the copy he wrote, and none of it is public', async () => {
     const s = await site();
+    // His 25 (0169), and the Fashion Law Library's page (0230) so Live editing can open it: all drafts.
     const seeded = s.pages.filter((p) => p.title !== 'Lookbook');
-    expect(seeded).toHaveLength(25);
+    expect(seeded).toHaveLength(26);
+    expect(pageOf(s, 'Fashion law library').slug).toBe('/fashion-law');
     expect(new Set(seeded.map((p) => p.status))).toEqual(new Set(['Draft']));
     const about = pageOf(s, 'About us');
     expect(about.slug).toBe('/about-us');
