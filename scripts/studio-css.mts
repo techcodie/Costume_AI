@@ -37,6 +37,21 @@ import { basename } from 'node:path';
  * inside a script's string (the 30 November file's Word export carries one),
  * and is not the page's. A file whose styles are injected by its script is
  * read from a capture of the rendered page's styles, one block.
+ *
+ * Three more, for his 16 December Fashion Law Library, each off unless asked
+ * (so every copy made before them comes out byte for byte as it was):
+ *   --blocks 1,2         the <style> blocks to read, counted from 1 in the
+ *                        file's order, joined in that order (default 1). His
+ *                        law file's first block is the host page's reset, its
+ *                        second his own design, its third a string inside his
+ *                        script (the exported document's styles, not the page's)
+ *   --light-only         his dark scheme is left out: an @media
+ *                        (prefers-color-scheme: dark) block, and any selector
+ *                        naming [data-theme=dark]. The app keeps its own themes
+ *   --ids                ids are his names too: #toast -> #xx-toast, so his
+ *                        #toast and #thread cannot style an element of the
+ *                        app's that carries the same id (a stylesheet stays
+ *                        loaded after the page that imported it is left)
  */
 const args = process.argv.slice(2);
 const flag = (name: string): string | undefined => {
@@ -46,20 +61,32 @@ const flag = (name: string): string | undefined => {
   args.splice(i, 2);
   return v;
 };
+const toggle = (name: string): boolean => {
+  const i = args.indexOf(name);
+  if (i < 0) return false;
+  args.splice(i, 1);
+  return true;
+};
 const PREFIX = flag('--prefix') ?? 'sv';
 const WRAPPERS = flag('--wrappers');
-const fenceAll = args.includes('--fence-elements');
-if (fenceAll) args.splice(args.indexOf('--fence-elements'), 1);
+const BLOCKS = (flag('--blocks') ?? '1').split(',').map((n) => Number(n.trim()));
+const fenceAll = toggle('--fence-elements');
+const lightOnly = toggle('--light-only');
+const ownIds = toggle('--ids');
 const [src, out] = args;
-if (src === undefined || out === undefined || !/^[a-z]{2,4}$/.test(PREFIX)) {
-  console.error('usage: studio-css.mts [--prefix xx] [--wrappers a|b] [--fence-elements] <teacher.html> <out.css>');
+if (src === undefined || out === undefined || !/^[a-z]{2,4}$/.test(PREFIX) || BLOCKS.some((n) => !Number.isInteger(n) || n < 1)) {
+  console.error('usage: studio-css.mts [--prefix xx] [--wrappers a|b] [--fence-elements] [--blocks 1,2] [--light-only] [--ids] <teacher.html> <out.css>');
   process.exit(2);
 }
 
 const html = readFileSync(src, 'utf8');
-const first = /<style[^>]*>([\s\S]*?)<\/style>/.exec(html);
-if (first === null) throw new Error("no <style> block in the teacher's file");
-const css = first[1] ?? '';
+const styleBlocks = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1] ?? '');
+if (styleBlocks.length === 0) throw new Error("no <style> block in the teacher's file");
+const css = BLOCKS.map((n) => {
+  const block = styleBlocks[n - 1];
+  if (block === undefined) throw new Error(`the teacher's file has ${styleBlocks.length} <style> blocks, not ${n}`);
+  return block;
+}).join('\n');
 
 /** Index just past the `}` matching the `{` at `from`, skipping strings and comments. */
 function matchBrace(s: string, from: number): number {
@@ -98,6 +125,7 @@ const prefixClasses = (sel: string): string => {
     if (quote !== null) { o += ch; if (ch === quote) quote = null; continue; }
     if (ch === '"' || ch === "'") { quote = ch; o += ch; continue; }
     if (ch === '.' && /[a-zA-Z_]/.test(sel[i + 1] ?? '')) { o += `.${PREFIX}-`; continue; }
+    if (ownIds && ch === '#' && /[a-zA-Z_]/.test(sel[i + 1] ?? '')) { o += `#${PREFIX}-`; continue; }
     o += ch;
   }
   return o;
@@ -151,10 +179,14 @@ function scopeSelector(raw: string): string | null {
   if (ELEMENT_ONLY.test(s)) return `:where(.${OWN}) ${s}`;
   const prefixed = prefixClasses(s);
   /* A selector that names no class of his at all (`td input`, `[data-tip]:hover::after`) would reach every
-     table and every tooltip in the app: it reaches only inside his markup. */
-  if (!prefixed.includes(`.${PREFIX}-`)) return `:where(.${OWN}) ${prefixed}`;
+     table and every tooltip in the app: it reaches only inside his markup. With --ids, an id of his is his name too. */
+  if (!prefixed.includes(`.${PREFIX}-`) && !(ownIds && prefixed.includes(`#${PREFIX}-`))) return `:where(.${OWN}) ${prefixed}`;
   return fenceBareSubject(prefixed);
 }
+
+/* --light-only: his dark scheme, which the app does not carry (it has its own themes). */
+const DARK_MEDIA = /prefers-color-scheme\s*:\s*dark/;
+const DARK_THEME = /\[data-theme\s*=\s*["']?dark["']?\]/;
 
 const renameVars = (v: string): string => v.replace(/--([a-zA-Z_][\w-]*)/g, (_m, n: string) => `--${PREFIX}-${n}`);
 const renameAnimations = (body: string): string =>
@@ -163,6 +195,7 @@ const renameAnimations = (body: string): string =>
 
 let rules = 0;
 let dropped = 0;
+let dark = 0;
 
 function convert(s: string): string {
   let o = '';
@@ -181,12 +214,17 @@ function convert(s: string): string {
     if (prelude.startsWith('@keyframes')) {
       const name = prelude.replace(/^@keyframes\s+/, '').trim();
       o += `@keyframes ${PREFIX}-${name}{${renameVars(inner)}}\n`;
+    } else if (lightOnly && prelude.startsWith('@media') && DARK_MEDIA.test(prelude)) {
+      dark += 1;
     } else if (prelude.startsWith('@')) {
       o += `${prelude}{\n${convert(inner)}}\n`;
     } else {
       rules += 1;
-      const kept = splitSelectors(prelude).map(scopeSelector).filter((x): x is string => x !== null);
-      if (kept.length === 0) dropped += 1;
+      const selectors = splitSelectors(prelude);
+      const light = lightOnly ? selectors.filter((sel) => !DARK_THEME.test(sel)) : selectors;
+      const kept = light.map(scopeSelector).filter((x): x is string => x !== null);
+      if (light.length === 0) dark += 1;
+      else if (kept.length === 0) dropped += 1;
       else o += `${kept.join(',')}{${renameAnimations(renameVars(inner))}}\n`;
     }
     i = after;
@@ -196,7 +234,15 @@ function convert(s: string): string {
 
 const body = convert(css);
 const md5 = createHash('md5').update(readFileSync(src)).digest('hex');
+/* Said in the copy's own header only when an option above was used, so a copy made without them is unchanged. */
+const asked = [
+  BLOCKS.join(',') === '1' ? null : `<style> blocks ${BLOCKS.join(' and ')} of his file`,
+  lightOnly ? 'his dark scheme left out (--light-only)' : null,
+  ownIds ? `his ids named ${PREFIX}- too (--ids)` : null,
+].filter((x): x is string => x !== null);
 const header = `/* The teacher's design, copied by scripts/studio-css.mts from ${basename(src)} (md5 ${md5}).
-   DO NOT EDIT BY HAND: re-run the script. Only names are changed (${PREFIX}- prefix); every value is his. */\n`;
+   DO NOT EDIT BY HAND: re-run the script. Only names are changed (${PREFIX}- prefix); every value is his.`
+  + (asked.length === 0 ? '' : `\n   Read: ${asked.join('; ')}.\n   Made with: npx tsx scripts/studio-css.mts ${process.argv.slice(2).join(' ')}`) + ' */\n';
 writeFileSync(out, header + body);
-console.log(`wrote ${out}: ${rules} rules, ${dropped} dropped (prototype chrome), ${keyframes.size} keyframes renamed`);
+console.log(`wrote ${out}: ${rules} rules, ${dropped} dropped (prototype chrome), ${keyframes.size} keyframes renamed`
+  + (lightOnly ? `, ${dark} dark-scheme rules and blocks left out` : ''));

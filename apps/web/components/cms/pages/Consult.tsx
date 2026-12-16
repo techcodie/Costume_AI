@@ -26,6 +26,9 @@
  * Cancelled and moves no further. A wizard request shows its answers, and its
  * script PDF opens from a one-minute link (opening it is audited; the file is
  * never shown in the table). "Call hours" sets the times people can book.
+ *
+ * 0229 · Design reviews, a tab added at the end of his: the filing dossiers designers send from the Fashion Law
+ * Library to the Styleit team or the Admin (DesignReviews.tsx). Its read is its own, so neither read blanks the other.
  */
 import { useState } from 'react';
 
@@ -39,6 +42,7 @@ import { ago, colAt, cx, fmt, tS } from '../format';
 import { Icon } from '../icons';
 import { Drawer, useLayer } from '../layer';
 import { PageBar, Reading, sentWords } from './commerce-common';
+import { DesignReviews, DesignReviewsAlone, lawReviewsTab, useLawReviews, type LawReviewsRead } from './DesignReviews';
 
 interface Request {
   id: string; kind: 'consult' | 'call'; ref: string; type: string; who: string; role: string; org: string; title: string | null; scope: string;
@@ -89,10 +93,12 @@ const AT: Record<string, number> = { New: 0, 'In review': 1, Quoted: 2, Schedule
 
 export function ConsultPage(): React.ReactElement {
   const [load, reload] = useRead<ConsultData>(PATH);
+  const reviews = useLawReviews();
   return (
     <>
       <PageBar t="Consult us" />
-      <Reading load={load}>{(d) => <Consult d={d} reload={reload} />}</Reading>
+      <Reading load={load}>{(d) => <Consult d={d} reload={reload} reviews={reviews} />}</Reading>
+      {load.state === 'refused' ? <DesignReviewsAlone read={reviews} /> : null}
     </>
   );
 }
@@ -219,7 +225,7 @@ function CareDrawer({ m, onHandled }: { m: Care; onHandled: (m: Care) => void })
   );
 }
 
-function Consult({ d, reload }: { d: ConsultData; reload: () => void }): React.ReactElement {
+function Consult({ d, reload, reviews }: { d: ConsultData; reload: () => void; reviews: LawReviewsRead }): React.ReactElement {
   const [tab, setTab] = useState<string>('all');
   const layer = useLayer();
   const { refreshCounts } = useCms();
@@ -285,6 +291,7 @@ function Consult({ d, reload }: { d: ConsultData; reload: () => void }): React.R
     ...TYPES.map((t) => ({ k: t, l: t, n: d.requests.filter((r) => r.type === t).length })),
     ...(other.length > 0 ? [{ k: 'other', l: 'Other', n: other.length }] : []),
     { k: 'care', l: 'Support messages', n: d.care.filter((m) => m.status === 'New').length },
+    lawReviewsTab(reviews[0]),
   ];
   return (
     <>
@@ -297,7 +304,7 @@ function Consult({ d, reload }: { d: ConsultData; reload: () => void }): React.R
       </div>
       <div className={cx('card')} data-card>
         <Tabs tabs={tabs} cur={tab} onPick={setTab} />
-        {tab === 'care' ? (
+        {tab === 'reviews' ? <DesignReviews read={reviews} /> : tab === 'care' ? (
           <CmsTable<Care> id="care" name="support messages" rows={d.care} cols={careCols} filters={[{ k: 'status', l: 'Status' }]} search={['subject', 'from', 'org']}
             onRow={(m) => layer.open(<CareDrawer m={m} onHandled={onHandled} />)}
             actions={[{ l: 'Mark handled', c: 'ok', if: (m) => m.status === 'New', fn: onHandled }]} />

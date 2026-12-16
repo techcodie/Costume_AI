@@ -313,6 +313,8 @@ export const STUDIO_SIDE: readonly StudioGroup[] = [
       // His 7 December side menu moves Size Universe here from My Space.
       item('Size Universe', 'globe', 'Shared size charts', '/size-universe', 'size-universe'),
       item('Articles & knowledge', 'open', 'Reading and references', '/designer/articles', 'dh-articles'),
+      // Sir's Fashion Law Library (16 December 2026): his law books, the filing dossier and how to act when copied.
+      item('Fashion Law Library', 'book', 'Designs, copyright and brand law for makers', '/fashion-law', 'fashion-law'),
       item('Clients', 'users', 'People you work for', '/designer/clients', 'dh-clients'),
       item('Vendors', 'store', 'Suppliers and orders', '/designer/vendors', 'dh-vendors'),
       item('Freelancers', 'brief', 'Hire and shortlist', '/graphic-designers', 'freelancers'),

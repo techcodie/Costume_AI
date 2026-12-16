@@ -88,6 +88,8 @@ design/uploads/*
 !design/uploads/preview36.html
 !design/uploads/costume-cms-7dec.html
 !design/uploads/costume-cms-7dec.styles.html
+# Sir's Fashion Law Library (16 December 2026): the source scripts/fashion-law-extract.mts reads.
+!design/uploads/fashion-law-library-16-dec.html
 
 # ---------------------------------------------------------------------------
 # Local demo/reference material — never part of the codebase.

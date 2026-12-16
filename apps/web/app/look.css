@@ -34,7 +34,8 @@
 /* ── focus: one ring, everywhere a keyboard lands (17.2.7) ─────────────────
  * The ring is a shadow, so it follows a pill's or a card's own corners. */
 /* Not inside the teacher's frame (.sv-own): his pieces keep the browser's own ring, as his file draws them. */
-:focus-visible:where(:not(.sv-own, .sv-own *, .hb-own, .hb-own *)) { outline: none; box-shadow: var(--focus-ring); }
+/* Nor in his law library (.fl-own), which draws its own ring: this one put a second ring on every focused piece, and a box round the question's text, which his file draws without one. */
+:focus-visible:where(:not(.sv-own, .sv-own *, .hb-own, .hb-own *, .fl-own, .fl-own *)) { outline: none; box-shadow: var(--focus-ring); }
 .nav :focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 /* ── the sidebar (17.5) ─────────────────────────────────────────────────── */

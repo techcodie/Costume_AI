@@ -39,6 +39,7 @@ let project = '';
 let storedKey = '';
 let missingKey = '';
 let idFileKey = '';
+let lawPictureKey = '';
 
 const as = (k: keyof typeof who, method: 'GET' | 'POST', url: string) => app.inject({
   method, url, headers: { authorization: `Bearer ${app.jwt.sign({ sub: who[k] })}`, 'x-org-id': ORG },
@@ -82,6 +83,12 @@ beforeAll(async () => {
       ${idFileKey}, ${idSha}, 'image/png', 24, 'card.png', true, 'pending', now())`;
   // And the studio's class join link (0191): a way in, kept as a hash, which does not leave either.
   await owner`insert into student_join_links (org_id, token_hash, created_by, expires_at) values (${ORG}, ${'b'.repeat(64)}, ${who.owner}, now() + interval '30 days')`;
+  // A person's Fashion Law Library papers (0229): a notice they are writing and a picture of their design. Theirs alone.
+  const lawSha = 'f'.repeat(64);
+  lawPictureKey = `fashion-law/${ORG}/${lawSha}`;
+  await storage.put(lawPictureKey, new TextEncoder().encode('a design not yet filed'), 'image/jpeg');
+  await owner`insert into law_images (org_id, user_id, sha256, media_type, bytes, width, height) values (${ORG}, ${student}::uuid, ${lawSha}, 'image/jpeg', 22, 10, 10)`;
+  await owner`insert into law_drafts (org_id, user_id, kind, body) values (${ORG}, ${student}::uuid, 'letter', ${JSON.stringify({ me: 'Unfiled Studio' })}::text::jsonb)`;
   await owner`insert into invitations (org_id, project_id, email, persona, project_role, token_hash, invited_by, expires_at)
     values (${ORG}, ${project}, 'crew@export.test', 'crew', 'crew', ${'e'.repeat(64)}, ${who.owner}, now() + interval '14 days')`;
   app = await buildServer({ databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 2, storage: TEST_STORAGE, now: () => clock, publicUrl: 'https://studio.example' });
@@ -164,6 +171,20 @@ describe('export everything', () => {
     expect(Object.keys(invitations[0] ?? {})).not.toContain('token_hash');
     expect(manifest.leftOut.columns).toContain('invitations.token_hash');
     expect([...files.values()].some((b) => b.toString('utf8').includes('e'.repeat(64)))).toBe(false);
+  });
+
+  it('leaves each person’s Fashion Law Library papers and pictures out, and says so', () => {
+    expect(counted.get('law_images')).toBe(1);
+    expect(counted.get('law_drafts')).toBe(1);
+    const lawTables = ['law_drafts', 'law_matters', 'law_answers', 'law_images', 'law_reviews'];
+    for (const t of lawTables) {
+      expect(manifest.leftOut.tables, t).toContain(t);
+      expect(manifest.tables.map((x) => x.name), t).not.toContain(t);
+    }
+    // (law_articles, the class's list of official sources, is the studio's and goes with it.)
+    expect([...files.keys()].filter((k) => k.includes('fashion-law') || lawTables.some((t) => k === `tables/${t}.json`))).toEqual([]);
+    expect([...files.values()].some((b) => b.toString('utf8').includes('a design not yet filed'))).toBe(false);
+    expect([...files.values()].some((b) => b.toString('utf8').includes('Unfiled Studio'))).toBe(false);
   });
 
   it('leaves a student’s registration and identity document out, and says so', () => {

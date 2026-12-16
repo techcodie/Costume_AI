@@ -106,7 +106,8 @@ test.describe('the students section, as a student sees it', () => {
     const MENU: readonly (readonly [string, RegExp, string, string])[] = [
       ['workspace-student-community', /\/students\/community$/, 'community-feed', 'workspace-student-community'],
       ['workspace-chat', /\/students\/chat$/, 'chat', 'workspace-chat'],
-      ['workspace-laws', /\/students\/laws$/, 'laws', 'workspace-laws'],
+      // Fashion Laws is sir's Fashion Law Library (16 December 2026); the class's official sources are one link inside it.
+      ['workspace-laws', /\/students\/laws$/, 'fl-app', 'workspace-laws'],
       ['workspace-assignments', /\/students\/assignments$/, 'assignments', 'nav-student-assignments'],
     ];
     for (const [link, url, identity, lit] of MENU) {
@@ -219,7 +220,7 @@ test.describe('the students section, as a student sees it', () => {
     });
     await useSession(context, org);
 
-    for (const [path, identity] of [['/students/community', 'community-feed'], ['/students/chat', 'chat'], ['/students/laws', 'laws'], ['/students/budgeting', 'student-budgeting']] as const) {
+    for (const [path, identity] of [['/students/community', 'community-feed'], ['/students/chat', 'chat'], ['/students/laws', 'fl-app'], ['/students/laws/sources', 'laws'], ['/students/budgeting', 'student-budgeting']] as const) {
       await open(page, path);
       await expect(page.getByTestId(identity), path).toBeVisible();
       const hero = page.getByTestId('student-hero');
@@ -243,8 +244,9 @@ test.describe('the students section, as a student sees it', () => {
     await expect(page.getByTestId(`likes-${ids.liked}`)).toHaveText('1');
     await expect(page.getByTestId(`post-school-${ids.liked}`)).toHaveText('Test Institute of Design · BDes · Semester 5');
 
-    // Fashion Laws: preview36's tabs, and a row's § is its place in the list shown.
-    await open(page, '/students/laws');
+    // Fashion Laws' official sources (at their own address since the library took /students/laws): preview36's tabs,
+    // and a row's § is its place in the list shown.
+    await open(page, '/students/laws/sources');
     await expect(page.getByTestId('law')).toHaveCount(2);
     await expect(page.getByTestId('laws-tab-india')).toContainText('1');
     await page.getByTestId('laws-tab-india').click();
@@ -266,7 +268,7 @@ test.describe('the students section, as a student sees it', () => {
         if (value === 'prussian') window.localStorage.removeItem(key);
         else window.localStorage.setItem(key, value);
       }, [THEME_STORAGE_KEY, theme] as const);
-      for (const [path, identity] of [['/students/assignments', 'assignments-grid'], [`/students/assignments/${id}`, 'draft-editor'], ['/students/community', 'community-feed'], ['/students/laws', 'laws']] as const) {
+      for (const [path, identity] of [['/students/assignments', 'assignments-grid'], [`/students/assignments/${id}`, 'draft-editor'], ['/students/community', 'community-feed'], ['/students/laws', 'fl-app'], ['/students/laws/sources', 'laws']] as const) {
         await open(page, path);
         await expect(page.getByTestId(identity), `${theme} ${path}`).toBeVisible();
         const results = await new AxeBuilder({ page }).analyze();
