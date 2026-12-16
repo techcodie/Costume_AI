@@ -58,8 +58,14 @@ const LEFT_OUT: Readonly<Record<string, readonly string[]>> = { mail_outbox: ['t
  * is left out — named in the manifest — and so are the files only it names, all under `student-ids/` (its CHECK).
  * A class join link (0191) is a way into the studio, and its row is only a token's hash and dates: left out too.
  */
-const LEFT_OUT_TABLES = new Set(['sessions', 'student_registrations', 'student_join_links']);
-const LEFT_OUT_KEY_PREFIXES = ['student-ids/'] as const;
+/*
+ * The Fashion Law Library's tables (0229) are each person's own legal papers — a design not yet filed, the notice
+ * to a copier, the questions asked — readable by that person alone, not by the studio's owners. So they are left out
+ * as a student's registration is, named in the manifest, with the pictures only they name (under `fashion-law/`).
+ */
+const LAW_TABLES = ['law_drafts', 'law_matters', 'law_answers', 'law_images', 'law_reviews'] as const;
+const LEFT_OUT_TABLES = new Set(['sessions', 'student_registrations', 'student_join_links', ...LAW_TABLES]);
+const LEFT_OUT_KEY_PREFIXES = ['student-ids/', 'fashion-law/'] as const;
 
 const APP_VERSION: string = (() => {
   try {
