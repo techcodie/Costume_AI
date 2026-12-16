@@ -131,6 +131,8 @@ const ROUTES = [
   '/research', '/ask', '/image-workspace', '/transcription',
   // Update 4, Phase 8: Plans & pricing, Customer care, and the eight roles.
   '/plans', '/care', '/roles',
+  // Sir's Fashion Law Library (16 December 2026): its answers come from the library's own text, and it says so.
+  '/fashion-law', '/students/laws/sources',
 ] as const;
 
 async function bodyText(page: Page, route: string): Promise<string> {

@@ -153,7 +153,8 @@ test('fashion laws: tabs count correctly, numbers are positions, and an unsummar
     (${org.orgId}, 'The Designs Act', 'india', '{ip}', 2000, 'https://www.indiacode.nic.in/', ${org.userId}::uuid),
     (${org.orgId}, 'Textile labelling rules', 'eu', '{labelling,sustainability}', 2011, 'https://eur-lex.europa.eu/', ${org.userId}::uuid),
     (${org.orgId}, 'Minimum wage rules', 'india', '{labor}', 1948, 'https://labour.gov.in/', ${org.userId}::uuid)`);
-  await page.goto('/students/laws');
+  // The class's own list, at its own address since sir's Fashion Law Library took /students/laws.
+  await page.goto('/students/laws/sources');
   await expect(page.getByTestId('law')).toHaveCount(3);
   for (const [tab, n] of [['all', 3], ['india', 2], ['international', 1], ['ip', 1], ['labor', 1], ['sustainability', 1]] as const) {
     await expect(page.getByTestId(`laws-tab-${tab}`)).toContainText(String(n));
@@ -187,7 +188,7 @@ test('at 390px nothing scrolls sideways on the Students tabs', async ({ page, co
   await signedIn(page, context, 'stw-390');
   await page.setViewportSize({ width: 390, height: 844 });
   for (const [route, ready] of [['/students/assignments', 'assignments'], ['/students/community', 'community'], ['/students/chat', 'chat'],
-    ['/students/laws', 'laws'], ['/students/prints', 'study-prints'], ['/students/feedback', 'feedback']] as const) {
+    ['/students/laws', 'fl-app'], ['/students/laws/sources', 'laws'], ['/students/prints', 'study-prints'], ['/students/feedback', 'feedback']] as const) {
     await page.goto(route);
     await expect(page.getByTestId(ready)).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

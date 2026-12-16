@@ -261,7 +261,7 @@ export const ENTITY_KINDS: Readonly<Record<EntityKey, EntityKind>> = {
     href: (id, vendor) => `/vendors/${e(vendor ?? '')}/budgeting?quote=${e(id)}`,
   }),
   styling: kind({ kind: 'styling', noun: ['Styling save', 'Styling saves'], icon: 'dh-styling', identity: 'uuid', href: (id) => `/designer/styling?item=${e(id)}` }),
-  law: kind({ kind: 'law', noun: ['Fashion law', 'Fashion laws'], icon: 'student-laws', identity: 'uuid', href: (id) => `/students/laws?law=${e(id)}` }),
+  law: kind({ kind: 'law', noun: ['Fashion law', 'Fashion laws'], icon: 'student-laws', identity: 'uuid', href: (id) => `/students/laws/sources?law=${e(id)}` }),
   'research-note': kind({ kind: 'research-note', noun: ['Research note', 'Research notes'], icon: 'dh-articles', identity: 'uuid', href: (id) => `/designer/research?note=${e(id)}` }),
   client: kind({ kind: 'client', noun: ['Personal client', 'Personal clients'], icon: 'dh-clients', identity: 'uuid', href: (id) => `/designer/clients?client=${e(id)}` }),
   'closet-item': kind({ kind: 'closet-item', noun: ['Closet piece', 'Closet'], icon: 'dh-closet', identity: 'uuid', href: (id) => `/designer/closet?item=${e(id)}` }),
