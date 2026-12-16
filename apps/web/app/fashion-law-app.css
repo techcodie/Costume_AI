@@ -29,12 +29,3 @@
 
 /* The way to the official sources the class keeps (/students/laws/sources), above his disclaimer. */
 .fl-srcrow { max-width: 900px; margin: 0 auto 6px; padding: 0 14px; }
-
-/*
- * His protection cards (`.rt b`, `.rt em`, `.rt p`: a protection's name, its level pill, its text). The copy in
- * app/fashion-law.css carries these three as `.fl-rt :where(.fl-own) b`, which matches nothing, so they are drawn
- * here as his file draws them. Drop these once the copy scopes them as `.fl-rt b`.
- */
-.fl-rt b { font: 800 17px var(--fl-f-d); }
-.fl-rt em { font: 700 11px var(--fl-f-m); font-style: normal; letter-spacing: .04em; background: var(--fl-oks); color: var(--fl-ok); border-radius: 99px; padding: 2px 9px; white-space: nowrap; }
-.fl-rt p { margin: 0; font-size: 13.5px; }

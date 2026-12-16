@@ -1,6 +1,7 @@
 /* The teacher's design, copied by scripts/studio-css.mts from fashion-law-library-16-dec.html (md5 42f6c40b748a0ebd684e7c5cf5d19987).
    DO NOT EDIT BY HAND: re-run the script. Only names are changed (fl- prefix); every value is his.
-   Read: <style> blocks 1 and 2 of his file; his dark scheme left out (--light-only); his ids named fl- too (--ids). */
+   Read: <style> blocks 1 and 2 of his file; his dark scheme left out (--light-only); his ids named fl- too (--ids).
+   Made with: npx tsx scripts/studio-css.mts --prefix fl --wrappers root --fence-elements --blocks 1,2 --light-only --ids design/uploads/fashion-law-library-16-dec.html apps/web/app/fashion-law.css */
 .fl-root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 .fl-root{scroll-padding-top:env(safe-area-inset-top,0px)}
 .fl-root{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}
@@ -182,9 +183,9 @@
 .fl-rts{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
 .fl-rt{border:1px solid var(--fl-ln);border-radius:16px;padding:14px;display:grid;gap:8px;align-content:start;background:var(--fl-bg)}
 .fl-rt .fl-rh{display:flex;justify-content:space-between;gap:8px;align-items:center}
-.fl-rt :where(.fl-own) b{font:800 17px var(--fl-f-d)}
-.fl-rt :where(.fl-own) em{font:700 11px var(--fl-f-m);font-style:normal;letter-spacing:.04em;background:var(--fl-oks);color:var(--fl-ok);border-radius:99px;padding:2px 9px;white-space:nowrap}
-.fl-rt :where(.fl-own) p{margin:0;font-size:13.5px}
+.fl-rt b{font:800 17px var(--fl-f-d)}
+.fl-rt em{font:700 11px var(--fl-f-m);font-style:normal;letter-spacing:.04em;background:var(--fl-oks);color:var(--fl-ok);border-radius:99px;padding:2px 9px;white-space:nowrap}
+.fl-rt p{margin:0;font-size:13.5px}
 .fl-rt.fl-warn{border-color:var(--fl-wn)}
 .fl-rt.fl-warn em{background:var(--fl-wns);color:var(--fl-wn)}
 .fl-rt.fl-weak em{background:var(--fl-bg);color:var(--fl-mu);border:1px solid var(--fl-ln)}

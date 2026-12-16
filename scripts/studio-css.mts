@@ -242,7 +242,7 @@ const asked = [
 ].filter((x): x is string => x !== null);
 const header = `/* The teacher's design, copied by scripts/studio-css.mts from ${basename(src)} (md5 ${md5}).
    DO NOT EDIT BY HAND: re-run the script. Only names are changed (${PREFIX}- prefix); every value is his.`
-  + (asked.length === 0 ? '' : `\n   Read: ${asked.join('; ')}.`) + ' */\n';
+  + (asked.length === 0 ? '' : `\n   Read: ${asked.join('; ')}.\n   Made with: npx tsx scripts/studio-css.mts ${process.argv.slice(2).join(' ')}`) + ' */\n';
 writeFileSync(out, header + body);
 console.log(`wrote ${out}: ${rules} rules, ${dropped} dropped (prototype chrome), ${keyframes.size} keyframes renamed`
   + (lightOnly ? `, ${dark} dark-scheme rules and blocks left out` : ''));
