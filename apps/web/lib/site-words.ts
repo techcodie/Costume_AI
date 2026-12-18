@@ -101,3 +101,75 @@ export type WordsMessage =
   | { type: 'cms-words:unavailable'; page: string; reason: string }
   | { type: 'cms-words:undo' } | { type: 'cms-words:discard' } | { type: 'cms-words:collect' }
   | { type: 'cms-words:saved'; words: Record<string, string> };
+
+/*
+ * A PAGE IN LIVE EDITING DOES NOTHING BUT SHOW ITS WORDS.
+ *
+ * The frame is the real page, signed in as the admin: its buttons are the real buttons. A click that reached them
+ * would place an order, send an enquiry, delete a size chart or open another page and lose the typing. So while
+ * the page is being edited, every event is decided here, by where it lands (components/site/Words.tsx reads the
+ * place from the page and listens before the page does):
+ *
+ *   text   a text being typed over ([data-w]): typing reaches it, and nothing of the page around it hears it. A click
+ *          never presses the button or follows the link it sits in; Enter finishes the text.
+ *   field  one of the page's own inputs, selects, text areas: nothing can be typed, chosen, ticked or pasted.
+ *   link   a link with an address: it is never followed.
+ *   view   a control the page marks as only changing what is shown ([data-w-view]): a tab, a step, an opener or a
+ *          close of a dialog. It works, so the texts it shows can be reached and typed in. The mark is the nearest
+ *          control's own: a card marked to open on a press keeps the Save button inside it refused. Marking a control
+ *          that does anything else (saves, sends, deletes, opens another page) is the one way to break this, so a
+ *          handler that does more than set what is shown is never marked, and a control left unmarked only means
+ *          its texts are not reached in Live editing.
+ *   page   everything else: no click, no submit, no Enter or Space, no key the page listens for. Tab moves the focus
+ *          and Escape closes what is open, as they would for a reader.
+ */
+
+/** Where an event lands, as Words.tsx reads it from the page; the first that holds wins, in this order. */
+export type GuardPlace = 'text' | 'field' | 'link' | 'view' | 'page';
+
+/**
+ * What becomes of the event. `let`: as it would be. `stop`: the page never hears it, and the browser still does
+ * what it does (a caret, a scroll, a selection). `refuse`: neither. `finish`: refused, and the text loses the focus.
+ */
+export type GuardVerdict = 'let' | 'stop' | 'refuse' | 'finish';
+
+/** The events Words.tsx listens for, before the page does. */
+export const GUARDED_EVENTS = [
+  'click', 'dblclick', 'auxclick', 'submit', 'keydown', 'keyup', 'keypress', 'beforeinput', 'input', 'change',
+  'paste', 'cut', 'drop', 'dragstart', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'touchstart', 'touchend',
+] as const;
+
+const PRESSES = new Set(['click', 'dblclick', 'auxclick']);
+const CHANGES = new Set(['beforeinput', 'input', 'change', 'paste', 'cut', 'drop']);
+const KEYS = new Set(['keydown', 'keyup', 'keypress']);
+
+/** `key` is a keyboard event's key ('' for any other event); `onBody` is true when the event lands on the page's body. */
+export function guardEvent(type: string, key: string, place: GuardPlace, onBody = false): GuardVerdict {
+  if (type === 'submit') return 'refuse';
+  // Tab moves between things and Escape closes a dialog or a menu, for every reader: neither does anything else.
+  const passKey = KEYS.has(type) && (key === 'Tab' || key === 'Escape');
+  switch (place) {
+    case 'text':
+      if (PRESSES.has(type)) return 'refuse';
+      if (type === 'keydown' && key === 'Enter') return 'finish';
+      // The text's own listeners (Words.tsx EditableText) take these, and go no further.
+      if (type === 'input' || type === 'paste') return 'let';
+      return 'stop';
+    case 'field':
+      if (passKey) return 'let';
+      if (PRESSES.has(type) || CHANGES.has(type) || type === 'keydown' || type === 'keypress' || type === 'mousedown' || type === 'dragstart') return 'refuse';
+      return 'stop';
+    case 'link':
+      if (passKey) return 'let';
+      if (PRESSES.has(type) || CHANGES.has(type) || type === 'dragstart' || (type === 'keydown' && key === 'Enter')) return 'refuse';
+      return 'stop';
+    case 'view':
+      return 'let';
+    case 'page':
+      if (passKey) return 'let';
+      if (PRESSES.has(type) || CHANGES.has(type) || type === 'dragstart') return 'refuse';
+      // Enter and Space press what has the focus; on the body, Space only scrolls.
+      if (type === 'keydown' && (key === 'Enter' || (key === ' ' && !onBody))) return 'refuse';
+      return 'stop';
+  }
+}

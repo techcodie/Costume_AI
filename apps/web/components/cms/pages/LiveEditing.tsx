@@ -280,7 +280,7 @@ function DesignedLive({ title, designed, onDirty, onSaved }: {
         </div>
       </div>
       <p className={cx('lv-hint')} data-testid="lv-designed-hint">
-        This is the page itself, in its design. Click a text with a dotted outline and type; Enter finishes a text. Links do not open while you edit.
+        This is the page itself, in its design. Click a text with a dotted outline and type; Enter finishes a text. While you edit, nothing else on the page acts: links do not open, and its buttons and fields do nothing, so nothing is ordered, sent or changed from here. Some tabs and dialogs still open, so the words inside them can be reached.
         {designed.anchor === undefined ? '' : ` It opens at its section of ${designed.title}; the words are ${designed.title}’s, saved with that page.`}
         {' Listings, people, prices and counts are the app’s own records, not the page’s words: they change where they are kept.'}
         {designed.note === undefined ? '' : ` ${designed.note}`}

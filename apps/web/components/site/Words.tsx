@@ -11,16 +11,19 @@
  * In Live editing the page is opened in a frame with `?words=edit`, for an
  * admin the API lets edit it. Then each <W> is a place to type, and the bar on
  * the admin's page (components/cms/pages/LiveEditing.tsx) drives it by message:
- * Undo, Discard, and collect the words to save. Links do not navigate and forms
- * do not send while editing; buttons still open what they open, so a closed
- * answer can be opened and typed in.
+ * Undo, Discard, and collect the words to save. Nothing else on the page acts
+ * while it is edited (lib/site-words.ts guardEvent): no link is followed, no
+ * button pressed, no form sent, nothing typed into the page's own fields. The
+ * one exception is a control the page marks `data-w-view`, which only changes
+ * what is shown (a tab, a step, a dialog's opener or close), so the texts
+ * behind it can be reached.
  *
  * One text is one key, and a key may be drawn in two places (a banner shown
  * twice): typing in one types in both.
  */
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
-import { textKey, type Words, type WordsMessage } from '../../lib/site-words';
+import { GUARDED_EVENTS, guardEvent, textKey, type GuardPlace, type Words, type WordsMessage } from '../../lib/site-words';
 
 interface EditApi {
   register: (k: string, el: HTMLElement, original: string) => () => void;
@@ -99,6 +102,8 @@ export function WInitial({ s, children }: { s: string; children: string }): Reac
 /** Inside Live editing's frame, the editor could not open: say so to the admin's page and on the page. */
 function Unavailable({ page, reason }: { page: string; reason: string }): React.ReactElement | null {
   const [framed, setFramed] = useState(false);
+  // Shown in Live editing's frame, the page is still the admin's real page: it does nothing there either.
+  useInertPage(framed);
   useEffect(() => {
     if (window.parent === window) return;
     setFramed(true);
@@ -127,24 +132,23 @@ function EditableText({ k, original, start, edit }: { k: string; original: strin
     if (el === null) return undefined;
     const unregister = edit.register(k, el, original);
     const onFocus = (): void => edit.focus(k, el);
-    const onInput = (): void => edit.input(k, el);
+    // The typing is the text's alone: a form or a card around it never hears it (Enter is the page guard's: useInertPage).
+    const onInput = (e: Event): void => { e.stopPropagation(); edit.input(k, el); };
     const onBlur = (): void => edit.blur(k, el);
-    const onKey = (e: KeyboardEvent): void => { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } };
     const onPaste = (e: ClipboardEvent): void => {
       // Words only: a pasted heading's styling or a line break never reaches the page.
       e.preventDefault();
+      e.stopPropagation();
       document.execCommand('insertText', false, (e.clipboardData?.getData('text/plain') ?? '').replace(/\s+/g, ' '));
     };
     el.addEventListener('focus', onFocus);
     el.addEventListener('input', onInput);
     el.addEventListener('blur', onBlur);
-    el.addEventListener('keydown', onKey);
     el.addEventListener('paste', onPaste);
     return () => {
       el.removeEventListener('focus', onFocus);
       el.removeEventListener('input', onInput);
       el.removeEventListener('blur', onBlur);
-      el.removeEventListener('keydown', onKey);
       el.removeEventListener('paste', onPaste);
       unregister();
     };
@@ -152,12 +156,73 @@ function EditableText({ k, original, start, edit }: { k: string; original: strin
   return <w-t ref={ref} data-w={k} contentEditable="plaintext-only" spellCheck dangerouslySetInnerHTML={html} />;
 }
 
+/** Anything a press can land on and act through: the nearest one to an event is the control it is for. */
+const CONTROL = 'a, button, summary, label, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="switch"], [role="checkbox"], [role="radio"], [tabindex], [data-w-view]';
+
+/**
+ * Where an event lands, read from the page (lib/site-words.ts GuardPlace): the first that holds, in that order. A
+ * view is the nearest control itself carrying `data-w-view`: a mark on something with other controls inside it (a
+ * dialog's backdrop, a card) never lets those through, so a Save inside a card that opens on a press stays refused.
+ */
+function placeOf(el: Element): GuardPlace {
+  if (el.closest('[data-w]') !== null) return 'text';
+  if (el.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') !== null) return 'field';
+  if (el.closest('a[href]') !== null) return 'link';
+  if (el.closest(CONTROL)?.hasAttribute('data-w-view') === true) return 'view';
+  return 'page';
+}
+
+/** What a text may sit inside that would take the press for itself: there, the caret is put where the press was. */
+const PRESSABLE = 'a, button, label, summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"]';
+
+/**
+ * While `on`, the page does nothing but show its words: every event is decided by lib/site-words.ts guardEvent before
+ * the page hears it. On the window, in the capture phase, so it comes first for the whole document — a dialog drawn
+ * into the body, and the shell around the page, included — and one rule holds everywhere rather than page by page.
+ */
+function useInertPage(on: boolean): void {
+  useEffect(() => {
+    if (!on) return undefined;
+    const guard = (e: Event): void => {
+      const t = e.target;
+      const el = t instanceof Element ? t : t instanceof Document ? t.body : t instanceof Node ? t.parentElement : null;
+      if (el === null) return;
+      const place = placeOf(el);
+      const verdict = guardEvent(e.type, e instanceof KeyboardEvent ? e.key : '', place, el === document.body || el === document.documentElement);
+      if (place === 'text' && e.type === 'mousedown' && e instanceof MouseEvent) {
+        const w = el.closest<HTMLElement>('[data-w]');
+        const host = w?.parentElement?.closest(PRESSABLE) ?? null;
+        if (w !== null && host !== null) {
+          // A text inside a button or a link: the button would take the press, so the caret goes where it was.
+          e.preventDefault();
+          w.focus();
+          const at = document.caretRangeFromPoint?.(e.clientX, e.clientY) ?? null;
+          if (at !== null && w.contains(at.startContainer)) { const sel = window.getSelection(); sel?.removeAllRanges(); sel?.addRange(at); }
+        }
+      }
+      if (verdict === 'let') return;
+      if (verdict !== 'stop' && e.cancelable) e.preventDefault();
+      e.stopImmediatePropagation();
+      if (verdict === 'finish') el.closest<HTMLElement>('[data-w]')?.blur();
+    };
+    const opts = { capture: true } as const;
+    const touch = { capture: true, passive: true } as const;
+    for (const type of GUARDED_EVENTS) window.addEventListener(type, guard, type.startsWith('touch') ? touch : opts);
+    document.documentElement.setAttribute('data-w-inert', '');
+    return () => {
+      for (const type of GUARDED_EVENTS) window.removeEventListener(type, guard, type.startsWith('touch') ? touch : opts);
+      document.documentElement.removeAttribute('data-w-inert');
+    };
+  }, [on]);
+}
+
 const EDIT_LOOK = `
 w-t{display:inline}
-[data-w-edit] [data-w]{outline:1px dashed rgba(124,58,237,.55);outline-offset:2px;border-radius:2px;cursor:text}
-[data-w-edit] [data-w]:hover{background:rgba(124,58,237,.08)}
-[data-w-edit] [data-w]:focus{outline:2px solid #7c3aed;background:rgba(124,58,237,.12)}
-[data-w-edit] [data-w]:empty{display:inline-block;min-width:2ch;min-height:1em;background:rgba(220,38,38,.12)}
+html[data-w-inert] :is(button,a[href],[role="button"],[role="link"],[role="tab"],select,input,textarea,label):not([data-w-view],[data-w-view] *){cursor:not-allowed}
+html[data-w-inert] [data-w]{outline:1px dashed rgba(124,58,237,.55);outline-offset:2px;border-radius:2px;cursor:text}
+html[data-w-inert] [data-w]:hover{background:rgba(124,58,237,.08)}
+html[data-w-inert] [data-w]:focus{outline:2px solid #7c3aed;background:rgba(124,58,237,.12)}
+html[data-w-inert] [data-w]:empty{display:inline-block;min-width:2ch;min-height:1em;background:rgba(220,38,38,.12)}
 `;
 
 function WordsEditor({ page, base, contents, children }: { page: string; base: Words; contents: boolean; children: React.ReactNode }): React.ReactElement {
@@ -279,27 +344,13 @@ function WordsEditor({ page, base, contents, children }: { page: string; base: W
     api.report();
     return () => window.removeEventListener('message', onMessage);
   }, [api]);
+  useInertPage(true);
 
   const value = useMemo(() => ({ words: base, edit: api.edit }), [base, api]);
   return (
     <Ctx.Provider value={value}>
       <style>{EDIT_LOOK}</style>
-      <div data-w-edit="" data-testid="words-editing" data-page={page} style={contents ? { display: 'contents' } : undefined}
-        onMouseDownCapture={(e) => {
-          // A text inside a button: the button would take the click, so the caret is put where the click was.
-          const w = (e.target as Element).closest<HTMLElement>('[data-w]');
-          if (w === null || w.closest('button') === null) return;
-          e.preventDefault();
-          w.focus();
-          const at = document.caretRangeFromPoint?.(e.clientX, e.clientY) ?? null;
-          if (at !== null && w.contains(at.startContainer)) { const sel = window.getSelection(); sel?.removeAllRanges(); sel?.addRange(at); }
-        }}
-        onClickCapture={(e) => {
-          const t = e.target as Element;
-          // Typing never follows a link or presses the button it sits in; a link elsewhere never leaves the page.
-          if (t.closest('[data-w]') !== null || t.closest('a') !== null) { e.preventDefault(); e.stopPropagation(); }
-        }}
-        onSubmitCapture={(e) => { e.preventDefault(); e.stopPropagation(); }}>
+      <div data-w-edit="" data-testid="words-editing" data-page={page} style={contents ? { display: 'contents' } : undefined}>
         {children}
       </div>
     </Ctx.Provider>
