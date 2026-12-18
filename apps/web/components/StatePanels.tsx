@@ -85,6 +85,22 @@ export function NoSessionPrint({ what }: { what: string }): React.ReactElement {
   );
 }
 
+/**
+ * A print page a guest of the studio opened by its address, for a page that is not open to their role (PageShell's
+ * "Not open to your role", lib/role-nav.ts guestMayOpen). Said plainly: "could not be read, refresh" would send them
+ * to refresh a page that will never print for them.
+ */
+export function NotOpenPrint({ what }: { what: string }): React.ReactElement {
+  return (
+    <main className="print-sheet">
+      <p data-testid="print-not-open">
+        <b>Not open to your role,</b> so {what} is not printed. This page is for the studio&rsquo;s own team; you were
+        invited as a guest, so you see what was shared with you.
+      </p>
+    </main>
+  );
+}
+
 export function ApiUnreachable({ what }: { what: string }): React.ReactElement {
   return (
     <section className="panel panel--error" data-testid="api-unreachable">

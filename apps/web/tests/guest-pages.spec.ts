@@ -247,6 +247,29 @@ test('a guest who opens one of the studio\'s own pages by its address is told it
 });
 
 /*
+ * THE TRANSCRIPT'S PRINT PAGE (the 18 December large-data crawl). A house that typed its address read "The
+ * transcripts could not be read; refresh to try again": its two reads were refused, and refreshing never prints it.
+ * It now says the page is not open to it, as /transcription does; and with no transcript chosen, the studio's own
+ * member is told what to do rather than "No such transcript."
+ */
+test('the transcript print page tells a guest it is not open to them, and a member with no transcript chosen what to do', async ({ browser }) => {
+  const org = await seedOrg('guest-transcript-print');
+  const who = await guestOf(org, { name: 'Guest House', persona: 'production', role: 'production_house' });
+  const { page, close } = await browserFor(browser, who);
+  try {
+    await page.goto('/transcription/print?transcript=anything');
+    await expect(page.getByTestId('print-not-open')).toBeVisible();
+    await expect(page.locator('body')).not.toContainText(/could not be read/i);
+  } finally { await close(); }
+  const { page: own, close: closeOwn } = await browserFor(browser, org);
+  try {
+    await own.goto('/transcription/print');
+    await expect(own.getByTestId('transcript-print-none')).toBeVisible();
+    await expect(own.getByTestId('print-not-open')).toHaveCount(0);
+  } finally { await closeOwn(); }
+});
+
+/*
  * A LOOK WAITING FOR A GUEST OPENS ON ITS PRODUCTION'S LOOK REVIEWS (the guest sweep, 12 December 2026). The chip
  * in Needs you opened the costume's printed sheet, which is the studio's: a production house following it from its
  * own Home read "Could not load this character." It now opens the production's look reviews at that look, where the
