@@ -36,7 +36,7 @@ import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../../lib/upload';
 import { StudioIcon } from '../studio/StudioIcon';
 import { CardBands } from '../site/CardSections';
 import { useCardParts, type CardPartTools } from '../site/CardParts';
-import { W } from '../site/Words';
+import { W, useWord } from '../site/Words';
 import { SaveDialog, ShareDialog, ShareGlyph, say, type SaveTarget, type ShareTarget } from './Dialogs';
 import { FacebookMark, InstagramMark, PicturePlace, PinMark, YouTubeMark } from './glyphs';
 import { plural } from '../../lib/sizes';
@@ -170,8 +170,12 @@ export function MarketCard({ item, onOpen, onSave, onShare }: { item: MarketItem
   );
 }
 
-/** His modal (`modal(d, title, inner, ok)`): `.mk-ov` over the page. */
-function Modal({ title, children, onClose, foot }: { title: string; children: React.ReactNode; onClose: () => void; foot?: React.ReactNode }): React.ReactElement {
+/**
+ * His modal (`modal(d, title, inner, ok)`): `.mk-ov` over the page. `s` is the section of the button that opens it, whose
+ * text the title is: one text, one key, so a renamed opener and its dialog's title (and accessible name) say the same.
+ */
+function Modal({ title, s, children, onClose, foot }: { title: string; s: string; children: React.ReactNode; onClose: () => void; foot?: React.ReactNode }): React.ReactElement {
+  const named = useWord(s, title);
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
@@ -179,9 +183,9 @@ function Modal({ title, children, onClose, foot }: { title: string; children: Re
   }, [onClose]);
   return (
     <div className="sv-mk-ov" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="sv-mk-md" role="dialog" aria-label={title}>
+      <div className="sv-mk-md" role="dialog" aria-label={named}>
         <button type="button" className="sv-mk-mx" onClick={onClose} aria-label="Close">✕</button>
-        <h4>{title}</h4>
+        <h4><W s={s}>{title}</W></h4>
         <div className="sv-mk-mb">{children}</div>
         <div className="sv-mk-mf">{foot ?? <button type="button" className="sv-p" onClick={onClose}><W s="marketplace.dialog">Got it</W></button>}</div>
       </div>
@@ -331,7 +335,7 @@ export function MarketplaceStudio({ start }: { start: { view: 'home' | 'browse' 
           )}
       </div>
       {modal === 'terms' ? (
-        <Modal title="Rental terms" onClose={() => setModal(null)}>
+        <Modal title="Rental terms" s="marketplace.nav" onClose={() => setModal(null)}>
           {rules === null ? <p role="alert">The rental terms could not be read just now.</p> : (
             <ul className="sv-mk-tl" data-testid="market-terms-list">
               <li>Minimum rental is {rules.minDays} days.</li>
@@ -706,9 +710,10 @@ function Ask({ kind, item, onClose }: { kind: 'message' | 'offer' | 'buy'; item:
     say(kind === 'offer' ? 'Offer sent to the owner' : kind === 'buy' ? 'Request to buy sent to the owner' : 'Message sent to the owner');
     onClose();
   };
+  // Make an offer and Buy now are their buttons' texts; "Message the owner" is its own (its button says "Message owner").
   const title = kind === 'offer' ? 'Make an offer' : kind === 'buy' ? 'Buy now' : 'Message the owner';
   return (
-    <Modal title={title} onClose={onClose} foot={<><button type="button" className="sv-g" onClick={onClose}><W s="marketplace.dialog">Cancel</W></button><button type="button" className="sv-p" onClick={() => { void go(); }} data-testid="market-ask-send">{kind === 'offer' ? <W s="marketplace.dialog">Send offer</W> : kind === 'buy' ? <W s="marketplace.dialog">Send request</W> : <W s="marketplace.dialog">Send</W>}</button></>}>
+    <Modal title={title} s={kind === 'message' ? 'marketplace.dialog' : 'marketplace.item'} onClose={onClose} foot={<><button type="button" className="sv-g" onClick={onClose}><W s="marketplace.dialog">Cancel</W></button><button type="button" className="sv-p" onClick={() => { void go(); }} data-testid="market-ask-send">{kind === 'offer' ? <W s="marketplace.dialog">Send offer</W> : kind === 'buy' ? <W s="marketplace.dialog">Send request</W> : <W s="marketplace.dialog">Send</W>}</button></>}>
       {kind === 'offer' ? <label>Your offer (₹)<input type="number" min={1} value={offer} onChange={(e) => setOffer(e.currentTarget.value)} data-testid="market-offer-amount" /></label> : null}
       {kind === 'buy' ? <p>Your request goes to {item.sellerName}, who replies to arrange payment and delivery. No payment is taken on CostumeAI yet.</p> : null}
       <label>{kind === 'message' ? 'Your message' : 'Message'}
@@ -737,7 +742,7 @@ function BuyOnline({ item, onClose, onPaid }: { item: MarketItem; onClose: () =>
     await onPaid();
   };
   return (
-    <Modal title="Buy now" onClose={onClose} foot={<><button type="button" className="sv-g" onClick={onClose} disabled={busy}><W s="marketplace.dialog">Cancel</W></button><button type="button" className="sv-p" disabled={busy} onClick={() => { void pay(); }} data-testid="market-pay-go">{busy ? 'Working…' : `Pay ${inr(item.offer === 'both' ? item.salePriceMinor ?? item.priceMinor : item.priceMinor)}`}</button></>}>
+    <Modal title="Buy now" s="marketplace.item" onClose={onClose} foot={<><button type="button" className="sv-g" onClick={onClose} disabled={busy}><W s="marketplace.dialog">Cancel</W></button><button type="button" className="sv-p" disabled={busy} onClick={() => { void pay(); }} data-testid="market-pay-go">{busy ? 'Working…' : `Pay ${inr(item.offer === 'both' ? item.salePriceMinor ?? item.priceMinor : item.priceMinor)}`}</button></>}>
       <p>You pay CostumeAI through Razorpay; CostumeAI pays {item.sellerName}, who arranges delivery.</p>
       <label>Deliver to<textarea rows={2} maxLength={500} value={deliverTo} onChange={(e) => setDeliverTo(e.currentTarget.value)} data-testid="market-pay-address" /></label>
       <label>Phone (for the delivery)<input maxLength={30} value={phone} onChange={(e) => setPhone(e.currentTarget.value)} data-testid="market-pay-phone" /></label>
@@ -761,7 +766,7 @@ function Mine({ items, payments, onClose, onOpen, onList }: { items: MarketItem[
     await load();
   };
   return (
-    <Modal title="My listings" onClose={onClose}>
+    <Modal title="My listings" s="marketplace.nav" onClose={onClose}>
       <div data-testid="market-mine-list">
         <p className="sv-pd-note"><Link href="/marketplace?tab=studio" data-testid="market-studio-view"><W s="marketplace.mine">Publishing, enquiries and drafts</W></Link> <W s="marketplace.mine">are in your studio view.</W></p>
         {mine.length === 0 ? <p>You have no listings yet. Tap <b><W s="marketplace.nav">List an item</W></b> to add your first one. <button type="button" className="sv-g" onClick={onList}><W s="marketplace.nav">List an item</W></button></p> : (

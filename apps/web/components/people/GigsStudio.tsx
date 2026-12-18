@@ -32,7 +32,7 @@ import { initialsOf, people, postedOf, whatsappLink } from '../../lib/people';
 import { StudioIcon, WhatsAppIcon } from '../studio/StudioIcon';
 import { CardBands } from '../site/CardSections';
 import { useCardParts } from '../site/CardParts';
-import { W } from '../site/Words';
+import { W, useWordOf } from '../site/Words';
 import { FeatureOff } from '../FeatureOff';
 import { toast } from '../Toast';
 
@@ -468,14 +468,19 @@ function MineExtras({ board, now }: { board: Board; now: number }): React.ReactE
   );
 }
 
-/** His `modal(d, {title, sub, ok, body})`. */
-function X2Modal({ title, sub, ok, onOk, onClose, busy = false, wide = false, testid, children }: {
-  title: string; sub?: string; ok: string | null; onOk?: () => void; onClose: () => void; busy?: boolean; wide?: boolean; testid: string; children: React.ReactNode;
+/**
+ * His `modal(d, {title, sub, ok, body})`. `s`, where given, is the section of the button that opens it, whose text the
+ * title is: one text, one key, so a renamed opener and its dialog's title (and accessible name) say the same. A title
+ * made from data (an applicant count, a person's name) has none, and is drawn as it is.
+ */
+function X2Modal({ title, s, sub, ok, onOk, onClose, busy = false, wide = false, testid, children }: {
+  title: string; s?: string; sub?: string; ok: string | null; onOk?: () => void; onClose: () => void; busy?: boolean; wide?: boolean; testid: string; children: React.ReactNode;
 }): React.ReactElement {
+  const word = useWordOf();
   return (
     <div className="sv-x2-ov" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} data-testid={testid}>
-      <div className={`sv-x2-md${wide ? ' sv-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
-        <header><div><h3>{title}</h3>{sub === undefined ? null : <p>{sub}</p>}</div><button type="button" aria-label="Close" onClick={onClose}>✕</button></header>
+      <div className={`sv-x2-md${wide ? ' sv-wide' : ''}`} role="dialog" aria-modal="true" aria-label={s === undefined ? title : word(s, title)}>
+        <header><div><h3>{s === undefined ? title : <W s={s}>{title}</W>}</h3>{sub === undefined ? null : <p>{sub}</p>}</div><button type="button" aria-label="Close" onClick={onClose}>✕</button></header>
         <div className="sv-x2-mb">{children}</div>
         <footer>
           <button type="button" className="sv-x2-b sv-g" onClick={onClose}>{ok === null ? 'Close' : 'Cancel'}</button>
@@ -568,7 +573,7 @@ function PostRequirement({ roles, engagements, onClose, onDone }: { roles: strin
     onDone();
   };
   return (
-    <X2Modal title="Post a requirement" sub="Hire costume crew. Every studio on CostumeAI sees it." ok="Post requirement" onOk={() => { void post(); }} onClose={onClose} busy={busy} wide testid="s7-gig-post">
+    <X2Modal title="Post a requirement" s="freelance-gigs.head" sub="Hire costume crew. Every studio on CostumeAI sees it." ok="Post requirement" onOk={() => { void post(); }} onClose={onClose} busy={busy} wide testid="s7-gig-post">
       <div className="sv-x2-fl"><label>Title<input placeholder="e.g. Tailors for a 40-piece wedding order" maxLength={200} value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} data-testid="s7-post-title" /></label></div>
       <div className="sv-ld-f2">
         <label>Role you need<select value={v.role} onChange={(e) => setV({ ...v, role: e.target.value })} data-testid="s7-post-role">{roles.map((r) => <option key={r} value={r}>{r}</option>)}</select></label>
@@ -641,13 +646,13 @@ function OfferServices({ me, freelancer, roles, onClose, onDone }: { me: { name:
   };
   if (!freelancer) {
     return (
-      <X2Modal title="Offer your services" sub="Show your skills and rate to people who are hiring." ok={null} onClose={onClose} testid="s7-gig-offer">
+      <X2Modal title="Offer your services" s="freelance-gigs.head" sub="Show your skills and rate to people who are hiring." ok={null} onClose={onClose} testid="s7-gig-offer">
         <p className="s7-x2-p"><W s="freelance-gigs.offer">Services are offered from a freelancer’s own account, so that what is shown is yours to change.</W> <Link href="/sign-up?role=freelancer"><W s="freelance-gigs.offer">Register as a freelancer</W></Link><W s="freelance-gigs.offer">, then publish your profile here.</W></p>
       </X2Modal>
     );
   }
   return (
-    <X2Modal title="Offer your services" sub="Show your skills and rate to people who are hiring." ok="Publish profile" onOk={() => { void publish(); }} onClose={onClose} busy={busy} wide testid="s7-gig-offer">
+    <X2Modal title="Offer your services" s="freelance-gigs.head" sub="Show your skills and rate to people who are hiring." ok="Publish profile" onOk={() => { void publish(); }} onClose={onClose} busy={busy} wide testid="s7-gig-offer">
       <div className="sv-ld-f2">
         <label>Your name<input maxLength={120} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} data-testid="s7-offer-name" /></label>
         <label>Your role<select value={v.role} onChange={(e) => setV({ ...v, role: e.target.value })} data-testid="s7-offer-role">{roles.map((r) => <option key={r} value={r}>{r}</option>)}</select></label>
