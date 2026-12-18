@@ -237,5 +237,9 @@ test.describe('his size universe', () => {
     await page.goto('/size-universe/print?country=KR&gender=women&category=Tops&unit=cm');
     await expect(page.getByTestId('hb-size-print')).toContainText('88.5');
     await expect(page.getByTestId('hb-size-print')).toContainText('Starting values');
+    // On a phone the printed chart scrolls inside its box; the page itself does not run sideways (it ran to 652px).
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByTestId('hb-size-print').locator('table')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   });
 });

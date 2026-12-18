@@ -59,12 +59,13 @@ export default async function SizeChartPrint({ searchParams }: {
           <div className="hb-sub">All measurements in {unit === 'cm' ? 'centimetres' : 'inches'} · body measurements</div></div>
           <span className="hb-sp" />{c.brand !== null ? <b style={{ fontFamily: 'Antonio', fontSize: 22, letterSpacing: '.06em', color: c.theme }}>{c.brand}</b> : null}</div>
         {c.values.length === 0 ? <p className="hb-empty">This chart is empty: nothing has been typed or started yet.</p> : (
-          <table className="hb-tbl" style={{ marginTop: 16 }}>
+          /* A chart with many measures is wider than a phone: it scrolls inside its box, not the page sideways. */
+          <div className="hb-sc" style={{ marginTop: 16 }}><table className="hb-tbl">
             <thead><tr style={{ background: c.theme }}><th style={{ color: '#fff', padding: '11px 14px' }}>{country?.mark ?? c.country}</th>
               {c.measures.map((m) => <th key={m} style={{ color: '#fff', textAlign: 'center' }}>{label(m)}</th>)}</tr></thead>
             <tbody>{rows.map((i) => <tr key={i}><td style={{ padding: '10px 14px' }}><b>{c.labels[i]}</b></td>
               {c.measures.map((m) => <td key={m} style={{ textAlign: 'center' }}>{cell(m, i)}</td>)}</tr>)}</tbody>
-          </table>
+          </table></div>
         )}
         {started ? <p className="hb-mono" style={{ fontSize: 10.5, color: 'var(--hb-mut)', marginTop: 10 }}>
           Starting values for {GENDER_LABEL[c.gender].toLowerCase()} {c.category.toLowerCase()}, adjusted per country. Check them against your own fit block before production.</p> : null}
