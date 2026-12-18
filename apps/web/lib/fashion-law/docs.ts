@@ -331,7 +331,7 @@ export function routes(d: Dossier): Route[] {
  * A MATTER'S FILE LISTED BY NAME ONLY. "Attach files" uploads a picture of an image; any other file — a PDF, a note —
  * and an image whose picture could not be made keep only their name, type and size. Wherever a matter's files are
  * listed or counted, such a file SAYS so: a list that marked some and not others would teach a reader that an
- * unmarked name was uploaded (CLAUDE.md, a partially applied marker). The API says the same to a model
+ * unmarked name was uploaded (a marker applied in some places and not others teaches the opposite). The API says the same to a model
  * (routes/fashion-law.ts matterLine).
  */
 export const NAME_ONLY = 'listed by name only, not uploaded';
