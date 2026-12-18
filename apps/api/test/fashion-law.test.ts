@@ -109,6 +109,17 @@ function jpeg(width: number, height: number, seed: number): Buffer {
     0xff, 0xd9,
   ]);
 }
+
+/**
+ * A JPEG no earlier run made: its comment is a fresh uuid. Storage outlives the test database, so an assertion that
+ * nothing was stored needs a picture no earlier run could have stored.
+ */
+function freshJpeg(width: number, height: number): Buffer {
+  const base = jpeg(width, height, 0);
+  const note = Buffer.from(randomUUID(), 'utf8');
+  // The comment segment is bytes 20 to 24 (FF FE, its length, one byte); the rest is the frame and the end.
+  return Buffer.concat([base.subarray(0, 20), Buffer.from([0xff, 0xfe, 0x00, note.length + 2]), note, base.subarray(25)]);
+}
 const dataUrl = (bytes: Buffer, type = 'image/jpeg'): string => `data:${type};base64,${bytes.toString('base64')}`;
 const upload = async (who: Who, width: number, height: number, seed: number): Promise<{ sha: string; w: number; h: number }> => {
   const r = await call(who, 'POST', '/v1/fashion-law/images', { dataUrl: dataUrl(jpeg(width, height, seed)), width, height });
@@ -415,10 +426,11 @@ describe('what one person may add', () => {
     await seedPictures(who, 59, '1 minute');
     // An old one is outside the 24 hours and does not count.
     await seedPictures(who, 5, '25 hours');
-    const r = await call(who, 'POST', '/v1/fashion-law/images', { dataUrl: dataUrl(jpeg(120, 80, 41)), width: 120, height: 80 });
+    const refused = freshJpeg(120, 80);
+    const r = await call(who, 'POST', '/v1/fashion-law/images', { dataUrl: dataUrl(refused), width: 120, height: 80 });
     expect(r.statusCode, r.body).toBe(429);
     expect(r.json()).toEqual({ error: 'You have added 60 pictures in the last 24 hours, the most a day allows. You can add more in about 24 hours.' });
-    const refusedSha = createHash('sha256').update(jpeg(120, 80, 41)).digest('hex');
+    const refusedSha = createHash('sha256').update(refused).digest('hex');
     expect((await owner<{ n: number }[]>`select count(*)::int as n from law_images where sha256 = ${refusedSha}`)[0]?.n).toBe(0);
     expect(await createS3Storage(TEST_STORAGE).head(`fashion-law/${ORG}/${refusedSha}`)).toBeNull();
     // The same picture again adds nothing, so it is answered as before.
@@ -427,7 +439,9 @@ describe('what one person may add', () => {
     expect((again.json() as { sha: string }).sha).toBe(first.sha);
     // Once one leaves the 24 hours there is a place again: the window rolls.
     await owner`update law_images set added_at = now() - interval '25 hours' where user_id = ${ids[who]}::uuid and sha256 = ${first.sha}`;
-    expect((await upload(who, 120, 80, 41)).sha).toBe(refusedSha);
+    const now = await call(who, 'POST', '/v1/fashion-law/images', { dataUrl: dataUrl(refused), width: 120, height: 80 });
+    expect(now.statusCode, now.body).toBe(201);
+    expect((now.json() as { sha: string }).sha).toBe(refusedSha);
   });
 
   it('10 reviews in 24 hours, then a refusal that says when, and nothing is kept or mailed', async () => {
@@ -453,7 +467,7 @@ describe('what one person may add', () => {
   it('a studio past its plan’s storage adds no picture, in the plan’s own words, and keeps nothing', async () => {
     await owner`update subscriptions set plan = 'enterprise', status = 'active', trial_ends_at = null,
       custom_limits = '{"storageGb": 0, "generations": 0, "scripts": 0, "productions": 0}' where org_id = ${FULL}`;
-    const bytes = jpeg(64, 48, 50);
+    const bytes = freshJpeg(64, 48);
     const r = await call('cramped', 'POST', '/v1/fashion-law/images', { dataUrl: dataUrl(bytes), width: 64, height: 48 });
     expect(r.statusCode, r.body).toBe(402);
     const sentence = 'Your plan, Enterprise, allows 0 GB of storage — you have 0.00 GB. See Plans & pricing.';
