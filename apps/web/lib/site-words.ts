@@ -94,13 +94,20 @@ export function textKey(section: string, text: string): string {
   return `${section}.${hash(text)}`;
 }
 
-/** The Live editing messages between the admin's page and the designed page in its frame. */
+/**
+ * The Live editing messages between the admin's page and the designed page in its frame. `left`: the page's editor
+ * went away (the frame opened another page), so what was typed in it is gone.
+ */
 export type WordsMessage =
   | { type: 'cms-words:state'; page: string; changes: number; canUndo: boolean; texts: number; orphans: number }
   | { type: 'cms-words:collected'; page: string; words: Record<string, string>; empty: number }
   | { type: 'cms-words:unavailable'; page: string; reason: string }
+  | { type: 'cms-words:left'; page: string }
   | { type: 'cms-words:undo' } | { type: 'cms-words:discard' } | { type: 'cms-words:collect' }
   | { type: 'cms-words:saved'; words: Record<string, string> };
+
+/** How long Live editing waits for the frame to hand over its words before it says the page did not answer. */
+export const ANSWER_MS = 5000;
 
 /**
  * Saved words whose texts the frame has not drawn. A text is counted on the page only once it is drawn, so a text in
@@ -111,6 +118,15 @@ export function unshownLine(n: number): string {
   if (n <= 0) return '';
   return `${n === 1 ? '1 saved text is' : `${n} saved texts are`} not shown in this view of the page (for example inside a dialog, another tab or a later step); ${n === 1 ? 'it is' : 'they are'} kept as saved.`;
 }
+
+/** Said when the frame's page is no longer the page being edited: it reloaded, or opened another page. */
+export function leftLine(changes: number): string {
+  const lost = changes <= 0 ? '' : ` ${changes === 1 ? '1 unsaved change was' : `${changes} unsaved changes were`} lost with it.`;
+  return `The page left edit mode: it reloaded or opened another page, so it is no longer the page being edited here.${lost} Reopen it to go on editing.`;
+}
+
+/** Said when the frame did not hand over its words in time, so Save draft or Publish saved nothing. */
+export const SILENT_LINE = 'The page did not answer, so nothing was saved. Try again; if it still does not answer, reopen the page in edit mode (anything typed and not saved is then lost).';
 
 /*
  * A PAGE IN LIVE EDITING DOES NOTHING BUT SHOW ITS WORDS.

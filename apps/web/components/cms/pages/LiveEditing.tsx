@@ -30,7 +30,9 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 
 import { CODED_PAGE_OF, asBlocks, asTheme, themeStyle, type Block } from '../../../lib/site-blocks';
-import { asWords, designedHref, designedPageOf, unshownLine, type DesignedPage, type WordsMessage } from '../../../lib/site-words';
+import {
+  ANSWER_MS, SILENT_LINE, asWords, designedHref, designedPageOf, leftLine, unshownLine, type DesignedPage, type WordsMessage,
+} from '../../../lib/site-words';
 import { CmsBlocks, type SiteRecords } from '../../site/CmsBlocks';
 import { changesLine, holdStill, useLive } from '../../site/LiveBlocks';
 import { send, useRead } from '../api';
@@ -194,10 +196,17 @@ function BlockPageWhere({ page, status }: { page: PageFull; status: string }): R
 
 interface StoredWords { words: unknown; draft: unknown; publishedAt: string | null }
 interface FrameState { changes: number; canUndo: boolean; texts: number; orphans: number }
+/** The frame is not the page being edited any more (`left`), or did not hand over its words in time (`silent`). */
+interface Lost { why: 'left' | 'silent'; changes: number }
 
 /**
  * A designed page: the page itself, in a frame, its texts places to type. What the frame says arrives as messages
  * (lib/site-words.ts WordsMessage), from this origin and from this frame only.
+ *
+ * The frame can stop being the page being edited — a reload, or a page that opens another page — and then nothing
+ * answers Save draft or Publish. That is said, never waited on: the frame's editor is looked for in the frame itself
+ * (not read off its address, which a page may tidy while it is still being edited), a load after the first is a new
+ * page, and a save the frame does not answer within ANSWER_MS gives the buttons back. Each offers to reopen the page.
  */
 function DesignedLive({ title, designed, onDirty, onSaved }: {
   title: string; designed: DesignedPage; onDirty: (d: boolean) => void; onSaved: () => void;
@@ -209,13 +218,52 @@ function DesignedLive({ title, designed, onDirty, onSaved }: {
   const [state, setState] = useState<FrameState | null>(null);
   const [unavailable, setUnavailable] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [lost, setLost] = useState<Lost | null>(null);
+  /** Drawing the frame again (Reopen) is a new frame: its loads are counted afresh. */
+  const [opened, setOpened] = useState(0);
+  const loads = useRef(0);
   const saving = useRef<'Published' | 'Draft' | null>(null);
-  const changed = (state?.changes ?? 0) > 0;
+  const waiting = useRef<number | null>(null);
+  const left = lost?.why === 'left';
+  const changed = !left && (state?.changes ?? 0) > 0;
   useEffect(() => { onDirty(changed); }, [changed, onDirty]);
 
   const tell = useCallback((m: WordsMessage): void => {
     frame.current?.contentWindow?.postMessage(m, window.location.origin);
   }, []);
+
+  const stopWaiting = useCallback((): void => {
+    if (waiting.current !== null) window.clearTimeout(waiting.current);
+    waiting.current = null;
+  }, []);
+  useEffect(() => stopWaiting, [stopWaiting]);
+
+  /** Is this page's editor in the frame now? Read from the frame's own document, which is this origin's. */
+  const editorThere = useCallback((): boolean => {
+    try {
+      return frame.current?.contentDocument?.querySelector(`[data-testid="words-editing"][data-page="${CSS.escape(designed.key)}"]`) != null;
+    } catch {
+      return false;
+    }
+  }, [designed.key]);
+
+  const leave = useCallback((): void => {
+    stopWaiting();
+    saving.current = null;
+    setBusy(false);
+    setLost((was) => (was?.why === 'left' ? was : { why: 'left', changes: state?.changes ?? 0 }));
+  }, [stopWaiting, state]);
+
+  const reopen = (): void => {
+    stopWaiting();
+    saving.current = null;
+    loads.current = 0;
+    setBusy(false);
+    setLost(null);
+    setState(null);
+    setUnavailable(null);
+    setOpened((n) => n + 1);
+  };
 
   const store = useCallback(async (to: 'Published' | 'Draft', words: Record<string, string>): Promise<void> => {
     const r = await send(`/api/admin/cms/live/words/${encodeURIComponent(designed.key)}`, 'PUT', { words, status: to });
@@ -232,6 +280,13 @@ function DesignedLive({ title, designed, onDirty, onSaved }: {
       if (e.origin !== window.location.origin || e.source === null || e.source !== frame.current?.contentWindow) return;
       const m = e.data as WordsMessage | null;
       if (m === null || typeof m !== 'object' || !('page' in m) || m.page !== designed.key) return;
+      if (m.type === 'cms-words:left') {
+        // An editor that went and came straight back (a page drawn again in place) is still there: only an empty frame left.
+        if (!editorThere()) leave();
+        return;
+      }
+      // Once the page has left, what the frame says is a different page's until it is reopened.
+      if (left) return;
       if (m.type === 'cms-words:state') {
         setUnavailable(null);
         setState({ changes: m.changes, canUndo: m.canUndo, texts: m.texts, orphans: m.orphans });
@@ -240,25 +295,36 @@ function DesignedLive({ title, designed, onDirty, onSaved }: {
       } else if (m.type === 'cms-words:collected') {
         const to = saving.current;
         saving.current = null;
+        stopWaiting();
         if (to === null) return;
+        setLost(null);
         if (m.empty > 0) { setBusy(false); toast('A text cannot be empty. Type its words, or Undo to put the design’s words back.'); return; }
         void store(to, m.words);
       }
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [designed.key, store, toast]);
+  }, [designed.key, store, toast, editorThere, leave, left, stopWaiting]);
 
   const save = (to: 'Published' | 'Draft'): void => {
-    if (state === null) return;
+    if (state === null || left) return;
+    if (!editorThere()) { leave(); return; }
     setBusy(true);
     saving.current = to;
+    stopWaiting();
+    waiting.current = window.setTimeout(() => {
+      waiting.current = null;
+      if (saving.current === null) return;
+      saving.current = null;
+      setBusy(false);
+      setLost({ why: 'silent', changes: state.changes });
+    }, ANSWER_MS);
     tell({ type: 'cms-words:collect' });
   };
 
   const hasDraft = stored.state === 'ok' && stored.value.draft !== null && stored.value.draft !== undefined;
   const publishedCount = stored.state === 'ok' ? Object.keys(asWords(stored.value.words)).length : 0;
-  const ready = state !== null && unavailable === null;
+  const ready = state !== null && unavailable === null && !left;
   return (
     <>
       <div className={cx('lv-top')}>
@@ -271,7 +337,7 @@ function DesignedLive({ title, designed, onDirty, onSaved }: {
             ))}
           </div>
           <span className={cx('sp')} />
-          <span data-testid="lv-state">{state === null && unavailable === null ? <Chip t="Opening…" /> : changed ? <Chip t={changesLine(state?.changes ?? 0)} tone="a" /> : <Chip t={hasDraft ? 'Draft' : 'Published'} />}</span>
+          <span data-testid="lv-state">{left ? <Chip t="Left edit mode" tone="r" /> : state === null && unavailable === null ? <Chip t="Opening…" /> : changed ? <Chip t={changesLine(state?.changes ?? 0)} tone="a" /> : <Chip t={hasDraft ? 'Draft' : 'Published'} />}</span>
           <Btn c="g sm" onClick={() => tell({ type: 'cms-words:undo' })} disabled={!ready || !(state?.canUndo ?? false)} testId="lv-undo">Undo</Btn>
           <Btn c="g sm" onClick={() => tell({ type: 'cms-words:discard' })} disabled={!ready || !changed} testId="lv-discard">Discard</Btn>
           <Btn c="g sm" onClick={() => save('Draft')} disabled={!ready || busy} testId="lv-draft">Save draft</Btn>
@@ -288,11 +354,26 @@ function DesignedLive({ title, designed, onDirty, onSaved }: {
         {publishedCount > 0 ? ` ${publishedCount === 1 ? '1 text has' : `${publishedCount} texts have`} published words of their own.` : ''}
         {(state?.orphans ?? 0) > 0 ? ` ${unshownLine(state?.orphans ?? 0)}` : ''}
       </p>
+      {lost === null ? null : (
+        <div className={cx('card')} role="alert" data-testid="lv-lost" data-why={lost.why}>
+          <Note>{lost.why === 'left' ? leftLine(lost.changes) : SILENT_LINE}</Note>
+          <Btn c="vi sm" onClick={reopen} testId="lv-reopen">Reopen the page in edit mode</Btn>
+        </div>
+      )}
       {unavailable === null ? null : <div className={cx('card')} data-testid="lv-unavailable"><Note>{unavailable}</Note></div>}
       {stored.state === 'refused' ? <div className={cx('card')}><Note>{stored.error}</Note></div> : null}
       <div className={cx('lv-stage')}>
         <div className={cx(`lv-site lv-${dev}`)} data-testid="lv-site" data-dev={dev} data-designed={designed.key}>
-          <iframe ref={frame} src={designedHref(designed, '?words=edit')} title={`${title}, as visitors see it, with its texts ready to type in`}
+          <iframe key={opened} ref={frame} src={designedHref(designed, '?words=edit')} title={`${title}, as visitors see it, with its texts ready to type in`}
+            onLoad={() => {
+              // The first page the frame loads is the one asked for; any later one is a page it went to. A browser's
+              // empty starting document is neither (another origin's page cannot be read, and is a page it went to).
+              let blank = false;
+              try { blank = frame.current?.contentWindow?.location.href === 'about:blank'; } catch { blank = false; }
+              if (blank) return;
+              loads.current += 1;
+              if (loads.current > 1) leave();
+            }}
             style={{ display: 'block', width: '100%', height: 'max(560px, calc(100vh - 250px))', border: 0 }} data-testid="lv-frame" />
         </div>
       </div>

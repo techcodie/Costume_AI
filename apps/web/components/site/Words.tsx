@@ -327,7 +327,7 @@ function WordsEditor({ page, base, contents, children }: { page: string; base: W
       started.current = null;
       report();
     };
-    return { edit, undo, discard, collect, done, report };
+    return { edit, undo, discard, collect, done, report, tell };
   }, [page]);
 
   useEffect(() => {
@@ -342,8 +342,12 @@ function WordsEditor({ page, base, contents, children }: { page: string; base: W
     };
     window.addEventListener('message', onMessage);
     api.report();
-    return () => window.removeEventListener('message', onMessage);
-  }, [api]);
+    return () => {
+      window.removeEventListener('message', onMessage);
+      // The editor is going away (the frame opened another page): Live editing checks the frame and says so.
+      api.tell({ type: 'cms-words:left', page });
+    };
+  }, [api, page]);
   useInertPage(true);
 
   const value = useMemo(() => ({ words: base, edit: api.edit }), [base, api]);

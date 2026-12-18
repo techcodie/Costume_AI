@@ -19,7 +19,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { GUARDED_EVENTS, guardEvent, unshownLine } from '../lib/site-words';
+import { GUARDED_EVENTS, guardEvent, leftLine, unshownLine } from '../lib/site-words';
 
 const KEYS = new Set(['keydown', 'keyup', 'keypress']);
 
@@ -97,6 +97,12 @@ describe('what Live editing says about the frame', () => {
     expect(one).toBe('1 saved text is not shown in this view of the page (for example inside a dialog, another tab or a later step); it is kept as saved.');
     expect(many).toBe('3 saved texts are not shown in this view of the page (for example inside a dialog, another tab or a later step); they are kept as saved.');
     for (const line of [one, many]) expect(line).not.toMatch(/design|no longer/i);
+  });
+
+  it('says the page left edit mode, and how many unsaved changes went with it', () => {
+    expect(leftLine(0)).toBe('The page left edit mode: it reloaded or opened another page, so it is no longer the page being edited here. Reopen it to go on editing.');
+    expect(leftLine(1)).toContain(' 1 unsaved change was lost with it.');
+    expect(leftLine(4)).toContain(' 4 unsaved changes were lost with it.');
   });
 });
 
