@@ -102,6 +102,16 @@ export type WordsMessage =
   | { type: 'cms-words:undo' } | { type: 'cms-words:discard' } | { type: 'cms-words:collect' }
   | { type: 'cms-words:saved'; words: Record<string, string> };
 
+/**
+ * Saved words whose texts the frame has not drawn. A text is counted on the page only once it is drawn, so a text in
+ * a closed dialog, another tab or a later step is among these; so is one whose design words have changed since. The
+ * line says what is known, that it is not shown here, and never guesses which.
+ */
+export function unshownLine(n: number): string {
+  if (n <= 0) return '';
+  return `${n === 1 ? '1 saved text is' : `${n} saved texts are`} not shown in this view of the page (for example inside a dialog, another tab or a later step); ${n === 1 ? 'it is' : 'they are'} kept as saved.`;
+}
+
 /*
  * A PAGE IN LIVE EDITING DOES NOTHING BUT SHOW ITS WORDS.
  *

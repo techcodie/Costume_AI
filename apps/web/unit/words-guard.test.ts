@@ -19,7 +19,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { GUARDED_EVENTS, guardEvent } from '../lib/site-words';
+import { GUARDED_EVENTS, guardEvent, unshownLine } from '../lib/site-words';
 
 const KEYS = new Set(['keydown', 'keyup', 'keypress']);
 
@@ -86,6 +86,17 @@ describe('a page being edited', () => {
     for (const type of ['click', 'mousedown', 'pointerdown', 'keyup']) expect(guardEvent(type, '', 'view'), type).toBe('let');
     expect(guardEvent('keydown', 'Enter', 'view')).toBe('let');
     expect(guardEvent('submit', '', 'view')).toBe('refuse');
+  });
+});
+
+describe('what Live editing says about the frame', () => {
+  it('says saved texts it has not drawn are not shown in this view, and never that the design changed', () => {
+    expect(unshownLine(0)).toBe('');
+    const one = unshownLine(1);
+    const many = unshownLine(3);
+    expect(one).toBe('1 saved text is not shown in this view of the page (for example inside a dialog, another tab or a later step); it is kept as saved.');
+    expect(many).toBe('3 saved texts are not shown in this view of the page (for example inside a dialog, another tab or a later step); they are kept as saved.');
+    for (const line of [one, many]) expect(line).not.toMatch(/design|no longer/i);
   });
 });
 

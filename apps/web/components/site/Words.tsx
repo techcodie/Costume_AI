@@ -310,7 +310,7 @@ function WordsEditor({ page, base, contents, children }: { page: string; base: W
       const active = document.activeElement;
       if (active instanceof HTMLElement && active.dataset['w'] !== undefined) active.blur();
       commit();
-      // Saved words for texts no longer on the page are kept as they were: dropping them is not this save's to decide.
+      // Saved words for texts not drawn in this view (a closed dialog, another tab, a later step) are kept as they were.
       const words: Record<string, string> = { ...saved.current };
       let empty = 0;
       originals.current.forEach((original, k) => {

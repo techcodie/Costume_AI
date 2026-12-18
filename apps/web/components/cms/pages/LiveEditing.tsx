@@ -30,7 +30,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 
 import { CODED_PAGE_OF, asBlocks, asTheme, themeStyle, type Block } from '../../../lib/site-blocks';
-import { asWords, designedHref, designedPageOf, type DesignedPage, type WordsMessage } from '../../../lib/site-words';
+import { asWords, designedHref, designedPageOf, unshownLine, type DesignedPage, type WordsMessage } from '../../../lib/site-words';
 import { CmsBlocks, type SiteRecords } from '../../site/CmsBlocks';
 import { changesLine, holdStill, useLive } from '../../site/LiveBlocks';
 import { send, useRead } from '../api';
@@ -286,7 +286,7 @@ function DesignedLive({ title, designed, onDirty, onSaved }: {
         {designed.note === undefined ? '' : ` ${designed.note}`}
         {hasDraft ? ' A saved draft is shown here; visitors see the published words until you publish.' : ''}
         {publishedCount > 0 ? ` ${publishedCount === 1 ? '1 text has' : `${publishedCount} texts have`} published words of their own.` : ''}
-        {(state?.orphans ?? 0) > 0 ? ` ${state?.orphans === 1 ? '1 saved text is' : `${state?.orphans ?? 0} saved texts are`} no longer on the page, because the design’s words for it changed; it is kept, not shown.` : ''}
+        {(state?.orphans ?? 0) > 0 ? ` ${unshownLine(state?.orphans ?? 0)}` : ''}
       </p>
       {unavailable === null ? null : <div className={cx('card')} data-testid="lv-unavailable"><Note>{unavailable}</Note></div>}
       {stored.state === 'refused' ? <div className={cx('card')}><Note>{stored.error}</Note></div> : null}
