@@ -18,6 +18,7 @@
  *                           stored one, keepMine(kind) sends what was typed here over it.
  *   saveAnswer, removeAnswer, uploadImage, sendReview, newDossier
  *                           plain calls; each returns what the server answered and keeps the new pieces here.
+ *                           sendReview and newDossier send nothing while the dossier's latest edit is not stored.
  *
  * Hooks, for the tabs:
  *   useLawLibrary(): LawRead<LawLibrary>      the index, and a chapter by its code, or how the read went
@@ -78,9 +79,12 @@ export interface LawActions {
   removeAnswer(id: string): Promise<LawResult<null>>;
   /** A JPEG as a data URL (the page shrinks a picture before it is sent). */
   uploadImage(input: { dataUrl: string; width: number; height: number }): Promise<LawResult<{ sha: string; w: number; h: number }>>;
-  /** Sends the stored dossier, as it is now: waiting dossier edits are sent first. */
+  /**
+   * Sends the stored dossier, as it is now: waiting dossier edits are sent first, and when the latest one is not then
+   * stored (the save failed, or another tab saved first) nothing is sent, and the refusal says why.
+   */
   sendReview(input: { recipient: ReviewRecipient; note: string }): Promise<LawResult<Review>>;
-  /** "Start a new design": the dossier's matter is put aside (when named) and a blank dossier comes back. */
+  /** "Start a new design": the dossier's matter is put aside (when named) and a blank dossier comes back. Refused as sendReview is. */
   newDossier(): Promise<LawResult<{ dossier: Dossier; matters: readonly Matter[] }>>;
   /** Read the library and the kept state again (after a failed read). */
   reload(): void;
@@ -108,6 +112,18 @@ function refusal(body: unknown, status: number): string {
 }
 
 const UNREACHABLE = 'The law library could not be reached. Check the connection, then try again.';
+
+/** What sendReview and newDossier say when the dossier's latest edit is not stored, so the server's copy is older. */
+const NOT_STORED = {
+  send: {
+    unsaved: 'Your latest changes are not saved yet, so nothing was sent. Check the connection and try again.',
+    conflict: 'This design was changed in another tab or on another device, so nothing was sent. Choose which version to keep, then try again.',
+  },
+  clear: {
+    unsaved: 'Your latest changes are not saved yet, so nothing was cleared. Check the connection and try again.',
+    conflict: 'This design was changed in another tab or on another device, so nothing was cleared. Choose which version to keep, then try again.',
+  },
+} as const;
 
 /** A call's answer; a refusal keeps the server's whole answer too, for the 409 that names a version. */
 type Called =
@@ -256,6 +272,14 @@ export function LawProvider({ children }: { children: React.ReactNode }): React.
     await saverRef.current?.flush();
   }, []);
 
+  /** Sends what is waiting, then null when the dossier's latest edit is stored, else the refusal saying why not. */
+  const dossierStored = useCallback(async (doing: keyof typeof NOT_STORED): Promise<LawResult<never> | null> => {
+    await flushDrafts();
+    const standing = saverRef.current?.standing('dossier') ?? 'unsaved';
+    if (standing === 'stored') return null;
+    return { ok: false, error: NOT_STORED[doing][standing], httpStatus: null };
+  }, [flushDrafts]);
+
   const actions = useMemo((): LawActions => ({
     drafts,
     replacedDrafts,
@@ -304,7 +328,8 @@ export function LawProvider({ children }: { children: React.ReactNode }): React.
       return { ok: true, value: { sha: v['sha'], w: v['w'], h: v['h'] } };
     },
     async sendReview(input) {
-      await flushDrafts();
+      const unsaved = await dossierStored('send');
+      if (unsaved !== null) return unsaved;
       const r = await call('POST', '/reviews', input);
       if (!r.ok) return r;
       const review = isObject(r.value) && isObject(r.value['review']) && typeof r.value['review']['id'] === 'string'
@@ -314,7 +339,8 @@ export function LawProvider({ children }: { children: React.ReactNode }): React.
       return { ok: true, value: review };
     },
     async newDossier() {
-      await flushDrafts();
+      const unsaved = await dossierStored('clear');
+      if (unsaved !== null) return unsaved;
       const r = await call('POST', '/dossier/new', {});
       if (!r.ok) return r;
       const v = r.value;
@@ -333,7 +359,7 @@ export function LawProvider({ children }: { children: React.ReactNode }): React.
       // What is waiting is sent first: the read that follows replaces every copy here with the stored one.
       void (saverRef.current?.flush() ?? Promise.resolve()).finally(() => setReads((n) => n + 1));
     },
-  }), [drafts, replacedDrafts, flushDrafts, patch]);
+  }), [drafts, replacedDrafts, dossierStored, flushDrafts, patch]);
 
   const value = useMemo(() => ({ library, state, actions }), [library, state, actions]);
   return <LawContext.Provider value={value}>{children}</LawContext.Provider>;

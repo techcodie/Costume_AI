@@ -432,6 +432,42 @@ test.describe('File a design', () => {
     await expect(page.getByTestId('fl-m-name')).toHaveValue('');
   });
 
+  test('Send for review and Start a new design do nothing while the latest edit is not saved, and say so', async ({ page }) => {
+    await openFile(page, 'fl-file-unsaved');
+    await page.getByTestId('fl-m-name').pressSequentially('Kalamkari jacket');
+    await expect.poll(async () => (await state(page.request)).dossier.matter.name).toBe('Kalamkari jacket');
+    let posted = 0;
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && (r.url().endsWith('/api/fashion-law/reviews') || r.url().endsWith('/api/fashion-law/dossier/new'))) posted += 1;
+    });
+
+    // The connection to the drafts drops: the next edit is not saved, and the review would carry the older dossier.
+    await page.route('**/api/fashion-law/drafts/dossier', (route) => route.abort());
+    await goStep(page, 'Basics');
+    await page.getByTestId('fl-d-title').pressSequentially('Block-printed yoke');
+    await goStep(page, 'Dossier');
+    await page.getByTestId('fl-send-go').click();
+    await expect(page.getByTestId('fl-toast')).toHaveText('Your latest changes are not saved yet, so nothing was sent. Check the connection and try again.');
+    await page.getByTestId('fl-new').click();
+    await page.getByTestId('fl-new-confirm').click();
+    await expect(page.getByTestId('fl-toast')).toHaveText('Your latest changes are not saved yet, so nothing was cleared. Check the connection and try again.');
+    await expect(page.getByTestId('fl-dossier-preview')).toContainText('Block-printed yoke');
+    expect(posted).toBe(0);
+    const kept = await state(page.request);
+    expect(kept.reviews).toEqual([]);
+    expect(kept.matters).toEqual([]);
+    expect(kept.dossier.title).toBe('');
+
+    // Back again: the edit is sent first, and the review carries it.
+    await page.unroute('**/api/fashion-law/drafts/dossier');
+    await page.getByTestId('fl-new-cancel').click();
+    const sent = page.waitForResponse((r) => r.url().endsWith('/api/fashion-law/reviews') && r.request().method() === 'POST');
+    await page.getByTestId('fl-send-go').click();
+    const answer = await sent;
+    expect(answer.status(), await answer.text()).toBe(201);
+    expect(((await answer.json()) as { review: Review }).review.title).toBe('Block-printed yoke');
+  });
+
   test('a dossier saved in another tab is never overwritten: this tab says so, then loads the newer one or keeps its own', async ({ page }) => {
     await openFile(page, 'fl-file-two-tabs');
     await goStep(page, 'Basics');
