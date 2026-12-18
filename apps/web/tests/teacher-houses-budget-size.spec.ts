@@ -11,6 +11,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { cutOffAtRight, squeezedText } from './cut-off';
 import { expectBreakdown, fixturePath, pageReady, seedOrg, useSession } from './fixtures';
+import { withOwner } from './moodboard-helpers';
 
 async function uploadScript(page: Page): Promise<void> {
   await page.goto('/scene');
@@ -172,6 +173,22 @@ test.describe('his budgeting', () => {
     await expect(page.getByTestId('hb-budget')).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
     await expect(page.getByTestId('hb-heads')).toBeVisible();
     await expect.poll(() => cutOffAtRight(page, 'main#main')).toEqual([]);
+  });
+
+  /* The 18 December large-data crawl: a production titled with one very long word (a pasted link, a typo held down)
+     widened the report to 4,104px on a 1,440px screen. Its title and line now wrap. */
+  test('his report wraps a production title that is one very long word, and the page never scrolls sideways', async ({ page, context }) => {
+    const org = await seedOrg('hb-long-title');
+    await useSession(context, org);
+    const title = `Production${'Extraordinarilylongunbrokenword'.repeat(12)}`;
+    await withOwner((sql) => sql`update projects set title = ${title} where id = ${org.projectId}::uuid`);
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/budget/report?project=${org.projectId}`);
+      await expect(page.getByTestId('hb-budget-report')).toContainText(title);
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `sideways at ${width}`)
+        .toBeLessThanOrEqual(0);
+    }
   });
 });
 
