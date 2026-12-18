@@ -92,6 +92,7 @@
  * guessing one — the crumb then starts at the section.
  */
 import Link from 'next/link';
+import { Suspense } from 'react';
 import { CareProvider } from './CareContext';
 import { AnnouncementBanner } from './AnnouncementBanner';
 import { ContextBar, type ContextBarFacts } from './ContextBar';
@@ -372,6 +373,15 @@ export async function PageShell({
           me: { name: me.displayName ?? '', email: me.email },
         }}
       >
+        {/* A BOUNDARY AROUND THE PAGE, SO A LATE PART OF THE STREAM CANNOT REBUILD THE WHOLE DOCUMENT (18 December).
+            Everything in <main> is a client component the browser loads lazily, and on a big page the last of the
+            server's stream can land after hydration has begun. With no boundary between <main> and the root, a part
+            that suspends there was retried with React's place in the server HTML already inside <main>: it looked for
+            <main> and found the breadcrumbs, failed hydration (React #418, "HTML") and rebuilt the whole document —
+            about one warm load in twenty on a 400-scene production. Inside a boundary React waits and hydrates the
+            boundary again from its start. The fallback is never drawn on a first load: the server always sends the
+            page itself. */}
+        <Suspense fallback={null}>
         <PageMain style={{ '--area-icon': `url('/icons/fluent/${areaIcon(lit ?? active)}.svg')` } as React.CSSProperties}>
           {/* GLOBAL, AND NOT WEAKENED. The shim announces itself on every page
               or it is a lie on the ones it does not. It renders null unless the
@@ -421,6 +431,7 @@ export async function PageShell({
           {/* Update 5, Prompt 15f: the main path's next page, drawn by the one next-step bar. */}
           {next === undefined || next.href === undefined ? null : <NextStepBar href={next.href} label={next.name} stepKey={`path:${next.key}`} />}
         </PageMain>
+        </Suspense>
       </StudioShell>
       <CommandPalette persona={persona} />
       {/* The page's Help, opened from his Support panel's "Help centre" (his bar has no Help button of its own). */}
