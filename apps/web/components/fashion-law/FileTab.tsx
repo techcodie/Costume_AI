@@ -39,6 +39,7 @@ import { MATTER_PICTURE, shrinkPicture, VIEW_PICTURE } from '../../lib/fashion-l
 import { W, useWordOf } from '../site/Words';
 import { useLawIntent, useLawShell } from './FashionLawApp';
 import { LawIcon } from './LawIcon';
+import { DraftConflict } from './DraftConflict';
 import { useKept, useLawActions, useLibrary } from './LawProvider';
 import { LawTabSection } from './LawTabSection';
 import { useLawExport } from './useLawExport';
@@ -106,6 +107,15 @@ function FileDossier({ active }: { active: boolean }): React.ReactElement {
     draftRef.current = next;
     setDraft(next);
   }, []);
+
+  /* "Load the newer version" after a conflict: the kept dossier is the stored one now, so this copy becomes it. */
+  const replacedCount = actions.replacedDrafts.dossier;
+  const shownCount = useRef(replacedCount);
+  useEffect(() => {
+    if (shownCount.current === replacedCount) return;
+    shownCount.current = replacedCount;
+    replace(kept.dossier);
+  }, [replacedCount, kept.dossier, replace]);
 
   const goStep = useCallback((i: number): void => {
     setStep(i);
@@ -221,9 +231,11 @@ function FileDossier({ active }: { active: boolean }): React.ReactElement {
         </button>
         <span className="fl-hint" style={{ alignSelf: 'center' }} data-testid="fl-file-save" data-status={save.status}
           role={save.status === 'failed' ? 'alert' : undefined}>
-          {save.status === 'failed'
-            ? <><W s="fashion-law.file.nav">Not saved.</W> {save.error}</>
-            : save.status === 'saved' ? <W s="fashion-law.file.nav">Saved</W> : <W s="fashion-law.file.nav">Saving…</W>}
+          {save.status === 'conflict'
+            ? <DraftConflict kind="dossier" />
+            : save.status === 'failed'
+              ? <><W s="fashion-law.file.nav">Not saved.</W> {save.error}</>
+              : save.status === 'saved' ? <W s="fashion-law.file.nav">Saved</W> : <W s="fashion-law.file.nav">Saving…</W>}
         </span>
         <button type="button" className="fl-btn" disabled={step >= last} data-testid="fl-file-next" onClick={() => goStep(Math.min(last, step + 1))}>
           {stepName === 'Route' ? <W s="fashion-law.file.nav">Open dossier</W> : <W s="fashion-law.file.nav">Next</W>}

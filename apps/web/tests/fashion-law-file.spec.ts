@@ -13,13 +13,20 @@ import { readFile } from 'node:fs/promises';
 
 import { expect, test, type APIRequestContext, type Download, type Locator, type Page } from '@playwright/test';
 
-import type { LawState, Review } from '../lib/fashion-law/contract';
+import type { Dossier, LawStateRead, Review } from '../lib/fashion-law/contract';
 import { pageReady, seedOrg, useSession } from './fixtures';
 
-async function state(request: APIRequestContext): Promise<LawState> {
+async function state(request: APIRequestContext): Promise<LawStateRead> {
   const r = await request.get('/api/fashion-law/state');
   expect(r.status(), await r.text()).toBe(200);
-  return (await r.json()) as LawState;
+  return (await r.json()) as LawStateRead;
+}
+
+/** Another tab's save: the stored dossier with a change, based on the version stored now, as that tab's saver sends it. */
+async function saveFromAnotherTab(request: APIRequestContext, change: (d: Dossier) => Dossier): Promise<void> {
+  const now = await state(request);
+  const r = await request.put('/api/fashion-law/drafts/dossier', { data: { body: change(now.dossier), basedOn: now.versions.dossier } });
+  expect(r.status(), await r.text()).toBe(200);
 }
 
 async function openFile(page: Page, label: string): Promise<void> {
@@ -423,5 +430,39 @@ test.describe('File a design', () => {
     await page.reload();
     await pageReady(page);
     await expect(page.getByTestId('fl-m-name')).toHaveValue('');
+  });
+
+  test('a dossier saved in another tab is never overwritten: this tab says so, then loads the newer one or keeps its own', async ({ page }) => {
+    await openFile(page, 'fl-file-two-tabs');
+    await goStep(page, 'Basics');
+    const title = page.getByTestId('fl-d-title');
+    const save = page.getByTestId('fl-file-save');
+    await title.pressSequentially('Typed in tab one');
+    await expect.poll(async () => (await state(page.request)).dossier.title).toBe('Typed in tab one');
+    await expect(save).toHaveAttribute('data-status', 'saved');
+
+    // Another tab saves after this one read the dossier; this one types on. Its save is refused, and said.
+    await saveFromAnotherTab(page.request, (d) => ({ ...d, title: 'Typed in tab two' }));
+    await title.pressSequentially(', more');
+    await expect(save).toHaveAttribute('data-status', 'conflict');
+    await expect(save.getByTestId('fl-conflict')).toContainText('This was changed in another tab or on another device');
+    expect((await state(page.request)).dossier.title).toBe('Typed in tab two');
+
+    // Load the newer version: the form shows the other tab's, on the same step, and it is what is stored.
+    await save.getByTestId('fl-conflict-load').click();
+    await expect(save).toHaveAttribute('data-status', 'saved');
+    await expect(title).toHaveValue('Typed in tab two');
+    await expect(page.getByTestId('fl-file-body')).toHaveAttribute('data-step', 'Basics');
+    expect((await state(page.request)).dossier.title).toBe('Typed in tab two');
+
+    // Again; this time keep what was typed here, and it lands over the other tab's.
+    await saveFromAnotherTab(page.request, (d) => ({ ...d, applicant: 'Set in tab two' }));
+    await title.pressSequentially(' and mine');
+    await expect(save).toHaveAttribute('data-status', 'conflict');
+    await save.getByTestId('fl-conflict-keep').click();
+    await expect(save).toHaveAttribute('data-status', 'saved');
+    await expect(title).toHaveValue('Typed in tab two and mine');
+    await expect.poll(async () => (await state(page.request)).dossier.title).toBe('Typed in tab two and mine');
+    expect((await state(page.request)).dossier.applicant).toBe('');
   });
 });

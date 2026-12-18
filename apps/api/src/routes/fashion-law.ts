@@ -6,9 +6,9 @@
  *   GET    /v1/fashion-law/chapters/:code      one chapter whole, where it sits, three to check also
  *   GET    /v1/fashion-law/books/:id           one book whole
  *   POST   /v1/fashion-law/ask                 {question, tags, book, everyBook, matterId} → an answer
- *   GET    /v1/fashion-law/state               the drafts, matters put aside, saved answers, reviews
- *   PUT    /v1/fashion-law/drafts/:kind        {body} → {updatedAt}; dossier | letter | checks
- *   POST   /v1/fashion-law/dossier/new         puts the matter aside (when named) → {dossier, matters}
+ *   GET    /v1/fashion-law/state               the drafts, matters put aside, saved answers, reviews, and each draft's version
+ *   PUT    /v1/fashion-law/drafts/:kind        {body, basedOn} → {version}; dossier | letter | checks; 409 when basedOn is stale
+ *   POST   /v1/fashion-law/dossier/new         puts the matter aside (when named) → {dossier, matters, version}
  *   POST   /v1/fashion-law/answers             a saved answer → 201; the same id again → 200, unchanged
  *   DELETE /v1/fashion-law/answers/:id         204
  *   POST   /v1/fashion-law/images              {dataUrl (JPEG), width, height} → {sha, w, h}
@@ -31,6 +31,14 @@
  * chapters, says so (`writtenBy: 'library'`, no model named), and carries a note saying why.
  *
  * Everything a person keeps is theirs alone in their studio: every query names the user as well as RLS (0229).
+ *
+ * ── TWO COPIES OF ONE DRAFT ──
+ *
+ * The page reads the drafts once and sends each one whole, so a second tab or device holding an older copy would
+ * put it back over newer work, and both would say "Saved". So each draft has a VERSION — its row's updated_at — and
+ * a write names the version it was based on (`basedOn`, null when no row was read). A write based on anything but
+ * the stored version is refused 409 with the stored version and body, and the page asks the person which to keep.
+ * A write that names no version at all is a page from before this rule: it is refused, never let through.
  */
 import { createHash, randomUUID } from 'node:crypto';
 
@@ -90,6 +98,21 @@ const today = (): string => new Date().toISOString().slice(0, 10);
 const iso = (v: Date | string): string => (v instanceof Date ? v : new Date(v)).toISOString();
 const imageKey = (orgId: string, sha: string): string => `fashion-law/${orgId}/${sha}`;
 
+/**
+ * A draft's version as the API says it: updated_at in UTC to the microsecond, made by Postgres in every query below as
+ *   to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+ * which `::text::timestamptz` reads back exactly. It never passes through a JavaScript Date, which keeps milliseconds
+ * only — and a parameter cast straight to timestamptz does: the driver then sends it as a Date, the microseconds are
+ * cut, and no stored version ever matches. Hence `::text` first, as `::text::jsonb` is everywhere here.
+ */
+const VERSION = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
+
+/** What a refused draft write says, in words a person can act on. */
+export const DRAFT_WORDS = {
+  changedElsewhere: 'This was changed in another tab or on another device after this page read it, so this change was not saved. Load the newer version, or keep what you typed here.',
+  reload: 'This page is out of date and cannot save. Copy anything you need from it, then reload the page.',
+} as const;
+
 /** A chapter's whole text for the model: its summary, every paragraph, and its key points. */
 function sourceText({ chapter }: Located): string {
   return [chapter.summary, ...chapter.body, ...(chapter.points.length > 0 ? [`Key points: ${chapter.points.join(' ')}`] : [])].join('\n');
@@ -108,31 +131,73 @@ function matterLine(m: Matter): string {
 
 /* ── what a person keeps ─────────────────────────────────────────────────── */
 
-interface DraftRow { kind: 'dossier' | 'letter' | 'checks'; body: unknown }
+type DraftKind = 'dossier' | 'letter' | 'checks';
+interface StoredDraft { body: unknown; version: string }
 
-async function storedDraft(tx: OrgTx, who: Membership, kind: DraftRow['kind']): Promise<unknown> {
-  const [row] = await tx<{ body: unknown }[]>`
-    select body from law_drafts where user_id = ${who.userId}::uuid and kind = ${kind}`;
-  return row?.body;
+/** A kind's stored draft and its version; undefined when none is stored. `lock` holds the row to the transaction's end. */
+async function storedDraft(tx: OrgTx, who: Membership, kind: DraftKind, lock: 'lock' | 'read' = 'read'): Promise<StoredDraft | undefined> {
+  const [row] = lock === 'lock'
+    ? await tx<StoredDraft[]>`
+      select body, to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as version
+      from law_drafts where user_id = ${who.userId}::uuid and kind = ${kind} for update`
+    : await tx<StoredDraft[]>`
+      select body, to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as version
+      from law_drafts where user_id = ${who.userId}::uuid and kind = ${kind}`;
+  return row;
 }
 
-/** The stored dossier, normalised; null when none is stored (the page then starts a blank one). */
-async function storedDossier(tx: OrgTx, who: Membership): Promise<Dossier | null> {
-  const raw = await storedDraft(tx, who, 'dossier');
+/** A stored dossier, normalised; null when none is stored (the page then starts a blank one). */
+function dossierOf(raw: StoredDraft | undefined): Dossier | null {
   if (raw === undefined) return null;
-  const read = readDossier(raw);
+  const read = readDossier(raw.body);
   // Written through readDossier, so this cannot fail; if it ever does, the page starts again rather than reading a lie.
   return 'error' in read ? null : read.dossier;
 }
 
-async function putDraft(tx: OrgTx, who: Membership, kind: DraftRow['kind'], value: object): Promise<string> {
-  const [row] = await tx<{ updated_at: Date }[]>`
-    insert into law_drafts (org_id, user_id, kind, body)
-    values (${who.orgId}::uuid, ${who.userId}::uuid, ${kind}, ${JSON.stringify(value)}::text::jsonb)
-    on conflict (org_id, user_id, kind) do update set body = excluded.body, updated_at = now()
-    returning updated_at`;
+async function storedDossier(tx: OrgTx, who: Membership): Promise<Dossier | null> {
+  return dossierOf(await storedDraft(tx, who, 'dossier'));
+}
+
+/** A stored draft in the contract's shape, for the 409 that names it. */
+function shapeOf(kind: DraftKind, raw: StoredDraft): unknown {
+  if (kind === 'letter') return readLetter(raw.body);
+  if (kind === 'checks') return readChecks(raw.body);
+  return dossierOf(raw);
+}
+
+/**
+ * A write based on `basedOn`: the stored version, or null when no row was read. It lands only when that is still
+ * the stored version — an UPDATE whose WHERE names it (a concurrent write holds the row, and the WHERE is checked
+ * again on the row it leaves), or an INSERT that finds no row — and answers the new version. Otherwise nothing is
+ * written, and the answer is the draft as it is stored now.
+ */
+async function putDraft(
+  tx: OrgTx, who: Membership, kind: DraftKind, value: object, basedOn: string | null,
+): Promise<{ version: string } | { stale: StoredDraft | undefined }> {
+  const body = JSON.stringify(value);
+  const [row] = basedOn === null
+    ? await tx<{ version: string }[]>`
+      insert into law_drafts (org_id, user_id, kind, body, updated_at)
+      values (${who.orgId}::uuid, ${who.userId}::uuid, ${kind}, ${body}::text::jsonb, clock_timestamp())
+      on conflict (org_id, user_id, kind) do nothing
+      returning to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as version`
+    : await tx<{ version: string }[]>`
+      update law_drafts set body = ${body}::text::jsonb, updated_at = clock_timestamp()
+      where user_id = ${who.userId}::uuid and kind = ${kind} and updated_at = ${basedOn}::text::timestamptz
+      returning to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as version`;
+  if (row !== undefined) return { version: row.version };
+  return { stale: await storedDraft(tx, who, kind) };
+}
+
+/** A write whatever is stored: only "Start a new design", which holds the row (storedDraft 'lock') while it decides. */
+async function replaceDraft(tx: OrgTx, who: Membership, kind: DraftKind, value: object): Promise<string> {
+  const [row] = await tx<{ version: string }[]>`
+    insert into law_drafts (org_id, user_id, kind, body, updated_at)
+    values (${who.orgId}::uuid, ${who.userId}::uuid, ${kind}, ${JSON.stringify(value)}::text::jsonb, clock_timestamp())
+    on conflict (org_id, user_id, kind) do update set body = excluded.body, updated_at = excluded.updated_at
+    returning to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as version`;
   if (row === undefined) throw new Error('impossible: an upsert of law_drafts returned no row');
-  return iso(row.updated_at);
+  return row.version;
 }
 
 async function mattersAside(tx: OrgTx, who: Membership): Promise<Matter[]> {
@@ -290,9 +355,10 @@ export function registerFashionLaw(app: FastifyInstance, orgRoute: OrgRouteWrapp
   /* ── what a person keeps ───────────────────────────────────────────────── */
 
   app.get('/v1/fashion-law/state', orgRoute(async ({ tx, membership }) => {
-    const dossier = (await storedDossier(tx, membership)) ?? blankDossier(randomUUID());
-    const letterRaw = await storedDraft(tx, membership, 'letter');
-    const checksRaw = await storedDraft(tx, membership, 'checks');
+    const dossierRow = await storedDraft(tx, membership, 'dossier');
+    const dossier = dossierOf(dossierRow) ?? blankDossier(randomUUID());
+    const letterRow = await storedDraft(tx, membership, 'letter');
+    const checksRow = await storedDraft(tx, membership, 'checks');
     const answers = await tx<AnswerRow[]>`
       select id, question, answer, chapters, matter, written_by, model_label, asked_on::text as asked_on, saved_at
       from law_answers where user_id = ${membership.userId}::uuid
@@ -303,31 +369,53 @@ export function registerFashionLaw(app: FastifyInstance, orgRoute: OrgRouteWrapp
       order by sent_at desc, id`;
     return {
       dossier,
-      letter: letterRaw === undefined ? blankLetter() : readLetter(letterRaw),
-      checks: checksRaw === undefined ? {} : readChecks(checksRaw),
+      letter: letterRow === undefined ? blankLetter() : readLetter(letterRow.body),
+      checks: checksRow === undefined ? {} : readChecks(checksRow.body),
       matters: await mattersAside(tx, membership),
       answers: answers.map(answerShape),
       reviews: reviews.map(reviewShape),
+      // What each write is based on: null where nothing is stored, so the first write inserts.
+      versions: { dossier: dossierRow?.version ?? null, letter: letterRow?.version ?? null, checks: checksRow?.version ?? null },
     };
   }));
 
   app.put('/v1/fashion-law/drafts/:kind', orgRoute(async ({ tx, membership, request, reply }) => {
     const { kind } = request.params as { kind: string };
     if (kind !== 'dossier' && kind !== 'letter' && kind !== 'checks') return reply.code(404).send({ error: 'There is no such draft.' });
-    const raw = body(request)['body'];
+    const b = body(request);
+    const raw = b['body'];
     if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return reply.code(400).send({ error: 'Send the draft as an object.' });
-    if (kind === 'letter') return { updatedAt: await putDraft(tx, membership, 'letter', readLetter(raw)) };
-    if (kind === 'checks') return { updatedAt: await putDraft(tx, membership, 'checks', readChecks(raw)) };
-    const read = readDossier(raw);
-    if ('error' in read) return reply.code(400).send({ error: read.error });
-    const sizes = await uploadedSizes(tx, membership, read.shas);
-    if (sizes === null) return reply.code(400).send({ error: PICTURE_NOT_HERE });
-    return { updatedAt: await putDraft(tx, membership, 'dossier', withSizes(read.dossier, sizes)) };
+    // No version named (undefined) is a page from before versions: its copy may be older than what is stored, so it
+    // never lands.
+    const basedOn = b['basedOn'];
+    if (basedOn !== null && (typeof basedOn !== 'string' || !VERSION.test(basedOn))) return reply.code(400).send({ error: DRAFT_WORDS.reload });
+    let value: object;
+    if (kind === 'letter') value = readLetter(raw);
+    else if (kind === 'checks') value = readChecks(raw);
+    else {
+      const read = readDossier(raw);
+      if ('error' in read) return reply.code(400).send({ error: read.error });
+      const sizes = await uploadedSizes(tx, membership, read.shas);
+      if (sizes === null) return reply.code(400).send({ error: PICTURE_NOT_HERE });
+      value = withSizes(read.dossier, sizes);
+    }
+    const put = await putDraft(tx, membership, kind, value, basedOn);
+    if ('version' in put) return { version: put.version };
+    const { stale } = put;
+    return reply.code(409).send({
+      error: DRAFT_WORDS.changedElsewhere,
+      version: stale?.version ?? null,
+      body: stale === undefined ? null : shapeOf(kind, stale),
+    });
   }));
 
-  /** Sir's "Start a new design": a named matter is put aside (once), and the dossier starts again with a new matter. */
+  /**
+   * Sir's "Start a new design": a named matter is put aside (once), and the dossier starts again with a new matter.
+   * The stored dossier is read HELD (for update): a second call at the same moment waits, then reads the blank one this
+   * call wrote, so one matter is never put aside twice.
+   */
   app.post('/v1/fashion-law/dossier/new', orgRoute(async ({ tx, membership }) => {
-    const current = await storedDossier(tx, membership);
+    const current = dossierOf(await storedDraft(tx, membership, 'dossier', 'lock'));
     if (current !== null && named(current.matter)) {
       const m = current.matter;
       const kept = { name: m.name, date: m.date, event: m.event, notes: m.notes, files: m.files };
@@ -346,8 +434,8 @@ export function registerFashionLaw(app: FastifyInstance, orgRoute: OrgRouteWrapp
       }
     }
     const dossier = blankDossier(randomUUID());
-    await putDraft(tx, membership, 'dossier', dossier);
-    return { dossier, matters: await mattersAside(tx, membership) };
+    const version = await replaceDraft(tx, membership, 'dossier', dossier);
+    return { dossier, matters: await mattersAside(tx, membership), version };
   }));
 
   app.post('/v1/fashion-law/answers', orgRoute(async ({ tx, membership, request, reply }) => {

@@ -13,6 +13,9 @@
  *                           kind's own typing (lib/fashion-law/draft-saver.ts): one kind's edit never cancels
  *                           another's waiting save, and a kind's last edit always lands. What is waiting is sent
  *                           when the tab changes, the page is hidden or left, and before a review or a new design.
+ *                           Each save names the version its copy is based on; when another tab or device saved
+ *                           first, the kind stops in 'conflict' until the person chooses: loadNewer(kind) reads the
+ *                           stored one, keepMine(kind) sends what was typed here over it.
  *   saveAnswer, removeAnswer, uploadImage, sendReview, newDossier
  *                           plain calls; each returns what the server answered and keeps the new pieces here.
  *
@@ -26,10 +29,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import type {
-  Dossier, IndexBook, IndexChapter, LawState, LibraryIndex, Matter, Review, ReviewRecipient, SavedAnswer, SavedAnswerInput,
+  Dossier, DraftVersions, IndexBook, IndexChapter, LawState, LawStateRead, LibraryIndex, Matter, Review, ReviewRecipient, SavedAnswer,
+  SavedAnswerInput,
 } from '../../lib/fashion-law/contract';
 import {
-  createDraftSaver, type DraftBodies, type DraftKind, type DraftSaveState, type DraftSaver, type DraftSendResult,
+  createDraftSaver, DRAFT_KINDS, type DraftBodies, type DraftKind, type DraftSaveState, type DraftSaver, type DraftSendResult,
 } from '../../lib/fashion-law/draft-saver';
 import { LAW_API } from '../../lib/fashion-law/paths';
 
@@ -58,7 +62,16 @@ export interface LawLibrary {
 export interface LawActions {
   /** The drafts' save states, per kind. */
   readonly drafts: Readonly<Record<DraftKind, DraftSaveState>>;
+  /**
+   * How many times each kind's copy here was replaced by the stored one (loadNewer). A tab that holds its own copy of a
+   * draft (File a design's dossier) takes the kept one again when its count moves.
+   */
+  readonly replacedDrafts: Readonly<Record<DraftKind, number>>;
   saveDraft<K extends DraftKind>(kind: K, body: DraftBodies[K]): void;
+  /** After a conflict: read the stored draft and show it, dropping what was typed here and not saved. */
+  loadNewer(kind: DraftKind): Promise<LawResult<null>>;
+  /** After a conflict: send what was typed here over the stored draft. */
+  keepMine(kind: DraftKind): void;
   /** Send every waiting draft now; resolves once each has been answered. */
   flushDrafts(): Promise<void>;
   saveAnswer(input: SavedAnswerInput): Promise<LawResult<SavedAnswer>>;
@@ -96,7 +109,12 @@ function refusal(body: unknown, status: number): string {
 
 const UNREACHABLE = 'The law library could not be reached. Check the connection, then try again.';
 
-async function call(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, keepalive = false): Promise<LawResult<unknown>> {
+/** A call's answer; a refusal keeps the server's whole answer too, for the 409 that names a version. */
+type Called =
+  | { readonly ok: true; readonly value: unknown }
+  | { readonly ok: false; readonly error: string; readonly httpStatus: number | null; readonly answer: unknown };
+
+async function call(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, keepalive = false): Promise<Called> {
   let response: Response;
   try {
     response = await fetch(`${LAW_API}${path}`, {
@@ -106,7 +124,7 @@ async function call(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, bod
       ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
     });
   } catch {
-    return { ok: false, error: UNREACHABLE, httpStatus: null };
+    return { ok: false, error: UNREACHABLE, httpStatus: null, answer: null };
   }
   if (response.status === 204) return { ok: true, value: null };
   let parsed: unknown = null;
@@ -115,7 +133,7 @@ async function call(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, bod
   } catch {
     parsed = null;
   }
-  if (!response.ok) return { ok: false, error: refusal(parsed, response.status), httpStatus: response.status };
+  if (!response.ok) return { ok: false, error: refusal(parsed, response.status), httpStatus: response.status, answer: parsed };
   return { ok: true, value: parsed };
 }
 
@@ -130,11 +148,21 @@ function asIndex(x: unknown): LibraryIndex | null {
   return ok ? (x as unknown as LibraryIndex) : null;
 }
 
-function asState(x: unknown): LawState | null {
+const isVersion = (v: unknown): v is string | null => v === null || (typeof v === 'string' && v !== '');
+
+function asState(x: unknown): LawStateRead | null {
   if (!isObject(x)) return null;
+  const v = x['versions'];
   const ok = isObject(x['dossier']) && isObject(x['letter']) && isObject(x['checks'])
-    && Array.isArray(x['matters']) && Array.isArray(x['answers']) && Array.isArray(x['reviews']);
-  return ok ? (x as unknown as LawState) : null;
+    && Array.isArray(x['matters']) && Array.isArray(x['answers']) && Array.isArray(x['reviews'])
+    && isObject(v) && DRAFT_KINDS.every((k) => isVersion(v[k]));
+  return ok ? (x as unknown as LawStateRead) : null;
+}
+
+/** The kept state without its versions: from here on the draft saver keeps those, and only there. */
+function keptOf(read: LawStateRead): { kept: LawState; versions: DraftVersions } {
+  const { versions, ...kept } = read;
+  return { kept, versions };
 }
 
 function libraryOf(index: LibraryIndex): LawLibrary {
@@ -153,12 +181,13 @@ function libraryOf(index: LibraryIndex): LawLibrary {
   };
 }
 
-const SAVED: DraftSaveState = { status: 'saved', updatedAt: null };
+const SAVED: DraftSaveState = { status: 'saved', version: null };
 
 export function LawProvider({ children }: { children: React.ReactNode }): React.ReactElement {
   const [library, setLibrary] = useState<LawRead<LawLibrary>>({ status: 'loading' });
   const [state, setState] = useState<LawRead<LawState>>({ status: 'loading' });
   const [drafts, setDrafts] = useState<Record<DraftKind, DraftSaveState>>({ dossier: SAVED, letter: SAVED, checks: SAVED });
+  const [replacedDrafts, setReplacedDrafts] = useState<Record<DraftKind, number>>({ dossier: 0, letter: 0, checks: 0 });
   const saverRef = useRef<DraftSaver | null>(null);
   const [reads, setReads] = useState(0);
 
@@ -175,19 +204,27 @@ export function LawProvider({ children }: { children: React.ReactNode }): React.
     void call('GET', '/state').then((r) => {
       if (!live) return;
       if (!r.ok) { setState({ status: 'failed', error: r.error, httpStatus: r.httpStatus }); return; }
-      const kept = asState(r.value);
-      setState(kept === null ? { status: 'failed', error: UNSHAPED, httpStatus: null } : { status: 'ready', value: kept });
+      const read = asState(r.value);
+      if (read === null) { setState({ status: 'failed', error: UNSHAPED, httpStatus: null }); return; }
+      const { kept, versions } = keptOf(read);
+      // The tabs draw what was just read, so each kind's copy here IS the stored one, at its version.
+      for (const kind of DRAFT_KINDS) saverRef.current?.replaced(kind, versions[kind]);
+      setState({ status: 'ready', value: kept });
     });
     return () => { live = false; };
   }, [reads]);
 
   useEffect(() => {
-    const send = async <K extends DraftKind>(kind: K, body: DraftBodies[K], o: { keepalive: boolean }): Promise<DraftSendResult> => {
+    const send = async <K extends DraftKind>(kind: K, body: DraftBodies[K], o: { keepalive: boolean; basedOn: string | null }): Promise<DraftSendResult> => {
       const keepalive = o.keepalive && JSON.stringify(body).length < KEEPALIVE_MAX;
-      const r = await call('PUT', `/drafts/${kind}`, { body }, keepalive);
-      if (!r.ok) return { ok: false, status: r.httpStatus, error: r.error };
-      const at = isObject(r.value) && typeof r.value['updatedAt'] === 'string' ? r.value['updatedAt'] : null;
-      return at === null ? { ok: false, status: null, error: UNSHAPED } : { ok: true, updatedAt: at };
+      const r = await call('PUT', `/drafts/${kind}`, { body, basedOn: o.basedOn }, keepalive);
+      if (!r.ok) {
+        if (r.httpStatus !== 409) return { outcome: 'refused', status: r.httpStatus, error: r.error };
+        const stored = isObject(r.answer) ? r.answer['version'] : undefined;
+        return isVersion(stored) ? { outcome: 'conflict', version: stored, error: r.error } : { outcome: 'refused', status: 409, error: r.error };
+      }
+      const version = isObject(r.value) && typeof r.value['version'] === 'string' && r.value['version'] !== '' ? r.value['version'] : null;
+      return version === null ? { outcome: 'refused', status: null, error: UNSHAPED } : { outcome: 'saved', version };
     };
     const saver = createDraftSaver({
       delayMs: DRAFT_PAUSE_MS,
@@ -196,7 +233,9 @@ export function LawProvider({ children }: { children: React.ReactNode }): React.
     });
     saverRef.current = saver;
     const onExit = (): void => saver.flushOnExit();
-    const onHidden = (): void => { if (document.visibilityState === 'hidden') void saver.flush(); };
+    // With keepalive: a page is hidden just before it is left, and leaving cancels an ordinary request still on its
+    // way. Hiding takes what is waiting, so pagehide's own flush would then have nothing left to send.
+    const onHidden = (): void => { if (document.visibilityState === 'hidden') void saver.flush({ keepalive: true }); };
     window.addEventListener('pagehide', onExit);
     document.addEventListener('visibilitychange', onHidden);
     return () => {
@@ -219,9 +258,25 @@ export function LawProvider({ children }: { children: React.ReactNode }): React.
 
   const actions = useMemo((): LawActions => ({
     drafts,
+    replacedDrafts,
     saveDraft(kind, body) {
       patch((s) => ({ ...s, [kind]: body }));
       saverRef.current?.edit(kind, body);
+    },
+    async loadNewer(kind) {
+      const r = await call('GET', '/state');
+      if (!r.ok) return r;
+      const read = asState(r.value);
+      if (read === null) return { ok: false, error: UNSHAPED, httpStatus: null };
+      const { kept, versions } = keptOf(read);
+      saverRef.current?.replaced(kind, versions[kind]);
+      // This kind as stored, and what only the server writes; the other drafts keep what is typed here.
+      patch((s) => ({ ...s, [kind]: kept[kind], matters: kept.matters, answers: kept.answers, reviews: kept.reviews }));
+      setReplacedDrafts((n) => ({ ...n, [kind]: n[kind] + 1 }));
+      return { ok: true, value: null };
+    },
+    keepMine(kind) {
+      void saverRef.current?.keepMine(kind);
     },
     flushDrafts,
     async saveAnswer(input) {
@@ -263,18 +318,22 @@ export function LawProvider({ children }: { children: React.ReactNode }): React.
       const r = await call('POST', '/dossier/new', {});
       if (!r.ok) return r;
       const v = r.value;
-      if (!isObject(v) || !isObject(v['dossier']) || !Array.isArray(v['matters'])) return { ok: false, error: UNSHAPED, httpStatus: null };
+      if (!isObject(v) || !isObject(v['dossier']) || !Array.isArray(v['matters']) || typeof v['version'] !== 'string') {
+        return { ok: false, error: UNSHAPED, httpStatus: null };
+      }
       const dossier = v['dossier'] as unknown as Dossier;
       const matters = v['matters'] as unknown as readonly Matter[];
-      // The server's blank dossier replaces this one: an edit still waiting was typed on the one put aside.
-      saverRef.current?.discard('dossier');
+      // The server's blank dossier replaces this one, at the version it was written: an edit still waiting was typed
+      // on the one put aside.
+      saverRef.current?.replaced('dossier', v['version']);
       patch((s) => ({ ...s, dossier, matters }));
       return { ok: true, value: { dossier, matters } };
     },
     reload() {
-      setReads((n) => n + 1);
+      // What is waiting is sent first: the read that follows replaces every copy here with the stored one.
+      void (saverRef.current?.flush() ?? Promise.resolve()).finally(() => setReads((n) => n + 1));
     },
-  }), [drafts, flushDrafts, patch]);
+  }), [drafts, replacedDrafts, flushDrafts, patch]);
 
   const value = useMemo(() => ({ library, state, actions }), [library, state, actions]);
   return <LawContext.Provider value={value}>{children}</LawContext.Provider>;

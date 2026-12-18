@@ -8,9 +8,11 @@
  *   GET    /v1/fashion-law/chapters/:code      ChapterRead: one chapter whole, where it sits, three to check also
  *   GET    /v1/fashion-law/books/:id           BookRead: one book whole, for its PDF, Word and HTML
  *   POST   /v1/fashion-law/ask                 AskRequest → AskAnswer
- *   GET    /v1/fashion-law/state               LawState: the drafts, matters put aside, saved answers, reviews
- *   PUT    /v1/fashion-law/drafts/:kind        {body} → {updatedAt}; kind is dossier | letter | checks
- *   POST   /v1/fashion-law/dossier/new         puts the matter aside (when named) → {dossier, matters}
+ *   GET    /v1/fashion-law/state               LawStateRead: the drafts, matters put aside, saved answers, reviews, versions
+ *   PUT    /v1/fashion-law/drafts/:kind        {body, basedOn} → {version}; kind is dossier | letter | checks
+ *                                              409 {error, version, body}: the stored draft is not the one basedOn names
+ *                                              400: no basedOn (a page from before versions), so nothing is written
+ *   POST   /v1/fashion-law/dossier/new         puts the matter aside (when named) → {dossier, matters, version}
  *   POST   /v1/fashion-law/answers             SavedAnswerInput → 201 {answer}; the same id again → 200, unchanged
  *   DELETE /v1/fashion-law/answers/:id         204
  *   POST   /v1/fashion-law/images              {dataUrl (JPEG), width, height} → {sha, w, h}
@@ -220,6 +222,17 @@ export interface Review {
   readonly sentAt: string;
 }
 
+/**
+ * Each draft's version as GET /state read it: the stored row's updated_at to the microsecond ('2026-12-18T10:04:05.123456Z'),
+ * or null when none is stored. A write names the one its copy is based on (PUT drafts `basedOn`). Read once: from then
+ * on the page's draft saver (draft-saver.ts) keeps each one, so nothing else holds a copy that could go stale.
+ */
+export interface DraftVersions {
+  readonly dossier: string | null;
+  readonly letter: string | null;
+  readonly checks: string | null;
+}
+
 export interface LawState {
   /** The stored drafts, or blank ones (a new matter id each) when none is stored. */
   readonly dossier: Dossier;
@@ -232,6 +245,9 @@ export interface LawState {
   /** Newest first. */
   readonly reviews: readonly Review[];
 }
+
+/** GET /v1/fashion-law/state's answer: what is kept, and each draft's version. */
+export interface LawStateRead extends LawState { readonly versions: DraftVersions }
 
 /* ── the reviewer's side ─────────────────────────────────────────────────── */
 

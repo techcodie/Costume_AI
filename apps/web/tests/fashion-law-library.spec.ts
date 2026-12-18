@@ -13,7 +13,7 @@ import { readFile } from 'node:fs/promises';
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import type { ChapterRead, IndexBook, LawState, LibraryIndex } from '../lib/fashion-law/contract';
+import type { ChapterRead, IndexBook, LawStateRead, LibraryIndex } from '../lib/fashion-law/contract';
 import { LAW_CATEGORIES, LAW_DEFAULT_QUESTIONS, LAW_BOOK_QUESTIONS } from '../lib/fashion-law/design-data';
 import { pageReady, type Seeded, seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
@@ -65,10 +65,10 @@ async function attrsIn(rows: Locator, attr: string, count: number): Promise<stri
   return rows.evaluateAll((els, a) => els.map((e) => e.getAttribute(a) ?? ''), attr);
 }
 
-async function state(page: Page): Promise<LawState> {
+async function state(page: Page): Promise<LawStateRead> {
   const r = await page.request.get('/api/fashion-law/state');
   expect(r.status(), await r.text()).toBe(200);
-  return (await r.json()) as LawState;
+  return (await r.json()) as LawStateRead;
 }
 
 /**
@@ -402,7 +402,7 @@ test.describe('asking', () => {
     // A dossier whose matter is named, stored as File a design stores it.
     const kept = await state(page);
     const named = { ...kept.dossier, matter: { ...kept.dossier.matter, name: 'Marigold kurta', date: '2026-11-02', event: 'Buyer preview' } };
-    const put = await page.request.put('/api/fashion-law/drafts/dossier', { data: { body: named } });
+    const put = await page.request.put('/api/fashion-law/drafts/dossier', { data: { body: named, basedOn: kept.versions.dossier } });
     expect(put.status(), await put.text()).toBe(200);
     await page.reload();
     await pageReady(page);

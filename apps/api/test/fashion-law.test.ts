@@ -9,6 +9,9 @@
  *     says so, names no model and carries a note; a matter asked about is the person's own;
  *   - drafts are normalised to the contract's shape, and a picture that was not uploaded here is refused; a picture's
  *     size is the upload's, never the client's;
+ *   - two copies of one draft: a write names the version it was based on; a stale one is a 409 naming the stored
+ *     version and body, and writes nothing; a write naming no version is refused; two "Start a new design" at once
+ *     put the matter aside once;
  *   - pictures: a JPEG round-trips under the studio's own storage prefix, read back byte for byte; a PNG, a JPEG with
  *     no readable size and a size that disagrees are refused;
  *   - "Start a new design" puts a named matter aside once and starts a new one;
@@ -47,9 +50,11 @@ const HOME = 'f3f3f3f3-f3f3-4f3f-8f3f-f3f3f3f3f3f3';
 
 let app: FastifyInstance;
 let owner: postgres.Sql;
-type Who = 'designer' | 'colleague' | 'outsider' | 'boss' | 'consultDesk' | 'creatorDesk' | 'fresh';
-const ids: Record<Who, string> = { designer: '', colleague: '', outsider: '', boss: '', consultDesk: '', creatorDesk: '', fresh: '' };
-const ORG_OF: Record<Who, string> = { designer: ORG, colleague: ORG, outsider: OTHER, boss: HOME, consultDesk: HOME, creatorDesk: HOME, fresh: ORG };
+type Who = 'designer' | 'colleague' | 'outsider' | 'boss' | 'consultDesk' | 'creatorDesk' | 'fresh' | 'twoTabs';
+const ids: Record<Who, string> = { designer: '', colleague: '', outsider: '', boss: '', consultDesk: '', creatorDesk: '', fresh: '', twoTabs: '' };
+const ORG_OF: Record<Who, string> = {
+  designer: ORG, colleague: ORG, outsider: OTHER, boss: HOME, consultDesk: HOME, creatorDesk: HOME, fresh: ORG, twoTabs: ORG,
+};
 
 const call = (who: Who, method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: unknown) => app.inject({
   method, url,
@@ -73,10 +78,14 @@ interface Dossier {
 }
 interface Review { id: string; recipient: string; matterName: string; title: string; note: string; status: string; reply: string | null; repliedAt: string | null; sentAt: string }
 interface Saved { id: string; question: string; answer: string; chapters: string[]; writtenBy: string; modelLabel: string | null; savedAt: string }
+type Kind = 'dossier' | 'letter' | 'checks';
 interface State {
   dossier: Dossier; letter: Record<string, unknown>; checks: Record<string, boolean>;
   matters: Matter[]; answers: Saved[]; reviews: Review[];
+  versions: Record<Kind, string | null>;
 }
+/** A draft's version: updated_at to the microsecond, in UTC. */
+const VERSION = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
 
 const state = async (who: Who): Promise<State> => {
   const r = await call(who, 'GET', '/v1/fashion-law/state');
@@ -118,7 +127,10 @@ const located = (codes: readonly string[]): Located[] => codes.map((c) => {
 
 /** A whole dossier as the page sends it, from a blank one, with the given changes. */
 const dossierWith = (base: Dossier, over: Record<string, unknown>): Record<string, unknown> => ({ ...base, ...over });
-const putDossier = (who: Who, dossier: Record<string, unknown>) => call(who, 'PUT', '/v1/fashion-law/drafts/dossier', { body: dossier });
+/** A draft written as the page writes it: based on the version named, or by default on the one stored now. */
+const putDraft = async (who: Who, kind: Kind, draft: unknown, basedOn?: string | null) =>
+  call(who, 'PUT', `/v1/fashion-law/drafts/${kind}`, { body: draft, basedOn: basedOn === undefined ? (await state(who)).versions[kind] : basedOn });
+const putDossier = (who: Who, dossier: Record<string, unknown>, basedOn?: string | null) => putDraft(who, 'dossier', dossier, basedOn);
 
 const careMail = async (): Promise<{ n: number; text: string[] }> => {
   const [setting] = await owner<{ v: string }[]>`select value #>> '{}' as v from platform_settings where key = 'care.emailDesigner'`;
@@ -402,7 +414,7 @@ describe('drafts', () => {
     });
     const r = await putDossier('fresh', sent);
     expect(r.statusCode, r.body).toBe(200);
-    expect(typeof (r.json() as { updatedAt: string }).updatedAt).toBe('string');
+    expect((r.json() as { version: string }).version).toMatch(VERSION);
     const kept = (await state('fresh')).dossier;
     expect(kept['secret']).toBeUndefined();
     expect(Object.keys(kept.matter).sort()).toEqual(['date', 'event', 'files', 'id', 'name', 'notes']);
@@ -423,9 +435,9 @@ describe('drafts', () => {
   });
 
   it('a letter and the checklist are kept in shape: a right it does not know is copyright, and only chapter codes are checks', async () => {
-    const letter = await call('fresh', 'PUT', '/v1/fashion-law/drafts/letter', { body: { me: 'Ikat House', them: 'Copycat Ltd', right: 'patent', created: '2026-13-01', days: '14', cc: 'x' } });
+    const letter = await putDraft('fresh', 'letter', { me: 'Ikat House', them: 'Copycat Ltd', right: 'patent', created: '2026-13-01', days: '14', cc: 'x' });
     expect(letter.statusCode, letter.body).toBe(200);
-    const checks = await call('fresh', 'PUT', '/v1/fashion-law/drafts/checks', { body: { 'EN-1': true, 'EN-3': false, 'XX-9': true, 'EN-2': 'yes', '0': true } });
+    const checks = await putDraft('fresh', 'checks', { 'EN-1': true, 'EN-3': false, 'XX-9': true, 'EN-2': 'yes', '0': true });
     expect(checks.statusCode, checks.body).toBe(200);
     const s = await state('fresh');
     expect(s.letter).toEqual({ me: 'Ikat House', them: 'Copycat Ltd', product: '', url: '', right: 'cp', regno: '', created: '', first: '', days: '14' });
@@ -446,6 +458,121 @@ describe('drafts', () => {
       }
     }
     expect((await state('designer')).dossier).toEqual(before);
+  });
+});
+
+/* ════════════════════════════════════════════════════════════════════════ */
+
+describe('two copies of one draft (a second tab, another device)', () => {
+  const who: Who = 'twoTabs';
+
+  it('a write based on an older version is a 409 naming the stored version and body, and the newer work stays', async () => {
+    const read = await state(who);
+    expect(read.versions).toEqual({ dossier: null, letter: null, checks: null });
+    const blank = read.dossier;
+    // Tab one writes first: nothing was stored, so it is based on null and inserts.
+    const first = await putDossier(who, dossierWith(blank, { title: 'Tab one' }), null);
+    expect(first.statusCode, first.body).toBe(200);
+    const v1 = (first.json() as { version: string }).version;
+    expect(v1).toMatch(VERSION);
+    const second = await putDossier(who, dossierWith(blank, { title: 'Tab one, later' }), v1);
+    expect(second.statusCode, second.body).toBe(200);
+    const v2 = (second.json() as { version: string }).version;
+    expect(v2).toMatch(VERSION);
+    expect(v2).not.toBe(v1);
+
+    // Tab two read before either write (null), or between them (v1): both are refused, and say what is stored.
+    for (const stale of [null, v1]) {
+      const r = await putDossier(who, dossierWith(blank, { title: 'Tab two, older copy' }), stale);
+      expect(r.statusCode, `${String(stale)}: ${r.body}`).toBe(409);
+      const answer = r.json() as { error: string; version: string | null; body: Dossier | null };
+      expect(answer.error).toBe('This was changed in another tab or on another device after this page read it, so this change was not saved. Load the newer version, or keep what you typed here.');
+      expect(answer.version).toBe(v2);
+      expect(answer.body?.title).toBe('Tab one, later');
+    }
+    const after = await state(who);
+    expect(after.dossier.title).toBe('Tab one, later');
+    expect(after.versions.dossier).toBe(v2);
+
+    // "Keep what I typed here": based on the version the 409 named, the older tab's words land.
+    const kept = await putDossier(who, dossierWith(blank, { title: 'Tab two, kept' }), v2);
+    expect(kept.statusCode, kept.body).toBe(200);
+    expect((await state(who)).dossier.title).toBe('Tab two, kept');
+  });
+
+  it('each kind has its own version: a letter is written on its own, and a stale letter is refused without touching the dossier', async () => {
+    const before = await state(who);
+    expect(before.versions.dossier).toMatch(VERSION);
+    expect(before.versions.letter).toBeNull();
+    const letter = await putDraft(who, 'letter', { me: 'Two Tabs Studio' }, null);
+    expect(letter.statusCode, letter.body).toBe(200);
+    const stale = await putDraft(who, 'letter', { me: 'Older copy' }, null);
+    expect(stale.statusCode, stale.body).toBe(409);
+    expect((stale.json() as { body: { me: string } }).body.me).toBe('Two Tabs Studio');
+    const after = await state(who);
+    expect(after.letter['me']).toBe('Two Tabs Studio');
+    expect(after.versions.dossier).toBe(before.versions.dossier);
+    expect(after.versions.letter).toBe((letter.json() as { version: string }).version);
+  });
+
+  it('a write naming no version, or one that is not a version, is refused and tells the person to reload; nothing is written', async () => {
+    const before = await state(who);
+    const reload = 'This page is out of date and cannot save. Copy anything you need from it, then reload the page.';
+    const cases: Record<string, unknown>[] = [
+      { body: dossierWith(before.dossier, { title: 'From a page opened before the update' }) },
+      { body: dossierWith(before.dossier, { title: 'Version undefined' }), basedOn: 'yesterday' },
+      { body: dossierWith(before.dossier, { title: 'Version a number' }), basedOn: 3 },
+      // Milliseconds only: what a JavaScript Date would make, and never a version.
+      { body: dossierWith(before.dossier, { title: 'Version cut short' }), basedOn: new Date().toISOString() },
+    ];
+    for (const payload of cases) {
+      const r = await call(who, 'PUT', '/v1/fashion-law/drafts/dossier', payload);
+      expect(r.statusCode, r.body).toBe(400);
+      expect(r.json()).toEqual({ error: reload });
+    }
+    const after = await state(who);
+    expect(after.dossier).toEqual(before.dossier);
+    expect(after.versions).toEqual(before.versions);
+  });
+
+  it('two "Start a new design" at once put the matter aside once, and each answers the version it wrote', async () => {
+    const base = await state(who);
+    const named = await putDossier(who, dossierWith(base.dossier, { matter: { ...base.dossier.matter, name: 'Twice-cleared capsule' } }));
+    expect(named.statusCode, named.body).toBe(200);
+    const matterId = base.dossier.matter.id;
+    const asideRows = async (): Promise<number> => (await owner<{ n: number }[]>`
+      select count(*)::int as n from law_matters where user_id = ${ids[who]}::uuid and matter ->> 'name' = 'Twice-cleared capsule'`)[0]?.n ?? -1;
+    expect(await asideRows()).toBe(0);
+
+    // Both calls are held at the same point — after reading the dossier, before putting its matter aside — by a lock
+    // that lets every read through and no insert, so the race is the same on every run rather than a matter of timing.
+    const held: { both?: Promise<Awaited<ReturnType<typeof call>>[]> } = {};
+    await owner.begin(async (sql) => {
+      await sql`lock table law_matters in share mode`;
+      held.both = Promise.all([
+        call(who, 'POST', '/v1/fashion-law/dossier/new', {}),
+        call(who, 'POST', '/v1/fashion-law/dossier/new', {}),
+      ]);
+      const deadline = Date.now() + 15_000;
+      for (;;) {
+        const [w] = await owner<{ n: number }[]>`
+          select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`;
+        if ((w?.n ?? 0) >= 2) break;
+        if (Date.now() > deadline) throw new Error('the two calls never both reached a lock');
+        await new Promise((resolve) => { setTimeout(resolve, 25); });
+      }
+      // The lock is released when this transaction ends, and the two calls go on from where they were held.
+    });
+    if (held.both === undefined) throw new Error('the two calls were never made');
+    const answers = await held.both;
+    expect(answers.map((r) => r.statusCode)).toEqual([200, 200]);
+    expect(await asideRows()).toBe(1);
+    const after = await state(who);
+    expect(after.matters.filter((m) => m.name === 'Twice-cleared capsule').map((m) => m.id)).toEqual([matterId]);
+    // The one written last is what is stored, and its answer named the version stored.
+    const versions = answers.map((r) => (r.json() as { version: string }).version);
+    for (const v of versions) expect(v).toMatch(VERSION);
+    expect(versions).toContain(after.versions.dossier);
   });
 });
 

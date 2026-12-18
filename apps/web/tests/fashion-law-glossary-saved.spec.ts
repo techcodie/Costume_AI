@@ -16,16 +16,16 @@ import { readFile } from 'node:fs/promises';
 
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
-import { blankDossier, type AskAnswer, type Dossier, type LawState, type Review, type SavedAnswer } from '../lib/fashion-law/contract';
+import { blankDossier, type AskAnswer, type Dossier, type LawStateRead, type Review, type SavedAnswer } from '../lib/fashion-law/contract';
 import { LAW_GLOSSARY } from '../lib/fashion-law/design-data';
 import { answeredBy, checks, readinessPercent } from '../lib/fashion-law/docs';
 import { pageReady, type Seeded, seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 
-async function state(request: APIRequestContext): Promise<LawState> {
+async function state(request: APIRequestContext): Promise<LawStateRead> {
   const r = await request.get('/api/fashion-law/state');
   expect(r.status(), await r.text()).toBe(200);
-  return (await r.json()) as LawState;
+  return (await r.json()) as LawStateRead;
 }
 
 /** The tab, once its reads are in. */
@@ -164,8 +164,10 @@ async function budgetUsed(org: Seeded): Promise<void> {
   });
 }
 
+/** Written as the page writes it: based on the version stored now. */
 async function putDossier(request: APIRequestContext, d: Dossier): Promise<void> {
-  const r = await request.put('/api/fashion-law/drafts/dossier', { data: { body: d } });
+  const basedOn = (await state(request)).versions.dossier;
+  const r = await request.put('/api/fashion-law/drafts/dossier', { data: { body: d, basedOn } });
   expect(r.status(), await r.text()).toBe(200);
 }
 

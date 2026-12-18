@@ -20,6 +20,7 @@ import { COPIED_STEPS, FIT_CHOICES, RIGHTS_COMPARED, ROADMAPS } from '../../lib/
 import { fitResult, letterDoc, type FitPick } from '../../lib/fashion-law/docs';
 import { W, useWordOf } from '../site/Words';
 import { ChapterButtons } from './ChapterButtons';
+import { DraftConflict } from './DraftConflict';
 import { ExportButtons } from './ExportButtons';
 import { useLawShell } from './FashionLawApp';
 import { LawIcon } from './LawIcon';
@@ -207,6 +208,7 @@ function Copied(): React.ReactElement {
   return (
     <>
       <p className="fl-intro"><W s="fashion-law.protect.copied">Work through these in order. Tick each step as you finish it.</W></p>
+      <DraftConflict kind="checks" />
       <div className="fl-pbar" data-testid="fl-copied-progress" data-done={done}>
         <div><i style={{ width: `${(done / total) * 100}%` }} /></div>
         <span>{done} <W s="fashion-law.protect.copied">of</W> {total} <W s="fashion-law.protect.copied">steps</W></span>
@@ -246,6 +248,7 @@ function Notice(): React.ReactElement {
     <div className="fl-panel" data-testid="fl-notice">
       <h3><W s="fashion-law.protect.notice">Draft a notice</W></h3>
       <p className="fl-hint"><W s="fashion-law.protect.notice">Fill in the details and export a draft to review with your lawyer.</W></p>
+      <DraftConflict kind="letter" />
       <div className="fl-f2">
         <label><W s="fashion-law.protect.notice">Your name or company</W>
           <input id="fl-n-me" value={letter.me} maxLength={200} onChange={(e) => edit({ me: e.target.value })} /></label>
