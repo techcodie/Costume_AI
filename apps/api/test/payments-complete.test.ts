@@ -51,6 +51,9 @@ const ids: Record<Who, string> = { boss: '', finance: '', owner: '', seller: '' 
 /* ── the fake ── */
 const plans = new Map<string, { id: string; period: string; amount: number }>();
 const subs = new Map<string, { id: string; plan_id: string; status: string; customer_id: string | null; current_start: number | null; current_end: number | null; total_count: number }>();
+/** The fake's yearly period: began 30 days ago and runs a year from then, whatever today is (it was fixed, ending 18 November 2027). */
+const YEAR_START = Math.floor(Date.now() / 1000) - 30 * 86_400;
+const YEAR_END = YEAR_START + 365 * 86_400;
 const orders = new Map<string, { id: string; amount: number; currency: string; receipt: string }>();
 let origin = '';
 let close: () => Promise<void> = async () => {};
@@ -226,7 +229,7 @@ describe('the plans, monthly or yearly, from the catalogue', () => {
   it('the signed handler puts the studio on the plan, yearly; a move to monthly is refused in words', async () => {
     const s = subs.get(subId);
     if (s === undefined) throw new Error('no fake subscription');
-    Object.assign(s, { status: 'active', customer_id: 'cust_Fake0192', current_start: 1795000000, current_end: 1826536000 });
+    Object.assign(s, { status: 'active', customer_id: 'cust_Fake0192', current_start: YEAR_START, current_end: YEAR_END });
     const r = await call('owner', 'POST', '/v1/billing/checkout/verify', {
       razorpay_payment_id: 'pay_Yearly0001', razorpay_subscription_id: subId, razorpay_signature: signPayment('pay_Yearly0001', subId, KEY_SECRET),
     });
