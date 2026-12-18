@@ -131,6 +131,34 @@ test('a person’s KYC document reaches the queue, and the verdict is what their
   }
 });
 
+test('Add user opened before the plans are read offers every plan once they are, and starts on the first', async ({ page, context }) => {
+  /* 18 December: the dialog was built at the click, so its Plan list was whatever the catalogue had answered by
+     then. Opened first, it offered only "Student" for as long as it stayed open. The read is held here until the
+     dialog is open, which is the order a slow line produces. */
+  test.setTimeout(90_000);
+  const admin = await seedOrg('people-slow-plans');
+  await makeAdmin(admin);
+  await useSession(context, admin);
+  const catalogue = await page.request.get('/api/billing/plans');
+  expect(catalogue.ok(), await catalogue.text()).toBe(true);
+  const names = ((await catalogue.json()) as { plans: { name: string }[] }).plans.map((p) => p.name);
+  expect(names.length).toBeGreaterThan(0);
+
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((r) => { release = r; });
+  await page.route('**/api/billing/plans', async (route) => { await held; await route.continue(); });
+  await page.goto('/admin/users');
+  await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
+  await page.getByTestId('cms-add-users').click();
+  const plan = page.locator('[data-fk="plan"]');
+  await expect(plan.locator('option')).toHaveText(['Student']);
+  release();
+  await expect(plan.locator('option')).toHaveText([...names, 'Student']);
+  await expect(plan).toHaveValue(names[0] ?? '');
+  await plan.selectOption('Student');
+  await expect(plan).toHaveValue('Student');
+});
+
 test('Add user makes the account and queues its invitation', async ({ page, context }) => {
   test.setTimeout(90_000);
   const admin = await seedOrg('people-adder');

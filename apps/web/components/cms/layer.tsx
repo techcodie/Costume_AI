@@ -188,6 +188,24 @@ export function FormModal({ title, sub, fields, vals, save, label = 'Save', test
   });
   const [busy, setBusy] = useState(false);
   const set = (k: string, x: FormValue): void => setV((o) => ({ ...o, [k]: x }));
+  /* A list that arrives after the form opens (the plans, read from the catalogue) gives a select the same first
+     choice it would have had if it had been there at the start — until the person picks one, and never over a value
+     the form was given. */
+  const picked = useRef(new Set<string>());
+  const lists = fields.filter((f) => f.t === 'select').map((f) => `${f.k}\u0001${(f.o ?? []).join('\u0001')}`).join('\u0002');
+  useEffect(() => {
+    setV((o) => {
+      let n = o;
+      for (const f of fields) {
+        if (f.t !== 'select' || picked.current.has(f.k) || vals?.[f.k] !== undefined || f.d !== undefined) continue;
+        const first = f.o?.[0] ?? '';
+        if (o[f.k] !== first) n = { ...n, [f.k]: first };
+      }
+      return n;
+    });
+    // `lists` is the select options' content; `fields` and `vals` are new objects on every render of the opener.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lists]);
   const submit = async (): Promise<void> => {
     setBusy(true);
     const finish = settle();
@@ -198,7 +216,7 @@ export function FormModal({ title, sub, fields, vals, save, label = 'Save', test
   const input = (f: Field): React.ReactElement => {
     const id = `cms-f-${f.k}`;
     const cur = v[f.k];
-    if (f.t === 'select') return <select id={id} data-fk={f.k} value={String(cur ?? '')} onChange={(e) => set(f.k, e.target.value)}>{(f.o ?? []).map((o) => <option key={o}>{o}</option>)}</select>;
+    if (f.t === 'select') return <select id={id} data-fk={f.k} value={String(cur ?? '')} onChange={(e) => { picked.current.add(f.k); set(f.k, e.target.value); }}>{(f.o ?? []).map((o) => <option key={o}>{o}</option>)}</select>;
     if (f.t === 'textarea') return <textarea id={id} rows={3} data-fk={f.k} placeholder={f.ph ?? ''} value={String(cur ?? '')} onChange={(e) => set(f.k, e.target.value)} />;
     if (f.t === 'toggle') return <label className={cx('sw')}><input id={id} type="checkbox" data-fk={f.k} checked={cur === true} onChange={(e) => set(f.k, e.target.checked)} /><i /></label>;
     if (f.t === 'file') {
