@@ -115,7 +115,7 @@ test.describe('the law library frame', () => {
     await page.route('**/api/fashion-law/state', async (route: Route) => {
       stateReads += 1;
       if (stateReads < 3) { await route.fulfill({ status: 500, json: { error: 'Your drawer is stuck.' } }); return; }
-      await route.fulfill({ json: { dossier: {}, letter: {}, checks: {}, matters: [], answers: [], reviews: [] } });
+      await route.fulfill({ json: { dossier: {}, letter: {}, checks: {}, matters: [], answers: [], reviews: [], versions: { dossier: null, letter: null, checks: null } } });
     });
 
     await open(page, '/fashion-law');

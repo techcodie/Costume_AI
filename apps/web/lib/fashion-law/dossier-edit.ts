@@ -10,7 +10,7 @@
  * Pure: no React, no network. The tab (components/fashion-law/FileTab.tsx) holds the edited dossier and saves
  * `stored(edited)` with saveDraft('dossier', …) after each edit.
  */
-import type { Dossier, DossierView, Matter, MatterFile } from './contract';
+import { LAW_TEXT_MAX, type Dossier, type DossierView, type Matter, type MatterFile } from './contract';
 import { DOSSIER_VIEW_LABELS } from './design-data';
 
 export type RowId = string;
@@ -140,9 +140,14 @@ export function withoutLogLine(e: EditDossier, rid: RowId, mint: MintRowId): Edi
 
 /* ── the matter's files ──────────────────────────────────────────────────── */
 
+/** Cut to `max` characters by code point, as the API cuts (drafts.ts `words`), so a cut never splits a character. */
+const cut = (v: string, max: number): string => Array.from(v).slice(0, max).join('');
+
+/** A file listed with the matter. Its name and type are the browser's, so they are cut here as the API would keep them. */
 export function withFile(e: EditDossier, file: MatterFile, mint: MintRowId): EditDossier {
   if (e.matter.files.length >= DOSSIER_LIMITS.files) return e;
-  return { ...e, matter: { ...e.matter, files: [...e.matter.files, { ...file, rid: mint() }] } };
+  const kept = { ...file, n: cut(file.n, LAW_TEXT_MAX.file.name), type: cut(file.type, LAW_TEXT_MAX.file.type), rid: mint() };
+  return { ...e, matter: { ...e.matter, files: [...e.matter.files, kept] } };
 }
 
 export function withoutFile(e: EditDossier, rid: RowId): EditDossier {

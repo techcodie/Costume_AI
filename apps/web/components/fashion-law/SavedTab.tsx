@@ -17,7 +17,7 @@
 import { useMemo, useState } from 'react';
 
 import type { Matter, Review, SavedAnswer } from '../../lib/fashion-law/contract';
-import { answerDoc, answeredBy, checks, formatDate, readinessPercent, savedDoc, sourceLookup, todayIso } from '../../lib/fashion-law/docs';
+import { answerDoc, answeredBy, checks, formatDate, nameOnly, readinessPercent, savedDoc, sourceLookup, todayIso } from '../../lib/fashion-law/docs';
 import { W, useWordOf } from '../site/Words';
 import { AnswerText } from './AnswerText';
 import { ChapterButtons } from './ChapterButtons';
@@ -201,6 +201,7 @@ function MatterRow({ matter: m }: { matter: Matter }): React.ReactElement {
   const shell = useLawShell();
   const { flushDrafts } = useLawActions();
   const files = m.files.length;
+  const namedOnly = m.files.filter(nameOnly).length;
   // The Law library asks about the matter as the API keeps it: what is still waiting to be saved goes first.
   const ask = async (): Promise<void> => {
     await flushDrafts();
@@ -214,6 +215,7 @@ function MatterRow({ matter: m }: { matter: Matter }): React.ReactElement {
           {m.date === '' ? <W s="fashion-law.saved.matters">No date</W> : formatDate(m.date)}
           {m.event === '' ? null : <> {m.event}</>}
           {files === 0 ? null : <> · {files} {files === 1 ? <W s="fashion-law.saved.matters">file</W> : <W s="fashion-law.saved.matters">files</W>}</>}
+          {namedOnly === 0 ? null : <> ({namedOnly} <W s="fashion-law.saved.matters">listed by name only, not uploaded</W>)</>}
         </small>
       </div>
       <button type="button" className="fl-btn fl-o fl-s" data-testid="fl-matter-ask" onClick={() => { void ask(); }}>

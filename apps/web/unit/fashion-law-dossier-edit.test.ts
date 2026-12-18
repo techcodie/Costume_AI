@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { blankDossier, type Dossier } from '../lib/fashion-law/contract';
+import { blankDossier, LAW_TEXT_MAX, REVIEW_NOTE_MAX, type Dossier } from '../lib/fashion-law/contract';
 import { DOSSIER_VIEW_LABELS } from '../lib/fashion-law/design-data';
 import {
   changeLogLine, changeMaterial, changeView, DOSSIER_LIMITS, editable, nextViewLabel, rowIdMinter, stored, withFile,
@@ -121,5 +121,47 @@ describe('materials and the evidence log', () => {
     const src = readFileSync(join(__dirname, '../../api/src/fashion-law/drafts.ts'), 'utf8');
     const api = (name: string): number => Number(new RegExp(`export const ${name} = (\\d+);`).exec(src)?.[1] ?? Number.NaN);
     expect({ views: api('MAX_VIEWS'), files: api('MAX_FILES'), mats: api('MAX_MATS'), log: api('MAX_LOG') }).toEqual(DOSSIER_LIMITS);
+  });
+
+  it('a file’s name and type are kept as the API keeps them: cut to its limits, so the chip never shows more than is stored', () => {
+    const mint = rowIdMinter();
+    const long = `${'é'.repeat(LAW_TEXT_MAX.file.name)}.pdf`;
+    const e = withFile(editable(blankDossier(MATTER), mint), { n: long, type: 'x'.repeat(150), size: 1, sha: null, w: null, h: null }, mint);
+    expect(Array.from(e.matter.files[0]?.n ?? '')).toHaveLength(LAW_TEXT_MAX.file.name);
+    expect(e.matter.files[0]?.type).toHaveLength(LAW_TEXT_MAX.file.type);
+  });
+});
+
+describe('the most characters a field takes', () => {
+  const src = readFileSync(join(__dirname, '../../api/src/fashion-law/drafts.ts'), 'utf8');
+  /** Every limit's path in an object of limits, e.g. dossier.title → 200. */
+  const leaves = (o: unknown, at = ''): [string, unknown][] => (typeof o === 'object' && o !== null
+    ? Object.entries(o).flatMap(([k, v]) => leaves(v, at === '' ? k : `${at}.${k}`))
+    : [[at, o]]);
+
+  it('is the API’s own, limit for limit (a field that takes more says “Saved” and loses its tail on the next read)', () => {
+    const block = /export const TEXT_MAX = (\{[\s\S]*?\n\}) as const;/.exec(src)?.[1];
+    if (block === undefined) throw new Error('apps/api/src/fashion-law/drafts.ts no longer names its limits in TEXT_MAX');
+    const api: unknown = JSON.parse(block.replace(/([A-Za-z_]\w*)\s*:/g, '"$1":').replace(/,(\s*[}\]])/g, '$1'));
+    expect(api).toEqual(LAW_TEXT_MAX);
+  });
+
+  it('is what the API cuts by: every cut names a TEXT_MAX limit, and every limit is a cut', () => {
+    // Each `words(value, limit)` in drafts.ts but its own definition.
+    const calls = [...src.matchAll(/\bwords\(([^()]*)\)/g)].map((m) => m[1] ?? '').filter((args) => !args.includes(': unknown'));
+    expect(calls.length, 'the API cuts words somewhere').toBeGreaterThan(20);
+    const named = calls.map((args) => /,\s*TEXT_MAX\.([\w.]+)\s*$/.exec(args)?.[1] ?? `a bare limit: words(${args})`);
+    const limits = new Map(leaves(LAW_TEXT_MAX));
+    for (const path of named) expect(limits.get(path), path).toEqual(expect.any(Number));
+    expect(new Set(named)).toEqual(new Set(limits.keys()));
+  });
+});
+
+describe('a review’s note', () => {
+  it('stops at the most the API takes (a longer note is refused whole when sent)', () => {
+    const route = readFileSync(join(__dirname, '../../api/src/routes/fashion-law.ts'), 'utf8');
+    const limit = /note\.length > (\d+)\) return reply\.code\(400\)/.exec(route)?.[1];
+    if (limit === undefined) throw new Error('apps/api/src/routes/fashion-law.ts no longer refuses a long review note as this test reads it');
+    expect(Number(limit)).toBe(REVIEW_NOTE_MAX);
   });
 });

@@ -7,14 +7,14 @@
  */
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
-import { blankLetter, type AskAnswer, type LawState, type LibraryIndex, type SavedAnswer } from '../lib/fashion-law/contract';
+import { blankLetter, type AskAnswer, type LawStateRead, type LibraryIndex, type SavedAnswer } from '../lib/fashion-law/contract';
 import { LAW_TAB_LIST } from '../lib/fashion-law/tabs';
 import { pageReady, seedOrg, useSession } from './fixtures';
 
-async function state(request: APIRequestContext): Promise<LawState> {
+async function state(request: APIRequestContext): Promise<LawStateRead> {
   const r = await request.get('/api/fashion-law/state');
   expect(r.status(), await r.text()).toBe(200);
-  return (await r.json()) as LawState;
+  return (await r.json()) as LawStateRead;
 }
 
 /**
@@ -77,14 +77,16 @@ test('a draft, a saved answer and a picture go through the proxies and come back
 
   // A draft: what is put is what is read, and putting a letter leaves the stored dossier as it was.
   // (Until a dossier is stored, each read offers a fresh blank one: there is nothing to keep the same.)
-  const kept = await request.put('/api/fashion-law/drafts/dossier', { data: { body: { ...(await state(request)).dossier, title: 'Monsoon capsule' } } });
+  // Each write names the version its copy was read at (null: nothing stored yet), as the page's saver does.
+  const first = await state(request);
+  const kept = await request.put('/api/fashion-law/drafts/dossier', { data: { body: { ...first.dossier, title: 'Monsoon capsule' }, basedOn: first.versions.dossier } });
   expect(kept.status(), await kept.text()).toBe(200);
   const before = await state(request);
   expect(before.dossier.title).toBe('Monsoon capsule');
   const letter = { ...blankLetter(), me: 'Marigold Studio', product: 'Block-print kurta' };
-  const put = await request.put('/api/fashion-law/drafts/letter', { data: { body: letter } });
+  const put = await request.put('/api/fashion-law/drafts/letter', { data: { body: letter, basedOn: before.versions.letter } });
   expect(put.status(), await put.text()).toBe(200);
-  expect(typeof ((await put.json()) as { updatedAt?: unknown }).updatedAt).toBe('string');
+  expect(((await put.json()) as { version?: unknown }).version).toEqual(expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/));
   expect((await state(request)).letter).toEqual(letter);
   expect((await state(request)).dossier).toEqual(before.dossier);
 

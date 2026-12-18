@@ -134,17 +134,22 @@ test('a brief: picked picture, markers that keep their numbers, the whole prompt
   await expect(page.getByTestId('iws-brief')).toHaveCount(2);
   const sketch = page.getByTestId('iws-brief').filter({ hasText: 'sketch.png' });
   await expect(sketch).toHaveCount(1);
-  // The list drops the brief at once; the server keeps the removal when its save comes back. Leaving the page before
-  // then cancels the save in flight, so the save is waited for: what is asserted is the server's copy, not the race.
-  const [removed] = await Promise.all([
-    page.waitForResponse((r) => r.request().method() === 'PUT' && new URL(r.url()).pathname === '/api/kept/image-briefs'),
-    sketch.getByTestId('iws-brief-remove').click(),
-  ]);
-  expect(removed.status()).toBe(200);
+  // The server's count of briefs; -1 when the read fails, outside anything asserted, so a failed read never passes.
+  const storedBriefs = async (): Promise<number> => {
+    const r = await page.request.get('/api/kept/image-briefs');
+    if (!r.ok()) return -1;
+    return ((await r.json()) as { briefs?: unknown[] }).briefs?.length ?? -1;
+  };
+  // Both kept before the removal, or "one left" below could be read while the sketch's own save was still on its way.
+  await expect.poll(storedBriefs, { timeout: 20_000 }).toBe(2);
+  // The list drops the brief at once; the server keeps the removal when its save comes back. That save waits behind
+  // the one before it (useKept sends one at a time), so waiting for "a" PUT could catch the earlier save of the sketch
+  // and read the server before the removal reached it. What is asserted is the server's copy itself, polled until the
+  // removal has landed — and only then does the test leave the page, which would cancel a save still in flight.
+  await sketch.getByTestId('iws-brief-remove').click();
   await expect(page.getByTestId('iws-brief')).toHaveCount(1);
   await expect(page.getByTestId('iws-brief')).toContainText('An ivory bandhgala coat');
-  const kept = await (await page.request.get('/api/kept/image-briefs')).json() as { briefs?: unknown[] };
-  expect(kept.briefs).toHaveLength(1);
+  await expect.poll(storedBriefs, { timeout: 20_000 }).toBe(1);
 
   // The Library counts it from the server, and the sidebar reaches the page, with no Preview tag: briefs are the team's (Update 5, Prompt 5).
   await page.goto('/library?tab=saved');

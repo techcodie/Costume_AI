@@ -41,3 +41,9 @@
 
 /* A chapter card's title is the button that opens it, for a keyboard, and looks as his title does. */
 .fl-root .fl-cc h4 .fl-cct { text-align: inherit; }
+
+/* A draft changed in another tab or device: the words and the two ways on, where the tab says how its saving went. */
+.fl-root .fl-conflict { display: inline-flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; justify-content: center; }
+
+/* A matter's file listed by its name only says so in its chip (docs.ts NAME_ONLY). */
+.fl-root .fl-fchip .fl-fonly { color: var(--fl-mu); }

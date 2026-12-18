@@ -13,14 +13,14 @@ import { readFile } from 'node:fs/promises';
 
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
-import type { LawState } from '../lib/fashion-law/contract';
+import { LAW_TEXT_MAX, type LawStateRead } from '../lib/fashion-law/contract';
 import { COPIED_STEPS, RIGHTS_COMPARED, ROADMAPS } from '../lib/fashion-law/design-data';
 import { pageReady, seedOrg, useSession } from './fixtures';
 
-async function state(request: APIRequestContext): Promise<LawState> {
+async function state(request: APIRequestContext): Promise<LawStateRead> {
   const r = await request.get('/api/fashion-law/state');
   expect(r.status(), await r.text()).toBe(200);
-  return (await r.json()) as LawState;
+  return (await r.json()) as LawStateRead;
 }
 
 type View = 'cmp' | 'fit' | 'road' | 'copied';
@@ -184,6 +184,13 @@ test('the notice, typed word by word into several fields, is kept, survives a re
   await expect(notice.getByLabel('Your name or company', { exact: true })).toHaveValue(typed.me);
   await expect(notice.getByLabel('Copier name or company')).toHaveValue(typed.them);
   await expect(notice.getByLabel('Your product')).toHaveValue(typed.product);
+  // Each field takes at most what the API keeps of it, so nothing typed is cut after "Saved".
+  for (const [label, max] of [['Copier name or company', LAW_TEXT_MAX.letter.them], ['Your product', LAW_TEXT_MAX.letter.product],
+    ['Link to the copied product', LAW_TEXT_MAX.letter.url], ['Registration number', LAW_TEXT_MAX.letter.regno],
+    ['Days to respond', LAW_TEXT_MAX.letter.days]] as const) {
+    await expect(notice.getByLabel(label), label).toHaveAttribute('maxlength', String(max));
+  }
+  await expect(notice.getByLabel('Your name or company', { exact: true })).toHaveAttribute('maxlength', String(LAW_TEXT_MAX.letter.me));
 
   const want = { ...typed, url: '', right: 'rd', created: '2026-03-14', first: '' };
   await expect.poll(async () => (await state(page.request)).letter, { timeout: 10_000 }).toEqual(want);
@@ -211,4 +218,39 @@ test('the notice, typed word by word into several fields, is kept, survives a re
   expect(text).toContain(`registered design no. ${typed.regno}`);
   expect(text).toContain(`within ${typed.days} days`);
   await expect(page.getByTestId('fl-toast')).toContainText('Saved notice-of-design-infringement-block-print-kurta.pdf');
+});
+
+test('a notice saved in another tab is never overwritten: this tab says so, and loads the newer one or keeps its own', async ({ page, context }) => {
+  await useSession(context, await seedOrg('fl-protect-two-tabs'));
+  const tab = await openProtect(page, 'copied');
+  const notice = tab.getByTestId('fl-notice');
+  const me = notice.getByLabel('Your name or company', { exact: true });
+  await me.pressSequentially('Marigold Studio');
+  await expect.poll(async () => (await state(page.request)).letter.me).toBe('Marigold Studio');
+
+  // Another tab saves the letter after this one read it, based on the version stored then.
+  const elsewhere = async (them: string): Promise<void> => {
+    const now = await state(page.request);
+    const r = await page.request.put('/api/fashion-law/drafts/letter', { data: { body: { ...now.letter, them }, basedOn: now.versions.letter } });
+    expect(r.status(), await r.text()).toBe(200);
+  };
+  await elsewhere('Copycat Fashions');
+  await me.pressSequentially(' Ltd');
+  const conflict = notice.getByTestId('fl-conflict');
+  await expect(conflict).toHaveAttribute('data-kind', 'letter');
+  await expect(conflict).toContainText('This was changed in another tab or on another device');
+  expect((await state(page.request)).letter).toMatchObject({ me: 'Marigold Studio', them: 'Copycat Fashions' });
+
+  await conflict.getByTestId('fl-conflict-load').click();
+  await expect(conflict).toHaveCount(0);
+  await expect(me).toHaveValue('Marigold Studio');
+  await expect(notice.getByLabel('Copier name or company')).toHaveValue('Copycat Fashions');
+
+  await elsewhere('Another Copier');
+  await me.pressSequentially(' Ltd');
+  await expect(conflict).toBeVisible();
+  await conflict.getByTestId('fl-conflict-keep').click();
+  await expect(conflict).toHaveCount(0);
+  // What was typed here is the whole letter as this tab holds it: its copier is the one it last read.
+  await expect.poll(async () => (await state(page.request)).letter).toMatchObject({ me: 'Marigold Studio Ltd', them: 'Copycat Fashions' });
 });
