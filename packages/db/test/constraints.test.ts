@@ -11067,7 +11067,7 @@ describe('sir’s 14 December Team management (0209)', () => {
     ['cms_sections_words_usable', { label: ' ' }],
     ['cms_sections_position_valid', { position: 5000 }],
   ] as [string, Record<string, unknown>][])('%s refuses its bad section', async (name, over) => {
-    await expectCheckViolation(name, () => sql`insert into cms_sections ${sql({ key: `s${Math.random().toString(36).slice(2, 8)}`, label: 'A section', grp: 'Overview', position: 500, ...over } as Record<string, string>)}`);
+    await expectCheckViolation(name, () => sql`insert into cms_sections ${sql({ key: `s${Math.random().toString(36).slice(2, 8)}`, label: 'A section', grp: 'Overview', position: 500, ...over } as Record<string, string | number>)}`);
   });
   it('cms_section_routes_route_shape refuses a route given with its /v1/admin/ prefix', async () => {
     await expectCheckViolation('cms_section_routes_route_shape', () => sql`insert into cms_section_routes (section, route) values ('orders', '/v1/admin/cms/orders')`);
