@@ -76,7 +76,7 @@ function Protect(): React.ReactElement {
     <>
       <div className="fl-seg3" data-testid="fl-protect-views">
         {VIEWS.map(([id, name]) => (
-          <button key={id} type="button" className={view === id ? 'fl-on' : ''} aria-pressed={view === id} data-view={id} onClick={() => setView(id)}>
+          <button data-w-view key={id} type="button" className={view === id ? 'fl-on' : ''} aria-pressed={view === id} data-view={id} onClick={() => setView(id)}>
             <W s="fashion-law.protect.views">{name}</W>
           </button>
         ))}
@@ -127,7 +127,7 @@ function Fits(): React.ReactElement {
             <h4><W s="fashion-law.protect.fit">{question}</W></h4>
             <div className="fl-pl">
               {FIT_CHOICES[q].map(([id, name]) => (
-                <button key={id} type="button" className={pick[q] === id ? 'fl-on' : ''} aria-pressed={pick[q] === id} data-choice={id}
+                <button data-w-view key={id} type="button" className={pick[q] === id ? 'fl-on' : ''} aria-pressed={pick[q] === id} data-choice={id}
                   onClick={() => setPick((p) => ({ ...p, [q]: id }))}>{name}</button>
               ))}
             </div>
@@ -160,7 +160,7 @@ function Roadmaps(): React.ReactElement {
       <p className="fl-intro"><W s="fashion-law.protect.roadmaps">Step by step, from first check to registration.</W></p>
       <div className="fl-pl" data-testid="fl-roadmap-choice">
         {ROADMAP_IDS.map((id) => (
-          <button key={id} type="button" className={road === id ? 'fl-on' : ''} aria-pressed={road === id} data-roadmap={id} onClick={() => setRoad(id)}>
+          <button data-w-view key={id} type="button" className={road === id ? 'fl-on' : ''} aria-pressed={road === id} data-roadmap={id} onClick={() => setRoad(id)}>
             {ROADMAPS[id]?.n ?? id}
           </button>
         ))}
@@ -187,7 +187,7 @@ function Roadmaps(): React.ReactElement {
 function ChapterLink({ code, title, onOpen }: { code: string; title: string | null; onOpen: (code: string) => void }): React.ReactElement | null {
   if (title === null) return null;
   return (
-    <button type="button" className="fl-lk" data-chapter={code} onClick={() => onOpen(code)}>
+    <button data-w-view type="button" className="fl-lk" data-chapter={code} onClick={() => onOpen(code)}>
       {code} {title} <LawIcon n="r" s={12} w={2.4} />
     </button>
   );

@@ -62,11 +62,11 @@ function Glossary(): React.ReactElement {
           placeholder={word('fashion-law.glossary', 'Search terms…')} aria-label={word('fashion-law.glossary', 'Search glossary')} />
       </div>
       <div className="fl-lets" data-testid="fl-glossary-letters">
-        <button type="button" className={letter === '' ? 'fl-on' : ''} aria-pressed={letter === ''} data-letter="" onClick={() => setLetter('')}>
+        <button data-w-view type="button" className={letter === '' ? 'fl-on' : ''} aria-pressed={letter === ''} data-letter="" onClick={() => setLetter('')}>
           <W s="fashion-law.glossary">All</W>
         </button>
         {LETTERS.map((l) => (
-          <button key={l} type="button" className={letter === l ? 'fl-on' : ''} aria-pressed={letter === l} data-letter={l} onClick={() => setLetter(l)}>{l}</button>
+          <button data-w-view key={l} type="button" className={letter === l ? 'fl-on' : ''} aria-pressed={letter === l} data-letter={l} onClick={() => setLetter(l)}>{l}</button>
         ))}
       </div>
       {terms.length === 0 ? <p className="fl-hint" data-testid="fl-glossary-none"><W s="fashion-law.glossary">No terms match.</W></p> : (
@@ -90,7 +90,7 @@ function Glossary(): React.ReactElement {
                 <p className="fl-gd">{meaning}</p>
                 {chapter === undefined ? null : (
                   <div className="fl-gb">
-                    <button type="button" className="fl-pill" data-testid="fl-term-read" onClick={() => shell.openChapter(code, term)}>
+                    <button data-w-view type="button" className="fl-pill" data-testid="fl-term-read" onClick={() => shell.openChapter(code, term)}>
                       <W s="fashion-law.glossary.card">Read more</W>
                     </button>
                     <button type="button" className="fl-lk" data-testid="fl-term-ask" onClick={() => ask(term, code)}>

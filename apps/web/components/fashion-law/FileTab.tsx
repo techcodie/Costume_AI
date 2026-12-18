@@ -207,7 +207,7 @@ function FileDossier({ active }: { active: boolean }): React.ReactElement {
       <ol className="fl-stp" data-testid="fl-file-steps">
         {DOSSIER_STEPS.map((name, i) => (
           <li key={name}>
-            <button type="button" className={step === i ? 'fl-on' : i < step ? 'fl-dn' : ''} aria-current={step === i ? 'step' : undefined}
+            <button data-w-view type="button" className={step === i ? 'fl-on' : i < step ? 'fl-dn' : ''} aria-current={step === i ? 'step' : undefined}
               data-testid="fl-file-step" data-step={name} onClick={() => goStep(i)}>
               <i>{i < step ? <LawIcon n="ck" s={12} w={3} /> : i + 1}</i><span>{name}</span>
             </button>
@@ -216,7 +216,7 @@ function FileDossier({ active }: { active: boolean }): React.ReactElement {
       </ol>
       <section className="fl-panel" data-testid="fl-file-body" data-step={stepName}>{body}</section>
       <div className="fl-nav2">
-        <button type="button" className="fl-btn fl-o" disabled={step === 0} data-testid="fl-file-back" onClick={() => goStep(Math.max(0, step - 1))}>
+        <button data-w-view type="button" className="fl-btn fl-o" disabled={step === 0} data-testid="fl-file-back" onClick={() => goStep(Math.max(0, step - 1))}>
           <W s="fashion-law.file.nav">Back</W>
         </button>
         <span className="fl-hint" style={{ alignSelf: 'center' }} data-testid="fl-file-save" data-status={save.status}
@@ -225,7 +225,7 @@ function FileDossier({ active }: { active: boolean }): React.ReactElement {
             ? <><W s="fashion-law.file.nav">Not saved.</W> {save.error}</>
             : save.status === 'saved' ? <W s="fashion-law.file.nav">Saved</W> : <W s="fashion-law.file.nav">Saving…</W>}
         </span>
-        <button type="button" className="fl-btn" disabled={step >= last} data-testid="fl-file-next" onClick={() => goStep(Math.min(last, step + 1))}>
+        <button data-w-view type="button" className="fl-btn" disabled={step >= last} data-testid="fl-file-next" onClick={() => goStep(Math.min(last, step + 1))}>
           {stepName === 'Route' ? <W s="fashion-law.file.nav">Open dossier</W> : <W s="fashion-law.file.nav">Next</W>}
         </button>
       </div>
@@ -511,7 +511,7 @@ function RouteStep({ draft, goStep }: { draft: EditDossier; goStep: (i: number) 
               {r.chapters.map((code) => {
                 const c = library.chapter(code);
                 return c === undefined ? null : (
-                  <button key={code} type="button" data-testid="fl-route-chapter" data-chapter={code} onClick={() => openChapter(code)}>
+                  <button data-w-view key={code} type="button" data-testid="fl-route-chapter" data-chapter={code} onClick={() => openChapter(code)}>
                     <code>{code}</code>{c.title}
                   </button>
                 );
@@ -527,7 +527,7 @@ function RouteStep({ draft, goStep }: { draft: EditDossier; goStep: (i: number) 
             <LawIcon n={c.done ? 'ck' : 'warn'} s={15} w={2.2} />
             <span>{c.label}</span>
             {c.done ? null : (
-              <button type="button" className="fl-lk" data-testid="fl-check-fix" onClick={() => goStep(c.step)}><W s="fashion-law.file.route">Fix</W></button>
+              <button data-w-view type="button" className="fl-lk" data-testid="fl-check-fix" onClick={() => goStep(c.step)}><W s="fashion-law.file.route">Fix</W></button>
             )}
           </li>
         ))}

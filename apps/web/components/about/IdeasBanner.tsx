@@ -212,7 +212,7 @@ function Impact({ mode, setMode }: { mode: 'film' | 'designer'; setMode: (m: 'fi
     <div className="ibx-imp">
       <div className="ibx-imain">
         <div className="ibx-seg" role="group" aria-label="Impact for">
-          {IMPACT_MODES.map((x) => <button key={x.key} type="button" aria-pressed={x.key === mode} onClick={() => setMode(x.key)} data-testid="about-banner-impact-mode" data-mode={x.key}>{x.label}</button>)}
+          {IMPACT_MODES.map((x) => <button data-w-view key={x.key} type="button" aria-pressed={x.key === mode} onClick={() => setMode(x.key)} data-testid="about-banner-impact-mode" data-mode={x.key}>{x.label}</button>)}
         </div>
         <div className="ibx-ibigrow"><div className="ibx-ibig"><b className="ibx-none">Not measured</b><span>{m.title}</span></div></div>
         <div className="ibx-ibars">{m.rows.map((r) => <div key={r} className="ibx-br"><span>{r}</span><div className="ibx-trk" /><em>not measured</em></div>)}</div>
@@ -292,7 +292,7 @@ export function IdeasBanner({ heading = 'h2' }: { heading?: 'h1' | 'h2' }): Reac
             <div className="ibx-tags" role="group" aria-label={`The ${total} ideas`}
               onPointerEnter={() => { holdRef.current.tags = true; }} onPointerLeave={() => { holdRef.current.tags = false; window.clearTimeout(pickSoon.current); }}>
               {BANNER_IDEAS.map((x, k) => (
-                <button key={x.id} type="button" className="ibx-tag" style={css({ '--c': BANNER_COLOUR.tags[k % BANNER_COLOUR.tags.length] ?? BANNER_COLOUR.spot })}
+                <button data-w-view key={x.id} type="button" className="ibx-tag" style={css({ '--c': BANNER_COLOUR.tags[k % BANNER_COLOUR.tags.length] ?? BANNER_COLOUR.spot })}
                   aria-pressed={view === 'idea' && cur === k} data-testid="about-banner-tag" data-idea={x.id}
                   onPointerEnter={() => { window.clearTimeout(pickSoon.current); pickSoon.current = window.setTimeout(() => go(k), 130); }}
                   onClick={() => go(k)} onFocus={() => { if (!(view === 'idea' && cur === k)) go(k); }}>
@@ -312,16 +312,16 @@ export function IdeasBanner({ heading = 'h2' }: { heading?: 'h1' | 'h2' }): Reac
               <span className="ibx-cnt" data-testid="about-banner-count">
                 {view === 'idea' ? <>IDEA <b>{INNOVATIONS.find((i) => i.id === idea.id)?.no ?? two(cur + 1)}</b> / {total}</> : <>IMPACT · <b>{impactMode === 'film' ? 'PER MOVIE' : 'ONE DESIGNER'}</b></>}
               </span>
-              <button type="button" className="ibx-cue" onClick={() => (view === 'idea' ? showImpact() : go(cur))} data-testid="about-banner-cue">
+              <button data-w-view type="button" className="ibx-cue" onClick={() => (view === 'idea' ? showImpact() : go(cur))} data-testid="about-banner-cue">
                 <i /><span>{view === 'idea' ? 'Click to see impact' : `See the ${total} ideas`}</span><b>→</b>
               </button>
               <div className="ibx-tabs" role="tablist">
-                <button type="button" role="tab" aria-selected={view === 'idea'} onClick={() => go(cur)} data-testid="about-banner-view" data-view="idea">Spotlight</button>
-                <button type="button" role="tab" aria-selected={view === 'impact'} onClick={showImpact} data-testid="about-banner-view" data-view="impact">Impact</button>
+                <button data-w-view type="button" role="tab" aria-selected={view === 'idea'} onClick={() => go(cur)} data-testid="about-banner-view" data-view="idea">Spotlight</button>
+                <button data-w-view type="button" role="tab" aria-selected={view === 'impact'} onClick={showImpact} data-testid="about-banner-view" data-view="impact">Impact</button>
               </div>
-              <button type="button" className="ibx-ic" aria-label="Previous" onClick={() => go(view === 'idea' ? cur - 1 : cur)} data-testid="about-banner-prev">‹</button>
-              <button type="button" className="ibx-ic" aria-label={paused ? 'Start autoplay' : 'Pause autoplay'} onClick={togglePlay} data-testid="about-banner-play">{paused ? '▶' : '❚❚'}</button>
-              <button type="button" className="ibx-ic" aria-label="Next" onClick={() => go(view === 'idea' ? cur + 1 : cur)} data-testid="about-banner-next">›</button>
+              <button data-w-view type="button" className="ibx-ic" aria-label="Previous" onClick={() => go(view === 'idea' ? cur - 1 : cur)} data-testid="about-banner-prev">‹</button>
+              <button data-w-view type="button" className="ibx-ic" aria-label={paused ? 'Start autoplay' : 'Pause autoplay'} onClick={togglePlay} data-testid="about-banner-play">{paused ? '▶' : '❚❚'}</button>
+              <button data-w-view type="button" className="ibx-ic" aria-label="Next" onClick={() => go(view === 'idea' ? cur + 1 : cur)} data-testid="about-banner-next">›</button>
             </div>
             <div className="ibx-bar"><i /></div>
             <div className="ibx-body" aria-live="polite">

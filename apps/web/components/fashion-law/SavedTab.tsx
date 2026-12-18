@@ -126,7 +126,7 @@ function DossierStatus(): React.ReactElement {
         </>
       )}
       <div className="fl-acts">
-        <button type="button" className="fl-btn" data-testid="fl-saved-open-file" onClick={() => shell.goTo('file')}>
+        <button data-w-view type="button" className="fl-btn" data-testid="fl-saved-open-file" onClick={() => shell.goTo('file')}>
           <W s="fashion-law.saved.dossier">Open File a design</W>
         </button>
       </div>

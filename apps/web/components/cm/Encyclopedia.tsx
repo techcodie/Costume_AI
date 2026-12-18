@@ -138,7 +138,7 @@ export function Encyclopedia({ subjects, subject, pictures: firstPictures, mine:
       </div>
       <div className="sv-cm-cats" role="group" aria-label="Categories">
         {subject.categories.map((c) => (
-          <button key={c.name} type="button" className={c.name === category.name ? 'sv-on' : undefined} aria-pressed={c.name === category.name}
+          <button data-w-view key={c.name} type="button" className={c.name === category.name ? 'sv-on' : undefined} aria-pressed={c.name === category.name}
             style={{ '--sv-c': CM_COLOUR[c.colour].c, '--sv-bg': CM_COLOUR[c.colour].bg } as React.CSSProperties}
             onClick={() => chooseCategory(c.name)} data-testid="cm-category" data-category={c.name}>{c.name}</button>
         ))}
@@ -148,7 +148,7 @@ export function Encyclopedia({ subjects, subject, pictures: firstPictures, mine:
           <span className="sv-cm-wk"><StudioIcon n="tag" s={13} sw={2} /> <W s="components.panel">Work on these</W> · {category.name.replace(/^Fashion /, '')}</span>
           <div className="sv-cm-tabs" role="group" aria-label="Tabs">
             {category.tabs.map((t) => (
-              <button key={t.name} type="button" className={t.name === tab.name ? 'sv-on' : undefined} aria-pressed={t.name === tab.name}
+              <button data-w-view key={t.name} type="button" className={t.name === tab.name ? 'sv-on' : undefined} aria-pressed={t.name === tab.name}
                 onClick={() => { setTab(t.name); setType(null); setMore(1); }} data-testid="cm-tab" data-tab={t.name}>{t.name}</button>
             ))}
           </div>
@@ -156,12 +156,12 @@ export function Encyclopedia({ subjects, subject, pictures: firstPictures, mine:
         <div className="sv-cm-strip">
           <button type="button" className="sv-cm-ar" aria-label="Previous" onClick={() => strip.current?.scrollBy({ left: -strip.current.clientWidth * 0.7, behavior: 'smooth' })}>‹</button>
           <div className="sv-cm-sc" ref={strip} role="group" aria-label="Types">
-            <button type="button" className={`sv-cm-t${typeName === null ? ' sv-on' : ''}`} aria-pressed={typeName === null}
+            <button data-w-view type="button" className={`sv-cm-t${typeName === null ? ' sv-on' : ''}`} aria-pressed={typeName === null}
               onClick={() => { setType(null); setMore(1); }} data-testid="cm-type" data-type="">
               <span className="sv-cm-ti" style={{ color: colour.c }}><StudioIcon n="layers" s={24} sw={1.6} /></span><small><W s="components.types">All</W></small>
             </button>
             {tab.types.map((t) => (
-              <button key={t} type="button" className={`sv-cm-t${typeName === t ? ' sv-on' : ''}`} aria-pressed={typeName === t}
+              <button data-w-view key={t} type="button" className={`sv-cm-t${typeName === t ? ' sv-on' : ''}`} aria-pressed={typeName === t}
                 onClick={() => { setType(t); setMore(1); }} data-testid="cm-type" data-type={t}>
                 <span className="sv-cm-ti" style={{ color: cmTypeInk(t) }}><StudioIcon n={icon} s={24} sw={1.6} /></span><small>{t}</small>
               </button>
@@ -183,7 +183,7 @@ export function Encyclopedia({ subjects, subject, pictures: firstPictures, mine:
         <button type="button" className="sv-cm-sv" onClick={() => setUploading({ type: typeName })} data-testid="cm-add">
           <StudioIcon n="plus" s={14} sw={2} /> <W s="components.bar">Add a picture</W>
         </button>
-        <button type="button" className={`sv-cm-sv${only ? ' sv-on' : ''}`} aria-pressed={only} onClick={() => { setOnly((o) => !o); setMore(1); }} data-testid="cm-saved-only">
+        <button data-w-view type="button" className={`sv-cm-sv${only ? ' sv-on' : ''}`} aria-pressed={only} onClick={() => { setOnly((o) => !o); setMore(1); }} data-testid="cm-saved-only">
           <StudioIcon n="bookmark" s={14} sw={2} /> <W s="components.bar">Saved</W> ({savedTotal})
         </button>
       </div>
@@ -253,7 +253,7 @@ export function Encyclopedia({ subjects, subject, pictures: firstPictures, mine:
           </div>
         )}
       {cards.length > shown.length
-        ? <div className="sv-cm-more"><button type="button" onClick={() => setMore((m) => m + 1)} data-testid="cm-more"><W s="components.more">Show more</W> ({cards.length - shown.length})</button></div>
+        ? <div className="sv-cm-more"><button data-w-view type="button" onClick={() => setMore((m) => m + 1)} data-testid="cm-more"><W s="components.more">Show more</W> ({cards.length - shown.length})</button></div>
         : null}
       {saving === null ? null : (
         <SaveModal

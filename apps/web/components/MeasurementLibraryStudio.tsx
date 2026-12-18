@@ -218,7 +218,7 @@ function FolderTabs({ tab, onTab, testid }: { tab: HeroTab; onTab: (t: HeroTab) 
   return (
     <div className="ml-tabs" role="tablist" aria-label="Measurement folder">
       {HERO_TABS.map(([t, name]) => (
-        <button key={t} ref={(el) => { refs.current[t] = el; }} type="button" role="tab" className={`ml-tab${tab === t ? ' is-on' : ''}`} aria-selected={tab === t} tabIndex={tab === t ? 0 : -1}
+        <button data-w-view key={t} ref={(el) => { refs.current[t] = el; }} type="button" role="tab" className={`ml-tab${tab === t ? ' is-on' : ''}`} aria-selected={tab === t} tabIndex={tab === t ? 0 : -1}
           onClick={() => onTab(t)} onKeyDown={(e) => {
             if (e.key === 'ArrowRight') { e.preventDefault(); move(t, 1); } else if (e.key === 'ArrowLeft') { e.preventDefault(); move(t, -1); }
           }} data-testid={testid} data-tab={t}><span>{name}</span></button>
@@ -383,10 +383,10 @@ function LibraryList({ people, projectTitle, chartFor, q, onQ, filter, onFilter,
         </label>
         <div className="ml-chips" role="group" aria-label="Filter">
           {filters.map((f) => (
-            <button key={f} type="button" className={`ml-ch${filter === f ? ' is-on' : ''}`} aria-pressed={filter === f} onClick={() => onFilter(f)} data-testid="ml-filter" data-filter={f}>{f}</button>
+            <button data-w-view key={f} type="button" className={`ml-ch${filter === f ? ' is-on' : ''}`} aria-pressed={filter === f} onClick={() => onFilter(f)} data-testid="ml-filter" data-filter={f}>{f}</button>
           ))}
         </div>
-        <button type="button" className="mtm__btn is-pri" style={{ height: 44 }} onClick={onAdd} data-testid="ml-add"><W s="measurements.list">+ Add character</W></button>
+        <button data-w-view type="button" className="mtm__btn is-pri" style={{ height: 44 }} onClick={onAdd} data-testid="ml-add"><W s="measurements.list">+ Add character</W></button>
       </div>
       <div className="ml-grid">
         {shownPeople.length === 0 ? <div className="ml-empty" data-testid="ml-empty"><b>No characters match</b>Try another filter.</div> : shownPeople.map((p) => {
@@ -400,7 +400,7 @@ function LibraryList({ people, projectTitle, chartFor, q, onQ, filter, onFilter,
           const stat = (k: MeasureKey, l: string) => <div><b>{(m[k] ?? 0) > 0 ? m[k] : '—'}</b><small>{l}</small></div>;
           const sub = [p.kind === 'character' ? projectTitle : kindLabel[p.kind], p.profile.role, g === 'female' ? 'Women' : g === 'male' ? 'Men' : null, p.profile.city].filter((x): x is string => x !== null && x !== '').join(' · ');
           return (
-            <article key={keyOf(p)} className="ml-card" style={palette(people.indexOf(p))} tabIndex={0} aria-label={`${p.name} measurement profile`}
+            <article data-w-view key={keyOf(p)} className="ml-card" style={palette(people.indexOf(p))} tabIndex={0} aria-label={`${p.name} measurement profile`}
               onClick={() => onOpen(p)} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(p); }} data-testid="ml-card" data-person={keyOf(p)}>
               <div className="ml-top">
                 <span className="ml-ghost" aria-hidden="true">{p.name.slice(0, 1)}</span>
@@ -418,7 +418,7 @@ function LibraryList({ people, projectTitle, chartFor, q, onQ, filter, onFilter,
                   <span data-testid="ml-card-measured">{done} of {of} measured{p.setCount > 0 ? ` · ${p.setCount} set${p.setCount > 1 ? 's' : ''}` : ''}</span>
                   <span>{p.measuredAt === null ? 'Never measured' : `Last ${day(p.measuredAt)}`}</span>
                 </div>
-                <button type="button" className="ml-go" aria-label={`Open ${p.name} full profile`} onClick={(e) => { e.stopPropagation(); onOpen(p); }}>
+                <button data-w-view type="button" className="ml-go" aria-label={`Open ${p.name} full profile`} onClick={(e) => { e.stopPropagation(); onOpen(p); }}>
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9" /></svg>
                 </button>
               </div>
@@ -550,7 +550,7 @@ function PersonPage({ person, projectTitle, lib, chartFor, generic, onBack, relo
                 <div className="ml-nm"><h2>{person.name}</h2><i className="ml-sep" aria-hidden="true" /><b data-testid="ml-updated">Size updated {updated}</b></div>
                 <p className="ml-pm">{sub}</p>
                 <div className="ml-pt">
-                  <button type="button" className="ml-bk" onClick={() => { void flushAll().then(onBack); }} data-testid="ml-back"><W s="measurements.person">‹ All characters</W></button>
+                  <button data-w-view type="button" className="ml-bk" onClick={() => { void flushAll().then(onBack); }} data-testid="ml-back"><W s="measurements.person">‹ All characters</W></button>
                   {profile.groups.map((g) => <span key={g}>{g}</span>)}
                   {current === null ? null : <span className="is-set">{setLabel(current)}</span>}
                   <span className="ml-gsw" role="group" aria-label="Size chart">
@@ -560,7 +560,7 @@ function PersonPage({ person, projectTitle, lib, chartFor, generic, onBack, relo
                   </span>
                 </div>
                 <hr className="ml-hr2" />
-                <div className="ml-cs"><h4><W s="measurements.person">Clothing size</W></h4><button type="button" className="ml-link" onClick={() => setUniverse('IND')} data-testid="ml-understand"><W s="measurements.person">Understand sizes</W></button></div>
+                <div className="ml-cs"><h4><W s="measurements.person">Clothing size</W></h4><button data-w-view type="button" className="ml-link" onClick={() => setUniverse('IND')} data-testid="ml-understand"><W s="measurements.person">Understand sizes</W></button></div>
                 <div className="ml-szrow" data-testid="ml-size" data-size={size?.[0] ?? ''}>
                   <div className="ml-szbig"><small>Size</small>{size?.[0] ?? '—'}</div>
                   {size !== undefined ? (
@@ -605,7 +605,7 @@ function PersonPage({ person, projectTitle, lib, chartFor, generic, onBack, relo
                       {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
                     </select>
                   </span>
-                  <button type="button" className="ml-bt is-red" onClick={() => setNewSet(true)} data-testid="ml-new-set">{ICON_PLUS}<W s="measurements.person">New measurement set</W></button>
+                  <button data-w-view type="button" className="ml-bt is-red" onClick={() => setNewSet(true)} data-testid="ml-new-set">{ICON_PLUS}<W s="measurements.person">New measurement set</W></button>
                 </div>
               </div>
               <div className="ml-pr2"><ProfileFigure gender={gender} m={m} unit={unit} /></div>
@@ -621,11 +621,11 @@ function PersonPage({ person, projectTitle, lib, chartFor, generic, onBack, relo
       <div className="ml-ptabs">
         <span className="ml-ptl"><W s="measurements.sets">Project size charts</W></span>
         <div className="ml-sets" role="group" aria-label="Measurement sets">
-          <button type="button" className={setId === 'base' ? 'is-on' : ''} aria-pressed={setId === 'base'} onClick={() => { setSetId('base'); setArmedSet(false); }} data-testid="ml-set" data-set="base"><W s="measurements.sets">Default</W></button>
+          <button data-w-view type="button" className={setId === 'base' ? 'is-on' : ''} aria-pressed={setId === 'base'} onClick={() => { setSetId('base'); setArmedSet(false); }} data-testid="ml-set" data-set="base"><W s="measurements.sets">Default</W></button>
           {sets.map((s) => (
-            <button key={s.id} type="button" className={setId === s.id ? 'is-on' : ''} aria-pressed={setId === s.id} onClick={() => { setSetId(s.id); setArmedSet(false); }} data-testid="ml-set" data-set={s.id}>{setLabel(s)}</button>
+            <button data-w-view key={s.id} type="button" className={setId === s.id ? 'is-on' : ''} aria-pressed={setId === s.id} onClick={() => { setSetId(s.id); setArmedSet(false); }} data-testid="ml-set" data-set={s.id}>{setLabel(s)}</button>
           ))}
-          <button type="button" className="is-add" onClick={() => setNewSet(true)}><W s="measurements.sets">+ New project set</W></button>
+          <button data-w-view type="button" className="is-add" onClick={() => setNewSet(true)}><W s="measurements.sets">+ New project set</W></button>
         </div>
       </div>
 
@@ -799,7 +799,7 @@ function ChartTable({ gender, rows, saved, primary, generic, reload, onUniverse 
       <div className="ml-th">
         <h4 className="ml-h"><Flag w={18} /> Indian size chart · {male ? 'menswear' : 'womenswear'} · cm</h4>
         <div className="ml-tha">
-          <button type="button" className="mtm__btn" onClick={onUniverse}><W s="measurements.chart">Understand sizes</W></button>
+          <button data-w-view type="button" className="mtm__btn" onClick={onUniverse}><W s="measurements.chart">Understand sizes</W></button>
           <button type="button" className={`mtm__btn${edit ? ' is-pri' : ''}`} onClick={() => { if (edit) void saver.flush().then(reload); setEdit(!edit); }} data-testid="ml-chart-edit">{PEN}{edit ? ' Done editing' : ' Edit chart'}</button>
           {edit || saved ? <button type="button" className="mtm__btn" data-testid="ml-chart-reset" onClick={() => {
             void api('DELETE', `size-charts/${gender}`).then(async (r) => { if (!r.ok) { toast(r.error); return; } setEdit(false); setDraft(generic); await reload(); toast('Chart reset to the default values'); });
@@ -918,7 +918,7 @@ function AddPerson({ onClose, onAdded }: { onClose: () => void; onAdded: (key: s
       </div>
       {error === null ? null : <p className="prj__note" role="alert">{error}</p>}
       <div className="cm-act">
-        <button type="button" className="mtm__btn" onClick={onClose}><W s="measurements.add">Cancel</W></button>
+        <button data-w-view type="button" className="mtm__btn" onClick={onClose}><W s="measurements.add">Cancel</W></button>
         <button type="button" className="mtm__btn is-pri" disabled={busy} data-testid="ml-add-save" onClick={() => {
           if (m.name.trim() === '') { setError('Please enter a name'); nameRef.current?.focus(); return; }
           setBusy(true);
@@ -986,7 +986,7 @@ function NewSet({ who, updated, gender, from, unit: startUnit, onClose, onSave }
       <div className="ml-ft ml-ftm" role="dialog" aria-modal="true" aria-label={word('measurements.set', 'New measurement set')} data-testid="ml-set-modal" data-tab={tab}>
         <FolderTabs tab={tab} onTab={setTab} testid="ml-set-tab" />
         <div className="ml-fc" role="tabpanel" aria-label={tab === 'profile' ? 'Profile' : FOLDER_TABS[tab].name}>
-          <button type="button" className="ml-x2" aria-label="Close" onClick={onClose}>
+          <button data-w-view type="button" className="ml-x2" aria-label="Close" onClick={onClose}>
             <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true" focusable="false"><path d="M5 5l14 14M19 5L5 19" /></svg>
           </button>
           {tab === 'profile' ? (
@@ -1018,7 +1018,7 @@ function NewSet({ who, updated, gender, from, unit: startUnit, onClose, onSave }
           <div className="ml-ndf2">
             <span data-testid="ml-set-label">{s.projectLabel.trim() === '' ? 'Project name needed to save' : named}</span>
             <div>
-              <button type="button" className="ml-bt" onClick={onClose}><W s="measurements.set">Cancel</W></button>
+              <button data-w-view type="button" className="ml-bt" onClick={onClose}><W s="measurements.set">Cancel</W></button>
               <button type="button" className="ml-bt is-red" disabled={busy} data-testid="ml-set-save" onClick={() => {
                 if (unnamed()) return;
                 setBusy(true);
@@ -1041,11 +1041,11 @@ function SizeUniverse({ tab, onTab, gender, rows, onClose }: { tab: 'IND' | 'EU'
     <Modal title={word('measurements.universe', 'How sizes work around the world')} onClose={onClose} testid="ml-universe" wide>
       <div className="ml-suh">
         <div><div className="ml-eye"><W s="measurements.universe">Size universe</W></div><h3><W s="measurements.universe">How sizes work around the world</W></h3></div>
-        <button type="button" className="ml-x" aria-label="Close" onClick={onClose}>×</button>
+        <button data-w-view type="button" className="ml-x" aria-label="Close" onClick={onClose}>×</button>
       </div>
       <p className="ml-sup"><W s="measurements.universe">One body, four ways of naming it. The same size M is called a different number in each system.</W></p>
       <div className="ml-sut" role="group" aria-label="Size system">
-        {(['IND', 'EU', 'UK', 'US'] as const).map((k) => <button key={k} type="button" className={tab === k ? 'is-on' : ''} aria-pressed={tab === k} onClick={() => onTab(k)} data-testid="ml-universe-tab" data-tab={k}>{k === 'IND' ? <><Flag w={16} /> </> : null}{k}</button>)}
+        {(['IND', 'EU', 'UK', 'US'] as const).map((k) => <button data-w-view key={k} type="button" className={tab === k ? 'is-on' : ''} aria-pressed={tab === k} onClick={() => onTab(k)} data-testid="ml-universe-tab" data-tab={k}>{k === 'IND' ? <><Flag w={16} /> </> : null}{k}</button>)}
       </div>
       <div className="ml-sub2"><h4>{d[0]}</h4><p>{d[1]}</p><p className="is-m">{d[2]}</p></div>
       <h4 className="ml-h">{gender === 'male' ? 'Menswear' : 'Womenswear'} conversion · {gender === 'male' ? 'chest' : 'bust'} in cm and inches</h4>

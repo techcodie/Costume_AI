@@ -44,7 +44,7 @@ export function IdeaMap(): React.ReactElement {
   const ctl = (a: { x: number; y: number }, b: { x: number; y: number }): { x: number; y: number } => ({ x: CX + ((a.x + b.x) / 2 - CX) * 0.28, y: CY + ((a.y + b.y) / 2 - CY) * 0.28 });
   const chip = (j: number): React.ReactElement => {
     const x = IDEA_MAP[j];
-    return x === undefined ? <span key={j} /> : <button key={x.id} type="button" style={{ '--sv-c': x.colour } as React.CSSProperties} onClick={() => choose(j)} data-testid="about-idea-chip" data-idea={x.id}>{x.icon} {x.title}</button>;
+    return x === undefined ? <span key={j} /> : <button data-w-view key={x.id} type="button" style={{ '--sv-c': x.colour } as React.CSSProperties} onClick={() => choose(j)} data-testid="about-idea-chip" data-idea={x.id}>{x.icon} {x.title}</button>;
   };
   if (n === undefined) return <section className="sv-imx" />;
   return (
@@ -70,7 +70,7 @@ export function IdeaMap(): React.ReactElement {
               const anchor = Math.abs(c) < 0.2 ? 'middle' : c > 0 ? 'start' : 'end';
               const cls = i === sel ? ' sv-on' : near.has(i) ? ' sv-lk' : ' sv-dm';
               return (
-                <g key={x.id} className={`sv-imx-n${cls}`} style={{ '--sv-c': x.colour } as React.CSSProperties} tabIndex={0} role="button" aria-label={x.title}
+                <g data-w-view key={x.id} className={`sv-imx-n${cls}`} style={{ '--sv-c': x.colour } as React.CSSProperties} tabIndex={0} role="button" aria-label={x.title}
                   onMouseEnter={() => setSel(i)} onClick={() => choose(i)} onFocus={() => choose(i)}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(i); } }} data-testid="about-idea" data-idea={x.id}>
                   <circle cx={p.x.toFixed(1)} cy={p.y.toFixed(1)} r="23" />

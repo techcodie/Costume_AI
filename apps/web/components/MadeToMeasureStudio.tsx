@@ -112,7 +112,7 @@ function Board({ clients, onOpen, onAdd }: { clients: Client[]; onOpen: (id: str
       <div className="mtm__bar">
         <b><W s="made-to-measure.bar">Made to measure</W></b>
         <span><W s="made-to-measure.bar">Pick a client to take measurements, or add a new one.</W></span>
-        <button type="button" className="mtm__btn is-pri" onClick={onAdd} data-testid="mtm-add"><W s="made-to-measure.bar">+ Add client</W></button>
+        <button data-w-view type="button" className="mtm__btn is-pri" onClick={onAdd} data-testid="mtm-add"><W s="made-to-measure.bar">+ Add client</W></button>
       </div>
       <section className="mtm__panel" aria-labelledby="mtm-board-title" data-testid="mtm-board">
         <h2 className="mtm__panel-title" id="mtm-board-title"><W s="made-to-measure.board">Made to Measure Board</W></h2>
@@ -124,7 +124,7 @@ function Board({ clients, onOpen, onAdd }: { clients: Client[]; onOpen: (id: str
             const tag = [p.gender, p.role ?? 'Client'].filter((x): x is string => x !== null && x !== '').join(' · ');
             return (
               <li key={c.id}>
-                <button type="button" className="mtm__pc" style={colours(i)} onClick={() => onOpen(c.id)} data-testid="mtm-card" data-client={c.id}
+                <button data-w-view type="button" className="mtm__pc" style={colours(i)} onClick={() => onOpen(c.id)} data-testid="mtm-card" data-client={c.id}
                   aria-label={`Open ${c.name}: ${n} of 6 done`}>
                   <span className="mtm__ph">
                     {p.photoFileId === null ? <span className="mtm__ini" aria-hidden="true">{initials2(c.name)}</span> : <ServerImage fileId={p.photoFileId} alt="" quiet />}
@@ -146,7 +146,7 @@ function Board({ clients, onOpen, onAdd }: { clients: Client[]; onOpen: (id: str
             );
           })}
           <li>
-            <button type="button" className="mtm__add" onClick={onAdd} data-testid="mtm-add-tile">
+            <button data-w-view type="button" className="mtm__add" onClick={onAdd} data-testid="mtm-add-tile">
               <span><span className="mtm__plus" aria-hidden="true">+</span><b><W s="made-to-measure.board">Add client</W></b><span className="mtm__add-line" style={{ display: 'block' }}><W s="made-to-measure.board">Name, photo, gender and a small note</W></span></span>
             </button>
           </li>
@@ -255,7 +255,7 @@ function ClientModal({ state, onClose, onSaved, onRemoved }: {
             }}>{armed ? 'Click again to confirm' : 'Remove client'}</button>
           )}</div>
           <div className="mtm__sp" />
-          <button type="button" className="mtm__btn" onClick={onClose}><W s="made-to-measure.client">Cancel</W></button>
+          <button data-w-view type="button" className="mtm__btn" onClick={onClose}><W s="made-to-measure.client">Cancel</W></button>
           <button type="button" className="mtm__btn is-pri" disabled={busy} onClick={() => { void save(); }} data-testid="mtm-client-save">{m.id === undefined ? 'Add client' : 'Save'}</button>
         </div>
       </div>
@@ -323,7 +323,7 @@ function ClientView({ client, colour, step, onStep: setStep, onBack, onEdit, onC
   return (
     <div data-testid="mtm-client" data-client={client.id}>
       <div className="mtm__crumb">
-        <button type="button" className="mtm__btn" data-testid="mtm-back" onClick={() => { void saver.flush().then(onBack); }}><W s="made-to-measure.open">← All clients</W></button>
+        <button data-w-view type="button" className="mtm__btn" data-testid="mtm-back" onClick={() => { void saver.flush().then(onBack); }}><W s="made-to-measure.open">← All clients</W></button>
         <span className="mtm__avatar" style={colours(colour)} aria-hidden="true">
           {profile.photoFileId === null ? initials2(client.name) : <ServerImage fileId={profile.photoFileId} alt="" quiet />}
         </span>
@@ -338,14 +338,14 @@ function ClientView({ client, colour, step, onStep: setStep, onBack, onEdit, onC
               onClick={() => change({ ...profile, unit: u })} data-testid="mtm-unit" data-unit={u}>{u === 'cm' ? 'cm' : 'inches'}</button>
           ))}
         </div>
-        <button type="button" className="mtm__btn" data-testid="mtm-edit" onClick={() => { void saver.flush().then(() => onEdit(profile)); }}><W s="made-to-measure.open">Edit profile</W></button>
+        <button data-w-view type="button" className="mtm__btn" data-testid="mtm-edit" onClick={() => { void saver.flush().then(() => onEdit(profile)); }}><W s="made-to-measure.open">Edit profile</W></button>
       </div>
 
       <nav className="mtm__stepper" aria-label="Steps" data-testid="mtm-stepper">
         {STEPS.map((s, i) => {
           const done = stepDone(profile, refCount, s.id);
           return (
-            <button key={s.id} type="button" className={`mtm__st${done ? ' is-done' : ''}${i === step ? ' is-act' : ''}${i <= step ? ' is-past' : ''}`}
+            <button data-w-view key={s.id} type="button" className={`mtm__st${done ? ' is-done' : ''}${i === step ? ' is-act' : ''}${i <= step ? ' is-past' : ''}`}
               aria-current={i === step ? 'step' : undefined} onClick={() => goto(i)} data-testid="mtm-step" data-step={s.id} data-done={done}>
               <span className="mtm__dot" aria-hidden="true">{done ? '✓' : i + 1}</span>
               <span className="mtm__lb">{s.label}</span>
@@ -364,13 +364,13 @@ function ClientView({ client, colour, step, onStep: setStep, onBack, onEdit, onC
                   : id === 'design' ? <DesignStep profile={profile} onChange={change} goto={goto} />
                     : <ReviewStep client={client} profile={profile} refCount={refCount} goto={goto} />}
           <div className="mtm__nav">
-            <button type="button" className="mtm__btn" disabled={step === 0} onClick={() => goto(step - 1)} data-testid="mtm-prev"><W s="made-to-measure.open">← Back</W></button>
+            <button data-w-view type="button" className="mtm__btn" disabled={step === 0} onClick={() => goto(step - 1)} data-testid="mtm-prev"><W s="made-to-measure.open">← Back</W></button>
             {step === STEPS.length - 1 ? (
               <button type="button" className="mtm__btn is-red" data-testid="mtm-finish" onClick={() => { void saver.flush().then(async () => { toast(`Saved to ${client.name}`); await onBack(); }); }}>
                 <W s="made-to-measure.open">Save &amp; back to clients</W>
               </button>
             ) : (
-              <button type="button" className="mtm__btn is-pri" onClick={() => goto(step + 1)} data-testid="mtm-next">Next: {STEPS[step + 1]?.label} →</button>
+              <button data-w-view type="button" className="mtm__btn is-pri" onClick={() => goto(step + 1)} data-testid="mtm-next">Next: {STEPS[step + 1]?.label} →</button>
             )}
           </div>
         </section>
@@ -536,7 +536,7 @@ function RefsStep({ client, onCount }: { client: Client; onCount: (n: number) =>
       <h2 className="mtm__h2"><W s="made-to-measure.refs">Reference images</W></h2>
       <p className="mtm__lead"><W s="made-to-measure.refs">Inspirations, silhouettes, fabric swatches. Upload your own or pull from your moodboards. Tap an image to preview it.</W></p>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
-        <button type="button" className="mtm__btn is-pri" onClick={() => setPicker(true)} data-testid="mtm-from-boards"><W s="made-to-measure.refs">+ From moodboards</W></button>
+        <button data-w-view type="button" className="mtm__btn is-pri" onClick={() => setPicker(true)} data-testid="mtm-from-boards"><W s="made-to-measure.refs">+ From moodboards</W></button>
       </div>
       <label className={`mtm__drop${over ? ' is-over' : ''}`}
         onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
@@ -634,8 +634,8 @@ function Picker({ client, refs, onClose, onChanged }: { client: Client; refs: Re
         <h3 className="mtm__md-title" id="mtm-picker-title"><W s="made-to-measure.picker">Add from moodboards</W></h3>
         <p className="mtm__sub">Tap images to add or remove them as references for {client.name}.</p>
         <div className="mtm__tabs" role="group" aria-label="Which pictures">
-          <button type="button" className={`mtm__fp${tab === 'tagged' ? ' is-on' : ''}`} aria-pressed={tab === 'tagged'} onClick={() => setTab('tagged')} data-testid="mtm-picker-tab" data-tab="tagged">Tagged to {client.name} ({tagged.length})</button>
-          <button type="button" className={`mtm__fp${tab === 'all' ? ' is-on' : ''}`} aria-pressed={tab === 'all'} onClick={() => setTab('all')} data-testid="mtm-picker-tab" data-tab="all">All boards ({all.length})</button>
+          <button data-w-view type="button" className={`mtm__fp${tab === 'tagged' ? ' is-on' : ''}`} aria-pressed={tab === 'tagged'} onClick={() => setTab('tagged')} data-testid="mtm-picker-tab" data-tab="tagged">Tagged to {client.name} ({tagged.length})</button>
+          <button data-w-view type="button" className={`mtm__fp${tab === 'all' ? ' is-on' : ''}`} aria-pressed={tab === 'all'} onClick={() => setTab('all')} data-testid="mtm-picker-tab" data-tab="all">All boards ({all.length})</button>
         </div>
         {items === null ? <p className="mtm__muted" aria-live="polite">Reading the boards…</p> : list.length === 0 ? (
           <p className="mtm__muted" data-testid="mtm-picker-empty">Nothing here yet. Tag board images to this character, or switch to All boards.</p>
@@ -654,7 +654,7 @@ function Picker({ client, refs, onClose, onChanged }: { client: Client; refs: Re
           </div>
         )}
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 18 }}>
-          <button type="button" className="mtm__btn is-pri" onClick={onClose} data-testid="mtm-picker-done"><W s="made-to-measure.picker">Done</W></button>
+          <button data-w-view type="button" className="mtm__btn is-pri" onClick={onClose} data-testid="mtm-picker-done"><W s="made-to-measure.picker">Done</W></button>
         </div>
       </div>
     </div>
@@ -769,8 +769,8 @@ function DesignStep({ profile, onChange, goto }: { profile: Profile; onChange: (
       <p className="mtm__gh"><W s="made-to-measure.design">Garments</W></p>
       <div className="mtm__chips">
         {g.length > 0 ? g.map((v) => <span key={v} className="mtm__tg is-big" style={pastel(v) as React.CSSProperties}>{v}</span>) : <span className="mtm__muted">None picked yet.</span>}
-        <button type="button" className="mtm__btn is-sm" onClick={() => goto(0)} data-testid="mtm-goto" data-step="top"><W s="made-to-measure.design">Choose top</W></button>
-        <button type="button" className="mtm__btn is-sm" onClick={() => goto(1)} data-testid="mtm-goto" data-step="bottom"><W s="made-to-measure.design">Choose bottom</W></button>
+        <button data-w-view type="button" className="mtm__btn is-sm" onClick={() => goto(0)} data-testid="mtm-goto" data-step="top"><W s="made-to-measure.design">Choose top</W></button>
+        <button data-w-view type="button" className="mtm__btn is-sm" onClick={() => goto(1)} data-testid="mtm-goto" data-step="bottom"><W s="made-to-measure.design">Choose bottom</W></button>
       </div>
       <span className="mtm__f" id="mtm-fit">Fit</span>
       <div className="mtm__chips" role="group" aria-labelledby="mtm-fit">
@@ -810,7 +810,7 @@ function ReviewStep({ client, profile, refCount, goto }: { client: Client; profi
   const u = profile.unit;
   const brief = [FITS.find((f) => f.k === d.fit)?.label ?? null, d.fabric, d.colour, d.scene].filter((x): x is string => x !== null && x !== '').join('  ·  ');
   const edit = (i: number, label: string): React.ReactElement => (
-    <button type="button" className="mtm__ed" aria-label={`Edit ${label}`} title={`Edit ${label}`} onClick={() => goto(i)} data-testid="mtm-edit-step" data-step={STEPS[i]?.id}>{PEN}</button>
+    <button data-w-view type="button" className="mtm__ed" aria-label={`Edit ${label}`} title={`Edit ${label}`} onClick={() => goto(i)} data-testid="mtm-edit-step" data-step={STEPS[i]?.id}>{PEN}</button>
   );
   const kvs = (part: Part): React.ReactElement[] => MEAS[part].map((m) => {
     const v = profile.measurements[part][m.k] ?? null;

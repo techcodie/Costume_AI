@@ -28,7 +28,7 @@ function FaqGlyph({ i, colour }: { i: number; colour: string }): React.ReactElem
 function ReadMore({ title, count, onOpen }: { title: string; count: number; onOpen: () => void }): React.ReactElement {
   const named = useWord('us.faq', title);
   return (
-    <button type="button" className="sv-fq-rm" onClick={onOpen} aria-label={`Read more about ${named}`} data-testid="about-faq-open">
+    <button data-w-view type="button" className="sv-fq-rm" onClick={onOpen} aria-label={`Read more about ${named}`} data-testid="about-faq-open">
       <b>+</b> Read more <em>{count} question{count === 1 ? '' : 's'}</em>
     </button>
   );
@@ -64,12 +64,12 @@ export function FaqCards({ phone }: { phone: string | null }): React.ReactElemen
               <div className="sv-fq-xh">
                 <span className="sv-fq-ic"><FaqGlyph i={i} colour={t.colour} /></span>
                 <div><h3><W s="us.faq">{t.title}</W></h3><small>{t.questions.length} QUESTION{t.questions.length === 1 ? '' : 'S'}</small></div>
-                <button type="button" className="sv-fq-cl" onClick={() => setOpenCard(null)} aria-label="Collapse" data-testid="about-faq-close">✕ Collapse</button>
+                <button data-w-view type="button" className="sv-fq-cl" onClick={() => setOpenCard(null)} aria-label="Collapse" data-testid="about-faq-close">✕ Collapse</button>
               </div>
               <div className="sv-fq-ql">
                 {t.questions.map((q, k) => (
                   <div key={q.q} className={`sv-fq-q${openCard === i && openQ === k ? ' sv-on' : ''}`} data-testid="about-faq-question" data-q={q.q} data-open={openCard === i && openQ === k}>
-                    <button type="button" aria-expanded={openCard === i && openQ === k} onClick={() => setOpenQ(openQ === k ? -1 : k)}><span><W s="us.faq.q">{q.q}</W></span><i>+</i></button>
+                    <button data-w-view type="button" aria-expanded={openCard === i && openQ === k} onClick={() => setOpenQ(openQ === k ? -1 : k)}><span><W s="us.faq.q">{q.q}</W></span><i>+</i></button>
                     <div className="sv-fq-a"><p data-testid="about-faq-answer">{q.phone === true ? getInTouch(phone) : <W s="us.faq.a">{q.a}</W>}</p></div>
                   </div>
                 ))}

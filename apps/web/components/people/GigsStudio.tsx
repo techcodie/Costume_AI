@@ -180,16 +180,16 @@ export function GigsStudio({ initialTab, startPosting, startOffering, me }: {
             ['talent', <W s="freelance-gigs.tabs">Offering services</W>, 'user'],
             ['mine', <W s="freelance-gigs.tabs">My gigs</W>, 'star'],
           ] as const).map(([k, label, icon]) => (
-            <button key={k} type="button" className={tab === k && pf === null ? 'sv-on' : undefined} aria-pressed={tab === k} data-k={k} onClick={() => switchTab(k)}
+            <button data-w-view key={k} type="button" className={tab === k && pf === null ? 'sv-on' : undefined} aria-pressed={tab === k} data-k={k} onClick={() => switchTab(k)}
               data-testid="s7-gigs-tab" data-tab={k}>
               <StudioIcon n={icon} s={14} sw={2.2} />{label}<em data-testid="s7-gigs-count">{board === null ? '' : counts[k]}</em>
             </button>
           ))}
         </div>
         <span className="sv-gg-sp" />
-        <button type="button" className="sv-x2-b" onClick={() => setOffering(true)} data-testid="s7-gigs-offer"><StudioIcon n="user" s={13} sw={2.2} /> <W s="freelance-gigs.head">Offer your services</W></button>
+        <button data-w-view type="button" className="sv-x2-b" onClick={() => setOffering(true)} data-testid="s7-gigs-offer"><StudioIcon n="user" s={13} sw={2.2} /> <W s="freelance-gigs.head">Offer your services</W></button>
         {board?.me.canPost === false ? null : (
-          <button type="button" className="sv-x2-b sv-gold" onClick={() => setPosting(true)} data-testid="s7-gigs-post"><StudioIcon n="plus" s={13} sw={2.4} /> <W s="freelance-gigs.head">Post a requirement</W></button>
+          <button data-w-view type="button" className="sv-x2-b sv-gold" onClick={() => setPosting(true)} data-testid="s7-gigs-post"><StudioIcon n="plus" s={13} sw={2.4} /> <W s="freelance-gigs.head">Post a requirement</W></button>
         )}
       </div>
       <Link className="sv-x sv-sp-x sv-a" href="/studio/my-space" data-testid="s7-gigs-close">✕ <W s="freelance-gigs.head">Close</W></Link>
@@ -230,7 +230,7 @@ export function GigsStudio({ initialTab, startPosting, startOffering, me }: {
             </div>
             <div className="sv-ld-nd sv-gg-rc">
               {['All', ...(board?.roles ?? [])].map((r) => (
-                <button key={r} type="button" className={role === r ? 'sv-on' : undefined} aria-pressed={role === r} onClick={() => setRole(r)} data-testid="s7-gigs-role" data-role={r}>{r}</button>
+                <button data-w-view key={r} type="button" className={role === r ? 'sv-on' : undefined} aria-pressed={role === r} onClick={() => setRole(r)} data-testid="s7-gigs-role" data-role={r}>{r}</button>
               ))}
             </div>
             {board !== null && shownCount === 0 ? (
@@ -322,8 +322,8 @@ export function JobCard({ g, saved, now, index, onSlide, onSave, onPortfolio, on
             <Stat a={t.label('city_l', 'City')} b={g.city ?? 'Not given'} ka="city_l" kb="city" />
             <Stat a={t.label('avail_l', 'Availability')} b={g.start ?? 'Not given'} ka="avail_l" kb="avail" />
             <div className="sv-tc-pf">
-              <b className="sv-gg-who" role="button" tabIndex={0} onClick={onPortfolio} onKeyDown={(e) => { if (e.key === 'Enter') onPortfolio(); }} data-part="org">{g.poster}</b>
-              <button type="button" onClick={onPortfolio} data-testid="s7-gig-portfolio" data-part="port">{t.label('port', 'View our portfolio')} {t.icon('port', <StudioIcon n="arrowr" s={11} sw={2.4} />)}</button>
+              <b data-w-view className="sv-gg-who" role="button" tabIndex={0} onClick={onPortfolio} onKeyDown={(e) => { if (e.key === 'Enter') onPortfolio(); }} data-part="org">{g.poster}</b>
+              <button data-w-view type="button" onClick={onPortfolio} data-testid="s7-gig-portfolio" data-part="port">{t.label('port', 'View our portfolio')} {t.icon('port', <StudioIcon n="arrowr" s={11} sw={2.4} />)}</button>
             </div>
           </div>
         </div>],
@@ -340,24 +340,24 @@ export function JobCard({ g, saved, now, index, onSlide, onSave, onPortfolio, on
         ['poster', <div key="poster" className="sv-tc-ps">
           <span className="sv-ld-av" style={{ background: avatarColour(g.poster) }}>{initialsOf(g.poster)}</span>
           <div>
-            <b className="sv-gg-who" role="button" tabIndex={0} title="View our portfolio" onClick={onPortfolio} onKeyDown={(e) => { if (e.key === 'Enter') onPortfolio(); }} data-part="pname">{g.poster}</b>
+            <b data-w-view className="sv-gg-who" role="button" tabIndex={0} title="View our portfolio" onClick={onPortfolio} onKeyDown={(e) => { if (e.key === 'Enter') onPortfolio(); }} data-part="pname">{g.poster}</b>
             <small data-part="pkind">{g.posterKind ?? 'Studio'} · {postedOf(g.publishedAt, now)}</small>
           </div>
           <button type="button" className={`sv-ld-sv${saved ? ' sv-on' : ''}`} aria-label="Save job" aria-pressed={saved} onClick={onSave} data-testid="s7-gig-save" data-part="save">{t.icon('save', <StudioIcon n="bookmark" s={16} sw={2} />)}</button>
         </div>],
         ['actions', g.mine ? (
           <div key="actions" className="sv-ld-ac">
-            <button type="button" className="sv-ld-wa" onClick={onMine} data-testid="s7-gig-applicants"><StudioIcon n="users" s={14} sw={2} /> {g.applicants ?? 0} applicant{g.applicants === 1 ? '' : 's'}</button>
-            <button type="button" className="sv-ld-ds" onClick={onMine}>Your requirement</button>
+            <button data-w-view type="button" className="sv-ld-wa" onClick={onMine} data-testid="s7-gig-applicants"><StudioIcon n="users" s={14} sw={2} /> {g.applicants ?? 0} applicant{g.applicants === 1 ? '' : 's'}</button>
+            <button data-w-view type="button" className="sv-ld-ds" onClick={onMine}>Your requirement</button>
           </div>
         ) : (
           <div key="actions" className="sv-ld-ac">
-            <button type="button" className="sv-ld-wa" disabled={wa === null} title={wa === null ? 'The poster gave no WhatsApp number' : undefined} onClick={() => onAct('wa')} data-testid="s7-gig-wa" data-part="wa">
+            <button data-w-view type="button" className="sv-ld-wa" disabled={wa === null} title={wa === null ? 'The poster gave no WhatsApp number' : undefined} onClick={() => onAct('wa')} data-testid="s7-gig-wa" data-part="wa">
               {t.icon('wa', <StudioIcon n="phone" s={14} sw={2} />)} {wa === null ? 'No WhatsApp given' : t.label('wa', 'Apply on WhatsApp')}
             </button>
             {g.myApplication !== null
               ? <button type="button" className="sv-ld-ds" disabled data-testid="s7-gig-applied">Applied · {APP_STATUS[g.myApplication] ?? g.myApplication}</button>
-              : <button type="button" className="sv-ld-ds" onClick={() => onAct('dash')} data-testid="s7-gig-dash" data-part="dash">{t.icon('dash', <StudioIcon n="send" s={13} sw={2} />)} {t.label('dash', 'Send to dashboard')}</button>}
+              : <button data-w-view type="button" className="sv-ld-ds" onClick={() => onAct('dash')} data-testid="s7-gig-dash" data-part="dash">{t.icon('dash', <StudioIcon n="send" s={13} sw={2} />)} {t.label('dash', 'Send to dashboard')}</button>}
           </div>
         )],
       ]} />
@@ -381,10 +381,10 @@ function TalentCard({ t, index, onSlide, onPortfolio, onAct }: { t: Talent; inde
           <Stat a="Rate" b={rateOf(t) ?? 'Not given'} />
           <Stat a="City" b={t.city ?? 'Not given'} />
           <div className="sv-tc-pf">
-            <b className="sv-gg-who" role="button" tabIndex={0} onClick={onPortfolio} onKeyDown={(e) => { if (e.key === 'Enter') onPortfolio(); }}>
+            <b data-w-view className="sv-gg-who" role="button" tabIndex={0} onClick={onPortfolio} onKeyDown={(e) => { if (e.key === 'Enter') onPortfolio(); }}>
               {t.name}{t.kycVerified ? <i title="KYC verified"><StudioIcon n="check" s={9} sw={3.4} /></i> : null}
             </b>
-            <button type="button" onClick={onPortfolio} data-testid="s7-talent-portfolio"><W s="freelance-gigs.talent">View my portfolio</W> <StudioIcon n="arrowr" s={11} sw={2.4} /></button>
+            <button data-w-view type="button" onClick={onPortfolio} data-testid="s7-talent-portfolio"><W s="freelance-gigs.talent">View my portfolio</W> <StudioIcon n="arrowr" s={11} sw={2.4} /></button>
           </div>
         </div>
       </div>
@@ -396,10 +396,10 @@ function TalentCard({ t, index, onSlide, onPortfolio, onAct }: { t: Talent; inde
           <div className="sv-ld-ac"><Link className="sv-ld-ds" href="/graphic-designers" data-testid="s7-talent-edit"><W s="freelance-gigs.talent">Edit your portfolio</W></Link></div>
         ) : (
           <div className="sv-ld-ac">
-            <button type="button" className="sv-ld-wa" disabled={wa === null} title={wa === null ? 'No WhatsApp number shown' : undefined} onClick={() => onAct('wa')} data-testid="s7-talent-wa">
+            <button data-w-view type="button" className="sv-ld-wa" disabled={wa === null} title={wa === null ? 'No WhatsApp number shown' : undefined} onClick={() => onAct('wa')} data-testid="s7-talent-wa">
               <StudioIcon n="phone" s={14} sw={2} /> {wa === null ? 'No WhatsApp shown' : <W s="freelance-gigs.talent">Hire on WhatsApp</W>}
             </button>
-            <button type="button" className="sv-ld-ds" onClick={() => onAct('dash')} data-testid="s7-talent-dash"><StudioIcon n="send" s={13} sw={2} /> <W s="freelance-gigs.actions">Send to dashboard</W></button>
+            <button data-w-view type="button" className="sv-ld-ds" onClick={() => onAct('dash')} data-testid="s7-talent-dash"><StudioIcon n="send" s={13} sw={2} /> <W s="freelance-gigs.actions">Send to dashboard</W></button>
           </div>
         )}
       </div>
@@ -434,7 +434,7 @@ function MyCard({ g, now, index, onSlide, onApplicants, onClose }: { g: MyGig; n
         </div>
         <div className="sv-tc-ps"><div><small>Posted {postedOf(g.createdAt, now)}{g.publicId === null ? ' · not on the board' : ''}</small></div></div>
         <div className="sv-ld-ac">
-          <button type="button" className="sv-ld-wa" onClick={onApplicants} data-testid="s7-mygig-applicants">
+          <button data-w-view type="button" className="sv-ld-wa" onClick={onApplicants} data-testid="s7-mygig-applicants">
             <StudioIcon n="users" s={14} sw={2} /> {g.applications.length} applicant{g.applications.length === 1 ? '' : 's'}
           </button>
           {open ? <button type="button" className="sv-ld-ds" onClick={onClose} data-testid="s7-mygig-close"><W s="freelance-gigs.mine">Close job</W></button> : null}
@@ -480,10 +480,10 @@ function X2Modal({ title, s, sub, ok, onOk, onClose, busy = false, wide = false,
   return (
     <div className="sv-x2-ov" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} data-testid={testid}>
       <div className={`sv-x2-md${wide ? ' sv-wide' : ''}`} role="dialog" aria-modal="true" aria-label={s === undefined ? title : word(s, title)}>
-        <header><div><h3>{s === undefined ? title : <W s={s}>{title}</W>}</h3>{sub === undefined ? null : <p>{sub}</p>}</div><button type="button" aria-label="Close" onClick={onClose}>✕</button></header>
+        <header><div><h3>{s === undefined ? title : <W s={s}>{title}</W>}</h3>{sub === undefined ? null : <p>{sub}</p>}</div><button data-w-view type="button" aria-label="Close" onClick={onClose}>✕</button></header>
         <div className="sv-x2-mb">{children}</div>
         <footer>
-          <button type="button" className="sv-x2-b sv-g" onClick={onClose}>{ok === null ? 'Close' : 'Cancel'}</button>
+          <button data-w-view type="button" className="sv-x2-b sv-g" onClick={onClose}>{ok === null ? 'Close' : 'Cancel'}</button>
           {ok === null ? null : <button type="button" className="sv-x2-b" disabled={busy} onClick={onOk} data-testid={`${testid}-ok`}>{ok}</button>}
         </footer>
       </div>
@@ -530,8 +530,8 @@ function ActDialog({ act, me, onClose, onDone }: { act: Act; me: { name: string 
       ok={via === 'wa' ? 'Open WhatsApp' : 'Send to dashboard'} onOk={() => { void send(); }} onClose={onClose} busy={busy} testid="s7-gig-act">
       <div className="sv-x2-fl"><label>Send via</label>
         <div className="sv-x2-sg">
-          <button type="button" className={via === 'wa' ? 'sv-on' : undefined} disabled={!waOk} onClick={() => setVia('wa')} data-testid="s7-act-via" data-via="wa"><StudioIcon n="phone" s={13} sw={2} /> WhatsApp</button>
-          <button type="button" className={via === 'dash' ? 'sv-on' : undefined} onClick={() => setVia('dash')} data-testid="s7-act-via" data-via="dash"><StudioIcon n="send" s={13} sw={2} /> Dashboard</button>
+          <button data-w-view type="button" className={via === 'wa' ? 'sv-on' : undefined} disabled={!waOk} onClick={() => setVia('wa')} data-testid="s7-act-via" data-via="wa"><StudioIcon n="phone" s={13} sw={2} /> WhatsApp</button>
+          <button data-w-view type="button" className={via === 'dash' ? 'sv-on' : undefined} onClick={() => setVia('dash')} data-testid="s7-act-via" data-via="dash"><StudioIcon n="send" s={13} sw={2} /> Dashboard</button>
         </div>
       </div>
       <div className="sv-x2-fl"><label>From and to</label><p className="s7-x2-p">{first} (you) → {who}</p></div>
@@ -803,8 +803,8 @@ function GigPortfolio({ pf, board, onClose, onAct }: { pf: Portfolio; board: Boa
       </ul>
       {mine ? null : (
         <div className="sv-pf-ac">
-          <button type="button" disabled={whatsappLink(wa, '') === null} onClick={() => act('wa')}><StudioIcon n="phone" s={13} sw={2} /> {T ? 'Hire' : 'Apply'} on WhatsApp</button>
-          <button type="button" onClick={() => act('dash')}><StudioIcon n="send" s={12} sw={2} /> <W s="freelance-gigs.actions">Send to dashboard</W></button>
+          <button data-w-view type="button" disabled={whatsappLink(wa, '') === null} onClick={() => act('wa')}><StudioIcon n="phone" s={13} sw={2} /> {T ? 'Hire' : 'Apply'} on WhatsApp</button>
+          <button data-w-view type="button" onClick={() => act('dash')}><StudioIcon n="send" s={12} sw={2} /> <W s="freelance-gigs.actions">Send to dashboard</W></button>
         </div>
       )}
       {T ? (
@@ -821,13 +821,13 @@ function GigPortfolio({ pf, board, onClose, onAct }: { pf: Portfolio; board: Boa
       <div className="sv-pf-top">
         <div><small>{T ? <W s="freelance-gigs.portfolio">PORTFOLIO</W> : <W s="freelance-gigs.portfolio">PRODUCTION HOUSE PORTFOLIO</W>}</small><h3>{name}</h3></div>
         <div className="sv-pf-nv">
-          <button type="button" className={spread === 0 ? 'sv-on' : undefined} onClick={() => setSpread(0)}><W s="freelance-gigs.portfolio">Pages 1 to 2</W></button>
-          <button type="button" className={spread === 1 ? 'sv-on' : undefined} onClick={() => setSpread(1)}><W s="freelance-gigs.portfolio">Pages 3 to 4</W></button>
-          <button type="button" className="sv-pf-x" onClick={onClose} data-testid="s7-portfolio-close"><StudioIcon n="close" s={13} sw={2.2} /> <W s="freelance-gigs.portfolio">Close</W></button>
+          <button data-w-view type="button" className={spread === 0 ? 'sv-on' : undefined} onClick={() => setSpread(0)}><W s="freelance-gigs.portfolio">Pages 1 to 2</W></button>
+          <button data-w-view type="button" className={spread === 1 ? 'sv-on' : undefined} onClick={() => setSpread(1)}><W s="freelance-gigs.portfolio">Pages 3 to 4</W></button>
+          <button data-w-view type="button" className="sv-pf-x" onClick={onClose} data-testid="s7-portfolio-close"><StudioIcon n="close" s={13} sw={2.2} /> <W s="freelance-gigs.portfolio">Close</W></button>
         </div>
       </div>
       <div className="sv-pf-bk" data-sp={spread}>{spread === 0 ? <>{page1}{page2}</> : <>{page3}{page4}</>}</div>
-      <div className="sv-pf-dots"><button type="button" onClick={() => setSpread(1 - spread)} aria-label="Turn page">{spread === 1 ? <>‹ <W s="freelance-gigs.portfolio">Previous spread</W></> : <><W s="freelance-gigs.portfolio">Next spread</W> ›</>}</button></div>
+      <div className="sv-pf-dots"><button data-w-view type="button" onClick={() => setSpread(1 - spread)} aria-label="Turn page">{spread === 1 ? <>‹ <W s="freelance-gigs.portfolio">Previous spread</W></> : <><W s="freelance-gigs.portfolio">Next spread</W> ›</>}</button></div>
 
     </div>
   );

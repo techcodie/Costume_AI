@@ -119,14 +119,14 @@ export function CompareBar({ picked, onRemove, onClear, onOpen }: {
         {picked.map((v) => (
           <li key={v.id} data-vendor={v.id}>
             {v.name}
-            <button type="button" className="trq__unfilter" onClick={() => onRemove(v.id)}>
+            <button data-w-view type="button" className="trq__unfilter" onClick={() => onRemove(v.id)}>
               <span aria-hidden="true">×</span><span className="visually-hidden">Stop comparing {v.name}</span>
             </button>
           </li>
         ))}
       </ul>
-      <button type="button" className="button button--ghost button--sm" data-testid="compare-clear" onClick={onClear}><W s="tailor-network.compare">Clear</W></button>
-      <button type="button" className="button button--sm" data-testid="compare-open" disabled={picked.length < 2} onClick={onOpen}>
+      <button data-w-view type="button" className="button button--ghost button--sm" data-testid="compare-clear" onClick={onClear}><W s="tailor-network.compare">Clear</W></button>
+      <button data-w-view type="button" className="button button--sm" data-testid="compare-open" disabled={picked.length < 2} onClick={onOpen}>
         {picked.length < 2 ? 'Pick one more to compare' : <W s="tailor-network.compare">Compare side by side →</W>}
       </button>
     </div>
@@ -168,7 +168,7 @@ export function CompareDialog({ vendors, covers, onClose }: {
         <div className="tlib__compare-head">
           <h3 id="compare-title"><W s="tailor-network.side">Side by side</W></h3>
           <p className="tsend__hint"><W s="tailor-network.side">Your team&rsquo;s own figures from orders and reviews, and each workshop&rsquo;s catalogue as recorded.</W></p>
-          <button ref={close} type="button" className="tcat__lb-close" data-testid="compare-close" onClick={onClose}>
+          <button data-w-view ref={close} type="button" className="tcat__lb-close" data-testid="compare-close" onClick={onClose}>
             <span aria-hidden="true">×</span><span className="visually-hidden">Close</span>
           </button>
         </div>
