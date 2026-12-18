@@ -26,7 +26,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { HOUR_PHASES, type Dossier, type HourPhase, type ReviewRecipient } from '../../lib/fashion-law/contract';
+import { HOUR_PHASES, LAW_TEXT_MAX, type Dossier, type HourPhase, type ReviewRecipient } from '../../lib/fashion-law/contract';
 import { DOSSIER_STEPS, DOSSIER_VIEW_LABELS, LAW_ARTICLES } from '../../lib/fashion-law/design-data';
 import { checks, dossierDoc, formatDate, readinessPercent, routes, rupee, sumCost, sumHours, type LawDoc } from '../../lib/fashion-law/docs';
 import {
@@ -259,7 +259,7 @@ function MatterStep({ draft, edit, nameRef, attach, attaching }: {
       <p className="fl-hint"><W s="fashion-law.file.matter">Start here. A matter is the subject you are working on: a collection, a print, a client piece. It travels with your dossier and shows up as a chip when you ask the library a question.</W></p>
       <div className="fl-f2">
         <label><W s="fashion-law.file.matter">Subject name</W>
-          <input ref={nameRef} value={M.name} placeholder={word('fashion-law.file.matter', 'e.g. Festive 2027 marigold kurta')} data-testid="fl-m-name"
+          <input ref={nameRef} value={M.name} maxLength={LAW_TEXT_MAX.matter.name} placeholder={word('fashion-law.file.matter', 'e.g. Festive 2027 marigold kurta')} data-testid="fl-m-name"
             onChange={(ev) => set({ name: ev.target.value })} />
         </label>
         <label><W s="fashion-law.file.matter">Date</W>
@@ -267,11 +267,11 @@ function MatterStep({ draft, edit, nameRef, attach, attaching }: {
         </label>
       </div>
       <label><W s="fashion-law.file.matter">Event or collection</W>
-        <input value={M.event} placeholder={word('fashion-law.file.matter', 'e.g. Lakme Fashion Week showcase, buyer meeting')} data-testid="fl-m-event"
+        <input value={M.event} maxLength={LAW_TEXT_MAX.matter.event} placeholder={word('fashion-law.file.matter', 'e.g. Lakme Fashion Week showcase, buyer meeting')} data-testid="fl-m-event"
           onChange={(ev) => set({ event: ev.target.value })} />
       </label>
       <label><W s="fashion-law.file.matter">Notes</W>
-        <textarea rows={3} value={M.notes} placeholder={word('fashion-law.file.matter', 'What do you want to find out or protect?')} data-testid="fl-m-notes"
+        <textarea rows={3} value={M.notes} maxLength={LAW_TEXT_MAX.matter.notes} placeholder={word('fashion-law.file.matter', 'What do you want to find out or protect?')} data-testid="fl-m-notes"
           onChange={(ev) => set({ notes: ev.target.value })} />
       </label>
       <div className="fl-fl">
@@ -310,14 +310,14 @@ function BasicsStep({ draft, edit }: { draft: EditDossier; edit: Edit }): React.
     <>
       <div className="fl-f2">
         <label><W s="fashion-law.file.basics">Design title</W>
-          <input value={draft.title} placeholder={word('fashion-law.file.basics', 'e.g. Marigold block-print kurta')} data-testid="fl-d-title" onChange={set('title')} />
+          <input value={draft.title} maxLength={LAW_TEXT_MAX.dossier.title} placeholder={word('fashion-law.file.basics', 'e.g. Marigold block-print kurta')} data-testid="fl-d-title" onChange={set('title')} />
         </label>
         <label><W s="fashion-law.file.basics">Applicant (person or company)</W>
-          <input value={draft.applicant} placeholder={word('fashion-law.file.basics', 'Who will own the registration')} data-testid="fl-d-applicant" onChange={set('applicant')} />
+          <input value={draft.applicant} maxLength={LAW_TEXT_MAX.dossier.applicant} placeholder={word('fashion-law.file.basics', 'Who will own the registration')} data-testid="fl-d-applicant" onChange={set('applicant')} />
         </label>
       </div>
       <label><W s="fashion-law.file.basics">Creator or creators</W>
-        <input value={draft.creators} placeholder={word('fashion-law.file.basics', 'Names of everyone who designed it')} data-testid="fl-d-creators" onChange={set('creators')} />
+        <input value={draft.creators} maxLength={LAW_TEXT_MAX.dossier.creators} placeholder={word('fashion-law.file.basics', 'Names of everyone who designed it')} data-testid="fl-d-creators" onChange={set('creators')} />
       </label>
       <div className="fl-f2">
         <label><W s="fashion-law.file.basics">Article</W>
@@ -344,12 +344,12 @@ function BasicsStep({ draft, edit }: { draft: EditDossier; edit: Edit }): React.
           <input type="date" value={draft.disclosed} data-testid="fl-d-disclosed" onChange={set('disclosed')} />
         </label>
         <label><W s="fashion-law.file.basics">Where it was shown</W>
-          <input value={draft.venue} placeholder={word('fashion-law.file.basics', 'Instagram, fashion week, buyer')} data-testid="fl-d-venue" onChange={set('venue')} />
+          <input value={draft.venue} maxLength={LAW_TEXT_MAX.dossier.venue} placeholder={word('fashion-law.file.basics', 'Instagram, fashion week, buyer')} data-testid="fl-d-venue" onChange={set('venue')} />
         </label>
       </div>
       <div className="fl-f2">
         <label><W s="fashion-law.file.basics">Planned volume (pieces)</W>
-          <input inputMode="numeric" value={draft.volume} placeholder={word('fashion-law.file.basics', 'e.g. 500')} data-testid="fl-d-volume" onChange={set('volume')} />
+          <input inputMode="numeric" value={draft.volume} maxLength={LAW_TEXT_MAX.dossier.volume} placeholder={word('fashion-law.file.basics', 'e.g. 500')} data-testid="fl-d-volume" onChange={set('volume')} />
         </label>
         <label className="fl-chk">
           <input type="checkbox" checked={draft.logo} data-testid="fl-d-logo" onChange={(ev) => { const v = ev.target.checked; edit((e) => ({ ...e, logo: v })); }} />
@@ -378,7 +378,7 @@ function ImagesStep({ draft, edit, addViews, adding }: {
               onChange={(ev) => { const label = ev.target.value; edit((e) => changeView(e, v.rid, { label })); }}>
               {DOSSIER_VIEW_LABELS.map((l) => <option key={l} value={l}>{l}</option>)}
             </select>
-            <input value={v.cap} placeholder={word('fashion-law.file.images', 'Caption (optional)')} aria-label={word('fashion-law.file.images', 'Caption')}
+            <input value={v.cap} maxLength={LAW_TEXT_MAX.caption} placeholder={word('fashion-law.file.images', 'Caption (optional)')} aria-label={word('fashion-law.file.images', 'Caption')}
               data-testid="fl-view-cap" onChange={(ev) => { const cap = ev.target.value; edit((e) => changeView(e, v.rid, { cap })); }} />
             <button type="button" className="fl-rm" aria-label={word('fashion-law.file.images', 'Remove image')} data-testid="fl-view-remove"
               onClick={() => edit((e) => withoutView(e, v.rid))}>
@@ -410,15 +410,15 @@ function ConceptStep({ draft, edit }: { draft: EditDossier; edit: Edit }): React
   return (
     <>
       <label><W s="fashion-law.file.concept">The concept behind the design</W>
-        <textarea rows={5} value={draft.story} data-testid="fl-d-story" onChange={set('story')}
+        <textarea rows={5} value={draft.story} maxLength={LAW_TEXT_MAX.dossier.story} data-testid="fl-d-story" onChange={set('story')}
           placeholder={word('fashion-law.file.concept', 'Where did the idea come from? Which craft, place, story or reference? What problem does it solve for the wearer?')} />
       </label>
       <label><W s="fashion-law.file.concept">Statement of novelty</W> <small><W s="fashion-law.file.concept">what is new about it, in one or two sentences</W></small>
-        <textarea rows={3} value={draft.novel} data-testid="fl-d-novel" onChange={set('novel')}
+        <textarea rows={3} value={draft.novel} maxLength={LAW_TEXT_MAX.dossier.novel} data-testid="fl-d-novel" onChange={set('novel')}
           placeholder={word('fashion-law.file.concept', 'e.g. A four-colour marigold block print with an asymmetric border that wraps from the hem to the left shoulder.')} />
       </label>
       <label><W s="fashion-law.file.concept">Intended wearer or use</W>
-        <input value={draft.wearer} placeholder={word('fashion-law.file.concept', 'e.g. Festive wear for women, size XS to 3XL')} data-testid="fl-d-wearer" onChange={set('wearer')} />
+        <input value={draft.wearer} maxLength={LAW_TEXT_MAX.dossier.wearer} placeholder={word('fashion-law.file.concept', 'e.g. Festive wear for women, size XS to 3XL')} data-testid="fl-d-wearer" onChange={set('wearer')} />
       </label>
     </>
   );
@@ -445,7 +445,7 @@ function RecordStep({ draft, edit }: { draft: EditDossier; edit: Edit }): React.
           <div className="fl-hrs">
             {HOUR_PHASES.map((phase) => (
               <label key={phase}>{phase}
-                <input inputMode="decimal" value={draft.hours[phase]} placeholder="0" data-testid="fl-hours" data-phase={phase}
+                <input inputMode="decimal" value={draft.hours[phase]} maxLength={LAW_TEXT_MAX.hours} placeholder="0" data-testid="fl-hours" data-phase={phase}
                   onChange={(ev) => setHours(phase, ev.target.value)} />
               </label>
             ))}
@@ -456,10 +456,10 @@ function RecordStep({ draft, edit }: { draft: EditDossier; edit: Edit }): React.
           <h4 className="fl-sh4"><W s="fashion-law.file.record">Materials</W></h4>
           {draft.mats.map((x) => (
             <div key={x.rid} className="fl-mrw" data-testid="fl-mat" data-row={x.rid}>
-              <input value={x.m} placeholder={word('fashion-law.file.record', 'Material')} aria-label={word('fashion-law.file.record', 'Material')} data-testid="fl-mat-m" onChange={setMat(x.rid, 'm')} />
-              <input value={x.s} placeholder={word('fashion-law.file.record', 'Supplier')} aria-label={word('fashion-law.file.record', 'Supplier')} data-testid="fl-mat-s" onChange={setMat(x.rid, 's')} />
-              <input value={x.q} placeholder={word('fashion-law.file.record', 'Qty')} aria-label={word('fashion-law.file.record', 'Quantity')} data-testid="fl-mat-q" onChange={setMat(x.rid, 'q')} />
-              <input value={x.c} inputMode="decimal" placeholder={word('fashion-law.file.record', 'Cost ₹')} aria-label={word('fashion-law.file.record', 'Cost')} data-testid="fl-mat-c" onChange={setMat(x.rid, 'c')} />
+              <input value={x.m} maxLength={LAW_TEXT_MAX.material.m} placeholder={word('fashion-law.file.record', 'Material')} aria-label={word('fashion-law.file.record', 'Material')} data-testid="fl-mat-m" onChange={setMat(x.rid, 'm')} />
+              <input value={x.s} maxLength={LAW_TEXT_MAX.material.s} placeholder={word('fashion-law.file.record', 'Supplier')} aria-label={word('fashion-law.file.record', 'Supplier')} data-testid="fl-mat-s" onChange={setMat(x.rid, 's')} />
+              <input value={x.q} maxLength={LAW_TEXT_MAX.material.q} placeholder={word('fashion-law.file.record', 'Qty')} aria-label={word('fashion-law.file.record', 'Quantity')} data-testid="fl-mat-q" onChange={setMat(x.rid, 'q')} />
+              <input value={x.c} inputMode="decimal" maxLength={LAW_TEXT_MAX.material.c} placeholder={word('fashion-law.file.record', 'Cost ₹')} aria-label={word('fashion-law.file.record', 'Cost')} data-testid="fl-mat-c" onChange={setMat(x.rid, 'c')} />
               <button type="button" className="fl-rm2" aria-label={word('fashion-law.file.record', 'Remove row')} data-testid="fl-mat-remove"
                 onClick={() => edit((e) => withoutMaterial(e, x.rid, mint))}>
                 <LawIcon n="x" s={13} w={2.4} />
@@ -475,10 +475,10 @@ function RecordStep({ draft, edit }: { draft: EditDossier; edit: Edit }): React.
       </div>
       <div className="fl-f2">
         <label><W s="fashion-law.file.record">Tools and methods</W>
-          <input value={draft.tools} placeholder={word('fashion-law.file.record', 'Hand block printing, pleating machine, CLO')} data-testid="fl-d-tools" onChange={setText('tools')} />
+          <input value={draft.tools} maxLength={LAW_TEXT_MAX.dossier.tools} placeholder={word('fashion-law.file.record', 'Hand block printing, pleating machine, CLO')} data-testid="fl-d-tools" onChange={setText('tools')} />
         </label>
         <label><W s="fashion-law.file.record">Team and roles</W>
-          <input value={draft.team} placeholder={word('fashion-law.file.record', 'Who did what')} data-testid="fl-d-team" onChange={setText('team')} />
+          <input value={draft.team} maxLength={LAW_TEXT_MAX.dossier.team} placeholder={word('fashion-law.file.record', 'Who did what')} data-testid="fl-d-team" onChange={setText('team')} />
         </label>
       </div>
       <h4 className="fl-sh4"><W s="fashion-law.file.record">Dated evidence</W></h4>
@@ -488,7 +488,7 @@ function RecordStep({ draft, edit }: { draft: EditDossier; edit: Edit }): React.
           <div key={x.rid} className="fl-lrw" data-testid="fl-log" data-row={x.rid}>
             <input type="date" value={x.d} aria-label={word('fashion-law.file.record', 'Date')} data-testid="fl-log-d"
               onChange={(ev) => { const d = ev.target.value; edit((e) => changeLogLine(e, x.rid, { d })); }} />
-            <input value={x.t} placeholder={word('fashion-law.file.record', 'What happened')} aria-label={word('fashion-law.file.record', 'What happened')} data-testid="fl-log-t"
+            <input value={x.t} maxLength={LAW_TEXT_MAX.logLine} placeholder={word('fashion-law.file.record', 'What happened')} aria-label={word('fashion-law.file.record', 'What happened')} data-testid="fl-log-t"
               onChange={(ev) => { const t = ev.target.value; edit((e) => changeLogLine(e, x.rid, { t })); }} />
             <button type="button" className="fl-rm2" aria-label={word('fashion-law.file.record', 'Remove entry')} data-testid="fl-log-remove"
               onClick={() => edit((e) => withoutLogLine(e, x.rid, mint))}>

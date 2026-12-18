@@ -13,7 +13,7 @@ import { readFile } from 'node:fs/promises';
 
 import { expect, test, type APIRequestContext, type Download, type Locator, type Page } from '@playwright/test';
 
-import type { Dossier, LawStateRead, Review } from '../lib/fashion-law/contract';
+import { LAW_TEXT_MAX, type Dossier, type LawStateRead, type Review } from '../lib/fashion-law/contract';
 import { pageReady, seedOrg, useSession } from './fixtures';
 
 async function state(request: APIRequestContext): Promise<LawStateRead> {
@@ -430,6 +430,48 @@ test.describe('File a design', () => {
     await page.reload();
     await pageReady(page);
     await expect(page.getByTestId('fl-m-name')).toHaveValue('');
+  });
+
+  test('every field takes at most what the API keeps: a longer paste stops there, and that is what is stored', async ({ page }) => {
+    await openFile(page, 'fl-file-limits');
+    const limit = async (field: Locator, max: number): Promise<void> => { await expect(field).toHaveAttribute('maxlength', String(max)); };
+    const id = (testId: string): Locator => page.getByTestId(testId);
+
+    await limit(id('fl-m-name'), LAW_TEXT_MAX.matter.name);
+    await limit(id('fl-m-event'), LAW_TEXT_MAX.matter.event);
+    await limit(id('fl-m-notes'), LAW_TEXT_MAX.matter.notes);
+    // A paste longer than the field takes stops at the limit: what the page shows is what the API keeps.
+    await id('fl-m-notes').focus();
+    await page.keyboard.insertText('n'.repeat(LAW_TEXT_MAX.matter.notes + 50));
+    await expect(id('fl-m-notes')).toHaveValue('n'.repeat(LAW_TEXT_MAX.matter.notes));
+    await expect.poll(async () => (await state(page.request)).dossier.matter.notes.length).toBe(LAW_TEXT_MAX.matter.notes);
+
+    await goStep(page, 'Basics');
+    for (const [testId, max] of [['fl-d-title', LAW_TEXT_MAX.dossier.title], ['fl-d-applicant', LAW_TEXT_MAX.dossier.applicant],
+      ['fl-d-creators', LAW_TEXT_MAX.dossier.creators], ['fl-d-venue', LAW_TEXT_MAX.dossier.venue], ['fl-d-volume', LAW_TEXT_MAX.dossier.volume]] as const) {
+      await limit(id(testId), max);
+    }
+    await goStep(page, 'Images');
+    const sha = await addPicture(page, 'front.jpg', await jpeg(page, '#c0392b'));
+    await limit(page.locator(`[data-testid="fl-view"][data-sha="${sha}"]`).getByTestId('fl-view-cap'), LAW_TEXT_MAX.caption);
+    await goStep(page, 'Concept');
+    await limit(id('fl-d-story'), LAW_TEXT_MAX.dossier.story);
+    await limit(id('fl-d-novel'), LAW_TEXT_MAX.dossier.novel);
+    await limit(id('fl-d-wearer'), LAW_TEXT_MAX.dossier.wearer);
+    await goStep(page, 'Creation record');
+    for (const phase of ['Research', 'Sketching', 'Patternmaking', 'Sampling', 'Print or embroidery', 'Finishing']) {
+      await limit(page.locator(`[data-testid="fl-hours"][data-phase="${phase}"]`), LAW_TEXT_MAX.hours);
+    }
+    // One material row and one evidence line to start with, each its own row.
+    await expect(id('fl-mat')).toHaveCount(1);
+    for (const [testId, max] of [['fl-mat-m', LAW_TEXT_MAX.material.m], ['fl-mat-s', LAW_TEXT_MAX.material.s],
+      ['fl-mat-q', LAW_TEXT_MAX.material.q], ['fl-mat-c', LAW_TEXT_MAX.material.c]] as const) {
+      await limit(id(testId), max);
+    }
+    await expect(id('fl-log')).toHaveCount(1);
+    await limit(id('fl-log-t'), LAW_TEXT_MAX.logLine);
+    await limit(id('fl-d-tools'), LAW_TEXT_MAX.dossier.tools);
+    await limit(id('fl-d-team'), LAW_TEXT_MAX.dossier.team);
   });
 
   test('Send for review and Start a new design do nothing while the latest edit is not saved, and say so', async ({ page }) => {

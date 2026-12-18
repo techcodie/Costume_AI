@@ -13,7 +13,7 @@ import { readFile } from 'node:fs/promises';
 
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
-import type { LawStateRead } from '../lib/fashion-law/contract';
+import { LAW_TEXT_MAX, type LawStateRead } from '../lib/fashion-law/contract';
 import { COPIED_STEPS, RIGHTS_COMPARED, ROADMAPS } from '../lib/fashion-law/design-data';
 import { pageReady, seedOrg, useSession } from './fixtures';
 
@@ -184,6 +184,13 @@ test('the notice, typed word by word into several fields, is kept, survives a re
   await expect(notice.getByLabel('Your name or company', { exact: true })).toHaveValue(typed.me);
   await expect(notice.getByLabel('Copier name or company')).toHaveValue(typed.them);
   await expect(notice.getByLabel('Your product')).toHaveValue(typed.product);
+  // Each field takes at most what the API keeps of it, so nothing typed is cut after "Saved".
+  for (const [label, max] of [['Copier name or company', LAW_TEXT_MAX.letter.them], ['Your product', LAW_TEXT_MAX.letter.product],
+    ['Link to the copied product', LAW_TEXT_MAX.letter.url], ['Registration number', LAW_TEXT_MAX.letter.regno],
+    ['Days to respond', LAW_TEXT_MAX.letter.days]] as const) {
+    await expect(notice.getByLabel(label), label).toHaveAttribute('maxlength', String(max));
+  }
+  await expect(notice.getByLabel('Your name or company', { exact: true })).toHaveAttribute('maxlength', String(LAW_TEXT_MAX.letter.me));
 
   const want = { ...typed, url: '', right: 'rd', created: '2026-03-14', first: '' };
   await expect.poll(async () => (await state(page.request)).letter, { timeout: 10_000 }).toEqual(want);

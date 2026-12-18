@@ -110,6 +110,24 @@ export interface AskAnswer {
 
 /* ── what a person keeps ─────────────────────────────────────────────────── */
 
+/**
+ * The most characters the API keeps of each piece of words (apps/api/src/fashion-law/drafts.ts TEXT_MAX, which cuts
+ * the rest without a word). Every field that types into one has it as its maxLength, so nothing typed or pasted is
+ * longer than what is kept: a field that took more would say "Saved" and lose its tail on the next read. A unit
+ * test holds this to the API's, limit for limit. maxLength counts UTF-16 units and the API code points, so a field
+ * never takes more than is kept.
+ */
+export const LAW_TEXT_MAX = {
+  matter: { name: 200, event: 200, notes: 4000 },
+  file: { name: 200, type: 100 },
+  dossier: { title: 200, applicant: 200, creators: 400, venue: 200, volume: 40, story: 4000, novel: 4000, wearer: 400, tools: 1000, team: 1000 },
+  hours: 12,
+  caption: 300,
+  material: { m: 200, s: 200, q: 60, c: 60 },
+  logLine: 1000,
+  letter: { me: 200, them: 200, product: 300, url: 500, regno: 100, days: 4 },
+} as const;
+
 export interface MatterFile {
   /** The file's name as it was attached. Only the name is kept, and a small picture for an image. */
   readonly n: string;
