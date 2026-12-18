@@ -89,6 +89,37 @@ describe('Projects and Notepad', () => {
     expect(p.projects).toEqual([expect.objectContaining({ title: 'Saffron Lane', house: 'Maya Studio', stage: 'Pre-production' })]);
   });
 
+  it('a production’s detail opens, with each character’s first scene of the current script', async () => {
+    // 0172 read characters.first_scene_id, dropped by 0033, so every detail answered 500 (0231).
+    const script = async (sha: string, age: string) => (await owner<{ id: string }[]>`insert into scripts (org_id, project_id, sha256, source_format, parser_version, created_at)
+      values (${STUDIO}, ${PROJECT}, ${sha}, 'fountain', 'test', now() - ${age}::interval) returning id`)[0]?.id ?? '';
+    const older = await script('a'.repeat(64), '1 day');
+    const current = await script('b'.repeat(64), '0 seconds');
+    const scene = async (scriptId: string, index: number, shown: string | null, location: string) => (await owner<{ id: string }[]>`insert into scenes
+      (org_id, project_id, script_id, scene_index, order_key, fingerprint, slug_fingerprint, slug_occurrence, slug, location_parts, body, boundary_rule_id, display_number)
+      values (${STUDIO}, ${PROJECT}, ${scriptId}, ${index}, ${index + 1}, ${`f-${scriptId}-${index}`}, ${`s-${index}`}, 0, ${`INT. ${location} - DAY`}, ${[location]}, '', 'test', ${shown})
+      returning id`)[0]?.id ?? '';
+    const oldFirst = await scene(older, 0, '1', 'WAR ROOM');
+    await scene(current, 0, '1', 'WAR ROOM');
+    const second = await scene(current, 1, '5A', 'ROOFTOP');
+    const character = async (name: string) => (await owner<{ id: string }[]>`insert into characters (org_id, project_id, normalized, canonical_name, scene_count)
+      values (${STUDIO}, ${PROJECT}, ${name.toLowerCase()}, ${name}, 1) returning id`)[0]?.id ?? '';
+    const vesna = await character('VESNA');
+    await character('ALEXEI');
+    for (const sceneId of [oldFirst, second]) {
+      await owner`insert into scene_characters (org_id, scene_id, character_id, cue, speaking, physically_present) values (${STUDIO}, ${sceneId}, ${vesna}, 'VESNA', true, true)`;
+    }
+    const r = await as('boss', 'GET', `/v1/admin/cms/projects/${PROJECT}`);
+    expect(r.statusCode).toBe(200);
+    const d = r.json() as { locations: number; characters: { n: string; first: string | null; firstIndex: number | null }[] };
+    expect(d.locations).toBe(2);
+    // The older script's scene 0 is not the current script's: VESNA first appears in the current one at 5A.
+    expect(d.characters).toEqual([
+      expect.objectContaining({ n: 'ALEXEI', first: null, firstIndex: null }),
+      expect.objectContaining({ n: 'VESNA', first: '5A', firstIndex: 1 }),
+    ]);
+  });
+
   it('Notepad usage counts notes and words, sends no note’s words, and his Set limit stops the next note', async () => {
     const note = async () => as('maya', 'POST', '/v1/notes', { title: 'Fitting', body: 'Bring the blue silk' });
     expect((await note()).statusCode).toBe(201);
