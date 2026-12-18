@@ -64,7 +64,9 @@ function GlobalSearch(): React.ReactElement {
     if (t.length < 2) { setHits(null); return undefined; }
     let live = true;
     const h = window.setTimeout(() => {
-      void getJson<{ hits: Hit[] }>(`/api/admin/cms/search?q=${encodeURIComponent(t)}`).then((l) => { if (live) setHits(l.state === 'ok' ? l.value.hits : []); });
+      /* The first 100 characters, which is all the API reads (cms.ts). A long paste sent whole made an address the
+         server refused outright (431), and the box showed no hits as if nothing matched. */
+      void getJson<{ hits: Hit[] }>(`/api/admin/cms/search?q=${encodeURIComponent(t.slice(0, 100))}`).then((l) => { if (live) setHits(l.state === 'ok' ? l.value.hits : []); });
     }, 180);
     return () => { live = false; window.clearTimeout(h); };
   }, [q]);

@@ -131,6 +131,21 @@ test('a person’s KYC document reaches the queue, and the verdict is what their
   }
 });
 
+test('the top bar search takes a long paste by its first 100 characters, which is all the API reads', async ({ page, context }) => {
+  /* 18 December: the whole paste went into the address, and past the server's header limit it was refused (431)
+     before the API saw it, so the box showed no hits as if nothing matched. */
+  const admin = await seedOrg('people-long-search');
+  await makeAdmin(admin);
+  await useSession(context, admin);
+  await page.goto('/admin/users');
+  await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
+  const answered = page.waitForResponse((r) => r.url().includes('/api/admin/cms/search'));
+  await page.getByTestId('cms-global-search').fill('Tara Menon wears a long coat. '.repeat(700));
+  const r = await answered;
+  expect(r.status(), await r.text()).toBe(200);
+  expect((new URL(r.url()).searchParams.get('q') ?? '').length).toBeLessThanOrEqual(100);
+});
+
 test('Add user opened before the plans are read offers every plan once they are, and starts on the first', async ({ page, context }) => {
   /* 18 December: the dialog was built at the click, so its Plan list was whatever the catalogue had answered by
      then. Opened first, it offered only "Student" for as long as it stayed open. The read is held here until the
