@@ -128,6 +128,9 @@ export const LAW_TEXT_MAX = {
   letter: { me: 200, them: 200, product: 300, url: 500, regno: 100, days: 4 },
 } as const;
 
+/** The most characters a review's note takes: the API refuses more (POST /v1/fashion-law/reviews), so the box stops there. */
+export const REVIEW_NOTE_MAX = 2000;
+
 export interface MatterFile {
   /** The file's name as it was attached. Only the name is kept, and a small picture for an image. */
   readonly n: string;

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { blankDossier, LAW_TEXT_MAX, type Dossier } from '../lib/fashion-law/contract';
+import { blankDossier, LAW_TEXT_MAX, REVIEW_NOTE_MAX, type Dossier } from '../lib/fashion-law/contract';
 import { DOSSIER_VIEW_LABELS } from '../lib/fashion-law/design-data';
 import {
   changeLogLine, changeMaterial, changeView, DOSSIER_LIMITS, editable, nextViewLabel, rowIdMinter, stored, withFile,
@@ -154,5 +154,14 @@ describe('the most characters a field takes', () => {
     const limits = new Map(leaves(LAW_TEXT_MAX));
     for (const path of named) expect(limits.get(path), path).toEqual(expect.any(Number));
     expect(new Set(named)).toEqual(new Set(limits.keys()));
+  });
+});
+
+describe('a review’s note', () => {
+  it('stops at the most the API takes (a longer note is refused whole when sent)', () => {
+    const route = readFileSync(join(__dirname, '../../api/src/routes/fashion-law.ts'), 'utf8');
+    const limit = /note\.length > (\d+)\) return reply\.code\(400\)/.exec(route)?.[1];
+    if (limit === undefined) throw new Error('apps/api/src/routes/fashion-law.ts no longer refuses a long review note as this test reads it');
+    expect(Number(limit)).toBe(REVIEW_NOTE_MAX);
   });
 });

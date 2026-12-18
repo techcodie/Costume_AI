@@ -26,7 +26,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { HOUR_PHASES, LAW_TEXT_MAX, type Dossier, type HourPhase, type ReviewRecipient } from '../../lib/fashion-law/contract';
+import { HOUR_PHASES, LAW_TEXT_MAX, REVIEW_NOTE_MAX, type Dossier, type HourPhase, type ReviewRecipient } from '../../lib/fashion-law/contract';
 import { DOSSIER_STEPS, DOSSIER_VIEW_LABELS, LAW_ARTICLES } from '../../lib/fashion-law/design-data';
 import { checks, dossierDoc, formatDate, nameOnly, readinessPercent, routes, rupee, sumCost, sumHours, type LawDoc } from '../../lib/fashion-law/docs';
 import {
@@ -672,7 +672,7 @@ function DossierStep({ draft, current, toMatterName, replace }: {
           ))}
         </div>
         <label><W s="fashion-law.file.send">Note to them</W>
-          <textarea rows={3} value={note} data-testid="fl-send-note" onChange={(ev) => setNote(ev.target.value)}
+          <textarea rows={3} value={note} maxLength={REVIEW_NOTE_MAX} data-testid="fl-send-note" onChange={(ev) => setNote(ev.target.value)}
             placeholder={word('fashion-law.file.send', 'What do you need? e.g. confirm the class, check novelty, draft the filing.')} />
         </label>
         <div className="fl-acts">
