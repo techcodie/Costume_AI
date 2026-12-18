@@ -22,7 +22,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { AskAnswer, IndexBook, Matter } from '../../lib/fashion-law/contract';
 import { LAW_BOOK_QUESTIONS, LAW_DEFAULT_QUESTIONS } from '../../lib/fashion-law/design-data';
-import { answerDoc, formatDate, sourceLookup } from '../../lib/fashion-law/docs';
+import { answerDoc, formatDate, nameOnly, sourceLookup } from '../../lib/fashion-law/docs';
 import type { LawExportFormat } from '../../lib/fashion-law/exporting';
 import { askLibrary } from '../../lib/fashion-law/reads';
 import { W, useWordOf } from '../site/Words';
@@ -186,11 +186,16 @@ export function LibraryAsk({ book, everyBook, onScope, question, onQuestion, mat
     }
   };
 
+  /** How many of a matter's files are listed by name only (lib/fashion-law/docs.ts NAME_ONLY), said beside the count. */
+  const namedOnly = (m: Matter): string => {
+    const n = m.files.filter(nameOnly).length;
+    return n === 0 ? '' : ` (${n} ${word('fashion-law.library.matter', 'listed by name only, not uploaded')})`;
+  };
   const matterLine = (m: Matter): string => [
     word('fashion-law.library.matter', 'Matter'),
     ...(m.date === '' ? [] : [formatDate(m.date)]),
     ...(m.event.trim() === '' ? [] : [m.event]),
-    ...(m.files.length === 0 ? [] : [`${m.files.length} ${m.files.length === 1 ? word('fashion-law.library.matter', 'file') : word('fashion-law.library.matter', 'files')}`]),
+    ...(m.files.length === 0 ? [] : [`${m.files.length} ${m.files.length === 1 ? word('fashion-law.library.matter', 'file') : word('fashion-law.library.matter', 'files')}${namedOnly(m)}`]),
   ].join(' · ');
 
   return (

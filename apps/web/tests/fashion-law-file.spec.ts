@@ -432,6 +432,26 @@ test.describe('File a design', () => {
     await expect(page.getByTestId('fl-m-name')).toHaveValue('');
   });
 
+  test('a file that is not a picture is listed by its name only, and its chip says so; a picture is uploaded', async ({ page }) => {
+    await openFile(page, 'fl-file-name-only');
+    await expect(page.getByTestId('fl-m-file-hint')).toHaveText('Only pictures are uploaded. Any other file is listed by its name only, so keep the file itself.');
+    const uploaded = page.waitForResponse((r) => r.url().endsWith('/api/fashion-law/images') && r.request().method() === 'POST');
+    await page.getByTestId('fl-m-file').setInputFiles([
+      { name: 'brief.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 a brief') },
+      { name: 'swatch.jpg', mimeType: 'image/jpeg', buffer: await jpeg(page, '#2e86c1') },
+    ]);
+    expect((await uploaded).status()).toBeLessThan(300);
+    const chips = page.getByTestId('fl-m-filechip');
+    await expect(chips).toHaveCount(2);
+    const pdf = page.locator('[data-testid="fl-m-filechip"][data-name-only="yes"]');
+    const picture = page.locator('[data-testid="fl-m-filechip"][data-name-only="no"]');
+    await expect(pdf).toHaveText(/brief\.pdf.*listed by name only, not uploaded/);
+    await expect(picture).toContainText('swatch.jpg');
+    await expect(picture).not.toContainText('listed by name only');
+    // What is stored says the same: the PDF has no picture, the image has one.
+    await expect.poll(async () => (await state(page.request)).dossier.matter.files.map((f) => [f.n, f.sha === null]).sort()).toEqual([['brief.pdf', true], ['swatch.jpg', false]]);
+  });
+
   test('every field takes at most what the API keeps: a longer paste stops there, and that is what is stored', async ({ page }) => {
     await openFile(page, 'fl-file-limits');
     const limit = async (field: Locator, max: number): Promise<void> => { await expect(field).toHaveAttribute('maxlength', String(max)); };

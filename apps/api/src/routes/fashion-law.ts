@@ -153,14 +153,22 @@ function sourceText({ chapter }: Located): string {
   return [chapter.summary, ...chapter.body, ...(chapter.points.length > 0 ? [`Key points: ${chapter.points.join(' ')}`] : [])].join('\n');
 }
 
+/**
+ * A matter's file listed by its name only — any file not a picture, or a picture that could not be made — has nothing
+ * uploaded, and says so wherever the files are listed (the page's lib/fashion-law/docs.ts NAME_ONLY, the same words).
+ */
+export const NAME_ONLY = 'listed by name only, not uploaded';
+
 /** One short line about the matter a question is asked about, as sir's prompt carried it. */
-function matterLine(m: Matter): string {
+export function matterLine(m: Matter): string {
   const notes = m.notes.trim().length > 300 ? `${m.notes.trim().slice(0, 300)}…` : m.notes.trim();
   return [
     `The question is about the matter "${m.name.trim()}"${m.date === '' ? '' : ` (${m.date})`}.`,
     ...(m.event.trim() === '' ? [] : [`Event: ${m.event.trim()}.`]),
     ...(notes === '' ? [] : [`Notes: ${notes}`]),
-    ...(m.files.length === 0 ? [] : [`Attached files: ${m.files.map((f) => f.n).filter((n) => n !== '').join(', ')}.`]),
+    ...(m.files.length === 0 ? [] : [
+      `Attached files: ${m.files.filter((f) => f.n !== '').map((f) => (f.sha === null ? `${f.n} (${NAME_ONLY})` : f.n)).join(', ')}.`,
+    ]),
   ].join(' ');
 }
 

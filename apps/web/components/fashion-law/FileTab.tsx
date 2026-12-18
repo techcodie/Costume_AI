@@ -28,7 +28,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { HOUR_PHASES, LAW_TEXT_MAX, type Dossier, type HourPhase, type ReviewRecipient } from '../../lib/fashion-law/contract';
 import { DOSSIER_STEPS, DOSSIER_VIEW_LABELS, LAW_ARTICLES } from '../../lib/fashion-law/design-data';
-import { checks, dossierDoc, formatDate, readinessPercent, routes, rupee, sumCost, sumHours, type LawDoc } from '../../lib/fashion-law/docs';
+import { checks, dossierDoc, formatDate, nameOnly, readinessPercent, routes, rupee, sumCost, sumHours, type LawDoc } from '../../lib/fashion-law/docs';
 import {
   changeLogLine, changeMaterial, changeView, DOSSIER_LIMITS, editable, rowIdMinter, stored, withFile, withLogLine, withMaterial,
   withoutFile, withoutLogLine, withoutMaterial, withoutView, withView, type EditDossier, type EditMatter, type RowId,
@@ -142,7 +142,10 @@ function FileDossier({ active }: { active: boolean }): React.ReactElement {
     if (intent.to === 'file' && intent.kind === 'new-matter') toMatterName();
   });
 
-  /** His matter upload: any file is listed by name, type and size; an image also gets a 320px picture. */
+  /**
+   * His matter upload: any file is listed by name, type and size; an image also gets a 320px picture. Only that picture
+   * is uploaded: every other file is listed by its name only, and says so wherever it is listed (docs.ts NAME_ONLY).
+   */
   const attach = async (ev: React.ChangeEvent<HTMLInputElement>): Promise<void> => {
     const files = Array.from(ev.target.files ?? []);
     ev.target.value = '';
@@ -282,9 +285,10 @@ function MatterStep({ draft, edit, nameRef, attach, attaching }: {
           <input className="fl-vh" type="file" multiple disabled={attaching} data-testid="fl-m-file" onChange={(ev) => void attach(ev)} />
         </label>
         {M.files.map((f) => (
-          <span key={f.rid} className="fl-fchip" data-testid="fl-m-filechip" data-sha={f.sha ?? ''}>
+          <span key={f.rid} className="fl-fchip" data-testid="fl-m-filechip" data-sha={f.sha ?? ''} data-name-only={nameOnly(f) ? 'yes' : 'no'}>
             {f.sha === null ? <LawIcon n="file" s={14} /> : <img src={lawImageSrc(f.sha)} alt="" />}
             {f.n}
+            {nameOnly(f) ? <small className="fl-fonly">(<W s="fashion-law.file.matter">listed by name only, not uploaded</W>)</small> : null}
             <button type="button" aria-label={`${word('fashion-law.file.matter', 'Remove')} ${f.n}`} data-testid="fl-m-fileremove"
               onClick={() => edit((e) => withoutFile(e, f.rid))}>
               <LawIcon n="x" s={11} w={2.6} />
@@ -292,6 +296,7 @@ function MatterStep({ draft, edit, nameRef, attach, attaching }: {
           </span>
         ))}
       </div>
+      <p className="fl-hint" data-testid="fl-m-file-hint"><W s="fashion-law.file.matter">Only pictures are uploaded. Any other file is listed by its name only, so keep the file itself.</W></p>
     </>
   );
 }

@@ -39,7 +39,7 @@ import { setFakeJsonPlan } from '@costume/llm';
 import { buildServer } from '../src/app.js';
 import { libraryAnswer, chapterOf, type Located } from '../src/fashion-law/library.js';
 import { PICTURE_NOT_HERE } from '../src/fashion-law/drafts.js';
-import { LAW_NOTES, lawModelConnected } from '../src/routes/fashion-law.js';
+import { LAW_NOTES, lawModelConnected, matterLine } from '../src/routes/fashion-law.js';
 import { createS3Storage } from '../src/storage.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import { TEST_STORAGE } from './s3-url.js';
@@ -355,6 +355,14 @@ describe('asking', () => {
       expect(r.statusCode, JSON.stringify(over)).toBe(400);
       expect((r.json() as { error: string }).error).toMatch(words);
     }
+  });
+
+  it('a matter’s file listed by its name only says so to the model, beside a picture that was uploaded', () => {
+    const line = matterLine({ id: randomUUID(), name: 'Monsoon edit', date: '', event: '', notes: '', files: [
+      { n: 'swatch.jpg', type: 'image/jpeg', size: 1, sha: 'a'.repeat(64), w: 10, h: 10 },
+      { n: 'brief.pdf', type: 'application/pdf', size: 1, sha: null, w: null, h: null },
+    ] });
+    expect(line).toContain('Attached files: swatch.jpg, brief.pdf (listed by name only, not uploaded).');
   });
 
   it('a question about the person’s own matter names it; another person’s matter, or none, is a 404', async () => {

@@ -14,7 +14,7 @@
  *   - The dossier's checks carry an id, so a row is found by what it is, not by where it sits.
  */
 import { HOUR_PHASES } from './contract';
-import type { BookRead, ChapterRead, Dossier, Letter, LibraryIndex, SavedAnswerInput } from './contract';
+import type { BookRead, ChapterRead, Dossier, Letter, LibraryIndex, MatterFile, SavedAnswerInput } from './contract';
 import { DOSSIER_STEPS, LAW_DISCLAIMER } from './design-data';
 
 /* ── the model ───────────────────────────────────────────────────────────── */
@@ -327,6 +327,17 @@ export function routes(d: Dossier): Route[] {
   ];
 }
 
+/**
+ * A MATTER'S FILE LISTED BY NAME ONLY. "Attach files" uploads a picture of an image; any other file — a PDF, a note —
+ * and an image whose picture could not be made keep only their name, type and size. Wherever a matter's files are
+ * listed or counted, such a file SAYS so: a list that marked some and not others would teach a reader that an
+ * unmarked name was uploaded (CLAUDE.md, a partially applied marker). The API says the same to a model
+ * (routes/fashion-law.ts matterLine).
+ */
+export const NAME_ONLY = 'listed by name only, not uploaded';
+export const nameOnly = (f: MatterFile): boolean => f.sha === null;
+export const fileLabel = (f: MatterFile): string => (nameOnly(f) ? `${f.n} (${NAME_ONLY})` : f.n);
+
 const DECLARATION = 'I declare that I am the creator or proprietor of this design, that it is new and original, and that it has not been published or disclosed before the date stated above.';
 const SIGN_LINE = '______________________';
 
@@ -340,7 +351,7 @@ export function dossierDoc(d: Dossier): LawDoc {
 
   b.push({ t: 'h2', x: 'Matter' });
   kvs([['Subject', M.name], ['Date', formatDate(M.date)], ['Event or collection', M.event], ['Notes', M.notes],
-    ['Attached files', M.files.map((f) => f.n).join(', ')]]);
+    ['Attached files', M.files.map(fileLabel).join(', ')]]);
 
   b.push({ t: 'h2', x: 'Design details' });
   kvs([['Design title', d.title], ['Applicant', d.applicant], ['Creator or creators', d.creators], ['Article', d.article],
