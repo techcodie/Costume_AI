@@ -1,6 +1,6 @@
 # Putting sir's Fashion Law Library on the live site (costumedesigner.live)
 
-It takes the live site to the main that holds PR #97. It works from either starting point:
+It takes the live site to the main that holds PR #98: sir's Fashion Law Library (#97) and the fixes from the full check after it (#98). It works from either starting point:
 
 - from `(#96)`, if `docs/deploy-16-dec.md` has been run;
 - from `(#94)`, if it has not. Then this deploy brings #96 too (Live editing on every page), and `docs/deploy-16-dec.md` is not needed.
@@ -42,7 +42,7 @@ Run every server command in hPanel ▸ VPS ▸ Browser terminal.
 
 ## Before you start
 
-- **PR #97 is merged.** The server clones `main`.
+- **PR #98 is merged.** The server clones `main`.
 - **Touch only `costume-api` and `costume-web`.** The server is shared.
 
 ## 1 · Look
@@ -90,11 +90,11 @@ ls app-new/packages/db/migrations | awk '$0 >= "0228"'
 ```
 
 **When it worked:**
-- The line after the clone ends in `(#97)`.
+- The line after the clone ends in `(#98)`.
 - The next line is `0`.
 - Then, in order: `0228_site_words.sql`, `0229_fashion_law.sql`, `0230_fashion_law_live_page.sql` and `meta`, and nothing else.
 
-A higher number than `(#97)` means something was merged after this runbook was written. Stop and paste it back.
+A higher number than `(#98)` means something was merged after this runbook was written. Stop and paste it back.
 
 ## 4 · Start the build, ONCE
 
