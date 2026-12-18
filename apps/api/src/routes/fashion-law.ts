@@ -11,9 +11,11 @@
  *   POST   /v1/fashion-law/dossier/new         puts the matter aside (when named) → {dossier, matters, version}
  *   POST   /v1/fashion-law/answers             a saved answer → 201; the same id again → 200, unchanged
  *   DELETE /v1/fashion-law/answers/:id         204
- *   POST   /v1/fashion-law/images              {dataUrl (JPEG), width, height} → {sha, w, h}
+ *   POST   /v1/fashion-law/images              {dataUrl (JPEG), width, height} → {sha, w, h}; 402 past the plan's storage,
+ *                                              429 past LAW_DAILY.images new pictures in 24 hours
  *   GET    /v1/fashion-law/images/:sha         the picture, only one of the person's own
- *   POST   /v1/fashion-law/reviews             {recipient, note} → 201 {review}: the stored dossier, as it is now
+ *   POST   /v1/fashion-law/reviews             {recipient, note} → 201 {review}: the stored dossier, as it is now;
+ *                                              429 past LAW_DAILY.reviews in 24 hours
  *
  *   Sir's CMS, Consult us ▸ Design reviews (Leads; a Consult us team member reaches it through 0209's gate, whose
  *   `cms/consult` route covers everything below it):
@@ -47,6 +49,7 @@ import { ProviderUnavailableError, defaultProviderName, modelLabel, runResearchA
 
 import { isUuid, type DeferredReply, type OrgRouteWrapper } from '../app.js';
 import { budgetFor, renewalWords } from '../ai-budget.js';
+import { limitRefusal } from '../billing/state.js';
 import {
   CHAPTER_CODE, bookOf, chapterOf, libraryAnswer, libraryIndex, relatedTo, sourcesFor, type Located,
 } from '../fashion-law/library.js';
@@ -84,6 +87,38 @@ export const LAW_NOTES = {
  */
 export function lawModelConnected(env: NodeJS.ProcessEnv = process.env): boolean {
   return !(env['NODE_ENV'] === 'production' && defaultProviderName(env) === 'fake');
+}
+
+/**
+ * What one person may add in any 24 hours: new pictures (each kept in storage) and reviews sent (each a whole copy of
+ * the dossier, and for the team an email). A picture already added counts once, however often it is sent again.
+ */
+export const LAW_DAILY = { images: 60, reviews: 10 } as const;
+
+/**
+ * Null when the person may add one more of `what` now; else why not, and in about how many hours they may. Held per
+ * person and per kind (an advisory lock to the transaction's end), so two at the same moment cannot both pass the last
+ * place. The hours are counted by the database's own clock, from the one that leaves the 24 hours next.
+ */
+async function dailyRefusal(tx: OrgTx, who: Membership, what: keyof typeof LAW_DAILY): Promise<string | null> {
+  const cap = LAW_DAILY[what];
+  await tx`select pg_advisory_xact_lock(hashtextextended(${`law_daily:${what}:${who.userId}`}, 0))`;
+  // The cap-th newest in the window: while one is there, the window is full, and it is the next to leave it.
+  const [full] = what === 'images'
+    ? await tx<{ hours: number }[]>`
+      select ceil(extract(epoch from (added_at + interval '24 hours' - now())) / 3600)::int as hours from law_images
+      where user_id = ${who.userId}::uuid and added_at > now() - interval '24 hours'
+      order by added_at desc offset ${cap - 1} limit 1`
+    : await tx<{ hours: number }[]>`
+      select ceil(extract(epoch from (sent_at + interval '24 hours' - now())) / 3600)::int as hours from law_reviews
+      where user_id = ${who.userId}::uuid and sent_at > now() - interval '24 hours'
+      order by sent_at desc offset ${cap - 1} limit 1`;
+  if (full === undefined) return null;
+  const hours = Math.max(1, full.hours);
+  const wait = `in about ${hours} ${hours === 1 ? 'hour' : 'hours'}`;
+  return what === 'images'
+    ? `You have added ${cap} pictures in the last 24 hours, the most a day allows. You can add more ${wait}.`
+    : `You have sent ${cap} design reviews in the last 24 hours, the most a day allows. You can send another ${wait}.`;
 }
 
 const RECIPIENT_NAMES = { styleit: 'the Styleit team', admin: 'the Admin', lawyer: 'a lawyer' } as const;
@@ -510,6 +545,16 @@ export function registerFashionLaw(app: FastifyInstance, orgRoute: OrgRouteWrapp
       return reply.code(400).send({ error: 'The picture’s width and height are not the ones it was sent with. Add it again.' });
     }
     const sha = createHash('sha256').update(bytes).digest('hex');
+    // A picture this person already added takes no new place and no new space; a new one is held to both.
+    const [had] = await tx<{ n: number }[]>`
+      select count(*)::int as n from law_images where user_id = ${membership.userId}::uuid and sha256 = ${sha}`;
+    if ((had?.n ?? 0) === 0) {
+      const tooMany = await dailyRefusal(tx, membership, 'images');
+      if (tooMany !== null) return reply.code(429).send({ error: tooMany });
+      // The plan's storage, as every other upload is held to it (files.ts, scripts.ts).
+      const overLimit = await limitRefusal(tx, 'storage', bytes.length);
+      if (overLimit !== null) return reply.code(402).send(overLimit);
+    }
     // Under the studio's own prefix, by the bytes' hash: the same picture twice is one object.
     await storage.put(imageKey(membership.orgId, sha), bytes, 'image/jpeg');
     const added = await tx<{ sha256: string }[]>`
@@ -537,6 +582,8 @@ export function registerFashionLaw(app: FastifyInstance, orgRoute: OrgRouteWrapp
     const rawNote = b['note'] ?? '';
     const note = typeof rawNote === 'string' ? rawNote.trim() : null;
     if (note === null || note.length > 2000) return reply.code(400).send({ error: 'A note is 2,000 characters at most.' });
+    const tooMany = await dailyRefusal(tx, membership, 'reviews');
+    if (tooMany !== null) return reply.code(429).send({ error: tooMany });
     // What the reviewer reads is the dossier as it is kept now; later edits do not change what was sent.
     const dossier = await storedDossier(tx, membership);
     if (dossier === null || !named(dossier.matter)) return reply.code(400).send({ error: 'Name your matter first.' });

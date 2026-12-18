@@ -13,7 +13,8 @@
  *     version and body, and writes nothing; a write naming no version is refused; two "Start a new design" at once
  *     put the matter aside once;
  *   - pictures: a JPEG round-trips under the studio's own storage prefix, read back byte for byte; a PNG, a JPEG with
- *     no readable size and a size that disagrees are refused;
+ *     no readable size and a size that disagrees are refused; a studio past its plan's storage adds none; one person
+ *     adds at most 60 new pictures and sends at most 10 reviews in any 24 hours;
  *   - "Start a new design" puts a named matter aside once and starts a new one;
  *   - saved answers: the same id twice is one row, unchanged; the library's text is checked as the library's;
  *   - reviews: a lawyer's copy is "downloaded" and mails nobody; a request to the team is "sent" with one mail to the
@@ -26,7 +27,7 @@
  * The model is the FAKE (`LLM_PROVIDER` unset, NODE_ENV not production), which answers from the sources it is sent;
  * "no model configured" is LLM_PROVIDER=anthropic with no key, as video-analyses.test.ts does it.
  */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
@@ -47,13 +48,16 @@ const JWT_SECRET = 'test-secret-that-is-at-least-32-characters-long';
 const ORG = 'f1f1f1f1-f1f1-4f1f-8f1f-f1f1f1f1f1f1';
 const OTHER = 'f2f2f2f2-f2f2-4f2f-8f2f-f2f2f2f2f2f2';
 const HOME = 'f3f3f3f3-f3f3-4f3f-8f3f-f3f3f3f3f3f3';
+const FULL = 'f4f4f4f4-f4f4-4f4f-8f4f-f4f4f4f4f4f4';
 
 let app: FastifyInstance;
 let owner: postgres.Sql;
-type Who = 'designer' | 'colleague' | 'outsider' | 'boss' | 'consultDesk' | 'creatorDesk' | 'fresh' | 'twoTabs';
-const ids: Record<Who, string> = { designer: '', colleague: '', outsider: '', boss: '', consultDesk: '', creatorDesk: '', fresh: '', twoTabs: '' };
+type Who = 'designer' | 'colleague' | 'outsider' | 'boss' | 'consultDesk' | 'creatorDesk' | 'fresh' | 'twoTabs' | 'busy' | 'cramped';
+const ids: Record<Who, string> = {
+  designer: '', colleague: '', outsider: '', boss: '', consultDesk: '', creatorDesk: '', fresh: '', twoTabs: '', busy: '', cramped: '',
+};
 const ORG_OF: Record<Who, string> = {
-  designer: ORG, colleague: ORG, outsider: OTHER, boss: HOME, consultDesk: HOME, creatorDesk: HOME, fresh: ORG, twoTabs: ORG,
+  designer: ORG, colleague: ORG, outsider: OTHER, boss: HOME, consultDesk: HOME, creatorDesk: HOME, fresh: ORG, twoTabs: ORG, busy: ORG, cramped: FULL,
 };
 
 const call = (who: Who, method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: unknown) => app.inject({
@@ -142,7 +146,8 @@ beforeAll(async () => {
   await resetSchema(OWNER_URL);
   await migrate(OWNER_URL);
   owner = postgres(OWNER_URL, { max: 2, onnotice: () => {} });
-  await owner`insert into orgs (id, org_id, name) values (${ORG}, ${ORG}, 'Ikat House'), (${OTHER}, ${OTHER}, 'Elsewhere Co'), (${HOME}, ${HOME}, 'Platform Home')`;
+  await owner`insert into orgs (id, org_id, name) values (${ORG}, ${ORG}, 'Ikat House'), (${OTHER}, ${OTHER}, 'Elsewhere Co'),
+    (${HOME}, ${HOME}, 'Platform Home'), (${FULL}, ${FULL}, 'Full Studio')`;
   for (const who of Object.keys(ids) as Who[]) {
     const admin = who === 'boss' || who === 'consultDesk' || who === 'creatorDesk';
     const role = who === 'boss' ? 'super_admin' : admin ? 'team' : null;
@@ -392,6 +397,70 @@ describe('pictures', () => {
       expect(r.statusCode, error).toBe(400);
       expect(r.json()).toEqual({ error });
     }
+  });
+});
+
+describe('what one person may add', () => {
+  /** A picture's row as an upload leaves it, for a sha that is not a real picture: only the rows are counted. */
+  const seedPictures = async (who: Who, n: number, at: string): Promise<void> => {
+    await owner`insert into law_images (org_id, user_id, sha256, media_type, bytes, width, height, added_at)
+      select ${ORG_OF[who]}::uuid, ${ids[who]}::uuid, encode(sha256(convert_to(${`${who}-${at}-`} || g::text, 'UTF8')), 'hex'), 'image/jpeg', 10, 10, 10,
+        now() - ${at}::interval
+      from generate_series(1, ${n}) g`;
+  };
+
+  it('60 new pictures in 24 hours, then a refusal that says when; a picture already added is still answered', async () => {
+    const who: Who = 'busy';
+    const first = await upload(who, 120, 80, 40);
+    await seedPictures(who, 59, '1 minute');
+    // An old one is outside the 24 hours and does not count.
+    await seedPictures(who, 5, '25 hours');
+    const r = await call(who, 'POST', '/v1/fashion-law/images', { dataUrl: dataUrl(jpeg(120, 80, 41)), width: 120, height: 80 });
+    expect(r.statusCode, r.body).toBe(429);
+    expect(r.json()).toEqual({ error: 'You have added 60 pictures in the last 24 hours, the most a day allows. You can add more in about 24 hours.' });
+    const refusedSha = createHash('sha256').update(jpeg(120, 80, 41)).digest('hex');
+    expect((await owner<{ n: number }[]>`select count(*)::int as n from law_images where sha256 = ${refusedSha}`)[0]?.n).toBe(0);
+    expect(await createS3Storage(TEST_STORAGE).head(`fashion-law/${ORG}/${refusedSha}`)).toBeNull();
+    // The same picture again adds nothing, so it is answered as before.
+    const again = await call(who, 'POST', '/v1/fashion-law/images', { dataUrl: dataUrl(jpeg(120, 80, 40)), width: 120, height: 80 });
+    expect(again.statusCode, again.body).toBe(200);
+    expect((again.json() as { sha: string }).sha).toBe(first.sha);
+    // Once one leaves the 24 hours there is a place again: the window rolls.
+    await owner`update law_images set added_at = now() - interval '25 hours' where user_id = ${ids[who]}::uuid and sha256 = ${first.sha}`;
+    expect((await upload(who, 120, 80, 41)).sha).toBe(refusedSha);
+  });
+
+  it('10 reviews in 24 hours, then a refusal that says when, and nothing is kept or mailed', async () => {
+    const who: Who = 'busy';
+    const blank = (await state(who)).dossier;
+    expect((await putDossier(who, dossierWith(blank, { matter: { ...blank.matter, name: 'Busy week' } }))).statusCode).toBe(200);
+    await owner`insert into law_reviews (org_id, user_id, recipient, matter_name, dossier, status, sent_at)
+      select ${ORG}::uuid, ${ids[who]}::uuid, 'lawyer', 'Busy week', '{}'::jsonb, 'downloaded', now() - interval '2 hours'
+      from generate_series(1, 9)`;
+    const tenth = await call(who, 'POST', '/v1/fashion-law/reviews', { recipient: 'lawyer', note: '' });
+    expect(tenth.statusCode, tenth.body).toBe(201);
+    const mails = (await careMail()).n;
+    const eleventh = await call(who, 'POST', '/v1/fashion-law/reviews', { recipient: 'styleit', note: 'One more, please.' });
+    expect(eleventh.statusCode, eleventh.body).toBe(429);
+    expect(eleventh.json()).toEqual({ error: 'You have sent 10 design reviews in the last 24 hours, the most a day allows. You can send another in about 22 hours.' });
+    expect((await state(who)).reviews).toHaveLength(10);
+    expect((await careMail()).n).toBe(mails);
+    // Once the older ones leave the 24 hours, another goes.
+    await owner`update law_reviews set sent_at = now() - interval '25 hours' where user_id = ${ids[who]}::uuid and sent_at < now() - interval '1 hour'`;
+    expect((await call(who, 'POST', '/v1/fashion-law/reviews', { recipient: 'lawyer', note: '' })).statusCode).toBe(201);
+  });
+
+  it('a studio past its plan’s storage adds no picture, in the plan’s own words, and keeps nothing', async () => {
+    await owner`update subscriptions set plan = 'enterprise', status = 'active', trial_ends_at = null,
+      custom_limits = '{"storageGb": 0, "generations": 0, "scripts": 0, "productions": 0}' where org_id = ${FULL}`;
+    const bytes = jpeg(64, 48, 50);
+    const r = await call('cramped', 'POST', '/v1/fashion-law/images', { dataUrl: dataUrl(bytes), width: 64, height: 48 });
+    expect(r.statusCode, r.body).toBe(402);
+    const sentence = 'Your plan, Enterprise, allows 0 GB of storage — you have 0.00 GB. See Plans & pricing.';
+    expect(r.json()).toEqual({ error: sentence, code: 'plan_limit', message: sentence });
+    const sha = createHash('sha256').update(bytes).digest('hex');
+    expect((await owner<{ n: number }[]>`select count(*)::int as n from law_images where org_id = ${FULL}`)[0]?.n).toBe(0);
+    expect(await createS3Storage(TEST_STORAGE).head(`fashion-law/${FULL}/${sha}`)).toBeNull();
   });
 });
 
