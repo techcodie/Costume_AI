@@ -55,7 +55,7 @@ function kindsInUse(): { kind: MeasurementKind; measurements: string[] }[] {
 export default async function SizeUniverse({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }): Promise<React.ReactElement> {
   const sp = await searchParams;
   const session = await readSession();
-  const title = <><W s="size-universe.title">Size</W> <em><W s="size-universe.title">Universe</W></em></>;
+  const title = <>Size <em>Universe</em></>;
   if (session === null) return <PageShell active="size-universe" title={title} crumb="Not signed in"><NoSession /></PageShell>;
   const tables = SIZE_TABLES.filter(hasSource);
   const [standard, words] = await Promise.all([

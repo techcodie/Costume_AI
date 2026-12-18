@@ -58,7 +58,7 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
   const sp = await searchParams;
   const asked = sp.cycle;
   const session = await readSession();
-  const title = <><W s="pricing.title">Plans &amp;</W> <em><W s="pricing.title">pricing</W></em></>;
+  const title = <>Plans &amp; <em>pricing</em></>;
   if (session === null) return <PageShell active="plans" title={title} crumb="Not signed in"><NoSession /></PageShell>;
   const [plansRead, usageRead] = await Promise.all([
     apiFetch<PlansAnswer>(session, '/v1/billing/plans').catch(() => null),

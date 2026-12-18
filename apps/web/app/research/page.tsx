@@ -8,7 +8,7 @@
  */
 import { PageShell } from '../../components/PageShell';
 import { ResearchPanel } from '../../components/ResearchPanel';
-import { W, WordsProvider } from '../../components/site/Words';
+import { WordsProvider } from '../../components/site/Words';
 import { NoSession } from '../../components/StatePanels';
 import { apiFetch, readSession } from '../../lib/proxy';
 import { readResearchRequest } from '../../lib/research-request';
@@ -19,7 +19,7 @@ export const dynamic = 'force-dynamic';
 export default async function Research({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }): Promise<React.ReactElement> {
   const sp = await searchParams;
   const session = await readSession();
-  const title = <><W s="costume-ai-research.title">Costume AI</W> <em><W s="costume-ai-research.title">research</W></em></>;
+  const title = <>Costume AI <em>research</em></>;
   if (session === null) return <PageShell active="ai-research" title={title} crumb="Not signed in"><NoSession /></PageShell>;
   // The tray offers the pages this role can open; a failed read offers a designer's, which the API still guards.
   const [me, words] = await Promise.all([

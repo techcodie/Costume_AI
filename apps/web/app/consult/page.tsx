@@ -29,7 +29,7 @@ import { readPageWords } from '../../lib/site-words-server';
 
 export const dynamic = 'force-dynamic';
 
-const TITLE = <><W s="consult-us.title">Consult</W> <em><W s="consult-us.title">us</W></em></>;
+const TITLE = <>Consult <em>us</em></>;
 
 /**
  * Sir's "Progress shown to the customer" (0168): the same five steps the team sees in its drawer, ticked up to

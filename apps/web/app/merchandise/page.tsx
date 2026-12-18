@@ -17,7 +17,7 @@ import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { MerchandiseWorkspace } from '../../components/MerchandiseWorkspace';
 import { MerchStudio, type StudioFigures } from '../../components/MerchStudio';
 import { MerchTabs } from '../../components/merch/MerchTabs';
-import { W, WordsProvider } from '../../components/site/Words';
+import { WordsProvider } from '../../components/site/Words';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 import { loadProjectTitles } from '../../lib/project-profile';
 import { readPageWords } from '../../lib/site-words-server';
@@ -90,7 +90,7 @@ export default async function MerchandisePage({
     <WordsProvider page="merchandise" words={words.words} edit={words.mode === 'edit'} refused={words.mode === 'refused' ? words.reason : null} contents>
     <PageShell
       active="merchandise"
-      title={<><W s="merchandise.title">Movie</W> <em><W s="merchandise.title">Merchandise</W></em></>}
+      title={<>Movie <em>Merchandise</em></>}
       crumb={<span data-testid="merchandise-project-crumb">{session === null ? 'Not signed in' : (
               <>
                 <span data-testid="merchandise-project-name">{projectTitle}</span>
