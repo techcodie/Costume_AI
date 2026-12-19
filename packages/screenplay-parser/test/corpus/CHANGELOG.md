@@ -14,6 +14,23 @@ Fixture *additions* are not listed — only changes to an existing expectation.
 
 ---
 
+## 2026-12-19 — fdx-headings-as-action ADDED
+
+NEW FIXTURE, not an edit to an existing expectation. **No existing file under
+`expected/` changed.**
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `fdx-headings-as-action` | `fdx:undeclared-headings` | 3 scenes whose headings are Action paragraphs (`INT. VESNA'S FLAT - NIGHT`, `EXT. TRUCK DEPOT - DAY`, `INT. TRAM DEPOT OFFICE - NIGHT`), no scene numbers; cues and dialogue declared. Casts VESNA, ALEXEI / DRAGUTIN, ALEXEI / VESNA, ALEXEI |
+
+Found by the synthetic script s13-fdx-headings-as-action, which came back with
+no scenes and no warning. The expectation was written by hand from the
+fixture's construction before the parser was run on it, and passed as written.
+
+**The pin.** `RECORDED` moved from `9b8db855…` to `437f7253…` with NO version
+bump; the set without the fixture still hashes to `9b8db855…` with the change
+in the tree.
+
 ## 2026-12-19 — text-scene-keyword-dotted-number ADDED
 
 NEW FIXTURE, not an edit to an existing expectation. **No existing file under

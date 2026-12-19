@@ -232,8 +232,13 @@ describe('parser behaviour is pinned to its version', () => {
      * the baseline (text-scene-keyword-dotted-number, for `SCENE 5.1`). The
      * set without it still hashed to 18a25860…, the value this replaces, with
      * the dotted-number change in the tree.
+     *
+     * UPDATED A SIXTH TIME 2026-12-19, SAME REASON: one Final Draft fixture
+     * joined the baseline (fdx-headings-as-action, for a file that declares
+     * no Scene Heading). The set without it still hashed to 9b8db855…, the
+     * value this replaces, with the change in the tree.
      */
-    const RECORDED = '9b8db855d800ded8d24843ef89cc46effc5bf477d9bec0b101e4f3ed4d229564';
+    const RECORDED = '437f72532b7ae5080cf8df8fba6a98046e52d92406bab0ef4167fc3ba8245527';
     expect(
       hash,
       `PARSER OUTPUT CHANGED.\n\n`

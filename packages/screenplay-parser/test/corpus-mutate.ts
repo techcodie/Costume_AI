@@ -243,6 +243,11 @@ const DEC19_MUTATIONS: Mutation[] = [
     label: 'scene keyword: a number carrying a dot, SCENE 5.1, kept whole as printed',
     expectation: 'every scene of `SCENE 5.n - INT. ...` is numbered 5 and its heading starts with the rest of the number',
   },
+  {
+    id: 'fdx:undeclared-headings',
+    label: 'fdx: a file that declares no Scene Heading paragraph is read by the boundary rules',
+    expectation: 'a Final Draft file whose headings are typed as Action comes back with no scenes',
+  },
 ];
 
 const GATE_MUTATIONS: Mutation[] = [

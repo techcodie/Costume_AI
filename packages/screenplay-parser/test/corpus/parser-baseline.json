@@ -18,6 +18,7 @@
   "fixtures": [
     ".gitkeep",
     "fdx-dual-dialogue.fdx",
+    "fdx-headings-as-action.fdx",
     "fdx-shooting-script.fdx",
     "fdx-standard.fdx",
     "fountain-lyrics-dual.fountain",

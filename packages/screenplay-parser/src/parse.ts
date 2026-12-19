@@ -13,6 +13,7 @@ import type {
   SourceFormat,
 } from './types.js';
 import { ParseError } from './errors.js';
+import { isDisabled } from './mutation.js';
 import { CASELESS_SCRIPTS, detectLanguageHints } from './text-utils.js';
 import { extractFdx } from './extract/fdx.js';
 import { extractFountain } from './extract/fountain.js';
@@ -248,6 +249,26 @@ function sniffFormat(text: string): SourceFormat {
 // ---------------------------------------------------------------------------
 // Profiling
 // ---------------------------------------------------------------------------
+
+/**
+ * Does this Final Draft file declare its scene headings?
+ *
+ * // Final Draft types every paragraph, and a scene heading is a Scene Heading
+ * // paragraph. A writer who types the headings in the Action element, or
+ * // pastes a script in unformatted (every paragraph General), declares no
+ * // heading at all: the file still has its scenes, but its declared types do
+ * // not say where any of them starts.
+ *
+ * The declared path reads boundaries ONLY from declared headings, so on a file
+ * that declares none it does not describe the input, and it answered "no
+ * scenes" with no warning. Such a file falls through to the boundary rules,
+ * which read its action paragraphs as they read a text file's lines. A file
+ * that declares even one heading is read on its declared types, as before.
+ */
+function declaresSceneHeadings(doc: ExtractedDocument): boolean {
+  if (isDisabled('fdx:undeclared-headings')) return true;
+  return doc.lines.some((line) => line.declaredType === 'slugline');
+}
 
 const RE_INTEXT = /^(INT\.?\/EXT|EXT\.?\/INT|I\.?\/E|INT|EXT|EST)[.\s/]/i;
 const RE_SCENE_KEYWORD = /^SCENE\s+\S+/i;
@@ -529,7 +550,7 @@ export async function parseScreenplay(
   // fdx and fountain DECLARE their headings, so profiling only has to name the
   // style for the report; the boundaries are already known. text has to earn
   // every boundary from a rule.
-  const declared = format === 'fdx' || format === 'fountain';
+  const declared = format === 'fountain' || (format === 'fdx' && declaresSceneHeadings(doc));
   const textCounts = buildTextCounts(doc.lines);
   const shapeCounts = buildShapeCounts(doc.lines);
   const bodyRightEdge = computeBodyRightEdge(doc.lines);
