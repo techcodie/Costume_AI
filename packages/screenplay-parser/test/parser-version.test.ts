@@ -237,8 +237,14 @@ describe('parser behaviour is pinned to its version', () => {
      * joined the baseline (fdx-headings-as-action, for a file that declares
      * no Scene Heading). The set without it still hashed to 9b8db855…, the
      * value this replaces, with the change in the tree.
+     *
+     * UPDATED A SEVENTH TIME 2026-12-19, SAME REASON: one text fixture joined
+     * the baseline (text-custom-timed-headings, for custom:timed-peer). The
+     * set without it still hashed to 437f7253…, the value this replaces, with
+     * the custom-style change in the tree: it changes no baseline fixture's
+     * parse.
      */
-    const RECORDED = '437f72532b7ae5080cf8df8fba6a98046e52d92406bab0ef4167fc3ba8245527';
+    const RECORDED = '05e56d98e5218e699dd629b8269aa11d7838cb3a2b8b87840a55539fab5855d6';
     expect(
       hash,
       `PARSER OUTPUT CHANGED.\n\n`

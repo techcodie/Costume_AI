@@ -1,6 +1,6 @@
 import type { ClassifiedLine, HeaderStyle, MarginProfile, ParseWarning } from './types.js';
 import { RULES, type RuleContext } from './rules/registry.js';
-import { lineShape, type MarginNumberInfo } from './rules/types.js';
+import { lineShape, timedLineShape, type MarginNumberInfo } from './rules/types.js';
 import { matchNonSplitter } from './rules/nonSplitters.js';
 import { isCustomHeaderShape } from './rules/slugCustom.js';
 import { slugUnnumberedV1 } from './rules/slugUnnumbered.js';
@@ -162,6 +162,10 @@ export function buildShapeCounts(lines: ClassifiedLine[]): Map<string, number> {
     if (!recurs) continue;
     const key = lineShape(line, lines[i + 1]);
     counts.set(key, (counts.get(key) ?? 0) + 1);
+    // A recurring `LOCATION - TIME` line also vouches for its form, whatever
+    // its length: see timedLineShape.
+    const timed = timedLineShape(line, lines[i + 1]);
+    if (timed !== null) counts.set(timed, (counts.get(timed) ?? 0) + 1);
   }
   return counts;
 }

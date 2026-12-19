@@ -14,6 +14,31 @@ Fixture *additions* are not listed — only changes to an existing expectation.
 
 ---
 
+## 2026-12-19 — one text fixture ADDED for the custom style's timed headings
+
+Added under the same decision as the entries below: every fixture added
+tonight gets an entry. The expectation was written by hand from the fixture's
+construction before the parser was run on it. **No existing file under
+`expected/` changed.**
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `text-custom-timed-headings` | `custom:timed-peer` | 5 scenes, every heading `LOCATION - TIME` with no INT/EXT; one heading printed twice, three places visited once at 16, 54 and 19 characters. Casts VESNA, ALEXEI / ALEXEI, DRAGUTIN MILOSAVLJEVIC / DRAGUTIN MILOSAVLJEVIC, VESNA / VESNA, ALEXEI / ALEXEI, VESNA. Three action lines are mustNotSplitOn |
+
+**The trap lines were changed once, before this landed, and why.** The first
+draft's traps were 26 and 38 characters long, inside the recurring heading's
+length band, and the corpus read both as headings — through slug.custom.v1's
+older shape path, not the new one (the new one refuses a line with no
+`- TIME` ending or with a lowercase letter). They were moved outside the band
+so this fixture guards what it was written for. The older path's reach is a
+known gap, recorded in the fixture's notes; it is not fixed here.
+
+**The pin.** `RECORDED` moved from `437f7253…` to `05e56d98…` with NO version
+bump; the set without the new fixture still hashes to `437f7253…` in the same
+tree, custom-style change included.
+
+---
+
 ## 2026-12-19 — fdx-headings-as-action ADDED
 
 NEW FIXTURE, not an edit to an existing expectation. **No existing file under

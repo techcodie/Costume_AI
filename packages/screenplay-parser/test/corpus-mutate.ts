@@ -248,6 +248,11 @@ const DEC19_MUTATIONS: Mutation[] = [
     label: 'fdx: a file that declares no Scene Heading paragraph is read by the boundary rules',
     expectation: 'a Final Draft file whose headings are typed as Action comes back with no scenes',
   },
+  {
+    id: 'custom:timed-peer',
+    label: 'slug.custom.v1: a LOCATION - TIME line is a peer of a recurring one at its column, whatever its length',
+    expectation: 'custom-style places visited once, shorter or longer than the recurring heading, are read as action',
+  },
 ];
 
 const GATE_MUTATIONS: Mutation[] = [
