@@ -1,0 +1,22 @@
+{
+  "id": "zi-slug-case-variants",
+  "kind": "drama, sluglines typed twelve different ways",
+  "screenplay": true,
+  "formats": ["fountain","fdx","pdf","txt"],
+  "notes": "ALTERATIONS: twelve short scenes in one invented pamibovi, each slugline typed a different way, as scripts typed in Word arrive: `Int. Kapoor Pamibovi - Day` (title case), all lower case, `INT KAPOOR PAMIBOVI DAY` (no punctuation), `EXT - SITARA MARKET - DAY`, `I/E.`, `INT./EXT.`, `EXT/INT.`, `INTERIOR.` spelled out, `INT.KAPOOR PAMIBOVI-DAY` (no spaces), `(DAY)` in brackets, a trailing full stop, and one standard heading as the control. Headings are in truth exactly as printed. Everything else is standard screenplay layout. CONVENTION ASSUMED, NOT CONFIRMED: that each of these is meant as a scene heading by the writer who typed it. In the Fountain file the two forms outside Fountain's list (`EXT/INT.`, `INTERIOR.`) are forced with a leading full stop, as the Fountain spec requires.",
+  "scenes": [
+    {"heading":"Int. Kapoor Pamibovi - Day","number":null,"speakers":["NAINA"],"omitted":false,"trap":"Title case, as Word's autocorrect leaves it."},
+    {"heading":"int. kapoor pamibovi - back room - night","number":null,"speakers":["FEBUP","NAINA"],"omitted":false,"trap":"All lower case."},
+    {"heading":"INT KAPOOR PAMIBOVI DAY","number":null,"speakers":["MRS. KAPOOR"],"omitted":false,"trap":"No punctuation at all."},
+    {"heading":"EXT - SITARA MARKET - DAY","number":null,"speakers":["BOBBY"],"omitted":false,"trap":"A dash after EXT instead of a full stop."},
+    {"heading":"I/E. BOBBY'S AUTO RICKSHAW - MOVING - DAY","number":null,"speakers":["BOBBY"],"omitted":false,"trap":"I/E. — inside and outside at once."},
+    {"heading":"INT./EXT. KAPOOR PAMIBOVI - DOORWAY - EVENING","number":null,"speakers":["NAINA","BOBBY"],"omitted":false,"trap":"INT./EXT., the Final Draft spelling."},
+    {"heading":"EXT/INT. BUS STOP - SHELTER - NIGHT","number":null,"speakers":["FEBUP"],"omitted":false,"trap":"EXT/INT. with no full stop between: outside Fountain's list, so a Fountain writer forces it."},
+    {"heading":"INTERIOR. KAPOOR PAMIBOVI - TRIAL ROOM - DAY","number":null,"speakers":["TANYA","NAINA"],"omitted":false,"trap":"INTERIOR spelled out."},
+    {"heading":"INT.KAPOOR PAMIBOVI-DAY","number":null,"speakers":["MRS. KAPOOR","FEBUP"],"omitted":false,"trap":"No spaces around the punctuation."},
+    {"heading":"INT. KAPOOR PAMIBOVI (DAY)","number":null,"speakers":["NAINA"],"omitted":false,"trap":"The time of day in brackets."},
+    {"heading":"EXT. KAPOOR PAMIBOVI - DAY.","number":null,"speakers":["BOBBY","NAINA"],"omitted":false,"trap":"A trailing full stop."},
+    {"heading":"INT. KAPOOR PAMIBOVI - DAY","number":null,"speakers":["FEBUP","NAINA"],"omitted":false,"trap":"The control: a standard heading."}
+  ],
+  "characters": ["NAINA","FEBUP","MRS. KAPOOR","BOBBY","TANYA"]
+}

@@ -35,11 +35,14 @@ import { createHash } from 'node:crypto';
 
 import type { FastifyInstance } from 'fastify';
 
-import type { OrgRouteWrapper } from '../app.js';
+import { ARCHIVED_SENTENCE, type OrgRouteWrapper } from '../app.js';
 import { generationGate, payForImage } from '../billing/wallet.js';
 import { extensionFor, pictureSize } from '../images/picture-type.js';
 import { FakeImageRefused } from '../images/fake-image.js';
-import { drawBriefImage, ImageCapabilityMissing, ImageProviderUnavailable, ImageRefused } from '../images/provider.js';
+import { garmentsOf, type StoredItem } from '../images/garments.js';
+import {
+  drawBriefImage, drawFailure, ImageCapabilityMissing, ImageProviderUnavailable, ImageRefused, logNoPicture, noPictureSentence,
+} from '../images/provider.js';
 import { breakdownKeyOf } from '../breakdown/keys.js';
 import { UUID } from '../library.js';
 import type { OrgTx } from '../org-context.js';
@@ -75,8 +78,27 @@ export interface LsLook {
   fabric: string | null;
   /** What the scene's analysis names for this character, worded by the model. Empty when it named nothing. */
   garments: string[];
+  /** The garments the costume's look lists, each with its newest picture. Empty when there is no look yet. */
+  wardrobe: LsGarment[];
 }
-export interface LsCast { characterId: string; name: string; speaking: boolean; lines: number; changeKey: string | null; look: LsLook }
+/**
+ * ONE GARMENT A COSTUME'S LOOK RECOMMENDS: the current entry of the looks extraction for this costume, read as the
+ * costume page reads it, with the newest picture the costume page's own route drew of it. A garment is drawn through
+ * that route (POST /v1/scripts/:id/images), so its checks, its prompt and its spend have one home.
+ */
+export interface LsGarment {
+  /** The one thing to draw, which the costume page's route takes as `item`. Null when the entry names several. */
+  item: string | null;
+  /** The entry as the extraction wrote it ("purse or clutch"): read, never drawn. */
+  label: string;
+  picture: { id: string; model: string; createdAt: string } | null;
+}
+export interface LsCast {
+  characterId: string; name: string; speaking: boolean; lines: number; changeKey: string | null;
+  /** The span's id, which the costume's look and its garment pictures are stored under; null with no costume here. */
+  costumeKey: string | null;
+  look: LsLook;
+}
 export interface LsScene {
   key: string;
   /** The number the script prints, or null — a spec script prints none, and none is invented. */
@@ -112,6 +134,12 @@ export interface LookStudio {
   script: { id: string; filename: string } | null;
   title: string;
   archived: boolean;
+  /**
+   * Does the script print a number for any scene? Over its WHOLE breakdown, so
+   * the web labels an unnumbered scene "no number" in a numbered script rather
+   * than our count — and never reads the fact from the scenes listed here.
+   */
+  numbersScenes: boolean;
   scenes: LsScene[];
   characters: { id: string; name: string; photo: boolean }[];
   prompts: LsPrompt[];
@@ -193,8 +221,65 @@ function rowsOf(config: unknown): { rows: Record<Category, string | null>; colou
 
 const EMPTY_ROWS = (): Record<Category, string | null> => ({ outerwear: null, top: null, bottom: null, footwear: null, accessories: null, colour: null });
 
+/** A stored garment picture, as the wardrobe reads it. */
+export interface WardrobePicture { id: string; costume_key: string; item: string; model: string; created_at: string }
+
+/**
+ * Each costume's garments, from its current looks row, with the newest garment picture of each — found under the
+ * entry's unit or its label, since the costume page's route accepts and stores either. Pure: the two reads are
+ * `readWardrobe`'s. An entry is listed once, by what is drawn; `pictures` must already exclude condition states and
+ * whole-costume plates.
+ */
+export function wardrobeFrom(
+  looks: readonly { costume_key: string; items: readonly StoredItem[] }[],
+  pictures: readonly WardrobePicture[],
+): Map<string, LsGarment[]> {
+  // One key, built in one place: a unit separator, because a garment's name has spaces in it.
+  const pictureKey = (costumeKey: string, item: string): string => `${costumeKey}\u001f${item}`;
+  const newest = new Map<string, WardrobePicture>();
+  const newer = (a: WardrobePicture | undefined, b: WardrobePicture | undefined): WardrobePicture | undefined =>
+    a === undefined ? b : b === undefined ? a : a.created_at > b.created_at || (a.created_at === b.created_at && a.id > b.id) ? a : b;
+  for (const p of pictures) {
+    const k = pictureKey(p.costume_key, p.item);
+    newest.set(k, newer(newest.get(k), p) ?? p);
+  }
+  const out = new Map<string, LsGarment[]>();
+  for (const look of looks) {
+    const seen = new Set<string>();
+    const list: LsGarment[] = [];
+    for (const g of garmentsOf(look.items)) {
+      const id = g.unit ?? g.label;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const found = newer(g.unit === null ? undefined : newest.get(pictureKey(look.costume_key, g.unit)), newest.get(pictureKey(look.costume_key, g.label)));
+      list.push({
+        item: g.unit, label: g.label,
+        picture: found === undefined ? null : { id: found.id, model: found.model, createdAt: found.created_at },
+      });
+    }
+    out.set(look.costume_key, list);
+  }
+  return out;
+}
+
+/** The two reads behind `wardrobeFrom`, by the derived costume keys (which survive a re-parse). */
+async function readWardrobe(tx: OrgTx, scriptId: string, costumeKeys: readonly string[]): Promise<Map<string, LsGarment[]>> {
+  if (costumeKeys.length === 0) return new Map();
+  const keys = [...costumeKeys];
+  const looks = await tx<{ costume_key: string; items: StoredItem[] }[]>`
+    select costume_key, items from costume_looks
+    where script_id = ${scriptId}::uuid and is_current and costume_key = any(${keys}::text[])`;
+  const pictures = await tx<WardrobePicture[]>`
+    select distinct on (costume_key, item) id, costume_key, item, model, to_json(created_at)#>>'{}' as created_at
+    from costume_images
+    where script_id = ${scriptId}::uuid and costume_key = any(${keys}::text[])
+      and scope = 'garment' and state_name is null and item is not null
+    order by costume_key, item, created_at desc, id desc`;
+  return wardrobeFrom(looks, pictures);
+}
+
 export async function readStudio(tx: OrgTx, loaded: Loaded, projectId: string): Promise<LookStudio> {
-  const { body, breakdown } = loaded;
+  const { body, breakdown, spanOf } = loaded;
   const [project] = await tx<{ title: string }[]>`select title from projects where id = ${projectId}::uuid`;
   const prompts = await readPrompts(tx, projectId);
   const board = await readBoard(tx, projectId);
@@ -203,7 +288,7 @@ export async function readStudio(tx: OrgTx, loaded: Loaded, projectId: string): 
     where c.project_id = ${projectId}::uuid and cp.photo_storage_key is not null`;
   const photos = new Set(photoRows.map((r) => r.character_id));
   if (body.script === null) {
-    return { script: null, title: project?.title ?? '', archived: body.archived, scenes: [], characters: [], prompts, board };
+    return { script: null, title: project?.title ?? '', archived: body.archived, numbersScenes: false, scenes: [], characters: [], prompts, board };
   }
 
   const roster = await tx<{ id: string; normalized: string }[]>`select id, normalized from characters where project_id = ${projectId}::uuid`;
@@ -222,6 +307,15 @@ export async function readStudio(tx: OrgTx, loaded: Loaded, projectId: string): 
   const emotionLabel = new Map(body.vocab.emotions.map((e) => [e.key, e.label]));
   const intentLabel = new Map(body.vocab.intents.map((i) => [i.key, i.label]));
   const rawOf = new Map(breakdown.map((s, i) => [breakdownKeyOf(s), { s, position: i + 1 }]));
+  /* Scene Research names a costume by its CHANGE; its look and garment pictures are stored under its SPAN (Loaded.spanOf).
+     Every change Scene Research names comes from those same spans, so one without a span is a broken invariant. */
+  const spanIdOf = (change: string): string => {
+    const id = spanOf.get(change);
+    if (id === undefined) throw new Error(`impossible: Scene Research named costume ${change}, which its own spans do not hold`);
+    return id;
+  };
+  const wardrobeOf = await readWardrobe(tx, body.script.id,
+    [...new Set(body.scenes.flatMap((sr) => sr.looks.flatMap((l) => (l.costumeId === null ? [] : [spanIdOf(l.costumeId)]))))]);
 
   const scenes: LsScene[] = body.scenes.map((sr) => {
     const raw = rawOf.get(sr.key);
@@ -231,6 +325,7 @@ export async function readStudio(tx: OrgTx, loaded: Loaded, projectId: string): 
     const analysed = Array.isArray(meta?.garments) ? (meta?.garments as unknown[]) : [];
     const cast: LsCast[] = sr.characters.map((ch) => {
       const changeKey = sr.looks.find((l) => l.characterId === ch.id)?.costumeId ?? null;
+      const costumeKey = changeKey === null ? null : spanIdOf(changeKey);
       const startsAt = changeKey === null ? null : CHANGE_KEY.exec(changeKey)?.[1] ?? null;
       const costume = costumeAt.get(`${ch.id}|${sr.key}`) ?? (startsAt === null ? undefined : costumeAt.get(`${ch.id}|${startsAt}`));
       const fromCostume = costume === undefined ? null : rowsOf(costume.config);
@@ -248,8 +343,11 @@ export async function readStudio(tx: OrgTx, loaded: Loaded, projectId: string): 
       });
       const label = costume?.name ?? (research === undefined ? 'no costume set' : research.name.split(' · ').slice(1).join(' · ') || research.name);
       return {
-        characterId: ch.id, name: ch.name, speaking: ch.speaking, lines: ch.lines, changeKey,
-        look: { label, costumeId: costume?.id ?? null, rows, colours, fabric: fromCostume?.fabric ?? research?.attrs.fabric ?? null, garments: [...new Set(garments)] },
+        characterId: ch.id, name: ch.name, speaking: ch.speaking, lines: ch.lines, changeKey, costumeKey,
+        look: {
+          label, costumeId: costume?.id ?? null, rows, colours, fabric: fromCostume?.fabric ?? research?.attrs.fabric ?? null,
+          garments: [...new Set(garments)], wardrobe: costumeKey === null ? [] : wardrobeOf.get(costumeKey) ?? [],
+        },
       };
     });
     const elements = (s.bodyElements ?? []) as { type: string; text: string }[];
@@ -277,7 +375,9 @@ export async function readStudio(tx: OrgTx, loaded: Loaded, projectId: string): 
   const named = new Map<string, string>();
   for (const sc of scenes) for (const c of sc.cast) if (!named.has(c.characterId)) named.set(c.characterId, c.name);
   return {
-    script: body.script, title: project?.title ?? '', archived: body.archived, scenes,
+    script: body.script, title: project?.title ?? '', archived: body.archived,
+    numbersScenes: breakdown.some((s) => s.displayNumber !== null && s.displayNumber !== ''),
+    scenes,
     characters: [...named].map(([id, name]) => ({ id, name, photo: photos.has(id) })),
     prompts, board,
   };
@@ -426,6 +526,8 @@ export function registerLookStudio(app: FastifyInstance, orgRoute: OrgRouteWrapp
     const got = await studio(tx, request.query);
     if ('code' in got) return reply.code(got.code).send({ error: got.error });
     if (!UUID.test(id)) return reply.code(404).send({ error: 'prompt not found' });
+    // Asked before anything is spent: the trigger on org_files would refuse the picture too, but only after it was paid for.
+    if (got.loaded.production.archived) return reply.code(409).send({ error: ARCHIVED_SENTENCE });
     // Held for the whole draw, so a second click waits and then finds the look already drawn.
     const [p] = await tx<{ id: string; body: string; look_number: number; locked_at: Date | null; rendered: boolean }[]>`
       select p.id, p.body, p.look_number, p.locked_at, exists (select 1 from look_renders r where r.prompt_id = p.id) as rendered
@@ -436,9 +538,10 @@ export function registerLookStudio(app: FastifyInstance, orgRoute: OrgRouteWrapp
 
     const gate = await generationGate(tx);
     if (gate.kind === 'refused') return reply.code(402).send(gate.refusal);
+    const failure = drawFailure();
     let image;
     try {
-      image = await drawBriefImage({ prompt: p.body, size: '1024x1024', reference: null });
+      image = await drawBriefImage({ prompt: p.body, size: '1024x1024', reference: null, failure });
     } catch (error) {
       if (error instanceof ImageProviderUnavailable) return reply.code(503).send({ error: 'image_provider_unavailable', message: IMAGE_GENERATION_NOT_SET_UP.replace('no hairstyle', 'no look') });
       if (error instanceof ImageCapabilityMissing) return reply.code(409).send({ error: 'image_capability_missing', message: error.message });
@@ -447,7 +550,11 @@ export function registerLookStudio(app: FastifyInstance, orgRoute: OrgRouteWrapp
       }
       throw error;
     }
-    if (image === null) return reply.code(502).send({ error: 'image_provider_failed', message: 'The image service returned no picture, so nothing was kept.' });
+    if (image === null) {
+      // The service's own words are the platform's: logged for the platform team, never sent to a studio.
+      logNoPicture(request.log, failure);
+      return reply.code(502).send({ error: 'image_provider_failed', message: noPictureSentence(failure) });
+    }
     await recordUsage({ kind: 'image', inputTokens: image.inputTokens, outputTokens: image.outputTokens, costUsd: image.costUsd });
     const got2 = pictureSize(image.bytes);
     if (got2 === null || got2.width !== DRAWN || got2.height !== DRAWN) {

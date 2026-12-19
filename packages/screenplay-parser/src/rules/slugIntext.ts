@@ -1,4 +1,4 @@
-import { collapseWhitespace, normalizeDashes } from '../text-utils.js';
+import { collapseWhitespace } from '../text-utils.js';
 import {
   outsideBodyTextBlock,
   decline,
@@ -35,7 +35,11 @@ export const slugIntextV1: SluglineRule = {
     'Optional leading number, an INT/EXT/EST token, a location, an optional ' +
     '" - TIME", and an optional trailing number which must match the leading one.',
   test(ctx: RuleContext): RuleMatch | null {
-    const text = collapseWhitespace(normalizeDashes(ctx.line.text));
+    // Matched on the PRINTED text: RE_INTEXT has no dash in it, so the groups
+    // are the same either way, and the body keeps the dash the writer typed —
+    // `INT. PLACE – NIGHT` stays an en dash when a scene number is stripped,
+    // exactly as it does when there is nothing to strip.
+    const text = collapseWhitespace(ctx.line.text);
     const match = RE_INTEXT.exec(text);
     if (!match) return decline(ctx, 'no leading INT/EXT/EST token');
 

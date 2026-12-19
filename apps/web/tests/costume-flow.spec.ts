@@ -42,7 +42,7 @@ function scene(index: number, cast: { cue: string; voice?: boolean }[], time: st
     intercutWith: [], revisionMarked: false, boundaryRuleId: 'test',
     characters: cast.map((c) => ({
       cue: c.cue, speaking: true, physicallyPresent: c.voice !== true,
-      extensions: c.voice === true ? ['V.O.'] : [],
+      extensions: c.voice === true ? ['V.O.'] : [], jointCues: [],
     })),
     body: '',
     bodyElements: cast.flatMap((c) => [

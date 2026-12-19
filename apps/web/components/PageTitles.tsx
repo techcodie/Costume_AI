@@ -12,10 +12,17 @@
  * The one line under the title (`lib/help.ts`'s purpose) shows only where the
  * page keeps its own title: preview36 has no such line, and its descriptor and
  * the page guide below say the same thing. The Help panel still carries it.
+ *
+ * The table's name and descriptor are texts of the page they title (section
+ * `head.title`, components/site/Words.tsx): on a page whose words are typed over
+ * in Live editing (Plans and pricing, Tailor Network…) they are typed over too,
+ * and every page drawn with those words reads what was published. Anywhere else
+ * a text is its words and nothing more, so the title is exactly what it was.
  */
 import { usePathname } from 'next/navigation';
 
 import { titleFor } from '../lib/page-titles';
+import { W } from './site/Words';
 
 export function PageTitles({ title, purpose, persona, compact }: {
   /** The page's own title, used where the table has none. */
@@ -31,10 +38,15 @@ export function PageTitles({ title, purpose, persona, compact }: {
   if (compact !== undefined) {
     const said = own?.descriptor ?? purpose;
     const sub = [compact.group, said].filter((x): x is string => x !== null && x !== undefined && x !== '').join(' · ');
+    const group = compact.group ?? '';
     return (
       <>
-        <h1 className="sv-sp-title page-head__title" data-title={own === null ? 'own' : 'preview36'}>{own === null ? title : own.name}</h1>
-        {sub === '' ? null : <span className="sv-ms-sub" data-testid="page-purpose">{sub}</span>}
+        <h1 className="sv-sp-title page-head__title" data-title={own === null ? 'own' : 'preview36'}>{own === null ? title : <W s="head.title">{own.name}</W>}</h1>
+        {sub === '' ? null : (
+          <span className="sv-ms-sub" data-testid="page-purpose">
+            {own === null || own.descriptor === '' ? sub : <>{group === '' ? '' : `${group} · `}<W s="head.title">{own.descriptor}</W></>}
+          </span>
+        )}
         {/* A crumb that repeats the line before it is left out: /roles printed "Eight roles, and where each starts"
             twice side by side (the UI sweep, 9 December 2026). The span stays, empty, and the head hides it. */}
         <span className="sv-ms-sub page-head__crumb">{compact.crumb === said || compact.crumb === sub ? null : compact.crumb}</span>
@@ -44,7 +56,7 @@ export function PageTitles({ title, purpose, persona, compact }: {
   return (
     <>
       <h1 className="page-head__title" data-title={own === null ? 'own' : 'preview36'}>
-        {own === null ? title : <>{own.name} · <em>{own.descriptor}</em></>}
+        {own === null ? title : <><W s="head.title">{own.name}</W> · <em><W s="head.title">{own.descriptor}</W></em></>}
       </h1>
       {own !== null || purpose === undefined ? null : (
         <p className="pageshell__purpose" data-testid="page-purpose">{purpose}</p>

@@ -83,7 +83,8 @@ export const SKIN: readonly string[] = ['#f3d9c4', '#e2b48f', '#c68e65', '#9c6a4
  * HOW THE SCRIPT'S OWN DIALOGUE COUNT BECOMES HIS LEVEL.
  *
  * The count is the parser's `lineCount`: printed lines of dialogue (the narrow column), summed over everyone who
- * speaks in the scene, voice-over included — the audience is listening either way. A screenplay page holds about
+ * speaks in the scene, voice-over included — the audience is listening either way — plus the lines spoken together
+ * under a joint cue the parser split, which `lineCount` gives to neither name (joint-lines.ts). A screenplay page holds about
  * 55 lines, and a speech is two or three of them:
  *   - 0 lines: nobody speaks — silent;
  *   - 1 or more: a few short speeches — light;

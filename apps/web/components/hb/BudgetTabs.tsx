@@ -7,7 +7,7 @@
  */
 import { useState } from 'react';
 
-import { sceneLabel } from '../../lib/entities';
+import { printsAnySceneNumber, sceneLabel } from '../../lib/entities';
 import { HB, PAL, inr, initials, monthLabel, pc, short } from '../../lib/hb';
 import {
   CATEGORIES, CATEGORY_LABEL, GARMENT_KINDS, HEADS, LEVER_HEADS, MISC_CATEGORIES, OVERRUN_STATUSES, PRICE_TIERS, STANDING_LABEL,
@@ -33,7 +33,7 @@ export interface Ctx {
 /** A scene's label as every other screen draws it: the script's number, or `#N` — our count, and the `#` says so. */
 const scLabel = (ws: Workspace, key: string): string => {
   const sc = ws.scenes.find((x) => x.key === key);
-  return sc === undefined ? '?' : sceneLabel({ displayNumber: sc.displayNumber, index: sc.index });
+  return sc === undefined ? '?' : sceneLabel({ displayNumber: sc.displayNumber, index: sc.index }, printsAnySceneNumber(ws.scenes));
 };
 const costumeName = (c: Costume): string => c.label ?? (c.startsIn !== null ? `From ${c.startsIn}` : 'Costume');
 const isEst = (c: Costume): boolean => c.price.source !== 'lines';
@@ -289,7 +289,7 @@ export function CostumesTab({ c }: { c: Ctx }): React.ReactElement {
       <div className="hb-card hb-sc"><table className="hb-tbl" data-testid="hb-costumes-by-scene">
         <thead><tr><th>Sc</th><th>Location</th><th>Characters</th><th>Costumes in scene</th><th style={{ width: 170 }}>Cost share</th></tr></thead>
         <tbody>{rows.map((r) => (
-          <tr key={r.sc.key} data-scene={r.sc.key}><td className="hb-mono"><b>{sceneLabel({ displayNumber: r.sc.displayNumber, index: r.sc.index })}</b></td><td>{r.sc.slug ?? r.sc.location ?? '—'}</td>
+          <tr key={r.sc.key} data-scene={r.sc.key}><td className="hb-mono"><b>{sceneLabel({ displayNumber: r.sc.displayNumber, index: r.sc.index }, printsAnySceneNumber(ws.scenes))}</b></td><td>{r.sc.slug ?? r.sc.location ?? '—'}</td>
             <td>{[...new Set(r.l.map((x) => x.character))].map((n) => <span key={n} className="hb-chip">{n}</span>)}</td>
             <td style={{ fontSize: 11.5, color: 'var(--hb-mut)' }}>{r.l.length} · {r.l.slice(0, 3).map(costumeName).join(', ')}{r.l.length > 3 ? '…' : ''}</td>
             <td><div className="hb-row"><div className="hb-bar hb-sp"><i style={{ width: `${(r.v / mx) * 100}%` }} /></div><span className="hb-mono" style={{ minWidth: 60, textAlign: 'right' }}>{s(r.v)}</span></div></td></tr>
@@ -302,7 +302,7 @@ export function CostumesTab({ c }: { c: Ctx }): React.ReactElement {
     for (const sc of ws.scenes) {
       const name = sc.location ?? sc.slug ?? 'Location not read';
       const o = locs.get(name) ?? { loc: name, sc: [], ch: new Set<string>(), v: 0, g: new Map<string, number>() };
-      o.sc.push(sceneLabel({ displayNumber: sc.displayNumber, index: sc.index }));
+      o.sc.push(sceneLabel({ displayNumber: sc.displayNumber, index: sc.index }, printsAnySceneNumber(ws.scenes)));
       for (const x of ws.costumes.filter((y) => y.sceneKeys.includes(sc.key))) { o.ch.add(x.character); o.v += share(x); o.g.set(costumeName(x), (o.g.get(costumeName(x)) ?? 0) + share(x)); }
       locs.set(name, o);
     }
@@ -399,7 +399,7 @@ function CostumeBlock({ c, x, open, onToggle }: { c: Ctx; x: Costume; open: bool
                 : ws.scenes.map((y) => {
                   const on = x.sceneKeys.includes(y.key);
                   return <button key={y.key} type="button" className={`hb-chip hb-chipb${on ? ' hb-on' : ''}`} aria-pressed={on} disabled={c.locked}
-                    onClick={() => { void c.act('PATCH', url, { sceneKeys: on ? x.sceneKeys.filter((k) => k !== y.key) : [...x.sceneKeys, y.key] }); }}>{sceneLabel({ displayNumber: y.displayNumber, index: y.index })}</button>;
+                    onClick={() => { void c.act('PATCH', url, { sceneKeys: on ? x.sceneKeys.filter((k) => k !== y.key) : [...x.sceneKeys, y.key] }); }}>{sceneLabel({ displayNumber: y.displayNumber, index: y.index }, printsAnySceneNumber(ws.scenes))}</button>;
                 })}</div></div>
           </div>
           {x.lines.length > 0 ? <LineRows c={c} x={x} /> : (

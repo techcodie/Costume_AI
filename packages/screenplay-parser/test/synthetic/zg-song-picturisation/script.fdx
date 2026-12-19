@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<FinalDraft DocumentType="Script" Template="No" Version="5">
+
+  <Content>
+
+    <Paragraph Type="Scene Heading">
+      <Text>INT. ST. AGNES COLLEGE - AUDITORIUM - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The annual day. Paper lanterns, a plywood stage, three hundred students on folding chairs. Backstage, MEERA (21) in LOOK 1: a white cotton anarkali with a red dupatta pinned at one shoulder, glass bangles to the elbow. VUKUP (23), in a black kurta and a borrowed Nehru jacket two sizes too big, tunes a guitar.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>VUKUP</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>If you forget the second verse, look at me.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MEERA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>If I look at you, I will forget the first one.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The curtain opens. A spotlight finds her.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>SONG: &quot;PEHLI BAARISH&quot; BEGINS.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MEERA (SINGING)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Baadal aaye, chhatri bhool gayi,</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Pehli baarish, main bheeg gayi.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>CHORUS</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Pehli baarish! Pehli baarish!</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. MARINE PROMENADE - DAY - SONG CONTINUES</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Rain. Meera in LOOK 2: a yellow chiffon saree, sleeveless blouse, hair loose and wet, barefoot with her sandals in one hand. Vukup in a white shirt soaked through, sleeves rolled. Twelve DANCERS in yellow and white umbrellas behind them.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>VUKUP (SINGING)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Geeli sadak pe, peeli saari,</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Saari duniya lage hamaari.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>CHORUS</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Pehli baarish! Pehli baarish!</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MEERA (SINGING)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Chhatri gayi, sandal bhi gaye,</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Hum dono yahin reh gaye.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. MUSTARD FIELDS - DAY - SONG CONTINUES</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A dream. Meera in LOOK 3: a green lehenga with a mirror-work choli and a mustard dupatta flying behind her. Vukup in a cream kurta pyjama and a turquoise turban. The dancers now in Punjabi suits, phulkari dupattas.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MEERA AND VUKUP (SINGING)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Sarson ke khet mein dhoop ki chaadar,</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Tu bhi bheega, main bhi bheegi.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>CHORUS</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Pehli baarish!</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. ST. AGNES COLLEGE - AUDITORIUM - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Back on the plywood stage. Meera in LOOK 1 again, not a drop of rain on her. The last chord.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>SONG ENDS.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Silence, then the hall erupts. PRINCIPAL D'FIPEV (60), in a grey habit and sensible shoes, stands to clap first.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>PRINCIPAL D'FIPEV</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Encore. And someone fetch that boy a jacket that fits.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>VUKUP</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(to Meera)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>You remembered the second verse.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MEERA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>I was not looking at you.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. ST. AGNES COLLEGE - GREEN ROOM - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Racks of costumes. MAPUK (26), the costume assistant, in a black T-shirt with a pincushion strapped to her wrist, holds up the wet yellow saree on a hanger and the dry white anarkali on another.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MAPUK</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Three looks in four minutes. And she has to be dry in the last one.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MEERA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Can I keep the yellow one?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MAPUK</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>It is the only one we have. It goes to the dhobi tonight and back in the rain tomorrow.</Text>
+    </Paragraph>
+
+  </Content>
+
+</FinalDraft>

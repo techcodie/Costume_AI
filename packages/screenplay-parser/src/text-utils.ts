@@ -44,14 +44,50 @@ export function normalizeName(text: string): string {
     .trim();
 }
 
+/**
+ * Document text placed inside a message, in straight double quotes.
+ *
+ * Every message that names document text puts it in double quotes and
+ * nowhere else, and `--redact` destroys exactly the quoted spans
+ * (Redactor.quoted pairs the marks left to right). A straight double quote
+ * INSIDE the text — a heading typed `EXT. "BARGE HOUSE" DOCK` — would throw
+ * that pairing off and print the quoted part in clear, so it becomes a single
+ * quote here, once, for every producer.
+ */
+export function quoteText(text: string): string {
+  return `"${text.replace(/"/g, "'")}"`;
+}
+
 /** Collapse runs of whitespace to single spaces and trim. Nothing else. */
 export function collapseWhitespace(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
-/** Normalize Unicode dashes to ASCII hyphen. Leaves everything else alone. */
+/**
+ * Every dash a heading may be typed with, as the BODY of a regex character
+ * class: U+2010–U+2015 (hyphen, non-breaking hyphen, figure dash, en dash, em
+ * dash, horizontal bar) and U+2212 (minus). ASCII `-` is not in it; a class
+ * that wants it says `\-` alongside.
+ *
+ * One definition, because two spellings of one set drift: a rule that
+ * recognises a separator and the normaliser that erases it must agree on what
+ * a dash is.
+ */
+export const DASH_CHARS = '‐-―−';
+
+const RE_DASHES = new RegExp(`[${DASH_CHARS}]`, 'g');
+
+/**
+ * Normalize Unicode dashes to ASCII hyphen. Leaves everything else alone.
+ *
+ * FOR MATCHING, NEVER FOR A SLUG. A slug is the heading as printed; a writer
+ * typing in Word gets an en dash, and handing back a hyphen spells one
+ * heading two ways depending on which rule read it. Length-preserving — one
+ * character in, one out — so an index into the normalised text is an index
+ * into the printed text.
+ */
 export function normalizeDashes(text: string): string {
-  return text.replace(/[‐-―−]/g, '-');
+  return text.replace(RE_DASHES, '-');
 }
 
 const NAMED_ENTITIES: Record<string, string> = {

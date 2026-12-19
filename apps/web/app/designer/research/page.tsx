@@ -7,6 +7,7 @@
  */
 import { DesignerFrame } from '../../../components/DesignerFrame';
 import { ResearchNotes } from '../../../components/DesignerScreens';
+import { PublishedWords } from '../../../components/site/PublishedWords';
 import { apiFetch, readSession } from '../../../lib/proxy';
 import { productionsForPickers } from '../projects';
 
@@ -23,7 +24,10 @@ export default async function Research(
   const persona = me !== null && me.ok ? me.body.persona ?? null : null;
   return (
     <DesignerFrame active="research" title={<>Designer <em>House</em></>}>
-      <ResearchNotes projects={await productionsForPickers()} persona={persona} question={question} />
+      {/* The Research panel is Costume AI Research's (/research): it reads the words that page published. */}
+      <PublishedWords page="costume-ai-research">
+        <ResearchNotes projects={await productionsForPickers()} persona={persona} question={question} />
+      </PublishedWords>
     </DesignerFrame>
   );
 }

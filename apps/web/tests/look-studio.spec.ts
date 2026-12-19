@@ -66,6 +66,9 @@ test.describe("sir's Look studio", () => {
 
     // Step 1: the parser's breakdown, said to be the parser's. This script prints no numbers, so the marks are ours.
     await expect(page.getByTestId('ls-breakdown-said')).toContainText('The parser read 2 scenes from rails.fountain');
+    // The sentence says whose the numbers are, as the marks do: never the script's on a script that prints none.
+    await expect(page.getByTestId('ls-breakdown-said')).toContainText('it prints no scene numbers, so each # is our count');
+    await expect(page.getByTestId('ls-breakdown-said')).not.toContainText('scene numbers, time of day');
     await expect(page.getByTestId('ls-scene')).toHaveCount(2);
     const first = page.locator(`[data-testid="ls-scene"][data-scene="${KEY0}"]`);
     await expect(first.getByTestId('ls-scene-number')).toHaveText('#1');

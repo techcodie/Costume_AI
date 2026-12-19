@@ -1,0 +1,13 @@
+{
+  "id": "zp-sides-shoot-day",
+  "kind": "sides for one shooting day (excerpted shooting-script pages under a call block)",
+  "screenplay": true,
+  "formats": ["pdf","txt"],
+  "notes": "The pages a costume team carries on set for one day: three scenes excerpted from an invented shooting script, each on its ORIGINAL page (14, 17, 52) with its locked number in both margins (12, 15, 47A), so numbers and pages jump. The first page opens with the AD's call block in the body font: the title and shoot day, call times, location, `SCENES: 12, 15, 47A`, a CAST list numbered by cast number (`1. MEERA`, `2. VUKUP`, `7. PRINCIPAL D'FIPEV`, `11. MAPUK`), a BACKGROUND line and a rule. None of the block is a scene, a heading or a cue; `1. MEERA` has exactly the shape of a numbered heading. CONVENTION ASSUMED, NOT CONFIRMED: the call-block wording; ADs vary it.",
+  "scenes": [
+    {"heading":"INT. ST. AGNES COLLEGE - CORRIDOR - DAY","number":"12","speakers":["VUKUP","MEERA"],"omitted":false,"trap":"The first scene of the day, under the call block and the numbered CAST list."},
+    {"heading":"INT. ST. AGNES COLLEGE - PRINCIPAL'S OFFICE - DAY","number":"15","speakers":["PRINCIPAL D'FIPEV","MEERA"],"omitted":false,"trap":"Page 17 follows page 14: the page numbers jump, as excerpted pages do."},
+    {"heading":"INT. ST. AGNES COLLEGE - GREEN ROOM - NIGHT","number":"47A","speakers":["MAPUK","VUKUP","MEERA"],"omitted":false,"trap":"An inserted scene, 47A, on page 52."}
+  ],
+  "characters": ["VUKUP","MEERA","PRINCIPAL D'FIPEV","MAPUK"]
+}

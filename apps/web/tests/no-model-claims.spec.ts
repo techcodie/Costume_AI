@@ -36,8 +36,10 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { expectBreakdown, fixturePath, pageReady, seedOrg, useSession } from './fixtures';
+import { addNote, assistantAdmin, restore, setSettings, uniqueWord } from './assistant-corner-helpers';
+import { expectBreakdown, fixturePath, pageReady, seedLooks, seedOrg, useSession } from './fixtures';
 import { withOwner } from './moodboard-helpers';
+import { MODEL_NOTE } from '../lib/model-marks';
 
 /**
  * A CLAIM IS (MODEL) + (BUILD VERB) + (SOMETHING THE PARSER OWNS), in either
@@ -204,7 +206,7 @@ test.describe('no screen claims the model builds the breakdown', () => {
     expect(scanned, 'no route was scanned').toBe(ROUTES.length);
   });
 
-  test('the AI features’ own words — an answered research page and the helper panel — claim nothing of the breakdown', async ({ page, context }) => {
+  test('the AI features’ own words — an answered research page and the chat corner — claim nothing of the breakdown', async ({ page, context, browser }) => {
     /*
      * Update 5, Prompt 10. These are the screens where a model DOES write
      * words, so they are where the claim would creep in: an answer, its
@@ -236,15 +238,98 @@ test.describe('no screen claims the model builds the breakdown', () => {
     await expect(page.getByTestId('research-answer-paragraph')).toHaveCount(1);
     scan('/research with an answer', await page.locator('body').innerText());
 
+    /*
+     * The corner on /scene, both ways it can be: sir's assistant while it is switched on with something in its
+     * library (19 December 2026; on is how the platform starts, with an empty library, which leaves the helper), and
+     * the app's helper while it is off. Each is scanned with a reply on screen. The switch and the library are the
+     * platform's, so both are put back whatever happens (assistant-corner-helpers.ts).
+     */
+    const admin = await assistantAdmin(browser, 'no-model-claims-corner');
+    const made = { itemIds: [] as string[], pageIds: [] as string[] };
+    try {
+      await setSettings(admin, { onSite: true });
+      const note = await addNote(admin, { title: `Scan note ${uniqueWord()}`, text: `${uniqueWord()} ${uniqueWord()} is a note for the corner on Scene Studio.`, places: ['all'] });
+      made.itemIds.push(note.id);
+      await page.goto('/scene');
+      await expect(page.getByTestId('ai-helper-root')).toHaveAttribute('data-mode', 'assistant');
+      await page.getByTestId('ai-helper-toggle').click();
+      await page.getByTestId('ai-helper-input').pressSequentially('How does scene analysis work?');
+      await page.getByTestId('ai-helper-input').press('Enter');
+      await expect(page.getByTestId('ai-helper').getByTestId('assistant-reply')).toHaveCount(1);
+      const quoted = await page.getByTestId('ai-helper').innerText();
+      expect(quoted.trim().length, 'the assistant’s corner rendered no text — nothing was scanned').toBeGreaterThan(120);
+      scan('the assistant in the corner on /scene', quoted);
+
+      await setSettings(admin, { onSite: false });
+      await page.goto('/scene');
+      await expect(page.getByTestId('ai-helper-root')).toHaveAttribute('data-mode', 'helper');
+      await page.getByTestId('ai-helper-toggle').click();
+      // The teacher's corner asks his own six chips; this question is typed.
+      await page.getByTestId('ai-helper-input').pressSequentially('How do I use this page?');
+      await page.getByTestId('ai-helper-input').press('Enter');
+      await expect(page.getByTestId('ai-helper').getByTestId('ask-answer')).toBeVisible();
+      const panel = await page.getByTestId('ai-helper').innerText();
+      expect(panel.trim().length, 'the helper panel rendered no text — nothing was scanned').toBeGreaterThan(120);
+      scan('the helper panel on /scene', panel);
+    } finally {
+      await restore(admin, made);
+    }
+  });
+
+  test('the breakdown sent to the director claims nothing of the breakdown, and marks what a model wrote', async ({ page, context }) => {
+    /*
+     * 0233. The document a director approves is the breakdown on paper with a
+     * decision on it, so it carries /breakdown/print's obligation — and it is
+     * reached by its id, which the route list above cannot name. A parsed script
+     * with garments on its costumes, one version sent, then scanned as rendered.
+     */
+    const org = await seedOrg('no-model-claims-approval');
+    await useSession(context, org);
     await page.goto('/scene');
-    await page.getByTestId('ai-helper-toggle').click();
-    // The teacher's corner asks his own six chips; this question is typed.
-    await page.getByTestId('ai-helper-input').pressSequentially('How do I use this page?');
-    await page.getByTestId('ai-helper-input').press('Enter');
-    await expect(page.getByTestId('ai-helper').getByTestId('ask-answer')).toBeVisible();
-    const panel = await page.getByTestId('ai-helper').innerText();
-    expect(panel.trim().length, 'the helper panel rendered no text — nothing was scanned').toBeGreaterThan(120);
-    scan('the helper panel on /scene', panel);
+    await pageReady(page);
+    await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
+    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
+    await expectBreakdown(page);
+    const { scriptId, count } = await seedLooks(page, org.orgId, [{ item: 'overcoat', layer: 'outer', worn: true }]);
+    expect(count, 'no costumes derived — no garment list would print').toBeGreaterThan(0);
+    const director = await withOwner(async (sql) => {
+      const [u] = await sql<{ id: string }[]>`
+        insert into users (email, display_name) values (${`director-${org.orgId}@e2e.test`}, 'Mira') returning id`;
+      const userId = u?.id ?? '';
+      await sql`insert into memberships (org_id, user_id, role) values (${org.orgId}::uuid, ${userId}::uuid, 'guest')`;
+      await sql`insert into project_members (org_id, project_id, user_id, role) values (${org.orgId}::uuid, ${org.projectId}::uuid, ${userId}::uuid, 'director')`;
+      return userId;
+    });
+    const sent = await page.request.post('/api/breakdown-approvals', { data: { scriptId, to: [director], message: null } });
+    expect(sent.status(), await sent.text()).toBe(201);
+    const { id } = await sent.json() as { id: string };
+
+    const route = `/breakdown/approvals/${id}`;
+    const text = await bodyText(page, route);
+    await expect(page.getByTestId('approval-doc')).toHaveAttribute('data-approval', id);
+    for (const { pattern, why } of FORBIDDEN) {
+      const hit = pattern.exec(text);
+      expect(hit, `${route} claims a model builds the breakdown — ${why}. Matched: ${JSON.stringify(hit?.[0] ?? '')}.`).toBeNull();
+    }
+    // And positively: the garments a model named say so where they print, and the page says what read the script.
+    await expect(page.getByTestId('bd-model-garments')).not.toHaveCount(0);
+    await expect(page.locator('[data-testid="approval-provenance-group"][data-group="parser"]'))
+      .toContainText('Read from the script by the parser');
+
+    // The character plot prints a costume's note, which the same model call wrote: marked on the row, like the
+    // garments above it, or the unmarked sentence reads as the designer's own.
+    const character = await withOwner(async (sql) => {
+      await sql`update costume_looks set notes = 'Collar up against the rain.' where script_id = ${scriptId}::uuid`;
+      const [c] = await sql<{ character: string | null }[]>`select min("character") as character from costume_looks where script_id = ${scriptId}::uuid`;
+      return c?.character ?? null;
+    });
+    expect(character, 'no costume look to print a note for').not.toBeNull();
+    await page.goto(`/breakdown/print/character?script=${scriptId}&character=${encodeURIComponent(character ?? '')}`);
+    const notes = page.getByTestId('bd-note');
+    await expect(notes, 'the character plot printed no costume note — nothing was checked').not.toHaveCount(0);
+    for (const note of await notes.all()) {
+      await expect(note.getByTestId('bd-note-model')).toHaveText(`${MODEL_NOTE}:`);
+    }
   });
 
   test('/scene states the provenance positively, not just by omission', async ({ page, context }) => {

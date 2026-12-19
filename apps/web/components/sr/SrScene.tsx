@@ -10,7 +10,8 @@
  * read of the mood is shown as the model's.
  */
 import { SR_COLOUR, SR_PIXAR } from '../../lib/scene-research-content';
-import type { DialogueLevel, EmotionKey, IntentKey } from '../../lib/scene-research';
+import { NO_HEADING, unreadFact } from '../../lib/scene-frame';
+import { sceneOrigin, type DialogueLevel, type EmotionKey, type IntentKey } from '../../lib/scene-research';
 import { useSr } from './SrContext';
 import { ColourField, SceneFrame, SelectField, Swatch, TextField, Unset, dialogueOf, dialogueWords, eighthsText } from './SrParts';
 
@@ -26,9 +27,9 @@ function ScriptFacts(): React.ReactElement {
       <div className="sr-cap" style={{ marginBottom: 6 }}>From the script — as the parser read it</div>
       <div className="sr-grid sr-g3" style={{ gap: 8 }}>
         <div><div className="sr-cap">Scene</div><b data-testid="sr-fact-label">{scene.label}</b></div>
-        <div><div className="sr-cap">INT / EXT</div>{scene.intExt ?? <Unset what="not in the heading" />}</div>
-        <div><div className="sr-cap">Time</div>{scene.timeOfDay ?? <Unset what="not in the heading" />}</div>
-        <div style={{ gridColumn: 'span 2' }}><div className="sr-cap">Heading</div>{scene.slug}</div>
+        <div><div className="sr-cap">INT / EXT</div>{scene.intExt ?? <Unset what={unreadFact({ origin: sceneOrigin(scene.key) })} />}</div>
+        <div><div className="sr-cap">Time</div>{scene.timeOfDay ?? <Unset what={unreadFact({ origin: sceneOrigin(scene.key) })} />}</div>
+        <div style={{ gridColumn: 'span 2' }}><div className="sr-cap">Heading</div>{scene.slug === '' ? <Unset what={NO_HEADING} /> : scene.slug}</div>
         <div><div className="sr-cap">Length</div>{len ?? <Unset what="not measured" />}</div>
       </div>
       <div className="sr-cap" style={{ margin: '10px 0 4px' }}>In the scene</div>

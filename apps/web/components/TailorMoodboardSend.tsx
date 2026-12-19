@@ -13,7 +13,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { dayText, type RequestCard } from '../lib/tailor-requests';
-import { sceneLabel, type TailorBreakdown } from '../lib/tailors';
+import { breakdownNumbersScenes, sceneLabel, type TailorBreakdown } from '../lib/tailors';
 import { hrefFor } from '../lib/entities';
 
 interface Pick { source: 'moodboard' | 'look'; id: string; url: string; title: string }
@@ -121,7 +121,7 @@ export function TailorMoodboardSend({ vendorId, vendorName }: { vendorId: string
                   <select className="phx__input" value={c.sceneKey} aria-label={`Scene for ${p.title}`} data-testid="mood-scene"
                     onChange={(e) => setCaption(k, { sceneKey: e.target.value, characterId: '' })}>
                     <option value="">Scene…</option>
-                    {(breakdown?.scenes ?? []).map((s) => <option key={s.key} value={s.key}>{sceneLabel(s)}</option>)}
+                    {(breakdown?.scenes ?? []).map((s) => <option key={s.key} value={s.key}>{sceneLabel(s, breakdownNumbersScenes(breakdown))}</option>)}
                   </select>
                   <select className="phx__input" value={c.characterId} aria-label={`Character for ${p.title}`} data-testid="mood-character"
                     onChange={(e) => setCaption(k, { characterId: e.target.value })}>

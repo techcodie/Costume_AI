@@ -1,0 +1,19 @@
+{
+  "id": "s4-scan-app-footer",
+  "kind": "drama spec, costume-hire house (one script, six containers)",
+  "screenplay": true,
+  "formats": ["pdf"],
+  "refusal": "SCANNED_PDF_NO_TEXT_LAYER",
+  "notes": "THE LAST FITTING: eight scenes in an invented Mumbai costume-hire house, written once (gen-round2/script-s.ts) and delivered in six containers, s to s6, which share this truth exactly. The writing is deliberately ordinary — no scene numbers, (O.S.) and (V.O.) cues, one long speech that may cross a page break, CUT TO: and FADE OUT. — so any difference between the six rows is the container. The s3 scan as a phone scanner app saves it: the same page images, plus one line of REAL text stamped at the foot of every page, `Scanned with LoomScan Free` (an invented app name). That footer is the only text in the file. It is still a scan of a script with no readable script text, so the truth is the same refusal as s3; a parse that returns an empty or furniture-only breakdown instead is the finding (the user is told nothing useful).",
+  "scenes": [
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - DAY","number":null,"speakers":["FIPEBUF","MASTERJI","SABI"],"omitted":false},
+    {"heading":"EXT. KESARBAGH LANE - DAY","number":null,"speakers":["VIKRAM","SABI","FARHAN"],"omitted":false},
+    {"heading":"INT. FILM CITY STUDIO - MAKE-UP ROOM - DAY","number":null,"speakers":["RHEA","FIPEBUF","DEV"],"omitted":false},
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - NIGHT","number":null,"speakers":["FIPEBUF","MASTERJI"],"omitted":false},
+    {"heading":"EXT. CHHAPRA FABRIC MARKET - DAY","number":null,"speakers":["STALL OWNER","FARHAN","SABI"],"omitted":false},
+    {"heading":"INT. RHEA'S VANITY VAN - DAY","number":null,"speakers":["DEV","SABI","RHEA"],"omitted":false},
+    {"heading":"EXT. FILM CITY STUDIO - BACKLOT SQUARE - DAY","number":null,"speakers":["AD","DEV","FIPEBUF"],"omitted":false},
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - NIGHT","number":null,"speakers":["MASTERJI","SABI","FIPEBUF"],"omitted":false}
+  ],
+  "characters": ["FIPEBUF","MASTERJI","SABI","VIKRAM","FARHAN","RHEA","DEV","STALL OWNER","AD"]
+}

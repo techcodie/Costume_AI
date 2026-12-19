@@ -1,0 +1,18 @@
+{
+  "id": "x7-sc-dot-scene-numbers",
+  "kind": "drama spec, costume-hire house, a scene number typed before every slugline",
+  "screenplay": true,
+  "formats": ["pdf","txt"],
+  "notes": "THE LAST FITTING (gen-round2/script-s.ts): the 8 scenes of s-paper-letter on 8 US Letter pages, with a scene number typed in FRONT of every slugline, the keyword abbreviated to SC.: `SC. 1 - INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - DAY`. Each slugline still begins its own line at the action margin and still carries INT. or EXT.; x7, x8 and x9 differ from one another only in that prefix. The truth reads each line as round 1 reads `Sc. 2` and `SC 4.` in j-indian-short-a4: a scene heading whose number is the one printed, with the keyword and the number kept out of the heading. CONVENTION NOT MEASURED: how often Indian scripts use each spelling of the keyword; the reading of the line is not in question.",
+  "scenes": [
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - DAY","number":"1","speakers":["FIPEBUF","MASTERJI","SABI"],"omitted":false},
+    {"heading":"EXT. KESARBAGH LANE - DAY","number":"2","speakers":["VIKRAM","SABI","FARHAN"],"omitted":false},
+    {"heading":"INT. FILM CITY STUDIO - MAKE-UP ROOM - DAY","number":"3","speakers":["RHEA","FIPEBUF","DEV"],"omitted":false},
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - NIGHT","number":"4","speakers":["FIPEBUF","MASTERJI"],"omitted":false},
+    {"heading":"EXT. CHHAPRA FABRIC MARKET - DAY","number":"5","speakers":["STALL OWNER","FARHAN","SABI"],"omitted":false},
+    {"heading":"INT. RHEA'S VANITY VAN - DAY","number":"6","speakers":["DEV","SABI","RHEA"],"omitted":false},
+    {"heading":"EXT. FILM CITY STUDIO - BACKLOT SQUARE - DAY","number":"7","speakers":["AD","DEV","FIPEBUF"],"omitted":false},
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - NIGHT","number":"8","speakers":["MASTERJI","SABI","FIPEBUF"],"omitted":false}
+  ],
+  "characters": ["FIPEBUF","MASTERJI","SABI","VIKRAM","FARHAN","RHEA","DEV","STALL OWNER","AD"]
+}

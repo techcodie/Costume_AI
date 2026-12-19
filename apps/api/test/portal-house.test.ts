@@ -178,7 +178,10 @@ describe('the house a production linked reads it', () => {
     };
     expect(b.scenes).toHaveLength(3);
     expect(b.scenes.map((s) => s.key)).toEqual([KEY(0), KEY(1), KEY(2)]);
-    expect(b.scenes.map((s) => s.label)).toEqual(['#1 (position)', '#2 (position)', '#3 (position)']);
+    // The mark was "(position)"; it is now the one spelling every paper surface uses, "(our count)"
+    // (web lib/format.ts OUR_COUNT_MARK), so a reader never meets two spellings of one fact. The fixture prints no
+    // scene numbers, so the label is still our count; only the mark's spelling moved.
+    expect(b.scenes.map((s) => s.label)).toEqual(['#1 (our count)', '#2 (our count)', '#3 (our count)']);
     // Who speaks, compared as sets: the loader's order of cues is its own, and a cue is matched by identity.
     expect(b.scenes.map((s) => s.characters.map((c) => c.id).sort())).toEqual([[ids.vesna, ids.dragutin].sort(), [ids.vesna], [ids.dragutin]]);
     // Scene 1 has the gown (3 garments) and the coat (1); the other two have no look tied to them.
@@ -196,7 +199,8 @@ describe('the house a production linked reads it', () => {
     const b = r.json() as { scene: { key: string; body: string; heading: string }; characters: { id: string; actor: string | null; looks: { costumeId: string; garments: string[] }[] }[] };
     // displayNumber and bodyElements (23 Nov 2026): what the page sets the text from. This
     // scene was written with no classified lines and no printed number, so both say so.
-    expect(b.scene).toEqual({ key: KEY(0), label: '#1 (position)', heading: 'INT. WAR ROOM - NIGHT', body: 'Maps on the table.', displayNumber: null, bodyElements: [] });
+    // "(position)" became "(our count)": see the scenes test above.
+    expect(b.scene).toEqual({ key: KEY(0), label: '#1 (our count)', heading: 'INT. WAR ROOM - NIGHT', body: 'Maps on the table.', displayNumber: null, bodyElements: [] });
     expect(b.characters).toHaveLength(2);
     const byId = new Map(b.characters.map((c) => [c.id, c]));
     expect(byId.get(ids.vesna)?.looks.map((l) => l.costumeId)).toEqual([ids.gown]);
@@ -213,7 +217,8 @@ describe('the house a production linked reads it', () => {
     expect(b.character.actor).toBe('Mira Kapoor');
     expect(b.scenes.map((s) => [s.key, s.looks.map((l) => l.costumeId)])).toEqual([[KEY(0), [ids.gown]], [KEY(1), []]]);
     expect(b.looks).toHaveLength(2);
-    expect(b.looks.map((l) => [l.costumeId, l.sceneLabel, l.sceneMissing])).toEqual([[ids.gown, '#1 (position)', false], [ids.lost, null, true]]);
+    // "(position)" became "(our count)": see the scenes test above.
+    expect(b.looks.map((l) => [l.costumeId, l.sceneLabel, l.sceneMissing])).toEqual([[ids.gown, '#1 (our count)', false], [ids.lost, null, true]]);
     // A character of another production is not this production's.
     expect((await get('house', `/v1/portal/house/${ids.project}/characters/00000000-0000-0000-0000-000000000000`)).statusCode).toBe(404);
   });

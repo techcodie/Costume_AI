@@ -1,0 +1,15 @@
+{
+  "id": "k-stage-play",
+  "kind": "stage play in two acts, typed in Word (Times 12)",
+  "screenplay": false,
+  "formats": ["pdf","txt"],
+  "notes": "A stage play: ACT ONE / SCENE 1-3, ACT TWO / SCENE 1-2, headers centred, scene numbers restarting in each act (so the number \"1\" is printed twice and \"2\" twice). Speakers are in capitals at the LEFT MARGIN with the speech on the same line: Act One with a full stop (`MOHINI. You are late.`), Act Two with a colon (`MOHINI: ...`), a second typist. Stage directions in round brackets (Act One) and square brackets (Act Two). A CHARACTERS list before Act One names every person in capitals at the left margin. The PDF is set in Times-Roman, a proportional font, with centred lines centred by measured width. SETH GOVARDHAN is cued GOVARDHAN once (Act Two, Scene 2). A BOY appears in Act One Scene 1 and Act Two Scene 2 and never speaks. heading is null (a stage scene has no slug; the printed header is the keyword and number only).",
+  "scenes": [
+    {"heading":null,"number":"1","speakers":["MOHINI","DEVRAJ"],"omitted":false,"trap":"ACT ONE, SCENE 1. Speaker names at the left margin with a full stop and the speech on the same line. Nothing is at a cue margin."},
+    {"heading":null,"number":"2","speakers":["TARA","MOHINI","SETH GOVARDHAN"],"omitted":false,"trap":"ACT ONE, SCENE 2. A scene opened by a stage direction naming two people who enter; one of them (SETH GOVARDHAN) is introduced by title."},
+    {"heading":null,"number":"3","speakers":["TARA","DEVRAJ"],"omitted":false,"trap":"ACT ONE, SCENE 3. A two-hander that ends the act; ACT TWO follows. The scene number 3 is followed by an act header, not another scene."},
+    {"heading":null,"number":"1","speakers":["TARA","MOHINI","DEVRAJ"],"omitted":false,"trap":"ACT TWO, SCENE 1. A different typist: speaker names now end in a COLON, directions in square brackets. Scene numbers restart at 1 in Act Two."},
+    {"heading":null,"number":"2","speakers":["SETH GOVARDHAN","DEVRAJ","GOVARDHAN","MOHINI","TARA"],"omitted":false,"trap":"ACT TWO, SCENE 2. The final scene: the whole cast on stage, the BOY silent again, and SETH GOVARDHAN without his title once."}
+  ],
+  "characters": ["MOHINI","DEVRAJ","TARA","SETH GOVARDHAN","GOVARDHAN"]
+}

@@ -46,6 +46,7 @@ import { loadBreakdown } from '../scene-dto.js';
 import { storageKeyFor, type Storage } from '../storage.js';
 import { MAX_PINS_PER_IMAGE } from '../moodboards/edit-prompt.js';
 import { commentStats } from './moodboard-comments.js';
+import { boardImageService, generatedForBoards } from './moodboard-generations.js';
 import { recordActivity } from '../activity.js';
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -464,14 +465,18 @@ export function registerMoodboards(
     }
 
     const stats = await commentStats(tx, projectId, membership.userId);
+    // 0234: each board's pictures generated from its notes, for every board at once. Kept apart from `images`
+    // (uploads only) and from its counts: a generated picture is never counted as an image on the board.
+    const generatedByBoard = await generatedForBoards(tx, boards.map((b) => b.id));
     const out = await Promise.all(boards.map(async (row) => {
       const { images, imagesTotal, imagesAvailable, backViewCount } = await loadImages(tx, storage, row.id, stats);
       const shape = toBoardShape(row);
+      const { generated, generatedTotal } = generatedByBoard.get(row.id) ?? { generated: [], generatedTotal: 0 };
       if (row.subject_kind === 'character') {
         return {
           ...shape,
           characterName: row.character_id === null ? null : nameById.get(row.character_id) ?? null,
-          images, imagesTotal, imagesAvailable, backViewCount,
+          images, imagesTotal, imagesAvailable, backViewCount, generated, generatedTotal,
         };
       }
       const resolved = row.script_id !== null && row.costume_key !== null
@@ -479,12 +484,13 @@ export function registerMoodboards(
       return {
         ...shape,
         orphaned: !resolved,
-        images, imagesTotal, imagesAvailable, backViewCount,
+        images, imagesTotal, imagesAvailable, backViewCount, generated, generatedTotal,
       };
     }));
 
     const orphanedCount = out.filter((b) => 'orphaned' in b && b.orphaned === true).length;
-    return { projectId, moodboards: out, orphanedCount };
+    // 0234: whether "Generate images from my notes" can draw at all, said before anybody clicks.
+    return { projectId, moodboards: out, orphanedCount, imageService: boardImageService() };
   }));
 
   /* ── add an image ── */

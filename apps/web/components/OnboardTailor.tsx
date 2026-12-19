@@ -60,8 +60,9 @@ export function OnboardTailor({ onCreated, label = '+ Onboard Tailor' }: {
 
   return (
     <>
+      {/* Opening the dialog only shows it: in Live editing it opens, so its words can be typed over (Words.tsx). */}
       <button
-        type="button" className="button button--sm" data-testid="tlib-onboard" disabled={!hydrated}
+        data-w-view type="button" className="button button--sm" data-testid="tlib-onboard" disabled={!hydrated}
         onClick={() => { setError(null); setIsOpen(true); ref.current?.showModal(); }}
       >
         {label}
@@ -101,7 +102,7 @@ export function OnboardTailor({ onCreated, label = '+ Onboard Tailor' }: {
           </div>
           {error === null ? null : <p className="tlib__error" role="alert" data-testid="ob-error">{error}</p>}
           <div className="tlib__dialog-actions">
-            <button type="button" className="button button--ghost button--sm" onClick={() => ref.current?.close()}><W s="tailor-network.onboard">Cancel</W></button>
+            <button data-w-view type="button" className="button button--ghost button--sm" onClick={() => ref.current?.close()}><W s="tailor-network.onboard">Cancel</W></button>
             <button type="submit" className="button button--sm" data-testid="ob-create" disabled={busy}>
               {busy ? 'Adding…' : <W s="tailor-network.onboard">Add workshop</W>}
             </button>

@@ -115,7 +115,7 @@ function LibraryDesk({ active }: { active: boolean }): React.ReactElement {
           onBook={chooseBook} onChapter={openChapter} onClose={() => setDrawer(false)} />
         <div className="fl-libmain">
           <div className="fl-idxrow">
-            <button ref={indexButton} type="button" className="fl-btn fl-o fl-s fl-idxb" aria-expanded={drawer} data-testid="fl-index-open" onClick={() => setDrawer((d) => !d)}>
+            <button data-w-view ref={indexButton} type="button" className="fl-btn fl-o fl-s fl-idxb" aria-expanded={drawer} data-testid="fl-index-open" onClick={() => setDrawer((d) => !d)}>
               <LawIcon n="menu" s={14} w={2} /><W s="fashion-law.library.index">Index of laws</W>
             </button>
           </div>
@@ -157,11 +157,11 @@ function Shelf({ library, book, cat, active, onCat, onBook }: {
   return (
     <>
       <div className="fl-ctabs" role="tablist" aria-label={word('fashion-law.library.shelf', 'Categories')} data-testid="fl-cats">
-        <button type="button" role="tab" aria-selected={cat === 'all'} className={cat === 'all' ? 'fl-on' : ''} data-testid="fl-cat" data-cat="all" onClick={() => onCat('all')}>
+        <button data-w-view type="button" role="tab" aria-selected={cat === 'all'} className={cat === 'all' ? 'fl-on' : ''} data-testid="fl-cat" data-cat="all" onClick={() => onCat('all')}>
           <W s="fashion-law.library.shelf">All</W><i>{library.books.length}</i>
         </button>
         {LAW_CATEGORIES.map((c) => (
-          <button key={c.id} type="button" role="tab" aria-selected={cat === c.id} className={cat === c.id ? 'fl-on' : ''} data-testid="fl-cat" data-cat={c.id} onClick={() => onCat(c.id)}>
+          <button data-w-view key={c.id} type="button" role="tab" aria-selected={cat === c.id} className={cat === c.id ? 'fl-on' : ''} data-testid="fl-cat" data-cat={c.id} onClick={() => onCat(c.id)}>
             {c.name}<i>{library.books.filter((b) => b.cat === c.id).length}</i>
           </button>
         ))}
@@ -182,7 +182,7 @@ function Shelf({ library, book, cat, active, onCat, onBook }: {
             const on = b.id === book.id;
             const c = LAW_CATEGORIES.find((x) => x.id === b.cat);
             return (
-              <button key={b.id} type="button" className={`fl-bk${on ? ' fl-on' : ''}`} style={coverStyle(b.cat)} aria-pressed={on}
+              <button data-w-view key={b.id} type="button" className={`fl-bk${on ? ' fl-on' : ''}`} style={coverStyle(b.cat)} aria-pressed={on}
                 data-testid="fl-shelf-book" data-book={b.id} onClick={() => onBook(b.id)}>
                 <i className="fl-pg" /><span className="fl-sp" />
                 {c === undefined ? null : <span className="fl-ptag">{c.name}</span>}
@@ -254,7 +254,7 @@ function ChapterCard({ chapter, tagged, current, onOpen, onTag, onPdf }: {
 }): React.ReactElement {
   const word = useWordOf();
   return (
-    <article className={`fl-cc${tagged ? ' fl-on' : ''}${current ? ' fl-cur' : ''}`} data-testid="fl-chapter-card" data-code={chapter.code} data-tagged={tagged} onClick={onOpen}>
+    <article data-w-view className={`fl-cc${tagged ? ' fl-on' : ''}${current ? ' fl-cur' : ''}`} data-testid="fl-chapter-card" data-code={chapter.code} data-tagged={tagged} onClick={onOpen}>
       <div className="fl-ch1">
         <code>{chapter.code}</code>
         <span className="fl-ch2">
@@ -270,7 +270,7 @@ function ChapterCard({ chapter, tagged, current, onOpen, onTag, onPdf }: {
           </button>
         </span>
       </div>
-      <h4><button type="button" className="fl-cct" data-testid="fl-card-open" onClick={(e) => { e.stopPropagation(); onOpen(); }}>{chapter.title}</button></h4>
+      <h4><button data-w-view type="button" className="fl-cct" data-testid="fl-card-open" onClick={(e) => { e.stopPropagation(); onOpen(); }}>{chapter.title}</button></h4>
       <p>{chapter.summary}</p>
     </article>
   );

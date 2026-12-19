@@ -94,21 +94,34 @@ async function searchKind(tx: OrgTx, source: EntitySource, q: string): Promise<S
 
 async function searchScenes(tx: OrgTx, projectId: string, q: string): Promise<SearchItem[]> {
   const number = q.replace(/^#/, '').toLowerCase();
-  const rows = await tx<{ fingerprint: string; display_number: string | null; scene_index: number; slug: string; script_id: string }[]>`
+  /*
+   * `script_numbers_scenes`: does the script print a number for ANY scene — over all of its scenes, because the
+   * rows found are a subset and can all be unnumbered in a numbered script. The label follows the frame's scheme
+   * (web lib/scene-frame.ts frameLabel): printed as printed, "no number" for a scene left unnumbered in a numbered
+   * script (where #N would read as a printed number and could equal one), #N on a script that prints none.
+   */
+  const rows = await tx<{ fingerprint: string; display_number: string | null; scene_index: number; slug: string; script_id: string; script_numbers_scenes: boolean }[]>`
     with script as (select s.id from scripts s where s.project_id = ${projectId}::uuid order by s.created_at desc, s.id desc limit 1)
-    select t.fingerprint, t.display_number, t.scene_index, t.slug, t.script_id
+    select t.fingerprint, t.display_number, t.scene_index, t.slug, t.script_id,
+           exists (select 1 from scenes n
+                    where n.script_id = t.script_id
+                      and n.display_number is not null and n.display_number <> '') as script_numbers_scenes
     from scenes t join script on script.id = t.script_id
     where lower(coalesce(t.display_number, '#' || (t.scene_index + 1)::text)) in (${number}, ${`#${number}`})
        or t.slug ilike ${`%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`}
     order by (lower(coalesce(t.display_number, '#' || (t.scene_index + 1)::text)) in (${number}, ${`#${number}`})) desc, t.scene_index asc
     limit ${SEARCH_LIMIT}`;
-  return rows.map((r) => ({
-    kind: 'scene' as const,
-    id: `p:${r.fingerprint}`,
-    label: `${r.display_number ?? `#${r.scene_index + 1}`} · ${r.slug}`,
-    parent: r.script_id,
-    detail: r.display_number === null ? 'Scene · number is its position' : 'Scene',
-  }));
+  return rows.map((r) => {
+    const printed = r.display_number !== null && r.display_number !== '' ? r.display_number : null;
+    const missing = printed === null && r.script_numbers_scenes;
+    return {
+      kind: 'scene' as const,
+      id: `p:${r.fingerprint}`,
+      label: `${printed ?? (missing ? 'no number' : `#${r.scene_index + 1}`)} · ${r.slug}`,
+      parent: r.script_id,
+      detail: printed !== null ? 'Scene' : missing ? 'Scene · the script prints no number for it' : 'Scene · number is its position',
+    };
+  });
 }
 
 async function readRecent(tx: OrgTx, userId: string): Promise<RecentItem[]> {

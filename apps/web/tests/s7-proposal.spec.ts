@@ -287,10 +287,14 @@ for (const width of [1349, 1519]) {
     const controls = page.locator('.sv-pr-tb').locator('button, select');
     await expect(page.getByTestId('proposal-fill-pill')).toBeVisible();
     await expect(page.getByTestId('proposal-group-2')).toBeVisible();
+    /* The count FIRST. `toEqual([])` over the controls is also true of zero
+       controls, or of a ribbon still filling in, and the poll stops at the
+       first pass — so the overflow check must not run before the ribbon has
+       its controls. */
+    await expect.poll(() => controls.count()).toBeGreaterThan(15);
     await expect.poll(() => controls.evaluateAll((cs) => {
       const edge = document.documentElement.clientWidth;
       return cs.filter((c) => c.getBoundingClientRect().right > edge).map((c) => c.getAttribute('aria-label') ?? c.textContent);
     })).toEqual([]);
-    expect(await controls.count()).toBeGreaterThan(15);
   });
 }

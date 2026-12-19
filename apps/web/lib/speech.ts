@@ -37,3 +37,6 @@ export function hearingProblem(error: string): string {
 }
 
 export const VOICE_NOTE = 'Voice typing is your browser’s own: Chrome and Edge send the sound to their speech service to turn it into words.';
+
+/** The same, for the chat corner's Talk, which listens and also speaks: said in its bar while it is on. */
+export const TALK_NOTE = 'Talk listens and speaks with your browser’s own services, which may run on the browser maker’s servers: Chrome and Edge send the sound there to turn it into words.';

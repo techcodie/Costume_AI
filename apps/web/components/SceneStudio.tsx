@@ -51,8 +51,17 @@ import { PropagationOffer, TagBar } from './TagBar';
 import { SpendMeter } from './SpendMeter';
 import { StaleBanner } from './StaleBanner';
 import { SceneStrip } from './SceneStrip';
+import { SceneFind } from './SceneFind';
+import { PrintableContactSheet } from './SceneContactSheet';
+import {
+  NO_HEADING, addAfterRefusal, frameLabel, locationCount, mergeRefusal, missingRefs, neighbours, operationName,
+  readAddPreview, sceneMatches, spokenLabel, stepScene, type AddPreview,
+} from '../lib/scene-frame';
 
 type Phase = 'empty' | 'uploading' | 'parsing' | 'ready' | 'error';
+
+/** One change this page wrote: the server's seq for it, the request, and what it did in words. */
+interface Written { seq: number; body: Record<string, unknown>; what: string }
 
 /**
  * A load that failed. THROWN, so a caller cannot carry on by doing nothing.
@@ -121,6 +130,8 @@ export function SceneStudio({
   const [castFilter, setCastFilter] = useState<string | null>(
     initialCharacter === null ? null : cueIdentity(initialCharacter) ?? initialCharacter,
   );
+  /** Sir's "Find a scene or character" box: what is typed in it, as typed. */
+  const [findQuery, setFindQuery] = useState('');
 
   /**
    * MERGE MODE. Null when the board is in normal mode.
@@ -136,7 +147,7 @@ export function SceneStudio({
 
   /** The add-scene form, or null when it is closed. */
   const [adding, setAdding] = useState<{ slug: string; body: string } | null>(null);
-  const [addPreview, setAddPreview] = useState<{ displayNumber: string | null } | null>(null);
+  const [addPreview, setAddPreview] = useState<AddPreview | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
   /**
    * THE PAGE'S ERROR SURFACE, and the reason it exists.
@@ -148,6 +159,24 @@ export function SceneStudio({
    */
   const [notice, setNotice] = useState<string | null>(null);
   const [opBusy, setOpBusy] = useState(false);
+  /**
+   * SIR'S UNDO AND REDO, over what THIS PAGE wrote: merges, added scenes and
+   * approvals. Each entry is the operation's own `seq`, as the server returned
+   * it — never "the newest row in the log", which may be somebody else's.
+   *
+   * The log is append-only. Undo appends an `undo` naming that seq (the same
+   * request the history page sends); an undo cannot itself be undone
+   * (apply.ts refuses it), so Redo writes the original request again, and a
+   * redone add is a NEW added scene. Both stacks belong to the script on the
+   * page and empty when it changes.
+   *
+   * A RE-PARSE EMPTIES REDO, NOT UNDO. Undo names a log seq, and the log
+   * survives a re-parse. Redo keeps the request as sent, and its scene ids are
+   * row ids that a re-parse replaces — so a re-parse clears it, and Redo checks
+   * every id it names is still on the page before sending anything.
+   */
+  const [done, setDone] = useState<Written[]>([]);
+  const [undone, setUndone] = useState<Written[]>([]);
 
   /** What Analyze would do, fetched before it can be pressed. */
   const [estimate, setEstimate] = useState<AnalysisEstimate | null>(null);
@@ -262,8 +291,16 @@ export function SceneStudio({
   selectedRef.current = selectedId;
   const scenesRef = useRef(scenes);
   scenesRef.current = scenes;
+  /* Undo and Redo belong to the script on the page. */
+  const scriptKey = script?.id ?? null;
+  useEffect(() => {
+    setDone((list) => (list.length === 0 ? list : []));
+    setUndone((list) => (list.length === 0 ? list : []));
+  }, [scriptKey]);
   const selectedIndex = selected === null ? -1 : scenes.indexOf(selected);
   const previous = selectedIndex > 0 ? (scenes[selectedIndex - 1] ?? null) : null;
+  /** Why "+ Add Scene" cannot add after the selected scene, or null when it can. */
+  const addRefused = selected === null ? null : addAfterRefusal(selected);
 
   /*
    * ── THE CAST, AND THE SHEET NARROWED TO ONE OF THEM ──
@@ -278,22 +315,53 @@ export function SceneStudio({
     () => (castFilter === null ? null : cast.find((c) => c.key === castFilter) ?? null),
     [cast, castFilter],
   );
-  const visibleScenes = useMemo(() => {
+  /** Does this script number its scenes at all? See SceneCard.showNumbers. */
+  const showNumbers = scenes.some((s) => s.displayNumber !== null);
+  /** How many places the parsed scenes are set in, for the strip's head. */
+  const places = useMemo(() => locationCount(scenes), [scenes]);
+  /** The sheet narrowed to one character, before any find. What the cast filter counts. */
+  const castScenes = useMemo(() => {
     if (narrowedTo === null) return scenes;
     const ids = new Set(narrowedTo.sceneIds);
     return scenes.filter((s) => ids.has(s.id));
   }, [scenes, narrowedTo]);
+  /** And then by the find box: the scenes whose label, heading or speakers hold what is typed. */
+  const finding = findQuery.trim() !== '';
+  const visibleScenes = useMemo(
+    () => (finding ? castScenes.filter((s) => sceneMatches(s, findQuery, showNumbers)) : castScenes),
+    [castScenes, finding, findQuery, showNumbers],
+  );
   const visibleIndex = selected === null ? -1 : visibleScenes.indexOf(selected);
+  /**
+   * Sir's "+" and "⇄" between frames, only where the frame after a frame is the
+   * scene after it: the whole script, in its own order, outside merge mode.
+   */
+  const gapsShown = merging === null && !finding && narrowedTo === null;
+  /** The tops of the Undo and Redo stacks, for their buttons. */
+  const lastDone = done[done.length - 1];
+  const lastUndone = undone[undone.length - 1];
+  /** The sheet's scenes by id: what stepping, Previous and Next move through. */
+  const visibleIds = useMemo(() => visibleScenes.map((s) => s.id), [visibleScenes]);
+  /** The panel's Previous and Next: the scenes either side ON THE SHEET, found by id. */
+  const panelNav = useMemo(() => {
+    const around = neighbours(visibleIds, selectedId);
+    const byId = (id: string | null) => (id === null ? null : visibleScenes.find((s) => s.id === id) ?? null);
+    return { prev: byId(around.prev), next: byId(around.next) };
+  }, [visibleIds, visibleScenes, selectedId]);
 
   /*
    * THE PANEL FOLLOWS THE SHEET. A selection the narrowed sheet no longer
    * shows would leave the panel reading a scene the reader cannot see on the
-   * strip above it, so it moves to their first scene instead.
+   * strip above it, so it moves to their first scene instead. A find that
+   * matches nothing keeps the scene the reader had: the strip says why it is
+   * empty, and the next keystroke may bring the scene back.
    */
   useEffect(() => {
-    if (narrowedTo === null || visibleIndex >= 0) return;
-    setSelectedId(visibleScenes[0]?.id ?? null);
-  }, [narrowedTo, visibleIndex, visibleScenes]);
+    if ((narrowedTo === null && !finding) || visibleIndex >= 0) return;
+    const first = visibleScenes[0];
+    if (first === undefined && finding) return;
+    setSelectedId(first?.id ?? null);
+  }, [narrowedTo, finding, visibleIndex, visibleScenes]);
 
   /** Narrow (or widen) the sheet, and record it in the URL so it can be sent and reloaded. */
   const chooseCharacter = useCallback((key: string | null) => {
@@ -303,9 +371,6 @@ export function SceneStudio({
     else url.searchParams.set('character', key);
     window.history.replaceState(null, '', url.toString());
   }, []);
-
-  /** Does this script number its scenes at all? See SceneCard.showNumbers. */
-  const showNumbers = scenes.some((s) => s.displayNumber !== null);
 
   /*
    * BY IDENTITY FIRST, THEN ONE CONVERSION TO A POSITION, against the array the
@@ -373,8 +438,12 @@ export function SceneStudio({
    * server will reject.
    */
   const mergeBlocked = useCallback((scene: Scene): string | null => {
-    if (merging === null || merging.length === 0) return null;
+    if (merging === null) return null;
+    // Anything ticked can always be unticked.
     if (merging.includes(scene.id)) return null;
+    const refused = mergeRefusal(scene);
+    if (refused !== null) return refused;
+    if (merging.length === 0) return null;
     const positions = merging
       .map((id) => scenes.findIndex((s) => s.id === id))
       .filter((i) => i >= 0)
@@ -409,16 +478,14 @@ export function SceneStudio({
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
       const tag = (event.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (visibleScenes.length === 0) return;
+      if (visibleIds.length === 0) return;
       event.preventDefault();
-      const step = event.key === 'ArrowRight' ? 1 : -1;
-      const from = visibleIndex < 0 ? (step === 1 ? -1 : visibleScenes.length) : visibleIndex;
-      const next = Math.min(visibleScenes.length - 1, Math.max(0, from + step));
-      setSelectedId(visibleScenes[next]?.id ?? null);
+      // BY ID: the next scene on the sheet from the one selected, clamped at the ends.
+      setSelectedId(stepScene(visibleIds, selectedRef.current, event.key === 'ArrowRight' ? 1 : -1));
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [visibleScenes, visibleIndex]);
+  }, [visibleIds]);
 
   /** Clicking a card brings the panel to the reader rather than the reverse. */
   const select = useCallback((scene: Scene) => {
@@ -643,7 +710,48 @@ export function SceneStudio({
     const absorbedInto = stillHere || was === undefined
       ? undefined
       : listed.find((s) => s.mergedFrom?.some((c) => c.fingerprint === was.fingerprint) === true);
-    setSelectedId(stillHere ? current : absorbedInto?.id ?? listed[0]?.id ?? null);
+    /* An undone merge: the merged scene is gone and its parts are back. Its
+       first part, by fingerprint, is the scene being worked on. */
+    const splitBackInto = stillHere || was === undefined || was.mergedFrom === null
+      ? undefined
+      : listed.find((s) => s.fingerprint === was.mergedFrom?.[0]?.fingerprint);
+    /* An undone add: the added scene is gone. The nearest scene before it that
+       is still here, by id, keeps the reader where they were. */
+    const previousStill = stillHere || was === undefined ? undefined : (() => {
+      const old = scenesRef.current;
+      for (let i = old.findIndex((s) => s.id === current) - 1; i >= 0; i -= 1) {
+        const id = old[i]?.id;
+        if (id !== undefined && listed.some((s) => s.id === id)) return id;
+      }
+      return undefined;
+    })();
+    setSelectedId(
+      stillHere ? current : absorbedInto?.id ?? splitBackInto?.id ?? previousStill ?? listed[0]?.id ?? null,
+    );
+  }, []);
+
+  /**
+   * Note what this page just wrote, by the seq the server gave it, so Undo can
+   * take it back. Only merges, added scenes and approvals: the tag and
+   * story-day controls carry their own way back. A write that is not a redo
+   * starts a new line of history, so nothing undone before it can be redone.
+   */
+  const remember = useCallback((out: unknown, body: Record<string, unknown>, redoing: boolean) => {
+    const kind = body['kind'];
+    if (kind !== 'merge' && kind !== 'add' && kind !== 'approve') return;
+    const operation = typeof out === 'object' && out !== null ? (out as { operation?: { seq?: unknown } }).operation : undefined;
+    const seq = operation?.seq;
+    if (typeof seq !== 'number') {
+      // SAID, not skipped: a change Undo silently cannot reach looks undoable.
+      setNotice('Saved — but the server did not say which entry it was, so Undo cannot take it back here. The History page can.');
+      return;
+    }
+    /* Named NOW, against the list it was written to: a merge's scenes are gone
+       from the list once it lands, and Undo's description must still say which. */
+    const before = scenesRef.current;
+    const what = operationName(body, before, before.some((x) => x.displayNumber !== null));
+    setDone((list) => [...list, { seq, body, what }]);
+    if (!redoing) setUndone([]);
   }, []);
 
   /**
@@ -675,6 +783,7 @@ export function SceneStudio({
         );
         return;
       }
+      remember(payload, { kind: 'merge', sceneIds: ordered }, false);
       await loadScript(script.id);
       setMerging(null);
     } catch (error) {
@@ -682,7 +791,7 @@ export function SceneStudio({
     } finally {
       setMergeBusy(false);
     }
-  }, [script, merging, scenes, loadScript]);
+  }, [script, merging, scenes, loadScript, remember]);
 
   /**
    * Append an operation and read the breakdown back.
@@ -691,7 +800,11 @@ export function SceneStudio({
    * be a second explanation of a rule this code does not implement, free to
    * drift from the one that actually refused.
    */
-  const runOperation = useCallback(async (payload: Record<string, unknown>): Promise<boolean> => {
+  const runOperation = useCallback(async (
+    payload: Record<string, unknown>,
+    /** True when Redo is writing an undone operation again: the rest of the redo stack stands. */
+    redoing = false,
+  ): Promise<boolean> => {
     if (script === null) return false;
     setOpBusy(true);
     try {
@@ -712,6 +825,7 @@ export function SceneStudio({
         setNotice(message);
         return false;
       }
+      remember(out, payload, redoing);
       /*
        * A FAILED RELOAD IS STILL A FAILURE. The write landed; the read-back did
        * not, so the screen and the database now disagree and the screen is the
@@ -729,7 +843,56 @@ export function SceneStudio({
     } finally {
       setOpBusy(false);
     }
-  }, [script, loadScript]);
+  }, [script, loadScript, remember]);
+
+  /** Undo: take back the newest thing this page wrote, by its seq. */
+  const undo = useCallback(async () => {
+    const last = done[done.length - 1];
+    if (script === null || last === undefined) return;
+    setOpBusy(true);
+    try {
+      const response = await fetch(`/api/scripts/${script.id}/operations`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind: 'undo', undoes: last.seq }),
+      });
+      const out = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        // The server's own words for why it refused.
+        setNotice(typeof out.message === 'string' ? out.message
+          : typeof out.error === 'string' ? out.error
+            : `undo refused (${response.status})`);
+        return;
+      }
+      setDone((list) => list.filter((e) => e.seq !== last.seq));
+      setUndone((list) => [...list, last]);
+      await loadScript(script.id);
+    } catch (error) {
+      if (!(error instanceof LoadFailed && error.rendered)) {
+        setNotice(error instanceof Error ? error.message : String(error));
+      }
+    } finally {
+      setOpBusy(false);
+    }
+  }, [script, done, loadScript]);
+
+  /** Redo: write the newest undone operation again. It gets a new seq, and Undo can take it back. */
+  const redo = useCallback(async () => {
+    const last = undone[undone.length - 1];
+    if (last === undefined) return;
+    /* THE SCENES IT NAMES MUST STILL BE HERE. Its ids are row ids; after a
+       re-parse they name nothing, and the server's refusal would quote ids
+       nobody can read. Said here, and the entry is dropped: it can never work. */
+    if (missingRefs(last.body, scenesRef.current).length > 0) {
+      setUndone((list) => list.filter((e) => e.seq !== last.seq));
+      setNotice(
+        `Redo cannot write ${last.what} again: the scenes it named are no longer on this page `
+        + '(a re-parse replaces every scene). Nothing was written.',
+      );
+      return;
+    }
+    if (await runOperation(last.body, true)) setUndone((list) => list.filter((e) => e.seq !== last.seq));
+  }, [undone, runOperation]);
 
   /**
    * The number the added scene would get, from the SERVER.
@@ -742,10 +905,14 @@ export function SceneStudio({
     if (script === null || adding === null) { setAddPreview(null); return; }
     let live = true;
     const anchor = selectedId ?? '';
+    /* A REFUSAL IS NOT A NUMBER. Read with its status, so a 409's body is
+       said in the server's words rather than shown as "will be undefined". */
     void fetch(`/api/scripts/${script.id}/operations/preview?afterSceneId=${encodeURIComponent(anchor)}`)
-      .then((r) => r.json())
-      .then((body) => { if (live) setAddPreview(body); })
-      .catch(() => { if (live) setAddPreview(null); });
+      .then(async (r) => readAddPreview(r.ok, r.status, await r.json().catch(() => null)))
+      .then((preview) => { if (live) setAddPreview(preview); })
+      .catch(() => {
+        if (live) setAddPreview({ kind: 'none', message: 'the number could not be previewed: the request failed' });
+      });
     return () => { live = false; };
   }, [script, adding !== null, selectedId]);
 
@@ -1086,6 +1253,91 @@ export function SceneStudio({
       });
   }, [hydrated, initialSample, initialScript, initialDrafts, onFile]);
 
+  /* Every warning is a note (or there are none): nothing qualifies the scene
+     boundaries, so the one-line "read as" summary need not sit above them. */
+  const readClear = script !== null && script.warnings.every((w) => w.severity === 'info');
+  /* How the file was read, and the place that says once that the script
+     numbers nothing — which is what the `#` on every frame means. */
+  const profileStrip = script === null ? null : (
+    <ProfileStrip
+      noSceneNumbers={scenes.length > 0 && !showNumbers}
+      allClear={readClear}
+      profile={script.parseProfile}
+      sceneCount={script.sceneCount}
+      pageCount={script.pageCount}
+      sourceFormat={script.sourceFormat}
+      mime={script.mime}
+      onOverride={() => {
+        /* Re-parse with a forced style is not built — PATCH /reparse is
+           spec only. Surfaced as unavailable rather than silently doing
+           nothing. */
+      }}
+    />
+  );
+  /* Ready with a breakdown on screen: the frames come straight after the tabs. */
+  const frameReady = phase === 'ready' && script !== null;
+  /* What reads the file, who counts what, and a way to attach another — one
+     line once a breakdown exists. Rendered in exactly one of two places. */
+  const generator = (
+    <section className={`generator${script === null ? '' : ' generator--compact'}`} data-testid="generator">
+      {phase === 'uploading' || phase === 'parsing' ? (
+        <div className="generator__progress" aria-hidden="true" />
+      ) : null}
+      {/*
+        NO SPARKLE. The ✨ is the universal "a model did this" mark, and this
+        panel is where a deterministic parser reads a file. Removing it is
+        part of the same correction as the subtitle — an icon makes the claim
+        just as loudly as the sentence, and to the same reader.
+      */}
+      <div className="generator__title">
+        <span>{COPY.generatorTitle}</span>
+      </div>
+      <p className="generator__subtitle">{COPY.generatorSubtitle}</p>
+
+      <div className="generator__box">
+        {/*
+          Only while there is no script. The box is read-only — prompt-to-
+          scenes is not built — and once a breakdown is on the page, a
+          disabled box above it saying so is the first thing a reader meets
+          and the least useful. The sentence above still says who counts what.
+        */}
+        {script === null ? (
+          <textarea
+            className="generator__textarea"
+            placeholder={COPY.promptPlaceholder}
+            data-testid="prompt"
+            readOnly
+            /* Read-only on purpose: prompt-to-scenes is not built. An enabled
+               box that silently does nothing is the same over-claim as a mood
+               badge with no analysis behind it. */
+          />
+        ) : null}
+        <div className={`generator__actions${script === null ? '' : ' is-alone'}`}>
+          <button
+            type="button"
+            className="button button--ghost"
+            data-testid="attach"
+            onClick={() => fileInput.current?.click()}
+          >
+            📄 {script === null ? COPY.attach : 'Attach another script'}
+          </button>
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".pdf,.fdx,.fountain,.txt,.docx"
+            hidden
+            data-testid="file-input"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file !== undefined) onFile(file);
+            }}
+          />
+          <span className="generator__hint">.fdx gives an exact breakdown · Word (.docx), PDF, Fountain, text also read</span>
+        </div>
+      </div>
+    </section>
+  );
+
   return (
     /*
       `data-phase` EXISTS FOR THE TEST SUITE, and it earns its place.
@@ -1114,63 +1366,10 @@ export function SceneStudio({
         <SceneStudioTabs active="sheet" scriptId={script.id} character={narrowedTo?.key ?? null} />
       ) : null}
 
-      <section className="generator" data-testid="generator">
-        {phase === 'uploading' || phase === 'parsing' ? (
-          <div className="generator__progress" aria-hidden="true" />
-        ) : null}
-        {/*
-          NO SPARKLE. The ✨ is the universal "a model did this" mark, and this
-          panel is where a deterministic parser reads a file. Removing it is
-          part of the same correction as the subtitle — an icon makes the claim
-          just as loudly as the sentence, and to the same reader.
-        */}
-        <div className="generator__title">
-          <span>{COPY.generatorTitle}</span>
-        </div>
-        <p className="generator__subtitle">{COPY.generatorSubtitle}</p>
-
-        <div className="generator__box">
-          {/*
-            Only while there is no script. The box is read-only — prompt-to-
-            scenes is not built — and once a breakdown is on the page, a
-            disabled box above it saying so is the first thing a reader meets
-            and the least useful. The sentence above still says who counts what.
-          */}
-          {script === null ? (
-            <textarea
-              className="generator__textarea"
-              placeholder={COPY.promptPlaceholder}
-              data-testid="prompt"
-              readOnly
-              /* Read-only on purpose: prompt-to-scenes is not built. An enabled
-                 box that silently does nothing is the same over-claim as a mood
-                 badge with no analysis behind it. */
-            />
-          ) : null}
-          <div className={`generator__actions${script === null ? '' : ' is-alone'}`}>
-            <button
-              type="button"
-              className="button button--ghost"
-              data-testid="attach"
-              onClick={() => fileInput.current?.click()}
-            >
-              📄 {script === null ? COPY.attach : 'Attach another script'}
-            </button>
-            <input
-              ref={fileInput}
-              type="file"
-              accept=".pdf,.fdx,.fountain,.txt"
-              hidden
-              data-testid="file-input"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file !== undefined) onFile(file);
-              }}
-            />
-            <span className="generator__hint">.fdx gives an exact breakdown · PDF, Fountain, text also read</span>
-          </div>
-        </div>
-      </section>
+      {/* Before a breakdown exists, the upload box is the page. Once one is on
+          screen it moves down into "About this breakdown", so the frames are
+          the first thing below the tabs. */}
+      {frameReady ? null : generator}
 
       {phase === 'uploading' || phase === 'parsing' ? (
         /**
@@ -1231,16 +1430,14 @@ export function SceneStudio({
           <h2 className="panel__headline">Upload a script to build the breakdown</h2>
           <p className="panel__detail">
             Every scene, its page range, its length in eighths and who speaks in it — before any
-            AI is involved. Final Draft (.fdx) gives an exact breakdown; a text-layer PDF,
-            Fountain or plain text all work.
+            AI is involved. Final Draft (.fdx) gives an exact breakdown; Word (.docx), a
+            text-layer PDF, Fountain or plain text all work.
           </p>
         </section>
       ) : null}
 
       {phase === 'ready' && script !== null ? (
         <>
-          <DraftPicker drafts={drafts} currentId={script.id} onPick={pickDraft} />
-
           {/* Before the profile strip and the scenes: a breakdown that predates
               the current parser is a fact about everything below it. */}
           {script.stale ? (
@@ -1249,6 +1446,9 @@ export function SceneStudio({
               parserVersion={script.parserVersion}
               currentParserVersion={script.currentParserVersion}
               onReparsed={() => {
+                // Every scene row was replaced, so a request kept for Redo names
+                // scenes that no longer exist. Undo names log seqs, which survive.
+                setUndone([]);
                 // A re-parse that succeeded and then failed to reload leaves the
                 // OLD breakdown on screen under a banner saying it was replaced.
                 // Silence there is the most misleading of the six.
@@ -1268,19 +1468,13 @@ export function SceneStudio({
             />
           ) : null}
 
-          <ProfileStrip
-            noSceneNumbers={scenes.length > 0 && !showNumbers}
-            allClear={script.warnings.every((w) => w.severity === 'info')}
-            profile={script.parseProfile}
-            sceneCount={script.sceneCount}
-            pageCount={script.pageCount}
-            sourceFormat={script.sourceFormat}
-            onOverride={() => {
-              /* Re-parse with a forced style is not built — PATCH /reparse is
-                 spec only. Surfaced as unavailable rather than silently doing
-                 nothing. */
-            }}
-          />
+          {/* WHAT QUALIFIES THE BOUNDARIES STAYS ABOVE THEM: the warnings, and —
+              when any of them is more than a note — how the file was read. When
+              nothing is wrong, "how it was read" is one quiet line and sits in
+              About this breakdown, so the frames come straight after the tabs. */}
+          <WarningStrip warnings={script.warnings} />
+
+          {readClear ? null : profileStrip}
 
           <div className="sheet-bar">
             <span className="sheet-bar__label">{COPY.contactSheet}</span>
@@ -1300,6 +1494,18 @@ export function SceneStudio({
                 </span>
               ) : null}
             </span>
+            {/* Sir's "Scenes · 64 · 12 locations": the places the parsed scenes
+                are set in, as a second count beside the first. Nothing is said
+                when the parser read no place. */}
+            {places > 0 ? (
+              <span className="sheet-bar__count" data-testid="location-count">
+                {places} {places === 1 ? 'location' : 'locations'}
+              </span>
+            ) : null}
+            {/* Sir's key to the column between frames, in his words, wherever it is drawn. */}
+            {gapsShown && scenes.length > 0 ? (
+              <span className="sheet-bar__gap-hint" data-testid="gap-hint">+ adds a scene, ⇄ merges neighbours</span>
+            ) : null}
             <span className="sheet-bar__rule" />
 
             {/*
@@ -1354,6 +1560,7 @@ export function SceneStudio({
                     // Adjacency is a property of the WHOLE list. A narrowed
                     // sheet would offer neighbours that are not neighbours.
                     if (castFilter !== null) chooseCharacter(null);
+                    setFindQuery('');
                   }}
                 >
                   Merge Scenes
@@ -1362,11 +1569,47 @@ export function SceneStudio({
                   type="button"
                   className="button button--ghost button--sm"
                   data-testid="add-start"
-                  disabled={selected === null}
-                  title={selected === null ? 'Select the scene it follows first' : undefined}
+                  disabled={selected === null || addRefused !== null}
+                  title={selected === null
+                    ? 'Select the scene it follows first'
+                    : addRefused === null
+                      ? undefined
+                      : `Cannot add after ${spokenLabel(frameLabel(selected, showNumbers))}: ${addRefused}`}
                   onClick={() => { setAddError(null); setAdding({ slug: '', body: '' }); }}
                 >
                   + Add Scene
+                </button>
+                {/* Sir's Undo and Redo. What each would act on is its description. */}
+                <button
+                  type="button"
+                  className="button button--ghost button--sm"
+                  data-testid="undo"
+                  disabled={lastDone === undefined || opBusy || analysing}
+                  title={lastDone === undefined ? 'Nothing written on this page is left to undo' : `Undo ${lastDone.what}`}
+                  onClick={() => { void undo(); }}
+                >
+                  <span aria-hidden="true">↶</span> Undo{done.length > 0 ? ` (${done.length})` : ''}
+                </button>
+                <button
+                  type="button"
+                  className="button button--ghost button--sm"
+                  data-testid="redo"
+                  disabled={lastUndone === undefined || opBusy || analysing}
+                  title={lastUndone === undefined ? 'Nothing undone to redo' : `Redo ${lastUndone.what}`}
+                  onClick={() => { void redo(); }}
+                >
+                  <span aria-hidden="true">↷</span> Redo
+                </button>
+                {/* The sheet on paper: every frame the strip holds, none cut across a page. */}
+                <button
+                  type="button"
+                  className="button button--ghost button--sm"
+                  data-testid="print-frames"
+                  disabled={visibleScenes.length === 0}
+                  title="Print the frames shown here, none cut across a page"
+                  onClick={() => window.print()}
+                >
+                  Print frames
                 </button>
               </>
             ) : (
@@ -1426,17 +1669,22 @@ export function SceneStudio({
               }}
             >
               <div className="add-form__head">
-                <span className="add-form__title">
-                  New scene after {selected.displayNumber ?? selected.slug}
+                {/* The scene it follows, named as its frame and its "+" name it. */}
+                <span className="add-form__title" data-testid="add-anchor">
+                  New scene after {spokenLabel(frameLabel(selected, showNumbers))}
+                  {' · '}
+                  {selected.slug.trim() === '' ? NO_HEADING : selected.slug}
                 </span>
                 {/* THE NUMBER IT WILL GET, before committing. This is the part
                     a user checks, and checking it afterwards means undoing. */}
                 <span className="add-form__number" data-testid="add-preview-number">
                   {addPreview === null
                     ? 'numbering…'
-                    : addPreview.displayNumber === null
-                      ? 'no number — this script numbers nothing'
-                      : `will be ${addPreview.displayNumber}`}
+                    : addPreview.kind === 'none'
+                      ? addPreview.message
+                      : addPreview.displayNumber === null
+                        ? 'no number — this script numbers nothing'
+                        : `will be ${addPreview.displayNumber}`}
                 </span>
               </div>
               <input
@@ -1446,6 +1694,9 @@ export function SceneStudio({
                 value={adding.slug}
                 onChange={(e) => setAdding({ ...adding, slug: e.target.value })}
                 required
+                /* Opened from a "+" in the strip, the form is above it: the
+                   heading field takes focus so a keyboard reader lands in it. */
+                autoFocus
               />
               <textarea
                 className="add-form__body"
@@ -1477,59 +1728,115 @@ export function SceneStudio({
             </form>
           ) : null}
 
-          <MetadataStrip scenes={scenes} />
-
-          <WarningStrip warnings={script.warnings} />
-
           <CastFilter
             characters={cast}
             selectedKey={narrowedTo?.key ?? null}
             missingKey={castFilter !== null && narrowedTo === null ? castFilter : null}
-            shown={visibleScenes.length}
+            shown={castScenes.length}
             total={scenes.length - addedCount}
             scriptId={script.id}
             disabled={merging !== null}
             onChoose={chooseCharacter}
           />
 
-          <SceneStrip
-            scenes={visibleScenes}
-            selectedId={selectedId}
-            onSelect={select}
-            showNumbers={showNumbers}
-            {...(merging !== null ? {} : {
-              actions: {
-                busy: opBusy || analysing,
-                onApprove: (scene: Scene) => {
-                  void runOperation({ kind: 'approve', sceneId: scene.id });
-                },
-                onReanalyse: (scene: Scene) => { void analyse('scene', scene.id); },
-              },
-            })}
-            {...(merging === null ? {} : {
-              merge: {
-                isChecked: (scene: Scene) => merging.includes(scene.id),
-                blockedReason: mergeBlocked,
-                onToggle: toggleMerge,
-              },
-            })}
-          />
+          {scenes.length === 0 ? (
+            /* NO SCENES IS SAID, not drawn as an empty strip and a blank where
+               the scene would be. Whatever the parser warned is above. */
+            <section className="panel panel--empty ss-no-scenes" data-testid="no-scenes">
+              <div className="panel__eyebrow">NO SCENES</div>
+              <h2 className="panel__headline">No scenes were found in this script</h2>
+              <p className="panel__detail">
+                The parser read the file and found no scene to show. Any warning it raised is
+                above; attaching the script again in another format may read it.
+              </p>
+            </section>
+          ) : (
+            <SceneFind
+              value={findQuery}
+              onChange={setFindQuery}
+              matched={visibleScenes.length}
+              disabled={merging !== null}
+            />
+          )}
 
-          {/*
-            THE WARDROBE MOVED. It is /costume now — see CostumeWorkspace.tsx
-            for the line between the two pages and why it is also a provenance
-            line. A link rather than a duplicate panel: two renderings of one
-            budget would eventually disagree.
-          */}
-          <a className="workspace-link" href="/costume" data-testid="to-costume">
-            Costumes, rates and the budget →
-          </a>
+          {scenes.length === 0 ? null : finding && visibleScenes.length === 0 ? (
+            /* AN EMPTY FIND IS SAID, not drawn as an empty strip. */
+            <p className="ss-find-none" data-testid="scene-find-none">
+              The find looks at scene numbers, headings and who speaks
+              {narrowedTo === null ? '' : `, in the scenes ${narrowedTo.name} speaks in`}. Clear it to see
+              them all again.
+            </p>
+          ) : (
+            <SceneStrip
+              scenes={visibleScenes}
+              selectedId={selectedId}
+              onSelect={select}
+              showNumbers={showNumbers}
+              {...(merging !== null ? {} : {
+                actions: {
+                  busy: opBusy || analysing,
+                  onApprove: (scene: Scene) => {
+                    void runOperation({ kind: 'approve', sceneId: scene.id });
+                  },
+                  onReanalyse: (scene: Scene) => { void analyse('scene', scene.id); },
+                },
+              })}
+              {...(merging === null ? {} : {
+                merge: {
+                  isChecked: (scene: Scene) => merging.includes(scene.id),
+                  blockedReason: mergeBlocked,
+                  onToggle: toggleMerge,
+                },
+              })}
+              {...(!gapsShown ? {} : {
+                gaps: {
+                  busy: opBusy || analysing,
+                  /* "+": the add form, anchored after THIS scene. Anything
+                     already typed in an open form is kept. */
+                  onAddAfter: (scene: Scene) => {
+                    if (addAfterRefusal(scene) !== null) return;
+                    setSelectedId(scene.id);
+                    setAddError(null);
+                    setAdding((current) => current ?? { slug: '', body: '' });
+                  },
+                  /* "⇄": merge mode with the two already ticked. Nothing is
+                     written until Confirm Merge, exactly as when both are
+                     ticked by hand. The first of the two is selected: the
+                     column closes, every frame moves, and the strip follows
+                     the selection — so it follows the pair, not a scene the
+                     reader left behind. */
+                  onMergeWithNext: (scene: Scene, next: Scene) => {
+                    if (mergeRefusal(scene) !== null || mergeRefusal(next) !== null) return;
+                    setSelectedId(scene.id);
+                    setMergeError(null);
+                    setMerging([scene.id, next.id]);
+                  },
+                },
+              })}
+            />
+          )}
+
+          {/* PRINTED, THE STRIP IS EVERY FRAME IT HOLDS. The strip mounts only
+              the frames in view, so printing the page printed those, cut at the
+              paper's edge; this copy exists only while the browser prints. */}
+          {visibleScenes.length > 0 ? (
+            <PrintableContactSheet
+              scenes={visibleScenes}
+              total={scenes.length}
+              filename={script.filename}
+              showNumbers={showNumbers}
+              counts={{ scenes: scenes.length - addedCount, added: addedCount, places }}
+              narrowedTo={narrowedTo?.name ?? null}
+              query={findQuery}
+            />
+          ) : null}
 
           <div ref={panelRef}>
             {selected !== null ? (
               <ScenePanel
                 scene={selected}
                 previous={previous}
+                nav={{ ...panelNav, onPick: (scene: Scene) => setSelectedId(scene.id) }}
                 hasSceneNumbers={showNumbers}
                 highlight={narrowedTo?.key ?? null}
                 onSelectText={setSelection}
@@ -1579,6 +1886,31 @@ export function SceneStudio({
               />
             ) : null}
           </div>
+
+          {/*
+            THE WARDROBE MOVED. It is /costume now — see CostumeWorkspace.tsx
+            for the line between the two pages and why it is also a provenance
+            line. A link rather than a duplicate panel: two renderings of one
+            budget would eventually disagree.
+          */}
+          <a className="workspace-link" href="/costume" data-testid="to-costume">
+            Costumes, rates and the budget →
+          </a>
+
+          {/*
+            ABOUT THIS BREAKDOWN: which draft this is, the other drafts, and what
+            has been generated from it. Moved below the scene so the frames come
+            first; nothing in it is folded or hidden. The header already names
+            the script on screen (ScriptCrumb), and whatever warned is above the
+            frames rather than here.
+          */}
+          <section className="ss-about" data-testid="about-breakdown" aria-labelledby="ss-about-title">
+            <h2 className="ss-about-title" id="ss-about-title">About this breakdown</h2>
+            {readClear ? profileStrip : null}
+            <DraftPicker drafts={drafts} currentId={script.id} onPick={pickDraft} />
+            <MetadataStrip scenes={scenes} />
+            {generator}
+          </section>
 
           {/*
             THE ANALYZE GATE — AND IT IS THE SEAM BETWEEN THE TWO WORKSPACES.
@@ -1631,21 +1963,22 @@ export function SceneStudio({
  * the parser or prompt now running. The last is reported, never resolved.
  */
 function MetadataStrip({ scenes }: { scenes: Scene[] }): React.ReactElement | null {
-  const withMeta = scenes.filter((s) => s.metadata !== null);
+  /* The generated rows themselves, so nothing below needs to assert one exists. */
+  const withMeta = scenes.flatMap((s) => (s.metadata === null ? [] : [s.metadata]));
   if (scenes.length === 0) return null;
-  if (withMeta.length === 0) {
+  const first = withMeta[0];
+  if (first === undefined) {
     return (
       <div className="meta-strip" data-testid="metadata-strip" data-state="none">
         <span>No costume metadata generated for this draft.</span>
       </div>
     );
   }
-  const first = withMeta[0]!.metadata!;
-  const providers = [...new Set(withMeta.map((s) => s.metadata!.provider))];
-  const prompts = [...new Set(withMeta.map((s) => s.metadata!.promptVersion))];
-  const parsers = [...new Set(withMeta.map((s) => s.metadata!.parserVersion ?? 'unknown'))];
-  const cost = withMeta.reduce<number | null>((sum, s) => {
-    const c = s.metadata!.costUsd;
+  const providers = [...new Set(withMeta.map((m) => m.provider))];
+  const prompts = [...new Set(withMeta.map((m) => m.promptVersion))];
+  const parsers = [...new Set(withMeta.map((m) => m.parserVersion ?? 'unknown'))];
+  const cost = withMeta.reduce<number | null>((sum, m) => {
+    const c = m.costUsd;
     // null is UNKNOWN, and unknown poisons a total rather than counting as 0.
     return sum === null || c === null ? null : sum + Number(c);
   }, 0);

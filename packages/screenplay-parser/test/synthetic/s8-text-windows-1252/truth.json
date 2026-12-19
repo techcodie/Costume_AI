@@ -1,0 +1,18 @@
+{
+  "id": "s8-text-windows-1252",
+  "kind": "drama spec, costume-hire house (one script, more containers)",
+  "screenplay": true,
+  "formats": ["txt"],
+  "notes": "THE LAST FITTING, the script of s-paper-letter (gen-round2/script-s.ts): the same eight scenes, the same 55-row US Letter pages and the same columns. Only the bytes differ, as another program writes them, so any difference from s-paper-letter is the container. Typed in Word, whose AutoCorrect turns every apostrophe between two letters into a curly one (U+2019), then saved as Plain Text with Word's default \"Windows\" encoding: Windows-1252, ONE byte a character, CRLF line ends. The curly apostrophe is the single byte 0x92, which is not valid UTF-8 on its own. It is printed in 1 scene heading(s) (INT. RHEA’S VANITY VAN - DAY), in the cue extension MASTERJI (CONT’D) and throughout the action. The truth is the page as printed, curly apostrophe included: a heading read with a replacement character in place of it is a breakdown that shows the user garbage where the script has a word.",
+  "scenes": [
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - DAY","number":null,"speakers":["FIPEBUF","MASTERJI","SABI"],"omitted":false},
+    {"heading":"EXT. KESARBAGH LANE - DAY","number":null,"speakers":["VIKRAM","SABI","FARHAN"],"omitted":false},
+    {"heading":"INT. FILM CITY STUDIO - MAKE-UP ROOM - DAY","number":null,"speakers":["RHEA","FIPEBUF","DEV"],"omitted":false},
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - NIGHT","number":null,"speakers":["FIPEBUF","MASTERJI"],"omitted":false},
+    {"heading":"EXT. CHHAPRA FABRIC MARKET - DAY","number":null,"speakers":["STALL OWNER","FARHAN","SABI"],"omitted":false},
+    {"heading":"INT. RHEA’S VANITY VAN - DAY","number":null,"speakers":["DEV","SABI","RHEA"],"omitted":false},
+    {"heading":"EXT. FILM CITY STUDIO - BACKLOT SQUARE - DAY","number":null,"speakers":["AD","DEV","FIPEBUF"],"omitted":false},
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - NIGHT","number":null,"speakers":["MASTERJI","SABI","FIPEBUF"],"omitted":false}
+  ],
+  "characters": ["FIPEBUF","MASTERJI","SABI","VIKRAM","FARHAN","RHEA","DEV","STALL OWNER","AD"]
+}

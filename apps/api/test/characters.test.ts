@@ -31,6 +31,8 @@ const STORAGE = TEST_STORAGE;
 const JWT_SECRET = 'test-secret-that-is-at-least-32-characters-long';
 const ORG_A = 'c1c1c1c1-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const ORG_B = 'd1d1d1d1-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+/** What `ids.sceneWadeOnly`'s fingerprint is hashed from, so a test can name its key. */
+const WADE_ONLY_SEED = `${ORG_A}/wade-only`;
 
 let app: FastifyInstance;
 const ids = {
@@ -38,6 +40,8 @@ const ids = {
   projectA: '', projectB: '',
   viktoriaA: '', wadeA: '', characterB: '',
   sceneA: '', sceneB: '',
+  /** A second scene of Alpha's, with WADE in it and VIKTORIA not. See `seed()`. */
+  sceneWadeOnly: '',
 };
 
 /**
@@ -73,6 +77,7 @@ async function seed(): Promise<void> {
       return {
         userId: user?.id ?? '',
         projectId: project?.id ?? '',
+        scriptId: script?.id ?? '',
         sceneId: scene?.id ?? '',
       };
     };
@@ -109,6 +114,34 @@ async function seed(): Promise<void> {
     ids.viktoriaA = await character(ORG_A, ids.projectA, ids.sceneA, 'VIKTORIA', 'VIKTORIA', 9, true);
     ids.wadeA = await character(ORG_A, ids.projectA, ids.sceneA, 'WADE', 'WADE', 3, true);
     ids.characterB = await character(ORG_B, ids.projectB, ids.sceneB, 'HARBOUR', 'HARBOUR', 5, true);
+
+    /*
+     * A SCENE ALICE CAN SEE THAT VIKTORIA IS NOT IN.
+     *
+     * Without it, every "not a scene this character appears in" case had to
+     * send Beta's scene, and RLS hides Beta's scenes from Alice whatever the
+     * route checks. So those cases passed just as well against a route that
+     * never asked about the character. This scene is in Alpha's own script
+     * and holds WADE only: refusing it for VIKTORIA can only come from the
+     * character check, and accepting it for WADE shows it is visible.
+     */
+    const [wadeOnly] = await owner<{ id: string }[]>`
+      insert into scenes (
+        org_id, project_id, script_id, scene_index, order_key, fingerprint,
+        slug_fingerprint, slug_occurrence, slug, location_parts, body,
+        boundary_rule_id
+      ) values (
+        ${ORG_A}, ${ids.projectA}, ${a.scriptId}, 1, 2000,
+        ${sceneFingerprint(WADE_ONLY_SEED)}, ${`sfp-${WADE_ONLY_SEED}`}, 0, 'INT. CORRIDOR - NIGHT',
+        ${owner.array(['CORRIDOR'])}, 'The corridor is empty.', 'slug.intext.v1'
+      ) returning id`;
+    ids.sceneWadeOnly = wadeOnly?.id ?? '';
+    await owner`
+      insert into scene_characters (
+        org_id, scene_id, character_id, cue, speaking, physically_present, line_count
+      ) values (
+        ${ORG_A}, ${ids.sceneWadeOnly}, ${ids.wadeA}, 'WADE', true, true, 2
+      )`;
   } finally {
     await owner.end({ timeout: 5 });
   }
@@ -162,6 +195,9 @@ function sceneFingerprint(seed: string): string {
   return createHash('sha256').update(seed).digest('hex').slice(0, 32);
 }
 
+/** The key a costume linked to `ids.sceneWadeOnly` stores and reads back with. */
+const wadeOnlyKey = (): string => `p:${sceneFingerprint(WADE_ONLY_SEED)}`;
+
 describe('the roster', () => {
   it('lists a project cast, leads first', async () => {
     const response = await asAlice('GET', `/v1/projects/${ids.projectA}/characters`);
@@ -191,6 +227,9 @@ describe('the roster', () => {
     expect(body.appearances[0].sceneId).toBe(ids.sceneA);
     expect(body.appearances[0].slug).toBe('INT. WAR ROOM - NIGHT');
     expect(body.appearances[0].physicallyPresent).toBe(true);
+    // The script's fact, not the scene's: this fixture's only scene is unnumbered, so the script numbers none.
+    // undefined (the field missing) fails this as surely as true does.
+    expect(body.appearances[0].scriptNumbersScenes).toBe(false);
   });
 
   it("404s on another org's project rather than returning an empty roster", async () => {
@@ -423,11 +462,29 @@ describe('costumes', () => {
   it('refuses a scene the character does not appear in', async () => {
     // Storing null silently would produce a costume attached to nothing, with
     // no explanation of why the link the user chose did not stick.
+    //
+    // Asked with a scene of Alice's own: Beta's is hidden from her by RLS, so
+    // refusing it says nothing about whether the route checks the character.
     const response = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes?projectId=${ids.projectA}`, {
+      name: 'Wrong scene', sceneId: ids.sceneWadeOnly,
+    });
+    expect(response.statusCode, response.body).toBe(400);
+    expect(response.json().error).toBe('sceneId does not name a scene this character appears in');
+
+    // The same scene is accepted for the character who is in it, so the
+    // refusal above is about VIKTORIA and not about the scene.
+    const wade = await asAlice('POST', `/v1/characters/${ids.wadeA}/costumes?projectId=${ids.projectA}`, {
+      name: 'Right scene', sceneId: ids.sceneWadeOnly,
+    });
+    expect(wade.statusCode, wade.body).toBe(201);
+    expect(wade.json().sceneId).toBe(wadeOnlyKey());
+
+    // Another org's scene is refused in the same words.
+    const otherOrg = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes?projectId=${ids.projectA}`, {
       name: 'Wrong scene', sceneId: ids.sceneB,
     });
-    expect(response.statusCode).toBe(400);
-    expect(response.json().error).toContain('does not name a scene');
+    expect(otherOrg.statusCode).toBe(400);
+    expect(otherOrg.json().error).toBe('sceneId does not name a scene this character appears in');
   });
 
   it('allows a costume with no scene at all', async () => {
@@ -873,5 +930,121 @@ describe('two writers over one costume', () => {
     expect(response.statusCode).toBe(200);
     expect(response.json().status).toBe('approved');
     expect(response.json().config.colors.primary).toBe('#553311');
+  });
+});
+
+/**
+ * THE KEY A COSTUME READS BACK WITH IS A KEY IT CAN BE SAVED WITH.
+ *
+ * A costume's `sceneId` on the wire is its stored `p:<fingerprint>` (0075),
+ * and the route used to take only a row uuid. So a client sending back what
+ * it read — the costume editor on every save after the first, and Duplicate —
+ * got a 400. Every test above sends the row uuid exactly once, which is why
+ * none of them saw it.
+ */
+describe('a stored scene key round-trips', () => {
+  const keyA = (): string => `p:${sceneFingerprint(ORG_A)}`;
+  const LOST = 'u:3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+
+  it('each appearance carries the key a costume stores, beside the row id', async () => {
+    const response = await asAlice('GET', `/v1/characters/${ids.viktoriaA}?projectId=${ids.projectA}`);
+    expect(response.statusCode).toBe(200);
+    const appearances = response.json().appearances as { sceneId: string; sceneKey: string }[];
+    expect(appearances.map((a) => [a.sceneId, a.sceneKey])).toEqual([[ids.sceneA, keyA()]]);
+  });
+
+  it('a linked costume saves again, and duplicates, with the key it read back', async () => {
+    const created = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes?projectId=${ids.projectA}`, {
+      name: 'Court coat', sceneId: ids.sceneA,
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const read = created.json() as { id: string; sceneId: string | null };
+    expect(read.sceneId).toBe(keyA());
+
+    /* What an editor sends on a rename: what it read, the scene included. */
+    const renamed = await asAlice('PATCH', `/v1/costumes/${read.id}?projectId=${ids.projectA}`, {
+      name: 'Court coat, worn', sceneId: read.sceneId,
+    });
+    expect(renamed.statusCode, renamed.body).toBe(200);
+    expect(renamed.json().name).toBe('Court coat, worn');
+    expect(renamed.json().sceneId).toBe(keyA());
+
+    /* Duplicate is a POST carrying the same key. */
+    const copy = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes?projectId=${ids.projectA}`, {
+      name: 'Court coat (copy)', sceneId: read.sceneId,
+    });
+    expect(copy.statusCode, copy.body).toBe(201);
+    expect(copy.json().sceneId).toBe(keyA());
+  });
+
+  it("refuses a key for a scene this character is not in, in words the editor explains", async () => {
+    /* A scene Alice can see, with WADE in it and VIKTORIA not. A key from
+       Beta's script would be refused whatever the route checked, because RLS
+       hides it, so it cannot show that the character is checked. */
+    const created = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes?projectId=${ids.projectA}`, {
+      name: 'Wrong scene', sceneId: wadeOnlyKey(),
+    });
+    expect(created.statusCode, created.body).toBe(400);
+    expect(created.json().error).toBe('sceneId does not name a scene this character appears in');
+
+    /* Re-pointing an existing costume at it is refused the same way, and the
+       link it had is left as it was. */
+    const own = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes?projectId=${ids.projectA}`, {
+      name: 'Coat to re-point', sceneId: ids.sceneA,
+    });
+    expect(own.statusCode, own.body).toBe(201);
+    const ownId = (own.json() as { id: string }).id;
+    const repointed = await asAlice('PATCH', `/v1/costumes/${ownId}?projectId=${ids.projectA}`, {
+      sceneId: wadeOnlyKey(),
+    });
+    expect(repointed.statusCode, repointed.body).toBe(400);
+    expect(repointed.json().error).toBe('sceneId does not name a scene this character appears in');
+    const after = await asAlice('GET', `/v1/costumes/${ownId}?projectId=${ids.projectA}`);
+    expect(after.statusCode, after.body).toBe(200);
+    expect(after.json().sceneId, 'the refused link was written anyway').toBe(keyA());
+
+    /* WADE is in that scene, so the same key is accepted for him: the refusal
+       above is about the character, not about whether the scene is visible. */
+    const wade = await asAlice('POST', `/v1/characters/${ids.wadeA}/costumes?projectId=${ids.projectA}`, {
+      name: 'Right scene', sceneId: wadeOnlyKey(),
+    });
+    expect(wade.statusCode, wade.body).toBe(201);
+    expect(wade.json().sceneId).toBe(wadeOnlyKey());
+
+    /* And a key from another org's script is refused in the same words. */
+    const otherOrg = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes?projectId=${ids.projectA}`, {
+      name: 'Wrong scene', sceneId: `p:${sceneFingerprint(ORG_B)}`,
+    });
+    expect(otherOrg.statusCode).toBe(400);
+    expect(otherOrg.json().error).toBe('sceneId does not name a scene this character appears in');
+  });
+
+  it('keeps an unresolvable link through a save that did not change it, and refuses to copy it by name', async () => {
+    const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    let id = '';
+    try {
+      const [row] = await owner<{ id: string }[]>`
+        insert into costumes (org_id, project_id, character_id, scene_key, name, config)
+        values (${ORG_A}, ${ids.projectA}::uuid, ${ids.viktoriaA}::uuid, ${LOST}, 'Orphaned look', '{}'::jsonb)
+        returning id`;
+      id = row?.id ?? '';
+    } finally {
+      await owner.end({ timeout: 5 });
+    }
+    expect(id, 'no orphaned costume to save').not.toBe('');
+
+    /* Sending back what was read is not a change, so it is not re-validated. */
+    const saved = await asAlice('PATCH', `/v1/costumes/${id}?projectId=${ids.projectA}`, {
+      name: 'Orphaned look, renamed', sceneId: LOST,
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect(saved.json().sceneId).toBe(LOST);
+
+    /* A new costume cannot be linked to a scene nobody can name any more. */
+    const copy = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes?projectId=${ids.projectA}`, {
+      name: 'Orphaned look (copy)', sceneId: LOST,
+    });
+    expect(copy.statusCode).toBe(400);
+    expect(copy.json().error).toBe('sceneId does not name a scene this character appears in');
   });
 });

@@ -55,7 +55,7 @@ export default async function Page({ params, searchParams }: {
             <ul className="appearances__list" data-testid="appearances">
               {c.appearances.map((a) => (
                 <li key={a.sceneId} className="appearances__item">
-                  <span className="appearances__number">{sceneLabel(a)}</span>
+                  <span className="appearances__number">{sceneLabel(a, a.scriptNumbersScenes)}</span>
                   <span className="appearances__slug">{a.slug}</span>
                   {!a.physicallyPresent ? <span className="appearances__voice" title="Voice only — needs no costume">voice only</span> : null}
                   {!a.speaking ? <span className="appearances__silent">non-speaking</span> : null}

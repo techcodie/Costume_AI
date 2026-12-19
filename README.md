@@ -60,6 +60,25 @@ running perfectly.
 Moving the port is safer than stopping whatever owns it. It may be something you
 are in the middle of.
 
+### If the services already run somewhere else: `--no-compose`
+
+```bash
+pnpm dev --no-compose                        # the services on the default ports
+POSTGRES_PORT=<port> MINIO_PORT=<port> REDIS_PORT=<port> MAILPIT_SMTP_PORT=<port> \
+  pnpm dev --no-compose                      # or wherever they answer
+```
+
+`pnpm dev` normally runs `docker compose up -d` first, and compose recreates any
+container whose settings differ from this checkout's `docker-compose.yml`. Next
+to a stack another checkout started, that restarts somebody else's database.
+`--no-compose` starts no container. It checks that Postgres, MinIO, Redis and
+the mail server already answer on the ports the variables name, and refuses to
+go further, naming each one that does not and what to start. The rest of the
+chain is unchanged: migrations, seed, bucket, both servers.
+
+`pnpm dev` refuses a flag it does not know, so a mistyped `--no-compose` stops
+before anything starts instead of running compose.
+
 ### Signing in
 
 There is **no authentication yet**: the API verifies a JWT that nothing issues.
@@ -145,3 +164,6 @@ pnpm corpus      # the parser against its golden corpus
 
 Nothing is mocked and nothing skips. A missing database or object store fails
 the run with instructions.
+
+Which check to run at each step, the walks a person does by hand, and how to
+report a run: [`docs/checks.md`](docs/checks.md).

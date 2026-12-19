@@ -40,7 +40,10 @@ export function sceneColumns(tx: OrgTx) {
   s.body, s.body_elements,
   (select coalesce(json_agg(json_build_object(
        'cue', sc.cue, 'speaking', sc.speaking,
-       'physicallyPresent', sc.physically_present, 'extensions', sc.extensions
+       'physicallyPresent', sc.physically_present, 'extensions', sc.extensions,
+       -- The joint cues this name spoke under (0238): a split joint cue is not
+       -- a cast member, and the client cannot tell it from a missed one without this.
+       'jointCues', sc.joint_cues
      ) order by sc.first_line_index nulls last, sc.cue), '[]'::json)
    from scene_characters sc where sc.scene_id = s.id) as characters,
   -- JOINED ON THE FINGERPRINT, NOT THE ROW ID.
@@ -83,11 +86,23 @@ export function sceneColumns(tx: OrgTx) {
      'status', a.status,
      'generatedAt', to_json(a.created_at)#>>'{}'
    ) from scene_analyses a
-   where a.breakdown_key = 'p:' || s.fingerprint and a.is_current limit 1) as metadata,
+   where a.script_id = s.script_id and a.breakdown_key = 'p:' || s.fingerprint
+     and a.is_current limit 1) as metadata,
+  -- SCOPED TO THE SCENE'S OWN SCRIPT, like the synthetic read below. A
+  -- fingerprint is the scene's CONTENT, so a re-uploaded draft shares it for
+  -- every unchanged scene, and so does the same script in another production.
+  -- Unscoped, a draft nobody analysed showed another draft's mood and brief as
+  -- its own, a "missing" run skipped those scenes as already done, and when
+  -- both drafts were analysed each LIMIT 1 picked a row on its own, so one
+  -- scene's mood and brief could come from different scripts.
+  -- scene_analyses_one_current is unique on (script_id, breakdown_key), so
+  -- with the script in the predicate LIMIT 1 sees at most one row.
   (select a.mood_tag from scene_analyses a
-   where a.breakdown_key = 'p:' || s.fingerprint and a.is_current limit 1) as mood_tag,
+   where a.script_id = s.script_id and a.breakdown_key = 'p:' || s.fingerprint
+     and a.is_current limit 1) as mood_tag,
   (select a.mood_label from scene_analyses a
-   where a.breakdown_key = 'p:' || s.fingerprint and a.is_current limit 1) as mood_label`;
+   where a.script_id = s.script_id and a.breakdown_key = 'p:' || s.fingerprint
+     and a.is_current limit 1) as mood_label`;
 }
 
 
@@ -141,7 +156,7 @@ export interface SceneRow {
   body_elements: { type: string; text: string; page?: number; blankBefore?: number; column?: string; dual?: string }[] | null;
   /** The whole generated row, or null where nothing has been generated. */
   metadata: Record<string, unknown> | null;
-  characters: { cue: string; speaking: boolean; physicallyPresent: boolean; extensions: string[] }[];
+  characters: { cue: string; speaking: boolean; physicallyPresent: boolean; extensions: string[]; jointCues: string[] }[];
   mood_tag: string | null;
   mood_label: string | null;
 }

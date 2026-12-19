@@ -33,14 +33,23 @@
  * roughly $2.40 of credit left and a benchmark is not what it is for.
  *
  * Real scripts are read where they live, outside the tree. NOTHING FROM THEM IS
- * PRINTED — sizes, scene counts and milliseconds only, named SCRIPT-A and
- * SCRIPT-B. A measurement report is persisted output.
+ * PRINTED — sizes, page and scene counts and milliseconds only. A measurement
+ * report is persisted output.
+ *
+ * ── WHICH SCRIPTS ──
+ *
+ * Every .pdf, .fdx, .fountain and .txt in SCRIPTS_DIR (default ~/costume-scripts),
+ * not in its sub-folders. A file is named by its INDEX, never by its name: a
+ * file name can be a title. The index is the file's place in the folder sorted
+ * by name, for this run only — adding a file renumbers the ones after it — so
+ * its size and page count are printed beside it, to match one run to another.
  *
  * Usage:
  *   npx tsx scripts/parse-timing.mts            5 runs each, plus concurrency
  *   npx tsx scripts/parse-timing.mts --runs 9
+ *   SCRIPTS_DIR=/path/to/folder npx tsx scripts/parse-timing.mts
  */
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import { cpus, loadavg, totalmem, arch } from 'node:os';
@@ -53,10 +62,20 @@ import { analyzeMargins } from '../packages/screenplay-parser/src/layout/margins
 import { classifyLines, promoteSluglines } from '../packages/screenplay-parser/src/layout/classify.js';
 
 const HOME = process.env['HOME'] ?? '';
-const SCRIPTS: { label: string; file: string }[] = [
-  { label: 'SCRIPT-A', file: path.join(HOME, 'costume-scripts', 'b6e79db9.pdf') },
-  { label: 'SCRIPT-B', file: path.join(HOME, 'costume-scripts', '7c6e7a09-72bb-4a54-b922-5244c198865a.pdf') },
-];
+const DIR = process.env['SCRIPTS_DIR'] ?? path.join(HOME, 'costume-scripts');
+const SCRIPT_EXT = /\.(pdf|fdx|fountain|txt)$/i;
+
+/** The folder's scripts, sorted by name, each labelled by its place: `#1`, `#2`. The name itself is never kept. */
+async function scriptsIn(dir: string): Promise<{ label: string; file: string; pdf: boolean }[]> {
+  let names: string[];
+  try {
+    names = (await readdir(dir, { withFileTypes: true })).filter((e) => (e.isFile() || e.isSymbolicLink()) && SCRIPT_EXT.test(e.name)).map((e) => e.name);
+  } catch {
+    throw new Error('the scripts folder cannot be read. Set SCRIPTS_DIR to a folder of scripts (default ~/costume-scripts).');
+  }
+  if (names.length === 0) throw new Error('the scripts folder holds no .pdf, .fdx, .fountain or .txt file. Set SCRIPTS_DIR to a folder of scripts.');
+  return names.sort().map((name, i) => ({ label: `#${i + 1}`, file: path.join(dir, name), pdf: /\.pdf$/i.test(name) }));
+}
 
 const at = (flag: string): string | null => {
   const i = process.argv.indexOf(flag);
@@ -107,19 +126,26 @@ async function main(): Promise<void> {
     + '  as an upper bound on this hardware.\n\n',
   );
 
-  for (const { label, file } of SCRIPTS) {
+  const SCRIPTS = await scriptsIn(DIR);
+  process.stdout.write(`${SCRIPTS.length} script${SCRIPTS.length === 1 ? '' : 's'} in SCRIPTS_DIR, named by index\n\n`);
+  const rows: string[] = [];
+  for (const { label, file, pdf } of SCRIPTS) {
+    // A file that cannot be read or parsed is reported by its index and an error CODE only. The error itself is never
+    // printed: Node's names the file's path, and a file name can be a title.
     let bytes: Uint8Array;
+    let warm: Awaited<ReturnType<typeof parseScreenplay>>;
     try {
       bytes = new Uint8Array(await readFile(file));
-    } catch {
-      process.stdout.write(`${label}: not on disk, skipped\n\n`);
+      // Warm once, untimed. The first parse pays for module init and JIT, which
+      // is a real cost exactly once per process and not what a per-script figure
+      // should carry.
+      warm = await parseScreenplay(bytes, { diagnostics: false });
+    } catch (error) {
+      const code = typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : 'unknown';
+      process.stdout.write(`── ${label} ──\n  not timed: it could not be read or parsed (${code})\n\n`);
+      rows.push(`  ${label.padEnd(5)} not timed (${code})`);
       continue;
     }
-
-    // Warm once, untimed. The first parse pays for module init and JIT, which
-    // is a real cost exactly once per process and not what a per-script figure
-    // should carry.
-    const warm = await parseScreenplay(bytes, { diagnostics: false });
 
     const totals: number[] = [];
     for (let i = 0; i < RUNS; i += 1) {
@@ -128,9 +154,11 @@ async function main(): Promise<void> {
       totals.push(Number(process.hrtime.bigint() - started) / 1e6);
     }
 
-    const stages = await timeStages(bytes);
+    // The stages are the PDF pipeline's; a text or Final Draft file is timed end to end only.
+    const stages: Record<string, number> = pdf ? await timeStages(bytes) : {};
     const stageSum = Object.values(stages).reduce((a, b) => a + b, 0);
     const sorted = [...totals].sort((a, b) => a - b);
+    rows.push(`  ${label.padEnd(5)} ${`${(bytes.byteLength / 1024).toFixed(0)} KB`.padStart(9)} ${String(warm.pageCount).padStart(6)} ${String(warm.scenes.length).padStart(7)} ${ms(p50(totals)).padStart(9)}`);
 
     process.stdout.write(`── ${label} ──\n`);
     process.stdout.write(
@@ -142,6 +170,10 @@ async function main(): Promise<void> {
       + `min ${ms(sorted[0] ?? 0)}   max ${ms(sorted[sorted.length - 1] ?? 0)}   `
       + `spread ${ms((sorted[sorted.length - 1] ?? 0) - (sorted[0] ?? 0))}\n`,
     );
+    if (!pdf) {
+      process.stdout.write('  by stage: PDF only\n\n');
+      continue;
+    }
     process.stdout.write('  by stage (one run):\n');
     for (const [name, value] of Object.entries(stages).sort((a, b) => b[1] - a[1])) {
       const share = stageSum === 0 ? 0 : (value / stageSum) * 100;
@@ -149,6 +181,10 @@ async function main(): Promise<void> {
     }
     process.stdout.write(`    ${'(sum of stages)'.padEnd(20)} ${ms(stageSum).padStart(8)}\n\n`);
   }
+
+  process.stdout.write('── PER FILE ──\n');
+  process.stdout.write(`  ${'file'.padEnd(5)} ${'size'.padStart(9)} ${'pages'.padStart(6)} ${'scenes'.padStart(7)} ${'p50'.padStart(9)}\n`);
+  process.stdout.write(`${rows.join('\n')}\n\n`);
 
   /*
    * ── CONCURRENCY, AS A SHAPE ──
@@ -162,7 +198,7 @@ async function main(): Promise<void> {
     let bytes: Uint8Array | null = null;
     try { bytes = new Uint8Array(await readFile(target.file)); } catch { bytes = null; }
     if (bytes !== null) {
-      process.stdout.write('── CONCURRENCY (SCRIPT-A, p50 per parse) ──\n');
+      process.stdout.write(`── CONCURRENCY (${target.label}, p50 per parse) ──\n`);
       const single = p50(await Promise.all([timeOne(bytes)]));
       for (const n of [1, 2, 4, 8]) {
         const runs = await Promise.all(Array.from({ length: n }, () => timeOne(bytes)));

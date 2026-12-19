@@ -55,7 +55,7 @@ import type { BudgetResponse, CostumeView, Scene } from '../lib/api';
  * Scene Studio's costume flow, so one boundary is described one way.
  */
 import { startedBy } from '../lib/costume-rules';
-import { sceneLabel } from '../lib/entities';
+import { printsAnySceneNumber, sceneLabel } from '../lib/entities';
 
 function eighths(total: number | null): string {
   if (total === null) return '—';
@@ -513,7 +513,7 @@ export function CostumeDetail({
                          scene rather than on a slug — slugs repeat. */
                       data-scene={sc.id}
                     >
-                      <td>{sceneLabel(sc)} {sc.slug}</td>
+                      <td>{sceneLabel(sc, printsAnySceneNumber(scenes ?? []))} {sc.slug}</td>
                       <td>{sc.locationParts?.[0] ?? '—'}</td>
                       {/* The outlier stands out because the number is here,
                           not because anything flagged it. */}

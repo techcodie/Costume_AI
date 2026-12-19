@@ -96,6 +96,7 @@ import { json } from '../lib/http';
 import type { BodyView } from '../lib/body-points';
 import type { ReferenceSource } from '../lib/body-reference';
 import { hrefFor } from '../lib/entities';
+import { specSceneOptions } from '../lib/spec-scene-options';
 
 const VIEWS: readonly SketchView[] = ['front', 'side', 'back'];
 
@@ -487,8 +488,11 @@ function ScenePicker({ projectId, scripts, spec, locked, onSetScene }: ScenePick
         onChange={(e) => { if (e.target.value !== '') onSetScene(e.target.value); }}
       >
         <option value="">{loading ? 'Loading scenes…' : 'Choose a scene…'}</option>
-        {scenes.map((sc) => (
-          <option key={sc.id} value={sc.id}>{sc.slug}</option>
+        {/* A scene merged or added in Scene Studio is listed but cannot be
+            picked: the specification route links a scene by its row, and
+            those have none (lib/spec-scene-options.ts). */}
+        {specSceneOptions(scenes).map((o) => (
+          <option key={o.id} value={o.id} disabled={!o.linkable}>{o.label}</option>
         ))}
       </select>
       <input type="hidden" data-project-id={projectId} />

@@ -275,13 +275,21 @@ export interface StoryDayCandidates {
 }
 
 /**
+ * Every field of a scene the story-day rule reads, and no other. Typed as what
+ * is read, so a caller holding less than a parsed Scene passes it without a
+ * cast — and a later read of any other field fails to compile here rather than
+ * reading undefined through somebody's cast.
+ */
+export type StoryDayScene = Pick<Scene, 'slug' | 'timeOfDay' | 'timeOfDayRaw' | 'timeOfDayInherited'>;
+
+/**
  * Propose candidate story days for a document.
  *
  * Scenes must be in document order. Nothing is written and nothing is decided;
  * the result is a proposal a person corrects.
  */
 export function storyDayCandidates(
-  scenes: readonly Scene[],
+  scenes: readonly StoryDayScene[],
   corrections: readonly StoryDayCorrection[] = [],
 ): StoryDayCandidates {
   const scenesTotal = scenes.length;

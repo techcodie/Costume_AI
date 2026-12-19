@@ -22,7 +22,10 @@
 .pay__seg > * { padding: 7px 14px; border-radius: 9px; font: 600 12.5px var(--font-sans); color: var(--ink-secondary); text-decoration: none; }
 .pay__seg .pay__seg-on { background: var(--surface); box-shadow: 0 2px 6px rgba(0, 0, 0, .12); }
 .pay__said { margin: 0; }
-.pay__two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: start; }
+/* `min(320px, 100%)`: a column is never wider than the row. A 320px floor cannot fit a phone's page (the frame leaves
+   334px at 390 and 304px at 360, before this page's own padding), so the one column would run past the frame's clip.
+   Wherever the row is 320px or more the track is the same as before (the no-break survey, 19 December 2026). */
+.pay__two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 16px; align-items: start; }
 .pay__col { display: flex; flex-direction: column; gap: 16px; }
 .pay__card { border-radius: 20px; padding: 22px; color: var(--on-accent); background: linear-gradient(135deg, var(--accent), var(--accent-hover)); display: flex; flex-direction: column; gap: 4px; }
 .pay__card-h { font: 700 15px var(--font-sans); }

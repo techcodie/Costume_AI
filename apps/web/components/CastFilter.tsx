@@ -74,7 +74,9 @@ export function CastFilter({
             title={`${c.sceneIds.length} scene${c.sceneIds.length === 1 ? '' : 's'} · ${c.lines} line${c.lines === 1 ? '' : 's'}`}
             onClick={() => onChoose(c.key)}
           >
-            {c.name}
+            {/* The name gives way, never the count: a 60-character cue is cut
+                with "…" and its number of scenes stays on the chip. */}
+            <span className="scene-cast__name">{c.name}</span>
             <span className="scene-cast__n">{c.sceneIds.length}</span>
           </button>
         ))}

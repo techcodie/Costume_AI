@@ -189,12 +189,20 @@ test('every page the app draws opens in Live editing as itself, ready to type; t
     await t.fill('');
     await t.pressSequentially('Every plan has every feature.');
     await expect(page.getByTestId('lv-state')).toHaveText('1 unsaved change');
+    // The header's title is a text of the page too (components/PageTitles.tsx, section head.title), drawn as it was.
+    const head = textKey('head.title', 'Plans & pricing');
+    const h = frame.locator(`h1.page-head__title [data-w="${head}"]`);
+    await expect(h).toHaveText('Plans & pricing');
+    await h.fill('');
+    await h.pressSequentially('Plans and prices');
+    await expect(page.getByTestId('lv-state')).toHaveText('2 unsaved changes');
     await page.getByTestId('lv-publish').click();
     await expect(page.getByTestId('lv-state')).toHaveText('Published');
     await useSession(member, await seedOrg('cms-words-all-member'));
     const mp = await member.newPage();
     await mp.goto('/plans');
     await expect(mp.locator('.plan__lede')).toHaveText('Every plan has every feature.');
+    await expect(mp.locator('h1.page-head__title')).toHaveText('Plans and prices');
     await expect(mp.locator('[data-w]')).toHaveCount(0);
 
     // An old block address goes to the page the app draws, at its section where it names one.

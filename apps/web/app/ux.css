@@ -9,7 +9,7 @@
  * how `.studio { position: fixed; inset: 0 }` from one branch caught Scene
  * Studio's root on another and froze the deployed page (PR #42). The families
  * are registered below, in the same registry form as `globals.css`, and
- * `tests/class-prefixes-are-registered.spec.ts` reads both files.
+ * `unit/class-prefixes-are-registered.test.ts` reads both files.
  *
  * Where a rule here restyles an EXISTING family (`.nav`, `.shell`, `.main`,
  * `.button`) it is because the navigation changed shape — the icon rail and

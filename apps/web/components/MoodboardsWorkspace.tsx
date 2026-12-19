@@ -42,6 +42,8 @@ import { RefreshingImage } from './studio/RefreshingImage';
 import { ordered, TYPE_LABEL } from './studio/pins';
 import { CommentsPanel, useMembers, useThreads } from './studio/Comments';
 import { hrefFor } from '../lib/entities';
+import { useFeatures } from '../lib/features';
+import { BoardGenerations } from './BoardGenerations';
 
 interface CharacterOption { id: string; canonicalName: string }
 
@@ -169,6 +171,7 @@ export function MoodboardsWorkspace(
 
   const [moodboards, setMoodboards] = useState<Moodboard[]>(initial?.moodboards ?? []);
   const [orphanedCount, setOrphanedCount] = useState(initial?.orphanedCount ?? 0);
+  const [imageService, setImageService] = useState<NonNullable<MoodboardListResponse['imageService']> | null>(initial?.imageService ?? null);
   const [characters, setCharacters] = useState<CharacterOption[]>([]);
   const [newName, setNewName] = useState('');
   const [newCharacterId, setNewCharacterId] = useState('');
@@ -234,7 +237,12 @@ export function MoodboardsWorkspace(
     const body = await response.json() as MoodboardListResponse;
     setMoodboards(body.moodboards);
     setOrphanedCount(body.orphanedCount);
+    setImageService(body.imageService ?? null);
   }, []);
+
+  // 0234: the switches, read once for every board's "Generate images from my notes".
+  const features = useFeatures();
+  const onBoardGenerated = useCallback(() => { void refresh(); }, [refresh]);
 
   useEffect(() => {
     let cancelled = false;
@@ -829,6 +837,16 @@ export function MoodboardsWorkspace(
                       drop={drops[board.id] ?? null}
                     />
                   ) : null}
+
+                  {/* 0234: sir's "remarks become a prompt, and the prompt gives images" — apart from the uploads above. */}
+                  <BoardGenerations
+                    boardId={board.id}
+                    generated={board.generated ?? []}
+                    generatedTotal={board.generatedTotal ?? 0}
+                    features={features}
+                    imageService={imageService}
+                    onGenerated={onBoardGenerated}
+                  />
                 </article>
               );
             })}

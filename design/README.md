@@ -553,6 +553,7 @@ can plan from.
 | `/history` | Revision History — the replayed edit log |
 | `/projects` | Productions — read-only |
 | `/breakdown/print`, `/breakdown/print/character` | the printable master breakdown and per-character plots. **No design section** — laid out from measured fill rates |
+| `/breakdown/approvals/[id]`, `/breakdown/approvals/link/[token]` | one version of the breakdown sent to the director for approval (0233), signed in or by the director's link. **No design section**: sir asked for it on the 18 December call; it prints like the master breakdown above |
 
 **`docs/what-is-built.md` is the current map** — what is deliberately disabled,
 which screens refuse on purpose, which quantities would print a falsehood on a

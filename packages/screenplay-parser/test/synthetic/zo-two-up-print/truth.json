@@ -1,0 +1,18 @@
+{
+  "id": "zo-two-up-print",
+  "kind": "script printed two pages per sheet (2-up), saved as PDF",
+  "screenplay": true,
+  "formats": ["pdf"],
+  "notes": "THE LAST FITTING (the s family; its plain Letter PDF parses exactly) printed TWO PAGES PER SHEET to PDF: 4 landscape Letter sheets, each holding two original pages scaled by 0.647 and framed, left page then right page. Row N of the left page sits on the same baseline as row N of the right page, so a reader that groups text by baseline joins the two pages line by line. The truth is the script as printed, in reading order: the left page, then the right. CONVENTION ASSUMED, NOT CONFIRMED: that such files arrive at all; this is a question for the people who receive scripts.",
+  "scenes": [
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - DAY","number":null,"speakers":["FIPEBUF","MASTERJI","SABI"],"omitted":false},
+    {"heading":"EXT. KESARBAGH LANE - DAY","number":null,"speakers":["VIKRAM","SABI","FARHAN"],"omitted":false},
+    {"heading":"INT. FILM CITY STUDIO - MAKE-UP ROOM - DAY","number":null,"speakers":["RHEA","FIPEBUF","DEV"],"omitted":false},
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - NIGHT","number":null,"speakers":["FIPEBUF","MASTERJI"],"omitted":false},
+    {"heading":"EXT. CHHAPRA FABRIC MARKET - DAY","number":null,"speakers":["STALL OWNER","FARHAN","SABI"],"omitted":false},
+    {"heading":"INT. RHEA'S VANITY VAN - DAY","number":null,"speakers":["DEV","SABI","RHEA"],"omitted":false},
+    {"heading":"EXT. FILM CITY STUDIO - BACKLOT SQUARE - DAY","number":null,"speakers":["AD","DEV","FIPEBUF"],"omitted":false},
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - NIGHT","number":null,"speakers":["MASTERJI","SABI","FIPEBUF"],"omitted":false}
+  ],
+  "characters": ["FIPEBUF","MASTERJI","SABI","VIKRAM","FARHAN","RHEA","DEV","STALL OWNER","AD"]
+}

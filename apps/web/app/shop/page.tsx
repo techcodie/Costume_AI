@@ -21,7 +21,7 @@ import type { Session } from '../../lib/api';
 import { loadProjects } from '../../lib/project-profile';
 import { apiFetch, readSession } from '../../lib/proxy';
 import { PageCards } from '../../components/site/PageCards';
-import { W, WordsProvider } from '../../components/site/Words';
+import { WordsProvider } from '../../components/site/Words';
 import { pageCardDesign } from '../../lib/page-cards-server';
 import { readPageWords } from '../../lib/site-words-server';
 import type { ShopPiece } from '../../lib/shop';
@@ -50,7 +50,7 @@ export default async function Shop({ searchParams }: { searchParams: Promise<{ k
   const sp = await searchParams;
   const { kind, tab, product } = sp;
   const session = await readSession();
-  const title = <><em><W s="shop.title">Shop</W></em></>;
+  const title = <><em>Shop</em></>;
   if (session === null) return <PageShell active="shop" title={title} crumb="Not signed in"><NoSession /></PageShell>;
   if (tab !== 'workshops' && (typeof kind !== 'string' || kind === '')) {
     const start: ShopStart = typeof product === 'string' && UUID.test(product) ? { view: 'product', id: product }

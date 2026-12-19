@@ -1,0 +1,16 @@
+{
+  "id": "zz2-hindi-legacy-font-english-slugs",
+  "kind": "Hindi family short, English sluglines over Hindi typed in a legacy font",
+  "screenplay": true,
+  "formats": ["pdf","txt"],
+  "notes": "The six scenes of zz-hindi-legacy-font with ENGLISH sluglines (`INT. KITCHEN - NIGHT`) typed in an ordinary font over Hindi cues, action and dialogue typed in the legacy font: the writer switches font to switch language, as the writer of p2 switches script. So the sluglines are readable and every cue is lower-case Latin. A LEGACY HINDI FONT (Kruti Dev is the best-known) draws Devanagari at Latin character codes, so the text layer of a file typed in one holds Latin letters: का is stored as `dk`, है। as `gSA`, मीना as `ehuk`. The encoding follows a Kruti Dev-style keyboard table for the characters this script uses (gen-round2/build-legacyfont.mts); its exactness does not change the test, because the parser has no such table. The txt and the PDF hold the letters as such a file's text layer does; the PDF draws them in Courier, so a person opening it sees what the parser reads, where a real file draws the same codes as Devanagari. The truth is what a reader of the real file sees on paper. There is no ParseError code for a text layer in an unknown encoding, so the truth names no refusal: what the parser should do (refuse, or warn that the text is not readable) is a question for its owners, and the checker grades the parse it gives.",
+  "scenes": [
+    {"heading":"INT. MEENA'S ROOM - MORNING","number":null,"speakers":["दादी","मीना"],"omitted":false},
+    {"heading":"EXT. LANE - DAY","number":null,"speakers":["राजू"],"omitted":false},
+    {"heading":"INT. TAILOR SHOP - DAY","number":null,"speakers":["पापा","मीना"],"omitted":false},
+    {"heading":"EXT. TERRACE - EVENING","number":null,"speakers":["सोनू","मीना"],"omitted":false},
+    {"heading":"INT. KITCHEN - NIGHT","number":null,"speakers":["दादी","मीना"],"omitted":false},
+    {"heading":"EXT. COURTYARD - NIGHT","number":null,"speakers":["राजू","पापा"],"omitted":false}
+  ],
+  "characters": ["दादी","मीना","राजू","पापा","सोनू"]
+}

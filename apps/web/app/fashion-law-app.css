@@ -41,3 +41,18 @@
 
 /* A chapter card's title is the button that opens it, for a keyboard, and looks as his title does. */
 .fl-root .fl-cc h4 .fl-cct { text-align: inherit; }
+
+/* A draft changed in another tab or device: the words and the two ways on, where the tab says how its saving went. */
+.fl-root .fl-conflict { display: inline-flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; justify-content: center; }
+
+/* A matter's file listed by its name only says so in its chip (docs.ts NAME_ONLY). */
+.fl-root .fl-fchip .fl-fonly { color: var(--fl-mu); }
+
+/* His glossary terms and the protection comparison are grids of cards with a floor: 280px for the glossary (his
+   later `.fl-gls` rule, which overrides his first one at 300px) and 300px for the comparison (`.fl-cmp`). Inside
+   the frame (334px at 390, 304px at 360) and his own 16px sides, a phone leaves the grid about 302px at 390 and
+   272px at 360, so at 360 the one column would run past the frame's clip. The same tracks, each never wider than
+   the grid (the no-break survey, 19 December 2026): wherever the grid is at least his floor, it is his exactly.
+   unit/fashion-law-floors.test.ts holds each floor here to the one his stylesheet ends on. */
+.fl-root .fl-gls { grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); }
+.fl-root .fl-cmp { grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }

@@ -34,6 +34,10 @@ import { toCostumeSummary, SELECT_COLUMNS, type CostumeListRow } from './charact
 import { recordActivity } from '../activity.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/* The key shapes `costumes_scene_key_shape` (0075) admits. A parsed scene's key
+   is the only one a costume can be linked by; see `resolveSceneKey`. */
+const PARSED_SCENE_KEY = /^p:[0-9a-f]{32}$/;
+const DERIVED_SCENE_KEY = /^(m:[0-9a-f]{16}|a:[0-9]+|u:.+)$/;
 
 const MAX_NAME = 200;
 const MAX_ACCESSORIES = 50;
@@ -609,9 +613,9 @@ export function registerCostumes(
      */
     const existing = await tx<{
       id: string; character_id: string; project_id: string;
-      config: Record<string, unknown>; version: string;
+      config: Record<string, unknown>; version: string; scene_key: string | null;
     }[]>`
-      select c.id, c.character_id, ch.project_id, c.config,
+      select c.id, c.character_id, ch.project_id, c.config, c.scene_key,
              to_char(c.updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.USZ') as version
         from costumes c
         join characters ch on ch.id = c.character_id
@@ -694,7 +698,11 @@ export function registerCostumes(
     }
 
     let sceneKey: string | null | 'invalid' | 'not-found' | 'unchanged' = 'unchanged';
-    if (body['sceneId'] !== undefined) {
+    /* SENDING BACK WHAT WAS READ IS NOT A CHANGE. A `u:` link, or a `p:` key
+       whose scene text has since changed, cannot be re-validated — and a
+       caller echoing the costume it loaded should not be refused for a link
+       it did not touch. */
+    if (body['sceneId'] !== undefined && body['sceneId'] !== found.scene_key) {
       sceneKey = await resolveSceneKey(tx, body['sceneId'], found.character_id);
       if (sceneKey === 'invalid') {
         return reply.code(400).send({ error: 'sceneId must be a uuid or null' });
@@ -763,7 +771,37 @@ async function resolveSceneKey(
   characterId: string,
 ): Promise<string | null | 'invalid' | 'not-found'> {
   if (raw === null || raw === '' || raw === undefined) return null;
-  if (typeof raw !== 'string' || !UUID.test(raw)) return 'invalid';
+  if (typeof raw !== 'string') return 'invalid';
+
+  /*
+   * THE KEY THIS ROUTE RETURNS IS ALSO A KEY IT ACCEPTS.
+   *
+   * A costume reads back with `sceneId` = its stored `p:` key, and the editor
+   * sends what it read. When only a uuid was accepted, every save after the
+   * first was refused — rename a linked costume and the PATCH came back 400 —
+   * and Duplicate failed the same way. The check is the same one the uuid
+   * path makes: a CURRENT scene with this fingerprint that this character is
+   * in. Two uploads can share a fingerprint, so this asks whether one exists
+   * rather than picking a row.
+   */
+  if (PARSED_SCENE_KEY.test(raw)) {
+    const [hit] = await tx<{ found: boolean }[]>`
+      select exists (
+        select 1 from scene_characters sc
+        join scenes s on s.id = sc.scene_id
+        where sc.character_id = ${characterId}::uuid and ('p:' || s.fingerprint) = ${raw}
+      ) as found`;
+    return hit?.found === true ? raw : 'not-found';
+  }
+  /*
+   * Any other key shape names a scene, just not one a costume can be linked to
+   * here: `u:` is a link already lost before 0075, and merged or added scenes
+   * have no appearance row to check against. Saying "not a scene this
+   * character appears in" lets the person choose another; "must be a uuid"
+   * would tell them nothing they can act on.
+   */
+  if (DERIVED_SCENE_KEY.test(raw)) return 'not-found';
+  if (!UUID.test(raw)) return 'invalid';
 
   /*
    * RETURNS THE DERIVED KEY, NEVER THE UUID IT WAS HANDED — 0075.

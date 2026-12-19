@@ -22,6 +22,8 @@ interface SeededCast {
   characterId: string;
   secondCharacterId: string;
   sceneId: string;
+  /** The scene as a costume stores it: `p:<fingerprint>` (0075). */
+  sceneKey: string;
 }
 
 /**
@@ -79,7 +81,10 @@ async function seedCast(org: Seeded): Promise<SeededCast> {
 
     const characterId = await character('VIKTORIA', 9);
     const secondCharacterId = await character('WADE', 3);
-    return { characterId, secondCharacterId, sceneId: scene?.id ?? '' };
+    return {
+      characterId, secondCharacterId, sceneId: scene?.id ?? '',
+      sceneKey: `p:${sceneFingerprint(org.orgId)}`,
+    };
   } finally {
     await sql.end({ timeout: 5 });
   }
@@ -485,7 +490,7 @@ test.describe('costumes', () => {
   test('the scene picker only offers scenes this character appears in', async ({ page, context }) => {
     const org = await seedOrg('costume-scene');
     await useSession(context, org);
-    const { characterId, sceneId } = await seedCast(org);
+    const { characterId, sceneKey } = await seedCast(org);
     await openEditor(page, characterId);
 
     await page.getByTestId('new-costume').click();
@@ -506,9 +511,42 @@ test.describe('costumes', () => {
     await expect(optionList).toHaveCount(2);
     const options = await optionList.allTextContents();
     expect(options).toHaveLength(2);
-    await page.getByTestId('costume-scene').selectOption(sceneId);
+    await page.getByTestId('costume-scene').selectOption(sceneKey);
     await page.getByTestId('save-costume').click();
     await expect(page.getByTestId('costume-unsaved')).toHaveCount(0);
+
+    /*
+     * ── THE SECOND SAVE IS THE ONE THAT FAILED ──
+     *
+     * A costume reads back with its scene as the stored KEY, and the field
+     * used to be valued on the row uuid. So after the first save the field
+     * showed "No specific scene", and every later save sent the key back to a
+     * route that took only a uuid: rename a linked costume, get a 400, every
+     * time. Saving once — all this test used to do — could never see it.
+     *
+     * The rename types more than one character (CLAUDE.md, the third shape),
+     * and `costume-unsaved` reaching 0 is what proves the save landed: a
+     * refused save leaves the draft dirty and the marker on screen.
+     */
+    await expect(page.getByTestId('costume-scene')).toHaveValue(sceneKey);
+    await page.getByTestId('costume-name').fill('');
+    await page.getByTestId('costume-name').pressSequentially('Court coat');
+    await page.getByTestId('save-costume').click();
+    await expect(page.getByTestId('costume-unsaved')).toHaveCount(0);
+    await expect(page.getByTestId('editor-error')).toHaveCount(0);
+
+    /* Duplicating is the other write path that carried the stored key. */
+    await page.getByTestId('duplicate-costume').click();
+    await expect(page.getByTestId('costume-item')).toHaveCount(2);
+    await expect(page.getByTestId('editor-error')).toHaveCount(0);
+
+    /* Read back from the server: both looks, each still on the scene. */
+    const stored = await page.evaluate(async (id) => {
+      const r = await fetch(`/api/characters/${id}/costumes`);
+      const body = await r.json() as { costumes?: { name: string; sceneId: string | null }[] };
+      return (body.costumes ?? []).map((c) => `${c.name} -> ${c.sceneId ?? 'none'}`).sort();
+    }, characterId);
+    expect(stored).toEqual([`Court coat (copy) -> ${sceneKey}`, `Court coat -> ${sceneKey}`]);
   });
 
   /**

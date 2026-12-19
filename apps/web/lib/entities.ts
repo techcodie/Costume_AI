@@ -1,3 +1,5 @@
+import { NO_NUMBER } from './format';
+
 /**
  * ONE REGISTRY OF EVERY KIND OF RECORD (Update 5, Prompt 15a; D53).
  *
@@ -30,8 +32,9 @@
  * ── ONE SCENE LABEL ──
  *
  * `sceneLabel` is the one spelling of a scene's label: the number the script
- * prints, or `#N` — our count, marked as ours — on a script that prints none.
- * Never a third spelling (CLAUDE.md, the fifth shape).
+ * prints; `#N` — our count, marked as ours — on a script that prints none;
+ * "no number" for a scene left unnumbered in a script that numbers the rest.
+ * Never a fourth spelling (CLAUDE.md, the fifth shape).
  */
 
 export type EntityKey =
@@ -371,14 +374,42 @@ export type SceneLabelInput =
   | { displayNumber: string | null; index: number }
   | { identifier: string; identifierFrom: 'printed' | 'position' };
 
-export function sceneLabel(scene: SceneLabelInput): string {
-  if ('identifierFrom' in scene) {
-    return scene.identifierFrom === 'printed' ? scene.identifier : `#${scene.identifier}`;
-  }
-  return scene.displayNumber ?? `#${scene.index + 1}`;
+/** Is this scene's number printed by the script? '' counts as not printed, as in `frameLabel`. */
+function printedNumberOf(scene: SceneLabelInput): string | null {
+  if ('identifierFrom' in scene) return scene.identifierFrom === 'printed' ? scene.identifier : null;
+  return scene.displayNumber !== null && scene.displayNumber !== '' ? scene.displayNumber : null;
 }
 
-/** Whether a scene's label is our count rather than a number the script prints. */
-export function sceneLabelIsOurs(scene: SceneLabelInput): boolean {
-  return 'identifierFrom' in scene ? scene.identifierFrom === 'position' : scene.displayNumber === null;
+/**
+ * The scheme `frameLabel` (lib/scene-frame.ts) and `paperSceneNumber`
+ * (lib/format.ts) use, in one string:
+ *
+ * - printed: as printed;
+ * - a script that numbers no scene: `#N`, our count, the `#` saying so;
+ * - a scene left unnumbered in a script that numbers its scenes: NO_NUMBER.
+ *   `#N` there reads as a printed number and can equal one.
+ *
+ * `scriptNumbersScenes` is REQUIRED and is a fact about the WHOLE script. A
+ * caller holding a subset of its scenes (one character's appearances, one
+ * costume's span) cannot read it from that subset — every scene of the subset
+ * can be unnumbered in a numbered script — so it comes from the API.
+ */
+export function sceneLabel(scene: SceneLabelInput, scriptNumbersScenes: boolean): string {
+  const printed = printedNumberOf(scene);
+  if (printed !== null) return printed;
+  if (scriptNumbersScenes) return NO_NUMBER;
+  return 'identifierFrom' in scene ? `#${scene.identifier}` : `#${scene.index + 1}`;
+}
+
+/** Whether a scene's label is our count (`#N`) rather than a number the script prints or NO_NUMBER. */
+export function sceneLabelIsOurs(scene: SceneLabelInput, scriptNumbersScenes: boolean): boolean {
+  return printedNumberOf(scene) === null && !scriptNumbersScenes;
+}
+
+/**
+ * Does this script print a number for any scene? Pass EVERY scene of the
+ * script — never a subset (see `sceneLabel`).
+ */
+export function printsAnySceneNumber(allScenesOfTheScript: readonly SceneLabelInput[]): boolean {
+  return allScenesOfTheScript.some((s) => printedNumberOf(s) !== null);
 }

@@ -24,7 +24,7 @@
 import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
-import { FEATURE_KEYS, FEATURE_NAMES, isFeatureKey } from '../admin/features.js';
+import { FEATURE_KEYS, FEATURE_NAMES, featureChain, isFeatureKey } from '../admin/features.js';
 import type { Presence } from '../admin/connections.js';
 import { entryOf, namesOf, readCatalogue } from '../billing/catalogue.js';
 import { PLANS, STARTER_LIMITS, creditsOf, isPaidPlan } from '../billing/plans.js';
@@ -192,8 +192,12 @@ export function registerCmsSystem(app: FastifyInstance, orgRoute: OrgRouteWrappe
       const on: Record<string, boolean> = Object.fromEntries(feats.map((r) => [r.key, r.value]));
       return {
         switches: [
-          ...FEATURE_KEYS.map((k) => ({ key: k, name: FEATURE_NAMES[k], on: on[k] !== false })),
-          { key: 'signupApproval', name: 'New sign-ups wait for approval', on: approval?.v === true },
+          ...FEATURE_KEYS.map((k) => {
+            // A switch under another (AI pictures from mood-board notes, under AI pictures) is not live while the one above is off.
+            const above = featureChain(k).slice(0, -1).find((p) => on[p] === false);
+            return { key: k, name: FEATURE_NAMES[k], on: on[k] !== false, waitsFor: above === undefined ? null : FEATURE_NAMES[above] };
+          }),
+          { key: 'signupApproval', name: 'New sign-ups wait for approval', on: approval?.v === true, waitsFor: null },
         ],
         plans: (await planFacts(sp)).map((p) => ({ ...p, people: counts?.v?.[p.key] ?? 0 })),
         presence: options.presence,

@@ -1,0 +1,16 @@
+{
+  "id": "zj-flush-left-docs",
+  "kind": "student short typed in a word processor, no indentation, A4",
+  "screenplay": true,
+  "formats": ["pdf","txt"],
+  "notes": "THE FINAL JURY: six scenes at an invented fashion college, typed in a word processor with NOTHING indented — headings, action, cues, parentheticals, speeches and transitions all at the left margin, a blank line between blocks, each cue on its own line directly above its speech. Many first drafts arrive like this. Only content can tell a cue from action: `SILENCE.` and `THE JURY BEGINS.` are all-caps action lines at the same margin as every cue; `MAA` is a one-word cue; two speeches are one word long. PDF: A4, Helvetica 11, 12.65pt lines, one-inch margins, no page numbers. Because most blocks are one or two lines long, the gap BETWEEN blocks (a blank line, 25.3pt) is more common on each page than the gap between lines inside a block (12.65pt). TXT: the plain-text export of the same document, one paragraph per line with no hard wraps, a UTF-8 byte-order mark and CRLF line endings; the PDF is its control for those.",
+  "scenes": [
+    {"heading":"INT. NATIONAL FASHION COLLEGE - STUDIO 4 - DAY","number":null,"speakers":["ROHAN","KAVYA"],"omitted":false},
+    {"heading":"INT. KAVYA'S HOSTEL ROOM - NIGHT","number":null,"speakers":["KAVYA"],"omitted":false,"trap":"SILENCE. — one all-caps word alone at the left margin, exactly where every cue sits in this layout. A voice-over cue."},
+    {"heading":"INT. NATIONAL FASHION COLLEGE - CORRIDOR - DAY","number":null,"speakers":["PROFESSOR VIMIB","KAVYA"],"omitted":false,"trap":"A one-word speech under a cue, twice."},
+    {"heading":"INT. NATIONAL FASHION COLLEGE - STUDIO 4 - NIGHT","number":null,"speakers":["ROHAN","KAVYA"],"omitted":false,"trap":"A parenthetical and a transition, both at the left margin."},
+    {"heading":"INT. NATIONAL FASHION COLLEGE - AUDITORIUM - DAY","number":null,"speakers":["PROFESSOR VIMIB","MAA"],"omitted":false,"trap":"An all-caps action line at the margin (THE JURY BEGINS.), and a one-word cue, MAA."},
+    {"heading":"EXT. NATIONAL FASHION COLLEGE - STEPS - DAY","number":null,"speakers":["MAA","KAVYA"],"omitted":false}
+  ],
+  "characters": ["ROHAN","KAVYA","PROFESSOR VIMIB","MAA"]
+}

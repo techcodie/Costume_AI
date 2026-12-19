@@ -1,0 +1,81 @@
+/*
+ * SIR'S ASSISTANT IN HIS CHAT CORNER (components/studio/StudioChat.tsx; his "CostumeAI assistant · version 1",
+ * 19 December 2026). His corner's own rules stay in studio.css; these add what his assistant draws inside it —
+ * the opening line under his greeting, the lanes, the [n] citations and their sources, "You could also visit",
+ * the team-or-demo buttons, the attached file — in his corner's colours, and his file's ochre for the links.
+ * Everything here is scoped to `.sv-asst`, the corner while the assistant is on, except the last two blocks,
+ * which are the corner's own: motion under reduced motion, and room for "Edit this page".
+ */
+
+/* Before the first question: his greeting, then the page's opening line, then its quick questions. */
+.sv-asst .sv-cw-body:not(.sv-has) { overflow-y: auto; }
+.sv-asst .sv-cw-body:not(.sv-has) .sv-cw-hero { flex: 1 0 auto; padding-top: 22px; }
+.sv-asst .sv-cw-body:not(.sv-has) .sv-cmsgs { display: flex; flex: none; padding: 10px 16px 0; }
+.sv-asst .sv-cw-body:not(.sv-has) .sv-cmsgs:empty { display: none; }
+.sv-asst .sv-asst-how { margin: 10px 0 0; font: 400 11.5px/1.45 var(--sv-fb); color: #6b6a85; }
+
+/* The lanes: his row of buttons, the chosen one filled. */
+.sv-asst-lanes { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 14px 0; position: relative; z-index: 1; }
+.sv-asst-lanes button {
+  font: 600 11px var(--sv-fb); padding: 5px 11px; border-radius: 999px; color: #2b2850;
+  background: rgba(255, 255, 255, .8); box-shadow: inset 0 0 0 1px #e4e1f7;
+}
+.sv-asst-lanes button[aria-pressed='true'] { background: var(--sv-ac); color: #fff; box-shadow: none; }
+
+/* An answer: the passages, each with its [n]; then where they were quoted from. */
+.sv-asst-reply p { margin: 0; }
+.sv-asst-quote { overflow-wrap: anywhere; }
+.sv-asst-cite {
+  font: 500 11px var(--sv-fm); color: var(--sv-ac); background: color-mix(in srgb, var(--sv-ac) 11%, #fff);
+  border: 0; border-radius: 4px; padding: 0 5px; cursor: pointer;
+}
+.sv-asst-cite:hover { background: color-mix(in srgb, var(--sv-ac) 20%, #fff); }
+.sv-asst-src { margin-top: 7px; }
+.sv-asst-src small, .sv-asst-visit small { display: block; font: 500 10px var(--sv-fm); color: #7d7aa0; letter-spacing: .04em; margin-bottom: 2px; }
+.sv-asst-src ul { list-style: none; margin: 0; padding: 0; font: 400 11px/1.45 var(--sv-fm); color: #55536e; }
+.sv-asst-src li { border-radius: 4px; padding: 1px 3px; margin: 0 -3px; }
+.sv-asst-src li:focus { outline: 2px solid var(--sv-ac); outline-offset: 1px; background: color-mix(in srgb, var(--sv-ac) 8%, #fff); }
+.sv-asst-fread { margin-top: 6px !important; font: 400 11px/1.45 var(--sv-fm); color: #55536e; }
+
+/* "You could also visit": his ochre links. */
+.sv-asst-visit { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.sv-asst-visit small { width: 100%; }
+.sv-asst-visit a, .sv-asst-visit span {
+  font: 600 11.5px var(--sv-fb); padding: 5px 10px; border-radius: 8px; background: #f7ecd3; color: #7a5412; text-decoration: none;
+}
+.sv-asst-visit a:hover { background: #f0dcae; }
+
+/* The team-or-demo prompt: his ochre bubble and two buttons. */
+.sv-asst .sv-cm.sv-asst-cta { background: #f7ecd3; box-shadow: none; }
+.sv-asst-ctas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.sv-asst-ctas a, .sv-asst-ctas span {
+  font: 600 12px var(--sv-fb); padding: 6px 12px; border-radius: 999px; background: var(--sv-ac); color: #fff; text-decoration: none;
+}
+
+/* What the corner says itself (a lane chosen, a file refused): centred, small, and red when it refuses. */
+.sv-asst-note {
+  align-self: center; max-width: 92%; text-align: center; font: 500 11.5px/1.4 var(--sv-fb); color: #55536e;
+  background: rgba(255, 255, 255, .75); padding: 5px 10px; border-radius: 10px; overflow-wrap: anywhere;
+}
+.sv-asst-note.sv-bad { color: #8a2222; background: #f6dcdc; }
+.sv-cm.sv-me .sv-asst-att { display: block; margin-top: 3px; font: 400 11px var(--sv-fb); opacity: .85; }
+
+/* The attached file, for the next question only. */
+.sv-asst-file {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 14px 0; padding: 7px 8px 7px 12px;
+  border-radius: 14px; background: #fff; box-shadow: inset 0 0 0 1px #ebe9f8;
+}
+.sv-asst-file span { min-width: 0; }
+.sv-asst-file b { display: block; font: 600 12px var(--sv-fb); color: #1d1a3d; overflow-wrap: anywhere; }
+.sv-asst-file small { display: block; font: 400 10.5px var(--sv-fm); color: #6b6a85; }
+.sv-asst-file button { flex: none; width: 26px; height: 26px; border-radius: 50%; background: #f1f0fa; color: #555; font: 600 15px/1 var(--sv-fb); }
+
+/* MOTION, OFF UNDER REDUCED MOTION: the window's and the bubbles' pop, and the hover lifts. */
+@media (prefers-reduced-motion: reduce) {
+  .sv-chat .sv-cm, .sv-chat.sv-open .sv-cwin { animation: none; }
+  .sv-chat .sv-clau:hover, .sv-chat .sv-cchips button:hover, .sv-chat .sv-cin .sv-cs:hover, .sv-chat .sv-cw-top .sv-wa:hover { transform: none; }
+}
+
+/* A CMS page an admin can edit carries "Edit this page" in the same corner (site-blocks.css .cms-lv-open): the
+   corner sits above it, so both can be reached. */
+body:has(.cms-lv-open) .sv-root .sv-chat { bottom: 78px; }

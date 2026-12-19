@@ -1,0 +1,255 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
+<FinalDraft DocumentType="Script" Template="No" Version="5">
+  <Content>
+    <Paragraph Type="Action">
+      <Text>BIAS CUT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>EPISODE 4: &quot;SELVEDGE&quot;</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>PREVIOUSLY ON &quot;BIAS CUT&quot;</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>JUNO</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>You cut it on the bias, it moves like water.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>TOMAS</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Then it'll fall apart like water too.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>COLD OPEN</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. SELVEDGE STUDIO - CUTTING ROOM - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>One worklight over a long table. A bolt of emerald silk charmeuse unrolled across it, chalk lines, weights shaped like flat irons.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>JUNO (27) works alone: an oversized man's oxford shirt worn as a smock, sleeves rolled, paint-spattered boots, a dozen safety pins clipped along her collar like a row of medals. Headphones around her neck, music leaking out of them.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>She makes the first cut. The shears stop halfway.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The silk is already cut. Underneath her chalk line, a clean slash runs the length of the bolt.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>JUNO</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>No. No, no, no.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A torch beam swings across the windows. DESMOND (60), the night guard, in a navy security jumper with elbow patches and a peaked cap, taps the glass.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>DESMOND (O.S.)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>You all right in there, love?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>JUNO</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Somebody's been in here, Desmond.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>DESMOND</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(coming in)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Nobody's been past me since six. Except your partner.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Juno looks at the slashed silk. Then at the door.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>END OF COLD OPEN</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>TITLE CARD: BIAS CUT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>ACT ONE</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. SELVEDGE STUDIO - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A converted tram shed with a hand-painted sign. TOMAS (30) locks a bicycle to the railing: slim grey suit, no tie, white trainers, a tote bag printed with the studio's logo.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>FASOB (21), the intern, hurries up with two coffees: a thrifted leopard-print coat, a black turtleneck, a beret pinned at an angle, a sketchbook under her arm.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>FASOB</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>She's been here all night. She's not answering.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>TOMAS</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>She never answers. That's how you know she's working.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT./EXT. TOMAS'S CAR - MOVING - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Later. Tomas on speakerphone, tie now knotted, suit jacket on the passenger seat.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>INVESTOR (V.O.)</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(filtered)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Friday, Tomas. The collection is on my rail by Friday or the money walks.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>TOMAS</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>It'll be there. Emerald. Bias cut. Exactly as pitched.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He ends the call and sits very still at the red light.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. SELVEDGE STUDIO - CUTTING ROOM - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Daylight now. The slashed bolt is still on the table. Juno has not changed. Fasob puts a coffee in front of her that she does not touch.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Tomas comes in, all brightness.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>TOMAS</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Morning! How's my emerald?</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Juno lifts the cut edge of the silk without a word.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>TOMAS (CONT'D)</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(the brightness going)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>That's eighty metres.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>JUNO</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Seventy-nine. You had the only other key.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>FASOB</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(quietly)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>I'll... go and steam something.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>She doesn't move.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>END OF ACT ONE</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>ACT TWO</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. COIN LAUNDROMAT - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Strip lights, humming dryers. Juno sits on a folding table, the ruined silk heaped beside her, still in the oxford shirt. Desmond, off duty, in a cardigan and a flat cap, folds his own shirts with military precision.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>DESMOND</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>My wife did alterations forty years. She used to say a cut that clean is never an accident.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>JUNO</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Then what is it?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>DESMOND</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>A message.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Juno pulls a strip of the silk free and holds it to the fluorescent light. It shimmers.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>JUNO</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Then I'll send one back.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. SELVEDGE STUDIO - SHOWROOM - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A single dress form under a spotlight. On it: a gown made of seventy-nine metres of slashed emerald silk, every cut turned into a ribbon, the whole thing moving like water when the air from the door hits it.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Tomas stops in the doorway. Fasob behind him, sketchbook clutched to her chest.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>TOMAS</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>You weren't supposed to finish it.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>JUNO</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>I know.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>She takes a safety pin off her collar and pins a white label to the hem.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>FASOB</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(reading)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>&quot;Cut by Tomas.&quot;</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Tomas's phone starts to ring. He doesn't answer.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>END OF EPISODE</Text>
+    </Paragraph>
+  </Content>
+
+</FinalDraft>

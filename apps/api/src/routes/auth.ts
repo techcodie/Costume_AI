@@ -443,12 +443,19 @@ export function isPublicAuthPath(method: string, path: string): boolean {
   if (method === 'GET' && (path === '/v1/site/menus' || path === '/v1/site/banners' || /^\/v1\/site\/pages\/:?[a-z0-9-]+$/.test(path))) return true;
   // 0228 · the published words of sir's designed pages (the Home page, About us, Innovations), for every visitor.
   if (method === 'GET' && /^\/v1\/site\/words\/:?[a-z0-9-]+$/.test(path)) return true;
+  // 0232 · sir's costume assistant: the chat corner's config and a question, for every visitor signed in or not.
+  if ((method === 'GET' && path === '/v1/assistant/config') || (method === 'POST' && path === '/v1/assistant/chat')) return true;
   // 0216 · sir's Profile cards: each page's card design, read by those same pages for every visitor.
   if (method === 'GET' && path === '/v1/site/page-cards') return true;
   // 0174 · a CMS picture's permanent address, shown on those same public pages.
   if (method === 'GET' && /^\/v1\/site\/images\/(:sha|[0-9a-f]{64})$/.test(path)) return true;
   // 0215 · sir's Marketing: an email's unsubscribe link, for whoever holds it — the token in it is the credential.
   if ((method === 'GET' || method === 'POST') && /^\/v1\/marketing\/unsubscribe\/(:token|[0-9a-f]{32})$/.test(path)) return true;
+  // 0233 · a director's link to ONE breakdown version, for a director with no account: `<org id>.<secret>` is the
+  // credential, and all it reaches is that version and a decision on it (routes/breakdown-approvals.ts). One segment of
+  // anything, so a malformed token is answered by the route — as an unknown one is — and not by the session check.
+  if (method === 'GET' && /^\/v1\/breakdown-links\/[^/]+$/.test(path)) return true;
+  if (method === 'POST' && /^\/v1\/breakdown-links\/[^/]+\/(decisions|opened)$/.test(path)) return true;
   if (method !== 'POST') return false;
   return ['/v1/auth/login', '/v1/auth/signup', '/v1/auth/refresh', '/v1/auth/verify', '/v1/auth/forgot', '/v1/auth/reset', '/v1/auth/demo'].includes(path);
 }

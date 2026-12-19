@@ -131,6 +131,49 @@ test('a person’s KYC document reaches the queue, and the verdict is what their
   }
 });
 
+test('the top bar search takes a long paste by its first 100 characters, which is all the API reads', async ({ page, context }) => {
+  /* 18 December: the whole paste went into the address, and past the server's header limit it was refused (431)
+     before the API saw it, so the box showed no hits as if nothing matched. */
+  const admin = await seedOrg('people-long-search');
+  await makeAdmin(admin);
+  await useSession(context, admin);
+  await page.goto('/admin/users');
+  await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
+  const answered = page.waitForResponse((r) => r.url().includes('/api/admin/cms/search'));
+  await page.getByTestId('cms-global-search').fill('Tara Menon wears a long coat. '.repeat(700));
+  const r = await answered;
+  expect(r.status(), await r.text()).toBe(200);
+  expect((new URL(r.url()).searchParams.get('q') ?? '').length).toBeLessThanOrEqual(100);
+});
+
+test('Add user opened before the plans are read offers every plan once they are, and starts on the first', async ({ page, context }) => {
+  /* 18 December: the dialog was built at the click, so its Plan list was whatever the catalogue had answered by
+     then. Opened first, it offered only "Student" for as long as it stayed open. The read is held here until the
+     dialog is open, which is the order a slow line produces. */
+  test.setTimeout(90_000);
+  const admin = await seedOrg('people-slow-plans');
+  await makeAdmin(admin);
+  await useSession(context, admin);
+  const catalogue = await page.request.get('/api/billing/plans');
+  expect(catalogue.ok(), await catalogue.text()).toBe(true);
+  const names = ((await catalogue.json()) as { plans: { name: string }[] }).plans.map((p) => p.name);
+  expect(names.length).toBeGreaterThan(0);
+
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((r) => { release = r; });
+  await page.route('**/api/billing/plans', async (route) => { await held; await route.continue(); });
+  await page.goto('/admin/users');
+  await expect(page.locator('[data-testid="cms-root"][data-hydrated="true"]')).toBeVisible();
+  await page.getByTestId('cms-add-users').click();
+  const plan = page.locator('[data-fk="plan"]');
+  await expect(plan.locator('option')).toHaveText(['Student']);
+  release();
+  await expect(plan.locator('option')).toHaveText([...names, 'Student']);
+  await expect(plan).toHaveValue(names[0] ?? '');
+  await plan.selectOption('Student');
+  await expect(plan).toHaveValue('Student');
+});
+
 test('Add user makes the account and queues its invitation', async ({ page, context }) => {
   test.setTimeout(90_000);
   const admin = await seedOrg('people-adder');

@@ -24,6 +24,7 @@ import Link from 'next/link';
 import { DiscussionRoom } from '../../components/DiscussionRoom';
 import { PageShell } from '../../components/PageShell';
 import { DiscussionStudio } from '../../components/people/DiscussionStudio';
+import { PublishedWords } from '../../components/site/PublishedWords';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import type { Session } from '../../lib/api';
 import { loadProject } from '../../lib/project-profile';
@@ -94,12 +95,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ g
   const where = place !== null && place.ok ? place.body : {};
   return (
     <PageShell active="discussion" title={title} crumb={`Rooms for ${here.title}`} bare keepCrumbs>
+      {/* Its Community heading is Community's text (/graphic-designers): it reads the words Community published. */}
+      <PublishedWords page="community">
       <DiscussionStudio key={here.id} projectId={here.id} projectTitle={here.title}
         me={{ userId: me.body.userId, name: me.body.displayName ?? me.body.email, city: where.city ?? null, country: where.country ?? null }}
         role={me.body.role ?? 'member'}
         initialGroup={typeof group === 'string' && UUID.test(group) ? group : null}
         // A guest on more than one production switches here; a studio member, in the Menu bar.
         productions={theirs.length > 1 ? theirs : []} />
+      </PublishedWords>
     </PageShell>
   );
 }

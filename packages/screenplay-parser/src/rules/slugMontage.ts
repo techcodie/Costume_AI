@@ -1,4 +1,4 @@
-import { collapseWhitespace, normalizeDashes } from '../text-utils.js';
+import { collapseWhitespace, DASH_CHARS } from '../text-utils.js';
 import {
   outsideBodyTextBlock,
   decline,
@@ -21,7 +21,10 @@ import {
  * that document's winning style is intext and `MONTAGE - THE LONG WINTER` has
  * no INT/EXT token for slug.intext.v1 to find.
  */
-const RE_TITLED_MONTAGE = /^(MONTAGE|SERIES OF SHOTS)\b\s*[-:]\s*(.+)$/i;
+//
+// Matched against the PRINTED text: the separator accepts any dash, and the
+// slug keeps the one the writer typed.
+const RE_TITLED_MONTAGE = new RegExp(String.raw`^(MONTAGE|SERIES OF SHOTS)\b\s*[\-${DASH_CHARS}:]\s*(.+)$`, 'i');
 
 export const slugMontageV1: SluglineRule = {
   id: 'slug.montage.v1',
@@ -30,7 +33,7 @@ export const slugMontageV1: SluglineRule = {
   alwaysRuns: true,
   description: 'A titled MONTAGE or SERIES OF SHOTS header, which is a scene in any style.',
   test(ctx: RuleContext): RuleMatch | null {
-    const text = collapseWhitespace(normalizeDashes(ctx.line.text));
+    const text = collapseWhitespace(ctx.line.text);
     const match = RE_TITLED_MONTAGE.exec(text);
     if (!match) {
       return decline(ctx, 'not a TITLED montage — bare MONTAGE is a non-splitter, not a scene');

@@ -404,7 +404,17 @@ export interface MergeableScene {
    * which is correct: an added scene is never a row.
    */
   eighthsSource: 'measured' | 'estimated' | 'unmeasurable' | null;
-  characters: { cue: string; speaking: boolean }[];
+  /**
+   * `jointCues` (0238) is declared because a merge has to decide about it: it
+   * is unioned like the roster. Optional because the parser omits it when it
+   * split no joint cue; the scene DTO always sends an array.
+   *
+   * `physicallyPresent` and `extensions` are declared for the same reason: a
+   * merge ORs the first and unions the second, so a (V.O.) in one half does
+   * not mask a body in the other. Optional so a merge never invents either
+   * where no half carries it; the scene DTO always sends both.
+   */
+  characters: { cue: string; speaking: boolean; physicallyPresent?: boolean; extensions?: string[]; jointCues?: string[] }[];
   body: string;
   /**
    * The parsed body. NULLED on an added scene, and that was a defect too:

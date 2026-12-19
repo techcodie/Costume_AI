@@ -1,0 +1,16 @@
+{
+  "id": "i-ad-av",
+  "kind": "45-second commercial (TVC), two-column audio/visual format",
+  "screenplay": false,
+  "formats": ["pdf","txt"],
+  "notes": "The i-ad-screenplay film in the two-column VIDEO | AUDIO layout most agencies send. Six numbered shots; each shot is a segment. The video column opens each shot with `N. INT./EXT. PLACE - TIME`; the audio column labels voices `NAME:` or `NAME (V.O.):` and the announcer `MVO:`. In the PDF each table cell is its own text run, as a word processor draws a table, so a heading and the audio beside it share a baseline but not a run. speakers = voices labelled in the audio column; who is SEEN is in each scene's trap note (the schema grades cues only). Shot 2 (a flashback) and shot 5 (the wedding) have people on screen and nobody speaking.",
+  "scenes": [
+    {"heading":"EXT. CHAWL BALCONY - DAWN","number":"1","speakers":["NANI"],"omitted":false,"trap":"Seen: NANI."},
+    {"heading":"INT. CHAWL ROOM - NIGHT (1971)","number":"2","speakers":[],"omitted":false,"trap":"Seen: YOUNG NANA, YOUNG NANI. Nobody speaks."},
+    {"heading":"INT. CHAWL ROOM - DAY","number":"3","speakers":["KIFUKI","NANI"],"omitted":false,"trap":"Seen: KIFUKI, NANI."},
+    {"heading":"INT. MASTERJI'S SHOP - DAY","number":"4","speakers":["MASTERJI"],"omitted":false,"trap":"Seen: MASTERJI, KIFUKI."},
+    {"heading":"EXT. WEDDING LAWN - NIGHT","number":"5","speakers":[],"omitted":false,"trap":"Seen: KIFUKI, VOBIM, NANI. Music only."},
+    {"heading":"END CARD","number":"6","speakers":["MVO"],"omitted":false,"trap":"An end card: nobody seen, the announcer heard."}
+  ],
+  "characters": ["NANI","KIFUKI","MASTERJI","MVO"]
+}

@@ -9,7 +9,15 @@
  */
 import { useRead } from './api';
 
+/**
+ * The catalogue's last answer in this page view, so a dialog opened after the page has read it starts with the list
+ * instead of an empty one while its own read is out. Written only when a read answers, which is only ever in the
+ * browser: the server's render and the first one after it both see an empty list.
+ */
+let lastKnown: string[] = [];
+
 export function usePlanNames(): string[] {
   const [load] = useRead<{ plans: { key: string; name: string }[] }>('/api/billing/plans');
-  return load.state === 'ok' ? load.value.plans.map((p) => p.name) : [];
+  if (load.state === 'ok') lastKnown = load.value.plans.map((p) => p.name);
+  return lastKnown;
 }

@@ -26,7 +26,7 @@ import { migrate, resetSchema } from '@costume/db';
 
 import { buildServer } from '../src/app.js';
 import { FREE_ATTEMPTS } from '../src/auth/throttle.js';
-import { KEY_SHAPES, urlForLog } from '../src/log-redact.js';
+import { KEY_SHAPES, pagePathForEvents, urlForLog } from '../src/log-redact.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import { TEST_STORAGE } from './s3-url.js';
 
@@ -215,5 +215,35 @@ describe('nothing key-shaped reaches the log', () => {
     expect(urlForLog('/v1/invitations/abcDEF123_-xyz?x=1')).toBe('/v1/invitations/[redacted]?x=1');
     expect(urlForLog('/v1/projects/abc/invitations')).toBe('/v1/projects/abc/invitations');
     expect(urlForLog('/v1/me')).toBe('/v1/me');
+  });
+
+  it('redacts a director\'s link to a breakdown version (0233) on both of its routes, and nothing of the team\'s', () => {
+    // Made up, in the link's own shape: <org id>.<43 characters>. Not a real link.
+    const token = '0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e.abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ';
+    expect(urlForLog(`/v1/breakdown-links/${token}`)).toBe('/v1/breakdown-links/[redacted]');
+    expect(urlForLog(`/v1/breakdown-links/${token}/decisions`)).toBe('/v1/breakdown-links/[redacted]/decisions');
+    expect(urlForLog('/v1/breakdown-approvals/abc/links?projectId=p')).toBe('/v1/breakdown-approvals/abc/links?projectId=p');
+
+    const named = (sample: string) => KEY_SHAPES.filter(([, shape]) => shape.test(sample)).map(([name]) => name);
+    // Unredacted, the sweeps would catch it twice over: it is also shaped like a refresh token.
+    expect(named(`"url":"/v1/breakdown-links/${token}/decisions"`)).toEqual(['a refresh token (<session>.<secret>)', 'a director’s breakdown link in a URL']);
+    expect(named('"url":"/v1/breakdown-links/abcdefghijklmnopqrstuv"')).toEqual(['a director’s breakdown link in a URL']);
+    // What redaction leaves behind matches nothing.
+    expect(named(`"url":"${urlForLog(`/v1/breakdown-links/${token}/decisions`)}"`)).toEqual([]);
+  });
+
+  it('keeps a page that carries a credential in the usage analytics without it, and every other page as it is', () => {
+    // Made up, in each page's shape. None is a real credential.
+    const link = '0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e.abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ';
+    expect(pagePathForEvents(`/breakdown/approvals/link/${link}`)).toBe('/breakdown/approvals/link/[redacted]');
+    expect(pagePathForEvents('/invite/abcDEF123_-xyz')).toBe('/invite/[redacted]');
+    expect(pagePathForEvents('/reset/abcDEF123_-xyz')).toBe('/reset/[redacted]');
+    expect(pagePathForEvents('/students/join/abcDEF123_-xyz')).toBe('/students/join/[redacted]');
+    // The team's own pages, and look-alikes that carry nothing, are kept whole.
+    for (const kept of ['/breakdown/approvals/0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e', '/breakdown/print', '/invite', '/reset', '/students', '/students/joined/x', '/inviteX/abc', '/notes', '/']) {
+      expect(pagePathForEvents(kept), kept).toBe(kept);
+    }
+    const named = (sample: string) => KEY_SHAPES.filter(([, shape]) => shape.test(sample)).map(([name]) => name);
+    expect(named(pagePathForEvents(`/breakdown/approvals/link/${link}`))).toEqual([]);
   });
 });

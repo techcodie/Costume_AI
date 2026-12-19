@@ -38,6 +38,7 @@ import { PageShell } from '../../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../../components/StatePanels';
 import { MerchandiseDesignsIndex } from '../../../components/MerchandiseDesignsIndex';
 import { MerchTabs } from '../../../components/merch/MerchTabs';
+import { PublishedWords } from '../../../components/site/PublishedWords';
 import { readSession } from '../../../lib/proxy';
 import { loadAllDesigns, loadPicks, loadProjectTitle, loadReferenceImages } from '../../../lib/merch-designs-server';
 
@@ -49,7 +50,10 @@ export default async function MerchandiseDesignsPage(): Promise<React.ReactEleme
     loadAllDesigns(session), loadProjectTitle(session), loadReferenceImages(session), loadPicks(session),
   ]);
 
+  // The tabs, and the header's title (Movie Merchandise's, as lib/page-titles.ts titles both), are /merchandise's texts:
+  // they read the words that page published.
   return (
+    <PublishedWords page="merchandise">
     <PageShell
       active="merchandise"
       title={<>Saved <em>Merchandise Designs</em></>}
@@ -76,5 +80,6 @@ export default async function MerchandiseDesignsPage(): Promise<React.ReactEleme
       </>
     )}
     </PageShell>
+    </PublishedWords>
   );
 }

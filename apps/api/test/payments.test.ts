@@ -53,6 +53,13 @@ const plans = new Map<string, { id: string; period: string; amount: number }>();
 /** The fake's subscriptions, by id. */
 const subs = new Map<string, { id: string; plan_id: string; status: string; customer_id: string | null; current_start: number | null; current_end: number | null }>();
 const seen: string[] = [];
+/**
+ * The fake's billing period: a month that began 15 days ago and is still running, whatever today is. It was a fixed
+ * 18 November to 18 December 2026, so from 18 December 2026 11:06 UTC the period had ended and cancelling no longer
+ * read as "waits for the period's end".
+ */
+const PERIOD_START = Math.floor(Date.now() / 1000) - 15 * 86_400;
+const PERIOD_END = PERIOD_START + 30 * 86_400;
 let origin = '';
 let close: () => Promise<void> = async () => {};
 let refusePatch = false;
@@ -231,7 +238,7 @@ describe('checkout, the handler and the webhook', () => {
   it('a signed handler payment puts the studio on the plan Razorpay names', async () => {
     const s = subs.get(subId);
     if (s === undefined) throw new Error('no fake subscription');
-    Object.assign(s, { status: 'active', customer_id: 'cust_Fake0001', current_start: 1795000000, current_end: 1797592000 });
+    Object.assign(s, { status: 'active', customer_id: 'cust_Fake0001', current_start: PERIOD_START, current_end: PERIOD_END });
     const r = await call(app, 'POST', '/v1/billing/checkout/verify', {
       razorpay_payment_id: 'pay_Fake0001', razorpay_subscription_id: subId, razorpay_signature: signPayment('pay_Fake0001', subId, KEY_SECRET),
     });
@@ -250,7 +257,7 @@ describe('checkout, the handler and the webhook', () => {
 
   it('issues one invoice per charge, numbered for the financial year, with CGST + SGST inside the state, its PDF kept and the receipt mailed', async () => {
     const charge = { id: 'pay_Fake0002', amount: withGstMinor(2999).totalMinor, currency: 'INR', status: 'captured' };
-    const sub = { id: subId, plan_id: PLAN_IDS.gold, status: 'active', customer_id: 'cust_Fake0001', current_start: 1795000000, current_end: 1797592000 };
+    const sub = { id: subId, plan_id: PLAN_IDS.gold, status: 'active', customer_id: 'cust_Fake0001', current_start: PERIOD_START, current_end: PERIOD_END };
     const r = await deliver('subscription.charged', sub, charge, 'evt_charge_1');
     expect(r.statusCode, r.body).toBe(200);
     expect(r.json()).toEqual({ outcome: 'applied' });
@@ -275,7 +282,7 @@ describe('checkout, the handler and the webhook', () => {
 
   it('a repeated delivery of the same event changes nothing, and a second charge gets the next number with IGST outside the state', async () => {
     const charge = { id: 'pay_Fake0002', amount: withGstMinor(2999).totalMinor, currency: 'INR', status: 'captured' };
-    const sub = { id: subId, plan_id: PLAN_IDS.gold, status: 'active', current_start: 1795000000, current_end: 1797592000 };
+    const sub = { id: subId, plan_id: PLAN_IDS.gold, status: 'active', current_start: PERIOD_START, current_end: PERIOD_END };
     expect((await deliver('subscription.charged', sub, charge, 'evt_charge_1')).json()).toEqual({ outcome: 'duplicate' });
     expect((await owner<{ n: number }[]>`select count(*)::int as n from invoices where org_id = ${ORG}`)[0]?.n).toBe(1);
     await call(app, 'PUT', '/v1/billing/profile', { legalName: 'Paying Co LLP', addressLine1: '3 MG Road', city: 'Bengaluru', state: '29', pin: '560001' });

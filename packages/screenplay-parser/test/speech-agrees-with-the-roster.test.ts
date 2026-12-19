@@ -22,13 +22,22 @@
 import { describe, expect, it } from 'vitest';
 
 import { attributeSpeech, cueIdentity, cueName, type SpeechLine } from '../src/speech.js';
+import type { ClassifiedLine } from '../src/types.js';
 import { loadFixtures, runFixture } from './corpus-runner.js';
 
-/** The filter `apps/api/src/persist.ts` applies before storing `body_elements`. */
-function asStored(lines: readonly (SpeechLine & { type: string })[]): SpeechLine[] {
-  return lines.filter(
-    (l) => l.type !== 'slugline' && l.type !== 'page_furniture' && l.text.trim() !== '',
-  );
+/**
+ * What `apps/api/src/persist.ts` stores as `body_elements`: its filter, and its
+ * fields. The dual-dialogue block travels as `dual`, not `dualGroupId`, and
+ * only on dual lines — so this view is the one the browser attributes from.
+ */
+function asStored(lines: readonly ClassifiedLine[]): SpeechLine[] {
+  return lines
+    .filter((l) => l.type !== 'slugline' && l.type !== 'page_furniture' && l.text.trim() !== '')
+    .map((l) => ({
+      type: l.type,
+      text: l.text,
+      ...(l.dualGroupId !== null && l.column !== null ? { column: l.column, dual: l.dualGroupId } : {}),
+    }));
 }
 
 /**
@@ -137,13 +146,41 @@ describe('attributeSpeech agrees with extractCharacters on every corpus script',
         const raw = result.lines.slice(scene.lineStart, scene.lineEnd + 1);
         const want = new Map(scene.characters.map((c) => [c.normalized, c.lineCount]));
         const cast = [...want.keys()].sort();
+        /*
+         * A JOINT CUE THE PARSER SPLIT (`creditJointCues`) keeps its lines
+         * under its own identity, which is not a cast member — the contract
+         * written on attributeSpeech and SceneCharacter.lineCount: a line
+         * spoken together counts to neither name, and each name carries the
+         * printed cue in `jointCues`. So such a cue is a cue found in the
+         * lines without being in the cast, and a name it credits may be in the
+         * cast without a cue of its own. Both are accounted for here and
+         * nowhere else; with no split joint cue in the scene the two
+         * assertions below are exactly "cues found = cast" and "lines per
+         * speaker = lineCount".
+         */
+        const jointIds = new Set<string>();
+        for (const c of scene.characters) {
+          for (const j of c.jointCues ?? []) {
+            const id = cueIdentity(j);
+            if (id !== null) jointIds.add(id);
+          }
+        }
 
         for (const [view, lines] of [['raw', raw], ['stored', asStored(raw)]] as const) {
           const got = tally(lines);
           const where = `${fixture.name} / ${scene.slug} (${view})`;
-          expect(got.cues, `${where}: cues found vs the scene's cast`).toEqual(cast);
-          expect(Object.fromEntries(got.dialogue), `${where}: dialogue per speaker`)
-            .toEqual(Object.fromEntries(want));
+          const creditedOnlyJointly = cast.filter((name) => !got.cues.includes(name));
+          for (const name of creditedOnlyJointly) {
+            const entry = scene.characters.find((c) => c.normalized === name);
+            expect(entry?.jointCues?.length ?? 0, `${where}: ${name} is in the cast with no cue in the scene`)
+              .toBeGreaterThan(0);
+          }
+          const cues = [...cast.filter((name) => !creditedOnlyJointly.includes(name)), ...jointIds].sort();
+          expect(got.cues, `${where}: cues found vs the scene's cast`).toEqual(cues);
+          expect(
+            Object.fromEntries(cast.map((name) => [name, got.dialogue.get(name) ?? 0])),
+            `${where}: dialogue per speaker`,
+          ).toEqual(Object.fromEntries(want));
         }
         scenesChecked += 1;
         dialogueChecked += [...want.values()].reduce((a, b) => a + b, 0);

@@ -48,6 +48,7 @@ import { titleFor } from '../lib/page-titles';
 import { researchHref } from '../lib/research-tags';
 import { SECTION_BANNERS } from '../lib/section-banners';
 import { setGuideHidden } from '../lib/themes';
+import { useWordOf } from './site/Words';
 
 type Tagged = { state: 'loading' } | { state: 'none' } | { state: 'unread' } | { state: 'ok'; count: number };
 
@@ -123,7 +124,10 @@ export function SectionGuide({ page, title, steps }: {
   const shownTitle = banner?.title ?? title;
   /* One sentence: the HTML's where it is true, else where to start (the Help panel keeps all three steps), else —
      a page with no help, as some of the Students workspace's are — its title's descriptor, as preview36's `SB_FALLBACK` does. */
-  const descriptor = titleFor(usePathname() ?? '')?.descriptor;
+  // The descriptor is a text of the page its head titles (PageTitles): where that page's words rename it, so does this.
+  const word = useWordOf();
+  const titled = titleFor(usePathname() ?? '')?.descriptor;
+  const descriptor = titled === undefined ? undefined : word('head.title', titled);
   const line = banner?.line ?? steps[0] ?? descriptor ?? '';
   const words = banner !== undefined ? 'banner' : steps[0] !== undefined ? 'help' : 'title';
   return (

@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --root unit && playwright test",
     "test:unit": "vitest run --root unit",
+    "test:sweep": "playwright test -c playwright.sweep.config.ts",
     "test:body": "playwright test tests/body-back-photo.spec.ts tests/body-curves-ui.spec.ts tests/body-curves.spec.ts tests/body-custom-points-ui.spec.ts tests/body-custom-points.spec.ts tests/body-deformation.spec.ts tests/body-engine.spec.ts tests/body-girth.spec.ts tests/body-grid.spec.ts tests/body-measurement-deformation.spec.ts tests/body-measurements.spec.ts tests/body-photo-follows-measurements.spec.ts tests/body-points.spec.ts tests/body-reference-ui.spec.ts tests/body-reference.spec.ts tests/body-simulation.spec.ts tests/body-surface-polish.spec.ts tests/body-types-ui.spec.ts tests/body-types.spec.ts tests/body-views-ui.spec.ts tests/body-views.spec.ts tests/measurement-drag-commits.spec.ts tests/measurement-glossary.spec.ts tests/measurement-semantics.spec.ts tests/measurement-specs.spec.ts tests/measurement-units.spec.ts tests/actor-anchors.spec.ts tests/garment-fit.spec.ts tests/photo-body-simulation.spec.ts tests/production-sheet.spec.ts tests/sizes-tabs.spec.ts tests/body-figure-golden.spec.ts tests/body-figure.spec.ts tests/body-fit-card.spec.ts tests/body-fit-check.spec.ts tests/body-fitting-workspace.spec.ts tests/body-snapshots.spec.ts tests/body-suite-list.spec.ts tests/body-value-sources.spec.ts tests/body-view.spec.ts",
     "perf:budget": "tsx tests/perf-budget.mts"
   },

@@ -6,8 +6,10 @@ import { slugNumberedV1 } from './slugNumbered.js';
 import { slugCustomV1 } from './slugCustom.js';
 import { slugMontageV1 } from './slugMontage.js';
 import { slugMarginNumberV1 } from './slugMarginNumber.js';
+import { slugUnnumberedV1 } from './slugUnnumbered.js';
 import { matchNonSplitter } from './nonSplitters.js';
 import { isDisabled } from '../mutation.js';
+import { quoteText } from '../text-utils.js';
 
 /**
  * The rule registry.
@@ -24,6 +26,7 @@ export const RULES = [
   slugSceneKeywordV1,
   slugIntextV1,
   slugNumberedV1,
+  slugUnnumberedV1,
   slugCustomV1,
 ] as const satisfies readonly SluglineRule[];
 
@@ -59,8 +62,13 @@ export function decideBoundary(ctx: RuleContext, style: HeaderStyle): BoundaryDe
 /** Rules eligible under this style, strongest first. */
 function applicableRules(style: HeaderStyle): SluglineRule[] {
   return RULES.filter(
-    (r) => (r.alwaysRuns === true || r.style === style) && !isDisabled(`rule:${r.id}`),
+    (r) => (r.alwaysRuns === true || runsUnderStyle(r, style)) && !isDisabled(`rule:${r.id}`),
   ).sort((a, b) => b.priority - a.priority);
+}
+
+/** A rule runs under its own style, or under the styles it names instead (SluglineRule.runsUnder). */
+function runsUnderStyle(rule: SluglineRule, style: HeaderStyle): boolean {
+  return rule.runsUnder === undefined ? rule.style === style : rule.runsUnder.includes(style);
 }
 
 /** What one rule did with one line. */
@@ -110,7 +118,9 @@ export function explainBoundary(ctx: RuleContext, style: HeaderStyle): BoundaryE
         fired: false,
         detail: isDisabled(`rule:${rule.id}`)
           ? 'not run: disabled by mutation testing'
-          : `not run: applies to style "${rule.style}", document style is "${style}"`,
+          : rule.runsUnder !== undefined
+            ? `not run: runs under styles ${rule.runsUnder.join(', ')}, document style is "${style}"`
+            : `not run: applies to style "${rule.style}", document style is "${style}"`,
       });
       continue;
     }
@@ -124,7 +134,7 @@ export function explainBoundary(ctx: RuleContext, style: HeaderStyle): BoundaryE
       detail:
         match === null
           ? reason
-          : `MATCHED slug "${match.slug}"` +
+          : `MATCHED slug ${quoteText(match.slug)}` +
             `${match.displayNumber === null ? '' : `, number ${match.displayNumber}`}` +
             `, confidence ${match.confidence}`,
     });

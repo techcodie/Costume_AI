@@ -1,0 +1,16 @@
+{
+  "id": "zl-fountain-syntax",
+  "kind": "drama spec written in Fountain, full syntax",
+  "screenplay": true,
+  "formats": ["fountain"],
+  "notes": "THE BUTTON BOX: six scenes about a grandmother's button box, written in Fountain using the syntax a plain-text screenplay never has, each element per the Fountain spec (fountain.io/syntax): a title page with a multi-line indented Contact; `#` sections and `=` synopses; scene numbers `#1#` `#2#` `#3#` `#4#` `#4A#` `#5#`; a forced heading `.BUTTON GALI - DAY`; `[[notes]]`, one over three lines whose middle line is a complete slugline (never printed, so not a scene); a `/* boneyard */` holding a whole cut scene `#1A#` with a VOBIM cue (removed, so not a scene and not a speech); `@Mrs. Irani`, a forced mixed-case cue; dual dialogue with `^`; a speech continued over a two-space line; `~` lyrics with no cue; `!` forced all-caps action; `===` page break; `> FADE OUT.` forced transition; `>THE END<` centred; *emphasis* inside speeches. Fountain only: the syntax is the test.",
+  "scenes": [
+    {"heading":"INT. VOBIM'S FLAT - BEDROOM - DAY","number":"1","speakers":["VOBIM"],"omitted":false,"trap":"A section and a synopsis before it; a one-line note and a three-line note after it, the second holding a complete slugline. Then a boneyard holding a whole cut scene (#1A#, with a VOBIM cue): none of it is printed."},
+    {"heading":"INT. NANI'S TAILORING SHOP - DAY - FLASHBACK","number":"2","speakers":["NANI","YOUNG VOBIM"],"omitted":false,"trap":"*Emphasis* inside a speech; `!` forced all-caps action."},
+    {"heading":"BUTTON GALI - DAY","number":"3","speakers":["SHOPKEEPER","NOOR"],"omitted":false,"trap":"A forced heading with no INT/EXT; then a page break `===`."},
+    {"heading":"INT. VOBIM'S FLAT - BEDROOM - NIGHT","number":"4","speakers":["VOBIM","NOOR"],"omitted":false,"trap":"Dual dialogue with `^`; a speech carried over a two-space line."},
+    {"heading":"EXT. VOBIM'S FLAT - BALCONY - NIGHT","number":"4A","speakers":["NOOR","VOBIM"],"omitted":false,"trap":"Scene number 4A. Two `~` lyric lines with no cue above them: nobody in the scene speaks them."},
+    {"heading":"INT. NANI'S TAILORING SHOP - DAY","number":"5","speakers":["Mrs. Irani","VOBIM"],"omitted":false,"trap":"`@Mrs. Irani`: a forced cue in mixed case. `> FADE OUT.` forced transition, `>THE END<` centred."}
+  ],
+  "characters": ["VOBIM","NANI","YOUNG VOBIM","SHOPKEEPER","NOOR","Mrs. Irani"]
+}

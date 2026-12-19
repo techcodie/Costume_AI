@@ -11,6 +11,7 @@
 import { NextResponse } from 'next/server';
 
 import { sceneLabel } from '../../../../lib/character-script';
+import { printsSceneNumbers } from '../../../../lib/scene-frame';
 import { currentScript, loadCharacters, loadProject, loadScenes, loadScripts } from '../../../../lib/project-profile';
 import { readSession } from '../../../../lib/proxy';
 import { breakdownKeyOf } from '../../../../lib/scene-keys';
@@ -32,8 +33,8 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   if (scenes !== null && !scenes.ok) return NextResponse.json({ error: 'could not be read' }, { status: 503 });
   return NextResponse.json({
     hasScript: script !== undefined,
-    scenes: scenes === null ? [] : scenes.value.map((s) => {
-      const label = sceneLabel(s);
+    scenes: scenes === null ? [] : scenes.value.map((s, _at, all) => {
+      const label = sceneLabel(s, printsSceneNumbers(all));
       return { key: breakdownKeyOf(s), label: `${label.text} · ${s.slug}` };
     }),
     characters: characters.value.map((c) => ({ id: c.id, name: c.canonicalName })),

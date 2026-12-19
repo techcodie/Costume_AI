@@ -29,6 +29,7 @@ import type { LookSketchFacts } from './look-sketch';
 import type { Scene, Session } from './api';
 import { CATEGORY_LABEL, type PlanView } from './budget-plan';
 import { sceneLabel } from './character-script';
+import { printsSceneNumbers } from './scene-frame';
 import { money } from './money';
 import {
   currentScript, housePlaceLine, loadActors, loadCharacters, loadHouses, loadScenes, loadScripts, type ProjectSummary,
@@ -154,7 +155,7 @@ export async function loadProposal(session: Session, p: ProjectSummary): Promise
       loadScenes(session, p.id, script.id),
       get<PlanView>(session, `/v1/scripts/${script.id}/budget-plan?projectId=${p.id}`),
     ]);
-    scenes = !read.ok ? UNREAD : ok({ scriptName: script.filename, scenes: read.value.map(toScene) });
+    scenes = !read.ok ? UNREAD : ok({ scriptName: script.filename, scenes: read.value.map((s) => toScene(s, printsSceneNumbers(read.value))) });
     budget = plan === null ? UNREAD : toBudget(plan);
   }
 
@@ -202,8 +203,8 @@ export async function loadProposal(session: Session, p: ProjectSummary): Promise
   };
 }
 
-function toScene(s: Scene): ProposalScene {
-  const label = sceneLabel(s);
+function toScene(s: Scene, numbered: boolean): ProposalScene {
+  const label = sceneLabel(s, numbered);
   return {
     key: breakdownKeyOf(s),
     label: label.text,

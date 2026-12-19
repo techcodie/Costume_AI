@@ -1,0 +1,19 @@
+RUN OF SHOW - "MONSOON NIGHTS LIVE" - MAIN STAGE
+Version 3. Prepared by: Synthetic Fixture H (invented for parser testing, not a real event)
+
+CUE   TIME    ITEM                               ON STAGE                  COSTUME / NOTES
+1     19:00   Doors open, pre-show playlist      -                         Ushers in black kurtas, marigold lanyards
+2     19:30   Opening number "Rangreza"          KAIRA, DANCERS (12)       KAIRA Look 1: gold tissue lehenga, 4m dupatta
+3     19:36   Welcome and sponsor thanks         HOST                      HOST Look 1: ivory bandhgala, pocket square
+4     19:40   Song 2 "Neon Monsoon"              KAIRA, BAND (4)           KAIRA Look 2: silver co-ord, vinyl trench
+              QUICK CHANGE - KAIRA - 90 SECONDS - stage-left booth, dresser + 2
+5     19:46   Song 3 "Dhoop Ki Chithi"           KAIRA, VEER               KAIRA Look 3: indigo anarkali; VEER: white kurta
+6     19:52   Guest set                          VEER, BAND (4)            VEER Look 2: black leather jacket, no shirt change
+7     20:10   Host link and audience game        HOST                      HOST Look 2: same bandhgala, add stole
+              INTERVAL - 20 MINUTES - full costume reset, steamers on Rail A
+8     20:30   Dance medley                       DANCERS (12)              Looks A-D, four changes in the wings
+9     20:42   Song 6 "Zari"                      KAIRA, DANCERS (6)        KAIRA Look 4: red bridal lehenga, 9kg, two dressers
+10    20:50   Finale "Neon Monsoon" reprise      KAIRA, VEER, DANCERS (12), BAND (4)   ALL: rain capes for the water effect
+11    21:00   Curtain call                       ALL                       Rain capes off for the bow
+
+END OF SHOW. Clear stage by 21:15.

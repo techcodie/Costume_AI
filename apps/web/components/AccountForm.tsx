@@ -31,6 +31,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { CareContacts } from '../lib/care';
 import { isOff, useFeatures } from '../lib/features';
+import { sameSitePath } from '../lib/next-path';
 import { ROLE_LOOK, STUDIO_AREAS, rolesUsing } from '../lib/sign-in';
 import { FeatureOff } from './FeatureOff';
 import { FluentIcon } from './FluentIcon';
@@ -183,6 +184,16 @@ function SignInHelp({ care }: { care: CareContacts | null | undefined }): React.
   );
 }
 
+/**
+ * Where the browser goes once the account is made or signed in: `next` when it
+ * is a path on this site, `/` otherwise, which opens the role's own home. The
+ * test is lib/next-path.ts's, by the browser's own URL parser: a prefix check
+ * let `/\host` through, which a browser reads as `//host`.
+ */
+export function destinationAfterAccount(next: string | null): string {
+  return sameSitePath(next) ?? '/';
+}
+
 export function AccountForm({ roles, tab: initialTab, persona: initialPersona, next, invitation = null, care }: {
   roles: readonly RoleDef[];
   tab: 'signin' | 'signup';
@@ -212,7 +223,7 @@ export function AccountForm({ roles, tab: initialTab, persona: initialPersona, n
   const go = (): void => {
     // Only a path in this app; anything else goes to `/`, which opens the role's own home (lib/role-nav.ts `homeFor`).
     // A full load: the cookies were just set.
-    window.location.assign(next !== null && next.startsWith('/') && !next.startsWith('//') ? next : '/');
+    window.location.assign(destinationAfterAccount(next));
   };
 
   const submit = async (e: React.FormEvent): Promise<void> => {

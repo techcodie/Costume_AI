@@ -27,7 +27,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { dayText } from '../lib/tailor-requests';
-import { sceneLabel, type TailorBreakdown } from '../lib/tailors';
+import { breakdownNumbersScenes, sceneLabel, type TailorBreakdown } from '../lib/tailors';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
 import { hrefFor } from '../lib/entities';
 
@@ -229,7 +229,7 @@ export function TailorMeasurementGuide({ vendorId, vendorName, projectTitle }: {
           <label className="tsend__field"><span className="tsend__label">Scene</span>
             <select className="phx__input" value={sceneKey} data-testid="guide-scene" onChange={(e) => { setSceneKey(e.target.value); setChosen([]); }}>
               <option value="">All scenes</option>
-              {(breakdown?.scenes ?? []).map((s) => <option key={s.key} value={s.key}>{sceneLabel(s)}</option>)}
+              {(breakdown?.scenes ?? []).map((s) => <option key={s.key} value={s.key}>{sceneLabel(s, breakdownNumbersScenes(breakdown))}</option>)}
             </select></label>
           <label className="tsend__field"><span className="tsend__label">Shot</span>
             <input className="phx__input" value={shot} maxLength={80} placeholder="e.g. Shot 12A — wide" data-testid="guide-shot"
@@ -316,7 +316,7 @@ export function TailorMeasurementGuide({ vendorId, vendorName, projectTitle }: {
           <ul className="tsend__log">
             {sent.map((g) => {
               const s = breakdown?.scenes.find((x) => x.key === g.sceneKey);
-              const where = g.sceneKey === null ? 'All scenes' : s === undefined ? 'A scene no longer in the breakdown' : sceneLabel(s);
+              const where = g.sceneKey === null ? 'All scenes' : s === undefined ? 'A scene no longer in the breakdown' : sceneLabel(s, breakdownNumbersScenes(breakdown));
               return (
                 <li key={g.id} data-testid="guide-sent-row">
                   <Link href={hrefFor('tailor-request', g.requestId)}><b>{where}{g.shot === null ? '' : ` · ${g.shot}`}</b></Link>

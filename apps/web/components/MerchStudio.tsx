@@ -118,7 +118,7 @@ export function MerchStudio({ figures, collections, boards, referenceImages }: {
 
       <div className="dstudio-merch__cats mpg-merch__cats" role="group" aria-label="Categories">
         {(['all', ...STUDIO_ORDER] as const).map((c) => (
-          <button key={c} type="button" className={`mpg-merch__cat${category === c ? ' is-on' : ''}`} aria-pressed={category === c}
+          <button data-w-view key={c} type="button" className={`mpg-merch__cat${category === c ? ' is-on' : ''}`} aria-pressed={category === c}
             data-testid={`merch-category-${c}`} onClick={() => setCategory(c)}>
             <span aria-hidden="true">{c === 'all' ? '🛍️' : PRODUCT_TYPE_ICON[c]}</span>
             {c === 'all' ? <W s="merchandise.category">All</W> : PLURAL[c]}
@@ -179,7 +179,7 @@ function TemplateCard({ type, figure, versions, collections, imageUrlById }: {
       {versions.length === 0 ? null : (
         <div className="dstudio-merch__versions mpg-merch__versions" role="group" aria-label={`Saved versions of ${PRODUCT_TYPE_LABEL[type]}`}>
           {versions.map((v) => (
-            <button key={v.design.id} type="button" className={`dstudio-merch__version mpg-merch__version${version?.design.id === v.design.id ? ' is-on' : ''}`}
+            <button data-w-view key={v.design.id} type="button" className={`dstudio-merch__version mpg-merch__version${version?.design.id === v.design.id ? ' is-on' : ''}`}
               aria-pressed={version?.design.id === v.design.id} aria-label={v.design.name} title={v.design.name}
               data-testid="merch-template-version" data-design={v.design.id} onClick={() => setPicked(v.design.id)}>
               <MerchandiseDesignThumbnail productType={type} hex={v.design.garmentColorHex} view={v.design.view}
@@ -234,7 +234,7 @@ function StartDesign({ type, collections }: { type: MerchProductType; collection
   }
   if (!open) {
     return (
-      <button type="button" className="mpg-merch__edit" data-testid={`merch-template-start-${type}`} onClick={() => setOpen(true)}>
+      <button data-w-view type="button" className="mpg-merch__edit" data-testid={`merch-template-start-${type}`} onClick={() => setOpen(true)}>
         <W s="merchandise.template">Start</W>
       </button>
     );

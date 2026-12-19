@@ -138,7 +138,10 @@ test.describe('the per-costume workspace', () => {
     for (let i = 0; i < total; i += 1) {
       const scenes = Number((await rows.nth(i).locator('td').nth(1).innerText()).trim());
       if (scenes > 1) {
-        await page.getByTestId('budget-open').nth(i).click();
+        /* The button IN the row just read, not the i-th button on the page:
+           an index carried from one query to another only holds while both
+           lists happen to line up. */
+        await rows.nth(i).getByTestId('budget-open').click();
         opened = true;
         break;
       }
@@ -306,10 +309,16 @@ test.describe('the per-costume workspace', () => {
     await workspace(page);
 
     const rows = page.getByTestId('budget-row');
+    /* The rows arrive with the budget's own fetch, after the table. The loop
+       bound below was the FIRST read of them, so a count taken before they
+       landed was 0, the loop never ran, and the test failed on `opened` for a
+       reason unrelated to the page — the guard the test above already has. */
+    await expect(rows.first()).toBeVisible({ timeout: 15_000 });
     let opened = false;
     for (let i = 0; i < await rows.count(); i += 1) {
       const scenes = Number((await rows.nth(i).locator('td').nth(1).innerText()).trim());
-      if (scenes > 1) { await page.getByTestId('budget-open').nth(i).click(); opened = true; break; }
+      // The button in the row just read, not the i-th on the page (see the test above).
+      if (scenes > 1) { await rows.nth(i).getByTestId('budget-open').click(); opened = true; break; }
     }
     expect(opened, 'need a multi-scene costume to have a scene list at all').toBe(true);
     await expect(page.getByTestId('detail-first-scene')).toBeVisible({ timeout: 15_000 });

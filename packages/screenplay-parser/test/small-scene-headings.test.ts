@@ -208,3 +208,51 @@ describe('a story-day label leading the place', () => {
     expect(parseHeading('DAY 3').locationParts).toEqual(['DAY 3']);
   });
 });
+
+describe('a flush-left SCENE n above its heading is read as a heading, not a speaker', () => {
+  /*
+   * Found by review. Content-only classification typed an all-caps line with
+   * an adjacent next line as a cue, so a flush-left `SCENE 1` directly above
+   * `INT. VESNA'S FLAT - NIGHT` became a cast member and the heading its
+   * speech. Neither was offered to the boundary rules, and the whole document
+   * came back as one scene with SCENE 1, SCENE 2 and SCENE 3 in its cast.
+   */
+  const SOURCE = [
+    'SCENE 1',
+    "INT. VESNA'S FLAT - NIGHT",
+    '',
+    'Vesna sits at the table.',
+    '',
+    'VESNA',
+    'Turn it up.',
+    '',
+    'ALEXEI',
+    'It is only an advert.',
+    '',
+    'SCENE 2',
+    'EXT. TRUCK DEPOT - DAY',
+    '',
+    'Dragutin waits by the gate.',
+    '',
+    'DRAGUTIN',
+    'You are late.',
+    '',
+    'SCENE 3',
+    "INT. VESNA'S FLAT - NIGHT",
+    '',
+    'VESNA',
+    'You came back.',
+    '',
+  ];
+
+  it.each([
+    ['flush left', SOURCE],
+    ['every line indented 4', SOURCE.map((l) => (l === '' ? l : `    ${l}`))],
+  ])('%s: three numbered scenes, and nobody called SCENE', async (_label, lines) => {
+    const { parseScreenplay: parse } = await import('../src/index.js');
+    const r = await parse(lines.join('\n'));
+    expect(r.scenes.map((s) => s.displayNumber)).toEqual(['1', '2', '3']);
+    expect(r.scenes.map((s) => s.characters.map((c) => c.cue))).toEqual([['VESNA', 'ALEXEI'], ['DRAGUTIN'], ['VESNA']]);
+    expect(r.characters.map((c) => c.normalized).filter((n) => n.startsWith('SCENE'))).toEqual([]);
+  });
+});

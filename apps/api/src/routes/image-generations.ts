@@ -35,7 +35,9 @@ import { generationGate, payForImage } from '../billing/wallet.js';
 import { halve, pngSize, readPng, UnsupportedPng, writePng } from '../images/png.js';
 import { FAKE_IMAGE_MODEL, FakeImageRefused } from '../images/fake-image.js';
 import { extensionFor, pictureSize } from '../images/picture-type.js';
-import { drawBriefImage, ImageCapabilityMissing, ImageProviderUnavailable, ImageRefused } from '../images/provider.js';
+import {
+  drawBriefImage, drawFailure, ImageCapabilityMissing, ImageProviderUnavailable, ImageRefused, logNoPicture, noPictureSentence,
+} from '../images/provider.js';
 import { storageKeyFor, type Storage } from '../storage.js';
 
 /** The marked picture, decoded: a PNG up to 8 MB. */
@@ -129,9 +131,10 @@ export function registerImageGenerations(app: FastifyInstance, orgRoute: OrgRout
     if (gate.kind === 'refused') return reply.code(402).send(gate.refusal);
 
     const drawnAt = brief.size === '2048' ? 2048 : 1024;
+    const failure = drawFailure();
     let image;
     try {
-      image = await drawBriefImage({ prompt, size: drawnAt === 2048 ? '2048x2048' : '1024x1024', reference });
+      image = await drawBriefImage({ prompt, size: drawnAt === 2048 ? '2048x2048' : '1024x1024', reference, failure });
     } catch (error) {
       if (error instanceof ImageProviderUnavailable) return reply.code(503).send({ error: 'image_provider_unavailable', message: IMAGE_WORKSPACE_NOT_SET_UP });
       if (error instanceof ImageCapabilityMissing) return reply.code(409).send({ error: 'image_capability_missing', message: error.message });
@@ -140,7 +143,11 @@ export function registerImageGenerations(app: FastifyInstance, orgRoute: OrgRout
       }
       throw error;
     }
-    if (image === null) return reply.code(502).send({ error: 'image_provider_failed', message: 'The image service returned no picture, so nothing was kept.' });
+    if (image === null) {
+      // The service's own words are the platform's: logged for the platform team, never sent to a studio.
+      logNoPicture(request.log, failure);
+      return reply.code(502).send({ error: 'image_provider_failed', message: noPictureSentence(failure) });
+    }
 
     // The money left when the picture arrived: recorded now, before anything can fail.
     await recordUsage({ kind: 'image', inputTokens: image.inputTokens, outputTokens: image.outputTokens, costUsd: image.costUsd });

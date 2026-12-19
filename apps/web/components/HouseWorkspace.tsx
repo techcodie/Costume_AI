@@ -12,7 +12,7 @@
  * Every figure is read from `/v1/portal/house/…`, which answers only the house
  * the production linked. A tab's count is shown only where one was read; a
  * read that fails says so and never draws as empty. A scene's label is the
- * production's own number or our position, marked "(position)" in the label
+ * production's own number or our position, marked "(our count)" in the label
  * itself, so its accessible name carries the mark too.
  *
  * Not drawn, by decision: Budget (what a house may read of the money is not

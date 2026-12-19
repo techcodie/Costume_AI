@@ -15,7 +15,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 
-import { sceneLabel } from '../../lib/entities';
+import { printsAnySceneNumber, sceneLabel } from '../../lib/entities';
 import { HB, PAL, inr, monthLabel, pc, short } from '../../lib/hb';
 import { CATEGORIES, CATEGORY_LABEL, type Workspace } from '../../lib/budget-workspace';
 import { CostumesTab, MiscTab, MonthTab, OverviewTab, RateTab, TeamTab, type Act, type Ctx } from './BudgetTabs';
@@ -227,7 +227,7 @@ function SidePanel({ c, by, setBy, focus, setFocus }: { c: Ctx; by: By; setBy: (
     sl = f !== '' ? list.map((x) => ({ l: x.label ?? x.startsIn ?? 'Costume', v: x.price.totalMinor }))
       : ws.characters.map((ch) => ({ l: ch.name, v: ws.costumes.filter((x) => x.character === ch.name).reduce((n, x) => n + x.price.totalMinor, 0) }));
   } else if (by === 'scene') {
-    sl = ws.scenes.map((sc) => ({ l: `Sc ${sceneLabel({ displayNumber: sc.displayNumber, index: sc.index })} · ${(sc.slug ?? sc.location ?? '').replace(/^(INT|EXT)\.\s*/, '')}`, v: list.filter((x) => x.sceneKeys.includes(sc.key)).reduce((n, x) => n + share(x), 0) }));
+    sl = ws.scenes.map((sc) => ({ l: `Sc ${sceneLabel({ displayNumber: sc.displayNumber, index: sc.index }, printsAnySceneNumber(ws.scenes))} · ${(sc.slug ?? sc.location ?? '').replace(/^(INT|EXT)\.\s*/, '')}`, v: list.filter((x) => x.sceneKeys.includes(sc.key)).reduce((n, x) => n + share(x), 0) }));
   } else if (by === 'location') {
     const m = new Map<string, number>();
     for (const sc of ws.scenes) {

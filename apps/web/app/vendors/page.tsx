@@ -21,7 +21,7 @@
  */
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { PageShell } from '../../components/PageShell';
-import { W, WordsProvider } from '../../components/site/Words';
+import { WordsProvider } from '../../components/site/Words';
 import { TailorLibrary } from '../../components/TailorLibrary';
 import { apiFetch, readSession } from '../../lib/proxy';
 import { readPageWords } from '../../lib/site-words-server';
@@ -53,7 +53,7 @@ export default async function Vendors({ searchParams }: {
     }
   }
 
-  const title = <><W s="tailor-network.title">Tailor</W> <em><W s="tailor-network.title">Network</W></em></>;
+  const title = <>Tailor <em>Network</em></>;
   if (session === null) return <PageShell active="vendors" title={title} crumb="Not signed in"><NoSession /></PageShell>;
   if (unreachable) {
     return (

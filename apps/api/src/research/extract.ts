@@ -29,7 +29,7 @@ export const PASSAGE_CHARS = 1400;
 /** Under this many non-space characters a PDF has no usable text layer. */
 const MIN_TEXT_CHARS = 50;
 /** Above this share of unreadable characters the text layer is not trusted. */
-const MAX_UNREADABLE_SHARE = 0.2;
+export const MAX_UNREADABLE_SHARE = 0.2;
 const MAX_PAGES = 2000;
 const MAX_PASSAGES = 20000;
 /** No more text than the passages kept can hold is read out of a PDF: the pages after it are not read at all. */
@@ -37,7 +37,7 @@ const MAX_TEXT_CHARS = MAX_PASSAGES * PASSAGE_CHARS;
 /** How long one file may take to read before the request gives up on it (a damaged or hostile PDF can take minutes). */
 export const EXTRACT_TIME_MS = 30_000;
 /** A Word document's text, unpacked, is read up to this size. */
-const MAX_XML_BYTES = 40 * 1024 * 1024;
+export const MAX_XML_BYTES = 40 * 1024 * 1024;
 
 export const DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
@@ -114,7 +114,7 @@ export function toPassages(text: string): string[] {
   return out;
 }
 
-function unreadableShare(text: string): number {
+export function unreadableShare(text: string): number {
   const visible = text.replace(/\s+/g, '');
   if (visible.length === 0) return 0;
   return (visible.match(RE_UNREADABLE)?.length ?? 0) / visible.length;
@@ -157,7 +157,15 @@ function loadPdfjs(): { pdfjs: Pdfjs; fonts: string } {
   return { pdfjs, fonts };
 }
 
-async function fromPdf(bytes: Uint8Array, deadline: number): Promise<Extracted> {
+/**
+ * A PDF's text page by page, each page's lines ended where its text layer ends them (pdfjs's `hasEOL`), and the
+ * same `no_text` / `unreadable` verdict extractText gives. For a reader that needs the lines before they are run
+ * together into passages: the assistant leaves out a page's running header and footer (assistant/furniture.ts).
+ * `pages` holds pages 1 to n in order, and is empty unless the state is `text`.
+ */
+export interface PdfPages { state: TextState; pages: { pageNo: number; text: string }[] }
+
+async function readPdf(bytes: Uint8Array, deadline: number): Promise<PdfPages> {
   const { pdfjs, fonts } = loadPdfjs();
   let doc: PdfDocument;
   // A copy: pdfjs detaches the buffer it is given.
@@ -167,7 +175,7 @@ async function fromPdf(bytes: Uint8Array, deadline: number): Promise<Extracted> 
   } catch (error) {
     if (error instanceof ExtractTimeout) { await task.destroy?.().catch(() => undefined); throw error; }
     // Encrypted, damaged, or not a PDF after all: nothing it says can be read.
-    return { state: 'unreadable', pagesKnown: true, passages: [] };
+    return { state: 'unreadable', pages: [] };
   }
   const pages: { pageNo: number; text: string }[] = [];
   try {
@@ -181,32 +189,53 @@ async function fromPdf(bytes: Uint8Array, deadline: number): Promise<Extracted> 
     }
   } catch (error) {
     if (error instanceof ExtractTimeout) throw error;
-    return { state: 'unreadable', pagesKnown: true, passages: [] };
+    return { state: 'unreadable', pages: [] };
   } finally {
     await doc.destroy?.().catch(() => undefined);
   }
   const all = pages.map((p) => p.text).join(' ');
-  if (all.replace(/\s+/g, '').length < MIN_TEXT_CHARS) return { state: 'no_text', pagesKnown: true, passages: [] };
-  if (unreadableShare(all) > MAX_UNREADABLE_SHARE) return { state: 'unreadable', pagesKnown: true, passages: [] };
-  const passages = pages.flatMap((p) => toPassages(p.text).map((text) => ({ pageNo: p.pageNo, text })));
+  if (all.replace(/\s+/g, '').length < MIN_TEXT_CHARS) return { state: 'no_text', pages: [] };
+  if (unreadableShare(all) > MAX_UNREADABLE_SHARE) return { state: 'unreadable', pages: [] };
+  return { state: 'text', pages };
+}
+
+async function fromPdf(bytes: Uint8Array, deadline: number): Promise<Extracted> {
+  const read = await readPdf(bytes, deadline);
+  if (read.state !== 'text') return { state: read.state, pagesKnown: true, passages: [] };
+  const passages = read.pages.flatMap((p) => toPassages(p.text).map((text) => ({ pageNo: p.pageNo, text })));
   return finish(passages, true);
+}
+
+/** A PDF's pages with their lines (PdfPages). Throws ExtractTimeout as extractText does; every other failure is a state. */
+export async function extractPdfPages(bytes: Uint8Array, timeMs: number = EXTRACT_TIME_MS): Promise<PdfPages> {
+  return readPdf(bytes, Date.now() + timeMs);
 }
 
 /* ── Word (.docx) ────────────────────────────────────────────────────── */
 
-/** One named entry of a zip, unpacked; null when the zip has no such entry or cannot be read. */
-export function zipEntry(zip: Uint8Array, name: string, maxBytes: number): Uint8Array | null {
+/**
+ * One named entry of a zip, and WHY when it cannot be had. Three answers, because a script upload sends a person to
+ * different places for each: `absent` is "this zip is not a Word document" (save it as one), `unreadable` is "this
+ * file is damaged" (upload it again), `too_large` is "longer than we read in one piece".
+ */
+export type ZipLookup =
+  | { state: 'found'; bytes: Uint8Array }
+  | { state: 'absent' }
+  | { state: 'too_large' }
+  | { state: 'unreadable' };
+
+export function zipLookup(zip: Uint8Array, name: string, maxBytes: number): ZipLookup {
   const buf = Buffer.from(zip.buffer, zip.byteOffset, zip.byteLength);
   // The end-of-central-directory record: within the last 64 KiB plus its 22 bytes.
   let eocd = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 65535); i -= 1) {
     if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
   }
-  if (eocd < 0) return null;
+  if (eocd < 0) return { state: 'unreadable' };
   const entries = buf.readUInt16LE(eocd + 10);
   let at = buf.readUInt32LE(eocd + 16);
   for (let e = 0; e < entries; e += 1) {
-    if (at + 46 > buf.length || buf.readUInt32LE(at) !== 0x02014b50) return null;
+    if (at + 46 > buf.length || buf.readUInt32LE(at) !== 0x02014b50) return { state: 'unreadable' };
     const method = buf.readUInt16LE(at + 10);
     const compressed = buf.readUInt32LE(at + 20);
     const size = buf.readUInt32LE(at + 24);
@@ -216,24 +245,31 @@ export function zipEntry(zip: Uint8Array, name: string, maxBytes: number): Uint8
     const local = buf.readUInt32LE(at + 42);
     const entryName = buf.toString('utf8', at + 46, at + 46 + nameLen);
     if (entryName === name) {
-      if (size > maxBytes || local + 30 > buf.length || buf.readUInt32LE(local) !== 0x04034b50) return null;
+      if (size > maxBytes) return { state: 'too_large' };
+      if (local + 30 > buf.length || buf.readUInt32LE(local) !== 0x04034b50) return { state: 'unreadable' };
       const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
       const data = buf.subarray(start, start + compressed);
       try {
-        if (method === 0) return new Uint8Array(data);
-        if (method === 8) return new Uint8Array(inflateRawSync(data, { maxOutputLength: maxBytes }));
+        if (method === 0) return { state: 'found', bytes: new Uint8Array(data) };
+        if (method === 8) return { state: 'found', bytes: new Uint8Array(inflateRawSync(data, { maxOutputLength: maxBytes })) };
       } catch {
-        return null;
+        return { state: 'unreadable' };
       }
-      return null;
+      return { state: 'unreadable' };
     }
     at += 46 + nameLen + extraLen + commentLen;
   }
-  return null;
+  return { state: 'absent' };
+}
+
+/** One named entry of a zip, unpacked; null when the zip has no such entry or cannot be read. */
+export function zipEntry(zip: Uint8Array, name: string, maxBytes: number): Uint8Array | null {
+  const found = zipLookup(zip, name, maxBytes);
+  return found.state === 'found' ? found.bytes : null;
 }
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-function decodeXml(s: string): string {
+export function decodeXml(s: string): string {
   return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, code: string) => {
     if (code.startsWith('#x') || code.startsWith('#X')) return codePointText(Number.parseInt(code.slice(2), 16));
     if (code.startsWith('#')) return codePointText(Number.parseInt(code.slice(1), 10));

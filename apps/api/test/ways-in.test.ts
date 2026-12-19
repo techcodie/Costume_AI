@@ -319,7 +319,12 @@ describe('the ways in are exactly these', () => {
     // their credential, and every refusal answers alike (shiprocket.test.ts). Neither creates a person or a tenant.
     // 0215 · the unsubscribe link in a marketing email: its 32-hex token is its credential, and all it can do is
     // switch that one address's newsletter off or back on (cms-marketing.test.ts). It creates no person or tenant.
-    expect(unauthenticated).toEqual(['/v1/auth/demo', '/v1/auth/forgot', '/v1/auth/login', '/v1/auth/refresh', '/v1/auth/reset', '/v1/auth/signup', '/v1/auth/verify', '/v1/billing/webhooks/razorpay', '/v1/courier-updates/:connectionId', '/v1/marketing/unsubscribe/:token']);
+    // 0232 · sir's costume assistant: a visitor's question. It answers from the library and stores nothing — not the
+    // question, not an attached file — and every visitor's questions share one rate limit (routes/assistant.ts).
+    // 0233 · a director's link to one breakdown version: `<org id>.<secret>` is its credential, and all it can do is
+    // record a decision on that one version, and the first time it was opened (breakdown-approvals.test.ts). It
+    // creates no person or tenant.
+    expect(unauthenticated).toEqual(['/v1/assistant/chat', '/v1/auth/demo', '/v1/auth/forgot', '/v1/auth/login', '/v1/auth/refresh', '/v1/auth/reset', '/v1/auth/signup', '/v1/auth/verify', '/v1/billing/webhooks/razorpay', '/v1/breakdown-links/:token/decisions', '/v1/breakdown-links/:token/opened', '/v1/courier-updates/:connectionId', '/v1/marketing/unsubscribe/:token']);
     // And the workshop's link, which is its own credential (Update 3, Prompt 4b), is the only other.
     expect(routes.some((r) => r.method === 'POST' && r.url === '/v1/tailor/enter')).toBe(true);
   });

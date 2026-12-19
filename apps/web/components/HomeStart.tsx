@@ -28,7 +28,7 @@ export function HomeStart(): React.ReactElement {
       <ol className="home__steps" data-testid="home-steps">
         <li className="home__step">
           <span className="home__step-number" aria-hidden="true">1</span>
-          <span><b>Upload a script</b> — PDF, Final Draft or Fountain.</span>
+          <span><b>Upload a script</b> — Final Draft, Word (.docx), PDF, Fountain or plain text.</span>
         </li>
         <li className="home__step">
           <span className="home__step-number" aria-hidden="true">2</span>

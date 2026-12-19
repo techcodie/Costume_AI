@@ -13,11 +13,12 @@
  * duration would be a pool exhaustion waiting for a 900-page input.
  */
 import {
-  parseScreenplay, type ClassifiedLine, type ParseResult, type Scene,
+  ParseError, parseScreenplay, type ClassifiedLine, type ParseResult, type Scene,
 } from '@costume/screenplay-parser';
 
 import type { OrgTx } from './org-context.js';
 import { recordParseEvent } from './history/events.js';
+import { recordedMime, scriptSource, type ScriptSource } from './script-source.js';
 
 /**
  * Initial spacing between scenes. WIDE.
@@ -43,6 +44,45 @@ export const ORDER_KEY_SPACING = 1000;
  * dead branch in the code. 400 is generous enough for a double episode.
  */
 export const MAX_PAGES = 400;
+
+/**
+ * The parse every upload and re-parse runs, REFUSING a document past the page ceiling rather than cutting it there.
+ *
+ * The parser's PDF reader stops at `maxPages` and still reports `truncated: false`, so handing it MAX_PAGES made a
+ * 450-page PDF a confident breakdown of its first 400 pages: 392 of 444 scenes, no warning (docs/big-files.md). A
+ * text, Fountain or Final Draft file it reads whole whatever `maxPages` says. So it reads ONE page past the ceiling,
+ * and a page count past it is TOO_MANY_PAGES, the 413 parse-errors.ts words and the web explains. A text file with no
+ * form feeds and no page furniture is ONE page to the parser however long it is (ParseResult `pageCount`), so this
+ * never refuses one; there is no byte limit on a script either.
+ *
+ * The bytes go through scriptSource (script-source.ts) first, so the upload, the preview and the re-parse share one
+ * door: a Word document becomes its text, and a file with no text the parser can read is refused before any parse. A
+ * Word document's pages reach the parser as the form feeds docx-script.ts writes, so the ceiling counts them as it
+ * counts a text file's; no test here covers a Word document past it.
+ */
+export async function parseWithinCeiling(
+  bytes: Uint8Array,
+  options: { password?: string | undefined },
+): Promise<ParseResult> {
+  return parseSourceWithinCeiling(scriptSource(bytes), options);
+}
+
+/** parseWithinCeiling for a file scriptSource has already read, so the upload can record what it found (recordedMime). */
+export async function parseSourceWithinCeiling(
+  source: ScriptSource,
+  options: { password?: string | undefined },
+): Promise<ParseResult> {
+  const result = await parseScreenplay(source.input, {
+    diagnostics: false,
+    maxPages: MAX_PAGES + 1,
+    ...source.options,
+    ...(options.password === undefined ? {} : { password: options.password }),
+  });
+  if (result.pageCount > MAX_PAGES) {
+    throw new ParseError('TOO_MANY_PAGES', `The document has more than ${MAX_PAGES} pages.`);
+  }
+  return result;
+}
 
 export interface PersistedScript {
   scriptId: string;
@@ -88,11 +128,12 @@ export async function parseAndPersist(
   // Outside the transaction's control flow but inside its lifetime: a ParseError
   // thrown here propagates out of the callback and the transaction rolls back,
   // which is exactly the "nothing lands" property.
-  const result = await parseScreenplay(input.bytes, {
-    diagnostics: false,
-    maxPages: MAX_PAGES,
-    ...(input.password === undefined ? {} : { password: input.password }),
-  });
+  //
+  // The file is looked at first: a Word document becomes its text, and a file
+  // with no text the parser can read is refused rather than parsed as nothing.
+  // Then the parse, under the page ceiling: past MAX_PAGES it is refused, never cut.
+  const source = scriptSource(input.bytes);
+  const result = await parseSourceWithinCeiling(source, { password: input.password });
 
   const [script] = await tx<{ id: string }[]>`
     insert into scripts (
@@ -100,7 +141,7 @@ export async function parseAndPersist(
       source_format, parser_version, normalized_text, parse_profile, revision,
       parse_stats, page_count, scene_count, truncated, warnings, status
     ) values (
-      ${input.orgId}::uuid, ${input.projectId}::uuid, ${input.filename}, ${input.mime},
+      ${input.orgId}::uuid, ${input.projectId}::uuid, ${input.filename}, ${recordedMime(source, input.mime)},
       ${input.bytes.byteLength}, ${input.sha256.toLowerCase()}, ${input.storageKey},
       ${result.sourceFormat}, ${result.parserVersion}, ${result.normalizedText},
       ${tx.json(result.profile as never)},
@@ -248,15 +289,18 @@ export async function insertScenes(
           + '— the breakdown would be missing a cast link, silently',
         );
       }
+      // joint_cues is written here, never left to its default (0238): the
+      // parser omits `jointCues` when it split no joint cue, and that absence
+      // is the empty list, said explicitly.
       await tx`
         insert into scene_characters (
           org_id, scene_id, character_id, cue, speaking, physically_present,
-          extensions, line_count, first_line_index, source
+          extensions, line_count, first_line_index, joint_cues, source
         ) values (
           ${input.orgId}::uuid, ${sceneId}::uuid, ${characterId}::uuid, ${character.cue},
           ${character.speaking}, ${character.physicallyPresent},
           ${tx.array(character.extensions)}, ${character.lineCount},
-          ${character.firstLineIndex}, 'parser'
+          ${character.firstLineIndex}, ${tx.array(character.jointCues ?? [])}::text[], 'parser'
         )
         on conflict (scene_id, character_id) do nothing`;
     }

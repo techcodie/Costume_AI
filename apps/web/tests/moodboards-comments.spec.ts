@@ -53,7 +53,10 @@ test.describe('team comments', () => {
     await openStudio(page, imageId);
     await commentOnPoint(page, imageId, 'Is this collar too wide for the period?');
     await expect(page.getByTestId('studio-thread-marker')).toHaveCount(1);
-    await expect(page.getByTestId('studio-thread-marker')).toHaveAccessibleName('Comment C1 by Anna Lead, open, 0 replies');
+    // No `C1`: a thread stores no number, so the bubble carries none, in its
+    // text or in its name. A count along the list named two threads `C1`.
+    await expect(page.getByTestId('studio-thread-marker')).toHaveAccessibleName('Comment by Anna Lead, open, 0 replies');
+    await expect(page.getByTestId('studio-thread-marker')).toHaveText('');
 
     const b = await asPerson(browser, boris);
     await openStudio(b.page, imageId);

@@ -136,8 +136,8 @@ export function TailorLibrary({ assigned }: {
         </label>
         <div className="tlib__actions">
           <div className="tlib__toggle" role="group" aria-label="View">
-            <button type="button" aria-pressed={view === 'cards'} data-testid="tlib-view-cards" onClick={() => choose('cards')}><W s="tailor-network.view">Cards</W></button>
-            <button type="button" aria-pressed={view === 'table'} data-testid="tlib-view-table" onClick={() => choose('table')}><W s="tailor-network.view">Table</W></button>
+            <button data-w-view type="button" aria-pressed={view === 'cards'} data-testid="tlib-view-cards" onClick={() => choose('cards')}><W s="tailor-network.view">Cards</W></button>
+            <button data-w-view type="button" aria-pressed={view === 'table'} data-testid="tlib-view-table" onClick={() => choose('table')}><W s="tailor-network.view">Table</W></button>
           </div>
           <button type="button" className="button button--ghost button--sm" data-testid="tlib-export" onClick={exportCsv} disabled={phase !== 'ready'}>
             <W s="tailor-network.export">Export CSV</W>
@@ -157,7 +157,7 @@ export function TailorLibrary({ assigned }: {
         <>
           <div className="tlib__chips" role="group" aria-label="Category">
             {CATEGORIES.map((c) => (
-              <button
+              <button data-w-view
                 key={c.key} type="button" className="tlib__chip" aria-pressed={category === c.key}
                 data-testid={`tlib-chip-${c.key}`} onClick={() => setCategory(c.key)}
               >
@@ -200,7 +200,7 @@ export function TailorLibrary({ assigned }: {
               return (
                 <div key={v.id} className={`tlib__cell${picked ? ' is-picked' : ''}`}>
                   {/* Beside the tile's link, not inside it: a control inside a link is two controls in one. */}
-                  <button type="button" className={`tlib__compare-toggle${picked ? ' is-on' : ''}`} aria-pressed={picked} disabled={full}
+                  <button data-w-view type="button" className={`tlib__compare-toggle${picked ? ' is-on' : ''}`} aria-pressed={picked} disabled={full}
                     title={full ? `Compare up to ${COMPARE_MAX} at a time` : undefined} data-testid="compare-toggle" data-vendor={v.id}
                     onClick={() => toggleCompare(v.id)}>
                     {picked ? <>✓ <W s="tailor-network.compare">Comparing</W></> : <>+ <W s="tailor-network.compare">Compare</W></>}<span className="visually-hidden"> {v.name}</span>

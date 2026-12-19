@@ -1,0 +1,11 @@
+{
+  "id": "zw-treatment",
+  "kind": "film treatment (prose, not a screenplay)",
+  "screenplay": false,
+  "formats": ["pdf","txt"],
+  "notes": "THE BUTTON BOX as a short TREATMENT (1 page(s) in the PDF): the story in prose before there is a screenplay, the kind of document that gets uploaded by mistake or on purpose early in pre-production. All-caps lines are section headings (LOGLINE, ACT ONE, ACT TWO, ACT THREE, TONE AND LOOK); characters are introduced in capitals inside paragraphs (VOBIM (30), NANI, NOOR (32), MRS. IRANI (65)). There are no sluglines, no cues and no segments, so the truth has NO scenes: the right result is an empty breakdown that says why. Times 12 in the PDF; plain paragraphs wrapped at 72 in the txt.",
+  "scenes": [
+
+  ],
+  "characters": []
+}

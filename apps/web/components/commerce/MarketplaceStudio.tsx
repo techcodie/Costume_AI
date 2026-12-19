@@ -36,7 +36,7 @@ import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../../lib/upload';
 import { StudioIcon } from '../studio/StudioIcon';
 import { CardBands } from '../site/CardSections';
 import { useCardParts, type CardPartTools } from '../site/CardParts';
-import { W } from '../site/Words';
+import { W, useWord } from '../site/Words';
 import { SaveDialog, ShareDialog, ShareGlyph, say, type SaveTarget, type ShareTarget } from './Dialogs';
 import { FacebookMark, InstagramMark, PicturePlace, PinMark, YouTubeMark } from './glyphs';
 import { plural } from '../../lib/sizes';
@@ -144,7 +144,7 @@ export function MarketCard({ item, onOpen, onSave, onShare }: { item: MarketItem
   const cond = conditionLabel(item.condition);
   const t = useCardParts('market');
   return (
-    <article className="sv-mk-card" data-item={item.key} data-testid="market-card" onClick={onOpen} role="link" tabIndex={0}
+    <article data-w-view className="sv-mk-card" data-item={item.key} data-testid="market-card" onClick={onOpen} role="link" tabIndex={0}
       onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }}>
       <CardBands page="market" head={1} bodyClass="sv-mk-cb" tokens={{ title: item.title, price: price.amount, city: item.city ?? '', seller: item.sellerName }} bands={[
         ['photo', <div key="photo" className="sv-mk-im">
@@ -161,7 +161,7 @@ export function MarketCard({ item, onOpen, onSave, onShare }: { item: MarketItem
           {item.pieces === null ? null : <span data-part="meta">{item.pieces} pc</span>}
           {item.mine && item.status !== 'listed' ? <span data-testid="market-card-status" data-part="meta">{item.status === 'draft' ? 'Draft' : item.status === 'sold' ? 'Sold' : 'Withdrawn'}</span> : null}
         </div>],
-        ['price', <button key="price" type="button" className="sv-sc-cart" aria-label={`Open ${item.title}`} onClick={(e) => { e.stopPropagation(); onOpen(); }} data-part="buy">
+        ['price', <button data-w-view key="price" type="button" className="sv-sc-cart" aria-label={`Open ${item.title}`} onClick={(e) => { e.stopPropagation(); onOpen(); }} data-part="buy">
           <span className="sv-pp"><b data-testid="market-card-price" data-part="price">{price.amount}</b><i data-part="unit">{price.unit}</i></span>
           <span className="sv-ci" data-part="cart">{t.icon('cart', <StudioIcon n="bag" s={17} sw={1.9} />)}</span>
         </button>],
@@ -170,8 +170,12 @@ export function MarketCard({ item, onOpen, onSave, onShare }: { item: MarketItem
   );
 }
 
-/** His modal (`modal(d, title, inner, ok)`): `.mk-ov` over the page. */
-function Modal({ title, children, onClose, foot }: { title: string; children: React.ReactNode; onClose: () => void; foot?: React.ReactNode }): React.ReactElement {
+/**
+ * His modal (`modal(d, title, inner, ok)`): `.mk-ov` over the page. `s` is the section of the button that opens it, whose
+ * text the title is: one text, one key, so a renamed opener and its dialog's title (and accessible name) say the same.
+ */
+function Modal({ title, s, children, onClose, foot }: { title: string; s: string; children: React.ReactNode; onClose: () => void; foot?: React.ReactNode }): React.ReactElement {
+  const named = useWord(s, title);
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
@@ -179,11 +183,11 @@ function Modal({ title, children, onClose, foot }: { title: string; children: Re
   }, [onClose]);
   return (
     <div className="sv-mk-ov" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="sv-mk-md" role="dialog" aria-label={title}>
-        <button type="button" className="sv-mk-mx" onClick={onClose} aria-label="Close">✕</button>
-        <h4>{title}</h4>
+      <div className="sv-mk-md" role="dialog" aria-label={named}>
+        <button data-w-view type="button" className="sv-mk-mx" onClick={onClose} aria-label="Close">✕</button>
+        <h4><W s={s}>{title}</W></h4>
         <div className="sv-mk-mb">{children}</div>
-        <div className="sv-mk-mf">{foot ?? <button type="button" className="sv-p" onClick={onClose}><W s="marketplace.dialog">Got it</W></button>}</div>
+        <div className="sv-mk-mf">{foot ?? <button data-w-view type="button" className="sv-p" onClick={onClose}><W s="marketplace.dialog">Got it</W></button>}</div>
       </div>
     </div>
   );
@@ -256,19 +260,19 @@ export function MarketplaceStudio({ start }: { start: { view: 'home' | 'browse' 
   return (
     <div className="sv-abp sv-sup sv-mkp sv-own" data-testid="market-page" data-view={view.v}>
       <header className="sv-mk-nav">
-        <a className="sv-mk-brand" onClick={() => go({ v: 'home' })} role="link" tabIndex={0}><W s="marketplace.nav">Costume</W><b><W s="marketplace.nav">AI</W></b> <W s="marketplace.nav">Market</W></a>
+        <a data-w-view className="sv-mk-brand" onClick={() => go({ v: 'home' })} role="link" tabIndex={0}><W s="marketplace.nav">Costume</W><b><W s="marketplace.nav">AI</W></b> <W s="marketplace.nav">Market</W></a>
         <nav>
-          <a onClick={() => go({ v: 'home' })} role="link" tabIndex={0}><W s="marketplace.nav">Home</W></a>
-          <a onClick={() => { setMode('rent'); setCat(''); go({ v: 'browse' }); }} role="link" tabIndex={0} data-testid="market-nav-rent"><W s="marketplace.nav">Rent</W></a>
-          <a onClick={() => { setMode('buy'); setCat(''); go({ v: 'browse' }); }} role="link" tabIndex={0} data-testid="market-nav-buy"><W s="marketplace.nav">Buy</W></a>
-          <a onClick={() => go({ v: 'list' })} role="link" tabIndex={0}><W s="marketplace.nav">Sell or rent out</W></a>
+          <a data-w-view onClick={() => go({ v: 'home' })} role="link" tabIndex={0}><W s="marketplace.nav">Home</W></a>
+          <a data-w-view onClick={() => { setMode('rent'); setCat(''); go({ v: 'browse' }); }} role="link" tabIndex={0} data-testid="market-nav-rent"><W s="marketplace.nav">Rent</W></a>
+          <a data-w-view onClick={() => { setMode('buy'); setCat(''); go({ v: 'browse' }); }} role="link" tabIndex={0} data-testid="market-nav-buy"><W s="marketplace.nav">Buy</W></a>
+          <a data-w-view onClick={() => go({ v: 'list' })} role="link" tabIndex={0}><W s="marketplace.nav">Sell or rent out</W></a>
           <Link href="/shop"><W s="marketplace.nav">Shop</W> ↗</Link>
         </nav>
         <span className="sv-mk-ln" />
         <div className="sv-mk-pl">
-          <button type="button" onClick={() => go({ v: 'list' })} data-testid="market-list-item"><W s="marketplace.nav">List an item</W></button>
-          <button type="button" onClick={() => setModal('mine')} data-testid="market-mine"><W s="marketplace.nav">My listings</W></button>
-          <button type="button" onClick={() => setModal('terms')} data-testid="market-terms"><W s="marketplace.nav">Rental terms</W></button>
+          <button data-w-view type="button" onClick={() => go({ v: 'list' })} data-testid="market-list-item"><W s="marketplace.nav">List an item</W></button>
+          <button data-w-view type="button" onClick={() => setModal('mine')} data-testid="market-mine"><W s="marketplace.nav">My listings</W></button>
+          <button data-w-view type="button" onClick={() => setModal('terms')} data-testid="market-terms"><W s="marketplace.nav">Rental terms</W></button>
         </div>
         <Link className="sv-mk-x" href="/studio/my-space">✕ <W s="marketplace.nav">Close</W></Link>
       </header>
@@ -289,7 +293,7 @@ export function MarketplaceStudio({ start }: { start: { view: 'home' | 'browse' 
               <div className="sv-mk-fl">
                 <div className="sv-mk-seg">
                   {([['all', <W s="marketplace.mode">All</W>], ['rent', <W s="marketplace.mode">Rent</W>], ['buy', <W s="marketplace.mode">Buy</W>]] as const).map(([k, label]) => (
-                    <button key={k} type="button" className={mode === k ? 'sv-on' : ''} aria-pressed={mode === k} onClick={() => setMode(k)} data-testid={`market-mode-${k}`}>{label}</button>
+                    <button data-w-view key={k} type="button" className={mode === k ? 'sv-on' : ''} aria-pressed={mode === k} onClick={() => setMode(k)} data-testid={`market-mode-${k}`}>{label}</button>
                   ))}
                 </div>
                 <select value={city} onChange={(e) => setCity(e.currentTarget.value)} aria-label="City" data-testid="market-city">
@@ -302,8 +306,8 @@ export function MarketplaceStudio({ start }: { start: { view: 'home' | 'browse' 
                 <span data-testid="market-count">{shown.length} listing{shown.length === 1 ? '' : 's'}</span>
               </div>
               <div className="sv-mk-chips">
-                <button type="button" className={cat === '' ? 'sv-on' : ''} onClick={() => setCat('')}><W s="marketplace.chips">All</W></button>
-                {MARKET_CATEGORIES.map((c) => <button key={c.key} type="button" className={cat === c.key ? 'sv-on' : ''} onClick={() => setCat(c.key)} data-category={c.key}>{c.label}</button>)}
+                <button data-w-view type="button" className={cat === '' ? 'sv-on' : ''} onClick={() => setCat('')}><W s="marketplace.chips">All</W></button>
+                {MARKET_CATEGORIES.map((c) => <button data-w-view key={c.key} type="button" className={cat === c.key ? 'sv-on' : ''} onClick={() => setCat(c.key)} data-category={c.key}>{c.label}</button>)}
               </div>
               {shown.length > 0 ? <div className="sv-mk-grid" data-testid="market-grid">{shown.map(card)}</div>
                 : <div className="sv-mk-empty" data-testid="market-none">{live.length === 0 ? 'Nothing is listed yet. List the first piece.' : 'No listings match. Try another city or category.'}</div>}
@@ -323,15 +327,15 @@ export function MarketplaceStudio({ start }: { start: { view: 'home' | 'browse' 
                   <><h1>Listed</h1><p><b>{view.title}</b> is live on the marketplace for every studio on CostumeAI.</p></>
                 )}
                 <div className="sv-mk-fa">
-                  <button type="button" className="sv-mk-cta sv-sm" onClick={() => go({ v: 'browse' })}><W s="marketplace.done">BROWSE LISTINGS</W> <span>↘</span></button>
-                  <button type="button" className="sv-g" onClick={() => go({ v: 'home' })}><W s="marketplace.done">Back to home</W></button>
+                  <button data-w-view type="button" className="sv-mk-cta sv-sm" onClick={() => go({ v: 'browse' })}><W s="marketplace.done">BROWSE LISTINGS</W> <span>↘</span></button>
+                  <button data-w-view type="button" className="sv-g" onClick={() => go({ v: 'home' })}><W s="marketplace.done">Back to home</W></button>
                 </div>
               </div>
             </>
           )}
       </div>
       {modal === 'terms' ? (
-        <Modal title="Rental terms" onClose={() => setModal(null)}>
+        <Modal title="Rental terms" s="marketplace.nav" onClose={() => setModal(null)}>
           {rules === null ? <p role="alert">The rental terms could not be read just now.</p> : (
             <ul className="sv-mk-tl" data-testid="market-terms-list">
               <li>Minimum rental is {rules.minDays} days.</li>
@@ -373,23 +377,23 @@ function Home({ live, online, cardOf, go, setMode, setCat }: {
         <div className="sv-mk-hr2">
           <div className="sv-mk-globes"><span><StudioIcon n="globe" s={30} sw={1.3} /></span><span><StudioIcon n="globe" s={30} sw={1.3} /></span></div>
           <p><W s="marketplace.hero">Production houses and people with beautiful pieces rent them out or sell them on. Find period wear, bridal looks and one-off costumes you can hire by the day or own.</W></p>
-          <button type="button" className="sv-mk-cta" onClick={() => browse('all')}><W s="marketplace.hero">BROWSE LISTINGS</W> <span>↘</span></button>
+          <button data-w-view type="button" className="sv-mk-cta" onClick={() => browse('all')}><W s="marketplace.hero">BROWSE LISTINGS</W> <span>↘</span></button>
         </div>
       </section>
       <hr className="sv-mk-hr" />
       <section className="sv-mk-three">
         {/* His first two cards name featured pieces; here they are the newest piece to rent and the newest of all, or say there is none. */}
-        <article className="sv-o" onClick={() => (rent === undefined ? browse('rent') : go({ v: 'item', key: rent.key }))} data-testid="market-feature-rent">
+        <article data-w-view className="sv-o" onClick={() => (rent === undefined ? browse('rent') : go({ v: 'item', key: rent.key }))} data-testid="market-feature-rent">
           <span className="sv-mk-pill"><W s="marketplace.feature">FOR RENT</W></span>
           {rent === undefined || rent.images[0] === undefined ? <PicturePlace seed="rent" icon="shirt" size={120} big /> : <Pictures item={rent} size={120} />}
           <h3>{rent === undefined ? <>Nothing to rent yet.<br />Be the first to list.</> : rent.title}</h3>
         </article>
-        <article onClick={() => (newest === undefined ? go({ v: 'list' }) : go({ v: 'item', key: newest.key }))} data-testid="market-feature-new">
+        <article data-w-view onClick={() => (newest === undefined ? go({ v: 'list' }) : go({ v: 'item', key: newest.key }))} data-testid="market-feature-new">
           <span className="sv-mk-dot"><W s="marketplace.feature">Just listed</W></span>
           {newest === undefined || newest.images[0] === undefined ? <PicturePlace seed="new" icon="gem" size={120} big /> : <Pictures item={newest} size={120} />}
           <h3>{newest === undefined ? <>Nothing listed yet.</> : newest.title}</h3>
         </article>
-        <article className="sv-w" onClick={() => go({ v: 'list' })}>
+        <article data-w-view className="sv-w" onClick={() => go({ v: 'list' })}>
           <PicturePlace seed="owners" icon="star" size={120} big />
           <span className="sv-mk-dot"><W s="marketplace.feature">For owners</W></span>
           <h3><W s="marketplace.feature">Own something special?</W><br /><W s="marketplace.feature">List it for rent or sale.</W></h3>
@@ -401,12 +405,12 @@ function Home({ live, online, cardOf, go, setMode, setCat }: {
         <div className="sv-mk-vs2"><small><W s="marketplace.split">Shop</W></small><h2><W s="marketplace.split">New from brands and designers.</W></h2><p><W s="marketplace.split">Brand-new products from labels, budding designers and made-to-measure makers.</W></p><Link href="/shop"><W s="marketplace.split">Visit the Shop</W> ↗</Link></div>
       </section>
       <section className="sv-mk-sec">
-        <div className="sv-mk-sh"><h2><W s="marketplace.categories">Browse by category</W></h2><button type="button" onClick={() => browse('all')}><W s="marketplace.categories">All listings</W> →</button></div>
+        <div className="sv-mk-sh"><h2><W s="marketplace.categories">Browse by category</W></h2><button data-w-view type="button" onClick={() => browse('all')}><W s="marketplace.categories">All listings</W> →</button></div>
         <div className="sv-mk-cats" data-testid="market-categories">
           {MARKET_CATEGORIES.map((c) => {
             const n = live.filter((l) => l.category === c.key).length;
             return (
-              <button key={c.key} type="button" onClick={() => browse('all', c.key)} data-category={c.key}>
+              <button data-w-view key={c.key} type="button" onClick={() => browse('all', c.key)} data-category={c.key}>
                 <PicturePlace seed={c.key} icon={c.icon} size={40} />
                 <b>{c.label}</b><small data-testid="market-category-count">{n} listing{n === 1 ? '' : 's'}</small>
               </button>
@@ -415,7 +419,7 @@ function Home({ live, online, cardOf, go, setMode, setCat }: {
         </div>
       </section>
       <section className="sv-mk-sec">
-        <div className="sv-mk-sh"><h2><W s="marketplace.fresh">Fresh on the marketplace</W></h2><button type="button" onClick={() => browse('all')}><W s="marketplace.fresh">See all</W> →</button></div>
+        <div className="sv-mk-sh"><h2><W s="marketplace.fresh">Fresh on the marketplace</W></h2><button data-w-view type="button" onClick={() => browse('all')}><W s="marketplace.fresh">See all</W> →</button></div>
         {live.length === 0 ? <div className="sv-mk-empty" data-testid="market-none">Nothing is listed yet. List the first piece.</div> : <div className="sv-mk-grid">{live.slice(0, 8).map(cardOf)}</div>}
       </section>
       <section className="sv-mk-sec" id="mk-how">
@@ -446,7 +450,7 @@ function Home({ live, online, cardOf, go, setMode, setCat }: {
       </section>
       <section className="sv-mk-band">
         <h2><W s="marketplace.band">Got racks of costumes sitting idle?</W></h2>
-        <button type="button" className="sv-mk-cta" onClick={() => go({ v: 'list' })}><W s="marketplace.band">LIST AN ITEM</W> <span>↘</span></button>
+        <button data-w-view type="button" className="sv-mk-cta" onClick={() => go({ v: 'list' })}><W s="marketplace.band">LIST AN ITEM</W> <span>↘</span></button>
         <p><W s="marketplace.band">Questions?</W> <Link href="/care"><W s="marketplace.band">Ask Support</W></Link></p>
       </section>
     </>
@@ -476,7 +480,7 @@ function Item({ itemKey, rules, payments, all, go, cardOf, onSave, onShare, onCh
   }, [itemKey]);
   useEffect(() => { void load(); }, [load]);
   if (read === null) return <p className="sv-mk-empty" aria-busy="true">Opening the listing…</p>;
-  if (read === 'missing') return <><div className="sv-pd-bc"><a onClick={() => go({ v: 'home' })}><W s="marketplace.item">Marketplace</W></a></div><p className="sv-mk-empty" data-testid="market-missing">That listing is not on the marketplace.</p></>;
+  if (read === 'missing') return <><div className="sv-pd-bc"><a data-w-view onClick={() => go({ v: 'home' })}><W s="marketplace.item">Marketplace</W></a></div><p className="sv-mk-empty" data-testid="market-missing">That listing is not on the marketplace.</p></>;
   const l = read.listing;
   const today = read.today ?? new Date().toISOString().slice(0, 10);
   const base = new Date(`${today}T00:00:00Z`);
@@ -515,7 +519,7 @@ function Item({ itemKey, rules, payments, all, go, cardOf, onSave, onShare, onCh
     <>
       {CHECKER}<hr className="sv-mk-hr" />
       <div className="sv-pd-bc">
-        <a onClick={() => go({ v: 'home' })} role="link" tabIndex={0}><W s="marketplace.item">Marketplace</W></a> › <a onClick={() => go({ v: 'browse' })} role="link" tabIndex={0}>{categoryLabel(l.category)}</a> › <span>{l.title}</span>
+        <a data-w-view onClick={() => go({ v: 'home' })} role="link" tabIndex={0}><W s="marketplace.item">Marketplace</W></a> › <a data-w-view onClick={() => go({ v: 'browse' })} role="link" tabIndex={0}>{categoryLabel(l.category)}</a> › <span>{l.title}</span>
       </div>
       <div className="sv-pd-w" data-testid="market-item" data-item={l.key}>
         <div className="sv-pd-g">
@@ -529,7 +533,7 @@ function Item({ itemKey, rules, payments, all, go, cardOf, onSave, onShare, onCh
           {l.images.length > 1 ? (
             <div className="sv-pd-th">
               {l.images.slice(0, 4).map((im, i) => (
-                <button key={im.id} type="button" className={i === pic ? 'sv-on' : ''} onClick={() => setPic(i)} aria-label={`Photo ${i + 1}`}>
+                <button data-w-view key={im.id} type="button" className={i === pic ? 'sv-on' : ''} onClick={() => setPic(i)} aria-label={`Photo ${i + 1}`}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- a presigned listing photo */}
                   <span className="sv-sh-ph"><img className="sv-sh-pimg" src={im.url} alt="" /></span>
                 </button>
@@ -546,7 +550,7 @@ function Item({ itemKey, rules, payments, all, go, cardOf, onSave, onShare, onCh
           <div className="sv-pd-sl">
             <span className="sv-pd-av">{l.sellerName.slice(0, 1).toUpperCase()}</span>
             <div><b>{l.sellerName}</b><small>{[kind, l.sellerName === l.studio ? null : l.studio].filter((x): x is string => x !== null).join(' · ') || 'Studio on CostumeAI'}</small></div>
-            {l.mine ? null : <button type="button" onClick={() => setAsk('message')} data-testid="market-message"><W s="marketplace.item">Message owner</W></button>}
+            {l.mine ? null : <button data-w-view type="button" onClick={() => setAsk('message')} data-testid="market-message"><W s="marketplace.item">Message owner</W></button>}
           </div>
           <div className="sv-mk-spec">
             <div><small><W s="marketplace.item">Condition</W></small><b>{cond ?? 'Not stated'}</b></div>
@@ -556,8 +560,8 @@ function Item({ itemKey, rules, payments, all, go, cardOf, onSave, onShare, onCh
           </div>
           {l.offer === 'both' ? (
             <div className="sv-mk-seg sv-two">
-              <button type="button" className={tab === 'rent' ? 'sv-on' : ''} onClick={() => setTab('rent')}><W s="marketplace.item">Rent it</W></button>
-              <button type="button" className={tab === 'buy' ? 'sv-on' : ''} onClick={() => setTab('buy')}><W s="marketplace.item">Buy it</W></button>
+              <button data-w-view type="button" className={tab === 'rent' ? 'sv-on' : ''} onClick={() => setTab('rent')}><W s="marketplace.item">Rent it</W></button>
+              <button data-w-view type="button" className={tab === 'buy' ? 'sv-on' : ''} onClick={() => setTab('buy')}><W s="marketplace.item">Buy it</W></button>
             </div>
           ) : null}
           <div className="sv-mk-box" data-testid="market-box">
@@ -565,8 +569,8 @@ function Item({ itemKey, rules, payments, all, go, cardOf, onSave, onShare, onCh
               <>
                 <div className="sv-mk-pr2"><b>{inr(l.offer === 'both' ? l.salePriceMinor ?? l.priceMinor : l.priceMinor)}</b><small><W s="marketplace.item">one-time purchase · as priced by the owner</W></small></div>
                 <div className="sv-mk-act">
-                  {l.mine ? null : <button type="button" className="sv-blk" onClick={() => setAsk(online ? 'pay' : 'buy')} data-testid="market-buy"><W s="marketplace.item">Buy now</W></button>}
-                  {l.mine ? null : <button type="button" className="sv-mint" onClick={() => setAsk('offer')} data-testid="market-offer"><W s="marketplace.item">Make an offer</W></button>}
+                  {l.mine ? null : <button data-w-view type="button" className="sv-blk" onClick={() => setAsk(online ? 'pay' : 'buy')} data-testid="market-buy"><W s="marketplace.item">Buy now</W></button>}
+                  {l.mine ? null : <button data-w-view type="button" className="sv-mint" onClick={() => setAsk('offer')} data-testid="market-offer"><W s="marketplace.item">Make an offer</W></button>}
                   <button type="button" className={`sv-rnd${l.saved ? ' sv-on' : ''}`} aria-label="Save to My Library" onClick={() => onSave(l)}><StudioIcon n="bookmark" s={18} sw={2} /></button>
                 </div>
                 <small className="sv-pd-note" data-testid="market-buy-note">{online
@@ -578,9 +582,9 @@ function Item({ itemKey, rules, payments, all, go, cardOf, onSave, onShare, onCh
                 <div className="sv-mk-pr2"><b>{inr(l.priceMinor)}</b><small>per day · minimum {plural(minDays, 'day')} · {l.depositMinor === null ? 'deposit not set yet' : `deposit ${inr(l.depositMinor)} (refundable)`}</small></div>
                 <div className="sv-mk-cal" data-testid="market-calendar">
                   <div className="sv-mk-ch">
-                    <button type="button" onClick={() => setMonth((m) => Math.max(0, m - 1))} disabled={month <= 0} aria-label="Previous month">‹</button>
+                    <button data-w-view type="button" onClick={() => setMonth((m) => Math.max(0, m - 1))} disabled={month <= 0} aria-label="Previous month">‹</button>
                     <b>{shownMonth.toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</b>
-                    <button type="button" onClick={() => setMonth((m) => Math.min(11, m + 1))} aria-label="Next month">›</button>
+                    <button data-w-view type="button" onClick={() => setMonth((m) => Math.min(11, m + 1))} aria-label="Next month">›</button>
                   </div>
                   <div className="sv-mk-cg">
                     {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <em key={`h${String(i)}`}>{d}</em>)}
@@ -652,7 +656,7 @@ function Item({ itemKey, rules, payments, all, go, cardOf, onSave, onShare, onCh
           ['About this costume', <W s="marketplace.item-tabs">About this costume</W>],
           ['Rental terms', <W s="marketplace.item-tabs">Rental terms</W>],
           ['Seller', <W s="marketplace.item-tabs">Seller</W>],
-        ] as const).map(([t, label], i) => <button key={t} type="button" className={infoTab === i ? 'sv-on' : ''} onClick={() => setInfoTab(i)}>{label}</button>)}</nav>
+        ] as const).map(([t, label], i) => <button data-w-view key={t} type="button" className={infoTab === i ? 'sv-on' : ''} onClick={() => setInfoTab(i)}>{label}</button>)}</nav>
         {infoTab === 0 ? (
           <div>
             <p>{l.description ?? `${l.title}, listed by ${l.sellerName}.`}</p>
@@ -706,9 +710,10 @@ function Ask({ kind, item, onClose }: { kind: 'message' | 'offer' | 'buy'; item:
     say(kind === 'offer' ? 'Offer sent to the owner' : kind === 'buy' ? 'Request to buy sent to the owner' : 'Message sent to the owner');
     onClose();
   };
+  // Make an offer and Buy now are their buttons' texts; "Message the owner" is its own (its button says "Message owner").
   const title = kind === 'offer' ? 'Make an offer' : kind === 'buy' ? 'Buy now' : 'Message the owner';
   return (
-    <Modal title={title} onClose={onClose} foot={<><button type="button" className="sv-g" onClick={onClose}><W s="marketplace.dialog">Cancel</W></button><button type="button" className="sv-p" onClick={() => { void go(); }} data-testid="market-ask-send">{kind === 'offer' ? <W s="marketplace.dialog">Send offer</W> : kind === 'buy' ? <W s="marketplace.dialog">Send request</W> : <W s="marketplace.dialog">Send</W>}</button></>}>
+    <Modal title={title} s={kind === 'message' ? 'marketplace.dialog' : 'marketplace.item'} onClose={onClose} foot={<><button data-w-view type="button" className="sv-g" onClick={onClose}><W s="marketplace.dialog">Cancel</W></button><button type="button" className="sv-p" onClick={() => { void go(); }} data-testid="market-ask-send">{kind === 'offer' ? <W s="marketplace.dialog">Send offer</W> : kind === 'buy' ? <W s="marketplace.dialog">Send request</W> : <W s="marketplace.dialog">Send</W>}</button></>}>
       {kind === 'offer' ? <label>Your offer (₹)<input type="number" min={1} value={offer} onChange={(e) => setOffer(e.currentTarget.value)} data-testid="market-offer-amount" /></label> : null}
       {kind === 'buy' ? <p>Your request goes to {item.sellerName}, who replies to arrange payment and delivery. No payment is taken on CostumeAI yet.</p> : null}
       <label>{kind === 'message' ? 'Your message' : 'Message'}
@@ -737,7 +742,7 @@ function BuyOnline({ item, onClose, onPaid }: { item: MarketItem; onClose: () =>
     await onPaid();
   };
   return (
-    <Modal title="Buy now" onClose={onClose} foot={<><button type="button" className="sv-g" onClick={onClose} disabled={busy}><W s="marketplace.dialog">Cancel</W></button><button type="button" className="sv-p" disabled={busy} onClick={() => { void pay(); }} data-testid="market-pay-go">{busy ? 'Working…' : `Pay ${inr(item.offer === 'both' ? item.salePriceMinor ?? item.priceMinor : item.priceMinor)}`}</button></>}>
+    <Modal title="Buy now" s="marketplace.item" onClose={onClose} foot={<><button data-w-view type="button" className="sv-g" onClick={onClose} disabled={busy}><W s="marketplace.dialog">Cancel</W></button><button type="button" className="sv-p" disabled={busy} onClick={() => { void pay(); }} data-testid="market-pay-go">{busy ? 'Working…' : `Pay ${inr(item.offer === 'both' ? item.salePriceMinor ?? item.priceMinor : item.priceMinor)}`}</button></>}>
       <p>You pay CostumeAI through Razorpay; CostumeAI pays {item.sellerName}, who arranges delivery.</p>
       <label>Deliver to<textarea rows={2} maxLength={500} value={deliverTo} onChange={(e) => setDeliverTo(e.currentTarget.value)} data-testid="market-pay-address" /></label>
       <label>Phone (for the delivery)<input maxLength={30} value={phone} onChange={(e) => setPhone(e.currentTarget.value)} data-testid="market-pay-phone" /></label>
@@ -761,14 +766,14 @@ function Mine({ items, payments, onClose, onOpen, onList }: { items: MarketItem[
     await load();
   };
   return (
-    <Modal title="My listings" onClose={onClose}>
+    <Modal title="My listings" s="marketplace.nav" onClose={onClose}>
       <div data-testid="market-mine-list">
         <p className="sv-pd-note"><Link href="/marketplace?tab=studio" data-testid="market-studio-view"><W s="marketplace.mine">Publishing, enquiries and drafts</W></Link> <W s="marketplace.mine">are in your studio view.</W></p>
-        {mine.length === 0 ? <p>You have no listings yet. Tap <b><W s="marketplace.nav">List an item</W></b> to add your first one. <button type="button" className="sv-g" onClick={onList}><W s="marketplace.nav">List an item</W></button></p> : (
+        {mine.length === 0 ? <p>You have no listings yet. Tap <b><W s="marketplace.nav">List an item</W></b> to add your first one. <button data-w-view type="button" className="sv-g" onClick={onList}><W s="marketplace.nav">List an item</W></button></p> : (
           <ul className="sv-mk-tl">
             {mine.map((m) => (
               <li key={m.key} data-item={m.key}>
-                <a onClick={() => onOpen(m.key)} role="link" tabIndex={0}>{m.title}</a> · {m.status === 'listed' ? (m.review === 'pending' ? 'waiting for review' : m.review === 'rejected' ? 'not approved' : 'live') : m.status}
+                <a data-w-view onClick={() => onOpen(m.key)} role="link" tabIndex={0}>{m.title}</a> · {m.status === 'listed' ? (m.review === 'pending' ? 'waiting for review' : m.review === 'rejected' ? 'not approved' : 'live') : m.status}
               </li>
             ))}
           </ul>
@@ -868,7 +873,7 @@ function ListForm({ onCancel, onDone }: { onCancel: () => void; onDone: (title: 
               <div className="sv-full"><label>What do you want to do?</label>
                 <div className="sv-mk-seg">
                   {([['rent', 'Rent out'], ['sell', 'Sell'], ['both', 'Both']] as const).map(([k, label]) => (
-                    <button key={k} type="button" className={mode === k ? 'sv-on' : ''} aria-pressed={mode === k} onClick={() => setMode(k)} data-testid={`market-form-mode-${k}`}>{label}</button>
+                    <button data-w-view key={k} type="button" className={mode === k ? 'sv-on' : ''} aria-pressed={mode === k} onClick={() => setMode(k)} data-testid={`market-form-mode-${k}`}>{label}</button>
                   ))}
                 </div>
               </div>
@@ -914,7 +919,7 @@ function ListForm({ onCancel, onDone }: { onCancel: () => void; onDone: (title: 
               <label className="sv-full sv-mk-ag"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.currentTarget.checked)} data-testid="market-form-agree" /> I own this item and agree to the rental and selling terms.</label>
             </div>
             <div className="sv-mk-fa">
-              <button type="button" className="sv-g" onClick={onCancel}><W s="marketplace.list">Cancel</W></button>
+              <button data-w-view type="button" className="sv-g" onClick={onCancel}><W s="marketplace.list">Cancel</W></button>
               <button type="submit" className="sv-mk-cta sv-sm" disabled={busy} data-testid="market-form-submit"><W s="marketplace.list">LIST IT</W> <span>↘</span></button>
             </div>
             <small className="sv-mk-err" role="alert" data-testid="market-form-error">{error ?? ''}</small>

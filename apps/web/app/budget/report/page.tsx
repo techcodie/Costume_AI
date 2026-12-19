@@ -14,7 +14,7 @@
 import { notFound } from 'next/navigation';
 
 import { PrintButton } from '../../../components/hb/PrintButton';
-import { sceneLabel } from '../../../lib/entities';
+import { printsAnySceneNumber, sceneLabel } from '../../../lib/entities';
 import { inr, monthLabel } from '../../../lib/hb';
 import { CATEGORY_LABEL, HEADS, MISC_CATEGORIES, PRICE_TIERS, STANDING_LABEL, type Workspace } from '../../../lib/budget-workspace';
 import { apiFetch, readSession } from '../../../lib/proxy';
@@ -43,9 +43,11 @@ export default async function BudgetReport({ searchParams }: { searchParams: Pro
   const over = target !== null && t.totalMinor > target;
   const tier = PRICE_TIERS.find(([k]) => k === (ws.settings.priceTier ?? 'standard'))?.[1] ?? 'Standard';
   const today = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+  /* ws.scenes is the script's whole breakdown, so the script-level flag is read from it. */
+  const numbered = printsAnySceneNumber(ws.scenes);
   const sc = (k: string): string => {
     const s = ws.scenes.find((x) => x.key === k);
-    return s === undefined ? '?' : sceneLabel({ displayNumber: s.displayNumber, index: s.index });
+    return s === undefined ? '?' : sceneLabel({ displayNumber: s.displayNumber, index: s.index }, numbered);
   };
   const kpis: [string, string][] = [
     ['Target', target === null ? 'Not set' : i(target)], ['Projected', i(t.totalMinor)],

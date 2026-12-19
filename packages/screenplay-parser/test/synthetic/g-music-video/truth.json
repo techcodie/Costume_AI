@@ -1,0 +1,17 @@
+{
+  "id": "g-music-video",
+  "kind": "music video script (segment sheet), word-processor layout",
+  "screenplay": false,
+  "formats": ["txt", "pdf"],
+  "notes": "NOT A SCREENPLAY. A music-video segment sheet as a video director's office writes it in a word processor: flush-left, one SEGMENT n - <section> (<timecode>) - <PERFORMANCE|NARRATIVE> header per segment, a Location: line, an On screen: line naming who appears, wardrobe in the description, lyrics in quotes, and two spoken lines written inline as NAME (spoken): text. There are no sluglines and no cue/dialogue blocks. A costume designer still expects seven segments with who appears in each — so here 'speakers' holds the people the On screen: line names (groups as printed without the count), and 'number' the segment number. Segment 6 has one person and no lyrics speaker; segment 5 has no lyrics at all.",
+  "scenes": [
+    { "heading": "INTRO (0:00 - 0:18) - NARRATIVE", "number": "1", "speakers": ["JAY", "KAIRA"] },
+    { "heading": "VERSE 1 (0:18 - 0:52) - PERFORMANCE", "number": "2", "speakers": ["KAIRA", "BAND"] },
+    { "heading": "PRE-CHORUS (0:52 - 1:10) - NARRATIVE", "number": "3", "speakers": ["JAY", "CHAIWALA"] },
+    { "heading": "CHORUS (1:10 - 1:48) - PERFORMANCE / DANCE", "number": "4", "speakers": ["KAIRA", "DANCERS", "BAND"] },
+    { "heading": "VERSE 2 (1:48 - 2:30) - NARRATIVE", "number": "5", "speakers": ["KAIRA", "JAY"] },
+    { "heading": "BRIDGE (2:30 - 2:52) - PERFORMANCE", "number": "6", "speakers": ["KAIRA"] },
+    { "heading": "FINAL CHORUS AND OUTRO (2:52 - 3:24) - NARRATIVE + PERFORMANCE", "number": "7", "speakers": ["KAIRA", "JAY", "DANCERS", "BAND"] }
+  ],
+  "characters": ["JAY", "KAIRA", "BAND", "CHAIWALA", "DANCERS"]
+}

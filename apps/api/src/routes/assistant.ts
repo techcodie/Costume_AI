@@ -1,0 +1,481 @@
+/**
+ * SIR'S COSTUME ASSISTANT, VERSION 1 (design/uploads/assistant-v1-19-dec.html; 0232) — the routes of
+ * assistant/contract.ts, which lists them all.
+ *
+ * The chat corner, for anyone (no session — routes/auth.ts isPublicAuthPath):
+ *
+ *   GET  /v1/assistant/config?path=   what the corner shows before the first question, on that page
+ *   POST /v1/assistant/chat           one question, with the customer's file if they attached one
+ *
+ * The config says on only while the admin's switch is on AND the first project's library, which the corner answers
+ * from, has a searched item (assistant/config.ts); the chat refuses (403) in both cases the config says off.
+ *
+ * His admin tabs, under /v1/admin/cms/assistant (app.ts refuses every /v1/admin route to anyone who is not a
+ * platform administrator, and a team member without the Assistant section; each function checks the role again).
+ *
+ * An answer is passages from the library, found by the engine (assistant/engine.ts) and quoted with their source;
+ * no model writes a word of it. A customer's file is read for their one question and never kept.
+ *
+ * The admin's `projectId` is read from the BODY only: the web's admin proxy adds `?projectId=` (a production) to
+ * every call it forwards, which is not an assistant project.
+ */
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type postgres from 'postgres';
+
+import { isUuid, type DeferredReply, type OrgRouteWrapper } from '../app.js';
+import { LoginThrottle, type ThrottleConfig } from '../auth/throttle.js';
+import { configOf, stockedOf, type ConfigSnapshot } from '../assistant/config.js';
+import type { AssistantLane, AssistantMenu, AssistantPage, AssistantReply, AssistantTryReply } from '../assistant/contract.js';
+import { ask, fill, laneFor, menuWord, pageFor, split, toReply, toTrace, type EngineItem, type EngineLane, type EnginePage, type Outcome } from '../assistant/engine.js';
+import {
+  ExtractTimeout, FILE_BODY_LIMIT, FILE_MAX_BYTES, KIND_OF, NOTE_MAX_CHARS, PASSAGES_MAX, TEXT_MAX_CHARS, TOO_LONG, TOO_SLOW, clean, decodeFile, readFile,
+} from '../assistant/files.js';
+import { guideNotes } from '../assistant/guides.js';
+import type { OrgTx } from '../org-context.js';
+import { notePictures, replyMedia } from './assistant-media.js';
+import { cms, isReply } from './cms.js';
+
+/** Everything the engine reads, in one statement (app.assistant_snapshot); `stocked` is ConfigSnapshot's. */
+interface Snapshot extends ConfigSnapshot {
+  projects: { id: string; name: string; position: number }[];
+  /** The project asked for, or the first; null for an id that is not a project. */
+  projectId: string | null;
+  /** The project's searchable items, newest first; `pages` a PDF's page for each passage, null for any other item. */
+  items: { id: string; projectId: string; title: string; places: string[]; passages: string[]; pages: number[] | null }[];
+}
+type SnapshotRow = { v: Snapshot | null };
+
+function snapshotOf(row: SnapshotRow | undefined): Snapshot {
+  // 0232 seeds the one settings row and its CHECK refuses a second; nothing removes it.
+  if (row === undefined || row.v === null) throw new Error('impossible: the assistant has no settings row');
+  stockedOf(row.v);
+  return row.v;
+}
+
+const QUESTION_MAX = 1000;
+/** Every question asked on the site, across all visitors: the bound that holds even when no client can be told apart. */
+const CHAT_PER_MINUTE = 240;
+/** Customers' files read, across all visitors: a PDF can take seconds to read, a question takes milliseconds. */
+const FILES_PER_MINUTE = 30;
+
+const BUSY = (s: number): string => `The assistant is answering a lot of questions just now. Ask again in ${s} second${s === 1 ? '' : 's'}.`;
+const BAD_FILE = 'The file could not be read as it was sent. Choose it again.';
+/**
+ * The switch is on and nothing in the library is searched. The corner's config says off then (assistant/config.ts),
+ * so the corner never asks; a question that comes anyway is refused in the same words for everyone, rather than
+ * answered "I could not find this in our material", which would read as a search of material that is not there.
+ */
+const UNSTOCKED = 'The assistant has nothing in its library to answer from yet.';
+const CHAT_TOO_LONG = `This file has more text than one question can read (${TEXT_MAX_CHARS.toLocaleString('en-GB')} characters, or ${PASSAGES_MAX.toLocaleString('en-GB')} passages). Attach a shorter file.`;
+
+const obj = (b: unknown): Record<string, unknown> => (typeof b === 'object' && b !== null && !Array.isArray(b) ? b as Record<string, unknown> : {});
+const text = (v: unknown, max: number): string | null => (typeof v === 'string' && v.length <= max ? v : null);
+const texts = (v: unknown, maxItems: number, maxEach: number): string[] | null => {
+  if (!Array.isArray(v) || v.length > maxItems) return null;
+  const out: string[] = [];
+  for (const x of v as unknown[]) {
+    if (typeof x !== 'string' || x.length > maxEach) return null;
+    out.push(x);
+  }
+  return out;
+};
+/** An id from the path or the body, lowercased; null when it is not one. */
+const idOf = (v: unknown): string | null => (typeof v === 'string' && isUuid(v) ? v.toLowerCase() : null);
+
+/** A question as the contract sends it, or the sentence that says what is wrong with it. */
+interface Asked { question: string; laneId: string | undefined; path: string; projectId: string | null; file: unknown }
+function readAsk(raw: unknown): Asked | { status: number; error: string } {
+  const b = obj(raw);
+  const q = typeof b['question'] === 'string' ? b['question'].trim() : '';
+  if (q === '') return { status: 400, error: 'Type a question first.' };
+  if (q.length > QUESTION_MAX) return { status: 400, error: 'A question is 1,000 characters at most.' };
+  // An empty id is no choice made: the first lane, the first project.
+  const lane = b['laneId'] === '' ? undefined : b['laneId'];
+  const project = b['projectId'] === '' ? undefined : b['projectId'];
+  if (lane !== undefined && lane !== null && typeof lane !== 'string') return { status: 400, error: 'Pick a lane.' };
+  if (project !== undefined && project !== null && typeof project !== 'string') return { status: 400, error: 'Pick a project.' };
+  // An id that is not an id names no lane or project: the same 404 as one that has gone.
+  if (typeof project === 'string' && idOf(project) === null) return { status: 404, error: 'There is no such project.' };
+  const path = typeof b['path'] === 'string' && b['path'].length <= 2000 ? b['path'] : '/';
+  return {
+    question: q,
+    laneId: typeof lane === 'string' ? lane.toLowerCase() : undefined,
+    path,
+    projectId: typeof project === 'string' ? idOf(project) : null,
+    file: b['file'] ?? undefined,
+  };
+}
+
+type Answered =
+  | { ok: true; outcome: Outcome; reply: AssistantReply; lane: EngineLane; page: EnginePage | null }
+  | { ok: false; status: number; error: string; retryAfter?: number };
+
+/**
+ * One question against one snapshot: sir's `send`. A customer's file is read here and searched with the library
+ * for this question only (its source is "Your file: <name>", with no item id); nothing of it is stored.
+ */
+async function answer(s: Snapshot, a: Asked, fileGate: LoginThrottle | null): Promise<Answered> {
+  if (s.projectId === null) return { ok: false, status: 404, error: 'There is no such project.' };
+  const lane = laneFor(a.laneId, s.lanes);
+  if (lane === null) {
+    // 0232 refuses to remove the last lane, so with none asked for there is always a first one.
+    if (a.laneId === undefined) throw new Error('impossible: the assistant has no lane');
+    return { ok: false, status: 404, error: 'There is no such lane.' };
+  }
+  const page = pageFor(a.path, s.pages);
+  const bot = s.settings.bot;
+  const menu = menuWord(page, s.menus);
+  let attached: EngineItem | null = null;
+  let file: AssistantReply['file'] = null;
+  if (a.file !== undefined) {
+    // Sir's tab 06: the customer's limit, never over his 5 MB.
+    const d = decodeFile(a.file, Math.min(FILE_MAX_BYTES, s.settings.maxFileMB * 1024 * 1024));
+    if (!d.ok && d.why === 'shape') return { ok: false, status: 400, error: BAD_FILE };
+    if (!d.ok) {
+      file = {
+        name: d.name ?? '', read: 'refused',
+        reason: d.why === 'type' ? fill(s.messages.fileType, bot, menu) : `${fill(s.messages.fileSize, bot, menu)} The limit is ${s.settings.maxFileMB} MB.`,
+      };
+    } else {
+      if (fileGate !== null) {
+        const gate = fileGate.check(null, Date.now());
+        if (!gate.ok) return { ok: false, status: 429, error: BUSY(gate.retryAfterSeconds), retryAfter: gate.retryAfterSeconds };
+      }
+      let read: Awaited<ReturnType<typeof readFile>>;
+      try {
+        read = await readFile(d.file);
+      } catch (error) {
+        if (!(error instanceof ExtractTimeout)) throw error;
+        read = { status: 'unreadable', text: '', passages: [], pages: null, cleaned: null, reason: TOO_SLOW };
+      }
+      if (read === 'tooLong') {
+        file = { name: d.file.name, read: 'refused', reason: CHAT_TOO_LONG };
+      } else if (read.status === 'indexed') {
+        attached = { id: null, projectId: null, title: `Your file: ${d.file.name}`, places: ['all'], passages: read.passages, pages: read.pages };
+        file = { name: d.file.name, read: 'text', reason: null };
+      } else {
+        file = { name: d.file.name, read: read.status, reason: read.reason };
+      }
+    }
+  }
+  const outcome = ask({
+    question: a.question, menus: s.menus, topicWords: s.settings.topicWords, lane, page, projectId: s.projectId, library: s.items, attached,
+  });
+  return { ok: true, outcome, reply: toReply(outcome, s.messages, bot, menu, file), lane, page };
+}
+
+/**
+ * A CMS call (cms.ts `cms`: the audit row's IP, then 403/404/400 from the database's refusals), and the two
+ * refusals that mean "not now" rather than "not allowed": 55000 is the functions' own (the last lane, a project
+ * with items, a page address already used), 23505 a duplicate two admins raced to.
+ */
+async function call<T>(tx: OrgTx, request: FastifyRequest, reply: DeferredReply, run: (sp: OrgTx) => Promise<T>): Promise<T | DeferredReply> {
+  try {
+    return await cms(tx, request, reply, run);
+  } catch (error) {
+    const e = error as { code?: string; message?: string };
+    if (e.code === '55000') return reply.code(409).send({ error: e.message ?? 'That cannot be done just now.' });
+    if (e.code === '23505') return reply.code(409).send({ error: 'Something with that name or address is already there. Reload the page and look again.' });
+    throw error;
+  }
+}
+
+/** The jsonb a function answers, through `call`. */
+async function callJson<T>(tx: OrgTx, request: FastifyRequest, reply: DeferredReply, run: (sp: OrgTx) => Promise<{ v: T }[]>): Promise<T | DeferredReply> {
+  return call(tx, request, reply, async (sp) => {
+    const [row] = await run(sp);
+    if (row === undefined) throw new Error('impossible: a select of one function returned no row');
+    return row.v;
+  });
+}
+
+export function registerAssistant(app: FastifyInstance, orgRoute: OrgRouteWrapper, sql: postgres.Sql, options: { throttle: ThrottleConfig }): void {
+  /*
+   * The public chat's limits. IN-PROCESS, as the login's are (auth/throttle.ts says why). Global only, on purpose:
+   * a per-address limit tight enough to matter would refuse an office behind one address, and every e2e worker
+   * shares one too. The key is null so LoginThrottle applies its cap across every source and nothing per source.
+   */
+  const chatGate = new LoginThrottle(options.throttle, CHAT_PER_MINUTE);
+  const fileGate = new LoginThrottle(options.throttle, FILES_PER_MINUTE);
+
+  /* ── the chat corner, for anyone ── */
+
+  app.get('/v1/assistant/config', async (request, reply) => {
+    const q = obj(request.query);
+    const path = typeof q['path'] === 'string' && q['path'].length <= 2000 ? q['path'] : '/';
+    const [row] = await sql<SnapshotRow[]>`select app.assistant_snapshot(${null}::uuid, false) as v`;
+    return reply.header('cache-control', 'no-store').send(configOf(snapshotOf(row), path));
+  });
+
+  app.post('/v1/assistant/chat', { bodyLimit: FILE_BODY_LIMIT }, async (request, reply) => {
+    const gate = chatGate.check(null, Date.now());
+    if (!gate.ok) return reply.code(429).header('retry-after', String(gate.retryAfterSeconds)).send({ error: BUSY(gate.retryAfterSeconds) });
+    const a = readAsk(request.body);
+    if ('error' in a) return reply.code(a.status).send({ error: a.error });
+    const [row] = await sql<SnapshotRow[]>`select app.assistant_snapshot(${a.projectId}::uuid, true) as v`;
+    const s = snapshotOf(row);
+    if (!s.settings.onSite) return reply.code(403).send({ error: 'The assistant is switched off on this site.' });
+    // `stocked` is about the project read; an id that names no project is answer()'s 404, as before, not this.
+    if (s.projectId !== null && !s.stocked) return reply.code(403).send({ error: UNSTOCKED });
+    const r = await answer(s, a, fileGate);
+    if (!r.ok) {
+      if (r.retryAfter !== undefined) reply.header('retry-after', String(r.retryAfter));
+      return reply.code(r.status).send({ error: r.error });
+    }
+    // Never a trace: how the answer was found is for the admin's Try it panel only. With it, the words Talk says when
+    // it was asked by voice, and the quoted notes' pictures (routes/assistant-media.ts).
+    const media = await replyMedia(r.reply, {
+      talk: obj(request.body)['talk'] === true,
+      read: (ids) => notePictures(sql, ids),
+      missing: (err) => request.log.warn({ err }, 'assistant reply sent without its pictures'),
+    });
+    return reply.header('cache-control', 'no-store').send({ ...r.reply, ...media });
+  });
+
+  /* ── his admin tabs ── */
+
+  const base = '/v1/admin/cms/assistant';
+
+  app.get(base, orgRoute(async ({ tx, request, reply }) => callJson<unknown>(tx, request, reply, (sp) => sp`select app.cms_assistant() as v`)));
+
+  // Tab 07 Try it: the customer's chat, as it would answer, with how it found the answer. Works with the assistant off the site.
+  app.post(`${base}/try`, { bodyLimit: FILE_BODY_LIMIT }, orgRoute(async ({ tx, request, reply }) => {
+    const a = readAsk(request.body);
+    if ('error' in a) return reply.code(a.status).send({ error: a.error });
+    const s = await call(tx, request, reply, async (sp) => {
+      await sp`select app.require_cms('Content')`;
+      return snapshotOf((await sp<SnapshotRow[]>`select app.assistant_snapshot(${a.projectId}::uuid, true) as v`)[0]);
+    });
+    if (isReply(s)) return s;
+    const r = await answer(s, a, null);
+    if (!r.ok) return reply.code(r.status).send({ error: r.error });
+    const tried: AssistantTryReply = { ...r.reply, trace: toTrace(r.outcome, r.lane, r.page, s.menus) };
+    // As a customer would get it: with the quoted notes' pictures (routes/assistant-media.ts). Read in his own
+    // transaction, not a second connection, inside a savepoint so a failure leaves the transaction whole.
+    const media = await replyMedia(r.reply, {
+      talk: false,
+      read: (ids) => tx.savepoint((sp) => notePictures(sp, ids)),
+      missing: (err) => request.log.warn({ err }, 'assistant Try it answer sent without its pictures'),
+    });
+    return { ...tried, ...media };
+  }));
+
+  // Tab 06 Basics with tab 05's lines, saved together.
+  app.put(`${base}/settings`, orgRoute(async ({ tx, request, reply }) => {
+    const b = obj(request.body);
+    const st = obj(b['settings']);
+    const m = b['messages'];
+    const bot = text(st['bot'], 200), contact = text(st['contactHref'], 2000), topic = text(st['topicWords'], 5000);
+    const idle = st['idleSeconds'], maxMB = st['maxFileMB'], onSite = st['onSite'];
+    if (bot === null || contact === null || topic === null || typeof onSite !== 'boolean' || typeof m !== 'object' || m === null || Array.isArray(m)) {
+      return reply.code(400).send({ error: 'Send the settings and every message.' });
+    }
+    if (typeof idle !== 'number' || !Number.isInteger(idle)) return reply.code(400).send({ error: 'Seconds of silence is a whole number from 3 to 600.' });
+    if (typeof maxMB !== 'number' || !Number.isInteger(maxMB)) return reply.code(400).send({ error: 'The largest customer file is a whole number of MB from 1 to 5.' });
+    if (!Object.values(m as Record<string, unknown>).every((v) => typeof v === 'string')) return reply.code(400).send({ error: 'Every message is words.' });
+    const done = await call(tx, request, reply, (sp) => sp`select app.cms_assistant_settings_save(${bot}::text, ${idle}::integer, ${contact}::text,
+      ${maxMB}::integer, ${topic}::text, ${onSite}::boolean, ${JSON.stringify(m)}::text::jsonb)`);
+    return isReply(done) ? done : { ok: true };
+  }));
+
+  /* tab 03 Menus */
+  const menuIn = (raw: unknown): { path: string; keywords: string; href: string } | null => {
+    const b = obj(raw);
+    const path = text(b['path'], 2000), keywords = text(b['keywords'], 5000), href = text(b['href'], 2000);
+    return path === null || keywords === null || href === null ? null : { path, keywords, href };
+  };
+  const MENU_SHAPE = 'Send the menu path, its keywords and its link.';
+
+  app.post(`${base}/menus`, orgRoute(async ({ tx, request, reply }) => {
+    const v = menuIn(request.body);
+    if (v === null) return reply.code(400).send({ error: MENU_SHAPE });
+    const done = await callJson<AssistantMenu>(tx, request, reply, (sp) => sp`select app.cms_assistant_menu_save(${null}::uuid, ${v.path}::text, ${v.keywords}::text, ${v.href}::text) as v`);
+    return isReply(done) ? done : reply.code(201).send(done);
+  }));
+
+  app.put(`${base}/menus/:id`, orgRoute(async ({ tx, request, reply }) => {
+    const id = idOf((request.params as { id: string }).id);
+    if (id === null) return reply.code(404).send({ error: 'There is no such menu.' });
+    const v = menuIn(request.body);
+    if (v === null) return reply.code(400).send({ error: MENU_SHAPE });
+    return callJson<AssistantMenu>(tx, request, reply, (sp) => sp`select app.cms_assistant_menu_save(${id}::uuid, ${v.path}::text, ${v.keywords}::text, ${v.href}::text) as v`);
+  }));
+
+  // Also taken off every item, lane and page that named it (the function does all three).
+  app.delete(`${base}/menus/:id`, orgRoute(async ({ tx, request, reply }) => {
+    const id = idOf((request.params as { id: string }).id);
+    if (id === null) return reply.code(404).send({ error: 'There is no such menu.' });
+    const done = await call(tx, request, reply, (sp) => sp`select app.cms_assistant_menu_delete(${id}::uuid)`);
+    return isReply(done) ? done : { removed: true };
+  }));
+
+  /* tab 01's lanes */
+  const laneIn = (raw: unknown): { name: string; everything: boolean; menuIds: string[] } | null => {
+    const b = obj(raw);
+    const name = text(b['name'], 200), menuIds = texts(b['menuIds'] ?? [], 500, 100);
+    return name === null || typeof b['everything'] !== 'boolean' || menuIds === null ? null : { name, everything: b['everything'], menuIds };
+  };
+  const LANE_SHAPE = 'Send the lane name, whether it reads everything, and its menus.';
+
+  app.post(`${base}/lanes`, orgRoute(async ({ tx, request, reply }) => {
+    const v = laneIn(request.body);
+    if (v === null) return reply.code(400).send({ error: LANE_SHAPE });
+    const done = await callJson<AssistantLane>(tx, request, reply, (sp) => sp`select app.cms_assistant_lane_save(${null}::uuid, ${v.name}::text, ${v.everything}::boolean, ${sp.array(v.menuIds)}::text[]) as v`);
+    return isReply(done) ? done : reply.code(201).send(done);
+  }));
+
+  app.put(`${base}/lanes/:id`, orgRoute(async ({ tx, request, reply }) => {
+    const id = idOf((request.params as { id: string }).id);
+    if (id === null) return reply.code(404).send({ error: 'There is no such lane.' });
+    const v = laneIn(request.body);
+    if (v === null) return reply.code(400).send({ error: LANE_SHAPE });
+    return callJson<AssistantLane>(tx, request, reply, (sp) => sp`select app.cms_assistant_lane_save(${id}::uuid, ${v.name}::text, ${v.everything}::boolean, ${sp.array(v.menuIds)}::text[]) as v`);
+  }));
+
+  app.delete(`${base}/lanes/:id`, orgRoute(async ({ tx, request, reply }) => {
+    const id = idOf((request.params as { id: string }).id);
+    if (id === null) return reply.code(404).send({ error: 'There is no such lane.' });
+    const done = await call(tx, request, reply, (sp) => sp`select app.cms_assistant_lane_delete(${id}::uuid)`);
+    return isReply(done) ? done : { removed: true };
+  }));
+
+  /* tab 04 Pages */
+  const pageIn = (raw: unknown): { name: string; match: string; menuId: string | null; opening: string; quick: string[] } | 'menu' | null => {
+    const b = obj(raw);
+    const name = text(b['name'], 200), match = text(b['match'], 2000), opening = text(b['opening'], 5000), quick = texts(b['quick'] ?? [], 50, 1000);
+    if (name === null || match === null || opening === null || quick === null) return null;
+    const menu = b['menuId'];
+    if (menu === null || menu === undefined || menu === '') return { name, match, menuId: null, opening, quick };
+    const menuId = idOf(menu);
+    return menuId === null ? 'menu' : { name, match, menuId, opening, quick };
+  };
+  const PAGE_SHAPE = 'Send the page name, its address, its menu, the opening line and the quick questions.';
+  const PAGE_MENU = 'That menu is no longer there. Reload the page and pick again.';
+
+  app.post(`${base}/pages`, orgRoute(async ({ tx, request, reply }) => {
+    const v = pageIn(request.body);
+    if (v === null) return reply.code(400).send({ error: PAGE_SHAPE });
+    if (v === 'menu') return reply.code(404).send({ error: PAGE_MENU });
+    const done = await callJson<AssistantPage>(tx, request, reply, (sp) => sp`select app.cms_assistant_page_save(${null}::uuid, ${v.name}::text, ${v.match}::text,
+      ${v.menuId}::uuid, ${v.opening}::text, ${sp.array(v.quick)}::text[]) as v`);
+    return isReply(done) ? done : reply.code(201).send(done);
+  }));
+
+  app.put(`${base}/pages/:id`, orgRoute(async ({ tx, request, reply }) => {
+    const id = idOf((request.params as { id: string }).id);
+    if (id === null) return reply.code(404).send({ error: 'There is no such page.' });
+    const v = pageIn(request.body);
+    if (v === null) return reply.code(400).send({ error: PAGE_SHAPE });
+    if (v === 'menu') return reply.code(404).send({ error: PAGE_MENU });
+    return callJson<AssistantPage>(tx, request, reply, (sp) => sp`select app.cms_assistant_page_save(${id}::uuid, ${v.name}::text, ${v.match}::text,
+      ${v.menuId}::uuid, ${v.opening}::text, ${sp.array(v.quick)}::text[]) as v`);
+  }));
+
+  app.delete(`${base}/pages/:id`, orgRoute(async ({ tx, request, reply }) => {
+    const id = idOf((request.params as { id: string }).id);
+    if (id === null) return reply.code(404).send({ error: 'There is no such page.' });
+    const done = await call(tx, request, reply, (sp) => sp`select app.cms_assistant_page_delete(${id}::uuid)`);
+    return isReply(done) ? done : { removed: true };
+  }));
+
+  /* tab 02's projects */
+  app.post(`${base}/projects`, orgRoute(async ({ tx, request, reply }) => {
+    const name = text(obj(request.body)['name'], 500);
+    if (name === null) return reply.code(400).send({ error: 'Type a project name, 80 characters at most.' });
+    const done = await callJson<unknown>(tx, request, reply, (sp) => sp`select app.cms_assistant_project_add(${name}::text) as v`);
+    return isReply(done) ? done : reply.code(201).send(done);
+  }));
+
+  app.delete(`${base}/projects/:id`, orgRoute(async ({ tx, request, reply }) => {
+    const id = idOf((request.params as { id: string }).id);
+    if (id === null) return reply.code(404).send({ error: 'There is no such project.' });
+    const done = await call(tx, request, reply, (sp) => sp`select app.cms_assistant_project_delete(${id}::uuid)`);
+    return isReply(done) ? done : { removed: true };
+  }));
+
+  /* tab 02 Add data */
+  const PLACES = 'Tick at least one place first.';
+
+  // A note: his "Add note". With no title, the first 40 characters of the text are its title, as his file names it.
+  app.post(`${base}/items`, orgRoute(async ({ tx, request, reply }) => {
+    const b = obj(request.body);
+    const projectId = idOf(b['projectId']);
+    if (projectId === null) return reply.code(404).send({ error: 'There is no such project.' });
+    const places = texts(b['places'], 500, 100);
+    if (places === null) return reply.code(400).send({ error: PLACES });
+    const raw = text(b['text'], NOTE_MAX_CHARS);
+    if (raw === null) return reply.code(400).send({ error: 'A note is 20,000 characters at most.' });
+    const body = clean(raw).trim();
+    if (body === '') return reply.code(400).send({ error: 'Write the note first.' });
+    const given = typeof b['title'] === 'string' ? b['title'].trim() : '';
+    const flat = body.replace(/\s+/g, ' ');
+    const title = given !== '' ? given : `${flat.slice(0, 40)}${flat.length > 40 ? '…' : ''}`;
+    const passages = split(body);
+    const done = await callJson<unknown>(tx, request, reply, (sp) => sp`select app.cms_assistant_item_add(${projectId}::uuid, ${title}::text, ${'note'}::text,
+      ${sp.array(places)}::text[], ${passages.length > 0 ? 'indexed' : 'no_text'}::text, ${Buffer.byteLength(body, 'utf8')}::integer,
+      ${passages.length > 0 ? body : ''}::text, ${sp.array(passages)}::text[], ${null}::integer[], ${null}::integer, ${null}::integer) as v`);
+    return isReply(done) ? done : reply.code(201).send(done);
+  }));
+
+  // A file: PDF, Word or .txt, up to 5 MB, read here; one that cannot be read is kept with that status and no text. A PDF's
+  // passages go with their pages, and a read file with what was left out of it (files.ts readFile).
+  app.post(`${base}/items/file`, { bodyLimit: FILE_BODY_LIMIT }, orgRoute(async ({ tx, request, reply }) => {
+    const b = obj(request.body);
+    const projectId = idOf(b['projectId']);
+    if (projectId === null) return reply.code(404).send({ error: 'There is no such project.' });
+    const places = texts(b['places'], 500, 100);
+    if (places === null) return reply.code(400).send({ error: PLACES });
+    const d = decodeFile(b['file'], FILE_MAX_BYTES);
+    if (!d.ok) {
+      if (d.why === 'type') return reply.code(400).send({ error: `${d.name ?? 'That file'}: only PDF, Word (.doc, .docx) or .txt files can be added.` });
+      if (d.why === 'size') return reply.code(400).send({ error: `${d.name ?? 'That file'} is over 5 MB.` });
+      return reply.code(400).send({ error: BAD_FILE });
+    }
+    let read: Awaited<ReturnType<typeof readFile>>;
+    try {
+      read = await readFile(d.file);
+    } catch (error) {
+      if (!(error instanceof ExtractTimeout)) throw error;
+      return reply.code(422).send({ error: `${TOO_SLOW} Nothing was kept.` });
+    }
+    if (read === 'tooLong') return reply.code(422).send({ error: TOO_LONG });
+    const r = read;
+    const done = await callJson<unknown>(tx, request, reply, (sp) => sp`select app.cms_assistant_item_add(${projectId}::uuid, ${d.file.name.slice(0, 200)}::text,
+      ${KIND_OF[d.file.ext]}::text, ${sp.array(places)}::text[], ${r.status}::text, ${d.file.bytes.length}::integer, ${r.text}::text,
+      ${sp.array(r.passages)}::text[], ${r.pages === null ? null : sp.array(r.pages)}::integer[],
+      ${r.cleaned?.repeatedLines ?? null}::integer, ${r.cleaned?.duplicatePassages ?? null}::integer) as v`);
+    return isReply(done) ? done : reply.code(201).send(done);
+  }));
+
+  app.get(`${base}/items/:id`, orgRoute(async ({ tx, request, reply }) => {
+    const id = idOf((request.params as { id: string }).id);
+    if (id === null) return reply.code(404).send({ error: 'There is no such item.' });
+    return callJson<unknown>(tx, request, reply, (sp) => sp`select app.cms_assistant_item(${id}::uuid) as v`);
+  }));
+
+  // His "Move here": another project, other places, or both; the text is not read again.
+  app.patch(`${base}/items/:id`, orgRoute(async ({ tx, request, reply }) => {
+    const id = idOf((request.params as { id: string }).id);
+    if (id === null) return reply.code(404).send({ error: 'There is no such item.' });
+    const b = obj(request.body);
+    const hasProject = b['projectId'] !== undefined && b['projectId'] !== null;
+    const projectId = hasProject ? idOf(b['projectId']) : null;
+    if (hasProject && projectId === null) return reply.code(404).send({ error: 'There is no such project.' });
+    const hasPlaces = b['places'] !== undefined && b['places'] !== null;
+    const places = hasPlaces ? texts(b['places'], 500, 100) : null;
+    if (hasPlaces && places === null) return reply.code(400).send({ error: PLACES });
+    return callJson<unknown>(tx, request, reply, (sp) => sp`select app.cms_assistant_item_move(${id}::uuid, ${projectId}::uuid,
+      ${places === null ? null : sp.array(places)}::text[]) as v`);
+  }));
+
+  app.delete(`${base}/items/:id`, orgRoute(async ({ tx, request, reply }) => {
+    const id = idOf((request.params as { id: string }).id);
+    if (id === null) return reply.code(404).send({ error: 'There is no such item.' });
+    const done = await call(tx, request, reply, (sp) => sp`select app.cms_assistant_item_delete(${id}::uuid)`);
+    return isReply(done) ? done : { removed: true };
+  }));
+
+  // The app's own help, one note per page (assistant/guides.ts); found again by source, so twice adds nothing.
+  app.post(`${base}/import-guides`, orgRoute(async ({ tx, request, reply }) =>
+    callJson<unknown>(tx, request, reply, (sp) => sp`select app.cms_assistant_guides_import(${JSON.stringify(guideNotes())}::text::jsonb) as v`)));
+}

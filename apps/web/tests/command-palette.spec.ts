@@ -33,7 +33,19 @@ test.describe('the command palette', () => {
       scenes: { id: string; fingerprint: string; displayNumber: string | null }[];
     };
     const panel = page.getByTestId('scene-panel');
-    const opened = (await panel.count()) > 0 ? await panel.getAttribute('data-scene-id') : null;
+    /*
+     * WAIT FOR THE SCENE THE STUDIO OPENED ON BEFORE READING IT.
+     *
+     * `expectBreakdown` waits for the scene count only. The panel renders from
+     * the same fetch and today lands in the same render as the count, which is
+     * the only thing that made a one-shot read here safe — a property of
+     * SceneStudio, not of this test. If the panel ever lands later, the read
+     * gives null, the target can BE the scene already open, and the final
+     * assertion passes with the palette having opened nothing new. The studio
+     * opens a scene whenever it has any, so this waits for that instead.
+     */
+    await expect(panel).toHaveAttribute('data-scene-id', /\S/, { timeout: 15_000 });
+    const opened = await panel.getAttribute('data-scene-id');
     const target = scenes.scenes.find((s) => s.displayNumber !== null && s.id !== opened);
     expect(target, 'the numbered fixture should print scene numbers').toBeDefined();
 

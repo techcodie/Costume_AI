@@ -12,7 +12,7 @@
 /**
  * His colours that his stylesheet does not name as a variable: the badge and
  * chip tints his templates write inline, and the light greys of his charts.
- * Kept here, once, so no component carries a copy (tests/no-hardcoded-colour).
+ * Kept here, once, so no component carries a copy (unit/no-hardcoded-colour.test.ts).
  * His named ones (ink, muted, primary, bad, line…) are `var(--hb-*)` from his
  * copied stylesheet, app/studio-hb.css.
  */

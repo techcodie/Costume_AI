@@ -1,0 +1,345 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
+<FinalDraft DocumentType="Script" Template="No" Version="5">
+  <Content>
+    <Paragraph Type="Action">
+      <Text>FADE IN:</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. JAISAR RAILWAY STATION - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Heat haze over a single platform. A goods train clanks past. Porters in red kurtas with brass armbands balance tin trunks on their turbans.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>FIPEBUF (V.O.)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Is shehar mein sab kuch dhaage se bandha hai. Rishte bhi, pagdi bhi, aur jhooth bhi.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>TANVEER (28) steps down from the train: crisp white kurta, a faded denim jacket over it, Kolhapuri chappals, a sewing kit in a leather case slung over his shoulder.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>CHHOTU (12), in an oversized school sweater and a bright orange safa wound badly around his head, sprints down the platform.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>CHHOTU</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Tanveer bhaiya! Aap aa gaye! Bauji ne bola tha aap nahi aaoge.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>TANVEER</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Bauji ko bolna, darzi kabhi wada nahi todta.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>CHHOTU</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(whispering)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Aur Fipebuf didi ki shaadi ka lehenga?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>TANVEER</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Usi ke liye toh aaya hoon.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. RATHORE HAVELI - DIWANKHANA - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A long hall of faded frescoes and brass lamps. BAUJI (75) sits cross-legged on a white gaddi: starched dhoti, a cream bandhgala buttoned to the throat, a saffron safa with a long tail, a silver-topped cane across his knees.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>MAASI (50), in a mustard bandhani saree with the pallu tucked at the waist and a heavy bunch of keys at her hip, fans him.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Tanveer touches Bauji's feet.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>BAUJI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Masterji ka beta. Uski aankhein, uske haath.</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(beat)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Aur uski zid bhi, mujhe lagta hai.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>TANVEER</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Zid nahi, Bauji. Hunar.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MAASI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Arre, pehle paani toh pi lo. Itni dhoop mein aaye ho.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>BAUJI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Lehenga lal hoga. Rathore ghar ki betiyan lal pehenti hain. Bas.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>TANVEER</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Aur agar Fipebuf ji ko lal pasand na ho?</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Silence. Maasi stops fanning.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. RATHORE HAVELI - FIPEBUF'S ROOM - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Lantern light. FIPEBUF (25) sits on a carved bed in a plain cotton salwar kameez, sleeves pushed up, ink on her fingers, a dupatta thrown carelessly over one shoulder. Stacks of fabric swatches around her: indigo, rani pink, ivory.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Tanveer kneels with a measuring tape, a notebook in his teeth.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>TANVEER</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(taking the notebook out)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Haath upar. Kandhe dheele.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>FIPEBUF</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Tum hamesha aise hi baat karte ho? Jaise sab log mannequin hain?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>TANVEER</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Mannequin shikayat nahi karte.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>FIPEBUF</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(laughing)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Mujhe lal nahi chahiye. Mujhe zari chahiye. Puraani, haath ki. Jaise Dadi ki thi.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>She pulls a tin trunk from under the bed and opens it. Inside, wrapped in muslin, a faded photograph and a scrap of gold-thread embroidery.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>FLASHBACK - TWENTY-SIX YEARS EARLIER</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. RATHORE HAVELI - DIWANKHANA - NIGHT (FLASHBACK)</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The same hall, brighter, newer. YOUNG BAUJI (49), moustache waxed, in a maroon velvet achkan with gold buttons and a matching turban with a jewelled sarpech.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>MASTERJI (35), Tanveer's father, thin, in a white khadi kurta and a Gandhi topi, a measuring tape around his neck, holds up a half-stitched ivory lehenga heavy with zari.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>YOUNG BAUJI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Safed? Shaadi mein safed? Log kya kahenge, Masterji?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MASTERJI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Log kapda dekhenge, Thakur sahab. Dil nahi.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>YOUNG BAUJI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Le jao isse. Kal tak lal chahiye.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Masterji folds the lehenga with great care and walks out into the dark.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>BACK TO PRESENT</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. RATHORE HAVELI - FIPEBUF'S ROOM - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Fipebuf holds the photograph to the lantern: a bride in an ivory lehenga, face half hidden by the ghoonghat.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>FIPEBUF</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Dadi ne safed pehna tha. Bauji ke khilaaf jaake.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>TANVEER</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(quietly)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Aur mere Abba ne silaa tha.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>They look at each other. The lantern flickers.</Text>
+    </Paragraph>
+    <Paragraph Alignment="Center" Type="Action">
+      <Text>SONG: &quot;ZARI KA KHAT&quot;</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. MUSTARD FIELDS - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Yellow to the horizon. Fipebuf runs through the field in a rani pink lehenga-choli with a mirror-work odhni streaming behind her, silver jhumkas, glass bangles to the elbow. Tanveer, now in an indigo kurta and a white churidar, follows with a bolt of ivory silk unspooling behind him like a kite tail.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>TANVEER</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(singing)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Dhoop ne likha hai khat zari se,</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Padh le zara, padh le zara.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>FIPEBUF</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(singing)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Dhaage mein bandhi hai baat kab se,</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Sun le zara, sun le zara.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Twenty DANCERS in yellow ghagras and green odhnis form circles around them.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>CHORUS</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Sun le zara, sun le zara!</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. RATHORE HAVELI - ROOFTOP - DUSK</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Kites everywhere against an orange sky. Fipebuf, now in the ivory lehenga, unfinished, pins still in the hem, spins between drying saris. Tanveer kneels, stitching the hem as she turns.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>FIPEBUF</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(singing)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Lal na maangu, sona na maangu,</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Bas tera haath, bas tera haath.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>TANVEER</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(singing)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Sui bhi teri, dhaaga bhi tera,</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Bas tera saath, bas tera saath.</Text>
+    </Paragraph>
+    <Paragraph Alignment="Center" Type="Action">
+      <Text>END OF SONG</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. RATHORE HAVELI - DIWANKHANA - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Lamps lit. Bauji sits on the gaddi exactly as before. Maasi hovers with a thali of sweets she is not offering anyone.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Fipebuf enters in the finished ivory lehenga, gold zari glinting, her grandmother's scrap of embroidery sewn into the border. Tanveer stays in the doorway, tape still around his neck.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>BAUJI</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(not looking up)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Yeh rang kisne chuna?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>FIPEBUF</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Maine, Bauji. Dadi ne bhi chuna tha.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A long pause. Bauji looks at the border. His hand goes to it.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>BAUJI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Yeh kaam... yeh Masterji ka kaam hai.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>TANVEER</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Unka dhaaga tha. Mera bas haath.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MAASI</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(wiping her eyes with the pallu)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Ab koi kuch nahi bolega. Mithai khao sab.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>FADE OUT.</Text>
+    </Paragraph>
+  </Content>
+  <TitlePage>
+    <Content>
+    <Paragraph Alignment="Center" Type="Action">
+      <Text>ZARI KA KHAT</Text>
+    </Paragraph>
+    <Paragraph Alignment="Center" Type="Action">
+      <Text>written by</Text>
+    </Paragraph>
+    <Paragraph Alignment="Center" Type="Action">
+      <Text>Synthetic Fixture B</Text>
+    </Paragraph>
+    </Content>
+  </TitlePage>
+</FinalDraft>

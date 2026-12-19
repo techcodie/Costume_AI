@@ -2,6 +2,7 @@ import type { ClassifiedLine, ElementType } from '../types.js';
 import { computeCaseFlags } from '../text-utils.js';
 import { finishDocument, makeLine, type LineDraft } from './common.js';
 import type { ExtractedDocument } from './types.js';
+import { isDisabled } from '../mutation.js';
 
 /**
  * A scene heading starts with INT/EXT/EST/I/E, case-insensitively.
@@ -13,6 +14,9 @@ const RE_SCENE_PREFIX = /^(INT\.?\/EXT|EXT\.?\/INT|I\.?\/E|INT|EXT|EST)[.\s/]/i;
 
 /** Trailing `#12#` on a heading carries the scene number. */
 const RE_TRAILING_NUMBER = /\s*#([^#\s][^#]*)#\s*$/;
+
+/** Fountain's dual-dialogue mark: a caret after the second speaker's cue. */
+const RE_DUAL_CARET = /\s*\^\s*$/;
 
 /**
  * Transitions: forced with `>`, or ending in `TO:`, or one of the handful of
@@ -81,10 +85,48 @@ export function extractFountain(source: string): ExtractedDocument {
     return '';
   };
 
+  /**
+   * Group id of the dual-dialogue block whose RIGHT column is being read, or
+   * null. Fountain: a caret after a character name (`VESNA ^`) marks that
+   * speech as the second of a dual pair, printed beside the speech before it.
+   */
+  let dualRight: string | null = null;
+  let dualCount = 0;
+  const dualFields = (): Pick<LineDraft, 'column' | 'dualGroupId'> =>
+    dualRight === null ? {} : { column: 'right', dualGroupId: dualRight };
+
+  /**
+   * Mark the speech just emitted — a cue and the parentheticals and dialogue
+   * under it — as the LEFT column of a new dual block, and return its id.
+   * Null when the line before is not a speech, or already belongs to a pair:
+   * a caret with no speech to pair with is a stray mark, not a dual block.
+   */
+  const pairWithPreviousSpeech = (): string | null => {
+    let start = lines.length - 1;
+    while (start >= 0 && (lines[start]?.type === 'dialogue' || lines[start]?.type === 'parenthetical')) {
+      start -= 1;
+    }
+    const cue = lines[start];
+    if (cue === undefined || cue.type !== 'character' || cue.dualGroupId !== null) return null;
+    if (start === lines.length - 1) return null;
+    dualCount += 1;
+    const group = `dual-${dualCount}`;
+    for (let i = start; i < lines.length; i += 1) {
+      const line = lines[i];
+      if (!line) continue;
+      line.column = 'left';
+      line.dualGroupId = group;
+    }
+    return group;
+  };
+
   const emit = (draft: LineDraft): void => {
     lines.push(makeLine(lines.length, draft));
     previous = draft.type;
     blankRun = 0;
+    if (draft.type !== 'character' && draft.type !== 'parenthetical' && draft.type !== 'dialogue') {
+      dualRight = null;
+    }
   };
 
   for (; cursor < rawLines.length; cursor += 1) {
@@ -102,15 +144,47 @@ export function extractFountain(source: string): ExtractedDocument {
     if (text === '') {
       blankRun += 1;
       previous = null; // a blank line ends a dialogue run
+      dualRight = null;
       continue;
     }
 
-    // Outline scaffolding and lyrics are dropped entirely: they are not
-    // screenplay content and must not reach a scene body, where a synopsis
-    // naming a character would invent an appearance.
+    // Lyrics. Fountain: a line starting with `~` is a lyric. Sung is spoken
+    // for every purpose here — the singer is in the scene and is heard — so
+    // under a cue a lyric is that character's dialogue, the tilde being markup
+    // and not part of the line. ClassifiedLine has no lyric flag; the reason
+    // `fountain:lyric` is the only record that the line was sung.
+    if (text.startsWith('~') && !isDisabled('fountain:lyric')) {
+      const sung = text.slice(1).trim();
+      if (sung !== '' && (previous === 'character' || previous === 'parenthetical' || previous === 'dialogue')) {
+        emit({
+          type: 'dialogue',
+          text: sung,
+          rawText: raw,
+          page: 1,
+          blankBefore: blankRun,
+          declaredType: 'dialogue',
+          confidence: 1,
+          reason: 'fountain:lyric',
+          ...dualFields(),
+        });
+        continue;
+      }
+      // A lyric under no cue is a song nobody on the page is given: it is not
+      // attributed to anyone, and it stays out of the scene body as before.
+      blankRun = 0;
+      previous = null;
+      dualRight = null;
+      continue;
+    }
+
+    // Outline scaffolding is dropped entirely: it is not screenplay content
+    // and must not reach a scene body, where a synopsis naming a character
+    // would invent an appearance. (A lyric reaches this line only when
+    // `fountain:lyric` is mutated out, which restores the old drop.)
     if (text.startsWith('#') || text.startsWith('=') || text.startsWith('~')) {
       blankRun = 0;
       previous = null;
+      dualRight = null;
       continue;
     }
 
@@ -180,23 +254,39 @@ export function extractFountain(source: string): ExtractedDocument {
         declaredType: 'parenthetical',
         confidence: 1,
         reason: 'fountain:parenthetical',
+        ...dualFields(),
       });
       continue;
     }
 
+    // A cue: forced with `@`, or all caps with a blank line above and content
+    // below. Fountain dual dialogue: a caret after the SECOND speaker's cue,
+    // `KIKI ^`, sets that speech beside the one before it. Like `@`, the caret
+    // is markup and not part of the name — left in, KIKI and `KIKI ^` were two
+    // people.
     const forcedCharacter = text.startsWith('@');
-    const caseFlags = computeCaseFlags(text);
+    const unforced = forcedCharacter ? text.slice(1).trim() : text;
+    const caret = isDisabled('fountain:dual-caret') ? null : RE_DUAL_CARET.exec(unforced);
+    const name = caret ? unforced.slice(0, caret.index).trim() : unforced;
+    const caseFlags = computeCaseFlags(name);
     const followedByContent = nextNonBlank(cursor + 1) !== '';
     if (forcedCharacter || (caseFlags.isAllCaps && previous === null && followedByContent)) {
+      // The pair is marked as one dual block — the speech before as its left
+      // column, this one as its right — the same fields a PDF's dual block
+      // carries. Who speaks which line needs nothing more: the two speeches
+      // are already in reading order.
+      dualRight = caret ? pairWithPreviousSpeech() : null;
+      const reason = forcedCharacter ? 'fountain:forced-character' : 'fountain:allcaps-cue';
       emit({
         type: 'character',
-        text: forcedCharacter ? text.slice(1).trim() : text,
+        text: name,
         rawText: raw,
         page: 1,
         blankBefore: blankRun,
         declaredType: 'character',
         confidence: forcedCharacter ? 1 : 0.9,
-        reason: forcedCharacter ? 'fountain:forced-character' : 'fountain:allcaps-cue',
+        reason: caret ? `${reason} + fountain:dual-caret` : reason,
+        ...dualFields(),
       });
       continue;
     }
@@ -211,6 +301,7 @@ export function extractFountain(source: string): ExtractedDocument {
         declaredType: 'dialogue',
         confidence: 1,
         reason: 'fountain:dialogue',
+        ...dualFields(),
       });
       continue;
     }

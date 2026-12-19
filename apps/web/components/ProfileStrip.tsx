@@ -14,6 +14,8 @@ import { useState } from 'react';
 import { COLOR } from '../lib/tokens';
 import type { ParseProfile, ParseWarning } from '../lib/api';
 import { closeCall } from '../lib/close-call';
+import { scriptFormatLabel } from '../lib/script-format';
+import { warningCopy } from '../lib/warning-copy';
 
 const STYLE_LABEL: Record<string, string> = {
   intext: 'Standard US (INT./EXT.)',
@@ -31,65 +33,10 @@ const FOLD_LABEL: Record<string, string> = {
   custom: 'a script with bare location headers',
 };
 
-/**
- * Plain English, no codes. A costume director is not debugging our parser.
- *
- * `low_margin_confidence` is the one that matters: segregating page furniture
- * can leave a short document with too few left edges to cluster, so every
- * geometry-gated rule stops trusting the margins and text-only rules run. The
- * breakdown is REAL — it is just weaker, and the user has to be told rather
- * than quietly handed a worse parse.
- *
- * And it is not an edge case. The shorter and more heavily furnished the
- * document, the more likely it is — a few revised pages, watermarked, under an
- * NDA is exactly what a costume director is sent first.
- *
- * EVERY ENTRY TAKES THE COUNT, because the count is the finding.
- *
- * The strip used to print one paragraph per warning. Ten scenes headed LATER
- * produced ten identical paragraphs, which pushed the contact sheet off screen
- * and — worse — said LESS than one paragraph would have: the reader learns
- * "some scenes" from each copy and has to count the copies to find out how
- * many. "10 scenes are headed LATER" is the sentence that was wanted, and it
- * can only be written where the group is known.
- */
-const WARNING_COPY: Record<string, (n: number) => string> = {
-  low_margin_confidence: () =>
-    'We were less sure about where some scenes begin. This script did not give us enough ' +
-    'clean page geometry to measure against, so we fell back on the text alone. The ' +
-    'breakdown below is real — check the boundaries before you schedule from it.',
-  repeated_heading: (n) =>
-    `${n === 1 ? 'One scene heading is' : `${n} scene headings are`} printed twice in a row with ` +
-    'nothing between — usually once at the foot of a page and again at the top of the next. ' +
-    `We read ${n === 1 ? 'it' : 'each'} as one scene, so the count matches the scenes, not the heading lines.`,
-  no_header_style_detected: () =>
-    'We could not tell which heading convention this script uses, so scene boundaries are a ' +
-    'best effort. Pick the format below if you know it.',
-  mixed_header_styles: () =>
-    'This script mixes heading conventions. Scenes in the minority style may be missed.',
-  duplicate_scene_number: (n) =>
-    `${n === 1 ? 'A scene number appears' : `${n} scene numbers appear`} twice. Scene numbers ` +
-    'are locked production identifiers, so this is a fault in the source or in our reading — ' +
-    'worth checking before the schedule.',
-  unresolved_relative_time: (n) =>
-    `${n === 1 ? 'One scene is' : `${n} scenes are`} headed LATER with no time of day. ` +
-    'We did not guess: a bare LATER can cross into night, and inheriting would be a guess ' +
-    'dressed as a fact.',
-  unpaired_dual_dialogue: (n) =>
-    `${n === 1 ? 'A side-by-side dialogue block' : `${n} side-by-side dialogue blocks`} did not ` +
-    'pair cleanly. Cast on those scenes may be incomplete.',
-  unrecognized_time_of_day: (n) =>
-    `${n === 1 ? 'A time of day we do not recognise was' : `${n} times of day we do not recognise were`} ` +
-    'kept exactly as printed rather than normalised.',
-  scanned_pdf: () => 'This document appears to be scanned.',
-  style_forced_by_user: () => 'You chose this heading format; automatic detection was skipped.',
-  no_recurring_header: () =>
-    'This script uses bare location headings and none of them recurs, so there was nothing to ' +
-    'recognise them by. We returned one scene rather than guess at boundaries.',
-};
+/** Plain English, no codes: one entry per parser warning code, in lib/warning-copy.ts. */
 
 export function ProfileStrip({
-  profile, sceneCount, pageCount, sourceFormat, onOverride, noSceneNumbers, allClear = false,
+  profile, sceneCount, pageCount, sourceFormat, mime, onOverride, noSceneNumbers, allClear = false,
 }: {
   /**
    * TRUE ONLY WHEN THE CALLER KNOWS NOTHING WARNED — no warning above info.
@@ -112,6 +59,8 @@ export function ProfileStrip({
   sceneCount: number | null;
   pageCount: number | null;
   sourceFormat: string;
+  /** With `sourceFormat`, names the file: a .docx the API read as text says both. */
+  mime: string | null;
   onOverride: (style: string) => void;
 }): React.ReactElement | null {
   // Before any early return: a hook must run on every render.
@@ -143,6 +92,7 @@ export function ProfileStrip({
    * readable. Confidence and the override move behind Details.
    */
   const foldable = allClear && !close && profile.confidence >= 0.8 && profile.style !== 'none';
+  const format = scriptFormatLabel(sourceFormat, mime);
   const folded = foldable && !open;
   const noNumbers = noSceneNumbers ? (
     <span className="profile-strip__nonumbers" data-testid="no-scene-numbers">
@@ -159,7 +109,7 @@ export function ProfileStrip({
           </span>
           <span className="profile-strip__sep" />
           <span className="profile-strip__meta">
-            {sourceFormat} · {sceneCount ?? '—'} scenes · {pageCount ?? '—'} pages
+            {format} · {sceneCount ?? '—'} scenes · {pageCount ?? '—'} pages
           </span>
           {noNumbers}
           <button
@@ -192,7 +142,7 @@ export function ProfileStrip({
         </span>
         <span className="profile-strip__sep" />
         <span className="profile-strip__meta">
-          {sourceFormat} · {sceneCount ?? '—'} scenes · {pageCount ?? '—'} pages
+          {format} · {sceneCount ?? '—'} scenes · {pageCount ?? '—'} pages
         </span>
         {noNumbers}
         {foldable ? (
@@ -270,7 +220,7 @@ export function WarningStrip({ warnings }: { warnings: ParseWarning[] }): React.
         {[...groups.entries()].map(([code, group]) => {
           const first = group[0];
           if (first === undefined) return null;
-          const copy = WARNING_COPY[code];
+          const copy = warningCopy(code, group.length);
           const pages = [...new Set(
             group.map((w) => w.page).filter((p): p is number => typeof p === 'number'),
           )].sort((a, b) => a - b);
@@ -283,7 +233,7 @@ export function WarningStrip({ warnings }: { warnings: ParseWarning[] }): React.
                     {group.length}
                   </span>
                 ) : null}
-                {copy !== undefined ? copy(group.length) : first.message}
+                {copy ?? first.message}
                 {pages.length > 0 ? (
                   <span className="warning-strip__page">
                     {' '}({pages.length === 1 ? 'page' : 'pages'} {pages.join(', ')})

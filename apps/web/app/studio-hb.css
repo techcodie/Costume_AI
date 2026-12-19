@@ -119,6 +119,9 @@ select.hb-in{padding:6px 4px}
 #toast.hb-on{opacity:1;transform:translate(-50%,0)}
 .hb-cap{font:500 10.5px 'JetBrains Mono';color:var(--hb-mut);text-transform:uppercase;letter-spacing:.08em}
 .hb-hdr{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap}
+/* A title or line with one very long word (a production named by a pasted link) wraps instead of widening the page. */
+.hb-hdr>div{min-width:0;max-width:100%}
+.hb-ttl,.hb-sub{max-width:100%;overflow-wrap:anywhere}
 .hb-chart text{font-family:'JetBrains Mono';font-size:13px;fill:#7a7590}
 .hb-row>select.hb-in{width:auto}
 .hb-kpi .hb-in.hb-n{text-align:left}

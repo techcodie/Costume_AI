@@ -27,7 +27,8 @@ const FEATURE_OFF = 'This is turned off for now by the CostumeAI team — your w
 
 async function putBack(): Promise<void> {
   await withOwner(async (sql) => {
-    await sql`update platform_settings set value = 'true'::jsonb where key like 'feature.%'`;
+    // Every switch as migrations leave it: on, but pictures from mood-board notes, which starts off (0234).
+    await sql`update platform_settings set value = to_jsonb(key <> 'feature.aiBoardImages') where key like 'feature.%'`;
     await sql`update platform_settings set value = null where key = 'announcement.banner'`;
     // 0169: the announcements are sir's list now.
     await sql`delete from cms_notices`;

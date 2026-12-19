@@ -1,0 +1,36 @@
+-- ════════════════════════════════════════════════════════════════════════════
+-- 0238 · A JOINT CUE IS STORED ON THE NAMES IT CREDITS.
+--
+-- Parser 0.7.0 splits a joint cue — `VESNA AND DRAGUTIN MILOSAVLJEVIC`, two
+-- people saying one line together — into the names it credits, but only when
+-- every name also speaks alone somewhere in the script (creditJointCues in
+-- packages/screenplay-parser/src/characters.ts). Each name then carries the
+-- joint cue, as printed, in SceneCharacter.jointCues, and the joint cue is not
+-- a cast member.
+--
+-- Nothing stored it, so the web could not tell a joint cue from a cast member
+-- the parser missed: the joint cue still owns its lines (attributeSpeech gives
+-- them to the joint cue, not to either name), and a screen that adds every
+-- attributed speaker to the cast put it back as one more person.
+--
+-- joint_cues: the joint cues, as printed, under which this character spoke
+-- together with others in this scene. Empty when the character spoke only
+-- under its own cue, which is every row of a script with no split joint cue.
+-- A list because one name can share several joint cues in one scene.
+--
+-- THE DEFAULT. Every write path sets this column explicitly (apps/api/src
+-- persist.ts, on every parse and re-parse); the default exists for the rows
+-- already here and for nothing else.
+--   - A script parsed before 0.7.0: no joint cue was ever split, so '{}' is
+--     the truth for every row.
+--   - A script parsed by 0.7.0 before this migration (not on main when this
+--     was written, so release databases only): a name credited through
+--     a joint cue gets '{}', which under-reports. scripts.parser_version =
+--     '0.7.0' finds them; a re-parse writes the real value.
+--
+-- NOT NULL, so there is no NULL case for a CHECK to mishandle, and no CHECK:
+-- the values are the parser's printed cues, which no closed vocabulary covers.
+-- ════════════════════════════════════════════════════════════════════════════
+
+ALTER TABLE "scene_characters"
+  ADD COLUMN "joint_cues" text[] DEFAULT '{}'::text[] NOT NULL;

@@ -130,7 +130,7 @@ test('the house a production linked reads its team, scenes, characters and scrip
     await expect(kpi('looks')).toHaveText('2');
     await expect(kpi('garments')).toHaveText('4');
     // No printed numbers in this script: each label is our position, and says so.
-    await expect(page.locator(`[data-testid="house-scene"][data-scene="${w.keys[1]}"]`)).toContainText('#2 (position)');
+    await expect(page.locator(`[data-testid="house-scene"][data-scene="${w.keys[1]}"]`)).toContainText('#2 (our count)');
     await expect(page.locator(`[data-testid="house-character"][data-character="${w.vesna}"]`)).toContainText('Mira Kapoor');
     await expect(page.getByTestId('house-body-breakdown')).not.toContainText('₹');
 

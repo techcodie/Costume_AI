@@ -20,10 +20,23 @@
 import { parseCue } from './characters.js';
 import { normalizeName } from './text-utils.js';
 
-/** The two fields attribution reads. A stored body element and a ClassifiedLine both have them. */
+/**
+ * The fields attribution reads. A stored body element and a ClassifiedLine
+ * both have them.
+ *
+ * The dual-dialogue block is named differently by the two: `dualGroupId` on a
+ * parsed line, `dual` on a body element as apps/api persist.ts stores it. Both
+ * are read; neither is required, and a line with no block is single-column.
+ */
 export interface SpeechLine {
   type: string;
   text: string;
+  /** The dual-dialogue column the line sits in, `'left'` or `'right'`. */
+  column?: string | null;
+  /** The dual-dialogue block, as a parsed line carries it. */
+  dualGroupId?: string | null;
+  /** The dual-dialogue block, as a stored body element carries it. */
+  dual?: string | null;
 }
 
 /**
@@ -71,17 +84,49 @@ export function cueIdentity(cueText: string): string | null {
  * nobody speaks) — is null, and so is speech under a cue that resolves to no
  * name, which `extractCharacters` credits to nobody either.
  *
- * KNOWN LIMIT, inherited rather than introduced: in a PDF, a dual-dialogue
- * block arrives with its two columns interleaved line by line, so both
- * columns' dialogue follows the right-hand cue. `extractCharacters` counts it
- * the same way, which is why the agreement test still holds. Fixing it needs
- * the column carried through to the stored lines, and that is the parser's
- * call, not a consumer's.
+ * DUAL DIALOGUE. Two speeches side by side, each column complete — its cue at
+ * the top, its lines beneath. A PDF gives the columns interleaved row by row,
+ * so a line in a dual block belongs to the cue of ITS OWN COLUMN in that
+ * block, never to whichever cue came last in reading order. A single-column
+ * speech ends where a dual block begins, and the block ends both of its
+ * speeches. `extractCharacters` counts with the same rule; the column and
+ * block travel on the stored lines (`column`, `dual`) so the browser applies
+ * it too.
+ *
+ * A JOINT CUE — `ZOE AND KIKI`, which the parser credits to both names when
+ * each speaks alone elsewhere (`creditJointCues`) — keeps its lines here: they
+ * go to the joint cue's identity, which is not a cast member, so they are
+ * highlighted for neither name. That is the same rule the cast's `lineCount`
+ * follows (a line spoken together is not counted to either), so every cast
+ * member's count still equals the lines attributed to them; the names carry
+ * the joint cue in `jointCues` instead.
  */
 export function attributeSpeech(lines: readonly SpeechLine[]): (string | null)[] {
   const out: (string | null)[] = [];
   let speaker: string | null = null;
+  let block: string | null = null;
+  const byColumn = new Map<string, string | null>();
   for (const line of lines) {
+    const group = line.dualGroupId ?? line.dual ?? null;
+    const column = group === null ? null : line.column ?? null;
+    if (group !== null && column !== null) {
+      if (group !== block) {
+        block = group;
+        byColumn.clear();
+        speaker = null;
+      }
+      if (line.type === 'character') {
+        const who = cueIdentity(line.text);
+        byColumn.set(column, who);
+        out.push(who);
+      } else if (line.type === 'dialogue' || line.type === 'parenthetical') {
+        out.push(byColumn.get(column) ?? null);
+      } else {
+        out.push(null);
+      }
+      continue;
+    }
+    block = null;
     if (line.type === 'character') {
       speaker = cueIdentity(line.text);
       out.push(speaker);

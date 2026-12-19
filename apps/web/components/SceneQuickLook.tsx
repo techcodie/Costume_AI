@@ -45,7 +45,8 @@ function BodyLine({ element }: { element: { type: string; text: string } }): Rea
   return <span className="ql__action">{text}</span>;
 }
 
-export function SceneQuickLook({ scene }: { scene: Scene }): React.ReactElement {
+/** `scriptNumbersScenes`: does the WHOLE script print any scene number — from the caller's full list, never this one scene. */
+export function SceneQuickLook({ scene, scriptNumbersScenes }: { scene: Scene; scriptNumbersScenes: boolean }): React.ReactElement {
   const { present, voiceOnly } = splitCast(scene);
   const analysed = scene.metadata !== null;
   const mood = scene.metadata?.moodTag ?? null;
@@ -54,7 +55,7 @@ export function SceneQuickLook({ scene }: { scene: Scene }): React.ReactElement 
     <div className="ql" data-testid="quick-look" role="tooltip">
       <header className="ql__head">
         <span className="ql__number">
-          {sceneLabel(scene)}
+          {sceneLabel(scene, scriptNumbersScenes)}
         </span>
         <span className="ql__slug">{scene.slug}</span>
         {scene.origin === 'added' ? (

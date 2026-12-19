@@ -78,7 +78,7 @@ export function ChapterReader({ code, term, onClose }: { code: string; term: str
         <div className="fl-rh">
           <span />
           <div className="fl-rtl">
-            <button ref={closeRef} type="button" className="fl-x2" aria-label={word('fashion-law.reader', 'Close reader')} data-testid="fl-reader-close" onClick={onClose}><LawIcon n="x" s={18} /></button>
+            <button data-w-view ref={closeRef} type="button" className="fl-x2" aria-label={word('fashion-law.reader', 'Close reader')} data-testid="fl-reader-close" onClick={onClose}><LawIcon n="x" s={18} /></button>
           </div>
         </div>
         <div className="fl-rb"><div className="fl-rbi"><h2><code>{code}</code></h2><p className="fl-nt"><W s="fashion-law.reader">The library does not hold this chapter.</W></p></div></div>
@@ -116,10 +116,10 @@ export function ChapterReader({ code, term, onClose }: { code: string; term: str
     <aside className="fl-reader" aria-label={word('fashion-law.reader', 'Chapter reader')} data-testid="fl-reader" data-chapter={code} data-term={term ?? ''}>
       <div className="fl-rh">
         <div className="fl-rn">
-          <button type="button" className="fl-ib" disabled={prev === undefined} aria-label={word('fashion-law.reader', 'Previous chapter')}
+          <button data-w-view type="button" className="fl-ib" disabled={prev === undefined} aria-label={word('fashion-law.reader', 'Previous chapter')}
             data-testid="fl-reader-prev" onClick={() => go(prev)}><LawIcon n="l" s={16} w={2.4} /></button>
           <span data-testid="fl-reader-pos">{at + 1} / {count}</span>
-          <button type="button" className="fl-ib" disabled={next === undefined} aria-label={word('fashion-law.reader', 'Next chapter')}
+          <button data-w-view type="button" className="fl-ib" disabled={next === undefined} aria-label={word('fashion-law.reader', 'Next chapter')}
             data-testid="fl-reader-next" onClick={() => go(next)}><LawIcon n="r" s={16} w={2.4} /></button>
         </div>
         <div className="fl-rtl">
@@ -127,7 +127,7 @@ export function ChapterReader({ code, term, onClose }: { code: string; term: str
             <LawIcon n="mark" s={14} w={tagged ? 0 : 1.8} />
             {tagged ? <W s="fashion-law.reader">Tagged</W> : <W s="fashion-law.reader">Tag</W>}
           </button>
-          <button ref={closeRef} type="button" className="fl-x2" aria-label={word('fashion-law.reader', 'Close reader')} data-testid="fl-reader-close" onClick={onClose}><LawIcon n="x" s={18} /></button>
+          <button data-w-view ref={closeRef} type="button" className="fl-x2" aria-label={word('fashion-law.reader', 'Close reader')} data-testid="fl-reader-close" onClick={onClose}><LawIcon n="x" s={18} /></button>
         </div>
       </div>
       <div className="fl-rb" ref={pageRef} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} data-testid="fl-reader-page">
@@ -170,7 +170,7 @@ export function ChapterReader({ code, term, onClose }: { code: string; term: str
               <h3 className="fl-chk3"><W s="fashion-law.reader">Check also</W></h3>
               <div className="fl-minis">
                 {result.value.related.map((r) => (
-                  <button key={r.code} type="button" className="fl-mini" style={hueOf(r.cat)} data-testid="fl-reader-related" data-code={r.code} onClick={() => openChapter(r.code)}>
+                  <button data-w-view key={r.code} type="button" className="fl-mini" style={hueOf(r.cat)} data-testid="fl-reader-related" data-code={r.code} onClick={() => openChapter(r.code)}>
                     <i /><code>{r.code}</code><b>{r.title}</b><small>{r.book}</small>
                   </button>
                 ))}
@@ -178,10 +178,10 @@ export function ChapterReader({ code, term, onClose }: { code: string; term: str
             </>
           ) : null}
           <div className="fl-pgn">
-            <button type="button" className="fl-btn fl-o" disabled={prev === undefined} data-testid="fl-reader-page-prev" onClick={() => go(prev)}>
+            <button data-w-view type="button" className="fl-btn fl-o" disabled={prev === undefined} data-testid="fl-reader-page-prev" onClick={() => go(prev)}>
               <LawIcon n="l" s={14} w={2.4} />{prev === undefined ? <W s="fashion-law.reader">Start</W> : prev.title}
             </button>
-            <button type="button" className="fl-btn fl-o" disabled={next === undefined} data-testid="fl-reader-page-next" onClick={() => go(next)}>
+            <button data-w-view type="button" className="fl-btn fl-o" disabled={next === undefined} data-testid="fl-reader-page-next" onClick={() => go(next)}>
               {next === undefined ? <W s="fashion-law.reader">End</W> : next.title}<LawIcon n="r" s={14} w={2.4} />
             </button>
           </div>

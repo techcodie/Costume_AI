@@ -35,10 +35,11 @@ import {
 import { describeDesign } from '../lib/embroidery';
 import { CostumeDesignPreview } from './CostumeDesignPreview';
 import { costumeErrorMessage } from '../lib/costume-errors';
+import { costumeSceneOptions, costumeScenePatch } from '../lib/costume-scene';
 import { CostumeReferences } from './CostumeReferences';
 import { COLOR } from '../lib/tokens';
 import { ConfirmAction } from './ConfirmAction';
-import { hrefFor, sceneLabel } from '../lib/entities';
+import { hrefFor } from '../lib/entities';
 
 interface Draft {
   name: string;
@@ -161,7 +162,10 @@ export function CostumeEditor({
           name: draft.name,
           variationLabel: draft.variationLabel === '' ? null : draft.variationLabel,
           status: draft.status,
-          sceneId: draft.sceneId,
+          /* Only when the person changed it. The stored link is a derived key
+             (lib/costume-scene.ts), and re-sending one nobody touched could
+             refuse a save that only renamed the costume. */
+          ...costumeScenePatch(selected.sceneId, draft.sceneId),
           config: costumeConfigForWrite(draft.config),
           /*
            * THE VERSION OF THE ROW THIS DRAFT WAS MADE FROM, not of anything
@@ -491,11 +495,10 @@ export function CostumeEditor({
                     {/* A costume with no scene is a legitimate general look,
                         not an unfilled field. */}
                     <option value="">No specific scene</option>
-                    {appearances.map((a) => (
-                      <option key={a.sceneId} value={a.sceneId}>
-                        {sceneLabel(a)} · {a.slug}
-                        {a.physicallyPresent ? '' : ' (voice only)'}
-                      </option>
+                    {/* Valued on the scene KEY the costume stores, so a saved
+                        link is shown as itself (lib/costume-scene.ts). */}
+                    {costumeSceneOptions(appearances, selected?.sceneId ?? null).map((o) => (
+                      <option key={o.key} value={o.key}>{o.label}</option>
                     ))}
                   </select>
                 </span>

@@ -17,6 +17,7 @@ import type { FastifyInstance } from 'fastify';
 import type { OrgRouteWrapper } from '../app.js';
 import { deviceOf } from '../cms/device.js';
 import { featureOf } from '../cms/features.js';
+import { pagePathForEvents } from '../log-redact.js';
 import type { Storage } from '../storage.js';
 
 const KINDS = new Set(['aadhaar', 'pan']);
@@ -78,8 +79,9 @@ export function registerMeCms(app: FastifyInstance, orgRoute: OrgRouteWrapper, s
     // The CMS itself, the API and the sign-in pages are not features anyone uses.
     if (bare.startsWith('/admin') || bare.startsWith('/api') || bare === '/sign-in' || bare === '/sign-up') return { recorded: false };
     const module = featureOf(pathname);
-    // The path without its query: a query can carry what somebody typed. Design mapping keeps its one word.
-    const stored = module === 'Design mapping' ? '/scene-research?mod=design' : bare.slice(0, 200);
+    // The path without its query: a query can carry what somebody typed. Design mapping keeps its one word. A page
+    // whose path is a credential (an invitation, a reset, a join link, a director's link) is kept without it.
+    const stored = module === 'Design mapping' ? '/scene-research?mod=design' : pagePathForEvents(bare).slice(0, 200);
     const [row] = await tx<{ v: boolean }[]>`select app.record_user_event(${module}, ${`Opened ${module}`}, ${null}, ${stored}, 'info', ${request.ip ?? ''}, ${deviceOf(request.headers['user-agent'])}, ${null}) as v`;
     return { recorded: row?.v === true, module };
   }));

@@ -110,7 +110,12 @@ test('deleting his Brand column removes its values from every row; a number colu
   await page.locator('[data-delcol="brand"]').click();
   await page.getByTestId('s7-inv-delcol-confirm').click();
   await expect(page.locator('[data-testid="s7-inv-grid"] th[data-col="brand"]')).toHaveCount(0);
-  expect((await products(org)).every((p) => p.brand === null)).toBe(true);
+  /* The one seeded product, still there, with its brand cleared. `.every` was
+     also true of an empty table, so a delete that dropped the ROWS instead of
+     the column's values would have passed. Polled, because the header leaves
+     the grid before the server has necessarily finished. */
+  await expect.poll(async () => (await products(org)).map((p) => [p.sku, p.brand]))
+    .toEqual([['TRM-ZRI-004', null]]);
 
   await page.getByTestId('s7-inv-add-col').click();
   await page.getByTestId('s7-inv-newcol-name').pressSequentially('Fabric width');

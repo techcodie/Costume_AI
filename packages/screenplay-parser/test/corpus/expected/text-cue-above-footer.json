@@ -1,0 +1,14 @@
+{
+  "notes": "Five form-fed pages, one scene each, every page ending the way a word processor ends it: a closing speech, then a `Page N of 5` footer below it. Each page holds 37 non-blank lines, so the edge band is three slots and the closing CUE sits in the slot above the footer on every page — the same slot, and on pages 2 and 3 the same name, VESNA, who speaks nowhere else. Written 2026-12-19 for cleanup:edge-walk. THE TRAP: keyed on (text, slot) alone, VESNA in that slot on two pages of five meets the repetition share and was deleted as a running footer, and her speech went to the speaker before. Furniture sits between the text block and the paper edge; her speech lies between her and the footer, so she is inside the text block. Each footer must still be furniture (mustNotAppearInBody). Words, not digits, vary the paragraph on each page, because the repetition key masks digits. Invented, in the corpus vocabulary. EIGHTHS: not covered.",
+  "sourceFormat": "text",
+  "expectedStyle": "intext",
+  "pageCount": 5,
+  "mustNotAppearInBody": ["Page 1 of 5", "Page 2 of 5", "Page 3 of 5", "Page 4 of 5", "Page 5 of 5"],
+  "scenes": [
+    {"displayNumber": null, "slug": "INT. HARBOUR OFFICE - DAY", "intExt": "INT", "location": "HARBOUR OFFICE", "locationParts": ["HARBOUR OFFICE"], "subLocation": null, "timeOfDay": "DAY", "timeOfDayRaw": "DAY", "timeOfDayInherited": false, "omitted": false, "pageStart": 1, "pageEnd": 1, "characters": ["DRAGUTIN", "SERGEI", "ALEXEI"]},
+    {"displayNumber": null, "slug": "INT. TRAM DEPOT - DAY", "intExt": "INT", "location": "TRAM DEPOT", "locationParts": ["TRAM DEPOT"], "subLocation": null, "timeOfDay": "DAY", "timeOfDayRaw": "DAY", "timeOfDayInherited": false, "omitted": false, "pageStart": 2, "pageEnd": 2, "characters": ["DRAGUTIN", "SERGEI", "VESNA"]},
+    {"displayNumber": null, "slug": "INT. RIVER BRIDGE - DAY", "intExt": "INT", "location": "RIVER BRIDGE", "locationParts": ["RIVER BRIDGE"], "subLocation": null, "timeOfDay": "DAY", "timeOfDayRaw": "DAY", "timeOfDayInherited": false, "omitted": false, "pageStart": 3, "pageEnd": 3, "characters": ["DRAGUTIN", "SERGEI", "VESNA"]},
+    {"displayNumber": null, "slug": "INT. CUSTOMS HOUSE - DAY", "intExt": "INT", "location": "CUSTOMS HOUSE", "locationParts": ["CUSTOMS HOUSE"], "subLocation": null, "timeOfDay": "DAY", "timeOfDayRaw": "DAY", "timeOfDayInherited": false, "omitted": false, "pageStart": 4, "pageEnd": 4, "characters": ["DRAGUTIN", "SERGEI"]},
+    {"displayNumber": null, "slug": "INT. RADIO ROOM - DAY", "intExt": "INT", "location": "RADIO ROOM", "locationParts": ["RADIO ROOM"], "subLocation": null, "timeOfDay": "DAY", "timeOfDayRaw": "DAY", "timeOfDayInherited": false, "omitted": false, "pageStart": 5, "pageEnd": 5, "characters": ["DRAGUTIN", "SERGEI", "ALEXEI"]}
+  ]
+}

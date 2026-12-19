@@ -645,6 +645,15 @@ export const sceneCharacters = pgTable('scene_characters', {
   extensions: text('extensions').array().notNull().default(sql`'{}'::text[]`),
   /** SceneCharacter.lineCount — dialogue lines here. Cheap proxy for prominence. */
   lineCount: integer('line_count').notNull().default(0),
+  /**
+   * SceneCharacter.jointCues — the joint cues, as printed (`VESNA AND DRAGUTIN
+   * MILOSAVLJEVIC`), under which this character spoke together with others in
+   * this scene. Empty when it spoke only under its own cue. A split joint cue
+   * is not a cast member; this is how a reader tells it from one the parser
+   * missed (0238). persist.ts writes it on every parse; the default is for the
+   * rows that existed before the column.
+   */
+  jointCues: text('joint_cues').array().notNull().default(sql`'{}'::text[]`),
   /** SceneCharacter.firstLineIndex — orders characters within the scene. */
   firstLineIndex: integer('first_line_index'),
   /** lead | supporting | background, when something has judged it. */
@@ -6558,6 +6567,115 @@ export const lookReviewMarkers = pgTable('look_review_markers', {
   note: text('note').notNull(),
 });
 
+/**
+ * 0233 · THE BREAKDOWN AS A DOCUMENT, SENT TO THE DIRECTOR FOR APPROVAL.
+ *
+ * A version is frozen when it is sent: `document` is the breakdown as the
+ * director reads it, scenes by derived key (p:/m:/a:) and never by row id, so a
+ * re-parse cannot change or orphan it. The application role inserts versions and
+ * decisions and can neither update nor delete them (REVOKE in the migration).
+ */
+export const breakdownApprovals = pgTable('breakdown_approvals', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  /** NULL once the script is deleted; the document is self-contained. */
+  scriptId: uuid('script_id').references(() => scripts.id, { onDelete: 'set null' }),
+  version: integer('version').notNull(),
+  document: jsonb('document').notNull(),
+  message: text('message'),
+  sentBy: uuid('sent_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  sentAt: timestamp('sent_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex('breakdown_approvals_version_once').on(t.projectId, t.version),
+  uniqueIndex('breakdown_approvals_id_project').on(t.id, t.projectId),
+  index('breakdown_approvals_script').on(t.scriptId),
+  check('breakdown_approvals_version_positive', sql`${t.version} > 0`),
+  check('breakdown_approvals_message_usable', sql`${t.message} is null or (btrim(${t.message}) <> '' and length(${t.message}) <= 2000)`),
+  check('breakdown_approvals_document_shape', sql`case
+    when jsonb_typeof(${t.document}) = 'object' and jsonb_typeof(${t.document} -> 'scenes') = 'array'
+    then jsonb_array_length(${t.document} -> 'scenes') > 0 and octet_length(${t.document}::text) <= 10485760
+    else false end`),
+  check('breakdown_approvals_scene_keys_derived', sql`not jsonb_path_exists(${t.document},
+    '$.scenes[*] ? (!exists(@.key) || @.key.type() != "string" || !(@.key like_regex "^(p|m|a):."))')`),
+  check('breakdown_approvals_no_row_ids', sql`not jsonb_path_exists(${t.document}, '$.scenes[*].id')`),
+]);
+
+export const breakdownApprovalRecipients = pgTable('breakdown_approval_recipients', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  approvalId: uuid('approval_id').notNull().references(() => breakdownApprovals.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  /** The only column the application may change, once. */
+  firstOpenedAt: timestamp('first_opened_at', { withTimezone: true }),
+}, (t) => [
+  uniqueIndex('breakdown_approval_recipients_once').on(t.approvalId, t.userId),
+  index('breakdown_approval_recipients_person').on(t.userId),
+]);
+
+/**
+ * A director's link (0233): one version, for a director with no account here. Only the secret's SHA-256 is
+ * stored; whoever holds the link reads that version and decides on it as the director named on it, until it expires.
+ */
+export const breakdownApprovalLinks = pgTable('breakdown_approval_links', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  approvalId: uuid('approval_id').notNull(),
+  tokenSha256: text('token_sha256').notNull(),
+  name: text('name').notNull(),
+  email: text('email').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  /** With `revokedAt`, the only columns the application may change. */
+  firstOpenedAt: timestamp('first_opened_at', { withTimezone: true }),
+  /** When the costume team withdrew the link; it opens nothing after. */
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+}, (t) => [
+  foreignKey({
+    name: 'breakdown_approval_links_approval_fk',
+    columns: [t.approvalId, t.projectId],
+    foreignColumns: [breakdownApprovals.id, breakdownApprovals.projectId],
+  }).onDelete('cascade'),
+  uniqueIndex('breakdown_approval_links_token').on(t.tokenSha256),
+  index('breakdown_approval_links_approval').on(t.approvalId),
+  check('breakdown_approval_links_token_shape', sql`${t.tokenSha256} is not null and ${t.tokenSha256} ~ '^[0-9a-f]{64}$'`),
+  check('breakdown_approval_links_name_usable', sql`${t.name} is not null and btrim(${t.name}) <> '' and length(${t.name}) <= 120`),
+  check('breakdown_approval_links_email_shape', sql`${t.email} is not null and length(${t.email}) <= 320
+    and ${t.email} ~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$'`),
+  check('breakdown_approval_links_expiry_sane', sql`${t.expiresAt} is not null and ${t.createdAt} is not null
+    and ${t.expiresAt} > ${t.createdAt} and ${t.expiresAt} <= ${t.createdAt} + interval '720 hours'`),
+  check('breakdown_approval_links_revoked_after', sql`${t.revokedAt} is null or (${t.createdAt} is not null and ${t.revokedAt} >= ${t.createdAt})`),
+]);
+
+export const breakdownApprovalDecisions = pgTable('breakdown_approval_decisions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  approvalId: uuid('approval_id').notNull(),
+  kind: text('kind').notNull(),
+  /** Who decided: a person signed in, or a director's link. Exactly one (`one_decider`). */
+  byUser: uuid('by_user').references(() => users.id, { onDelete: 'restrict' }),
+  byLink: uuid('by_link').references(() => breakdownApprovalLinks.id, { onDelete: 'cascade' }),
+  asRole: text('as_role').notNull(),
+  comment: text('comment'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  foreignKey({
+    name: 'breakdown_approval_decisions_approval_fk',
+    columns: [t.approvalId, t.projectId],
+    foreignColumns: [breakdownApprovals.id, breakdownApprovals.projectId],
+  }).onDelete('cascade'),
+  index('breakdown_approval_decisions_approval').on(t.approvalId, t.createdAt, t.id),
+  check('breakdown_approval_decisions_kind_valid', sql`${t.kind} in ('approved', 'changes')`),
+  check('breakdown_approval_decisions_as_role_valid', sql`${t.asRole} in ('director', 'producer')`),
+  check('breakdown_approval_decisions_comment_usable', sql`${t.comment} is null or (btrim(${t.comment}) <> '' and length(${t.comment}) <= 2000)`),
+  check('breakdown_approval_decisions_changes_say_what', sql`${t.kind} <> 'changes' or ${t.comment} is not null`),
+  check('breakdown_approval_decisions_one_decider', sql`num_nonnulls(${t.byUser}, ${t.byLink}) = 1`),
+  check('breakdown_approval_decisions_link_is_director', sql`${t.byLink} is null or ${t.asRole} = 'director'`),
+]);
+
 export const castMeasurementSets = pgTable('cast_measurement_sets', {
   id: uuid('id').primaryKey().defaultRandom(),
   orgId: uuid('org_id').notNull(),
@@ -7288,6 +7406,24 @@ export const cmsShopProductImages = pgTable('cms_shop_product_images', {
 }, (t) => [
   primaryKey({ columns: [t.productId, t.imageSha] }),
   uniqueIndex('cms_shop_product_images_place_once').on(t.productId, t.position),
+]);
+
+/**
+ * 0235 · the assistant's pictures: up to four on a library note (assistant_items), each a CMS picture named by its
+ * sha, in the admin's order, with an optional caption. (item, sha) is the identity; `position` only the order. Kept
+ * beside the Shop's pictures, which it copies. Functions only; constraints and the reference-only trigger in the
+ * migration.
+ */
+export const assistantItemImages = pgTable('assistant_item_images', {
+  itemId: uuid('item_id').notNull(),
+  imageSha: text('image_sha').notNull(),
+  position: smallint('position').notNull(),
+  caption: text('caption'),
+  addedBy: uuid('added_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ columns: [t.itemId, t.imageSha] }),
+  uniqueIndex('assistant_item_images_place_once').on(t.itemId, t.position),
 ]);
 
 /**
@@ -9481,6 +9617,33 @@ export const referenceOnlyPictures = pgTable('reference_only_pictures', {
   markedAt: timestamp('marked_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * 0234 · a picture generated from a mood board's notes: the `image_generations` receipt (model, prompt, tokens, cost),
+ * the board it was drawn for, its framing, and the notes it was built from by identity. Append-only for the app; its
+ * bytes are marked reference-only by trigger. `moodboard_images` stays human-only.
+ */
+export const moodboardGenerations = pgTable('moodboard_generations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  moodboardId: uuid('moodboard_id').notNull().references(() => moodboards.id, { onDelete: 'cascade' }),
+  generationId: uuid('generation_id').notNull().references(() => imageGenerations.id, { onDelete: 'no action' }),
+  framing: text('framing').notNull(),
+  notesUsed: jsonb('notes_used').notNull(),
+  notesOmitted: integer('notes_omitted').notNull(),
+  notesRepeated: integer('notes_repeated').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  unique('moodboard_generations_one_board').on(t.generationId),
+  index('moodboard_generations_board').on(t.moodboardId, t.createdAt, t.id),
+  index('moodboard_generations_org_idx').on(t.orgId),
+  check('moodboard_generations_framing_valid', sql`${t.framing} in ('whole', 'detail', 'cloth', 'form')`),
+  check('moodboard_generations_notes_used_listed',
+    sql`case when jsonb_typeof(${t.notesUsed}) = 'array' then jsonb_array_length(${t.notesUsed}) > 0 else false end`),
+  check('moodboard_generations_counts_valid', sql`${t.notesOmitted} >= 0 and ${t.notesRepeated} >= 0`),
+]);
+
 /** 0227 · the consent form: once per person and studio, per version of its words. Never edited or deleted by the app. */
 export const referenceConsents = pgTable('reference_consents', {
   orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
@@ -9633,4 +9796,101 @@ export const lawReviews = pgTable('law_reviews', {
   check('law_reviews_reply_iff_reviewed', sql`(${t.status} = 'reviewed' and ${t.reply} is not null and btrim(${t.reply}) <> '' and length(${t.reply}) <= 4000
       and ${t.repliedAt} is not null and ${t.repliedBy} is not null)
     or (${t.status} <> 'reviewed' and ${t.reply} is null and ${t.repliedAt} is null and ${t.repliedBy} is null)`),
+]);
+
+/*
+ * 0232 · SIR'S COSTUME ASSISTANT, VERSION 1 (design/uploads/assistant-v1-19-dec.html). The platform's, not an
+ * organisation's: one library, one set of menus and one bot that every visitor talks to. Functions only: the chat reads
+ * app.assistant_snapshot, and every admin read and write is an app.cms_assistant_* function. The CHECKs are in the
+ * migration and proved in constraints.test.ts.
+ */
+
+/** 0232 · one row: his tab 06 Basics, whether the bot is on the site, and his tab 05 lines by key. */
+export const assistantSettings = pgTable('assistant_settings', {
+  key: text('key').primaryKey().default('assistant'),
+  bot: text('bot').notNull(),
+  idleSeconds: integer('idle_seconds').notNull(),
+  contactHref: text('contact_href').notNull(),
+  maxFileMb: integer('max_file_mb').notNull(),
+  topicWords: text('topic_words').notNull(),
+  onSite: boolean('on_site').notNull(),
+  messages: jsonb('messages').notNull(),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt,
+});
+
+/** 0232 · every library item belongs to one project; the first by position is the default. */
+export const assistantProjects = pgTable('assistant_projects', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  position: integer('position').notNull(),
+  createdAt,
+}, (t) => [
+  uniqueIndex('assistant_projects_name_once').on(sql`lower(btrim(${t.name}))`),
+]);
+
+/** 0232 · his tab 03: a menu path ("Group › Page"), the keywords that link to it, and an address in this app. */
+export const assistantMenus = pgTable('assistant_menus', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  path: text('path').notNull(),
+  keywords: text('keywords').notNull().default(''),
+  href: text('href').notNull(),
+  position: integer('position').notNull(),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt,
+});
+
+/** 0232 · a lane reads the items under its menus (and those in all places), or everything. */
+export const assistantLanes = pgTable('assistant_lanes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  everything: boolean('everything').notNull(),
+  menuIds: uuid('menu_ids').array().notNull().default(sql`'{}'::uuid[]`),
+  position: integer('position').notNull(),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt,
+});
+
+/** 0232 · his tab 04: what the bot says first on a pathname (`match`), its quick questions, and the page's menu. */
+export const assistantPages = pgTable('assistant_pages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  match: text('match').notNull(),
+  menuId: uuid('menu_id').references(() => assistantMenus.id, { onDelete: 'set null' }),
+  opening: text('opening').notNull(),
+  quick: text('quick').array().notNull().default(sql`'{}'::text[]`),
+  position: integer('position').notNull(),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt,
+}, (t) => [
+  uniqueIndex('assistant_pages_match_once').on(t.match),
+]);
+
+/**
+ * 0232 · the library: a note or a file's text, where it belongs (`everywhere`, or `menuIds`), and its passages, cut
+ * once when it was added. `source` is `guide:<page key>` for a note imported from the app's own help.
+ */
+export const assistantItems = pgTable('assistant_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id').notNull().references(() => assistantProjects.id, { onDelete: 'restrict' }),
+  title: text('title').notNull(),
+  kind: text('kind').notNull(),
+  everywhere: boolean('everywhere').notNull(),
+  menuIds: uuid('menu_ids').array().notNull().default(sql`'{}'::uuid[]`),
+  status: text('status').notNull(),
+  bytes: integer('bytes').notNull(),
+  source: text('source'),
+  body: text('body').notNull().default(''),
+  passages: text('passages').array().notNull().default(sql`'{}'::text[]`),
+  /** A PDF's: the page of each passage, one for one with `passages`; null for an item that names no pages. */
+  passagePages: integer('passage_pages').array(),
+  /** A read file's: lines left out for repeating down its pages, and passages left out for repeating; null for a note. */
+  cleanedLines: integer('cleaned_lines'),
+  cleanedPassages: integer('cleaned_passages'),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  uniqueIndex('assistant_items_source_once').on(t.source).where(sql`${t.source} is not null`),
+  index('assistant_items_library').on(t.projectId, t.createdAt.desc()),
 ]);

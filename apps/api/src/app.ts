@@ -80,6 +80,7 @@ import { registerMerchandisePicks } from './routes/merchandise-picks.js';
 import { registerCareSettings } from './routes/care-settings.js';
 import { registerTrainingVideos } from './routes/training-videos.js';
 import { registerPortals } from './routes/portals.js';
+import { registerBreakdownApprovals } from './routes/breakdown-approvals.js';
 import { registerPublicBoards } from './routes/public-boards.js';
 import { registerOperationsPeople } from './routes/operations-people.js';
 import { registerResearch } from './routes/research.js';
@@ -122,6 +123,8 @@ import { registerCmsCommerce } from './routes/cms-commerce.js';
 import { registerCommerceStudio } from './routes/commerce-studio.js';
 import { registerDesignCustomizations } from './routes/design-customizations.js';
 import { registerCmsSite } from './routes/cms-site.js';
+import { registerAssistant } from './routes/assistant.js';
+import { registerAssistantMedia } from './routes/assistant-media.js';
 import { registerCmsInvoices } from './routes/cms-invoices.js';
 import { registerCmsRegistrations } from './routes/cms-registrations.js';
 import { registerCmsScripts } from './routes/cms-scripts.js';
@@ -135,7 +138,7 @@ import { createOrgJobs, type OrgJobs } from './org/jobs.js';
 import { createHealthRunner, healthz, type HealthRunner } from './health/checks.js';
 import { presenceFrom } from './admin/connections.js';
 import { CONSOLE_REFUSED, isConsolePath } from './admin/reason.js';
-import { FEATURE_OFF, featureForRoute } from './admin/features.js';
+import { FEATURE_OFF, featuresForRoute } from './admin/features.js';
 // Update 5, Prompt 15: one connected studio — a record by identity.
 import { registerEntities } from './routes/entities.js';
 import { registerConnections } from './connections/index.js';
@@ -154,6 +157,7 @@ import type { MailConfig } from './mail/config.js';
 import { startMailWorker } from './mail/worker.js';
 import { registerMerchandise } from './routes/merchandise.js';
 import { registerMoodboards } from './routes/moodboards.js';
+import { registerMoodboardGenerations } from './routes/moodboard-generations.js';
 import { registerProductionHouses } from './routes/production-houses.js';
 import { registerMoodboardImports, type MoodboardImportOptions } from './routes/moodboard-imports.js';
 import { registerMoodboardStudio } from './routes/moodboard-studio.js';
@@ -703,11 +707,13 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
    */
   app.addHook('onRequest', async (request, reply) => {
     if (reply.sent) return;
-    const key = featureForRoute(request.method, request.routeOptions.url ?? '');
-    if (key === null) return;
-    const [row] = await sql<{ on: boolean }[]>`select app.feature_on(${key}) as on`;
-    if (row?.on === false) {
-      await reply.code(503).send({ error: FEATURE_OFF, feature: key });
+    // A switch under another (0234) needs both on; the broadest is checked first, so it is the one named.
+    for (const key of featuresForRoute(request.method, request.routeOptions.url ?? '')) {
+      const [row] = await sql<{ on: boolean }[]>`select app.feature_on(${key}) as on`;
+      if (row?.on === false) {
+        await reply.code(503).send({ error: FEATURE_OFF, feature: key });
+        return;
+      }
     }
   });
 
@@ -1059,6 +1065,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerCostumes(app, orgRoute, storage);
   registerMeasurementSpecs(app, orgRoute, storage);
   registerMoodboards(app, orgRoute, storage);
+  // 0234: pictures drawn from a board's notes, under aiImages and aiBoardImages.
+  registerMoodboardGenerations(app, orgRoute, storage);
   registerStudyBoards(app, orgRoute, storage);
   const pinterest = options.pinterest ?? { config: null, missing: [] };
   const developing = process.env['NODE_ENV'] !== 'production';
@@ -1123,6 +1131,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerCareSettings(app, orgRoute, sql);
   registerTrainingVideos(app, orgRoute, storage, { ffprobePath: options.ffprobePath ?? ((process.env['FFPROBE_PATH'] ?? '').trim() || 'ffprobe') });
   registerPortals(app, orgRoute, events, options.publicUrl ?? 'http://localhost:3000');
+  // 0233 · the breakdown as a document, sent to the director for approval (sir, 18 December 2026).
+  registerBreakdownApprovals(app, orgRoute, events, options.publicUrl ?? 'http://localhost:3000', sql);
   // preview36 completion: Designer House's team hierarchy counts (studio members only).
   registerDesignerHouse(app, orgRoute);
   // preview36 completion: the productions a person is on, so a guest's pages can name theirs.
@@ -1208,6 +1218,10 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   // Sir's 7 December Design customizations and styling (0180): the shop, the productions it is made for, saved designs.
   registerDesignCustomizations(app, orgRoute, storage);
   registerCmsSite(app, orgRoute, sql, { storage });
+  // Sir's costume assistant, version 1 (0232): the chat corner for anyone, and his admin tabs.
+  registerAssistant(app, orgRoute, sql, { throttle: options.throttle ?? { trustedProxyHops: undefined } });
+  // Its pictures on notes (0235), for his Add data tab; the chat route sends them with the answers that quote a note.
+  registerAssistantMedia(app, orgRoute);
   // Sir's 14 December additions: Scripts, Registrations, an order's tax invoice, Subscriptions, Team management.
   registerCmsScripts(app, orgRoute, { storage });
   registerCmsRegistrations(app, orgRoute);

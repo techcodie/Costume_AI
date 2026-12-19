@@ -1,0 +1,15 @@
+{
+  "id": "w3-shot-headings",
+  "kind": "short film, master scenes with shot headings inside them",
+  "screenplay": true,
+  "formats": ["fountain","fdx","pdf","txt"],
+  "notes": "POLAROID FORTY (gen-round2/script-w3.ts): 5 scenes of an invented short on 4 US Letter pages, set in a film's costume department, with 11 SHOT HEADINGS among them (10 distinct): CLOSE ON, INSERT -, a POV, ANGLE ON, EXTREME CLOSE UP -, WIDE ON, ON <something>, and the markers BACK TO SCENE and LATER. Each is typed in capitals at the action margin on a line of its own, where a slugline would sit, and each is a camera direction INSIDE the scene: none starts a scene, none is a speaker, and a close-up of a costume is the costume department's reason to read one. In the fdx they are Shot paragraphs, as Final Draft types them; in the Fountain file, forced action. Scene 4 is headed `INT. HAVELI SET - BRIDAL ROOM - MOMENTS LATER`: a full slugline, so a new scene, even though `MOMENTS LATER` on its own line is a marker. The truth is the five authored scenes.",
+  "scenes": [
+    {"heading":"INT. COSTUME TRUCK - NIGHT","number":null,"speakers":["BHUPEN","TARA"],"omitted":false},
+    {"heading":"EXT. HAVELI SET - COURTYARD - NIGHT","number":null,"speakers":["RUSTOM","TARA"],"omitted":false},
+    {"heading":"INT. HAVELI SET - BRIDAL ROOM - NIGHT","number":null,"speakers":["NOOR","TARA"],"omitted":false},
+    {"heading":"INT. HAVELI SET - BRIDAL ROOM - MOMENTS LATER","number":null,"speakers":["NOOR","TARA","BHUPEN"],"omitted":false},
+    {"heading":"EXT. COSTUME TRUCK - DAWN","number":null,"speakers":["BHUPEN","TARA"],"omitted":false}
+  ],
+  "characters": ["BHUPEN","TARA","RUSTOM","NOOR"]
+}

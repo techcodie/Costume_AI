@@ -1,0 +1,18 @@
+{
+  "id": "x6-centered-cues-and-dialogue",
+  "kind": "drama spec, costume-hire house, speeches centred in a word processor",
+  "screenplay": true,
+  "formats": ["pdf","txt"],
+  "notes": "THE LAST FITTING, the script and page breaks of s-paper-letter (gen-round2/script-s.ts), with the CUE, the PARENTHETICAL and EVERY DIALOGUE LINE are centred, so a speech is a ragged block on both sides: 177 rows re-set with the word processor's Center button, centred within s-paper-letter's dialogue column, so each starts at a column that depends on its length. Sluglines, action and transitions are untouched. CONVENTION ASSUMED, NOT CONFIRMED: that writers who type a script in a word processor centre speeches this way. Who speaks in which scene is not in doubt on the page, so the truth is s-paper-letter's.",
+  "scenes": [
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - DAY","number":null,"speakers":["FIPEBUF","MASTERJI","SABI"],"omitted":false},
+    {"heading":"EXT. KESARBAGH LANE - DAY","number":null,"speakers":["VIKRAM","SABI","FARHAN"],"omitted":false},
+    {"heading":"INT. FILM CITY STUDIO - MAKE-UP ROOM - DAY","number":null,"speakers":["RHEA","FIPEBUF","DEV"],"omitted":false},
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - NIGHT","number":null,"speakers":["FIPEBUF","MASTERJI"],"omitted":false},
+    {"heading":"EXT. CHHAPRA FABRIC MARKET - DAY","number":null,"speakers":["STALL OWNER","FARHAN","SABI"],"omitted":false},
+    {"heading":"INT. RHEA'S VANITY VAN - DAY","number":null,"speakers":["DEV","SABI","RHEA"],"omitted":false},
+    {"heading":"EXT. FILM CITY STUDIO - BACKLOT SQUARE - DAY","number":null,"speakers":["AD","DEV","FIPEBUF"],"omitted":false},
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - NIGHT","number":null,"speakers":["MASTERJI","SABI","FIPEBUF"],"omitted":false}
+  ],
+  "characters": ["FIPEBUF","MASTERJI","SABI","VIKRAM","FARHAN","RHEA","DEV","STALL OWNER","AD"]
+}

@@ -34,6 +34,15 @@ export function readReturnTo(): string | null {
   }
 }
 
+/**
+ * Whether a page view is a visit worth remembering. A page opened by Live editing (`?words=edit`, in the CMS's frame)
+ * is the admin typing over its words, not a place they went: remembered, "Continue where you left off" and About's
+ * Close would reopen it at top level, where it does nothing but take words. Framed pages are not visits either.
+ */
+export function isVisit(query: string, framed: boolean): boolean {
+  return !framed && new URLSearchParams(query).get('words') !== 'edit';
+}
+
 export interface LastVisit { path: string; title: string; at: string }
 
 export function readLastVisit(): LastVisit | null {
@@ -54,6 +63,7 @@ export function VisitRecorder(): null {
   const params = useSearchParams();
   useEffect(() => {
     const query = params.toString();
+    if (!isVisit(query, window.self !== window.top)) return;
     if (pathname !== '/' && !isAbout(pathname)) {
       try {
         window.sessionStorage.setItem(RETURN_KEY, query === '' ? pathname : `${pathname}?${query}`);

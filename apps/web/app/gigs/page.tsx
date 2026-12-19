@@ -16,8 +16,10 @@
  * are the Leads board's, so they open it.
  *
  * Its fixed words are the site owner's to type over in Live editing (key
- * `freelance-gigs`; `?words=edit` opens them): both views are wrapped, so the
- * header's title follows what was published.
+ * `freelance-gigs`; `?words=edit` opens them): both views are wrapped, so what
+ * either draws reads what was published. Live editing opens Hiring, which draws
+ * no header; the Leads board's header title (components/PageTitles.tsx) is not
+ * reached there.
  */
 import { GigsBoard, type LeadPrefill } from '../../components/GigsBoard';
 import { GigsStudio, type GigTab } from '../../components/people/GigsStudio';
@@ -26,7 +28,7 @@ import { PageShell } from '../../components/PageShell';
 import { NoSession } from '../../components/StatePanels';
 import { apiFetch, readSession } from '../../lib/proxy';
 import { PageCards } from '../../components/site/PageCards';
-import { W, WordsProvider } from '../../components/site/Words';
+import { WordsProvider } from '../../components/site/Words';
 import { pageCardDesign } from '../../lib/page-cards-server';
 import { readPageWords } from '../../lib/site-words-server';
 
@@ -56,7 +58,7 @@ function prefillOf(q: Query): LeadPrefill | undefined {
 export default async function Gigs({ searchParams }: { searchParams: Promise<Query> }): Promise<React.ReactElement> {
   const session = await readSession();
   const q = await searchParams;
-  const title = <><W s="freelance-gigs.title">Freelance</W> <em><W s="freelance-gigs.title">gigs</W></em></>;
+  const title = <>Freelance <em>gigs</em></>;
   if (session === null) return <PageShell active="gigs" title={title} crumb="Not signed in"><NoSession /></PageShell>;
   const [me, words] = await Promise.all([
     apiFetch<{ displayName: string | null; email: string }>(session, '/v1/me').catch(() => null),
@@ -67,7 +69,7 @@ export default async function Gigs({ searchParams }: { searchParams: Promise<Que
   if (q.tab === 'leads' || prefill !== undefined || typeof q.lead === 'string') {
     return (
       <WordsProvider page="freelance-gigs" words={words.words} edit={words.mode === 'edit'} refused={words.mode === 'refused' ? words.reason : null} contents>
-      <PageShell active="gigs" title={<><W s="freelance-gigs.title">Freelance gigs</W> <em>· <W s="freelance-gigs.title">Leads</W></em></>} crumb="Wish lists and real requirements">
+      <PageShell active="gigs" title={<>Freelance gigs <em>· Leads</em></>} crumb="Wish lists and real requirements">
         <GigsBoard orgId={session.orgId} me={who} startPosting={q.post === '1'} prefill={prefill} />
       </PageShell>
       </WordsProvider>

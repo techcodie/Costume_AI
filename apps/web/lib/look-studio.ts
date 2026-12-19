@@ -3,6 +3,8 @@
  * Mirrors apps/api/src/routes/look-studio.ts; every write there answers with the whole LookStudio again, so the page
  * shows what its change produced rather than what it hoped.
  */
+import { kindBadge, madeOn } from './board-generations';
+import { NO_NUMBER } from './format';
 
 export const CATEGORIES = [
   ['outerwear', 'Outerwear'], ['top', 'Top / inner'], ['bottom', 'Bottom'],
@@ -17,8 +19,17 @@ export interface LsLook {
   colours: string[];
   fabric: string | null;
   garments: string[];
+  /** The garments the costume's look lists, each with its newest picture. Empty when there is no look yet. */
+  wardrobe: LsGarment[];
 }
-export interface LsCast { characterId: string; name: string; speaking: boolean; lines: number; changeKey: string | null; look: LsLook }
+/** One garment a costume's look lists (src/routes/look-studio.ts LsGarment). `item` is null when the entry names several. */
+export interface LsGarment { item: string | null; label: string; picture: { id: string; model: string; createdAt: string } | null }
+export interface LsCast {
+  characterId: string; name: string; speaking: boolean; lines: number; changeKey: string | null;
+  /** The span's id (src/routes/look-studio.ts LsCast): what the costume's look and garment pictures are stored and drawn under. */
+  costumeKey: string | null;
+  look: LsLook;
+}
 export interface LsScene {
   key: string;
   number: string | null;
@@ -46,6 +57,8 @@ export interface LookStudioData {
   script: { id: string; filename: string } | null;
   title: string;
   archived: boolean;
+  /** Does the script print a number for any scene? From the API, over its whole breakdown. */
+  numbersScenes: boolean;
   scenes: LsScene[];
   characters: { id: string; name: string; photo: boolean }[];
   prompts: LsPrompt[];
@@ -67,11 +80,18 @@ export function isStep(v: unknown): v is LookStep {
  * THE NUMBER A PERSON READS FOR A SCENE. The script's own when it prints one; otherwise our count, marked `#` — on
  * every surface and in every accessible name, never one without the other (CLAUDE.md, a partially applied marker).
  */
-export function sceneMark(s: Pick<LsScene, 'number' | 'position'>): string {
-  return s.number ?? `#${s.position}`;
+export function sceneMark(s: Pick<LsScene, 'number' | 'position'>, numbersScenes: boolean): string {
+  // The frame's scheme (lib/scene-frame.ts frameLabel): in a script that numbers its scenes, `#N` would
+  // read as a printed number and could equal one, so an unnumbered scene there says NO_NUMBER.
+  if (s.number !== null) return s.number;
+  return numbersScenes ? NO_NUMBER : `#${s.position}`;
 }
-export function sceneName(s: Pick<LsScene, 'number' | 'position'>): string {
-  return `Scene ${sceneMark(s)}`;
+export function sceneName(s: Pick<LsScene, 'number' | 'position'>, numbersScenes: boolean): string {
+  return s.number === null && numbersScenes ? `Scene with ${NO_NUMBER}` : `Scene ${sceneMark(s, numbersScenes)}`;
+}
+/** Is this scene's mark our count, the one place OUR_COUNT is said? */
+export function sceneMarkIsOurs(s: Pick<LsScene, 'number'>, numbersScenes: boolean): boolean {
+  return s.number === null && !numbersScenes;
 }
 export const OUR_COUNT = 'Our count — this script prints no scene numbers';
 
@@ -116,5 +136,58 @@ export async function lookCall(method: 'GET' | 'POST' | 'PATCH', path: string, s
     return { ok: true, status: res.status, data: json, error: null };
   } catch {
     return { ok: false, status: 0, data: null, error: 'The studio could not be reached. Nothing was changed.' };
+  }
+}
+
+/* ── a garment the costume's look lists, drawn on its own ─────────────────── */
+
+/**
+ * A garment picture's caption, which is also its alt text: what kind of picture it is (a model drew it, or it is the
+ * fake's sample), of what, and the day it was made — the same words for the eye and the ear.
+ */
+export function garmentCaption(label: string, picture: { model: string; createdAt: string }): string {
+  return [kindBadge(picture), label, madeOn(picture.createdAt)].filter((s) => s !== '').join(' · ');
+}
+
+/** The garment button's words: drawing, a first picture, or another. */
+export function garmentAction(hasPicture: boolean, drawing: boolean): string {
+  if (drawing) return 'Drawing…';
+  return hasPicture ? 'Draw it again' : 'Draw this garment';
+}
+
+/**
+ * No answer came back, or only a gateway's (a proxy that stopped waiting, or the web app failing to reach the API).
+ * The picture may still have been drawn and kept, so this never says nothing was made: the studio is read again, and
+ * a picture that was kept shows.
+ */
+export const GARMENT_NO_ANSWER = 'No answer came back, so whether a picture was made is not known. The studio is read again to show it if it was.';
+
+/** Why a garment was not drawn, in the server's own sentence when it gave one. */
+export function garmentRefusal(status: number, body: unknown): string {
+  const b = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
+  for (const k of ['message', 'detail', 'error'] as const) {
+    const v = b[k];
+    if (typeof v === 'string' && v.trim() !== '') return v;
+  }
+  // A server error with none of the API's own words is a gateway's: what happened behind it is not known.
+  if (status >= 500) return GARMENT_NO_ANSWER;
+  return `The picture could not be made (the server answered ${status}).`;
+}
+
+/**
+ * One garment drawn through the costume page's own route (POST /v1/scripts/:id/images), which checks the garment is
+ * in the costume's look, builds the prompt and records the spend. The answer is ok, or the reason in plain words.
+ */
+export async function drawGarment(scriptId: string, costumeKey: string, item: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const res = await fetch(`/api/scripts/${encodeURIComponent(scriptId)}/images`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ costumeKey, item }),
+    });
+    if (res.ok) return { ok: true };
+    return { ok: false, error: garmentRefusal(res.status, await res.json().catch(() => null)) };
+  } catch {
+    return { ok: false, error: GARMENT_NO_ANSWER };
   }
 }

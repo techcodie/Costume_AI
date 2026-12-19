@@ -1,0 +1,288 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<FinalDraft DocumentType="Script" Template="No" Version="5">
+
+  <Content>
+
+    <Paragraph Type="Action">
+      <Text>CAST OF CHARACTERS</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>RANI SAHIBA (62) - widow of the last Rao, keeper of the keys.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Never seen without her white mulmul odhni and the ring of</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>iron keys at her waist.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>KUNWAR VIKRAM (35) - her son, back from Bombay in a</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>double-breasted suit he is beginning to regret.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>MEERA (28) - his wife, a schoolteacher, in starched cotton</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>and one good silk for occasions.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>DEWAN SAHAB (70) - the steward, in a black achkan gone grey</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>at the seams.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>LALI (16) - a maid, quick, in a printed ghaghra and a</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>borrowed odhni.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>RAO JASWANT (deceased) - seen only as a portrait.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>MUNSHI GIRDHARI (50) - the accountant. Mentioned.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>THE POLITICAL AGENT (45) - a British officer. Mentioned.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>LOCATIONS</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>INT. SIVAVIV HAVELI - DARBAR HALL</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>INT. SIVAVIV HAVELI - ZENANA</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>INT. SIVAVIV HAVELI - TOSHAKHANA</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>EXT. SIVAVIV HAVELI - STEPWELL</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>EXT. SIVAVIV HAVELI - ROOF TERRACE</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>EXT. VILLAGE ROAD</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>WRITER'S NOTE</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>THE HAVELI IS THE THIRD CHARACTER. Every room has a colour</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>and the colours drain as the film goes on.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>SETTING: Rajputana, 1947, the last monsoon before the</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>princely states are merged.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>COSTUME: NOTHING NEW. Every garment in this film has been</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>worn before, mended, dyed again or cut down from something</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>grander. The only new cloth is the flag in the last scene.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>SYNOPSIS</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>In the last monsoon before the merger, the widowed Rani</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Sahiba opens the toshakhana, the haveli's wardrobe room, to</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>choose what will be sold. Her son wants the money; his wife</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>wants the stories; the steward wants nothing to change. By</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>the end of the rains the trunks are empty, and the family</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>is wearing the history it could not afford to keep.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>FADE IN:</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. SIVAVIV HAVELI - DARBAR HALL - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A hall of faded frescoes, rain hammering on the courtyard beyond the arches. RANI SAHIBA (62), in a white mulmul odhni over a white ghaghra, a ring of iron keys at her waist, sits very straight on a carved chair. DEWAN SAHAB (70), in a black achkan gone grey at the seams and a red safa, stands with a ledger.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>DEWAN SAHAB</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>The Agent writes again, Hukum. He wants an inventory.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>RANI SAHIBA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>He shall have one. Open the toshakhana.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>DEWAN SAHAB</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(shocked)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>All of it?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>RANI SAHIBA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>All of it.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. SIVAVIV HAVELI - ZENANA - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A courtyard of the women's quarters, washing hung on lines under the eaves. MEERA (28), in a starched cotton saree of pale blue with a narrow black border, her hair in a plain bun, marks exercise books on a charpai. LALI (16), in a printed red ghaghra and a borrowed odhni too long for her, runs in barefoot.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>LALI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Bai-sa! They are opening the toshakhana!</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MEERA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Then put on your chappals. There will be dust.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. SIVAVIV HAVELI - TOSHAKHANA - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A low room of iron trunks and cedar chests, lit by two lanterns. Trunk lids stand open: angrakhas of gold brocade, a pair of velvet jootis with curled toes, a pagdi of tie-dyed leheriya nine metres long, a wedding odhni with its silver gota black with age.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Rani Sahiba lifts the wedding odhni. Meera holds the lantern.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>RANI SAHIBA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>This was mine. Sixty years ago it was the colour of a pomegranate.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MEERA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>It still is. Underneath.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>RANI SAHIBA</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(almost a smile)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>You talk like a dyer, not a schoolteacher.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. SIVAVIV HAVELI - STEPWELL - DAWN</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Rain on green water, steps going down into it in every direction. KUNWAR VIKRAM (35), in a double-breasted Bombay suit already ruined at the knees, sits on a step with his trousers rolled. Meera comes down to him with an umbrella and a folded angrakha over her arm.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>VIKRAM</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Mother is selling everything.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MEERA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Not everything. Try this on.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>VIKRAM</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>That was my grandfather's.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MEERA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Then it fits.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. VILLAGE ROAD - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A mud road between fields of standing water. A bullock cart piled with roped trunks. Vikram walks beside it in the gold angrakha over his suit trousers, a strange half-and-half figure. Dewan Sahab, under a black umbrella, walks on the other side.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>DEWAN SAHAB</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Kunwar-sa, people are looking.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>VIKRAM</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Let them look. It is the last time they will see it.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. SIVAVIV HAVELI - ROOF TERRACE - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The rain has stopped. The whole family on the roof under a washed sky: Rani Sahiba in the pomegranate odhni at last, Vikram in the angrakha, Meera in her one good silk, a parrot-green Banarasi, and Lali in the velvet jootis three sizes too big. A new flag, cotton, unwashed, stiff with sizing, waits folded on a stool.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>RANI SAHIBA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Lali. The flag.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>LALI</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(struggling in the jootis)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Coming, Hukum!</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>VIKRAM</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Nothing new, she said.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MEERA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>One new thing.</Text>
+    </Paragraph>
+    <Paragraph Type="Transition">
+      <Text>FADE OUT.</Text>
+    </Paragraph>
+
+  </Content>
+
+</FinalDraft>

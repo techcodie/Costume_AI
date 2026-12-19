@@ -1,0 +1,17 @@
+{
+  "id": "x4-bare-sluglines-unique",
+  "kind": "drama spec, costume-hire house, sluglines without INT./EXT.",
+  "screenplay": true,
+  "formats": ["pdf","txt"],
+  "notes": "THE LAST FITTING (gen-round2/script-s.ts), s-paper-letter less every scene whose heading was already printed (1 scene): 7 scenes on 7 US Letter pages, with every slugline typed WITHOUT its INT. or EXT. (`KESARBAGH LANE - DAY`): the location and the time of day, at the action margin, in capitals, between blank lines. Everything else is s-paper-letter. No heading is printed twice: every scene is in a different place, or the same place at a different time. CONVENTION ASSUMED, NOT CONFIRMED: that such lines are scene headings to the writer and the reader. The parser documents this style as its own (slug.custom.v1, confirmed by a heading that recurs), so the truth takes them as headings.",
+  "scenes": [
+    {"heading":"KESARBAGH COSTUME HOUSE - CUTTING ROOM - DAY","number":null,"speakers":["FIPEBUF","MASTERJI","SABI"],"omitted":false},
+    {"heading":"KESARBAGH LANE - DAY","number":null,"speakers":["VIKRAM","SABI","FARHAN"],"omitted":false},
+    {"heading":"FILM CITY STUDIO - MAKE-UP ROOM - DAY","number":null,"speakers":["RHEA","FIPEBUF","DEV"],"omitted":false},
+    {"heading":"KESARBAGH COSTUME HOUSE - CUTTING ROOM - NIGHT","number":null,"speakers":["FIPEBUF","MASTERJI"],"omitted":false},
+    {"heading":"CHHAPRA FABRIC MARKET - DAY","number":null,"speakers":["STALL OWNER","FARHAN","SABI"],"omitted":false},
+    {"heading":"RHEA'S VANITY VAN - DAY","number":null,"speakers":["DEV","SABI","RHEA"],"omitted":false},
+    {"heading":"FILM CITY STUDIO - BACKLOT SQUARE - DAY","number":null,"speakers":["AD","DEV","FIPEBUF"],"omitted":false}
+  ],
+  "characters": ["FIPEBUF","MASTERJI","SABI","VIKRAM","FARHAN","RHEA","DEV","STALL OWNER","AD"]
+}

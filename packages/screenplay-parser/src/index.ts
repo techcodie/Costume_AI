@@ -30,7 +30,7 @@ export { ParseError } from './errors.js';
 export type { ParseErrorCode, ParseErrorOptions } from './errors.js';
 
 export { storyDayCandidates } from './story-day.js';
-export type { StoryDay, StoryDayBoundary, StoryDayCandidates, StoryDayReason } from './story-day.js';
+export type { StoryDay, StoryDayBoundary, StoryDayCandidates, StoryDayReason, StoryDayScene } from './story-day.js';
 /**
  * THE HEADING READER, exported so the EDIT LAYER can use the same one.
  *

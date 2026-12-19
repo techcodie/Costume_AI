@@ -340,7 +340,9 @@ function registerRoutes(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
     if (item === undefined) return reply.code(404).send({ error: 'That piece is not published.' });
     if (membership.orgId === item.poster_org_id) return reply.code(409).send({ error: 'This is your own workshop.' });
     // Matched on the workshop's name in your network: an existing workshop is not added twice.
-    const [known] = await tx<{ id: string }[]>`select id from vendors where lower(btrim(name)) = lower(btrim(${item.workshop_name})) and retired_at is null limit 1`;
+    // Names are not unique, so when two answer, the one added first is the one already in the
+    // network; `id` breaks a tie in the timestamp. Without an order the scan chose.
+    const [known] = await tx<{ id: string }[]>`select id from vendors where lower(btrim(name)) = lower(btrim(${item.workshop_name})) and retired_at is null order by created_at, id limit 1`;
     if (known !== undefined) return { vendorId: known.id, added: false };
     const [v] = await tx<{ id: string }[]>`insert into vendors (org_id, name, city, created_by) values (${membership.orgId}, ${item.workshop_name}, ${item.workshop_city}, ${membership.userId}) returning id`;
     return reply.code(201).send({ vendorId: v?.id, added: true });

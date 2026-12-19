@@ -9,7 +9,8 @@
  */
 import { useCallback, useState } from 'react';
 
-import type { SceneKey, SceneResearch } from '../../lib/scene-research';
+import { unreadFact } from '../../lib/scene-frame';
+import { sceneOrigin, type SceneKey, type SceneResearch } from '../../lib/scene-research';
 import { SR_COLOUR, SR_TABS, type SrTab } from '../../lib/scene-research-content';
 import { DESIGN_MODULE, DESIGN_SUBS, type DesignSub } from '../../lib/design-mapping-content';
 import { DesignModule } from './SrDesign';
@@ -130,7 +131,7 @@ function Page({ mod, sub, onSub, onLeave }: {
               : <span className="sr-chip" style={{ background: e.colour, color: SR_COLOUR.white }}>{e.label}</span>}
             {it === undefined ? <span className="sr-chip"><Unset what="intent not set" /></span> : <span className="sr-chip">{it}</span>}
             <span className="sr-sp" />
-            <span className="sr-note">{scene.timeOfDay ?? 'time not in the script'}{scene.input.light === null ? '' : ` · ${scene.input.light}`}</span>
+            <span className="sr-note">{scene.timeOfDay ?? `Time: ${unreadFact({ origin: sceneOrigin(scene.key) })}`}{scene.input.light === null ? '' : ` · ${scene.input.light}`}</span>
           </div>
           {mod === 'design' ? <DesignModule sub={sub} onSub={onSub} onLeave={onLeave} /> : <View />}
         </div>

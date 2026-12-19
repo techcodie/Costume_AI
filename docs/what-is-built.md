@@ -122,6 +122,40 @@ sides and on the printed catalogue; one a member added names them. The desk's
 counts are rows, and none is shown before it has been read; a list that could
 not be read says so rather than showing itself empty.
 
+## 0d · The breakdown sent to the director for approval (0233, December 2026)
+
+Sir asked, on the call of 18 December, for the script's analysis to come out as
+a saved document that goes to the director for approval. From Scene Studio's
+**Director approval** card the costume team freezes the breakdown on screen
+into a numbered version of the production and sends it: to the production's
+director, if they have an account, or as a link to a director who has none.
+The director opens it (`/breakdown/approvals/<id>` signed in, or the link
+signed out), prints it, and approves it or asks for changes with a comment. The
+card, the production's Scenes tab and Needs you say where each version stands.
+
+What each word on those screens means, because each is easy to make untrue:
+
+| The screen says | It means | And not |
+|---|---|---|
+| Version 2 | the server's count when it was saved, under a lock | a number the page predicted |
+| what changed since version 1 | scenes compared by derived key between the two frozen documents | a comparison with the breakdown as it is now |
+| (opened) beside a person | they read it signed in | — |
+| (opened) beside a link | a browser ran the page, or a decision was made through it | a chat app previewing the pasted link, a mail scanner, or the team checking the link while signed in to the studio — even clicked in webmail or a chat site, which withholds the session from the page: the page's own report carries it, and the report's route records nothing for the studio's browser |
+| Approved | the newest decision on that version is an approval | that the breakdown on screen still matches it — a later edit needs a new version |
+| reads as version 2 did (on the card) | the breakdown on screen, compared with version 2 by scene key when the card opened or last checked, with that time | a live guarantee: it is re-checked by pressing Check again, not on every edit |
+| Reminded Mira | the bell and a mail went to Mira again | a reminder within a day of the last time she was told, counting the send itself, which is refused |
+
+A version is frozen: the database refuses to change or delete a version or a
+decision, and refuses a document whose scenes are not named by derived key. A
+link names one version; only its secret's hash is stored, it ends within thirty
+days (fourteen by default), it can be withdrawn and never revived, and its
+secret is kept out of the request log and the usage analytics. A link can be
+forwarded, so its page is told no account id and no address (a person with no
+display name is named by their part, such as "the costume team"), nobody else
+the version went to, and of the version's links only its own. A newer version,
+an archived production or a read-only studio refuses a decision, and the page
+says so before anyone presses.
+
 ## 1 · Disabled is a state, not a gap
 
 **Four** sidebar items carry no `href` (`apps/web/components/Sidebar.tsx`,

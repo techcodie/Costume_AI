@@ -3,10 +3,10 @@ import { createHash } from 'node:crypto';
 import type { ClassifiedLine, ParseWarning, Scene, SceneKind } from './types.js';
 import type { ExtractedDocument } from './extract/types.js';
 import type { BoundaryDecision, BoundaryRuleId } from './rules/registry.js';
-import { matchNonSplitter } from './rules/nonSplitters.js';
+import { matchNonSplitter, namesAnIntercut } from './rules/nonSplitters.js';
 import { parseHeading } from './heading.js';
 import { extractCharacters } from './characters.js';
-import { collapseWhitespace, normalizeName } from './text-utils.js';
+import { collapseWhitespace, normalizeName, quoteText } from './text-utils.js';
 import { isDisabled } from './mutation.js';
 
 /**
@@ -167,12 +167,21 @@ export function assembleScenes(doc: ExtractedDocument, ctx: AssembleContext): Sc
   });
   if (starts.length === 0) return [];
 
+  // Printed rows per page, and each line's row. The right half of a
+  // plain-text dual-dialogue row shares its partner's row (sameRowAsPrevious).
   const linesPerPage = new Map<number, number>();
-  for (const line of lines) linesPerPage.set(line.page, (linesPerPage.get(line.page) ?? 0) + 1);
+  for (const line of lines) {
+    if (line.sameRowAsPrevious === true) continue;
+    linesPerPage.set(line.page, (linesPerPage.get(line.page) ?? 0) + 1);
+  }
   const pageOrdinal = new Map<number, number>();
   const ordinalOf = new Map<number, number>();
   for (const line of lines) {
     const n = pageOrdinal.get(line.page) ?? 0;
+    if (line.sameRowAsPrevious === true) {
+      ordinalOf.set(line.index, Math.max(0, n - 1));
+      continue;
+    }
     ordinalOf.set(line.index, n);
     pageOrdinal.set(line.page, n + 1);
   }
@@ -271,6 +280,8 @@ export function assembleScenes(doc: ExtractedDocument, ctx: AssembleContext): Sc
     for (let i = from; i <= to; i += 1) {
       const line = lines[i];
       if (!line || !isBodyLine(line)) continue;
+      // Two columns on one row are one printed line.
+      if (line.sameRowAsPrevious === true) continue;
       total += 1 + (i === from ? 0 : line.blankBefore);
     }
     return total;
@@ -331,13 +342,28 @@ export function assembleScenes(doc: ExtractedDocument, ctx: AssembleContext): Sc
     return total <= 1 ? 0 : (ordinalOf.get(line.index) ?? 0) / (total - 1);
   };
 
-  /** A heading's full text — the rule's match, plus its wrapped second line (see headingWrap). */
-  const headingAt = (lineStart: number): { slug: string; wrap: ClassifiedLine | null } | null => {
+  /**
+   * A heading's full text — the rule's match, plus its wrapped second line (see
+   * headingWrap) — and `end`, the last line that belongs to the heading. The
+   * scene's body starts after `end`.
+   *
+   * The heading may sit BELOW the boundary line: `SCENE 1` typed alone above
+   * `INT. ROOM - DAY` starts the scene at the keyword, and the rule says which
+   * line it read the heading from (RuleMatch.headingLine). That line is part of
+   * the heading, so it is not the scene's first line of action.
+   */
+  const headingAt = (lineStart: number): { slug: string; end: number } | null => {
     const head = lines[lineStart];
     if (!head) return null;
-    const printed = collapseWhitespace(ctx.boundaries.get(lineStart)?.match.slug ?? head.text);
-    const wrap = parseHeading(printed).time === null ? headingWrap(head, lines[lineStart + 1], pitch) : null;
-    return { slug: wrap === null ? printed : collapseWhitespace(`${printed} ${wrap.text}`), wrap };
+    const match = ctx.boundaries.get(lineStart)?.match;
+    const printed = collapseWhitespace(match?.slug ?? head.text);
+    const at = match?.headingLine ?? lineStart;
+    const headingLine = lines[at] ?? head;
+    const wrap = parseHeading(printed).time === null ? headingWrap(headingLine, lines[at + 1], pitch) : null;
+    return {
+      slug: wrap === null ? printed : collapseWhitespace(`${printed} ${wrap.text}`),
+      end: wrap === null ? at : at + 1,
+    };
   };
   const numberAt = (lineStart: number): string | null =>
     ctx.boundaries.get(lineStart)?.match.displayNumber ?? sceneNumbers.get(lineStart) ?? null;
@@ -372,7 +398,7 @@ export function assembleScenes(doc: ExtractedDocument, ctx: AssembleContext): Sc
     const second = headingAt(next);
     if (first === null || second === null) continue;
     if (normalizeName(first.slug) !== normalizeName(second.slug)) continue;
-    const bodyFrom = at + 1 + (first.wrap === null ? 0 : 1);
+    const bodyFrom = first.end + 1;
     if (lines.slice(bodyFrom, next).some(isBodyLine)) continue;
     for (let i = at; i < bodyFrom; i += 1) {
       const line = lines[i];
@@ -435,7 +461,7 @@ export function assembleScenes(doc: ExtractedDocument, ctx: AssembleContext): Sc
     // A heading too long for one line continues on the next — see headingWrap.
     const heading = headingAt(lineStart);
     if (heading === null) continue;
-    const { slug, wrap } = heading;
+    const { slug } = heading;
     const parsed = parseHeading(slug);
 
     // --- time of day, per the three-class rule -----------------------------
@@ -447,7 +473,7 @@ export function assembleScenes(doc: ExtractedDocument, ctx: AssembleContext): Sc
       if (previousTime === null) {
         ctx.warn({
           code: 'unresolved_relative_time',
-          message: `Scene "${slug}" is marked ${parsed.timeOfDayRaw ?? 'relative'} but there is no previous scene to inherit a time of day from.`,
+          message: `Scene ${quoteText(slug)} is marked ${parsed.timeOfDayRaw === null ? 'relative' : quoteText(parsed.timeOfDayRaw)} but there is no previous scene to inherit a time of day from.`,
           lineIndex: lineStart,
           severity: 'warn',
         });
@@ -458,7 +484,7 @@ export function assembleScenes(doc: ExtractedDocument, ctx: AssembleContext): Sc
     } else if (parsed.time?.kind === 'unresolvable') {
       ctx.warn({
         code: 'unresolved_relative_time',
-        message: `Scene "${slug}" is marked ${parsed.timeOfDayRaw ?? 'LATER'}, which can cross a time boundary and cannot be resolved deterministically.`,
+        message: `Scene ${quoteText(slug)} is marked ${parsed.timeOfDayRaw === null ? 'LATER' : quoteText(parsed.timeOfDayRaw)}, which can cross a time boundary and cannot be resolved deterministically.`,
         lineIndex: lineStart,
         severity: 'warn',
       });
@@ -484,9 +510,24 @@ export function assembleScenes(doc: ExtractedDocument, ctx: AssembleContext): Sc
       }
     }
     if (intercutWith.length > 0 && sceneKind === 'standard') sceneKind = 'intercut';
+    // A marker line that names the intercut anywhere in it —
+    // `PHONE CONVERSATION - INTERCUT:`, `SPLIT SCREEN:` — is the same fact as
+    // a leading INTERCUT, and slug.unnumbered.v1 reads it as one. Applied
+    // here too, so the scene it keeps whole is also called an intercut.
+    if (sceneKind === 'standard') {
+      for (let i = lineStart; i <= lineEnd; i += 1) {
+        const line = lines[i];
+        if (!line || line.type === 'page_furniture' || line.type === 'character' || line.type === 'dialogue') continue;
+        if (namesAnIntercut(collapseWhitespace(line.text))) {
+          sceneKind = 'intercut';
+          break;
+        }
+      }
+    }
 
-    // The heading's wrapped second line is part of the heading, not the first line of action.
-    const bodyLines = lines.slice(lineStart + 1 + (wrap === null ? 0 : 1), lineEnd + 1).filter(isBodyLine);
+    // The heading's wrapped second line, or the heading under a bare `SCENE n`,
+    // is part of the heading, not the first line of action.
+    const bodyLines = lines.slice(heading.end + 1, lineEnd + 1).filter(isBodyLine);
     const body = bodyLines.map((l) => l.text).join('\n');
 
     const charStart = lineOffsets[lineStart] ?? 0;
@@ -598,6 +639,55 @@ export function assembleScenes(doc: ExtractedDocument, ctx: AssembleContext): Sc
     });
   }
 
+  /*
+   * A scene the script did not number, in a script whose scenes are numbered
+   * (slug.unnumbered.v1). Read as a scene and left without a number — and SAID,
+   * once per scene, by the printed numbers either side of it: those are how a
+   * person finds it on the paper, and a schedule cannot cite it until the
+   * production numbers it.
+   */
+  scenes.forEach((scene, at) => {
+    if (scene.boundaryRuleId !== 'slug.unnumbered.v1') return;
+    const before = scenes.slice(0, at).reverse().find((s) => s.displayNumber !== null)?.displayNumber ?? null;
+    const after = scenes.slice(at + 1).find((s) => s.displayNumber !== null)?.displayNumber ?? null;
+    // With no numbered scene anywhere (a numbered style FORCED on an unnumbered
+    // script), "a script whose scenes are numbered" would be false.
+    const where =
+      before !== null && after !== null ? `, in a script whose scenes are numbered, between scenes ${before} and ${after}`
+        : before !== null ? `, in a script whose scenes are numbered, after scene ${before}`
+          : after !== null ? `, in a script whose scenes are numbered, before scene ${after}`
+            : ', and no scene in this script carries a printed number';
+    ctx.warn({
+      code: 'unnumbered_scene',
+      message:
+        `Scene ${quoteText(scene.slug)} has no printed scene number${where}. ` +
+        'It is read as a scene of its own and left without a number: we do not invent one.',
+      lineIndex: scene.lineStart,
+      page: scene.pageStart,
+      severity: 'warn',
+    });
+  });
+
+  // Nothing above the first heading belongs to a scene. A cue there is a
+  // speaker in no scene's cast, and that loss said nothing: one unrecognised
+  // heading, or a cold open with no heading of its own, emptied it silently.
+  // Counted and named by line, never by text.
+  const firstStart = scenes[0]?.lineStart ?? 0;
+  const cuesAbove = lines.filter((l) => l.index < firstStart && l.type === 'character');
+  const firstCue = cuesAbove[0];
+  if (firstCue !== undefined) {
+    ctx.warn({
+      code: 'content_before_first_scene',
+      message:
+        `${cuesAbove.length} character cue${cuesAbove.length === 1 ? '' : 's'} above the first scene ` +
+        `heading (from line ${firstCue.index}, before line ${firstStart}) belong${cuesAbove.length === 1 ? 's' : ''} to no ` +
+        'scene, so those speakers are in no scene\'s cast. If the lines are a scene, its heading was not recognised.',
+      lineIndex: firstCue.index,
+      page: firstCue.page,
+      severity: 'warn',
+    });
+  }
+
   return scenes;
 }
 
@@ -606,11 +696,29 @@ export function assembleScenes(doc: ExtractedDocument, ctx: AssembleContext): Sc
  *
  * A costume director who uploads a treatment and gets an empty breakdown
  * assumes the tool is broken. One scene plus a visible warning is recoverable.
+ *
+ * THE WARNING IS PART OF THE RESULT, so it is raised here rather than left to
+ * each caller. One of the two callers never raised one: a style was chosen,
+ * no line started a scene under it, and a two-column ad script came back as
+ * "1 scene" with nothing on the page saying the one scene was the whole
+ * document. `cause` says why no scene could be found, in a reader's words.
  */
-export function wholeDocumentScene(doc: ExtractedDocument): Scene[] {
+export function wholeDocumentScene(
+  doc: ExtractedDocument,
+  warn: (warning: ParseWarning) => void,
+  cause: string,
+): Scene[] {
   const body = doc.lines.filter(isBodyLine);
   if (body.length === 0) return [];
   const text = body.map((l) => l.text).join('\n');
+  warn({
+    code: 'whole_document_one_scene',
+    message:
+      `The whole document is shown as ONE scene: ${cause}. That one scene is not a ` +
+      'breakdown — every page and every speaker of the document are in it. If this is a ' +
+      'screenplay, choosing its heading format may let us find its scenes.',
+    severity: 'warn',
+  });
   return [
     {
       index: 0,

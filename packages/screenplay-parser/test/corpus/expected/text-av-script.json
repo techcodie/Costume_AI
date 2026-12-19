@@ -1,0 +1,8 @@
+{
+  "notes": "A two-column audio/visual script for a 30-second commercial: a header row naming both columns, VIDEO then AUDIO, and numbered rows of picture on the left and sound on the right. Written 2026-12-19 for refuse:av-script. Read as a screenplay this layout INVENTS CAST — a column label, a voice-over credit, a line of narration became people — so it is refused by name: zero scenes, style none, and the two_column_av_script warning. The numbered rows look like scene numbers (`1. EXT. QUAY - NIGHT`) and are not scenes of a screenplay. Invented, in the corpus vocabulary. EIGHTHS: not covered — the document is refused, so there are no scenes to measure.",
+  "sourceFormat": "text",
+  "expectedStyle": "none",
+  "pageCount": 1,
+  "mustWarn": ["two_column_av_script"],
+  "scenes": []
+}

@@ -27,7 +27,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { money } from '../lib/money';
 import { dayText } from '../lib/tailor-requests';
-import { sceneLabel, type TailorBreakdown } from '../lib/tailors';
+import { breakdownNumbersScenes, sceneLabel, type TailorBreakdown } from '../lib/tailors';
 import { useEditAutosave } from '../lib/use-edit-autosave';
 import { hrefFor } from '../lib/entities';
 
@@ -198,7 +198,7 @@ export function TailorBudgetLines({ vendorId, vendorName, projectTitle }: {
                     <select className="phx__input" value={r.sceneKey} aria-label="Scene" data-testid="budget-scene"
                       onChange={(e) => change(r.rid, { sceneKey: e.target.value, characterId: '' })}>
                       <option value="">Scene…</option>
-                      {(breakdown?.scenes ?? []).map((s) => <option key={s.key} value={s.key}>{sceneLabel(s)}</option>)}
+                      {(breakdown?.scenes ?? []).map((s) => <option key={s.key} value={s.key}>{sceneLabel(s, breakdownNumbersScenes(breakdown))}</option>)}
                     </select>
                   </td>
                   <td>

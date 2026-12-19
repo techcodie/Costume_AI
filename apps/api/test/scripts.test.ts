@@ -925,6 +925,78 @@ describe('costume boundaries are correctable through the API', () => {
 });
 
 /**
+ * AN OMITTED SCENE IS NEVER MERGED.
+ *
+ * `47 OMITTED` keeps its number for the schedule. The merge route used to
+ * accept one — replay spread the first constituent into the merged scene and
+ * nothing anywhere asked about `omitted` — so the refusal is asserted over
+ * HTTP, by its own error code, and the log is read back to show nothing was
+ * written. A merge of two printed scenes still goes through afterwards, so the
+ * refusal is about omission and not a merge path that is broken.
+ */
+describe('an omitted scene is never merged', () => {
+  let scriptId = '';
+  const byNumber = new Map<string, { id: string; omitted: boolean }>();
+
+  beforeAll(async () => {
+    // A fixture no other test in this file uploads: de-duplication would share the script, and its log.
+    const bytes = await fixture('text-omitted.txt');
+    const { digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
+    const created = await createScript(
+      ids.alice, ORG_A, ids.projectA,
+      { sha256: digest, filename: 'omitted.txt' }, 'omitted-merge-1',
+    );
+    expect(created.statusCode, created.body).toBe(202);
+    scriptId = created.json().scriptId;
+    expect(scriptId, created.body).toBeTruthy();
+
+    const scenes = await app.inject({
+      method: 'GET', url: `/v1/scripts/${scriptId}/scenes?limit=500&projectId=${ids.projectA}`, headers: auth(ids.alice, ORG_A),
+    });
+    expect(scenes.statusCode, scenes.body).toBe(200);
+    // By the production's own numbers, never by position.
+    for (const s of scenes.json().scenes as { id: string; displayNumber: string | null; omitted: boolean }[]) {
+      if (s.displayNumber !== null) byNumber.set(s.displayNumber, { id: s.id, omitted: s.omitted });
+    }
+  }, 60_000);
+
+  const operations = async (): Promise<unknown[]> => {
+    const log = await app.inject({
+      method: 'GET', url: `/v1/scripts/${scriptId}/operations?projectId=${ids.projectA}`, headers: auth(ids.alice, ORG_A),
+    });
+    expect(log.statusCode, log.body).toBe(200);
+    return log.json().operations as unknown[];
+  };
+  const merge = (numbers: string[]) => app.inject({
+    method: 'POST', url: `/v1/scripts/${scriptId}/operations?projectId=${ids.projectA}`,
+    headers: auth(ids.alice, ORG_A),
+    payload: { kind: 'merge', sceneIds: numbers.map((n) => byNumber.get(n)?.id ?? `missing-${n}`) },
+  });
+
+  it('the fixture prints 47 and 48 as omitted, between printed scenes', () => {
+    expect(byNumber.get('46')?.omitted).toBe(false);
+    expect(byNumber.get('47')?.omitted).toBe(true);
+    expect(byNumber.get('48')?.omitted).toBe(true);
+    expect(byNumber.get('49')?.omitted).toBe(false);
+  });
+
+  it('refuses a merge that names an omitted scene, with its own code, and writes nothing', async () => {
+    const before = (await operations()).length;
+    for (const pair of [['46', '47'], ['47', '48'], ['48', '49']]) {
+      const refused = await merge(pair);
+      expect(refused.statusCode, `${pair.join('+')}: ${refused.body}`).toBe(409);
+      expect(refused.json().error, refused.body).toBe('scene_omitted');
+    }
+    expect(await operations()).toHaveLength(before);
+  });
+
+  it('still merges two printed scenes', async () => {
+    const merged = await merge(['45', '46']);
+    expect(merged.statusCode, merged.body).toBe(201);
+  });
+});
+
+/**
  * THE SPEND CEILING, OVER HTTP, PROVING THE WHOLE CHAIN.
  *
  * `assertUnderCeiling` shipped with one caller — the eval CLI — so the server

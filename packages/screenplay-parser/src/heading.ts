@@ -1,4 +1,4 @@
-import { collapseWhitespace, normalizeDashes } from './text-utils.js';
+import { collapseWhitespace, DASH_CHARS, normalizeDashes } from './text-utils.js';
 
 /** How a relative time marker resolves. See Scene.timeOfDay. */
 export type TimeResolution =
@@ -107,7 +107,11 @@ export interface ParsedHeading {
  * dash-separated heading puts the keyword in the location column of the
  * breakdown, which is where a location the crew has to travel to is listed.
  */
-const RE_MONTAGE_HEAD = /^(MONTAGE|SERIES OF SHOTS)\b\s*[-:]\s*/i;
+//
+// Any dash: a slug keeps the dash that was printed (`MONTAGE – THE LONG
+// WINTER`), and the keyword is no more the location after an en dash than
+// after a hyphen.
+const RE_MONTAGE_HEAD = new RegExp(String.raw`^(MONTAGE|SERIES OF SHOTS)\b\s*[\-${DASH_CHARS}:]\s*`, 'i');
 
 /**
  * A story-day label LEADING the place: `DAY 3 <location>`, `DAY 3 - <location>`.

@@ -112,6 +112,19 @@ describe('what people do, counted', () => {
     const users = (await asBoss('GET', '/v1/admin/cms/users')).json() as { users: { email: string; ft: number; role: string }[] };
     expect(users.users.find((u) => u.email === 'ira@people.test')).toMatchObject({ ft: 1, role: 'Costume designer' });
   });
+
+  it('a page whose path is a credential is counted, and kept without the credential', async () => {
+    const login = (await post('/v1/auth/login', { email: 'ira@people.test', password: PASSWORD })).json() as { token: string; orgId: string };
+    const h = { authorization: `Bearer ${login.token}`, 'x-org-id': login.orgId };
+    // A director's breakdown link (0233), opened by somebody signed in. Made up, in the link's shape.
+    const secret = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ';
+    const path = `/breakdown/approvals/link/${login.orgId}.${secret}`;
+    expect((await post('/v1/events/page', { path }, h)).json()).toEqual({ recorded: true, module: 'Content Studio' });
+    const kept = await owner<{ path: string }[]>`select e.path from user_events e join users u on u.id = e.user_id
+      where u.email = 'ira@people.test' and e.module = 'Content Studio' and e.path is not null`;
+    expect(kept.map((r) => r.path)).toEqual(['/breakdown/approvals/link/[redacted]']);
+    expect(await n(owner`select count(*)::text as n from user_events where path like ${`%${secret}%`} or item like ${`%${secret}%`}`)).toBe(0);
+  });
 });
 
 describe('his Users actions', () => {

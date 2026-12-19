@@ -4,7 +4,9 @@
  * A five-step README is where the third step gets skipped, and the step that
  * gets skipped is always the one whose absence produces a confusing error
  * rather than an obvious one. So the whole chain is here: preflight, compose,
- * migrate, seed, bucket, then both servers.
+ * migrate, seed, bucket, then both servers. `--no-compose` replaces the
+ * compose step with a check that the services already answer
+ * (checkServicesAnswer).
  *
  * EVERY FAILURE NAMES ITSELF. The rule this file is built on is the one the
  * database preflight established: a missing dependency must produce a message
@@ -20,10 +22,15 @@ import process from 'node:process';
 
 import postgres from 'postgres';
 
+import { DEV_FLAGS, minioCorsRemedy, parseDevArgs } from './dev-args.mts';
+import { REDIS_PING, redisAnswered, smtpAnswered } from './dev-probes.mts';
 import { publishedPorts } from './dev-ports.mts';
 import { seed, DEV } from './seed.mts';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/** `--demo`, `--no-analyse`, `--no-compose`. Anything else is refused at the start of main(). */
+const ARGS = parseDevArgs(process.argv.slice(2));
 
 /* ── configuration, resolved ONCE and passed down explicitly ───────────────
  *
@@ -66,12 +73,13 @@ const BUCKET = 'costume-dev';
 const JWT_SECRET = process.env['JWT_SECRET'] ?? 'costume-dev-secret-not-for-production-use!!';
 
 /**
- * `.env` REACHES THE SERVERS. Until now it did not, and nothing said so.
+ * `.env` REACHES THE SERVERS. Until this line existed it did not, and nothing
+ * said so.
  *
- * `process.loadEnvFile` runs in the CLI and eval entry points only, and this
- * script passes children an explicit environment. `LLM_PROVIDER` was in neither
- * — so `.env.example` documented a variable that could not affect the running
- * app, and the API silently used the `fake` provider no matter what was set.
+ * Nothing loaded `.env` into this process, and the servers get their
+ * environment from this process, so `LLM_PROVIDER` set there reached nobody —
+ * `.env.example` documented a variable that could not affect the running app,
+ * and the API silently used the `fake` provider no matter what was set.
  * The symptom is the worst kind: everything works, and every costume brief
  * reads "No brief."
  *
@@ -80,11 +88,16 @@ const JWT_SECRET = process.env['JWT_SECRET'] ?? 'costume-dev-secret-not-for-prod
 try { process.loadEnvFile(path.join(ROOT, '.env')); } catch { /* no .env; fake it is */ }
 
 /**
- * Which provider the servers will use, and whether it can work.
+ * Which provider the servers will use, and whether it can work: read here for
+ * the line printed at boot.
  *
- * Forwarded EXPLICITLY rather than by passing the whole environment through:
- * the point of the explicit `shared` block below is that a child's
- * configuration is readable in one place, and `...process.env` would undo it.
+ * THE SERVERS GET THE WHOLE ENVIRONMENT, NOT ONLY THESE. Both are spawned with
+ * `{ ...process.env, ...shared }` (see main), after `.env` was loaded into
+ * `process.env` above. So everything set in the shell or in `.env` reaches
+ * them, `IMAGE_PROVIDER` and `TRANSCRIBE_PROVIDER` included, and `shared` only
+ * puts this script's own values (ports, URLs, the development identity) over
+ * the environment's. Spreading these into `shared` as well changes nothing
+ * they would not have received anyway.
  */
 const LLM_ENV: Record<string, string> = {};
 for (const name of [
@@ -156,17 +169,22 @@ async function portHolder(port: string): Promise<'free' | 'ours' | 'foreign'> {
   return publishedPorts(ours.stdout ?? '').has(Number(port)) ? 'ours' : 'foreign';
 }
 
-async function checkPorts(): Promise<void> {
-  const wanted: [string, string, string][] = [
-    [PG_PORT, 'Postgres', 'POSTGRES_PORT'],
-    [MINIO_PORT, 'MinIO', 'MINIO_PORT'],
-    [MINIO_CONSOLE_PORT, 'MinIO console', 'MINIO_CONSOLE_PORT'],
-    [REDIS_PORT, 'Redis', 'REDIS_PORT'],
-    [MAILPIT_SMTP_PORT, 'Mailpit (SMTP)', 'MAILPIT_SMTP_PORT'],
-    [MAILPIT_UI_PORT, 'Mailpit (mail viewer)', 'MAILPIT_UI_PORT'],
-    [API_PORT, 'the API', 'API_PORT'],
-    [WEB_PORT, 'the web app', 'WEB_PORT'],
-  ];
+/** The ports compose publishes. Under `--no-compose` they are expected to be held, by the services. */
+const SERVICE_PORTS: [string, string, string][] = [
+  [PG_PORT, 'Postgres', 'POSTGRES_PORT'],
+  [MINIO_PORT, 'MinIO', 'MINIO_PORT'],
+  [MINIO_CONSOLE_PORT, 'MinIO console', 'MINIO_CONSOLE_PORT'],
+  [REDIS_PORT, 'Redis', 'REDIS_PORT'],
+  [MAILPIT_SMTP_PORT, 'Mailpit (SMTP)', 'MAILPIT_SMTP_PORT'],
+  [MAILPIT_UI_PORT, 'Mailpit (mail viewer)', 'MAILPIT_UI_PORT'],
+];
+/** The ports this script's own servers take. Free in every mode. */
+const SERVER_PORTS: [string, string, string][] = [
+  [API_PORT, 'the API', 'API_PORT'],
+  [WEB_PORT, 'the web app', 'WEB_PORT'],
+];
+
+async function checkPorts(wanted: [string, string, string][]): Promise<void> {
   const clashes = [];
   for (const [port, what, variable] of wanted) {
     if ((await portHolder(port)) === 'foreign') clashes.push({ port, what, variable });
@@ -181,7 +199,7 @@ async function checkPorts(): Promise<void> {
     ], { encoding: 'utf8' }).stdout?.trim();
     return [
       `${bold(`port ${port}`)} — wanted for ${what}${who ? `, held by ${who}` : ''}`,
-      `    move it:  ${variable}=${Number(port) + 100} pnpm dev`,
+      `    move it:  ${variable}=${Number(port) + 100} pnpm dev${ARGS.flags.compose ? '' : ' --no-compose'}`,
       '',
     ];
   });
@@ -293,6 +311,93 @@ async function waitUntilAnswering(
 }
 
 /**
+ * Whether a server answers, judged by what it says rather than by the
+ * connection being accepted (scripts/dev-probes.mts says why): `send` is
+ * written once connected, and the reply's first line goes to `judge`, with
+ * what arrived before a close ('' for a close without a word). Three seconds,
+ * else why not.
+ */
+function replyAnswers(
+  host: string, port: number, send: string | null, judge: (reply: string) => string | null,
+): Promise<string | null> {
+  return new Promise((resolve) => {
+    const socket = net.connect({ host, port });
+    let settled = false;
+    let reply = '';
+    const done = (reason: string | null) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolve(reason);
+    };
+    socket.setTimeout(3000, () => done(reply === '' ? 'no answer within 3 seconds' : judge(reply)));
+    socket.once('connect', () => { if (send !== null) socket.write(send); });
+    socket.on('data', (chunk: Buffer) => {
+      reply += chunk.toString('utf8');
+      if (reply.includes('\n')) done(judge(reply));
+    });
+    socket.once('error', (error) => done(error.message));
+    socket.once('close', () => done(judge(reply)));
+  });
+}
+
+/**
+ * ── `--no-compose`: CHECK, DO NOT START (docs/checks.md G22) ──
+ *
+ * `docker compose up -d` recreates any container whose settings differ from
+ * this checkout's docker-compose.yml. Beside a stack another checkout started,
+ * that is somebody else's database restarted under their runs. With
+ * `--no-compose` nothing is started: every service compose would have started
+ * must already answer where this script will point the servers, and each one
+ * that does not is named with its port and its variable. Asked once, no
+ * waiting: the flag says they are already up.
+ */
+async function checkServicesAnswer(): Promise<void> {
+  const redisUrl = new URL(process.env['REDIS_URL'] ?? `redis://localhost:${REDIS_PORT}`);
+  const redisPort = Number(redisUrl.port || '6379');
+  const smtpHost = process.env['SMTP_HOST'] ?? 'localhost';
+  const smtpPort = process.env['SMTP_PORT'] ?? MAILPIT_SMTP_PORT;
+  const services: { what: string; where: string; variable: string; probe: () => Promise<string | null> }[] = [
+    { what: 'Postgres', where: `localhost:${PG_PORT}`, variable: 'POSTGRES_PORT', probe: () => postgresAnswers(OWNER_URL) },
+    { what: 'MinIO', where: S3_ENDPOINT, variable: 'MINIO_PORT', probe: () => minioAnswers(S3_ENDPOINT) },
+    {
+      what: 'Redis', where: `${redisUrl.hostname}:${redisPort}`,
+      variable: process.env['REDIS_URL'] === undefined ? 'REDIS_PORT' : 'REDIS_URL',
+      probe: () => replyAnswers(redisUrl.hostname, redisPort, REDIS_PING, redisAnswered),
+    },
+    {
+      what: 'Mail (SMTP)', where: `${smtpHost}:${smtpPort}`,
+      variable: process.env['SMTP_PORT'] === undefined ? 'MAILPIT_SMTP_PORT' : 'SMTP_PORT',
+      probe: () => replyAnswers(smtpHost, Number(smtpPort), null, smtpAnswered),
+    },
+  ];
+  const silent: string[] = [];
+  for (const s of services) {
+    const reason = await s.probe();
+    if (reason === null) {
+      process.stdout.write(dim(`  ${s.what.padEnd(12)} answers on ${s.where}\n`));
+    } else {
+      silent.push(`${bold(s.what.padEnd(12))} ${s.where}  ${dim(`(${s.variable})`)}  ${reason}`);
+    }
+  }
+  if (silent.length === 0) return;
+  fail('--no-compose: a service this needs is not answering', [
+    ...silent,
+    '',
+    '--no-compose starts nothing, so these must already be running. Nothing was started.',
+    'Either:',
+    '  - start them where they live. Containers, stopped or not:',
+    `        docker ps --all --filter name=costume- --format '{{.Names}}\\t{{.Status}}\\t{{.Ports}}'`,
+    '    then  docker start <name> ...',
+    '  - or point the variable at the port they answer on, e.g.',
+    `        POSTGRES_PORT=<port> pnpm dev --no-compose`,
+    '  - or drop --no-compose and let this checkout\'s docker-compose.yml start them.',
+    '    Compose recreates any container whose settings differ from this checkout\'s,',
+    '    so do not do that beside a stack another checkout started.',
+  ]);
+}
+
+/**
  * Bucket + a CORS check that runs EVERY TIME.
  *
  * The bucket is created by the API's own ensureBucket. What this adds is the
@@ -327,10 +432,7 @@ async function ensureStorage(): Promise<void> {
       'browser will block the presigned PUT before it is sent. The app would show a',
       'TypeError with no status — which looks exactly like a signing bug and is not.',
       '',
-      'docker-compose.yml sets MINIO_API_CORS_ALLOW_ORIGIN for this. The container is',
-      'probably running from before that was added:',
-      '',
-      '    docker compose down minio && pnpm dev',
+      ...minioCorsRemedy(ARGS.flags, MINIO_PORT),
     ]);
   }
 }
@@ -338,18 +440,35 @@ async function ensureStorage(): Promise<void> {
 async function main(): Promise<void> {
   process.stdout.write(`\n${bold('CostumeAI — development stack')}\n\n`);
 
-  step('checking Docker');
-  checkDocker();
+  if (ARGS.unknown.length > 0) {
+    fail(`pnpm dev does not know ${ARGS.unknown.join(', ')}`, [
+      `It knows: ${DEV_FLAGS.join('  ')}`,
+      '',
+      'Nothing was started. An unknown flag is refused rather than ignored: a mistyped',
+      '--no-compose, ignored, would run the `docker compose up -d` it was typed to prevent.',
+    ]);
+  }
 
-  step('checking ports');
-  await checkPorts();
+  if (ARGS.flags.compose) {
+    step('checking Docker');
+    checkDocker();
 
-  step(`starting Postgres, Redis and MinIO  ${dim(`(pg ${PG_PORT}, minio ${MINIO_PORT})`)}`);
-  run('docker', ['compose', 'up', '-d'], {
-    POSTGRES_PORT: PG_PORT, MINIO_PORT, MINIO_CONSOLE_PORT, REDIS_PORT,
-  });
-  await waitUntilAnswering('Postgres', `localhost:${PG_PORT}`, () => postgresAnswers(OWNER_URL));
-  await waitUntilAnswering('MinIO', S3_ENDPOINT, () => minioAnswers(S3_ENDPOINT));
+    step('checking ports');
+    await checkPorts([...SERVICE_PORTS, ...SERVER_PORTS]);
+
+    step(`starting Postgres, Redis and MinIO  ${dim(`(pg ${PG_PORT}, minio ${MINIO_PORT})`)}`);
+    run('docker', ['compose', 'up', '-d'], {
+      POSTGRES_PORT: PG_PORT, MINIO_PORT, MINIO_CONSOLE_PORT, REDIS_PORT,
+    });
+    await waitUntilAnswering('Postgres', `localhost:${PG_PORT}`, () => postgresAnswers(OWNER_URL));
+    await waitUntilAnswering('MinIO', S3_ENDPOINT, () => minioAnswers(S3_ENDPOINT));
+  } else {
+    step('checking ports for the two servers');
+    await checkPorts(SERVER_PORTS);
+
+    step(`--no-compose: not starting any container; checking the services already answer  ${dim(`(pg ${PG_PORT}, minio ${MINIO_PORT})`)}`);
+    await checkServicesAnswer();
+  }
 
   step('applying migrations');
   const { migrate, assertDatabaseReachable } = await import('@costume/db');
@@ -378,14 +497,14 @@ async function main(): Promise<void> {
    * harness: prepare-db.mts and global-setup.ts seed their own identity and
    * import neither seed file.
    */
-  if (process.argv.includes('--demo')) {
+  if (ARGS.flags.demo) {
     step('seeding the DEMO org (--demo): sample data, marked as such on every screen');
     const { seedDemo, formatCounts } = await import('./seed-demo.mts');
     const counts = await seedDemo(OWNER_URL, {
       endpoint: S3_ENDPOINT, region: 'us-east-1', bucket: BUCKET,
       accessKeyId: 'costume', secretAccessKey: 'costume-secret',
     }, {
-      analyse: !process.argv.includes('--no-analyse'), log: (line) => process.stdout.write(dim(`${line}\n`)),
+      analyse: ARGS.flags.analyse, log: (line) => process.stdout.write(dim(`${line}\n`)),
       webOrigin: `http://localhost:${WEB_PORT}`,
     });
     const filled = Object.entries(counts).filter(([, n]) => n > 0).length;
@@ -482,8 +601,8 @@ async function main(): Promise<void> {
      * buckets. See auth/throttle.ts for the full topology table.
      */
     TRUSTED_PROXY_HOPS: process.env['TRUSTED_PROXY_HOPS'] ?? '1',
-    // Forwarded from .env. Without this the API can only ever use `fake`,
-    // whatever .env says — see the loadEnvFile note at the top.
+    // Redundant: the servers already get these through `...process.env` once
+    // .env is loaded (see LLM_ENV at the top). Kept; it changes nothing.
     ...LLM_ENV,
   };
 
@@ -596,7 +715,9 @@ async function main(): Promise<void> {
 
   const stop = () => { api.kill('SIGTERM'); web.kill('SIGTERM'); };
   process.on('SIGINT', () => {
-    process.stdout.write(`\n${dim('Stopped. Containers still running — `docker compose down` to stop those too.')}\n`);
+    process.stdout.write(`\n${dim(ARGS.flags.compose
+      ? 'Stopped. Containers still running — `docker compose down` to stop those too.'
+      : 'Stopped. --no-compose started no container, so there is nothing else of this run to stop.')}\n`);
     stop();
     process.exit(0);
   });

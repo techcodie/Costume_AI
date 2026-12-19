@@ -1,0 +1,14 @@
+{
+  "id": "zt-marathi-dialogue",
+  "kind": "Marathi drama: English sluglines and action, Devanagari cues and dialogue",
+  "screenplay": true,
+  "formats": ["fountain","fdx","pdf","txt"],
+  "notes": "PAITHANI, four scenes at an invented Paithani loom. English sluglines and action; cues and dialogue in the language's own script, which has no capitals, so only the margin says a line is a cue. The Fountain file forces each such cue with `@`, as the Fountain spec requires. The PDF sets lines in that script in a macOS face at the screenplay columns, everything else in Courier. The name pair was chosen so its vowel signs fall in the same places (see script-regional2.ts). NAME PAIR: शीला (SHEELA) and शालू (SHALU), mother and daughter. गोविंद (GOVIND) holds the pre-base vowel sign ि. A Devanagari cue with a Latin extension: शीला (O.S.). Marathi shares Devanagari with Hindi (p, p2), so this is the same script in a second language.",
+  "scenes": [
+    {"heading":"INT. GOVIND'S WORKSHOP - DAY","number":null,"speakers":["गोविंद","शीला","शालू"],"omitted":false,"trap":"SHEELA and SHALU in one scene: two people whose names differ only by vowel signs. GOVIND (गोविंद) holds the pre-base vowel sign ि."},
+    {"heading":"INT. GOVIND'S WORKSHOP - NIGHT","number":null,"speakers":["शालू","गोविंद"],"omitted":false},
+    {"heading":"EXT. TEMPLE STEPS - DAY","number":null,"speakers":["शीला","शालू"],"omitted":false},
+    {"heading":"INT. GOVIND'S WORKSHOP - DAY","number":null,"speakers":["गोविंद","शीला","शालू"],"omitted":false,"trap":"A Devanagari cue with a Latin extension: शीला (O.S.)."}
+  ],
+  "characters": ["गोविंद","शीला","शालू"]
+}

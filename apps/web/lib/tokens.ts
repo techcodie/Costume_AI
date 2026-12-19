@@ -305,17 +305,16 @@ export const LAYOUT = {
   navWidth: '260px',
   railWidth: '296px',
   /**
-   * The scene card. 178px in the prototype, of which 134px was a stock
-   * photograph — 75% of the card carrying no information.
+   * The scene frame in Scene Studio's filmstrip: 200px wide with 12px between
+   * frames, sir's `s2` card and `car` gap (2 and 10 December 2026). The
+   * prototype's 178px card spent 134px on a stock photograph; sir's band
+   * carries the scene's own parsed facts instead, and the caption under it
+   * keeps the eighths, the page range and the speaking cast.
    *
-   * The photo is gone. A stock image of *a* war room on a card reading
-   * INT. WAR ROOM - NIGHT is exactly the confident-looking placeholder this
-   * product refuses everywhere else: it looks like data and is not. Removing
-   * it is what makes room for the eighths, the page range, the presence flags
-   * and the scene kind — all of which are real.
+   * Read only by SceneStrip, whose virtualisation strides by these two.
    */
-  cardWidth: 178,
-  cardGap: 8,
+  cardWidth: 200,
+  cardGap: 12,
   /** The icon rail, 1024px and below. Declared in `app/ux.css`. */
   navRailWidth: '64px',
   /** The drawer, 768px and below. */

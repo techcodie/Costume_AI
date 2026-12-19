@@ -53,6 +53,20 @@ describe('--redact', () => {
     }
   });
 
+  it('keeps every on-screen-text keyword a cue is demoted on, and nothing around it', async () => {
+    // `demoteOnScreenTextCues` reads these keywords (ON_SCREEN_TEXT). Scrambled,
+    // a redacted report shows a cue turned into a super with no visible reason.
+    const bytes = await readFile(path.join(SCRIPTS, 'text-standard.txt'));
+    const result = await parseScreenplay(new Uint8Array(bytes), { diagnostics: true });
+    const red = buildRedactor(result);
+    for (const keyword of ['TITLE', 'CHYRON', 'CARD', 'CAPTION', 'INSERT', 'SIGN', 'TITLE CARD',
+      'MAIN TITLES', 'END TITLES', 'END CREDITS', 'LOWER THIRD', 'ON SCREEN', 'TEXT ON SCREEN']) {
+      expect(red.text(`${keyword}: Harbour office`), keyword).toBe(`${keyword}: Xxxxxxx xxxxxx`);
+    }
+    // A word of a kept phrase, alone in prose, is still destroyed.
+    expect(red.text('She sat on the step')).toBe('Xxx xxx xx xxx xxxx');
+  });
+
   it('keeps the geometry exactly, because most bugs are geometry bugs', async () => {
     const bytes = await readFile(path.join(SCRIPTS, 'pdf-shooting-script.pdf'));
     const result = await parseScreenplay(new Uint8Array(bytes), { diagnostics: true });

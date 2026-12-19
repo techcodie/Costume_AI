@@ -1,0 +1,17 @@
+{
+  "id": "zm-flashback-periods",
+  "kind": "period drama with flashbacks, screenplay format",
+  "screenplay": true,
+  "formats": ["fountain","fdx","pdf","txt"],
+  "notes": "TEEN PEEDHIYAN: one tailoring shop in 1947, 1975 and the present, the period printed in the heading four ways — `- PRESENT`, `(1947)`, `- 1975` and `- DREAM SEQUENCE` — because the period is what a costume breakdown needs most from a heading. Lines that look like headings and are not: `FLASHBACK:` alone above a heading (gap of one blank line), `END FLASHBACK.` as an all-caps action line, `BACK TO PRESENT.` where a transition goes, and `SUPER: AUGUST, 1947.` in the action. Each is followed by a full slugline, so no scene boundary depends on them. One cue, two looks: HARI is 48 in a safari suit in 1975 and 99 in khadi in the present; YOUNG HARI (20) is a separate cue in 1947. Cues are graded as printed; which look a scene needs is the period in its heading.",
+  "scenes": [
+    {"heading":"INT. MEHTA TAILORS - DAY - PRESENT","number":null,"speakers":["ANYA","HARI"],"omitted":false,"trap":"The period printed as `- PRESENT` at the end of the heading. The scene ends with `FLASHBACK:` on its own line above the next heading: action, not a heading."},
+    {"heading":"EXT. OLD CITY GATE - NIGHT (1947)","number":null,"speakers":["KAMLA","YOUNG HARI"],"omitted":false,"trap":"The period in brackets at the end of the heading: (1947). A SUPER in the action is not a speaker."},
+    {"heading":"INT. MEHTA TAILORS - DAY (1947)","number":null,"speakers":["MASTER JI","YOUNG HARI"],"omitted":false,"trap":"The same shop in another period: (1947) in brackets. END FLASHBACK. closes the scene: an all-caps action line, not a heading."},
+    {"heading":"INT. MEHTA TAILORS - DAY - PRESENT","number":null,"speakers":["ANYA","HARI"],"omitted":false,"trap":"Back to the first heading, word for word."},
+    {"heading":"INT. MEHTA TAILORS - DAY - 1975","number":null,"speakers":["VIJAY","HARI"],"omitted":false,"trap":"The period printed bare at the end: - 1975, with no FLASHBACK label. HARI is cued HARI here, aged 48 in a safari suit, and HARI in the present, aged 99 in khadi: one cue, two looks. BACK TO PRESENT. is set where a transition goes."},
+    {"heading":"EXT. MEHTA TAILORS - ROOF - NIGHT - PRESENT","number":null,"speakers":["VIJAY","ANYA"],"omitted":false},
+    {"heading":"INT. MEHTA TAILORS - DAY - DREAM SEQUENCE","number":null,"speakers":["KAMLA","HARI"],"omitted":false,"trap":"DREAM SEQUENCE at the end of the heading; KAMLA in her 1947 clothes in a scene with no period at all."}
+  ],
+  "characters": ["ANYA","HARI","KAMLA","YOUNG HARI","MASTER JI","VIJAY"]
+}

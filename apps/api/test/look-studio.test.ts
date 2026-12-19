@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 
 import { migrate, resetSchema } from '@costume/db';
 
-import { buildServer } from '../src/app.js';
+import { ARCHIVED_SENTENCE, buildServer } from '../src/app.js';
 import { swatchPng } from '../src/images/swatch.js';
 import { createS3Storage, ensureBucket, storageKeyFor } from '../src/storage.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
@@ -50,11 +50,13 @@ const at = (path: string, p = project): string => `/v1/look-studio${path}${path.
 
 interface Body {
   script: { id: string; filename: string } | null; title: string;
+  numbersScenes: boolean;
   scenes: { key: string; number: string | null; position: number; slug: string; timeOfDay: string | null;
     mood: { label: string | null; declined: boolean } | null; brief: { text: string | null; fake: boolean } | null;
     excerpt: { type: string; text: string }[];
-    cast: { characterId: string; name: string; changeKey: string | null;
-      look: { label: string; costumeId: string | null; rows: Record<string, string | null>; colours: string[]; garments: string[] } }[] }[];
+    cast: { characterId: string; name: string; changeKey: string | null; costumeKey: string | null;
+      look: { label: string; costumeId: string | null; rows: Record<string, string | null>; colours: string[]; garments: string[];
+        wardrobe: { item: string | null; label: string; picture: { id: string; model: string; createdAt: string } | null }[] } }[] }[];
   characters: { id: string; name: string; photo: boolean }[];
   prompts: { id: string; sceneKey: string; characterId: string; lookNumber: number; body: string; edited: boolean; locked: boolean;
     referenceLabel: string; render: { id: string; source: string; modelLabel: string | null; fileId: string; triedOn: boolean; onCurrentPhoto: boolean | null } | null }[];
@@ -148,6 +150,9 @@ describe('what the page is given', () => {
     const b = await get();
     expect(b.title).toBe('Harbour Letters');
     expect(b.scenes.map((s) => [s.key, s.number, s.position, s.timeOfDay])).toEqual([[KEYS[0], null, 1, 'NIGHT'], [KEYS[1], '7', 2, 'NIGHT']]);
+    // The fixture prints '7' and leaves the first scene unnumbered: the script numbers its scenes, so the web says
+    // "no number" for the first rather than #1, which would read as a printed number.
+    expect(b.numbersScenes).toBe(true);
     expect(b.scenes[0]?.cast.map((c) => c.name).sort()).toEqual(['DRAGUTIN MILOSAVLJEVIC', 'VESNA']);
     expect(b.scenes[0]?.excerpt.map((e) => e.type)).toEqual(['action', 'character', 'dialogue']);
     expect(b.scenes[0]?.mood).toEqual({ label: 'Tense', declined: false });
@@ -173,6 +178,53 @@ describe('what the page is given', () => {
     expect(d?.look.costumeId).toBeNull();
     expect(Object.values(d?.look.rows ?? {}).every((v) => v === null), 'no costume, so no row is filled').toBe(true);
     expect(d?.look.garments).toEqual(['harbour master cap']);
+  });
+});
+
+describe('the garments a costume’s look lists, each with its newest picture', () => {
+  it('lists the current look’s garments under the costume key, in every scene the costume is worn, with the newest garment picture of each', async () => {
+    const before = await get();
+    const costumeKey = before.scenes[0]?.cast.find((c) => c.characterId === vesna)?.costumeKey ?? null;
+    expect(costumeKey, 'VESNA has a costume in the first scene').not.toBeNull();
+    /* The SPAN's id, the key the looks run writes (budget/costumes.ts costumeKey: character and a hash of the scenes),
+       never the change key (`c:VESNA:p:…`), which no look or garment picture is stored under. A look seeded under
+       the change key made this test pass while every real look went unlisted. */
+    expect(costumeKey).toMatch(/^c:VESNA:[0-9a-f]{12}$/);
+    expect(costumeKey).not.toBe(before.scenes[0]?.cast.find((c) => c.characterId === vesna)?.changeKey);
+    // No look extracted yet: nothing is listed.
+    expect(before.scenes[0]?.cast.find((c) => c.characterId === vesna)?.look.wardrobe).toEqual([]);
+
+    await owner`
+      insert into costume_looks (org_id, script_id, costume_key, "character", scene_keys, provider, model, prompt_version, items, status)
+      values (${ORG}, ${script}, ${costumeKey ?? ''}, 'VESNA', ${owner.array([KEYS[0] ?? '', KEYS[1] ?? ''])}, 'openai', 'gpt-5-nano', 'look-v4',
+              ${owner.json([{ item: 'long oilskin coat', layer: 'outer' }, { item: 'purse or clutch' }, { item: 'long oilskin coat' }, { item: 'rubber boots' }] as never)},
+              'ok')`;
+    const picture = async (item: string, at: string, stateName: string | null = null): Promise<string> => {
+      const [r] = await owner<{ id: string }[]>`
+        insert into costume_images (org_id, project_id, script_id, costume_key, item, storage_key, width, height, provider, model, prompt, created_by, created_at, state_name)
+        values (${ORG}, ${project}, ${script}, ${costumeKey ?? ''}, ${item}, ${`orgs/${ORG}/scripts/${script}/garments/${createHash('sha256').update(`${item}${at}`).digest('hex')}.png`},
+                1024, 1024, 'openai', 'gpt-image-2', ${`A ${item}.`}, ${who.designer}::uuid, ${at}::timestamptz, ${stateName})
+        returning id`;
+      return r?.id ?? '';
+    };
+    await picture('long oilskin coat', '2026-12-01T10:00:00Z');
+    const newest = await picture('long oilskin coat', '2026-12-02T10:00:00Z');
+    // A condition state is a different garment: never shown as the coat itself.
+    await picture('long oilskin coat', '2026-12-03T10:00:00Z', 'soaked');
+    // The costume page may store a picture under the entry as written; it is the purse's picture all the same.
+    const purse = await picture('purse or clutch', '2026-12-02T11:00:00Z');
+
+    const after = await get();
+    for (const key of [KEYS[0], KEYS[1]]) {
+      const w = after.scenes.find((s) => s.key === key)?.cast.find((c) => c.characterId === vesna)?.look.wardrobe;
+      expect(w?.map((g) => [g.item, g.label, g.picture?.id ?? null, g.picture?.model ?? null]), `VESNA in ${key}`).toEqual([
+        ['long oilskin coat', 'long oilskin coat', newest, 'gpt-image-2'],
+        ['purse', 'purse or clutch', purse, 'gpt-image-2'],
+        ['rubber boots', 'rubber boots', null, null],
+      ]);
+    }
+    // No costume, so no look and nothing listed.
+    expect(after.scenes[0]?.cast.find((c) => c.characterId === drag)?.look.wardrobe).toEqual([]);
   });
 });
 
@@ -322,5 +374,38 @@ describe('who cannot do what', () => {
       await owner`update projects set archived_at = null where id = ${project}`;
     }
     expect(promptOf(await get(), KEYS[0] ?? '', vesna, 2)?.locked).toBe(false);
+  });
+
+  /*
+   * A LOCKED PROMPT IN A PRODUCTION ARCHIVED AFTERWARDS. The fake draws in this file, so without the route's own check
+   * the picture is drawn and its spend recorded on its own connection before the trigger on org_files refuses it with
+   * this same sentence: the spend is what tells the two orders apart.
+   */
+  it('an archived production draws nothing, even from a locked prompt, and is charged nothing', async () => {
+    const before = new Set((await get()).prompts.map((p) => p.id));
+    const made = await call('POST', at('/prompts'), { sceneKey: KEYS[0], characterId: drag });
+    expect(made.statusCode, made.body).toBe(201);
+    const fresh = (made.json() as Body).prompts.find((p) => !before.has(p.id));
+    expect(fresh, 'the new prompt is not in the answer').toBeDefined();
+    const id = fresh?.id ?? '';
+    expect((await call('PATCH', at(`/prompts/${id}`), { locked: true })).statusCode).toBe(200);
+    const spent = async (): Promise<number> => (await owner<{ n: number }[]>`
+      select count(*)::int as n from usage_events where org_id = ${ORG} and kind = 'image'`)[0]?.n ?? -1;
+    const spentBefore = await spent();
+    expect(spentBefore, 'the spend read nothing').toBeGreaterThanOrEqual(0);
+    let status = 0;
+    let body: unknown = null;
+    await owner`update projects set archived_at = now() where id = ${project}`;
+    try {
+      const r = await call('POST', at(`/prompts/${id}/generate`));
+      status = r.statusCode;
+      body = r.json();
+    } finally {
+      await owner`update projects set archived_at = null where id = ${project}`;
+    }
+    expect(status).toBe(409);
+    expect(body).toEqual({ error: ARCHIVED_SENTENCE });
+    expect(await spent(), 'an archived production was charged for a look').toBe(spentBefore);
+    expect((await get()).prompts.find((p) => p.id === id)?.render ?? null).toBeNull();
   });
 });

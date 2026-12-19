@@ -9,7 +9,7 @@
  * Every count comes from the server (`/v1/portal/…`); a read that fails says
  * so and is never drawn as empty. A scene is addressed by its derived key,
  * and its label is the production's own number or, where the script prints
- * none, our position marked "(position)".
+ * none, our count marked "(our count)".
  */
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';

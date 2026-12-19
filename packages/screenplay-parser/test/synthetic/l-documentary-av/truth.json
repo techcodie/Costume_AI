@@ -1,0 +1,15 @@
+{
+  "id": "l-documentary-av",
+  "kind": "documentary shooting script, two-column audio/visual",
+  "screenplay": false,
+  "formats": ["pdf","txt"],
+  "notes": "A documentary in five SEQUENCES, each headed `SEQUENCE N - TITLE [running time]` across both columns, then a VISUAL | AUDIO table. Places are `LOCATION:` lines in the visual column, never sluglines. Interview subjects speak as `NAME (SYNC):`, the narrator as `NARRATOR (V.O.):`, archival footage as `NEWSREEL VOICE (ARCHIVAL):`; lower thirds are `SUPER: NAME, ROLE` in the visual column (on-screen text, not speakers). DR. LATA KAPUFASOM is a titled name. Sequence 5 has people on screen (models, RUKHSANA in the front row) and only the narrator heard. Each PDF table cell is its own text run. heading is null: a sequence title is not a slug. speakers = voices labelled in the audio column; who is SEEN is in each scene's trap note.",
+  "scenes": [
+    {"heading":null,"number":"1","speakers":["NARRATOR","RUKHSANA"],"omitted":false,"trap":"SEQUENCE 1 - THE LOOM TOWN. Seen: RUKHSANA BEGUM (interview, on camera); unnamed women walking to the sheds."},
+    {"heading":null,"number":"2","speakers":["NEWSREEL VOICE","DR. LATA KAPUFASOM","NARRATOR"],"omitted":false,"trap":"SEQUENCE 2 - WHAT THE RIVER GAVE. Seen: DR. LATA KAPUFASOM (interview, on camera). The archival weavers are footage: seen, but no costume to make."},
+    {"heading":null,"number":"3","speakers":["ANWAR","NARRATOR"],"omitted":false,"trap":"SEQUENCE 3 - THE POWERLOOM YEARS. Seen: ANWAR (interview, on camera, shouting over the machines)."},
+    {"heading":null,"number":"4","speakers":["MEHRU","RUKHSANA"],"omitted":false,"trap":"SEQUENCE 4 - THE DAUGHTER. Seen: MEHRU (interview, on camera); RUKHSANA seen only on a phone screen."},
+    {"heading":null,"number":"5","speakers":["NARRATOR"],"omitted":false,"trap":"SEQUENCE 5 - THE SHOW. Seen: RUKHSANA in the front row in a new lilac jamdani; MEHRU backstage; MODELS on the ramp. Nobody interviewed."}
+  ],
+  "characters": ["NARRATOR","RUKHSANA","NEWSREEL VOICE","DR. LATA KAPUFASOM","ANWAR","MEHRU"]
+}

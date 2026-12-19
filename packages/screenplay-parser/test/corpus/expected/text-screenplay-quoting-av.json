@@ -1,0 +1,44 @@
+{
+  "notes": "A screenplay whose first scene QUOTES an advert as it was written, in the two-column VIDEO | AUDIO layout: one header row and one table row inside scene 1. Written 2026-12-19 after review for refuse:av-table-first. THE TRAP: the AV refusal used to fire on any header row anywhere, so this script came back with zero scenes and zero cast, warned as an AV script. An AV script's shot headings sit in the picture column beside the sound; a screenplay quoting a table has its own headings alone on their rows above it, and keeps its scenes. The header row is also not two speakers: VIDEO and AUDIO are nobody. Casts by hand: scene 1 VESNA, ALEXEI; scene 2 DRAGUTIN, ALEXEI. Invented, in the corpus vocabulary. EIGHTHS: not covered — no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "scenes": [
+    {
+      "displayNumber": null,
+      "slug": "INT. VESNA'S FLAT - NIGHT",
+      "intExt": "INT",
+      "location": "VESNA'S FLAT",
+      "locationParts": [
+        "VESNA'S FLAT"
+      ],
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "timeOfDayRaw": "NIGHT",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "VESNA",
+        "ALEXEI"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. TRUCK DEPOT - DAY",
+      "intExt": "EXT",
+      "location": "TRUCK DEPOT",
+      "locationParts": [
+        "TRUCK DEPOT"
+      ],
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "timeOfDayRaw": "DAY",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "DRAGUTIN",
+        "ALEXEI"
+      ]
+    }
+  ]
+}

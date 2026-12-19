@@ -1,0 +1,17 @@
+{
+  "id": "p-hindi-devanagari",
+  "kind": "Hindi family drama, entirely in Devanagari",
+  "screenplay": true,
+  "formats": ["fdx","pdf","txt"],
+  "notes": "दहेज़ का संदूक, a seven-scene Hindi family drama typed entirely in Devanagari, as a Hindi writer types it in Word: headings `दृश्य 1 – अंदर – <जगह> – दिन`, Hindi action, Hindi cues and dialogue, screenplay columns. CONVENTION ASSUMED, NOT CONFIRMED: that heading form (दृश्य = scene, अंदर/बाहर = INT/EXT, दिन/शाम/रात = DAY/EVENING/NIGHT, Latin digits, en dashes) is our best guess at how such scripts are typed. Following the README's SCENE rule, the keyword and number `दृश्य n` are removed from `heading` and the number goes in `number`. NAME TRAPS: मीना (MEENA) and मोना (MONA) are two different women who differ only by a vowel sign, and so are रीना (REENA, the bride) and रानी (RANI, the neighbour); both pairs speak in the same scenes. किरण (KIRAN) begins with क followed by the PRE-BASE vowel sign ि, which is drawn before the consonant: in the PDF text layer it comes out as िकरण (see build-indic.mts). Latin extensions follow Devanagari names: `रानी (O.S.)`, `किरण (V.O.)`. A SUPER line opens scene 1 (not a speaker). The fdx declares every element (headings are Scene Heading paragraphs with the दृश्य text, no Number attribute). The PDF sets Devanagari lines in Kohinoor Devanagari (macOS) at the screenplay columns. No fountain: a Devanagari Fountain file would have to force every heading and cue, which is not how these scripts arrive.",
+  "scenes": [
+    {"heading":"अंदर – मीना का घर, सिलाई का कमरा – दिन","number":"1","speakers":["मीना","मोना"],"omitted":false},
+    {"heading":"बाहर – मीना का घर, आँगन – दिन","number":"2","speakers":["रीना","मीना","रानी"],"omitted":false},
+    {"heading":"अंदर – रानी का बरामदा – शाम","number":"3","speakers":["रानी","रीना","मोना"],"omitted":false},
+    {"heading":"बाहर – चंदनपुर कपड़ा बाज़ार – दिन","number":"4","speakers":["किरण","मोना","मीना"],"omitted":false},
+    {"heading":"अंदर – मीना का घर, सिलाई का कमरा – रात","number":"5","speakers":["किरण","मोना","मीना"],"omitted":false},
+    {"heading":"अंदर – शादी हॉल, दुल्हन का कमरा – रात","number":"6","speakers":["रीना","रानी","किरण","मीना","मोना"],"omitted":false},
+    {"heading":"बाहर – शादी हॉल, मंडप – रात","number":"7","speakers":["रानी","रीना"],"omitted":false}
+  ],
+  "characters": ["मीना","मोना","रीना","रानी","किरण"]
+}

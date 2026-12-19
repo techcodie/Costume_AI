@@ -41,7 +41,9 @@ import type { OrgTx } from '../org-context.js';
 import { deriveCostumes } from '../budget/costumes.js';
 import { userBoundaries } from '../budget/service.js';
 import { loadBreakdown } from '../scene-dto.js';
-import { generateGarmentImage, ImageProviderUnavailable } from '../images/provider.js';
+import {
+  drawFailure, generateGarmentImage, ImageProviderUnavailable, logNoPicture, noPictureSentence,
+} from '../images/provider.js';
 import type { Storage } from '../storage.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -615,9 +617,10 @@ export function registerDesignRequests(app: FastifyInstance, orgRoute: OrgRouteW
     }
     const prompt = lines.join('\n').slice(0, 4000);
 
+    const failure = drawFailure();
     let image;
     try {
-      image = await generateGarmentImage(prompt);
+      image = await generateGarmentImage(prompt, failure);
     } catch (error) {
       if (error instanceof ImageProviderUnavailable) {
         return reply.code(503).send({ error: 'image_provider_unavailable', detail: error.message });
@@ -625,8 +628,11 @@ export function registerDesignRequests(app: FastifyInstance, orgRoute: OrgRouteW
       throw error;
     }
     if (image === null) {
+      // The service's own words are the platform's: logged for the platform team, never sent to a studio.
+      logNoPicture(request.log, failure);
       return reply.code(502).send({
         error: 'image_provider_failed',
+        message: noPictureSentence(failure),
         detail: 'The provider returned no image. Nothing has been stored or charged here.',
       });
     }

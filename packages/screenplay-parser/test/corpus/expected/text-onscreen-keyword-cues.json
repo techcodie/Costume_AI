@@ -1,0 +1,11 @@
+{
+  "notes": "On-screen text typed the way a writer centres a card: the keyword at the CUE margin and the card's words at the DIALOGUE margin under it — `SUPER` over `NOVEMBER 3, 1991`, `TITLE CARD` over `THE SECOND CROSSING`, `CAPTION` over `CUSTOMS POST FOUR`. Written 2026-12-19 for classify:onscreen-keyword. THE TRAP: by structure each is a cue with a speech under it, so the older demotion of a cue with NO speech (text-supers-at-cue-margin) cannot see it; only the keyword says it is not a name. Nobody is called SUPER, and the card is nobody's line — left as dialogue it would be counted to the previous speaker. expectedSupers lists all six lines, keywords and cards. The casts are the four people who speak. Invented, in the corpus vocabulary. EIGHTHS: not covered — no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "expectedSupers": ["SUPER", "NOVEMBER 3, 1991", "TITLE CARD", "THE SECOND CROSSING", "CAPTION", "CUSTOMS POST FOUR"],
+  "scenes": [
+    {"displayNumber": null, "slug": "INT. HARBOUR OFFICE - NIGHT", "intExt": "INT", "location": "HARBOUR OFFICE", "locationParts": ["HARBOUR OFFICE"], "subLocation": null, "timeOfDay": "NIGHT", "timeOfDayRaw": "NIGHT", "timeOfDayInherited": false, "omitted": false, "characters": ["VESNA", "DRAGUTIN MILOSAVLJEVIC"]},
+    {"displayNumber": null, "slug": "EXT. CUSTOMS HOUSE - NIGHT", "intExt": "EXT", "location": "CUSTOMS HOUSE", "locationParts": ["CUSTOMS HOUSE"], "subLocation": null, "timeOfDay": "NIGHT", "timeOfDayRaw": "NIGHT", "timeOfDayInherited": false, "omitted": false, "characters": ["SERGEI", "ALEXEI"]}
+  ]
+}

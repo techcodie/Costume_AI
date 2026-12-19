@@ -13,7 +13,7 @@ import { useEffect, useState } from 'react';
 
 export const FEATURE_OFF = 'This is turned off for now by the CostumeAI team — your work is safe.';
 
-export type FeatureKey = 'aiText' | 'aiImages' | 'transcription' | 'publicBoards' | 'payments' | 'signUps' | 'emailSending';
+export type FeatureKey = 'aiText' | 'aiImages' | 'transcription' | 'publicBoards' | 'payments' | 'signUps' | 'emailSending' | 'aiBoardImages';
 
 export function useFeatures(): Partial<Record<FeatureKey, boolean>> {
   const [features, setFeatures] = useState<Partial<Record<FeatureKey, boolean>>>({});

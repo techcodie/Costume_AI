@@ -1,13 +1,16 @@
+> **Superseded by `docs/deploy-release-19-dec.md`. Do not run this runbook: it was never run on live, and that release carries everything below.**
+
 # Putting sir's Fashion Law Library on the live site (costumedesigner.live)
 
-It takes the live site to the main that holds PR #97. It works from either starting point:
+It takes the live site to the main that holds PR #98: sir's Fashion Law Library (#97) and the fixes from the full check after it (#98). It works from either starting point:
 
 - from `(#96)`, if `docs/deploy-16-dec.md` has been run;
 - from `(#94)`, if it has not. Then this deploy brings #96 too (Live editing on every page), and `docs/deploy-16-dec.md` is not needed.
 
-**Two new migrations, no new package, no new setting.**
+**Three new migrations, no new package, no new setting.**
 - `0229_fashion_law.sql` adds five tables, for a person's drafts, matters, saved answers, pictures and review requests. It also adds the four functions behind Consult us ▸ Design reviews.
 - `0230_fashion_law_live_page.sql` adds one row to Site ▸ Menus and pages, so Live editing can open the library.
+- `0231_cms_project_first_scene.sql` replaces one function, so a production opens again in /admin ▸ Projects and characters. It has failed on the live site since the 7 December CMS: the function read a column an older migration had removed.
 
 Neither changes or removes anything that is already there.
 
@@ -42,7 +45,7 @@ Run every server command in hPanel ▸ VPS ▸ Browser terminal.
 
 ## Before you start
 
-- **PR #97 is merged.** The server clones `main`.
+- **PR #98 is merged.** The server clones `main`.
 - **Touch only `costume-api` and `costume-web`.** The server is shared.
 
 ## 1 · Look
@@ -90,11 +93,11 @@ ls app-new/packages/db/migrations | awk '$0 >= "0228"'
 ```
 
 **When it worked:**
-- The line after the clone ends in `(#97)`.
+- The line after the clone ends in `(#98)`.
 - The next line is `0`.
-- Then, in order: `0228_site_words.sql`, `0229_fashion_law.sql`, `0230_fashion_law_live_page.sql` and `meta`, and nothing else.
+- Then, in order: `0228_site_words.sql`, `0229_fashion_law.sql`, `0230_fashion_law_live_page.sql`, `0231_cms_project_first_scene.sql` and `meta`, and nothing else.
 
-A higher number than `(#97)` means something was merged after this runbook was written. Stop and paste it back.
+A higher number than `(#98)` means something was merged after this runbook was written. Stop and paste it back.
 
 ## 4 · Start the build, ONCE
 
@@ -158,10 +161,10 @@ fi
 ```
 
 **When it worked:**
-- The first line is `applied 2 migration(s): 0229_fashion_law.sql, 0230_fashion_law_live_page.sql`.
+- The first line is `applied 3 migration(s): 0229_fashion_law.sql, 0230_fashion_law_live_page.sql, 0231_cms_project_first_scene.sql`.
 - Both processes are `online`, and you see `web 200`.
-- The API line is `{"ok":true,"migrations":{"expected":223,"applied":223}} api 200`.
-  - 223 is the new code counting its own migrations; the old code counts 221. So `223` and `223` mean the new code is the one running and both new migrations are in.
+- The API line is `{"ok":true,"migrations":{"expected":224,"applied":224}} api 200`.
+  - 224 is the new code counting its own migrations; the old code counts 221. So `224` and `224` mean the new code is the one running and all three new migrations are in.
 - The last line is `the old folder is app-prev-…`. **Note that name.** Step 8 needs it.
 
 If `web` prints `000` or `502`, or the API line is not there yet, the site is still starting. Wait ten seconds and run the two `curl` lines again.
@@ -182,10 +185,11 @@ Then sign in to https://costumedesigner.live/admin as sir:
 
 5. **Consult us ▸ Design reviews**: the list opens. It is empty until someone sends a design for review.
 6. **Site ▸ Live editing ▸ Fashion law library**: the library's own page, with its words outlined. Do not save anything.
+7. **Projects and characters**: open any production. Its characters are listed, each with the scene it first appears in (or `-`). Before this deploy, no production opened.
 
 ## 8 · If anything is wrong
 
-The two migrations only add, and they stay. The code coming back later finds everything people saved in the meantime.
+The migrations stay. 0229 and 0230 only add, so the code coming back later finds everything people saved in the meantime. 0231 only replaces one function with a working one that takes the same input and gives the same fields, so the old code reads it the same way, and it works there too.
 
 The old code uses none of the new tables, with **one exception: a studio's Export everything.** It reads every table a studio has, and each law table refuses a reader who is not the person the papers belong to. So while the old code runs, every export fails and says "The export could not be built: no acting user is set". Nothing is lost, and exports work again once the fix is deployed.
 
@@ -194,12 +198,15 @@ This was rehearsed on 16 December: main's API suite ran against a database carry
 - One is a studio closure that went ahead without its export, because the export could not be built. That is why the block below checks for studios waiting to close.
 - One only counts sir's pages, which are now 26 instead of 25.
 
-But the old code checks at start that it knows every migration in the database. So going back takes one extra line: **the old folder is given the two new migration files**, which only lets it start. Nothing runs again.
+That rehearsal was before 0231 was added. 0231 changes no table, and the old code calls the function it replaces in the same way.
+
+But the old code checks at start that it knows every migration in the database. So going back takes one extra line: **the old folder is given the three new migration files**, which only lets it start. Nothing runs again.
 
 ```sh
 cd /opt/costume-ai
 PREV=app-prev-<the name step 6 printed>
-cp app/packages/db/migrations/0229_fashion_law.sql app/packages/db/migrations/0230_fashion_law_live_page.sql "$PREV/packages/db/migrations/"
+cp app/packages/db/migrations/0229_fashion_law.sql app/packages/db/migrations/0230_fashion_law_live_page.sql \
+   app/packages/db/migrations/0231_cms_project_first_scene.sql "$PREV/packages/db/migrations/"
 mv app app-bad-$(date +%Y%m%d-%H%M) && mv "$PREV" app
 pm2 restart costume-api costume-web
 sleep 15; pm2 ls | grep costume
@@ -210,7 +217,7 @@ docker compose -f compose.yml exec -T postgres psql -U costume -d costume -Atc \
 
 **When it worked:**
 - Both processes are `online`.
-- The API line is `{"ok":true,"migrations":{"expected":223,"applied":223}} api 200`.
+- The API line is `{"ok":true,"migrations":{"expected":224,"applied":224}} api 200`.
 - The last line is the number of studios waiting to close. If it is **not `0`**, tell me straight away. A studio whose closing day comes while the old code runs would be closed without its export.
 
 - While the old code runs, Site ▸ Live editing lists "Fashion law library" (a draft page). Opening it there shows a plain template. Leave it alone.

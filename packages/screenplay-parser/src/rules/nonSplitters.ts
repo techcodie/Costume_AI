@@ -1,4 +1,66 @@
-import { collapseWhitespace, normalizeDashes } from '../text-utils.js';
+import { collapseWhitespace, computeCaseFlags, normalizeDashes } from '../text-utils.js';
+import { isDisabled } from '../mutation.js';
+
+/**
+ * The words a screenplay uses to ANNOUNCE text that appears on screen.
+ *
+ * // A super, a title card, a caption, a chyron, a lower third, an insert of a
+ * // sign: the keyword says "what follows is printed on the picture", and the
+ * // text after it — on the same line after a colon, or beneath it — is what is
+ * // printed. Nobody speaks it.
+ *
+ * ONE LIST, TWO PATHS. It is spread into NON_SPLITTERS below, so the keyword
+ * alone at the action margin is not a scene heading; and `isOnScreenTextCue`
+ * reads it for the cue path, so the keyword in the CHARACTER column — with the
+ * card's words set beneath it in the dialogue column, exactly the shape of a
+ * cue and a speech — is not a person. Before the second reader existed the
+ * vocabulary sat in a path that shape could never enter, and SUPER reached
+ * the cast list.
+ *
+ * Exact words only. This is not a detector for on-screen text in general —
+ * a date, a name plate or a shop sign set in the cue column carries no keyword
+ * and is separated structurally, by nobody speaking under it
+ * (`demoteCuesWithoutSpeech`). A cue is never guessed at from its letters:
+ * SUPERINTENDENT and SIGN PAINTER are people.
+ */
+export const ON_SCREEN_TEXT: readonly string[] = [
+  'TITLE CARD',
+  'TITLE',
+  'MAIN TITLES',
+  'END TITLES',
+  'END CREDITS',
+  'SUPER',
+  'SUPERIMPOSE',
+  'CHYRON',
+  'SUBTITLE',
+  'CARD',
+  'CAPTION',
+  'LOWER THIRD',
+  'ON SCREEN',
+  'TEXT ON SCREEN',
+  'INSERT',
+  'SIGN',
+];
+
+const ON_SCREEN_TEXT_SET = new Set(ON_SCREEN_TEXT);
+
+/**
+ * The keyword when a CUE's name announces on-screen text, else null.
+ *
+ * Two printed forms, both seen in real scripts:
+ *   - the keyword alone, extensions and a trailing colon ignored —
+ *     `SUPER`, `SUPER:`, `TITLE CARD (CONT'D)` — with the card beneath it;
+ *   - the inline form, `SUPER: <card text>` — the keyword, a colon, the card.
+ * Case-insensitive, because the cue column carries the shape and the case is
+ * the writer's.
+ */
+export function onScreenTextKeyword(cueText: string): string | null {
+  // Extensions are not part of a name: `(CONT'D)` after SUPER is still SUPER.
+  const name = collapseWhitespace(normalizeDashes(cueText.replace(/\([^)]*\)/g, ' '))).toUpperCase();
+  const colon = name.indexOf(':');
+  const head = (colon === -1 ? name : name.slice(0, colon)).replace(/[.—-]+$/, '').trim();
+  return ON_SCREEN_TEXT_SET.has(head) ? head : null;
+}
 
 /**
  * Lines that look like scene headings and are not.
@@ -27,20 +89,12 @@ export const NON_SPLITTERS: readonly string[] = [
   'FLASHBACK',
   'END FLASHBACK',
   'PRESENT DAY',
-  // On-screen text announced as a heading. These defend the BOUNDARY path
-  // only — the list is consulted for lines offered to the slugline rules, and
-  // only 'action' and 'unknown' lines are ever offered. On-screen text set in
-  // the CHARACTER column never reaches here and is separated structurally
-  // instead; see demoteCuesWithoutSpeech in layout/classify.ts.
-  'TITLE CARD',
-  'TITLE',
-  'MAIN TITLES',
-  'END TITLES',
-  'END CREDITS',
-  'SUPER',
-  'SUPERIMPOSE',
-  'CHYRON',
-  'SUBTITLE',
+  // On-screen text announced as a heading. Here they defend the BOUNDARY
+  // path — this list is consulted for lines offered to the slugline rules,
+  // and only 'action' and 'unknown' lines are ever offered. The same words in
+  // the CHARACTER column are handled by demoteOnScreenTextCues in
+  // layout/classify.ts, which reads ON_SCREEN_TEXT directly.
+  ...ON_SCREEN_TEXT,
   'THE END',
   'FADE IN',
   'FADE OUT',
@@ -129,4 +183,18 @@ export function matchNonSplitter(rawText: string): NonSplitterMatch | null {
 /** True when the line must not start a scene. */
 export function isNonSplitter(rawText: string): boolean {
   return matchNonSplitter(rawText) !== null;
+}
+
+/**
+ * A short all-caps line naming an intercut or a split screen anywhere in it:
+ * `PHONE CONVERSATION - INTERCUT:`, `INTERCUT BETWEEN THE TWO FLATS`,
+ * `SPLIT SCREEN:`. Both put two places on screen inside one scene. Capitals
+ * and a short line are what make it a marker rather than a sentence of action
+ * that happens to use the word.
+ */
+export function namesAnIntercut(text: string): boolean {
+  if (isDisabled('unnumbered:markers')) return false;
+  if (!/\b(?:INTERCUT|SPLIT[ -]SCREEN)\b/.test(text)) return false;
+  const flags = computeCaseFlags(text);
+  return flags.isAllCaps && text.trim().split(/\s+/).length <= 8;
 }

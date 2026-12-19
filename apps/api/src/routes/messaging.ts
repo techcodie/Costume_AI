@@ -43,6 +43,8 @@ export const NOTIFICATION_KINDS: Record<string, string> = {
   proposal: 'A proposal sent to your house',
   'tech-pack': 'A tech pack sent to you, or to the studio when nobody is assigned',
   share: 'Something a teammate shared with you (Share to team)',
+  // 0233: a breakdown sent to you for approval, and the director's decision on one you sent.
+  'breakdown-approval': 'A costume breakdown sent to you for approval, or the decision on one you sent',
 };
 
 let importersRegistered = false;

@@ -11,7 +11,7 @@
 import { DesignerFrame } from '../../../components/DesignerFrame';
 import { MadeToMeasureStudio } from '../../../components/MadeToMeasureStudio';
 import { MeasureGuide } from '../../../components/our-content/MeasureGuide';
-import { W, WordsProvider } from '../../../components/site/Words';
+import { WordsProvider } from '../../../components/site/Words';
 import { readPageWords } from '../../../lib/site-words-server';
 
 export const dynamic = 'force-dynamic';
@@ -21,7 +21,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const words = await readPageWords('made-to-measure', sp['words'] === 'edit');
   return (
     <WordsProvider page="made-to-measure" words={words.words} edit={words.mode === 'edit'} refused={words.mode === 'refused' ? words.reason : null} contents>
-    <DesignerFrame active="made-to-measure" title={<><W s="made-to-measure.title">Made to</W> <em><W s="made-to-measure.title">Measure</W></em></>}>
+    <DesignerFrame active="made-to-measure" title={<>Made to <em>Measure</em></>}>
       <MeasureGuide />
       <MadeToMeasureStudio />
     </DesignerFrame>

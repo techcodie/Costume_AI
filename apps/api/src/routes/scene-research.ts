@@ -15,7 +15,8 @@
  * one named, or the production's newest parsed draft.
  *
  * NOTHING HERE IS RE-DERIVED. The scenes, their keys and their cast are the breakdown's (`loadBreakdown`, the
- * parse with the operation log applied); the line counts are the parser's (`scene_characters.line_count`); the
+ * parse with the operation log applied); the line counts are the parser's (`scene_characters.line_count`, plus the
+ * lines under a joint cue it split, which it counts to neither name: joint-lines.ts); the
  * costume each character wears in each scene is `deriveCostumes` over the same boundaries the costume flow and
  * the costume plot use (`userBoundaries`); the mood is the model's stored analysis. What is stored here is only
  * what a designer says (0157), and the engine reasons over both (scene-research/engine.ts).
@@ -34,6 +35,7 @@ import { deriveCostumes, type Costume } from '../budget/costumes.js';
 import { userBoundaries } from '../budget/service.js';
 import { UUID, attachImage, unknownFields } from '../library.js';
 import type { OrgTx } from '../org-context.js';
+import { jointDialogueLines } from '../joint-lines.js';
 import { loadBreakdown } from '../scene-dto.js';
 import { storageKeyFor, type Storage } from '../storage.js';
 import {
@@ -95,6 +97,12 @@ export interface Loaded {
   /** On-screen character ids per scene key. */
   castOf: Map<string, Set<string>>;
   costumeKeys: Set<string>;
+  /**
+   * Each change key's SPAN id: the key the looks run stores a look under (costume_looks.costume_key) and the costume
+   * page stores and draws a garment under (costume_images.costume_key, POST /v1/scripts/:id/images). Not the change
+   * key: a look describes the scenes it was asked about, so it is keyed on the extent (budget/costumes.ts `id`).
+   */
+  spanOf: Map<string, string>;
   /** The breakdown's own scenes, in its order — for a reader that needs more of a scene than SrScene carries. */
   breakdown: Awaited<ReturnType<typeof loadBreakdown>>['scenes'];
 }
@@ -138,7 +146,7 @@ export async function load(tx: OrgTx, query: unknown): Promise<Loaded | Failure>
   if (script === undefined) {
     const film: EngineFilm = { scenes: [], looks: new Map(), skin, story: { ...story, culture: story.culture } };
     return {
-      production, film, castOf: new Map(), costumeKeys: new Set(), breakdown: [],
+      production, film, castOf: new Map(), costumeKeys: new Set(), spanOf: new Map(), breakdown: [],
       body: { script: null, archived: production.archived, vocab: vocab(), story, characters: [], costumes: [], scenes: [], analysis: analyseAll(film), design: await readDesign(tx, projectId) },
     };
   }
@@ -194,7 +202,9 @@ export async function load(tx: OrgTx, query: unknown): Promise<Loaded | Failure>
     const parsedRows = parts.flatMap((k) => byParsed.get(k) ?? []);
     const linesOf = new Map<string, number>();
     for (const r of parsedRows) linesOf.set(r.character_id, (linesOf.get(r.character_id) ?? 0) + r.line_count);
-    const dialogueLines = parsedRows.reduce((n, r) => n + r.line_count, 0);
+    // The parser's counts, plus the lines spoken together under a joint cue it split, which those counts give to
+    // neither name: without them a scene whose only speech is a joint cue reads as silent (joint-lines.ts, 0238).
+    const dialogueLines = parsedRows.reduce((n, r) => n + r.line_count, 0) + jointDialogueLines(s);
 
     const chars: SrScene['characters'] = [];
     const looks: SrScene['looks'] = [];
@@ -255,7 +265,8 @@ export async function load(tx: OrgTx, query: unknown): Promise<Loaded | Failure>
 
   const film: EngineFilm = { scenes: engineScenes, looks: engineCostumes, skin, story: { ...story } };
   return {
-    production, film, castOf, costumeKeys: new Set(costumes.map((c) => c.id)), breakdown: scenes,
+    production, film, castOf, costumeKeys: new Set(costumes.map((c) => c.id)),
+    spanOf: new Map(spans.map((sp) => [sp.changeKey, sp.id])), breakdown: scenes,
     body: {
       script, archived: production.archived, vocab: vocab(), story,
       characters: appearing.map((id) => ({ id, name: nameOf.get(id) ?? '', skinTone: skin.get(id) ?? null })),

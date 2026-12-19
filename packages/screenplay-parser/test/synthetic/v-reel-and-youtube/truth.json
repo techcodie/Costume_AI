@@ -1,0 +1,20 @@
+{
+  "id": "v-reel-and-youtube",
+  "kind": "creator's content plan: an Instagram reel and a YouTube video",
+  "screenplay": false,
+  "formats": ["txt","pdf"],
+  "notes": "NOT A SCREENPLAY. A fashion creator's weekly content plan, typed in a notes app and exported: a 30-second vertical REEL in five shots, `SHOT n (a-bs) — LABEL`, then a six-minute YOUTUBE video in five timestamped sections, `[mm:ss] LABEL`. Segments are the shots and the sections: a shot's number is printed, a section has none (a timestamp is not a scene number); the heading is the label with `SHOT n` removed, as g does with `SEGMENT n`. speakers = the people each `On screen:` line names. Voices are labelled `TARA (to camera):`, `VO (TARA):`, `NANI (laughing):`, `MASTER FEBUP (guest):`; `Outfit:` lines carry the wardrobe. TRAPS FOR THE SNIFFER: an `@tara.drapes` handle and `#hashtag` lines at the START of a line — the parser's sniffFormat calls a file Fountain when ANY line starts with @ # . > ~ = and a non-space, and in Fountain `@` forces a character cue and `#` opens a section. Emoji appear in the text file only; the PDF (render-a-h plainToPdf, Helvetica 11) is printed without them because the standard PDF faces cannot draw them.",
+  "scenes": [
+    {"heading":"(0-3s) — HOOK","number":"1","speakers":["TARA"],"omitted":false},
+    {"heading":"(3-10s) — LOOK 1: CLASSIC NIVI","number":"2","speakers":["TARA"],"omitted":false},
+    {"heading":"(10-18s) — LOOK 2: DHOTI DRAPE","number":"3","speakers":["TARA","NANI"],"omitted":false},
+    {"heading":"(18-27s) — LOOK 3: PALLU CAPE","number":"4","speakers":["TARA"],"omitted":false},
+    {"heading":"(27-30s) — END CARD","number":"5","speakers":["TARA","NANI"],"omitted":false},
+    {"heading":"[00:00] INTRO","number":null,"speakers":["TARA","NANI"],"omitted":false},
+    {"heading":"[00:45] B-ROLL — NANI'S CUPBOARD","number":null,"speakers":["NANI"],"omitted":false},
+    {"heading":"[01:30] DAY 1 — THE KANJIVARAM","number":null,"speakers":["TARA","NANI"],"omitted":false},
+    {"heading":"[03:10] GUEST — THE TAILOR","number":null,"speakers":["TARA","MASTER FEBUP"],"omitted":false},
+    {"heading":"[05:20] OUTRO","number":null,"speakers":["TARA","NANI"],"omitted":false}
+  ],
+  "characters": ["TARA","NANI","MASTER FEBUP"]
+}
