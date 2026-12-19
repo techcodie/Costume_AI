@@ -14,6 +14,23 @@ Fixture *additions* are not listed — only changes to an existing expectation.
 
 ---
 
+## 2026-12-19 — text-scene-keyword-number-word ADDED
+
+NEW FIXTURE, not an edit to an existing expectation. **No existing file under
+`expected/` changed.**
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `text-scene-keyword-number-word` | `scenekeyword:number-word` | 3 scenes, headings `SCENE NO. 1 - INT. VESNA'S FLAT - NIGHT`, `SCENE NO. 2 - EXT. TRUCK DEPOT - DAY`, `SCENE NO.3 - INT. TRAM DEPOT OFFICE - NIGHT`. Casts VESNA, ALEXEI / DRAGUTIN, ALEXEI / VESNA, ALEXEI |
+
+Found by the synthetic script x8-scene-no-scene-numbers, which came back with
+no scenes at all. The expectation was written by hand from the fixture's
+construction before the parser was run on it, and passed as written.
+
+**The pin.** `RECORDED` moved from `bd19ed6d…` to `18a25860…` with NO version
+bump; the set without the fixture still hashes to `bd19ed6d…` with the change
+in the tree.
+
 ## 2026-12-19 — four text fixtures ADDED after review, and a correction
 
 Added by the same decision as the entries below: every fixture added tonight

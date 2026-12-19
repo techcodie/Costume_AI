@@ -233,6 +233,11 @@ const DEC19_MUTATIONS: Mutation[] = [
     label: 'profiling gate: an intext heading the wrapper reads as an inserted scene is not counted against it',
     expectation: 'one unnumbered INT/EXT heading in a long numbered script wins the document with one boundary',
   },
+  {
+    id: 'scenekeyword:number-word',
+    label: 'scene keyword: SCENE NO. n, the word NO. between the keyword and the number',
+    expectation: 'every heading typed `SCENE NO. n - INT. ...` is refused, and the document has no scenes',
+  },
 ];
 
 const GATE_MUTATIONS: Mutation[] = [

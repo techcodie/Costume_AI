@@ -18,6 +18,10 @@ import {
  * // `SCENE 5: EXT. …`. The abbreviation must be followed by whitespace and a
  * // number, so a word that merely starts with SC (SCREAMS, SCENIC) is never
  * // read as the keyword.
+ * // The keyword may carry the word NO. (number) before the number:
+ * // `SCENE NO. 1 - INT. …`, `SC. NO 4 …`. NO. is part of the keyword and is
+ * // kept out of the slug with it; it must itself be followed by a number, so
+ * // `SCENE NOTES` is never read as the keyword.
  *
  * Matched against the PRINTED text, so the separator after the number accepts
  * every dash a word processor types (`SCENE 3 – INT. …`) and the rest of the
@@ -25,9 +29,11 @@ import {
  * keyword and number removed — nothing else about it changes.
  */
 const RE_KEYWORD = new RegExp(
-  String.raw`^(?:SCENE|SC\.?)\s+(\d{1,3}[A-Z]?)\b[\s.:\-${DASH_CHARS}]*(.*)$`,
+  String.raw`^(?:SCENE|SC\.?)\s+(?:NO\.?\s*)?(\d{1,3}[A-Z]?)\b[\s.:\-${DASH_CHARS}]*(.*)$`,
   'i',
 );
+/** The number word alone, for the mutation switch: `SCENE NO. 1`, `SC NO 4`. */
+const RE_NUMBER_WORD = /^(?:SCENE|SC\.?)\s+NO\.?\s*\d/i;
 
 /** The hybrid case: the keyword is followed by an INT/EXT token as well. */
 const RE_INTEXT_HEAD = /^(INT\.?\s*\/\s*EXT\.?|EXT\.?\s*\/\s*INT\.?|I\.?\s*\/\s*E\.?|INT\.?|EXT\.?|EST\.?)(?=[\s.]|$)/i;
@@ -106,7 +112,10 @@ export const slugSceneKeywordV1: SluglineRule = {
     'case, and SCENE <n> alone on the line above the heading it numbers.',
   test(ctx: RuleContext): RuleMatch | null {
     const text = collapseWhitespace(ctx.line.text);
-    const match = isDisabled('scenekeyword:abbreviation') && !/^SCENE\s/i.test(text) ? null : RE_KEYWORD.exec(text);
+    const mutated =
+      (isDisabled('scenekeyword:abbreviation') && !/^SCENE\s/i.test(text)) ||
+      (isDisabled('scenekeyword:number-word') && RE_NUMBER_WORD.test(text));
+    const match = mutated ? null : RE_KEYWORD.exec(text);
     if (!match) {
       return decline(ctx, 'does not begin with the keyword SCENE (or SC.) followed by a number');
     }
