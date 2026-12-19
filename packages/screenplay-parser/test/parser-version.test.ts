@@ -222,8 +222,15 @@ describe('parser behaviour is pinned to its version', () => {
      * cb084e46…, the value this replaces, with the review fixes in the tree:
      * none of them changes the parse of a baseline fixture. They change other
      * inputs, and land in 0.7.0, which has not been released.
+     *
+     * UPDATED A FOURTH TIME 2026-12-19, SAME REASON: text-continued-numbered
+     * joined the baseline (cleanup:numbered-continued). The set without it
+     * still hashed to bd19ed6d…, the value this replaces, with the numbered
+     * CONTINUED: furniture rule in the tree, so no baseline fixture's parse
+     * moved. The rule changes the parse of other inputs (the synthetic
+     * shooting scripts), and lands in 0.7.0, which has not been released.
      */
-    const RECORDED = 'bd19ed6d0d7d08b3b5f054b3befa976d4673e832aee9804b615e16b1ce15f80c';
+    const RECORDED = 'c35d1f8d42d5b9306a1257e4c6fe15f56b56bdcd5cfb69e20a565fb1d239b671';
     expect(
       hash,
       `PARSER OUTPUT CHANGED.\n\n`

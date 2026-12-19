@@ -37,6 +37,42 @@ export const FURNITURE_WARN_RATIO = 0.2;
 
 const RE_PAGE_NUMBER = /^\(?\d{1,4}[A-Z]?\)?\.?$/;
 const RE_CONTINUED_HEAD = /^\(?CONTINUED\)?:?$/i;
+
+/**
+ * Shooting-script "scene continueds": the head of a page that continues a
+ * scene prints that scene's locked number in the margins and CONTINUED:
+ * between them — `41    CONTINUED:    41`, or `41    CONTINUED: (2)    41` on a
+ * later page of the same scene — and a left-margin-only script prints the
+ * left number alone. The number shape is the numbered-heading rule's
+ * (slugNumbered.ts), so every line that rule could read as a scene is seen.
+ *
+ * Content, not repetition. The repetition key masks digits but not a scene
+ * letter, so `41 CONTINUED:` and `43A CONTINUED:` are two keys seen once
+ * each, and below three pages repetition is off altogether. Read as a
+ * heading instead, the line was a second scene 41 located at "CONTINUED:",
+ * holding the speeches of the scene it continues.
+ *
+ * The premise tested is the one that matters: between the numbers there is
+ * the marker and nothing else, so no location is lost. Where both margins
+ * print a number they must agree, as on a heading numbered in both margins.
+ */
+const RE_NUMBERED_CONTINUED_HEAD =
+  /^(\d{1,3}[A-Z]?)[.)]?\s+\(?CONTINUED\)?:?(?:\s*\(\d{1,3}\))?(?:\s+(\d{1,3}[A-Z]?))?$/;
+
+function isNumberedContinuedHead(text: string): boolean {
+  if (isDisabled('cleanup:numbered-continued')) return false;
+  const match = RE_NUMBERED_CONTINUED_HEAD.exec(text.trim());
+  if (!match) return false;
+  // Case-sensitive on purpose: the heading rule reads only an all-caps body,
+  // and a lower-case `12 continued` is somebody's sentence.
+  const right = match[2];
+  return right === undefined || right === match[1];
+}
+
+/** A CONTINUED: page head, bare or carrying its scene's number. */
+const isContinuedHead = (text: string): boolean =>
+  RE_CONTINUED_HEAD.test(text) || isNumberedContinuedHead(text);
+
 const RE_MORE = /^\(\s*MORE\s*\)$/i;
 const RE_CONTD_CUE = /\(\s*CONT'?D\s*\)\s*$/i;
 
@@ -208,7 +244,7 @@ export function markPageFurniture(
     };
     const furnitureByContent = (line: ClassifiedLine): boolean =>
       (!isDisabled('cleanup:page-numbers') && isPageNumberLine(line)) ||
-      RE_CONTINUED_HEAD.test(line.text);
+      isContinuedHead(line.text);
 
     // FURNITURE SITS BETWEEN THE TEXT BLOCK AND THE EDGE OF THE PAPER. A header
     // is printed above the first line of the text block and a footer below the
@@ -258,7 +294,7 @@ export function markPageFurniture(
         markFurniture(line, 'page-number');
         return;
       }
-      if (RE_CONTINUED_HEAD.test(line.text)) {
+      if (isContinuedHead(line.text)) {
         markFurniture(line, 'continued-marker');
       }
     });

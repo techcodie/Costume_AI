@@ -233,6 +233,12 @@ const DEC19_MUTATIONS: Mutation[] = [
     label: 'profiling gate: an intext heading the wrapper reads as an inserted scene is not counted against it',
     expectation: 'one unnumbered INT/EXT heading in a long numbered script wins the document with one boundary',
   },
+  // Added 2026-12-19 for invented scenes; guarded by text-continued-numbered.
+  {
+    id: 'cleanup:numbered-continued',
+    label: 'furniture: a CONTINUED: page head carrying its scene number in the margins (41  CONTINUED:  41)',
+    expectation: 'every continued page of an inserted scene, or of a short excerpt, becomes a second scene located at CONTINUED:',
+  },
 ];
 
 const GATE_MUTATIONS: Mutation[] = [

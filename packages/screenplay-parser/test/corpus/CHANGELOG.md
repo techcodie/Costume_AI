@@ -14,6 +14,21 @@ Fixture *additions* are not listed — only changes to an existing expectation.
 
 ---
 
+## 2026-12-19 — `text-continued-numbered` ADDED (invented scenes)
+
+Added under the same decision as the entries below: every fixture added
+tonight gets an entry. The expectation was written by hand from the fixture's
+construction before the corpus was run on it, and passed as written. **No
+existing file under `expected/` changed.**
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `text-continued-numbered` | `cleanup:numbered-continued` | 4 form-feed pages, numbers in both margins, 3 scenes: 47 (VESNA, ALEXEI), the inserted 47A over pages 1-3 (ALEXEI, DRAGUTIN MILOSAVLJEVIC) and 48 over pages 3-4 (DRAGUTIN MILOSAVLJEVIC, VESNA). Pages 2-4 open with `47A CONTINUED: 47A`, `47A CONTINUED: (2) 47A` and `48 CONTINUED: 48`; each was a scene of its own before the fix (6 scenes). `CONTINUED` must not reach a scene body |
+
+**The pin.** `RECORDED` moved from `bd19ed6d…` to `c35d1f8d…` with NO version
+bump; the set without the fixture still hashes to `bd19ed6d…` with the rule in
+the tree.
+
 ## 2026-12-19 — four text fixtures ADDED after review, and a correction
 
 Added by the same decision as the entries below: every fixture added tonight
