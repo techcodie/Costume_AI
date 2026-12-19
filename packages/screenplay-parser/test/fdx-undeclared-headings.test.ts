@@ -37,8 +37,10 @@ describe('an fdx with no Scene Heading paragraph', () => {
       '<Paragraph Type="Scene Heading">\n      <Text>INT. VESNA',
     );
     const r = await parseScreenplay(source, { format: 'fdx' });
-    // One declared heading is one declared boundary: the other two headings
-    // are declared action, and a declared file is not second-guessed.
+    // Pins WHERE THE PREMISE ENDS, not a claim that this outcome is right for
+    // such a file: one declared heading keeps the file on its declared types,
+    // so the two headings typed as Action are lost here, exactly as they were
+    // before the fall-through existed. A file that mixes the two is not solved.
     expect(r.scenes.map((s) => s.slug)).toEqual(["INT. VESNA'S FLAT - NIGHT"]);
   });
 });
