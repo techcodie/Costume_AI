@@ -239,6 +239,12 @@ const DEC19_MUTATIONS: Mutation[] = [
     label: 'furniture: a CONTINUED: page head carrying its scene number in the margins (41  CONTINUED:  41)',
     expectation: 'every continued page of an inserted scene, or of a short excerpt, becomes a second scene located at CONTINUED:',
   },
+  // Added 2026-12-19 for invented scenes; guarded by fountain-notes.
+  {
+    id: 'fountain:notes',
+    label: 'fountain: a [[note]], inline or over several lines, is never printed',
+    expectation: 'a slugline inside a multi-line note becomes a scene, and a cue inside it a speaker',
+  },
 ];
 
 const GATE_MUTATIONS: Mutation[] = [

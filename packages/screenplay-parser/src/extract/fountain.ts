@@ -37,8 +37,49 @@ function isTransition(text: string): boolean {
   return flags.isAllCaps && RE_TRANSITION_TAIL.test(text.toUpperCase());
 }
 
+/** Stands where a note's text was, so a line of nothing but note can be found. */
+const NOTE_MARK = '\u0000';
+
+/**
+ * Fountain notes (fountain.io/syntax#notes): `[[ ... ]]`, inline or over
+ * several lines, is never printed, and an empty line inside one must carry two
+ * spaces to stay in it. So a span holding a truly empty line is not a note,
+ * and neither is a `[[` that never closes — read as notes, either would
+ * swallow script up to the next `]]`.
+ *
+ * Removed before any element is read: a slugline written inside a note is not
+ * a scene, and a cue inside one is not a speaker. A line that held nothing but
+ * note is dropped rather than left blank, because a blank line ends the
+ * dialogue run the note sat in.
+ */
+function stripNotes(text: string): string[] {
+  if (isDisabled('fountain:notes')) return text.split('\n');
+  let out = '';
+  let at = 0;
+  for (;;) {
+    const open = text.indexOf('[[', at);
+    if (open === -1) break;
+    const close = text.indexOf(']]', open + 2);
+    if (close === -1) break;
+    const body = text.slice(open + 2, close);
+    if (body.includes('\n\n')) {
+      out += text.slice(at, open + 2);
+      at = open + 2;
+      continue;
+    }
+    out += text.slice(at, open) + body.split('\n').map(() => NOTE_MARK).join('\n');
+    at = close + 2;
+  }
+  out += text.slice(at);
+  return out.split('\n').flatMap((line) => {
+    if (!line.includes(NOTE_MARK)) return [line];
+    const kept = line.split(NOTE_MARK).join('');
+    return kept.trim() === '' ? [] : [kept];
+  });
+}
+
 export function extractFountain(source: string): ExtractedDocument {
-  const rawLines = source.replace(/\r\n?/g, '\n').split('\n');
+  const rawLines = stripNotes(source.replace(/\r\n?/g, '\n'));
   const lines: ClassifiedLine[] = [];
   const sceneNumbers = new Map<number, string>();
 

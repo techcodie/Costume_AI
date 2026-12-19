@@ -1,0 +1,43 @@
+{
+  "notes": "A two-scene Fountain spec carrying notes, which Fountain never prints (fountain.io/syntax#notes). Written 2026-12-19 for fountain:notes. THE TRAP: a five-line note in scene 1, '[[Alternative opening:' / 'EXT. RAIL YARD - DAY' / two spaces / 'DRAGUTIN MILOSAVLJEVIC' / 'We could start out here instead.]]', holds a complete slugline and a cue with its line; the empty line inside it carries two spaces, the spec's way to keep a note whole. Read as script it is a third scene, EXT. RAIL YARD - DAY, with DRAGUTIN speaking in it, and ALEXEI's speech after it lands in that invented scene. Also: a whole-line note between two lines of VESNA's speech, which must not end it; a note on a line of its own in the action; and an inline note in the middle of an action line. None of the four notes' words may reach a scene body. Casts by hand: scene 1 VESNA, ALEXEI; scene 2 DRAGUTIN MILOSAVLJEVIC (ALEXEI is in scene 2's action and does not speak, and non-speaking presence is not asserted). Invented, in the corpus vocabulary. EIGHTHS: not covered — Fountain carries no pagination.",
+  "sourceFormat": "fountain",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "scenes": [
+    {
+      "displayNumber": null,
+      "slug": "INT. SIGNAL HUT - NIGHT",
+      "intExt": "INT",
+      "location": "SIGNAL HUT",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "VESNA",
+        "ALEXEI"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. SIGNAL HUT - RAIL YARD - NIGHT",
+      "intExt": "EXT",
+      "location": "SIGNAL HUT",
+      "subLocation": "RAIL YARD",
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "DRAGUTIN MILOSAVLJEVIC"
+      ]
+    }
+  ],
+  "mustNotSplitOn": [
+    "EXT. RAIL YARD - DAY"
+  ],
+  "mustNotAppearInBody": [
+    "Check the lamp",
+    "louder on the second take",
+    "Alternative opening",
+    "We could start out here instead",
+    "in the rain?"
+  ]
+}

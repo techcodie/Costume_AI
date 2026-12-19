@@ -229,8 +229,12 @@ describe('parser behaviour is pinned to its version', () => {
      * CONTINUED: furniture rule in the tree, so no baseline fixture's parse
      * moved. The rule changes the parse of other inputs (the synthetic
      * shooting scripts), and lands in 0.7.0, which has not been released.
+     *
+     * UPDATED A FIFTH TIME 2026-12-19, SAME REASON: fountain-notes joined the
+     * baseline (fountain:notes). The set without it still hashed to
+     * c35d1f8d…, the value this replaces, with note stripping in the tree.
      */
-    const RECORDED = 'c35d1f8d42d5b9306a1257e4c6fe15f56b56bdcd5cfb69e20a565fb1d239b671';
+    const RECORDED = 'cf3507770138dfafdd3a2df8f76bcda9c67eb861e4e8c7eb5e7f877a9943f40c';
     expect(
       hash,
       `PARSER OUTPUT CHANGED.\n\n`

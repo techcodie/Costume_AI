@@ -14,6 +14,21 @@ Fixture *additions* are not listed — only changes to an existing expectation.
 
 ---
 
+## 2026-12-19 — `fountain-notes` ADDED (invented scenes)
+
+Same decision, same method: the expectation was written by hand from the
+fixture's construction before the corpus was run on it, and passed as written
+once its notes stated eighths coverage (`corpus:lint`, notes-eighths). **No
+existing file under `expected/` changed.**
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `fountain-notes` | `fountain:notes` | 2 scenes: INT. SIGNAL HUT - NIGHT (VESNA, ALEXEI) and EXT. SIGNAL HUT - RAIL YARD - NIGHT (DRAGUTIN MILOSAVLJEVIC). Four notes: one on its own line in the action, one between two lines of VESNA's speech, one inline in an action line, and one over five lines holding `EXT. RAIL YARD - DAY` and a DRAGUTIN cue, its empty line kept by two spaces as the spec requires. That heading is mustNotSplitOn; no note's words may reach a scene body |
+
+**The pin.** `RECORDED` moved from `c35d1f8d…` to `cf350777…` with NO version
+bump; the set without the fixture still hashes to `c35d1f8d…` with note
+stripping in the tree.
+
 ## 2026-12-19 — `text-continued-numbered` ADDED (invented scenes)
 
 Added under the same decision as the entries below: every fixture added
