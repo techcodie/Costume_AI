@@ -265,9 +265,9 @@ function sniffFormat(text: string): SourceFormat {
  * which read its action paragraphs as they read a text file's lines. A file
  * that declares even one heading is read on its declared types, as before.
  */
-function declaresSceneHeadings(doc: ExtractedDocument): boolean {
+export function declaresSceneHeadings(lines: readonly { declaredType: ElementType | null }[]): boolean {
   if (isDisabled('fdx:undeclared-headings')) return true;
-  return doc.lines.some((line) => line.declaredType === 'slugline');
+  return lines.some((line) => line.declaredType === 'slugline');
 }
 
 const RE_INTEXT = /^(INT\.?\/EXT|EXT\.?\/INT|I\.?\/E|INT|EXT|EST)[.\s/]/i;
@@ -550,7 +550,7 @@ export async function parseScreenplay(
   // fdx and fountain DECLARE their headings, so profiling only has to name the
   // style for the report; the boundaries are already known. text has to earn
   // every boundary from a rule.
-  const declared = format === 'fountain' || (format === 'fdx' && declaresSceneHeadings(doc));
+  const declared = format === 'fountain' || (format === 'fdx' && declaresSceneHeadings(doc.lines));
   const textCounts = buildTextCounts(doc.lines);
   const shapeCounts = buildShapeCounts(doc.lines);
   const bodyRightEdge = computeBodyRightEdge(doc.lines);
