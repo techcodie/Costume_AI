@@ -21,6 +21,7 @@
 import { createContext, Fragment, useContext, useMemo, useState, type CSSProperties, type DragEvent, type MouseEvent, type ReactNode } from 'react';
 
 import { fillTokens, resolveSections, SEC_COLOURS, type CardPage, type CardSections, type ResolvedSections, type SecBlock } from '../../lib/page-cards';
+import { SitePicture } from './SitePicture';
 
 /** What the CMS's Sections view does when a band's chip or a drop asks for it. */
 export interface SectionEdit {
@@ -60,8 +61,10 @@ function Block({ b, tokens, edit }: { b: SecBlock; tokens: Readonly<Record<strin
       return <button type="button" className={`pcs-btn${b.o === true ? ' pcs-o' : ''}`} style={colour}>{fillTokens(b.v, tokens)}</button>;
     }
     case 'img':
+      // On the site a picture whose address fails is dropped (SitePicture); the CMS's Sections view draws it as it is.
       // eslint-disable-next-line @next/next/no-img-element -- a picture the CMS stored, by its own path
-      if (b.img !== undefined) return <img className="pcs-img" src={b.img} alt="" style={{ height: b.h ?? 120, borderRadius: b.rad ?? 12 }} />;
+      if (b.img !== undefined) return edit ? <img className="pcs-img" src={b.img} alt="" style={{ height: b.h ?? 120, borderRadius: b.rad ?? 12 }} />
+        : <SitePicture className="pcs-img" src={b.img} alt="" style={{ height: b.h ?? 120, borderRadius: b.rad ?? 12 }} />;
       // The site draws nothing for a picture not chosen yet; only the CMS shows where it will go.
       return edit ? <div className="pcs-imgph" style={{ height: b.h ?? 120 }}>Picture goes here</div> : null;
     case 'hr':

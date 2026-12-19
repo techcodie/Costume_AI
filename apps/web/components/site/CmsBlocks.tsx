@@ -40,6 +40,7 @@ import { Icon } from '../cms/icons';
 import { DesignLibrary } from '../our-content/DesignLibrary';
 import { MerchCatalogue } from '../our-content/MerchCatalogue';
 import { PageCards } from './PageCards';
+import { SitePicture } from './SitePicture';
 
 /**
  * What a grid of records is drawn from: each page's published records as this
@@ -131,7 +132,7 @@ function LongText({ text, rich, site, single, style, e, at }: {
 const Words = ({ text, e, at }: { text: string; e?: LiveEdit; at: string }): React.ReactElement => (e === undefined ? <Lines text={text} /> : <>{e(at, text, true)}</>);
 
 function Picture({ src, alt, site }: { src: string; alt: string; site: boolean }): React.ReactElement | null {
-  if (src !== '') return <img src={src} alt={alt} />;
+  if (src !== '') return site ? <SitePicture src={src} alt={alt} /> : <img src={src} alt={alt} />;
   return site ? null : <div className={cx('pv-ph')}><Icon n="image" s={34} /></div>;
 }
 
