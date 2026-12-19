@@ -227,8 +227,13 @@ describe('parser behaviour is pinned to its version', () => {
      * the baseline (text-scene-keyword-number-word, for `SCENE NO. n`). The
      * set without it still hashed to bd19ed6d…, the value this replaces, with
      * the number-word change in the tree.
+     *
+     * UPDATED A FIFTH TIME 2026-12-19, SAME REASON: one text fixture joined
+     * the baseline (text-scene-keyword-dotted-number, for `SCENE 5.1`). The
+     * set without it still hashed to 18a25860…, the value this replaces, with
+     * the dotted-number change in the tree.
      */
-    const RECORDED = '18a25860f3ec6cfbdf2a700c257c68c3a8df09b779b865e37882b6e3088729e8';
+    const RECORDED = '9b8db855d800ded8d24843ef89cc46effc5bf477d9bec0b101e4f3ed4d229564';
     expect(
       hash,
       `PARSER OUTPUT CHANGED.\n\n`

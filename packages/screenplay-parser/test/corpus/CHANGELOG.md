@@ -14,6 +14,24 @@ Fixture *additions* are not listed — only changes to an existing expectation.
 
 ---
 
+## 2026-12-19 — text-scene-keyword-dotted-number ADDED
+
+NEW FIXTURE, not an edit to an existing expectation. **No existing file under
+`expected/` changed.**
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `text-scene-keyword-dotted-number` | `scenekeyword:dotted-number` | 3 scenes, headings `SCENE 5.1 - INT. VESNA'S FLAT - NIGHT`, `SCENE 5.2 - EXT. TRUCK DEPOT - DAY`, `SCENE 5.3 - INT. TRAM DEPOT OFFICE - NIGHT`, numbered 5.1, 5.2, 5.3 as printed. Casts VESNA, ALEXEI / DRAGUTIN, ALEXEI / VESNA, ALEXEI |
+
+Found by the synthetic script x11-episode-dot-scene-numbers, whose eight
+scenes all came back numbered 5 with headings starting `1 - `, `2 - `. The
+expectation was written by hand from the fixture's construction before the
+parser was run on it, and passed as written.
+
+**The pin.** `RECORDED` moved from `18a25860…` to `9b8db855…` with NO version
+bump; the set without the fixture still hashes to `18a25860…` with the change
+in the tree.
+
 ## 2026-12-19 — text-scene-keyword-number-word ADDED
 
 NEW FIXTURE, not an edit to an existing expectation. **No existing file under

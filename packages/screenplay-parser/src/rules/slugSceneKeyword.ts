@@ -28,10 +28,18 @@ import {
  * heading keeps its own dashes as printed. The slug is the heading with the
  * keyword and number removed — nothing else about it changes.
  */
-const RE_KEYWORD = new RegExp(
-  String.raw`^(?:SCENE|SC\.?)\s+(?:NO\.?\s*)?(\d{1,3}[A-Z]?)\b[\s.:\-${DASH_CHARS}]*(.*)$`,
-  'i',
-);
+const keywordThen = (number: string): RegExp =>
+  new RegExp(String.raw`^(?:SCENE|SC\.?)\s+(?:NO\.?\s*)?(${number})\b[\s.:\-${DASH_CHARS}]*(.*)$`, 'i');
+/**
+ * // A series numbers a scene with its episode and the scene in one printed
+ * // number: `SCENE 5.1 - INT. …`, `SCENE 5.2 - EXT. …`. Scene numbers are
+ * // never renumbered, so the number is kept as printed, dot and all, and the
+ * // heading starts after it. The dot belongs to the number only when a digit
+ * // follows it: in `SC 4. INT. …` the number is 4 and the dot is a separator.
+ */
+const RE_KEYWORD = keywordThen(String.raw`\d{1,3}(?:\.\d{1,3})?[A-Z]?`);
+/** The number as it was read before the dotted form: for the mutation switch. */
+const RE_KEYWORD_UNDOTTED = keywordThen(String.raw`\d{1,3}[A-Z]?`);
 /** The number word alone, for the mutation switch: `SCENE NO. 1`, `SC NO 4`. */
 const RE_NUMBER_WORD = /^(?:SCENE|SC\.?)\s+NO\.?\s*\d/i;
 
@@ -115,7 +123,9 @@ export const slugSceneKeywordV1: SluglineRule = {
     const mutated =
       (isDisabled('scenekeyword:abbreviation') && !/^SCENE\s/i.test(text)) ||
       (isDisabled('scenekeyword:number-word') && RE_NUMBER_WORD.test(text));
-    const match = mutated ? null : RE_KEYWORD.exec(text);
+    const match = mutated
+      ? null
+      : (isDisabled('scenekeyword:dotted-number') ? RE_KEYWORD_UNDOTTED : RE_KEYWORD).exec(text);
     if (!match) {
       return decline(ctx, 'does not begin with the keyword SCENE (or SC.) followed by a number');
     }

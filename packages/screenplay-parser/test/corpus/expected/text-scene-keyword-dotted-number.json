@@ -1,0 +1,62 @@
+{
+  "notes": "Three scenes, each heading typed with the scene keyword and a number carrying a dot, as a series can number its scenes with the episode and the scene: `SCENE 5.1 - INT. VESNA'S FLAT - NIGHT`, `SCENE 5.2 - EXT. TRUCK DEPOT - DAY`, `SCENE 5.3 - INT. TRAM DEPOT OFFICE - NIGHT`. Written 2026-12-19 for scenekeyword:dotted-number, after the synthetic script x11-episode-dot-scene-numbers came back with every scene numbered 5 and every heading starting `1 - `, `2 - `. THE TRAP: the number stopped at the dot, so the rest of the printed number became the heading and all the scenes shared one number. The number is kept exactly as printed and kept out of the slug; the parser never renumbers, and what the dot means is not its question. By hand: 3 scenes numbered 5.1, 5.2, 5.3; casts VESNA, ALEXEI / DRAGUTIN, ALEXEI / VESNA, ALEXEI. Invented, in the corpus vocabulary. EIGHTHS: not covered - no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "scene_keyword",
+  "pageCount": 1,
+  "scenes": [
+    {
+      "displayNumber": "5.1",
+      "slug": "INT. VESNA'S FLAT - NIGHT",
+      "intExt": "INT",
+      "location": "VESNA'S FLAT",
+      "locationParts": [
+        "VESNA'S FLAT"
+      ],
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "timeOfDayRaw": "NIGHT",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "VESNA",
+        "ALEXEI"
+      ]
+    },
+    {
+      "displayNumber": "5.2",
+      "slug": "EXT. TRUCK DEPOT - DAY",
+      "intExt": "EXT",
+      "location": "TRUCK DEPOT",
+      "locationParts": [
+        "TRUCK DEPOT"
+      ],
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "timeOfDayRaw": "DAY",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "DRAGUTIN",
+        "ALEXEI"
+      ]
+    },
+    {
+      "displayNumber": "5.3",
+      "slug": "INT. TRAM DEPOT OFFICE - NIGHT",
+      "intExt": "INT",
+      "location": "TRAM DEPOT OFFICE",
+      "locationParts": [
+        "TRAM DEPOT OFFICE"
+      ],
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "timeOfDayRaw": "NIGHT",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "VESNA",
+        "ALEXEI"
+      ]
+    }
+  ]
+}

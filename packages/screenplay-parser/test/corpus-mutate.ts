@@ -238,6 +238,11 @@ const DEC19_MUTATIONS: Mutation[] = [
     label: 'scene keyword: SCENE NO. n, the word NO. between the keyword and the number',
     expectation: 'every heading typed `SCENE NO. n - INT. ...` is refused, and the document has no scenes',
   },
+  {
+    id: 'scenekeyword:dotted-number',
+    label: 'scene keyword: a number carrying a dot, SCENE 5.1, kept whole as printed',
+    expectation: 'every scene of `SCENE 5.n - INT. ...` is numbered 5 and its heading starts with the rest of the number',
+  },
 ];
 
 const GATE_MUTATIONS: Mutation[] = [
