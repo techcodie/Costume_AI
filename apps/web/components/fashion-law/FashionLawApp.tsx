@@ -224,7 +224,7 @@ function Frame({ frame }: { frame: 'designer' | 'students' }): React.ReactElemen
             </div>
             <nav className="fl-tabs" aria-label="Sections" data-testid="fl-tabs">
               {LAW_TAB_LIST.map((t) => (
-                <button key={t.key} type="button" className={tab === t.key ? 'fl-on' : ''} aria-current={tab === t.key ? 'page' : undefined}
+                <button data-w-view key={t.key} type="button" className={tab === t.key ? 'fl-on' : ''} aria-current={tab === t.key ? 'page' : undefined}
                   data-testid={`fl-tabbtn-${t.key}`} data-hash={t.hash} onClick={() => goTo(t.key)}>
                   <W s="fashion-law.tabs">{t.name}</W>
                   {/* His count of saved answers: the real one, once it has been read; nothing before then. */}
@@ -298,7 +298,7 @@ function Viewer({ doc, onClose, onToast }: { doc: LawViewerDoc; onClose: () => v
               <a className="fl-btn fl-s" href={href} download={doc.name} data-testid="fl-viewer-download"><LawIcon n="dl" s={14} />Download .html</a>
             )}
             <button type="button" className="fl-btn fl-o fl-s" data-testid="fl-viewer-copy" onClick={copy}><LawIcon n="copy" s={14} />Copy source</button>
-            <button ref={closeRef} type="button" className="fl-x2" aria-label="Close viewer" data-testid="fl-viewer-close" onClick={onClose}><LawIcon n="x" s={18} /></button>
+            <button data-w-view ref={closeRef} type="button" className="fl-x2" aria-label="Close viewer" data-testid="fl-viewer-close" onClick={onClose}><LawIcon n="x" s={18} /></button>
           </span>
         </div>
         <iframe title="Document preview" sandbox="" srcDoc={doc.html} data-testid="fl-viewer-frame" />

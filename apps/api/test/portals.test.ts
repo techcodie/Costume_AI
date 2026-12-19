@@ -105,7 +105,10 @@ describe('the cast portal is the cast member’s own', () => {
     const body = r.json() as { scenes: { key: string; label: string }[]; coStars: { name: string }[] };
     expect(body.scenes.map((s) => s.key)).toEqual(['p:fp-0', 'p:fp-1']);
     // No printed numbers in this script: the label is our position, and says so.
-    expect(body.scenes.map((s) => s.label)).toEqual(['#1 (position)', '#2 (position)']);
+    // The mark was "(position)"; it is now the one spelling every paper surface uses, "(our count)"
+    // (web lib/format.ts OUR_COUNT_MARK), so a reader never meets two spellings of one fact. The fixture prints no
+    // scene numbers, so the label is still our count; only the mark's spelling moved.
+    expect(body.scenes.map((s) => s.label)).toEqual(['#1 (our count)', '#2 (our count)']);
     expect(body.coStars.map((c) => c.name)).toEqual(['Dragutin']);
     expect((await call('actor', 'GET', `/v1/portal/cast/${ids.other}`)).statusCode).toBe(404);
     expect((await call('actor', 'GET', `/v1/portal/cast/${ids.project}/scenes/p:fp-2`)).statusCode).toBe(404);

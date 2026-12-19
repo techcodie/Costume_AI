@@ -28,6 +28,7 @@ import { attributeSpeech, cueIdentity, cueName } from '@costume/screenplay-parse
 
 import type { BodyElement, Scene } from './api';
 import { storyDayLabel, type BreakdownExport } from './breakdown-export';
+import { frameLabel, type FrameLabel } from './scene-frame';
 
 /** One person in this draft, as the script shows them. */
 export interface ScriptCharacter {
@@ -90,10 +91,15 @@ export function runsOf<T>(
  * teach a reader that an unmarked number is the production's, and a spec
  * script prints none.
  */
-export function sceneLabel(scene: Scene): { text: string; ours: boolean } {
-  return scene.displayNumber !== null
-    ? { text: scene.displayNumber, ours: false }
-    : { text: `#${scene.index + 1}`, ours: true };
+export function sceneLabel(
+  scene: Scene,
+  /** Does this script print a number for any scene? (lib/scene-frame.ts `printsSceneNumbers`) */
+  numbered: boolean,
+): FrameLabel {
+  // The frame's scheme, so a scene reads the same here as in Scene Studio. Where the script numbers its scenes, one
+  // it left unnumbered says "no number": `#N` there would claim the script prints none, and N can equal the next
+  // printed number (a heading inserted after scene 12 is the 13th scene, beside the scene printed 13).
+  return frameLabel(scene, numbered);
 }
 
 /** The scene's lines with the parser's attribution beside each. */
@@ -111,15 +117,28 @@ export function scriptLines(scene: Scene): ScriptLine[] {
  * one would hide a scene from somebody's script, and a missing scene is the
  * failure a costume director never forgives. A merged scene carries both
  * halves' casts, and its lines are both halves' lines, so the same holds.
+ *
+ * EXCEPT A JOINT CUE THE PARSER SPLIT. `VESNA AND DRAGUTIN MILOSAVLJEVIC` keeps
+ * its lines (attributeSpeech gives them to the joint cue, not to either name),
+ * but the parser credited both names and stored the joint cue on each of them
+ * in `jointCues`. Added back from the lines it would be one more person on the
+ * costume list, somebody who does not exist. A joint cue the parser did NOT
+ * split is stored as printed, as a cast member, and is not in any `jointCues`.
  */
 function castOf(scene: Scene, lines: readonly ScriptLine[]): Map<string, { name: string; present: boolean }> {
   const cast = new Map<string, { name: string; present: boolean }>();
+  const credited = new Set<string>();
   for (const c of scene.characters) {
     const key = cueIdentity(c.cue);
     if (key !== null) cast.set(key, { name: c.cue, present: c.physicallyPresent });
+    for (const joint of c.jointCues) {
+      const jointKey = cueIdentity(joint);
+      if (jointKey !== null) credited.add(jointKey);
+    }
   }
   for (const line of lines) {
     if (line.element.type !== 'character' || line.speaker === null) continue;
+    if (credited.has(line.speaker)) continue;
     if (!cast.has(line.speaker)) {
       // Not in the stored cast, so the parser's presence flag is not available.
       // Counted as PRESENT: assuming a voice would drop a costume nobody costed.

@@ -18,7 +18,7 @@ import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
 import { AssignmentBoard } from './AssignmentBoard';
 import { LibraryGrid, type GridField } from './LibraryGrid';
 import { Monogram } from './Monogram';
-import { AssignmentWork, ScenePlan, sceneLabel, type DraftRead } from './StudentAssignmentWork';
+import { AssignmentWork, numbersAnyDraftScene, ScenePlan, sceneLabel, type DraftRead } from './StudentAssignmentWork';
 import { TOAST_EVENT } from './Toast';
 import { hrefFor } from '../lib/entities';
 
@@ -290,7 +290,7 @@ export function AssignmentDetail({ id, projects }: { id: string; projects: reado
           <>
             <Link href={base}>{a.title}</Link>
             <span aria-hidden="true">›</span>
-            <b>{openScene === undefined ? 'Scene' : sceneLabel(openScene, openAt)}</b>
+            <b>{openScene === undefined ? 'Scene' : sceneLabel(openScene, openAt, numbersAnyDraftScene(scenes))}</b>
           </>
         )}
         {reviewing ? <span className="stu__crumbs-note" data-testid="assignment-reviewing">· {reviewed?.student ?? 'A student'}’s draft, read only</span> : null}

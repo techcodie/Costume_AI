@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { LAW_BOOKS } from '../../api/src/fashion-law/library-data';
@@ -5,7 +8,7 @@ import { blankDossier, blankLetter } from '../lib/fashion-law/contract';
 import type { BookRead, ChapterRead, Dossier, LibraryIndex } from '../lib/fashion-law/contract';
 import { DOSSIER_STEPS, FIT_CHOICES, LAW_DISCLAIMER } from '../lib/fashion-law/design-data';
 import {
-  answerDoc, bookDoc, chapterDoc, checks, dossierDoc, fitResult, formatDate, imageKeys, letterDoc, readinessPercent,
+  answerDoc, bookDoc, chapterDoc, checks, dossierDoc, fitResult, formatDate, imageKeys, letterDoc, NAME_ONLY, readinessPercent,
   routes, rupee, savedDoc, sourceLookup, sumCost, sumHours,
 } from '../lib/fashion-law/docs';
 import type { DocBlock, LawDoc } from '../lib/fashion-law/docs';
@@ -188,7 +191,19 @@ describe('dossierDoc', () => {
     expect(doc.title).toBe('Design filing dossier');
     expect(doc.sub).toBe('Marigold block-print kurta');
     expect(kv(doc, 'Subject')).toBe('Festive 2027 marigold kurta');
-    expect(kv(doc, 'Attached files')).toBe('concept.pdf');
+    // A file kept by its name alone says so; it is not attached the way a picture is (docs.ts NAME_ONLY).
+    expect(kv(doc, 'Attached files')).toBe('concept.pdf (listed by name only, not uploaded)');
+    // Every file says what it is, a picture uploaded or a name only: the marker is on all of them or it misleads.
+    const mixed = dossierDoc(filled({ matter: { ...filled().matter, files: [
+      { n: 'swatch.jpg', type: 'image/jpeg', size: 9, sha: 'a'.repeat(64), w: 320, h: 240 },
+      { n: 'brief.pdf', type: 'application/pdf', size: 9, sha: null, w: null, h: null },
+      { n: 'unreadable.heic', type: 'image/heic', size: 9, sha: null, w: null, h: null },
+    ] } }));
+    expect(kv(mixed, 'Attached files')).toBe(
+      'swatch.jpg, brief.pdf (listed by name only, not uploaded), unreadable.heic (listed by name only, not uploaded)');
+    // The API tells a model the same, in the same words.
+    const api = readFileSync(join(__dirname, '../../api/src/routes/fashion-law.ts'), 'utf8');
+    expect(/export const NAME_ONLY = '([^']+)';/.exec(api)?.[1]).toBe(NAME_ONLY);
     expect(kv(doc, 'Applicant')).toBe('-');
     expect(kv(doc, 'Planned volume')).toBe('500 pieces');
     expect(kv(doc, 'First public disclosure')).toBe('20 Nov 2026 (Instagram)');

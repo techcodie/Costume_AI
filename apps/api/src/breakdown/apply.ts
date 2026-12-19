@@ -60,6 +60,26 @@ function resolve<S extends MergeableScene>(
   return bySlug ?? null;
 }
 
+/**
+ * The targets of a requested merge that are OMITTED slots.
+ *
+ * `47 OMITTED` is printed so the slot keeps its number on the schedule and in
+ * every department's paperwork, so it is never merged: folded into a
+ * neighbour it loses the number, and first in a merge it passes `omitted` on
+ * through `...first`. The operations route refuses a merge naming one.
+ *
+ * REQUEST TIME ONLY. Replay does not call this: an entry already in the log
+ * was a decision that took effect, and it is applied as it was written.
+ *
+ * Each target is resolved exactly as replay resolves it, so the answer is
+ * about the scene the merge would actually take.
+ */
+export function omittedMergeTargets<S extends MergeableScene>(
+  parsed: readonly S[], targets: readonly SceneRef[],
+): SceneRef[] {
+  return targets.filter((t) => resolve(parsed, t)?.omitted === true);
+}
+
 /** How a scene is named in a message a human reads. */
 function name(ref: SceneRef): string {
   return ref.displayNumber === null ? ref.slug : `${ref.displayNumber} ${ref.slug}`;
@@ -202,8 +222,20 @@ function mergeScenes<S extends MergeableScene>(
 
   // Union of the speaking rosters, first appearance wins the ordering.
   // `speaking` is OR: a character who speaks in either half speaks in the
-  // merged scene, and a (V.O.) in one half must not mask a body in the other.
-  const characters: { cue: string; speaking: boolean }[] = [];
+  // merged scene. `physicallyPresent` is OR too, so a (V.O.) in one half does
+  // not mask a body in the other — it was the first half's alone, and Scene
+  // Research skipped the name while the web cast list marked it not present.
+  // It is OR-ed only over halves that carry it; where neither does it stays
+  // absent rather than invented. `extensions` is the union of the printed
+  // extensions, each once, first appearance first.
+  //
+  // `jointCues` (0238) is a union too: each printed cue once, first appearance
+  // first. It was the first half's array alone, so a name that spoke alone in
+  // one half and under a joint cue in the other lost the joint cue — the web
+  // cast list then showed it as a missed cast member, and Scene Research
+  // counted its lines to nobody. A new array, never a push into the
+  // constituent's: the parse is never modified.
+  const characters: MergeableScene['characters'] = [];
   const seen = new Map<string, number>();
   for (const p of parts) {
     for (const c of p.characters) {
@@ -212,10 +244,22 @@ function mergeScenes<S extends MergeableScene>(
       if (at === undefined) {
         seen.set(key, characters.length);
         characters.push({ ...c });
-      } else {
-        const existing = characters[at] as { cue: string; speaking: boolean };
-        existing.speaking = existing.speaking || c.speaking;
+        continue;
       }
+      const existing = characters[at];
+      if (existing === undefined) throw new Error(`impossible: roster slot ${at} for ${key} is past the merged roster`);
+      existing.speaking = existing.speaking || c.speaking;
+      if (c.physicallyPresent !== undefined) {
+        existing.physicallyPresent = (existing.physicallyPresent ?? false) || c.physicallyPresent;
+      }
+      if (c.extensions !== undefined) {
+        const ext = [...(existing.extensions ?? [])];
+        for (const e of c.extensions) if (!ext.includes(e)) ext.push(e);
+        existing.extensions = ext;
+      }
+      const joint = [...(existing.jointCues ?? [])];
+      for (const cue of c.jointCues ?? []) if (!joint.includes(cue)) joint.push(cue);
+      if (joint.length > (existing.jointCues?.length ?? 0)) existing.jointCues = joint;
     }
   }
 

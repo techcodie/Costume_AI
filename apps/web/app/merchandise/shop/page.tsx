@@ -13,6 +13,7 @@ import { ApiUnreachable, NoSession } from '../../../components/StatePanels';
 import type { PublicMerch } from '../../../components/cms/content';
 import { apiFetch, readSession } from '../../../lib/proxy';
 import { PageCards } from '../../../components/site/PageCards';
+import { PublishedWords } from '../../../components/site/PublishedWords';
 import { pageCardDesign } from '../../../lib/page-cards-server';
 
 export const dynamic = 'force-dynamic';
@@ -29,11 +30,14 @@ export default async function Page(): Promise<React.ReactElement> {
       </PageShell>
     );
   }
+  // The tabs are Movie Merchandise's texts (/merchandise): they read the words that page published.
   return (
+    <PublishedWords page="merchandise">
     <PageShell active="merchandise" title={title}
       crumb={<span data-testid="merchandise-shop-crumb"><Link href="/merchandise">Movie Merchandise</Link>{' · designs by CostumeAI Studio'}</span>}>
       <MerchTabs active="shop" />
       <PageCards page="merch" design={await pageCardDesign('merch')}><MerchCatalogue products={r.body.products} /></PageCards>
     </PageShell>
+    </PublishedWords>
   );
 }

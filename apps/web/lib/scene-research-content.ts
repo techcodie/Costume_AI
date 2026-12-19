@@ -9,7 +9,7 @@
  * from the API's `vocab`, so the page and the engine share one vocabulary.
  *
  * His drawing colours live here too, because the page's .tsx may not carry a colour literal
- * (tests/no-hardcoded-colour.spec.ts).
+ * (unit/no-hardcoded-colour.test.ts).
  */
 import type { IntentKey, RegionKey, ShapeKey } from './scene-research';
 

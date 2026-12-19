@@ -29,11 +29,11 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
-import { sceneOriginLabel, utcDateTime } from '../../../../lib/format';
+import { numbersAnyScene, paperSceneText, sceneOriginLabel, utcDateTime } from '../../../../lib/format';
 import { apiFetch, readSession, unreadable } from '../../../../lib/proxy';
 import { SamplePrintNote, isDemoOrg, type CurrentOrg } from '../../../../components/SamplePrintNote';
 import {
-  HeadingFraction, eighthsLabel, garmentParts, storyDayLabel,
+  CostumeNote, HeadingFraction, ModelGarmentsNote, eighthsLabel, garmentParts, storyDayLabel,
   type BreakdownExport, type ExportCostume, type ExportScene,
 } from '../../../../lib/breakdown-export';
 import { PrintButtonClient } from '../../../measurements/specs/[id]/print/PrintButtonClient';
@@ -262,8 +262,7 @@ export default async function CharacterPlotPrint(
                 <td className="bd__cast">
                   {plot.scenes.map((s) => (
                     <span key={s.key} className="bd__scene-ref" data-testid="bd-plot-scene">
-                      {s.identifier}
-                      {s.identifierFrom === 'position' ? ' (pos)' : ''}
+                      {paperSceneText(s, numbersAnyScene(data.scenes), ' ')}
                       {/*
                         The same marker as the master sheet, from the same
                         helper. A provenance mark that appears on one printed
@@ -330,6 +329,9 @@ export default async function CharacterPlotPrint(
                   {!plot.costume.described ? (
                     <span className="bd__unset" data-testid="bd-undescribed">no outfit recorded</span>
                   ) : (
+                    <>
+                    {/* The same mark as the master sheet's: these garments were named by a model. */}
+                    <ModelGarmentsNote />
                     <ul className="bd__garments">
                       {plot.costume.garments.map((garment) => {
                         const parts = garmentParts(garment);
@@ -355,10 +357,10 @@ export default async function CharacterPlotPrint(
                         );
                       })}
                     </ul>
+                    </>
                   )}
-                  {plot.costume.note !== null ? (
-                    <p className="bd__brief" data-testid="bd-note">{plot.costume.note}</p>
-                  ) : null}
+                  {/* Written by the model that named the garments, so marked on the row the same way. */}
+                  {plot.costume.note !== null ? <CostumeNote note={plot.costume.note} /> : null}
                 </td>
               </tr>
             ))}

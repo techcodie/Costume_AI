@@ -101,8 +101,8 @@ test('a cast member sees their own production and cannot approve; a director app
     await a.page.getByTestId('portal-production').click();
     await expect(a.page.getByTestId('portal-scene')).toHaveCount(2);
     await expect(a.page.getByTestId('portal-scene').evaluateAll((els) => els.map((e) => e.getAttribute('data-scene')))).resolves.toEqual(['p:portal-cast-fp-0', 'p:portal-cast-fp-1']);
-    // This script prints no scene numbers: the label is our position, and says so.
-    await expect(a.page.getByTestId('portal-scene').first()).toContainText('#1 (position)');
+    // This script prints no scene numbers: the label is our count, and says so.
+    await expect(a.page.locator('[data-testid="portal-scene"][data-scene="p:portal-cast-fp-0"]')).toContainText('#1 (our count)');
     await a.page.locator('[data-testid="portal-tab"][data-tab="costars"]').click();
     await expect(a.page.getByTestId('portal-costar')).toHaveText(['Dragutin']);
     await a.page.locator('[data-testid="portal-tab"][data-tab="scenes"]').click();

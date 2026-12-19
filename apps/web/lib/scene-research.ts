@@ -215,3 +215,14 @@ export function barLabel(scene: Pick<SrScene, 'label' | 'slug'>): string {
   const m = /^Sc\s+(\S+)\s+·$/.exec(head);
   return m?.[1] ?? '';
 }
+
+/**
+ * Where a scene came from, read from its own key (`p:` parsed, `m:` merged, `a:` added by hand), the identity
+ * every page shares, never from its position. The scene sheet passes it to `unreadFact` in `lib/scene-frame.ts`,
+ * so Scene Research says what Scene Studio says for a heading fact the parser did not read, in the same words.
+ */
+export function sceneOrigin(key: SceneKey): 'parsed' | 'merged' | 'added' {
+  if (key.startsWith('a:')) return 'added';
+  if (key.startsWith('m:')) return 'merged';
+  return 'parsed';
+}

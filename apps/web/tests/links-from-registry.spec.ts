@@ -46,6 +46,11 @@ const LEFT_AS_WRITTEN: readonly { prefix: string; why: string }[] = [
     why: "Video analysis's own scenes: its `/scenes/${id}` are paths on the curation API "
       + '(/v1/video-analysis/:id/scenes/:sceneId, through api.curate), not page links. The file links to no page.',
   },
+  {
+    prefix: 'components/cms/assistant/SettingsTab.tsx',
+    why: "The assistant's settings: its `/projects/${id}` and `/lanes/${id}` are paths on the assistant's admin API "
+      + "(Assistant.tsx write(), which prefixes the API's own base), the library's projects and not a production. The file links to no page.",
+  },
 ];
 
 function sourceFiles(): string[] {
@@ -123,10 +128,13 @@ test.describe('the scan itself', () => {
   });
 
   test('one scene label: the printed number, or #N marked as our count', () => {
-    expect(sceneLabel({ displayNumber: '47A', index: 50 })).toBe('47A');
-    expect(sceneLabel({ displayNumber: null, index: 3 })).toBe('#4');
-    expect(sceneLabel({ identifier: '12', identifierFrom: 'printed' })).toBe('12');
-    expect(sceneLabel({ identifier: '12', identifierFrom: 'position' })).toBe('#12');
+    // The second argument is the WHOLE script's "prints any scene number" (CLAUDE.md, the fifth shape).
+    expect(sceneLabel({ displayNumber: '47A', index: 50 }, true)).toBe('47A');
+    expect(sceneLabel({ displayNumber: null, index: 3 }, false)).toBe('#4');
+    expect(sceneLabel({ displayNumber: null, index: 3 }, true)).toBe('no number');
+    expect(sceneLabel({ identifier: '12', identifierFrom: 'printed' }, true)).toBe('12');
+    expect(sceneLabel({ identifier: '12', identifierFrom: 'position' }, false)).toBe('#12');
+    expect(sceneLabel({ identifier: '12', identifierFrom: 'position' }, true)).toBe('no number');
   });
 });
 

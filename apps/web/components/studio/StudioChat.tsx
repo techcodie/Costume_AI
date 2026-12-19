@@ -1,34 +1,151 @@
 'use client';
 
 /**
- * The teacher's "Ask Costume AI" corner (his `CHAT`), answering with the
- * app's own helper: the same questions, the same guides, the same email and
- * call forms as Ask (lib/use-ask.ts). His chips are asked as questions; his
- * phone and WhatsApp buttons use the studio's care number, and are not drawn
- * until one is set (Platform settings → Customer care).
+ * THE CHAT CORNER — the teacher's "Ask Costume AI" (his `CHAT`, 30 November 2026), which is now his assistant
+ * (his "CostumeAI assistant · version 1", 19 December 2026: design/uploads/assistant-v1-19-dec.html).
+ *
+ * His frame stays as he drew it: the launcher, the window, the voice mic, and his phone and WhatsApp buttons, which
+ * use the studio's care number and are not drawn until one is set (Platform settings → Customer care).
+ *
+ * WHEN THE ASSISTANT IS ON (sir's /admin ▸ Site ▸ Assistant) AND ITS LIBRARY HAS SOMETHING TO QUOTE (the API's
+ * assistant/config.ts: the switch alone is not enough), the corner is his assistant for everybody, signed in or not
+ * (lib/useAssistant.ts): the page's opening line and its quick questions where his chips were, the lanes,
+ * answers quoted from the library with [1] [2] and their sources, "You could also visit", the team-or-demo prompt
+ * after silence or a second miss in a row, and one attached file. No model writes an answer; the corner says the
+ * answers are quoted, and shows where each came from.
+ *
+ * WHEN IT IS OFF, OR ON WITH AN EMPTY LIBRARY (as a fresh database starts), or its settings cannot be read, the
+ * corner is what it was: for the studio's members, the app's helper over the guides (lib/use-ask.ts); for a visitor
+ * or a guest, who had no corner, none. An empty library could only answer "not found", where the guides answer.
  */
-import { useEffect, useRef, useState } from 'react';
+import '../../app/studio-assistant.css';
+import '../../app/studio-assistant-media.css';
+
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import { HELPER_ASK_EVENT } from '../../lib/actions';
+import { intentOf } from '../../lib/ask';
+import { ATTACH_ACCEPT, fileReadLine, fillBot, formatBytes, pageMark, safeHref, withType } from '../../lib/assistant-chat';
+import type { AssistantMessages } from '../../lib/assistant-contract';
+import { mediaLine, sourceMark } from '../../lib/assistant-media';
 import type { CareContacts } from '../../lib/care';
 import { heard, hearingProblem, recognitionCtor, type Recognition } from '../../lib/speech';
 import { useAskTurns } from '../../lib/use-ask';
+import { useAssistant, type ChatEntry, type ShownReply } from '../../lib/useAssistant';
+import { useTalk } from '../../lib/useTalk';
 import type { StudioIconName } from '../../lib/studio-icons';
 import { AskTurnView } from '../AskConversation';
+import { SaveChat } from './AssistantDocument';
+import { AssistantPictures } from './AssistantPictures';
+import { TalkBar, TalkToggle } from './AssistantTalk';
 import { StudioIcon, WhatsAppIcon } from './StudioIcon';
 
-/* His `CHIPS`, asked of the helper word for word. */
+/* His `CHIPS`, asked of the helper word for word — the corner's chips while the assistant is off. */
 const CHIPS: readonly [string, StudioIconName][] = [['Pricing & credits', 'calc'], ['Image generation', 'image'], ['Closet & looks', 'shirt'], ['Team & storage', 'users'], ['Find a tailor', 'send'], ['Book a demo', 'cal']];
 
 /** Opens the corner from anywhere — his Support panel's "Chat with us". */
 export const STUDIO_CHAT_EVENT = 'studio:chat';
 
+/** A link the corner draws: inside the app by the router, anywhere else in a new tab, and never an unsafe address. */
+function Go({ href, className, testId, children }: { href: string; className?: string; testId: string; children: React.ReactNode }): React.ReactElement {
+  const safe = safeHref(href);
+  if (safe === null) return <span className={className} data-testid={testId}>{children}</span>;
+  return safe.startsWith('/')
+    ? <Link href={safe} className={className} data-testid={testId}>{children}</Link>
+    : <a href={safe} className={className} target="_blank" rel="noopener noreferrer" data-testid={testId}>{children}</a>;
+}
+
+/** His "Talk to our team" and "Book a demo", to the contact page with `?type=team` or `?type=demo`. */
+function TeamOrDemo({ contactHref, messages }: { contactHref: string; messages: AssistantMessages }): React.ReactElement | null {
+  if (safeHref(contactHref) === null) return null;
+  return (
+    <div className="sv-asst-ctas">
+      <Go href={withType(contactHref, 'team')} testId="assistant-team">{messages.team}</Go>
+      <Go href={withType(contactHref, 'demo')} testId="assistant-demo">{messages.demo}</Go>
+    </div>
+  );
+}
+
+/** One reply from the library: the passages with their [n], the sources they came from, and where else to look. */
+function Reply({ entryId, reply, messages, contactHref }: { entryId: string; reply: ShownReply; messages: AssistantMessages; contactHref: string }): React.ReactElement {
+  const sourceId = (n: number): string => `${entryId}-src-${n}`;
+  const show = (n: number): void => { document.getElementById(sourceId(n))?.focus({ preventScroll: false }); };
+  return (
+    <div className="sv-cm sv-bot sv-rich sv-asst-reply" data-testid="assistant-reply" data-kind={reply.kind}>
+      {reply.kind === 'answer' ? (
+        <>
+          <p className="sv-asst-quote" data-testid="assistant-quote">
+            {reply.passages.map((p) => (
+              <span key={p.id} data-testid="assistant-passage" data-source={p.source}>
+                {p.text}{' '}
+                <button type="button" className="sv-asst-cite" onClick={() => show(p.source)} data-testid="assistant-cite" data-source={p.source}>{sourceMark(p.source)}</button>{' '}
+              </span>
+            ))}
+          </p>
+          <AssistantPictures groups={reply.media.bySource} />
+          {mediaLine(reply.media) === null ? null : <p className="sv-asst-fread" data-testid="assistant-pictures-unread">{mediaLine(reply.media)}</p>}
+          {reply.sources.length === 0 ? null : (
+            <div className="sv-asst-src">
+              <small id={`${entryId}-src`}>Quoted from</small>
+              <ul aria-labelledby={`${entryId}-src`} data-testid="assistant-sources">
+                {reply.sources.map((s) => (
+                  <li key={s.n} id={sourceId(s.n)} tabIndex={-1} data-testid="assistant-source" data-n={s.n} data-own={s.own ? 'yes' : 'no'}
+                    data-page={s.page ?? undefined}>
+                    {sourceMark(s.n)} {s.title}{pageMark(s.page)}{s.own ? ' · your file' : ''}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
+      ) : <p>{reply.text}</p>}
+      {reply.file === null ? null : <p className="sv-asst-fread" data-testid="assistant-file-read" data-read={reply.file.read}>{fileReadLine(reply.file)}</p>}
+      {reply.visit.length === 0 ? null : (
+        <div className="sv-asst-visit" data-testid="assistant-visit">
+          <small>{messages.visit}</small>
+          {reply.visit.map((v) => <Go key={v.id} href={v.href} testId="assistant-visit-link">{v.path}</Go>)}
+        </div>
+      )}
+      {reply.kind === 'confused' ? <TeamOrDemo contactHref={contactHref} messages={messages} /> : null}
+    </div>
+  );
+}
+
+function Entry({ entry, messages, contactHref }: { entry: ChatEntry; messages: AssistantMessages; contactHref: string }): React.ReactElement {
+  switch (entry.kind) {
+    case 'asked':
+      return (
+        <div className="sv-cm sv-me" data-testid="assistant-asked">
+          {entry.text}
+          {entry.file === null ? null : <small className="sv-asst-att" data-testid="assistant-asked-file">Attached: {entry.file}</small>}
+        </div>
+      );
+    case 'looking': return <div className="sv-cm sv-bot sv-typing" data-testid="assistant-looking">Looking in our library…</div>;
+    case 'line': return <div className="sv-cm sv-bot" data-testid="assistant-line">{entry.text}</div>;
+    case 'note': return <div className={`sv-asst-note${entry.problem === null ? '' : ' sv-bad'}`} data-testid="assistant-note" data-problem={entry.problem ?? ''}>{entry.text}</div>;
+    case 'reply': return <Reply entryId={entry.id} reply={entry.reply} messages={messages} contactHref={contactHref} />;
+    case 'prompt':
+      return (
+        <div className="sv-cm sv-bot sv-asst-cta" data-testid="assistant-prompt" data-why={entry.why}>
+          <p>{entry.text}</p>
+          <TeamOrDemo contactHref={contactHref} messages={messages} />
+        </div>
+      );
+    case 'failed': return <div className="sv-asst-note sv-bad" data-testid="assistant-failed">{entry.text}</div>;
+  }
+}
+
 export function StudioChat({ page, pageName, me, care }: {
   page: string;
   pageName: string;
-  me: { name: string; email: string };
+  /** Who asks, for the helper's email and call forms; null for a visitor or a guest, who have the assistant only. */
+  me: { name: string; email: string } | null;
   care: CareContacts | null;
-}): React.ReactElement {
+}): React.ReactElement | null {
+  const path = usePathname();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [question, setQuestion] = useState('');
   const [listening, setListening] = useState(false);
@@ -37,26 +154,64 @@ export function StudioChat({ page, pageName, me, care }: {
   const [hydrated, setHydrated] = useState(false);
   const rec = useRef<Recognition | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
   const msgs = useRef<HTMLDivElement>(null);
-  const { turns, ask } = useAskTurns(page);
+  const typed = useRef('');
+  /* Talk on: nobody is typing, but nobody is quiet either — the corner is listening. No team-or-demo nudge then. */
+  const talking = useRef(false);
+  const titleId = useId();
+  const { turns, ask: askHelper } = useAskTurns(page);
+  const assistant = useAssistant(path, () => typed.current.trim() !== '' || talking.current);
+  const talk = useTalk(assistant.ask);
+  /* Null: the helper, as before — for a member, while the assistant is off, its library is empty, or its settings
+     could not be read. */
+  const on = assistant.read.status === 'on' ? assistant.read : null;
 
+  useEffect(() => { typed.current = question; }, [question]);
+  /* Talk has the microphone to itself: the typing mic stops when Talk starts, and what it had half heard is dropped
+     rather than sent to Talk as a question. */
+  useEffect(() => {
+    talking.current = talk.on;
+    const typingMic = rec.current;
+    if (talk.on && typingMic !== null) { typingMic.onresult = null; typingMic.stop(); }
+  }, [talk.on]);
+  /* A new page is a new conversation (useAssistant): Talk ends with the old one. */
+  const endTalk = talk.end;
+  const talkSay = talk.say;
+  useEffect(() => { endTalk(); }, [path, endTalk]);
   useEffect(() => { setHydrated(true); return () => { rec.current?.stop(); }; }, []);
   useEffect(() => { if (open) { const t = setTimeout(() => input.current?.focus({ preventScroll: true }), 50); return () => clearTimeout(t); } return undefined; }, [open]);
-  useEffect(() => { const m = msgs.current; if (m !== null) m.scrollTop = m.scrollHeight; }, [turns]);
+  useEffect(() => { const m = msgs.current; if (m !== null) m.scrollTop = m.scrollHeight; }, [turns, assistant.entries]);
+
+  const askNow = on === null ? askHelper : assistant.ask;
+  const assisting = on !== null;
   useEffect(() => {
     const onAsk = (e: Event): void => {
       const q = (e as CustomEvent<{ question?: unknown }>).detail?.question;
       if (typeof q !== 'string' || q.trim() === '') return;
+      /* The palette's "Email our team" and "Book a call" opened the helper's forms. The assistant quotes the library
+         and has no forms, so while it is on they go to Customer care, which has both. */
+      const intent = assisting ? intentOf(q) : null;
+      if (intent === 'email' || intent === 'call') { router.push(intent === 'call' ? '/care?call=1#call' : '/care'); return; }
       setOpen(true);
-      ask(q);
+      /* While Talk is on, a question from the palette is asked as a typed one is: its answer is said. */
+      if (!(assisting && talkSay(q))) askNow(q);
     };
     const onOpen = (): void => setOpen(true);
     window.addEventListener(HELPER_ASK_EVENT, onAsk);
     window.addEventListener(STUDIO_CHAT_EVENT, onOpen);
     return () => { window.removeEventListener(HELPER_ASK_EVENT, onAsk); window.removeEventListener(STUDIO_CHAT_EVENT, onOpen); };
-  }, [ask]);
+  }, [askNow, assisting, router, talkSay]);
 
-  const send = (said: string): void => { if (said.trim() === '') return; ask(said); setQuestion(''); };
+  /* A visitor or a guest has a corner only while the assistant is on (switched on, with a library). A member's is
+     drawn at once, and waits to be opened until the assistant's settings have been read, so it never changes under
+     somebody mid-question. */
+  if (on === null && me === null) return null;
+  const settled = hydrated && assistant.read.status !== 'loading';
+
+  /* While Talk is on, a typed or tapped question is asked the same way, and its answer said. */
+  const send = (said: string): void => { if (said.trim() === '') return; if (!(on !== null && talk.say(said))) askNow(said); setQuestion(''); };
+  const close = (): void => { talk.end(); setOpen(false); assistant.quiet(); };
   const listen = (): void => {
     const Ctor = recognitionCtor();
     if (Ctor === null) { setVoiceProblem('Voice typing is not available in this browser.'); return; }
@@ -74,65 +229,119 @@ export function StudioChat({ page, pageName, me, care }: {
   };
   const typing = question.trim() !== '';
   const phone = care?.phone ?? null;
+  const name = on === null ? 'Costume AI' : on.config.bot;
+  const started = on === null ? turns.length > 0 : assistant.entries.length > 0;
+  const opening = on === null ? '' : fillBot(on.config.opening.text, on.config.bot).trim();
+  const lanes = on === null ? [] : on.config.lanes;
+  const attached = on === null ? null : assistant.attached;
 
   return (
-    <div className={`sv-chat sv-own${open ? ' sv-open' : ''}`} data-chat="" data-testid="ai-helper-root">
-      <div className="sv-cwin" role="dialog" aria-label="Costume AI" aria-hidden={!open} data-testid={open ? 'ai-helper' : undefined}>
+    <div className={`sv-chat sv-own${open ? ' sv-open' : ''}${on === null ? '' : ' sv-asst'}`} data-chat="" data-testid="ai-helper-root"
+      data-mode={on !== null ? 'assistant' : assistant.read.status === 'loading' ? 'loading' : 'helper'}>
+      <div className="sv-cwin" role="dialog" aria-labelledby={titleId} aria-hidden={!open} data-testid={open ? 'ai-helper' : undefined}>
         <div className="sv-cw-top">
           <span className="sv-av"><StudioIcon n="spark" s={18} sw={1.8} /></span>
           <div>
-            <b>Costume AI</b>
+            <b id={titleId} data-testid="assistant-name">{name}</b>
             {phone === null ? null : <a className="sv-cph" href={`tel:${phone.replace(/\s+/g, '')}`} data-nophone=""><StudioIcon n="phone" s={11} sw={2} /> {phone}</a>}
           </div>
           {phone === null ? null : (
-            <a className="sv-wa" href={`https://wa.me/${phone.replace(/[^0-9]/g, '')}`} target="_blank" rel="noopener noreferrer" title="Chat on WhatsApp"><WhatsAppIcon s={17} /></a>
+            <a className="sv-wa" href={`https://wa.me/${phone.replace(/[^0-9]/g, '')}`} target="_blank" rel="noopener noreferrer" title="Chat on WhatsApp" aria-label="Chat on WhatsApp"><WhatsAppIcon s={17} /></a>
           )}
           <span className="sv-gtm"><StudioIcon n="spark" s={12} sw={2} /> Assistant</span>
-          <button type="button" className="sv-mn" data-cmin="" title="Minimise" aria-label="Close Costume AI" onClick={() => setOpen(false)} data-testid="ai-helper-close">
+          {on === null ? null : <TalkToggle talk={talk} />}
+          {on === null ? null : <SaveChat entries={assistant.entries} bot={name} pageName={pageName} path={path} />}
+          <button type="button" className="sv-mn" data-cmin="" title={`Close ${name}`} aria-label={`Close ${name}`} onClick={close} data-testid="ai-helper-close">
             <StudioIcon n="close" s={14} sw={2} />
           </button>
         </div>
-        <div className={`sv-cw-body${turns.length > 0 ? ' sv-has' : ''}`} data-cb="">
-          <div className="sv-cw-hero" data-testid="ai-helper-hello">
-            <small>TURN IDEAS INTO LOOKS</small>
-            <h2>How can I help <em>you</em> today?</h2>
+        {on === null ? (
+          <div className={`sv-cw-body${started ? ' sv-has' : ''}`} data-cb="">
+            <div className="sv-cw-hero" data-testid="ai-helper-hello">
+              <small>TURN IDEAS INTO LOOKS</small>
+              <h2>How can I help <em>you</em> today?</h2>
+            </div>
+            <div ref={msgs} className="sv-cmsgs" data-cm="" aria-live="polite">
+              {turns.length === 0 || me === null ? null : (
+                <div className="sv-cm sv-bot">Hi{me.name === '' ? '' : ` ${me.name.split(/\s+/)[0] ?? ''}`}, I am Costume AI. Ask me about this page, or I can email our team or set up a call.</div>
+              )}
+              {me === null ? null : turns.map((t) => (
+                <AskTurnView key={t.id} turn={t} me={me} pageName={pageName} onAsk={send}
+                  classes={{ turn: 'sv-turn', asked: 'sv-cm sv-me', reply: t.reply.kind === 'thinking' ? 'sv-cm sv-bot sv-rich sv-typing' : 'sv-cm sv-bot sv-rich' }} />
+              ))}
+            </div>
+            <div className="sv-cchips" data-cc="" data-testid="ai-helper-chips">
+              {open ? CHIPS.map(([c, i]) => (
+                <button key={c} type="button" onClick={() => send(c)} data-testid="ai-helper-chip"><StudioIcon n={i} s={16} />{c}</button>
+              )) : null}
+            </div>
           </div>
-          <div ref={msgs} className="sv-cmsgs" data-cm="" aria-live="polite">
-            {turns.length === 0 ? null : (
-              <div className="sv-cm sv-bot">Hi{me.name === '' ? '' : ` ${me.name.split(/\s+/)[0] ?? ''}`}, I am Costume AI. Ask me about this page, or I can email our team or set up a call.</div>
+        ) : (
+          <div className={`sv-cw-body${started ? ' sv-has' : ''}`} data-cb="">
+            {lanes.length < 2 ? null : (
+              <div className="sv-asst-lanes" role="group" aria-label="Lanes" data-testid="assistant-lanes">
+                {lanes.map((l) => (
+                  <button key={l.id} type="button" aria-pressed={l.id === assistant.laneId} onClick={() => assistant.chooseLane(l.id)}
+                    data-testid="assistant-lane" data-lane={l.id}>{l.name}</button>
+                ))}
+              </div>
             )}
-            {turns.map((t) => (
-              <AskTurnView key={t.id} turn={t} me={me} pageName={pageName} onAsk={send}
-                classes={{ turn: 'sv-turn', asked: 'sv-cm sv-me', reply: t.reply.kind === 'thinking' ? 'sv-cm sv-bot sv-rich sv-typing' : 'sv-cm sv-bot sv-rich' }} />
-            ))}
+            <div className="sv-cw-hero" data-testid="ai-helper-hello">
+              <small>TURN IDEAS INTO LOOKS</small>
+              <h2>How can I help <em>you</em> today?</h2>
+              <p className="sv-asst-how" data-testid="assistant-how">Answers are quoted from our library, with where each one comes from.</p>
+            </div>
+            {/* While Talk is on the voice reads each answer, so a screen reader is not asked to read it over the voice. */}
+            <div ref={msgs} className="sv-cmsgs" data-cm="" aria-live={talk.on ? 'off' : 'polite'} data-testid="assistant-log">
+              {opening === '' ? null : <div className="sv-cm sv-bot" data-testid="assistant-opening" data-page={on.config.opening.pageId ?? ''}>{opening}</div>}
+              {assistant.entries.map((e) => <Entry key={e.id} entry={e} messages={on.config.messages} contactHref={on.config.contactHref} />)}
+            </div>
+            <div className="sv-cchips" data-cc="" data-testid="ai-helper-chips">
+              {open ? on.quick.map((q) => (
+                <button key={q.id} type="button" onClick={() => send(q.text)} data-testid="assistant-quick"><StudioIcon n="chat" s={16} />{q.text}</button>
+              )) : null}
+            </div>
           </div>
-          <div className="sv-cchips" data-cc="" data-testid="ai-helper-chips">
-            {open ? CHIPS.map(([c, i]) => (
-              <button key={c} type="button" onClick={() => send(c)} data-testid="ai-helper-chip"><StudioIcon n={i} s={16} />{c}</button>
-            )) : null}
+        )}
+        {attached === null ? null : (
+          <div className="sv-asst-file" data-testid="assistant-attached">
+            <span><b>{attached.name}</b><small>{formatBytes(attached.size)} · sent with your next question</small></span>
+            <button type="button" onClick={assistant.detach} title={`Remove ${attached.name}`} aria-label={`Remove ${attached.name}`} data-testid="assistant-detach">×</button>
           </div>
-        </div>
+        )}
+        {on === null ? null : <TalkBar talk={talk} />}
         {voiceProblem === null ? null : <p className="sv-cvp" role="alert">{voiceProblem}</p>}
         <form className={`sv-cin${typing ? ' sv-typing' : ''}`} data-cin="" onSubmit={(e) => { e.preventDefault(); send(question); }}>
-          <button type="button" className="sv-ca" title="Attach" data-act="Attach" aria-label="Attach" disabled><StudioIcon n="plus" s={17} sw={2} /></button>
-          <input ref={input} placeholder="Ask Costume AI anything…" data-ci="" aria-label="Ask Costume AI" value={question}
-            onChange={(e) => setQuestion(e.target.value)} data-testid="ai-helper-input" />
+          {on === null ? (
+            <button type="button" className="sv-ca" title="Attach" data-act="Attach" aria-label="Attach" disabled><StudioIcon n="plus" s={17} sw={2} /></button>
+          ) : (
+            <>
+              <button type="button" className="sv-ca" title="Attach a file" aria-label="Attach a file" onClick={() => picker.current?.click()} data-testid="assistant-attach">
+                <StudioIcon n="plus" s={17} sw={2} />
+              </button>
+              <input ref={picker} type="file" accept={ATTACH_ACCEPT} hidden data-testid="assistant-file"
+                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f !== undefined) assistant.attach(f); }} />
+            </>
+          )}
+          <input ref={input} placeholder={on === null ? 'Ask Costume AI anything…' : 'Ask about costumes, sizes, scenes…'} data-ci=""
+            aria-label={on === null ? 'Ask Costume AI' : 'Ask about costumes, sizes, scenes'} value={question}
+            onChange={(e) => { setQuestion(e.target.value); assistant.touched(); }} data-testid="ai-helper-input" />
           {typing ? (
             <button type="submit" className="sv-cs" data-csend="" title="Send" aria-label="Send" data-testid="ai-helper-send">
               <span className="sv-i-mic"><StudioIcon n="mic" s={17} /></span><span className="sv-i-send"><StudioIcon n="send" s={16} /></span>
             </button>
           ) : (
             <button type="button" className="sv-cs" data-csend="" title={listening ? 'Listening — tap to stop' : 'Say it'} aria-pressed={listening}
-              aria-label={listening ? 'Listening — tap to stop' : 'Say it'} onClick={listen} data-testid="ai-helper-mic">
+              aria-label={listening ? 'Listening — tap to stop' : 'Say it'} onClick={listen} disabled={talk.on} data-testid="ai-helper-mic">
               <span className="sv-i-mic"><StudioIcon n="mic" s={17} /></span><span className="sv-i-send"><StudioIcon n="send" s={16} /></span>
             </button>
           )}
         </form>
       </div>
-      <button type="button" className="sv-clau" data-copen="" aria-expanded={open} disabled={!hydrated} onClick={() => setOpen(!open)} data-testid="ai-helper-toggle">
+      <button type="button" className="sv-clau" data-copen="" aria-expanded={open} disabled={!settled} onClick={() => (open ? close() : setOpen(true))} data-testid="ai-helper-toggle">
         <span className="sv-pulse" />
         <span className="sv-av"><StudioIcon n="spark" s={18} sw={1.8} /></span>
-        <span><b>Ask Costume AI</b><small>Online · replies instantly</small></span>
+        <span><b>Ask Costume AI</b><small>{on === null ? 'Online · replies instantly' : 'Answers from our library'}</small></span>
       </button>
     </div>
   );

@@ -1,0 +1,369 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<FinalDraft DocumentType="Script" Template="No" Version="5">
+
+  <Content>
+
+    <Paragraph Type="Scene Heading">
+      <Text>INT. FEBUP TAILORS - FITTING ROOM - DAWN</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A narrow shop above a shuttered market. One tube light, a long mirror with a crack taped over, a rail of finished suits in brown paper. MASTER FEBUP (64), white kurta, a cardigan with leather buttons, spectacles on a string, unlocks the inside door.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>AMNA (26), in a grey tracksuit with her hair in a towel, pushes past him with a garment bag held over her head like a canopy.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>AMNA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Six hours, Masterji.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MASTER FEBUP</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Good morning to you also.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>AMNA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>The hem. It drags.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MASTER FEBUP</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>It drags because you tried it on in flat chappals.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>AMNA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>I will be wearing flat chappals.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MASTER FEBUP</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Since when?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>AMNA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Since my sister wore heels to hers and fell into the cake.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He unzips the bag. A gharara in old-rose raw silk, gold zardozi down every panel, the kurta heavy with sequins. He lifts it into the light like a man lifting a child.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MASTER FEBUP</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Your grandmother chose this colour.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>AMNA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>I know.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MASTER FEBUP</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>In this shop. On that stool.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>AMNA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>I know, Masterji.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MASTER FEBUP</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Then stand on the stool.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. FEBUP TAILORS - WORKROOM - DAWN</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Behind a curtain: two black Usha machines, a cutting table scarred with chalk, bobbins in a biscuit tin. Febup pins the gharara hem on a dress form. Amna sits on the cutting table, swinging her legs, eating a rusk from the tin.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MASTER FEBUP</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Not on the table.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>AMNA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Where else?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MASTER FEBUP</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>On the floor, like a customer.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>AMNA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Customers pay.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MASTER FEBUP</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Your father has not paid since nineteen ninety-eight.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>AMNA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Then I am not a customer.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He takes up the hem by two fingers, folds it, runs a line of tacking stitches in red thread so fast the needle flickers.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>AMNA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Will it be ready?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MASTER FEBUP</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>It was ready last week. You made it unready.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>AMNA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Will it be ready again?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MASTER FEBUP</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Pass me the gold thread.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>AMNA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Which gold?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MASTER FEBUP</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>There is only one gold.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>She holds up three spools: brass-yellow, antique, and a pale champagne. He takes the antique without looking.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>AMNA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>There are three golds.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MASTER FEBUP</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Two of them are mistakes.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. FEBUP TAILORS - FITTING ROOM - MORNING</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Sun through the shutter slats now. Amna on the stool in the finished gharara and kurta, the towel gone, her hair pinned up. The dupatta, net with a scalloped gold border, hangs over Febup's arm. He walks round her once, slowly.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MASTER FEBUP</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Turn.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>She turns. The hem clears the floor by the width of a finger.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>AMNA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Well?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MASTER FEBUP</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Turn again.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>AMNA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Masterji, the car comes at nine.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MASTER FEBUP</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>The car can wait. The kurta cannot.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>At the back of the neck, a row of twelve covered buttons in the same rose silk. He counts them under his breath. He stops at eleven.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>AMNA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>What?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MASTER FEBUP</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Nothing.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>AMNA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>You stopped counting.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MASTER FEBUP</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>I am old. I count slowly.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>AMNA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>There is a button missing.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MASTER FEBUP</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>There is a button resting.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. FEBUP TAILORS - MARKET LANE - MORNING</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The market waking: shutters rattling up, a boy with a kettle of tea. A white car with marigold garlands on the bonnet idles at the foot of the stairs. Its DRIVER, in a cream safari suit, leans on the horn.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Amna comes down the stairs holding the gharara off the steps in both fists, chappals slapping. Febup follows with the dupatta over his shoulder and a needle in his teeth.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>AMNA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Masterji, the dupatta!</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MASTER FEBUP</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>I have it.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>AMNA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>You have it on you!</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MASTER FEBUP</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Where else would I have it?</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He drapes it over her head at the car door, pins it at the crown with two quick pins, steps back.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>AMNA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>And the button?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MASTER FEBUP</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Nobody will look at the back of your neck.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>AMNA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Everybody will look at the back of my neck. I will be sitting on a stage for three hours.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MASTER FEBUP</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Then sit straight, and they will look at your face.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>She laughs, and gets in, and the car pulls away trailing marigold petals.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. FEBUP TAILORS - WORKROOM - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Febup alone. He sweeps the floor under the cutting table with a hand brush. Something rolls out of the dust: a covered button in old-rose silk.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He holds it up to the window. His mobile phone buzzes on the machine table. He answers without his spectacles.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>AMNA (V.O.)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Did you find it?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MASTER FEBUP</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Find what?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>AMNA (V.O.)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Masterji.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He looks at the button. He puts it in the pocket of his cardigan, beside the leather ones.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MASTER FEBUP</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Next time. Bring the kurta next time, for Eid. I will put it on.</Text>
+    </Paragraph>
+    <Paragraph Type="Transition">
+      <Text>FADE OUT.</Text>
+    </Paragraph>
+
+  </Content>
+
+</FinalDraft>

@@ -1,0 +1,15 @@
+{
+  "id": "e-dual-intercut-montage",
+  "kind": "feature spec excerpt: dual dialogue, phone intercut, montage, series of shots",
+  "screenplay": true,
+  "formats": ["fountain", "fdx", "pdf", "txt"],
+  "notes": "Traps: (1) Dual dialogue twice: ZOE / KIKI in scene 1, LENA / RAVI in scene 5 (RAVI's column has a parenthetical). Fountain marks the second speaker with ^; Final Draft wraps both in DualDialogue; the PDF and text export set them side by side in two columns on the same rows. Both speakers of each pair are speakers; left column first. (2) A phone call written as INTERCUT WITH: INT. RAVI'S WORKSHOP - NIGHT on ONE line inside scene 2: one scene, both callers speak in it (the parser's own convention: the intercut location is captured, not split). (3) A TITLED montage, MONTAGE - FORTY-EIGHT HOURS, is its own scene (the parser's slug.montage.v1 convention); its beats are dash lines with no headings, LENA (V.O.) narrates inside it, END MONTAGE closes it. (4) A bare SERIES OF SHOTS: inside scene 4 starts nothing. (5) MAISON ODILE - BACKSTAGE and MAISON ODILE - RUNWAY; RAVI'S WORKSHOP is both an intercut location (scene 2) and a real scene (4). (6) The heading of scene 2 and the intercut line share NIGHT. (7) The cue is ODILE although action calls her MADAME ODILE.",
+  "scenes": [
+    { "heading": "INT. MAISON ODILE - BACKSTAGE - NIGHT", "number": null, "speakers": ["ODILE", "LENA", "ZOE", "KIKI"] },
+    { "heading": "INT. LENA'S FLAT - NIGHT", "number": null, "speakers": ["RAVI", "LENA"] },
+    { "heading": "MONTAGE - FORTY-EIGHT HOURS", "number": null, "speakers": ["LENA"] },
+    { "heading": "INT. RAVI'S WORKSHOP - DAY", "number": null, "speakers": ["LENA", "RAVI"] },
+    { "heading": "INT. MAISON ODILE - RUNWAY - NIGHT", "number": null, "speakers": ["ODILE", "LENA", "RAVI"] }
+  ],
+  "characters": ["ODILE", "LENA", "ZOE", "KIKI", "RAVI"]
+}

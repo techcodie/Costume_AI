@@ -1,0 +1,18 @@
+{
+  "id": "zy2-fashion-film-closing-vo",
+  "kind": "fashion film with one closing voice-over line, screenplay format",
+  "screenplay": true,
+  "formats": ["fountain","fdx","pdf","txt"],
+  "notes": "The 8 scenes of zy-wordless-fashion-film with ONE line of dialogue: a narrator speaks over the last scene, `NARRATOR (V.O.)` in the cue column, just before the SUPER. That is the shape of an ad film that is all picture until its closing line: 1 scene of 8 has a cue. The narrator is listed as the last scene's speaker, as printed without the extension, like every (V.O.) cue in this set. Nothing else changes from zy.",
+  "scenes": [
+    {"heading":"EXT. MARINE PROMENADE - DAWN","number":null,"speakers":[],"omitted":false},
+    {"heading":"INT. TRAM CAR - MOVING - DAY","number":null,"speakers":[],"omitted":false},
+    {"heading":"EXT. FLOWER MARKET - DAY","number":null,"speakers":[],"omitted":false},
+    {"heading":"INT. TAILOR'S ATTIC - DAY","number":null,"speakers":[],"omitted":false},
+    {"heading":"EXT. ROOFTOP WATER TANKS - DUSK","number":null,"speakers":[],"omitted":false},
+    {"heading":"INT. OLD CINEMA HALL - NIGHT","number":null,"speakers":[],"omitted":false},
+    {"heading":"EXT. HARBOUR STEPS - NIGHT","number":null,"speakers":[],"omitted":false},
+    {"heading":"INT. MIRROR ROOM - NIGHT","number":null,"speakers":["NARRATOR"],"omitted":false}
+  ],
+  "characters": ["NARRATOR"]
+}

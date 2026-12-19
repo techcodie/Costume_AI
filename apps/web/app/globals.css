@@ -13,7 +13,7 @@
  * The families below grew over a dozen sessions, each appending to the end of
  * this file, none of them able to see the others. (There is no tally in this
  * sentence on purpose — see the note on counts further down.) This block is the list, and
- * `tests/class-prefixes-are-registered.spec.ts` enforces it: a class whose
+ * `unit/class-prefixes-are-registered.test.ts` enforces it: a class whose
  * family is not named below fails that test, in either direction — an
  * unregistered family used anywhere, or a registered one nothing uses.
  *
@@ -97,6 +97,10 @@
  * @prefix pub
  * @prefix pinlinks     ref
  *   (those two are styled in app/reference-pictures.css, 14 December 2026)
+ * @prefix asst
+ *   (the chat corner's conversation saved as a sheet, styled in app/studio-assistant-media.css, 19 December 2026)
+ * @prefix approval
+ *   (0233 · the breakdown sent to the director for approval: the decision, the send form, the director's list)
  */
 
 :root {
@@ -203,8 +207,8 @@
   --space-4xl: 40px;
 
   --nav-width: 260px;
-  --card-width: 178px;
-  --card-gap: 8px;
+  --card-width: 200px;
+  --card-gap: 12px;
 
   /* ── THE NEW LOOK (Update 5, Prompt 17.3) — added; see tokens.ts ── */
   /* the eight roles: a pastel tile and an AA ink — ROLE_COLOR */
@@ -312,6 +316,15 @@
 }
 
 * { box-sizing: border-box; }
+
+/* A form control is never wider than the box it sits in (the no-break survey, 19 December 2026). A <select> is as
+   wide as its longest option, so with long production titles the notepad's "Every production" picker ran past a
+   phone's edge, cut off by the frame. Zero specificity, so any max-width a stylesheet gives a control still wins; a
+   control that fits its box is not touched, and only one wider than its box is held to it. Not inside a table cell,
+   where the table's own scroller is the answer and squeezing its inputs is not. */
+:where(select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="hidden"])):where(:not(td *, th *)) {
+  max-width: 100%;
+}
 
 /* An unclassed link is Prussian, never the browser's default blue. */
 /* Not the teacher's links (.sv-a, .sv-l, .hb-a, .pc-a): his designs draw their own, and his rules must win. :where keeps this at (0,0,1). */
@@ -2968,6 +2981,20 @@ th.spec-table__base-col { background: var(--rule-strong); }
 }
 .bd__caveats ul { margin: 0; padding-left: var(--space-lg); }
 .bd__caveats li { margin-bottom: 2px; }
+/* Model-written text on a breakdown sheet is marked in words; the slant only helps the eye. */
+.bd__model { font-style: italic; }
+/* 0233 · the breakdown sent to the director for approval: the decision, the send form, the director's list. */
+.approval-decide .field { margin-bottom: var(--space-sm); }
+.approval-decide__actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.approval-decide__error { color: var(--warn-ink); margin: var(--space-sm) 0 0; }
+.approval-send { display: flex; flex-direction: column; gap: var(--space-sm); margin-top: var(--space-sm); }
+.approval-send__to { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.approval-send__person { font-size: var(--size-meta); overflow-wrap: anywhere; }
+.approval-list { margin: 0; padding-left: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-sm); font-size: var(--size-meta); }
+/* 0233 · a director's link, made and shown once to copy. */
+.approval-link { display: flex; flex-direction: column; gap: 4px; margin-top: var(--space-sm); min-width: 0; }
+.approval-link__row { display: flex; gap: var(--space-sm); align-items: center; min-width: 0; }
+.approval-link__row .field__input { flex: 1; min-width: 0; }
 .bd__legend {
   display: flex; flex-wrap: wrap; gap: var(--space-md);
   margin-top: var(--space-md); font-size: var(--size-micro);
@@ -7878,6 +7905,25 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .moodboards__upload-error {
   font-family: var(--font-mono); font-size: var(--size-micro); color: var(--warn-ink);
 }
+
+/* 0234 · "Generate images from my notes", at the foot of each board. Tokens only. */
+.moodboards__gen { margin-top: var(--space-xl); padding-top: var(--space-lg); border-top: 1px solid var(--rule-soft); display: grid; gap: var(--space-md); }
+.moodboards__gen-title { margin: 0; font-family: var(--font-sans); font-size: var(--size-body); color: var(--ink-secondary); }
+.moodboards__gen-help, .moodboards__gen-note { margin: 0; font-family: var(--font-sans); font-size: var(--size-micro); color: var(--ink-tertiary); }
+.moodboards__gen-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-md); }
+.moodboards__gen-count { width: auto; margin: 0; }
+.moodboards__gen-status { margin: 0; font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-body); }
+.moodboards__gen-status.is-problem { color: var(--warn-ink); }
+.moodboards__gen-prompt { padding: var(--space-md); border: 1px solid var(--rule-faint); border-radius: var(--radius-sharp); display: grid; gap: var(--space-sm); }
+.moodboards__gen-summary, .moodboards__gen-count-line { margin: 0; font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-label); }
+.moodboards__gen-words { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-body); }
+.moodboards__gen-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--space-lg); }
+.moodboards__gen-figure { margin: 0; display: grid; gap: var(--space-sm); }
+.moodboards__gen-img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--radius-sharp); border: 1px solid var(--rule-faint); }
+.moodboards__gen-caption { display: grid; gap: var(--space-xs); font-family: var(--font-sans); font-size: var(--size-micro); color: var(--ink-body); }
+.moodboards__gen-badge { display: inline-block; padding: 0 var(--space-sm); border-radius: var(--radius-pill); border: 1px solid var(--rule-strong); color: var(--ink-secondary); font-weight: 600; }
+.moodboards__gen-badge.is-sample { border-style: dashed; color: var(--warn-ink); }
+.moodboards__gen-details summary { cursor: pointer; color: var(--ink-secondary); }
 
 /* ═══════════════════════════════════════════════════════════════════════════
    DASHBOARD  (/dashboard)

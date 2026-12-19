@@ -26,7 +26,7 @@ export function StandardSizeCharts({ charts }: { charts: readonly Omit<SizeChart
           <p className="suv__line">The charts the CostumeAI team keeps. Measurements in {chart.unit}.</p>
           <div className={cx('tabs')} role="tablist" style={CARD_FRAME}>
             {charts.map((c) => (
-              <button key={c.id} type="button" role="tab" aria-selected={c.id === chart.id} className={c.id === chart.id ? cx('on') : ''}
+              <button data-w-view key={c.id} type="button" role="tab" aria-selected={c.id === chart.id} className={c.id === chart.id ? cx('on') : ''}
                 onClick={() => setCur(c.id)} data-testid="standard-size-tab" data-chart={c.id}>{c.name}</button>
             ))}
           </div>

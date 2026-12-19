@@ -172,4 +172,68 @@ describe("a measurement specification's scene link survives a re-parse", () => {
     expect(spec.sceneSlug, 'nothing can resolve an unresolvable marker back to a scene')
       .toBeNull();
   });
+
+  /**
+   * A SECOND UPLOAD REPEATS THE SCENE'S FINGERPRINT. IT MUST NOT REPEAT THE SPECIFICATION.
+   *
+   * Every upload is a new draft, and a fingerprint is the scene's content, so a
+   * revised draft carries the same `p:` key for every scene that did not
+   * change. The list joined `scenes` on that key with nothing else, and so
+   * returned the specification once per copy: two rows with one id, and an
+   * inflated count on the page. Counted by id, because the defect is a row
+   * that is in the list twice.
+   */
+  it('lists a specification once when a second upload repeats its scene', async () => {
+    const scenes = await app.inject({
+      method: 'GET', url: `/v1/scripts/${scriptId}/scenes?limit=5&projectId=${projectId}`, headers: auth(),
+    });
+    expect(scenes.statusCode, scenes.body).toBe(200);
+    const list = (scenes.json() as { scenes: { id: string; slug: string }[] }).scenes;
+    expect(list.length, 'need at least one scene to link').toBeGreaterThan(0);
+    const target = list[0];
+    if (target === undefined) throw new Error('no scene to link');
+
+    const created = await app.inject({
+      method: 'POST', url: `/v1/projects/${projectId}/measurement-specifications`,
+      headers: auth(),
+      payload: { name: 'Greatcoat', sizeLabels: ['M'], baseSizeLabel: 'M', sceneId: target.id },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const specId = (created.json() as { id: string }).id;
+
+    /* A second draft of the same production, in which this scene did not
+       change: same content, so the same fingerprint, in a new row. */
+    const [second] = await owner<{ id: string }[]>`
+      insert into scripts (org_id, project_id, filename, sha256, source_format, parser_version)
+      values (${ORG}, ${projectId}::uuid, 'SCRIPT-A-draft-2.pdf',
+              ${createHash('sha256').update('second draft').digest('hex')}, 'pdf', 'test')
+      returning id`;
+    const secondId = second?.id ?? '';
+    expect(secondId, 'no second draft to repeat the scene in').not.toBe('');
+    const copied = await owner`
+      insert into scenes (
+        org_id, project_id, script_id, scene_index, order_key, fingerprint,
+        slug_fingerprint, slug_occurrence, slug, location_parts, body, boundary_rule_id
+      )
+      select org_id, project_id, ${secondId}::uuid, scene_index, order_key, fingerprint,
+             slug_fingerprint, slug_occurrence, slug, location_parts, body, boundary_rule_id
+      from scenes where id = ${target.id}::uuid`;
+    expect(copied.count, 'the scene was not repeated in the second draft').toBe(1);
+
+    const listed = await app.inject({
+      method: 'GET', url: `/v1/projects/${projectId}/measurement-specifications`, headers: auth(),
+    });
+    expect(listed.statusCode, listed.body).toBe(200);
+    const mine = (listed.json() as { specifications: { id: string; sceneSlug: string | null }[] })
+      .specifications.filter((sp) => sp.id === specId);
+    /* BEFORE THE FIX: two rows with this id. */
+    expect(mine, 'the specification is listed once per copy of its scene').toHaveLength(1);
+    expect(mine[0]?.sceneSlug, 'the scene still resolves').toBe(target.slug);
+
+    const one = await app.inject({
+      method: 'GET', url: `/v1/measurement-specifications/${specId}?projectId=${projectId}`, headers: auth(),
+    });
+    expect(one.statusCode, one.body).toBe(200);
+    expect((one.json() as { sceneSlug: string | null }).sceneSlug).toBe(target.slug);
+  });
 });

@@ -22,7 +22,7 @@
  *
  * and, for every member:
  *
- *   GET    /v1/features                            the seven switches (no session needed: the sign-up page reads it)
+ *   GET    /v1/features                            every switch in FEATURE_KEYS (no session needed: the sign-up page reads it)
  *   GET    /v1/announcement                        the announcements for today, and which this person dismissed
  *   POST   /v1/announcement/dismiss                {id}
  *

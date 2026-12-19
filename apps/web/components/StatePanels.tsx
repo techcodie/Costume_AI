@@ -10,6 +10,7 @@
  * an empty list — an empty roster and a dead service look identical otherwise,
  * and only one of them is the user's problem to fix.
  */
+import Link from 'next/link';
 import { Suspense } from 'react';
 
 import { DevSignIn } from './DevBanner';
@@ -72,7 +73,15 @@ export function NoSession(): React.ReactElement {
  * can quietly become an empty sheet, and an empty sheet in a binder reads as a
  * production with nothing in it.
  */
-export function NoSessionPrint({ what }: { what: string }): React.ReactElement {
+export function NoSessionPrint({ what, next }: {
+  what: string;
+  /**
+   * The page itself, for a print surface somebody reaches from a mailed link
+   * (0233: the director's breakdown). It adds a LINK to the sign-in page that
+   * comes back here, never a form; without it the refusal is as it was.
+   */
+  next?: string;
+}): React.ReactElement {
   return (
     <main className="print-sheet">
       <p data-testid="print-no-session">
@@ -80,6 +89,37 @@ export function NoSessionPrint({ what }: { what: string }): React.ReactElement {
         invented — sign in on any other screen and come back to this one. An empty
         sheet and a refused one look identical on paper, and only one of them
         should go in a binder.
+      </p>
+      {next === undefined ? null : (
+        <p className="no-print">
+          {/*
+            Signed in already? A link opened from webmail or a chat app arrives without the session (its cookies are
+            sameSite strict); a click here is same-site and carries it. A plain <a>, so it is a real page load and
+            not a client-side navigation that could reuse this refusal.
+          */}
+          <a className="link" href={next} data-testid="print-reopen-link">Open this page again</a>
+          {' '}if you are already signed in: a link opened from a mail or chat app arrives without your session.
+          {' '}Not signed in?{' '}
+          <Link className="link" href={`/sign-in?next=${encodeURIComponent(next)}`} data-testid="print-sign-in-link">
+            Sign in, and this page opens again
+          </Link>
+        </p>
+      )}
+    </main>
+  );
+}
+
+/**
+ * A print page a guest of the studio opened by its address, for a page that is not open to their role (PageShell's
+ * "Not open to your role", lib/role-nav.ts guestMayOpen). Said plainly: "could not be read, refresh" would send them
+ * to refresh a page that will never print for them.
+ */
+export function NotOpenPrint({ what }: { what: string }): React.ReactElement {
+  return (
+    <main className="print-sheet">
+      <p data-testid="print-not-open">
+        <b>Not open to your role,</b> so {what} is not printed. This page is for the studio&rsquo;s own team; you were
+        invited as a guest, so you see what was shared with you.
       </p>
     </main>
   );

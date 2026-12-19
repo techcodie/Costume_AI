@@ -1,0 +1,11 @@
+{
+  "notes": "Two Fountain markers that are markup, not text. LYRICS: a line starting `~` is sung, and sung is speech — ALEXEI only ever sings (twice, once under a parenthetical), so if lyric lines are dropped he has no lines and reads as not speaking. DUAL DIALOGUE: `PETYA ^` — the caret marks the second speech of a dual pair, set beside SERGEI's; PETYA is cued nowhere else, and the caret is not part of his name, so the scene body must not carry `PETYA ^`. Written 2026-12-19 for fountain:lyric and fountain:dual-caret. Invented, in the corpus vocabulary. EIGHTHS: not covered.",
+  "sourceFormat": "fountain",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "mustNotAppearInBody": ["PETYA ^"],
+  "scenes": [
+    {"displayNumber": null, "slug": "INT. FERRY SALOON - NIGHT", "intExt": "INT", "location": "FERRY SALOON", "locationParts": ["FERRY SALOON"], "subLocation": null, "timeOfDay": "NIGHT", "timeOfDayRaw": "NIGHT", "timeOfDayInherited": false, "omitted": false, "characters": ["ALEXEI", "VESNA", "SERGEI", "PETYA"]},
+    {"displayNumber": null, "slug": "EXT. FERRY DECK - NIGHT", "intExt": "EXT", "location": "FERRY DECK", "locationParts": ["FERRY DECK"], "subLocation": null, "timeOfDay": "NIGHT", "timeOfDayRaw": "NIGHT", "timeOfDayInherited": false, "omitted": false, "characters": ["ALEXEI", "SERGEI"]}
+  ]
+}

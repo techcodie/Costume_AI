@@ -470,6 +470,8 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/admin/mkov', '/admin/mkemail', '/admin/mkwa', '/admin/mkaud', '/admin/mkdesign', '/admin/mktpl', '/admin/pcards',
   // Sir's 14 December CMS: the Page designer and Content pages (0217), and Live editing.
   '/admin/pdesign', '/admin/cpages', '/admin/live',
+  // Sir's 19 December assistant file: the assistant's library and settings in his CMS (0232).
+  '/admin/assistant',
   // Payments, complete (0192): the studio's wallet, seats and payments, and the CMS's payouts and prices.
   '/payments', '/admin/payments',
   // Sir's CMS, what the studio sees of it: the Design Studio library (0167) and the platform's merchandise shop (0168).
@@ -507,6 +509,8 @@ const SIGNED_OUT_REFUSES_IN_PRINT = [
   '/breakdown/print',
   '/breakdown/print/character',
   '/breakdown/print/scene',
+  // 0233: a breakdown version sent to the director for approval. It refuses before it reads anything.
+  `/breakdown/approvals/${NOWHERE_ID}`,
   `/measurements/specs/${NOWHERE_ID}/print`,
   `/characters/${NOWHERE_ID}/costumes/${NOWHERE_ID}/sheet`,
   // A payment voucher is printed: it refuses before it reads anything.
@@ -823,6 +827,11 @@ test.describe('signed out, every route refuses rather than rendering empty', () 
       /* Sir's 14 December Marketing (0215): what a mailed unsubscribe link opens is public, and asks before it changes
          anything. cms-marketing.spec.ts opens it with no session. */
       '/unsubscribe',
+      // 0233: a breakdown version sent for approval, scanned above with a placeholder id.
+      '/breakdown/approvals/[id]',
+      /* 0233: what a director's link opens is public — the link is its credential — and never offers the sign-in
+         form. breakdown-approval.spec.ts opens one with no session, and an unknown one. */
+      '/breakdown/approvals/link/[token]',
     ];
     const covered = new Set([
       ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...SIGNED_OUT_DESK_GATE, ...SIGNED_OUT_DESK_PRINT, ...EXCEPTIONS,

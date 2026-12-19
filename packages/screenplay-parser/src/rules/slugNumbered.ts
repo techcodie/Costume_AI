@@ -1,5 +1,5 @@
-import { collapseWhitespace, normalizeDashes } from '../text-utils.js';
-import { computeCaseFlags } from '../text-utils.js';
+import { collapseWhitespace } from '../text-utils.js';
+import { computeCaseFlags, quoteText } from '../text-utils.js';
 import {
   outsideBodyTextBlock,
   decline,
@@ -31,7 +31,9 @@ export const slugNumberedV1: SluglineRule = {
     'A leading scene number, then an all-caps location of >= 3 characters. ' +
     'Requires the action margin when geometry exists, blankBefore >= 1 otherwise.',
   test(ctx: RuleContext): RuleMatch | null {
-    const text = collapseWhitespace(normalizeDashes(ctx.line.text));
+    // The PRINTED text: RE_NUMBERED has no dash in it, and the slug is the
+    // heading as printed minus its numbers — the writer's en dash included.
+    const text = collapseWhitespace(ctx.line.text);
 
     const match = RE_NUMBERED.exec(text);
     if (!match) return decline(ctx, 'does not start with a scene number followed by a space');
@@ -43,7 +45,7 @@ export const slugNumberedV1: SluglineRule = {
     // back to the harvested value is what makes the agreement check below run
     // on a PDF at all — see harvestedNumber.
     const trailing = match[3] ?? harvestedNumber(ctx);
-    if (body.length < 3) return decline(ctx, `location "${body}" is under 3 characters`);
+    if (body.length < 3) return decline(ctx, `location ${quoteText(body)} is under 3 characters`);
     if (trailing !== null && leading.toUpperCase() !== trailing.toUpperCase()) {
       return decline(
         ctx,
@@ -59,7 +61,7 @@ export const slugNumberedV1: SluglineRule = {
 
     const flags = computeCaseFlags(body);
     if (!flags.isAllCaps && !flags.isCaseless) {
-      return decline(ctx, `location "${body}" is sentence case — a numbered list item, not a heading`);
+      return decline(ctx, `location ${quoteText(body)} is sentence case — a numbered list item, not a heading`);
     }
 
     if (hasUsableGeometry(ctx)) {

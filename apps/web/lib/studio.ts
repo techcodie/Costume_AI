@@ -458,7 +458,7 @@ export const STUDIO_ENTRY_IDS: Readonly<Record<string, string>> = {
  * His colours that his 30 November stylesheet writes inline in his templates
  * rather than as a variable: the Research mark's violet, the panels' tile tints,
  * WhatsApp's green. Kept here, once, so no component carries a copy
- * (tests/no-hardcoded-colour).
+ * (unit/no-hardcoded-colour.test.ts).
  */
 export const SV_COLOUR = {
   research: '#7a3cff', researchDeep: '#1e1b4b', researchPaper: '#ece4ff', researchInk: '#2a2350',

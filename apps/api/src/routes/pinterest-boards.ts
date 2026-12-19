@@ -38,7 +38,9 @@ import type { OrgRouteWrapper } from '../app.js';
 import { limitRefusal } from '../billing/state.js';
 import { FakeImageRefused, fakeImagesInstalled } from '../images/fake-image.js';
 import { pngSize } from '../images/png.js';
-import { drawBriefImage, ImageProviderUnavailable, ImageRefused } from '../images/provider.js';
+import {
+  drawBriefImage, drawFailure, ImageProviderUnavailable, ImageRefused, logNoPicture, noPictureSentence,
+} from '../images/provider.js';
 import type { MoodboardConfig } from '../moodboards/config.js';
 import type { PinterestConfig } from '../moodboards/pinterest.js';
 import type { Membership } from '../org-context.js';
@@ -202,9 +204,10 @@ export function registerPinterestBoards(app: FastifyInstance, orgRoute: OrgRoute
     const overLimit = await limitRefusal(tx, 'generations', 1);
     if (overLimit !== null) return reply.code(402).send(overLimit);
 
+    const failure = drawFailure();
     let image;
     try {
-      image = await drawBriefImage({ prompt, size: '1024x1024', reference: null });
+      image = await drawBriefImage({ prompt, size: '1024x1024', reference: null, failure });
     } catch (error) {
       if (error instanceof ImageProviderUnavailable) return reply.code(503).send({ error: 'image_provider_unavailable', message: IMAGE_WORKSPACE_NOT_SET_UP });
       if (error instanceof ImageRefused || error instanceof FakeImageRefused) {
@@ -212,7 +215,11 @@ export function registerPinterestBoards(app: FastifyInstance, orgRoute: OrgRoute
       }
       throw error;
     }
-    if (image === null) return reply.code(502).send({ error: 'image_provider_failed', message: 'The image service returned no picture, so nothing was kept.' });
+    if (image === null) {
+      // The service's own words are the platform's: logged for the platform team, never sent to a studio.
+      logNoPicture(request.log, failure);
+      return reply.code(502).send({ error: 'image_provider_failed', message: noPictureSentence(failure) });
+    }
     // The money left when the picture arrived: recorded now (on the pool, outside this transaction).
     await recordUsage({ kind: 'image', inputTokens: image.inputTokens, outputTokens: image.outputTokens, costUsd: image.costUsd });
     const got = pngSize(image.bytes);

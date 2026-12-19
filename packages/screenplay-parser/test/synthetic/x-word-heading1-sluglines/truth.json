@@ -1,0 +1,18 @@
+{
+  "id": "x-word-heading1-sluglines",
+  "kind": "drama spec, costume-hire house (sluglines styled in a word processor)",
+  "screenplay": true,
+  "formats": ["pdf"],
+  "notes": "THE LAST FITTING, the script of s-paper-letter (gen-round2/script-s.ts): the same eight scenes on the same US Letter pages, every row where s-paper-letter prints it, except that the SLUGLINES are styled the way a writer working in a word processor styles them. The words of every heading are unchanged and each still begins INT. or EXT. Here every slugline is set in a HEADING STYLE: 16pt bold sans (Helvetica-Bold) in dark blue, the size and colour of a word processor's built-in first-level heading, which a writer applies to scene headings to get an outline and a navigation pane. Body text stays Courier 12. A heading wider than the text column (432pt between a 1.5in and a 1in margin) wraps onto a second row, as the word processor wraps it: 3 of the 8 headings do (INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - DAY; INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - NIGHT; INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - NIGHT). The widest heading row measures 432pt. Each heading is one heading, both rows joined with a space as printed. Nothing on the page is a watermark: every heading is horizontal text inside the text column, where a scene heading belongs.",
+  "scenes": [
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - DAY","number":null,"speakers":["FIPEBUF","MASTERJI","SABI"],"omitted":false},
+    {"heading":"EXT. KESARBAGH LANE - DAY","number":null,"speakers":["VIKRAM","SABI","FARHAN"],"omitted":false},
+    {"heading":"INT. FILM CITY STUDIO - MAKE-UP ROOM - DAY","number":null,"speakers":["RHEA","FIPEBUF","DEV"],"omitted":false},
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - NIGHT","number":null,"speakers":["FIPEBUF","MASTERJI"],"omitted":false},
+    {"heading":"EXT. CHHAPRA FABRIC MARKET - DAY","number":null,"speakers":["STALL OWNER","FARHAN","SABI"],"omitted":false},
+    {"heading":"INT. RHEA'S VANITY VAN - DAY","number":null,"speakers":["DEV","SABI","RHEA"],"omitted":false},
+    {"heading":"EXT. FILM CITY STUDIO - BACKLOT SQUARE - DAY","number":null,"speakers":["AD","DEV","FIPEBUF"],"omitted":false},
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - NIGHT","number":null,"speakers":["MASTERJI","SABI","FIPEBUF"],"omitted":false}
+  ],
+  "characters": ["FIPEBUF","MASTERJI","SABI","VIKRAM","FARHAN","RHEA","DEV","STALL OWNER","AD"]
+}

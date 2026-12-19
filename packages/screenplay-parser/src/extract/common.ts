@@ -19,6 +19,45 @@ export interface LineDraft {
 }
 
 /**
+ * Could this text be a character cue at the head of a dual-dialogue column?
+ *
+ * A cue is a NAME: no lower case once its extensions are set aside (an
+ * exporter may print `(cont'd)` in lower case), and no colon — `SFX:`,
+ * `LOCATION:` and `NARRATOR (V.O.): <line>` head the columns of documents that
+ * are not two speeches side by side. Caseless scripts carry no case signal
+ * and pass on the colon test alone. Used by the PDF and plain-text readers
+ * alike, so both decide "is this two speeches?" by one rule.
+ */
+export function isCueShaped(text: string): boolean {
+  const name = text.replace(/\([^)]*\)/g, ' ').trim();
+  if (name === '' || name.includes(':')) return false;
+  const { isAllCaps, isCaseless } = computeCaseFlags(name);
+  return isAllCaps || isCaseless;
+}
+
+/**
+ * The head of a dual-dialogue column: a cue, judged by its role rather than
+ * its letter case.
+ *
+ * // Dual dialogue opens with two speakers' names side by side. A script that
+ * // types its cues `NAME:` (the inline style) or in title case does so in the
+ * // dual block too, and refusing the block there lost both speakers and
+ * // credited the left-hand name, which sits at the dialogue margin, as a line
+ * // of the previous speech.
+ *
+ * Accepted: anything `isCueShaped` accepts once ONE trailing colon is removed
+ * (`MARIA:` — while `LOCATION: The quay.` keeps text after its colon and is
+ * still refused), or a short name — one to three capitalised words, an
+ * optional parenthetical, no sentence punctuation. Whether the rows beneath
+ * make a speech under each name is the caller's test.
+ */
+export function isDualHeadCue(text: string): boolean {
+  const t = text.trim().replace(/\s*:$/, '');
+  if (isCueShaped(t)) return true;
+  return /^\p{Lu}[\p{L}'’.-]*(?: \p{Lu}[\p{L}'’.-]*){0,2}(?: ?\([^)]*\))?$/u.test(t) && !/[.]$/.test(t);
+}
+
+/**
  * Build a ClassifiedLine, filling the geometry fields with the "no geometry"
  * values.
  *

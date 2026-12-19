@@ -163,11 +163,31 @@ export function UserDrawerById({ id }: { id: string }): React.ReactElement {
   return <UserDrawer id={id} onChange={() => undefined} />;
 }
 
+/**
+ * Add user and Change plan are components of their own so their Plan list is the live one. Built as an element at
+ * the click, a dialog kept the list the catalogue had answered by then: opened before it answered, Plan offered only
+ * "Student", for as long as the dialog stayed open (18 December).
+ */
+function AddUser({ save }: { save: (o: FormValues) => Promise<string | null> }): React.ReactElement {
+  const plans = usePlans();
+  return (
+    <FormModal title="Add user" sub="Creates an account and emails an invite" testId="cms-add-user"
+      fields={[{ k: 'name', l: 'Name', half: true }, { k: 'email', l: 'Email', t: 'email', half: true }, { k: 'role', l: 'Role', t: 'select', o: ROLES, half: true }, { k: 'plan', l: 'Plan', t: 'select', o: plans, half: true }]}
+      save={save} />
+  );
+}
+
+function ChangePlan({ n, save }: { n: number; save: (o: FormValues) => Promise<string | null> }): React.ReactElement {
+  const plans = usePlans();
+  return <FormModal title={`Change plan for ${n}`} sub="Each person's studio moves to this plan" fields={[{ k: 'plan', l: 'Plan', t: 'select', o: plans }]} save={save} />;
+}
+
 export function UsersPage(): React.ReactElement {
   const { open, toast } = useLayer();
   const { refreshCounts } = useCms();
   const [load, reload] = useRead<{ users: UserRow[] }>('/api/admin/cms/users');
-  const PLANS = usePlans();
+  /* Read here too, so the plan dialogs below open with the catalogue's list already known (plan-names.ts). */
+  usePlans();
   const rows = useMemo(() => (load.state === 'ok' ? load.value.users : []), [load]);
   const now = Date.now();
   const openUser = (r: UserRow): void => open(<UserDrawer id={r.id} onChange={reload} />);
@@ -196,8 +216,7 @@ export function UsersPage(): React.ReactElement {
         filters={[{ k: 'role', l: 'Role' }, { k: 'status', l: 'Status' }, { k: 'plan', l: 'Plan' }, { k: 'kyc', l: 'KYC' }, { k: 'country', l: 'Country' }, { k: 'state', l: 'State or region' }, { k: 'city', l: 'City' }]}
         add="Add user"
         onAdd={() => open(
-          <FormModal title="Add user" sub="Creates an account and emails an invite" testId="cms-add-user"
-            fields={[{ k: 'name', l: 'Name', half: true }, { k: 'email', l: 'Email', t: 'email', half: true }, { k: 'role', l: 'Role', t: 'select', o: ROLES, half: true }, { k: 'plan', l: 'Plan', t: 'select', o: PLANS, half: true }]}
+          <AddUser
             save={async (o) => {
               if (String(o['name'] ?? '').trim() === '' || String(o['email'] ?? '').trim() === '') return 'Name and email are needed';
               const r = await send('/api/admin/cms/users', 'POST', o);
@@ -211,7 +230,7 @@ export function UsersPage(): React.ReactElement {
           { l: 'Suspend', fn: (ids) => { open(<ConfirmBox msg={`Suspend ${ids.length} accounts? They are signed out everywhere.`} label="Suspend" reason
               onYes={async (reason) => { const e = await bulk('suspend', ids, { reason }); if (e === null) toast(`${ids.length} suspended`); return e; }} />); } },
           { l: 'Activate', fn: async (ids) => { const e = await bulk('activate', ids, {}); toast(e ?? `${ids.length} activated`); } },
-          { l: 'Change plan', fn: (ids) => { open(<FormModal title={`Change plan for ${ids.length}`} sub="Each person's studio moves to this plan" fields={[{ k: 'plan', l: 'Plan', t: 'select', o: PLANS }]}
+          { l: 'Change plan', fn: (ids) => { open(<ChangePlan n={ids.length}
               save={async (o) => { const e = await bulk('plan', ids, { plan: o['plan'] }); if (e === null) toast(`Plan changed to ${String(o['plan'])}`); return e; }} />); } },
           { l: 'Message', fn: (ids) => { open(<MessageForm ids={ids} label={ids.length > 1 ? `${ids.length} users` : rows.find((r) => r.id === ids[0])?.name ?? '1 user'} />); } },
         ]} />

@@ -1,0 +1,17 @@
+{
+  "id": "zh-watermark-diagonal",
+  "kind": "watermarked recipient copy (diagonal mark, small footer)",
+  "screenplay": true,
+  "formats": ["pdf"],
+  "notes": "The zm-flashback-periods script (TEEN PEEDHIYAN, whose own PDF parses exactly) as a costume department receives it: a grey diagonal `COSTUME DEPT - COPY 07` in Helvetica-Bold 54pt rotated 45 degrees across every page, and a 9pt Courier footer `Issued to Costume Dept - copy 07 - page N - do not distribute` that differs on every page. Both are TEXT in the PDF, not images. Same Letter geometry as zm. src/layout/watermark.ts claims both: the mark by angle and size, the footer by being under the body size.",
+  "scenes": [
+    {"heading":"INT. MEHTA TAILORS - DAY - PRESENT","number":null,"speakers":["ANYA","HARI"],"omitted":false,"trap":"The period printed as `- PRESENT` at the end of the heading. The scene ends with `FLASHBACK:` on its own line above the next heading: action, not a heading."},
+    {"heading":"EXT. OLD CITY GATE - NIGHT (1947)","number":null,"speakers":["KAMLA","YOUNG HARI"],"omitted":false,"trap":"The period in brackets at the end of the heading: (1947). A SUPER in the action is not a speaker."},
+    {"heading":"INT. MEHTA TAILORS - DAY (1947)","number":null,"speakers":["MASTER JI","YOUNG HARI"],"omitted":false,"trap":"The same shop in another period: (1947) in brackets. END FLASHBACK. closes the scene: an all-caps action line, not a heading."},
+    {"heading":"INT. MEHTA TAILORS - DAY - PRESENT","number":null,"speakers":["ANYA","HARI"],"omitted":false,"trap":"Back to the first heading, word for word."},
+    {"heading":"INT. MEHTA TAILORS - DAY - 1975","number":null,"speakers":["VIJAY","HARI"],"omitted":false,"trap":"The period printed bare at the end: - 1975, with no FLASHBACK label. HARI is cued HARI here, aged 48 in a safari suit, and HARI in the present, aged 99 in khadi: one cue, two looks. BACK TO PRESENT. is set where a transition goes."},
+    {"heading":"EXT. MEHTA TAILORS - ROOF - NIGHT - PRESENT","number":null,"speakers":["VIJAY","ANYA"],"omitted":false},
+    {"heading":"INT. MEHTA TAILORS - DAY - DREAM SEQUENCE","number":null,"speakers":["KAMLA","HARI"],"omitted":false,"trap":"DREAM SEQUENCE at the end of the heading; KAMLA in her 1947 clothes in a scene with no period at all."}
+  ],
+  "characters": ["ANYA","HARI","KAMLA","YOUNG HARI","MASTER JI","VIJAY"]
+}

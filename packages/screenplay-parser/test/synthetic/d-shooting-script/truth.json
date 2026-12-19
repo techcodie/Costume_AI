@@ -1,0 +1,21 @@
+{
+  "id": "d-shooting-script",
+  "kind": "shooting script, period drama",
+  "screenplay": true,
+  "formats": ["fountain", "fdx", "pdf", "txt"],
+  "notes": "A locked shooting script. Scene numbers are printed in BOTH margins as separate text objects in the PDF (about 0.9in and 7.6in from the left edge), at columns 0 and 67 in the text export, as #n# in Fountain and as Number= in Final Draft. Traps: (1) numbers 10, 11, 12, 12A, 12B, 12C, 13 ... 17: inserted scenes 12A/12B must keep their letters and never be renumbered. (2) Two OMITTED slots, 12C and 16: each is a scene that holds its number, heading OMITTED, no speakers. (3) Page breaks inside scenes print (CONTINUED) at the foot and 'n  CONTINUED:  n' at the head of the next page WITH THE SCENE NUMBER IN BOTH MARGINS — that line must not start a scene or duplicate a number. (4) A speech split across a page break: (MORE) at the foot, WIDOW IN BLACK (CONT'D) on the next page — one speaker, one speech. (5) An explicit LT. HARROW (CONT'D) mid-scene. (6) Cues with honorifics and full stops: LT. HARROW, MRS. PELL; MRS. PELL (O.S.) then on screen. (7) INT. ARDEN HOUSE - DRAWING ROOM - NIGHT is printed for scenes 10 and 13. (8) A heading timed CONTINUOUS (scene 11).",
+  "scenes": [
+    { "heading": "INT. ARDEN HOUSE - DRAWING ROOM - NIGHT", "number": "10", "speakers": ["LT. HARROW", "CONSTANCE"] },
+    { "heading": "EXT. ARDEN HOUSE - TERRACE - CONTINUOUS", "number": "11", "speakers": ["MRS. PELL", "CONSTANCE"] },
+    { "heading": "INT. ARDEN HOUSE - KITCHEN - NIGHT", "number": "12", "speakers": ["MRS. PELL", "TOMMY"] },
+    { "heading": "INT. ARDEN HOUSE - BACK STAIRS - NIGHT", "number": "12A", "speakers": ["CONSTANCE", "TOMMY"] },
+    { "heading": "EXT. ARDEN HOUSE - STABLE YARD - NIGHT", "number": "12B", "speakers": ["TOMMY", "LT. HARROW"] },
+    { "heading": "OMITTED", "number": "12C", "speakers": [], "omitted": true },
+    { "heading": "INT. ARDEN HOUSE - DRAWING ROOM - NIGHT", "number": "13", "speakers": ["CONSTANCE", "LT. HARROW"] },
+    { "heading": "EXT. VILLAGE RAILWAY HALT - DAWN", "number": "14", "speakers": ["STATIONMASTER", "LT. HARROW", "CONSTANCE"] },
+    { "heading": "INT. TRAIN COMPARTMENT - MOVING - DAY", "number": "15", "speakers": ["WIDOW IN BLACK", "CONSTANCE"] },
+    { "heading": "OMITTED", "number": "16", "speakers": [], "omitted": true },
+    { "heading": "EXT. LONDON - BOMBED STREET - DAY", "number": "17", "speakers": ["WARDEN", "CONSTANCE"] }
+  ],
+  "characters": ["LT. HARROW", "CONSTANCE", "MRS. PELL", "TOMMY", "STATIONMASTER", "WIDOW IN BLACK", "WARDEN"]
+}

@@ -1,0 +1,16 @@
+{
+  "id": "zb-front-matter",
+  "kind": "period drama with five pages of front matter",
+  "screenplay": true,
+  "formats": ["fountain","fdx","pdf","txt"],
+  "notes": "THE LAST MONSOON: six scenes in an invented Rajput haveli, preceded by FIVE pages of front matter as a script arrives for a costume budget: (1) a title page with a draft date and a registration line; (2) CAST OF CHARACTERS — capitalised names with ages and wardrobe notes at the action margin, three of whom (RAO JASWANT, MUNSHI GIRDHARI, THE POLITICAL AGENT) never appear or speak; (3) a LOCATIONS index in which EVERY LINE IS A SLUGLINE (`INT. SIVAVIV HAVELI - DARBAR HALL`), six lines with nothing between them; (4) a WRITER'S NOTE with all-caps sentences and a `SETTING:` line; (5) a SYNOPSIS. Then `FADE IN:` and the six scenes, whose headings repeat the index entries with a time added. Truth: the front matter belongs to no scene (README: content before the first heading belongs to no scene), so an index line read as a scene is an extra scene. The Fountain and fdx carry the front matter as action (capitals forced with !), so they test only the scenes.",
+  "scenes": [
+    {"heading":"INT. SIVAVIV HAVELI - DARBAR HALL - DAY","number":null,"speakers":["DEWAN SAHAB","RANI SAHIBA"],"omitted":false},
+    {"heading":"INT. SIVAVIV HAVELI - ZENANA - DAY","number":null,"speakers":["LALI","MEERA"],"omitted":false},
+    {"heading":"INT. SIVAVIV HAVELI - TOSHAKHANA - NIGHT","number":null,"speakers":["RANI SAHIBA","MEERA"],"omitted":false},
+    {"heading":"EXT. SIVAVIV HAVELI - STEPWELL - DAWN","number":null,"speakers":["VIKRAM","MEERA"],"omitted":false},
+    {"heading":"EXT. VILLAGE ROAD - DAY","number":null,"speakers":["DEWAN SAHAB","VIKRAM"],"omitted":false},
+    {"heading":"EXT. SIVAVIV HAVELI - ROOF TERRACE - NIGHT","number":null,"speakers":["RANI SAHIBA","LALI","VIKRAM","MEERA"],"omitted":false}
+  ],
+  "characters": ["DEWAN SAHAB","RANI SAHIBA","LALI","MEERA","VIKRAM"]
+}

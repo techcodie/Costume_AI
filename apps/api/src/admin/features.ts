@@ -13,8 +13,13 @@
  *
  * Email sending is also the outbox worker's switch: while it is off, mail
  * stays queued (mail/worker.ts) and nothing is lost.
+ *
+ * A SWITCH MAY SIT UNDER ANOTHER (0234). `aiBoardImages` — pictures drawn
+ * from a mood board's notes — is a kind of AI picture, so it sits under
+ * `aiImages`: either one off stops it, and the parent is checked first, so
+ * the answer names the broader switch when both are off. It starts OFF.
  */
-export const FEATURE_KEYS = ['aiText', 'aiImages', 'transcription', 'publicBoards', 'payments', 'signUps', 'emailSending'] as const;
+export const FEATURE_KEYS = ['aiText', 'aiImages', 'transcription', 'publicBoards', 'payments', 'signUps', 'emailSending', 'aiBoardImages'] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 
 export const FEATURE_OFF = 'This is turned off for now by the CostumeAI team — your work is safe.';
@@ -28,6 +33,12 @@ export const FEATURE_NAMES: Readonly<Record<FeatureKey, string>> = {
   payments: 'Payments',
   signUps: 'Sign-ups',
   emailSending: 'Sending email',
+  aiBoardImages: 'AI pictures from mood-board notes',
+};
+
+/** A switch that sits under another: both must be on. */
+export const FEATURE_PARENT: Readonly<Partial<Record<FeatureKey, FeatureKey>>> = {
+  aiBoardImages: 'aiImages',
 };
 
 export function isFeatureKey(value: unknown): value is FeatureKey {
@@ -47,6 +58,9 @@ export const FEATURE_ROUTES: Readonly<Record<FeatureKey, readonly (readonly [str
     ['POST', '/v1/design-requests/:id/generate'],
     ['POST', '/v1/moodboards/:id/images/:imageId/edits'],
     ['POST', '/v1/scripts/:id/images'],
+    // 0234: two picture routes that no switch covered.
+    ['POST', '/v1/reference-boards/:id/generations'],
+    ['POST', '/v1/characters/:id/hairstyles/generate'],
   ],
   transcription: [
     ['POST', '/v1/transcripts/:id/transcribe'],
@@ -85,6 +99,9 @@ export const FEATURE_ROUTES: Readonly<Record<FeatureKey, readonly (readonly [str
     ['POST', '/v1/auth/verify/resend'],
     ['POST', '/v1/org/invitations/:id/resend'],
   ],
+  aiBoardImages: [
+    ['POST', '/v1/moodboards/:id/generations'],
+  ],
 };
 
 const BY_ROUTE = new Map<string, FeatureKey>();
@@ -93,4 +110,22 @@ for (const key of FEATURE_KEYS) for (const [method, url] of FEATURE_ROUTES[key])
 /** The switch a route is covered by, or null. */
 export function featureForRoute(method: string, routeUrl: string): FeatureKey | null {
   return BY_ROUTE.get(`${method} ${routeUrl}`) ?? null;
+}
+
+/** A switch and every switch above it, the broadest first. */
+export function featureChain(key: FeatureKey): FeatureKey[] {
+  const chain: FeatureKey[] = [key];
+  for (let parent = FEATURE_PARENT[key]; parent !== undefined && !chain.includes(parent); parent = FEATURE_PARENT[parent]) chain.unshift(parent);
+  return chain;
+}
+
+/** Every switch a route needs on, the broadest first; empty when no switch covers it. */
+export function featuresForRoute(method: string, routeUrl: string): FeatureKey[] {
+  const key = featureForRoute(method, routeUrl);
+  return key === null ? [] : featureChain(key);
+}
+
+/** Whether a switch is on, given what is stored: on only when it and every switch above it is on. Unstored is on (app.feature_on). */
+export function featureEffective(key: FeatureKey, stored: Partial<Record<FeatureKey, boolean>>): boolean {
+  return featureChain(key).every((k) => stored[k] !== false);
 }

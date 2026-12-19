@@ -1,0 +1,18 @@
+{
+  "id": "s10-pdf-word-per-item",
+  "kind": "drama spec, costume-hire house (one script, more containers)",
+  "screenplay": true,
+  "formats": ["pdf"],
+  "notes": "THE LAST FITTING, the script of s-paper-letter (gen-round2/script-s.ts): the same eight scenes, the same 55-row US Letter pages and the same columns. Only the bytes differ, as another program writes them, so any difference from s-paper-letter is the container. Every WORD is drawn as its own positioned text object at the exact x it has in s-paper-letter, and the spaces between words are never drawn: there is no space character anywhere in the text layer. Several PDF producers write text this way (justified or kerned layout, some print-to-PDF drivers). On paper it is identical; a reader must infer the word breaks from the gaps, or `INT. RHEA'S VANITY VAN` arrives as one word.",
+  "scenes": [
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - DAY","number":null,"speakers":["FIPEBUF","MASTERJI","SABI"],"omitted":false},
+    {"heading":"EXT. KESARBAGH LANE - DAY","number":null,"speakers":["VIKRAM","SABI","FARHAN"],"omitted":false},
+    {"heading":"INT. FILM CITY STUDIO - MAKE-UP ROOM - DAY","number":null,"speakers":["RHEA","FIPEBUF","DEV"],"omitted":false},
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - NIGHT","number":null,"speakers":["FIPEBUF","MASTERJI"],"omitted":false},
+    {"heading":"EXT. CHHAPRA FABRIC MARKET - DAY","number":null,"speakers":["STALL OWNER","FARHAN","SABI"],"omitted":false},
+    {"heading":"INT. RHEA'S VANITY VAN - DAY","number":null,"speakers":["DEV","SABI","RHEA"],"omitted":false},
+    {"heading":"EXT. FILM CITY STUDIO - BACKLOT SQUARE - DAY","number":null,"speakers":["AD","DEV","FIPEBUF"],"omitted":false},
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - NIGHT","number":null,"speakers":["MASTERJI","SABI","FIPEBUF"],"omitted":false}
+  ],
+  "characters": ["FIPEBUF","MASTERJI","SABI","VIKRAM","FARHAN","RHEA","DEV","STALL OWNER","AD"]
+}

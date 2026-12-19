@@ -10,7 +10,8 @@
  * listings.
  *
  * Its fixed words are the site owner's to type over in Live editing (key `marketplace`; `?words=edit` opens them):
- * both views are wrapped so the header's title follows what was published.
+ * both views are wrapped, so what either draws reads what was published. Live editing opens the main view, which
+ * draws no header; the studio view's header title (components/PageTitles.tsx) is not reached there.
  */
 import { MarketShared } from '../../components/SharedBoards';
 import { PageShell } from '../../components/PageShell';
@@ -19,7 +20,7 @@ import { NoSession } from '../../components/StatePanels';
 import { MarketplaceStudio } from '../../components/commerce/MarketplaceStudio';
 import { readSession } from '../../lib/proxy';
 import { PageCards } from '../../components/site/PageCards';
-import { W, WordsProvider } from '../../components/site/Words';
+import { WordsProvider } from '../../components/site/Words';
 import { pageCardDesign } from '../../lib/page-cards-server';
 import { readPageWords } from '../../lib/site-words-server';
 
@@ -30,7 +31,7 @@ const KEY = /^(own|pub)\.[0-9a-f-]{36}$/i;
 export default async function Page({ searchParams }: { searchParams: Promise<{ sell?: string; item?: string; view?: string; mode?: string; tab?: string; words?: string | string[] }> }): Promise<React.ReactElement> {
   const session = await readSession();
   const { sell, item, view, mode, tab, words: wordsAsked } = await searchParams;
-  const title = <><em><W s="marketplace.title">Marketplace</W></em></>;
+  const title = <><em>Marketplace</em></>;
   if (session === null) {
     return <PageShell active="marketplace" title={title} crumb="Not signed in"><NoSession /></PageShell>;
   }

@@ -27,7 +27,10 @@
  *               writes that label itself, from the directory it ran in, so a
  *               stack started here with ANY `COMPOSE_PROJECT_NAME` is found and
  *               a stack started from another worktree never is — even one that
- *               reused the same project name.
+ *               reused the same project name. A project is taken DOWN only when
+ *               every one of its containers carries this checkout's label; in a
+ *               project shared with another checkout only this checkout's
+ *               containers are stopped (`stopContainers`, below).
  *
  * The standing rule is that you never `docker rm` a container you did not
  * start. This never decides by name; it reads the label compose wrote and
@@ -38,7 +41,7 @@
  * `docker compose down` without `--volumes`: containers go, the Postgres and
  * MinIO volumes stay, and the next `pnpm dev` finds its data. Pass `--volumes`
  * to drop them too. That is the one destructive option and it is never the
- * default.
+ * default, and it never reaches a project shared with another checkout.
  *
  * ── AND IT VERIFIES ──
  *
@@ -50,6 +53,8 @@ import { realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
+
+import { PS_ARGS, parseComposePs, planStop, survivors, type ComposeContainer } from './stop-plan.mts';
 
 const ROOT = realpathSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..'));
 const DROP_VOLUMES = process.argv.includes('--volumes');
@@ -178,48 +183,83 @@ async function stopServers(): Promise<boolean> {
 
 /* ── containers ──────────────────────────────────────────────────────────── */
 
-const WORKING_DIR_LABEL = 'com.docker.compose.project.working_dir';
-
-interface Container { name: string; status: string; project: string }
-
-/** Containers compose started FROM THIS DIRECTORY, whatever they were named. */
-function ownedContainers(): Container[] | null {
-  const r = sh('docker', [
-    'ps', '--all', '--filter', `label=${WORKING_DIR_LABEL}=${ROOT}`,
-    '--format', '{{.Names}}\t{{.Status}}\t{{.Label "com.docker.compose.project"}}',
-  ]);
+/**
+ * Every container compose made on this machine, or null when docker is not
+ * answering. Throws on a line it cannot read (see parseComposePs).
+ */
+function composeContainers(): ComposeContainer[] | null {
+  const r = sh('docker', [...PS_ARGS]);
   if (r.status !== 0) return null;
-  return r.stdout.split('\n').filter((l) => l.trim() !== '').map((l) => {
-    const [name = '', status = '', project = ''] = l.split('\t');
-    return { name, status, project };
-  });
+  return parseComposePs(r.stdout);
 }
 
+/**
+ * ── A SHARED PROJECT IS STOPPED, NEVER TAKEN DOWN (docs/checks.md G21) ──
+ *
+ * This used to run `docker compose -p <project> down` for every project with
+ * ANY container started here. `down` removes every container of the project,
+ * so one container that `pnpm dev` here had recreated inside a stack another
+ * checkout started made that whole stack "ours". Now `down` runs only for a
+ * project every container of which was started here; in any other project
+ * only this checkout's containers are stopped, with `docker stop`, and the
+ * rest of it is left running. The decision is planStop, tested in
+ * apps/web/unit/stop-plan.test.ts.
+ */
 function stopContainers(): boolean {
-  const owned = ownedContainers();
-  if (owned === null) {
+  let before: ComposeContainer[] | null;
+  try {
+    before = composeContainers();
+  } catch (e) {
+    process.stdout.write(red(`  containers  ${e instanceof Error ? e.message : String(e)} — nothing stopped\n`));
+    return false;
+  }
+  if (before === null) {
     process.stdout.write(`  containers  ${dim('docker is not answering — nothing to stop, nothing checked')}\n`);
     return true;
   }
-  if (owned.length === 0) {
+  const plan = planStop(before, ROOT);
+  if (plan.length === 0) {
     process.stdout.write(`  containers  ${dim('none started from this checkout')}\n`);
     return true;
   }
-  for (const c of owned) process.stdout.write(`  containers  ${c.name}  ${dim(`${c.status} · project ${c.project}`)}\n`);
 
-  // `down` by the project name compose recorded, so this reaches a stack whose
-  // COMPOSE_PROJECT_NAME is no longer in the environment.
-  for (const project of new Set(owned.map((c) => c.project))) {
-    const args = ['compose', '-p', project, 'down', ...(DROP_VOLUMES ? ['--volumes'] : [])];
-    const r = sh('docker', args);
-    if (r.status !== 0) {
-      process.stdout.write(red(`  docker ${args.join(' ')} failed:\n${r.stderr}\n`));
+  for (const p of plan) {
+    for (const c of p.ours) process.stdout.write(`  containers  ${c.name}  ${dim(`${c.status} · project ${p.project}`)}\n`);
+    if (p.action === 'down') {
+      // `down` by the project name compose recorded, so this reaches a stack whose
+      // COMPOSE_PROJECT_NAME is no longer in the environment.
+      const args = ['compose', '-p', p.project, 'down', ...(DROP_VOLUMES ? ['--volumes'] : [])];
+      const r = sh('docker', args);
+      if (r.status !== 0) process.stdout.write(red(`  docker ${args.join(' ')} failed:\n${r.stderr}\n`));
+      continue;
     }
+    const others = p.elsewhere.map((c) => c.name).join(', ');
+    process.stdout.write(`              ${bold(`project ${p.project || '(none)'} is not only this checkout's`)}${others === '' ? '' : dim(` — also ${others}, left running`)}\n`);
+    process.stdout.write(`              ${dim(`stopping only this checkout's, and not taking the project down${DROP_VOLUMES ? '; --volumes not applied to it' : ''}`)}\n`);
+    const args = ['stop', ...p.ours.map((c) => c.id)];
+    const r = sh('docker', args);
+    if (r.status !== 0) process.stdout.write(red(`  docker ${args.join(' ')} failed:\n${r.stderr}\n`));
   }
 
-  const left = ownedContainers() ?? [];
+  // Re-checked, never assumed: a listing that cannot be had is a failure, not an empty one.
+  let after: ComposeContainer[] | null;
+  try {
+    after = composeContainers();
+  } catch (e) {
+    process.stdout.write(red(`  containers  could not re-check: ${e instanceof Error ? e.message : String(e)}\n`));
+    return false;
+  }
+  if (after === null) {
+    process.stdout.write(red('  containers  docker stopped answering — could not re-check what is left\n'));
+    return false;
+  }
+  const left = survivors(plan, after, ROOT);
   if (left.length === 0) {
-    process.stdout.write(`              ${dim(DROP_VOLUMES ? 'volumes dropped' : 'volumes kept — data survives; `pnpm stop --volumes` drops them')}\n`);
+    const downed = plan.some((p) => p.action === 'down');
+    if (downed) process.stdout.write(`              ${dim(DROP_VOLUMES ? 'volumes dropped' : 'volumes kept — data survives; `pnpm stop --volumes` drops them')}\n`);
+    for (const p of plan.filter((q) => q.action === 'stop')) {
+      process.stdout.write(`              ${dim(`stopped, not removed: \`docker start ${p.ours.map((c) => c.name).join(' ')}\` brings them back`)}\n`);
+    }
     return true;
   }
   for (const c of left) process.stdout.write(red(`  STILL PRESENT  ${c.name}  ${c.status}\n`));

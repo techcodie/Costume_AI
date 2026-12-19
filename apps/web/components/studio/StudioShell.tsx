@@ -60,8 +60,9 @@ export function StudioShell({
   active: string;
   /** Which of his top-bar utilities this account can use. */
   show: { lead: boolean; library: boolean; proposal: boolean; support: boolean; settings: boolean; help: boolean; newProject: boolean };
-  /** His "Ask Costume AI" corner, where this account has one: the page it answers about, and who asks. */
-  chat: { page: string; pageName: string; me: { name: string; email: string } } | null;
+  /** His "Ask Costume AI" corner, now sir's assistant (StudioChat.tsx): the page it answers about, and who asks —
+   *  null for a visitor or a guest, who have the assistant and not the members' helper. Null: no corner (Ask). */
+  chat: { page: string; pageName: string; me: { name: string; email: string } | null } | null;
   /** His top bar and utility links as sir's CMS arranges them (lib/site-menus.ts); the code's when nothing is stored. */
   frame?: Frame;
   /** Calm notices (sample data, a trial's days), drawn in the top bar before the bell rather than as strips over the page. */

@@ -1,0 +1,17 @@
+{
+  "id": "p2-hindi-devanagari-english-slugs",
+  "kind": "Hindi family drama: English sluglines and action, Devanagari cues and dialogue",
+  "screenplay": true,
+  "formats": ["fountain","fdx","pdf","txt"],
+  "notes": "The p-hindi-devanagari film with English `INT./EXT.` sluglines and English action, and the SAME Devanagari cues and dialogue — the mix a Mumbai writing room often produces. Separates p's two questions: here every heading is a standard slugline, so a difference is about the caseless CUES and the NAMES. NAME TRAPS: मीना (MEENA) and मोना (MONA) are two different women who differ only by a vowel sign, and so are रीना (REENA, the bride) and रानी (RANI, the neighbour); both pairs speak in the same scenes. किरण (KIRAN) begins with क followed by the PRE-BASE vowel sign ि, which is drawn before the consonant: in the PDF text layer it comes out as िकरण (see build-indic.mts). Latin extensions follow Devanagari names: `रानी (O.S.)`, `किरण (V.O.)`. A SUPER line opens scene 1 (not a speaker). Cues have no capitals to find (Devanagari is caseless): only the margin says they are cues. The Fountain file forces each cue with `@`, as the Fountain spec requires for a name without capitals.",
+  "scenes": [
+    {"heading":"INT. MEENA'S HOUSE - SEWING ROOM - DAY","number":null,"speakers":["मीना","मोना"],"omitted":false},
+    {"heading":"EXT. MEENA'S HOUSE - COURTYARD - DAY","number":null,"speakers":["रीना","मीना","रानी"],"omitted":false},
+    {"heading":"INT. RANI'S HOUSE - VERANDAH - EVENING","number":null,"speakers":["रानी","रीना","मोना"],"omitted":false},
+    {"heading":"EXT. CHANDANPUR CLOTH MARKET - DAY","number":null,"speakers":["किरण","मोना","मीना"],"omitted":false},
+    {"heading":"INT. MEENA'S HOUSE - SEWING ROOM - NIGHT","number":null,"speakers":["किरण","मोना","मीना"],"omitted":false},
+    {"heading":"INT. WEDDING HALL - BRIDE'S ROOM - NIGHT","number":null,"speakers":["रीना","रानी","किरण","मीना","मोना"],"omitted":false},
+    {"heading":"EXT. WEDDING HALL - MANDAP - NIGHT","number":null,"speakers":["रानी","रीना"],"omitted":false}
+  ],
+  "characters": ["मीना","मोना","रीना","रानी","किरण"]
+}

@@ -18,7 +18,10 @@ import { attributeSpeech, cueIdentity } from '@costume/screenplay-parser/speech'
 import { runsOf } from '../lib/character-script';
 import { MOOD, type MoodTag } from '../lib/tokens';
 import type { BodyElement, Scene } from '../lib/api';
-import { formatEighths, SCENE_KIND_LABEL } from '../lib/format';
+import { SCENE_KIND_LABEL } from '../lib/format';
+import {
+  NO_HEADING, castCircles, chipLead, frameChip, frameLabel, frameTone, lengthText, scriptOf, spokenLabel, unreadFact,
+} from '../lib/scene-frame';
 import { breakdownKeyOf } from '../lib/scene-keys';
 
 /**
@@ -47,7 +50,7 @@ const ELEMENT_CLASS: Record<BodyElement['type'], string> = {
 };
 
 export function ScenePanel({
-  scene, previous, hasSceneNumbers, onSelectText, tagBar, storyDayBar, highlight = null,
+  scene, previous, hasSceneNumbers, onSelectText, tagBar, storyDayBar, highlight = null, nav,
 }: {
   scene: Scene;
   /** The scene before this one in document order — what an inherited time came FROM. */
@@ -82,8 +85,25 @@ export function ScenePanel({
    * same rule the character scripts page uses, so the two cannot disagree.
    */
   highlight?: string | null;
+  /**
+   * Sir's ‹ Prev and Next › under his player: the scenes either side of this
+   * one ON THE SHEET, by id. Null at an end. There is deliberately no "3 of
+   * 40": that is our position, and read beside a scene number it reads as one.
+   */
+  nav?: {
+    prev: Scene | null;
+    next: Scene | null;
+    onPick: (scene: Scene) => void;
+  };
 }): React.ReactElement {
-  const eighths = formatEighths(scene.eighths);
+  const length = lengthText(scene);
+  /* The same label, chip, tone and circles the scene's frame on the strip shows. */
+  const label = frameLabel(scene, hasSceneNumbers);
+  const chip = frameChip(scene);
+  const circles = castCircles(scene);
+  const heading = scene.slug.trim() === '' ? null : scene.slug;
+  /* A heading fact the parser did not read: said as not read, never as absent from the script. */
+  const unread = unreadFact(scene);
   const kind = SCENE_KIND_LABEL[scene.sceneKind];
   const present = scene.characters.filter((c) => c.physicallyPresent);
   const voiceOnly = scene.characters.filter((c) => !c.physicallyPresent);
@@ -122,14 +142,38 @@ export function ScenePanel({
 
   return (
     <section className="panel-scene" data-testid="scene-panel" data-scene-id={scene.id}>
+      {/* SIR'S PLAYER PLATE, without the player: the selected scene as a large
+          frame in the same colour, chip and circles as its frame on the strip.
+          Every fact on it is said in words below — the label and heading, the
+          ADDED and Approved flags, the Heading rows, the cast — so it is hidden
+          from assistive technology rather than read twice. There is no video:
+          none has been attached to any scene, and an empty player would be a
+          placeholder that looks like a feature. */}
+      <div className="panel-scene__plate" data-tone={frameTone(scene.timeOfDay)} aria-hidden="true" data-testid="panel-plate">
+        <span className="panel-scene__plate-chips">
+          {chip !== null ? (
+            <span className="panel-scene__plate-chip">
+              {[chipLead(chip), chip.time].filter((x) => x !== null && x !== '').join(' · ')}{chip.inherited ? ' ↩' : ''}
+            </span>
+          ) : null}
+          {scene.origin === 'added' ? <span className="panel-scene__plate-chip is-added">ADDED</span> : null}
+          {scene.approvedAt !== null ? <span className="panel-scene__plate-chip is-approved">✓ Approved</span> : null}
+        </span>
+        {label.missing ? null : <span className="panel-scene__plate-big">{label.text}</span>}
+        {circles.circles.length > 0 ? (
+          <span className="panel-scene__plate-cast">
+            {circles.circles.map((c) => (
+              <span key={c.key} className={`scene-frame__av is-t${c.tone}`}>{c.initials}</span>
+            ))}
+            {circles.more > 0 ? <span className="scene-frame__av is-more">+{circles.more}</span> : null}
+          </span>
+        ) : null}
+      </div>
+
       <header className="panel-scene__head">
         <div className="panel-scene__ident">
-          {hasSceneNumbers ? (
-            <span className="panel-scene__number" data-testid="panel-number">
-              {scene.displayNumber ?? <em>no number printed</em>}
-            </span>
-          ) : (
-            /* THE CARD'S `#N`, so the panel names the scene the card above it
+          {label.ours ? (
+            /* THE FRAME'S `#N`, so the panel names the scene the frame above it
                does. Toned down and marked as ours — this script numbers
                nothing, and an accent number would read as the production's. */
             <span
@@ -138,13 +182,27 @@ export function ScenePanel({
               data-from="position"
               title="Our count — this script prints no scene numbers"
             >
-              #{scene.index + 1}
+              {label.text}
+            </span>
+          ) : (
+            <span className="panel-scene__number" data-testid="panel-number">
+              {/* The frame's own words for it — one spelling of one fact. */}
+              {label.missing ? <em>{label.text}</em> : label.text}
             </span>
           )}
-          <h2 className="panel-scene__slug" data-testid="panel-slug">{scene.slug}</h2>
+          <h2 className="panel-scene__slug" data-testid="panel-slug" data-script={scriptOf(scene.slug) ?? undefined}>
+            {heading ?? <span className="scene-frame__missing">{NO_HEADING}</span>}
+          </h2>
         </div>
         <div className="panel-scene__flags">
           {scene.omitted ? <span className="flag flag--omitted">OMITTED</span> : null}
+          {/* The plate's chips, in words: the plate is hidden from a screen reader. */}
+          {scene.origin === 'added' ? (
+            <span className="flag flag--added" data-testid="panel-added">Added by hand · not in the script</span>
+          ) : null}
+          {scene.approvedAt !== null ? (
+            <span className="flag flag--approved" data-testid="panel-approved"><span aria-hidden="true">✓</span> Approved</span>
+          ) : null}
           {scene.revisionMarked ? (
             <span className="flag flag--revision" data-testid="panel-revision">
               ✳ REVISED
@@ -162,6 +220,30 @@ export function ScenePanel({
             <span aria-hidden="true">✦</span> Scene intelligence &amp; Look studio
           </a>
         </div>
+        {nav !== undefined ? (
+          <div className="panel-scene__nav">
+            <button
+              type="button"
+              className="panel-scene__step"
+              data-testid="panel-prev"
+              disabled={nav.prev === null}
+              aria-label={nav.prev === null ? 'Previous' : `Previous: ${spokenLabel(frameLabel(nav.prev, hasSceneNumbers))}`}
+              onClick={() => { if (nav.prev !== null) nav.onPick(nav.prev); }}
+            >
+              <span aria-hidden="true">‹</span> Previous
+            </button>
+            <button
+              type="button"
+              className="panel-scene__step"
+              data-testid="panel-next"
+              disabled={nav.next === null}
+              aria-label={nav.next === null ? 'Next' : `Next: ${spokenLabel(frameLabel(nav.next, hasSceneNumbers))}`}
+              onClick={() => { if (nav.next !== null) nav.onPick(nav.next); }}
+            >
+              Next <span aria-hidden="true">›</span>
+            </button>
+          </div>
+        ) : null}
       </header>
 
       {/* An intercut's characters are NOT all at the heading's location. Spelled
@@ -186,6 +268,7 @@ export function ScenePanel({
         <div
           className="panel-scene__script"
           data-testid="panel-script"
+          data-script={scriptOf(scene.body) ?? undefined}
           onMouseUp={() => {
             if (onSelectText === undefined) return;
             const text = globalThis.getSelection?.()?.toString().trim() ?? '';
@@ -228,13 +311,15 @@ export function ScenePanel({
 
         <aside className="panel-scene__facts">
           <Block title="Heading">
-            <Row label="Int / Ext" value={scene.intExt ?? '—'} />
+            {/* Said, not dashed — and said as NOT READ: a null is what the parser
+                did not read, which is not the same as what the heading prints. */}
+            <Row label="Int / Ext" value={scene.intExt ?? <span className="panel-scene__absent">{unread}</span>} />
             {/* EVERY segment. Grouping every scene at STATE HOSPITAL is how a
                 breakdown is scheduled, and only the first is on the card. */}
             <Row
               label="Location"
               value={
-                scene.locationParts.length === 0 ? '—' : (
+                scene.locationParts.length === 0 ? <span className="panel-scene__absent">{unread}</span> : (
                   <span data-testid="panel-location">
                     {scene.locationParts.map((part, i) => (
                       <span key={part + i}>
@@ -249,7 +334,16 @@ export function ScenePanel({
               label="Time"
               value={
                 <span data-testid="panel-time">
-                  {scene.timeOfDay ?? '—'}
+                  {/* A heading that printed a time the parser would not resolve
+                      (a bare LATER, or CONTINUOUS on the first scene) DID print
+                      one: "not resolved", then what it printed. With no time
+                      read at all it says the time was not read — not that the
+                      heading has none, which the parser cannot know. */}
+                  {scene.timeOfDay ?? (
+                    <span className="panel-scene__absent" data-testid="panel-time-absent">
+                      {scene.timeOfDayRaw === null ? unread : 'not resolved'}
+                    </span>
+                  )}
                   {scene.timeOfDayRaw !== null &&
                    scene.timeOfDayRaw.toUpperCase() !== (scene.timeOfDay ?? '').toUpperCase() ? (
                     <>
@@ -259,6 +353,12 @@ export function ScenePanel({
                 </span>
               }
             />
+            {/* The story day the heading prints, where it prints one — the same
+                reading as the frame's chip. Most scripts never print one, so its
+                absence is not a fact worth a row. */}
+            {chip !== null && chip.day !== null ? (
+              <Row label="Story day" value={<span data-testid="panel-story-day">{chipLead({ day: chip.day, intExt: null })}</span>} />
+            ) : null}
             {/* Inherited, and FROM WHAT. An inherited value is only as good as
                 the chain behind it, and one bad link propagates silently — so
                 naming the source is what makes it checkable. */}
@@ -293,13 +393,15 @@ export function ScenePanel({
             <Row
               label="Length"
               value={
-                eighths === null ? '—' : (
+                length.kind === 'measured' || length.kind === 'estimated' ? (
                   <span data-testid="panel-eighths">
-                    {eighths}
+                    {length.text}
                     <span className={`asource is-${scene.eighthsSource ?? 'unknown'}`}>
-                      {scene.eighthsSource === 'measured' ? 'measured' : 'estimated'}
+                      {length.kind === 'measured' ? 'measured' : 'estimated'}
                     </span>
                   </span>
+                ) : (
+                  <span className="panel-scene__absent" data-testid="panel-eighths-absent">{length.text}</span>
                 )
               }
             />

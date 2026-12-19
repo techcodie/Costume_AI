@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CostumeAI assistant · version 1</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Antonio:wght@500;700&family=JetBrains+Mono:wght@400;500&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#ffffff;--ink:#1d2733;--mute:#566474;--prus:#1b3a5c;--ochre:#c48a2c;--ivory:#efe8d8;--cream:#faf5e8;--soft:#f4f1e8;
+--c1:#e6edf6;--c2:#f7ecd3;--c3:#e4f0e8;--c4:#f5e5e5;--c5:#ece7f4;
+--fd:'Antonio','Arial Narrow',Impact,sans-serif;--fm:'JetBrains Mono',ui-monospace,Menlo,monospace;--fb:'Manrope',system-ui,Segoe UI,sans-serif;color-scheme:light}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--fb);font-size:15px;line-height:1.55}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+h1,h2,h3,h4{font-family:var(--fd);font-weight:700;letter-spacing:.03em;text-transform:uppercase;margin:0;text-wrap:balance;color:var(--prus)}
+p{margin:0 0 10px}
+.mono{font-family:var(--fm);font-size:12px;color:var(--mute)}
+button,select,input,textarea{font:inherit;color:inherit}
+.btn{font-family:var(--fb);font-size:12px;font-weight:600;padding:6px 12px;border:0;border-radius:6px;background:#e9eef5;color:var(--prus);cursor:pointer;transition:background .15s}
+.btn:hover{background:#dbe5f1}
+.btn.pri{background:var(--prus);color:#fff}.btn.pri:hover{background:#25507d}
+.btn.ochre{background:var(--c2);color:#7a5412}.btn.ochre:hover{background:#f0dcae}
+.btn.on{background:var(--prus);color:#fff}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:2px solid var(--ochre);outline-offset:2px}
+.bar{position:sticky;top:0;z-index:20;background:#fff;box-shadow:0 1px 0 #ece7d8}
+.bar .wrap{display:flex;align-items:center;gap:14px;height:52px}
+.brand{font-family:var(--fd);font-size:19px;letter-spacing:.05em;color:var(--prus);white-space:nowrap;font-weight:700}
+.brand span{color:var(--ochre)}
+.nav{display:flex;gap:6px;overflow-x:auto;flex:1;min-width:0;scrollbar-width:none}
+.nav a{white-space:nowrap;text-decoration:none;font-size:12px;font-weight:600;color:var(--prus);padding:6px 10px;border-radius:6px;background:var(--soft)}
+.nav a:hover,.nav a.on{background:var(--ivory)}
+.nav a b{font-family:var(--fm);font-weight:500;color:var(--ochre);margin-right:5px}
+.hero{padding:26px 0 8px}
+.hero h1{font-size:44px;line-height:1.05}
+.hero p{max-width:780px;color:var(--mute);font-size:16px;margin-top:10px}
+.sec{padding:16px 0 6px}
+.hb{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+.hb h2{font-size:28px;padding-bottom:4px;border-bottom:3px dotted var(--ochre)}
+.hb .mono{padding-bottom:6px}
+.grid{display:grid;gap:12px}
+.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:repeat(3,1fr)}
+.box{background:var(--soft);border-radius:12px;padding:16px;min-width:0}
+.box.c1{background:var(--c1)}.box.c2{background:var(--c2)}.box.c3{background:var(--c3)}.box.c4{background:var(--c4)}.box.c5{background:var(--c5)}
+.box.w{background:#fff;box-shadow:0 0 0 1px #ece7d8}
+.box h3{font-size:18px;margin-bottom:6px}
+.box h4{font-size:14px;margin:12px 0 4px;color:var(--ink)}
+.chip{display:inline-block;font-family:var(--fm);font-size:11px;padding:2px 8px;border-radius:5px;background:rgba(27,58,92,.09);color:var(--prus);margin:0 4px 4px 0}
+.chip.ok{background:#dcefe2;color:#1d5a35}.chip.bad{background:#f6dcdc;color:#8a2222}.chip.warn{background:#f7ecd3;color:#7a5412}
+.note{font-size:12px;color:var(--mute);background:var(--cream);padding:8px 10px;border-radius:8px;margin-top:10px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.in{border:0;background:#fff;border-radius:6px;padding:7px 10px;box-shadow:inset 0 0 0 1px #e3dcc7;min-width:0;flex:1}
+textarea.in{width:100%;resize:vertical;min-height:54px}
+label{font-size:13px}
+.drop{border-radius:10px;background:#fff;padding:18px;text-align:center;box-shadow:inset 0 0 0 2px #e3dcc7}
+.drop.over{box-shadow:inset 0 0 0 2px var(--ochre);background:var(--cream)}
+.tree{background:#fff;border-radius:10px;padding:10px 12px;max-height:320px;overflow:auto}
+.tree label{display:flex;gap:7px;align-items:center;padding:2px 0;cursor:pointer}
+.tree .gh{font-weight:700;color:var(--prus);margin-top:6px;font-size:13px}
+.tree .kids{padding-left:22px}
+.all{background:var(--c2);border-radius:8px;padding:6px 10px;margin-bottom:6px}
+.tw{overflow-x:auto;background:#fff;border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{font-family:var(--fm);font-weight:500;font-size:11px;text-transform:uppercase;color:var(--mute);text-align:left;padding:9px 12px;background:var(--soft)}
+td{padding:8px 12px;vertical-align:top;border-top:1px solid #f0ebdc}
+.seg{display:inline-flex}.seg .btn{border-radius:0}.seg .btn:first-child{border-radius:6px 0 0 6px}.seg .btn:last-child{border-radius:0 6px 6px 0}
+/* chat */
+.chatgrid{display:grid;grid-template-columns:240px minmax(0,1fr) 300px;gap:12px;align-items:start}
+.msgs{height:420px;overflow-y:auto;background:var(--soft);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.m{max-width:88%;padding:9px 12px;border-radius:10px;font-size:14px;overflow-wrap:anywhere}
+.m.u{align-self:flex-end;background:var(--prus);color:#fff}
+.m.b{align-self:flex-start;background:#fff}
+.m.s{align-self:center;background:#f6dcdc;color:#8a2222;font-size:12px}
+.m.cta{align-self:flex-start;background:var(--c2)}
+.opts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.opts .lbl{font-family:var(--fm);font-size:11px;color:var(--mute);width:100%}
+.cite{font-family:var(--fm);font-size:11px;color:var(--prus);background:var(--c1);padding:1px 6px;border-radius:4px}
+.fl{display:flex;justify-content:space-between;gap:10px;align-items:center;background:#fff;border-radius:8px;padding:8px 10px;margin-top:6px}
+.fl .fn{font-weight:600;word-break:break-all;font-size:13px}
+.trace{background:#fff;border-radius:8px;padding:8px 10px;margin-top:6px;font-size:12.5px}
+.bar2{height:5px;border-radius:3px;background:#e7e1cf;margin-top:4px}.bar2 i{display:block;height:100%;border-radius:3px;background:var(--ochre)}
+.pg{background:#fff;border-radius:10px;padding:12px;margin-top:10px}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--prus);color:#fff;padding:9px 16px;border-radius:8px;font-size:13px;z-index:50;max-width:90vw}
+.toast[hidden]{display:none}
+footer{padding:30px 0 50px;color:var(--mute);font-size:12px}
+@media (max-width:1050px){.chatgrid{grid-template-columns:1fr}}
+@media (max-width:900px){.g2,.g3{grid-template-columns:1fr}.hero h1{font-size:34px}.brand{font-size:16px}}
+</style>
+</head>
+<body>
+<header class="bar"><div class="wrap">
+  <div class="brand">COSTUME<span>AI</span> · ASSISTANT</div>
+  <nav class="nav" aria-label="Views">
+    <a href="#" data-v="chat"><b>01</b>Chatbot</a><a href="#" data-v="add"><b>02</b>Add data</a><a href="#" data-v="menus"><b>03</b>Menus and links</a><a href="#" data-v="pages"><b>04</b>Page openings</a><a href="#" data-v="msgs"><b>05</b>Bot messages</a><a href="#" data-v="set"><b>06</b>Settings</a>
+  </nav>
+</div></header>
+
+<main class="wrap">
+<section class="hero"><h1>The costume assistant</h1>
+<p>A chatbot that answers only from the material you add, stays on costume topics, shows its source, links to the right menu, opens with a line that fits the page the customer is on, and offers your team or a demo when the customer goes quiet. The admin tabs control all of it. This page runs in your browser on invented sample data; changes are saved in this browser.</p></section>
+
+<!-- 01 CHAT -->
+<div id="v-chat">
+<section class="sec">
+  <div class="hb"><h2>01 · Chatbot</h2><span class="mono">Try it as a customer · sample data</span></div>
+  <div class="chatgrid">
+    <aside class="box c1">
+      <h3>Customer is on</h3>
+      <select class="in" id="cpage" style="width:100%" aria-label="Page the customer is on"></select>
+      <p class="mono" style="margin-top:6px">The opening line and the first suggestions come from tab 04. Answers from this page's menu rank first.</p>
+      <h4>Project</h4>
+      <select class="in" id="cproj" style="width:100%" aria-label="Project"></select>
+      <h4>Try asking</h4>
+      <ul style="margin:4px 0 0;padding-left:18px;font-size:13px">
+        <li>What measurements fit size M?</li><li>Where can I rent a costume?</li><li>What is an angarkha?</li><li>Who won the cricket match?</li><li>I am confused</li></ul>
+      <p style="margin-top:12px"><button class="btn" id="newchat">New chat</button></p>
+    </aside>
+    <div class="box w">
+      <div class="row" id="clanes" role="group" aria-label="Lanes"></div>
+      <div class="msgs" id="msgs" aria-live="polite" style="margin-top:8px"></div>
+      <div id="attached"></div>
+      <div class="row" style="margin-top:8px">
+        <input type="file" id="cfile" accept=".pdf,.doc,.docx" style="display:none">
+        <button class="btn" id="cattach" title="PDF or Word, up to 5 MB">Attach file</button>
+        <input class="in" id="cin" placeholder="Ask about costumes, sizes, scenes…" aria-label="Your question">
+        <button class="btn pri" id="csend">Send</button>
+      </div>
+    </div>
+    <aside class="box c2">
+      <h3>How the answer was found</h3>
+      <p class="mono">For you, not the customer.</p>
+      <div id="trace"><p class="mono">Ask a question to see the lane, the passages found and their scores.</p></div>
+    </aside>
+  </div>
+</section>
+</div>
+
+<!-- 02 ADD DATA -->
+<div id="v-add" hidden>
+<section class="sec">
+  <div class="hb"><h2>02 · Add data</h2><span class="mono">Write a note or upload a file, then choose where it belongs</span></div>
+  <div class="grid g2" style="align-items:start">
+    <div class="box c3">
+      <div class="seg" role="group" aria-label="Kind of data"><button type="button" class="btn on" id="knote">Write a note</button><button type="button" class="btn" id="kfile">Upload a file</button></div>
+      <div id="pnote" style="margin-top:10px">
+        <input class="in" id="ntitle" placeholder="Title, e.g. Kurta fit note" style="width:100%;margin-bottom:6px" aria-label="Title">
+        <textarea class="in" id="ntext" style="min-height:160px" placeholder="Write the answer the bot should know, in plain sentences." aria-label="Note text"></textarea>
+        <div class="row" style="margin-top:6px;justify-content:space-between"><span class="mono" id="ncount">0 / 20,000</span><button class="btn pri" id="nadd">Add note to library</button></div>
+      </div>
+      <div id="pfile" hidden style="margin-top:10px">
+        <div class="drop" id="drop"><p style="margin-bottom:8px"><b>Drop files here</b> or choose them.</p><p class="mono" style="margin-bottom:10px">PDF, Word (.doc, .docx) or .txt · up to 5 MB each</p><input type="file" id="fin" multiple accept=".pdf,.doc,.docx,.txt" style="display:none"><button class="btn pri" id="fpick">Choose files</button></div>
+        <p class="mono" style="margin-top:8px">.txt files are read here and can be asked about at once. PDF and Word files are read by the server on the live site.</p>
+      </div>
+    </div>
+    <div class="box c2">
+      <h3>Where it belongs</h3>
+      <p style="font-size:13px">Tick each menu whose questions this data should answer. Data for Scene Studio stays in Scene Studio; it never answers Marketplace questions.</p>
+      <label>Project<select class="in" id="aproj" style="width:100%"></select></label>
+      <div class="tree" id="tree" style="margin-top:8px"></div>
+      <p class="mono" id="psum" style="margin-top:8px">No place selected</p>
+    </div>
+  </div>
+  <div class="box w" style="margin-top:12px">
+    <div class="hb" style="margin-bottom:8px"><h3>Library</h3><span class="mono" id="lsum"></span></div>
+    <div class="row" style="margin-bottom:8px"><label class="row" style="gap:6px">Show<select class="in" id="lfilter" style="width:auto;flex:none"></select></label><span class="mono">"Move here" gives an item the places ticked above, with no new upload.</span></div>
+    <div class="tw"><table><thead><tr><th>Item</th><th>Kind</th><th>Places</th><th>Project</th><th>Status</th><th></th></tr></thead><tbody id="lib"></tbody></table></div>
+  </div>
+</section>
+</div>
+
+<!-- 03 MENUS -->
+<div id="v-menus" hidden>
+<section class="sec">
+  <div class="hb"><h2>03 · Menus and links</h2><span class="mono">Keywords decide which menu the bot links to under "You could also visit"</span></div>
+  <div class="grid g2" style="align-items:start">
+    <div class="box w"><div class="tw"><table><thead><tr><th>Menu path</th><th>Keywords</th><th>Link</th><th></th></tr></thead><tbody id="mbody"></tbody></table></div>
+      <div class="row" style="margin-top:8px"><input class="in" id="newmenu" placeholder="New menu path, e.g. Design Studio › Components"><button class="btn" id="addmenu">Add menu</button></div>
+      <p class="mono" style="margin-top:6px">Separate keywords with spaces. Use the words customers type.</p></div>
+    <div class="box c2"><h3>Test a question</h3>
+      <div class="row"><input class="in" id="tq" placeholder="Where can I rent a costume?"><button class="btn pri" id="tgo">Test</button></div>
+      <div id="tres" style="margin-top:10px"></div>
+      <p class="note">The bot shows up to three menus. A menu ranks higher when more keywords match, and when the passage used for the answer is placed under it.</p></div>
+  </div>
+</section>
+</div>
+
+<!-- 04 PAGES -->
+<div id="v-pages" hidden>
+<section class="sec">
+  <div class="hb"><h2>04 · Page openings</h2><span class="mono">What the bot says first on each page of the site</span></div>
+  <p style="max-width:780px;font-size:14px">When the chat opens on a page, the bot greets the customer with that page's line and offers its quick questions. On Video analysis, for example, it asks where they are stuck and offers the video tour. It does not analyse any video.</p>
+  <div class="grid g2" id="pgrid"></div>
+  <p style="margin-top:12px"><button class="btn" id="addpage">Add a page</button></p>
+</section>
+</div>
+
+<!-- 05 MESSAGES -->
+<div id="v-msgs" hidden>
+<section class="sec">
+  <div class="hb"><h2>05 · Bot messages</h2><span class="mono">Fixed lines the customer sees · click one to preview it</span></div>
+  <div class="grid g2" style="align-items:start">
+    <div id="mlist"></div>
+    <div style="position:sticky;top:64px"><div class="box w"><h3>Preview</h3><p class="mono" id="rpl"></p>
+      <div id="rpv" style="background:#1b3a5c;color:#fff;border-radius:12px 12px 12px 2px;padding:10px 12px;max-width:380px;font-size:14px;min-height:40px"></div>
+      <div id="rbtn" class="row" style="margin-top:8px"></div>
+      <p class="mono" style="margin-top:10px">{menu} becomes the menu name, {bot} the bot's name.</p>
+      <p><button class="btn" id="rreset">Reset all messages</button></p></div></div>
+  </div>
+</section>
+</div>
+
+<!-- 06 SETTINGS -->
+<div id="v-set" hidden>
+<section class="sec">
+  <div class="hb"><h2>06 · Settings</h2><span class="mono">Saved in this browser as you type</span></div>
+  <div class="grid g3" style="align-items:start">
+    <div class="box c1"><h3>Basics</h3>
+      <label style="display:block">Bot name<input class="in" style="width:100%" data-s="set.bot"></label>
+      <label style="display:block;margin-top:8px">Seconds of silence before the team or demo prompt<input class="in" style="width:100%" data-s="set.idle" data-n="1" inputmode="numeric"></label>
+      <label style="display:block;margin-top:8px">Contact us page address<input class="in" style="width:100%" data-s="set.contact"></label>
+      <label style="display:block;margin-top:8px">Largest customer file (MB, at most 5)<input class="in" style="width:100%" data-s="set.maxMB" data-n="1" inputmode="numeric"></label>
+      <label style="display:block;margin-top:8px">Extra topic words the bot accepts<input class="in" style="width:100%" data-s="set.topic"></label>
+      <p class="mono" style="margin-top:6px">Questions with none of these words and no match in the library get the "Off topic" message.</p></div>
+    <div class="box c3"><h3>Lanes</h3><p style="font-size:13px">Each lane reads only the menus ticked for it. "Ask anything" reads everything.</p><div id="lanesed"></div><p style="margin-top:8px"><button class="btn" id="addlane">Add a lane</button></p></div>
+    <div class="box c2"><h3>Projects</h3><p style="font-size:13px">Every library item belongs to one project, so the same setup can serve another product later.</p><div id="projs"></div><div class="row" style="margin-top:8px"><input class="in" id="newproj" placeholder="Project name"><button class="btn" id="addproj">Add</button></div>
+      <h4>For your developers</h4><div class="row"><button class="btn pri" id="copyS">Copy settings as JSON</button><button class="btn" id="resetS">Reset everything</button></div></div>
+  </div>
+</section>
+</div>
+
+<footer>CostumeAI Studio · assistant version 1. Sample passages, sizes and links on this page are invented for the demo.</footer>
+</main>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(function(){
+'use strict';
+var $=function(i){return document.getElementById(i)};
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+var tt;function toast(m){var t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(function(){t.hidden=true},3000)}
+function fmt(n){return n<1024?n+' B':n<1048576?(n/1024).toFixed(0)+' KB':(n/1048576).toFixed(1)+' MB'}
+function ext(n){return (n.split('.').pop()||'').toLowerCase()}
+function uid(p){return p+Math.random().toString(36).slice(2,8)}
+var SW=['the','and','for','that','this','with','what','which','how','are','you','does','about','from','use','should','say','says','who','can','your','our','into','when','why','not','its','any','where','have','has','was','were','will','would','there','them','they','tell','want','need','get','give','please','some','much','many','one','show','see','like','know','make','tell'];
+function toks(s){return (String(s).toLowerCase().match(/[a-z]{3,}/g)||[]).filter(function(w){return SW.indexOf(w)<0}).map(function(w){return w.replace(/(ing|ed|es|s)$/,'')})}
+function uniq(a){return a.filter(function(x,i){return a.indexOf(x)===i})}
+
+/* ---------- data ---------- */
+var KEY='costumeai_assistant_v1';
+function defaults(){return {
+ projects:['CostumeAI Studio'],
+ menus:[
+  {id:'m1',path:'Design Studio › Size chart',kw:'size measurement chart bust waist hip fit small medium large',link:'/design-studio/size-chart'},
+  {id:'m2',path:'Design Studio › Product glossary',kw:'glossary meaning term kurta angarkha garment',link:'/design-studio/glossary'},
+  {id:'m3',path:'Design Studio › Fabrics and prints',kw:'fabric khadi cotton silk wool linen print',link:'/design-studio/fabrics'},
+  {id:'m4',path:'Design Studio › Moodboards',kw:'moodboard mood board inspiration palette colour reference',link:'/design-studio/moodboards'},
+  {id:'m5',path:'Content Studio › Scene Studio',kw:'scene script scenes character',link:'/content-studio/scene-studio'},
+  {id:'m6',path:'Content Studio › Scene analysis',kw:'analysis analyse breakdown needs',link:'/content-studio/scene-analysis'},
+  {id:'m7',path:'Content Studio › Video analysis',kw:'video movie shot clip tour mapping',link:'/content-studio/video-analysis'},
+  {id:'m8',path:'Marketplace › Rentals',kw:'rent rental deposit hire borrow',link:'/marketplace/rentals'},
+  {id:'m9',path:'Support › Made to measure',kw:'tailor stitch measure custom order',link:'/support/made-to-measure'}],
+ lanes:[{id:'all',n:'Ask anything',menus:[]},{id:'ideas',n:'Costume ideas',menus:['m1','m2','m3','m4']},{id:'scene',n:'Scene analysis',menus:['m5','m6']},{id:'movie',n:'Movie analysis',menus:['m7']}],
+ pages:[
+  {id:'p0',n:'Home page',menu:'',open:'Hi, I am {bot}. Ask me about sizes, fabrics, scenes or our tools. You can attach one PDF or Word file.',quick:'What measurements fit size M?\nWhere can I rent a costume?\nWhat is a kurta?'},
+  {id:'p1',n:'Size chart',menu:'m1',open:'You are on the size chart. Tell me your measurements and I will find your size.',quick:'What measurements fit size M?\nWhat is size L in UK sizes?'},
+  {id:'p2',n:'Moodboards',menu:'m4',open:'Building a moodboard? I can explain how it works or suggest what to add.',quick:'How do I make a moodboard?\nWhat should a moodboard include?'},
+  {id:'p3',n:'Scene Studio',menu:'m5',open:'You are in Scene Studio. Which scene are you working on?',quick:'How does scene analysis work?\nWhat does a scene breakdown include?'},
+  {id:'p4',n:'Video analysis',menu:'m7',open:'You are on Video analysis. Where are you stuck? I can show you the video tour or explain how it works.',quick:'Show me the video tour\nHow does video analysis work?'},
+  {id:'p5',n:'Marketplace',menu:'m8',open:'Looking to rent or buy a costume? Ask me how renting works.',quick:'Where can I rent a costume?\nHow does the deposit work?'}],
+ lib:[
+  {id:'d1',project:'CostumeAI Studio',title:'Size chart (sample)',kind:'pdf',menus:['m1'],status:'indexed',size:184000,text:'Size M in the studio chart fits bust 36 in, waist 30 in and hip 38 in. These are body measurements, not garment measurements. Size L maps to UK 14 and EU 42 in the studio chart. Size S fits bust 34 in, waist 28 in and hip 36 in.'},
+  {id:'d2',project:'CostumeAI Studio',title:'Glossary of garments (sample)',kind:'word',menus:['m2'],status:'indexed',size:52000,text:'A kurta is a long, collarless tunic, usually worn over churidar or pyjama trousers. An angarkha is a wrap-over upper garment that ties at the side, seen in North Indian court dress.'},
+  {id:'d3',project:'CostumeAI Studio',title:'Fabric notes (sample)',kind:'note',menus:['m3'],status:'indexed',size:900,text:'Khadi is hand-spun, hand-woven cotton. It breathes well and creases easily, which suits summer costumes. Silk holds colour well under stage light but needs careful cleaning.'},
+  {id:'d4',project:'CostumeAI Studio',title:'How moodboards work (sample)',kind:'note',menus:['m4'],status:'indexed',size:700,text:'A moodboard collects reference images, colours and fabric swatches for one character or scene. Start with three to five references, then pin a palette and the fabrics you plan to use.'},
+  {id:'d5',project:'CostumeAI Studio',title:'Scene analysis guide (sample)',kind:'pdf',menus:['m5','m6'],status:'indexed',size:240000,text:'Scene analysis lists each character in the scene, the time of day, the season and the mood, then turns those into costume needs. A scene breakdown includes each costume change and how many minutes are available for it.'},
+  {id:'d6',project:'CostumeAI Studio',title:'Video analysis help (sample)',kind:'note',menus:['m7'],status:'indexed',size:800,text:'Video analysis links each costume to the shots where it appears, so a change in one scene shows everywhere it is used. The video tour is a three-minute walkthrough of the Video analysis page, opened from the help icon.'},
+  {id:'d7',project:'CostumeAI Studio',title:'Rentals FAQ (sample)',kind:'word',menus:['m8'],status:'indexed',size:61000,text:'Costumes are rented from Marketplace › Rentals. Each listing shows a deposit amount set by the owner of the costume, returned after the costume comes back undamaged.'},
+  {id:'d8',project:'CostumeAI Studio',title:'Made to measure (sample)',kind:'note',menus:['m9'],status:'indexed',size:500,text:'Made-to-measure orders take the number of days the tailor quotes. The designer approves measurements before cutting begins.'}],
+ msg:{
+  greet:'Hi! I am {bot}. What are you working on today?',
+  notfound:'I could not find this in our material. Try other words, or ask our team.',
+  refuse:'I can only help with costumes, scenes and our products.',
+  visit:'You could also visit',
+  nudge:'Do you want to talk to our team, or see a product demo?',
+  confused:'Not sure where to start? Our team can help, or you can book a demo.',
+  team:'Talk to our team',demo:'Book a demo',
+  fileType:'Only PDF or Word files can be attached.',
+  fileSize:'This file is over the size limit.',
+  fileOk:'Got your file. I will read it together with your question.'},
+ set:{bot:'Costume assistant',idle:8,contact:'/contact-us',maxMB:5,topic:'costume dress outfit wear garment design designer cloth clothes colour color film movie theatre stage character period'}}}
+var S=defaults();
+(function(){try{var j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&j.menus&&j.lib){for(var k in S)if(j[k]!==undefined){if(k==='msg'||k==='set')Object.assign(S[k],j[k]);else S[k]=j[k]}}}catch(e){}})();
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function menu(id){return S.menus.filter(function(m){return m.id===id})[0]}
+function mname(id){if(id==='all')return 'All places';var m=menu(id);return m?m.path:'(removed menu)'}
+function groups(){var g={},order=[];S.menus.forEach(function(m){var top=m.path.split('›')[0].trim();if(!g[top]){g[top]=[];order.push(top)}g[top].push(m)});return order.map(function(t){return [t,g[t]]})}
+function fill(t){return String(t).replace(/\{bot\}/g,S.set.bot).replace(/\{menu\}/g,'Size chart')}
+
+/* ---------- views ---------- */
+var VIEWS=['chat','add','menus','pages','msgs','set'];
+function view(v){VIEWS.forEach(function(x){$('v-'+x).hidden=x!==v});Array.prototype.forEach.call(document.querySelectorAll('.nav a'),function(a){a.classList.toggle('on',a.getAttribute('data-v')===v)});
+  if(v==='chat'){renderChatSelects()}if(v==='add')renderAdd();if(v==='menus')renderMenus();if(v==='pages')renderPages();if(v==='msgs')renderMsgs();if(v==='set')renderSet()}
+Array.prototype.forEach.call(document.querySelectorAll('.nav a'),function(a){a.addEventListener('click',function(e){e.preventDefault();view(a.getAttribute('data-v'))})});
+
+/* ---------- 01 chat ---------- */
+var ch={lane:'all',page:'p0',project:S.projects[0],file:null,tIdle:null,miss:0};
+function curPage(){return S.pages.filter(function(p){return p.id===ch.page})[0]||S.pages[0]}
+function curLane(){return S.lanes.filter(function(l){return l.id===ch.lane})[0]||S.lanes[0]}
+function renderChatSelects(){
+  if(!S.pages.some(function(p){return p.id===ch.page}))ch.page=S.pages[0]?S.pages[0].id:'';
+  if(S.projects.indexOf(ch.project)<0)ch.project=S.projects[0];
+  $('cpage').innerHTML=S.pages.map(function(p){return '<option value="'+esc(p.id)+'"'+(p.id===ch.page?' selected':'')+'>'+esc(p.n)+'</option>'}).join('');
+  $('cproj').innerHTML=S.projects.map(function(p){return '<option'+(p===ch.project?' selected':'')+'>'+esc(p)+'</option>'}).join('');
+  renderLanes()}
+function renderLanes(){
+  if(!S.lanes.some(function(l){return l.id===ch.lane}))ch.lane=S.lanes[0]?S.lanes[0].id:'all';
+  $('clanes').innerHTML=S.lanes.map(function(l){return '<button type="button" class="btn'+(l.id===ch.lane?' on':'')+'" data-l="'+esc(l.id)+'">'+esc(l.n)+'</button>'}).join('')}
+$('clanes').addEventListener('click',function(e){var b=e.target.closest('[data-l]');if(!b)return;ch.lane=b.getAttribute('data-l');renderLanes();var l=curLane();ui('Lane: '+esc(l.n)+(l.menus.length?' · reads '+esc(l.menus.map(mname).join(', ')):' · reads everything'),'s')});
+function ui(h,cls){var d=document.createElement('div');d.className='m '+(cls||'b');d.innerHTML=h;$('msgs').appendChild(d);$('msgs').scrollTop=$('msgs').scrollHeight;return d}
+function quick(list,el){var o=document.createElement('div');o.className='opts';list.forEach(function(q){var b=document.createElement('button');b.type='button';b.className='btn';b.textContent=q;b.addEventListener('click',function(){$('cin').value=q;send()});o.appendChild(b)});el.appendChild(o)}
+function openChat(){
+  clearTimeout(ch.tIdle);ch.miss=0;ch.file=null;renderAttached();$('msgs').innerHTML='';renderChatSelects();
+  var p=curPage();var el=ui(esc(fill(p.open)));var q=(p.quick||'').split(/\n+/).map(function(x){return x.trim()}).filter(Boolean);if(q.length)quick(q,el);
+  $('trace').innerHTML='<p class="mono">Page: '+esc(p.n)+(p.menu?' · menu '+esc(mname(p.menu)):'')+'. Ask a question to see how the answer is found.</p>'}
+$('cpage').addEventListener('change',function(){ch.page=$('cpage').value;openChat()});
+$('cproj').addEventListener('change',function(){ch.project=$('cproj').value;openChat()});
+$('newchat').addEventListener('click',openChat);
+
+function split(t){var s=String(t).match(/[^.!?\n]+[.!?]?/g)||[],o=[];for(var i=0;i<s.length;i+=2){var x=(s[i]+(s[i+1]||'')).trim();if(x)o.push(x)}return o}
+function inLane(it,l){if(!l||!l.menus.length)return true;if(it.menus.indexOf('all')>=0)return true;return it.menus.some(function(m){return l.menus.indexOf(m)>=0})}
+function search(q){
+  var qt=uniq(toks(q)),l=curLane(),pg=curPage(),out=[];
+  S.lib.forEach(function(it){if(it.status!=='indexed'||it.project!==ch.project||!inLane(it,l))return;
+    split(it.text).forEach(function(p,i){var kt=toks(p+' '+it.title),s=0,hit=[];qt.forEach(function(w){if(kt.indexOf(w)>=0){s++;hit.push(w)}});
+      if(s&&pg.menu&&it.menus.indexOf(pg.menu)>=0)s+=0.5;if(s>=1)out.push({it:it,t:p,i:i,s:s,hit:hit})})});
+  out.sort(function(a,b){return b.s-a.s});var top=out.length?out[0].s:0;return {qt:qt,res:out.slice(0,2).filter(function(x){return x.s>=top*0.6}),all:out.length}}
+function menusFor(q,res){
+  var qt=toks(q),sc={};
+  S.menus.forEach(function(m){var kt=toks(m.kw+' '+m.path),s=0;qt.forEach(function(w){if(kt.indexOf(w)>=0)s++});if(s)sc[m.id]=s});
+  res.forEach(function(r){r.it.menus.forEach(function(m){if(m!=='all')sc[m]=(sc[m]||0)+2})});
+  return Object.keys(sc).sort(function(a,b){return sc[b]-sc[a]}).slice(0,3).map(menu).filter(Boolean)}
+function onTopic(qt){var tw=toks(S.menus.map(function(m){return m.kw+' '+m.path}).join(' ')+' '+S.set.topic);return qt.some(function(w){return tw.indexOf(w)>=0})}
+function send(){
+  var q=$('cin').value.trim();if(!q){toast('Type a question first');return}
+  clearTimeout(ch.tIdle);
+  ui(esc(q)+(ch.file?'<div class="mono" style="color:#cfd9e6;margin-top:4px">Attached: '+esc(ch.file.name)+'</div>':''),'u');$('cin').value='';
+  var f=ch.file;ch.file=null;renderAttached();
+  if(/confus|don'?t understand|not sure|i'?m lost|stuck/i.test(q)&&!/video|scene|size/i.test(q)){cta(true);return}
+  if(/^(hi|hello|hey|namaste|good (morning|evening|afternoon))\b[\s!.]*$/i.test(q)){ui(esc(fill(S.msg.greet)));return}
+  var r=search(q),tr='<div class="trace"><b>Lane:</b> '+esc(curLane().n)+'<br><b>Page:</b> '+esc(curPage().n)+'<br><b>Words searched:</b> '+esc(r.qt.join(', ')||'none')+'</div>';
+  if(!r.res.length){
+    var on=onTopic(r.qt);
+    ui(esc(fill(on?S.msg.notfound:S.msg.refuse)));
+    $('trace').innerHTML=tr+'<div class="trace"><span class="chip '+(on?'warn':'bad')+'">'+(on?'Nothing found':'Off topic')+'</span> '+(on?'No passage in this lane matched.':'No costume words and no match, so the bot declined.')+'</div>';
+    if(on){ch.miss++;if(ch.miss>=2){cta(true);return}}
+    armIdle();return}
+  ch.miss=0;
+  var h=r.res.map(function(x,i){return esc(x.t)+' <span class="cite">['+(i+1)+']</span>'}).join(' ')+'<div class="mono" style="margin-top:6px">'+r.res.map(function(x,i){return '['+(i+1)+'] '+esc(x.it.title)}).join(' · ')+'</div>';
+  if(f)h+='<div class="mono" style="margin-top:4px">Your file "'+esc(f.name)+'" is read with your question on the live site.</div>';
+  var el=ui(h);
+  var ms=menusFor(q,r.res);
+  if(ms.length){var o=document.createElement('div');o.className='opts';o.innerHTML='<div class="lbl">'+esc(S.msg.visit)+'</div>'+ms.map(function(m){return '<button type="button" class="btn ochre" data-link="'+esc(m.link)+'">'+esc(m.path)+'</button>'}).join('');el.appendChild(o);
+    Array.prototype.forEach.call(o.querySelectorAll('[data-link]'),function(b){b.addEventListener('click',function(){toast('Opens '+b.getAttribute('data-link'))})})}
+  var top=r.res[0].s||1;
+  $('trace').innerHTML=tr+r.res.map(function(x,i){return '<div class="trace"><b>['+(i+1)+'] '+esc(x.it.title)+'</b><div class="mono">'+esc(x.it.menus.map(mname).join(', '))+' · matched '+esc(x.hit.join(', '))+' · score '+x.s+'</div><div class="bar2"><i style="width:'+Math.round(100*x.s/top)+'%"></i></div></div>'}).join('')+'<div class="trace"><b>Menus offered:</b> '+(ms.length?esc(ms.map(function(m){return m.path}).join(', ')):'none')+'</div><p class="mono" style="margin-top:6px">'+r.all+' passage'+(r.all===1?'':'s')+' matched; the best 2 were used.</p>';
+  armIdle()}
+function armIdle(){clearTimeout(ch.tIdle);var s=parseFloat(S.set.idle);if(!(s>0))s=8;ch.tIdle=setTimeout(function(){if($('cin').value.trim())return;cta(false)},s*1000)}
+function cta(confused){
+  var el=ui(esc(fill(confused?S.msg.confused:S.msg.nudge))+'<div class="opts"><button type="button" class="btn pri" data-c="team">'+esc(S.msg.team)+'</button><button type="button" class="btn pri" data-c="demo">'+esc(S.msg.demo)+'</button></div>','cta');
+  Array.prototype.forEach.call(el.querySelectorAll('[data-c]'),function(b){b.addEventListener('click',function(){toast('Opens '+S.set.contact+'?type='+b.getAttribute('data-c'))})})}
+$('csend').addEventListener('click',send);
+$('cin').addEventListener('keydown',function(e){if(e.key==='Enter')send()});
+$('cin').addEventListener('input',function(){if(ch.tIdle){clearTimeout(ch.tIdle);armIdle()}});
+$('cattach').addEventListener('click',function(){$('cfile').click()});
+$('cfile').addEventListener('change',function(e){var f=e.target.files[0];e.target.value='';if(!f)return;var x=ext(f.name),max=Math.min(5,parseFloat(S.set.maxMB)||5);
+  if(['pdf','doc','docx'].indexOf(x)<0){ui(esc(f.name)+': '+esc(S.msg.fileType),'s');return}
+  if(f.size>max*1048576){ui(esc(f.name)+' ('+fmt(f.size)+'): '+esc(S.msg.fileSize)+' The limit is '+max+' MB.','s');return}
+  ch.file={name:f.name,size:f.size};renderAttached();ui(esc(fill(S.msg.fileOk)))});
+function renderAttached(){var a=$('attached');if(!ch.file){a.innerHTML='';return}
+  a.innerHTML='<div class="fl"><div><div class="fn">'+esc(ch.file.name)+'</div><div class="mono">'+fmt(ch.file.size)+' · for this chat only</div></div><button type="button" class="btn" id="rmf" aria-label="Remove file">×</button></div>';
+  $('rmf').addEventListener('click',function(){ch.file=null;renderAttached()})}
+
+/* ---------- 02 add data ---------- */
+var placeSel=[];
+$('knote').addEventListener('click',function(){$('knote').classList.add('on');$('kfile').classList.remove('on');$('pnote').hidden=false;$('pfile').hidden=true});
+$('kfile').addEventListener('click',function(){$('kfile').classList.add('on');$('knote').classList.remove('on');$('pfile').hidden=false;$('pnote').hidden=true});
+function renderTree(){
+  var all=placeSel.indexOf('all')>=0,h='<div class="all"><label><input type="checkbox" id="tall"'+(all?' checked':'')+'> <b>All places</b></label></div>';
+  groups().forEach(function(g,gi){var on=g[1].filter(function(m){return placeSel.indexOf(m.id)>=0}).length;
+    h+='<div class="gh"><label><input type="checkbox" data-g="'+gi+'"'+(on&&on===g[1].length?' checked':'')+(all?' disabled':'')+'> '+esc(g[0])+'</label></div><div class="kids">'+g[1].map(function(m){return '<label><input type="checkbox" data-m="'+esc(m.id)+'" data-gi="'+gi+'"'+(placeSel.indexOf(m.id)>=0?' checked':'')+(all?' disabled':'')+'> '+esc(m.path.split('›').slice(1).join('›').trim()||m.path)+'</label>'}).join('')+'</div>'});
+  $('tree').innerHTML=h;
+  Array.prototype.forEach.call($('tree').querySelectorAll('[data-g]'),function(c){var gi=c.getAttribute('data-g'),k=$('tree').querySelectorAll('[data-gi="'+gi+'"]'),n=0;Array.prototype.forEach.call(k,function(x){if(x.checked)n++});c.indeterminate=n>0&&n<k.length});
+  $('psum').textContent=all?'All places selected':placeSel.length?placeSel.length+' place'+(placeSel.length>1?'s':'')+' selected':'No place selected'}
+$('tree').addEventListener('change',function(e){var t=e.target,G=groups();
+  if(t.id==='tall')placeSel=t.checked?['all']:[];
+  else if(t.hasAttribute('data-g')){G[+t.getAttribute('data-g')][1].forEach(function(m){var i=placeSel.indexOf(m.id);if(t.checked&&i<0)placeSel.push(m.id);if(!t.checked&&i>=0)placeSel.splice(i,1)})}
+  else if(t.hasAttribute('data-m')){var id=t.getAttribute('data-m'),i=placeSel.indexOf(id);if(t.checked&&i<0)placeSel.push(id);if(!t.checked&&i>=0)placeSel.splice(i,1)}
+  renderTree()});
+function needPlace(){if(!placeSel.length){toast('Tick at least one place first');return false}return true}
+function renderAdd(){
+  placeSel=placeSel.filter(function(id){return id==='all'||menu(id)});
+  var pv=$('aproj').value;$('aproj').innerHTML=S.projects.map(function(p){return '<option'+(p===pv?' selected':'')+'>'+esc(p)+'</option>'}).join('');
+  var fv=$('lfilter').value||'';$('lfilter').innerHTML='<option value="">Everything</option><option value="all"'+(fv==='all'?' selected':'')+'>All places</option>'+S.menus.map(function(m){return '<option value="'+esc(m.id)+'"'+(fv===m.id?' selected':'')+'>'+esc(m.path)+'</option>'}).join('');
+  renderTree();renderLib()}
+function renderLib(){
+  var f=$('lfilter').value,list=S.lib.filter(function(it){return !f||it.menus.indexOf(f)>=0});
+  $('lsum').textContent=S.lib.length+' item'+(S.lib.length===1?'':'s')+' · '+S.lib.filter(function(i){return i.status==='indexed'}).length+' searchable';
+  $('lib').innerHTML=list.length?list.map(function(it){return '<tr><td><b>'+esc(it.title)+'</b><div class="mono">'+(it.size?fmt(it.size):'')+'</div></td><td>'+esc({note:'Note',pdf:'PDF',word:'Word',txt:'Text file'}[it.kind]||it.kind)+'</td><td>'+it.menus.map(function(m){return '<span class="chip">'+esc(mname(m))+'</span>'}).join('')+'</td><td>'+esc(it.project)+'</td><td>'+(it.status==='indexed'?'<span class="chip ok">Searchable</span>':'<span class="chip warn">Read on server</span>')+'</td><td style="white-space:nowrap"><button type="button" class="btn" data-mv="'+esc(it.id)+'">Move here</button> <button type="button" class="btn" data-rm="'+esc(it.id)+'" aria-label="Remove '+esc(it.title)+'">×</button></td></tr>'}).join(''):'<tr><td colspan="6" class="mono">Nothing here yet.</td></tr>'}
+$('lfilter').addEventListener('change',renderLib);
+$('lib').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;
+  if(b.hasAttribute('data-rm')){var id=b.getAttribute('data-rm');S.lib=S.lib.filter(function(i){return i.id!==id});save();renderLib();return}
+  if(b.hasAttribute('data-mv')){if(!needPlace())return;var it=S.lib.filter(function(i){return i.id===b.getAttribute('data-mv')})[0];it.menus=placeSel.slice();it.project=$('aproj').value;save();renderLib();toast('Moved')}});
+$('ntext').addEventListener('input',function(){$('ncount').textContent=$('ntext').value.length.toLocaleString()+' / 20,000'});
+$('nadd').addEventListener('click',function(){var t=$('ntext').value.trim(),ti=$('ntitle').value.trim();
+  if(!t){toast('Write the note first');return}if(t.length>20000){toast('Notes can be up to 20,000 characters');return}if(!needPlace())return;
+  S.lib.unshift({id:uid('d'),project:$('aproj').value,title:ti||t.slice(0,40)+(t.length>40?'…':''),kind:'note',menus:placeSel.slice(),status:'indexed',size:new Blob([t]).size,text:t});
+  save();$('ntext').value='';$('ntitle').value='';$('ncount').textContent='0 / 20,000';renderLib();toast('Added. Ask about it in the Chatbot tab.')});
+function takeFiles(files){if(!needPlace())return;Array.prototype.forEach.call(files,function(f){var x=ext(f.name);
+  if(['pdf','doc','docx','txt'].indexOf(x)<0){toast(f.name+': only PDF, Word or .txt');return}
+  if(f.size>5*1048576){toast(f.name+' is over 5 MB ('+fmt(f.size)+')');return}
+  var it={id:uid('d'),project:$('aproj').value,title:f.name,kind:x==='pdf'?'pdf':x==='txt'?'txt':'word',menus:placeSel.slice(),status:'server',size:f.size,text:''};
+  if(x==='txt'){var r=new FileReader();r.onload=function(){it.text=String(r.result).slice(0,200000);it.status='indexed';S.lib.unshift(it);save();renderLib()};r.readAsText(f)}
+  else{S.lib.unshift(it);save();renderLib()}})}
+$('fpick').addEventListener('click',function(){$('fin').click()});
+$('fin').addEventListener('change',function(e){takeFiles(e.target.files);e.target.value=''});
+['dragenter','dragover'].forEach(function(n){$('drop').addEventListener(n,function(e){e.preventDefault();$('drop').classList.add('over')})});
+['dragleave','drop'].forEach(function(n){$('drop').addEventListener(n,function(e){e.preventDefault();$('drop').classList.remove('over')})});
+$('drop').addEventListener('drop',function(e){takeFiles(e.dataTransfer.files)});
+
+/* ---------- 03 menus ---------- */
+function renderMenus(){
+  $('mbody').innerHTML=S.menus.map(function(m){return '<tr data-id="'+esc(m.id)+'"><td><input class="in" data-f="path" value="'+esc(m.path)+'" style="min-width:170px" aria-label="Menu path"></td><td><input class="in" data-f="kw" value="'+esc(m.kw)+'" style="min-width:170px" aria-label="Keywords"></td><td><input class="in" data-f="link" value="'+esc(m.link)+'" style="min-width:120px" aria-label="Link"></td><td><button type="button" class="btn" data-del="1" aria-label="Remove menu">×</button></td></tr>'}).join('')}
+$('mbody').addEventListener('input',function(e){var t=e.target,f=t.getAttribute('data-f');if(!f)return;var m=menu(t.closest('tr').getAttribute('data-id'));m[f]=t.value;save()});
+$('mbody').addEventListener('click',function(e){var b=e.target.closest('[data-del]');if(!b)return;var id=b.closest('tr').getAttribute('data-id');
+  if(b.getAttribute('data-sure')!=='1'){b.setAttribute('data-sure','1');b.textContent='Remove?';return}
+  S.menus=S.menus.filter(function(m){return m.id!==id});
+  S.lib.forEach(function(it){it.menus=it.menus.filter(function(x){return x!==id})});S.lanes.forEach(function(l){l.menus=l.menus.filter(function(x){return x!==id})});S.pages.forEach(function(p){if(p.menu===id)p.menu=''});
+  save();renderMenus()});
+$('addmenu').addEventListener('click',function(){var v=$('newmenu').value.trim();if(!v){toast('Type the menu path first');return}S.menus.push({id:uid('m'),path:v,kw:'',link:'/'});$('newmenu').value='';save();renderMenus()});
+function testQ(){var q=$('tq').value.trim();if(!q){toast('Type a question first');return}var qt=toks(q);
+  var r=S.menus.map(function(m){var kt=toks(m.kw+' '+m.path),hit=[];qt.forEach(function(w){if(kt.indexOf(w)>=0)hit.push(w)});return {m:m,hit:uniq(hit)}}).filter(function(x){return x.hit.length}).sort(function(a,b){return b.hit.length-a.hit.length}).slice(0,3);
+  $('tres').innerHTML=r.length?'<div class="mono" style="margin-bottom:6px">The bot would offer:</div>'+r.map(function(x){return '<div class="fl"><div><div class="fn">'+esc(x.m.path)+'</div><div class="mono">'+esc(x.m.link)+' · matched: '+esc(x.hit.join(', '))+'</div></div><span class="chip ok">'+x.hit.length+'</span></div>'}).join(''):'<p class="mono">No menu matches. Add keywords that customers use.</p>'}
+$('tgo').addEventListener('click',testQ);$('tq').addEventListener('keydown',function(e){if(e.key==='Enter')testQ()});
+
+/* ---------- 04 pages ---------- */
+function renderPages(){
+  $('pgrid').innerHTML=S.pages.map(function(p,i){return '<div class="box c'+(i%5+1)+'" data-id="'+esc(p.id)+'"><div class="grid g2" style="gap:8px"><label>Page<input class="in" style="width:100%" data-f="n" value="'+esc(p.n)+'"></label><label>Menu it belongs to<select class="in" style="width:100%" data-f="menu"><option value="">None</option>'+S.menus.map(function(m){return '<option value="'+esc(m.id)+'"'+(m.id===p.menu?' selected':'')+'>'+esc(m.path)+'</option>'}).join('')+'</select></label></div>'+
+    '<label style="display:block;margin-top:8px">Opening line<textarea class="in" data-f="open" rows="2">'+esc(p.open)+'</textarea></label><label style="display:block;margin-top:8px">Quick questions, one per line<textarea class="in" data-f="quick" rows="3">'+esc(p.quick)+'</textarea></label>'+
+    '<div class="row" style="margin-top:8px"><button type="button" class="btn pri" data-a="try">Try in chat</button><button type="button" class="btn" data-a="del">Remove page</button></div></div>'}).join('')}
+function pageOf(el){var id=el.closest('[data-id]').getAttribute('data-id');return S.pages.filter(function(p){return p.id===id})[0]}
+$('pgrid').addEventListener('input',function(e){var f=e.target.getAttribute('data-f');if(!f)return;pageOf(e.target)[f]=e.target.value;save()});
+$('pgrid').addEventListener('change',function(e){var f=e.target.getAttribute('data-f');if(f==='menu'){pageOf(e.target).menu=e.target.value;save()}});
+$('pgrid').addEventListener('click',function(e){var b=e.target.closest('[data-a]');if(!b)return;var p=pageOf(b);
+  if(b.getAttribute('data-a')==='try'){ch.page=p.id;view('chat');openChat();return}
+  if(S.pages.length<=1){toast('Keep at least one page');return}
+  if(b.getAttribute('data-sure')!=='1'){b.setAttribute('data-sure','1');b.textContent='Click again to remove';return}
+  S.pages=S.pages.filter(function(x){return x!==p});save();renderPages()});
+$('addpage').addEventListener('click',function(){S.pages.push({id:uid('p'),n:'New page',menu:'',open:'Hi, I am {bot}. How can I help on this page?',quick:''});save();renderPages()});
+
+/* ---------- 05 messages ---------- */
+var MG=[['Answers',[['greet','Reply to "hi"'],['notfound','Nothing found'],['refuse','Off topic'],['visit','Label above the menu links']]],['Team and demo',[['nudge','After silence'],['confused','When the customer is confused, or two searches find nothing'],['team','Button: team'],['demo','Button: demo']]],['Files',[['fileOk','File accepted'],['fileType','Wrong file type'],['fileSize','File too big']]]];
+var MD={};MG.forEach(function(g){g[1].forEach(function(f){MD[f[0]]=f[1]})});
+function renderMsgs(){
+  $('mlist').innerHTML=MG.map(function(g,i){return '<div class="box c'+(i+1)+'" style="margin-bottom:12px"><h3>'+g[0]+'</h3>'+g[1].map(function(f){return '<label style="display:block;margin-top:6px">'+f[1]+'<textarea class="in" rows="2" data-k="'+f[0]+'" style="min-height:'+(f[0]==='team'||f[0]==='demo'||f[0]==='visit'?38:56)+'px">'+esc(S.msg[f[0]])+'</textarea></label>'}).join('')+'</div>'}).join('');
+  showMsg('nudge')}
+function showMsg(k){$('rpl').textContent=MD[k]||'';$('rpv').textContent=fill(S.msg[k]);$('rbtn').innerHTML=(k==='nudge'||k==='confused')?'<button class="btn ochre">'+esc(S.msg.team)+'</button><button class="btn ochre">'+esc(S.msg.demo)+'</button>':''}
+$('mlist').addEventListener('focusin',function(e){var k=e.target.getAttribute&&e.target.getAttribute('data-k');if(k)showMsg(k)});
+$('mlist').addEventListener('input',function(e){var k=e.target.getAttribute('data-k');if(!k)return;S.msg[k]=e.target.value;save();showMsg(k)});
+$('rreset').addEventListener('click',function(){S.msg=defaults().msg;save();renderMsgs();toast('Messages reset')});
+
+/* ---------- 06 settings ---------- */
+function renderSet(){
+  Array.prototype.forEach.call($('v-set').querySelectorAll('[data-s]'),function(x){var k=x.getAttribute('data-s').split('.');x.value=S[k[0]][k[1]]});
+  $('lanesed').innerHTML=S.lanes.map(function(l){return '<div class="pg" data-id="'+esc(l.id)+'"><div class="row"><input class="in" data-ln="1" value="'+esc(l.n)+'" aria-label="Lane name"><button type="button" class="btn" data-ldel="1" aria-label="Remove lane">×</button></div>'+(l.id==='all'?'<p class="mono" style="margin:6px 0 0">Reads every menu.</p>':'<div style="margin-top:6px">'+S.menus.map(function(m){return '<label style="display:flex;gap:6px;align-items:center;font-size:12.5px"><input type="checkbox" data-lm="'+esc(m.id)+'"'+(l.menus.indexOf(m.id)>=0?' checked':'')+'> '+esc(m.path)+'</label>'}).join('')+'</div>')+'</div>'}).join('');
+  $('projs').innerHTML=S.projects.map(function(p,i){return '<div class="fl"><span class="fn">'+esc(p)+'</span><span class="mono">'+S.lib.filter(function(it){return it.project===p}).length+' items</span>'+(i?'<button type="button" class="btn" data-pdel="'+i+'" aria-label="Remove project">×</button>':'')+'</div>'}).join('')}
+$('v-set').addEventListener('input',function(e){var t=e.target,p=t.getAttribute('data-s');
+  if(p){var k=p.split('.');S[k[0]][k[1]]=t.hasAttribute('data-n')?(parseFloat(t.value)||0):t.value;if(p==='set.maxMB'&&S.set.maxMB>5)S.set.maxMB=5;save();return}
+  if(t.hasAttribute('data-ln')){laneOf(t).n=t.value;save()}});
+function laneOf(el){var id=el.closest('[data-id]').getAttribute('data-id');return S.lanes.filter(function(l){return l.id===id})[0]}
+$('lanesed').addEventListener('change',function(e){var t=e.target,m=t.getAttribute('data-lm');if(!m)return;var l=laneOf(t),i=l.menus.indexOf(m);if(t.checked&&i<0)l.menus.push(m);if(!t.checked&&i>=0)l.menus.splice(i,1);save()});
+$('lanesed').addEventListener('click',function(e){var b=e.target.closest('[data-ldel]');if(!b)return;if(S.lanes.length<=1){toast('Keep at least one lane');return}var l=laneOf(b);S.lanes=S.lanes.filter(function(x){return x!==l});save();renderSet()});
+$('addlane').addEventListener('click',function(){S.lanes.push({id:uid('l'),n:'New lane',menus:[]});save();renderSet()});
+$('addproj').addEventListener('click',function(){var v=$('newproj').value.trim();if(!v){toast('Type a project name');return}if(S.projects.indexOf(v)>=0){toast('That project exists');return}S.projects.push(v);$('newproj').value='';save();renderSet()});
+$('projs').addEventListener('click',function(e){var b=e.target.closest('[data-pdel]');if(!b)return;var p=S.projects[+b.getAttribute('data-pdel')];if(S.lib.some(function(it){return it.project===p})){toast('Move or remove its items first');return}S.projects.splice(+b.getAttribute('data-pdel'),1);save();renderSet()});
+$('copyS').addEventListener('click',function(){var t=JSON.stringify(S,null,2);try{navigator.clipboard.writeText(t).then(function(){toast('Settings copied')},function(){toast('Copy was blocked here')})}catch(e){toast('Copy was blocked here')}});
+$('resetS').addEventListener('click',function(){var b=$('resetS');if(b.getAttribute('data-sure')!=='1'){b.setAttribute('data-sure','1');b.textContent='Click again: this removes your data';return}
+  S=defaults();save();b.removeAttribute('data-sure');b.textContent='Reset everything';ch.project=S.projects[0];renderSet();toast('Everything reset')});
+
+view('chat');openChat();
+})();
+</script>
+</body>
+</html>

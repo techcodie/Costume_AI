@@ -1,0 +1,62 @@
+{
+  "notes": "Three scenes, each numbered by a bare `SCENE n` typed on the line ABOVE its heading, the whole document flush left (no indentation at all), so it is classified by content alone. Written 2026-12-19 after review for classify:heading-not-cue; the indented form is text-scene-keyword-mixed's first scene. THE TRAP: content-only classification typed an all-caps line with an adjacent next line as a character cue, so `SCENE 1` became a cast member and the heading under it its speech; neither reached the boundary rules, and the document came back as ONE scene with SCENE 1, SCENE 2 and SCENE 3 in its cast. By hand: 3 scenes numbered 1-3; casts VESNA, ALEXEI / DRAGUTIN, ALEXEI / VESNA, ALEXEI. Invented, in the corpus vocabulary. EIGHTHS: not covered — no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "scene_keyword",
+  "pageCount": 1,
+  "scenes": [
+    {
+      "displayNumber": "1",
+      "slug": "INT. VESNA'S FLAT - NIGHT",
+      "intExt": "INT",
+      "location": "VESNA'S FLAT",
+      "locationParts": [
+        "VESNA'S FLAT"
+      ],
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "timeOfDayRaw": "NIGHT",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "VESNA",
+        "ALEXEI"
+      ]
+    },
+    {
+      "displayNumber": "2",
+      "slug": "EXT. TRUCK DEPOT - DAY",
+      "intExt": "EXT",
+      "location": "TRUCK DEPOT",
+      "locationParts": [
+        "TRUCK DEPOT"
+      ],
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "timeOfDayRaw": "DAY",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "DRAGUTIN",
+        "ALEXEI"
+      ]
+    },
+    {
+      "displayNumber": "3",
+      "slug": "INT. TRAM DEPOT OFFICE - NIGHT",
+      "intExt": "INT",
+      "location": "TRAM DEPOT OFFICE",
+      "locationParts": [
+        "TRAM DEPOT OFFICE"
+      ],
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "timeOfDayRaw": "NIGHT",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "VESNA",
+        "ALEXEI"
+      ]
+    }
+  ]
+}

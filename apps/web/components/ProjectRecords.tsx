@@ -12,6 +12,7 @@ import Link from 'next/link';
 
 import type { Scene } from '../lib/api';
 import { sceneLabel } from '../lib/character-script';
+import { printsSceneNumbers } from '../lib/scene-frame';
 import { money } from '../lib/money';
 import {
   currentScript, housePlaceLine, loadActors, loadCharacters, loadContact, loadHouses, loadProjects, loadScenes, loadScripts,
@@ -133,7 +134,7 @@ export async function ProjectScenes({ projectId, current }: { projectId: string;
           <thead><tr><th>Scene</th><th>Heading</th><th>Speaking</th></tr></thead>
           <tbody>
             {read.scenes.map((s) => {
-              const label = sceneLabel(s);
+              const label = sceneLabel(s, printsSceneNumbers(read.scenes));
               const speaking = s.characters.filter((c) => c.speaking).length;
               return (
                 <tr key={s.id} data-testid="project-scene-row" data-scene={s.fingerprint}>
@@ -171,7 +172,7 @@ export async function ScriptLocations({ projectId }: { projectId: string }): Pro
     const at = places.get(key) ?? { name: s.location.trim(), intExt: new Set<string>(), times: new Set<string>(), scenes: [] };
     if (s.intExt !== null) at.intExt.add(s.intExt);
     if (s.timeOfDay !== null) at.times.add(s.timeOfDay);
-    at.scenes.push(sceneLabel(s).text);
+    at.scenes.push(sceneLabel(s, printsSceneNumbers(read.scenes)).text);
     places.set(key, at);
   }
   const list = [...places.values()].sort((a, b) => b.scenes.length - a.scenes.length || a.name.localeCompare(b.name));

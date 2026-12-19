@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 
-import type { OrgRouteWrapper } from '../app.js';
+import { ARCHIVED_SENTENCE, type OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
 import { isParseError, mapParseError } from '../parse-errors.js';
 import { insertScenes, parseAndPersist } from '../persist.js';
@@ -22,7 +22,10 @@ import {
   assertUnderImageCeiling, COSTUME_IMAGE_CEILING_USD, ImageSpendCeiling,
   imageStorageKey, promptFor, SCRIPT_IMAGE_CEILING_USD,
 } from '../images/garment-image.js';
-import { editGarmentImage, generateGarmentImage, ImageCapabilityMissing, ImageRefused } from '../images/provider.js';
+import {
+  drawFailure, editGarmentImage, generateGarmentImage, ImageCapabilityMissing, ImageProviderUnavailable, ImageRefused,
+  logNoPicture, noPictureSentence,
+} from '../images/provider.js';
 import { pictureType } from '../images/picture-type.js';
 import { swatchPng } from '../images/swatch.js';
 import { pathForGarment, pathForPlate, withoutColour } from '../images/render-path.js';
@@ -35,7 +38,7 @@ import {
   AlreadyAnalysed, analyseScript, jobFor, projectCost, PROMPT_VERSION, ScriptCostCeiling,
   targetsFrom, type AnalysisScope,
 } from '../analyse.js';
-import { applyOperations } from '../breakdown/apply.js';
+import { applyOperations, omittedMergeTargets } from '../breakdown/apply.js';
 import { appendOperation, readLog } from '../breakdown/store.js';
 import { breakdownKeyOf, loadBreakdown, sceneColumns, toScene, type SceneRow } from '../scene-dto.js';
 import { breakdownExport } from '../breakdown/export-view.js';
@@ -74,6 +77,8 @@ import { recordActivity } from '../activity.js';
 
 const SHA256 = /^[0-9a-f]{64}$/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** What a viewer or a guest is told when they ask for a garment picture (POST /v1/scripts/:id/images). */
+export const GARMENT_DRAW_READ_ONLY = 'Your role on this studio can see garment pictures but not draw them.';
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
 
@@ -673,7 +678,7 @@ export function registerScripts(
     }
 
     const rows = await tx<ScriptRow[]>`
-      select id, project_id, filename, status, source_format, parser_version,
+      select id, project_id, filename, status, source_format, mime, parser_version,
              page_count, scene_count, truncated, parse_profile, warnings, error
       from scripts where id = ${scriptId}::uuid and project_id = ${projectId}::uuid`;
     const script = rows[0];
@@ -687,6 +692,9 @@ export function registerScripts(
       filename: script.filename,
       status: script.status,
       sourceFormat: script.source_format,
+      // The Word type when the API read a .docx as its text (script-source.ts):
+      // sourceFormat alone says only 'text' for it.
+      mime: script.mime,
       parserVersion: script.parser_version,
       /**
        * The parser running NOW, and whether this breakdown predates it.
@@ -886,6 +894,15 @@ export function registerScripts(
   app.post('/v1/scripts/:id/images', orgRoute(async ({
     tx, membership, request, reply, recordUsage,
   }) => {
+    /*
+     * A VIEWER OR A GUEST DRAWS NOTHING. A picture spends the studio's
+     * allowance, and the Look studio's own write routes already refuse both
+     * roles; a hidden button is a screen's courtesy, not a rule. Asked first,
+     * before anything is read or spent.
+     */
+    if (membership.role === 'viewer' || membership.role === 'guest') {
+      return reply.code(403).send({ error: 'read_only', message: GARMENT_DRAW_READ_ONLY });
+    }
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
     const projectId = requireProjectId(request);
@@ -894,6 +911,15 @@ export function registerScripts(
     }
     const script = await resolveScriptInProject(tx, scriptId, projectId);
     if (script === null) return reply.code(404).send({ error: 'script not found' });
+    /*
+     * AN ARCHIVED PRODUCTION TAKES NO NEW PICTURE, and is told so before
+     * anything is spent. 0133's trigger on costume_images refuses the row too,
+     * with the same sentence, but only after the image service has drawn the
+     * picture and the spend has been recorded on its own connection.
+     */
+    const [production] = await tx<{ archived: boolean }[]>`
+      select archived_at is not null as archived from projects where id = ${projectId}::uuid`;
+    if (production?.archived === true) return reply.code(409).send({ error: ARCHIVED_SENTENCE });
 
     const body = (request.body ?? {}) as {
       costumeKey?: unknown; item?: unknown; prompt?: unknown; scope?: unknown;
@@ -1332,21 +1358,48 @@ export function registerScripts(
     const swatch = decision.path === 'swatch' && decision.hex !== null
       ? swatchPng(decision.hex)
       : null;
+    /*
+     * WHY, WHEN THERE IS NO PICTURE. The costume page shows `message`, so each
+     * answer below carries one in plain words rather than the error code. The
+     * service's own words are the PLATFORM's (its account, its limits, the
+     * platform's variables), so they go to the log for the platform team and
+     * the studio gets `noPictureSentence`, chosen from the status alone.
+     */
+    const failure = drawFailure();
     let image;
     try {
       image = swatch === null
-        ? await generateGarmentImage(prompt)
+        ? await generateGarmentImage(prompt, failure)
         : await editGarmentImage(prompt, {
           bytes: swatch, filename: 'swatch.png', contentType: 'image/png',
-        }).catch((error: unknown) => { if (error instanceof ImageRefused) return null; throw error; });
+        }, failure).catch((error: unknown) => {
+          if (error instanceof ImageRefused) { failure.refused = true; return null; }
+          throw error;
+        });
     } catch (error) {
       // A swatch is a reference picture; a provider that draws from words only says so, before any spend.
-      if (error instanceof ImageCapabilityMissing) return reply.code(409).send({ error: 'image_capability_missing', detail: error.message });
+      if (error instanceof ImageCapabilityMissing) {
+        return reply.code(409).send({ error: 'image_capability_missing', message: error.message, detail: error.message });
+      }
+      if (error instanceof ImageProviderUnavailable) {
+        return reply.code(503).send({
+          error: 'image_provider_unavailable',
+          message: 'Image generation is not set up for this studio yet, so no garment picture can be made.',
+        });
+      }
       throw error;
     }
+    if (image === null && failure.refused) {
+      return reply.code(422).send({
+        error: 'image_refused',
+        message: 'The image service declined to draw this garment, so nothing was kept. Change the prompt and try again.',
+      });
+    }
     if (image === null) {
+      logNoPicture(request.log, failure);
       return reply.code(502).send({
         error: 'image_provider_failed',
+        message: noPictureSentence(failure),
         detail: 'The provider returned no image. Nothing has been stored or charged here — '
           + 'check the spend meter, which records what actually left.',
       });
@@ -2758,6 +2811,20 @@ export function registerScripts(
         return reply.code(400).send({
           error: 'scene not in this breakdown',
           detail: `unknown scene id(s): ${unknown.join(", ")}`,
+        });
+      }
+      /*
+       * AN OMITTED SLOT IS NEVER MERGED. `47 OMITTED` keeps its number for the
+       * schedule. Asked over the flattened refs, so one inside an earlier merge
+       * is caught too. Refused here, before anything is written; replay of an
+       * entry already in the log is untouched.
+       */
+      const omitted = omittedMergeTargets(parsedScenes, targets);
+      if (omitted.length > 0) {
+        return reply.code(409).send({
+          error: 'scene_omitted',
+          message: 'An omitted scene keeps its number for the schedule and is never merged.',
+          detail: omitted.map((r) => (r.displayNumber === null ? r.slug : `${r.displayNumber} ${r.slug}`)).join(', '),
         });
       }
       body = { kind: 'merge', targets };
@@ -4195,6 +4262,7 @@ interface ScriptRow {
   filename: string | null;
   status: string;
   source_format: string;
+  mime: string | null;
   parser_version: string;
   page_count: number | null;
   scene_count: number | null;

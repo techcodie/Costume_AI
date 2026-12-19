@@ -2,7 +2,7 @@
  * THE SCRIPTS TAB'S SHELF — Update 5, Prompt 13c (preview36 `openScripts`).
  *
  *   GET /v1/script-shelf    every production, each with its scripts:
- *                           {id, filename, sourceFormat, pageCount, sceneCount, status, uploadedAt}
+ *                           {id, filename, sourceFormat, mime, pageCount, sceneCount, status, uploadedAt}
  *
  * One row per production, as the HTML's side pane draws it, including a
  * production with no script yet (it offers Upload). Unpaged: the pane lists
@@ -25,10 +25,10 @@ export function registerScriptShelf(app: FastifyInstance, orgRoute: OrgRouteWrap
       where p.archived_at is null -- Prompt 16: an archived production is in no list but "Archived"
       order by p.created_at asc, p.id asc`;
     const scripts = await tx<{
-      id: string; project_id: string; filename: string | null; source_format: string; page_count: number | null;
+      id: string; project_id: string; filename: string | null; source_format: string; mime: string | null; page_count: number | null;
       scene_count: number | null; status: string; created_at: Date;
     }[]>`
-      select id, project_id, filename, source_format, page_count, scene_count, status, created_at
+      select id, project_id, filename, source_format, mime, page_count, scene_count, status, created_at
       from scripts order by created_at desc, id desc`;
     const byProject = new Map<string, (typeof scripts)[number][]>();
     for (const s of scripts) byProject.set(s.project_id, [...(byProject.get(s.project_id) ?? []), s]);
@@ -41,6 +41,7 @@ export function registerScriptShelf(app: FastifyInstance, orgRoute: OrgRouteWrap
           id: s.id,
           filename: s.filename,
           sourceFormat: s.source_format,
+          mime: s.mime, // the Word type for a .docx read as text, as GET /v1/scripts/:id sends it
           pageCount: s.page_count,
           sceneCount: s.scene_count,
           status: s.status,

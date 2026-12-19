@@ -575,7 +575,14 @@ export function CommentsPanel({
   );
 }
 
-/** Speech-bubble markers for point threads on one image, labelled C1, C2… */
+/**
+ * Speech-bubble markers for point threads on one image.
+ *
+ * UNNUMBERED ON PURPOSE. They read `C1`, `C2`… counted along this list, and a
+ * thread stores no number: the front and the back each had their own `C1`, and
+ * any change to the order renamed every bubble after it. A label somebody says
+ * out loud must name one thread, so there is none until a thread stores one.
+ */
 export function ThreadMarkers({ threads, imageId, selectedThreadId, onSelect }: {
   threads: readonly CommentThread[];
   imageId: string;
@@ -585,7 +592,7 @@ export function ThreadMarkers({ threads, imageId, selectedThreadId, onSelect }: 
   const points = threads.filter((t) => t.imageId === imageId && t.anchor.kind === 'point');
   return (
     <>
-      {points.map((thread, i) => {
+      {points.map((thread) => {
         const a = thread.anchor as { kind: 'point'; x: number; y: number };
         const author = thread.comments[0]?.authorName ?? 'somebody';
         const replies = Math.max(0, thread.comments.length - 1);
@@ -599,12 +606,10 @@ export function ThreadMarkers({ threads, imageId, selectedThreadId, onSelect }: 
               data-thread-id={thread.id}
               aria-haspopup="dialog"
               aria-expanded={selected}
-              aria-label={`Comment C${i + 1} by ${author}, ${thread.status}, ${replies} repl${replies === 1 ? 'y' : 'ies'}`}
+              aria-label={`Comment by ${author}, ${thread.status}, ${replies} repl${replies === 1 ? 'y' : 'ies'}`}
               onClick={(e) => { e.stopPropagation(); onSelect(thread.id); }}
               onPointerDown={(e) => e.stopPropagation()}
-            >
-              C{i + 1}
-            </button>
+            />
           </span>
         );
       })}

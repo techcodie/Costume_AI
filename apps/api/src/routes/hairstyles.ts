@@ -36,7 +36,9 @@ import { monthBounds } from '../ai-budget.js';
 import { generationGate, payForImage } from '../billing/wallet.js';
 import { extensionFor, pictureSize } from '../images/picture-type.js';
 import { FakeImageRefused } from '../images/fake-image.js';
-import { drawBriefImage, ImageCapabilityMissing, ImageProviderUnavailable, ImageRefused } from '../images/provider.js';
+import {
+  drawBriefImage, drawFailure, ImageCapabilityMissing, ImageProviderUnavailable, ImageRefused, logNoPicture, noPictureSentence,
+} from '../images/provider.js';
 import { storageKeyFor, type Storage } from '../storage.js';
 import { imageModelLabel } from './image-generations.js';
 
@@ -73,9 +75,10 @@ export function registerHairstyles(app: FastifyInstance, orgRoute: OrgRouteWrapp
     if (gate.kind === 'refused') return reply.code(402).send(gate.refusal);
 
     const prompt = hairstylePrompt(words);
+    const failure = drawFailure();
     let image;
     try {
-      image = await drawBriefImage({ prompt, size: '1024x1024', reference: null });
+      image = await drawBriefImage({ prompt, size: '1024x1024', reference: null, failure });
     } catch (error) {
       if (error instanceof ImageProviderUnavailable) return reply.code(503).send({ error: 'image_provider_unavailable', message: IMAGE_GENERATION_NOT_SET_UP });
       if (error instanceof ImageCapabilityMissing) return reply.code(409).send({ error: 'image_capability_missing', message: error.message });
@@ -84,7 +87,11 @@ export function registerHairstyles(app: FastifyInstance, orgRoute: OrgRouteWrapp
       }
       throw error;
     }
-    if (image === null) return reply.code(502).send({ error: 'image_provider_failed', message: 'The image service returned no picture, so nothing was kept.' });
+    if (image === null) {
+      // The service's own words are the platform's: logged for the platform team, never sent to a studio.
+      logNoPicture(request.log, failure);
+      return reply.code(502).send({ error: 'image_provider_failed', message: noPictureSentence(failure) });
+    }
 
     // The money left when the picture arrived: recorded now, before anything can fail.
     await recordUsage({ kind: 'image', inputTokens: image.inputTokens, outputTokens: image.outputTokens, costUsd: image.costUsd });

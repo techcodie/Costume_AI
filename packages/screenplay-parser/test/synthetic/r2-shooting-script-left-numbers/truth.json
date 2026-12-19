@@ -1,0 +1,18 @@
+{
+  "id": "r2-shooting-script-left-numbers",
+  "kind": "locked shooting script excerpt, scene numbers in the left margin only",
+  "screenplay": true,
+  "formats": ["pdf","txt"],
+  "notes": "LOOM STRIKE: an excerpt of a locked shooting script, scenes 40 to 44 of an invented 1970s mill drama, starting at printed page 21. Locked numbers in BOTH margins on every heading, an inserted 41A, 42 OMITTED (a scene that holds its number), inserted 43A and 43B, shooting-script furniture across mid-scene page breaks ((CONTINUED) at the foot, `41    CONTINUED:    41` at the head) and a long speech broken with (MORE) / ANNA (CONT'D). A title page with a REVISIONS list sits before scene 40 and belongs to no scene. Source: the white draft in Fountain, gen-round2/script-r.ts. UNREVISED, and printed with the scene number in the LEFT margin only — as many word-processor templates and some Indian production offices print it: no right-hand number on any heading or CONTINUED line, page labels 21, 22, 23 ... with no colour header and no asterisks. Same scenes, same numbers, same speakers as r-revised-shooting-script.",
+  "scenes": [
+    {"heading":"INT. SHANTI MILL - WEAVING SHED - NIGHT","number":"40","speakers":["ANNA","KAMALA"],"omitted":false},
+    {"heading":"EXT. SHANTI MILL - GATE - NIGHT","number":"41","speakers":["DESAI","CHOWKIDAR"],"omitted":false},
+    {"heading":"EXT. SHANTI MILL - GATE - LATER","number":"41A","speakers":["KAMALA","DESAI"],"omitted":false},
+    {"heading":"OMITTED","number":"42","speakers":[],"omitted":true},
+    {"heading":"INT. UNION OFFICE - NIGHT","number":"43","speakers":["PINTO","DESAI"],"omitted":false},
+    {"heading":"INT. UNION OFFICE - BACK ROOM - NIGHT","number":"43A","speakers":["VIMIB","DESAI"],"omitted":false},
+    {"heading":"EXT. UNION OFFICE - ALLEY - NIGHT","number":"43B","speakers":["KAMALA","VIMIB"],"omitted":false},
+    {"heading":"INT. CHAWL - DESAI'S ROOM - DAWN","number":"44","speakers":["KAMALA","DESAI"],"omitted":false}
+  ],
+  "characters": ["ANNA","KAMALA","DESAI","CHOWKIDAR","PINTO","VIMIB"]
+}

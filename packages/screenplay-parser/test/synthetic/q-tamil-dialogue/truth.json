@@ -1,0 +1,16 @@
+{
+  "id": "q-tamil-dialogue",
+  "kind": "Tamil drama: English sluglines, action and cues; Tamil dialogue",
+  "screenplay": true,
+  "formats": ["fountain","fdx","pdf","txt"],
+  "notes": "PATTU, a six-scene drama in an invented Chennai silk shop, typed as a Tamil crew types a draft: English sluglines and action, cues in Latin capitals, dialogue and most parentheticals in Tamil script. Traps: (1) a cased cue over CASELESS dialogue on every speech. (2) MURUGESAN sings four short lines under an English `(singing)` direction (scene 4). (3) `சரி.` — a one-word reply alone at the dialogue margin, twice. (4) the shop sign வள்ளி சில்க்ஸ் inside an English action line (scene 1). (5) English words inside Tamil lines (`Top shelf-ல இருக்கு`, scene 5). (6) Tamil vowel signs drawn before (ெ ே ை) or around (ொ ோ) their consonant, which the PDF text layer returns in drawn order. The BRIDE in scene 6 is seen and never speaks. The PDF sets Tamil lines in Tamil Sangam MN (macOS) at the screenplay columns; cues and English lines in Courier.",
+  "scenes": [
+    {"heading":"INT. VALLI SILKS - SHOP FLOOR - DAY","number":null,"speakers":["VALLI","SELVI"],"omitted":false},
+    {"heading":"EXT. WEAVERS' STREET - DAY","number":null,"speakers":["MURUGESAN","SELVI"],"omitted":false},
+    {"heading":"INT. VALLI SILKS - SHOP FLOOR - EVENING","number":null,"speakers":["ARUN","VALLI","SELVI"],"omitted":false},
+    {"heading":"INT. MURUGESAN'S HOUSE - LOOM ROOM - NIGHT","number":null,"speakers":["MURUGESAN","SELVI"],"omitted":false},
+    {"heading":"INT. VALLI SILKS - STOCKROOM - NIGHT","number":null,"speakers":["VALLI","SELVI"],"omitted":false},
+    {"heading":"EXT. TEMPLE STREET - WEDDING PROCESSION - DAY","number":null,"speakers":["ARUN","SELVI","VALLI"],"omitted":false}
+  ],
+  "characters": ["VALLI","SELVI","MURUGESAN","ARUN"]
+}

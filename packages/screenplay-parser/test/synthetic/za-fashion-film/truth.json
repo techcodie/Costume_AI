@@ -1,0 +1,15 @@
+{
+  "id": "za-fashion-film",
+  "kind": "fashion film (three minutes), screenplay format",
+  "screenplay": true,
+  "formats": ["fountain","fdx","pdf","txt"],
+  "notes": "THREAD, a three-minute fashion film for an invented label, MAISON KIRMIZ, written in Fountain (source kept in gen-round2/script-za.ts) and laid out by render-a-h. Five scenes. Traps: (1) fashion-film times: GOLDEN HOUR, BLUE HOUR, MAGIC HOUR and CONTINUOUS. (2) studio places: WHITE CYC STUDIO, INFINITY COVE. (3) `INT./EXT. VINTAGE CAR (MOVING) - MAGIC HOUR`. (4) centred chapter cards `CHAPTER I – WARP` (en dash) inside scenes and two centred end cards; not headings, not cues. (5) six all-caps `LOOK 0n — ...` callouts at the action margin (forced with ! in the Fountain), the wardrobe list of the film. (6) two voice-over-only speakers: AMMA (V.O.) is never seen, RENÉE (V.O.) is. (7) six MODELS, MODEL 1 to MODEL 6, of whom only MODEL 3 speaks. (8) the muse RENÉE is cued with a PRECOMPOSED É (U+00C9) in scenes 1 and 4 and a DECOMPOSED one (E + U+0301) in scene 3, as the truth writes it: one printed name, one person, so the roster must hold one RENÉE. (9) the last scene has no speaker. The PDF is set in Courier New (embedded, macOS) because the standard Courier face cannot draw a combining accent.",
+  "scenes": [
+    {"heading":"INT. WHITE CYC STUDIO - GOLDEN HOUR","number":null,"speakers":["RENÉE","AMMA"],"omitted":false},
+    {"heading":"INT. INFINITY COVE - BLUE HOUR","number":null,"speakers":["AMMA"],"omitted":false},
+    {"heading":"INT./EXT. VINTAGE CAR (MOVING) - MAGIC HOUR","number":null,"speakers":["RENÉE","CHAUFFEUR"],"omitted":false},
+    {"heading":"EXT. ROOFTOP - CONTINUOUS","number":null,"speakers":["MODEL 3","RENÉE","AMMA"],"omitted":false},
+    {"heading":"INT. WHITE CYC STUDIO - NIGHT","number":null,"speakers":[],"omitted":false}
+  ],
+  "characters": ["RENÉE","AMMA","CHAUFFEUR","MODEL 3"]
+}

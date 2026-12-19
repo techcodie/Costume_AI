@@ -20,15 +20,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { hrefFor } from '../lib/entities';
+import { isOff, useFeatures } from '../lib/features';
+import { FeatureOff } from './FeatureOff';
 import { LookShare, type ShareItem } from './LookStudioShare';
 import {
-  CATEGORIES, OUR_COUNT, STEPS, lookCall, photoSrc, placeOf, promptsOf, renderSrc, sceneMark, sceneName, timeWord, tryonSrc,
+  CATEGORIES, OUR_COUNT, STEPS, drawGarment, garmentAction, garmentCaption, lookCall, photoSrc, placeOf, promptsOf, renderSrc,
+  sceneMark, sceneMarkIsOurs, sceneName, timeWord, tryonSrc,
   type LookStep, type LookStudioData, type LsCast, type LsPrompt, type LsRender, type LsScene,
 } from '../lib/look-studio';
 
 const MAX_LOOKS = 6;
 const cardKey = (sceneKey: string, characterId: string): string => `${sceneKey}|${characterId}`;
 const initials = (name: string): string => name.split(/\s+/).filter((w) => w !== '').slice(0, 2).map((w) => w.charAt(0)).join('').toUpperCase();
+/** A garment, by its costume and the thing drawn: one key, built here only (a unit separator, as names have spaces). */
+const garmentKey = (costumeKey: string, item: string): string => `${costumeKey}\u001f${item}`;
+/** An element id for a garment's name, from the garment itself rather than its place in the list. */
+const garmentNameId = (costumeKey: string, name: string): string => {
+  let h = 0x811c9dc5;
+  for (const ch of `${costumeKey}\u001f${name}`) h = Math.imul(h ^ (ch.codePointAt(0) ?? 0), 0x01000193) >>> 0;
+  return `ls-garment-${h.toString(36)}`;
+};
 
 type Modal = null | { kind: 'library' } | { kind: 'share'; items: ShareItem[] };
 
@@ -39,6 +50,8 @@ export function LookStudio({ initial, initialStep, initialScene, projectId }: {
   projectId: string;
 }): React.ReactElement {
   const [data, setData] = useState<LookStudioData>(initial);
+  /* The script's own fact, from the API over its whole breakdown — never read from the scenes listed. */
+  const numbered = data.numbersScenes;
   const scriptId = data.script?.id ?? null;
   const [step, setStep] = useState<LookStep>(initialStep);
   const [sceneKey, setSceneKey] = useState<string | null>(
@@ -61,6 +74,12 @@ export function LookStudio({ initial, initialStep, initialScene, projectId }: {
   const [hydrated, setHydrated] = useState(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const root = useRef<HTMLDivElement | null>(null);
+  /** The garment being drawn, by garmentKey; one at a time. */
+  const [garmentBusy, setGarmentBusy] = useState<string | null>(null);
+  /** Why the last garment drawn from a card was not drawn, by card. */
+  const [garmentNote, setGarmentNote] = useState<Record<string, string>>({});
+  const features = useFeatures();
+  const imagesOff = isOff(features, 'aiImages');
 
   useEffect(() => { setHydrated(true); }, []);
 
@@ -69,6 +88,20 @@ export function LookStudio({ initial, initialStep, initialScene, projectId }: {
     if (toastTimer.current !== null) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), error ? 5200 : 2600);
   }, []);
+
+  /** One garment from a costume's look, drawn through the costume page's route; the studio read again to show it. */
+  const drawOne = useCallback(async (card: string, costumeKey: string, item: string): Promise<void> => {
+    if (scriptId === null) return;
+    setGarmentBusy(garmentKey(costumeKey, item));
+    setGarmentNote((n) => { const { [card]: _gone, ...rest } = n; return rest; });
+    const drawn = await drawGarment(scriptId, costumeKey, item);
+    if (!drawn.ok) setGarmentNote((n) => ({ ...n, [card]: drawn.error }));
+    // Read again after a failure too: a picture kept before its answer was lost shows, rather than being missed.
+    const fresh = await lookCall('GET', '', scriptId);
+    if (fresh.ok && fresh.data !== null) setData(fresh.data);
+    else if (drawn.ok) setGarmentNote((n) => ({ ...n, [card]: 'The picture was made, but the studio could not be read again. Reload the page to see it.' }));
+    setGarmentBusy(null);
+  }, [scriptId]);
 
   /* The step and the scene travel in the URL, so a link opens the same place. */
   useEffect(() => {
@@ -176,7 +209,7 @@ export function LookStudio({ initial, initialStep, initialScene, projectId }: {
     setFresh(r.id);
     setCurrent((x) => ({ ...x, [k]: r.id }));
     setBoxOpen((x) => ({ ...x, [k]: true }));
-    say(`Look BOX created · ${sceneName(s)} · ${c.name}`);
+    say(`Look BOX created · ${sceneName(s, numbered)} · ${c.name}`);
   };
   const push = async (s: LsScene): Promise<void> => {
     const items = s.cast.flatMap((c) => {
@@ -204,7 +237,7 @@ export function LookStudio({ initial, initialStep, initialScene, projectId }: {
   };
   const shareOf = (s: LsScene | undefined, characterId: string, p: { lookNumber: number }, r: LsRender): ShareItem => {
     const name = s?.cast.find((c) => c.characterId === characterId)?.name ?? data.characters.find((c) => c.id === characterId)?.name ?? '';
-    return { renderId: r.id, fileId: r.fileId, triedOn: r.triedOn, caption: `${name} · ${s === undefined ? 'a scene no longer in this draft' : sceneName(s)} · Look ${p.lookNumber}` };
+    return { renderId: r.id, fileId: r.fileId, triedOn: r.triedOn, caption: `${name} · ${s === undefined ? 'a scene no longer in this draft' : sceneName(s, numbered)} · Look ${p.lookNumber}` };
   };
 
   /* ── pieces ── */
@@ -216,13 +249,14 @@ export function LookStudio({ initial, initialStep, initialScene, projectId }: {
   );
   const dots = (colours: string[]): React.ReactElement | null => (
     colours.length === 0 ? null : (
-      <span className="s10l-dots" aria-hidden="true">{colours.map((h) => <i key={h} style={{ background: h }} />)}</span>
+      /* One dot per colour: a palette that repeats a hex has one colour there, and a repeated key would collide. */
+      <span className="s10l-dots" aria-hidden="true">{[...new Set(colours)].map((h) => <i key={h} style={{ background: h }} />)}</span>
     )
   );
   const mark = (s: LsScene): React.ReactElement => (
-    s.number === null
-      ? <span title={OUR_COUNT} data-from="position">{sceneName(s)}</span>
-      : <>{sceneName(s)}</>
+    sceneMarkIsOurs(s, numbered)
+      ? <span title={OUR_COUNT} data-from="position">{sceneName(s, numbered)}</span>
+      : <>{sceneName(s, numbered)}</>
   );
   const sceneChips = (marked: (s: LsScene) => boolean): React.ReactElement => (
     <div className="s10l-scn" role="tablist" aria-label="Scenes" data-testid="ls-scene-chips">
@@ -230,7 +264,7 @@ export function LookStudio({ initial, initialStep, initialScene, projectId }: {
         <button key={s.key} type="button" role="tab" aria-selected={s.key === sceneKey} className={s.key === sceneKey ? 'is-on' : ''}
           data-testid="ls-scene-chip" data-scene={s.key} onClick={() => { setSceneKey(s.key); }}
           title={s.number === null ? OUR_COUNT : undefined}>
-          {sceneName(s)}{marked(s) ? <span className="s10l-dt" aria-label="has a look" /> : null}
+          {sceneName(s, numbered)}{marked(s) ? <span className="s10l-dt" aria-label="has a look" /> : null}
           <small>{placeOf(s)}{s.timeOfDay !== null ? ` · ${timeWord(s.timeOfDay)}` : ''}</small>
         </button>
       ))}
@@ -243,7 +277,11 @@ export function LookStudio({ initial, initialStep, initialScene, projectId }: {
       <div className="s10l-film">
         <h2>Script breakdown</h2>
         <span className="s10l-sub" data-testid="ls-breakdown-said">
-          The parser read {data.scenes.length} {data.scenes.length === 1 ? 'scene' : 'scenes'} from {data.script?.filename ?? 'the script'} — numbers, time of day and who is on screen are the script&rsquo;s own
+          {/* Said per script: a spec script prints no numbers, and its # marks are our count (sceneMark). The parser knows
+              who SPEAKS, not who is on screen (docs/parser-design.md §7), so that is what is claimed. */}
+          The parser read {data.scenes.length} {data.scenes.length === 1 ? 'scene' : 'scenes'} from {data.script?.filename ?? 'the script'} — {numbered
+            ? <>scene numbers, time of day and who speaks are the script&rsquo;s own</>
+            : <>time of day and who speaks are the script&rsquo;s own; it prints no scene numbers, so each # is our count</>}
         </span>
       </div>
       {data.scenes.map((s) => {
@@ -253,7 +291,7 @@ export function LookStudio({ initial, initialStep, initialScene, projectId }: {
         return (
           <div key={s.key} className="s10l-bx s10l-sc" data-testid="ls-scene" data-scene={s.key}>
             <div className={`s10l-no${s.number === null ? ' is-ours' : ''}`} title={s.number === null ? OUR_COUNT : undefined}
-              data-testid="ls-scene-number" aria-label={sceneName(s)}>{sceneMark(s)}</div>
+              data-testid="ls-scene-number" aria-label={sceneName(s, numbered)}>{sceneMark(s, numbered)}</div>
             <div>
               <div className="s10l-eyebrow">{s.slug}</div>
               {s.story.happens !== null ? <h3>{s.story.happens}</h3> : null}
@@ -288,6 +326,54 @@ export function LookStudio({ initial, initialStep, initialScene, projectId }: {
   );
 
   /* ── step 2: the prompt panel ── */
+  /**
+   * THE GARMENTS THE COSTUME'S LOOK LISTS, each drawn on its own: the costume page's garments and pictures, reached
+   * from the scene. Nothing here when the costume has no look yet; a garment entry naming several things is listed
+   * but drawn on the costume page, one at a time.
+   */
+  const wardrobe = (s: LsScene, c: LsCast): React.ReactElement | null => {
+    // The span's id, not the change key: the look and its pictures are stored under the span, and the route draws by it.
+    const costumeKey = c.costumeKey;
+    if (costumeKey === null || c.look.wardrobe.length === 0) return null;
+    const card = cardKey(s.key, c.characterId);
+    const note = garmentNote[card];
+    return (
+      <div className="s10l-wd" data-testid="ls-wardrobe" data-costume={costumeKey}>
+        <div className="s10l-eyebrow">Garments in this costume&rsquo;s look</div>
+        {imagesOff ? <FeatureOff feature="aiImages" /> : null}
+        <ul className="s10l-wd-list">
+          {c.look.wardrobe.map((g) => {
+            const item = g.item;
+            const name = item ?? g.label;
+            const nameId = garmentNameId(costumeKey, name);
+            const drawing = item !== null && garmentBusy === garmentKey(costumeKey, item);
+            const caption = g.picture === null ? null : garmentCaption(g.label, g.picture);
+            return (
+              <li key={name} className="s10l-wd-item" data-testid="ls-garment" data-item={item ?? ''}>
+                {g.picture === null || caption === null ? null : (
+                  <figure className="s10l-wd-fig" data-testid="ls-garment-picture" data-image={g.picture.id} data-model={g.picture.model}>
+                    <img src={`/api/images/${encodeURIComponent(g.picture.id)}`} alt={caption} loading="lazy" />
+                    <figcaption data-testid="ls-garment-caption">{caption}</figcaption>
+                  </figure>
+                )}
+                <span className="s10l-wd-name" id={nameId}>{g.label}</span>
+                {item === null ? (
+                  <small className="s10l-wd-why">Names more than one garment, so it is drawn one at a time on the costume page.</small>
+                ) : imagesOff || ro ? null : (
+                  <button type="button" className="s10l-btn is-w" data-testid="ls-garment-draw" aria-describedby={nameId}
+                    disabled={garmentBusy !== null} onClick={() => { void drawOne(card, costumeKey, item); }}>
+                    {drawing ? <><span className="s10l-spin" aria-hidden="true" /> {garmentAction(g.picture !== null, true)}</> : garmentAction(g.picture !== null, false)}
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        {note === undefined ? null : <p className="s10l-note s10l-wd-err" role="alert" data-testid="ls-garment-error">{note}</p>}
+      </div>
+    );
+  };
+
   const promptPanel = (s: LsScene, c: LsCast): React.ReactElement => {
     const list = promptsOf(data, s.key, c.characterId);
     const k = cardKey(s.key, c.characterId);
@@ -297,7 +383,7 @@ export function LookStudio({ initial, initialStep, initialScene, projectId }: {
           <div className="s10l-eyebrow">Prompt</div>
           <p>Build a prompt from this scene, this character and the garment reference.</p>
           <div className="s10l-refrow">
-            <span className="s10l-sw" aria-hidden="true">{c.look.colours.slice(0, 4).map((h) => <i key={h} style={{ background: h }} />)}</span>
+            <span className="s10l-sw" aria-hidden="true">{[...new Set(c.look.colours)].slice(0, 4).map((h) => <i key={h} style={{ background: h }} />)}</span>
             <span>Garment reference<br /><b>{c.look.label}</b></span>
           </div>
           <button type="button" className="s10l-btn" data-testid="ls-create-prompt" disabled={ro || busy[`mk:${k}`] === true} onClick={() => { void createPrompt(s.key, c.characterId); }}>
@@ -319,7 +405,7 @@ export function LookStudio({ initial, initialStep, initialScene, projectId }: {
             : state === 'edit' ? <span className="s10l-lk is-red">editing</span> : <span className="s10l-lk is-mut">review</span>}
           {p.edited ? <span className="s10l-lk is-mut">✎ edited</span> : null}
         </div>
-        <div className="s10l-ptabs" role="tablist" aria-label={`${c.name}'s looks in ${sceneName(s)}`}>
+        <div className="s10l-ptabs" role="tablist" aria-label={`${c.name}'s looks in ${sceneName(s, numbered)}`}>
           {list.map((q) => (
             <button key={q.id} type="button" role="tab" aria-selected={q.id === p.id} className={q.id === p.id ? 'is-on' : ''}
               data-testid="ls-look-tab" data-look={q.lookNumber} onClick={() => setActive((a) => ({ ...a, [k]: q.id }))}>
@@ -387,7 +473,7 @@ export function LookStudio({ initial, initialStep, initialScene, projectId }: {
       </div>
       {readTab === 'scene' ? (
         <div className="s10l-scr" data-testid="ls-excerpt">
-          <div className="s10l-sl">{sceneMark(s)}&nbsp;&nbsp;{s.slug}</div>
+          <div className="s10l-sl">{sceneMark(s, numbered)}&nbsp;&nbsp;{s.slug}</div>
           {s.excerpt.length === 0 ? <div className="s10l-ac">This scene has no body text.</div> : s.excerpt.map((e, i) => (
             // The script repeats itself by design, so a line is keyed by where it sits in this fixed excerpt.
             <div key={`${i}-${e.type}`} className={e.type === 'character' ? 's10l-cue' : e.type === 'dialogue' ? 's10l-dl' : e.type === 'parenthetical' ? 's10l-pa' : 's10l-ac'}>{e.text}</div>
@@ -448,7 +534,7 @@ export function LookStudio({ initial, initialStep, initialScene, projectId }: {
                     <div className="s10l-lkn">{dots(c.look.colours)}{c.look.label}</div>
                   </div>
                   <div>
-                    <div className="s10l-eyebrow" style={{ marginBottom: 8 }}>Costume brief · {sceneName(s)}</div>
+                    <div className="s10l-eyebrow" style={{ marginBottom: 8 }}>Costume brief · {sceneName(s, numbered)}</div>
                     {CATEGORIES.map(([key, word]) => (
                       <div key={key} className="s10l-bl" data-testid="ls-brief-row" data-category={key}>
                         <span className="s10l-ct2"><i className="s10l-d" />{word}</span>
@@ -462,6 +548,7 @@ export function LookStudio({ initial, initialStep, initialScene, projectId }: {
                     {c.look.garments.length > 0 ? (
                       <p className="s10l-note" data-testid="ls-analysis-garments">The scene&rsquo;s analysis names: {c.look.garments.join(', ')}</p>
                     ) : null}
+                    {wardrobe(s, c)}
                     {c.look.costumeId === null ? (
                       <p className="s10l-note">No costume brief for this look yet — <a href={hrefFor('character', c.characterId)}>write it on {c.name}&rsquo;s page</a>.</p>
                     ) : null}
@@ -538,7 +625,7 @@ export function LookStudio({ initial, initialStep, initialScene, projectId }: {
         <div className="s10l-imw">
           <div className="s10l-im">
             <span className="s10l-tag" data-testid="ls-look-tag">
-              {cur.triedOn ? <span className="s10l-lbx">{sceneMark(s)} · {c.name} · LOOK<em>BOX</em></span> : `${c.name} · Look ${n}`}
+              {cur.triedOn ? <span className="s10l-lbx">{sceneMark(s, numbered)} · {c.name} · LOOK<em>BOX</em></span> : `${c.name} · Look ${n}`}
             </span>
             <button type="button" className={`s10l-lbt${open ? ' is-on' : ''}`} data-testid="ls-box-toggle" disabled={boxes.length === 0}
               title={boxes.length === 0 ? 'Make a Virtual try-on first' : undefined} aria-expanded={open}
@@ -571,7 +658,7 @@ export function LookStudio({ initial, initialStep, initialScene, projectId }: {
           ) : null}
         </div>
         <div className="s10l-row">
-          <div><b>{c.name}</b><small>{sceneName(s)} · {c.look.label} · Look {n}</small></div>
+          <div><b>{c.name}</b><small>{sceneName(s, numbered)} · {c.look.label} · Look {n}</small></div>
           <button type="button" className={`s10l-ck${selected[k] === true ? ' is-on' : ''}`} data-testid="ls-select" aria-pressed={selected[k] === true}
             aria-label={`Select ${c.name}'s Look ${n} for the mood board`} onClick={() => setSelected((x) => ({ ...x, [k]: x[k] !== true }))}>✓</button>
         </div>
@@ -674,10 +761,10 @@ export function LookStudio({ initial, initialStep, initialScene, projectId }: {
                   return (
                     <div key={item.id} className="s10l-bx s10l-look" data-testid="ls-folder-item" data-variant={item.variant}>
                       <div className="s10l-im">
-                        <span className="s10l-tag">{item.variant === 'box' ? <span className="s10l-lbx">{s === undefined ? '' : `${sceneMark(s)} · `}{name} · LOOK<em>BOX</em></span> : `Look ${item.lookNumber}`}</span>
+                        <span className="s10l-tag">{item.variant === 'box' ? <span className="s10l-lbx">{s === undefined ? '' : `${sceneMark(s, numbered)} · `}{name} · LOOK<em>BOX</em></span> : `Look ${item.lookNumber}`}</span>
                         <div style={{ position: 'absolute', inset: 0 }}>{visual(r, `${name}, Look ${item.lookNumber}`)}</div>
                       </div>
-                      <div className="s10l-row"><div><b>{name}</b><small>{s === undefined ? 'Not in this draft' : sceneName(s)} · Look {item.lookNumber}</small></div></div>
+                      <div className="s10l-row"><div><b>{name}</b><small>{s === undefined ? 'Not in this draft' : sceneName(s, numbered)} · Look {item.lookNumber}</small></div></div>
                       <div className="s10l-acts"><span className="s10l-sp" />
                         <button type="button" className="s10l-btn is-w" onClick={() => setModal({ kind: 'share', items: [shareOf(s, item.characterId, x.prompt, r)] })}>↗ Share</button>
                       </div>
@@ -706,7 +793,7 @@ export function LookStudio({ initial, initialStep, initialScene, projectId }: {
           const name = s?.cast.find((c) => c.characterId === p.characterId)?.name ?? data.characters.find((c) => c.id === p.characterId)?.name ?? '';
           return (
             <div key={p.id} className="s10l-pl" data-testid="ls-library-row" data-prompt={p.id}>
-              <b>{s === undefined ? 'A scene no longer in this draft' : sceneName(s)} · {name} · Look {p.lookNumber}</b>
+              <b>{s === undefined ? 'A scene no longer in this draft' : sceneName(s, numbered)} · {name} · Look {p.lookNumber}</b>
               <small>{s === undefined ? '' : `${placeOf(s)} · `}{p.render === null ? 'not generated yet' : 'look generated'}</small>
               <p>{p.body}</p>
               <div style={{ display: 'flex', gap: 6 }}>

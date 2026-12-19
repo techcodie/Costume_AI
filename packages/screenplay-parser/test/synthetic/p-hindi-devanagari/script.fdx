@@ -1,0 +1,225 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<FinalDraft DocumentType="Script" Template="No" Version="5">
+
+  <Content>
+
+    <Paragraph Type="Scene Heading">
+      <Text>दृश्य 1 – अंदर – मीना का घर, सिलाई का कमरा – दिन</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>सुपर: चंदनपुर, मार्च 2009</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>कपड़ों से भरा एक छोटा कमरा। खिड़की के पास काली पैडल वाली सिलाई मशीन, छपी हुई चादर के नीचे लोहे का संदूक। मीना (45), हल्की हरी सूती साड़ी में, पल्लू कमर में खोंसे, लाल बनारसी रेशम को बाँह से नाप रही है।</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>उसकी भतीजी मोना (19), नीली चेक वाले कॉलेज के सलवार-कमीज़ और सफ़ेद दुपट्टे में, ज़मीन पर बैठी गोटे की लेस छाँट रही है।</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>मीना</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>नौ गज़ पूरे हैं। रीना के लहँगे में एक धागा भी कम नहीं पड़ना चाहिए।</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>मोना</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(हँसते हुए)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>मौसी, आप हर बार यही कहती हो।</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>मीना</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>और हर बार सच कहती हूँ।</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>दृश्य 2 – बाहर – मीना का घर, आँगन – दिन</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>आँगन में तुलसी का पौधा और धूप में सूखती साड़ियों की रस्सी। दुल्हन रीना (22), पीले हल्दी वाले कुर्ते और पुरानी रबर की चप्पलों में, गीला दुपट्टा रस्सी पर डाल रही है।</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>रीना</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>मौसी, मुझे भारी लहँगा नहीं चाहिए। मैं उसमें चल भी नहीं पाऊँगी।</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>मीना</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>शादी में चलना नहीं होता, बेटा। बैठना होता है।</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>रानी (O.S.)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>और रोना होता है!</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>मीना और रीना दोनों हँस पड़ती हैं।</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>दृश्य 3 – अंदर – रानी का बरामदा – शाम</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>रानी (60), जिसे सब बुआ कहते हैं, सफ़ेद चिकन कुर्ते और क्रीम पेटीकोट में, कंधों पर सरसों के रंग की ऊनी शॉल, चारपाई पर बैठी मटर छील रही है।</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>रानी</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>मेरे पास मेरी माँ का घाघरा है। सौ साल पुराना। असली ज़री।</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>रीना</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>बुआ, सौ साल पुराना कपड़ा तो छूते ही फट जाएगा।</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>मोना</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>फटेगा नहीं। मौसी उसे नया बना देंगी।</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>रानी</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(मुस्कुराते हुए)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>देखा? ये लड़की समझदार है।</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>दृश्य 4 – बाहर – चंदनपुर कपड़ा बाज़ार – दिन</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>धारीदार तिरपालों के नीचे कपड़े की दुकानों की गली। दूल्हे की बहन किरण (25), गुलाबी अनारकली और बड़े चाँदी के झुमकों में, बालों में चश्मा चढ़ाए, दोनों बाँहों पर थैले लटकाए एक साड़ी की दुकान के बाहर खड़ी है।</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>किरण</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>हमारी तरफ़ से लहँगा मरून होगा। माँ ने कहा है।</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>मोना</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>पर दुल्हन लाल पहनेगी। ये तय हो चुका है।</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>मीना</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>मरून और लाल, दोनों। चुन्नी मरून, लहँगा लाल। झगड़ा ख़त्म।</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>किरण</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(चश्मा नीचे करते हुए)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>आप तो जादूगर हैं, आंटी।</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>दृश्य 5 – अंदर – मीना का घर, सिलाई का कमरा – रात</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>एक अकेला बल्ब। लाल लहँगा संदूक पर फैला है, मरून चुन्नी उसकी कमर पर पिन की हुई। मीना, अब साड़ी पर स्वेटर डाले, हाथ से ज़री टाँक रही है। उसका फ़ोन एक वॉइस नोट के साथ बजता है।</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>किरण (V.O.)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>आंटी, माँ पूछ रही हैं, ब्लाउज़ की बाँहें लंबी होंगी या छोटी?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>मोना</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(नींद में, दरवाज़े से)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>छोटी। सब छोटी पहनते हैं।</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>मीना</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>लंबी। सर्दी की शादी है।</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>दृश्य 6 – अंदर – शादी हॉल, दुल्हन का कमरा – रात</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>आईने, गेंदे के फूल और रिश्तेदारों की भीड़। रीना तैयार लाल लहँगे में बैठी है, सिर पर मरून चुन्नी, कलाइयों से सोने के कलीरे लटकते हुए। रानी उसकी नथ ठीक कर रही है। किरण, अब फ़िरोज़ी साड़ी में, फ़ोन से तस्वीरें ले रही है। मोना, माँगे हुए बैंगनी लहँगे में, सेफ़्टी पिन थामे खड़ी है।</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>रीना</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>मौसी, ये तो बिलकुल भारी नहीं है।</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>रानी</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>भारी तो आँसू होते हैं। कपड़ा नहीं।</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>किरण</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>एक फ़ोटो! सब एक साथ!</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>मीना</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>रुको। चुन्नी का कोना।</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>मोना</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(पिन देते हुए)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>ये लीजिए, मौसी।</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>दृश्य 7 – बाहर – शादी हॉल, मंडप – रात</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>रोशनी की लड़ियों के नीचे मंडप। रीना आग की ओर चलती है, लाल लहँगा लहराता हुआ, उसके घेर पर रानी की माँ के घाघरे का पुराना ज़री बॉर्डर टँका है जो रोशनी में चमकता है।</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>रानी</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(धीरे से)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>देखो। सौ साल बाद भी चमक रहा है।</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>रीना</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(मुड़कर, मुस्कुराते हुए)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>आपकी माँ का आशीर्वाद है, बुआ।</Text>
+    </Paragraph>
+
+  </Content>
+
+</FinalDraft>

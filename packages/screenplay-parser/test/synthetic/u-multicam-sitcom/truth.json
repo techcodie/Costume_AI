@@ -1,0 +1,15 @@
+{
+  "id": "u-multicam-sitcom",
+  "kind": "multi-camera sitcom episode (US layout)",
+  "screenplay": true,
+  "formats": ["fdx","pdf","txt"],
+  "notes": "ALTERATIONS, \"The Lehenga Situation\": one episode of an invented multi-camera sitcom in the US multi-camera layout (our reading of the common convention, not any one show's): COLD OPEN, ACT ONE, END OF ACT ONE, TAG, centred and underlined; every scene on a NEW PAGE under a centred, underlined `SCENE B` line — the letter is the scene's printed number (README: a `SCENE n` keyword line above the heading carries its number); the slugline underlined, with a day marker `(DAY 1)` / `(NIGHT 1)` that is part of the slug as printed; the scene's cast in brackets on the line under the heading, `(MEERA, RAVI, DADI)` — a list, not a parenthetical and not a cue; ALL ACTION IN CAPITALS, including character names; dialogue DOUBLE-SPACED (a blank line after every dialogue line); a page number top right with the scene letter `(B)` under it; (MORE) / (CONT'D) where a speech crosses a page. DADI (from off) is cued with a parenthetical, not an extension. The fdx declares the same elements (act and scene lines and the cast line as Action).",
+  "scenes": [
+    {"heading":"INT. SHARMA FLAT - LIVING ROOM - MORNING (DAY 1)","number":"A","speakers":["RAVI","MEERA","DADI"],"omitted":false},
+    {"heading":"INT. SHARMA FLAT - KITCHEN - CONTINUOUS (DAY 1)","number":"B","speakers":["RAVI","MEERA","DADI"],"omitted":false},
+    {"heading":"INT. STITCH IN TIME PAMIBOVI - DAY (DAY 1)","number":"C","speakers":["BUNTY","MEERA"],"omitted":false},
+    {"heading":"INT. SHARMA FLAT - LIVING ROOM - NIGHT (NIGHT 1)","number":"D","speakers":["DADI","RAVI","MEERA"],"omitted":false},
+    {"heading":"EXT. SHARMA FLAT - BALCONY - NIGHT (NIGHT 1)","number":"E","speakers":["RAVI","MEERA"],"omitted":false}
+  ],
+  "characters": ["RAVI","MEERA","DADI","BUNTY"]
+}

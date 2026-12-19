@@ -1,0 +1,15 @@
+{
+  "id": "i-ad-screenplay",
+  "kind": "45-second commercial (TVC), screenplay format",
+  "screenplay": true,
+  "formats": ["fountain","fdx","pdf","txt"],
+  "notes": "A 45-second ad in screenplay format, the same film as i-ad-av. Five short scenes, no scene numbers. Traps: (1) NANI (V.O.) in scene 1 is on screen while her voice-over plays — a cued speaker. (2) Scene 2 is a FLASHBACK (1971) with no dialogue: YOUNG NANA and YOUNG NANI are seen in period wedding clothes and are not speakers. (3) The last scene has an end card NOORBAGH LOOMS centred at the cue margin with nothing spoken under it (on-screen text, not a person) and ANNOUNCER (V.O.), a voice that is never seen. (4) Hinglish dialogue. (5) VOBIM is seen in scene 5 and never speaks.",
+  "scenes": [
+    {"heading":"EXT. CHAWL BALCONY - DAWN","number":null,"speakers":["NANI"],"omitted":false,"trap":"A V.O. from a character who IS on screen: speaking, and physically present in the shot."},
+    {"heading":"INT. CHAWL ROOM - NIGHT - FLASHBACK (1971)","number":null,"speakers":[],"omitted":false,"trap":"A flashback scene with no dialogue: two silent people in period wedding clothes. A costume designer needs both; a speaking-cast list has neither."},
+    {"heading":"INT. CHAWL ROOM - DAY","number":null,"speakers":["KIFUKI","NANI"],"omitted":false},
+    {"heading":"INT. MASTERJI'S TAILORING SHOP - DAY","number":null,"speakers":["MASTERJI"],"omitted":false},
+    {"heading":"EXT. WEDDING LAWN - NIGHT","number":null,"speakers":["ANNOUNCER"],"omitted":false,"trap":"An announcer voice-over who is never seen, and an on-screen end card in caps at the cue margin."}
+  ],
+  "characters": ["NANI","KIFUKI","MASTERJI","ANNOUNCER"]
+}

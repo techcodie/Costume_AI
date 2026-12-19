@@ -24,6 +24,23 @@ export const MAX_FILES = 20;
 export const MAX_MATS = 60;
 export const MAX_LOG = 120;
 
+/**
+ * The most characters kept of each piece of words (by code point; `words` cuts the rest). The page gives each field
+ * the same maxLength from its own copy, contract.ts LAW_TEXT_MAX, which a unit test holds to this one: a field
+ * that took more than is kept would say "Saved" and lose its tail on the next read. Every `words` call below names
+ * its limit from here, never a bare number.
+ */
+export const TEXT_MAX = {
+  matter: { name: 200, event: 200, notes: 4000 },
+  file: { name: 200, type: 100 },
+  dossier: { title: 200, applicant: 200, creators: 400, venue: 200, volume: 40, story: 4000, novel: 4000, wearer: 400, tools: 1000, team: 1000 },
+  hours: 12,
+  caption: 300,
+  material: { m: 200, s: 200, q: 60, c: 60 },
+  logLine: 1000,
+  letter: { me: 200, them: 200, product: 300, url: 500, regno: 100, days: 4 },
+} as const;
+
 export interface MatterFile { n: string; type: string; size: number; sha: string | null; w: number | null; h: number | null }
 export interface Matter { id: string; name: string; date: string; event: string; notes: string; files: MatterFile[] }
 export interface DossierView { sha: string; w: number; h: number; label: string; cap: string }
@@ -112,10 +129,16 @@ export function readMatter(raw: unknown): { matter: Matter; shas: string[] } | {
     if (sha === false) return { error: PICTURE_NOT_HERE };
     if (sha !== null) shas.push(sha);
     const size = typeof r['size'] === 'number' && Number.isSafeInteger(r['size']) && r['size'] >= 0 ? r['size'] : 0;
-    files.push({ n: words(r['n'], 200), type: words(r['type'], 100), size, sha, w: sha === null ? null : side(r['w']), h: sha === null ? null : side(r['h']) });
+    files.push({
+      n: words(r['n'], TEXT_MAX.file.name), type: words(r['type'], TEXT_MAX.file.type), size, sha,
+      w: sha === null ? null : side(r['w']), h: sha === null ? null : side(r['h']),
+    });
   }
   return {
-    matter: { id, name: words(m['name'], 200), date: day(m['date']), event: words(m['event'], 200), notes: words(m['notes'], 4000), files },
+    matter: {
+      id, name: words(m['name'], TEXT_MAX.matter.name), date: day(m['date']), event: words(m['event'], TEXT_MAX.matter.event),
+      notes: words(m['notes'], TEXT_MAX.matter.notes), files,
+    },
     shas,
   };
 }
@@ -133,31 +156,39 @@ export function readDossier(raw: unknown): ReadDossier {
     if (sha === false || sha === null) return { error: PICTURE_NOT_HERE };
     shas.push(sha);
     const label = typeof r['label'] === 'string' && VIEW_LABELS.includes(r['label']) ? r['label'] : 'Reference';
-    views.push({ sha, w: side(r['w']) ?? 0, h: side(r['h']) ?? 0, label, cap: words(r['cap'], 300) });
+    views.push({ sha, w: side(r['w']) ?? 0, h: side(r['h']) ?? 0, label, cap: words(r['cap'], TEXT_MAX.caption) });
   }
   const hoursIn = record(d['hours']);
-  const hours = Object.fromEntries(HOUR_PHASES.map((p) => [p, words(hoursIn[p], 12)])) as Record<HourPhase, string>;
+  const hours = Object.fromEntries(HOUR_PHASES.map((p) => [p, words(hoursIn[p], TEXT_MAX.hours)])) as Record<HourPhase, string>;
   const mats = items(d['mats'], MAX_MATS).map((x) => {
     const r = record(x);
-    return { m: words(r['m'], 200), s: words(r['s'], 200), q: words(r['q'], 60), c: words(r['c'], 60) };
+    return {
+      m: words(r['m'], TEXT_MAX.material.m), s: words(r['s'], TEXT_MAX.material.s),
+      q: words(r['q'], TEXT_MAX.material.q), c: words(r['c'], TEXT_MAX.material.c),
+    };
   });
   const log = items(d['log'], MAX_LOG).map((x) => {
     const r = record(x);
-    return { d: day(r['d']), t: words(r['t'], 1000) };
+    return { d: day(r['d']), t: words(r['t'], TEXT_MAX.logLine) };
   });
   const article = typeof d['article'] === 'string' && ARTICLES.includes(d['article']) ? d['article'] : "Women's garment";
   const cls = typeof d['cls'] === 'string' && /^\d{2}$/.test(d['cls']) ? d['cls'] : '02';
   return {
     dossier: {
       matter: matter.matter,
-      title: words(d['title'], 200), applicant: words(d['applicant'], 200), creators: words(d['creators'], 400), article, cls,
-      started: day(d['started']), completed: day(d['completed']), disclosed: day(d['disclosed']),
-      venue: words(d['venue'], 200), volume: words(d['volume'], 40), logo: d['logo'] === true,
-      views, story: words(d['story'], 4000), novel: words(d['novel'], 4000), wearer: words(d['wearer'], 400),
+      title: words(d['title'], TEXT_MAX.dossier.title),
+      applicant: words(d['applicant'], TEXT_MAX.dossier.applicant),
+      creators: words(d['creators'], TEXT_MAX.dossier.creators),
+      article, cls, started: day(d['started']), completed: day(d['completed']), disclosed: day(d['disclosed']),
+      venue: words(d['venue'], TEXT_MAX.dossier.venue), volume: words(d['volume'], TEXT_MAX.dossier.volume), logo: d['logo'] === true,
+      views,
+      story: words(d['story'], TEXT_MAX.dossier.story),
+      novel: words(d['novel'], TEXT_MAX.dossier.novel),
+      wearer: words(d['wearer'], TEXT_MAX.dossier.wearer),
       hours,
       // Sir's page keeps one row to type into: removing the last material or log line leaves a blank one.
       mats: mats.length > 0 ? mats : [{ m: '', s: '', q: '', c: '' }],
-      tools: words(d['tools'], 1000), team: words(d['team'], 1000),
+      tools: words(d['tools'], TEXT_MAX.dossier.tools), team: words(d['team'], TEXT_MAX.dossier.team),
       log: log.length > 0 ? log : [{ d: '', t: '' }],
     },
     shas,
@@ -180,8 +211,10 @@ export function readLetter(raw: unknown): Letter {
   const l = record(raw);
   const right = typeof l['right'] === 'string' && (LETTER_RIGHTS as readonly string[]).includes(l['right']) ? l['right'] as LetterRight : 'cp';
   return {
-    me: words(l['me'], 200), them: words(l['them'], 200), product: words(l['product'], 300), url: words(l['url'], 500),
-    right, regno: words(l['regno'], 100), created: day(l['created']), first: day(l['first']), days: words(l['days'], 4),
+    me: words(l['me'], TEXT_MAX.letter.me), them: words(l['them'], TEXT_MAX.letter.them),
+    product: words(l['product'], TEXT_MAX.letter.product), url: words(l['url'], TEXT_MAX.letter.url), right,
+    regno: words(l['regno'], TEXT_MAX.letter.regno), created: day(l['created']), first: day(l['first']),
+    days: words(l['days'], TEXT_MAX.letter.days),
   };
 }
 

@@ -27,14 +27,14 @@
  * parses, matches, counts — and writes nothing. Same bytes, same code path, no
  * transaction that changes anything.
  */
-import { parseScreenplay, PARSER_VERSION, type Scene } from '@costume/screenplay-parser';
+import { PARSER_VERSION, type Scene } from '@costume/screenplay-parser';
 
 import { applyOperations } from './breakdown/apply.js';
 import { orphanedOperations, type OrphanedOperation } from './breakdown/orphans.js';
 import { readLog } from './breakdown/store.js';
 import type { MergeableScene } from './breakdown/types.js';
 import type { OrgTx } from './org-context.js';
-import { MAX_PAGES } from './persist.js';
+import { parseWithinCeiling } from './persist.js';
 import { matchScenes } from './reparse.js';
 
 /**
@@ -147,11 +147,9 @@ export async function previewReparse(
     from scenes where script_id = ${input.scriptId}::uuid
     order by order_key asc`;
 
-  const result = await parseScreenplay(input.bytes, {
-    diagnostics: false,
-    maxPages: MAX_PAGES,
-    ...(input.password === undefined ? {} : { password: input.password }),
-  });
+  // Through the same door and the same ceiling as the upload: a Word script re-parses as it first parsed, and past
+  // MAX_PAGES it is refused, never cut to its first pages.
+  const result = await parseWithinCeiling(input.bytes, { password: input.password });
 
   const matches = matchScenes(existing, result.scenes);
   const tally = { byFingerprint: 0, bySlug: 0, byPosition: 0, unmatched: 0 };

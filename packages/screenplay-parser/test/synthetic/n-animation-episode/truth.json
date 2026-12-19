@@ -1,0 +1,18 @@
+{
+  "id": "n-animation-episode",
+  "kind": "animated series episode, screenplay format",
+  "screenplay": true,
+  "formats": ["fountain","fdx","pdf","txt"],
+  "notes": "An animated episode: eight scenes, action-heavy, sound effects in capitals on lines of their own (WHEEEEEEEE!, KRA-KOOOOM!, WHOOOOOSH!, SPLAT.), sometimes immediately followed by more action with no blank line. Two talking OBJECTS are full characters: KETLI (a kettle) and CHHATRI (an umbrella); their model sheets are their costume. Traps: (1) CHHATRI (O.S.) speaks from inside the umbrella stand before he is seen. (2) a joint cue `CHHOTU AND CHHATRI` — two people speak one line. The truth lists them as two speakers, CHHOTU then CHHATRI where the joint cue is (neither speaks earlier in that scene), and never the cue itself: it is not a person, and a costume list built on it would invent one. The split is knowable because each of them also speaks alone in this script (README, `Speakers are people`). This trap first listed the cue as printed; that was changed by decision, not to match the parser. (3) a crowd cue KIDS and an unseen PARADE ANNOUNCER (V.O.). (4) the villain BADAL-BHOOT has a hyphenated name. (5) KETLI has one speech that is a parenthetical plus a sound. (6) `EXT. GALI - LATER` is a real heading with LATER as its time — a new scene. (7) IRIS OUT. as the final transition.",
+  "scenes": [
+    {"heading":"INT. DADI'S KITCHEN - MORNING","number":null,"speakers":["KETLI","CHHOTU"],"omitted":false,"trap":"A talking kettle. An all-caps sound effect on its own line, immediately followed by an action line with no blank between."},
+    {"heading":"INT. DADI'S HOUSE - HALLWAY - CONTINUOUS","number":null,"speakers":["CHHATRI","CHHOTU"],"omitted":false,"trap":"The second talking object speaks first from INSIDE a stand — (O.S.) — and then on screen."},
+    {"heading":"INT. DADI'S HOUSE - FRONT ROOM - CONTINUOUS","number":null,"speakers":["DADI","CHHOTU","CHHATRI","KETLI"],"omitted":false,"trap":"A joint cue: two characters speak one line together, typed as one cue. Two people speak; neither is called CHHOTU AND CHHATRI."},
+    {"heading":"EXT. GALI - DAY","number":null,"speakers":["PARADE ANNOUNCER","KIDS"],"omitted":false,"trap":"A crowd cue (`KIDS`) and a loudspeaker announcer who is never seen. Sound effects in capitals inside the action."},
+    {"heading":"EXT. SKY ABOVE THE GALI - CONTINUOUS","number":null,"speakers":["BADAL-BHOOT"],"omitted":false,"trap":"The villain is a cloud with a hyphenated name. Heavy action, one short line of dialogue."},
+    {"heading":"EXT. ROOFTOPS - DAY","number":null,"speakers":["CHHOTU","CHHATRI","KETLI"],"omitted":false,"trap":"The talking object is now a vehicle: action-heavy, short lines, a parenthetical carrying the only spoken line of a beat."},
+    {"heading":"EXT. LAST ROOFTOP - DAY","number":null,"speakers":["CHHOTU","BADAL-BHOOT","KETLI","CHHATRI"],"omitted":false,"trap":"The same characters, a new heading on a nearly identical location. An all-caps sound effect immediately before dialogue."},
+    {"heading":"EXT. GALI - LATER","number":null,"speakers":["PARADE ANNOUNCER","BADAL-BHOOT","CHHATRI"],"omitted":false,"trap":"A return to the lane with `LATER` as the time: a new scene by heading, though LATER on its own line would not be."}
+  ],
+  "characters": ["KETLI","CHHOTU","CHHATRI","DADI","PARADE ANNOUNCER","KIDS","BADAL-BHOOT"]
+}

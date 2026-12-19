@@ -1,0 +1,18 @@
+{
+  "id": "m-reality-fashion-show",
+  "kind": "reality competition show episode (fashion), segmented shooting script",
+  "screenplay": true,
+  "formats": ["fountain","fdx","pdf","txt"],
+  "notes": "One episode of a fashion-competition show in eight SEGMENTS. Each segment is headed by an all-caps line at the action margin, `SEGMENT N - TITLE (mm:ss - mm:ss)`, directly followed by a screenplay slugline; the segment line is a label, not a scene and not a cue. Traps: (1) hosts cued with their role in brackets, `SABI (HOST)` — the person is SABI. (2) confessionals cued `NAME (ITC)`. (3) titled cues JUDGE NAVROZE, JUDGE ANAHITA, and a two-word name VUKUP SETHNA. (4) a group cue CONTESTANTS. (5) `INT. WORKROOM - DAY` three times, twice back to back; `INT. MAIN STAGE - RAMP - NIGHT` twice. (6) LOWER THIRD:, GFX:, SFX:, MUSIC: lines in the action. (7) THE RAMP WALK (segment 6): six LOOK lines in capitals (`LOOK 1 - VEVOSE.`) each immediately followed by a description with no blank line between — the most costume-dense minute of the episode, six MODELS in six outfits, and only the host speaks. Silent but costumed throughout: contestants who do not speak in a scene, the BRIDE-TO-BE, the MODELS, the JUDGES on the ramp.",
+  "scenes": [
+    {"heading":"INT. WORKROOM - DAY","number":null,"speakers":["VEVOSE","PREETO"],"omitted":false,"trap":"A SEGMENT header with a running time sits one blank line above the heading, all caps at the action margin. It labels the segment; it is not a scene and not a cue."},
+    {"heading":"EXT. HAVELI COURTYARD - DAY","number":null,"speakers":["SABI","DEEPA","VEVOSE"],"omitted":false,"trap":"The host cue carries her role in brackets — `SABI (HOST)` — which is not a standard extension. The person is SABI."},
+    {"heading":"INT. WORKROOM - DAY","number":null,"speakers":["SIAMI","FARHAN","DEEPA"],"omitted":false,"trap":"The same heading as segment 1. A second visit to a location is a second scene, not a continuation of the first."},
+    {"heading":"INT. WORKROOM - DAY","number":null,"speakers":["VUKUP SETHNA","FARHAN","VEVOSE","DEEPA"],"omitted":false,"trap":"The mentor's cue is a full name; his role is in the action line, not the cue. Same heading again, immediately after the previous scene: a time jump, still a new scene because a new heading was written."},
+    {"heading":"INT. CONFESSIONAL BOOTH - DAY","number":null,"speakers":["ARUNA"],"omitted":false,"trap":"A confessional segment: one person, (ITC) on every cue, and a lower third naming her that is NOT a cue."},
+    {"heading":"INT. MAIN STAGE - RAMP - NIGHT","number":null,"speakers":["SABI"],"omitted":false,"trap":"The ramp walk: six MODELS in six finished outfits, the most costume-dense minute of the episode, and nobody on the ramp speaks. Each walk is an all-caps action line that names the designer."},
+    {"heading":"INT. MAIN STAGE - JUDGES DESK - NIGHT","number":null,"speakers":["JUDGE NAVROZE","DEEPA","JUDGE ANAHITA","ARUNA","CONTESTANTS"],"omitted":false,"trap":"Judges cued with a title (`JUDGE NAVROZE`), a group cue (`CONTESTANTS`), and a split between the two judges who talk over each other."},
+    {"heading":"INT. MAIN STAGE - RAMP - NIGHT","number":null,"speakers":["SABI","FARHAN"],"omitted":false,"trap":"A repeat of the ramp heading for the elimination, after a different scene."}
+  ],
+  "characters": ["VEVOSE","PREETO","SABI","DEEPA","SIAMI","FARHAN","VUKUP SETHNA","ARUNA","JUDGE NAVROZE","JUDGE ANAHITA","CONTESTANTS"]
+}

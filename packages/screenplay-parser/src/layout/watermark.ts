@@ -196,8 +196,12 @@ export function removeWatermarks(
 ): PositionedItem[] {
   const { kept, removed } = partitionWatermarks(items);
   if (removed.length > 0 && onWarning) {
+    // Each sample is DOCUMENT TEXT — a production's name, a recipient's name
+    // on an "Issued to" line — so each is double-quoted, the one form the
+    // redactor's quoted() destroys. Unquoted, --redact printed it in clear.
     const sample = [...new Set(removed.map((r) => r.text.trim()).filter(Boolean))]
       .slice(0, 3)
+      .map((text) => `"${text.replace(/"/g, "'")}"`)
       .join(', ');
     onWarning({
       code: 'watermark_detected',

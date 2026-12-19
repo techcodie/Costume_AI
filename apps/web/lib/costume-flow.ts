@@ -34,6 +34,7 @@ import {
   appearancesIn, charactersOf, sceneLabel, type CostumeFacts,
 } from './character-script';
 import { startedBy } from './costume-rules';
+import { printsSceneNumbers } from './scene-frame';
 
 /**
  * A heading's time, as light. The parser normalises a heading's time to one of
@@ -205,9 +206,10 @@ export function costumeFlow(
   /** Costume span key -> the rule that started it. Null when it could not be read. */
   rules: Readonly<Record<string, string>> | null,
 ): CostumeFlowModel {
+  const numbered = printsSceneNumbers(scenes);
   const columns: FlowColumn[] = scenes.map((scene) => ({
     sceneId: scene.id,
-    label: sceneLabel(scene),
+    label: sceneLabel(scene, numbered),
     slug: scene.slug,
     timeOfDay: scene.timeOfDay,
     light: lightOf(scene.timeOfDay),

@@ -1,0 +1,15 @@
+{
+  "id": "zf-malayalam-dialogue",
+  "kind": "Malayalam drama: English sluglines and action, Malayalam cues and dialogue",
+  "screenplay": true,
+  "formats": ["fountain","fdx","pdf","txt"],
+  "notes": "CHUTTI, five scenes in an invented Kathakali green room and temple ground. English sluglines and action; cues and dialogue in the language's own script, which has no capitals, so only the margin says a line is a cue. The Fountain file forces each such cue with `@`, as the Fountain spec requires. The PDF sets lines in that script in the macOS Sangam MN face at the screenplay columns, everything else in Courier. NAME TRAP: ലീല (LEELA, the costume mistress) and ലാലു (LALU, the young actor) differ only by vowel signs and speak in the same scenes. Malayalam pre-base vowel signs (െ േ ൈ, as in ചേച്ചി) come out of the PDF text layer before their consonant. Scene 4 repeats scene 1's heading. A Malayalam cue with a Latin extension: ലീല (O.S.), scene 4.",
+  "scenes": [
+    {"heading":"INT. KALIYARANGU - GREEN ROOM - NIGHT","number":null,"speakers":["ലീല","ലാലു","ഉണ്ണി"],"omitted":false,"trap":"LEELA and LALU in one scene: two people, one string once each vowel sign is removed or turned into a space."},
+    {"heading":"INT. LEELA'S HOUSE - VERANDAH - DAY","number":null,"speakers":["ശാരദ","ലീല"],"omitted":false},
+    {"heading":"EXT. TEMPLE GROUND - EVENING","number":null,"speakers":["ഉണ്ണി","ശാരദ","ലാലു"],"omitted":false},
+    {"heading":"INT. KALIYARANGU - GREEN ROOM - NIGHT","number":null,"speakers":["ലാലു","ലീല","ഉണ്ണി"],"omitted":false,"trap":"The heading of scene 1 again; a Malayalam cue with a Latin extension: ലീല (O.S.)."},
+    {"heading":"EXT. TEMPLE GROUND - DAWN","number":null,"speakers":["ലീല","ശാരദ","ലാലു","ഉണ്ണി"],"omitted":false}
+  ],
+  "characters": ["ലീല","ലാലു","ഉണ്ണി","ശാരദ"]
+}

@@ -164,7 +164,9 @@ test('J.1 script to screen: from a new production to the actual cost, by clickin
   await expect(page.getByTestId('costume-item')).toHaveCount(1);
   await page.getByTestId('costume-name').fill('');
   await page.getByTestId('costume-name').pressSequentially('Harbour coat');
-  await page.getByTestId('costume-scene').selectOption(anchor.id);
+  /* The editor's scene options are valued on the scene KEY a costume stores,
+     not the row uuid (lib/costume-scene.ts). */
+  await page.getByTestId('costume-scene').selectOption(anchor.key);
   await page.getByTestId('slot-top').pressSequentially('Linen shirt');
   await page.getByTestId('slot-bottom').pressSequentially('Wool trousers');
   await expect(page.getByTestId('costume-preview')).toContainText('Linen shirt');

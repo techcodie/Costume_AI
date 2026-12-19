@@ -12,6 +12,7 @@
  */
 import type { Scene, Session } from './api';
 import { sceneLabel, scriptLines } from './character-script';
+import { printsSceneNumbers } from './scene-frame';
 import { apiFetch } from './proxy';
 import { breakdownKeyOf } from './scene-keys';
 
@@ -287,8 +288,8 @@ export async function loadReferenceNames(session: Session, projectId: string): P
   const [scripts, characters] = await Promise.all([loadScripts(session, projectId), loadCharacters(session, projectId)]);
   const script = scripts.ok ? currentScript(scripts.value) : undefined;
   const scenes = script === undefined ? null : await loadScenes(session, projectId, script.id);
-  const sceneRows = scenes?.ok === true ? scenes.value.map((s) => {
-    const label = sceneLabel(s);
+  const sceneRows = scenes?.ok === true ? scenes.value.map((s, _at, all) => {
+    const label = sceneLabel(s, printsSceneNumbers(all));
     return {
       key: breakdownKeyOf(s),
       label: `${label.text} · ${s.slug}`,

@@ -15,11 +15,12 @@
  */
 import { useState } from 'react';
 
-import type { Letter, LetterRight } from '../../lib/fashion-law/contract';
+import { LAW_TEXT_MAX, type Letter, type LetterRight } from '../../lib/fashion-law/contract';
 import { COPIED_STEPS, FIT_CHOICES, RIGHTS_COMPARED, ROADMAPS } from '../../lib/fashion-law/design-data';
 import { fitResult, letterDoc, type FitPick } from '../../lib/fashion-law/docs';
 import { W, useWordOf } from '../site/Words';
 import { ChapterButtons } from './ChapterButtons';
+import { DraftConflict } from './DraftConflict';
 import { ExportButtons } from './ExportButtons';
 import { useLawShell } from './FashionLawApp';
 import { LawIcon } from './LawIcon';
@@ -76,7 +77,7 @@ function Protect(): React.ReactElement {
     <>
       <div className="fl-seg3" data-testid="fl-protect-views">
         {VIEWS.map(([id, name]) => (
-          <button key={id} type="button" className={view === id ? 'fl-on' : ''} aria-pressed={view === id} data-view={id} onClick={() => setView(id)}>
+          <button data-w-view key={id} type="button" className={view === id ? 'fl-on' : ''} aria-pressed={view === id} data-view={id} onClick={() => setView(id)}>
             <W s="fashion-law.protect.views">{name}</W>
           </button>
         ))}
@@ -127,7 +128,7 @@ function Fits(): React.ReactElement {
             <h4><W s="fashion-law.protect.fit">{question}</W></h4>
             <div className="fl-pl">
               {FIT_CHOICES[q].map(([id, name]) => (
-                <button key={id} type="button" className={pick[q] === id ? 'fl-on' : ''} aria-pressed={pick[q] === id} data-choice={id}
+                <button data-w-view key={id} type="button" className={pick[q] === id ? 'fl-on' : ''} aria-pressed={pick[q] === id} data-choice={id}
                   onClick={() => setPick((p) => ({ ...p, [q]: id }))}>{name}</button>
               ))}
             </div>
@@ -160,7 +161,7 @@ function Roadmaps(): React.ReactElement {
       <p className="fl-intro"><W s="fashion-law.protect.roadmaps">Step by step, from first check to registration.</W></p>
       <div className="fl-pl" data-testid="fl-roadmap-choice">
         {ROADMAP_IDS.map((id) => (
-          <button key={id} type="button" className={road === id ? 'fl-on' : ''} aria-pressed={road === id} data-roadmap={id} onClick={() => setRoad(id)}>
+          <button data-w-view key={id} type="button" className={road === id ? 'fl-on' : ''} aria-pressed={road === id} data-roadmap={id} onClick={() => setRoad(id)}>
             {ROADMAPS[id]?.n ?? id}
           </button>
         ))}
@@ -187,7 +188,7 @@ function Roadmaps(): React.ReactElement {
 function ChapterLink({ code, title, onOpen }: { code: string; title: string | null; onOpen: (code: string) => void }): React.ReactElement | null {
   if (title === null) return null;
   return (
-    <button type="button" className="fl-lk" data-chapter={code} onClick={() => onOpen(code)}>
+    <button data-w-view type="button" className="fl-lk" data-chapter={code} onClick={() => onOpen(code)}>
       {code} {title} <LawIcon n="r" s={12} w={2.4} />
     </button>
   );
@@ -207,6 +208,7 @@ function Copied(): React.ReactElement {
   return (
     <>
       <p className="fl-intro"><W s="fashion-law.protect.copied">Work through these in order. Tick each step as you finish it.</W></p>
+      <DraftConflict kind="checks" />
       <div className="fl-pbar" data-testid="fl-copied-progress" data-done={done}>
         <div><i style={{ width: `${(done / total) * 100}%` }} /></div>
         <span>{done} <W s="fashion-law.protect.copied">of</W> {total} <W s="fashion-law.protect.copied">steps</W></span>
@@ -246,18 +248,19 @@ function Notice(): React.ReactElement {
     <div className="fl-panel" data-testid="fl-notice">
       <h3><W s="fashion-law.protect.notice">Draft a notice</W></h3>
       <p className="fl-hint"><W s="fashion-law.protect.notice">Fill in the details and export a draft to review with your lawyer.</W></p>
+      <DraftConflict kind="letter" />
       <div className="fl-f2">
         <label><W s="fashion-law.protect.notice">Your name or company</W>
-          <input id="fl-n-me" value={letter.me} maxLength={200} onChange={(e) => edit({ me: e.target.value })} /></label>
+          <input id="fl-n-me" value={letter.me} maxLength={LAW_TEXT_MAX.letter.me} onChange={(e) => edit({ me: e.target.value })} /></label>
         <label><W s="fashion-law.protect.notice">Copier name or company</W>
-          <input id="fl-n-th" value={letter.them} maxLength={200} onChange={(e) => edit({ them: e.target.value })} /></label>
+          <input id="fl-n-th" value={letter.them} maxLength={LAW_TEXT_MAX.letter.them} onChange={(e) => edit({ them: e.target.value })} /></label>
       </div>
       <div className="fl-f2">
         <label><W s="fashion-law.protect.notice">Your product</W>
-          <input id="fl-n-pr" value={letter.product} maxLength={300} placeholder={word('fashion-law.protect.notice', 'e.g. Marigold block-print kurta')}
+          <input id="fl-n-pr" value={letter.product} maxLength={LAW_TEXT_MAX.letter.product} placeholder={word('fashion-law.protect.notice', 'e.g. Marigold block-print kurta')}
             onChange={(e) => edit({ product: e.target.value })} /></label>
         <label><W s="fashion-law.protect.notice">Link to the copied product</W>
-          <input id="fl-n-ur" value={letter.url} maxLength={500} placeholder="https://" onChange={(e) => edit({ url: e.target.value })} /></label>
+          <input id="fl-n-ur" value={letter.url} maxLength={LAW_TEXT_MAX.letter.url} placeholder="https://" onChange={(e) => edit({ url: e.target.value })} /></label>
       </div>
       <div className="fl-f2">
         <label><W s="fashion-law.protect.notice">The right you rely on</W>
@@ -265,7 +268,7 @@ function Notice(): React.ReactElement {
             {LETTER_RIGHT_NAMES.map(([id, name]) => <option key={id} value={id}>{word('fashion-law.protect.notice', name)}</option>)}
           </select></label>
         <label><W s="fashion-law.protect.notice">Registration number</W> <small><W s="fashion-law.protect.notice">if any</W></small>
-          <input id="fl-n-rg" value={letter.regno} maxLength={100} onChange={(e) => edit({ regno: e.target.value })} /></label>
+          <input id="fl-n-rg" value={letter.regno} maxLength={LAW_TEXT_MAX.letter.regno} onChange={(e) => edit({ regno: e.target.value })} /></label>
       </div>
       <div className="fl-f2">
         <label><W s="fashion-law.protect.notice">You created it on</W>
@@ -275,7 +278,7 @@ function Notice(): React.ReactElement {
       </div>
       {/* Blank reads as his ten days, in the letter and here. */}
       <label><W s="fashion-law.protect.notice">Days to respond</W>
-        <input id="fl-n-dy" inputMode="numeric" value={letter.days} maxLength={4} placeholder="10" onChange={(e) => edit({ days: e.target.value })} /></label>
+        <input id="fl-n-dy" inputMode="numeric" value={letter.days} maxLength={LAW_TEXT_MAX.letter.days} placeholder="10" onChange={(e) => edit({ days: e.target.value })} /></label>
       <ExportButtons doc={() => letterDoc(letter)} testId="fl-notice-export" />
     </div>
   );

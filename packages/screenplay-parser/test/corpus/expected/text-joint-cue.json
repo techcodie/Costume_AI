@@ -1,0 +1,10 @@
+{
+  "notes": "Two joint cues in one scene, one that is split and one that is not. `VESNA AND DRAGUTIN MILOSAVLJEVIC` — both speak alone in the scene before, so the script itself vouches that each name is a person: the line is credited to VESNA and to DRAGUTIN MILOSAVLJEVIC and the joint cue is not a cast member. `PETYA AND OSIPOV` — neither speaks alone anywhere, so nothing says the names are people of their own and the cue stays as printed (a costume list must never gain a person who does not exist, and must not invent two either). Written 2026-12-19 for characters:joint-cue. THE TRAP: read as printed, EXT. QUAY gains a cast member called VESNA AND DRAGUTIN MILOSAVLJEVIC and loses the two people who spoke. Invented, in the corpus vocabulary. EIGHTHS: not covered — no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "scenes": [
+    {"displayNumber": null, "slug": "INT. HARBOUR OFFICE - NIGHT", "intExt": "INT", "location": "HARBOUR OFFICE", "locationParts": ["HARBOUR OFFICE"], "subLocation": null, "timeOfDay": "NIGHT", "timeOfDayRaw": "NIGHT", "timeOfDayInherited": false, "omitted": false, "characters": ["VESNA", "DRAGUTIN MILOSAVLJEVIC"]},
+    {"displayNumber": null, "slug": "EXT. QUAY - NIGHT", "intExt": "EXT", "location": "QUAY", "locationParts": ["QUAY"], "subLocation": null, "timeOfDay": "NIGHT", "timeOfDayRaw": "NIGHT", "timeOfDayInherited": false, "omitted": false, "characters": ["SERGEI", "VESNA", "DRAGUTIN MILOSAVLJEVIC", "PETYA AND OSIPOV"]}
+  ]
+}

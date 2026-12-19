@@ -1,0 +1,18 @@
+{
+  "id": "zy-wordless-fashion-film",
+  "kind": "fashion film with no dialogue, screenplay format",
+  "screenplay": true,
+  "formats": ["fountain","fdx","pdf","txt"],
+  "notes": "SAAT DHAAGE: a fashion film of 8 scenes on 2 pages in standard screenplay layout (sluglines, action, one SUPER at the end, FADE OUT.) with NO DIALOGUE AT ALL: one model in eight looks across an invented city in the rain, every look described in the action. There is no character cue anywhere, so every scene's speakers are none and the roster is empty. Every slugline begins INT. or EXT. on its own line, so the scenes are not in question: a script with no dialogue is still a script, and for a costume breakdown a wordless film is all costume. The SUPER is on-screen text, not a speaker.",
+  "scenes": [
+    {"heading":"EXT. MARINE PROMENADE - DAWN","number":null,"speakers":[],"omitted":false},
+    {"heading":"INT. TRAM CAR - MOVING - DAY","number":null,"speakers":[],"omitted":false},
+    {"heading":"EXT. FLOWER MARKET - DAY","number":null,"speakers":[],"omitted":false},
+    {"heading":"INT. TAILOR'S ATTIC - DAY","number":null,"speakers":[],"omitted":false},
+    {"heading":"EXT. ROOFTOP WATER TANKS - DUSK","number":null,"speakers":[],"omitted":false},
+    {"heading":"INT. OLD CINEMA HALL - NIGHT","number":null,"speakers":[],"omitted":false},
+    {"heading":"EXT. HARBOUR STEPS - NIGHT","number":null,"speakers":[],"omitted":false},
+    {"heading":"INT. MIRROR ROOM - NIGHT","number":null,"speakers":[],"omitted":false}
+  ],
+  "characters": []
+}

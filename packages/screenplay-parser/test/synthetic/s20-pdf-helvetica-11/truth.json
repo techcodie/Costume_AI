@@ -1,0 +1,18 @@
+{
+  "id": "s20-pdf-helvetica-11",
+  "kind": "drama spec, costume-hire house (one script, more containers)",
+  "screenplay": true,
+  "formats": ["pdf"],
+  "notes": "THE LAST FITTING, the script of s-paper-letter (gen-round2/script-s.ts): the same 8 scenes, typed in Helvetica 11 on 13pt lines, as a word processor sets Arial 11, instead of Courier 12 on 12. 49 rows a page, so 9 US Letter pages and different page breaks. Every row starts at the x its column has in s-paper-letter, so the indents are the usual screenplay indents and a cue still starts 3.7in from the edge; what changes is the face, which is proportional, the size and the line spacing. A writer who types a screenplay in a word processor's default font makes this file. The breakdown is the same as s-paper-letter.",
+  "scenes": [
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - DAY","number":null,"speakers":["FIPEBUF","MASTERJI","SABI"],"omitted":false},
+    {"heading":"EXT. KESARBAGH LANE - DAY","number":null,"speakers":["VIKRAM","SABI","FARHAN"],"omitted":false},
+    {"heading":"INT. FILM CITY STUDIO - MAKE-UP ROOM - DAY","number":null,"speakers":["RHEA","FIPEBUF","DEV"],"omitted":false},
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - NIGHT","number":null,"speakers":["FIPEBUF","MASTERJI"],"omitted":false},
+    {"heading":"EXT. CHHAPRA FABRIC MARKET - DAY","number":null,"speakers":["STALL OWNER","FARHAN","SABI"],"omitted":false},
+    {"heading":"INT. RHEA'S VANITY VAN - DAY","number":null,"speakers":["DEV","SABI","RHEA"],"omitted":false},
+    {"heading":"EXT. FILM CITY STUDIO - BACKLOT SQUARE - DAY","number":null,"speakers":["AD","DEV","FIPEBUF"],"omitted":false},
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - NIGHT","number":null,"speakers":["MASTERJI","SABI","FIPEBUF"],"omitted":false}
+  ],
+  "characters": ["FIPEBUF","MASTERJI","SABI","VIKRAM","FARHAN","RHEA","DEV","STALL OWNER","AD"]
+}

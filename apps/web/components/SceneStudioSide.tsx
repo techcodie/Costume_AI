@@ -41,6 +41,7 @@ import { Bullet } from './BudgetOverview';
 import { sectionHref, type SectionWhere } from './SceneStudioSections';
 import { useShownScript, type ShownScript } from './ScriptCrumb';
 import { money, type PlanView } from '../lib/budget-plan';
+import { ApprovalCard } from './breakdown/ApprovalCard';
 
 type BudgetRead =
   | { scriptId: string; state: 'loading' }
@@ -137,6 +138,8 @@ export function SceneStudioSide({ projectId, initial }: {
         {shown === null ? null : <p className="sstudio-side__sub" data-testid="sstudio-budget-for">Plan for {shown.filename ?? 'this script'}</p>}
         <BudgetBody scriptId={where.scriptId} read={read} state={state} />
       </section>
+      {/* 0233 · the breakdown sent to the director for approval: where it stands, and Send. */}
+      <ApprovalCard projectId={projectId} script={shown} />
       <section className="panel sstudio-side__card" aria-labelledby="sstudio-quick-title" data-testid="sstudio-quick">
         <h2 className="sstudio-side__title" id="sstudio-quick-title">Quick Actions</h2>
         <ul className="sstudio-side__actions">

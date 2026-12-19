@@ -26,6 +26,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 
 import { Monogram } from './Monogram';
 import { TOAST_EVENT } from './Toast';
+import { NO_NUMBER } from '../lib/format';
 
 export const LINE_TYPES = ['scene', 'action', 'character', 'parenthetical', 'dialogue', 'transition'] as const;
 export type LineType = (typeof LINE_TYPES)[number];
@@ -57,9 +58,21 @@ const mint = (): string => (typeof crypto !== 'undefined' && 'randomUUID' in cry
 const toRows = (lines: readonly { type: LineType; text: string }[]): Row[] => lines.map((l) => ({ id: mint(), type: l.type, text: l.text }));
 const plural = (n: number, w: string): string => `${n} ${w}${n === 1 ? '' : 's'}`;
 
-/** A scene's label as the user reads it: the printed number, or our count marked `#`. */
-export function sceneLabel(scene: DraftScene, position: number): string {
-  return scene.number === null ? `#${position + 1}` : `Sc ${scene.number}`;
+/**
+ * A scene's label as the user reads it, by the frame's scheme (lib/scene-frame.ts
+ * `frameLabel`): the printed number; our count marked `#` on a draft that prints
+ * none; NO_NUMBER for a scene left unnumbered in a draft that numbers the rest,
+ * where `#N` would read as a printed number and could equal one.
+ * `draftNumbersScenes` is the WHOLE draft's fact: `numbersAnyDraftScene(scenes)`.
+ */
+export function sceneLabel(scene: DraftScene, position: number, draftNumbersScenes: boolean): string {
+  if (scene.number !== null && scene.number !== '') return `Sc ${scene.number}`;
+  return draftNumbersScenes ? NO_NUMBER : `#${position + 1}`;
+}
+
+/** Does the draft print a number for any scene? Pass EVERY scene of the parse, never a subset. */
+export function numbersAnyDraftScene(scenes: readonly DraftScene[]): boolean {
+  return scenes.some((s) => s.number !== null && s.number !== '');
 }
 
 /** Who a scene's plan covers: the parser's speakers, then those the student added. */
@@ -254,7 +267,7 @@ function ScenesPanel({ read, onParse, parsing, readOnly, sceneHref }: {
               const plan = read.plans[s.key];
               const who = sceneCharacters(s, plan);
               const planned = who.filter((c) => isPlanned(plan?.characters.find((p) => p.character === c))).length;
-              const label = sceneLabel(s, i);
+              const label = sceneLabel(s, i, numbersAnyDraftScene(scenes));
               return (
                 <li key={s.key}>
                   <Link href={sceneHref(s.key)} className="stu__card stu__card--scene" data-testid="draft-scene" data-scene={s.key}
@@ -447,7 +460,7 @@ export function ScenePlan({ assignmentId, read, setRead, sceneKey, readOnly, sce
     return <p className="stu__empty" data-testid="scene-missing"><b>This scene is not in the last parse</b>Its heading may have changed — open the assignment and parse again.</p>;
   }
   const who = sceneCharacters(scene, plan);
-  const label = sceneLabel(scene, at);
+  const label = sceneLabel(scene, at, numbersAnyDraftScene(scenes));
   const total = who.reduce((n, c) => n + (plan?.characters.find((p) => p.character === c)?.changes ?? 1), 0);
   const prev = scenes[at - 1];
   const next = scenes[at + 1];
@@ -486,8 +499,8 @@ export function ScenePlan({ assignmentId, read, setRead, sceneKey, readOnly, sce
           <p className="stu__lede">{plural(who.length, 'character')} · {plural(total, 'costume change')} planned · {readOnly ? 'the student’s own notes' : 'your own notes'}</p>
         </div>
         <div className="stu__actions">
-          {prev === undefined ? null : <Link className="button button--ghost button--sm" href={sceneHref(prev.key)} data-testid="scene-prev">← {sceneLabel(prev, at - 1)}</Link>}
-          {next === undefined ? null : <Link className="button button--ghost button--sm" href={sceneHref(next.key)} data-testid="scene-next">{sceneLabel(next, at + 1)} →</Link>}
+          {prev === undefined ? null : <Link className="button button--ghost button--sm" href={sceneHref(prev.key)} data-testid="scene-prev">← {sceneLabel(prev, at - 1, numbersAnyDraftScene(scenes))}</Link>}
+          {next === undefined ? null : <Link className="button button--ghost button--sm" href={sceneHref(next.key)} data-testid="scene-next">{sceneLabel(next, at + 1, numbersAnyDraftScene(scenes))} →</Link>}
         </div>
       </header>
       <div className="stu__split">

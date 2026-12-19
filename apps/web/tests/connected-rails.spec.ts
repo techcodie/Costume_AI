@@ -84,7 +84,7 @@ test('the eight hubs, walked by their rails alone', async ({ page, context }) =>
   // 6 · Moodboard
   await expect(page).toHaveURL(new RegExp(`/moodboards\\?board=${s.board}$`));
   await expect(page.getByTestId('connected')).toHaveAttribute('data-hub', 'moodboard');
-  await expect(page.locator(`[data-board="${s.board}"]`)).toHaveAttribute('data-open', 'true');
+  await expect(page.locator(`[data-testid="moodboards-board"][data-board="${s.board}"]`)).toHaveAttribute('data-open', 'true');
   await clickChip(page, 'characters', s.vesna);
   await clickChip(page, 'tailor-requests', s.request);
 

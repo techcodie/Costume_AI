@@ -1,0 +1,14 @@
+{
+  "id": "w2-scene-per-page-bookends",
+  "kind": "short film, one scene per page, a room the story returns to",
+  "screenplay": true,
+  "formats": ["pdf","txt"],
+  "notes": "THE HEM (gen-round2/script-w2.ts): 4 scenes of an invented short, each starting a NEW PAGE, so 4 US Letter pages with one scene each and at least 28 printed lines a page. The story returns to the tailor's fitting room, so `INT. FEBUP TAILORS - FITTING ROOM - NIGHT` is printed twice, word for word, as the first line under the page number on pages 2 and 4. A short that comes back to a room is ordinary, and so is a scene that fills its page. CONVENTION ASSUMED, NOT CONFIRMED: that writers outside multi-camera television (u-multicam-sitcom) also start every scene on a new page. Each slugline starts a scene whatever the layout, so the truth is the four authored scenes.",
+  "scenes": [
+    {"heading":"EXT. MARKET LANE - NIGHT","number":null,"speakers":["AMNA","MASTER FEBUP"],"omitted":false},
+    {"heading":"INT. FEBUP TAILORS - FITTING ROOM - NIGHT","number":null,"speakers":["MASTER FEBUP","AMNA"],"omitted":false},
+    {"heading":"INT. AMNA'S HOUSE - COURTYARD - DAWN","number":null,"speakers":["AMMI","AMNA"],"omitted":false},
+    {"heading":"INT. FEBUP TAILORS - FITTING ROOM - NIGHT","number":null,"speakers":["MASTER FEBUP","AMNA"],"omitted":false}
+  ],
+  "characters": ["AMNA","MASTER FEBUP","AMMI"]
+}

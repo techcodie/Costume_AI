@@ -1,0 +1,20 @@
+{
+  "id": "zc2-transitions-ellipsis",
+  "kind": "drama spec, transition stress (plain-text twin with one ellipsis)",
+  "screenplay": true,
+  "formats": ["txt"],
+  "notes": "The zc-transitions text export, word for word, except ONE action line at the top of scene 4 (after MATCH CUT TO:): `...and the same blue, running into the river.` A line that starts with `.` and a non-space is what the parser's format sniffer (src/parse.ts sniffFormat) takes as a Fountain marker, so this plain-text screenplay may be read as Fountain — without its geometry. Same scenes, same speakers as zc; any new difference is the ellipsis. RANG: ten scenes in an invented dye works, written to put every common transition on the page in every place a writer types one. Printed (txt, pdf): CUT TO: right-aligned; SMASH CUT TO: typed at the LEFT margin; MATCH CUT TO: centred; DISSOLVE TO: right-aligned with the next heading DIRECTLY under it, no blank line; WHIP PAN TO: at the left margin; JUMP CUT TO: and TIME CUT: right-aligned; `CUT TO: EXT. NEELGANJ DYE WORKS - DRYING ROOF - DAY` typed on ONE line at the action margin; FADE TO BLACK. centred; CUT TO BLACK. right-aligned at the end. Every transition ends a scene, none starts one, none is a person. CONVENTION STATED: for the one-line `CUT TO: <heading>` the truth heading is the slugline WITHOUT the transition, `EXT. NEELGANJ DYE WORKS - DRYING ROOF - DAY` — the transition belongs to the cut, not to the place. `INT. NEELGANJ DYE WORKS - VAT ROOM - DAY` and `... OFFICE ...` each appear twice (a return is a new scene). In Fountain and Final Draft every transition is declared as one, wherever it was printed. Costume: a dye master with blue forearms, a buyer in cream linen, the one good kameez.",
+  "scenes": [
+    {"heading":"EXT. NEELGANJ DYE WORKS - YARD - DAY","number":null,"speakers":["SHABNAM","PARO"],"omitted":false},
+    {"heading":"INT. NEELGANJ DYE WORKS - VAT ROOM - DAY","number":null,"speakers":["IQBAL","SHABNAM"],"omitted":false},
+    {"heading":"INT. NEELGANJ DYE WORKS - OFFICE - NIGHT","number":null,"speakers":["MR. MUFIBE","IQBAL"],"omitted":false},
+    {"heading":"EXT. RIVER GHAT - DAWN","number":null,"speakers":["SHABNAM"],"omitted":false},
+    {"heading":"INT. NEELGANJ DYE WORKS - VAT ROOM - DAY","number":null,"speakers":["PARO","IQBAL"],"omitted":false},
+    {"heading":"EXT. NEELGANJ BAZAAR - DAY","number":null,"speakers":["MRS. BHASIN","SHABNAM"],"omitted":false},
+    {"heading":"INT. BHASIN CLOTH HOUSE - BACK ROOM - DAY","number":null,"speakers":["MRS. BHASIN","SHABNAM"],"omitted":false},
+    {"heading":"INT. NEELGANJ DYE WORKS - OFFICE - DAY","number":null,"speakers":["MR. MUFIBE","IQBAL"],"omitted":false},
+    {"heading":"EXT. NEELGANJ DYE WORKS - DRYING ROOF - DAY","number":null,"speakers":["PARO","SHABNAM"],"omitted":false},
+    {"heading":"EXT. RIVER GHAT - NIGHT","number":null,"speakers":[],"omitted":false}
+  ],
+  "characters": ["SHABNAM","PARO","IQBAL","MR. MUFIBE","MRS. BHASIN"]
+}

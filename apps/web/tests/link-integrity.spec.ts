@@ -96,6 +96,8 @@ const UNLINKED_ALLOWED: readonly [string, string][] = [
   ['/designer/billing/orders/[id]/print', 'no purchase order in the seed'], ['/designer/billing/sales/[id]/print', 'no sales bill in the seed'],
   ['/designer/tech-packs/[id]/print', 'no tech pack in the seed'], ['/transcription/print', 'no transcript in the seed'],
   ['/vendors/[id]/shipping/[shipmentId]/label', 'no shipment in the seed'],
+  ['/breakdown/approvals/[id]', 'no breakdown version sent for approval in the seed (breakdown-approval.spec.ts sends one and opens it)'],
+  ['/breakdown/approvals/link/[token]', 'a director’s link is mailed, never linked from a page (breakdown-approval.spec.ts makes one and opens it)'],
   // Linked by a component that reads its records in the browser — after the page has rendered, so unseen here.
   ['/tailor-requests/[id]/print', 'the request view is read in the browser; its Print link appears after load'],
   ['/vendors/[id]/budgeting/print', 'the quote list is read in the browser; its print link appears after load'],

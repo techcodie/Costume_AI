@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { applyOperations } from '../src/breakdown/apply.js';
+import { applyOperations, omittedMergeTargets } from '../src/breakdown/apply.js';
 import type { MergeableScene, Operation, SceneRef } from '../src/breakdown/types.js';
 
 /** A parsed scene with everything the merge arithmetic reads. */
@@ -172,6 +172,85 @@ describe('merge', () => {
       { cue: 'WYN', speaking: true },
       { cue: 'COLM', speaking: true },
     ]);
+  });
+
+  // 0238. A name in both halves kept only the first half's object, so a joint
+  // cue it spoke under in the second half was lost: the web cast list showed
+  // the joint cue as a missed cast member, and Scene Research counted its
+  // lines to nobody. The joint cues are a union, like the roster.
+  it('unions the joint cues each name spoke under, each printed cue once', () => {
+    const joint = 'VESNA AND DRAGUTIN MILOSAVLJEVIC';
+    const a = scene({ index: 1, characters: [
+      { cue: 'VESNA', speaking: true, jointCues: [] },
+      { cue: 'WYN', speaking: true, jointCues: ['WYN AND COLM'] },
+      { cue: 'COLM', speaking: true, jointCues: ['WYN AND COLM'] },
+    ] });
+    const b = scene({ index: 2, characters: [
+      { cue: 'VESNA', speaking: true, jointCues: [joint] },
+      { cue: 'DRAGUTIN MILOSAVLJEVIC', speaking: true, jointCues: [joint] },
+      { cue: 'WYN', speaking: true, jointCues: ['VESNA AND WYN', 'WYN AND COLM'] },
+    ] });
+    const r = applyOperations([a, b], [merge(1, a, b)]);
+    const merged = r.scenes.filter((s) => s.isMerged);
+    expect(merged).toHaveLength(1);
+    const cast = merged[0]?.characters ?? [];
+    expect(cast.map((c) => c.cue)).toEqual(['VESNA', 'WYN', 'COLM', 'DRAGUTIN MILOSAVLJEVIC']);
+    const jointOf = new Map(cast.map((c) => [c.cue, c.jointCues]));
+    // Spoke alone in the first half, under the joint cue in the second.
+    expect(jointOf.get('VESNA')).toEqual([joint]);
+    // Only in the second half: keeps its own array.
+    expect(jointOf.get('DRAGUTIN MILOSAVLJEVIC')).toEqual([joint]);
+    // Only in the first half: keeps its own array.
+    expect(jointOf.get('COLM')).toEqual(['WYN AND COLM']);
+    // The same joint cue in both halves is kept once; first appearance first.
+    expect(jointOf.get('WYN')).toEqual(['WYN AND COLM', 'VESNA AND WYN']);
+    // The count before the every(): an every() over no names is true.
+    expect(cast).toHaveLength(4);
+    expect(cast.every((c) => new Set(c.jointCues).size === (c.jointCues ?? []).length)).toBe(true);
+    // The parse is never modified: the union is a new array, not a push.
+    expect(a.characters.find((c) => c.cue === 'WYN')?.jointCues).toEqual(['WYN AND COLM']);
+    expect(a.characters.find((c) => c.cue === 'VESNA')?.jointCues).toEqual([]);
+  });
+
+  // A name heard in one half and seen in the other is on screen in the merged
+  // scene. physicallyPresent and extensions were the first half's alone, so a
+  // (V.O.) first half hid a body in the second: Scene Research skipped the
+  // name and the web cast list marked it not present.
+  it('keeps a name on screen if either half has it there, with both halves\' extensions', () => {
+    const a = scene({ index: 1, characters: [
+      { cue: 'VESNA', speaking: true, physicallyPresent: false, extensions: ['V.O.'] },
+      { cue: 'WYN', speaking: true, physicallyPresent: true, extensions: [] },
+      { cue: 'COLM', speaking: true },
+    ] });
+    const b = scene({ index: 2, characters: [
+      { cue: 'VESNA', speaking: true, physicallyPresent: true, extensions: ["CONT'D", 'V.O.'] },
+      { cue: 'WYN', speaking: true, physicallyPresent: false, extensions: ['O.S.'] },
+      { cue: 'COLM', speaking: false },
+    ] });
+    const before = structuredClone([a.characters, b.characters]);
+    const r = applyOperations([a, b], [merge(1, a, b)]);
+    const merged = r.scenes.filter((s) => s.isMerged);
+    expect(merged).toHaveLength(1);
+    const cast = merged[0]?.characters ?? [];
+    expect(cast.map((c) => c.cue)).toEqual(['VESNA', 'WYN', 'COLM']);
+    const of = new Map(cast.map((c) => [c.cue, c]));
+    // (V.O.) in the first half, on screen in the second: on screen, and both
+    // halves' extensions, each once, first appearance first.
+    expect(of.get('VESNA')?.physicallyPresent).toBe(true);
+    expect(of.get('VESNA')?.extensions).toEqual(['V.O.', "CONT'D"]);
+    // On screen in the first half, (O.S.) in the second: still on screen.
+    expect(of.get('WYN')?.physicallyPresent).toBe(true);
+    expect(of.get('WYN')?.extensions).toEqual(['O.S.']);
+    // Neither half carries the fields: nothing is invented.
+    expect(of.get('COLM')).not.toHaveProperty('physicallyPresent');
+    expect(of.get('COLM')).not.toHaveProperty('extensions');
+    // The count before the every(): an every() over no names is true.
+    expect(cast).toHaveLength(3);
+    const carried = cast.filter((c) => c.extensions !== undefined);
+    expect(carried).toHaveLength(2);
+    expect(carried.every((c) => new Set(c.extensions).size === (c.extensions ?? []).length)).toBe(true);
+    // The halves are unchanged: the merge builds new arrays, never pushes.
+    expect([a.characters, b.characters]).toEqual(before);
   });
 
   it('keeps the second slugline in the merged body, because the page prints it', () => {
@@ -541,5 +620,39 @@ describe('approve', () => {
   it('reports an approval of a scene the revision cut', () => {
     const r = applyOperations([S9, S11], [approve(1, S10)]);
     expect(r.conflicts[0]?.code).toBe('scene_not_found');
+  });
+});
+
+/*
+ * AN OMITTED SLOT IS NEVER MERGED — refused when the merge is asked for, and
+ * only then.
+ *
+ * `47 OMITTED` is printed so the slot keeps its number on the schedule. The
+ * route asks `omittedMergeTargets` before it writes a merge; replay is left as
+ * it was, so an entry already in the log still applies the way it did.
+ */
+describe('a merge naming an omitted scene', () => {
+  const O = [45, 46, 47, 48, 49].map((i) => scene({ index: i, omitted: i === 47 || i === 48, ...(i === 47 || i === 48 ? { slug: 'OMITTED' } : {}) }));
+  const [O45, O46, O47, O48] = O as [MergeableScene, MergeableScene, MergeableScene, MergeableScene];
+
+  it('names the omitted targets, and only those', () => {
+    expect(omittedMergeTargets(O, [ref(O46), ref(O47)])).toEqual([ref(O47)]);
+    expect(omittedMergeTargets(O, [ref(O47), ref(O48)])).toEqual([ref(O47), ref(O48)]);
+  });
+
+  it('names none for a merge of scenes the script prints', () => {
+    expect(omittedMergeTargets(O, [ref(O45), ref(O46)])).toEqual([]);
+  });
+
+  it('resolves a target the way replay does: a rewritten body in the same slot is still that slot', () => {
+    const rewritten = { ...ref(O47), fingerprint: 'fp-47-before-the-rewrite' };
+    expect(omittedMergeTargets(O, [ref(O46), rewritten])).toEqual([rewritten]);
+  });
+
+  it('replay is unchanged: an entry already in the log that merged one still applies', () => {
+    const r = applyOperations(O, [merge(1, O46, O47)]);
+    expect(r.applied).toBe(1);
+    expect(r.conflicts).toEqual([]);
+    expect(r.scenes.map((s) => s.displayNumber)).toEqual(['45', '46M', '48', '49']);
   });
 });

@@ -11,6 +11,16 @@
 
 /* His page brings its own margins (.wrap); the frame's main does not add a second set. */
 .sv-main:has(> .ss-scene) { padding: 0 0 100px; }
+/* The shell's own rows above his page (crumbs, the context bar, the plan's notices) stand outside his .ss-wrap, so
+   they take its measure: without it they touch the window's edge on a phone. */
+.sv-main:has(> .ss-scene) > :is(.pageshell__crumbs, .ctxbar, .pageshell__notices) { box-sizing: border-box; max-width: 1360px; margin-inline: auto; padding-inline: 22px; }
+/* A select sized as one of his chips takes its LONGEST option's width. A production's name can be longer than a
+   phone is wide, and the picker then pushed the page 15px sideways: it is capped at its row instead (the open list
+   still shows every name whole). */
+.ss-scene select.ss-chip { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+/* The cap needs a row that can shrink: his controls row is a flex item of .ss-top, and a flex item's automatic
+   minimum is its content's, so the row held the picker's full width and overflowed with it. */
+.ss-scene .ss-top > .ss-row { min-width: 0; max-width: 100%; }
 /* His background is fixed to HIS window; inside the frame it scrolls with the page it colours. */
 .sv-root .ss-root { background-attachment: scroll; min-height: 0; }
 
@@ -36,31 +46,325 @@
 .sv-root .ss-hero + .ss-wrap { padding-top: 8px; }
 
 /*
- * HIS SCENE CARDS (his `s2`), drawn over the studio's own `.scene-card`: a white
- * card, a thumbnail band coloured by the heading's time of day (his night, dusk
- * and day gradients), the scene's number large in it. Only the look changes;
- * the card's content, order, numbers and actions are the studio's own.
+ * SIR'S SCENE FRAMES — his `s2` card and `carw` strip (2 and 10 December 2026),
+ * drawn over the studio's own `.scene-card` (components/SceneCard.tsx): a white
+ * frame, a picture band coloured by the time of day THE PARSER resolved, the
+ * scene's label large in it, the speaking cast as initial circles, and a
+ * caption. A heading with no parsed time gets a plain band, never a guess.
+ *
+ * EVERY STATE IS DRAWN AFTER THE FRAME, AT A HIGHER SPECIFICITY. The frame used
+ * to be painted by a (0,2,0) rule loading after the states' own (0,2,0) rules
+ * in globals.css, so approved, added, ticked and omitted all lost their look
+ * without a word. The states below are (0,3,0) and come last.
+ *
+ * NOTHING LEAVES A FRAME SIDEWAYS. Every flex and grid child can shrink
+ * (min-width: 0) and every run of text can break (overflow-wrap: anywhere):
+ * a 71-character heading, a 62-character cue, a crowd of fifteen, Devanagari
+ * (tests/scene-frames.spec.ts seeds each).
  */
-.ss-scene .scene-card { background: #fff; border-radius: 14px; box-shadow: 0 0 0 1px #efe9fb; padding: 8px 10px 12px; gap: 6px; transition: transform .2s, box-shadow .2s; }
-.ss-scene .scene-card:hover { transform: translateY(-3px); box-shadow: 0 12px 28px -14px #5b4a9e88; }
-.ss-scene .scene-card.is-selected { box-shadow: 0 0 0 2px var(--ss-ac); }
-.ss-scene .scene-card__top {
-  min-height: 74px; border-radius: 10px; padding: 8px 10px; align-items: flex-start; position: relative; color: #fff;
-  background: linear-gradient(160deg, #f3dc98, #dca83c);
+
+/* The strip, with sir's arrows either side. The frames sit 8px (EDGE in
+   SceneStrip.tsx) in from every side, so a ring or a lift is never cut. */
+.ss-scene .strip-frame { display: flex; align-items: center; gap: 8px; margin: 4px 0 16px; min-width: 0; }
+.ss-scene .strip-frame > .strip { flex: 1 1 auto; min-width: 0; padding-bottom: 6px; }
+/* 372px frames: the 150px band and a caption with room for a three-line heading, a crowd, a merge note and the buttons. */
+.ss-scene .strip__runway { height: 388px; }
+.ss-scene .strip__slot { top: 8px; height: calc(100% - 16px); }
+.ss-scene .strip-arrow {
+  flex: none; width: 34px; height: 84px; padding: 0; border: 0; border-radius: 6px; cursor: pointer;
+  background: rgba(255, 255, 255, .72); color: var(--ss-ac); font: 400 24px/1 var(--ss-fb);
 }
-.ss-scene .scene-card[data-tod="night"] .scene-card__top,
-.ss-scene .scene-card[data-tod="continuous"] .scene-card__top { background: linear-gradient(160deg, #2b2f55, #6a559c); }
-.ss-scene .scene-card[data-tod="dusk"] .scene-card__top,
-.ss-scene .scene-card[data-tod="dawn"] .scene-card__top,
-.ss-scene .scene-card[data-tod="evening"] .scene-card__top,
-.ss-scene .scene-card[data-tod="sunset"] .scene-card__top { background: linear-gradient(160deg, #eaa68f, #bf5f7c); }
-.ss-scene .scene-card[data-tod=""] .scene-card__top { background: linear-gradient(160deg, #cfc6ea, #8a7cc0); }
-.ss-scene .scene-card__number, .ss-scene .scene-card__index {
-  margin-left: auto; align-self: flex-end; font: 700 34px/1 var(--ss-fd); color: rgba(255, 255, 255, .55); letter-spacing: 0;
+.ss-scene .strip-arrow:hover:not(:disabled) { background: #fff; }
+.ss-scene .strip-arrow:disabled { opacity: .35; cursor: default; }
+.ss-scene .strip-arrow:focus-visible { outline: 2px solid var(--ss-ac); outline-offset: 2px; }
+@media (max-width: 480px) { .ss-scene .strip-arrow { width: 26px; height: 64px; font-size: 20px; } }
+
+/* Sir's column after each frame (his `.gap`): "+" adds a scene after it, "⇄" merges it with the next. */
+.ss-scene .strip__gap {
+  position: absolute; top: 8px; height: calc(100% - 16px);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding-bottom: 36px;
 }
-.ss-scene .scene-card__approved { background: rgba(255, 255, 255, .9); color: var(--ss-ok); border-radius: 99px; padding: 1px 8px; font: 600 10.5px var(--ss-fm); }
-.ss-scene .scene-card__slug { font: 600 13.5px/1.3 var(--ss-fb); letter-spacing: 0; color: var(--ss-ink); min-height: 0; }
-.ss-scene .scene-card__kind, .ss-scene .scene-card__facts { font: 11px var(--ss-fm); color: var(--ss-mut); }
+.ss-scene .strip__gap-button {
+  display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%;
+  background: #fff; color: var(--ss-ac); box-shadow: 0 0 0 1px #e1d8f5; font: 600 14px/1 var(--ss-fb); cursor: pointer;
+}
+.ss-scene .strip__gap-button:hover:not(:disabled) { background: var(--ss-ac); color: #fff; }
+.ss-scene .strip__gap-button:focus-visible { outline: 2px solid var(--ss-ac); outline-offset: 2px; }
+.ss-scene .strip__gap-button:disabled { opacity: .4; cursor: default; }
+.ss-scene .sheet-bar__gap-hint { font: 500 10.5px var(--ss-fm); letter-spacing: .02em; color: var(--ss-ac); }
+
+/* Sir's "Find a scene or character" box, at the head of the strip (components/SceneFind.tsx). */
+.ss-scene .ss-find { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; margin: 8px 0 0; }
+/* Text straight on his page gradient takes his accent or ink: his --ss-mut measures 4.45:1 at the gradient's middle stop. */
+.ss-scene .ss-find-label { flex: none; font: 500 10.5px var(--ss-fm); letter-spacing: .1em; text-transform: uppercase; color: var(--ss-ac); }
+.ss-scene .ss-find-input {
+  flex: 0 1 300px; width: 300px; min-width: 0; max-width: 100%; height: 34px; padding: 0 12px;
+  border: 1px solid #e3dcf5; border-radius: 10px; background: #fff; color: var(--ss-ink); font: 400 13px var(--ss-fb);
+}
+.ss-scene .ss-find-input:focus-visible { outline: 2px solid var(--ss-ac); outline-offset: 1px; }
+.ss-scene .ss-find-input:disabled { opacity: .5; cursor: not-allowed; }
+.ss-scene .ss-find-result { min-width: 0; font: 500 11px/1.4 var(--ss-fm); color: var(--ss-ink); overflow-wrap: anywhere; }
+.ss-scene .ss-find-none {
+  margin: 10px 0 16px; padding: 18px 16px; border: 1px dashed #d9d0f2; border-radius: 14px; background: #fff;
+  color: var(--ss-mut); font: 400 13px/1.5 var(--ss-fb); overflow-wrap: anywhere;
+}
+
+/* The frame. */
+.ss-scene .scene-card {
+  display: flex; flex-direction: column; gap: 0; height: 100%; overflow: hidden;
+  background: #fff; border-radius: 14px; padding: 8px; box-shadow: 0 0 0 1px #efe9fb;
+  transition: transform var(--dur-2) ease, box-shadow var(--dur-2) ease;
+}
+@media (hover: hover) {
+  .ss-scene .scene-card:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px #efe9fb, 0 10px 22px -14px #5b4a9e88; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ss-scene .scene-card, .ss-scene .scene-card:hover { transition: none; transform: none; }
+}
+
+/* The picture band: his 150px `th`, his three gradients, and one plain tone for "the parser read no time". */
+.ss-scene .scene-frame__pic {
+  position: relative; display: block; flex: none; width: 100%; height: 150px; margin: 0; padding: 0;
+  border: 0; border-radius: 10px; overflow: hidden; color: #fff; text-align: left; font: inherit; cursor: pointer;
+  background: linear-gradient(160deg, #dcd6ec, #a69dc6);
+}
+.ss-scene .scene-card[data-tone="day"] .scene-frame__pic { background: linear-gradient(160deg, #f3dc98, #dca83c); }
+.ss-scene .scene-card[data-tone="night"] .scene-frame__pic { background: linear-gradient(160deg, #2b2f55, #6a559c); }
+.ss-scene .scene-card[data-tone="dusk"] .scene-frame__pic { background: linear-gradient(160deg, #eaa68f, #bf5f7c); }
+.ss-scene .scene-frame__pic:focus-visible { outline: 2px solid var(--ss-ac); outline-offset: 2px; }
+
+.ss-scene .scene-frame__top { position: absolute; z-index: 1; left: 8px; right: 8px; top: 8px; display: flex; align-items: flex-start; gap: 6px; }
+.ss-scene .scene-frame__chips { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px; }
+.ss-scene .scene-frame__marks { flex: none; display: flex; align-items: center; gap: 4px; }
+.ss-scene .scene-frame__chip,
+.ss-scene .scene-frame__pic .scene-card__added,
+.ss-scene .scene-frame__pic .scene-card__kind {
+  max-width: 100%; min-width: 0; border-radius: 6px; padding: 2px 8px; color: #fff;
+  font: 500 10.5px/1.35 var(--ss-fm); letter-spacing: .02em;
+  white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere;
+}
+/*
+ * Sir's chip is #0004 and his "added" pink #e0587a. Under 10.5px white text those measure
+ * 2.6:1 on the day band and 3.6:1 anywhere, below AA's 4.5:1; his own ink at 62% and his own
+ * --ss-rd keep the look and clear it on all four bands. unit/scene-frame-contrast.test.ts
+ * computes every pair from this sheet.
+ */
+.ss-scene .scene-frame__chip { background: rgba(36, 31, 77, .62); }
+.ss-scene .scene-frame__pic .scene-card__added { background: var(--ss-rd); font-weight: 700; }
+.ss-scene .scene-frame__pic .scene-card__kind { background: rgba(36, 31, 77, .72); align-self: auto; }
+.ss-scene .scene-frame__pic .scene-card__intercut { color: #f1e6d4; }
+.ss-scene .scene-frame__pic .scene-card__inherited { color: inherit; }
+.ss-scene .scene-frame__pic .scene-card__approved {
+  background: #fff; color: var(--ss-ok); border-radius: 6px; padding: 2px 8px;
+  font: 600 10.5px/1.35 var(--ss-fm); white-space: nowrap;
+}
+.ss-scene .scene-frame__pic .scene-card__revision {
+  margin: 0; padding: 1px 6px; border-radius: 6px; background: rgba(36, 31, 77, .62); color: #fff; font-size: 11px; line-height: 1.35;
+}
+
+/* His big faint number, bottom right. Decoration: the caption carries the readable label. */
+.ss-scene .scene-frame__big {
+  position: absolute; right: 10px; bottom: 2px; max-width: calc(100% - 20px); overflow: hidden; white-space: nowrap;
+  font: 700 64px/1 var(--ss-fd); color: #fff; opacity: .26; pointer-events: none;
+}
+
+/* His cast circles, bottom left: up to four faces, then "+N". */
+.ss-scene .scene-frame__cast { position: absolute; z-index: 1; left: 8px; bottom: 8px; display: flex; align-items: center; }
+.ss-scene .scene-frame__av {
+  width: 22px; height: 22px; margin-right: -6px; border: 2px solid #fff; border-radius: 50%;
+  display: grid; place-items: center; overflow: hidden; white-space: nowrap;
+  color: #fff; font: 500 9.5px/1 var(--ss-fm); letter-spacing: 0; background: #5b4a9e;
+}
+.ss-scene .scene-frame__av[data-script="deva"] { font-size: 9px; }
+.ss-scene .scene-frame__av.is-more { width: auto; min-width: 22px; padding: 0 5px; margin: 0 0 0 9px; border-radius: 11px; background: rgba(36, 31, 77, .82); }
+.ss-scene .scene-frame__av.is-t0 { background: #2d6e8e; }
+.ss-scene .scene-frame__av.is-t1 { background: #a33a52; }
+.ss-scene .scene-frame__av.is-t2 { background: #5b4a9e; }
+.ss-scene .scene-frame__av.is-t3 { background: #2f7d5b; }
+.ss-scene .scene-frame__av.is-t4 { background: #8a5a14; }
+.ss-scene .scene-frame__av.is-t5 { background: #3d4f8f; }
+.ss-scene .scene-frame__av.is-t6 { background: #8e3f7d; }
+.ss-scene .scene-frame__av.is-t7 { background: #4f6b2a; }
+
+/* His hover read: the opening of the scene over the band, and where the rest is. */
+.ss-scene .scene-frame__read {
+  position: absolute; z-index: 2; inset: 0; display: block; overflow: hidden; padding: 10px 12px 28px;
+  background: rgba(255, 255, 255, .96); color: var(--ss-ink); font: 11px/1.5 var(--ss-fm); text-align: left;
+  opacity: 0; transition: opacity var(--dur-2) ease; pointer-events: none;
+}
+@media (hover: hover) { .ss-scene .scene-frame__pic:hover .scene-frame__read { opacity: 1; } }
+.ss-scene .scene-frame__pic:focus-visible .scene-frame__read { opacity: 1; }
+.ss-scene .scene-frame__read[data-script="deva"] { line-height: 1.65; letter-spacing: 0; }
+.ss-scene .scene-frame__line { display: block; margin: 0 0 4px; overflow-wrap: anywhere; }
+.ss-scene .scene-frame__line.is-character { margin: 0; color: var(--ss-ac); font-weight: 600; }
+.ss-scene .scene-frame__line.is-parenthetical { margin: 0; color: var(--ss-mut); font-style: italic; }
+.ss-scene .scene-frame__line.is-dialogue { padding-left: 8px; }
+.ss-scene .scene-frame__line.is-super { color: var(--ss-rd); }
+.ss-scene .scene-frame__readmore {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 12px 6px;
+  background: linear-gradient(rgba(255, 255, 255, 0), #fff 45%); color: var(--ss-ac); font: 500 10px/1.2 var(--ss-fm);
+}
+
+/* The caption: his "Scene NN" line, then the studio's own heading, facts and cast. */
+.ss-scene .scene-frame__caption {
+  flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 3px;
+  padding: 8px 4px 0; overflow: hidden;
+}
+.ss-scene .scene-frame__label { flex: none; min-width: 0; font: 600 13.5px/1.3 var(--ss-fb); color: var(--ss-ink); overflow-wrap: anywhere; }
+.ss-scene .scene-frame__label.is-ours [data-testid="scene-number"] { color: var(--ss-mut); }
+.ss-scene .scene-frame__label.is-missing { color: var(--ss-mut); font-weight: 500; font-style: italic; }
+.ss-scene .scene-frame .scene-card__slug {
+  flex: none; min-width: 0; min-height: 0; margin: 0; color: var(--ss-ink);
+  font: 500 12.5px/1.35 var(--ss-fb); letter-spacing: 0; text-transform: none;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3;
+  overflow: hidden; overflow-wrap: anywhere;
+}
+.ss-scene .scene-frame .scene-card__slug[data-script="deva"] { -webkit-line-clamp: 2; line-clamp: 2; line-height: 1.6; padding-top: 1px; }
+.ss-scene .scene-frame__missing { color: var(--ss-mut); font-style: italic; font-weight: 400; }
+.ss-scene .scene-frame .scene-card__facts { flex: none; min-width: 0; margin: 1px 0 0; gap: 1px; color: var(--ss-mut); }
+.ss-scene .scene-frame .scene-card__fact { min-width: 0; }
+.ss-scene .scene-frame .scene-card__fact dt { flex: 0 0 44px; font: 10px/1.4 var(--ss-fm); color: var(--ss-mut); }
+.ss-scene .scene-frame .scene-card__fact dd { font: 10.5px/1.4 var(--ss-fm); color: var(--ss-ink); }
+.ss-scene .scene-frame .scene-card__cast {
+  flex: none; min-width: 0; margin: 2px 0 0; color: var(--ss-ink); font: 600 10.5px/1.45 var(--ss-fm); letter-spacing: .02em;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
+}
+.ss-scene .scene-frame .scene-card__cast--crowd { -webkit-line-clamp: 1; line-clamp: 1; }
+.ss-scene .scene-frame .scene-card__cast[data-script="deva"] { line-height: 1.65; letter-spacing: 0; }
+.ss-scene .scene-frame .scene-card__cue {
+  display: inline; max-width: none; margin: 0; padding: 0; border: 0; background: none;
+  white-space: normal; overflow: visible; font: inherit; color: inherit; letter-spacing: inherit;
+}
+.ss-scene .scene-frame .scene-card__cue + .scene-card__cue::before { content: " · "; color: var(--ss-mut); font-weight: 400; }
+.ss-scene .scene-frame .scene-card__cue.is-voice { color: var(--ss-mut); font-weight: 400; }
+.ss-scene .scene-frame .scene-card__nocast { font: italic 400 10.5px var(--ss-fm); color: var(--ss-mut); }
+.ss-scene .scene-frame .scene-card__castcount { flex: none; font: 10.5px/1.4 var(--ss-fm); color: var(--ss-mut); }
+.ss-scene .scene-frame .scene-card__merged {
+  flex: none; margin: 0; color: var(--ss-mut); font: 10px/1.4 var(--ss-fm);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; overflow: hidden; overflow-wrap: anywhere;
+}
+.ss-scene .scene-frame .scene-card__actions { flex: none; margin-top: auto; padding: 4px 0 2px; display: flex; flex-wrap: wrap; gap: 6px; }
+.ss-scene .scene-frame .scene-card__action {
+  border: 0; border-radius: 6px; padding: 2px 9px; background: #f3effc; color: var(--ss-ac); font: 500 10.5px/1.4 var(--ss-fm);
+}
+.ss-scene .scene-frame .scene-card__action:hover:not(:disabled) { background: var(--ss-ac); color: #fff; }
+.ss-scene .scene-frame .scene-card__action:focus-visible { outline: 2px solid var(--ss-ac); outline-offset: 1px; }
+.ss-scene .scene-frame .scene-card__action.is-done { background: none; padding-left: 0; color: var(--ss-ok); }
+.ss-scene .scene-frame .scene-card__check {
+  position: static; z-index: auto; flex: none; margin-top: auto; padding: 4px 0 2px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; cursor: pointer;
+  font: 500 10.5px/1.3 var(--ss-fm); color: var(--ss-ink);
+}
+.ss-scene .scene-frame .scene-card__blocked { flex: 1 0 100%; max-width: none; font: 10px/1.3 var(--ss-fm); color: var(--ss-mut); }
+/* In merge mode the tick and its refusal take the buttons' place and need two lines more, so the
+   heading gives up its third line (the whole heading is in the title and the panel). By the
+   arithmetic of the rules above, not measured in a browser: a merged crowd scene's caption, refused,
+   needs about 209px of its 198 with three heading lines. */
+.ss-scene .scene-card.is-merge-mode .scene-card__slug { -webkit-line-clamp: 2; line-clamp: 2; }
+
+/* The omitted frame: a number kept for the schedule, nothing to design. */
+.ss-scene .scene-card.scene-card--omitted {
+  padding: 12px; gap: 8px; box-shadow: 0 0 0 1px #e6dff6;
+  background: repeating-linear-gradient(-45deg, #f6f3fb 0 6px, #fff 6px 12px);
+}
+.ss-scene .scene-card--omitted .scene-card__top { display: block; }
+.ss-scene .scene-card__omitted-open { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; color: var(--ss-mut); font: 700 34px/1 var(--ss-fd); }
+.ss-scene .scene-card__omitted-open .scene-card__number { font: inherit; color: inherit; letter-spacing: 0; }
+.ss-scene .scene-card__omitted-open:focus-visible { outline: 2px solid var(--ss-ac); outline-offset: 2px; }
+
+/* THE STATES, last and at (0,3,0): nothing above may paint over them. */
+.ss-scene .scene-card.is-approved { box-shadow: 0 0 0 1.5px #8fc9ab; }
+.ss-scene .scene-card.is-added .scene-frame__pic::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(-45deg, rgba(255, 255, 255, .22) 0 8px, transparent 8px 16px);
+}
+.ss-scene .scene-card.is-merged .scene-frame__caption { box-shadow: inset 3px 0 0 var(--ss-ac); padding-left: 9px; }
+.ss-scene .scene-card.is-checked { background: #f3effc; box-shadow: 0 0 0 2px var(--ss-ac); }
+.ss-scene .scene-card.is-blocked { opacity: .45; cursor: not-allowed; }
+.ss-scene .scene-card.is-selected,
+.ss-scene .scene-card.is-selected:hover { box-shadow: 0 0 0 2px var(--ss-ac), 0 10px 22px -14px #5b4a9e88; }
+
+/* An added frame is marked by its striped band and ADDED chip, a merged one by its caption bar: the old left border would square off a rounded frame. */
+.ss-scene .scene-card.is-added, .ss-scene .scene-card.is-merged { border-left: 0; }
+
+/*
+ * THE FRAMES COME FIRST. With a breakdown on the page the generator is one line
+ * (what reads the file, who counts what, attach another), the warnings and the
+ * profile line sit above the frames because they qualify them, and the draft
+ * and generation details sit under the scene in "About this breakdown".
+ */
+.ss-scene .generator.generator--compact { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 10px 16px; }
+.ss-scene .generator--compact .generator__title { flex: none; font-size: 15px; }
+.ss-scene .generator--compact .generator__subtitle { flex: 1 1 260px; min-width: 0; margin: 0; font-size: 12.5px; }
+.ss-scene .generator--compact .generator__box { flex: 0 1 auto; min-width: 0; max-width: 100%; background: none; border: 0; }
+.ss-scene .generator--compact .generator__actions { padding: 0; gap: 4px 12px; }
+.ss-scene .ss-about { display: flex; flex-direction: column; gap: 10px; min-width: 0; margin: 18px 0 8px; }
+.ss-scene .ss-about-title { margin: 0; font: 500 10.5px var(--ss-fm); letter-spacing: .1em; text-transform: uppercase; color: var(--ss-ac); }
+.ss-scene .ss-about .drafts { flex-wrap: wrap; min-width: 0; }
+.ss-scene .ss-about .drafts__current { min-width: 0; overflow-wrap: anywhere; }
+.ss-scene .ss-about .drafts__switch { min-width: 0; max-width: 100%; }
+.ss-scene .ss-about .drafts__switch select { max-width: 100%; }
+.ss-scene .ss-no-scenes { margin: 8px 0 16px; }
+
+/* The cast filter: a long cue gives way to "…", and the count of scenes stays. */
+.ss-scene .scene-cast__chip { align-items: center; min-width: 0; }
+.ss-scene .scene-cast__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ss-scene .scene-cast__n { flex: none; }
+
+/*
+ * THE SELECTED SCENE, LARGE — sir's player plate over the studio's own panel:
+ * the frame's colour, chip, label and circles at the top, then the heading
+ * with ‹ Previous and Next ›. The script stays the panel's primary content.
+ */
+.ss-scene .panel-scene__plate {
+  position: relative; height: 120px; margin: 0 0 14px; border-radius: 12px; overflow: hidden; color: #fff;
+  background: linear-gradient(160deg, #dcd6ec, #a69dc6);
+}
+.ss-scene .panel-scene__plate[data-tone="day"] { background: linear-gradient(160deg, #f3dc98, #dca83c); }
+.ss-scene .panel-scene__plate[data-tone="night"] { background: linear-gradient(160deg, #2b2f55, #6a559c); }
+.ss-scene .panel-scene__plate[data-tone="dusk"] { background: linear-gradient(160deg, #eaa68f, #bf5f7c); }
+.ss-scene .panel-scene__plate-chips { position: absolute; z-index: 1; left: 14px; right: 14px; top: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+.ss-scene .panel-scene__plate-chip {
+  max-width: 100%; border-radius: 99px; padding: 3px 11px; background: rgba(36, 31, 77, .62);
+  font: 500 11.5px/1.3 var(--ss-fm); overflow-wrap: anywhere;
+}
+.ss-scene .panel-scene__plate-chip.is-added { background: var(--ss-rd); font-weight: 700; }
+.ss-scene .panel-scene__plate-chip.is-approved { background: #fff; color: var(--ss-ok); font-weight: 600; }
+/* The plate's ADDED and Approved, said in words in the panel's head: solid white, so sir's colours read on any ground. */
+.ss-scene .flag--added { background: #fff; color: var(--ss-rd); border: 1px solid var(--ss-rd); font-weight: 700; }
+.ss-scene .flag--approved { background: #fff; color: var(--ss-ok); border: 1px solid #8fc9ab; font-weight: 600; }
+.ss-scene .panel-scene__plate-big {
+  position: absolute; right: 16px; bottom: -6px; max-width: calc(100% - 32px); overflow: hidden; white-space: nowrap;
+  font: 700 104px/1 var(--ss-fd); opacity: .26;
+}
+.ss-scene .panel-scene__plate-cast { position: absolute; z-index: 1; left: 14px; bottom: 12px; display: flex; align-items: center; }
+.ss-scene .panel-scene__plate-cast .scene-frame__av { width: 28px; height: 28px; font-size: 11px; margin-right: -7px; }
+.ss-scene .panel-scene__plate-cast .scene-frame__av.is-more { width: auto; min-width: 28px; border-radius: 14px; margin-left: 11px; }
+.ss-scene .panel-scene__head { flex-wrap: wrap; row-gap: 10px; }
+.ss-scene .panel-scene__ident { flex: 1 1 280px; min-width: 0; }
+.ss-scene .panel-scene__slug { min-width: 0; overflow-wrap: anywhere; }
+.ss-scene .panel-scene__slug[data-script="deva"] { line-height: 1.5; letter-spacing: 0; }
+.ss-scene .panel-scene__flags { min-width: 0; }
+.ss-scene .panel-scene__nav { flex: none; display: flex; gap: 6px; margin-left: auto; }
+.ss-scene .panel-scene__step {
+  border: 0; border-radius: 8px; padding: 6px 12px; cursor: pointer;
+  background: var(--ss-soft2); color: var(--ss-ac); font: 600 12.5px var(--ss-fb);
+}
+.ss-scene .panel-scene__step:hover:not(:disabled) { background: var(--ss-ac); color: #fff; }
+.ss-scene .panel-scene__step:disabled { opacity: .4; cursor: default; }
+.ss-scene .panel-scene__step:focus-visible { outline: 2px solid var(--ss-ac); outline-offset: 2px; }
+.ss-scene .panel-scene__absent { color: var(--ink-tertiary); font-style: italic; }
+.ss-scene .panel-scene__script p { overflow-wrap: anywhere; min-width: 0; }
+.ss-scene .panel-scene__script[data-script="deva"] p { line-height: 1.7; letter-spacing: 0; }
+.ss-scene .panel-scene__diagnostics dd { min-width: 0; overflow-wrap: anywhere; }
+.ss-scene .panel-scene__diagnostics dl > div { min-width: 0; }
+@media (max-width: 480px) {
+  .ss-scene .panel-scene { padding: 14px 12px; }
+  .ss-scene .panel-scene__script { padding: 12px 10px; }
+  .ss-scene .panel-scene__plate { height: 104px; }
+  .ss-scene .panel-scene__plate-big { font-size: 84px; }
+  .ss-scene .panel-scene__diagnostics dt { flex-basis: 96px; }
+}
 
 /*
  * HIS BREAKDOWN ELEMENTS (his `.el` row and `.items` chips), drawn over the
@@ -76,3 +380,47 @@
 .ss-scene .tagbar__tag { background: #efe7ff; border: 0; border-radius: 5px; padding: 3px 10px; }
 .ss-scene .tagbar__tag-text { font-size: 12px; color: var(--ss-ink); }
 .ss-scene .tagbar__group-label { font-family: var(--ss-fm); color: var(--ss-mut); }
+
+/*
+ * THE CONTACT SHEET ON PAPER (components/SceneContactSheet.tsx). Mounted into
+ * the body only while the browser prints, and everything else on the page is
+ * hidden then, the way the script book's print copy hides it.
+ *
+ * Each frame is an inline block the strip's own width (LAYOUT.cardWidth): a
+ * line of inline blocks is never split across a page, so no frame is cut, and
+ * the paper decides how many stand in a row — five on A4 landscape. 346px
+ * tall, with 4px under it: the 150px band and the room the strip gives a
+ * caption, less the row of buttons paper has no use for, and two rows to an A4
+ * landscape page even where a browser ignores the page rule below and prints
+ * at the app's 12mm (unit/scene-frame-contrast.test.ts does the arithmetic).
+ *
+ * The bands are colour, and a browser drops backgrounds when it prints unless
+ * told not to — which would print every chip as white text on white paper.
+ */
+@page scenesheet { size: A4 landscape; margin: 6mm; }
+.strip-print { display: none; }
+@media print {
+  body:has(> .strip-print) > :not(.strip-print) { display: none !important; }
+  html:has(> body > .strip-print), html:has(> body > .strip-print) body { background: #fff; }
+  .ss-root.strip-print {
+    page: scenesheet; display: block; min-height: 0; margin: 0; padding: 0; background: #fff;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .strip-print__head { margin: 0 0 4mm; break-after: avoid; page-break-after: avoid; }
+  .strip-print__title { margin: 0; font: 600 15px/1.3 var(--ss-fb); color: var(--ss-ink); overflow-wrap: anywhere; }
+  .strip-print__counts, .strip-print__scope { margin: 2px 0 0; font: 500 11px/1.4 var(--ss-fm); color: var(--ss-ink); }
+  .strip-print__scope { font-weight: 700; }
+  .strip-print__source { margin: 2px 0 0; font: 10.5px/1.4 var(--ss-fb); color: var(--ss-ink); }
+  .strip-print__legend { display: flex; flex-wrap: wrap; gap: 0 14px; margin: 3px 0 0; font: 10px/1.4 var(--ss-fm); color: var(--ss-ink); }
+  .strip-print__mark { display: flex; gap: 4px; }
+  .strip-print__mark dt { font-weight: 700; }
+  .strip-print__mark dd { margin: 0; }
+  /* A row is a line: let a page end after one, rather than push two to the next. */
+  .strip-print__grid { orphans: 1; widows: 1; }
+  .strip-print__cell {
+    display: inline-block; vertical-align: top; width: 200px; height: 346px; margin: 0 12px 4px 0;
+    break-inside: avoid; page-break-inside: avoid;
+  }
+  .strip-print .scene-card { padding: 8px 8px 4px; transform: none; transition: none; box-shadow: 0 0 0 1px #d9d1ee; }
+  .strip-print .scene-frame__read { display: none; }
+}

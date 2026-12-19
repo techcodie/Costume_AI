@@ -67,6 +67,9 @@ const GUEST_ROUTES = [
   'GET /v1/notifications/prefs',
   'GET /v1/notifications/unread',
   'GET /v1/orgs/current',
+  // 0233 · the breakdown sent to the director for approval: only a version the guest is director, producer or recipient of.
+  'GET /v1/portal/breakdown-approvals',
+  'GET /v1/portal/breakdown-approvals/:id',
   'GET /v1/portal/cast',
   'GET /v1/portal/cast/:projectId',
   'GET /v1/portal/cast/:projectId/scenes/:sceneKey',
@@ -120,6 +123,7 @@ const GUEST_ROUTES = [
   'POST /v1/me/studios/:orgId/switch',
   'POST /v1/notifications/look-note',
   'POST /v1/notifications/read',
+  'POST /v1/portal/breakdown-approvals/:id/decisions', // 0233 · the director's decision on a version sent to them
   'POST /v1/portal/house/proposals/:projectId',
   'POST /v1/portal/house/proposals/:projectId/downloaded', // 0200 · the house saved or printed the sent proposal
   'POST /v1/portal/me/boards',

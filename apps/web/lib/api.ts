@@ -22,6 +22,7 @@
  * with a presigned URL. That is the whole point of presigning: a 25MB PDF must
  * not pass through a Node process.
  */
+import type { GeneratedPicture as GeneratedBoardPicture } from './board-generations';
 
 export interface Session {
   token: string;
@@ -65,6 +66,13 @@ export interface SceneCharacter {
   /** As printed: (V.O.), (O.S.), (CONT'D). */
   extensions: string[];
   lineCount?: number;
+  /**
+   * The joint cues, as printed, under which this character spoke TOGETHER with others here: `VESNA AND DRAGUTIN
+   * MILOSAVLJEVIC` credits both names and is not a cast member itself. Empty when it spoke only under its own cue.
+   * The parser splits a joint cue only when every name in it also speaks alone in the script (creditJointCues); the
+   * joint cue keeps its lines, so this is how a reader tells it from a cast member the parser missed. Stored by 0238.
+   */
+  jointCues: string[];
 }
 
 /**
@@ -592,6 +600,8 @@ export interface Script {
   filename: string | null;
   status: string;
   sourceFormat: string;
+  /** The Word type for a .docx the API read as text; label both with lib/script-format.ts. */
+  mime: string | null;
   parserVersion: string;
   /**
    * The parser running NOW, and whether this breakdown predates it.
@@ -638,6 +648,8 @@ export interface Character {
 /** Where a character appears, with the presence flag from the join row. */
 export interface CharacterAppearance {
   sceneId: string;
+  /** The scene as a costume stores it (`p:<fingerprint>`) — compare a costume's `sceneId` with THIS, never with the row uuid above. */
+  sceneKey: string;
   scriptId: string;
   index: number;
   displayNumber: string | null;
@@ -645,6 +657,12 @@ export interface CharacterAppearance {
   speaking: boolean;
   /** False when every appearance is (V.O.) — heard, not seen, needs no costume. */
   physicallyPresent: boolean;
+  /**
+   * Does this appearance's SCRIPT print a number for any scene? A fact about
+   * the whole script, from the API: a character's appearances are a subset,
+   * and every one of them can be unnumbered in a numbered script.
+   */
+  scriptNumbersScenes: boolean;
 }
 
 /**
@@ -1589,7 +1607,15 @@ interface MoodboardBase {
   imagesAvailable: number;
   /** How many of `imagesTotal` are back views, folded into their front's card. */
   backViewCount: number;
+  /**
+   * 0234: pictures generated from the board's notes, newest first (at most twelve), and how many there are in all.
+   * Never part of `images` or its counts: those are uploads only. Absent from an API older than 0234.
+   */
+  generated?: GeneratedBoardPicture[];
+  generatedTotal?: number;
 }
+
+export type { GeneratedBoardPicture };
 
 export type Moodboard =
   | (MoodboardBase & {
@@ -1614,6 +1640,8 @@ export interface MoodboardListResponse {
   projectId: string;
   moodboards: Moodboard[];
   orphanedCount: number;
+  /** 0234: whether pictures can be drawn from a board's notes, and by what. Absent from an older API. */
+  imageService?: { ready: boolean; fake: boolean; model: string | null; label: string | null; message: string | null };
 }
 
 /**

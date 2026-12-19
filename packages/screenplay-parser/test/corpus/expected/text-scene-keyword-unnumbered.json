@@ -1,0 +1,15 @@
+{
+  "notes": "A SCENE-keyword script that gained a scene after it was numbered: between SCENE 2 and SCENE 3 a plain `INT. TRAM - NIGHT` heading, typed with no number, starts a scene of its own with its own speaker (CONDUCTOR). Written 2026-12-19 for slug.unnumbered.v1, which reads exactly this line under the keyword and numbered styles; before it, the tram scene and its cast were the tail of SCENE 2. THE TRAP: the inserted scene keeps displayNumber null — no number is invented — and the parser says so with unnumbered_scene. THE GUARD BESIDE IT: inside SCENE 3, `INTERCUT WITH:` is followed by `INT. HARBOUR OFFICE - NIGHT`, an unnumbered INT/EXT heading that does NOT start a scene: an intercut ties the place to the numbered scene around it, so VESNA speaks in SCENE 3 and mustNotSplitOn names that line. If the rule over-splits, the intercut becomes a sixth scene. SCENE 3 has sceneKind intercut, the convention text-intercut.json states for a scene containing INTERCUT WITH:. Its intercutWith is not asserted: here the far location is on the line after `INTERCUT WITH:` rather than on it, and how that is read is not this fixture's question. Every heading after a keyword is a hybrid (keyword plus INT/EXT), so intExt is populated throughout. Invented, in the corpus vocabulary. EIGHTHS: not covered — no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "scene_keyword",
+  "pageCount": 1,
+  "mustNotSplitOn": ["INT. HARBOUR OFFICE - NIGHT"],
+  "mustWarn": ["unnumbered_scene"],
+  "scenes": [
+    {"displayNumber": "1", "slug": "INT. HARBOUR OFFICE - NIGHT", "intExt": "INT", "location": "HARBOUR OFFICE", "locationParts": ["HARBOUR OFFICE"], "subLocation": null, "timeOfDay": "NIGHT", "timeOfDayRaw": "NIGHT", "timeOfDayInherited": false, "omitted": false, "characters": ["VESNA", "DRAGUTIN MILOSAVLJEVIC"]},
+    {"displayNumber": "2", "slug": "EXT. TRAM STOP - NIGHT", "intExt": "EXT", "location": "TRAM STOP", "locationParts": ["TRAM STOP"], "subLocation": null, "timeOfDay": "NIGHT", "timeOfDayRaw": "NIGHT", "timeOfDayInherited": false, "omitted": false, "characters": ["DRAGUTIN MILOSAVLJEVIC"]},
+    {"displayNumber": null, "slug": "INT. TRAM - NIGHT", "intExt": "INT", "location": "TRAM", "locationParts": ["TRAM"], "subLocation": null, "timeOfDay": "NIGHT", "timeOfDayRaw": "NIGHT", "timeOfDayInherited": false, "omitted": false, "characters": ["CONDUCTOR", "DRAGUTIN MILOSAVLJEVIC"]},
+    {"displayNumber": "3", "slug": "INT. RADIO ROOM - NIGHT", "intExt": "INT", "location": "RADIO ROOM", "locationParts": ["RADIO ROOM"], "subLocation": null, "timeOfDay": "NIGHT", "timeOfDayRaw": "NIGHT", "timeOfDayInherited": false, "sceneKind": "intercut", "omitted": false, "characters": ["ALEXEI", "VESNA"]},
+    {"displayNumber": "4", "slug": "EXT. ROOF - DAWN", "intExt": "EXT", "location": "ROOF", "locationParts": ["ROOF"], "subLocation": null, "timeOfDay": "DAWN", "timeOfDayRaw": "DAWN", "timeOfDayInherited": false, "omitted": false, "characters": ["VESNA"]}
+  ]
+}

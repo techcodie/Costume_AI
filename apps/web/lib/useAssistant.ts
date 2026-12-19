@@ -1,0 +1,271 @@
+'use client';
+
+/**
+ * ONE CONVERSATION WITH SIR'S ASSISTANT — his "CostumeAI assistant · version 1" (design/uploads/
+ * assistant-v1-19-dec.html, 19 December 2026), its customer side, for the chat corner (components/studio/
+ * StudioChat.tsx).
+ *
+ * It reads the corner's config for the page the person is on (`GET /api/assistant/config?path=`), and asks
+ * `POST /api/assistant/chat` with the question, the lane they chose, that page, and a file when one is attached.
+ * The library is the platform's first project (the customer side sends no project). Every reply is the API's:
+ * passages quoted from the library with their sources, or one of the admin's fixed lines.
+ *
+ * What the corner adds, as his file does: the second on-topic miss in a row brings the team-or-demo prompt, and so
+ * does `idleSeconds` of silence after a reply. Both are counted here, because the API answers one question at a
+ * time and keeps nothing.
+ *
+ * A new page is a new conversation (his `openChat` on a page change). Every entry carries an id minted when it is
+ * made, and a reply replaces its "looking" line by that id, never by position.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import type { AssistantAsk, AssistantConfig, AssistantFile, AssistantReply, AssistantReplyKind, AssistantTalkAsk } from './assistant-contract';
+import { afterReply, attachProblem, formatBytes, isAssistantConfig, isAssistantReply, mimeOf, saysOff } from './assistant-chat';
+import { mediaOf, type ShownMedia } from './assistant-media';
+import { newId } from './new-id';
+
+export type ConfigRead =
+  | { status: 'loading' }
+  /** The admin turned the assistant off, or its library has nothing searched yet (the API's assistant/config.ts). */
+  | { status: 'off' }
+  /** The config could not be read: never taken to mean off. */
+  | { status: 'unread' }
+  | { status: 'on'; config: AssistantConfig; quick: { id: string; text: string }[] };
+
+export interface ShownReply {
+  kind: AssistantReplyKind;
+  text: string;
+  passages: { id: string; text: string; source: number }[];
+  /** `own`: the customer's own attached file (`itemId` null). `page`: a PDF's page, null when the source names none. */
+  sources: { n: number; title: string; own: boolean; page: number | null }[];
+  visit: { id: string; path: string; href: string }[];
+  file: AssistantReply['file'];
+  /** What Talk says for it, and the quoted notes' pictures (lib/assistant-media.ts). */
+  media: ShownMedia;
+}
+
+/** How one question ended, for Talk (lib/useTalk.ts): what the reply says aloud, the failure's words, or a new page. */
+export type AskSettled =
+  | { kind: 'reply'; entryId: string; spoken: string | null }
+  | { kind: 'failed'; text: string }
+  | { kind: 'dropped' };
+
+/** A question asked by voice: the reply carries the words to say, and `onSettled` hears how it ended. */
+export interface AskOptions { talk: true; onSettled: (settled: AskSettled) => void }
+
+export type ChatEntry =
+  | { id: string; kind: 'asked'; text: string; file: string | null }
+  | { id: string; kind: 'looking' }
+  /** One of the admin's fixed lines, said by the bot (a file accepted). */
+  | { id: string; kind: 'line'; text: string }
+  /** Said by the corner, not the bot: a lane chosen, a file refused. */
+  | { id: string; kind: 'note'; text: string; problem: 'type' | 'size' | 'read' | null }
+  | { id: string; kind: 'reply'; reply: ShownReply }
+  /** The team-or-demo prompt: after silence, or after two searches in a row found nothing. */
+  | { id: string; kind: 'prompt'; text: string; why: 'idle' | 'misses' }
+  | { id: string; kind: 'failed'; text: string };
+
+export interface Attached { id: string; file: File; name: string; size: number }
+
+const LANE_KEY = 'costumeai.assistant.lane';
+const UNREACHED = 'The assistant could not be reached. Try again.';
+
+const readLane = (): string | null => { try { return window.sessionStorage.getItem(LANE_KEY); } catch { return null; } };
+const writeLane = (id: string): void => { try { window.sessionStorage.setItem(LANE_KEY, id); } catch { /* a private window keeps nothing */ } };
+
+function base64Of(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const url = typeof reader.result === 'string' ? reader.result : '';
+      const comma = url.indexOf(',');
+      if (comma < 0) reject(new Error('the file could not be read')); else resolve(url.slice(comma + 1));
+    };
+    reader.onerror = () => reject(reader.error ?? new Error('the file could not be read'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function shown(reply: AssistantReply): ShownReply {
+  return {
+    kind: reply.kind,
+    text: reply.text,
+    passages: reply.passages.map((p) => ({ id: newId(), text: p.text, source: p.source })),
+    sources: reply.sources.map((s) => ({ n: s.n, title: s.title, own: s.itemId === null, page: s.page ?? null })),
+    visit: reply.visit.map((v) => ({ id: newId(), path: v.path, href: v.href })),
+    file: reply.file,
+    media: mediaOf(reply, reply.sources),
+  };
+}
+
+export function useAssistant(path: string, typing: () => boolean): {
+  read: ConfigRead;
+  entries: ChatEntry[];
+  laneId: string | null;
+  chooseLane: (id: string) => void;
+  attached: Attached | null;
+  attach: (file: File) => void;
+  detach: () => void;
+  ask: (question: string, talk?: AskOptions) => void;
+  /** The customer typed: a silence already being timed starts again (his `input` listener). */
+  touched: () => void;
+  /** The corner closed: nobody is left to nudge. */
+  quiet: () => void;
+} {
+  const [read, setRead] = useState<ConfigRead>({ status: 'loading' });
+  const [entries, setEntries] = useState<ChatEntry[]>([]);
+  const [laneId, setLaneId] = useState<string | null>(null);
+  const [attached, setAttached] = useState<Attached | null>(null);
+  const misses = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const armed = useRef(false);
+  /* Bumped when a new page starts a new conversation: a reply to the old one is dropped, not added to the new. */
+  const generation = useRef(0);
+  const typingNow = useRef(typing);
+  typingNow.current = typing;
+  const config = read.status === 'on' ? read.config : null;
+  const configNow = useRef<AssistantConfig | null>(config);
+  configNow.current = config;
+
+  const stopIdle = useCallback((): void => {
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = null;
+    armed.current = false;
+  }, []);
+
+  const armIdle = useCallback((): void => {
+    stopIdle();
+    const c = configNow.current;
+    if (c === null || !(c.idleSeconds > 0)) return;
+    const gen = generation.current;
+    armed.current = true;
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      armed.current = false;
+      /* His rule: somebody halfway through typing is not quiet. */
+      if (gen !== generation.current || typingNow.current()) return;
+      const now = configNow.current;
+      if (now === null) return;
+      setEntries((e) => [...e, { id: newId(), kind: 'prompt', text: now.messages.nudge, why: 'idle' }]);
+    }, c.idleSeconds * 1000);
+  }, [stopIdle]);
+
+  /* The page's config, read again when the page changes; a new page is a new conversation. */
+  useEffect(() => {
+    let live = true;
+    generation.current += 1;
+    misses.current = 0;
+    stopIdle();
+    setEntries([]);
+    setAttached(null);
+    void (async () => {
+      let next: ConfigRead;
+      try {
+        const r = await fetch(`/api/assistant/config?path=${encodeURIComponent(path)}`, { cache: 'no-store' });
+        const body: unknown = await r.json().catch(() => null);
+        if (r.ok && saysOff(body)) next = { status: 'off' };
+        else if (r.ok && isAssistantConfig(body) && body.on) next = { status: 'on', config: body, quick: body.opening.quick.map((text) => ({ id: newId(), text })) };
+        else next = { status: 'unread' };
+      } catch {
+        next = { status: 'unread' };
+      }
+      if (!live) return;
+      setRead(next);
+      if (next.status === 'on') {
+        const stored = readLane();
+        const lanes = next.config.lanes;
+        setLaneId((lanes.find((l) => l.id === stored) ?? lanes[0])?.id ?? null);
+      }
+    })();
+    return () => { live = false; };
+  }, [path, stopIdle]);
+
+  useEffect(() => () => { if (timer.current !== null) clearTimeout(timer.current); }, []);
+
+  const chooseLane = useCallback((id: string): void => {
+    const lane = config?.lanes.find((l) => l.id === id);
+    if (lane === undefined || id === laneId) return;
+    setLaneId(id);
+    writeLane(id);
+    setEntries((e) => [...e, { id: newId(), kind: 'note', text: `Lane: ${lane.name}`, problem: null }]);
+  }, [config, laneId]);
+
+  const attach = useCallback((file: File): void => {
+    if (config === null) return;
+    const problem = attachProblem(file, config.maxFileMB);
+    if (problem?.kind === 'type') {
+      setEntries((e) => [...e, { id: newId(), kind: 'note', text: `${file.name}: ${config.messages.fileType}`, problem: 'type' }]);
+      return;
+    }
+    if (problem?.kind === 'size') {
+      const text = `${file.name} (${formatBytes(file.size)}): ${config.messages.fileSize} The limit is ${problem.limitMB} MB.`;
+      setEntries((e) => [...e, { id: newId(), kind: 'note', text, problem: 'size' }]);
+      return;
+    }
+    setAttached({ id: newId(), file, name: file.name, size: file.size });
+    setEntries((e) => [...e, { id: newId(), kind: 'line', text: config.messages.fileOk }]);
+  }, [config]);
+
+  const detach = useCallback((): void => setAttached(null), []);
+
+  const ask = useCallback((question: string, talk?: AskOptions): void => {
+    const q = question.trim();
+    if (q === '' || config === null) {
+      talk?.onSettled({ kind: 'dropped' });
+      return;
+    }
+    stopIdle();
+    const gen = generation.current;
+    const looking = newId();
+    const sending = attached;
+    setAttached(null);
+    setEntries((e) => [...e, { id: newId(), kind: 'asked', text: q, file: sending?.name ?? null }, { id: looking, kind: 'looking' }]);
+    const settle = (entry: ChatEntry, after: (() => void) | null): void => {
+      if (gen !== generation.current) {
+        talk?.onSettled({ kind: 'dropped' });
+        return;
+      }
+      setEntries((e) => e.map((x) => (x.id === looking ? entry : x)));
+      after?.();
+      if (talk === undefined) return;
+      if (entry.kind === 'reply') talk.onSettled({ kind: 'reply', entryId: entry.id, spoken: entry.reply.media.spoken });
+      else talk.onSettled({ kind: 'failed', text: entry.kind === 'failed' || entry.kind === 'note' ? entry.text : UNREACHED });
+    };
+    void (async () => {
+      let file: AssistantFile | undefined;
+      if (sending !== null) {
+        try {
+          file = { name: sending.name, type: mimeOf(sending.name, sending.file.type), data: await base64Of(sending.file) };
+        } catch {
+          settle({ id: looking, kind: 'note', text: `${sending.name} could not be read by this browser, so nothing was sent. Attach it again.`, problem: 'read' }, null);
+          return;
+        }
+      }
+      const body: AssistantAsk & AssistantTalkAsk = {
+        question: q, path, ...(laneId === null ? {} : { laneId }), ...(file === undefined ? {} : { file }), ...(talk === undefined ? {} : { talk: true }),
+      };
+      try {
+        const r = await fetch('/api/assistant/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+        const answer: unknown = await r.json().catch(() => null);
+        if (r.ok && isAssistantReply(answer)) {
+          settle({ id: looking, kind: 'reply', reply: shown(answer) }, () => {
+            const next = afterReply(answer.kind, misses.current);
+            misses.current = next.misses;
+            if (next.prompt) setEntries((e) => [...e, { id: newId(), kind: 'prompt', text: config.messages.confused, why: 'misses' }]);
+            if (next.idle) armIdle();
+          });
+          return;
+        }
+        /* The API's errors are worded for the person reading them (the contract); a 5xx or a broken body is not. */
+        const said = r.status < 500 && typeof answer === 'object' && answer !== null && 'error' in answer && typeof answer.error === 'string' ? answer.error : UNREACHED;
+        settle({ id: looking, kind: 'failed', text: said }, null);
+      } catch {
+        settle({ id: looking, kind: 'failed', text: UNREACHED }, null);
+      }
+    })();
+  }, [config, attached, laneId, path, stopIdle, armIdle]);
+
+  const touched = useCallback((): void => { if (armed.current) armIdle(); }, [armIdle]);
+
+  return { read, entries, laneId, chooseLane, attached, attach, detach, ask, touched, quiet: stopIdle };
+}

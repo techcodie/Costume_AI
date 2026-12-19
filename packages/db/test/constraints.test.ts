@@ -9081,9 +9081,11 @@ describe('the operations console (0133): every CHECK refuses its bad row, by nam
     await expect(insert('ownership_transfers', transfer())()).resolves.toBeDefined();
   });
 
-  it('every switch is seeded on, and a switch is a boolean or nothing at all is refused', async () => {
+  it('every switch is seeded as 0234 leaves it — on, except aiBoardImages — and a switch is a boolean or nothing at all is refused', async () => {
     const rows = await sql<{ key: string; value: unknown }[]>`select key, value from platform_settings where key like 'feature.%' order by key`;
+    // 0234 adds the eighth switch OFF: no real picture had been drawn through it when it was built (0234's header).
     expect(rows.map((r) => [r.key, r.value])).toEqual([
+      ['feature.aiBoardImages', false],
       ['feature.aiImages', true], ['feature.aiText', true], ['feature.emailSending', true], ['feature.payments', true],
       ['feature.publicBoards', true], ['feature.signUps', true], ['feature.transcription', true],
     ]);
@@ -11067,7 +11069,7 @@ describe('sir’s 14 December Team management (0209)', () => {
     ['cms_sections_words_usable', { label: ' ' }],
     ['cms_sections_position_valid', { position: 5000 }],
   ] as [string, Record<string, unknown>][])('%s refuses its bad section', async (name, over) => {
-    await expectCheckViolation(name, () => sql`insert into cms_sections ${sql({ key: `s${Math.random().toString(36).slice(2, 8)}`, label: 'A section', grp: 'Overview', position: 500, ...over } as Record<string, string>)}`);
+    await expectCheckViolation(name, () => sql`insert into cms_sections ${sql({ key: `s${Math.random().toString(36).slice(2, 8)}`, label: 'A section', grp: 'Overview', position: 500, ...over } as Record<string, string | number>)}`);
   });
   it('cms_section_routes_route_shape refuses a route given with its /v1/admin/ prefix', async () => {
     await expectCheckViolation('cms_section_routes_route_shape', () => sql`insert into cms_section_routes (section, route) values ('orders', '/v1/admin/cms/orders')`);
@@ -13435,6 +13437,63 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['law_reviews', 'recipient', 'law_reviews_lawyer_is_downloaded'],
     ['law_reviews', 'status', 'law_reviews_lawyer_is_downloaded'],
     ['law_reviews', 'status', 'law_reviews_reply_iff_reviewed'],
+    // 0232 · sir's assistant: every column its CHECKs read is NOT NULL, so each CHECK is total.
+    ['assistant_settings', 'key', 'assistant_settings_one_row'],
+    ['assistant_settings', 'bot', 'assistant_settings_bot_usable'],
+    ['assistant_settings', 'idle_seconds', 'assistant_settings_idle_range'],
+    ['assistant_settings', 'contact_href', 'assistant_settings_contact_path'],
+    ['assistant_settings', 'max_file_mb', 'assistant_settings_file_range'],
+    ['assistant_settings', 'topic_words', 'assistant_settings_topic_short'],
+    ['assistant_settings', 'messages', 'assistant_settings_messages_whole'],
+    ['assistant_projects', 'name', 'assistant_projects_name_usable'],
+    ['assistant_projects', 'position', 'assistant_projects_position_valid'],
+    ['assistant_menus', 'path', 'assistant_menus_path_usable'],
+    ['assistant_menus', 'keywords', 'assistant_menus_keywords_short'],
+    ['assistant_menus', 'href', 'assistant_menus_href_path'],
+    ['assistant_menus', 'position', 'assistant_menus_position_valid'],
+    ['assistant_lanes', 'name', 'assistant_lanes_name_usable'],
+    ['assistant_lanes', 'menu_ids', 'assistant_lanes_menus_list'],
+    ['assistant_lanes', 'everything', 'assistant_lanes_everything_alone'],
+    ['assistant_lanes', 'menu_ids', 'assistant_lanes_everything_alone'],
+    ['assistant_lanes', 'position', 'assistant_lanes_position_valid'],
+    ['assistant_pages', 'name', 'assistant_pages_name_usable'],
+    ['assistant_pages', 'match', 'assistant_pages_match_path'],
+    ['assistant_pages', 'opening', 'assistant_pages_opening_usable'],
+    ['assistant_pages', 'quick', 'assistant_pages_quick_list'],
+    ['assistant_pages', 'position', 'assistant_pages_position_valid'],
+    ['assistant_items', 'title', 'assistant_items_title_usable'],
+    ['assistant_items', 'kind', 'assistant_items_kind_valid'],
+    ['assistant_items', 'status', 'assistant_items_status_valid'],
+    ['assistant_items', 'menu_ids', 'assistant_items_places_list'],
+    ['assistant_items', 'everywhere', 'assistant_items_everywhere_alone'],
+    ['assistant_items', 'menu_ids', 'assistant_items_everywhere_alone'],
+    ['assistant_items', 'bytes', 'assistant_items_bytes_range'],
+    ['assistant_items', 'kind', 'assistant_items_source_shape'],
+    ['assistant_items', 'body', 'assistant_items_body_bounded'],
+    ['assistant_items', 'status', 'assistant_items_passages_iff_indexed'],
+    ['assistant_items', 'passages', 'assistant_items_passages_iff_indexed'],
+    ['assistant_items', 'body', 'assistant_items_passages_iff_indexed'],
+    ['assistant_items', 'passages', 'assistant_items_passages_list'],
+    // The two over nullable columns decide their NULL case first; the columns beside it are read bare.
+    ['assistant_items', 'kind', 'assistant_items_pages_iff_pdf'],
+    ['assistant_items', 'status', 'assistant_items_pages_iff_pdf'],
+    ['assistant_items', 'passages', 'assistant_items_pages_iff_pdf'],
+    ['assistant_items', 'kind', 'assistant_items_cleaned_iff_file'],
+    ['assistant_items', 'status', 'assistant_items_cleaned_iff_file'],
+    // 0233 · the breakdown sent to the director for approval, and the director's decisions.
+    ['breakdown_approvals', 'version', 'breakdown_approvals_version_positive'],
+    ['breakdown_approvals', 'document', 'breakdown_approvals_document_shape'],
+    ['breakdown_approvals', 'document', 'breakdown_approvals_scene_keys_derived'],
+    ['breakdown_approvals', 'document', 'breakdown_approvals_no_row_ids'],
+    ['breakdown_approval_decisions', 'kind', 'breakdown_approval_decisions_kind_valid'],
+    ['breakdown_approval_decisions', 'kind', 'breakdown_approval_decisions_changes_say_what'],
+    ['breakdown_approval_decisions', 'as_role', 'breakdown_approval_decisions_as_role_valid'],
+    ['breakdown_approval_decisions', 'as_role', 'breakdown_approval_decisions_link_is_director'],
+    // 0234 · pictures generated from a mood board's notes.
+    ['moodboard_generations', 'framing', 'moodboard_generations_framing_valid'],
+    ['moodboard_generations', 'notes_used', 'moodboard_generations_notes_used_listed'],
+    ['moodboard_generations', 'notes_omitted', 'moodboard_generations_counts_valid'],
+    ['moodboard_generations', 'notes_repeated', 'moodboard_generations_counts_valid'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -13457,6 +13516,13 @@ describe('the NOT NULLs these constraints silently depend on', () => {
    */
   it('every CHECK in the schema has been audited for the NULL hole', async () => {
     const AUDITED = new Set([
+      /*
+       * 0235 · a library note's pictures. Three. `position` and `image_sha` are NOT NULL (pinned in the 0235 block's
+       * own LOAD_BEARING, before the 0232 refusal tests), so `position_valid` and `sha_shape` are total.
+       * `caption_usable` is over the nullable `caption` and opens on its own `caption IS NULL` arm; past it, both
+       * comparisons read a non-NULL caption. Each has a refusal test in that block.
+       */
+      'assistant_item_images_position_valid', 'assistant_item_images_sha_shape', 'assistant_item_images_caption_usable',
       /*
        * 0074 · production houses and the content-type vocabulary. Five.
        *
@@ -16319,6 +16385,71 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'law_images_sha256_shape', 'law_images_media_type_valid', 'law_images_size_sane',
       'law_reviews_recipient_valid', 'law_reviews_matter_named', 'law_reviews_words_short', 'law_reviews_dossier_object',
       'law_reviews_status_valid', 'law_reviews_lawyer_is_downloaded', 'law_reviews_reply_iff_reviewed',
+      /*
+       * 0232 · sir's costume assistant. Thirty-four.
+       * Every NOT NULL column a CHECK reads is pinned in LOAD_BEARING above, so each is total, with two kinds of care:
+       *   the four arrays (a lane's and an item's `menu_ids`, a page's `quick`, an item's `passages`) decide one
+       *   dimension FIRST, in a CASE, so array_position never meets two, then refuse a NULL element with
+       *   `array_position(..., NULL) IS NULL`, which is never UNKNOWN; `messages_whole` coalesces each key's
+       *   jsonb_typeof, so a missing key is FALSE, never UNKNOWN; `source_shape` is over a nullable column
+       *   (`source`) and opens on its own `source IS NULL` arm.
+       *   `pages_iff_pdf` is over the nullable `passage_pages` and decides `passage_pages IS NULL` in its CASE's
+       *   first arm; past it, the array's one dimension, then no NULL element (array_position) beside `1 <= ALL`,
+       *   so a NULL page makes the conjunction FALSE, never UNKNOWN. `cleaned_iff_file` is over the nullable
+       *   `cleaned_lines` and `cleaned_passages` and decides IS NULL for both in its first arm, so neither count is
+       *   compared while NULL.
+       * Each has a refusal test at the end of this file.
+       */
+      'assistant_settings_one_row', 'assistant_settings_bot_usable', 'assistant_settings_idle_range', 'assistant_settings_contact_path',
+      'assistant_settings_file_range', 'assistant_settings_topic_short', 'assistant_settings_messages_whole',
+      'assistant_projects_name_usable', 'assistant_projects_position_valid',
+      'assistant_menus_path_usable', 'assistant_menus_keywords_short', 'assistant_menus_href_path', 'assistant_menus_position_valid',
+      'assistant_lanes_name_usable', 'assistant_lanes_menus_list', 'assistant_lanes_everything_alone', 'assistant_lanes_position_valid',
+      'assistant_pages_name_usable', 'assistant_pages_match_path', 'assistant_pages_opening_usable', 'assistant_pages_quick_list',
+      'assistant_pages_position_valid',
+      'assistant_items_title_usable', 'assistant_items_kind_valid', 'assistant_items_status_valid', 'assistant_items_places_list',
+      'assistant_items_everywhere_alone', 'assistant_items_bytes_range', 'assistant_items_source_shape', 'assistant_items_body_bounded',
+      'assistant_items_passages_iff_indexed', 'assistant_items_passages_list', 'assistant_items_pages_iff_pdf',
+      'assistant_items_cleaned_iff_file',
+      /*
+       * 0233 · the breakdown sent to the director for approval. Nine.
+       * `version_positive`, `kind_valid` and `as_role_valid` are over NOT NULL columns (pinned in LOAD_BEARING), so
+       *   each is total. `message_usable` and `comment_usable` open on their own `IS NULL` arm (no message, an
+       *   approval with no comment). `changes_say_what` is `kind <> 'changes' OR comment IS NOT NULL`: kind is NOT
+       *   NULL and IS NOT NULL is total, so a request for changes with a NULL comment is FALSE, never UNKNOWN.
+       * `document_shape` is a CASE whose condition goes to ELSE false when `document -> 'scenes'` is missing (a NULL
+       *   condition is not true), so a document without scenes is FALSE. `scene_keys_derived` and `no_row_ids` call
+       *   jsonb_path_exists over the NOT NULL `document` in lax mode, which answers true or false and never NULL; a
+       *   scene with no key is SELECTED by the filter (`!exists(@.key)`), so it is refused rather than skipped.
+       * Each has a refusal test at the end of this file.
+       */
+      'breakdown_approvals_version_positive', 'breakdown_approvals_message_usable', 'breakdown_approvals_document_shape',
+      'breakdown_approvals_scene_keys_derived', 'breakdown_approvals_no_row_ids',
+      'breakdown_approval_decisions_kind_valid', 'breakdown_approval_decisions_as_role_valid',
+      'breakdown_approval_decisions_comment_usable', 'breakdown_approval_decisions_changes_say_what',
+      /*
+       * 0233 · a director's link, and a decision made through one. Seven more.
+       * The four on `breakdown_approval_links` each open with `IS NOT NULL` on every column they read, so a NULL is
+       *   FALSE before any comparison can go UNKNOWN (the columns are NOT NULL as well). `email_shape` and
+       *   `token_shape` are regexes after that guard; `expiry_sane` compares two guarded timestamps with an interval
+       *   in hours, so its answer does not move with the session's time zone. `revoked_after` opens on its own
+       *   `revoked_at IS NULL` arm (a live link), and its other arm guards `created_at IS NOT NULL` before comparing.
+       * `one_decider` is `num_nonnulls(by_user, by_link) = 1`: num_nonnulls counts and never answers NULL, so
+       *   neither and both are FALSE. `link_is_director` is `by_link IS NULL OR as_role = 'director'` over the
+       *   NOT NULL `as_role` (pinned in LOAD_BEARING), so it is total.
+       * Each has a refusal test at the end of this file.
+       */
+      'breakdown_approval_links_token_shape', 'breakdown_approval_links_name_usable', 'breakdown_approval_links_email_shape',
+      'breakdown_approval_links_expiry_sane', 'breakdown_approval_links_revoked_after',
+      'breakdown_approval_decisions_one_decider', 'breakdown_approval_decisions_link_is_director',
+      /*
+       * 0234 · pictures generated from a mood board's notes. Three, and 0227's origin list re-made under its own name.
+       * All three are over NOT NULL columns (pinned in LOAD_BEARING), so each is total. `notes_used_listed` decides
+       *   the type with CASE before it measures, because jsonb_array_length raises on a non-array, and its ELSE is
+       *   FALSE, never UNKNOWN. `reference_only_pictures_origin_valid` is dropped and re-added with one more origin,
+       *   still over NOT NULL `origin`. Each has a refusal test at the end of this file.
+       */
+      'moodboard_generations_framing_valid', 'moodboard_generations_notes_used_listed', 'moodboard_generations_counts_valid',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
@@ -17892,5 +18023,630 @@ describe("sir's Fashion Law Library (0229): every CHECK refuses its bad row, by 
     await expect(review({ status: 'reviewed', reply: 'Class 02 is right; file before the show.', replied: true })()).resolves.toBeDefined();
     // The replier's account deleted: the FK sets replied_by NULL and the reply stays.
     await expect(review({ status: 'reviewed', reply: 'Class 02 is right.', replied: true, by: false })()).resolves.toBeDefined();
+  });
+});
+
+describe("the assistant's pictures on a note (0235): every CHECK refuses its bad row, by name", () => {
+  /** Columns the CHECKs read bare, so each CHECK is total only while its column is NOT NULL. */
+  const LOAD_BEARING_0235: readonly (readonly [string, string, string])[] = [
+    ['assistant_item_images', 'position', 'assistant_item_images_position_valid'],
+    ['assistant_item_images', 'image_sha', 'assistant_item_images_sha_shape'],
+  ];
+  it.each(LOAD_BEARING_0235)('%s.%s stays NOT NULL — %s is only sound because it is', async (table, column) => {
+    const [row] = await sql<{ is_nullable: string }[]>`
+      select is_nullable from information_schema.columns
+      where table_schema = 'public' and table_name = ${table} and column_name = ${column}`;
+    expect(row?.is_nullable, `${table}.${column} is missing`).toBe('NO');
+  });
+
+  let note = '';
+  beforeAll(async () => {
+    const project = (await sql<{ id: string }[]>`insert into assistant_projects (name, position) values ('Pictures check project', 70) returning id`)[0]?.id ?? '';
+    note = (await sql<{ id: string }[]>`insert into assistant_items (project_id, title, kind, everywhere, status, bytes, body, passages)
+      values (${project}::uuid, 'A pictured note', 'note', true, 'indexed', 17, 'Twill is a weave.', '{"Twill is a weave."}') returning id`)[0]?.id ?? '';
+  });
+  afterAll(async () => {
+    await sql`delete from assistant_items where title = 'A pictured note'`;
+    await sql`delete from assistant_projects where name = 'Pictures check project'`;
+  });
+  const picture = async (): Promise<string> => {
+    const sha = Array.from({ length: 64 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('');
+    await sql`insert into cms_images (sha256, content_type, byte_size, purpose, created_by) values (${sha}, 'image/png', 10, 'assistant_note', ${userId})`;
+    return sha;
+  };
+  const row = (over: { sha?: string; position?: number; caption?: string | null }) => async () => sql`
+    insert into assistant_item_images (item_id, image_sha, position, caption)
+    values (${note}::uuid, ${over.sha ?? await picture()}, ${over.position ?? 0}, ${over.caption === undefined ? null : over.caption})`;
+
+  it('assistant_item_images_position_valid refuses a fifth place and a negative one', async () => {
+    await expectCheckViolation('assistant_item_images_position_valid', row({ position: 4 }));
+    await expectCheckViolation('assistant_item_images_position_valid', row({ position: -1 }));
+  });
+  it('assistant_item_images_sha_shape refuses what is not a sha', async () => {
+    await expectCheckViolation('assistant_item_images_sha_shape', row({ sha: ORG }));
+    await expectCheckViolation('assistant_item_images_sha_shape', row({ sha: 'A'.repeat(64) }));
+  });
+  it('assistant_item_images_caption_usable refuses a blank caption, a 201-character one, and one with a control character', async () => {
+    await expectCheckViolation('assistant_item_images_caption_usable', row({ caption: '   ' }));
+    await expectCheckViolation('assistant_item_images_caption_usable', row({ caption: 'x'.repeat(201) }));
+    await expectCheckViolation('assistant_item_images_caption_usable', row({ caption: 'Front\nBack' }));
+    await expectCheckViolation('assistant_item_images_caption_usable', row({ caption: `Front${String.fromCharCode(7)}` }));
+  });
+  it('a good row of each is accepted, so each refusal above is its CHECK: places 0 and 3, no caption, a 200-character one', async () => {
+    await expect(row({ position: 0 })()).resolves.toBeDefined();
+    await expect(row({ position: 3, caption: 'x'.repeat(200) })()).resolves.toBeDefined();
+    await expect(row({ position: 1, caption: 'Front of the kurta, hand-blocked' })()).resolves.toBeDefined();
+  });
+});
+
+describe("sir's costume assistant (0232): every CHECK refuses its bad row, by name", () => {
+  let project = '';
+  let menu = '';
+  const UUID_A = '0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f';
+  beforeAll(async () => {
+    project = (await sql<{ id: string }[]>`insert into assistant_projects (name, position) values ('Checks project', 50) returning id`)[0]?.id ?? '';
+    menu = (await sql<{ id: string }[]>`insert into assistant_menus (path, keywords, href, position) values ('Check › Menu', 'check', '/check', 50) returning id`)[0]?.id ?? '';
+  });
+  afterAll(async () => {
+    await sql`delete from assistant_items where project_id = ${project}::uuid`;
+    await sql`delete from assistant_projects where name like 'Check%'`;
+    await sql`delete from assistant_lanes where name like 'Check lane%'`;
+    await sql`delete from assistant_pages where match like '/check-%'`;
+    await sql`delete from assistant_menus where path like 'Check ›%'`;
+  });
+
+  const settings = (column: string, value: string, cast: string) => () =>
+    sql.unsafe(`update assistant_settings set "${column}" = $1::${cast} where key = 'assistant'`, [value]);
+  const menuRow = (over: { path?: string; keywords?: string; href?: string; position?: number }) => () => sql`
+    insert into assistant_menus (path, keywords, href, position)
+    values (${over.path ?? 'Check › Another'}, ${over.keywords ?? ''}, ${over.href ?? '/check-another'}, ${over.position ?? 51})`;
+  const laneRow = (over: { name?: string; everything?: boolean; menuIds?: string; position?: number }) => () => sql`
+    insert into assistant_lanes (name, everything, menu_ids, position)
+    values (${over.name ?? 'Check lane'}, ${over.everything ?? false}, ${over.menuIds ?? `{${menu}}`}::text::uuid[], ${over.position ?? 51})`;
+  let pages = 0;
+  const pageRow = (over: { name?: string; match?: string; opening?: string; quick?: string; position?: number }) => () => {
+    pages += 1;
+    return sql`
+      insert into assistant_pages (name, match, opening, quick, position)
+      values (${over.name ?? 'Check page'}, ${over.match ?? `/check-${pages}`}, ${over.opening ?? 'Hello from the check page.'},
+        ${over.quick ?? '{"What is twill?"}'}::text::text[], ${over.position ?? 51})`;
+  };
+  /** `pages` a PDF's page list, NULL by default; `cleaned` a read file's two counts, both NULL by default (a note's). */
+  const itemRow = (over: { title?: string; kind?: string; everywhere?: boolean; menuIds?: string; status?: string; bytes?: number;
+    source?: string | null; body?: string; passages?: string; pages?: string; cleaned?: readonly [number | null, number | null] }) => () => sql`
+    insert into assistant_items (project_id, title, kind, everywhere, menu_ids, status, bytes, source, body, passages, passage_pages,
+      cleaned_lines, cleaned_passages)
+    values (${project}::uuid, ${over.title ?? 'A check'}, ${over.kind ?? 'note'}, ${over.everywhere ?? true}, ${over.menuIds ?? '{}'}::text::uuid[],
+      ${over.status ?? 'indexed'}, ${over.bytes ?? 17}, ${over.source === undefined ? null : over.source}, ${over.body ?? 'Twill is a weave.'},
+      ${over.passages ?? '{"Twill is a weave."}'}::text::text[], ${over.pages ?? null}::text::integer[],
+      ${over.cleaned?.[0] ?? null}::integer, ${over.cleaned?.[1] ?? null}::integer)`;
+  /** A searched PDF as the API writes one: a page for its one passage, and its counts. */
+  const PDF = { kind: 'pdf', pages: '{1}', cleaned: [0, 0] } as const;
+
+  it('the settings row: a second row, a blank or long name, silence out of 3–600, an address that is not this app’s, a file limit out of 1–5, long topic words', async () => {
+    await expectCheckViolation('assistant_settings_one_row', () => sql`
+      insert into assistant_settings (key, bot, idle_seconds, contact_href, max_file_mb, topic_words, on_site, messages)
+      select 'another', bot, idle_seconds, contact_href, max_file_mb, topic_words, on_site, messages from assistant_settings where key = 'assistant'`);
+    await expectCheckViolation('assistant_settings_bot_usable', settings('bot', '   ', 'text'));
+    await expectCheckViolation('assistant_settings_bot_usable', settings('bot', 'b'.repeat(61), 'text'));
+    await expectCheckViolation('assistant_settings_idle_range', settings('idle_seconds', '2', 'integer'));
+    await expectCheckViolation('assistant_settings_idle_range', settings('idle_seconds', '601', 'integer'));
+    for (const href of ['consult', '//elsewhere.example', 'https://elsewhere.example/consult', '/consult us']) {
+      await expectCheckViolation('assistant_settings_contact_path', settings('contact_href', href, 'text'));
+    }
+    await expectCheckViolation('assistant_settings_file_range', settings('max_file_mb', '0', 'integer'));
+    await expectCheckViolation('assistant_settings_file_range', settings('max_file_mb', '6', 'integer'));
+    await expectCheckViolation('assistant_settings_topic_short', settings('topic_words', 't'.repeat(2001), 'text'));
+  });
+
+  it('messages that are not all eleven lines as words — not an object, a key missing, a number, a null — are refused by assistant_settings_messages_whole', async () => {
+    await expectCheckViolation('assistant_settings_messages_whole', settings('messages', '[]', 'jsonb'));
+    await expectCheckViolation('assistant_settings_messages_whole', () => sql`update assistant_settings set messages = messages - 'greet' where key = 'assistant'`);
+    await expectCheckViolation('assistant_settings_messages_whole', () => sql`update assistant_settings set messages = messages || '{"fileSize": 5}'::jsonb where key = 'assistant'`);
+    await expectCheckViolation('assistant_settings_messages_whole', () => sql`update assistant_settings set messages = messages || '{"team": null}'::jsonb where key = 'assistant'`);
+  });
+
+  it('a project with a blank or long name, or a negative position, is refused by name', async () => {
+    await expectCheckViolation('assistant_projects_name_usable', () => sql`insert into assistant_projects (name, position) values ('  ', 60)`);
+    await expectCheckViolation('assistant_projects_name_usable', () => sql`insert into assistant_projects (name, position) values (${'n'.repeat(81)}, 61)`);
+    await expectCheckViolation('assistant_projects_position_valid', () => sql`insert into assistant_projects (name, position) values ('Check negative', -1)`);
+  });
+
+  it('a menu with no path, long keywords, a link that is not an address in this app, or a negative position, is refused by name', async () => {
+    await expectCheckViolation('assistant_menus_path_usable', menuRow({ path: '   ' }));
+    await expectCheckViolation('assistant_menus_keywords_short', menuRow({ keywords: 'k'.repeat(1001) }));
+    for (const href of ['scene', '//elsewhere.example/scene', 'https://elsewhere.example', '/scene studio', '']) {
+      await expectCheckViolation('assistant_menus_href_path', menuRow({ href }));
+    }
+    await expectCheckViolation('assistant_menus_position_valid', menuRow({ position: -1 }));
+  });
+
+  it('a lane with no name, a NULL or two-dimensional menu list, menus beside "everything", or a negative position, is refused by name', async () => {
+    await expectCheckViolation('assistant_lanes_name_usable', laneRow({ name: ' ' }));
+    await expectCheckViolation('assistant_lanes_menus_list', laneRow({ menuIds: '{NULL}' }));
+    await expectCheckViolation('assistant_lanes_menus_list', laneRow({ menuIds: `{${menu},NULL}` }));
+    await expectCheckViolation('assistant_lanes_menus_list', laneRow({ menuIds: `{{${menu}},{${UUID_A}}}` }));
+    await expectCheckViolation('assistant_lanes_everything_alone', laneRow({ everything: true }));
+    await expectCheckViolation('assistant_lanes_position_valid', laneRow({ position: -1 }));
+  });
+
+  it('a page with no name, a match that is not a bare pathname, no opening, or a negative position, is refused by name', async () => {
+    await expectCheckViolation('assistant_pages_name_usable', pageRow({ name: '' }));
+    for (const match of ['check-x', '/check-x/', '/check-x?tab=1', '/check-x#top', '/check//x', '/check x', '']) {
+      await expectCheckViolation('assistant_pages_match_path', pageRow({ match }));
+    }
+    await expectCheckViolation('assistant_pages_opening_usable', pageRow({ opening: '  ' }));
+    await expectCheckViolation('assistant_pages_position_valid', pageRow({ position: -1 }));
+  });
+
+  it('quick questions with a NULL, a blank, a line break, more than ten, one over 200 characters, or two dimensions, are refused by assistant_pages_quick_list', async () => {
+    const eleven = `{${Array.from({ length: 11 }, (_, i) => `"Question ${i}?"`).join(',')}}`;
+    for (const quick of ['{NULL}', '{"What is twill?",NULL}', '{""}', '{"  "}', '{"What is twill?",""}', '{"What\nis twill?"}', eleven,
+      `{"${'q'.repeat(201)}"}`, '{{"a"},{"b"}}']) {
+      await expectCheckViolation('assistant_pages_quick_list', pageRow({ quick }));
+    }
+  });
+
+  it('an item with no title, a kind or status it does not know, a NULL or two-dimensional place, menus beside everywhere, or out-of-range bytes, is refused by name', async () => {
+    await expectCheckViolation('assistant_items_title_usable', itemRow({ title: '  ' }));
+    await expectCheckViolation('assistant_items_title_usable', itemRow({ title: 't'.repeat(201) }));
+    await expectCheckViolation('assistant_items_kind_valid', itemRow({ kind: 'pptx' }));
+    // No passages, so the status is the only thing wrong (passages_iff_indexed holds for any status but 'indexed').
+    await expectCheckViolation('assistant_items_status_valid', itemRow({ status: 'server', passages: '{}' }));
+    await expectCheckViolation('assistant_items_places_list', itemRow({ everywhere: false, menuIds: '{NULL}' }));
+    await expectCheckViolation('assistant_items_places_list', itemRow({ everywhere: false, menuIds: `{{${menu}},{${UUID_A}}}` }));
+    await expectCheckViolation('assistant_items_everywhere_alone', itemRow({ everywhere: true, menuIds: `{${menu}}` }));
+    await expectCheckViolation('assistant_items_bytes_range', itemRow({ bytes: -1 }));
+    await expectCheckViolation('assistant_items_bytes_range', itemRow({ bytes: 5242881 }));
+  });
+
+  it('a source that is not `guide:<page key>` on a note, and text over 5,242,880 characters (0236), are refused by name', async () => {
+    for (const source of ['guide:Scene', 'guide:', 'help:scene', 'guide:scene studio']) {
+      await expectCheckViolation('assistant_items_source_shape', itemRow({ source }));
+    }
+    await expectCheckViolation('assistant_items_source_shape', itemRow({ ...PDF, source: 'guide:scene' }));
+    await expectCheckViolation('assistant_items_body_bounded', itemRow({ body: `Twill is a weave. ${'w'.repeat(5242880)}` }));
+  });
+
+  it('a PDF whose text is 5,242,880 characters is kept, and one character more is refused by assistant_items_body_bounded (0236)', async () => {
+    // 0236 raised the bound from 0232's 500,000: the 200-page handbook of docs/big-files.md keeps 1,036,386 characters.
+    const body = `Twill is a weave. ${'w'.repeat(5242880 - 'Twill is a weave. '.length)}`;
+    expect(body.length).toBe(5242880);
+    await expect(itemRow({ ...PDF, bytes: 5094438, body })()).resolves.toBeDefined();
+    await expectCheckViolation('assistant_items_body_bounded', itemRow({ ...PDF, bytes: 5094438, body: `${body}w` }));
+  });
+
+  it('searched without passages, passages without being searched, or searched with no words, is refused by assistant_items_passages_iff_indexed', async () => {
+    await expectCheckViolation('assistant_items_passages_iff_indexed', itemRow({ passages: '{}' }));
+    await expectCheckViolation('assistant_items_passages_iff_indexed', itemRow({ status: 'no_text' }));
+    await expectCheckViolation('assistant_items_passages_iff_indexed', itemRow({ status: 'unreadable', body: '' }));
+    await expectCheckViolation('assistant_items_passages_iff_indexed', itemRow({ body: '   ' }));
+  });
+
+  it('passages with a NULL, a blank, a line break, or two dimensions are refused by assistant_items_passages_list', async () => {
+    for (const passages of ['{NULL}', '{"Twill is a weave.",NULL}', '{"  "}', '{"Twill is\na weave."}', '{"Twill is\ra weave."}', '{{"a"},{"b"}}']) {
+      await expectCheckViolation('assistant_items_passages_list', itemRow({ passages }));
+    }
+  });
+
+  it('a searched PDF with no pages, pages on anything else, or pages that are not one from 1 for each passage, are refused by assistant_items_pages_iff_pdf', async () => {
+    await expectCheckViolation('assistant_items_pages_iff_pdf', itemRow({ ...PDF, pages: undefined }));
+    await expectCheckViolation('assistant_items_pages_iff_pdf', itemRow({ pages: '{1}' }));
+    await expectCheckViolation('assistant_items_pages_iff_pdf', itemRow({ kind: 'txt', pages: '{1}', cleaned: [0, 0] }));
+    await expectCheckViolation('assistant_items_pages_iff_pdf', itemRow({ kind: 'pdf', status: 'no_text', body: '', passages: '{}', pages: '{}' }));
+    for (const pages of ['{1,2}', '{}', '{NULL}', '{0}', '{-3}', '{{1}}']) {
+      await expectCheckViolation('assistant_items_pages_iff_pdf', itemRow({ ...PDF, pages }));
+    }
+    await expectCheckViolation('assistant_items_pages_iff_pdf', itemRow({ ...PDF, passages: '{"Twill is a weave.","It has ribs."}', pages: '{1,NULL}' }));
+  });
+
+  it('a searched file without both counts, a count below 0, or counts on a note or a file with no text, are refused by assistant_items_cleaned_iff_file', async () => {
+    await expectCheckViolation('assistant_items_cleaned_iff_file', itemRow({ kind: 'txt' }));
+    await expectCheckViolation('assistant_items_cleaned_iff_file', itemRow({ ...PDF, cleaned: undefined }));
+    await expectCheckViolation('assistant_items_cleaned_iff_file', itemRow({ kind: 'txt', cleaned: [3, null] }));
+    await expectCheckViolation('assistant_items_cleaned_iff_file', itemRow({ kind: 'word', cleaned: [null, 0] }));
+    await expectCheckViolation('assistant_items_cleaned_iff_file', itemRow({ kind: 'txt', cleaned: [-1, 0] }));
+    await expectCheckViolation('assistant_items_cleaned_iff_file', itemRow({ kind: 'txt', cleaned: [0, -1] }));
+    await expectCheckViolation('assistant_items_cleaned_iff_file', itemRow({ cleaned: [0, 0] }));
+    await expectCheckViolation('assistant_items_cleaned_iff_file', itemRow({ kind: 'pdf', status: 'unreadable', body: '', passages: '{}', cleaned: [0, 0] }));
+  });
+
+  it('a good row of each is accepted, so each refusal above is its CHECK', async () => {
+    await expect(sql`update assistant_settings set bot = 'Costume assistant' where key = 'assistant'`).resolves.toBeDefined();
+    await expect(sql`insert into assistant_projects (name, position) values ('Check good', 62)`).resolves.toBeDefined();
+    await expect(menuRow({ href: '/' })()).resolves.toBeDefined();
+    await expect(menuRow({ href: '/marketplace?mode=rent', path: 'Check › Rentals' })()).resolves.toBeDefined();
+    await expect(laneRow({})()).resolves.toBeDefined();
+    await expect(laneRow({ name: 'Check lane everything', everything: true, menuIds: '{}' })()).resolves.toBeDefined();
+    await expect(pageRow({})()).resolves.toBeDefined();
+    await expect(pageRow({ quick: '{}' })()).resolves.toBeDefined();
+    await expect(pageRow({ quick: `{${Array.from({ length: 10 }, (_, i) => `"Question ${i}?"`).join(',')}}` })()).resolves.toBeDefined();
+    await expect(itemRow({})()).resolves.toBeDefined();
+    await expect(itemRow({ everywhere: false, menuIds: `{${menu}}`, source: 'guide:cs-scene-generation' })()).resolves.toBeDefined();
+    // A menu deleted from under every place leaves an item in none, which is allowed: it is then read only by "Ask anything".
+    await expect(itemRow({ everywhere: false, menuIds: '{}' })()).resolves.toBeDefined();
+    await expect(itemRow({ kind: 'pdf', status: 'no_text', body: '', passages: '{}', bytes: 5242880 })()).resolves.toBeDefined();
+    // A searched PDF with a page for each passage and its counts; a searched .txt and .docx with counts and no pages.
+    await expect(itemRow(PDF)()).resolves.toBeDefined();
+    await expect(itemRow({ ...PDF, passages: '{"Twill is a weave.","It has ribs."}', pages: '{3,47}', cleaned: [398, 3] })()).resolves.toBeDefined();
+    await expect(itemRow({ kind: 'txt', cleaned: [0, 1] })()).resolves.toBeDefined();
+    await expect(itemRow({ kind: 'word', cleaned: [5, 0] })()).resolves.toBeDefined();
+  });
+});
+
+describe('the breakdown sent to the director for approval (0233): a version and a decision refuse their bad rows, by name', () => {
+  let n = 0;
+  let production = '';
+  let script = '';
+  /** A scene as the freeze writes it: named by its derived key, with no row id. */
+  const scene = (key: unknown, extra: Record<string, unknown> = {}): Record<string, unknown> =>
+    ({ key, identifier: '1', identifierFrom: 'position', slug: 'INT. WAR ROOM - NIGHT', ...extra });
+  const doc = (scenes: unknown): string => JSON.stringify({ schema: 1, projectTitle: 'Checks', scenes });
+  const version = (over: { version?: number; document?: string; message?: string | null } = {}) => () => {
+    n += 1;
+    return sql<{ id: string }[]>`
+      insert into breakdown_approvals (org_id, project_id, script_id, version, document, message, sent_by)
+      values (${ORG}, ${production}, ${script}, ${over.version ?? n}, ${over.document ?? doc([scene('p:fp-a')])}::text::jsonb,
+        ${over.message === undefined ? null : over.message}, ${userId})
+      returning id`;
+  };
+  const decision = (approvalId: string, over: { kind?: string; asRole?: string; comment?: string | null; project?: string } = {}) => () => sql`
+    insert into breakdown_approval_decisions (org_id, project_id, approval_id, kind, by_user, as_role, comment)
+    values (${ORG}, ${over.project ?? production}, ${approvalId}, ${over.kind ?? 'approved'}, ${userId},
+      ${over.asRole ?? 'director'}, ${over.comment === undefined ? null : over.comment})`;
+
+  beforeAll(async () => {
+    // A production of its own, so an archived or deleted neighbour cannot decide these rows.
+    const [p] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Approval checks') returning id`;
+    production = p?.id ?? '';
+    const [s] = await sql<{ id: string }[]>`
+      insert into scripts (org_id, project_id, sha256, source_format, parser_version, page_count)
+      values (${ORG}, ${production}, 'sha-approval-checks', 'text', '1.0.0', 2) returning id`;
+    script = s?.id ?? '';
+  });
+
+  it('a scene with no key, a key that is not a string, a null key, a uuid for a key, or a scene that is not an object is refused by breakdown_approvals_scene_keys_derived', async () => {
+    const cases: unknown[][] = [
+      [{ identifier: '1', slug: 'INT. WAR ROOM - NIGHT' }],
+      [scene(42)],
+      [scene(null)],
+      [scene('3f0c1a52-7a1e-4b8e-9d0c-2b6f5e4a1c90')],
+      [scene('x:fp-a')],
+      [scene('p:')],
+      [scene('p:fp-a'), 'INT. WAR ROOM - NIGHT'],
+    ];
+    for (const scenes of cases) {
+      await expectCheckViolation('breakdown_approvals_scene_keys_derived', version({ document: doc(scenes) }));
+    }
+  });
+
+  it('a scene that still carries its row id is refused by breakdown_approvals_no_row_ids, even with a derived key', async () => {
+    await expectCheckViolation('breakdown_approvals_no_row_ids', version({
+      document: doc([scene('p:fp-a', { id: '3f0c1a52-7a1e-4b8e-9d0c-2b6f5e4a1c90' })]),
+    }));
+    await expectCheckViolation('breakdown_approvals_no_row_ids', version({ document: doc([scene('p:fp-a'), scene('a:2', { id: null })]) }));
+  });
+
+  it('no scenes key, an empty scenes list, scenes that are not a list, or a document that is not an object is refused by breakdown_approvals_document_shape', async () => {
+    for (const document of ['{"schema": 1}', doc([]), '{"scenes": {"p:fp-a": {}}}', '[{"key": "p:fp-a"}]', '"a breakdown"']) {
+      await expectCheckViolation('breakdown_approvals_document_shape', version({ document }));
+    }
+  });
+
+  it('a version that is not positive, and a blank or overlong message, are refused by name', async () => {
+    await expectCheckViolation('breakdown_approvals_version_positive', version({ version: 0 }));
+    await expectCheckViolation('breakdown_approvals_version_positive', version({ version: -3 }));
+    await expectCheckViolation('breakdown_approvals_message_usable', version({ message: '   ' }));
+    await expectCheckViolation('breakdown_approvals_message_usable', version({ message: 'm'.repeat(2001) }));
+  });
+
+  it('a decision of another kind, in another role, with a blank or overlong comment, or changes with no comment, is refused by name', async () => {
+    const [v] = await version()();
+    const id = v?.id ?? '';
+    await expectCheckViolation('breakdown_approval_decisions_kind_valid', decision(id, { kind: 'maybe' }));
+    await expectCheckViolation('breakdown_approval_decisions_as_role_valid', decision(id, { asRole: 'cast' }));
+    await expectCheckViolation('breakdown_approval_decisions_as_role_valid', decision(id, { asRole: 'designer' }));
+    await expectCheckViolation('breakdown_approval_decisions_comment_usable', decision(id, { comment: '  ' }));
+    await expectCheckViolation('breakdown_approval_decisions_comment_usable', decision(id, { kind: 'changes', comment: 'c'.repeat(2001) }));
+    // THE NULL CASE: kind 'changes' with a NULL comment is FALSE under IS NOT NULL, never UNKNOWN.
+    await expectCheckViolation('breakdown_approval_decisions_changes_say_what', decision(id, { kind: 'changes', comment: null }));
+  });
+
+  it('a decision naming another production than its version’s is refused by the composite key', async () => {
+    const [v] = await version()();
+    const [other] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'Another production') returning id`;
+    let caught: { code?: string; constraint_name?: string } | undefined;
+    try { await decision(v?.id ?? '', { project: other?.id ?? '' })(); } catch (e) { caught = e as { code?: string; constraint_name?: string }; }
+    expect(caught?.code, 'a decision on another production’s version was ACCEPTED').toBe('23503');
+    expect(caught?.constraint_name).toBe('breakdown_approval_decisions_approval_fk');
+  });
+
+  it('a good row of each is accepted, so each refusal above is its CHECK', async () => {
+    const [v] = await version({
+      document: doc([scene('p:fp-a'), scene('m:9c1e', { identifier: '2' }), scene('a:3', { identifier: '3' })]),
+      message: 'Version for your notes before Friday.',
+    })();
+    expect(v?.id).toBeDefined();
+    await expect(decision(v?.id ?? '', { kind: 'changes', comment: 'Scene 2 needs the coat, not the jacket.' })()).resolves.toBeDefined();
+    await expect(decision(v?.id ?? '')()).resolves.toBeDefined();
+    await expect(decision(v?.id ?? '', { asRole: 'producer' })()).resolves.toBeDefined();
+    await expect(sql`insert into breakdown_approval_recipients (org_id, approval_id, user_id) values (${ORG}, ${v?.id ?? ''}, ${userId})`).resolves.toBeDefined();
+  });
+
+  it('a script deleted afterwards leaves the version, with no script', async () => {
+    const [s] = await sql<{ id: string }[]>`
+      insert into scripts (org_id, project_id, sha256, source_format, parser_version, page_count)
+      values (${ORG}, ${production}, 'sha-approval-deleted', 'text', '1.0.0', 1) returning id`;
+    n += 1;
+    const [v] = await sql<{ id: string }[]>`
+      insert into breakdown_approvals (org_id, project_id, script_id, version, document, sent_by)
+      values (${ORG}, ${production}, ${s?.id ?? ''}, ${n}, ${doc([scene('p:fp-z')])}::text::jsonb, ${userId}) returning id`;
+    await sql`delete from scripts where id = ${s?.id ?? ''}`;
+    const [after] = await sql<{ script_id: string | null; scenes: number }[]>`
+      select script_id, jsonb_array_length(document -> 'scenes')::int as scenes from breakdown_approvals where id = ${v?.id ?? ''}`;
+    expect(after, 'the version went with its script').toBeDefined();
+    expect(after?.script_id).toBeNull();
+    expect(after?.scenes).toBe(1);
+  });
+
+  /** A director's link to one version, as the API writes it: a sha256, a name, an address, fourteen days. */
+  const link = (approvalId: string, over: { hash?: string; name?: string; email?: string; expires?: string } = {}) => () => {
+    n += 1;
+    return sql<{ id: string }[]>`
+      insert into breakdown_approval_links (org_id, project_id, approval_id, token_sha256, name, email, created_by, expires_at)
+      values (${ORG}, ${production}, ${approvalId}, ${over.hash ?? n.toString(16).padStart(64, '0')}, ${over.name ?? 'Mira Sen'},
+        ${over.email ?? 'mira@example.test'}, ${userId}, now() + ${over.expires ?? '14 days'}::interval)
+      returning id`;
+  };
+  const linkDecision = (approvalId: string, over: { byUser?: string | null; byLink?: string | null; asRole?: string } = {}) => () => sql`
+    insert into breakdown_approval_decisions (org_id, project_id, approval_id, kind, by_user, by_link, as_role, comment)
+    values (${ORG}, ${production}, ${approvalId}, 'approved', ${over.byUser === undefined ? null : over.byUser},
+      ${over.byLink === undefined ? null : over.byLink}, ${over.asRole ?? 'director'}, null)`;
+
+  it('a link whose secret is not a sha256, with a blank or overlong name, a malformed address, or an expiry that is past, equal or beyond thirty days is refused by name', async () => {
+    const [v] = await version()();
+    const id = v?.id ?? '';
+    for (const hash of ['', 'abc', 'A'.repeat(64), 'g'.repeat(64), '0'.repeat(63), '0'.repeat(65)]) {
+      await expectCheckViolation('breakdown_approval_links_token_shape', link(id, { hash }));
+    }
+    await expectCheckViolation('breakdown_approval_links_name_usable', link(id, { name: '   ' }));
+    await expectCheckViolation('breakdown_approval_links_name_usable', link(id, { name: 'n'.repeat(121) }));
+    for (const email of ['', 'mira', 'mira@', '@example.test', 'mira@example', 'mi ra@example.test', 'mira@exa mple.test', `${'m'.repeat(320)}@example.test`]) {
+      await expectCheckViolation('breakdown_approval_links_email_shape', link(id, { email }));
+    }
+    await expectCheckViolation('breakdown_approval_links_expiry_sane', link(id, { expires: '-1 hour' }));
+    await expectCheckViolation('breakdown_approval_links_expiry_sane', link(id, { expires: '0 seconds' }));
+    await expectCheckViolation('breakdown_approval_links_expiry_sane', link(id, { expires: '721 hours' }));
+    await expect(link(id, { expires: '720 hours' })(), 'the bound itself, thirty days, is a link that is allowed').resolves.toBeDefined();
+  });
+
+  it('a link withdrawn before it was made is refused by breakdown_approval_links_revoked_after; a live one and one withdrawn after are not', async () => {
+    const [v] = await version()();
+    const [l] = await link(v?.id ?? '')();
+    await expectCheckViolation('breakdown_approval_links_revoked_after',
+      () => sql`update breakdown_approval_links set revoked_at = created_at - interval '1 second' where id = ${l?.id ?? ''}`);
+    await expect(sql`update breakdown_approval_links set revoked_at = created_at + interval '1 minute' where id = ${l?.id ?? ''} returning id`)
+      .resolves.toHaveLength(1);
+  });
+
+  it('a link’s first opening and its withdrawal are each set once: re-dated or undone, they are refused by name', async () => {
+    const [v] = await version()();
+    const [l] = await link(v?.id ?? '')();
+    const id = l?.id ?? '';
+    // Unset, each may be set: the first time is not a change of anything.
+    await expect(sql`update breakdown_approval_links set first_opened_at = now() where id = ${id} returning id`).resolves.toHaveLength(1);
+    await expectCheckViolation('breakdown_approval_links_opened_once',
+      () => sql`update breakdown_approval_links set first_opened_at = first_opened_at + interval '1 minute' where id = ${id}`);
+    // THE NULL CASE: back to "never opened" is a change too, and IS DISTINCT FROM says so where <> would say UNKNOWN.
+    await expectCheckViolation('breakdown_approval_links_opened_once',
+      () => sql`update breakdown_approval_links set first_opened_at = null where id = ${id}`);
+    await expect(sql`update breakdown_approval_links set revoked_at = created_at + interval '1 minute' where id = ${id} returning id`).resolves.toHaveLength(1);
+    await expectCheckViolation('breakdown_approval_links_withdrawn_once',
+      () => sql`update breakdown_approval_links set revoked_at = null where id = ${id}`);
+    await expectCheckViolation('breakdown_approval_links_withdrawn_once',
+      () => sql`update breakdown_approval_links set revoked_at = revoked_at + interval '1 minute' where id = ${id}`);
+    // Writing a time to the value it already holds changes nothing, and is not refused.
+    await expect(sql`update breakdown_approval_links set revoked_at = revoked_at, first_opened_at = first_opened_at where id = ${id} returning id`)
+      .resolves.toHaveLength(1);
+  });
+
+  it('a decision by nobody, by a person AND a link, or by a link as the producer is refused by name', async () => {
+    const [v] = await version()();
+    const id = v?.id ?? '';
+    const [l] = await link(id)();
+    const linkId = l?.id ?? '';
+    // THE NULL CASE: neither is set — num_nonnulls is 0, FALSE, never UNKNOWN.
+    await expectCheckViolation('breakdown_approval_decisions_one_decider', linkDecision(id, {}));
+    await expectCheckViolation('breakdown_approval_decisions_one_decider', linkDecision(id, { byUser: userId, byLink: linkId }));
+    await expectCheckViolation('breakdown_approval_decisions_link_is_director', linkDecision(id, { byLink: linkId, asRole: 'producer' }));
+    await expect(linkDecision(id, { byLink: linkId })(), 'a link deciding as the director is the good row').resolves.toBeDefined();
+    await expect(linkDecision(id, { byUser: userId, asRole: 'producer' })(), 'a person may still decide as the producer').resolves.toBeDefined();
+  });
+
+  it('a link naming another production than its version’s is refused by the composite key, and two links cannot share a secret', async () => {
+    const [v] = await version()();
+    const [other] = await sql<{ id: string }[]>`insert into projects (org_id, title) values (${ORG}, 'A third production') returning id`;
+    let caught: { code?: string; constraint_name?: string } | undefined;
+    try {
+      await sql`insert into breakdown_approval_links (org_id, project_id, approval_id, token_sha256, name, email, created_by, expires_at)
+        values (${ORG}, ${other?.id ?? ''}, ${v?.id ?? ''}, ${'e'.repeat(64)}, 'Mira Sen', 'mira@example.test', ${userId}, now() + interval '1 day')`;
+    } catch (e) { caught = e as { code?: string; constraint_name?: string }; }
+    expect(caught?.code, 'a link to another production’s version was ACCEPTED').toBe('23503');
+    expect(caught?.constraint_name).toBe('breakdown_approval_links_approval_fk');
+    await link(v?.id ?? '', { hash: 'd'.repeat(64) })();
+    caught = undefined;
+    try { await link(v?.id ?? '', { hash: 'd'.repeat(64) })(); } catch (e) { caught = e as { code?: string; constraint_name?: string }; }
+    expect(caught?.code, 'a second link with the same secret was ACCEPTED').toBe('23505');
+    expect(caught?.constraint_name).toBe('breakdown_approval_links_token');
+  });
+
+  describe('what was sent and decided is never changed by the application', () => {
+    let app: postgres.Sql;
+    let approvalId = '';
+    beforeAll(async () => {
+      app = postgres(APP_URL, { max: 1, onnotice: () => {} });
+      await app`select set_config('app.current_org', ${ORG}, false)`;
+      const [v] = await version()();
+      approvalId = v?.id ?? '';
+      await decision(approvalId, { kind: 'changes', comment: 'The coat in scene 2.' })();
+      await sql`insert into breakdown_approval_recipients (org_id, approval_id, user_id) values (${ORG}, ${approvalId}, ${userId})`;
+      await link(approvalId)();
+    });
+    afterAll(async () => { await app?.end({ timeout: 5 }); });
+
+    const expectDenied = async (run: () => Promise<unknown>, what: string): Promise<void> => {
+      let caught: { code?: string; message?: string } | undefined;
+      try { await run(); } catch (error) { caught = error as { code?: string; message?: string }; }
+      expect(caught, `${what} was ALLOWED for costume_app`).toBeDefined();
+      expect(caught?.code, `${what}: expected 42501, got ${caught?.code}: ${caught?.message}`).toBe('42501');
+    };
+
+    it('refuses an UPDATE or a DELETE of a version, a decision, or a recipient', async () => {
+      await expectDenied(() => app`update breakdown_approvals set document = ${doc([scene('p:fp-b')])}::text::jsonb where id = ${approvalId}`, 'rewriting a sent version');
+      await expectDenied(() => app`delete from breakdown_approvals where id = ${approvalId}`, 'deleting a sent version');
+      await expectDenied(() => app`update breakdown_approval_decisions set kind = 'approved', comment = null where approval_id = ${approvalId}`, 'rewriting a decision');
+      await expectDenied(() => app`delete from breakdown_approval_decisions where approval_id = ${approvalId}`, 'deleting a decision');
+      await expectDenied(() => app`update breakdown_approval_recipients set user_id = user_id where approval_id = ${approvalId}`, 'moving a recipient');
+      await expectDenied(() => app`delete from breakdown_approval_recipients where approval_id = ${approvalId}`, 'deleting a recipient');
+      await expectDenied(() => app`update breakdown_approval_links set approval_id = approval_id where approval_id = ${approvalId}`, 'pointing a link at another version');
+      await expectDenied(() => app`update breakdown_approval_links set expires_at = expires_at + interval '1 day' where approval_id = ${approvalId}`, 'lengthening a link');
+      await expectDenied(() => app`delete from breakdown_approval_links where approval_id = ${approvalId}`, 'deleting a link');
+    });
+
+    it('lets a recipient’s first opening be recorded, and nothing else', async () => {
+      const opened = await app`update breakdown_approval_recipients set first_opened_at = now()
+        where approval_id = ${approvalId} and first_opened_at is null returning id`;
+      expect(opened.length).toBe(1);
+    });
+
+    it('lets a link’s first opening and its withdrawal be recorded, and nothing else', async () => {
+      const opened = await app`update breakdown_approval_links set first_opened_at = now()
+        where approval_id = ${approvalId} and first_opened_at is null returning id`;
+      expect(opened.length).toBe(1);
+      const withdrawn = await app`update breakdown_approval_links set revoked_at = now()
+        where approval_id = ${approvalId} and revoked_at is null returning id`;
+      expect(withdrawn.length).toBe(1);
+    });
+  });
+});
+
+describe("pictures generated from a mood board's notes (0234): the record refuses its bad rows by name, is append-only, and marks its picture reference-only", () => {
+  let boardId = '';
+  let n = 0;
+  const hex = (seed: string): string => seed.repeat(64 / seed.length);
+  beforeAll(async () => {
+    const [b] = await sql<{ id: string }[]>`
+      insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG}, ${projectId}, 'character', ${characterId}::uuid, 'Generated rig', ${userId}::uuid) returning id`;
+    boardId = b?.id ?? '';
+  });
+  /** A stored picture and its receipt, as the route writes them: a fresh sha each time. */
+  const receipt = async (sha: string): Promise<string> => {
+    n += 1;
+    const [f] = await sql<{ id: string }[]>`
+      insert into org_files (org_id, kind, storage_key, sha256, byte_size, content_type, original_name, created_by)
+      values (${ORG}, 'picture', ${`orgs/${ORG}/projects/org/${sha}`}, ${sha}, 1000, 'image/png', ${`board-${n}.png`}, ${userId}) returning id`;
+    const [g] = await sql<{ id: string }[]>`
+      insert into image_generations (org_id, brief_id, file_id, model, size, prompt, input_tokens, output_tokens, cost_usd, created_by)
+      values (${ORG}, null, ${f?.id ?? ''}::uuid, 'fake-image', '1024', 'A real photograph for a mood board', 10, 196, 0.00593, ${userId}::uuid)
+      returning id`;
+    return g?.id ?? '';
+  };
+  // Sent as text and cast twice: `${string}::jsonb` makes the driver JSON-encode the
+  // string, so every row would hold a jsonb STRING and each refusal below would fire for
+  // that reason instead of its own. The route itself sends tx.json(list).
+  const NOTES = '[{"pictureId": "00000000-0000-4000-8000-000000000001", "source": "note", "sourceId": "00000000-0000-4000-8000-000000000001"}]';
+  const row = (generationId: string, over: { framing?: string; notesUsed?: string; omitted?: number; repeated?: number } = {}) => () => sql`
+    insert into moodboard_generations (org_id, project_id, moodboard_id, generation_id, framing, notes_used, notes_omitted, notes_repeated, created_by)
+    values (${ORG}, ${projectId}, ${boardId}::uuid, ${generationId}::uuid, ${over.framing ?? 'whole'}, ${over.notesUsed ?? NOTES}::text::jsonb,
+            ${over.omitted ?? 0}, ${over.repeated ?? 0}, ${userId}::uuid)
+    returning id`;
+
+  it('a framing it does not know is refused by moodboard_generations_framing_valid', async () => {
+    const g = await receipt(hex('c1'));
+    await expectCheckViolation('moodboard_generations_framing_valid', row(g, { framing: 'sideways' }));
+  });
+
+  it('no notes, an object, or a string where the list goes is refused by moodboard_generations_notes_used_listed', async () => {
+    const g = await receipt(hex('c2'));
+    await expectCheckViolation('moodboard_generations_notes_used_listed', row(g, { notesUsed: '[]' }));
+    await expectCheckViolation('moodboard_generations_notes_used_listed', row(g, { notesUsed: '{"pictureId": "x"}' }));
+    await expectCheckViolation('moodboard_generations_notes_used_listed', row(g, { notesUsed: '"a note"' }));
+  });
+
+  it('a negative count is refused by moodboard_generations_counts_valid', async () => {
+    const g = await receipt(hex('c3'));
+    await expectCheckViolation('moodboard_generations_counts_valid', row(g, { omitted: -1 }));
+    await expectCheckViolation('moodboard_generations_counts_valid', row(g, { repeated: -1 }));
+  });
+
+  it('a good row is accepted, so each refusal above is its CHECK — and its picture is marked reference-only', async () => {
+    const sha = hex('c4');
+    const g = await receipt(sha);
+    await expect(row(g, { framing: 'detail', omitted: 2, repeated: 1 })()).resolves.toBeDefined();
+    const [r] = await sql<{ origin: string }[]>`select origin from reference_only_pictures where sha256 = ${sha}`;
+    expect(r?.origin).toBe('moodboard_generated');
+    // The portal refuses it from then on: the CMS is one of 0227's refusing tables.
+    let caught: { code?: string; constraint_name?: string } | undefined;
+    try { await sql`insert into cms_images (sha256, content_type, byte_size, purpose) values (${sha}, 'image/png', 1000, 'design')`; } catch (error) { caught = error as { code?: string; constraint_name?: string }; }
+    expect(caught?.code).toBe('55000');
+    expect(caught?.constraint_name).toBe('reference_only_picture');
+  });
+
+  it('one receipt is one board\'s picture', async () => {
+    const g = await receipt(hex('c5'));
+    await row(g)();
+    let caught: { code?: string; constraint_name?: string } | undefined;
+    try { await row(g)(); } catch (error) { caught = error as { code?: string; constraint_name?: string }; }
+    expect(caught?.code).toBe('23505');
+    expect(caught?.constraint_name).toBe('moodboard_generations_one_board');
+  });
+
+  it('an archived production refuses a new record by production_archived (0133); restoring it lets the same row in', async () => {
+    const g = await receipt(hex('c9'));
+    await sql`update projects set archived_at = now() where id = ${projectId}`;
+    let caught: { code?: string; constraint_name?: string } | undefined;
+    try {
+      try { await row(g)(); } catch (error) { caught = error as { code?: string; constraint_name?: string }; }
+    } finally {
+      await sql`update projects set archived_at = null where id = ${projectId}`;
+    }
+    expect(caught?.code, 'a picture was recorded against an archived production').toBe('55000');
+    expect(caught?.constraint_name).toBe('production_archived');
+    await expect(row(g)()).resolves.toBeDefined();
+  });
+
+  it('the register still refuses an origin it does not know, and accepts the new one', async () => {
+    await expectCheckViolation('reference_only_pictures_origin_valid', () => sql`insert into reference_only_pictures (sha256, origin) values (${hex('c6')}, 'generated')`);
+    // A hash no other test uses: 'c7' is a board picture's at the back-source rig, which 0227 already registers.
+    await expect(sql`insert into reference_only_pictures (sha256, origin) values (${hex('b7e1')}, 'moodboard_generated')`).resolves.toBeDefined();
+  });
+
+  it('the application role cannot UPDATE or DELETE a record (append-only), and can INSERT one', async () => {
+    const app = postgres(APP_URL, { max: 1, onnotice: () => {} });
+    try {
+      await app`select set_config('app.current_org', ${ORG}, false)`;
+      const g = await receipt(hex('c8'));
+      const [mine] = await app<{ id: string }[]>`
+        insert into moodboard_generations (org_id, project_id, moodboard_id, generation_id, framing, notes_used, notes_omitted, notes_repeated, created_by)
+        values (${ORG}, ${projectId}, ${boardId}::uuid, ${g}::uuid, 'cloth', ${NOTES}::text::jsonb, 0, 0, ${userId}::uuid) returning id`;
+      expect(mine?.id).toBeDefined();
+      for (const [what, run] of [
+        ['UPDATE', () => app`update moodboard_generations set framing = 'form'`],
+        ['DELETE', () => app`delete from moodboard_generations`],
+      ] as const) {
+        let caught: { code?: string; message?: string } | undefined;
+        try { await run(); } catch (error) { caught = error as { code?: string; message?: string }; }
+        expect(caught, `${what} moodboard_generations was ALLOWED for costume_app`).toBeDefined();
+        expect(caught?.code, `${what}: expected 42501, got ${caught?.code}: ${caught?.message}`).toBe('42501');
+      }
+    } finally {
+      await app.end({ timeout: 5 });
+    }
+  });
+
+  it('the switch starts off, as a boolean', async () => {
+    const [s] = await sql<{ v: unknown }[]>`select value as v from platform_settings where key = 'feature.aiBoardImages'`;
+    expect(s?.v).toBe(false);
   });
 });

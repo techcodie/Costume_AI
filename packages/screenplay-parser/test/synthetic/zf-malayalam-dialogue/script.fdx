@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<FinalDraft DocumentType="Script" Template="No" Version="5">
+
+  <Content>
+
+    <Paragraph Type="Scene Heading">
+      <Text>INT. KALIYARANGU - GREEN ROOM - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Oil lamps on the floor. Carved wooden crowns on a bench, their mirrors catching the flame. Layered white skirts hang from a bamboo pole like folded sails.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>LEELA (55), the costume mistress, in a cream mundu and neriyathu with a gold kasavu border, threads a needle by lamplight. UNNI (40), the make-up man, grinds rice paste on a stone. LALU (22), bare-chested in a white mundu, lies flat on a mat while the paste dries into a white frame round his green face.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ലീല</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>ഇന്ന് പച്ച വേഷം ആർക്കാണ്?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ലാലു</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>എനിക്കാണ് ചേച്ചി.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ഉണ്ണി</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(ചിരിച്ചുകൊണ്ട്)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>അനങ്ങരുത്. ചുട്ടി ഉണങ്ങട്ടെ.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. LEELA'S HOUSE - VERANDAH - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Leela stitches mirror-work back onto a red velvet jacket. Her daughter SARADA (25), in a churidar with a college ID on a lanyard, holds the box of loose mirrors.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ശാരദ</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>അമ്മേ, ഈ കുപ്പായം പഴയതാണ്.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ലീല</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>പഴയതാണ് നല്ലത്. കണ്ണാടി ഇപ്പോഴും തിളങ്ങുന്നു.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ശാരദ</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>ലാലുവിന് ഇത് ചേരുമോ?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ലീല</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(തുന്നൽ നിർത്തി)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>അവന് എല്ലാം ചേരും.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. TEMPLE GROUND - EVENING</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A tall brass lamp burns at the front of a bare stage. Drummers in white mundus. Lalu in full costume: the crown, the red jacket, the skirts, the green face in its white frame. Unni and Sarada hold up a hand-held curtain of red cloth.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ഉണ്ണി</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>തിരശ്ശീല പിടിക്ക്!</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ശാരദ</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>ലാലു, നിന്റെ കിരീടം ചരിഞ്ഞിരിക്കുന്നു.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ലാലു</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>അത് സ്റ്റൈൽ ആണ്.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. KALIYARANGU - GREEN ROOM - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>After the show. Crowns back on the bench. Lalu, half out of costume, holds up a skirt with a long tear in it.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ലാലു</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>ചേച്ചി, ഒരു ഉടുത്തുകെട്ട് കീറി.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ലീല (O.S.)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>ഏതാണ്?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ലാലു</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>വെള്ള.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ഉണ്ണി</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>ഞാൻ നാളെ തുന്നിത്തരാം.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. TEMPLE GROUND - DAWN</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The lamp is out. Leela folds the skirts into a wooden trunk. Sarada helps. Lalu, face scrubbed, in a plain shirt and mundu; Unni with the paste stone under his arm.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ലീല</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>എല്ലാ വേഷവും പെട്ടിയിൽ വെക്ക്.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ശാരദ</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>അമ്മേ, ഞാനും തുന്നാൻ പഠിക്കും.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ലാലു</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>എനിക്കൊരു പുതിയ കുപ്പായം വേണം.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ഉണ്ണി</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>ആദ്യം ചുട്ടി കഴുകിക്കളയ്.</Text>
+    </Paragraph>
+
+  </Content>
+
+</FinalDraft>

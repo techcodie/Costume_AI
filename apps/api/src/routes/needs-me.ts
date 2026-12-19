@@ -34,6 +34,9 @@
  *                 assigned, to the studio's owners and admins (preview36: "send a
  *                 Tech Pack request to Admin") — never your own send
  *   students      student registrations waiting for you to approve or decline
+ *   breakdowns    the newest breakdown version of a production waiting for your
+ *                 approval as its director (0233), or, for the costume team, one
+ *                 the director asked changes to (routes/breakdown-approvals.ts)
  *
  * Each item says what it is, where (the production) and since when, with the
  * record its chip opens. A look also names its production (`project`): it opens
@@ -50,6 +53,7 @@ import { readPlanNames } from '../billing/catalogue.js';
 import { limitsFor, GB, type PlanLimits } from '../billing/plans.js';
 import { currentSubscription, readUsage } from '../billing/state.js';
 import type { EntityKey } from '../entities.js';
+import { breakdownNeeds } from './breakdown-approvals.js';
 
 export interface NeedItem {
   key: string;
@@ -331,6 +335,7 @@ export function registerNeedsMe(app: FastifyInstance, orgRoute: OrgRouteWrapper,
       ['hires', (sp) => hires(sp, membership)],
       ['techpacks', (sp) => techPacks(sp, membership)],
       ['students', (sp) => students(sp, membership)],
+      ['breakdowns', (sp) => breakdownNeeds(sp, membership)],
     ];
     const sources: NeedSource[] = [];
     const failed: string[] = [];

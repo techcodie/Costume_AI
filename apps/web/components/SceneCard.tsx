@@ -1,42 +1,41 @@
 /**
- * The scene card, rebuilt around what the parser produces.
+ * One scene as a FRAME of the filmstrip — sir's Scene Studio card (his `s2`,
+ * 2 and 10 December 2026): a picture band on top, a caption underneath.
  *
- * The prototype's card was 178px wide of which 134px was a stock photograph —
- * three quarters of it carrying no information, and worse, carrying something
- * that LOOKS like information. A photo of *a* war room on a card reading
- * INT. WAR ROOM - NIGHT is the confident-looking placeholder this product
- * refuses everywhere else.
+ * ── THE PICTURE BAND IS THE SCENE'S OWN FACTS, NOT A PICTURE ──
  *
- * Removing it is what makes room for the eighths, the page range, the presence
- * flags and the scene kind — every one of which is real, measured, and exists
- * because a specific failure forced it into being.
+ * The prototype's card spent three quarters of itself on a stock photograph,
+ * which looks like information and is not. Sir's band carries no photograph
+ * either: a colour for the time of day, the scene's number large, an
+ * "INT · NIGHT" chip and the speaking cast as initial circles. Every one of
+ * those is the parser's, and lib/scene-frame.ts decides each of them once:
  *
- * ── THIS CARD SHOWS PARSER OUTPUT ONLY. NO MOOD, NO SETTING. ──
+ * - the colour comes from the time of day the PARSER resolved; a heading that
+ *   prints none gets a plain band, never a guessed one;
+ * - the number is the printed one, or `#N` — our count, marked as ours — on a
+ *   script that prints none. Never renumbered after an add or a merge;
+ * - the circles are the people on screen who speak. A voice is counted, not
+ *   drawn: it needs no costume and has no face in the scene.
  *
- * The mood slot used to live here and has been removed, because the flow
- * changed underneath it: parse -> the user reviews and edits the scene list ->
- * THEN the model runs. At the point this card is on screen the LLM has not run
- * and cannot have run, so a mood slot here could only ever say "not analysed"
- * — a permanently empty field that teaches a reader to ignore it.
+ * ── THIS FRAME SHOWS PARSER OUTPUT ONLY. NO MOOD, NO SETTING. ──
  *
- * The prototype shows mood on these cards because it depicts a LATER state of
- * the same screen. Pulling it forward into a step that precedes the model is
- * the same over-claim as labelling a deterministic breakdown "AI-generated".
- * Mood and setting come back when there is a screen that follows the model;
- * ScenePanel still renders them for a scene that has been analysed.
+ * The flow is parse -> the user reviews and edits the scene list -> THEN the
+ * model runs. At the point this frame is on screen the model has not run, so a
+ * mood slot here could only ever say "not analysed". The panel shows mood for
+ * a scene that has been analysed.
  */
 import type { Scene } from '../lib/api';
+import { SCENE_KIND_LABEL, formatPages, splitCast } from '../lib/format';
 import {
-  SCENE_KIND_LABEL, formatEighths, formatPages, formatTimeOfDay, splitCast,
-} from '../lib/format';
-import { SceneQuickLook } from './SceneQuickLook';
+  NO_HEADING, approveRefusal, bandName, castCircles, chipLead, frameChip, frameLabel, frameTone, lengthText, readLines,
+  scriptOf, spokenLabel, type FrameLabel,
+} from '../lib/scene-frame';
 
 /**
- * Names a card can always show in full. A name takes one row at most (long
- * ones end in "…"), and the card has room for two rows, so two names always
- * fit. Past that the card keeps one row of names and prints how many speak,
- * so a crowd scene (a wedding, a courtroom) keeps its heading, stays inside
- * its card, and a name the card had no room for is never read as absent.
+ * Names a caption can always show in full: two rows of names. Past that it
+ * keeps one row and says how many speak, so a crowd scene (a wedding, a
+ * courtroom) keeps its heading inside its frame, and a name the frame had no
+ * room for is never read as absent.
  */
 const CAST_SHOWN_IN_FULL = 2;
 
@@ -49,10 +48,9 @@ export function SceneCard({
   /**
    * Merge mode, or undefined when the board is in normal mode.
    *
-   * `blockedReason` is non-null when this card CANNOT join the current
-   * selection. It is rendered, not hidden: a card that silently refuses to
-   * tick is indistinguishable from a broken one, and the reason ("not adjacent
-   * to the selection") is the whole answer.
+   * `blockedReason` is non-null when this scene CANNOT join the current
+   * selection. It is rendered, not hidden: a box that silently refuses to tick
+   * is indistinguishable from a broken one.
    */
   merge?: {
     checked: boolean;
@@ -60,9 +58,9 @@ export function SceneCard({
     onToggle: () => void;
   };
   /**
-   * Per-card actions, or undefined in merge mode where the card is a checkbox
-   * and nothing else. Approving is a per-scene decision, so it belongs on the
-   * scene rather than in a toolbar that acts on whatever is selected.
+   * Per-scene actions, or undefined in merge mode where the frame is a
+   * checkbox and nothing else. Approving is a per-scene decision, so it
+   * belongs on the scene rather than in a toolbar.
    */
   actions?: {
     busy: boolean;
@@ -70,31 +68,117 @@ export function SceneCard({
     onReanalyse: () => void;
   };
   /**
-   * Does this SCRIPT number its scenes at all?
-   *
-   * "no scene no." repeated on 84 cards is noise — it says the same thing 84
-   * times about the document, not about the scene. When the script numbers
-   * nothing, the format strip says so once and this line disappears. When SOME
-   * scenes are numbered, it stays per card, because then a missing number is
-   * information about that scene.
+   * Does this SCRIPT number its scenes at all? When it numbers nothing, every
+   * label is our `#N`; when it numbers some, an unnumbered scene says so.
    */
   showNumbers: boolean;
 }): React.ReactElement {
+  const label = frameLabel(scene, showNumbers);
+  const approveRefused = approveRefusal(scene);
   if (scene.omitted) {
-    return <OmittedCard scene={scene} selected={selected} onSelect={onSelect} />;
+    return <OmittedCard scene={scene} selected={selected} onSelect={onSelect} label={label} />;
   }
 
-  const time = formatTimeOfDay(scene);
   const pages = formatPages(scene);
-  const eighths = formatEighths(scene.eighths);
+  const length = lengthText(scene);
   const { present, voiceOnly } = splitCast(scene);
-  const speaking = present.length + voiceOnly.length;
+  const cast = castCircles(scene);
   const kind = SCENE_KIND_LABEL[scene.sceneKind];
+  const chip = frameChip(scene);
+  const read = readLines(scene.bodyElements);
+  const heading = scene.slug.trim() === '' ? null : scene.slug;
+  /* What the band button is called: the caption's label and heading, then
+     whatever the band shows that the heading does not say — the name replaces
+     the band's contents, so a screen reader hears what the eye reads. */
+  const name = bandName(scene, label);
+  const blockedId = `merge-blocked-${scene.id}`;
+  const crowd = cast.speaking > CAST_SHOWN_IN_FULL;
+
+  const band = (
+    <>
+      <span className="scene-frame__top">
+        <span className="scene-frame__chips">
+          {chip !== null ? (
+            <span className="scene-frame__chip" data-testid="frame-chip">
+              {/* "DAY 12 · INT": the story day the heading prints, then its side. */}
+              {chipLead(chip)}
+              {chipLead(chip) !== '' && chip.time !== null ? ' · ' : null}
+              {chip.time !== null ? (
+                <span data-testid="scene-time">
+                  {chip.time}
+                  {/* A carried-over time is only as good as the chain behind it. */}
+                  {chip.inherited ? <span className="scene-card__inherited" title="Carried from the previous scene"> ↩</span> : null}
+                </span>
+              ) : null}
+            </span>
+          ) : null}
+          {/* ADDED SCENES ARE NOT THE SCRIPT. A person's invented scene and a
+              scene the parser found are different kinds of fact. */}
+          {scene.origin === 'added' ? (
+            <span className="scene-card__added" data-testid="scene-added" title="Added by hand — not in the script">
+              ADDED
+            </span>
+          ) : null}
+          {/* The KIND only; where else an intercut plays is spelled out in the panel. */}
+          {kind !== undefined ? (
+            <span
+              className="scene-card__kind"
+              data-testid="scene-kind"
+              title={scene.intercutWith.length > 0 ? `Also plays at ${scene.intercutWith.join(' and ')}` : undefined}
+            >
+              {kind}
+              {scene.sceneKind === 'intercut' && scene.intercutWith.length > 0 ? (
+                <span className="scene-card__intercut"> ↔ {scene.intercutWith.length}</span>
+              ) : null}
+            </span>
+          ) : null}
+        </span>
+        <span className="scene-frame__marks">
+          {scene.approvedAt !== null ? (
+            <span className="scene-card__approved" data-testid="scene-approved" title={`Approved ${scene.approvedAt}`}>
+              ✓ Approved
+            </span>
+          ) : null}
+          {scene.revisionMarked ? (
+            <span className="scene-card__revision" title="A line in this scene carries a revision mark">✳</span>
+          ) : null}
+        </span>
+      </span>
+
+      {/* Sir's big faint number. The readable label is in the caption. */}
+      {label.missing ? null : (
+        <span className={`scene-frame__big${label.ours ? ' is-ours' : ''}`} aria-hidden="true">{label.text}</span>
+      )}
+
+      {cast.circles.length > 0 ? (
+        <span className="scene-frame__cast" aria-hidden="true">
+          {cast.circles.map((c) => (
+            <span key={c.key} className={`scene-frame__av is-t${c.tone}`} data-script={scriptOf(c.name) ?? undefined}>
+              {c.initials}
+            </span>
+          ))}
+          {cast.more > 0 ? <span className="scene-frame__av is-more">+{cast.more}</span> : null}
+        </span>
+      ) : null}
+
+      {/* SIR'S HOVER READ: the opening of the scene, verbatim, in the parser's
+          own line types. It says where the rest is, so a cut is never silent.
+          Hidden from assistive technology — the panel is the reading. */}
+      {read.lines.length > 0 ? (
+        <span className="scene-frame__read" aria-hidden="true" data-script={scriptOf(scene.body) ?? undefined}>
+          {read.lines.map((line) => (
+            <span key={line.at} className={`scene-frame__line is-${line.type}`}>{line.text}</span>
+          ))}
+          <span className="scene-frame__readmore">Open the scene to read it all</span>
+        </span>
+      ) : null}
+    </>
+  );
 
   return (
     <article
       className={
-        `scene-card${selected ? ' is-selected' : ''}`
+        `scene-card scene-frame${selected ? ' is-selected' : ''}`
         + `${merge === undefined ? '' : ' is-merge-mode'}`
         + `${merge?.checked === true ? ' is-checked' : ''}`
         + `${merge !== undefined && merge.blockedReason !== null ? ' is-blocked' : ''}`
@@ -108,8 +192,9 @@ export function SceneCard({
       data-merged={scene.isMerged ? 'true' : 'false'}
       data-origin={scene.origin}
       data-approved={scene.approvedAt === null ? 'false' : 'true'}
-      /* The heading's time of day, as the parser resolved it: the teacher's design colours a card by it (studio-ss-app.css). */
+      /* The heading's time of day as the parser resolved it, and the tone it gives the band. */
       data-tod={(scene.timeOfDay ?? '').toLowerCase()}
+      data-tone={frameTone(scene.timeOfDay)}
       data-int-ext={(scene.intExt ?? '').toLowerCase()}
       {...(merge === undefined ? {} : {
         'data-checked': merge.checked ? 'true' : 'false',
@@ -117,246 +202,187 @@ export function SceneCard({
       })}
       onClick={merge === undefined ? onSelect : merge.onToggle}
     >
-      {merge !== undefined ? (
-        <label className="scene-card__check" data-testid="merge-check">
-          <input
-            type="checkbox"
-            checked={merge.checked}
-            disabled={merge.blockedReason !== null}
-            onChange={merge.onToggle}
-            onClick={(e) => e.stopPropagation()}
-            /* THE `#` IS THE MARKER, and the accessible name dropped it. The
-               visible card renders `#3` for an unnumbered scene; this said
-               "Select scene 3", which a screen-reader user cannot tell from a
-               production's own scene 3. A spec script has no scene numbers, so
-               that is every scene on it. */
-            aria-label={`Select scene ${scene.displayNumber ?? `#${scene.index + 1}`} for merging`}
-          />
-          {/* The refusal is SPOKEN. A tick that does nothing looks broken. */}
-          {merge.blockedReason !== null ? (
-            <span className="scene-card__blocked" data-testid="merge-blocked">
-              {merge.blockedReason}
-            </span>
+      {/* The band is the frame's one control: a button that opens the scene,
+          reached by Tab and pressed with Enter or Space — its click bubbles to
+          the frame's own handler, so there is no second one. In merge mode the
+          checkbox is the control and the band is only a picture. */}
+      {merge === undefined ? (
+        <button
+          type="button"
+          className="scene-frame__pic"
+          aria-label={name}
+          aria-current={selected ? 'true' : undefined}
+        >
+          {band}
+        </button>
+      ) : (
+        <div className="scene-frame__pic">{band}</div>
+      )}
+
+      <div className="scene-frame__caption">
+        <b className={`scene-frame__label${label.ours ? ' is-ours' : ''}${label.missing ? ' is-missing' : ''}`}>
+          {label.missing ? null : 'Scene '}
+          {/* AS PRINTED. 47, 47A. Never invented, never renumbered. */}
+          <span data-testid="scene-number" {...(label.ours ? { 'data-from': 'position', title: 'Our count — this script prints no scene numbers' } : {})}>
+            {label.text}
+          </span>
+        </b>
+
+        <h3
+          className="scene-card__slug"
+          data-testid="scene-slug"
+          title={heading ?? undefined}
+          data-script={scriptOf(scene.slug) ?? undefined}
+        >
+          {heading ?? <span className="scene-frame__missing">{NO_HEADING}</span>}
+        </h3>
+
+        <dl className="scene-card__facts">
+          {pages !== null ? (
+            <div className="scene-card__fact">
+              <dt>Page</dt>
+              <dd>
+                <span data-testid="scene-pages">{pages.text}</span>
+                {/* WHICH PAGE SPACE: the printed number is unmarked, our physical index never is. */}
+                {pages.printed ? null : (
+                  <span
+                    className="scene-card__page-source"
+                    data-testid="scene-page-space"
+                    title="Physical page: counted from the start of the file. This script prints no page number here."
+                  >
+                    phys.
+                  </span>
+                )}
+              </dd>
+            </div>
           ) : null}
-        </label>
-      ) : null}
+          <div className="scene-card__fact">
+            <dt>Length</dt>
+            {length.kind === 'measured' || length.kind === 'estimated' ? (
+              <dd data-testid="scene-eighths">
+                {length.text}
+                {/* NEVER without its source. An estimate shown as a measurement is a day nobody costed. */}
+                <span className={`scene-card__eighths-source is-${scene.eighthsSource ?? 'unknown'}`} data-testid="eighths-source">
+                  {length.source}
+                </span>
+              </dd>
+            ) : (
+              <dd data-testid="scene-eighths" data-state={length.kind} className="scene-card__unmeasurable">
+                {length.text}
+              </dd>
+            )}
+          </div>
+        </dl>
 
-      <header className="scene-card__top">
-        {/* ADDED SCENES ARE NOT THE SCRIPT. A user's invented sequence and a
-            scene the parser found are different kinds of fact, and a card that
-            renders them alike is claiming the script says something it does
-            not. Marked before the number, which is the first thing read. */}
-        {scene.origin === 'added' ? (
-          <span className="scene-card__added" data-testid="scene-added" title="Added by hand — not in the script">
-            ADDED
-          </span>
-        ) : null}
-        {scene.approvedAt !== null ? (
-          <span
-            className="scene-card__approved"
-            data-testid="scene-approved"
-            title={`Approved ${scene.approvedAt}`}
-          >
-            ✓
-          </span>
-        ) : null}
-        {/* AS PRINTED. 47, 47A. Never invented, never renumbered — the sequence
-            is locked at the shooting schedule and every department references
-            it. */}
-        {showNumbers ? (
-          <span className="scene-card__number" data-testid="scene-number">
-            {scene.displayNumber ?? <span className="scene-card__unnumbered">no number</span>}
-          </span>
-        ) : (
-          <span className="scene-card__index" data-testid="scene-number">#{scene.index + 1}</span>
-        )}
-        {scene.revisionMarked ? (
-          <span className="scene-card__revision" title="A line in this scene carries a revision mark">
-            ✳
-          </span>
-        ) : null}
-      </header>
-
-      <h3 className="scene-card__slug" data-testid="scene-slug" title={scene.slug}>{scene.slug}</h3>
-
-      {/* The KIND only. The other locations an intercut plays at are a
-          scheduling fact and they belong in the panel, spelled out — on a 178px
-          card the full heading wrapped to four lines and swallowed the summary
-          it was meant to annotate. A card is a summary; the panel is the
-          document. The count is kept here so the card still says there is more
-          to read. */}
-      {kind !== undefined ? (
-        <div className="scene-card__kind" data-testid="scene-kind" title={
-          scene.intercutWith.length > 0
-            ? `Also plays at ${scene.intercutWith.join(' and ')}`
-            : undefined
-        }>
-          {kind}
-          {scene.sceneKind === 'intercut' && scene.intercutWith.length > 0 ? (
-            <span className="scene-card__intercut">
-              {' '}↔ {scene.intercutWith.length}
-            </span>
+        <div
+          className={`scene-card__cast${crowd ? ' scene-card__cast--crowd' : ''}`}
+          data-testid="scene-cast"
+          data-script={scriptOf(scene.characters.map((c) => c.cue).join(' ')) ?? undefined}
+        >
+          {present.length === 0 && voiceOnly.length === 0 ? (
+            <span className="scene-card__nocast">no speaking cast</span>
           ) : null}
+          {/* `data-cue` is the parser's cue whole, so a name cut short by its box still compares exactly. */}
+          {present.map((cue, i) => (
+            <span key={`${cue}~${i}`} className="scene-card__cue" title={cue} data-cue={cue}>{cue}</span>
+          ))}
+          {/* Heard, not seen — needs no costume. */}
+          {voiceOnly.map((cue, i) => (
+            <span
+              key={`${cue}~v${i}`}
+              className="scene-card__cue is-voice"
+              data-testid="voice-only"
+              data-cue={cue}
+              title="Voice only — heard, not seen. Needs no costume."
+            >
+              {cue} <span aria-hidden="true">◌</span>
+              <span className="visually-hidden"> (voice only, needs no costume)</span>
+            </span>
+          ))}
         </div>
-      ) : null}
-
-      <dl className="scene-card__facts">
-        {time !== null ? (
-          <div className="scene-card__fact">
-            <dt>Time</dt>
-            <dd data-testid="scene-time">
-              {time.text}
-              {/* An inherited value is only as good as the chain behind it, and
-                  one bad link propagates forward silently. Marked so a reader
-                  can tell a stated NIGHT from a carried-over one. */}
-              {time.inherited ? (
-                <span className="scene-card__inherited" title="Carried from the previous scene">
-                  {' '}↩
-                </span>
-              ) : null}
-            </dd>
-          </div>
+        {crowd ? (
+          <p className="scene-card__castcount" data-testid="scene-cast-count" title="Open the scene to see every name">
+            {cast.speaking} speaking in all
+          </p>
         ) : null}
 
-        {pages !== null ? (
-          <div className="scene-card__fact">
-            <dt>Page</dt>
-            <dd>
-              <span data-testid="scene-pages">{pages.text}</span>
-              {/* WHICH PAGE SPACE, beside the number the way eighths carry their
-                  source. As a label, "Page (physical)" wrapped to two lines in a
-                  40px column; the fact is unchanged — the printed number is
-                  unmarked, our physical index never is. */}
-              {pages.printed ? null : (
-                <span
-                  className="scene-card__page-source"
-                  data-testid="scene-page-space"
-                  title="Physical page: counted from the start of the file. This script prints no page number here."
-                >
-                  phys.
-                </span>
-              )}
-            </dd>
-          </div>
+        {/* WHAT WENT INTO THIS SCENE, when it is a merge — what a costume
+            director checking a call sheet needs. */}
+        {scene.isMerged && scene.mergedFrom !== null ? (
+          <p
+            className="scene-card__merged"
+            data-testid="scene-merged-from"
+            title={scene.mergedFrom.map((c) => c.location ?? c.slug).join(' + ')}
+          >
+            <span className="scene-card__merged-label">Merged:</span>{' '}
+            {scene.mergedFrom.map((c) => c.location ?? c.slug).join(' + ')}
+            {/* Adjacent in the document, not on the page. Said, not left in the range. */}
+            {scene.pageContiguous === false ? (
+              <span className="scene-card__pagegap" data-testid="scene-page-gap"> · pages not contiguous</span>
+            ) : null}
+          </p>
         ) : null}
 
-        {/* NOT IN THE SCRIPT, so there is no length to state. "unmeasurable"
-            is not a missing value to be filled in later by the parser — the
-            parser will never have anything to measure. Rendered as its own
-            row rather than omitted, because a silently absent Length row
-            reads as "we forgot" and this is a fact about the scene. */}
-        {scene.eighthsSource === 'unmeasurable' ? (
-          <div className="scene-card__fact">
-            <dt>Length</dt>
-            <dd data-testid="scene-eighths" className="scene-card__unmeasurable">
-              not in the script
-            </dd>
-          </div>
+        {merge !== undefined ? (
+          /* The label stops its own click: the checkbox inside it toggles once,
+             and the frame's handler must not toggle it a second time. */
+          <label className="scene-card__check" data-testid="merge-check" onClick={(e) => e.stopPropagation()}>
+            <input
+              type="checkbox"
+              checked={merge.checked}
+              disabled={merge.blockedReason !== null}
+              onChange={merge.onToggle}
+              /* The visible words come first, then the scene's label exactly as
+                 the caption spells it — `#3` stays `#3`. */
+              aria-label={`Include in merge: ${spokenLabel(label)}`}
+              aria-describedby={merge.blockedReason !== null ? blockedId : undefined}
+            />
+            <span className="scene-card__check-text" aria-hidden="true">Include in merge</span>
+            {/* The refusal is SPOKEN. A tick that does nothing looks broken. */}
+            {merge.blockedReason !== null ? (
+              <span className="scene-card__blocked" data-testid="merge-blocked" id={blockedId}>{merge.blockedReason}</span>
+            ) : null}
+          </label>
         ) : null}
 
-        {eighths !== null ? (
-          <div className="scene-card__fact">
-            <dt>Length</dt>
-            <dd data-testid="scene-eighths">
-              {eighths}
-              {/* NEVER without its source. An estimate presented as a
-                  measurement is a day of shooting nobody costed. */}
-              <span
-                className={`scene-card__eighths-source is-${scene.eighthsSource ?? 'unknown'}`}
-                data-testid="eighths-source"
+        {actions !== undefined ? (
+          <div className="scene-card__actions" onClick={(e) => e.stopPropagation()}>
+            {/* The control disappears once approved rather than toggling: a
+                second approval is a second log entry. */}
+            {/* An added scene's Approve is drawn refused, and says why to the
+                eye (title) and to a screen reader (its name) alike. */}
+            {scene.approvedAt === null ? (
+              <button
+                type="button"
+                className="scene-card__action"
+                data-testid="approve"
+                disabled={actions.busy || approveRefused !== null}
+                title={approveRefused ?? undefined}
+                aria-label={approveRefused === null ? undefined : `Approve ${spokenLabel(label)}: ${approveRefused}`}
+                onClick={actions.onApprove}
               >
-                {scene.eighthsSource === 'measured' ? 'meas.' : 'est.'}
+                Approve
+              </button>
+            ) : (
+              <span className="scene-card__action is-done" data-testid="approved-at">
+                approved
               </span>
-            </dd>
+            )}
+            {/* One scene, and the cost of one scene. Only where there is something to replace. */}
+            {scene.metadata !== null ? (
+              <button
+                type="button"
+                className="scene-card__action"
+                data-testid="reanalyse"
+                disabled={actions.busy}
+                onClick={actions.onReanalyse}
+              >
+                Re-analyze
+              </button>
+            ) : null}
           </div>
         ) : null}
-      </dl>
-
-      <div
-        className={`scene-card__cast${speaking > CAST_SHOWN_IN_FULL ? ' scene-card__cast--crowd' : ''}`}
-        data-testid="scene-cast"
-      >
-        {present.length === 0 && voiceOnly.length === 0 ? (
-          <span className="scene-card__nocast">no speaking cast</span>
-        ) : null}
-        {/* One line per name, cut with "…" when long; the full name is its tooltip. */}
-        {present.map((cue) => (
-          <span key={cue} className="scene-card__cue" title={cue}>{cue}</span>
-        ))}
-        {/* Heard, not seen — needs no costume. The single most expensive thing
-            a flat "5 detected" count hides from a costume supervisor. */}
-        {voiceOnly.map((cue) => (
-          <span
-            key={cue}
-            className="scene-card__cue is-voice"
-            data-testid="voice-only"
-            title="Voice only — heard, not seen. Needs no costume."
-          >
-            {cue} <span aria-hidden="true">◌</span>
-            <span className="visually-hidden"> (voice only, needs no costume)</span>
-          </span>
-        ))}
       </div>
-      {speaking > CAST_SHOWN_IN_FULL ? (
-        <p className="scene-card__castcount" data-testid="scene-cast-count" title="Open the scene to see every name">
-          {speaking} speaking in all
-        </p>
-      ) : null}
-
-      {actions !== undefined ? (
-        <div className="scene-card__actions" onClick={(e) => e.stopPropagation()}>
-          {/* Approving is idempotent from the user's side but not from the
-              log's — a second approval is a second entry with a later
-              timestamp, which is a fact worth keeping, so the control simply
-              disappears once approved rather than toggling. */}
-          {scene.approvedAt === null ? (
-            <button
-              type="button"
-              className="scene-card__action"
-              data-testid="approve"
-              disabled={actions.busy}
-              onClick={actions.onApprove}
-            >
-              Approve
-            </button>
-          ) : (
-            <span className="scene-card__action is-done" data-testid="approved-at">
-              approved
-            </span>
-          )}
-          {/* Re-analyze: one scene, and the cost of one scene. Only offered
-              where there is something to replace. */}
-          {scene.metadata !== null ? (
-            <button
-              type="button"
-              className="scene-card__action"
-              data-testid="reanalyse"
-              disabled={actions.busy}
-              onClick={actions.onReanalyse}
-            >
-              Re-analyze
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-
-      {/* WHAT WENT INTO THIS SCENE, when it is a merge. The number alone
-          ("9M") does not say which scenes it covers, and that is exactly what
-          a costume director checking a call sheet needs. */}
-      {scene.isMerged && scene.mergedFrom !== null ? (
-        <p className="scene-card__merged" data-testid="scene-merged-from">
-          <span className="scene-card__merged-label">Merged:</span>{' '}
-          {scene.mergedFrom.map((c) => c.location ?? c.slug).join(' + ')}
-          {/* Adjacent in the document, not on the page. The pages between hold
-              something the parser gave to neither, so the range is wider than
-              the content. Said out loud rather than left in the range. */}
-          {scene.pageContiguous === false ? (
-            <span className="scene-card__pagegap" data-testid="scene-page-gap">
-              {' '}· pages not contiguous
-            </span>
-          ) : null}
-        </p>
-      ) : null}
     </article>
   );
 }
@@ -373,12 +399,15 @@ export function SceneCard({
  * blank, and never silently dropped.
  */
 function OmittedCard({
-  scene, selected, onSelect,
+  scene, selected, onSelect, label,
 }: {
   scene: Scene;
   selected: boolean;
   onSelect: () => void;
+  /** The scene's label, from the same rule every frame uses: drawn, and said. */
+  label: FrameLabel;
 }) {
+  const name = spokenLabel(label);
   return (
     <article
       className={`scene-card scene-card--omitted${selected ? ' is-selected' : ''}`}
@@ -388,9 +417,15 @@ function OmittedCard({
       onClick={onSelect}
     >
       <header className="scene-card__top">
-        <span className="scene-card__number" data-testid="scene-number">
-          {scene.displayNumber ?? '—'}
-        </span>
+        <button type="button" className="scene-card__omitted-open" aria-label={`${name}, omitted`} aria-current={selected ? 'true' : undefined}>
+          <span
+            className="scene-card__number"
+            data-testid="scene-number"
+            {...(label.ours ? { 'data-from': 'position', title: 'Our count — this script prints no scene numbers' } : {})}
+          >
+            {label.text}
+          </span>
+        </button>
       </header>
       <div className="scene-card__omitted-mark" data-testid="omitted-mark">OMITTED</div>
       <p className="scene-card__omitted-note">

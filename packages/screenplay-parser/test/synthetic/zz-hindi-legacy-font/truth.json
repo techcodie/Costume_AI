@@ -1,0 +1,16 @@
+{
+  "id": "zz-hindi-legacy-font",
+  "kind": "Hindi family short typed in a legacy Hindi font, headings in Hindi",
+  "screenplay": true,
+  "formats": ["pdf","txt"],
+  "notes": "मीना की साड़ी (Meena's sari): six scenes of an invented Hindi family short in screenplay columns, every line in Hindi, headings in the p-hindi-devanagari form `दृश्य 1 - अंदर - <जगह> - <समय>` (a convention assumed, not confirmed). A LEGACY HINDI FONT (Kruti Dev is the best-known) draws Devanagari at Latin character codes, so the text layer of a file typed in one holds Latin letters: का is stored as `dk`, है। as `gSA`, मीना as `ehuk`. The encoding follows a Kruti Dev-style keyboard table for the characters this script uses (gen-round2/build-legacyfont.mts); its exactness does not change the test, because the parser has no such table. The txt and the PDF hold the letters as such a file's text layer does; the PDF draws them in Courier, so a person opening it sees what the parser reads, where a real file draws the same codes as Devanagari. The truth is what a reader of the real file sees on paper. There is no ParseError code for a text layer in an unknown encoding, so the truth names no refusal: what the parser should do (refuse, or warn that the text is not readable) is a question for its owners, and the checker grades the parse it gives.",
+  "scenes": [
+    {"heading":"दृश्य 1 - अंदर - मीना का कमरा - सुबह","number":null,"speakers":["दादी","मीना"],"omitted":false},
+    {"heading":"दृश्य 2 - बाहर - गली - दिन","number":null,"speakers":["राजू"],"omitted":false},
+    {"heading":"दृश्य 3 - अंदर - टेलर की दुकान - दिन","number":null,"speakers":["पापा","मीना"],"omitted":false},
+    {"heading":"दृश्य 4 - बाहर - छत - शाम","number":null,"speakers":["सोनू","मीना"],"omitted":false},
+    {"heading":"दृश्य 5 - अंदर - रसोई - रात","number":null,"speakers":["दादी","मीना"],"omitted":false},
+    {"heading":"दृश्य 6 - बाहर - आंगन - रात","number":null,"speakers":["राजू","पापा"],"omitted":false}
+  ],
+  "characters": ["दादी","मीना","राजू","पापा","सोनू"]
+}

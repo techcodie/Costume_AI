@@ -123,8 +123,8 @@ export function SizeUniverse(): React.ReactElement {
           ) : null}
         </div>
         <div className="hb-tabs" style={{ marginTop: 14 }} role="tablist" aria-label={word('size-universe.head', 'Size Universe')}>
-          <button type="button" className={`hb-tab${tab === 'charts' ? ' hb-on' : ''}`} role="tab" aria-selected={tab === 'charts'} onClick={() => setTab('charts')} data-testid="hb-size-tab-charts"><W s="size-universe.tabs">Size charts</W></button>
-          <button type="button" className={`hb-tab${tab === 'kb' ? ' hb-on' : ''}`} role="tab" aria-selected={tab === 'kb'} onClick={() => setTab('kb')} data-testid="hb-size-tab-kb"><W s="size-universe.tabs">Knowledge base</W></button>
+          <button data-w-view type="button" className={`hb-tab${tab === 'charts' ? ' hb-on' : ''}`} role="tab" aria-selected={tab === 'charts'} onClick={() => setTab('charts')} data-testid="hb-size-tab-charts"><W s="size-universe.tabs">Size charts</W></button>
+          <button data-w-view type="button" className={`hb-tab${tab === 'kb' ? ' hb-on' : ''}`} role="tab" aria-selected={tab === 'kb'} onClick={() => setTab('kb')} data-testid="hb-size-tab-kb"><W s="size-universe.tabs">Knowledge base</W></button>
         </div>
 
         {tab === 'kb' ? <KnowledgeBase /> : voc === 'loading' ? <div className="hb-empty">Reading the size charts…</div>
@@ -132,14 +132,14 @@ export function SizeUniverse(): React.ReactElement {
             <>
               <div className="hb-row" style={{ flexWrap: 'wrap', margin: '14px 0 10px' }}>
                 {voc.countries.map((x) => (
-                  <button key={x.code} type="button" className={`hb-chip hb-chipb${country === x.code ? ' hb-on' : ''}`} style={{ padding: '6px 12px', fontSize: 12 }}
+                  <button data-w-view key={x.code} type="button" className={`hb-chip hb-chipb${country === x.code ? ' hb-on' : ''}`} style={{ padding: '6px 12px', fontSize: 12 }}
                     aria-pressed={country === x.code} onClick={() => setCountry(x.code)} data-testid="hb-size-country" data-country={x.code}>
                     <b className="hb-mono" style={{ fontSize: 10, marginRight: 6, opacity: 0.7 }}>{x.mark}</b>{x.name}</button>
                 ))}
               </div>
               <div className="hb-row" style={{ marginBottom: 12, flexWrap: 'wrap' }}>
                 <div className="hb-seg" role="group" aria-label="Gender">{(['women', 'men', 'kids'] as const).map((g) => (
-                  <button key={g} type="button" className={gender === g ? 'hb-on' : ''} aria-pressed={gender === g} data-testid={`hb-size-gender-${g}`}
+                  <button data-w-view key={g} type="button" className={gender === g ? 'hb-on' : ''} aria-pressed={gender === g} data-testid={`hb-size-gender-${g}`}
                     onClick={() => { setGender(g); setCategory(voc.categories[g][0]?.name ?? ''); setGroup('All'); setSel(2); }}>{GENDER_LABEL[g]}</button>))}</div>
                 <span className="hb-sp" />
                 {c !== null ? (
@@ -156,13 +156,13 @@ export function SizeUniverse(): React.ReactElement {
                 <div className="hb-cap" style={{ marginBottom: 8 }}><W s="size-universe.category">Pick a category</W> · {cat?.group}</div>
                 <div className="hb-row" style={{ flexWrap: 'wrap', marginBottom: 10 }}>
                   {['All', ...new Set(cats.map((x) => x.group))].map((g) => (
-                    <button key={g} type="button" className={`hb-chip hb-chipb${group === g ? ' hb-on' : ''}`} aria-pressed={group === g} onClick={() => setGroup(g)}>{g}</button>))}
+                    <button data-w-view key={g} type="button" className={`hb-chip hb-chipb${group === g ? ' hb-on' : ''}`} aria-pressed={group === g} onClick={() => setGroup(g)}>{g}</button>))}
                 </div>
                 <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
                   {cats.filter((x) => group === 'All' || x.group === group).map((x) => {
                     const on = category === x.name;
                     return (
-                      <button key={x.name} type="button" className={`hb-chipb${on ? ' hb-on' : ''}`} aria-pressed={on} onClick={() => setCategory(x.name)} data-testid="hb-size-category" data-category={x.name}
+                      <button data-w-view key={x.name} type="button" className={`hb-chipb${on ? ' hb-on' : ''}`} aria-pressed={on} onClick={() => setCategory(x.name)} data-testid="hb-size-category" data-category={x.name}
                         style={{ flex: 'none', minWidth: 84, border: 0, borderRadius: 9, padding: '10px 8px', textAlign: 'center', background: on ? 'var(--hb-pri)' : '#fff', color: on ? '#fff' : 'var(--hb-ink)', cursor: 'pointer' }}>
                         <div style={{ fontSize: 24 }} aria-hidden="true">{x.icon}</div><div style={{ fontSize: 11.5, fontWeight: 500, marginTop: 2 }}>{x.name}</div>
                       </button>
@@ -230,7 +230,7 @@ function ChartBody({ voc, c, gender, unit, rows, selRow, setSel, defaultTitle, c
             <thead><tr style={{ background: c.theme }}><th style={{ color: '#fff', padding: '11px 14px' }}>{countryMark}</th>
               {c.measures.map((m) => <th key={m} className="hb-r" style={{ color: '#fff', textAlign: 'center', fontFamily: 'Inter', fontSize: 12, textTransform: 'none', letterSpacing: 0, fontWeight: 600 }}>{labelOf(m)}</th>)}</tr></thead>
             <tbody>{rows.map((i) => (
-              <tr key={i} onClick={() => setSel(i)} style={{ background: i === sel ? 'var(--hb-hov)' : undefined, cursor: 'pointer' }} data-size={i}>
+              <tr data-w-view key={i} onClick={() => setSel(i)} style={{ background: i === sel ? 'var(--hb-hov)' : undefined, cursor: 'pointer' }} data-size={i}>
                 <td style={{ padding: '10px 14px' }}><b style={{ color: i === sel ? HB.chosen : 'inherit' }}>{c.labels[i]}</b></td>
                 {c.measures.map((m) => <td key={m} style={{ textAlign: 'center' }}><Cell cell={value(m, i)} unit={unit} label={`${labelOf(m)} at ${c.labels[i] ?? ''}`}
                   onSave={(cm) => { void send('PUT', 'chart/values', { cells: [{ measure: m, sizeIndex: i, valueCm: cm }] }); }} /></td>)}
@@ -382,15 +382,15 @@ function KnowledgeBase(): React.ReactElement {
     <div data-testid="hb-kb">
       <div className="hb-row" style={{ flexWrap: 'wrap', margin: '14px 0' }}>
         <div className="hb-seg" role="group" aria-label="Figure">
-          <button type="button" className={!men ? 'hb-on' : ''} aria-pressed={!men} onClick={() => setMen(false)}><W s="size-universe.kb">Women</W></button>
-          <button type="button" className={men ? 'hb-on' : ''} aria-pressed={men} onClick={() => setMen(true)}><W s="size-universe.kb">Men</W></button>
+          <button data-w-view type="button" className={!men ? 'hb-on' : ''} aria-pressed={!men} onClick={() => setMen(false)}><W s="size-universe.kb">Women</W></button>
+          <button data-w-view type="button" className={men ? 'hb-on' : ''} aria-pressed={men} onClick={() => setMen(true)}><W s="size-universe.kb">Men</W></button>
         </div>
         <span className="hb-sp" />
         <div style={{ width: 280 }}><input className="hb-in" placeholder="Search measurements, e.g. bicep" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search measurements" data-testid="hb-kb-search" /></div>
       </div>
       <div className="hb-card" style={{ marginBottom: 16 }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-          {['All', ...KB_GROUPS].map((g) => <button key={g} type="button" className={`hb-chip hb-chipb${group === g ? ' hb-on' : ''}`} style={{ padding: '5px 12px', fontSize: 12 }} aria-pressed={group === g} onClick={() => setGroup(g)}>{g}</button>)}
+          {['All', ...KB_GROUPS].map((g) => <button data-w-view key={g} type="button" className={`hb-chip hb-chipb${group === g ? ' hb-on' : ''}`} style={{ padding: '5px 12px', fontSize: 12 }} aria-pressed={group === g} onClick={() => setGroup(g)}>{g}</button>)}
         </div>
       </div>
       {shown.length === 0 ? <div className="hb-empty">No measurements match.</div> : shown.map(({ g, items }) => (

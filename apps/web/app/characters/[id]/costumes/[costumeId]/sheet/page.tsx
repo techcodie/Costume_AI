@@ -31,6 +31,7 @@ import { CostumeDesignPreview } from '../../../../../../components/CostumeDesign
 import { PrintButtonClient } from '../../../../../measurements/specs/[id]/print/PrintButtonClient';
 import { NoSessionPrint } from '../../../../../../components/StatePanels';
 import { hrefFor } from '../../../../../../lib/entities';
+import { LOST_SCENE_LABEL, appearanceForCostume } from '../../../../../../lib/costume-scene';
 
 /**
  * ══ THE COSTUME SHEET — "THIS IS THE COSTUME", ON ONE PAGE ══
@@ -240,7 +241,9 @@ export default async function CostumeSheetPage(
   const config = sheetConfig(look.config);
   const design = config.embroidery;
   const house = projectHouse ?? orgName;
-  const scene = look.sceneId === null ? null : who.appearances.find((a) => a.sceneId === look.sceneId) ?? null;
+  /* Matched on the scene KEY the costume stores, never the appearance's row
+     uuid — the two never meet, which printed "—" for every linked costume. */
+  const scene = appearanceForCostume(who.appearances, look.sceneId);
   const speaking = who.appearances.filter((a) => a.speaking).length;
   const voiceOnly = who.appearances.filter((a) => !a.physicallyPresent).length;
   const measurements = who.measurements;
@@ -367,7 +370,7 @@ export default async function CostumeSheetPage(
           <dd data-testid="sheet-production">{who.projectTitle}</dd>
           <dt>Scene</dt>
           <dd data-testid="sheet-scene">
-            {look.sceneId === null ? 'Any scene' : scene === null ? '—' : scene.slug}
+            {look.sceneId === null ? 'Any scene' : scene === null ? LOST_SCENE_LABEL : scene.slug}
           </dd>
           <dt>Appears</dt>
           <dd data-testid="sheet-appearances">

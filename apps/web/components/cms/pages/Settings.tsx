@@ -52,7 +52,7 @@ interface Plan {
 interface Presence { email: boolean; payments: boolean; anthropic: boolean; openai: boolean; compat: boolean; aiText: boolean; aiImages: boolean; transcription: boolean; stockPictures: boolean; redis: boolean }
 interface HealthCheck { check: string; state: string; checkedAt: string }
 interface SettingsData {
-  switches: { key: string; name: string; on: boolean }[]; plans: Plan[]; presence: Presence; health: { latest: HealthCheck[] } | null;
+  switches: { key: string; name: string; on: boolean; waitsFor?: string | null }[]; plans: Plan[]; presence: Presence; health: { latest: HealthCheck[] } | null;
   backups: { id: string; startedAt: string; finishedAt: string | null; ok: boolean | null; byteSize: number | null; detail: string | null }[];
   backupRequestedAt: string | null; backupAtUtc: string | null;
 }
@@ -146,7 +146,7 @@ export function SettingsPage(): React.ReactElement {
       <div className={cx('cg')} style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))' }}>
         {s.switches.map((f) => (
           <div key={f.key} className={cx('li')} style={{ padding: '12px 14px' }} data-switch={f.key}>
-            <div><b>{f.name}</b><small>{f.key === 'signupApproval' ? 'Fills the approval queue with new sign-ups' : f.on ? 'Live for everyone' : 'Turned off: the screens say so'}</small></div>
+            <div><b>{f.name}</b><small>{f.key === 'signupApproval' ? 'Fills the approval queue with new sign-ups' : !f.on ? 'Turned off: the screens say so' : typeof f.waitsFor === 'string' ? `On, but waits for ${f.waitsFor}, which is off` : 'Live for everyone'}</small></div>
             <span className={cx('sp')} />
             <Sw on={f.on} label={f.name} onChange={(on) => { void send(`/api/admin/cms/switches/${f.key}`, 'PUT', { on }).then((r) => { toast(r.error ?? `${f.name} ${on ? 'is on' : 'is off'}`); reload(); }); }} />
           </div>

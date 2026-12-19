@@ -141,6 +141,52 @@ export function utcDateTime(iso: string): string {
   return `${s.slice(0, 10)} ${s.slice(11, 16)} UTC`;
 }
 
+/**
+ * THE ONE SPELLING, ON PAPER, OF "THIS NUMBER IS OUR COUNT, NOT THE
+ * PRODUCTION'S": every printed breakdown sheet and the approval document put it
+ * beside a scene or page number derived from position. The print spelled it
+ * three ways — "(our count)", "(position)", "(pos)" — and a reader who has
+ * learned one spelling reads another as a different fact.
+ */
+export const OUR_COUNT_MARK = '(our count)';
+
+/** What a scene the script left unnumbered says, in a script that numbers its scenes: on the frame and on paper. */
+export const NO_NUMBER = 'no number';
+
+/**
+ * A scene's number ON PAPER, by the scheme the frame uses (lib/scene-frame.ts
+ * `frameLabel`), from the breakdown export's `identifier` and `identifierFrom`:
+ *
+ * - printed: as printed;
+ * - a script that numbers no scene: our count, with OUR_COUNT_MARK;
+ * - a scene left unnumbered in a script that numbers its scenes: NO_NUMBER.
+ *   Our count there reads as a printed number and can equal one: a scene
+ *   inserted unnumbered after scene 12 is the 13th, beside the scene printed 13.
+ */
+export function paperSceneNumber(
+  scene: { identifier: string; identifierFrom: 'printed' | 'position' },
+  scriptNumbersScenes: boolean,
+): { text: string; mark: string | null } {
+  if (scene.identifierFrom === 'printed') return { text: scene.identifier, mark: null };
+  if (scriptNumbersScenes) return { text: NO_NUMBER, mark: null };
+  return { text: scene.identifier, mark: OUR_COUNT_MARK };
+}
+
+/** Does any scene of this breakdown carry a printed number? Read from its own scenes. */
+export function numbersAnyScene(scenes: readonly { identifierFrom: 'printed' | 'position' }[]): boolean {
+  return scenes.some((s) => s.identifierFrom === 'printed');
+}
+
+/** `paperSceneNumber` as one string: "12", "12 (our count)", "no number". `gap` sits between number and mark. */
+export function paperSceneText(
+  scene: { identifier: string; identifierFrom: 'printed' | 'position' },
+  scriptNumbersScenes: boolean,
+  gap = ' ',
+): string {
+  const n = paperSceneNumber(scene, scriptNumbersScenes);
+  return n.mark === null ? n.text : `${n.text}${gap}${n.mark}`;
+}
+
 /** `2026-09-16` — where the time of day carries nothing a reader would use. */
 export function utcDate(iso: string): string {
   const at = readable(iso);

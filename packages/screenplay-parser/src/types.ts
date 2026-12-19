@@ -124,6 +124,19 @@ export interface PositionedLine {
   blankBefore: number;
 
   /**
+   * True when this line was printed on the SAME ROW as the line before it: the
+   * right-hand column of a dual-dialogue row in a plain-text export, cut from
+   * its left-hand partner at the gutter (see `findDualBlocks` in
+   * extract/text.ts). A row is one printed line however many columns it holds,
+   * so anything that counts printed lines — a scene's length in eighths, a
+   * line's position down its page — counts it once.
+   *
+   * Absent everywhere else. A PDF needs no flag: both halves of a row carry the
+   * same baseline `y`, which is what its measurements read.
+   */
+  sameRowAsPrevious?: boolean;
+
+  /**
    * True when this line carries a revision mark — the asterisk printed in the
    * margin of a revised shooting script page to flag changed lines.
    *
@@ -163,7 +176,11 @@ export interface PositionedLine {
  * making them typographically indistinguishable from a character cue, and
  * calling one a character puts a person who does not exist on a costume
  * breakdown. See `demoteCuesWithoutSpeech` in layout/classify.ts for the rule
- * that separates them, which is structural rather than a vocabulary of words.
+ * that separates them, which is structural rather than a vocabulary of words —
+ * and `demoteOnScreenTextCues` beside it for the one shape structure cannot
+ * see: a keyword such as SUPER typed as a cue with the card's words beneath it
+ * as though spoken. There the keyword itself is the signal, and the card text
+ * is `super` too.
  *
  * Note there are no `dual_left` / `dual_right` members. Column position is
  * orthogonal to element role — a dual-dialogue column contains a character
@@ -752,11 +769,26 @@ export interface SceneCharacter {
    * Dialogue line count in this scene. Cheap proxy for prominence.
    * Lines flagged {@link ClassifiedLine.isContinuation} are counted once, not
    * twice, when a speech straddles a page break.
+   *
+   * Lines under the character's OWN cues only. A line spoken together under a
+   * joint cue (see {@link jointCues}) is not counted here: one printed line
+   * cannot be two people's count without being counted twice, and
+   * `attributeSpeech` gives it to the joint cue rather than to either name.
    */
   lineCount: number;
 
   /** Index into `ClassifiedLine[]` of this character's first cue in the scene. */
   firstLineIndex: number;
+
+  /**
+   * Joint cues, as printed, under which this character spoke TOGETHER with
+   * others in this scene: `ZOE AND KIKI` credits ZOE and KIKI, and is not a
+   * cast member itself. Present only when the parser split one, which it does
+   * only when every name in the cue speaks alone somewhere in the script
+   * (`creditJointCues` in characters.ts). Such a character is `speaking` even
+   * where {@link lineCount} is 0.
+   */
+  jointCues?: string[];
 }
 
 /**
@@ -777,6 +809,27 @@ export type ParseWarningCode =
    * in one read. See assertEveryPeakAccountedFor.
    */
   | 'unassigned_margin_column'
+  /**
+   * The WHOLE DOCUMENT was returned as ONE scene, because no line could be
+   * confirmed as the start of a scene while something in it looked like a
+   * heading. For a screenplay that is the worst result there is — every page
+   * and every speaker in one card — so it is never returned without saying so
+   * in those words. Raised wherever the one-scene result is made (see
+   * wholeDocumentScene); `no_header_style_detected` alongside it says why.
+   */
+  | 'whole_document_one_scene'
+  /**
+   * The document is a two-column audio/visual script (a VIDEO | AUDIO or
+   * VISUAL | AUDIO table) and was NOT read as a screenplay: zero scenes, no
+   * cast. Read as one, its column labels and audio cues became people.
+   */
+  | 'two_column_av_script'
+  /**
+   * The document is a stage play — speech inline after the speaker's name,
+   * divided into acts or scenes, no INT./EXT. headings — and was NOT read as a
+   * screenplay: zero scenes, no cast. See not-a-screenplay.ts.
+   */
+  | 'stage_play_script'
   | 'mixed_header_styles'
   /**
    * The same `displayNumber` appeared on two scenes. Scene numbers are locked
@@ -785,6 +838,22 @@ export type ParseWarningCode =
    * something is broken, either in the source or in our reader.
    */
   | 'duplicate_scene_number'
+  /**
+   * A scene with NO printed number, in a script whose scenes are numbered —
+   * usually one inserted after the script was numbered, its heading typed with
+   * no number (slug.unnumbered.v1). It is a scene of its own and keeps
+   * `displayNumber: null`: the parser never invents a number. Said once per
+   * scene, naming the printed numbers either side of it, because a schedule
+   * cannot cite it until the production numbers it.
+   */
+  | 'unnumbered_scene'
+  /**
+   * Character cues sit above the first scene's heading, so they belong to no
+   * scene and their speakers are in no scene's cast. Either a cold open the
+   * script never headed, or a heading the parser did not recognise; the
+   * warning names the lines, never their text.
+   */
+  | 'content_before_first_scene'
   /**
    * A heading was printed twice in a row — same scene number, same words,
    * nothing between — and was read as ONE scene. The usual cause is a page

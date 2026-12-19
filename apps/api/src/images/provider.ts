@@ -214,6 +214,137 @@ export class ImageRefused extends Error {
 }
 
 /**
+ * WHY NO PICTURE CAME BACK (0234). The three OpenAI draws below return null
+ * when the service answers without a picture. A caller that passes a
+ * `DrawFailure` gets the reason written into it: the service's own words in
+ * one line, with any echo of the key masked to its last four characters, so a
+ * screen can say why instead of "no picture". A caller that passes none is
+ * answered exactly as before.
+ */
+export interface DrawFailure { reason: string | null; status: number | null; refused: boolean }
+
+/** A fresh, empty `DrawFailure` for one draw. */
+export const drawFailure = (): DrawFailure => ({ reason: null, status: null, refused: false });
+
+/**
+ * How long one picture may take before the call is abandoned: a hung service must not hold a request, and its locks.
+ * Three minutes: generous for one picture at the low quality every route here asks for, and under the five minutes
+ * after which Node's own fetch stops waiting for an answer, with no reason a person can read.
+ */
+export const DRAW_TIMEOUT_MS = 180_000;
+/** The longest a provider's own words are kept in a reason. */
+export const REASON_MAX = 200;
+/** What a safety refusal is called, wherever it is said. */
+export const REFUSED_WORDS = 'The image service\'s safety system declined these words, so nothing was drawn.';
+
+/** A key never leaves this process: any echo of it is masked to its last four characters. */
+export function maskKey(text: string, key: string): string {
+  return key.length >= 8 ? text.split(key).join(`****${key.slice(-4)}`) : text;
+}
+
+/** A provider's own words, one line, masked and cut. */
+export function providerWords(raw: string, key: string): string {
+  const one = maskKey(raw, key).replace(/\s+/g, ' ').trim();
+  return one.length > REASON_MAX ? `${one.slice(0, REASON_MAX - 1)}…` : one;
+}
+
+/** What a studio is told when a draw noted no reason at all. */
+export const NO_PICTURE = 'The image service returned no picture, so nothing was kept.';
+
+/**
+ * WHAT A STUDIO IS TOLD WHEN NO PICTURE CAME BACK. A `DrawFailure`'s reason is
+ * the PLATFORM's: it names the platform's variables and quotes the image
+ * service's own words, which carry the platform account's organisation id,
+ * its limits and billing, and the service's own echo of the key. A studio's
+ * people can act on none of that and it is not theirs to read. So every
+ * picture route answers them with this — a fixed sentence chosen from the
+ * HTTP status alone — and logs the reason with `logNoPicture` for the
+ * platform team.
+ */
+export function noPictureSentence(failure: Pick<DrawFailure, 'reason' | 'status' | 'refused'>): string {
+  if (failure.refused) return REFUSED_WORDS;
+  if (failure.reason === null) return NO_PICTURE;
+  const s = failure.status;
+  if (s === null) return 'The image service could not be reached, so no picture was kept. Try again in a few minutes.';
+  if (s === 401 || s === 403) {
+    return `The image service turned down the platform’s account (HTTP ${s}), so no picture was kept. Trying again will not help: the platform team has to fix this.`;
+  }
+  // A rate limit and a spent quota are both 429: neither "busy" nor "try in a minute" is true of both.
+  if (s === 429) return 'The image service is not taking more pictures just now (HTTP 429), so no picture was kept. Try again later; if it keeps happening, tell the platform team.';
+  if (s >= 500) return `The image service failed (HTTP ${s}), so no picture was kept. Try again in a few minutes.`;
+  if (s >= 200 && s < 300) return 'The image service answered without a picture, so nothing was kept. Try again.';
+  return `The image service could not make this picture (HTTP ${s}), so nothing was kept.`;
+}
+
+/** The platform's reason, for the platform team: written to the server's log, never sent to a studio. */
+export function logNoPicture(
+  log: { warn: (details: Record<string, unknown>, message: string) => void },
+  failure: Pick<DrawFailure, 'reason' | 'status'>,
+): void {
+  log.warn({ imageStatus: failure.status, imageReason: failure.reason }, 'the image service returned no picture');
+}
+
+/** Writes the reason into the caller's `DrawFailure`, when there is one, and answers the null the draw returns. */
+function noted(failure: DrawFailure | undefined, reason: string, status: number | null, refused = false): null {
+  if (failure !== undefined) {
+    failure.reason = reason;
+    failure.status = status;
+    failure.refused = refused;
+  }
+  return null;
+}
+
+/** One request to OpenAI's image API, bounded in time. Not reaching it is a reason (null), never an exception. */
+async function askOpenAi(
+  path: '/v1/images/generations' | '/v1/images/edits',
+  init: { headers: Record<string, string>; body: string | FormData },
+  key: string,
+  failure: DrawFailure | undefined,
+): Promise<Response | null> {
+  try {
+    return await fetch(`https://api.openai.com${path}`, { method: 'POST', ...init, signal: AbortSignal.timeout(DRAW_TIMEOUT_MS) });
+  } catch (error) {
+    const why = error instanceof Error && error.name === 'TimeoutError'
+      ? `no answer within ${DRAW_TIMEOUT_MS / 1000} seconds`
+      : providerWords(error instanceof Error ? error.message : String(error), key);
+    return noted(failure, `The image service could not be reached: ${why}.`, null);
+  }
+}
+
+interface OpenAiAnswer {
+  data?: { b64_json?: unknown }[];
+  usage?: { input_tokens?: number; output_tokens?: number; input_tokens_details?: { text_tokens?: number; image_tokens?: number } };
+  error?: { message?: unknown; code?: unknown };
+}
+
+/** The answer, read once. One that is not JSON (a proxy's error page) is an empty body and its text, not an exception. */
+async function readAnswer(response: Response): Promise<{ body: OpenAiAnswer; raw: string }> {
+  const raw = await response.text().catch(() => '');
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return { body: typeof parsed === 'object' && parsed !== null ? parsed as OpenAiAnswer : {}, raw };
+  } catch {
+    return { body: {}, raw };
+  }
+}
+
+/** Why an answer carried no picture, in words a person can act on. */
+function withoutPicture(response: Response, answer: { body: OpenAiAnswer; raw: string }, key: string): string {
+  if (response.ok) return 'The image service answered without a picture.';
+  const said = typeof answer.body.error?.message === 'string' ? answer.body.error.message : answer.raw;
+  const words = providerWords(said, key) || 'with no reason given';
+  return response.status === 401
+    ? `The image service refused the key (HTTP 401): check IMAGE_API_KEY, or OPENAI_API_KEY when IMAGE_API_KEY is not set. It said: ${words}`
+    : `The image service answered HTTP ${response.status}: ${words}`;
+}
+
+/** The picture in an answer, or null when there is none. */
+function pictureIn(body: OpenAiAnswer): string | null {
+  const encoded = body.data?.[0]?.b64_json;
+  return typeof encoded === 'string' && encoded !== '' ? encoded : null;
+}
+
+/**
  * IMAGE_API_KEY first, so images can be metered on their own key.
  *
  * Falls back to OPENAI_API_KEY because they are the same provider today, and a
@@ -252,6 +383,7 @@ function apiKey(): string {
 export async function editGarmentImage(
   prompt: string,
   reference: { bytes: Uint8Array; filename: string; contentType: string },
+  failure?: DrawFailure,
 ): Promise<GeneratedImage | null> {
   /*
    * The swatch path gets a fake too, and it is a DIFFERENT image from the word
@@ -278,23 +410,18 @@ export async function editGarmentImage(
     reference.filename,
   );
 
-  const response = await fetch('https://api.openai.com/v1/images/edits', {
-    // No content-type header: fetch sets it, WITH the multipart boundary.
-    method: 'POST',
-    headers: { authorization: `Bearer ${apiKey()}` },
-    body: form,
-  });
-  const body = await response.json() as {
-    data?: { b64_json?: string }[];
-    usage?: { input_tokens?: number; output_tokens?: number };
-    error?: { message?: string; code?: string };
-  };
+  const key = apiKey();
+  // No content-type header: fetch sets it, WITH the multipart boundary.
+  const response = await askOpenAi('/v1/images/edits', { headers: { authorization: `Bearer ${key}` }, body: form }, key, failure);
+  if (response === null) return null;
+  const answer = await readAnswer(response);
+  const { body } = answer;
 
   const inputTokens = body.usage?.input_tokens ?? 0;
   const outputTokens = body.usage?.output_tokens ?? 0;
-  const encoded = body.data?.[0]?.b64_json;
+  const encoded = pictureIn(body);
   if (body.error?.code === 'moderation_blocked') throw new ImageRefused();
-  if (!response.ok || encoded === undefined) return null;
+  if (!response.ok || encoded === null) return noted(failure, withoutPicture(response, answer, key), response.status);
 
   return {
     bytes: new Uint8Array(Buffer.from(encoded, 'base64')),
@@ -305,7 +432,7 @@ export async function editGarmentImage(
   };
 }
 
-export async function generateGarmentImage(prompt: string): Promise<GeneratedImage | null> {
+export async function generateGarmentImage(prompt: string, failure?: DrawFailure): Promise<GeneratedImage | null> {
   /*
    * THE FAKE, WHEN IT IS INSTALLED. Never under production — see
    * `fakeImagesInstalled`. It exists to demonstrate the plumbing end to end:
@@ -316,22 +443,23 @@ export async function generateGarmentImage(prompt: string): Promise<GeneratedIma
    */
   if (fakeImagesInstalled()) return fakeGarmentImage(prompt);
   if (imageProviderName() === 'cloudflare') return drawCloudflare(prompt);
-  const response = await fetch('https://api.openai.com/v1/images/generations', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey()}` },
+  const key = apiKey();
+  const response = await askOpenAi('/v1/images/generations', {
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
     body: JSON.stringify({
       model: IMAGE_MODEL, prompt, size: IMAGE_SIZE, quality: IMAGE_QUALITY, n: 1,
     }),
-  });
-  const body = await response.json() as {
-    data?: { b64_json?: string }[];
-    usage?: { input_tokens?: number; output_tokens?: number };
-  };
+  }, key, failure);
+  if (response === null) return null;
+  const answer = await readAnswer(response);
+  const { body } = answer;
 
   const inputTokens = body.usage?.input_tokens ?? 0;
   const outputTokens = body.usage?.output_tokens ?? 0;
-  const encoded = body.data?.[0]?.b64_json;
-  if (!response.ok || encoded === undefined) return null;
+  const encoded = pictureIn(body);
+  // A refusal stays a null here, as it always was; the reason says it was one.
+  if (body.error?.code === 'moderation_blocked') return noted(failure, REFUSED_WORDS, response.status, true);
+  if (!response.ok || encoded === null) return noted(failure, withoutPicture(response, answer, key), response.status);
 
   return {
     bytes: new Uint8Array(Buffer.from(encoded, 'base64')),
@@ -365,6 +493,8 @@ export async function drawBriefImage(input: {
   prompt: string;
   size: '1024x1024' | '2048x2048';
   reference: { bytes: Uint8Array; filename: string; contentType: string } | null;
+  /** Filled in with the reason when no picture comes back. */
+  failure?: DrawFailure;
 }): Promise<GeneratedImage | null> {
   const px = input.size === '2048x2048' ? 2048 : 1024;
   if (fakeImagesInstalled()) return fakeBriefImage(input.prompt, px, input.reference?.bytes ?? null);
@@ -377,13 +507,12 @@ export async function drawBriefImage(input: {
     return drawCloudflare(input.prompt);
   }
   const key = apiKey();
-  let response: Response;
+  let response: Response | null;
   if (input.reference === null) {
-    response = await fetch('https://api.openai.com/v1/images/generations', {
-      method: 'POST',
+    response = await askOpenAi('/v1/images/generations', {
       headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
       body: JSON.stringify({ model: IMAGE_MODEL, prompt: input.prompt, size: input.size, quality: IMAGE_QUALITY, n: 1 }),
-    });
+    }, key, input.failure);
   } else {
     const form = new FormData();
     form.append('model', IMAGE_MODEL);
@@ -392,18 +521,14 @@ export async function drawBriefImage(input: {
     form.append('quality', IMAGE_QUALITY);
     form.append('n', '1');
     form.append('image', new Blob([input.reference.bytes], { type: input.reference.contentType }), input.reference.filename);
-    response = await fetch('https://api.openai.com/v1/images/edits', {
-      method: 'POST', headers: { authorization: `Bearer ${key}` }, body: form,
-    });
+    response = await askOpenAi('/v1/images/edits', { headers: { authorization: `Bearer ${key}` }, body: form }, key, input.failure);
   }
-  const body = await response.json().catch(() => ({})) as {
-    data?: { b64_json?: string }[];
-    usage?: { input_tokens?: number; output_tokens?: number; input_tokens_details?: { text_tokens?: number; image_tokens?: number } };
-    error?: { code?: string };
-  };
+  if (response === null) return null;
+  const answer = await readAnswer(response);
+  const { body } = answer;
   if (body.error?.code === 'moderation_blocked') throw new ImageRefused();
-  const encoded = body.data?.[0]?.b64_json;
-  if (!response.ok || encoded === undefined) return null;
+  const encoded = pictureIn(body);
+  if (!response.ok || encoded === null) return noted(input.failure, withoutPicture(response, answer, key), response.status);
   const inputTokens = body.usage?.input_tokens ?? 0;
   const outputTokens = body.usage?.output_tokens ?? 0;
   return {

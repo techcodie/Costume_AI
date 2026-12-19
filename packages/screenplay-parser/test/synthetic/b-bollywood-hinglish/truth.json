@@ -1,0 +1,18 @@
+{
+  "id": "b-bollywood-hinglish",
+  "kind": "Hindi feature excerpt, dialogue in Hinglish (Roman letters)",
+  "screenplay": true,
+  "formats": ["fountain", "fdx", "pdf", "txt"],
+  "notes": "Hindi dialogue in Roman letters, English action and headings, Indian names. Traps: (1) dialogue is mixed-case Romanised Hindi, parentheticals too; nothing in it is all caps. (2) A flashback: a FLASHBACK - TWENTY-SIX YEARS EARLIER line (not a scene), a heading suffixed (FLASHBACK), then BACK TO PRESENT (not a scene). YOUNG BAUJI and BAUJI are two cues for two looks of one person — the truth keeps them as printed; alias resolution is not the parser's job. (3) A song: centred >SONG: \"ZARI KA KHAT\"< and >END OF SONG< lines (not scenes), and the song runs across two sluglines, each its own scene. Lyrics are written as Fountain lyric lines (~) under singer cues with a (singing) parenthetical, and rendered at the dialogue margin in the PDF and text export. (4) CHORUS is a cue; the twenty DANCERS are only described in action, so they are not speakers. (5) INT. RATHORE HAVELI - FIPEBUF'S ROOM - NIGHT occurs twice (scenes 3 and 5) and RATHORE HAVELI - DIWANKHANA three times (DAY, NIGHT (FLASHBACK), NIGHT). (6) FIPEBUF (V.O.) narrates over scene 1, so she is a speaker there though not present. (7) Two-word place names with an apostrophe: FIPEBUF'S ROOM.",
+  "scenes": [
+    { "heading": "EXT. JAISAR RAILWAY STATION - DAY", "number": null, "speakers": ["FIPEBUF", "CHHOTU", "TANVEER"] },
+    { "heading": "INT. RATHORE HAVELI - DIWANKHANA - DAY", "number": null, "speakers": ["BAUJI", "TANVEER", "MAASI"] },
+    { "heading": "INT. RATHORE HAVELI - FIPEBUF'S ROOM - NIGHT", "number": null, "speakers": ["TANVEER", "FIPEBUF"] },
+    { "heading": "INT. RATHORE HAVELI - DIWANKHANA - NIGHT (FLASHBACK)", "number": null, "speakers": ["YOUNG BAUJI", "MASTERJI"] },
+    { "heading": "INT. RATHORE HAVELI - FIPEBUF'S ROOM - NIGHT", "number": null, "speakers": ["FIPEBUF", "TANVEER"] },
+    { "heading": "EXT. MUSTARD FIELDS - DAY", "number": null, "speakers": ["TANVEER", "FIPEBUF", "CHORUS"] },
+    { "heading": "EXT. RATHORE HAVELI - ROOFTOP - DUSK", "number": null, "speakers": ["FIPEBUF", "TANVEER"] },
+    { "heading": "INT. RATHORE HAVELI - DIWANKHANA - NIGHT", "number": null, "speakers": ["BAUJI", "FIPEBUF", "TANVEER", "MAASI"] }
+  ],
+  "characters": ["FIPEBUF", "CHHOTU", "TANVEER", "BAUJI", "MAASI", "YOUNG BAUJI", "MASTERJI", "CHORUS"]
+}

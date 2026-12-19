@@ -90,6 +90,14 @@ export interface RuleMatch {
   confidence: number;
   /** Set when the rule itself resolved INT/EXT; otherwise heading.ts does it. */
   intExt?: Scene['intExt'];
+  /**
+   * The line the heading TEXT was read from, when that is not the line the
+   * rule fired on. `SCENE 1` typed alone ABOVE `INT. ROOM - DAY`: the scene
+   * starts at the keyword line, its slug is the line below, and that line is
+   * part of the heading — not the scene's first line of action, and not a
+   * scene of its own. Absent when the heading is the boundary line itself.
+   */
+  headingLine?: number;
 }
 
 export interface SluglineRule {
@@ -104,6 +112,14 @@ export interface SluglineRule {
    * scene in an intext script and in a numbered one alike.
    */
   readonly alwaysRuns?: boolean;
+  /**
+   * Run under THESE styles instead of under `style`. For a rule that reads one
+   * style's heading inside a document of another: an unnumbered INT/EXT heading
+   * in a numbered script (slug.unnumbered.v1). Such a rule never votes in
+   * profiling — it reads an exception to a document's style, which is not
+   * evidence for any style.
+   */
+  readonly runsUnder?: readonly HeaderStyle[];
   test(ctx: RuleContext): RuleMatch | null;
 }
 

@@ -6,6 +6,7 @@
  * per-character sheet must not describe the same garment two different ways,
  * and the only way to guarantee that is one function.
  */
+import { MODEL_GARMENTS, MODEL_NOTE } from './model-marks';
 
 export interface SpecifiedAttribute {
   kind: 'colour' | 'material' | 'pattern' | 'era' | 'condition' | 'fit';
@@ -241,13 +242,38 @@ export function garmentParts(garment: ExportGarment): {
   };
 }
 
+export { MODEL_BRIEF, MODEL_GARMENTS } from './model-marks';
+
+/** The mark over a garment list (lib/model-marks.ts). Every list of garments a model named carries it. */
+export function ModelGarmentsNote(): React.ReactElement {
+  return <span className="bd__from bd__model" data-testid="bd-model-garments">({MODEL_GARMENTS})</span>;
+}
+
+/**
+ * A COSTUME'S NOTE FOR THE DESIGNER, as the character plot prints it. The model
+ * that named the garments wrote it in the same call, so it is marked on the row
+ * exactly as the garments and the scene's brief are: marking the garments and
+ * not the sentence under them would read as the designer's own words.
+ */
+export function CostumeNote({ note }: { note: string }): React.ReactElement {
+  return (
+    <p className="bd__brief" data-testid="bd-note">
+      <span className="bd__from" data-testid="bd-note-model">{MODEL_NOTE}:</span>{' '}
+      {note}
+    </p>
+  );
+}
+
 /**
  * EVERY GARMENT, WITH WHO DECIDED EACH ATTRIBUTE — the one rendering of a
  * costume's garments on paper, shared by the master sheet and the scene sheet
  * so a garment cannot print one way on one and another way on the other.
+ * The list opens with the model mark, so no sheet can print one without it.
  */
 export function GarmentList({ garments }: { garments: ExportGarment[] }): React.ReactElement {
   return (
+    <>
+    <ModelGarmentsNote />
     <ul className="bd__garments">
       {garments.map((garment) => {
         const parts = garmentParts(garment);
@@ -277,5 +303,6 @@ export function GarmentList({ garments }: { garments: ExportGarment[] }): React.
         );
       })}
     </ul>
+    </>
   );
 }

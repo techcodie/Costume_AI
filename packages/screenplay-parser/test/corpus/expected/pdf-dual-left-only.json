@@ -1,0 +1,10 @@
+{
+  "notes": "Dual dialogue in a PDF whose LEFT speaker speaks nowhere else, rendered by test/tools/make-pdf-fixtures-dec19.ts in the geometry a screenplay program uses: the left column's dialogue at the action margin with its cue indented over it (column 10), the right column's dialogue at column 31 under its cue at column 41, every run its own text object. Written 2026-12-19. THE TRAP: a PDF gives the two columns in reading order, row by row, so the line after the LEFT cue is the RIGHT cue; read as one column, the left cue has nothing spoken under it and is demoted, and the speaker vanishes. pdf-dual-dialogue could not show it, because its left speaker also speaks single-column in the same scene. Here MARIA (left) and DUBROV (right) speak ONLY inside the dual block; SERGEI and ALEXEI speak single-column in both scenes, ALEXEI once with a parenthetical. Casts by hand from the generator's rows: scene 1 SERGEI, ALEXEI, MARIA, DUBROV; scene 2 ALEXEI, SERGEI. Invented, in the corpus vocabulary. EIGHTHS: not asserted; one short page, and the subject is columns.",
+  "sourceFormat": "pdf",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "scenes": [
+    {"displayNumber": null, "slug": "INT. CUSTOMS SHED - NIGHT", "intExt": "INT", "location": "CUSTOMS SHED", "locationParts": ["CUSTOMS SHED"], "subLocation": null, "timeOfDay": "NIGHT", "timeOfDayRaw": "NIGHT", "timeOfDayInherited": false, "omitted": false, "characters": ["SERGEI", "ALEXEI", "MARIA", "DUBROV"]},
+    {"displayNumber": null, "slug": "EXT. LOADING RAMP - NIGHT", "intExt": "EXT", "location": "LOADING RAMP", "locationParts": ["LOADING RAMP"], "subLocation": null, "timeOfDay": "NIGHT", "timeOfDayRaw": "NIGHT", "timeOfDayInherited": false, "omitted": false, "characters": ["ALEXEI", "SERGEI"]}
+  ]
+}

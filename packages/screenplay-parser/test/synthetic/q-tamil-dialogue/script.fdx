@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<FinalDraft DocumentType="Script" Template="No" Version="5">
+
+  <Content>
+
+    <Paragraph Type="Scene Heading">
+      <Text>INT. VALLI SILKS - SHOP FLOOR - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A long counter covered in white cotton sheets. Behind it, shelves of silk saris folded in glossy stacks: temple-border Kanjivarams in mustard, parrot green, arakku red. A painted board over the door reads வள்ளி சில்க்ஸ் in red and gold.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>VALLI (55), the owner, in a starched cotton saree of bottle green with a thin gold border, reading glasses on a chain, counts notes at the cash box. Her daughter SELVI (24), in a cotton kurti, leggings and a tight braid with jasmine in it, unfolds a saree for nobody in particular.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>VALLI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>இந்த கல்யாண சீசன்ல நூறு புடவை விற்கணும்.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>SELVI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>அம்மா, நூறு இல்லை. ஐம்பது போதும்.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>VALLI</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(சிரித்துக்கொண்டே)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>ஐம்பது உனக்கு. ஐம்பது எனக்கு.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. WEAVERS' STREET - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A street of low houses, each with a pit loom behind the front door. Warp threads stretched between poles dry in the sun, saffron and magenta. The clack of shuttles from every doorway.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>MURUGESAN (65), a master weaver, in a white veshti folded to the knee and a vest, a towel on his shoulder, holds a half-woven border up to the light. Selvi, now with a canvas tote of thread cones, squints at it.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MURUGESAN</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>இந்த பார்டர் கொஞ்சம் கனம். ஜரி அதிகம்.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>SELVI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>மாப்பிள்ளை வீட்டுக்கு கனம் தான் பிடிக்கும்.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MURUGESAN</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>சரி.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. VALLI SILKS - SHOP FLOOR - EVENING</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Tube lights now, and a crowd at the counter. ARUN (28), in a crisp blue office shirt, grey trousers and an ID card still round his neck, waits with his hands in his pockets.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ARUN</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>எனக்கு ஒரு பட்டு வேஷ்டி வேணும். கோல்டு பார்டர்.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>VALLI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>மாப்பிள்ளையா?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ARUN</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(வெட்கத்துடன்)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>ஆமாம்.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>SELVI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>அப்போ பொண்ணுக்கு மேட்சிங் புடவையும் வேணுமே.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Selvi throws a saree open across the counter in one practised movement: deep arakku red with a mustard temple border, the pallu thick with gold peacocks.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. MURUGESAN'S HOUSE - LOOM ROOM - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>One bulb over the pit loom. Murugesan, a shawl over his vest against the cold, throws the shuttle in a steady rhythm. Selvi sits on the step, her chin on her knees.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MURUGESAN</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(singing)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>தறியில் ஓடும் நூலே,</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>தங்கம் போல மின்னுதே,</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>கல்யாண பொண்ணுக்கு</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>காலம் எல்லாம் நிலைக்குதே.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>SELVI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>நாளைக்குள் முடியுமா?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MURUGESAN</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>சரி.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. VALLI SILKS - STOCKROOM - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Boxes to the ceiling, each saree wrapped in a white cloth and tagged. Valli, a cardigan over her saree, climbs a wooden step-ladder in her bare feet. Selvi holds the ladder.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>VALLI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>அந்த peacock blue சேலை எங்கே?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>SELVI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Top shelf-ல இருக்கு, அம்மா. Second box.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>VALLI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Price tag போடு. Discount கிடையாது.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. TEMPLE STREET - WEDDING PROCESSION - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A procession under a canopy of marigolds, a nadaswaram and drums in front. Arun, in the gold-bordered silk veshti and a cream silk shirt, walks beside the BRIDE in the arakku red saree, jasmine thick in her hair. Selvi and Valli, both in new silk, walk behind.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ARUN</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(மெதுவாக)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>புடவை ரொம்ப அழகா இருக்கு.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>SELVI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>மூணு மாசம் வேலை.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>VALLI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>நூத்துல ஒண்ணு.</Text>
+    </Paragraph>
+
+  </Content>
+
+</FinalDraft>

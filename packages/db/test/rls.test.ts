@@ -219,6 +219,8 @@ describe('the enforcement flags themselves', () => {
     const UNDER_PUBLISHED = ['public_portfolio_works', 'portfolio_reviews'];
     /** Table → the column its policy compares with app.current_org() (one whose CHECK forbids an org id). */
     const CMS_FUNCTIONS_ONLY: Record<string, string> = {
+      // 0235 · a library note's pictures: read by app.assistant_pictures and the app.cms_assistant_item_pictures functions only.
+      assistant_item_images: 'image_sha',
       cms_admin_invites: 'email', cms_role_permissions: 'role',
       user_kyc_documents: 'kind', login_events: 'device', user_events: 'level',
       cms_message_templates: 'key', cms_messages: 'channel',
@@ -249,6 +251,9 @@ describe('the enforcement flags themselves', () => {
       cms_page_card_designs: 'page',
       // 0227 · the reference-only register: written and read only by 0227's triggers, never by the app role.
       reference_only_pictures: 'sha256',
+      // 0232 · sir's assistant: read by app.assistant_snapshot and the app.cms_assistant_* functions only.
+      assistant_settings: 'key', assistant_projects: 'name', assistant_menus: 'href', assistant_lanes: 'name',
+      assistant_pages: 'match', assistant_items: 'kind',
     };
     const TWO_PARTY: Record<string, [string, string]> = {
       lead_applications: ['poster_org_id', 'applicant_org_id'],
@@ -772,6 +777,11 @@ describe('an archived production is read-only in every table that names one (013
   // fails here. Two are left out on purpose, and asserted: Prompt 15's
   // activity log records the archive itself, and deletion_audit is a log.
   const EXEMPT = ['activity_events', 'deletion_audit'];
+  // A project_id that names something other than a production: no archive
+  // reaches it. Each is asserted below to reference exactly that table, so this
+  // list cannot hide a production's table. assistant_items.project_id is an
+  // assistant library's project (0232), not a production.
+  const NOT_A_PRODUCTION: Record<string, string> = { assistant_items: 'assistant_projects' };
 
   it('every table with a project_id carries the archived-production trigger, and the exemptions are exactly the logs', async () => {
     const tables = await app.db.execute<{ table_name: string }>(sql`
@@ -784,9 +794,24 @@ describe('an archived production is read-only in every table that names one (013
       select c.relname from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_proc p on p.oid = t.tgfoid
       where not t.tgisinternal and p.proname = 'archived_production_refuses'`);
     const guarded = new Set(triggers.map((r) => r.relname));
-    const missing = tables.map((r) => r.table_name).filter((t) => !guarded.has(t) && !EXEMPT.includes(t));
+    const missing = tables
+      .map((r) => r.table_name)
+      .filter((t) => !guarded.has(t) && !EXEMPT.includes(t) && !(t in NOT_A_PRODUCTION));
     expect(missing, 'tables with a project_id that an archived production could still be written through').toEqual([]);
     for (const t of EXEMPT) expect(guarded.has(t), `${t} was meant to be exempt`).toBe(false);
+    const others = Object.entries(NOT_A_PRODUCTION);
+    expect(others.length).toBeGreaterThan(0);
+    for (const [t, target] of others) {
+      // pg_catalog, not information_schema: the latter shows a constraint only to its table's owner.
+      const fks = await app.db.execute<{ target: string }>(sql`
+        select f.relname as target from pg_constraint con
+        join pg_class c on c.oid = con.conrelid
+        join pg_namespace n on n.oid = c.relnamespace
+        join pg_class f on f.oid = con.confrelid
+        join pg_attribute a on a.attrelid = con.conrelid and a.attnum = any (con.conkey)
+        where con.contype = 'f' and n.nspname = 'public' and c.relname = ${t} and a.attname = 'project_id'`);
+      expect(fks.map((r) => r.target), `${t}.project_id must reference ${target}, not a production`).toEqual([target]);
+    }
   });
 });
 

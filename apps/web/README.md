@@ -85,6 +85,11 @@ rather than the stack trace.
 - The whole chain honours the override, including the migration and the seed. Do
   not set `POSTGRES_PORT` for compose and forget it elsewhere; that produces a
   connection refused against a server that is running perfectly.
+- **`pnpm dev --no-compose`** skips `docker compose up -d` and instead checks that
+  Postgres, MinIO, Redis and the mail server already answer on those ports,
+  failing with what to start if one does not. Use it beside a stack another
+  checkout started: compose would recreate any of its containers whose settings
+  differ from this checkout's. See the root README.
 - Playwright has its **own** ports (3100/3101), its own `.next-e2e` build dir and
   its own database, and `reuseExistingServer: false`. Running the e2e suite will
   not attach to or disturb your dev servers.
@@ -182,7 +187,7 @@ monospace text in `SceneCard` and `ScenePanel` (`.scene-card__mood`,
 - **`WorkspacesBar`** — the design's six workspaces above the header, from `WORKSPACES` in
   `lib/nav.ts`; a workspace route lights its bar item and no sidebar item.
 - New CSS goes in **`app/parity.css`**, with its family registered on an `@prefix` line at the
-  top (`class-prefixes-are-registered.spec` reads it). The Prototype theme (D3, the default)
+  top (`unit/class-prefixes-are-registered.test.ts` reads it). The Prototype theme (D3, the default)
   lives there too, mirrored by name from `PROTOTYPE` in `lib/tokens.ts`.
 
 ### WHAT IS ACTUALLY SHARED — measured, before the workspace split
@@ -483,20 +488,28 @@ you own is yours.
 
 ## Tests
 
-`pnpm --filter @costume/web test` is **Playwright end-to-end against the real
-stack** — a real Postgres, a real MinIO, the real Fastify API and a real Next
-build. No mocks, no route interception. Intercepting the API here would test the
-components against a fixture, which is exactly what let the prototype look
-finished while backing nothing.
+`pnpm --filter @costume/web test` runs two layers, the unit layer first:
+
+- **`unit/` — vitest, no browser and no services.** Pure logic imported from
+  `lib/`, `components/`, `scripts/`, the browser suite's pure helpers in
+  `tests/` and the API's pure modules (nothing there renders a component), and
+  the guards that read source files rather than pages: colours, tokens, class
+  families, help guides, route durations and operator words. All in
+  `unit/*.test.ts`. On its own: `pnpm --filter @costume/web test:unit`. A check
+  that needs no browser belongs here rather than in a Playwright spec, which
+  needs a Next build and three servers before it can say anything.
+- **`tests/` — Playwright end-to-end against the real stack:** a real Postgres,
+  a real MinIO, the real Fastify API and a real Next build.
+
+The end-to-end layer has no mocks and no route interception. Intercepting the
+API there would test the components against a fixture, which is exactly what
+let the prototype look finished while backing nothing.
 
 It runs happily *while* `pnpm dev` is running: own ports (3100/3101), own
 `.next-e2e` build dir, own database, own bucket, `reuseExistingServer: false`.
 See `tests/ports.ts` for why — a suite you have to stop working to run is a suite
 that quietly stops being run.
 
-There is no unit/component test layer in `apps/web` yet. If your page needs one,
-that is a reasonable thing to add — say so first, since it means a new dependency
-and a second test command.
 - **No `skip`, `skipIf` or `runIf` on a missing key, service or file.** A test
   that stands down when a dependency is absent reports success while verifying
   nothing, and the report is what people act on. Fail loudly, naming what is

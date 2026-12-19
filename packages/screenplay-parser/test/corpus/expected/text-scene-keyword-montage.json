@@ -1,0 +1,102 @@
+{
+  "notes": "A SCENE-keyword script with two places that are INSIDE a numbered scene. Written 2026-12-19 after review for unnumbered:markers. SCENE 2 is a montage (bare `MONTAGE:` ... `END MONTAGE`) whose three shots are typed as unnumbered INT/EXT headings; SCENE 3 is a phone call whose far end is introduced by a TRAILING marker, `PHONE CONVERSATION - INTERCUT:`. THE TRAP: slug.unnumbered.v1 knew INTERCUT only at the start of a line and nothing about montages, so each shot and the far end of the call became an unnumbered scene of its own (9 scenes, each with a false unnumbered_scene warning). By hand: 5 scenes, numbered 1-5; SCENE 2 has no speaker; SCENE 3 casts ALEXEI then VESNA. mustNotSplitOn names the four headings that must stay inside their scenes. sceneKind: SCENE 2 is a montage and SCENE 3 an intercut, the conventions text-montage.json and text-intercut.json state; a trailing marker names the intercut as a leading one does. Invented, in the corpus vocabulary. EIGHTHS: not covered — no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "scene_keyword",
+  "pageCount": 1,
+  "mustNotSplitOn": [
+    "INT. DRAWING OFFICE - DAY",
+    "EXT. SLIPWAY - NIGHT",
+    "INT. MESS HALL - DAY",
+    "INT. ALEXEI'S OFFICE - NIGHT"
+  ],
+  "scenes": [
+    {
+      "displayNumber": "1",
+      "slug": "INT. SHIPYARD OFFICE - MORNING",
+      "intExt": "INT",
+      "location": "SHIPYARD OFFICE",
+      "locationParts": [
+        "SHIPYARD OFFICE"
+      ],
+      "subLocation": null,
+      "timeOfDay": "MORNING",
+      "timeOfDayRaw": "MORNING",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "VESNA",
+        "ALEXEI"
+      ]
+    },
+    {
+      "displayNumber": "2",
+      "slug": "INT./EXT. SHIPYARD - DAY",
+      "intExt": "INT/EXT",
+      "location": "SHIPYARD",
+      "locationParts": [
+        "SHIPYARD"
+      ],
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "timeOfDayRaw": "DAY",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [],
+      "sceneKind": "montage"
+    },
+    {
+      "displayNumber": "3",
+      "slug": "INT. VESNA'S FLAT - NIGHT",
+      "intExt": "INT",
+      "location": "VESNA'S FLAT",
+      "locationParts": [
+        "VESNA'S FLAT"
+      ],
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "timeOfDayRaw": "NIGHT",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "ALEXEI",
+        "VESNA"
+      ],
+      "sceneKind": "intercut"
+    },
+    {
+      "displayNumber": "4",
+      "slug": "INT. CANTEEN - DAY",
+      "intExt": "INT",
+      "location": "CANTEEN",
+      "locationParts": [
+        "CANTEEN"
+      ],
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "timeOfDayRaw": "DAY",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "DRAGUTIN",
+        "VESNA"
+      ]
+    },
+    {
+      "displayNumber": "5",
+      "slug": "EXT. QUAY - DAWN",
+      "intExt": "EXT",
+      "location": "QUAY",
+      "locationParts": [
+        "QUAY"
+      ],
+      "subLocation": null,
+      "timeOfDay": "DAWN",
+      "timeOfDayRaw": "DAWN",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "SERGEI"
+      ]
+    }
+  ]
+}

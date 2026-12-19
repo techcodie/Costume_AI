@@ -42,6 +42,7 @@ import type { Scene } from '../lib/api';
 import { FluentIcon } from './FluentIcon';
 import { ScriptBook } from './ScriptBook';
 import { hrefFor } from '../lib/entities';
+import { scriptFormatLabel } from '../lib/script-format';
 
 /** Dispatched on `window` by the Menu bar's More menu to open the pane. */
 export const OPEN_SCRIPTS_EVENT = 'costume:open-scripts';
@@ -50,6 +51,7 @@ export interface ShelfScript {
   id: string;
   filename: string | null;
   sourceFormat: string;
+  mime: string | null;
   pageCount: number | null;
   sceneCount: number | null;
   status: string;
@@ -57,8 +59,6 @@ export interface ShelfScript {
 }
 export interface ShelfProduction { id: string; title: string; typeLabel: string | null; scripts: ShelfScript[] }
 
-/** `scripts.source_format`, as a person names it. */
-const FORMAT: Record<string, string> = { pdf: 'PDF', fdx: 'Final Draft', fountain: 'Fountain', text: 'Plain text' };
 /** The parser has written its scenes (0000_initial's `scripts_status_valid`). */
 const PARSED = new Set(['ready', 'analyzing']);
 const day = (iso: string): string => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -189,7 +189,7 @@ export function ScriptsTab({ currentProjectId }: { currentProjectId: string | nu
                         <div key={s.id} className="scrt__script" data-testid="scripts-script" data-script={s.id}>
                           <span className="scrt__file">📄 {s.filename ?? 'Untitled file'}</span>
                           <small className="scrt__facts" data-testid="scripts-script-facts">
-                            {FORMAT[s.sourceFormat] ?? s.sourceFormat} · {s.pageCount === null ? 'pages not counted' : `${s.pageCount} page${s.pageCount === 1 ? '' : 's'}, as the parser read them`} · uploaded {day(s.uploadedAt)}
+                            {scriptFormatLabel(s.sourceFormat, s.mime)} · {s.pageCount === null ? 'pages not counted' : `${s.pageCount} page${s.pageCount === 1 ? '' : 's'}, as the parser read them`} · uploaded {day(s.uploadedAt)}
                           </small>
                           <button type="button" className="button button--primary button--sm" onClick={() => read(p, s)} data-testid="scripts-read">Read</button>
                         </div>

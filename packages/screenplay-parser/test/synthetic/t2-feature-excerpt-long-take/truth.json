@@ -1,0 +1,13 @@
+{
+  "id": "t2-feature-excerpt-long-take",
+  "kind": "feature excerpt: 3 scenes including a long single take",
+  "screenplay": true,
+  "formats": ["fountain","fdx","pdf","txt"],
+  "notes": "3 consecutive scenes of t-feature-120-pages (gen-round2/script-t.ts), laid out from page 1 like it: the scene before the single take, the single take, and the scene after (INT. ROSHAN EMPORIUM - GRAND SALE - DAY). 3 scenes on 10 pages, so 3.33 pages a scene on average; the scenes are printed across 1, 9, 2 pages (a page two scenes share counts for both). Every scene opens with a normal slugline, and every one has speakers. Long scenes are what a sequence excerpt, a chamber piece or a dialogue-driven short is made of: a script with few scenes for its length is still a script, and each of its sluglines still starts a scene. The Fountain twin carries the feature's title page; the FDX, text and PDF do not.",
+  "scenes": [
+    {"heading":"INT. ROSHAN EMPORIUM - SHOP FLOOR - DAY","number":null,"speakers":["OMKAR","LATA"],"omitted":false},
+    {"heading":"INT. ROSHAN EMPORIUM - GRAND SALE - DAY","number":null,"speakers":["AMRIT","BEENA","DOLLY","GOPI","HEMA","FIRDAUS","WAHEEDA"],"omitted":false,"trap":"A single-take scene running several pages: seven speakers, long speeches broken across pages."},
+    {"heading":"EXT. ROSHAN EMPORIUM - ROOF - NIGHT","number":null,"speakers":["WAHEEDA","FIRDAUS","LATA","IRFAN"],"omitted":false}
+  ],
+  "characters": ["OMKAR","LATA","AMRIT","BEENA","DOLLY","GOPI","HEMA","FIRDAUS","WAHEEDA","IRFAN"]
+}

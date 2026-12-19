@@ -1,0 +1,18 @@
+{
+  "id": "r-revised-shooting-script",
+  "kind": "locked shooting script excerpt with blue and pink revisions",
+  "screenplay": true,
+  "formats": ["fountain","fdx","pdf","txt"],
+  "notes": "LOOM STRIKE: an excerpt of a locked shooting script, scenes 40 to 44 of an invented 1970s mill drama, starting at printed page 21. Locked numbers in BOTH margins on every heading, an inserted 41A, 42 OMITTED (a scene that holds its number), inserted 43A and 43B, shooting-script furniture across mid-scene page breaks ((CONTINUED) at the foot, `41    CONTINUED:    41` at the head) and a long speech broken with (MORE) / ANNA (CONT'D). A title page with a REVISIONS list sits before scene 40 and belongs to no scene. Source: the white draft in Fountain, gen-round2/script-r.ts. REVISED as the production office issues it (txt and pdf): page labels 21, 22, 22A, 23, 24 ... — an inserted PAGE 22A beside scene numbers 41A/43A/43B; a colour header `BLUE REVISION – 12/14/26` or `PINK REVISION – 12/18/26` at the top left of each revised page, on the same baseline as the page label; an asterisk `*` in the right margin, beyond the right-hand scene number, on every changed line. Header, label and asterisk are page furniture and revision marks: none is a heading, a cue or dialogue. The fountain and fdx are the white draft (the fdx carries Number= on each heading) and test the numbering alone.",
+  "scenes": [
+    {"heading":"INT. SHANTI MILL - WEAVING SHED - NIGHT","number":"40","speakers":["ANNA","KAMALA"],"omitted":false},
+    {"heading":"EXT. SHANTI MILL - GATE - NIGHT","number":"41","speakers":["DESAI","CHOWKIDAR"],"omitted":false},
+    {"heading":"EXT. SHANTI MILL - GATE - LATER","number":"41A","speakers":["KAMALA","DESAI"],"omitted":false},
+    {"heading":"OMITTED","number":"42","speakers":[],"omitted":true},
+    {"heading":"INT. UNION OFFICE - NIGHT","number":"43","speakers":["PINTO","DESAI"],"omitted":false},
+    {"heading":"INT. UNION OFFICE - BACK ROOM - NIGHT","number":"43A","speakers":["VIMIB","DESAI"],"omitted":false},
+    {"heading":"EXT. UNION OFFICE - ALLEY - NIGHT","number":"43B","speakers":["KAMALA","VIMIB"],"omitted":false},
+    {"heading":"INT. CHAWL - DESAI'S ROOM - DAWN","number":"44","speakers":["KAMALA","DESAI"],"omitted":false}
+  ],
+  "characters": ["ANNA","KAMALA","DESAI","CHOWKIDAR","PINTO","VIMIB"]
+}

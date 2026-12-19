@@ -150,6 +150,17 @@ export function AboutNav({ current, closeTo }: { current: string; closeTo: strin
       document.documentElement.style.setProperty('--about-top', `${Math.round(bottom)}px`);
     };
     measure();
+    /* The browser jumped to a linked section (/about/us#faq) while the document loaded, before the bars above were
+       measured, so it used the margin without them and the section sat that far under the bars. Measured now, the same
+       jump lands below them. Instant: the visitor already arrived at this section, and a slide would be a second one. */
+    let linked: HTMLElement | null = null;
+    try {
+      const id = decodeURIComponent(window.location.hash.slice(1));
+      linked = id === '' ? null : document.getElementById(id);
+    } catch {
+      linked = null;
+    }
+    if (linked !== null && linked.closest('.sv-abp') !== null) linked.scrollIntoView({ block: 'start' });
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
   }, []);

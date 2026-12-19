@@ -1,0 +1,21 @@
+{
+  "id": "h-concert-run-of-show",
+  "kind": "live concert run-of-show, tabular",
+  "screenplay": false,
+  "formats": ["txt", "pdf"],
+  "notes": "NOT A SCREENPLAY. A stage manager's run-of-show: a table of numbered cues with columns CUE, TIME, ITEM, ON STAGE and COSTUME / NOTES, set at tab stops (separate text runs in the PDF), with two un-numbered rows between cues (a QUICK CHANGE and the INTERVAL). A costume designer expects one segment per numbered cue and who is on stage in it — 'number' is the cue number, 'heading' the ITEM text, 'speakers' the ON STAGE names as printed without the head count. Cue 1 has nobody on stage. Cue 11 says ALL, which the truth expands to nobody named, because ALL is not a person: a reader must resolve it. The quick change and the interval are costume-critical but are not segments.",
+  "scenes": [
+    { "heading": "Doors open, pre-show playlist", "number": "1", "speakers": [] },
+    { "heading": "Opening number \"Rangreza\"", "number": "2", "speakers": ["KAIRA", "DANCERS"] },
+    { "heading": "Welcome and sponsor thanks", "number": "3", "speakers": ["HOST"] },
+    { "heading": "Song 2 \"Neon Monsoon\"", "number": "4", "speakers": ["KAIRA", "BAND"] },
+    { "heading": "Song 3 \"Dhoop Ki Chithi\"", "number": "5", "speakers": ["KAIRA", "VEER"] },
+    { "heading": "Guest set", "number": "6", "speakers": ["VEER", "BAND"] },
+    { "heading": "Host link and audience game", "number": "7", "speakers": ["HOST"] },
+    { "heading": "Dance medley", "number": "8", "speakers": ["DANCERS"] },
+    { "heading": "Song 6 \"Zari\"", "number": "9", "speakers": ["KAIRA", "DANCERS"] },
+    { "heading": "Finale \"Neon Monsoon\" reprise", "number": "10", "speakers": ["KAIRA", "VEER", "DANCERS", "BAND"] },
+    { "heading": "Curtain call", "number": "11", "speakers": [] }
+  ],
+  "characters": ["KAIRA", "DANCERS", "HOST", "BAND", "VEER"]
+}

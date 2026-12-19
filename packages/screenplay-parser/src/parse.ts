@@ -17,14 +17,16 @@ import { CASELESS_SCRIPTS, detectLanguageHints } from './text-utils.js';
 import { extractFdx } from './extract/fdx.js';
 import { extractFountain } from './extract/fountain.js';
 import { extractText } from './extract/text.js';
-import { extractPdf } from './extract/pdf.js';
+import { extractPdf, measurePageBreakBlanks } from './extract/pdf.js';
 import { buildNormalizedText } from './extract/common.js';
 import type { ExtractedDocument } from './extract/types.js';
 import { analyzeMargins, type MarginAnalysis } from './layout/margins.js';
 import { markPageFurniture } from './layout/cleanup.js';
 import { markTitlePage } from './layout/titlePage.js';
-import { classifyLines, promoteSluglines } from './layout/classify.js';
+import { classifyLines, demoteOnScreenTextCues, promoteSluglines } from './layout/classify.js';
 import { assembleScenes, wholeDocumentScene } from './scenes.js';
+import { recogniseNonScreenplay } from './not-a-screenplay.js';
+import { creditJointCues } from './characters.js';
 import { buildShapeCounts, buildTextCounts, computeBodyRightEdge, profileDocument } from './profile.js';
 
 /** US Letter is 8.5in wide; at 72pt per inch that is 612pt. */
@@ -108,10 +110,47 @@ const LETTER_WIDTH_PT = 8.5 * 72;
  *     file uses one, so the corpus hash does not move; a script that does
  *     parses to different scene fields: bump.
  *
+ *   BUMP · 2026-12-19, 0.7.0. ONE bump for three sets of fixes made the same
+ *     night and merged together; none of them shipped on its own.
+ *
+ *     Who speaks. A cue naming on-screen text (SUPER, TITLE CARD, CAPTION ...
+ *     or `SUPER: <card>`) is no longer a cast member, and the card under it is
+ *     nobody's line. A dual-dialogue cue's speech is read in its own column —
+ *     the left speaker is no longer demoted, each column's lines count to its
+ *     own cue, a longer column's run-on stays in the block, and a run of
+ *     columns is dual only if it opens with two cues. Plain-text exports now
+ *     read dual dialogue at all; Fountain's `^` is not part of a name; a joint
+ *     cue (`A AND B`) whose names each speak alone is credited to both.
+ *
+ *     Where scenes start. `SC`, `SC.` and `Sc.` are the scene keyword, and a
+ *     bare `SCENE 1` directly above a heading numbers that heading, so a
+ *     script that mixes the ways a number is typed is no longer one scene. An
+ *     unnumbered INT/EXT heading inserted in a numbered script starts its own
+ *     scene with no number (`slug.unnumbered.v1`, warning unnumbered_scene).
+ *     Every slug keeps the dash it was printed with. A two-column AV script
+ *     and a stage play are refused by name with zero scenes and no cast
+ *     (warnings two_column_av_script, stage_play_script), and a whole document
+ *     returned as one scene now says so (whole_document_one_scene).
+ *
+ *     What is on the page. A repeated edge line is page furniture only when
+ *     nothing written lies between it and the paper edge, so a cue above a
+ *     word-processor footer is kept. A PDF page's leading is the smallest gap
+ *     it sets lines at, and the blank rows across a page break are measured
+ *     on a flush-left word-processor PDF, so a cue at the foot of a page keeps
+ *     its speech. A Fountain lyric under a cue is that character's dialogue.
+ *     A ZIP, OLE2, UTF-16 or other binary file is refused as
+ *     UNSUPPORTED_FORMAT instead of parsing to an empty script. The
+ *     watermark_detected message double-quotes the sample of removed text it
+ *     names, so --redact destroys it (wording only; no scene moves).
+ *
+ *     The corpus hash moves on pdf-dual-dialogue only (OSIPOV is now first in
+ *     his scene, as printed); every other change moves scripts outside the
+ *     corpus: bump.
+ *
  * The tell: ask whether any bytes exist that would parse to a different SCENE
  * list. If yes, bump, whether or not those bytes are in the database.
  */
-export const PARSER_VERSION = '0.6.2';
+export const PARSER_VERSION = '0.7.0';
 
 /** Fraction of caseless lines above which the case heuristics are unreliable. */
 const CASELESS_WARN_RATIO = 0.2;
@@ -124,6 +163,73 @@ const FURNITURE_WARN_RATIO = 0.2;
 // ---------------------------------------------------------------------------
 
 const PDF_MAGIC = '%PDF-';
+
+/** How far into the input to look for a NUL. Git's binary test looks this far. */
+const BINARY_SNIFF_LENGTH = 8000;
+
+const TO_A_READABLE_FORMAT =
+  'Save or export the script as PDF, Final Draft (.fdx), Fountain or plain text.';
+
+/**
+ * Why the input is something this parser has no reader for, or null when it
+ * is text (or a PDF, which has a reader of its own).
+ *
+ * Every other format is found by decoding the input as UTF-8 and looking for
+ * markers in the text, so ANY bytes produce some text, and some text parses
+ * to something. A Word .docx decoded that way had a line starting `=` in its
+ * compressed bytes, which is a Fountain marker, was read as Fountain, and came
+ * back as a successful parse with no scenes. Bytes that are not text are named
+ * and refused instead:
+ *
+ *   `PK\x03\x04` — a ZIP local file header (PKWARE APPNOTE 4.3.7); `PK\x05\x06`
+ *       is the end record an empty archive starts with. Word .docx and
+ *       OpenDocument .odt are ZIP containers.
+ *   `D0 CF 11 E0 A1 B1 1A E1` — an OLE2 compound file ([MS-CFB] 2.2): a
+ *       legacy Word .doc.
+ *   `FF FE` / `FE FF` — a UTF-16 byte-order mark. Read as UTF-8, every
+ *       Latin letter is followed or preceded by a NUL.
+ *   A NUL anywhere in the first 8000 — no text format writes one. The same
+ *       test git uses to call a file binary.
+ *
+ * Works on a string too, on its char codes: a caller that decoded the bytes
+ * first still hands over the ZIP signature and the NULs, which decoding keeps.
+ */
+function unreadableInput(input: string | Uint8Array): string | null {
+  const length = Math.min(input.length, BINARY_SNIFF_LENGTH);
+  const at = (i: number): number =>
+    typeof input === 'string' ? input.charCodeAt(i) : (input[i] ?? -1);
+  const startsWith = (signature: readonly number[]): boolean =>
+    signature.every((code, i) => at(i) === code);
+
+  if (startsWith([...PDF_MAGIC].map((c) => c.charCodeAt(0)))) return null;
+  if (startsWith([0x50, 0x4b, 0x03, 0x04]) || startsWith([0x50, 0x4b, 0x05, 0x06])) {
+    return (
+      'This file is a ZIP container (a Word .docx, an OpenDocument .odt, or an archive), ' +
+      `not a script format this parser reads. ${TO_A_READABLE_FORMAT}`
+    );
+  }
+  if (startsWith([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) {
+    return (
+      'This file is a legacy Microsoft Office document (a Word .doc), ' +
+      `not a script format this parser reads. ${TO_A_READABLE_FORMAT}`
+    );
+  }
+  if (typeof input !== 'string' && (startsWith([0xff, 0xfe]) || startsWith([0xfe, 0xff]))) {
+    return (
+      'This file is UTF-16 text, which this parser does not decode. Save it as UTF-8 text, ' +
+      'or export the script as PDF, Final Draft (.fdx) or Fountain.'
+    );
+  }
+  for (let i = 0; i < length; i += 1) {
+    if (at(i) === 0) {
+      return (
+        'This file is binary data (it contains NUL bytes), ' +
+        `not a script format this parser reads. ${TO_A_READABLE_FORMAT}`
+      );
+    }
+  }
+  return null;
+}
 
 function sniffFormat(text: string): SourceFormat {
   if (text.startsWith(PDF_MAGIC)) return 'pdf';
@@ -282,6 +388,8 @@ function runLayoutPipeline(
     pageHeight?: number;
     hasGeometry?: boolean;
     sceneNumbers?: Map<number, string>;
+    /** Lines carry real baselines (a PDF), so page breaks can be measured. */
+    verticalGeometry?: boolean;
   },
 ): { doc: ExtractedDocument; margins: MarginAnalysis } {
   const { warn } = options;
@@ -291,6 +399,13 @@ function runLayoutPipeline(
   const pageCount = options.pageCount ?? cleanup.pageCount;
   markTitlePage(lines, { paginationKnown: pageCount > 1 });
   const margins = analyzeMargins(lines, options.pageWidth ?? LETTER_WIDTH_PT);
+  // Blank rows across a page break, measured between BODY lines, so after
+  // furniture and the title page are known — and only where classification
+  // reads adjacency from blank lines: below the confidence classifyLines needs
+  // to classify by margin (its useGeometry). See extract/pdf.ts.
+  if (options.verticalGeometry === true && margins.profile.confidence < 0.5) {
+    measurePageBreakBlanks(lines);
+  }
   if (margins.profile.confidence < 0.5 && options.hasGeometry !== false) {
     warn({
       code: 'low_margin_confidence',
@@ -334,6 +449,14 @@ export async function parseScreenplay(
   options: ParseOptions = {},
 ): Promise<ParseResult> {
   const startedAt = process.hrtime.bigint();
+
+  // Before decoding: decoded, any bytes are some text. A declared format does
+  // not make bytes readable, so this holds whatever the caller claims — except
+  // 'pdf', whose reader opens binary itself and reports its own failures.
+  if (options.format !== 'pdf') {
+    const unreadable = unreadableInput(input);
+    if (unreadable !== null) throw new ParseError('UNSUPPORTED_FORMAT', unreadable);
+  }
 
   const text =
     typeof input === 'string' ? input : new TextDecoder('utf8', { fatal: false }).decode(input);
@@ -384,6 +507,7 @@ export async function parseScreenplay(
       pageCount: extraction.pageCount,
       pageWidth: extraction.pageWidth,
       pageHeight: extraction.pageHeight,
+      verticalGeometry: true,
     }));
     marginNumbers = extraction.marginNumbers;
     pageMeasured = true;
@@ -396,6 +520,11 @@ export async function parseScreenplay(
     throw new ParseError('EMPTY_DOCUMENT', 'The document contains no readable lines.');
   }
 
+  // Every format, declared or inferred: Final Draft and Fountain type a
+  // centred SUPER as a Character element just as a PDF sets it in the cue
+  // column. See demoteOnScreenTextCues.
+  demoteOnScreenTextCues(doc.lines);
+
   // --- profiling and scene assembly ---------------------------------------
   // fdx and fountain DECLARE their headings, so profiling only has to name the
   // style for the report; the boundaries are already known. text has to earn
@@ -404,7 +533,15 @@ export async function parseScreenplay(
   const textCounts = buildTextCounts(doc.lines);
   const shapeCounts = buildShapeCounts(doc.lines);
   const bodyRightEdge = computeBodyRightEdge(doc.lines);
-  const profiled = profileDocument(doc.lines, margins?.profile ?? null, doc.pageCount, warn, {
+  // Profiling's warnings are HELD until we know the document is a screenplay.
+  // If it is a layout we refuse by name, they describe a screenplay reading we
+  // are not presenting, and a warning describing the last thing attempted
+  // rather than the cause sends a reader to the wrong place. The profile keeps
+  // its candidate counts and gate decisions either way.
+  const profileWarnings: ParseWarning[] = [];
+  const profiled = profileDocument(doc.lines, margins?.profile ?? null, doc.pageCount, (w) => {
+    profileWarnings.push(w);
+  }, {
     declared,
     rawLineCount: text.split('\n').length,
     marginNumbers,
@@ -418,8 +555,20 @@ export async function parseScreenplay(
       : {}),
   });
 
-  let scenes;
-  if (declared) {
+  // A two-column audio/visual script or a stage play, read as a screenplay,
+  // invents cast. Refused by name — see not-a-screenplay.ts. Declared formats
+  // state their own structure, and a chosen heading format skips recognition
+  // as it skips style detection.
+  const refusal = declared || options.forceHeaderStyle !== undefined
+    ? null
+    : recogniseNonScreenplay(doc.lines, profiled.candidateCounts);
+  if (refusal === null) for (const w of profileWarnings) warn(w);
+  else warn(refusal);
+
+  let scenes: Scene[];
+  if (refusal !== null) {
+    scenes = [];
+  } else if (declared) {
     scenes = assembleScenes(doc, {
       boundaries: new Map(),
       declaredRuleId: format === 'fdx' ? 'declared.fdx' : 'declared.fountain',
@@ -451,12 +600,21 @@ export async function parseScreenplay(
      * is recoverable; a confident wrong one is not.
      *
      * The copy is identical for a one-scene excerpt and a business letter, and
-     * that is correct: the parser has no notion of document kind and must not
-     * gain one. The user knows which they uploaded.
+     * that is correct: the parser does not classify documents in general. The
+     * user knows which they uploaded.
+     *
+     * The ONE exception is narrow and named: a two-column audio/visual script
+     * and a stage play are recognised by a structural mark a screenplay does
+     * not print, and refused before this point (see not-a-screenplay.ts),
+     * because read as screenplays they invent cast. That is recognising two
+     * formats, not classifying documents; a treatment or a letter still gets
+     * the copy above.
      */
     const anyCandidate = Object.values(profiled.candidateCounts)
       .reduce((total, n) => total + n, 0);
-    scenes = anyCandidate === 0 ? [] : wholeDocumentScene(doc);
+    scenes = anyCandidate === 0
+      ? []
+      : wholeDocumentScene(doc, warn, 'no heading format could be confirmed, so no line was read as the start of a scene');
   } else {
     const boundaries = promoteSluglines(
       doc.lines,
@@ -469,9 +627,18 @@ export async function parseScreenplay(
     );
     scenes =
       boundaries.size === 0
-        ? wholeDocumentScene(doc)
+        ? wholeDocumentScene(
+          doc,
+          warn,
+          `the heading format "${profiled.style}" was ${options.forceHeaderStyle === undefined ? 'detected' : 'chosen'}, ` +
+            'but no line in the document starts a scene under it',
+        )
         : assembleScenes(doc, { boundaries, warn });
   }
+
+  // Needs the whole script: a joint cue is split only when each of its names
+  // speaks alone somewhere. Before the roster, so the roster never holds one.
+  creditJointCues(scenes);
 
   // Detect scripts from the EXTRACTED text, not the raw input. For a PDF the
   // raw input is binary decoded as UTF-8, which is full of stray codepoints —
@@ -509,8 +676,8 @@ export async function parseScreenplay(
   }
 
   const profile: ParseProfile = {
-    style: profiled.style,
-    confidence: profiled.confidence,
+    style: refusal === null ? profiled.style : 'none',
+    confidence: refusal === null ? profiled.confidence : 0,
     candidateCounts: profiled.candidateCounts,
     hasSceneNumbers: doc.sceneNumbers.size > 0 || scenes.some((sc) => sc.displayNumber !== null),
     isShootingScript:

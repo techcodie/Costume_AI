@@ -57,9 +57,9 @@ afterAll(async () => {
 });
 
 describe('the switch table', () => {
-  it('names only routes that exist, for all seven switches', () => {
+  it('names only routes that exist, for all eight switches', () => {
     const registered = new Set(app.registeredRoutes.map((r) => `${r.method} ${r.url}`));
-    expect(FEATURE_KEYS).toHaveLength(7);
+    expect(FEATURE_KEYS).toHaveLength(8);
     const missing: string[] = [];
     for (const key of FEATURE_KEYS) {
       expect(FEATURE_ROUTES[key].length, key).toBeGreaterThan(0);
@@ -68,10 +68,10 @@ describe('the switch table', () => {
     expect(missing).toEqual([]);
   });
 
-  it('every switch is on to start with, and GET /v1/features answers without a session', async () => {
+  it('every switch is on to start with but pictures from mood-board notes (0234), and GET /v1/features answers without a session', async () => {
     const r = await app.inject({ method: 'GET', url: '/v1/features' });
     expect(r.statusCode, r.body).toBe(200);
-    expect(r.json()).toEqual({ features: Object.fromEntries(FEATURE_KEYS.map((k) => [k, true])) });
+    expect(r.json()).toEqual({ features: Object.fromEntries(FEATURE_KEYS.map((k) => [k, k !== 'aiBoardImages'])) });
   });
 });
 
@@ -86,6 +86,31 @@ describe('a switch that is off', () => {
     expect((await app.inject({ method: 'GET', url: '/v1/features' })).json().features.aiText).toBe(false);
     await flip('aiText', true);
     expect((await as('member', 'POST', '/v1/ask', { question: 'How do I add a costume?' })).statusCode).not.toBe(503);
+  });
+
+  it('pictures from mood-board notes: off answers 503 naming itself; AI pictures off answers 503 naming the broader switch; both on, it is reached', async () => {
+    const url = '/v1/moodboards/00000000-0000-4000-8000-0000000000b1/generations?projectId=00000000-0000-4000-8000-0000000000b2';
+    // Starts off (0234).
+    const off = await as('member', 'POST', url, { framing: 'whole' });
+    expect(off.statusCode, off.body).toBe(503);
+    expect(off.json()).toEqual({ error: FEATURE_OFF, feature: 'aiBoardImages' });
+    try {
+      await flip('aiBoardImages', true);
+      const reached = await as('member', 'POST', url, { framing: 'whole' });
+      expect(reached.statusCode, reached.body).not.toBe(503);
+      await flip('aiImages', false);
+      const parentOff = await as('member', 'POST', url, { framing: 'whole' });
+      expect(parentOff.statusCode).toBe(503);
+      expect(parentOff.json()).toEqual({ error: FEATURE_OFF, feature: 'aiImages' });
+      // The two picture routes no switch covered before 0234 are under AI pictures now.
+      expect((await as('member', 'POST', '/v1/reference-boards/00000000-0000-4000-8000-0000000000b3/generations', { prompt: 'words' })).statusCode).toBe(503);
+      expect((await as('member', 'POST', '/v1/characters/00000000-0000-4000-8000-0000000000b4/hairstyles/generate', { prompt: 'words' })).statusCode).toBe(503);
+    } finally {
+      // Back as 0234 left them, even when an expectation above failed: later files read these switches.
+      await flip('aiImages', true);
+      await flip('aiBoardImages', false);
+    }
+    expect((await app.inject({ method: 'GET', url: '/v1/features' })).json().features.aiBoardImages).toBe(false);
   });
 
   it('sign-ups off: the sign-up answers 503 before anyone has a session', async () => {

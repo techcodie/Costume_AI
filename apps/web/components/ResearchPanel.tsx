@@ -381,7 +381,7 @@ export function ResearchPanel({ mode, persona, onClose, initialQuestion, request
         <button type="button" className={`crp__tool${opts.books ? ' is-on' : ''}`} aria-pressed={opts.books} onClick={() => choose({ books: !opts.books })} data-testid="research-books-toggle">
           📖 <W s="costume-ai-research.tools">Books</W>{caps === null ? '' : ` · ${caps.books.count}`}
         </button>
-        <button
+        <button data-w-view
           type="button"
           className={`crp__tool${tray ? ' is-on' : ''}`}
           aria-expanded={tray}

@@ -450,3 +450,36 @@ describe('his design map', () => {
     expect(empty.json()).toEqual({ error: ARCHIVED });
   });
 });
+
+describe('a scene whose only speech is a joint cue (0238)', () => {
+  it('is not silent: the lines spoken together count toward the scene, though they count to neither name', async () => {
+    // Scene 3 (EXT. HARBOUR) is silent above. Make its only speech a joint cue the parser split: both names carry
+    // it in joint_cues with line_count 0 (the parser counts a joint line to neither name), and the body holds it.
+    const JOINT = 'VESNA AND DRAGUTIN MILOSAVLJEVIC';
+    const [scene] = await owner<{ id: string; body_elements: unknown }[]>`
+      select id, body_elements from scenes where fingerprint = ${(KEYS[2] ?? '').slice(2)}`;
+    const sceneId = scene?.id ?? '';
+    expect(sceneId, 'scene 3 not found').not.toBe('');
+    await owner`update scenes set body_elements = ${owner.json([
+      { type: 'character', text: JOINT }, { type: 'dialogue', text: 'Not us.' }, { type: 'dialogue', text: 'Not ever.' },
+    ] as never)} where id = ${sceneId}`;
+    await owner`update scene_characters set speaking = true, joint_cues = array[${JOINT}]::text[]
+      where scene_id = ${sceneId} and character_id = ${drag}`;
+    await owner`insert into scene_characters (org_id, scene_id, character_id, cue, speaking, physically_present, line_count, joint_cues)
+      values (${ORG}, ${sceneId}, ${vesna}, 'VESNA', true, true, 0, array[${JOINT}]::text[])`;
+    try {
+      const b = await get();
+      const harbour = b.scenes.find((s) => s.key === KEYS[2]);
+      expect(harbour, 'scene 3 not in the page').toBeDefined();
+      expect(harbour?.dialogueLines).toBe(2);
+      expect(harbour?.dialogueFromScript).toBe('light');
+    } finally {
+      await owner`delete from scene_characters where scene_id = ${sceneId} and character_id = ${vesna}`;
+      await owner`update scene_characters set speaking = false, joint_cues = '{}' where scene_id = ${sceneId} and character_id = ${drag}`;
+      // The seed writes no body_elements: restore SQL NULL, not a JSON null.
+      const before = scene?.body_elements ?? null;
+      if (before === null) await owner`update scenes set body_elements = null where id = ${sceneId}`;
+      else await owner`update scenes set body_elements = ${owner.json(before as never)} where id = ${sceneId}`;
+    }
+  });
+});

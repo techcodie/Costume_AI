@@ -18,7 +18,7 @@ import { readFile } from 'node:fs/promises';
 
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
-import { blankDossier, type AdminReview, type AdminReviewRead, type LawState } from '../lib/fashion-law/contract';
+import { blankDossier, type AdminReview, type AdminReviewRead, type LawStateRead } from '../lib/fashion-law/contract';
 import { seedOrg, useSession, type Seeded } from './fixtures';
 import { withOwner } from './moodboard-helpers';
 
@@ -84,7 +84,8 @@ async function designerSends(browser: Browser, t: string): Promise<Sent> {
   const { sha } = (await up.json()) as { sha: string };
   const st = await request.get('/api/fashion-law/state');
   expect(st.status(), await st.text()).toBe(200);
-  const matterId = ((await st.json()) as LawState).dossier.matter.id;
+  const read = (await st.json()) as LawStateRead;
+  const matterId = read.dossier.matter.id;
 
   const matter = `Marigold kurta ${t}`;
   const title = `Block-print yoke ${t}`;
@@ -93,7 +94,7 @@ async function designerSends(browser: Browser, t: string): Promise<Sent> {
     ...blank, matter: { ...blank.matter, name: matter, notes: 'Hand-carved blocks, two colours.' }, title, applicant: name,
     views: [{ sha, w: 64, h: 48, label: 'Front', cap: 'Yoke detail' }],
   };
-  const put = await request.put('/api/fashion-law/drafts/dossier', { data: { body } });
+  const put = await request.put('/api/fashion-law/drafts/dossier', { data: { body, basedOn: read.versions.dossier } });
   expect(put.status(), await put.text()).toBe(200);
 
   const note = `Please confirm the class and check novelty before the show ${t}.`;
@@ -213,7 +214,7 @@ test('a dossier sent to the Styleit team is read, packed, started and answered; 
     // The designer reads the reply (the Saved tab reads this state; it is not built on this branch).
     const st = await sent.context.request.get('/api/fashion-law/state');
     expect(st.status(), await st.text()).toBe(200);
-    const reviews = ((await st.json()) as LawState).reviews;
+    const reviews = ((await st.json()) as LawStateRead).reviews;
     const mine = reviews.find((r) => r.id === sent.styleit);
     expect(mine).toMatchObject({ status: 'reviewed', reply });
     expect(mine?.repliedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);

@@ -1,0 +1,18 @@
+{
+  "id": "x11-episode-dot-scene-numbers",
+  "kind": "drama spec, costume-hire house, every scene numbered in the body of the page",
+  "screenplay": true,
+  "formats": ["pdf","txt"],
+  "notes": "THE LAST FITTING (gen-round2/script-s.ts): the 8 scenes of s-paper-letter on 8 US Letter pages, every scene numbered with the episode and the scene, `SCENE 5.n - `, as a series can number its scenes. Each slugline is unchanged and still carries INT. or EXT. CONVENTION ASSUMED, NOT CONFIRMED: that `5.1` is episode 5, scene 1. The truth records the number exactly as printed, as every truth here does, and keeps it out of the heading. Under any reading of the dot, the 8 scenes do not all share the number 5.",
+  "scenes": [
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - DAY","number":"5.1","speakers":["FIPEBUF","MASTERJI","SABI"],"omitted":false},
+    {"heading":"EXT. KESARBAGH LANE - DAY","number":"5.2","speakers":["VIKRAM","SABI","FARHAN"],"omitted":false},
+    {"heading":"INT. FILM CITY STUDIO - MAKE-UP ROOM - DAY","number":"5.3","speakers":["RHEA","FIPEBUF","DEV"],"omitted":false},
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - NIGHT","number":"5.4","speakers":["FIPEBUF","MASTERJI"],"omitted":false},
+    {"heading":"EXT. CHHAPRA FABRIC MARKET - DAY","number":"5.5","speakers":["STALL OWNER","FARHAN","SABI"],"omitted":false},
+    {"heading":"INT. RHEA'S VANITY VAN - DAY","number":"5.6","speakers":["DEV","SABI","RHEA"],"omitted":false},
+    {"heading":"EXT. FILM CITY STUDIO - BACKLOT SQUARE - DAY","number":"5.7","speakers":["AD","DEV","FIPEBUF"],"omitted":false},
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - NIGHT","number":"5.8","speakers":["MASTERJI","SABI","FIPEBUF"],"omitted":false}
+  ],
+  "characters": ["FIPEBUF","MASTERJI","SABI","VIKRAM","FARHAN","RHEA","DEV","STALL OWNER","AD"]
+}

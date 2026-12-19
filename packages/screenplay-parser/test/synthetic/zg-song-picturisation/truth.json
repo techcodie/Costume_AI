@@ -1,0 +1,15 @@
+{
+  "id": "zg-song-picturisation",
+  "kind": "Hindi film song picturisation, screenplay format",
+  "screenplay": true,
+  "formats": ["fountain","fdx","pdf","txt"],
+  "notes": "PEHLI BAARISH: a college annual-day song picturised across three locations, with the heroine in three costume LOOKS in four minutes and twelve dancers in two sets of costumes. Printed the way a Hindi film script prints a song: `SONG: \"PEHLI BAARISH\" BEGINS.` and `SONG ENDS.` as all-caps action lines; lyrics in Roman Hindi under `MEERA (SINGING)` and `VUKUP (SINGING)`; a `CHORUS` cue; a joint `MEERA AND VUKUP (SINGING)` cue (counted as MEERA and VUKUP, who each also sing alone: the README's Speakers are people); and each new location as a full slugline ending `- SONG CONTINUES`. CONVENTION ASSUMED, NOT CONFIRMED: that a writer gives each song location its own slugline (some scripts print the whole song as one scene with the locations in the action), and that CHORUS is a speaker. A cue with an apostrophe: PRINCIPAL D'FIPEV. The auditorium heading repeats when the song returns to the stage.",
+  "scenes": [
+    {"heading":"INT. ST. AGNES COLLEGE - AUDITORIUM - NIGHT","number":null,"speakers":["VUKUP","MEERA","CHORUS"],"omitted":false,"trap":"SONG: ... BEGINS. is an all-caps action line, not a heading or a cue. MEERA (SINGING): the extension is removed. CHORUS is a printed cue: the dancers who sing it need costumes."},
+    {"heading":"EXT. MARINE PROMENADE - DAY - SONG CONTINUES","number":null,"speakers":["VUKUP","CHORUS","MEERA"],"omitted":false,"trap":"A slugline that carries `- SONG CONTINUES`: a new scene, and the costume department's LOOK 2."},
+    {"heading":"EXT. MUSTARD FIELDS - DAY - SONG CONTINUES","number":null,"speakers":["MEERA","VUKUP","CHORUS"],"omitted":false,"trap":"A joint cue with an extension: MEERA AND VUKUP (SINGING). Both also sing alone in this script, so it counts as MEERA and VUKUP, in printed order (README, Speakers are people)."},
+    {"heading":"INT. ST. AGNES COLLEGE - AUDITORIUM - NIGHT","number":null,"speakers":["PRINCIPAL D'FIPEV","VUKUP","MEERA"],"omitted":false,"trap":"The opening heading again. SONG ENDS. is an all-caps action line. A cue with an apostrophe: PRINCIPAL D'FIPEV."},
+    {"heading":"INT. ST. AGNES COLLEGE - GREEN ROOM - NIGHT","number":null,"speakers":["MAPUK","MEERA"],"omitted":false}
+  ],
+  "characters": ["VUKUP","MEERA","CHORUS","PRINCIPAL D'FIPEV","MAPUK"]
+}

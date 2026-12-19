@@ -1,0 +1,19 @@
+{
+  "id": "f-daily-soap",
+  "kind": "Indian TV daily soap episode, word-processor layout",
+  "screenplay": true,
+  "formats": ["txt", "pdf"],
+  "notes": "The flush-left word-processor layout common in Indian TV writing rooms: every line at the same left edge, no tab stops at all, Helvetica 11 on a Letter page with the page number centred in the footer (PDF) and no geometry at all (text). Headings are 'Scene N - Day N - Location, Area - Time': the SCENE keyword and number are the scene's printed number, the rest is the heading (the parser's scene_keyword convention strips keyword and number into displayNumber). Under each heading a CHARACTERS: line lists who is in the scene — including people who never speak (DADI in scenes 1, 3, 6) and a group (TEEJ WOMEN) and the word ALL — and it is NOT a cue. Traps: (1) nine short scenes in four locations; Mehra House, Living Room recurs five times, four of them consecutive-ish. (2) Cues are flush-left caps lines with dialogue directly beneath, no indentation: only case and adjacency say what a cue is. (3) RECAP: and PRECAP: paragraphs before the first and after the last scene, an episode header and END OF EPISODE 412: none is a scene. (4) Dialogue in Hinglish, mixed case. (5) CUT TO: between every scene, flush-left. (6) DADI speaks only in scene 8, after being present and silent in three scenes — the truth lists her as a speaker of scene 8 only. (7) DADI (CONT'D). (8) RADHIKA (from the kitchen) speaks off-screen in scene 1 via a parenthetical, not an extension.",
+  "scenes": [
+    { "heading": "Day 1 - Mehra House, Living Room - Morning", "number": "1", "speakers": ["SAVITRI", "RADHIKA", "ANKUR"] },
+    { "heading": "Day 1 - Mehra House, Kitchen - Morning", "number": "2", "speakers": ["KAMINI", "MUNNI"] },
+    { "heading": "Day 1 - Mehra House, Living Room - Morning", "number": "3", "speakers": ["KAMINI", "SAVITRI", "ANKUR"] },
+    { "heading": "Day 1 - Mehra House, Radhika's Room - Day", "number": "4", "speakers": ["ANKUR", "RADHIKA"] },
+    { "heading": "Day 1 - Mehra House, Kitchen - Day", "number": "5", "speakers": ["RADHIKA", "MUNNI"] },
+    { "heading": "Day 1 - Mehra House, Living Room - Day", "number": "6", "speakers": ["KAMINI", "SAVITRI"] },
+    { "heading": "Day 1 - Temple Courtyard - Evening", "number": "7", "speakers": ["PANDITJI", "RADHIKA"] },
+    { "heading": "Day 1 - Mehra House, Living Room - Night", "number": "8", "speakers": ["RADHIKA", "KAMINI", "MUNNI", "SAVITRI", "DADI"] },
+    { "heading": "Day 1 - Mehra House, Living Room - Night", "number": "9", "speakers": ["SAVITRI", "RADHIKA"] }
+  ],
+  "characters": ["SAVITRI", "RADHIKA", "ANKUR", "KAMINI", "MUNNI", "PANDITJI", "DADI"]
+}

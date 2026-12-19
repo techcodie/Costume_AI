@@ -48,6 +48,8 @@ const ALLOWED = new Set([
   // Who speaks each line — the roster's own rule, per line, for the
   // character scripts. Never the parse itself.
   '@costume/screenplay-parser/speech',
+  // Pure: re-exports one type and nothing else. The warning codes the copy is keyed on.
+  '@costume/screenplay-parser/warnings',
 ]);
 
 const SKIP_DIRS = new Set(['node_modules', '.next', 'dist', 'test-results', 'playwright-report', '.turbo']);

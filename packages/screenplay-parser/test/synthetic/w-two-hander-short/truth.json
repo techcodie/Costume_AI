@@ -1,0 +1,15 @@
+{
+  "id": "w-two-hander-short",
+  "kind": "short film, two-hander (bride and tailor)",
+  "screenplay": true,
+  "formats": ["fountain","fdx","pdf","txt"],
+  "notes": "THE LAST BUTTON: a 5-page short in which only two people speak, AMNA and MASTER FEBUP, in short alternating speeches, laid out like s-paper-letter (US Letter, Courier 12, 55 rows, page numbers top right from page 2, the corpus renderer). Because the cast is two people, the same cue is printed near a page edge on more than one page. Cues among the first or last 3 printed lines of a page, page numbers aside: page 1 bottom: MASTER FEBUP; page 2 bottom: AMNA; page 3 top: MASTER FEBUP; page 3 bottom: MASTER FEBUP; page 5 top: AMNA (V.O.). A cue is a person, not a running header: removing one as page furniture takes that person out of the scene. Short films, ad films and web episodes are this length. The last scene has AMNA (V.O.) on the telephone: she speaks there and is not in the room. The Fountain and FDX twins have no pages.",
+  "scenes": [
+    {"heading":"INT. FEBUP TAILORS - FITTING ROOM - DAWN","number":null,"speakers":["AMNA","MASTER FEBUP"],"omitted":false,"trap":"Short alternating speeches, as a two-hander is written. Every cue is AMNA or MASTER FEBUP."},
+    {"heading":"INT. FEBUP TAILORS - WORKROOM - DAWN","number":null,"speakers":["MASTER FEBUP","AMNA"],"omitted":false},
+    {"heading":"INT. FEBUP TAILORS - FITTING ROOM - MORNING","number":null,"speakers":["MASTER FEBUP","AMNA"],"omitted":false,"trap":"The twelfth button is described, not shown: a costume note a breakdown must keep with this scene."},
+    {"heading":"EXT. FEBUP TAILORS - MARKET LANE - MORNING","number":null,"speakers":["AMNA","MASTER FEBUP"],"omitted":false},
+    {"heading":"INT. FEBUP TAILORS - WORKROOM - DAY","number":null,"speakers":["AMNA","MASTER FEBUP"],"omitted":false,"trap":"AMNA (V.O.) on the telephone: she speaks in this scene and is not in the room."}
+  ],
+  "characters": ["AMNA","MASTER FEBUP"]
+}

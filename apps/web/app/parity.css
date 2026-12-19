@@ -8,7 +8,7 @@
  * Tokens only. Breakpoints only at the widths the guard allows
  * (`tests/breakpoints-are-the-chosen-four.spec.ts`): the design's 1100px and
  * 760px map onto 1023px and 767px. Every family is registered below and
- * `tests/class-prefixes-are-registered.spec.ts` reads this file too.
+ * `unit/class-prefixes-are-registered.test.ts` reads this file too.
  *
  * @prefix monogram     lineart      libgrid      tlib         tprof
  * @prefix tpat         treq         tinv         tquote       tship
@@ -2094,7 +2094,10 @@ a.sidebar__new-project { text-decoration: none; }
 .bpv__preview { display: block; width: 100%; max-height: 420px; object-fit: contain; border: 1px solid var(--rule-soft); border-radius: 10px; background: var(--surface); }
 .bpv__preview--pdf { height: 420px; }
 .bpv__file { margin: 0; font-size: 12.5px; color: var(--ink-muted); }
-.bpv__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+/* `min(300px, 100%)`: a column is never wider than the list. A 300px floor cannot fit a phone's page (the frame leaves
+   334px at 390 and 304px at 360, before this page's own padding), so the one card would run past the frame's clip.
+   Wherever the list is 300px or more the track is the same as before (the no-break survey, 19 December 2026). */
+.bpv__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
 .bpv__card { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; padding: 12px; border-radius: var(--radius-card); background: var(--surface); border: 1px solid var(--rule-soft); }
 .bpv__card--wide { grid-template-columns: minmax(0, 1fr); }
 .bpv__thumb .bpv__preview { max-height: 140px; }
@@ -2890,8 +2893,9 @@ html[data-nav='rail'] .plan-chip { display: none; }
    The values are the teacher's design's own ("Made to Measure · CostumeAI Studio"), on the theme's tokens where the
    design names a role the theme already has: its navy is the theme's accent, its lines and muted words the theme's.
    Its red, the client cards' pastels and the boards' colours are the design's, as drawn. */
-/* The tab strip sits above the studio, outside it, so it takes the same names. */
-.mtm, .mtm__mods { --navy: var(--accent); --navy2: var(--accent-hover); --red: #b3202f; --ochre: var(--brand-gold); --line: var(--rule-soft);
+/* The tab strip sits above the studio, outside it, so it takes the same names; so does the library assistant's picture
+   lightbox (components/studio/AssistantPictures.tsx), which is this design's lightbox opened in a portal outside any .mtm. */
+.mtm, .mtm__mods, .sv-asst-lbox { --navy: var(--accent); --navy2: var(--accent-hover); --red: #b3202f; --ochre: var(--brand-gold); --line: var(--rule-soft);
   --mut: var(--ink-muted); --soft: var(--panel); --card: var(--surface); --mono: var(--font-mono);
   --ser: var(--font-serif); --ui: var(--font-sans); }
 .mtm { display: flex; flex-direction: column; color: var(--ink); font-size: 15px; line-height: 1.45; }

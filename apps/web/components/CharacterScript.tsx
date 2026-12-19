@@ -35,6 +35,7 @@ import {
   type CharacterScene, type CostumeFacts, type ScriptCharacter, type ScriptLine,
 } from '../lib/character-script';
 import { hrefFor } from '../lib/entities';
+import { printsSceneNumbers } from '../lib/scene-frame';
 
 /** The scene panel's type treatments, so a line reads the same on both screens. */
 const ELEMENT_CLASS: Record<BodyElement['type'], string> = {
@@ -53,14 +54,16 @@ type View = 'full' | 'lines';
 /* A scene is named through `sceneLabel` (lib/character-script) everywhere on
    this page — the heading, the jump list and the facts — so a `#` cannot be on
    one and missing from another. */
-function SceneNumber({ scene }: { scene: Scene }): React.ReactElement {
-  const label = sceneLabel(scene);
+function SceneNumber({ scene, numbered }: { scene: Scene; numbered: boolean }): React.ReactElement {
+  const label = sceneLabel(scene, numbered);
   return (
     <span
       className={label.ours ? 'sides__number is-ours' : 'sides__number'}
       data-testid="sides-scene-number"
-      data-from={label.ours ? 'position' : 'printed'}
-      title={label.ours ? 'Our count — this script prints no scene numbers' : 'Scene number as printed'}
+      data-from={label.ours ? 'position' : label.missing ? 'missing' : 'printed'}
+      title={label.ours ? 'Our count — this script prints no scene numbers'
+        : label.missing ? 'The script prints no number for this scene; it numbers the others'
+          : 'Scene number as printed'}
     >
       {label.text}
     </span>
@@ -197,6 +200,7 @@ export function CharacterScript({
   costumes: CostumeFacts | null;
 }): React.ReactElement {
   const characters = useMemo(() => charactersOf(scenes), [scenes]);
+  const numbered = printsSceneNumbers(scenes);
   /*
    * A LINK IS READ THE WAY A CUE IS. `?character=vesna` and `?character=VESNA
    * (V.O.)` both mean the character the roster keys as VESNA, so the incoming
@@ -441,7 +445,7 @@ export function CharacterScript({
                   <div>
                     <dt>First scene</dt>
                     <dd>
-                      <SceneNumber scene={firstScene} /> {firstScene.slug}
+                      <SceneNumber scene={firstScene} numbered={numbered} /> {firstScene.slug}
                     </dd>
                   </div>
                 ) : null}
@@ -510,7 +514,7 @@ export function CharacterScript({
 
               <nav className="sides__index no-print" aria-label="Jump to a scene">
                 {entries.map(({ scene, dialogue }) => {
-                  const label = sceneLabel(scene);
+                  const label = sceneLabel(scene, numbered);
                   return (
                     <a
                       key={scene.id}
@@ -554,7 +558,7 @@ export function CharacterScript({
                     data-change-starts={change?.startsHere === true ? 'true' : 'false'}
                   >
                     <header className="sides__scene-head">
-                      <SceneNumber scene={scene} />
+                      <SceneNumber scene={scene} numbered={numbered} />
                       <h3 className="sides__slug">{scene.slug}</h3>
                       {origin !== null ? <span className="sides__flag">{origin}</span> : null}
                       {/* WHERE THE COSTUME CHANGES — the thing a costume team

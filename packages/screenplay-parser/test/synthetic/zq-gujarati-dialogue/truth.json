@@ -1,0 +1,14 @@
+{
+  "id": "zq-gujarati-dialogue",
+  "kind": "Gujarati drama: English sluglines and action, Gujarati cues and dialogue",
+  "screenplay": true,
+  "formats": ["fountain","fdx","pdf","txt"],
+  "notes": "BANDHANI, four scenes in an invented dyers' courtyard. English sluglines and action; cues and dialogue in the language's own script, which has no capitals, so only the margin says a line is a cue. The Fountain file forces each such cue with `@`, as the Fountain spec requires. The PDF sets lines in that script in a macOS face at the screenplay columns, everything else in Courier. The name pair was chosen so its vowel signs fall in the same places (see script-regional2.ts). NAME PAIR: નીલા (NEELA) and નીલ (VIFI), sister and brother. A Gujarati cue with a Latin extension: નીલ (O.S.).",
+  "scenes": [
+    {"heading":"EXT. DYERS' COURTYARD - DAY","number":null,"speakers":["કાનજીભાઈ","નીલા","નીલ"],"omitted":false,"trap":"NEELA and VIFI in one scene: two people whose names differ only by a vowel sign."},
+    {"heading":"INT. KANJIBHAI'S HOUSE - WORKROOM - NIGHT","number":null,"speakers":["નીલા","નીલ"],"omitted":false},
+    {"heading":"EXT. BUS STAND - DAY","number":null,"speakers":["કાનજીભાઈ","નીલ"],"omitted":false},
+    {"heading":"INT. KANJIBHAI'S HOUSE - WORKROOM - DAY","number":null,"speakers":["નીલા","નીલ","કાનજીભાઈ"],"omitted":false,"trap":"A Gujarati cue with a Latin extension: નીલ (O.S.)."}
+  ],
+  "characters": ["કાનજીભાઈ","નીલા","નીલ"]
+}

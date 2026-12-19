@@ -67,7 +67,7 @@ function baselineFixtures(): string[] {
  * the same commit, and then this constant must be updated to the new hash. Two
  * deliberate edits, which is the point: neither can be done by accident.
  */
-const EXPECTED_VERSION = '0.6.2';
+const EXPECTED_VERSION = '0.7.0';
 
 interface Shape {
   file: string;
@@ -192,7 +192,38 @@ describe('parser behaviour is pinned to its version', () => {
      * src/parse.ts: bump when scene output could differ for SOME input, not
      * when it differs for what is currently stored.
      */
-    const RECORDED = '997b2137453490411847e9bb51f8d9bfe0f2535f5308355ed959645ad6dc953b';
+    /*
+     * UPDATED 2026-12-19 FOR 0.7.0, the cue fixes. The one corpus change: in
+     * pdf-dual-dialogue the left-hand dual cue OSIPOV is no longer demoted, so
+     * EXT. ROCK BANK lists OSIPOV before PETYA — document order, as its
+     * expectation already did. No expectation changed.
+     *
+     * CONFIRMED 2026-12-19 FOR 0.7.0 AS MERGED: the heading and extraction
+     * fixes merged on top of the cue fixes leave this hash where the cue
+     * fixes put it. Each of those branches measured the baseline set before
+     * and after its own change and found no move, and the merged parser
+     * reproduces the value above. The version still covers them — they change
+     * scenes of scripts outside the baseline set (see PARSER_VERSION).
+     *
+     * UPDATED 2026-12-19 FOR A CORPUS ADDITION — NO VERSION BUMP. Nine
+     * fixtures were added to parser-baseline.json for the night's new
+     * mechanisms (CHANGELOG.md, 2026-12-19). The parser did not change between
+     * the two values: the set without them still hashed to a09ca32d…, the
+     * value this replaces, in the same tree.
+     *
+     * UPDATED AGAIN 2026-12-19, SAME REASON: two PDF fixtures joined the
+     * baseline (pdf-dual-left-only, pdf-flush-left-dialogue-heavy). The set
+     * without them hashed to cc79acd2…, the value this replaces.
+     *
+     * UPDATED A THIRD TIME 2026-12-19, SAME REASON: four text fixtures written
+     * after review joined the baseline (text-screenplay-quoting-av,
+     * text-scene-keyword-montage, text-scene-keyword-flushleft,
+     * text-scene-keyword-inserted-gate). The set without them still hashed to
+     * cb084e46…, the value this replaces, with the review fixes in the tree:
+     * none of them changes the parse of a baseline fixture. They change other
+     * inputs, and land in 0.7.0, which has not been released.
+     */
+    const RECORDED = 'bd19ed6d0d7d08b3b5f054b3befa976d4673e832aee9804b615e16b1ce15f80c';
     expect(
       hash,
       `PARSER OUTPUT CHANGED.\n\n`

@@ -1,0 +1,20 @@
+{
+  "id": "a-action-thriller",
+  "kind": "feature spec excerpt, action thriller",
+  "screenplay": true,
+  "formats": ["fountain", "fdx", "pdf", "txt"],
+  "notes": "Standard US spec: no scene numbers, INT./EXT. headings, a title page. Traps: (1) two SUPER lines at the action margin, one before the first dialogue and one mid-script — on-screen text, not characters. (2) Secondary headings INSERT - THE LABEL, BACK TO SCENE and LATER inside scene 2: none starts a scene. (3) Scenes 5 and 6 are a phone call: both are established with their own sluglines, then an INTERCUT - HATCHBACK / OPS ROOM line, which starts nothing; the intercut dialogue belongs to scene 6. (4) ELIAS is V.O. in scenes 1-2 (cued, so a speaker) and on screen in scene 6. (5) MARA (O.S.) speaks in scene 3 and scene 8. (6) MARA (CONT'D) and ROSA (CONT'D) cues within one scene are the same speakers. (7) Scenes 4, 7 and 9 have no dialogue. (8) FADE IN:, CUT TO:, FADE OUT. (9) ATELIER VELLANI - WORKROOM recurs at NIGHT and DAY: two scenes. (10) MAN IN CAMEL COAT is a four-word cue.",
+  "scenes": [
+    { "heading": "EXT. VALDEMAR CONTAINER PORT - NIGHT", "number": null, "speakers": ["MARA", "ELIAS"] },
+    { "heading": "INT. CONTAINER 7741 - CONTINUOUS", "number": null, "speakers": ["MARA", "ELIAS"] },
+    { "heading": "EXT. VALDEMAR CONTAINER PORT - GANTRY - NIGHT", "number": null, "speakers": ["OKAFOR", "GUARD", "MARA"] },
+    { "heading": "EXT. PORT ACCESS ROAD - NIGHT", "number": null, "speakers": [] },
+    { "heading": "INT. NIKO'S HATCHBACK - MOVING - NIGHT", "number": null, "speakers": ["NIKO", "MARA"] },
+    { "heading": "INT. SAFEHOUSE - OPS ROOM - NIGHT", "number": null, "speakers": ["ELIAS", "MARA", "NIKO"] },
+    { "heading": "EXT. COASTAL MOTORWAY - NIGHT", "number": null, "speakers": [] },
+    { "heading": "INT. ATELIER VELLANI - WORKROOM - NIGHT", "number": null, "speakers": ["ROSA", "MARA"] },
+    { "heading": "EXT. ATELIER VELLANI - STREET - DAY", "number": null, "speakers": [] },
+    { "heading": "INT. ATELIER VELLANI - WORKROOM - DAY", "number": null, "speakers": ["MAN IN CAMEL COAT", "ROSA", "MARA"] }
+  ],
+  "characters": ["MARA", "ELIAS", "OKAFOR", "GUARD", "NIKO", "ROSA", "MAN IN CAMEL COAT"]
+}

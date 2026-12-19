@@ -1,0 +1,15 @@
+{
+  "notes": "One writer typing scene numbers five ways in one script, as Indian scripts arrive: `SCENE 1` ALONE on the line above its heading; `Sc. 2  EXT. ...` (abbreviation with a full stop, two spaces); `SCENE 3 - INT. ...`; `SC 4. INT. ...` (abbreviation, full stop after the number); `SCENE 5: EXT. ...`; `Sc. 6 - INT. ...`. Written 2026-12-19 for three mechanisms that landed together, each with its own mutation switch: the abbreviation (scenekeyword:abbreviation — off, scenes 2, 4 and 6 merge into the scene before), the bare keyword numbering the heading below it (scenekeyword:bare-above — off, scene 1 loses its number or its heading), and the relative gate not counting a keyword heading that carries INT/EXT against intext (gate:relative-carrying-intext — off, the six keyword headings are read as over-matching the ONE intext match, the heading under `SCENE 1`, and the whole film collapses). THE TRAP in scene 1: the scene starts at the `SCENE 1` line and its slug is the heading line below; that heading line must not start a scene of its own (mustNotSplitOn). Every slug is the heading with the keyword and number removed, exactly as printed. Invented, in the corpus vocabulary. EIGHTHS: not covered — no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "scene_keyword",
+  "pageCount": 1,
+  "mustNotSplitOn": ["INT. SHIPYARD OFFICE - MORNING"],
+  "scenes": [
+    {"displayNumber": "1", "slug": "INT. SHIPYARD OFFICE - MORNING", "intExt": "INT", "location": "SHIPYARD OFFICE", "locationParts": ["SHIPYARD OFFICE"], "subLocation": null, "timeOfDay": "MORNING", "timeOfDayRaw": "MORNING", "timeOfDayInherited": false, "omitted": false, "characters": ["VESNA", "ALEXEI"]},
+    {"displayNumber": "2", "slug": "EXT. DRY DOCK - MORNING", "intExt": "EXT", "location": "DRY DOCK", "locationParts": ["DRY DOCK"], "subLocation": null, "timeOfDay": "MORNING", "timeOfDayRaw": "MORNING", "timeOfDayInherited": false, "omitted": false, "characters": ["SERGEI", "VESNA"]},
+    {"displayNumber": "3", "slug": "INT. CANTEEN - DAY", "intExt": "INT", "location": "CANTEEN", "locationParts": ["CANTEEN"], "subLocation": null, "timeOfDay": "DAY", "timeOfDayRaw": "DAY", "timeOfDayInherited": false, "omitted": false, "characters": ["DRAGUTIN MILOSAVLJEVIC"]},
+    {"displayNumber": "4", "slug": "INT. DRAWING OFFICE - DAY", "intExt": "INT", "location": "DRAWING OFFICE", "locationParts": ["DRAWING OFFICE"], "subLocation": null, "timeOfDay": "DAY", "timeOfDayRaw": "DAY", "timeOfDayInherited": false, "omitted": false, "characters": ["PETYA", "VESNA"]},
+    {"displayNumber": "5", "slug": "EXT. SLIPWAY - EVENING", "intExt": "EXT", "location": "SLIPWAY", "locationParts": ["SLIPWAY"], "subLocation": null, "timeOfDay": "EVENING", "timeOfDayRaw": "EVENING", "timeOfDayInherited": false, "omitted": false, "characters": ["OSIPOV"]},
+    {"displayNumber": "6", "slug": "INT. HARBOUR OFFICE - NIGHT", "intExt": "INT", "location": "HARBOUR OFFICE", "locationParts": ["HARBOUR OFFICE"], "subLocation": null, "timeOfDay": "NIGHT", "timeOfDayRaw": "NIGHT", "timeOfDayInherited": false, "omitted": false, "characters": ["VESNA"]}
+  ]
+}

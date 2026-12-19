@@ -212,15 +212,15 @@ export function CommunityStudio({ initialQuery = '' }: { initialQuery?: string }
         <label className="cm-sr"><Icon n="search" s={18} />
           <input type="search" placeholder="Search by name, skill or city" aria-label="Search freelancers" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" data-testid="cm-search" />
         </label>
-        <button type="button" className={`cm-tg2${avail ? ' is-on' : ''}`} aria-pressed={avail} onClick={() => setAvail(!avail)} data-testid="cm-avail"><i className="dot" aria-hidden="true" /><W s="community.filters">Available now</W></button>
-        <button type="button" className={`cm-tg2${onlySaved ? ' is-on' : ''}`} aria-pressed={onlySaved} onClick={() => setOnlySaved(!onlySaved)} data-testid="cm-saved">
+        <button data-w-view type="button" className={`cm-tg2${avail ? ' is-on' : ''}`} aria-pressed={avail} onClick={() => setAvail(!avail)} data-testid="cm-avail"><i className="dot" aria-hidden="true" /><W s="community.filters">Available now</W></button>
+        <button data-w-view type="button" className={`cm-tg2${onlySaved ? ' is-on' : ''}`} aria-pressed={onlySaved} onClick={() => setOnlySaved(!onlySaved)} data-testid="cm-saved">
           <Icon n="heart" s={15} /><W s="community.filters">Saved</W> <b data-testid="cm-saved-count">{saved.size}</b>
         </button>
       </div>
       <div className="cm-pills" role="group" aria-label="Craft">
-        <button type="button" className={`cm-pill${cat === 'All' ? ' is-on' : ''}`} style={tint('All')} aria-pressed={cat === 'All'} onClick={() => setCat('All')} data-testid="cm-pill" data-cat="All"><W s="community.filters">All</W> <b>{all.length}</b></button>
+        <button data-w-view type="button" className={`cm-pill${cat === 'All' ? ' is-on' : ''}`} style={tint('All')} aria-pressed={cat === 'All'} onClick={() => setCat('All')} data-testid="cm-pill" data-cat="All"><W s="community.filters">All</W> <b>{all.length}</b></button>
         {CATEGORIES.map((c) => (
-          <button key={c.id} type="button" className={`cm-pill${cat === c.id ? ' is-on' : ''}`} style={tint(c.id)} aria-pressed={cat === c.id} onClick={() => setCat(c.id)} data-testid="cm-pill" data-cat={c.id}>
+          <button data-w-view key={c.id} type="button" className={`cm-pill${cat === c.id ? ' is-on' : ''}`} style={tint(c.id)} aria-pressed={cat === c.id} onClick={() => setCat(c.id)} data-testid="cm-pill" data-cat={c.id}>
             <Icon n={c.icon} s={15} />{c.label} <b>{all.filter((f) => f.category === c.id).length}</b>
           </button>
         ))}
@@ -279,7 +279,7 @@ function Masonry({ items, render, onReset, empty }: { items: Shown[]; render: (f
     <div className="cm-grid" ref={ref} data-n={n} data-testid="cm-grid">
       {items.length === 0 ? (
         <div className="cm-empty" data-testid="cm-empty"><b>No creators match</b>{empty}<br />
-          <button type="button" className="mtm__btn" style={{ marginTop: 14 }} onClick={onReset}><W s="community.filters">Clear filters</W></button>
+          <button data-w-view type="button" className="mtm__btn" style={{ marginTop: 14 }} onClick={onReset}><W s="community.filters">Clear filters</W></button>
         </div>
       ) : cols.map((c, i) => <div key={i} className="cm-col">{c.map(render)}</div>)}
     </div>
@@ -297,7 +297,7 @@ export function CommunityCard({ f, saved, onOpen, onSave, onMessage }: { f: Show
   const digits = f.contact?.phone?.replace(/[^\d]/g, '') ?? '';
   const slide = (d: number): void => { const t = track.current; if (t !== null) t.scrollBy({ left: d * t.clientWidth, behavior: 'smooth' }); };
   return (
-    <article className="cm-card" aria-label={f.name} onClick={onOpen} data-testid="cm-card" data-portfolio={f.id}>
+    <article data-w-view className="cm-card" aria-label={f.name} onClick={onOpen} data-testid="cm-card" data-portfolio={f.id}>
       <div className="cm-cov" style={{ '--ar': ratioOf(f.id), background: `linear-gradient(160deg,${hsl(h, 60, 90)},${hsl(h + 40, 60, 80)})` } as React.CSSProperties}>
         {covers.length === 0 ? (
           <div className="cm-nowork"><Icon n={cat.icon} s={34} /><span>No work shown yet</span></div>
@@ -342,7 +342,7 @@ export function CommunityCard({ f, saved, onOpen, onSave, onMessage }: { f: Show
             {f.rateText === null ? null : <span className="cm-pz"><b>{f.rateText}</b> {f.ratePer ?? ''}</span>}
           </div>
           <div className="cm-bt">
-            <button type="button" className="cm-vp" onClick={(e) => { e.stopPropagation(); onOpen(); }} data-testid="cm-view"><W s="community.card">View portfolio</W> <Icon n="arrUR" s={13} /></button>
+            <button data-w-view type="button" className="cm-vp" onClick={(e) => { e.stopPropagation(); onOpen(); }} data-testid="cm-view"><W s="community.card">View portfolio</W> <Icon n="arrUR" s={13} /></button>
             {f.mine ? null : (
               <button type="button" className="cm-ic" title={f.available ? 'Available now' : 'Busy at the moment'} aria-label={`Message ${f.name} (${f.available ? 'available' : 'busy'})`}
                 onClick={(e) => { e.stopPropagation(); onMessage(); }} data-testid="cm-msg">
@@ -405,7 +405,7 @@ function Sheet({ f, view, onView, onClose, onHire, onMessage, onZoom, onReview, 
     <div className={`cm-sh${up ? ' is-open' : ''}`} data-testid="cm-sheet" data-portfolio={f.id}>
       <div className="cm-bk" onClick={onClose} />
       <div className="cm-pn" role="dialog" aria-modal="true" aria-label={`${f.name} portfolio`}>
-        <button type="button" className="cm-grab" onClick={onClose} aria-label="Close portfolio" />
+        <button data-w-view type="button" className="cm-grab" onClick={onClose} aria-label="Close portfolio" />
         <div className="cm-hd">
           <div className="cm-hw">
             <span className="cm-av" style={avatar(f)}>{initials(f.name)}</span>
@@ -413,12 +413,12 @@ function Sheet({ f, view, onView, onClose, onHire, onMessage, onZoom, onReview, 
           </div>
           <div className="cm-seg" role="group" aria-label="Preview size">
             {([['both', 'both', 'Both'], ['desktop', 'desk', 'Desktop'], ['mobile', 'phone', 'Mobile']] as const).map(([v, icon, label]) => (
-              <button key={v} type="button" className={view === v ? 'is-on' : ''} aria-pressed={view === v} onClick={() => onView(v)} data-testid="cm-view-mode" data-v={v}><Icon n={icon} />{label}</button>
+              <button data-w-view key={v} type="button" className={view === v ? 'is-on' : ''} aria-pressed={view === v} onClick={() => onView(v)} data-testid="cm-view-mode" data-v={v}><Icon n={icon} />{label}</button>
             ))}
           </div>
           {f.mine ? <button type="button" className="mtm__btn is-pri" style={{ height: 40 }} onClick={onEdit} data-testid="cm-sheet-edit">Edit portfolio</button>
             : <button type="button" className="mtm__btn is-pri" style={{ height: 40 }} onClick={onHire} data-testid="cm-hire">Hire {first(f.name)}</button>}
-          <button type="button" className="cm-x" onClick={onClose} aria-label="Close portfolio" data-testid="cm-close"><Icon n="x" s={18} /></button>
+          <button data-w-view type="button" className="cm-x" onClick={onClose} aria-label="Close portfolio" data-testid="cm-close"><Icon n="x" s={18} /></button>
         </div>
         <div className="cm-stg">
           {view === 'mobile' ? null : (

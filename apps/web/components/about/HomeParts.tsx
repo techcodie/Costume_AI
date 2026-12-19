@@ -106,7 +106,7 @@ export function HookGlobe({ countries }: { countries: number }): React.ReactElem
           <span className="sv-l1"><b data-testid="about-countries">{n}</b> <W s="home.hook">Countries,</W></span>
           <span className="sv-fls">
             {HOOK_COUNTRIES.map((f, i) => (
-              <button key={f.code} type="button" className="sv-hm-f" style={{ '--sv-i': i } as React.CSSProperties} aria-label={word('home.flag', f.name)}
+              <button data-w-view key={f.code} type="button" className="sv-hm-f" style={{ '--sv-i': i } as React.CSSProperties} aria-label={word('home.flag', f.name)}
                 onMouseEnter={() => handle.current?.focus(f.lon, f.lat)} onFocus={() => handle.current?.focus(f.lon, f.lat)}
                 onClick={() => handle.current?.focus(f.lon, f.lat)} data-testid="about-flag" data-country={f.code}>
                 <Flag code={f.code} width={44} /><i><b><W s="home.flag">{f.name}</W></b><W s="home.flag">{f.what}</W></i>
@@ -175,7 +175,7 @@ export function IndustriesGlobe(): React.ReactElement {
         <div className="sv-hm-card"><HubCard hub={shown} /></div>
         <div className="sv-hm-chips">
           {FILM_HUBS.map((x) => (
-            <button key={x.id} type="button" className={sel === x.id ? 'sv-on' : undefined} style={{ '--sv-c': x.colour } as React.CSSProperties}
+            <button data-w-view key={x.id} type="button" className={sel === x.id ? 'sv-on' : undefined} style={{ '--sv-c': x.colour } as React.CSSProperties}
               onClick={() => pick(x.id)} onMouseEnter={() => { handle.current?.highlight(x.id); setHover(x.id); }}
               onMouseLeave={() => { handle.current?.highlight(null); setHover(null); }} aria-pressed={sel === x.id}
               data-testid="about-hub-chip" data-hub={x.id}>
@@ -332,7 +332,7 @@ export function DotsModel(): React.ReactElement {
     <div className="sv-hm-dw" onMouseEnter={() => { hold.current = 3; }}>
       <div className="sv-hm-dsw" role="tablist" aria-label="The costume world: today, organised, growing">
         {DOT_TABS.map((t, i) => (
-          <button key={t} type="button" role="tab" aria-selected={mode === i} className={mode === i ? 'sv-on' : undefined}
+          <button data-w-view key={t} type="button" role="tab" aria-selected={mode === i} className={mode === i ? 'sv-on' : undefined}
             onClick={() => choose(i, true)} data-testid="about-dots-mode" data-mode={i}>
             {i > 0 ? <svg className="sv-hm-bm" viewBox="0 0 24 24" aria-hidden="true"><path d={DOT_ICONS[DOT_ICONS.length - 1] ?? ''} fill="currentColor" /></svg> : null}<W s="home.dots">{t}</W>
           </button>
@@ -384,8 +384,8 @@ export function GapStrip(): React.ReactElement {
           </h3>
         </div>
         <div className="sv-qt-a">
-          <button type="button" aria-label="Previous problem" onClick={() => by(-1)} data-testid="about-gaps-prev">‹</button>
-          <button type="button" aria-label="Next problem" onClick={() => by(1)} data-testid="about-gaps-next">›</button>
+          <button data-w-view type="button" aria-label="Previous problem" onClick={() => by(-1)} data-testid="about-gaps-prev">‹</button>
+          <button data-w-view type="button" aria-label="Next problem" onClick={() => by(1)} data-testid="about-gaps-next">›</button>
         </div>
       </div>
       <div className="sv-qt-k" ref={strip}>
@@ -424,9 +424,9 @@ export function HomeRail(): React.ReactElement {
     <>
       <div className="sv-hm-rail">
         <div>
-          <button type="button" className={second ? undefined : 'sv-on'} onClick={() => jump('ab-home')} aria-current={second ? undefined : 'location'} data-testid="about-rail" data-page="1"><b>01</b><span><W s="home.rail">Vision</W></span></button>
+          <button data-w-view type="button" className={second ? undefined : 'sv-on'} onClick={() => jump('ab-home')} aria-current={second ? undefined : 'location'} data-testid="about-rail" data-page="1"><b>01</b><span><W s="home.rail">Vision</W></span></button>
           <i />
-          <button type="button" className={second ? 'sv-on' : undefined} onClick={() => jump('hm-ideation')} aria-current={second ? 'location' : undefined} data-testid="about-rail" data-page="2"><b>02</b><span><W s="home.rail">Ideation</W></span></button>
+          <button data-w-view type="button" className={second ? 'sv-on' : undefined} onClick={() => jump('hm-ideation')} aria-current={second ? 'location' : undefined} data-testid="about-rail" data-page="2"><b>02</b><span><W s="home.rail">Ideation</W></span></button>
         </div>
       </div>
       <a href="#ab-home" className={`sv-hm-top sv-a${down ? ' sv-show' : ''}`} aria-label="Back to the start" data-testid="about-top">↑ Back to start</a>
@@ -440,7 +440,7 @@ export function Moves(): React.ReactElement {
   return (
     <div className="sv-hm-mv">
       {MOVES.map((m, i) => (
-        <div key={m.no} className={`sv-hm-mp${on === i ? ' sv-on' : ''}`} style={{ '--sv-c': m.colour } as React.CSSProperties} tabIndex={0}
+        <div data-w-view key={m.no} className={`sv-hm-mp${on === i ? ' sv-on' : ''}`} style={{ '--sv-c': m.colour } as React.CSSProperties} tabIndex={0}
           onMouseEnter={() => setOn(i)} onFocus={() => setOn(i)} onClick={() => setOn(i)} data-testid="about-move" data-open={on === i}>
           <div className="sv-hm-mn">{m.no}</div>
           <div className="sv-hm-mg"><Glyph i={m.glyph} colour={ABOUT_COLOUR.white} width={2.2} /></div>

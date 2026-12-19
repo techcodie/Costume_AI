@@ -3,6 +3,7 @@ import { RULES, type RuleContext } from './rules/registry.js';
 import { lineShape, type MarginNumberInfo } from './rules/types.js';
 import { matchNonSplitter } from './rules/nonSplitters.js';
 import { isCustomHeaderShape } from './rules/slugCustom.js';
+import { slugUnnumberedV1 } from './rules/slugUnnumbered.js';
 import { collapseWhitespace, isBareNumericToken } from './text-utils.js';
 import { isDisabled } from './mutation.js';
 
@@ -64,6 +65,12 @@ export interface StyleScore {
   /** Share of candidate scenes containing at least one character cue. */
   dialogueShare: number;
   plausibility: number;
+  /**
+   * Candidates whose match itself carries an INT/EXT token — `SCENE 3 – INT.
+   * …`. A heading on intext's own definition, so never evidence that this
+   * style is over-matching intext. See GATE 1.
+   */
+  carryingIntExt: number;
   rejected: boolean;
   /** Which gate rejected it, if any. */
   rejectedBy: GateName | null;
@@ -179,7 +186,10 @@ export function plausibility(observed: number, pages: number): number {
   return Math.max(0, 1 - Math.min(1, Math.abs(observed - expected) / expected));
 }
 
-/** Line indices a rule claims, under no style assumption. */
+/**
+ * Line indices a rule claims, under no style assumption, and how many of those
+ * matches carry an INT/EXT token of their own.
+ */
 function candidateIndices(
   rule: (typeof RULES)[number],
   lines: ClassifiedLine[],
@@ -188,17 +198,21 @@ function candidateIndices(
   shapeCounts: Map<string, number>,
   marginNumbers?: Map<number, MarginNumberInfo>,
   bodyRightEdge?: number,
-): number[] {
+): { hits: number[]; carryingIntExt: number } {
   const hits: number[] = [];
+  let carryingIntExt = 0;
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     if (!line) continue;
     if (line.type === 'page_furniture' || line.type === 'title_page') continue;
     if (matchNonSplitter(line.text) !== null) continue;
     const ctx: RuleContext = { line, index: i, lines, margins, textCounts, shapeCounts, ...(marginNumbers ? { marginNumbers } : {}), ...(bodyRightEdge === undefined ? {} : { bodyRightEdge }) };
-    if (rule.test(ctx)) hits.push(i);
+    const match = rule.test(ctx);
+    if (match === null) continue;
+    hits.push(i);
+    if (match.intExt !== undefined && match.intExt !== null) carryingIntExt += 1;
   }
-  return hits;
+  return { hits, carryingIntExt };
 }
 
 /**
@@ -242,6 +256,7 @@ export function profileDocument(
     none: 0,
   };
   const boundariesByStyle = new Map<HeaderStyle, number[]>();
+  const carryingIntExtByStyle = new Map<HeaderStyle, number>();
 
   const body = lines.filter((l) => l.type !== 'page_furniture' && l.type !== 'title_page');
   const countForPages = options.rawLineCount ?? body.length;
@@ -250,16 +265,21 @@ export function profileDocument(
   const pagesUsed = usedLineEstimate ? estimatedPages : pageCount;
 
   for (const rule of RULES) {
-    // slug.montage.v1 is style-agnostic and must not vote for a style.
-    if (rule.alwaysRuns === true) continue;
+    // slug.montage.v1 is style-agnostic and must not vote for a style. Nor may
+    // a rule that runs under styles OTHER than its own (slug.unnumbered.v1): it
+    // reads an exception inside a numbered script, which is not evidence that
+    // the document is intext — and voting it would hand intext the very
+    // documents whose numbering it exists to respect.
+    if (rule.alwaysRuns === true || rule.runsUnder !== undefined) continue;
     // A declared format states its own style; slug.custom.v1 in particular
     // must not run there, because voting on a file that already told us the
     // answer is wrong in principle and not merely inaccurate.
     if (declared && rule.style === 'custom') continue;
     if (isDisabled(`rule:${rule.id}`)) continue;
-    const hits = candidateIndices(rule, lines, margins, textCounts, shapeCounts, marginNumbers, bodyRightEdge);
+    const { hits, carryingIntExt } = candidateIndices(rule, lines, margins, textCounts, shapeCounts, marginNumbers, bodyRightEdge);
     candidateCounts[rule.style] += hits.length;
     boundariesByStyle.set(rule.style, hits);
+    carryingIntExtByStyle.set(rule.style, carryingIntExt);
   }
 
   if (forceHeaderStyle !== undefined) {
@@ -304,11 +324,30 @@ export function profileDocument(
   const densityEligible = pageCountMeasured && pageCount >= MIN_PAGES_FOR_DENSITY;
   const gatesRun: GateName[] = ['relative', 'dialogue', ...(densityEligible ? ['density' as const] : [])];
 
+  // Intext candidates slug.unnumbered.v1 would read, under a wrapper style,
+  // as a scene inserted without a number. Computed once, on first use.
+  let inserted: number | null = null;
+  const insertedUnderWrapper = (): number => {
+    if (inserted !== null) return inserted;
+    inserted = 0;
+    for (const i of boundariesByStyle.get('intext') ?? []) {
+      const line = lines[i];
+      if (!line) continue;
+      const ctx: RuleContext = { line, index: i, lines, margins, textCounts, shapeCounts, ...(marginNumbers ? { marginNumbers } : {}), bodyRightEdge };
+      if (slugUnnumberedV1.test(ctx) !== null) inserted += 1;
+    }
+    return inserted;
+  };
+
   const scores: StyleScore[] = STYLE_PRECEDENCE.map((style) => {
     const count = candidateCounts[style];
     const share = dialogueShare(boundariesByStyle.get(style) ?? [], lines);
     const p = plausibility(count, pagesUsed);
-    return { style, count, dialogueShare: share, plausibility: p, rejected: count === 0, rejectedBy: null };
+    return {
+      style, count, dialogueShare: share, plausibility: p,
+      carryingIntExt: carryingIntExtByStyle.get(style) ?? 0,
+      rejected: count === 0, rejectedBy: null,
+    };
   });
 
   for (const score of scores) {
@@ -316,12 +355,43 @@ export function profileDocument(
 
     // GATE 1 — relative. A lower-priority style that dwarfs a higher-priority
     // one is matching something other than scene headings.
+    //
+    // AGAINST INTEXT, A CANDIDATE THAT CARRIES ITS OWN INT/EXT TOKEN IS NOT
+    // COUNTED. `SCENE 3 – INT. CUSTOMS SHED – DAY` is a scene heading by
+    // intext's own definition — the keyword only wraps one — so it cannot be
+    // the "something other than scene headings" this gate exists to catch.
+    // Counted, it turned the gate upside down on a script that types its
+    // numbers several ways: eight keyword headings, every one carrying INT/EXT,
+    // against ONE intext match (the heading under a bare `SCENE 1`), read as
+    // the keyword style over-matching — when it was intext UNDER-matching,
+    // because intext cannot read a heading with a keyword in front of it. No
+    // style survived and the whole film came back as one scene.
+    //
+    // The comparison still runs on everything else: keyword lines with no
+    // INT/EXT, numbered list items, recurring custom lines. No constant moves.
+    //
+    // AND AN INTEXT CANDIDATE THE WRAPPER WOULD READ AS ITS OWN INSERTED SCENE
+    // IS NOT COUNTED AGAINST IT. One `INT. BRIDGE – MORNING` typed without a
+    // number into a script of nineteen `SCENE n – LOCATION – TIME` headings is
+    // the case slug.unnumbered.v1 exists for — but it runs only under the
+    // wrapper, and the wrapper never got there: 19 >= 1 x 3 rejected it here,
+    // intext won with ONE boundary, and the ten scenes above the inserted
+    // heading belonged to no scene at all. Those lines are evidence that the
+    // wrapper's script gained a scene, not that the wrapper over-matches.
     const priority = STYLE_PRECEDENCE.indexOf(score.style);
     for (let i = 0; i < priority; i += 1) {
       const higher = scores.find((s) => s.style === STYLE_PRECEDENCE[i]);
       if (!higher || higher.count === 0) continue; // nothing to arbitrate against
       if (isDisabled('gate:relative')) break;
-      if (score.count >= higher.count * RELATIVE_REJECT_FACTOR) {
+      const competing = higher.style === 'intext' && !isDisabled('gate:relative-carrying-intext')
+        ? score.count - score.carryingIntExt
+        : score.count;
+      const against = higher.style === 'intext' && (score.style === 'scene_keyword' || score.style === 'numbered')
+        && !isDisabled('gate:relative-inserted-intext')
+        ? higher.count - insertedUnderWrapper()
+        : higher.count;
+      if (against <= 0) continue; // every intext line is one the wrapper reads itself
+      if (competing >= against * RELATIVE_REJECT_FACTOR) {
         score.rejected = true;
         score.rejectedBy = 'relative';
         break;
@@ -407,8 +477,10 @@ export function profileDocument(
         code: 'custom_style_no_recurrence',
         message:
           `Found ${customShaped} lines shaped like bare location headers, but none of them ` +
-          'recurs, so we could not confirm which are scene headings. The whole document is ' +
-          'returned as one scene. Please confirm the format, or supply the script as .fdx ' +
+          'recurs, so we could not confirm which are scene headings, and none was read as the ' +
+          // Not the outcome: no candidate gives no scene, any other gives the whole document as one, which
+          // whole_document_one_scene says where it happens (parse.ts). This line is true of both.
+          'start of a scene. Please confirm the format, or supply the script as .fdx ' +
           'or .fountain where the headings are labelled.',
         severity: 'warn',
       });
@@ -431,7 +503,8 @@ export function profileDocument(
     warn({
       code: 'no_header_style_detected',
       message:
-        'No header style survived profiling, so the whole document is returned as one scene. ' +
+        // Not the outcome, for the same reason as custom_style_no_recurrence above: true of no scene and of one.
+        'No header style survived profiling, so no line was read as the start of a scene. ' +
         `Candidates found: ${summary === '' ? 'none' : summary}. ` +
         `Gates run: ${gatesRun.join(', ') || 'none'}` +
         `${gateRejections.length === 0 ? '' : `; rejected ${gateRejections.join(', ')}`}.`,

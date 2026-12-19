@@ -1,0 +1,14 @@
+{
+  "id": "zr-punjabi-dialogue",
+  "kind": "Punjabi drama: English sluglines and action, Gurmukhi cues and dialogue",
+  "screenplay": true,
+  "formats": ["fountain","fdx","pdf","txt"],
+  "notes": "PHULKARI, four scenes in an invented Punjab haveli. English sluglines and action; cues and dialogue in the language's own script, which has no capitals, so only the margin says a line is a cue. The Fountain file forces each such cue with `@`, as the Fountain spec requires. The PDF sets lines in that script in a macOS face at the screenplay columns, everything else in Courier. The name pair was chosen so its vowel signs fall in the same places (see script-regional2.ts). NAME PAIR: ਜੀਤ (JEET) and ਜੋਤ (JOT), cousins. A two-word cue: ਬੀਬੀ ਕਰਤਾਰ (BIBI KARTAR). A Gurmukhi cue with a Latin extension: ਜੋਤ (O.S.).",
+  "scenes": [
+    {"heading":"INT. KARTAR'S HAVELI - COURTYARD - DAY","number":null,"speakers":["ਬੀਬੀ ਕਰਤਾਰ","ਜੀਤ","ਜੋਤ"],"omitted":false,"trap":"JEET and JOT in one scene: two people whose names differ only by a vowel sign."},
+    {"heading":"EXT. MUSTARD FIELDS - DAY","number":null,"speakers":["ਜੋਤ","ਜੀਤ"],"omitted":false},
+    {"heading":"INT. KARTAR'S HAVELI - COURTYARD - NIGHT","number":null,"speakers":["ਬੀਬੀ ਕਰਤਾਰ","ਜੀਤ"],"omitted":false},
+    {"heading":"INT. KARTAR'S HAVELI - COURTYARD - DAY","number":null,"speakers":["ਜੋਤ","ਜੀਤ","ਬੀਬੀ ਕਰਤਾਰ"],"omitted":false,"trap":"A Gurmukhi cue with a Latin extension: ਜੋਤ (O.S.)."}
+  ],
+  "characters": ["ਬੀਬੀ ਕਰਤਾਰ","ਜੀਤ","ਜੋਤ"]
+}

@@ -1,0 +1,18 @@
+{
+  "id": "j2-indian-short-a4-consistent",
+  "kind": "short film, A4, typed in Word by an Indian writer (consistent numbering)",
+  "screenplay": true,
+  "formats": ["pdf","txt"],
+  "notes": "The j-indian-short-a4 film, word for word, by a writer who numbers CONSISTENTLY: every heading is typed `SCENE n – INT./EXT. PLACE – TIME` on one line (the hybrid form). Same A4 page, same Word footer `Page N of M`, same en dashes (written in truth exactly as printed), same cues, same Hinglish. It exists to separate j's two questions: j asks whether mixed numbering habits survive; j2 asks whether the film is read once numbering is uniform. Pagination differs slightly from j because the `SCENE 1` line above scene 1 is gone. A script.docx is also present: the same rows and page breaks as script.txt, written by textutil from RTF. The parser does not read .docx: the API converts a Word file to plain text before parsing (apps/api/src/docx-script.ts), so the checker, which calls the parser directly, does not list it; apps/api/test/docx-script.test.ts compares its parse with script.txt's.",
+  "scenes": [
+    {"heading":"INT. SHARMA NIWAS – MEENU KA KAMRA – MORNING","number":"1","speakers":["MEENU","BAUJI"],"omitted":false,"trap":"Heading typed `SCENE 1 – INT. SHARMA NIWAS – MEENU KA KAMRA – MORNING` — the consistent hybrid form."},
+    {"heading":"EXT. GALI NO. 4, KAROL NAGAR – MORNING","number":"2","speakers":["KAMLA MAUSI","MEENU"],"omitted":false,"trap":"Heading typed `SCENE 2 – EXT. GALI NO. 4, KAROL NAGAR – MORNING` — the consistent hybrid form."},
+    {"heading":"INT. AUTO RICKSHAW (MOVING) – DAY","number":"3","speakers":["MEENU","AUTOWALA"],"omitted":false,"trap":"Heading typed `SCENE 3 – INT. AUTO RICKSHAW (MOVING) – DAY` — the consistent hybrid form."},
+    {"heading":"INT. CALL CENTRE – TRAINING ROOM – DAY","number":"4","speakers":["AHUJA SIR","MEENU"],"omitted":false,"trap":"Heading typed `SCENE 4 – INT. CALL CENTRE – TRAINING ROOM – DAY` — the consistent hybrid form."},
+    {"heading":"EXT. CHAI KI TAPRI, OFFICE KE BAAHAR – DAY/NIGHT","number":"5","speakers":["MEENU","BAUJI"],"omitted":false,"trap":"Heading typed `SCENE 5 – EXT. CHAI KI TAPRI, OFFICE KE BAAHAR – DAY/NIGHT` — the consistent hybrid form."},
+    {"heading":"INT. SHARMA NIWAS – ANGAN – NIGHT","number":"6","speakers":["PAPPU","MEENU","BAUJI"],"omitted":false,"trap":"Heading typed `SCENE 6 – INT. SHARMA NIWAS – ANGAN – NIGHT` — the consistent hybrid form."},
+    {"heading":"INT. SHARMA NIWAS – BAUJI KI PURANI DUKAAN – CONTINUOUS","number":"7","speakers":["BAUJI","MEENU"],"omitted":false,"trap":"Heading typed `SCENE 7 – INT. SHARMA NIWAS – BAUJI KI PURANI DUKAAN – CONTINUOUS` — the consistent hybrid form."},
+    {"heading":"EXT. CHHAT (TERRACE) – EARLY MORNING","number":"8","speakers":["MEENU","BAUJI"],"omitted":false,"trap":"Heading typed `SCENE 8 – EXT. CHHAT (TERRACE) – EARLY MORNING` — the consistent hybrid form."}
+  ],
+  "characters": ["MEENU","BAUJI","KAMLA MAUSI","AUTOWALA","AHUJA SIR","PAPPU"]
+}

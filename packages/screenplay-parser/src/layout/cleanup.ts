@@ -196,13 +196,56 @@ export function markPageFurniture(
 
   for (const [page, pageLines] of pages) {
     const edge = Math.max(1, Math.ceil(pageLines.length * EDGE_SHARE));
-    pageLines.forEach((line, i) => {
+    const repeatsAt = (i: number): boolean => {
+      const line = pageLines[i];
+      if (!line) return false;
       const atEdge = i < edge || i >= pageLines.length - edge;
       const slot = i < edge ? `top${i}` : `bot${i - (pageLines.length - edge)}`;
       const lookup = isDisabled('cleanup:repetition-slot')
         ? repetitionKey(line.text)
         : `${slot}|${repetitionKey(line.text)}`;
-      if (atEdge && repeating.has(lookup)) {
+      return atEdge && repeating.has(lookup);
+    };
+    const furnitureByContent = (line: ClassifiedLine): boolean =>
+      (!isDisabled('cleanup:page-numbers') && isPageNumberLine(line)) ||
+      RE_CONTINUED_HEAD.test(line.text);
+
+    // FURNITURE SITS BETWEEN THE TEXT BLOCK AND THE EDGE OF THE PAPER. A header
+    // is printed above the first line of the text block and a footer below the
+    // last, so NOTHING THE AUTHOR WROTE lies between a furniture line and its
+    // page edge. A repeated line is therefore furniture only if every line
+    // between it and the edge is furniture too — walked inward from each edge,
+    // stopping at the first line that is not.
+    //
+    // A character cue recurs by design, and on a dialogue-heavy word-processor
+    // page the last speech lands in the same slot above the `Page N of M`
+    // footer again and again. Keyed on (text, slot) alone, one name in `bot0`
+    // on two pages of five met the share and was deleted; the line under it
+    // then went to whoever spoke before. Its speech, sitting between it and
+    // the footer, is what puts it inside the text block.
+    const edgeFurniture = new Set<number>();
+    const walk = (from: number, step: 1 | -1): void => {
+      for (let n = 0, i = from; n < edge && i >= 0 && i < pageLines.length; n += 1, i += step) {
+        const line = pageLines[i];
+        if (!line) break;
+        if (repeatsAt(i)) {
+          edgeFurniture.add(i);
+          continue;
+        }
+        if (!furnitureByContent(line)) break;
+      }
+    };
+    if (isDisabled('cleanup:edge-walk')) {
+      pageLines.forEach((_, i) => {
+        if (repeatsAt(i)) edgeFurniture.add(i);
+      });
+    } else {
+      walk(0, 1);
+      walk(pageLines.length - 1, -1);
+    }
+
+    pageLines.forEach((line, i) => {
+      if (edgeFurniture.has(i)) {
         markFurniture(line, `repeats-at-page-edge(page ${page})`);
         return;
       }

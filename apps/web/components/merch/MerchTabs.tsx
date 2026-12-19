@@ -14,7 +14,8 @@ import { W } from '../site/Words';
 import type { StudioIconName } from '../../lib/studio-icons';
 
 export type MerchTab = 'shop' | 'selected' | 'library' | 'plan';
-/* Each tab's name is a text of the Movie Merchandise page (Live editing); off that page it is drawn as written. */
+/* Each tab's name is a text of the Movie Merchandise page (Live editing); its other tabs' pages read the words it published
+   (components/site/PublishedWords.tsx), so a tab is named the same on all four. */
 const TABS: readonly { key: MerchTab; label: React.ReactElement; href: string; icon: StudioIconName }[] = [
   { key: 'shop', label: <W s="merchandise.tabs">Shop designs</W>, href: '/merchandise/shop', icon: 'tag' },
   { key: 'selected', label: <W s="merchandise.tabs">My selected movie merchandise</W>, href: '/merchandise/selected', icon: 'star' },

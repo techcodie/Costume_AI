@@ -23,7 +23,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Fragment } from 'react';
 
-import { sceneOriginLabel, utcDateTime } from '../../../../lib/format';
+import { OUR_COUNT_MARK, numbersAnyScene, paperSceneNumber, sceneOriginLabel, utcDateTime } from '../../../../lib/format';
 import { apiFetch, readSession, unreadable } from '../../../../lib/proxy';
 import { approx } from '../../../../lib/money';
 import type { BudgetResponse } from '../../../../lib/api';
@@ -120,27 +120,33 @@ function Back({ scriptId }: { scriptId: string | null }): React.ReactElement {
  * means the production's own number.
  */
 function SceneIdentifier(
-  { identifier, from }: { identifier: string; from: 'printed' | 'position' },
+  { identifier, from, numbered }: {
+    identifier: string;
+    from: 'printed' | 'position';
+    /** Does this breakdown print a number for any scene? (`paperSceneNumber`) */
+    numbered: boolean;
+  },
 ): React.ReactElement {
+  const paper = paperSceneNumber({ identifier, identifierFrom: from }, numbered);
   return (
     <>
-      {identifier}
-      {from === 'position' ? (
-        <span className="bd__from" data-testid="scene-sheet-position">(our count)</span>
+      {paper.text}
+      {paper.mark !== null ? (
+        <span className="bd__from" data-testid="scene-sheet-position">{paper.mark}</span>
       ) : null}
     </>
   );
 }
 
 /** Where the costume begins, or that it begins here. */
-function FirstWorn({ costume }: { costume: ExportCostume }): React.ReactElement {
+function FirstWorn({ costume, numbered }: { costume: ExportCostume; numbered: boolean }): React.ReactElement {
   if (costume.isFirstScene) {
     return <span className="bd__from" data-testid="scene-sheet-starts-here">starts in this scene</span>;
   }
   return (
     <span className="bd__continues" data-testid="scene-sheet-continues">
       first worn in scene{' '}
-      <SceneIdentifier identifier={costume.firstSceneIdentifier} from={costume.firstSceneFrom} />
+      <SceneIdentifier identifier={costume.firstSceneIdentifier} from={costume.firstSceneFrom} numbered={numbered} />
     </span>
   );
 }
@@ -252,7 +258,7 @@ function SceneIndex({ data }: { data: BreakdownExport }): React.ReactElement {
               data-testid="scene-sheet-index-link"
               data-scene={s.key}
             >
-              <SceneIdentifier identifier={s.identifier} from={s.identifierFrom} /> · {s.slug}
+              <SceneIdentifier identifier={s.identifier} from={s.identifierFrom} numbered={numbersAnyScene(data.scenes)} /> · {s.slug}
             </Link>
           </li>
         ))}
@@ -296,7 +302,7 @@ function Sheet(
         <SamplePrintNote demo={demoOrg} />
         <h1 className="print-sheet__title" data-testid="scene-sheet-title" data-scene={scene.key}>
           Scene Costume Sheet — scene{' '}
-          <SceneIdentifier identifier={scene.identifier} from={scene.identifierFrom} />
+          <SceneIdentifier identifier={scene.identifier} from={scene.identifierFrom} numbered={numbersAnyScene(data.scenes)} />
         </h1>
 
         <dl className="print-sheet__meta">
@@ -330,7 +336,7 @@ function Sheet(
           <dt>Page</dt>
           <dd>
             {scene.printedPageStart ?? scene.pageStart}
-            {scene.pageFrom === 'physical' ? <span className="bd__from">(our count)</span> : null}
+            {scene.pageFrom === 'physical' ? <span className="bd__from">{OUR_COUNT_MARK}</span> : null}
             <span className="bd__from">
               {eighthsLabel(scene.eighths)}{scene.eighthsSource === 'estimated' ? ', estimated' : ''}
             </span>
@@ -414,7 +420,7 @@ function Sheet(
                 <th scope="row" className="bd__character">{costume.character}</th>
                 <td>
                   <span className="bd__ordinal">costume {costume.ordinal} of {costume.ofTotal}</span>{' '}
-                  <FirstWorn costume={costume} />
+                  <FirstWorn costume={costume} numbered={numbersAnyScene(data.scenes)} />
                   {costume.question !== null ? (
                     <span className="bd__ask" data-testid="scene-sheet-spans-day">
                       worn from day {costume.question.fromDay} to day {costume.question.toDay} — check

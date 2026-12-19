@@ -322,6 +322,15 @@
    give the h1 the look the span it replaced already had. They have no specificity, so every rule of his that sizes
    `.sv-sp-title` still wins. */
 :where(h1.sv-sp-title) { margin: 0; font-size: inherit; font-weight: inherit; }
+/* EVERY PAGE'S TITLE WRAPS ON A PHONE (the no-break survey, 19 December 2026). His head line keeps the title on one
+   line (`white-space: nowrap` in his .sv-msup and its siblings), and on a record's page the title is the record's own
+   name: at 390px a long one ran under the frame's sideways clip, cut off with no way to scroll to it. Four pages had
+   been patched one at a time (studio-s7-customize.css, studio-s7-proposal.css, studio-s7-ops.css and notes.css); this
+   is their rule for every page, without their smaller type. A title that fits is drawn as before, and wider screens
+   keep his one line. */
+@media (max-width: 760px) {
+  .sv-root .sv-sp-head .sv-sp-title { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+}
 .pageshell__svhead .pageshell__research:not([style*="contents"]) { margin-left: auto !important; }
 .pageshell__svhead .pageshell__research:not([style*="contents"]) ~ .sv-gd-t { margin-left: 0; }
 /* preview36's second heading (components/SectionHead.tsx) under his head line: the head already names the page, so
@@ -338,6 +347,10 @@
    page (the UI sweep, 9 December 2026). Each stays whole, and whatever does not fit moves to a second line. */
 .sv-sb .sv-brand .sv-bwho { flex-wrap: wrap; row-gap: 5px; }
 .sv-sb .sv-brand .sv-bwho > * { white-space: nowrap; }
+/* THE SIDE MENU'S NAME LINE (the no-break survey, 19 December 2026): "{name}'s workspace" is one block, and a long
+   name with no space in it (an email address used as a name) had nowhere to break, so it ran out of the side menu.
+   It breaks where it must; a name that fits is drawn exactly as before. */
+.sv-sb .sv-brand .sv-bn { overflow-wrap: anywhere; }
 
 /* ── A ROW THAT SCROLLS SIDEWAYS MUST SHOW THAT IT DOES (the UI audit, 11 December 2026). ──
    A Mac hides a scrollbar until the row is scrolled, so a strip of 60 scene cards, a wide table or a row of tabs simply
@@ -366,3 +379,17 @@
 [data-testid="s7-inv-grid"]::-webkit-scrollbar-track, .tsend__scroll::-webkit-scrollbar-track, .prj__carousel::-webkit-scrollbar-track,
 .sv-cmp .sv-cm-sc::-webkit-scrollbar-track, .cms-tw::-webkit-scrollbar-track, .phx__table-wrap::-webkit-scrollbar-track,
 .hb-sc::-webkit-scrollbar-track, .sv-mrow .sv-cl::-webkit-scrollbar-track { background: rgba(60, 44, 24, .07); border-radius: 10px; }
+
+/*
+ * ON A PHONE his "Ask Costume AI" pill is about 245px of a 390px window and
+ * stands over the page's own words. There it is its round button alone. Its
+ * words stay in the button, hidden from sight only, so its accessible name is
+ * unchanged.
+ */
+@media (max-width: 767px) {
+  .sv-clau { padding: 7px; gap: 0; }
+  .sv-clau > span:last-child {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+}

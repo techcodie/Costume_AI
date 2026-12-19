@@ -1,0 +1,237 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<FinalDraft DocumentType="Script" Template="No" Version="5">
+
+  <Content>
+
+    <Paragraph Type="Action">
+      <Text>COLD OPEN</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>SCENE A</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. SHARMA FLAT - LIVING ROOM - MORNING (DAY 1)</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>(MEERA, RAVI, DADI)</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>MEERA (34), IN A HOT-PINK VELOUR TRACKSUIT AND A FACE MASK THE COLOUR OF CLAY, IRONS A BRIDAL LEHENGA ON THE DINING TABLE. RAVI (36), IN A HALF-BUTTONED OFFICE SHIRT, TIE ROUND HIS NECK LIKE A SCARF, HUNTS UNDER THE SOFA CUSHIONS.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>RAVI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Have you seen my other shoe?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MEERA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Have you seen the WEDDING that is in four days?</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>DADI (78) ENTERS FROM THE BEDROOM IN A WHITE COTTON SAREE, CARDIGAN, AND RAVI'S OTHER SHOE ON HER LEFT FOOT.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>DADI</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(regally)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>It fits me better.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>BIG LAUGH. MEERA TAKES A PHOTO.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>ACT ONE</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>SCENE B</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. SHARMA FLAT - KITCHEN - CONTINUOUS (DAY 1)</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>(MEERA, RAVI, DADI)</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A TINY KITCHEN. THE LEHENGA NOW HANGS FROM THE CABINET DOOR IN A DRY-CLEANING BAG. MEERA, MASK STILL ON, CHOPS ONIONS. RAVI WEARS BOTH SHOES NOW, MISMATCHED.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>RAVI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Why is the lehenga in the kitchen?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MEERA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Because the living room has your mother in it, and your mother has opinions about sequins.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>DADI</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(from off)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>I heard that.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MEERA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>You were meant to.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>RAVI LIFTS THE BAG TO LOOK. A SEQUIN DROPS OFF. THEN ANOTHER. THEN SEVERAL.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>RAVI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Is it supposed to do that?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MEERA</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(a terrible calm)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>No, Ravi. It is not supposed to do that. It is supposed to stay on the lehenga, on my sister, at her wedding, in four days, in front of four hundred people and a drone.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>SCENE C</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. STITCH IN TIME PAMIBOVI - DAY (DAY 1)</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>(MEERA, BUNTY)</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A CRAMPED PAMIBOVI OF MANNEQUINS IN HALF-FINISHED BLOUSES. BUNTY (50), THE TAILOR, IN A SHINY PRINTED SHIRT, GOLD CHAIN AND READING GLASSES ON A CORD, INSPECTS THE LEHENGA UNDER A DESK LAMP.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>BUNTY</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Who sewed these sequins? A pigeon?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MEERA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>You did, Bunty-ji.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>BUNTY</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(without a pause)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>A very talented pigeon.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>MEERA STARES. BUNTY THREADS A NEEDLE IN ONE MOVE.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>BUNTY</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Four days. I need three.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>SCENE D</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. SHARMA FLAT - LIVING ROOM - NIGHT (NIGHT 1)</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>(MEERA, RAVI, DADI)</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>THE LEHENGA IS BACK, ON A MANNEQUIN IN THE MIDDLE OF THE ROOM, SPARKLING. DADI SITS IN FRONT OF IT IN HER NIGHTIE AND A MONKEY CAP, WATCHING IT LIKE TELEVISION.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>DADI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>In my day the bride sewed her own.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>RAVI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>In your day the bride was fourteen, Ma.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>DADI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Fifteen. I was tall for my age.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>MEERA ENTERS IN A BATHROBE WITH A TOWEL TURBAN. SHE STOPS DEAD.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MEERA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Why is it facing the window?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>DADI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>So the neighbours can see.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>END OF ACT ONE</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>TAG</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>SCENE E</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. SHARMA FLAT - BALCONY - NIGHT (NIGHT 1)</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>(MEERA, RAVI)</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A BALCONY CRAMMED WITH POTTED PLANTS AND A DRYING RACK. MEERA AND RAVI SIT ON PLASTIC CHAIRS IN THEIR NIGHT CLOTHES, SHARING A PACKET OF BISCUITS. ACROSS THE ROAD, A NEIGHBOUR'S WINDOW GLOWS WITH THE REFLECTED SPARKLE OF THE LEHENGA.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>RAVI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>It does look nice.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MEERA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>It looks like a disco ball got married.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>RAVI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>That is what I said. Nice.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>END OF EPISODE</Text>
+    </Paragraph>
+
+  </Content>
+
+</FinalDraft>

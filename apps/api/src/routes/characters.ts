@@ -23,6 +23,7 @@ import {
   SHARED_COLUMNS, profileColumns, readFacts, readNumbers, readText, sharedFieldsOf, type SharedRow,
 } from '../body/measurement-columns.js';
 import { recordActivity } from '../activity.js';
+import { breakdownKeyOf } from '../breakdown/keys.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -194,10 +195,24 @@ export function registerCharacters(app: FastifyInstance, orgRoute: OrgRouteWrapp
        * Where this character appears, with the presence flag from the join
        * row. A (V.O.) appearance needs no costume, and the editor has to be
        * able to say so when a scene is picked.
+       *
+       * The fingerprint rides along so each appearance can carry the SAME
+       * derived key a costume stores (`sceneKey` below). Without it the editor
+       * could only offer row uuids, and a saved costume, whose `sceneId` is
+       * that key, matched none of them.
+       */
+      /*
+       * `script_numbers_scenes`: does the appearance's SCRIPT print a number
+       * for any scene — over every scene of that script, because these rows
+       * are a subset of it and can all be unnumbered in a numbered script
+       * (the web's sceneLabel then says "no number" rather than our count).
        */
       tx<AppearanceRow[]>`
-        select s.id, s.display_number, s.slug, s.script_id, s.scene_index,
-               sc.speaking, sc.physically_present
+        select s.id, s.fingerprint, s.display_number, s.slug, s.script_id, s.scene_index,
+               sc.speaking, sc.physically_present,
+               exists (select 1 from scenes n
+                        where n.script_id = s.script_id
+                          and n.display_number is not null and n.display_number <> '') as script_numbers_scenes
         from scene_characters sc
         join scenes s on s.id = sc.scene_id
         where sc.character_id = ${characterId}::uuid
@@ -213,12 +228,17 @@ export function registerCharacters(app: FastifyInstance, orgRoute: OrgRouteWrapp
       costumes: costumes.map(toCostumeSummary),
       appearances: appearances.map((a) => ({
         sceneId: a.id,
+        /* The scene's identity as a costume stores it (0075): `p:<fingerprint>`,
+           from the one function that spells it. Added beside `sceneId`, which
+           is unchanged, so every existing reader keeps working. */
+        sceneKey: breakdownKeyOf({ id: a.id, fingerprint: a.fingerprint }),
         scriptId: a.script_id,
         index: a.scene_index,
         displayNumber: a.display_number,
         slug: a.slug,
         speaking: a.speaking,
         physicallyPresent: a.physically_present,
+        scriptNumbersScenes: a.script_numbers_scenes,
       })),
     };
   }));
@@ -356,12 +376,14 @@ export interface CostumeListRow {
 
 interface AppearanceRow {
   id: string;
+  fingerprint: string;
   script_id: string;
   scene_index: number;
   display_number: string | null;
   slug: string;
   speaking: boolean;
   physically_present: boolean;
+  script_numbers_scenes: boolean;
 }
 
 export function toCostumeSummary(row: CostumeListRow) {

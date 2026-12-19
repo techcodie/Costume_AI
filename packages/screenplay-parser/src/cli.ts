@@ -13,6 +13,7 @@
  *      answer is usually two lines above the one you asked about.
  */
 
+import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -21,7 +22,7 @@ import { ParseError } from './errors.js';
 import { RULES } from './rules/registry.js';
 import { explainLine, marginBucket, neighbourhood, sceneAtLine } from './explain.js';
 import { buildRedactor, noRedaction, type Redactor } from './redact.js';
-import type { ClassifiedLine, HeaderStyle, ParseResult, Scene } from './types.js';
+import type { ClassifiedLine, ElementType, HeaderStyle, ParseResult, Scene } from './types.js';
 
 const STYLES: HeaderStyle[] = ['intext', 'numbered', 'scene_keyword', 'custom', 'none'];
 
@@ -72,7 +73,9 @@ DIAGNOSTICS
   --redact             destroy content, keep structure. Every token a rule
                        inspects and all geometry survive; everything else
                        becomes X/x of the same length and character cues
-                       become CHARACTER_1..n. Use it on anything under NDA
+                       become CHARACTER_1..n. Use it on anything under NDA.
+                       Holds for every output, --json included, and for the
+                       file's name, which is printed as (redacted)
   --batch <dir>        parse every script in a directory, one row each
 
 BEHAVIOUR
@@ -177,7 +180,29 @@ function eighths(s: Scene): string {
 // Views
 // ---------------------------------------------------------------------------
 
-function renderStats(r: ParseResult, file: string): string {
+/**
+ * The name a file is printed under. Under --redact it is not printed at all:
+ * a script's file name is usually its title, which is as much the script as
+ * any line in it.
+ */
+function fileLabel(file: string, redacted: boolean): string {
+  return redacted ? `(redacted) ${path.extname(file)}` : path.basename(file);
+}
+
+/**
+ * An error that is not the parser's, as the CLI prints it. A file system
+ * error's message names the path it failed on, and a path ends in the file's
+ * name, so under --redact only its code is printed (ENOENT, EACCES). A
+ * ParseError's message is the parser's own and carries counts, not content.
+ */
+function errorText(error: unknown, redacted: boolean): string {
+  if (error instanceof ParseError) return `${error.code}: ${error.message}`;
+  if (!redacted) return error instanceof Error ? error.message : String(error);
+  const code = error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : 'error';
+  return `${code} (the message is withheld under --redact: it names the path)`;
+}
+
+function renderStats(r: ParseResult, file: string, red: Redactor, redacted: boolean): string {
   const counts = r.stats.classifiedCounts as Record<string, number>;
   const byType = Object.entries(counts)
     .filter(([, n]) => n > 0)
@@ -185,13 +210,15 @@ function renderStats(r: ParseResult, file: string): string {
     .map(([t, n]) => `${t} ${n}`)
     .join(', ');
   const out = [
-    rule(path.basename(file)),
+    rule(fileLabel(file, redacted)),
     table([
       ['format', r.sourceFormat],
       ['header style', `${r.profile.style}  (confidence ${r.profile.confidence.toFixed(2)})`],
       ['scenes', String(r.scenes.length)],
       ['pages', `${r.pageCount}${r.truncated ? ' (TRUNCATED)' : ''}`],
       ['characters', String(r.characters.length)],
+      // A count, so it survives --redact: a silent scene, or a cast lost.
+      ['scenes with no speaker', String(r.scenes.filter((s) => !s.characters.some((c) => c.speaking)).length)],
       ['lines', `${r.stats.lineCount}  (${byType})`],
       ['scene numbers', r.profile.hasSceneNumbers ? 'yes' : 'no'],
       ['shooting script', r.profile.isShootingScript ? 'yes' : 'no'],
@@ -200,19 +227,91 @@ function renderStats(r: ParseResult, file: string): string {
     ]),
   ];
   if (r.warnings.length > 0) {
-    out.push('', `warnings (${r.warnings.length}):`, renderWarnings(r));
+    out.push('', `warnings (${r.warnings.length}):`, renderWarnings(r, red));
   }
   return out.join('\n');
 }
 
-function renderWarnings(r: ParseResult): string {
+/**
+ * A warning quotes what it is about — `Scene "<heading>" is marked LATER ...` —
+ * and quotes are where generated text carries content (see Redactor.quoted),
+ * so the message goes through the redactor like every other view's text.
+ */
+function renderWarnings(r: ParseResult, red: Redactor): string {
   if (r.warnings.length === 0) return '  (none)';
   return r.warnings
     .map((w) => {
       const where = w.lineIndex === undefined ? '' : ` [line ${w.lineIndex}]`;
-      return `  ${w.severity.toUpperCase().padEnd(5)} ${w.code}${where}\n        ${w.message}`;
+      return `  ${w.severity.toUpperCase().padEnd(5)} ${w.code}${where}\n        ${red.quoted(w.message)}`;
     })
     .join('\n');
+}
+
+/**
+ * Keys whose string values the PARSER writes from its own closed vocabulary —
+ * an element type, a format, a warning code, a rule id — and never from the
+ * document. Under --redact --json these are the ONLY strings kept as they are.
+ */
+const JSON_VOCABULARY_KEYS = new Set([
+  'type', 'declaredType', 'sourceFormat', 'severity', 'code', 'style', 'by', 'run',
+  'column', 'dualGroupId', 'eighthsSource', 'parserVersion', 'sourceHash',
+  'detectedLanguageHints', 'ruleId', 'declaredRuleId', 'kind',
+]);
+
+/**
+ * `label` is two fields with one name. A margin bucket's label is one of these
+ * and is kept; a revision's label is its header text as printed (in a Final
+ * Draft file, the Name the writer gave the revision set) and is content. So
+ * the VALUE decides, against the closed set, not the key.
+ */
+const MARGIN_LABELS: ReadonlySet<string> = new Set<ElementType | 'mixed' | 'heading'>([
+  'slugline', 'action', 'character', 'super', 'dialogue', 'parenthetical', 'transition',
+  'shot', 'page_furniture', 'title_page', 'unknown', 'mixed', 'heading',
+]);
+
+/**
+ * Keys whose values are text the parser GENERATES about the document. They
+ * carry document content only inside double quotes — the convention
+ * Redactor.quoted relies on for every other view — so only the quoted spans
+ * are redacted and the explanation around them survives.
+ */
+const JSON_GENERATED_KEYS = new Set(['reason', 'message']);
+
+/** A key the schema could have written: `normalizedText`, `scene_heading`. */
+const RE_SCHEMA_KEY = /^[a-z][A-Za-z0-9_]*$/;
+
+/**
+ * --json under --redact. DENY BY DEFAULT: every string anywhere in the result
+ * is content and goes through the redactor, unless its key is one of the two
+ * short lists above. So a field added to ParseResult later is redacted
+ * without anybody remembering to list it; forgetting costs a readable value,
+ * never a leak. Numbers and booleans are geometry and structure and are kept,
+ * as every other redacted view keeps them. A key that is not shaped like a
+ * schema key is redacted too, in case a record is ever keyed by content.
+ *
+ * Why redact rather than refuse the combination: the redactor works on any
+ * string (it is how --classify and --dump-lines print every line), and with
+ * deny-by-default the soundness argument does not depend on knowing every
+ * field — which is exactly the knowledge that went stale when --json was
+ * written without it.
+ */
+export function redactJson(value: unknown, red: Redactor, key: string | null = null): unknown {
+  if (typeof value === 'string') {
+    if (key === 'label') return MARGIN_LABELS.has(value) ? value : red.text(value);
+    if (key !== null && JSON_VOCABULARY_KEYS.has(key)) return value;
+    if (key !== null && JSON_GENERATED_KEYS.has(key)) return red.quoted(value);
+    return red.text(value);
+  }
+  // An array's elements are values OF its key: `cues`, `extensions`, `run`.
+  if (Array.isArray(value)) return value.map((item: unknown) => redactJson(item, red, key));
+  if (value !== null && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      out[RE_SCHEMA_KEY.test(k) ? k : red.text(k)] = redactJson(v, red, k);
+    }
+    return out;
+  }
+  return value;
 }
 
 function renderScenes(r: ParseResult, red: Redactor): string {
@@ -227,7 +326,9 @@ function renderScenes(r: ParseResult, red: Redactor): string {
           : `${s.printedPageStart ?? '?'}-${s.printedPageEnd ?? '?'}`;
     rows.push([
       String(s.index),
-      s.displayNumber ?? '-',
+      // A printed scene number is usually a number, which --redact keeps; one
+      // that is not (a word, a code) is document text like any other.
+      s.displayNumber === null ? '-' : red.text(s.displayNumber),
       truncate(red.text(s.slug), 44) + (s.revisionMarked ? ' *' : ''),
       pageRange(s),
       printed,
@@ -259,7 +360,12 @@ function renderProfile(r: ParseResult): string {
       ['RULE', 'PRIO', 'STYLE', 'DESCRIPTION'],
       ...[...RULES]
         .sort((a, b) => b.priority - a.priority)
-        .map((x) => [x.id, String(x.priority), x.alwaysRuns === true ? 'ANY' : x.style, truncate(x.description, 60)]),
+        .map((x) => [
+          x.id,
+          String(x.priority),
+          x.alwaysRuns === true ? 'ANY' : x.runsUnder !== undefined ? x.runsUnder.join('+') : x.style,
+          truncate(x.description, 60),
+        ]),
     ]),
   ];
   const m = p.margins;
@@ -367,10 +473,10 @@ function renderExplain(r: ParseResult, n: number, red: Redactor): string {
     table([
       ['slug', red.text(scene.slug)],
       ['boundary rule', scene.boundaryRuleId],
-      ['scene number', scene.displayNumber ?? '(none printed)'],
+      ['scene number', scene.displayNumber === null ? '(none printed)' : red.text(scene.displayNumber)],
       ['int/ext', scene.intExt ?? '-'],
       ['location', red.text(scene.locationParts.join(' - ')) || '-'],
-      ['time of day', `${scene.timeOfDay ?? '-'}${scene.timeOfDayInherited ? `  (inherited; printed "${scene.timeOfDayRaw ?? '?'}")` : ''}`],
+      ['time of day', `${scene.timeOfDay ?? '-'}${scene.timeOfDayInherited ? `  (inherited; printed "${red.text(scene.timeOfDayRaw ?? '?')}")` : ''}`],
       ['kind', scene.sceneKind],
       ['pages', `${pageRange(scene)}   printed ${scene.printedPageStart ?? '-'}..${scene.printedPageEnd ?? '-'}`],
       ['length', `${eighths(scene)}   (${scene.eighthsSource})`],
@@ -442,7 +548,7 @@ function renderWhy(r: ParseResult, index: number, red: Redactor): string {
     return [
       `no line ${index}. The document has ${r.lines.length} line(s), numbered 0..${r.lines.length - 1}.`,
       removed
-        ? `\nNOTE: ${removed.message}\nText removed before line reconstruction never becomes a line, so it has no index here.`
+        ? `\nNOTE: ${red.quoted(removed.message)}\nText removed before line reconstruction never becomes a line, so it has no index here.`
         : '',
     ].join('');
   }
@@ -542,7 +648,7 @@ export function renderReport(
     body,
     '',
     rule('warnings'),
-    renderWarnings(r),
+    renderWarnings(r, red),
     '=== end report ===',
     '```',
   ].join('\n');
@@ -580,12 +686,13 @@ async function runBatch(dir: string, options: Options): Promise<number> {
   try {
     entries = (await readdir(dir)).sort();
   } catch (error) {
-    process.stderr.write(`cannot read ${dir}: ${error instanceof Error ? error.message : String(error)}\n`);
+    const where = options.redact ? '(redacted directory)' : dir;
+    process.stderr.write(`cannot read ${where}: ${errorText(error, options.redact)}\n`);
     return 1;
   }
   const files = entries.filter((f) => SCRIPT_EXTENSIONS.has(path.extname(f).toLowerCase()));
   if (files.length === 0) {
-    process.stdout.write(`${dir}: no .pdf / .fdx / .fountain / .txt files\n`);
+    process.stdout.write(`${options.redact ? '(redacted directory)' : dir}: no .pdf / .fdx / .fountain / .txt files\n`);
     return 0;
   }
 
@@ -595,10 +702,17 @@ async function runBatch(dir: string, options: Options): Promise<number> {
   let totalPages = 0;
   let totalMs = 0;
 
-  for (const file of files) {
-    const full = path.join(dir, file);
+  for (const name of files) {
+    const full = path.join(dir, name);
+    // Under --redact a row is named by its bytes, never by its file name: the
+    // name is usually the title. A hash is an identity that survives sorting
+    // and says nothing about the script.
+    let file = options.redact ? `(redacted) ${path.extname(name)}` : name;
     try {
       const bytes = await readFile(full);
+      if (options.redact) {
+        file = `(redacted ${createHash('sha256').update(bytes).digest('hex').slice(0, 12)}) ${path.extname(name)}`;
+      }
       const r = await parseScreenplay(new Uint8Array(bytes), {
         ...(options.forceStyle === null ? {} : { forceHeaderStyle: options.forceStyle }),
         ...(options.password === null ? {} : { password: options.password }),
@@ -620,14 +734,7 @@ async function runBatch(dir: string, options: Options): Promise<number> {
       totalPages += r.pageCount;
       totalMs += r.stats.parseMs;
     } catch (error) {
-      failures.push([
-        file,
-        error instanceof ParseError
-          ? `${error.code}: ${error.message}`
-          : error instanceof Error
-            ? error.message
-            : String(error),
-      ]);
+      failures.push([file, errorText(error, options.redact)]);
     }
   }
 
@@ -699,10 +806,11 @@ export async function main(argv: string[]): Promise<number> {
         ...(options.password === null ? {} : { password: options.password }),
       });
     } catch (error) {
+      const label = fileLabel(file, options.redact);
       if (error instanceof ParseError) {
-        process.stderr.write(`${path.basename(file)}: ${error.code}\n  ${error.message}\n`);
+        process.stderr.write(`${label}: ${error.code}\n  ${error.message}\n`);
       } else {
-        process.stderr.write(`${path.basename(file)}: ${error instanceof Error ? error.message : String(error)}\n`);
+        process.stderr.write(`${label}: ${errorText(error, options.redact)}\n`);
       }
       exit = 1;
       continue;
@@ -710,20 +818,24 @@ export async function main(argv: string[]): Promise<number> {
 
     if (result.warnings.length > 0) sawWarning = true;
 
+    // Built before ANY output is written. --json used to return above this
+    // line and so printed the whole result in clear under --redact.
+    const red = options.redact ? buildRedactor(result) : noRedaction();
+
     if (options.warningsOnly) {
-      process.stdout.write(`${path.basename(file)}\n${renderWarnings(result)}\n`);
+      process.stdout.write(`${fileLabel(file, options.redact)}\n${renderWarnings(result, red)}\n`);
       continue;
     }
     if (options.json) {
       // diagnostics holds a Map, which JSON.stringify silently renders as {}.
       // Drop it rather than emit a field that looks empty but is not.
       const { diagnostics: _drop, ...rest } = result;
-      process.stdout.write(`${JSON.stringify(rest, null, 2)}\n`);
+      const out = options.redact ? redactJson(rest, red) : rest;
+      process.stdout.write(`${JSON.stringify(out, null, 2)}\n`);
       continue;
     }
-    const red = options.redact ? buildRedactor(result) : noRedaction();
     const parts: string[] = [];
-    if (options.stats) parts.push(renderStats(result, file));
+    if (options.stats) parts.push(renderStats(result, file, red, options.redact));
     if (options.profile) parts.push(renderProfile(result));
     if (options.scenes) parts.push(renderScenes(result, red));
     if (options.classify) parts.push(renderClassify(result, red));

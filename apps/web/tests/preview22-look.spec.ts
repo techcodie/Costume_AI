@@ -29,6 +29,13 @@ const PAGES: readonly (readonly [string, string])[] = [
   ['Students', '/students'],
 ];
 
+/**
+ * The two of the eight that draw their own head (`bare` on PageShell): the
+ * teacher's design is their header, so there is no `.pageshell__head` on them
+ * to hold to the one-primary rule. Said and counted, never passed.
+ */
+const OWN_HEAD: ReadonlySet<string> = new Set(['/scene', '/characters']);
+
 interface Offender { rule: string; text: string; cls: string }
 
 /**
@@ -154,12 +161,31 @@ test.describe("the approved design's look", () => {
 
   test('each page header has at most one primary button', async ({ page, context }) => {
     await withBreakdown(page, 'look-primary', context);
+    let checked = 0;
     for (const [name, route] of PAGES) {
       await page.goto(route);
       await expect(page.locator('h1'), `${name} rendered its title`).toBeVisible();
-      const primaries = await page.locator('.pageshell__head .button:not(.button--ghost):not(.button--danger)').count();
+      /*
+       * COUNT THE HEADER BEFORE COUNTING INSIDE IT. The count ran over
+       * `.pageshell__head .button`, and a page with no such header read 0 —
+       * inside the permitted range, so the rule passed on a header that was
+       * not there. A page that draws its own head is said to, and skipped.
+       */
+      const head = page.locator('.pageshell__head');
+      if (OWN_HEAD.has(route)) {
+        await expect(head, `${name} draws its own head, so it has no PageShell header`).toHaveCount(0);
+        continue;
+      }
+      await expect(head, `${name} has exactly one page header`).toHaveCount(1);
+      // The Close link is drawn with the header on every PageShell page, so the header's content is there.
+      await expect(head.getByTestId('page-close'), `${name}'s header rendered its content`).toBeVisible();
+      const primaries = await head.locator('.button:not(.button--ghost):not(.button--danger)').count();
       expect(primaries, `${name} has ${primaries} primary buttons in its header`).toBeLessThanOrEqual(1);
+      checked += 1;
     }
+    // Non-vacuity: every page with a PageShell header was held to the rule.
+    expect(checked, 'page headers checked').toBe(PAGES.length - OWN_HEAD.size);
+    console.log(`${checked} page headers checked; ${[...OWN_HEAD].join(' and ')} draw their own head and are not held to this rule`);
   });
 
   test('Home on a fresh org offers no tour, and its checklist is folded until Show steps', async ({ page, context }) => {

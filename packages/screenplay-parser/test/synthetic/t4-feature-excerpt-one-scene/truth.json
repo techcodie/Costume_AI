@@ -1,0 +1,11 @@
+{
+  "id": "t4-feature-excerpt-one-scene",
+  "kind": "feature excerpt: 1 scene including a long single take",
+  "screenplay": true,
+  "formats": ["fountain","fdx","pdf","txt"],
+  "notes": "One scene of t-feature-120-pages (gen-round2/script-t.ts), laid out from page 1 like it: the single take alone (INT. ROSHAN EMPORIUM - GRAND SALE - DAY). 1 scene on 8 pages, so 8.00 pages a scene on average; the scene is printed across 8 pages (a page two scenes share counts for both). Every scene opens with a normal slugline, and every one has speakers. Long scenes are what a sequence excerpt, a chamber piece or a dialogue-driven short is made of: a script with few scenes for its length is still a script, and each of its sluglines still starts a scene. The Fountain twin carries the feature's title page; the FDX, text and PDF do not. One scene sent on its own is the smallest excerpt there is, and src/layout/cleanup.ts records that users upload single scenes and excerpts constantly.",
+  "scenes": [
+    {"heading":"INT. ROSHAN EMPORIUM - GRAND SALE - DAY","number":null,"speakers":["AMRIT","BEENA","DOLLY","GOPI","HEMA","FIRDAUS","WAHEEDA"],"omitted":false,"trap":"A single-take scene running several pages: seven speakers, long speeches broken across pages."}
+  ],
+  "characters": ["AMRIT","BEENA","DOLLY","GOPI","HEMA","FIRDAUS","WAHEEDA"]
+}

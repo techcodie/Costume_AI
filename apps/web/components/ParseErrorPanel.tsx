@@ -40,8 +40,9 @@ const REMEDIES: Record<string, Remedy> = {
       'wrong scene list is worse for you than an honest refusal, because every costume brief ' +
       'and budget line downstream inherits the error.',
     reassure:
-      'A .fdx gives an exact breakdown — no heuristics at all. A PDF exported from the script ' +
-      'software, rather than scanned or printed-then-photographed, also works.',
+      'A .fdx gives an exact breakdown — no heuristics at all. A Word file (.docx), or a PDF ' +
+      'exported from the script software rather than scanned or printed-then-photographed, ' +
+      'also works.',
   },
 
   EMPTY_DOCUMENT: {
@@ -96,7 +97,7 @@ const REMEDIES: Record<string, Remedy> = {
 
   UNSUPPORTED_FORMAT: {
     headline: 'We cannot read this file type',
-    primary: 'Upload a .fdx, .fountain, .txt, or a text-layer PDF',
+    primary: 'Upload a .fdx, Word (.docx), text-layer PDF, .fountain or .txt file',
     detail:
       'Final Draft gives an exact breakdown and is always the best option if you have it.',
   },

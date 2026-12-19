@@ -134,6 +134,107 @@ const CLEANUP_MUTATIONS: Mutation[] = [
   },
 ];
 
+/**
+ * The mechanisms added on 2026-12-19 (headings, cues, extraction). Each was
+ * covered by vitest when it landed and by nothing here: corpus:mutate cannot
+ * measure a mechanism with no switch, so it was absent from the table rather
+ * than unguarded in it. Each id names the corpus fixture written to guard it.
+ */
+const DEC19_MUTATIONS: Mutation[] = [
+  {
+    id: 'scenekeyword:abbreviation',
+    label: 'scene keyword: SC / SC. / Sc. as well as SCENE',
+    expectation: 'a scene numbered `Sc. 2` or `SC 4.` is read as action and merges into the scene before',
+  },
+  {
+    id: 'scenekeyword:bare-above',
+    label: 'scene keyword: a bare SCENE n numbers the heading below it',
+    expectation: 'a number typed on the line above its heading is lost, or becomes a scene of its own',
+  },
+  {
+    id: 'gate:relative-carrying-intext',
+    label: 'profiling gate: a keyword heading carrying INT/EXT is not counted against intext',
+    expectation: 'a script that mixes how its numbers are typed has its keyword style rejected and comes back as one scene',
+  },
+  {
+    id: 'refuse:av-script',
+    label: 'refuse a two-column AV script by its VIDEO|AUDIO header row',
+    expectation: 'a commercial or documentary AV table is read as a screenplay and its column labels become cast',
+  },
+  {
+    id: 'refuse:stage-play',
+    label: 'refuse a stage play by inline speech and ACT/SCENE divisions',
+    expectation: 'a play is read as a screenplay and its title or divisions become cast',
+  },
+  {
+    id: 'classify:onscreen-keyword',
+    label: 'classify: a cue naming on-screen text (SUPER, TITLE CARD ...) is not a character',
+    expectation: 'SUPER and TITLE CARD join the cast, and the card under them is counted as a line',
+  },
+  {
+    id: 'classify:dual-own-column',
+    label: 'classify: a dual-dialogue cue\'s speech is looked for in its own column',
+    expectation: 'every left-hand dual speaker is demoted to on-screen text, and lost when they never speak single-column',
+  },
+  {
+    id: 'characters:joint-cue',
+    label: 'characters: a joint cue whose names each speak alone is credited to both',
+    expectation: '`A AND B` is a cast member of its own and A and B are missing from the scene',
+  },
+  {
+    id: 'text:dual-dialogue',
+    label: 'text: two speeches side by side in a plain-text export are dual dialogue',
+    expectation: 'both cues read as one line of action, and two speakers vanish',
+  },
+  {
+    id: 'cleanup:edge-walk',
+    label: 'furniture: a repeated edge line is furniture only with nothing authored between it and the edge',
+    expectation: 'a cue that lands in the slot above a repeating footer is deleted and its speech goes to the speaker before',
+  },
+  {
+    id: 'pdf:leading-submultiple',
+    label: 'pdf: leading is the smallest gap a page sets lines at, not the commonest',
+    expectation: 'on a dialogue-heavy flush-left page every blank reads as none, and cues become capitalised action',
+  },
+  {
+    id: 'pdf:page-break-blanks',
+    label: 'pdf: blank rows across a page break are measured on a flush-left word-processor PDF',
+    expectation: 'a cue at the foot of a page is cut off from its speech, which goes to the speaker before',
+  },
+  {
+    id: 'fountain:lyric',
+    label: 'fountain: a ~ lyric under a cue is that character\'s dialogue',
+    expectation: 'a character who only sings has no lines and reads as not speaking',
+  },
+  {
+    id: 'fountain:dual-caret',
+    label: 'fountain: a trailing ^ on a cue is dual-dialogue markup, not part of the name',
+    expectation: '`VESNA ^` is a second character beside VESNA',
+  },
+  // Added after review, 2026-12-19. Each guarded by a corpus fixture added the
+  // same night; see test/corpus/CHANGELOG.md.
+  {
+    id: 'refuse:av-table-first',
+    label: 'refuse an AV script only when no screenplay heading stands above its header row',
+    expectation: 'a screenplay that quotes one VIDEO | AUDIO row is refused: no scenes and no cast',
+  },
+  {
+    id: 'classify:heading-not-cue',
+    label: 'classify: a heading line or a SCENE n line is never typed as a cue (content-only)',
+    expectation: 'a flush-left SCENE n above its heading becomes a cast member and the document one scene',
+  },
+  {
+    id: 'unnumbered:markers',
+    label: 'slug.unnumbered.v1: montages, INTERCUT / SPLIT SCREEN anywhere in a marker line, bracketed markers and labels',
+    expectation: 'montage shots and the far end of a trailing-INTERCUT call become unnumbered scenes',
+  },
+  {
+    id: 'gate:relative-inserted-intext',
+    label: 'profiling gate: an intext heading the wrapper reads as an inserted scene is not counted against it',
+    expectation: 'one unnumbered INT/EXT heading in a long numbered script wins the document with one boundary',
+  },
+];
+
 const GATE_MUTATIONS: Mutation[] = [
   {
     id: 'gate:relative',
@@ -160,6 +261,7 @@ export function allMutations(): Mutation[] {
       expectation: rule.description,
     })),
     ...CLEANUP_MUTATIONS,
+    ...DEC19_MUTATIONS,
     ...GATE_MUTATIONS,
   ];
 }

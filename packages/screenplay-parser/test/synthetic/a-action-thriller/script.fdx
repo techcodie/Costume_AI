@@ -1,0 +1,381 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
+<FinalDraft DocumentType="Script" Template="No" Version="5">
+  <Content>
+    <Paragraph Type="Action">
+      <Text>FADE IN:</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. VALDEMAR CONTAINER PORT - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>SUPER: &quot;PORT OF VALDEMAR. 03:12.&quot;</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Sodium lights, sleet coming in sideways off the water. Containers stacked six high, every one the same rust red.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>MARA VOSK (34) threads between them at a jog. Black wool peacoat over a charcoal roll-neck, cargo trousers tucked into scuffed steel-toe boots, a knitted watch cap pulled low. A canvas satchel across her back.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>She stops at a container stencilled 7741 and touches her ear.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MARA</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(whispering)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>I'm at the box. Seal's intact.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ELIAS (V.O.)</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(over the earpiece)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Then it hasn't been opened since it was loaded. Cut it.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MARA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>You said that about the last one.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>She pulls bolt cutters from the satchel. The seal snaps.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. CONTAINER 7741 - CONTINUOUS</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Dark. Mara's torch finds garment racks, dozens of them, swaying. Dress uniforms in plastic sleeves: bottle-green tunics, gold frogging, epaulettes heavy with bullion fringe.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MARA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>It's not guns. It's tailoring.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ELIAS (V.O.)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Describe them.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MARA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Ceremonial. Green wool, gold braid, a crest on every button. Somebody ordered a parade.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>She unzips a sleeve. Inside the collar, a woven label: an eagle over a wreath.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>INSERT - THE LABEL</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A serial number stitched in white thread: VR-0019.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>BACK TO SCENE</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Mara photographs the label with a phone in a rubberised case.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>LATER</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Twenty sleeves lie open on the floor. Mara has a notebook out, sleet melting off her shoulders onto the pages.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MARA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Forty-two tunics. All one size. All one regiment that doesn't exist yet.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A metal BANG on the container wall. She kills the torch.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. VALDEMAR CONTAINER PORT - GANTRY - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>OKAFOR (50s), head of port security, walks the gantry in a navy fleece under a hi-vis vest, radio clipped to the chest strap. Behind him a young GUARD in an ill-fitting rain poncho, his peaked cap in a plastic cover.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>OKAFOR</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Seven-seven-four-one. The seal light went out four minutes ago.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>GUARD</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Could be the sleet, sir. They short.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>OKAFOR</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Nothing in this port shorts on my shift.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>He unclips a heavy torch and sweeps the stacks below.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MARA (O.S.)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>You should get that radio looked at. It's very loud.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Okafor spins. Nobody there. Only the open container door, swinging.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>OKAFOR</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(into radio)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>All units, south stack. Female, dark coat. Nobody leaves.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. PORT ACCESS ROAD - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A grey hatchback idles with its lights off. NIKO (20s) behind the wheel: leather bomber with a sheepskin collar, fingerless gloves, a gold chain over a hoodie.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Mara vaults the fence and drops into the passenger seat.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. NIKO'S HATCHBACK - MOVING - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Niko pulls out before her door is shut.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>NIKO</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>You said in and out.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MARA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>I was in. Now I'm out.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>She tears off the watch cap. Her hair is soaked. She pulls a phone from the satchel and dials.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. SAFEHOUSE - OPS ROOM - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>A rented flat, net curtains, three laptops on a dining table. ELIAS BRANDT (60s) in a moth-eaten cardigan over a pressed white shirt and a regimental tie, reading glasses on a cord, answers on the first ring.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>INTERCUT - HATCHBACK / OPS ROOM</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ELIAS</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Talk to me.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MARA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Forty-two dress uniforms for a regiment nobody has raised. Somebody is planning to stand them on a balcony.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ELIAS</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Who made them?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MARA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>The label says VR. Hand-stitched. That's an atelier, not a factory.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ELIAS</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Then we go and see a tailor.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>NIKO</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(leaning toward the phone)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>I'm not driving to another country tonight.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ELIAS</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Nobody asked you to, Niko.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Mara hangs up. Headlights flare in the mirror.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>NIKO</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>That's them.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MARA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Then drive like it.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. COASTAL MOTORWAY - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The hatchback swings across three lanes. A port security van follows, blue light spinning.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>SUPER: &quot;FORTY MINUTES LATER.&quot;</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. ATELIER VELLANI - WORKROOM - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Bolts of wool cloth stacked to the ceiling. Tailor's dummies in half-made tunics, chalk lines across the chests. A row of brass buttons on a velvet tray.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>ROSA VELLANI (70) works under a single lamp: black dress, a tape measure around her neck, a pincushion strapped to her wrist, half-moon spectacles. She does not look up when the bell over the door rings.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ROSA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>We're closed. We've been closed for thirty years.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MARA (O.S.)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Your lamp says otherwise.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Mara steps in from the dark, peacoat dripping. Niko hangs back in the doorway.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MARA (CONT'D)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>VR-0019. Green wool. Gold bullion. Who paid for them?</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ROSA</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(beat)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>A man who paid in cash and wore a better coat than yours.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>She holds up a half-finished tunic, still in basting thread.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ROSA (CONT'D)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>He wanted forty-three. I made forty-two. The last one is for him.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MARA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Then he's coming back for a fitting.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ROSA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Tomorrow. Ten o'clock.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Mara takes off the wet peacoat and hangs it on the nearest dummy.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MARA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Then I'll need something to wear.</Text>
+    </Paragraph>
+    <Paragraph Type="Transition">
+      <Text>CUT TO:</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. ATELIER VELLANI - STREET - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Morning. A black saloon pulls up. A MAN IN A CAMEL COAT steps out: cashmere, double-breasted, a silk scarf, polished oxfords. He checks his reflection in the shop window.</Text>
+    </Paragraph>
+    <Paragraph Type="Scene Heading">
+      <Text>INT. ATELIER VELLANI - WORKROOM - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Mara, transformed: a seamstress's grey smock over a white blouse, hair pinned up with a pencil through the bun, a tape measure around her neck. She kneels with pins in her mouth beside the forty-third tunic on its dummy.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The bell rings. The Man in the Camel Coat enters. Rosa does not get up.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MAN IN CAMEL COAT</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Signora. I'm here for my fitting.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ROSA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>My assistant will take your measurements.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Mara rises, takes the pins out of her mouth, and smiles.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MARA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Arms out, please.</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>FADE OUT.</Text>
+    </Paragraph>
+  </Content>
+  <TitlePage>
+    <Content>
+    <Paragraph Alignment="Center" Type="Action">
+      <Text>COLD LEDGER</Text>
+    </Paragraph>
+    <Paragraph Alignment="Center" Type="Action">
+      <Text>written by</Text>
+    </Paragraph>
+    <Paragraph Alignment="Center" Type="Action">
+      <Text>Synthetic Fixture A</Text>
+    </Paragraph>
+    </Content>
+  </TitlePage>
+</FinalDraft>

@@ -17,6 +17,7 @@
     "dev": "tsx scripts/dev.mts",
     "stop": "tsx scripts/stop.mts",
     "smoke": "tsx scripts/smoke.mts",
+    "live-smoke": "tsx scripts/live-smoke.mts",
     "normalise-items": "tsx scripts/normalise-items.mts",
     "rebuild-scene-keys": "tsx scripts/rebuild-scene-keys.mts",
     "seed:demo": "tsx scripts/seed-demo.mts",

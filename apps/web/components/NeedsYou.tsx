@@ -33,6 +33,8 @@ export const NEED_SOURCES: readonly { key: string; title: string }[] = [
   { key: 'delivered', title: 'Delivered by workshops' },
   // preview36 completion: a sent tech pack waits for its assignee, or the studio's admins when nobody is assigned.
   { key: 'techpacks', title: 'Tech packs' },
+  // 0233: a breakdown version waiting for the director's approval, or one the director asked changes to.
+  { key: 'breakdowns', title: 'Breakdowns for approval' },
   { key: 'proposals', title: 'Proposals' },
   { key: 'applications', title: 'Applications and invitations' },
   { key: 'hires', title: 'Hire requests' },
@@ -76,6 +78,8 @@ const OPENS_ON_PAGE: Partial<Record<string, (id: string) => string>> = {
   hires: (id) => `/graphic-designers?request=${encodeURIComponent(id)}`,
   // A registration is decided in the studio's queue, which lists every one waiting.
   students: () => '/students/registrations',
+  // 0233: the version itself — the director decides on the document, and the team reads the comment there.
+  breakdowns: (id) => `/breakdown/approvals/${encodeURIComponent(id)}`,
 };
 
 function Item({ item, source }: { item: NeedItem; source: string }): React.ReactElement {

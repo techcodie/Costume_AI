@@ -1,0 +1,16 @@
+{
+  "id": "zv-cue-grammar",
+  "kind": "drama spec, cue typing stress",
+  "screenplay": true,
+  "formats": ["fountain","fdx","pdf","txt"],
+  "notes": "RED CARPET: a stylist's night at an invented film premiere in six scenes, written so that the CUES are typed every way a costume plot has to survive: a lower-case parenthetical on the cue line `MEERA (whispering)`; a colon after the name `VUKUP:`, twice; a double extension `MEERA (V.O.) (CONT'D)`; a four-word descriptive cue `WOMAN IN GOLD SARI`; group cues `PHOTOGRAPHERS` and `ALL`; joint cues `MEERA/VUKUP` and `MEERA & VUKUP` (listed as printed, per the README); `MRS. MALHOTRA-SINGH`; `DANCER #2`; `TV ANCHOR (ON TV)`; and, as Word autocorrect types them, curly apostrophes in `MEERA’S MOTHER (O.S.)` and `MEERA (CONT’D)`. CONVENTION ASSUMED, NOT CONFIRMED: that `VUKUP:` is the person VUKUP (the colon is typing, not the name).",
+  "scenes": [
+    {"heading":"INT. MEERA'S APARTMENT - WALK-IN CLOSET - EVENING","number":null,"speakers":["MEERA","VUKUP"],"omitted":false,"trap":"A lower-case parenthetical typed on the cue line: MEERA (whispering). A cue typed with a colon: VUKUP:."},
+    {"heading":"INT. MEERA'S CAR - MOVING - NIGHT","number":null,"speakers":["SHERU","MEERA","VUKUP"],"omitted":false,"trap":"A double extension: MEERA (V.O.) (CONT'D)."},
+    {"heading":"EXT. REGAL CINEMA - RED CARPET - NIGHT","number":null,"speakers":["WOMAN IN GOLD SARI","MEERA","PHOTOGRAPHERS","MEERA/VUKUP"],"omitted":false,"trap":"A descriptive cue of four words, WOMAN IN GOLD SARI, whose costume is her name. A group cue, PHOTOGRAPHERS. A joint cue with a slash, MEERA/VUKUP."},
+    {"heading":"INT. REGAL CINEMA - FOYER - NIGHT","number":null,"speakers":["MRS. MALHOTRA-SINGH","VUKUP","DANCER #2","MEERA & VUKUP"],"omitted":false,"trap":"A hyphenated surname with a title: MRS. MALHOTRA-SINGH. A number with a hash: DANCER #2. A joint cue with an ampersand: MEERA & VUKUP."},
+    {"heading":"INT. REGAL CINEMA - AUDITORIUM - NIGHT","number":null,"speakers":["TV ANCHOR","MEERA’S MOTHER","MEERA"],"omitted":false,"trap":"An ON TV extension. A possessive cue typed with a curly apostrophe, as Word autocorrects it: MEERA’S MOTHER (O.S.). A curly apostrophe inside CONT’D."},
+    {"heading":"INT. MEERA'S APARTMENT - WALK-IN CLOSET - NIGHT","number":null,"speakers":["MEERA","VUKUP","ALL"],"omitted":false,"trap":"A group cue, ALL, for every voice on the television. VUKUP: with a colon again."}
+  ],
+  "characters": ["MEERA","VUKUP","SHERU","WOMAN IN GOLD SARI","PHOTOGRAPHERS","MEERA/VUKUP","MRS. MALHOTRA-SINGH","DANCER #2","TV ANCHOR","MEERA’S MOTHER","ALL"]
+}

@@ -366,10 +366,13 @@ export async function PageShell({
           help: help !== undefined,
           newProject: !guest,
         }}
-        chat={me === null || me.role === 'guest' || active === 'ask' ? null : {
+        /* The corner on every page but Ask, for everybody: sir's assistant (19 December) answers anybody, signed in
+           or not. Who asks is passed for the studio's members only, whose helper (/v1/ask) the corner falls back to
+           while the assistant is off or its library is empty; a visitor or a guest has no corner then, as before. */
+        chat={active === 'ask' ? null : {
           page: active,
           pageName: own?.name ?? litItem?.name ?? studentItem ?? 'this page',
-          me: { name: me.displayName ?? '', email: me.email },
+          me: me === null || me.role === 'guest' ? null : { name: me.displayName ?? '', email: me.email },
         }}
       >
         <PageMain style={{ '--area-icon': `url('/icons/fluent/${areaIcon(lit ?? active)}.svg')` } as React.CSSProperties}>

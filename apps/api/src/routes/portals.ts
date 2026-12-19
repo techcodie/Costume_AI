@@ -125,10 +125,14 @@ export async function scenesOf(tx: OrgTx, projectId: string): Promise<({ key: st
   const scriptId = await latestScript(tx, projectId);
   if (scriptId === null) return [];
   const breakdown = await loadBreakdown(tx, scriptId);
+  // The WHOLE breakdown's fact, never one scene's: does this script print any scene number?
+  const numbered = breakdown.scenes.some((s) => s.displayNumber !== null && s.displayNumber !== '');
   return breakdown.scenes.map((s, i) => ({
     key: s.id.startsWith('m:') || s.id.startsWith('a:') ? s.id : `p:${s.fingerprint}`,
-    // The production's own number when the script has one; our position, marked, when it does not.
-    label: s.displayNumber ?? `#${i + 1} (position)`,
+    // The frame's scheme (web lib/scene-frame.ts frameLabel, lib/format.ts OUR_COUNT_MARK): the production's own
+    // number when printed; "no number" for a scene left unnumbered in a script that numbers the rest, where our
+    // count would read as a printed number; our count, with the one mark "(our count)", in a script that prints none.
+    label: s.displayNumber !== null && s.displayNumber !== '' ? s.displayNumber : numbered ? 'no number' : `#${i + 1} (our count)`,
     heading: s.slug ?? '',
     body: typeof s.body === 'string' ? s.body : '',
     cues: (s.characters as { cue: string }[]).map((c) => c.cue.toUpperCase()),

@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable", "ESNext.Disposable"],
+    "types": ["node"],
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "declaration": false,
+    "paths": {
+      "@playwright/test": ["../../apps/web/node_modules/@playwright/test"]
+    }
+  },
+  "include": ["**/*.ts", "**/*.mts"]
+}

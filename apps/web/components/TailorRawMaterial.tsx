@@ -21,7 +21,7 @@ import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { dayText } from '../lib/tailor-requests';
-import { sceneLabel, type TailorBreakdown } from '../lib/tailors';
+import { breakdownNumbersScenes, sceneLabel, type TailorBreakdown } from '../lib/tailors';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, uploadFile } from '../lib/upload';
 import { ConfirmAction } from './ConfirmAction';
 import { TeamThread } from './TailorTeamThread';
@@ -187,7 +187,7 @@ export function TailorRawMaterial({ vendorId, vendorName }: { vendorId: string; 
   const labelOf = (key: string | null): string | null => {
     if (key === null) return null;
     const s = breakdown?.scenes.find((x) => x.key === key);
-    return s === undefined ? 'a scene no longer in the breakdown' : sceneLabel(s);
+    return s === undefined ? 'a scene no longer in the breakdown' : sceneLabel(s, breakdownNumbersScenes(breakdown));
   };
 
   if (phase === 'failed') {

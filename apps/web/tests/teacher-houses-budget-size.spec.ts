@@ -11,6 +11,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { cutOffAtRight, squeezedText } from './cut-off';
 import { expectBreakdown, fixturePath, pageReady, seedOrg, useSession } from './fixtures';
+import { withOwner } from './moodboard-helpers';
 
 async function uploadScript(page: Page): Promise<void> {
   await page.goto('/scene');
@@ -173,6 +174,22 @@ test.describe('his budgeting', () => {
     await expect(page.getByTestId('hb-heads')).toBeVisible();
     await expect.poll(() => cutOffAtRight(page, 'main#main')).toEqual([]);
   });
+
+  /* The 18 December large-data crawl: a production titled with one very long word (a pasted link, a typo held down)
+     widened the report to 4,104px on a 1,440px screen. Its title and line now wrap. */
+  test('his report wraps a production title that is one very long word, and the page never scrolls sideways', async ({ page, context }) => {
+    const org = await seedOrg('hb-long-title');
+    await useSession(context, org);
+    const title = `Production${'Extraordinarilylongunbrokenword'.repeat(12)}`;
+    await withOwner((sql) => sql`update projects set title = ${title} where id = ${org.projectId}::uuid`);
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/budget/report?project=${org.projectId}`);
+      await expect(page.getByTestId('hb-budget-report')).toContainText(title);
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `sideways at ${width}`)
+        .toBeLessThanOrEqual(0);
+    }
+  });
 });
 
 test.describe('his size universe', () => {
@@ -220,5 +237,9 @@ test.describe('his size universe', () => {
     await page.goto('/size-universe/print?country=KR&gender=women&category=Tops&unit=cm');
     await expect(page.getByTestId('hb-size-print')).toContainText('88.5');
     await expect(page.getByTestId('hb-size-print')).toContainText('Starting values');
+    // On a phone the printed chart scrolls inside its box; the page itself does not run sideways (it ran to 652px).
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByTestId('hb-size-print').locator('table')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   });
 });

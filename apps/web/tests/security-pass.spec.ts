@@ -168,7 +168,9 @@ test.describe('every page loads under the policy, signed in, in a fresh org', ()
       await useSession(context, org);
       await watchViolations(page);
       const response = await page.goto(route);
-      expect(response?.status() ?? 0, `${route} answered`).toBeLessThan(500);
+      /* A fallback OUTSIDE the permitted range: a navigation that returned no
+         response must fail here, not pass as status 0. */
+      expect(response?.status() ?? 500, `${route} answered`).toBeLessThan(500);
       expect(nonceOf(response?.headers()['content-security-policy'] ?? ''), 'the page carries the policy').not.toBe('');
       await expect.poll(() => scriptsRan(page), { message: `${route}: the page's scripts did not run` }).toBe(true);
       // The pictures and requests a page makes as it settles, not only the first paint.
@@ -185,7 +187,7 @@ test.describe('the signed-out pages load under the policy', () => {
     test(`${route}, signed out`, async ({ page }) => {
       await watchViolations(page);
       const response = await page.goto(route);
-      expect(response?.status() ?? 0).toBeLessThan(500);
+      expect(response?.status() ?? 500, `${route} answered`).toBeLessThan(500);
       await expect.poll(() => scriptsRan(page)).toBe(true);
       await page.waitForLoadState('load');
       await page.waitForTimeout(400);

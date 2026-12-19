@@ -13,13 +13,20 @@ import { readFile } from 'node:fs/promises';
 
 import { expect, test, type APIRequestContext, type Download, type Locator, type Page } from '@playwright/test';
 
-import type { LawState, Review } from '../lib/fashion-law/contract';
+import { LAW_TEXT_MAX, type Dossier, type LawStateRead, type Review } from '../lib/fashion-law/contract';
 import { pageReady, seedOrg, useSession } from './fixtures';
 
-async function state(request: APIRequestContext): Promise<LawState> {
+async function state(request: APIRequestContext): Promise<LawStateRead> {
   const r = await request.get('/api/fashion-law/state');
   expect(r.status(), await r.text()).toBe(200);
-  return (await r.json()) as LawState;
+  return (await r.json()) as LawStateRead;
+}
+
+/** Another tab's save: the stored dossier with a change, based on the version stored now, as that tab's saver sends it. */
+async function saveFromAnotherTab(request: APIRequestContext, change: (d: Dossier) => Dossier): Promise<void> {
+  const now = await state(request);
+  const r = await request.put('/api/fashion-law/drafts/dossier', { data: { body: change(now.dossier), basedOn: now.versions.dossier } });
+  expect(r.status(), await r.text()).toBe(200);
 }
 
 async function openFile(page: Page, label: string): Promise<void> {
@@ -423,5 +430,140 @@ test.describe('File a design', () => {
     await page.reload();
     await pageReady(page);
     await expect(page.getByTestId('fl-m-name')).toHaveValue('');
+  });
+
+  test('a file that is not a picture is listed by its name only, and its chip says so; a picture is uploaded', async ({ page }) => {
+    await openFile(page, 'fl-file-name-only');
+    await expect(page.getByTestId('fl-m-file-hint')).toHaveText('Only pictures are uploaded. Any other file is listed by its name only, so keep the file itself.');
+    const uploaded = page.waitForResponse((r) => r.url().endsWith('/api/fashion-law/images') && r.request().method() === 'POST');
+    await page.getByTestId('fl-m-file').setInputFiles([
+      { name: 'brief.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 a brief') },
+      { name: 'swatch.jpg', mimeType: 'image/jpeg', buffer: await jpeg(page, '#2e86c1') },
+    ]);
+    expect((await uploaded).status()).toBeLessThan(300);
+    const chips = page.getByTestId('fl-m-filechip');
+    await expect(chips).toHaveCount(2);
+    const pdf = page.locator('[data-testid="fl-m-filechip"][data-name-only="yes"]');
+    const picture = page.locator('[data-testid="fl-m-filechip"][data-name-only="no"]');
+    await expect(pdf).toHaveText(/brief\.pdf.*listed by name only, not uploaded/);
+    await expect(picture).toContainText('swatch.jpg');
+    await expect(picture).not.toContainText('listed by name only');
+    // What is stored says the same: the PDF has no picture, the image has one.
+    await expect.poll(async () => (await state(page.request)).dossier.matter.files.map((f) => [f.n, f.sha === null]).sort()).toEqual([['brief.pdf', true], ['swatch.jpg', false]]);
+  });
+
+  test('every field takes at most what the API keeps: a longer paste stops there, and that is what is stored', async ({ page }) => {
+    await openFile(page, 'fl-file-limits');
+    const limit = async (field: Locator, max: number): Promise<void> => { await expect(field).toHaveAttribute('maxlength', String(max)); };
+    const id = (testId: string): Locator => page.getByTestId(testId);
+
+    await limit(id('fl-m-name'), LAW_TEXT_MAX.matter.name);
+    await limit(id('fl-m-event'), LAW_TEXT_MAX.matter.event);
+    await limit(id('fl-m-notes'), LAW_TEXT_MAX.matter.notes);
+    // A paste longer than the field takes stops at the limit: what the page shows is what the API keeps.
+    await id('fl-m-notes').focus();
+    await page.keyboard.insertText('n'.repeat(LAW_TEXT_MAX.matter.notes + 50));
+    await expect(id('fl-m-notes')).toHaveValue('n'.repeat(LAW_TEXT_MAX.matter.notes));
+    await expect.poll(async () => (await state(page.request)).dossier.matter.notes.length).toBe(LAW_TEXT_MAX.matter.notes);
+
+    await goStep(page, 'Basics');
+    for (const [testId, max] of [['fl-d-title', LAW_TEXT_MAX.dossier.title], ['fl-d-applicant', LAW_TEXT_MAX.dossier.applicant],
+      ['fl-d-creators', LAW_TEXT_MAX.dossier.creators], ['fl-d-venue', LAW_TEXT_MAX.dossier.venue], ['fl-d-volume', LAW_TEXT_MAX.dossier.volume]] as const) {
+      await limit(id(testId), max);
+    }
+    await goStep(page, 'Images');
+    const sha = await addPicture(page, 'front.jpg', await jpeg(page, '#c0392b'));
+    await limit(page.locator(`[data-testid="fl-view"][data-sha="${sha}"]`).getByTestId('fl-view-cap'), LAW_TEXT_MAX.caption);
+    await goStep(page, 'Concept');
+    await limit(id('fl-d-story'), LAW_TEXT_MAX.dossier.story);
+    await limit(id('fl-d-novel'), LAW_TEXT_MAX.dossier.novel);
+    await limit(id('fl-d-wearer'), LAW_TEXT_MAX.dossier.wearer);
+    await goStep(page, 'Creation record');
+    for (const phase of ['Research', 'Sketching', 'Patternmaking', 'Sampling', 'Print or embroidery', 'Finishing']) {
+      await limit(page.locator(`[data-testid="fl-hours"][data-phase="${phase}"]`), LAW_TEXT_MAX.hours);
+    }
+    // One material row and one evidence line to start with, each its own row.
+    await expect(id('fl-mat')).toHaveCount(1);
+    for (const [testId, max] of [['fl-mat-m', LAW_TEXT_MAX.material.m], ['fl-mat-s', LAW_TEXT_MAX.material.s],
+      ['fl-mat-q', LAW_TEXT_MAX.material.q], ['fl-mat-c', LAW_TEXT_MAX.material.c]] as const) {
+      await limit(id(testId), max);
+    }
+    await expect(id('fl-log')).toHaveCount(1);
+    await limit(id('fl-log-t'), LAW_TEXT_MAX.logLine);
+    await limit(id('fl-d-tools'), LAW_TEXT_MAX.dossier.tools);
+    await limit(id('fl-d-team'), LAW_TEXT_MAX.dossier.team);
+  });
+
+  test('Send for review and Start a new design do nothing while the latest edit is not saved, and say so', async ({ page }) => {
+    await openFile(page, 'fl-file-unsaved');
+    await page.getByTestId('fl-m-name').pressSequentially('Kalamkari jacket');
+    await expect.poll(async () => (await state(page.request)).dossier.matter.name).toBe('Kalamkari jacket');
+    let posted = 0;
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && (r.url().endsWith('/api/fashion-law/reviews') || r.url().endsWith('/api/fashion-law/dossier/new'))) posted += 1;
+    });
+
+    // The connection to the drafts drops: the next edit is not saved, and the review would carry the older dossier.
+    await page.route('**/api/fashion-law/drafts/dossier', (route) => route.abort());
+    await goStep(page, 'Basics');
+    await page.getByTestId('fl-d-title').pressSequentially('Block-printed yoke');
+    await goStep(page, 'Dossier');
+    await page.getByTestId('fl-send-go').click();
+    await expect(page.getByTestId('fl-toast')).toHaveText('Your latest changes are not saved yet, so nothing was sent. Check the connection and try again.');
+    await page.getByTestId('fl-new').click();
+    await page.getByTestId('fl-new-confirm').click();
+    await expect(page.getByTestId('fl-toast')).toHaveText('Your latest changes are not saved yet, so nothing was cleared. Check the connection and try again.');
+    await expect(page.getByTestId('fl-dossier-preview')).toContainText('Block-printed yoke');
+    expect(posted).toBe(0);
+    const kept = await state(page.request);
+    expect(kept.reviews).toEqual([]);
+    expect(kept.matters).toEqual([]);
+    expect(kept.dossier.title).toBe('');
+
+    // Back again: the edit is sent first, and the review carries it.
+    await page.unroute('**/api/fashion-law/drafts/dossier');
+    await page.getByTestId('fl-new-cancel').click();
+    const sent = page.waitForResponse((r) => r.url().endsWith('/api/fashion-law/reviews') && r.request().method() === 'POST');
+    await page.getByTestId('fl-send-go').click();
+    const answer = await sent;
+    expect(answer.status(), await answer.text()).toBe(201);
+    expect(((await answer.json()) as { review: Review }).review.title).toBe('Block-printed yoke');
+  });
+
+  test('a dossier saved in another tab is never overwritten: this tab says so, then loads the newer one or keeps its own', async ({ page }) => {
+    await openFile(page, 'fl-file-two-tabs');
+    await goStep(page, 'Basics');
+    const title = page.getByTestId('fl-d-title');
+    const save = page.getByTestId('fl-file-save');
+    await title.pressSequentially('Typed in tab one');
+    await expect.poll(async () => (await state(page.request)).dossier.title).toBe('Typed in tab one');
+    await expect(save).toHaveAttribute('data-status', 'saved');
+
+    // Another tab saves after this one read the dossier; this one types on. Its save is refused, and said.
+    await saveFromAnotherTab(page.request, (d) => ({ ...d, title: 'Typed in tab two' }));
+    await title.pressSequentially(', more');
+    await expect(save).toHaveAttribute('data-status', 'conflict');
+    await expect(save.getByTestId('fl-conflict')).toContainText('This was changed in another tab or on another device');
+    expect((await state(page.request)).dossier.title).toBe('Typed in tab two');
+
+    // Load the newer version: the form shows the other tab's, on the same step, and it is what is stored.
+    await save.getByTestId('fl-conflict-load').click();
+    await expect(save).toHaveAttribute('data-status', 'saved');
+    await expect(title).toHaveValue('Typed in tab two');
+    await expect(page.getByTestId('fl-file-body')).toHaveAttribute('data-step', 'Basics');
+    expect((await state(page.request)).dossier.title).toBe('Typed in tab two');
+
+    // Again; this time keep what was typed here, and it lands over the other tab's.
+    await saveFromAnotherTab(page.request, (d) => ({ ...d, applicant: 'Set in tab two' }));
+    // The Load button has the focus now, and typing into a field without it starts at its first character. The caret
+    // goes to the end first, as a person clicks at the end of what they mean to add to (End does not move it on a Mac).
+    await title.evaluate((e) => { if (e instanceof HTMLInputElement) { e.focus(); e.setSelectionRange(e.value.length, e.value.length); } });
+    await title.pressSequentially(' and mine');
+    await expect(save).toHaveAttribute('data-status', 'conflict');
+    await save.getByTestId('fl-conflict-keep').click();
+    await expect(save).toHaveAttribute('data-status', 'saved');
+    await expect(title).toHaveValue('Typed in tab two and mine');
+    await expect.poll(async () => (await state(page.request)).dossier.title).toBe('Typed in tab two and mine');
+    expect((await state(page.request)).dossier.applicant).toBe('');
   });
 });

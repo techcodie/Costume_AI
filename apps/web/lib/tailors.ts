@@ -1,3 +1,5 @@
+import { NO_NUMBER } from './format';
+
 /**
  * The Tailor Network on the web: the shapes the API returns, and the few
  * sentences every surface must say the same way — so the library tile, the
@@ -206,9 +208,24 @@ export interface TailorBreakdown {
     sceneKeys: string[]; garments: string[]; described: boolean }[];
 }
 
-/** "#3 · INT. DOCK - DAY": the number the breakdown gives (`#` marks our count) and the slug. */
-export function sceneLabel(scene: { number: string; slug: string }): string {
-  return `${scene.number} · ${scene.slug}`;
+/**
+ * "12 · INT. DOCK - DAY", "#3 · INT. DOCK - DAY" or "no number · INT. DOCK - DAY":
+ * the frame's scheme (lib/scene-frame.ts `frameLabel`). The API's `number` is
+ * `#N` for every unprinted scene; in a script that numbers its scenes that reads
+ * as a printed number and can equal one, so there it says NO_NUMBER.
+ * `scriptNumbersScenes` is the WHOLE script's fact: `breakdownNumbersScenes`.
+ */
+export function sceneLabel(
+  scene: { number: string; numberIsPrinted: boolean; slug: string },
+  scriptNumbersScenes: boolean,
+): string {
+  const number = scene.numberIsPrinted || !scriptNumbersScenes ? scene.number : NO_NUMBER;
+  return `${number} · ${scene.slug}`;
+}
+
+/** Does the breakdown's script print a number for any scene? Its `scenes` are the whole newest script. */
+export function breakdownNumbersScenes(breakdown: Pick<TailorBreakdown, 'scenes'> | null): boolean {
+  return (breakdown?.scenes ?? []).some((s) => s.numberIsPrinted);
 }
 
 /**

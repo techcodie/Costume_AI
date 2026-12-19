@@ -22,7 +22,9 @@ import postgres from 'postgres';
 
 import { migrate, resetSchema } from '@costume/db';
 
-import { buildServer } from '../src/app.js';
+import { ARCHIVED_SENTENCE, buildServer } from '../src/app.js';
+import { GUEST_REFUSED } from '../src/auth/guests.js';
+import { GARMENT_DRAW_READ_ONLY } from '../src/routes/scripts.js';
 import {
   assertUnderImageCeiling, COSTUME_IMAGE_CEILING_USD, ImageSpendCeiling,
   imageCostUsd, IMAGE_QUALITY, promptFor, SCRIPT_IMAGE_CEILING_USD,
@@ -297,6 +299,76 @@ describe('the prompt', () => {
 });
 
 describe('the route refuses before it spends', () => {
+  /*
+   * AN ARCHIVED PRODUCTION, ASKED FIRST. Without the route's own check the
+   * request reaches the provider: with none configured it answers 503, and
+   * with one (the fake included) it draws, records the spend on its own
+   * connection, and only then does the trigger on costume_images refuse the
+   * row with this same sentence. So the spend is asserted too, which is what
+   * tells the two orders apart whichever provider the run has.
+   */
+  it('refuses an archived production with the archive\'s own sentence, before anything is drawn', async () => {
+    const rows = async (): Promise<string> => (await owner<{ n: string }[]>`
+      select count(*)::text as n from costume_images where script_id = ${scriptId}::uuid`)[0]?.n ?? 'unread';
+    const spent = async (): Promise<string> => (await owner<{ n: string }[]>`
+      select count(*)::text as n from usage_events where org_id = ${ORG}::uuid and kind = 'image'`)[0]?.n ?? 'unread';
+    const before = await rows();
+    const spentBefore = await spent();
+    expect(before, 'the count read nothing').not.toBe('unread');
+    expect(spentBefore, 'the spend read nothing').not.toBe('unread');
+    let status = 0;
+    let body: unknown = null;
+    await owner`update projects set archived_at = now() where id = ${projectId}::uuid`;
+    try {
+      const response = await app.inject({
+        method: 'POST', url: `/v1/scripts/${scriptId}/images?projectId=${projectId}`, headers: auth(),
+        payload: { costumeKey: 'c:gamma', item: 'linen shirt' },
+      });
+      status = response.statusCode;
+      body = response.json();
+    } finally {
+      await owner`update projects set archived_at = null where id = ${projectId}::uuid`;
+    }
+    expect(status).toBe(409);
+    expect(body).toEqual({ error: ARCHIVED_SENTENCE });
+    expect(await rows()).toBe(before);
+    expect(await spent(), 'an archived production was charged for a picture').toBe(spentBefore);
+  });
+
+  /*
+   * A VIEWER OR A GUEST SPENDS NOTHING. The Look studio hides "Draw this
+   * garment" from both roles, but a hidden button is not a rule: the route
+   * itself refuses, before anything is read or drawn, so no picture is kept
+   * and no spend is recorded. The counts are read before and after, because
+   * a 403 that arrived after the draw would still have been paid for. A
+   * guest never reaches the route at all: the guest allowlist
+   * (auth/guests.ts) refuses first, in its own words; the route's own check
+   * stands behind it.
+   */
+  const REFUSALS: [string, Record<string, string>][] = [
+    ['viewer', { error: 'read_only', message: GARMENT_DRAW_READ_ONLY }],
+    ['guest', { error: GUEST_REFUSED }],
+  ];
+  it.each(REFUSALS)('refuses a %s with 403, and nothing is drawn, kept or charged', async (role, refusal) => {
+    const [u] = await owner<{ id: string }[]>`insert into users (email) values (${`images-${role}@test`}) returning id`;
+    const memberId = u?.id ?? '';
+    expect(memberId, 'the member was not created').not.toBe('');
+    await owner`insert into memberships (org_id, user_id, role) values (${ORG}, ${memberId}::uuid, ${role})`;
+    const counts = async (): Promise<string> => (await owner<{ n: string }[]>`
+      select (select count(*) from costume_images where script_id = ${scriptId}::uuid)::text || ' pictures, '
+          || (select count(*) from usage_events where org_id = ${ORG}::uuid and kind = 'image')::text || ' spends' as n`)[0]?.n ?? 'unread';
+    const before = await counts();
+    expect(before, 'the counts read nothing').not.toBe('unread');
+    const response = await app.inject({
+      method: 'POST', url: `/v1/scripts/${scriptId}/images?projectId=${projectId}`,
+      headers: { authorization: `Bearer ${app.jwt.sign({ sub: memberId })}`, 'x-org-id': ORG },
+      payload: { costumeKey: 'c:beta', item: 'canvas work jacket' },
+    });
+    expect(response.statusCode, response.body).toBe(403);
+    expect(response.json()).toEqual(refusal);
+    expect(await counts(), `a ${role} was drawn a picture, or charged for one`).toBe(before);
+  });
+
   it('refuses a garment that is not in the stored look', async () => {
     const response = await app.inject({
       method: 'POST', url: `/v1/scripts/${scriptId}/images?projectId=${projectId}`, headers: auth(),

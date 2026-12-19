@@ -1,0 +1,17 @@
+/*
+ * A NOTE'S PICTURES IN THE LIBRARY'S NOTE DRAWER (components/cms/assistant/PicturesEditor.tsx, 0235). The tiles are
+ * the shop editor's (app/cms.css, .cms-se-pics and .cms-se-pic), drawn as a list; this adds the caption field, the
+ * three buttons under it, and the look of a picture the chat no longer shows.
+ */
+.cms-ape{margin-top:6px}
+ol.cms-ape-list{list-style:none;margin:8px 0 0;padding:0}
+.cms-ape-cap{padding:6px 6px 0}
+.cms-ape-cap label{display:block;font:700 10px var(--cms-fm);letter-spacing:.06em;text-transform:uppercase;color:#6b6652;margin-bottom:3px}
+.cms-ape-cap input{width:100%;font-size:12px;padding:5px 7px}
+.cms-ape-acts{display:flex;gap:4px;justify-content:center;flex-wrap:wrap;padding:6px 4px}
+.cms-ape-acts .cms-btn{padding:3px 7px}
+.cms-ape-held img{opacity:.35;filter:grayscale(1)}
+.cms-ape-why{margin:0;padding:6px 8px 0;font:600 11px/1.4 var(--cms-fb);color:#9a3412}
+.cms-ape-add{min-height:96px;margin-top:10px}
+/* The busy line is a live region there from the start: empty, it takes no room. */
+.cms-ape p.cms-sub:empty{margin:0}

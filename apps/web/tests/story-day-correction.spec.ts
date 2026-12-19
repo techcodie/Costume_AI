@@ -26,6 +26,8 @@ import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
  * Regime 3 in `docs/story-day.md` §8 — the case the correction flow is for.
  */
 const FIXTURE = 'text-short-excerpt.txt';
+/** Its scene count, as the parser's corpus expectation records it. */
+const SCENES = 2;
 
 async function loadFixture(page: Page): Promise<void> {
   await page.goto('/scene');
@@ -43,24 +45,32 @@ async function loadFixture(page: Page): Promise<void> {
 async function selectTheOpenScene(page: Page): Promise<string> {
   const cards = page.getByTestId('scene-card');
   await expect(cards.first(), 'no scene cards rendered').toBeVisible({ timeout: 15_000 });
-  const total = await cards.count();
-  expect(total, 'a one-scene fixture has no transition at all').toBeGreaterThan(1);
+  // The count is awaited (it retries) before the collection is read: the
+  // fixture parses to SCENES scenes, and the strip draws up to eight before it
+  // measures. Each card names its scene, and the walk goes by those names.
+  await expect(cards, `${FIXTURE} parses to ${SCENES} scenes`).toHaveCount(SCENES);
+  const ids = await cards.evaluateAll((els) => els.map((el) => el.getAttribute('data-scene-id') ?? ''));
+  expect(ids, 'the cards read are the cards counted').toHaveLength(SCENES);
+  expect(ids.every((id) => id !== ''), 'every card must expose the scene it shows').toBe(true);
 
-  for (let i = 0; i < total; i += 1) {
-    await cards.nth(i).click();
+  const panel = page.getByTestId('scene-panel');
+  for (const id of ids) {
+    await page.locator(`[data-testid="scene-card"][data-scene-id="${id}"]`).click();
     /*
-     * A ONE-SHOT READ WOULD DECIDE THIS WRONG. `getAttribute` does not retry,
-     * so reading before the panel renders returns null and the loop moves on —
-     * skipping the very scene it is looking for and then failing with "no open
-     * transition", which is a true sentence about the wrong thing.
+     * WAIT FOR THE PANEL TO BE ON *THIS* SCENE BEFORE READING IT. The reads
+     * below do not retry. Waiting for `panel-slug` to be visible proved nothing
+     * after the first card — the previous scene's panel was still visible — so
+     * they could describe the scene just left: skip the one being looked for
+     * and fail with "no open transition", a true sentence about the wrong
+     * thing. The panel's scene id is the identity, and this expect retries.
      */
-    await expect(page.getByTestId('panel-slug')).toBeVisible({ timeout: 15_000 });
-    const bar = page.getByTestId('story-day-bar');
+    await expect(panel, 'the panel must move to the scene that was clicked')
+      .toHaveAttribute('data-scene-id', id, { timeout: 15_000 });
+    // The bar is drawn inside the panel in the same render, so it is settled now.
+    const bar = panel.getByTestId('story-day-bar');
     if (await bar.count() === 0) continue;
     if (await bar.getAttribute('data-state') !== 'open') continue;
-    const id = await page.getByTestId('scene-panel').getAttribute('data-scene-id');
-    expect(id, 'the panel must expose the scene it is showing').toBeTruthy();
-    return id ?? '';
+    return id;
   }
   throw new Error(
     `no scene in ${FIXTURE} offers an open transition — nothing below is a test`,
@@ -171,11 +181,13 @@ test.describe('correcting a story day', () => {
       'a corrected boundary must be counted apart from an observed one',
     ).toHaveText(/0 from observed boundaries, 1 you recorded, 1 assumed/);
 
-    const bar = await page.getByTestId('story-day-bar').innerText();
-    expect(bar, 'the panel must attribute the boundary to the person, not the page')
-      .toContain('You said');
-    expect(bar, 'and must never present it as something the script specified')
-      .not.toMatch(/the script (says|specifies|states)/i);
+    // Retrying reads, the positive one first: the negative is only checked on a
+    // bar that already says `You said`, never on one that has not re-rendered.
+    const bar = page.getByTestId('story-day-bar');
+    await expect(bar, 'the panel must attribute the boundary to the person, not the page')
+      .toContainText('You said');
+    await expect(bar, 'and must never present it as something the script specified')
+      .not.toContainText(/the script (says|specifies|states)/i);
   });
 
   test('nothing about story day is styled as a failure', async ({ page, context }) => {
@@ -190,13 +202,21 @@ test.describe('correcting a story day', () => {
     await loadFixture(page);
     await selectTheOpenScene(page);
 
-    const classes = await page.getByTestId('story-day-bar').evaluate((el) => {
+    // The open question and both answers are drawn before the styles are read.
+    const bar = page.getByTestId('story-day-bar');
+    await expect(bar).toHaveAttribute('data-state', 'open');
+    await expect(bar.getByTestId('story-day-question')).toBeVisible();
+    await expect(bar.getByTestId('story-day-same-night')).toBeVisible();
+    await expect(bar.getByTestId('story-day-new-day')).toBeVisible();
+    const { nodes, classes } = await bar.evaluate((el) => {
       const seen: string[] = [];
       for (const node of [el, ...el.querySelectorAll('*')]) {
         seen.push((node as HTMLElement).className || '');
       }
-      return seen.join(' ');
+      return { nodes: seen.length, classes: seen.join(' ') };
     });
+    // Non-vacuity: the bar, its question and its two buttons were all read.
+    expect(nodes, 'the bar was read before it drew its question').toBeGreaterThanOrEqual(4);
     expect(classes, 'the question must not be styled as a failure')
       .not.toMatch(/warn|error|danger/i);
   });

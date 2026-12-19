@@ -10,6 +10,7 @@ import { MerchandiseDesignsIndex } from '../../../components/MerchandiseDesignsI
 import { PageShell } from '../../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../../components/StatePanels';
 import { MerchTabs } from '../../../components/merch/MerchTabs';
+import { PublishedWords } from '../../../components/site/PublishedWords';
 import { loadAllDesigns, loadPicks, loadProjectTitle, loadReferenceImages } from '../../../lib/merch-designs-server';
 import { readSession } from '../../../lib/proxy';
 
@@ -32,7 +33,9 @@ export default async function MerchandiseSelectedPage(): Promise<React.ReactElem
   // His tab lists the picks, newest first: the API's order, matched to the designs by id.
   const byId = new Map(rows.map((r) => [r.design.id, r]));
   const chosen = picks.map((id) => byId.get(id)).filter((r): r is NonNullable<typeof r> => r !== undefined);
+  // The tabs are Movie Merchandise's texts (/merchandise): they read the words that page published.
   return (
+    <PublishedWords page="merchandise">
     <PageShell active="merchandise" title={title}
       crumb={<span data-testid="merchandise-selected-crumb"><Link href="/merchandise">Movie Merchandise</Link>{` · ${projectTitle ?? ''} · your picks for the film`}</span>}>
       <MerchTabs active="selected" counts={{ selected: chosen.length, library: rows.length }} />
@@ -46,5 +49,6 @@ export default async function MerchandiseSelectedPage(): Promise<React.ReactElem
           </section>
         )} />
     </PageShell>
+    </PublishedWords>
   );
 }

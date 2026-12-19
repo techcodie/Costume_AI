@@ -8,6 +8,7 @@ import { slugSceneKeywordV1 } from '../../src/rules/slugSceneKeyword.js';
 import { slugIntextV1 } from '../../src/rules/slugIntext.js';
 import { slugNumberedV1 } from '../../src/rules/slugNumbered.js';
 import { slugCustomV1 } from '../../src/rules/slugCustom.js';
+import { slugUnnumberedV1 } from '../../src/rules/slugUnnumbered.js';
 import { ctx, line, MARGINS } from './helpers.js';
 import { chooseActionPeak } from '../../src/layout/margins.js';
 
@@ -254,6 +255,25 @@ describe('slug.scenekeyword.v1 — "SCENE <n> followed by dash-separated parts"'
   it('CLAIM: rejects a bare SCENE <n> with nothing after it', () => {
     expect(slugSceneKeywordV1.test(positioned('SCENE 12', ACTION_X))).toBeNull();
   });
+
+  // "SCENE <n> alone numbers the heading on the next line" — and only a
+  // HEADING: the line below must pass the same candidacy a heading must.
+  it('POSITIVE CONTROL: a bare SCENE <n> above a heading at the action margin', () => {
+    const keyword = line('SCENE 12', { index: 0, x: ACTION_X });
+    const below = line('INT. HARBOUR OFFICE - NIGHT', { index: 1, x: ACTION_X, blankBefore: 0 });
+    const m = slugSceneKeywordV1.test(positioned('SCENE 12', ACTION_X, { line: keyword, lines: [keyword, below] }));
+    expect(m?.displayNumber).toBe('12');
+    expect(m?.headingLine).toBe(1);
+  });
+
+  it('CLAIM: rejects a bare SCENE <n> whose next line sits in the DIALOGUE column', () => {
+    // `Int. affairs are on to us.` spoken under the keyword line is not a heading.
+    const keyword = line('SCENE 12', { index: 0, x: ACTION_X });
+    const spoken = line('INT. AFFAIRS ARE ON TO US', { index: 1, x: DIALOGUE_X, blankBefore: 0 });
+    expect(slugSceneKeywordV1.test(
+      positioned('SCENE 12', ACTION_X, { line: keyword, lines: [keyword, spoken] }),
+    )).toBeNull();
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -287,6 +307,94 @@ describe('slug.montage.v1 — "bare MONTAGE is a non-splitter; only the titled f
       .not.toBeNull();
     expect(decideBoundary(positioned('MONTAGE', ACTION_X, { textCounts: recurring }), 'custom'))
       .toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// slug.unnumbered.v1
+// ---------------------------------------------------------------------------
+
+describe('slug.unnumbered.v1 — "an unnumbered heading INSIDE a numbered scene does not start one"', () => {
+  const EN = '–';
+  const PROBE = `INT. TRAM ${EN} NIGHT`;
+  const NUMBERED_SCENE = [`SCENE 2 ${EN} EXT. TRAM STOP ${EN} NIGHT`, 'DRAGUTIN waits in yellow oilskins.'];
+
+  /** A document at the action margin: the lines above, the probe, the lines below. */
+  function stretch(above: string[], probe: string, below: string[] = ['The tram rattles on.'], over: Partial<RuleContext> = {}): RuleContext {
+    const lines = [...above, probe, ...below].map((text, index) =>
+      line(text, { index, x: ACTION_X, xEnd: ACTION_X + text.length * 7.2 }));
+    const target = lines[above.length];
+    if (target === undefined) throw new Error('no probe line');
+    return ctx(target, { lines, margins: GEOMETRY, bodyRightEdge: BODY_RIGHT_EDGE, ...over });
+  }
+
+  it('POSITIVE CONTROL: an unnumbered strict heading after a numbered scene\'s action', () => {
+    const m = slugUnnumberedV1.test(stretch(NUMBERED_SCENE, PROBE));
+    expect(m?.slug).toBe(PROBE);
+    expect(m?.displayNumber).toBeNull();
+    expect(m?.intExt).toBe('INT');
+  });
+
+  it('CLAIM: runs only under the numbered styles — under intext the intext rule reads the line', () => {
+    const c = stretch(NUMBERED_SCENE, PROBE);
+    expect(slugUnnumberedV1.runsUnder).toEqual(['scene_keyword', 'numbered']);
+    expect(decideBoundary(c, 'scene_keyword')?.ruleId).toBe('slug.unnumbered.v1');
+    expect(decideBoundary(c, 'numbered')?.ruleId).toBe('slug.unnumbered.v1');
+    expect(decideBoundary(c, 'intext')?.ruleId).toBe('slug.intext.v1');
+    expect(decideBoundary(c, 'custom')).toBeNull();
+  });
+
+  it('CLAIM: "no scene number printed on the line" — a numbered heading is the numbered rules\' to read', () => {
+    // `12 … 47` is a table row slug.numbered.v1 refuses. Reading it here would
+    // overturn that verdict through the back door.
+    expect(slugUnnumberedV1.test(stretch(NUMBERED_SCENE, `12 INT. TRAM ${EN} NIGHT 47`))).toBeNull();
+    expect(slugUnnumberedV1.test(stretch(NUMBERED_SCENE, `INT. TRAM ${EN} NIGHT 12`))).toBeNull();
+    const inMargins = new Map([[NUMBERED_SCENE.length, { value: '12', numberXs: [72, 560], bodyX: ACTION_X }]]);
+    expect(slugUnnumberedV1.test(stretch(NUMBERED_SCENE, PROBE, undefined, { marginNumbers: inMargins }))).toBeNull();
+  });
+
+  it('CLAIM: strict — a location AND a time of day after the token', () => {
+    expect(slugUnnumberedV1.test(stretch(NUMBERED_SCENE, 'INT. TRAM'))).toBeNull();
+    expect(slugUnnumberedV1.test(stretch(NUMBERED_SCENE, `INT. ${EN} NIGHT`))).toBeNull();
+  });
+
+  it('CLAIM: "a heading cannot be spoken or quoted text" — rejects the dialogue column', () => {
+    const lines = [...NUMBERED_SCENE, PROBE].map((text, index) =>
+      line(text, { index, x: index === NUMBERED_SCENE.length ? DIALOGUE_X : ACTION_X }));
+    const target = lines[NUMBERED_SCENE.length];
+    if (target === undefined) throw new Error('no probe line');
+    expect(slugUnnumberedV1.test(ctx(target, { lines, margins: GEOMETRY, bodyRightEdge: BODY_RIGHT_EDGE }))).toBeNull();
+  });
+
+  it('CLAIM: rejects the second line of a two-line numbered heading', () => {
+    // Split there, the number heads an empty scene and the content it numbers
+    // sits in an unnumbered one.
+    expect(slugUnnumberedV1.test(stretch([`SCENE 2 ${EN} DAY 2`], `EXT. FISH MARKET ${EN} DAY`))).toBeNull();
+    expect(slugUnnumberedV1.test(stretch(['SCENE 2'], PROBE))).toBeNull();
+    expect(slugUnnumberedV1.test(stretch([`2   EXT. TRAM STOP ${EN} NIGHT   2`], PROBE))).toBeNull();
+  });
+
+  it('CLAIM: an OMITTED slot above holds nothing, so a heading straight after it IS a scene', () => {
+    expect(slugUnnumberedV1.test(stretch(['2   OMITTED   2'], PROBE))).not.toBeNull();
+  });
+
+  it('CLAIM: rejects an intercut location — INTERCUT above it, or below it before the next heading', () => {
+    expect(slugUnnumberedV1.test(stretch([...NUMBERED_SCENE, 'INTERCUT WITH:'], PROBE))).toBeNull();
+    expect(slugUnnumberedV1.test(stretch(NUMBERED_SCENE, PROBE, ['The tram rattles on.', `INTERCUT ${EN} PHONE CALL`]))).toBeNull();
+    // An INTERCUT past the next heading belongs to the next scene.
+    expect(slugUnnumberedV1.test(stretch(NUMBERED_SCENE, PROBE, [
+      'The tram rattles on.', `SCENE 3 ${EN} INT. FLAT ${EN} NIGHT`, `INTERCUT ${EN} PHONE CALL`,
+    ]))).not.toBeNull();
+  });
+
+  it('CLAIM: rejects a cutaway — a FLASHBACK above nothing has closed, or a return below', () => {
+    expect(slugUnnumberedV1.test(stretch([...NUMBERED_SCENE, `FLASHBACK ${EN} NOVEMBER 3, 1991`], PROBE))).toBeNull();
+    expect(slugUnnumberedV1.test(stretch(NUMBERED_SCENE, PROBE, ['The tram rattles on.', 'BACK TO PRESENT']))).toBeNull();
+    expect(slugUnnumberedV1.test(stretch(NUMBERED_SCENE, PROBE, ['The tram rattles on.', 'END FLASHBACK']))).toBeNull();
+    // A return CLOSES the flashback above it: the heading after both is a scene.
+    expect(slugUnnumberedV1.test(stretch(
+      [...NUMBERED_SCENE, 'FLASHBACK', 'YOUNG VESNA runs past.', 'BACK TO PRESENT', 'VESNA closes the box.'], PROBE,
+    ))).not.toBeNull();
   });
 });
 
@@ -373,6 +481,7 @@ const JUSTIFIED = new Set<string>([
   'slug.scenekeyword.v1',
   'slug.intext.v1',
   'slug.numbered.v1',
+  'slug.unnumbered.v1',
   'slug.custom.v1',
 ]);
 

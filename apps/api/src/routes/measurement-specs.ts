@@ -219,6 +219,25 @@ const EASE_MIN_CM = 0;
 const EASE_MAX_CM = 60;
 const BODY_KINDS = ['man', 'woman', 'kid'] as const;
 const STATUSES = ['draft', 'final'] as const;
+
+/**
+ * THE SCENE A SPECIFICATION'S `scene_key` NAMES, AS AT MOST ONE ROW.
+ *
+ * Correlated on `s`, the specification, and used as
+ * `left join lateral (...) sc on true`. A fingerprint is the scene's content,
+ * so every upload of a script repeats it (and so does the same script in
+ * another production of the org). A plain join returned one row per copy.
+ * This keeps to the specification's own production and takes the newest
+ * upload that still has the scene — the newest-upload order the connected
+ * panels use (connections/production.ts), except that an upload without the
+ * scene is passed over rather than read as "no scene".
+ */
+const NEWEST_SCENE = `select sc.slug, sc.location, sc.display_number, sc.scene_index
+  from scenes sc join scripts sp on sp.id = sc.script_id
+  where sp.project_id = s.project_id and ('p:' || sc.fingerprint) = s.scene_key
+  order by sp.created_at desc, sp.id desc, sc.scene_index asc, sc.id asc
+  limit 1`;
+
 /** WHERE ON A BODY a measurement is taken. Must stay in step with the CHECK on
  * both `pom_definitions.body_region` and `specification_poms.body_region`
  * (0054, 0058, widened by 0060) and with `BodyRegion` in the web client.
@@ -740,7 +759,13 @@ export function registerMeasurementSpecs(
       left join characters ch on ch.id = s.character_id
       -- Joined on the derived key, not the row id — s.scene_key survives a
       -- re-parse, s.scene_id (dropped from this query) does not.
-      left join scenes sc on ('p:' || sc.fingerprint) = s.scene_key
+      --
+      -- ONE scene, from this specification's own production. A fingerprint is
+      -- the scene's CONTENT, so every upload of a script repeats it, and a plain
+      -- join listed a specification once per copy of its scene: an inflated
+      -- "N specifications" and two rows with one id. NEWEST_SCENE picks the
+      -- newest upload that still has the scene (see its comment).
+      left join lateral (${tx.unsafe(NEWEST_SCENE)}) sc on true
       where s.project_id = ${projectId}::uuid
       order by s.updated_at desc, s.id desc`;
 
@@ -3083,8 +3108,9 @@ async function loadIdentities(tx: OrgTx, ids: readonly string[]) {
            sc.scene_index
     from specification_garments g
     join measurement_specifications s on s.id = g.specification_id
-    -- Joined on the derived key — see the list endpoint above for why.
-    left join scenes sc on ('p:' || sc.fingerprint) = s.scene_key
+    -- Joined on the derived key, one scene per specification — see the list
+    -- endpoint above for why.
+    left join lateral (${tx.unsafe(NEWEST_SCENE)}) sc on true
     where g.identity_id = any(${ids as string[]}::uuid[])
     order by sc.scene_index asc nulls last, s.name asc, g.id asc`;
   for (const row of usageRows) {
@@ -3131,8 +3157,10 @@ async function loadSpecDetail(tx: OrgTx, id: string, storage: Storage) {
     from measurement_specifications s
     left join measurement_categories c on c.id = s.category_id
     left join characters ch on ch.id = s.character_id
-    -- Joined on the derived key — see the list endpoint above for why.
-    left join scenes sc on ('p:' || sc.fingerprint) = s.scene_key
+    -- Joined on the derived key, one scene per specification — see the list
+    -- endpoint above for why. Without it this read took rows[0] of however
+    -- many copies of the scene the production held.
+    left join lateral (${tx.unsafe(NEWEST_SCENE)}) sc on true
     where s.id = ${id}::uuid`;
   const spec = rows[0];
   if (spec === undefined) return null;

@@ -1,0 +1,10 @@
+{
+  "notes": "Dual dialogue in a plain-text export: two speeches set side by side in a monospaced grid, the left cue (ALEXEI) at column 10 over dialogue at column 0, the right cue (SERGEI) at column 41 over dialogue at column 31, the longer left column running on alone for one row (`in my own hand!`). Written 2026-12-19 for text:dual-dialogue. THE TRAP: read one line at a time, the row of two names sits at the dialogue margin and became DIALOGUE counted to whoever spoke last, and the rows beneath start at the action margin and became ACTION. ALEXEI and SERGEI speak NOWHERE else in the script, so if the block is not read as dual both vanish from the cast. MARIA and DUBROV speak single-column before and after it. Invented, in the corpus vocabulary. EIGHTHS: not covered — no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "scenes": [
+    {"displayNumber": null, "slug": "INT. RADIO ROOM - NIGHT", "intExt": "INT", "location": "RADIO ROOM", "locationParts": ["RADIO ROOM"], "subLocation": null, "timeOfDay": "NIGHT", "timeOfDayRaw": "NIGHT", "timeOfDayInherited": false, "omitted": false, "characters": ["MARIA", "DUBROV", "ALEXEI", "SERGEI"]},
+    {"displayNumber": null, "slug": "EXT. HARBOUR WALL - NIGHT", "intExt": "EXT", "location": "HARBOUR WALL", "locationParts": ["HARBOUR WALL"], "subLocation": null, "timeOfDay": "NIGHT", "timeOfDayRaw": "NIGHT", "timeOfDayInherited": false, "omitted": false, "characters": ["DUBROV", "MARIA"]}
+  ]
+}

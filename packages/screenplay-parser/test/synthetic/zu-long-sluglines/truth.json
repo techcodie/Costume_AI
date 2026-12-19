@@ -1,0 +1,16 @@
+{
+  "id": "zu-long-sluglines",
+  "kind": "drama spec with long sluglines that wrap",
+  "screenplay": true,
+  "formats": ["fountain","fdx","pdf","txt"],
+  "notes": "THE SANGEET: a wedding designer's long day in six scenes. Five headings are longer than the 60-column line and WRAP in the txt and pdf as screenwriting software wraps them: at a word, the rest on the next row at the heading margin, in capitals, with no blank line between. On every one of the five the second row carries the time of day (EARLY MORNING, DAY, AFTERNOON, CONTINUOUS, NIGHT) — the part of a heading a costume breakdown leans on. The truth heading is the whole heading. One short heading is the control. Fountain and FDX hold each heading on one line, as typed.",
+  "scenes": [
+    {"heading":"INT. HOTEL SEA PALACE - FOURTH FLOOR - BRIDAL SUITE - DRESSING ROOM - EARLY MORNING","number":null,"speakers":["MANAV","ISHA"],"omitted":false,"trap":"The heading wraps after BRIDAL SUITE -: the second row is `DRESSING ROOM - EARLY MORNING`."},
+    {"heading":"EXT. HOTEL SEA PALACE - LAWNS - HALDI CEREMONY - UNDER THE MARIGOLD CANOPY - DAY","number":null,"speakers":["ANAYA","ISHA","MANAV"],"omitted":false,"trap":"The second row is `MARIGOLD CANOPY - DAY`."},
+    {"heading":"INT. ISHA'S CAR - MOVING - DAY","number":null,"speakers":["MANAV","ISHA"],"omitted":false,"trap":"The control: a short heading on one line."},
+    {"heading":"INT. HOTEL SEA PALACE - BALLROOM - MEHENDI - THE BRIDE'S MOTHER'S TABLE - AFTERNOON","number":null,"speakers":["MRS. MALHOTRA","ISHA"],"omitted":false,"trap":"The second row is `MOTHER'S TABLE - AFTERNOON`, after a possessive."},
+    {"heading":"INT. HOTEL SEA PALACE - SERVICE CORRIDOR BEHIND THE BALLROOM - CONTINUOUS","number":null,"speakers":["MANAV","ISHA"],"omitted":false,"trap":"The second row is `- CONTINUOUS`: it starts with the dash."},
+    {"heading":"EXT. HOTEL SEA PALACE - POOLSIDE - SANGEET - MAIN STAGE AND DANCE FLOOR - NIGHT","number":null,"speakers":["MRS. MALHOTRA","ISHA","MANAV"],"omitted":false,"trap":"The second row is `DANCE FLOOR - NIGHT`."}
+  ],
+  "characters": ["MANAV","ISHA","ANAYA","MRS. MALHOTRA"]
+}

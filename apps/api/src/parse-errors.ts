@@ -40,7 +40,8 @@ const MAPPING: Record<ParseErrorCode, { status: number; message: string; retryab
       'garbles sluglines, and a confidently wrong scene list is worse for you than an ' +
       'honest refusal, because every costume brief and budget line downstream inherits the ' +
       'error. Send us the Final Draft (.fdx) file if you have one — that gives an exact ' +
-      'breakdown — or a PDF exported from the script software rather than scanned.',
+      'breakdown — or a Word file (.docx), or a PDF exported from the script software rather ' +
+      'than scanned.',
   },
 
   /**
@@ -109,14 +110,23 @@ const MAPPING: Record<ParseErrorCode, { status: number; message: string; retryab
       'script software.',
   },
 
-  /** 415 — the one case where the media type genuinely is the problem. */
+  /**
+   * 415 — the one case where the media type genuinely is the problem.
+   *
+   * Raised by the API before the parser runs (script-source.ts): an older Word
+   * .doc, a Word file locked with a password, an RTF, a zip that is not a Word
+   * document, or bytes that are not text at all. The remedy for nearly all of
+   * them is the same Save As, so the message names it.
+   */
   UNSUPPORTED_FORMAT: {
     status: 415,
     retryable: true,
     message:
-      'We cannot read this file type. Upload a Final Draft (.fdx), Fountain (.fountain), ' +
-      'plain text, or a PDF with a text layer. Final Draft gives an exact breakdown and ' +
-      'is always the best option if you have it.',
+      'We cannot read this file type, so nothing was parsed. An older Word file (.doc), a Word ' +
+      'file locked with a password, and an RTF all arrive like this. Save it as .docx or PDF and ' +
+      'upload again. We read Final Draft (.fdx), Word (.docx), PDFs with a text layer, Fountain ' +
+      '(.fountain) and plain text; Final Draft gives an exact breakdown and is always the best ' +
+      'option if you have it.',
   },
 };
 

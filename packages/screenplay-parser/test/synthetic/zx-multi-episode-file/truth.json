@@ -1,0 +1,18 @@
+{
+  "id": "zx-multi-episode-file",
+  "kind": "web series: three episodes in one file, numbering restarting per episode",
+  "screenplay": true,
+  "formats": ["pdf","txt"],
+  "notes": "SITARA PAMIBOVI, three short episodes of an invented web series in ONE file, as a production sends a block of episodes. Each episode opens with its own title page (series title, `EPISODE n`, the episode title in quotes, writer) in the middle of the document, and its scene numbers start again at 1, in both margins — so the file holds scene 1 three times, scene 2 three times and scene 3 twice. The standing set `INT. SITARA PAMIBOVI - DAY` is scene 1 of every episode. Page labels also restart per episode. The truth keeps every scene in document order with its printed number; a repeated number here is the production's numbering, not an error. CONVENTION ASSUMED, NOT CONFIRMED: that a combined file restarts numbering per episode (some productions prefix the episode, `2.14` or `E2-14`).",
+  "scenes": [
+    {"heading":"INT. SITARA PAMIBOVI - DAY","number":"1","speakers":["SITARA","ARJUN"],"omitted":false,"trap":"Episode 1, scene 1, after the first title page."},
+    {"heading":"INT. MALHOTRA HOUSE - LIVING ROOM - NIGHT","number":"2","speakers":["MRS. MALHOTRA","FASOB"],"omitted":false},
+    {"heading":"EXT. SITARA PAMIBOVI - NIGHT","number":"3","speakers":["ARJUN","SITARA"],"omitted":false,"trap":"The last scene of episode 1, followed by the title page of episode 2: none of that page is in this scene."},
+    {"heading":"INT. SITARA PAMIBOVI - DAY","number":"1","speakers":["FASOB","SITARA"],"omitted":false,"trap":"Episode 2, scene 1: the same number AND the same heading as the first scene of the file."},
+    {"heading":"INT. MALHOTRA HOUSE - KITCHEN - DAY","number":"2","speakers":["MRS. MALHOTRA"],"omitted":false},
+    {"heading":"INT. SITARA PAMIBOVI - NIGHT","number":"3","speakers":["ARJUN"],"omitted":false},
+    {"heading":"INT. SITARA PAMIBOVI - DAY","number":"1","speakers":["MRS. MALHOTRA","FASOB","SITARA"],"omitted":false,"trap":"Episode 3, scene 1: scene 1 for the third time."},
+    {"heading":"EXT. BANQUET HALL - NIGHT","number":"2","speakers":["ARJUN","SITARA"],"omitted":false}
+  ],
+  "characters": ["SITARA","ARJUN","MRS. MALHOTRA","FASOB"]
+}

@@ -222,6 +222,26 @@ describe('community, marketplace and shop', () => {
     expect((await call('b', 'POST', `/v1/shop/public/${pub}/network`)).json().added).toBe(false);
     expect(await inOrg(ORGS.b, (tx) => tx`select name from vendors`)).toEqual([{ name: 'Kalbadevi Stitch' }]);
   });
+
+  /*
+   * TWO OF B'S WORKSHOPS ANSWER TO THE PUBLISHED NAME. The one already in the
+   * network is the one added first. The match was `limit 1` with no order, so
+   * the answer was whichever row the scan met first. The later twin is
+   * inserted FIRST here, so an unordered scan meets it first and this fails
+   * against the old query.
+   */
+  it('a published workshop whose name two of B\'s share resolves to the one B added first', async () => {
+    const vendor = await one(owner<{ id: string }[]>`insert into vendors (org_id, name, city, created_by) values (${ORGS.a}, 'Zari Lane Works', 'Surat', ${users['a']?.id ?? ''}::uuid) returning id`);
+    const item = await one(owner<{ id: string }[]>`insert into library_items (org_id, library, vendor_id, title, price_minor, currency, created_by) values (${ORGS.a}, 'vendor_work', ${vendor}::uuid, 'Zari border', 120000, 'INR', ${users['a']?.id ?? ''}::uuid) returning id`);
+    const pub = (await call('a', 'POST', `/v1/library-items/${item}/publish`)).json().publicId as string;
+    const later = await one(owner<{ id: string }[]>`insert into vendors (org_id, name, created_by, created_at) values (${ORGS.b}, 'zari lane works', ${users['b']?.id ?? ''}::uuid, '2026-02-01T00:00:00Z') returning id`);
+    const earlier = await one(owner<{ id: string }[]>`insert into vendors (org_id, name, created_by, created_at) values (${ORGS.b}, 'Zari Lane Works ', ${users['b']?.id ?? ''}::uuid, '2026-01-01T00:00:00Z') returning id`);
+    // Both seeded: an empty id from a failed insert would make the comparison below meaningless.
+    expect([later, earlier].every((id) => /^[0-9a-f-]{36}$/.test(id))).toBe(true);
+    const added = await call('b', 'POST', `/v1/shop/public/${pub}/network`);
+    expect(added.statusCode, added.body).toBe(200);
+    expect(added.json()).toEqual({ vendorId: earlier, added: false });
+  });
 });
 
 describe('gigs kept in a browser', () => {

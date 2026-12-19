@@ -171,7 +171,9 @@ const refusal = (code: string, sentence: string): Refusal => ({ error: sentence,
  */
 const READ_ONLY_ALLOWS = ['/v1/billing', '/v1/me', '/v1/auth', '/v1/admin', '/v1/care', '/v1/ask', '/v1/notifications/read', '/v1/notifications/prefs',
   // Prompt 16: "Export everything" works on a read-only studio (D14), and a closing studio's owner can cancel the closure.
-  '/v1/org/export', '/v1/org/closure', '/v1/announcement/dismiss'];
+  '/v1/org/export', '/v1/org/closure', '/v1/announcement/dismiss',
+  // 0233: withdrawing a director's link makes nothing new; it closes a way into the studio's breakdown.
+  '/v1/breakdown-approvals/:id/links/:linkId/withdraw'];
 
 export function writeAllowedWhenReadOnly(routeUrl: string): boolean {
   return READ_ONLY_ALLOWS.some((p) => routeUrl === p || routeUrl.startsWith(`${p}/`));

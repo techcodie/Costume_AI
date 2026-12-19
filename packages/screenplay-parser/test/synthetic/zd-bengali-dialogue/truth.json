@@ -1,0 +1,15 @@
+{
+  "id": "zd-bengali-dialogue",
+  "kind": "Bengali drama: English sluglines and action, Bengali cues and dialogue",
+  "screenplay": true,
+  "formats": ["fountain","fdx","pdf","txt"],
+  "notes": "LAAL PAAR, five scenes in an invented North Kolkata saree shop and tailor before Durga Puja. English sluglines and action; cues and dialogue in the language's own script, which has no capitals, so only the margin says a line is a cue. The Fountain file forces each such cue with `@`, as the Fountain spec requires. The PDF sets lines in that script in the macOS Sangam MN face at the screenplay columns, everything else in Courier. NAME TRAP: রীনা (RINA, the daughter) and রানা (RANA, the apprentice) are two people who differ only by vowel signs, alone together in scene 3. বিশু (BISHU) starts with the pre-base vowel sign ি, which the PDF text layer returns before its consonant. A Bengali cue with a Latin extension: রানা (O.S.), scene 4.",
+  "scenes": [
+    {"heading":"INT. SUSMITA SAREE BHANDAR - SHOP FLOOR - DAY","number":null,"speakers":["সুস্মিতা","রীনা"],"omitted":false},
+    {"heading":"INT. BISHU TAILORS - BACK ROOM - DAY","number":null,"speakers":["বিশু","রানা"],"omitted":false,"trap":"BISHU (বিশু) begins with ব and the PRE-BASE vowel sign ি, drawn before the consonant."},
+    {"heading":"EXT. NOTUN PARA LANE - EVENING","number":null,"speakers":["রানা","রীনা"],"omitted":false,"trap":"RINA and RANA alone together: two people, one string once each vowel sign is removed or turned into a space."},
+    {"heading":"INT. SUSMITA SAREE BHANDAR - TRIAL ROOM - NIGHT","number":null,"speakers":["সুস্মিতা","রীনা","রানা"],"omitted":false,"trap":"A Bengali cue with a Latin extension: রানা (O.S.)."},
+    {"heading":"EXT. PANDAL - NIGHT","number":null,"speakers":["বিশু","রানা","রীনা","সুস্মিতা"],"omitted":false}
+  ],
+  "characters": ["সুস্মিতা","রীনা","বিশু","রানা"]
+}

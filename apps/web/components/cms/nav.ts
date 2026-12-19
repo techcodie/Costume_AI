@@ -19,7 +19,7 @@ export type CmsKey =
   | 'leads' | 'consult' | 'proposals'
   | 'mkov' | 'mkemail' | 'mkwa' | 'mkaud' | 'mkdesign' | 'mktpl'
   | 'infl' | 'inscr' | 'incp' | 'incv'
-  | 'menus' | 'pcards' | 'live' | 'messaging'
+  | 'menus' | 'pcards' | 'live' | 'messaging' | 'assistant'
   | 'storage' | 'ai' | 'logs' | 'audit' | 'settings';
 
 export type CmsModule = 'Users' | 'Content' | 'Commerce' | 'Leads' | 'Logs' | 'Settings' | 'Storage' | 'Messaging';
@@ -127,6 +127,8 @@ export const NAV: [string, NavItem[]][] = [
     { k: 'pcards', l: 'Profile cards', i: 'layers' },
     { k: 'live', l: 'Live editing', i: 'edit' },
     { k: 'messaging', l: 'Messaging', i: 'mail' },
+    // Sir's 19 December assistant, version 1 (design/uploads/assistant-v1-19-dec.html): added after his items.
+    { k: 'assistant', l: 'Assistant', i: 'chat' },
   ]],
   ['System', [
     { k: 'storage', l: 'Storage and images', i: 'db' },
@@ -199,6 +201,7 @@ export const TTL: Record<CmsPageKey, [string, string, string]> = {
   pdesign: ['Page designer', 'Design the page, then check Desktop, Tablet and Mobile', 'pen'],
   cpages: ['Content pages', 'Lookbooks, articles and guides, designed with the page designer', 'pen'],
   messaging: ['Messaging', 'WhatsApp, email and SMS templates, broadcasts and delivery', 'mail'],
+  assistant: ['Assistant', 'The costume assistant: it answers only from the material you add, and shows its source', 'chat'],
   mkov: ['Marketing overview', 'Subscribers, campaigns and results', 'chart'],
   mkemail: ['Email marketing', 'Newsletters, promotional offers and welcome emails', 'mail'],
   mkwa: ['WhatsApp campaigns', 'Messages to people on the WhatsApp number they registered', 'chat'],

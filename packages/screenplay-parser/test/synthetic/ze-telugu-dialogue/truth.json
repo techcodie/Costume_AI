@@ -1,0 +1,15 @@
+{
+  "id": "ze-telugu-dialogue",
+  "kind": "Telugu drama: English sluglines and action, Telugu cues and dialogue",
+  "screenplay": true,
+  "formats": ["fountain","fdx","pdf","txt"],
+  "notes": "PATTU PANCHE, five scenes about a groom's silk dhoti in an invented Telugu town. English sluglines and action; cues and dialogue in the language's own script, which has no capitals, so only the margin says a line is a cue. The Fountain file forces each such cue with `@`, as the Fountain spec requires. The PDF sets lines in that script in the macOS Sangam MN face at the screenplay columns, everything else in Courier. NAME PAIR: రాము (VUSO, the groom) and రమ (RAMA, his sister) differ only by vowel signs and speak in the same scenes; unlike the Bengali and Malayalam pairs, the signs fall in different places, so a normaliser that turns marks into spaces still keeps them apart. Telugu draws no vowel sign before its consonant, but its conjuncts (లక్ష్మి, సుబ్బారావు, పెళ్లి) are positioned glyphs, and in this PDF pdf.js itself returns items that cross lines (the first cue's item holds the cue and the start of the next speech). A Telugu cue with a Latin extension: సుబ్బారావు (O.S.), scene 4.",
+  "scenes": [
+    {"heading":"INT. LAKSHMI SILKS - COUNTER - DAY","number":null,"speakers":["లక్ష్మి","రాము","రమ"],"omitted":false,"trap":"VUSO and RAMA in one scene: two people whose names differ only by vowel signs, falling in different places."},
+    {"heading":"INT. VUSO'S HOUSE - HALL - NIGHT","number":null,"speakers":["సుబ్బారావు","రమ","రాము"],"omitted":false},
+    {"heading":"EXT. TEMPLE STREET - DAY","number":null,"speakers":["లక్ష్మి","రమ"],"omitted":false},
+    {"heading":"INT. KALYANA MANDAPAM - DRESSING ROOM - DAY","number":null,"speakers":["రమ","రాము","సుబ్బారావు"],"omitted":false,"trap":"A Telugu cue with a Latin extension: సుబ్బారావు (O.S.)."},
+    {"heading":"INT. KALYANA MANDAPAM - STAGE - DAY","number":null,"speakers":["లక్ష్మి","రమ","సుబ్బారావు","రాము"],"omitted":false}
+  ],
+  "characters": ["లక్ష్మి","రాము","రమ","సుబ్బారావు"]
+}

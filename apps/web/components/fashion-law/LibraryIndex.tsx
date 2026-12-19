@@ -75,7 +75,7 @@ export function LibraryIndex({ library, bookId, chapterCode, open, onBook, onCha
       data-testid="fl-index" data-open={open} inert={narrow && !open}>
       <div className="fl-sh">
         <h2><W s="fashion-law.library.index">Index of fashion laws</W></h2>
-        <button ref={closeRef} type="button" className="fl-x" aria-label={word('fashion-law.library.index', 'Close index')} data-testid="fl-index-close" onClick={onClose}>
+        <button data-w-view ref={closeRef} type="button" className="fl-x" aria-label={word('fashion-law.library.index', 'Close index')} data-testid="fl-index-close" onClick={onClose}>
           <LawIcon n="x" s={18} />
         </button>
       </div>
@@ -88,19 +88,19 @@ export function LibraryIndex({ library, bookId, chapterCode, open, onBook, onCha
         const expanded = f !== '' || !shut.has(c.id);
         return (
           <div key={c.id} className="fl-grp" data-testid="fl-index-group" data-cat={c.id}>
-            <button type="button" className="fl-gh" aria-expanded={expanded} onClick={() => fold(c.id)} data-testid="fl-index-group-toggle">
+            <button data-w-view type="button" className="fl-gh" aria-expanded={expanded} onClick={() => fold(c.id)} data-testid="fl-index-group-toggle">
               <span>{c.name}</span><em>{books.length}</em><LawIcon n="chev" s={16} w={2} />
             </button>
             {expanded ? books.map(({ b, chapters }) => (
               <div key={b.id} className="fl-bkr">
-                <button type="button" className={`fl-bkt${bookId === b.id ? ' fl-on' : ''}`} aria-current={bookId === b.id ? 'true' : undefined}
+                <button data-w-view type="button" className={`fl-bkt${bookId === b.id ? ' fl-on' : ''}`} aria-current={bookId === b.id ? 'true' : undefined}
                   data-testid="fl-index-book" data-book={b.id} onClick={() => onBook(b.id)}>
                   <span>{b.name}</span><small>{b.chapters.length}</small>
                 </button>
                 {bookId === b.id || f !== '' ? (
                   <div className="fl-chl">
                     {chapters.map((x) => (
-                      <button key={x.code} type="button" className={chapterCode === x.code ? 'fl-on' : ''} aria-current={chapterCode === x.code ? 'true' : undefined}
+                      <button data-w-view key={x.code} type="button" className={chapterCode === x.code ? 'fl-on' : ''} aria-current={chapterCode === x.code ? 'true' : undefined}
                         data-testid="fl-index-chapter" data-code={x.code} onClick={() => onChapter(x.code)}>
                         <code>{x.code}</code><span>{x.title}</span>
                       </button>

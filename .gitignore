@@ -90,6 +90,8 @@ design/uploads/*
 !design/uploads/costume-cms-7dec.styles.html
 # Sir's Fashion Law Library (16 December 2026): the source scripts/fashion-law-extract.mts reads.
 !design/uploads/fashion-law-library-16-dec.html
+# Sir's 19 December assistant (version 1): the chatbot and its admin tabs.
+!design/uploads/assistant-v1-19-dec.html
 
 # ---------------------------------------------------------------------------
 # Local demo/reference material — never part of the codebase.

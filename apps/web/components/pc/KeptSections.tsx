@@ -23,7 +23,7 @@ import { loadBodySizes } from '../../lib/body-sizes';
 import { numbersOf } from '../../lib/body-view';
 import type { ExportScene } from '../../lib/breakdown-export';
 import { loadCharacterPage } from '../../lib/character-page';
-import { hrefFor, sceneLabel } from '../../lib/entities';
+import { hrefFor, printsAnySceneNumber, sceneLabel } from '../../lib/entities';
 import { apiFetch, readSession } from '../../lib/proxy';
 
 function Kept({ title, children }: { title: string; children: React.ReactNode }): React.ReactElement {
@@ -67,7 +67,7 @@ export async function KeptIdentity({ id }: { id: string }): Promise<React.ReactE
                   {tally((s) => s.intExt).map(([k, n]) => `${k} ${n}`).join(' · ')} — {tally((s) => s.timeOfDay).map(([k, n]) => `${k} ${n}`).join(' · ')}
                 </p>
                 <ul data-testid="identity-scene-list">
-                  {mine.map((s) => <li key={s.key} data-scene={s.key}><Link href={hrefFor('scene', s.key)}>{sceneLabel(s)}</Link> {s.slug}</li>)}
+                  {mine.map((s) => <li key={s.key} data-scene={s.key}><Link href={hrefFor('scene', s.key)}>{sceneLabel(s, printsAnySceneNumber(breakdown.value.scenes))}</Link> {s.slug}</li>)}
                 </ul>
               </>
             );
@@ -124,7 +124,7 @@ export async function KeptPalettes({ id }: { id: string }): Promise<React.ReactE
     <Kept title="Film, scene and personal palettes">
       <Palettes characterId={character.id} scenes={breakdown.kind !== 'ready' ? [] : breakdown.value.scenes
         .filter((s) => character.appearances.some((a) => a.sceneId === s.id))
-        .map((s) => ({ key: s.key, label: `${sceneLabel(s)} ${s.slug}` }))} />
+        .map((s) => ({ key: s.key, label: `${sceneLabel(s, printsAnySceneNumber(breakdown.value.scenes))} ${s.slug}` }))} />
     </Kept>
   );
 }
@@ -147,11 +147,13 @@ export async function KeptCoStars({ id }: { id: string }): Promise<React.ReactEl
 /** Who shares a scene, by the parser's cast lists; each matched to a roster id by its printed name. */
 async function coStarsOf(session: Session, name: string, scenes: ExportScene[]): Promise<CoStar[]> {
   const shared = new Map<string, { key: string; label: string }[]>();
+  /* `scenes` is the whole breakdown (or none), so the script-level flag is read from it. */
+  const numbered = printsAnySceneNumber(scenes);
   for (const s of scenes) {
     if (!s.cast.some((c) => c.name === name)) continue;
     for (const c of s.cast) {
       if (c.name === name) continue;
-      shared.set(c.name, [...(shared.get(c.name) ?? []), { key: s.key, label: `${sceneLabel(s)} ${s.slug}` }]);
+      shared.set(c.name, [...(shared.get(c.name) ?? []), { key: s.key, label: `${sceneLabel(s, numbered)} ${s.slug}` }]);
     }
   }
   let ids = new Map<string, string>();

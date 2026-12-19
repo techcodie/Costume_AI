@@ -162,7 +162,7 @@ const DEMO_LIST = [
     id: 'ss-script', group: 'ss', tab: 'Script to scenes', title: 'Script to scenes', status: 'partly', side: 'Upload script', where: 'Scene Studio → Upload script',
     text: 'Upload a script. The parser splits it into scenes and picks out each scene’s place, time of day and speaking characters.',
     steps: [
-      step('Upload the script', 'Attach a PDF, Final Draft, Fountain or plain text file.'),
+      step('Upload the script', 'Attach a Final Draft, Word (.docx), PDF, Fountain or plain text file.'),
       step('The script is read', 'The parser finds the scenes and keeps their printed numbers.'),
       step('Scenes appear', 'Each one with its place, time of day and speaking cast.'),
       step('Characters counted', 'Speaking characters are counted here; places on the Production summary.'),

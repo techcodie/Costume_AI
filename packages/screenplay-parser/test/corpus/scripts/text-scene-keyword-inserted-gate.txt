@@ -1,0 +1,139 @@
+SCENE 1 - DRY DOCK - NIGHT
+
+Rain on the glass.
+
+                      ALEXEI
+          Line 1.
+
+SCENE 2 - CANTEEN - DAY
+
+Rain on the glass.
+
+                      SERGEI
+          Line 2.
+
+SCENE 3 - QUAY - DAWN
+
+Rain on the glass.
+
+                      DRAGUTIN MILOSAVLJEVIC
+          Line 3.
+
+SCENE 4 - TRAM DEPOT - NIGHT
+
+Rain on the glass.
+
+                      VESNA
+          Line 4.
+
+SCENE 5 - SHIPYARD OFFICE - DAY
+
+Rain on the glass.
+
+                      ALEXEI
+          Line 5.
+
+SCENE 6 - DRY DOCK - NIGHT
+
+Rain on the glass.
+
+                      SERGEI
+          Line 6.
+
+SCENE 7 - CANTEEN - DAY
+
+Rain on the glass.
+
+                      DRAGUTIN MILOSAVLJEVIC
+          Line 7.
+
+SCENE 8 - QUAY - DAWN
+
+Rain on the glass.
+
+                      VESNA
+          Line 8.
+
+SCENE 9 - TRAM DEPOT - NIGHT
+
+Rain on the glass.
+
+                      ALEXEI
+          Line 9.
+
+SCENE 10 - SHIPYARD OFFICE - DAY
+
+Rain on the glass.
+
+                      SERGEI
+          Line 10.
+
+INT. BRIDGE - MORNING
+
+Gulls on the rail.
+
+                      PETYA
+          Line inserted.
+
+SCENE 11 - DRY DOCK - NIGHT
+
+Rain on the glass.
+
+                      DRAGUTIN MILOSAVLJEVIC
+          Line 11.
+
+SCENE 12 - CANTEEN - DAY
+
+Rain on the glass.
+
+                      VESNA
+          Line 12.
+
+SCENE 13 - QUAY - DAWN
+
+Rain on the glass.
+
+                      ALEXEI
+          Line 13.
+
+SCENE 14 - TRAM DEPOT - NIGHT
+
+Rain on the glass.
+
+                      SERGEI
+          Line 14.
+
+SCENE 15 - SHIPYARD OFFICE - DAY
+
+Rain on the glass.
+
+                      DRAGUTIN MILOSAVLJEVIC
+          Line 15.
+
+SCENE 16 - DRY DOCK - NIGHT
+
+Rain on the glass.
+
+                      VESNA
+          Line 16.
+
+SCENE 17 - CANTEEN - DAY
+
+Rain on the glass.
+
+                      ALEXEI
+          Line 17.
+
+SCENE 18 - QUAY - DAWN
+
+Rain on the glass.
+
+                      SERGEI
+          Line 18.
+
+SCENE 19 - TRAM DEPOT - NIGHT
+
+Rain on the glass.
+
+                      DRAGUTIN MILOSAVLJEVIC
+          Line 19.

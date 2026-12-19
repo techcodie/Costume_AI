@@ -1,0 +1,18 @@
+{
+  "id": "j-indian-short-a4",
+  "kind": "short film, A4, typed in Word by an Indian writer",
+  "screenplay": true,
+  "formats": ["pdf","txt"],
+  "notes": "An eight-scene Hinglish short film on A4 (595.92 x 842.88pt) with 1in margins, a title block typed on the same page as scene 1, and a Word footer `Page N of M` on every page. Scene numbers are typed five ways in one document, as Indian scripts arrive: `SCENE 1` alone on the line ABOVE the heading (the number belongs to the heading below); `Sc. 2  EXT. ...`; `SCENE 3 – INT. ...`; `SC 4. INT. ...`; `SCENE 5: EXT. ...`; `Sc. 6 – INT. ...`; `SCENE 7 – ...`; `SCENE 8   EXT. ...`. Headings use EN DASHES (–) as separators and are written in truth exactly as printed. Times include DAY/NIGHT, EARLY MORNING and CONTINUOUS. Locations are Hinglish (MEENU KA KAMRA, CHAI KI TAPRI, OFFICE KE BAAHAR). Cue extensions lack full stops: BAUJI (O.S), BAUJI (CONTD), BAUJI (ON PHONE). AHUJA SIR and KAMLA MAUSI are titled cues. Scene 2 heading contains `NO. 4`. Silent but costumed: DOODHWALA (sc. 2), TRAINEES (sc. 4). A script.docx is also present: the same rows and page breaks as script.txt, written by textutil from RTF. The parser does not read .docx: the API converts a Word file to plain text before parsing (apps/api/src/docx-script.ts), so the checker, which calls the parser directly, does not list it; apps/api/test/docx-script.test.ts compares its parse with script.txt's.",
+  "scenes": [
+    {"heading":"INT. SHARMA NIWAS – MEENU KA KAMRA – MORNING","number":"1","speakers":["MEENU","BAUJI"],"omitted":false,"trap":"`SCENE 1` is typed on its own line ABOVE the heading. The number belongs to the scene below it; it is not a scene of its own and the heading is not number-less."},
+    {"heading":"EXT. GALI NO. 4, KAROL NAGAR – MORNING","number":"2","speakers":["KAMLA MAUSI","MEENU"],"omitted":false,"trap":"`Sc. 2` — abbreviated keyword with a full stop. A location containing `NO. 4`, whose full stop is not a separator."},
+    {"heading":"INT. AUTO RICKSHAW (MOVING) – DAY","number":"3","speakers":["MEENU","AUTOWALA"],"omitted":false,"trap":"`SCENE 3 –` keyword followed by an en dash, then the full intext heading."},
+    {"heading":"INT. CALL CENTRE – TRAINING ROOM – DAY","number":"4","speakers":["AHUJA SIR","MEENU"],"omitted":false,"trap":"`SC 4.` — keyword without a full stop, number with one. A cue with a title (`AHUJA SIR`) and a group of silent extras."},
+    {"heading":"EXT. CHAI KI TAPRI, OFFICE KE BAAHAR – DAY/NIGHT","number":"5","speakers":["MEENU","BAUJI"],"omitted":false,"trap":"`SCENE 5:` keyword with a colon, and the `DAY/NIGHT` habit — the writer means dusk, the slug says both."},
+    {"heading":"INT. SHARMA NIWAS – ANGAN – NIGHT","number":"6","speakers":["PAPPU","MEENU","BAUJI"],"omitted":false,"trap":"`Sc. 6 –` mixes the abbreviation with the dash. The same house as scene 1, a different room."},
+    {"heading":"INT. SHARMA NIWAS – BAUJI KI PURANI DUKAAN – CONTINUOUS","number":"7","speakers":["BAUJI","MEENU"],"omitted":false,"trap":"`SCENE 7 –` and `CONTINUOUS` as the time. The same house a third time."},
+    {"heading":"EXT. CHHAT (TERRACE) – EARLY MORNING","number":"8","speakers":["MEENU","BAUJI"],"omitted":false,"trap":"`SCENE 8` with only spaces before the heading; `EARLY MORNING` as a two-word time."}
+  ],
+  "characters": ["MEENU","BAUJI","KAMLA MAUSI","AUTOWALA","AHUJA SIR","PAPPU"]
+}

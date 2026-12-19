@@ -50,8 +50,8 @@ function ChangeCarousel(): React.ReactElement {
       </div>
       <div className="sv-qbn-ct">
         <div className="sv-qbn-d" aria-hidden="true">{CHANGES.map((c, i) => <i key={c.id} className={i === k ? 'sv-on' : undefined} />)}</div>
-        <button type="button" aria-label="Previous" onClick={() => show(k - 1)} data-testid="about-changes-prev">‹</button>
-        <button type="button" aria-label="Next" onClick={() => show(k + 1)} data-testid="about-changes-next">›</button>
+        <button data-w-view type="button" aria-label="Previous" onClick={() => show(k - 1)} data-testid="about-changes-prev">‹</button>
+        <button data-w-view type="button" aria-label="Next" onClick={() => show(k + 1)} data-testid="about-changes-next">›</button>
       </div>
       <div className="sv-qbn-n"><W s="inn.change">{CHANGES_NOTE}</W></div>
     </div>

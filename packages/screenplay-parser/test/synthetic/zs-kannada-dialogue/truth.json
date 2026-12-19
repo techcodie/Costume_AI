@@ -1,0 +1,14 @@
+{
+  "id": "zs-kannada-dialogue",
+  "kind": "Kannada drama: English sluglines and action, Kannada cues and dialogue",
+  "screenplay": true,
+  "formats": ["fountain","fdx","pdf","txt"],
+  "notes": "ILKAL, four scenes at an invented handloom. English sluglines and action; cues and dialogue in the language's own script, which has no capitals, so only the margin says a line is a cue. The Fountain file forces each such cue with `@`, as the Fountain spec requires. The PDF sets lines in that script in a macOS face at the screenplay columns, everything else in Courier. The name pair was chosen so its vowel signs fall in the same places (see script-regional2.ts). NAME PAIR: ರಾಣಿ (RANI) and ರೇಣು (RENU), friends. A cue with conjuncts: ಸಿದ್ದಪ್ಪ (SIDDAPPA). A Kannada cue with a Latin extension: ರೇಣು (O.S.).",
+  "scenes": [
+    {"heading":"INT. SIDDAPPA'S LOOM SHED - DAY","number":null,"speakers":["ಸಿದ್ದಪ್ಪ","ರಾಣಿ","ರೇಣು"],"omitted":false,"trap":"RANI and RENU in one scene: two people whose names differ only by vowel signs."},
+    {"heading":"EXT. WEEKLY MARKET - DAY","number":null,"speakers":["ರೇಣು","ರಾಣಿ"],"omitted":false},
+    {"heading":"INT. SIDDAPPA'S LOOM SHED - NIGHT","number":null,"speakers":["ಸಿದ್ದಪ್ಪ","ರಾಣಿ","ರೇಣು"],"omitted":false,"trap":"A Kannada cue with a Latin extension: ರೇಣು (O.S.)."},
+    {"heading":"EXT. SIDDAPPA'S HOUSE - VERANDAH - DAY","number":null,"speakers":["ರಾಣಿ","ಸಿದ್ದಪ್ಪ","ರೇಣು"],"omitted":false}
+  ],
+  "characters": ["ಸಿದ್ದಪ್ಪ","ರಾಣಿ","ರೇಣು"]
+}

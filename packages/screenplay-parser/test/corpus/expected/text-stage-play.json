@@ -1,0 +1,8 @@
+{
+  "notes": "A stage play: a title, a character list, ACT and SCENE divisions, stage directions in round and square brackets, and every speech written after the speaker's name on the same line (`SERGEI. The fog ...`, `ALEXEI: Tickets.`). No INT./EXT. heading anywhere. Written 2026-12-19 for refuse:stage-play. Read as a screenplay, the title and the divisions become people; it is refused by name: zero scenes, style none, and the stage_play_script warning. `SCENE 1` alone above a stage direction is a division of a play, not a numbered screenplay scene. Invented, in the corpus vocabulary. EIGHTHS: not covered — the document is refused, so there are no scenes to measure.",
+  "sourceFormat": "text",
+  "expectedStyle": "none",
+  "pageCount": 1,
+  "mustWarn": ["stage_play_script"],
+  "scenes": []
+}

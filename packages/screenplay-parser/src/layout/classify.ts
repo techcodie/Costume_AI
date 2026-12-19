@@ -1,5 +1,6 @@
 import type { ClassifiedLine, ElementType, HeaderStyle, MarginProfile } from '../types.js';
 import { decideBoundary, type BoundaryDecision } from '../rules/registry.js';
+import { onScreenTextKeyword } from '../rules/nonSplitters.js';
 import type { MarginNumberInfo } from '../rules/types.js';
 import { isDisabled } from '../mutation.js';
 import { bucketOf, BUCKET_TOLERANCE } from './margins.js';
@@ -16,6 +17,30 @@ import { bucketOf, BUCKET_TOLERANCE } from './margins.js';
  */
 
 const RE_PAREN = /^\(.*\)$/;
+/** slug.scenekeyword.v1's number: `SCENE 12`, `SC. 12`, `Sc 4`. */
+const RE_SCENE_KEYWORD_LINE = /^(?:SCENE|SC\.?)\s*\d{1,3}[A-Z]?\b/i;
+/** A heading by its INT/EXT token, optionally numbered. */
+const RE_INTEXT_TOKEN_FIRST =
+  /^(?:\d{1,3}[A-Z]?[.)]?\s+)?(?:INT\.?\s*\/\s*EXT|EXT\.?\s*\/\s*INT|I\.?\s*\/\s*E|INT|EXT|EST)(?=[\s.]|$)/i;
+
+/**
+ * Is this line a scene heading's own text, or the keyword line above one?
+ *
+ * // A scene heading starts a scene; it is never a speaker's name. `SCENE 1`
+ * // typed alone above `INT. FLAT – NIGHT` is the first line of a two-line
+ * // heading, and the heading line under it is not its speech.
+ *
+ * Content-only classification types an all-caps line with an adjacent next
+ * line as a cue. A flush-left `SCENE 1` directly above its heading is exactly
+ * that, so the keyword line became a cast member and the heading its
+ * dialogue — and neither was offered to the boundary rules, which only read
+ * action. Not a vote on the style: it only stops these lines being typed as
+ * speech, so the rules can read them.
+ */
+function isHeadingText(text: string): boolean {
+  const t = text.replace(/\s+/g, ' ').trim();
+  return RE_SCENE_KEYWORD_LINE.test(t) || RE_INTEXT_TOKEN_FIRST.test(t);
+}
 const RE_TRANSITION_TAIL = /\bTO:$/;
 const FIXED_TRANSITIONS = new Set(['FADE IN:', 'FADE OUT.', 'FADE OUT', 'FADE TO BLACK.', 'THE END']);
 
@@ -152,6 +177,10 @@ export function classifyLines(
         type = 'parenthetical';
         confidence = 0.6;
         signals.push('rule:paren.content.v1');
+      } else if (isHeadingText(line.text) && !isDisabled('classify:heading-not-cue')) {
+        type = 'action';
+        confidence = 0.5;
+        signals.push('rule:heading-text.content.v1');
       } else if (line.isAllCaps && !inDialogueRun && nextIsAdjacent(lines, i)) {
         type = 'character';
         confidence = 0.5;
@@ -216,13 +245,114 @@ function demoteCuesWithoutSpeech(lines: ClassifiedLine[]): void {
     const line = lines[i];
     if (!line || line.type !== 'character') continue;
 
-    const next = nextBodyLine(lines, i);
+    const dual = line.dualGroupId !== null && line.column !== null && !isDisabled('classify:dual-own-column');
+    const next = dual ? nextInColumn(lines, i) : nextBodyLine(lines, i);
     if (next !== null && (next.type === 'dialogue' || next.type === 'parenthetical')) continue;
 
     line.type = 'super';
     line.confidence = 0.9;
-    line.reason = `${line.reason} + demoted:cue.nospeech.v1(next=${next?.type ?? 'end-of-document'})`;
+    const end = dual ? 'end-of-column' : 'end-of-document';
+    line.reason = `${line.reason} + demoted:cue.nospeech.v1(next=${next?.type ?? end})`;
   }
+}
+
+/**
+ * The next line of a DUAL-DIALOGUE cue's own column, or null when its block
+ * ends first.
+ *
+ * // Dual dialogue sets two speeches side by side, each column complete: its
+ * // cue at the top, its lines beneath. Read row by row the columns
+ * // interleave, so the line after the LEFT cue in reading order is the RIGHT
+ * // cue — and asking "what follows this cue?" of reading order demoted every
+ * // left-hand speaker to on-screen text. The speech under a dual cue is in its
+ * // own column.
+ *
+ * The corpus fixture pdf-dual-dialogue could not show it: its left-hand
+ * speakers also speak single-column in the same scene, so the cast came out
+ * right with both left cues demoted.
+ */
+function nextInColumn(lines: ClassifiedLine[], i: number): ClassifiedLine | null {
+  const cue = lines[i];
+  if (!cue) return null;
+  for (let j = i + 1; j < lines.length; j += 1) {
+    const line = lines[j];
+    if (!line) continue;
+    if (line.type === 'page_furniture' || line.type === 'title_page') continue;
+    if (line.dualGroupId !== cue.dualGroupId) return null;
+    if (line.column === cue.column) return line;
+  }
+  return null;
+}
+
+/**
+ * A cue whose name announces on-screen text is not a character — and the card
+ * beneath it is nobody's line.
+ *
+ * // Screenplay convention: SUPER, TITLE CARD, CAPTION, CHYRON, LOWER THIRD,
+ * // INSERT, SIGN... introduce text printed on the picture. A writer who centres
+ * // a card types the keyword in the cue column and the card's words in the
+ * // dialogue column — or the inline form `SUPER: <card>` — and the result is a
+ * // cue and a speech in every respect except meaning. Nobody is called SUPER.
+ *
+ * `demoteCuesWithoutSpeech` cannot see this shape: there IS text under the
+ * keyword, so by its structural test somebody speaks. This is the one place a
+ * vocabulary is the right signal, because the keyword is not a name — it is
+ * the word that says "this is not a name". The vocabulary is ON_SCREEN_TEXT,
+ * the list NON_SPLITTERS already uses for the same words at the action margin.
+ *
+ * THE CARD GOES TOO. Left as `dialogue`, the card text would be counted to the
+ * PREVIOUS speaker, because speech runs to the next cue — the shot's date card
+ * would become a line somebody says.
+ *
+ * Runs on every format, because Final Draft and Fountain DECLARE the keyword
+ * a Character element and the card Dialogue. A declared type is evidence,
+ * not gospel; the override is recorded in the reason.
+ */
+export function demoteOnScreenTextCues(lines: ClassifiedLine[]): void {
+  if (isDisabled('classify:onscreen-keyword')) return;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (!line || line.type !== 'character') continue;
+    if (onScreenTextKeyword(line.text) === null) continue;
+
+    line.type = 'super';
+    line.confidence = 0.9;
+    line.reason = `${line.reason} + demoted:cue.onscreen.v1`;
+    for (const j of speechOf(lines, i)) {
+      const card = lines[j];
+      if (!card) continue;
+      card.type = 'super';
+      card.confidence = 0.9;
+      card.reason = `${card.reason} + demoted:cue.onscreen.v1(card-under-keyword)`;
+    }
+  }
+}
+
+/**
+ * The indices of the speech a cue introduces: the parentheticals and dialogue
+ * that follow it, up to the first line that is neither.
+ *
+ * // Dual dialogue sets two speeches side by side, each column complete — its
+ * // cue at the top, its lines beneath. In reading order the columns
+ * // interleave, so a dual cue's speech is the lines of ITS OWN column in its
+ * // own block, and the block's end is the speech's end.
+ */
+function speechOf(lines: ClassifiedLine[], i: number): number[] {
+  const cue = lines[i];
+  if (!cue) return [];
+  const out: number[] = [];
+  for (let j = i + 1; j < lines.length; j += 1) {
+    const line = lines[j];
+    if (!line) continue;
+    if (line.type === 'page_furniture' || line.type === 'title_page') continue;
+    if (cue.dualGroupId !== null && cue.column !== null) {
+      if (line.dualGroupId !== cue.dualGroupId) break;
+      if (line.column !== cue.column) continue;
+    }
+    if (line.type !== 'dialogue' && line.type !== 'parenthetical') break;
+    out.push(j);
+  }
+  return out;
 }
 
 /**

@@ -1,0 +1,16 @@
+{
+  "id": "c-web-series-episode",
+  "kind": "web-series episode",
+  "screenplay": true,
+  "formats": ["fountain", "fdx", "pdf", "txt"],
+  "notes": "A streaming episode with TV act structure. The Fountain source has NO title page and NO forcing marks — valid Fountain, and how many writers save it — so an upload sniffs it by content alone. Traps: (1) a series title, an episode title, and a PREVIOUSLY ON recap with two cued speeches, all BEFORE the first heading: no scene, and the recap's JUNO / TOMAS are not speakers of any scene there. (2) COLD OPEN, END OF COLD OPEN, TITLE CARD: BIAS CUT, ACT ONE, END OF ACT ONE, ACT TWO, END OF EPISODE: all-caps lines at the action margin, none a scene. (3) INT./EXT. heading for a moving car. (4) INVESTOR (V.O.) with a (filtered) parenthetical. (5) DESMOND (O.S.) then DESMOND on screen, one speaker. (6) TOMAS (CONT'D). (7) SELVEDGE STUDIO - CUTTING ROOM at NIGHT and DAY: two scenes. (8) The PDF and text export carry the title page as plain lines on page 1 (the renderer writes no title page for a source without Title: keys), so the recap is ordinary body text there.",
+  "scenes": [
+    { "heading": "INT. SELVEDGE STUDIO - CUTTING ROOM - NIGHT", "number": null, "speakers": ["JUNO", "DESMOND"] },
+    { "heading": "EXT. SELVEDGE STUDIO - DAY", "number": null, "speakers": ["PRIYA", "TOMAS"] },
+    { "heading": "INT./EXT. TOMAS'S CAR - MOVING - DAY", "number": null, "speakers": ["INVESTOR", "TOMAS"] },
+    { "heading": "INT. SELVEDGE STUDIO - CUTTING ROOM - DAY", "number": null, "speakers": ["TOMAS", "JUNO", "PRIYA"] },
+    { "heading": "INT. COIN LAUNDROMAT - NIGHT", "number": null, "speakers": ["DESMOND", "JUNO"] },
+    { "heading": "INT. SELVEDGE STUDIO - SHOWROOM - NIGHT", "number": null, "speakers": ["TOMAS", "JUNO", "PRIYA"] }
+  ],
+  "characters": ["JUNO", "DESMOND", "PRIYA", "TOMAS", "INVESTOR"]
+}

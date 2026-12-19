@@ -1,0 +1,18 @@
+{
+  "id": "zn-scan-with-ocr-layer",
+  "kind": "scanned script with an OCR text layer (searchable scan)",
+  "screenplay": true,
+  "formats": ["pdf"],
+  "notes": "The s-family script THE LAST FITTING (s-paper-letter parses exactly) scanned and run through OCR: the same page images as s3-scan-image-only, with an INVISIBLE text layer over them, one Courier 12 run per word at zero opacity, placed on the word, the baseline drifting by fractions of a point across each line and between pages. Four recognition errors of the commonest kinds are in the text layer: `INT. FILM CITY STUDIO - MAKE-UP ROOM - DAY` -> `lNT. FILM CITY STUDIO - MAKE-UP ROOM - DAY` (a capital I read as a lower-case l, at the start of a heading); `INT. RHEA'S VANITY VAN - DAY` -> `INT. RHEA'S VANlTY VAN - DAY` (a capital I read as a lower-case l, inside a heading); `EXT. CHHAPRA FABRIC MARKET - DAY` -> `EXT. CHHAPRA FABRIC MARKET - DAV` (a Y read as a V, in the time of day); `FARHAN` -> `FARHAN.` (a speck after a cue read as a full stop). The truth is what is PRINTED on the page. A difference caused by one of these errors is the text layer's, not the parser's; whether a parser should forgive l-for-I in a heading is a question, not an assumption.",
+  "scenes": [
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - DAY","number":null,"speakers":["FIPEBUF","MASTERJI","SABI"],"omitted":false},
+    {"heading":"EXT. KESARBAGH LANE - DAY","number":null,"speakers":["VIKRAM","SABI","FARHAN"],"omitted":false},
+    {"heading":"INT. FILM CITY STUDIO - MAKE-UP ROOM - DAY","number":null,"speakers":["RHEA","FIPEBUF","DEV"],"omitted":false},
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - NIGHT","number":null,"speakers":["FIPEBUF","MASTERJI"],"omitted":false},
+    {"heading":"EXT. CHHAPRA FABRIC MARKET - DAY","number":null,"speakers":["STALL OWNER","FARHAN","SABI"],"omitted":false},
+    {"heading":"INT. RHEA'S VANITY VAN - DAY","number":null,"speakers":["DEV","SABI","RHEA"],"omitted":false},
+    {"heading":"EXT. FILM CITY STUDIO - BACKLOT SQUARE - DAY","number":null,"speakers":["AD","DEV","FIPEBUF"],"omitted":false},
+    {"heading":"INT. KESARBAGH COSTUME HOUSE - CUTTING ROOM - NIGHT","number":null,"speakers":["MASTERJI","SABI","FIPEBUF"],"omitted":false}
+  ],
+  "characters": ["FIPEBUF","MASTERJI","SABI","VIKRAM","FARHAN","RHEA","DEV","STALL OWNER","AD"]
+}

@@ -63,7 +63,7 @@ export interface ReconstructedLine {
  * and rounding in the transform matrix. 0.3 of the font size is well under
  * single line spacing (1.2) and well over the wobble.
  */
-function sameLineTolerance(fontSize: number): number {
+export function sameLineTolerance(fontSize: number): number {
   return Math.max(2, 0.3 * fontSize);
 }
 

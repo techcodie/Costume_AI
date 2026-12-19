@@ -1,0 +1,256 @@
+{
+  "notes": "Nineteen `SCENE n - LOCATION - TIME` headings that print no INT/EXT, and one scene inserted after numbering, typed as a plain `INT. BRIDGE - MORNING` between SCENE 10 and SCENE 11. Written 2026-12-19 after review for gate:relative-inserted-intext; text-scene-keyword-unnumbered cannot show it because every one of its keyword headings carries INT/EXT, which the relative gate already exempts. THE TRAP: the inserted heading was the only intext candidate, the relative gate read 19 against 1 as the keyword style over-matching and rejected it, slug.unnumbered.v1 (which runs only under the keyword style) never ran, and intext won with ONE boundary: SCENE 1-10 belonged to no scene, with no warning. By construction: 20 scenes, the inserted one with displayNumber null and its own speaker PETYA; every other scene one speaker, cycling VESNA, ALEXEI, SERGEI, DRAGUTIN MILOSAVLJEVIC by scene number. Invented, in the corpus vocabulary. EIGHTHS: not covered — no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "scene_keyword",
+  "pageCount": 1,
+  "mustWarn": [
+    "unnumbered_scene"
+  ],
+  "scenes": [
+    {
+      "displayNumber": "1",
+      "slug": "DRY DOCK - NIGHT",
+      "intExt": null,
+      "location": "DRY DOCK",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "ALEXEI"
+      ]
+    },
+    {
+      "displayNumber": "2",
+      "slug": "CANTEEN - DAY",
+      "intExt": null,
+      "location": "CANTEEN",
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "omitted": false,
+      "characters": [
+        "SERGEI"
+      ]
+    },
+    {
+      "displayNumber": "3",
+      "slug": "QUAY - DAWN",
+      "intExt": null,
+      "location": "QUAY",
+      "subLocation": null,
+      "timeOfDay": "DAWN",
+      "omitted": false,
+      "characters": [
+        "DRAGUTIN MILOSAVLJEVIC"
+      ]
+    },
+    {
+      "displayNumber": "4",
+      "slug": "TRAM DEPOT - NIGHT",
+      "intExt": null,
+      "location": "TRAM DEPOT",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "VESNA"
+      ]
+    },
+    {
+      "displayNumber": "5",
+      "slug": "SHIPYARD OFFICE - DAY",
+      "intExt": null,
+      "location": "SHIPYARD OFFICE",
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "omitted": false,
+      "characters": [
+        "ALEXEI"
+      ]
+    },
+    {
+      "displayNumber": "6",
+      "slug": "DRY DOCK - NIGHT",
+      "intExt": null,
+      "location": "DRY DOCK",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "SERGEI"
+      ]
+    },
+    {
+      "displayNumber": "7",
+      "slug": "CANTEEN - DAY",
+      "intExt": null,
+      "location": "CANTEEN",
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "omitted": false,
+      "characters": [
+        "DRAGUTIN MILOSAVLJEVIC"
+      ]
+    },
+    {
+      "displayNumber": "8",
+      "slug": "QUAY - DAWN",
+      "intExt": null,
+      "location": "QUAY",
+      "subLocation": null,
+      "timeOfDay": "DAWN",
+      "omitted": false,
+      "characters": [
+        "VESNA"
+      ]
+    },
+    {
+      "displayNumber": "9",
+      "slug": "TRAM DEPOT - NIGHT",
+      "intExt": null,
+      "location": "TRAM DEPOT",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "ALEXEI"
+      ]
+    },
+    {
+      "displayNumber": "10",
+      "slug": "SHIPYARD OFFICE - DAY",
+      "intExt": null,
+      "location": "SHIPYARD OFFICE",
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "omitted": false,
+      "characters": [
+        "SERGEI"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. BRIDGE - MORNING",
+      "intExt": "INT",
+      "location": "BRIDGE",
+      "locationParts": [
+        "BRIDGE"
+      ],
+      "subLocation": null,
+      "timeOfDay": "MORNING",
+      "timeOfDayRaw": "MORNING",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "PETYA"
+      ]
+    },
+    {
+      "displayNumber": "11",
+      "slug": "DRY DOCK - NIGHT",
+      "intExt": null,
+      "location": "DRY DOCK",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "DRAGUTIN MILOSAVLJEVIC"
+      ]
+    },
+    {
+      "displayNumber": "12",
+      "slug": "CANTEEN - DAY",
+      "intExt": null,
+      "location": "CANTEEN",
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "omitted": false,
+      "characters": [
+        "VESNA"
+      ]
+    },
+    {
+      "displayNumber": "13",
+      "slug": "QUAY - DAWN",
+      "intExt": null,
+      "location": "QUAY",
+      "subLocation": null,
+      "timeOfDay": "DAWN",
+      "omitted": false,
+      "characters": [
+        "ALEXEI"
+      ]
+    },
+    {
+      "displayNumber": "14",
+      "slug": "TRAM DEPOT - NIGHT",
+      "intExt": null,
+      "location": "TRAM DEPOT",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "SERGEI"
+      ]
+    },
+    {
+      "displayNumber": "15",
+      "slug": "SHIPYARD OFFICE - DAY",
+      "intExt": null,
+      "location": "SHIPYARD OFFICE",
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "omitted": false,
+      "characters": [
+        "DRAGUTIN MILOSAVLJEVIC"
+      ]
+    },
+    {
+      "displayNumber": "16",
+      "slug": "DRY DOCK - NIGHT",
+      "intExt": null,
+      "location": "DRY DOCK",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "VESNA"
+      ]
+    },
+    {
+      "displayNumber": "17",
+      "slug": "CANTEEN - DAY",
+      "intExt": null,
+      "location": "CANTEEN",
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "omitted": false,
+      "characters": [
+        "ALEXEI"
+      ]
+    },
+    {
+      "displayNumber": "18",
+      "slug": "QUAY - DAWN",
+      "intExt": null,
+      "location": "QUAY",
+      "subLocation": null,
+      "timeOfDay": "DAWN",
+      "omitted": false,
+      "characters": [
+        "SERGEI"
+      ]
+    },
+    {
+      "displayNumber": "19",
+      "slug": "TRAM DEPOT - NIGHT",
+      "intExt": null,
+      "location": "TRAM DEPOT",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "DRAGUTIN MILOSAVLJEVIC"
+      ]
+    }
+  ]
+}
