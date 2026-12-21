@@ -82,6 +82,12 @@ export function SceneWorkspace(props: SceneWorkspaceProps): React.ReactElement {
   const opening = readLines(scene.bodyElements, 3);
   const approveRefused = approveRefusal(scene);
   const chipFix = chipCorrection(scene);
+  /* ONE DAY, SAID ONCE. The heading's chip leads with the day the script PRINTS ("DAY 4"); the export's story day
+     is OUR count of days, worked out from the headings. Where the script prints a day and our count agrees, both
+     chips said the same thing — "DAY 1" over "Day 1". So ours is drawn only where it adds something: the heading
+     prints no day, or our count differs; and it is called "Story day" so the two cannot be read as one fact. */
+  const storyDay = props.exported.state === 'loaded' ? props.exported.body?.storyDay ?? null : null;
+  const ourDay = storyDay !== null && storyDay.index !== (chip?.day ?? null) ? storyDay.index : null;
   // The place a person corrected, with its mark; else the script's place, else its heading.
   const fixedPlace = shownLocation(scene);
   const place = fixedPlace.corrected
@@ -114,13 +120,13 @@ export function SceneWorkspace(props: SceneWorkspaceProps): React.ReactElement {
         <div className="sstudio-ws__plate" data-tone={frameTone(shownTime(scene).value)} data-testid="ws-plate">
           <span className="sstudio-ws__chips" aria-hidden="true">
             {chip !== null ? (
-              <span className="sstudio-ws__chip">
+              <span className="sstudio-ws__chip" data-testid="ws-heading-chip">
                 {[chipLead(chip), chip.time].filter((x) => x !== null && x !== '').join(' · ')}{chip.inherited ? ' ↩' : ''}
                 {chipFix !== null ? <> <CorrectedMark script={chipFix.script} testId="ws-chip-corrected" /></> : null}
               </span>
             ) : null}
-            {props.exported.state === 'loaded' && props.exported.body?.storyDay != null ? (
-              <span className="sstudio-ws__chip">Day {props.exported.body.storyDay.index}</span>
+            {ourDay !== null ? (
+              <span className="sstudio-ws__chip" data-testid="ws-story-day-chip" data-story-day={ourDay}>Story day {ourDay}</span>
             ) : null}
           </span>
           {label.missing ? null : <span className="sstudio-ws__big" aria-hidden="true">{label.text}</span>}
@@ -433,6 +439,7 @@ function IntelTab(props: SceneWorkspaceProps): React.ReactElement {
   const { scene, cast, risk } = props;
   const exported = props.exported.state === 'loaded' ? props.exported.body : undefined;
   const day = exported?.storyDay ?? null;
+  const printed = frameChip(scene)?.day ?? null;
   const moodKnown = scene.moodTag !== null && scene.moodTag in MOOD;
   return (
     <div className="sstudio-ws__intel">
@@ -469,7 +476,13 @@ function IntelTab(props: SceneWorkspaceProps): React.ReactElement {
                 : day === null ? 'no day fixed' : `Day ${day.index}`}
             {shownTime(scene).value === null ? '' : <> · <FactWithMark shown={shownTime(scene)} script={scriptTimeWords(scene)} empty="" /></>}
           </b>
-          <small>{day === null ? 'nothing in the headings fixes one here' : day.provenance === 'observed' ? 'observed in the headings' : day.provenance === 'chosen' ? 'set by a person' : 'assumed from the times of day'}</small>
+          <small>
+            {day === null ? 'nothing in the headings fixes one here' : day.provenance === 'observed' ? 'observed in the headings' : day.provenance === 'chosen' ? 'set by a person' : 'assumed from the times of day'}
+            {/* Our count, beside a day the heading prints as a different number: say which is which. */}
+            {day !== null && printed !== null && printed !== day.index
+              ? <span data-testid="ws-intel-day-printed"> · our count of story days; the heading prints DAY {printed}</span>
+              : null}
+          </small>
         </div>
         <div className="sstudio-ws__tile" data-testid="ws-intel-risk" data-score={risk.length}>
           <span>Continuity risk</span>
