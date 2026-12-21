@@ -52,9 +52,9 @@ export const BUILD_NAME: Record<FigureBuild, string> = {
 
 export const BUILD_BUTTON: Record<FigureBuild, string> = { man: 'Adult man', woman: 'Adult woman', child: 'Child' };
 
-/** "Drawn on an adult man's build (from the character's gender)". */
-export function buildLine(chosen: ChosenBuild, whose: 'character' | 'actor'): string {
-  return `Drawn on ${BUILD_NAME[chosen.build]}${chosen.why === 'gender' ? ` (from the ${whose}’s gender)` : ''}`;
+/** "Drawn on an adult man's build (from the character's gender)"; "Shown on …" over a stand-in photograph, which is not drawn. */
+export function buildLine(chosen: ChosenBuild, whose: 'character' | 'actor', verb: 'Drawn' | 'Shown' = 'Drawn'): string {
+  return `${verb} on ${BUILD_NAME[chosen.build]}${chosen.why === 'gender' ? ` (from the ${whose}’s gender)` : ''}`;
 }
 
 export interface BodyRow {

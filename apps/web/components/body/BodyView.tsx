@@ -27,6 +27,49 @@ import {
 import type { MeasurementUnit } from '../../lib/units';
 import { BodyFigure, BodyOutlineEmpty } from './BodyFigure';
 import { BodyNumbers } from './BodyNumbers';
+import { StandInPhoto } from './StandInPhoto';
+
+type Show = 'photo' | 'drawing';
+const SHOWS: readonly Show[] = ['photo', 'drawing'];
+const SHOW_LABEL: Record<Show, string> = { photo: 'Photo', drawing: 'Drawing' };
+/** Where the Photo · Drawing choice is kept, per browser. */
+export const SHOW_KEY = 'costume.body.show';
+
+/**
+ * Photo · Drawing — the stand-in photograph with the tapes on it, or the
+ * figure drawn from the numbers. One tab stop, like the view switch.
+ */
+function ShowSwitch({ show, onShow }: { show: Show; onShow: (s: Show) => void }): React.ReactElement {
+  const refs = useRef<Partial<Record<Show, HTMLButtonElement | null>>>({});
+  const other = (s: Show): Show => (s === 'photo' ? 'drawing' : 'photo');
+  return (
+    <div className="bodyv__views bodyv__shows" role="radiogroup" aria-label="Show the body as" data-testid="body-shows">
+      {SHOWS.map((s) => (
+        <button
+          key={s}
+          ref={(el) => { refs.current[s] = el; }}
+          type="button"
+          role="radio"
+          aria-checked={show === s}
+          tabIndex={show === s ? 0 : -1}
+          className={`bodyv__view${show === s ? ' is-on' : ''}`}
+          data-testid={`body-show-${s}`}
+          onClick={() => onShow(s)}
+          onKeyDown={(e) => {
+            if (['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(e.key)) {
+              e.preventDefault();
+              const next = other(show);
+              onShow(next);
+              refs.current[next]?.focus();
+            }
+          }}
+        >
+          {SHOW_LABEL[s]}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 const VIEWS: readonly DrawnView[] = ['front', 'side', 'back'];
 const VIEW_LABEL: Record<DrawnView, string> = { front: 'Front', side: 'Side', back: 'Back' };
@@ -103,11 +146,32 @@ export function BodyView({
   onRetry?: () => void;
 }): React.ReactElement {
   const [view, setView] = useState<DrawnView>('front');
+  /* A stand-in photograph first, where there is one: a costume department reads
+     bodies, not diagrams. The drawing is one press away, and the choice is
+     remembered in this browser — a save remounts this view, and a choice that
+     reset on every save would be a choice nobody could keep. */
+  const [show, setShowState] = useState<Show>('photo');
+  useEffect(() => {
+    try {
+      const kept = window.localStorage.getItem(SHOW_KEY);
+      if (kept === 'photo' || kept === 'drawing') setShowState(kept);
+    } catch { /* storage refused: the default stands */ }
+  }, []);
+  const setShow = (s: Show): void => {
+    setShowState(s);
+    try { window.localStorage.setItem(SHOW_KEY, s); } catch { /* storage refused: this page only */ }
+  };
   const [changing, setChanging] = useState(false);
   const drawing = useMemo(
     () => bodyDrawing(numbers, chosenBuild(storedBuild, gender), view),
     [numbers, storedBuild, gender, view],
   );
+
+  /* A stand-in photograph exists for an adult woman's or man's build only — a
+     child's body is drawn, never photographed (lib/stand-ins.ts). */
+  const photoKind = drawing.state === 'drawn' && (drawing.chosen.build === 'woman' || drawing.chosen.build === 'man')
+    ? drawing.chosen.build : null;
+  const photoShown = photoKind !== null && show === 'photo';
 
   /* A refused number goes to the console with what was asked, once per input. */
   const failedReason = drawing.state === 'failed' ? drawing.reason : null;
@@ -134,16 +198,19 @@ export function BodyView({
       <header className="bodyv__head">
         <div>
           <h3 className="bodyv__title">Body</h3>
-          <p className="bodyv__kicker">Drawn from these measurements</p>
+          <p className="bodyv__kicker">{photoShown ? 'These measurements on a stand-in' : 'Drawn from these measurements'}</p>
         </div>
         {unsaved ? <span className="bodyv__unsaved" data-testid="body-unsaved">Unsaved</span> : null}
       </header>
 
-      <ViewSwitch view={view} onView={setView} />
+      <div className="bodyv__switches">
+        <ViewSwitch view={view} onView={setView} />
+        {photoKind !== null ? <ShowSwitch show={show} onShow={setShow} /> : null}
+      </div>
 
       {drawing.state === 'drawn' ? (
         <p className="bodyv__build" data-testid="body-build-line" data-build={drawing.chosen.build} data-why={drawing.chosen.why}>
-          {buildLine(drawing.chosen, whose)}
+          {buildLine(drawing.chosen, whose, photoShown ? 'Shown' : 'Drawn')}
           {onChooseBuild === undefined ? null : (
             <>
               {' · '}
@@ -158,7 +225,12 @@ export function BodyView({
       {drawing.state === 'drawn' && changing && onChooseBuild !== undefined ? <BuildButtons onChoose={choose} /> : null}
 
       <div className="bodyv__stage">
-        {drawing.state === 'drawn' ? <BodyFigure body={drawing.body} unit={unit} size="full" /> : null}
+        {drawing.state === 'drawn' && photoKind !== null && photoShown
+          ? <StandInPhoto kind={photoKind} numbers={numbers} unit={unit} view={view} />
+          : null}
+        {drawing.state === 'drawn' && (photoKind === null || show === 'drawing')
+          ? <BodyFigure body={drawing.body} unit={unit} size="full" />
+          : null}
         {drawing.state === 'unmeasured' ? (
           <div className="bodyv__empty-state" data-testid="body-unmeasured">
             <BodyOutlineEmpty size="full" label="Not measured yet" />
