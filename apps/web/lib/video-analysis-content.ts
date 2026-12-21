@@ -74,8 +74,13 @@ export const VA_COPY = {
   needTranscript: 'Add a transcript first.',
   runSaves: 'The model reads what is saved: running saves your changes first.',
   stale: 'The transcript has changed since this was written. Run the analysis again to read the new one.',
-  /* 24,000 is packages/llm VIDEO_TRANSCRIPT_CHARS, his `trim(V.tr, 24000)`. */
-  trimmed: 'The transcript is longer than the model reads at once: it read the first 24,000 characters.',
+  /*
+   * The figure the run recorded: one request to a free AI service holds less
+   * than the 24,000 a run otherwise reads (packages/llm VIDEO_TRANSCRIPT_CHARS,
+   * his `trim(V.tr, 24000)`). An answer from before runs recorded it read 24,000.
+   */
+  trimmed: (readChars: number | null): string =>
+    `The transcript is longer than the model reads at once: it read the first ${(readChars ?? 24_000).toLocaleString('en-GB')} characters.`,
   modelNone: 'Nothing written by a model yet. Run the analysis.',
   gate: 'Save the analysis in step 1 first',
   noLines: 'No transcript yet. Add one in step 1.',
@@ -129,6 +134,7 @@ export const VA_ALL_COPY: readonly string[] = [
   ...VA_STAGES.map((s) => s.label),
   ...VA_HOW.flatMap((h) => [h.title, h.body, h.who]),
   ...VA_LIMITS,
-  ...Object.values(VA_COPY),
+  // A sentence built from a figure is read with the figure a run that read all 24,000 would give it.
+  ...Object.values(VA_COPY).map((c) => (typeof c === 'string' ? c : c(null))),
   ...VA_INPUTS.map((i) => i.label),
 ];

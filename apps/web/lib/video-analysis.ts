@@ -272,6 +272,8 @@ export interface RunBy {
   at: string;
   transcriptSha256: string;
   trimmed: boolean;
+  /** How many characters of the transcript the model read, when the run recorded it; null on an older answer. */
+  readChars: number | null;
   /** The transcript has changed since the model read it. */
   stale: boolean;
 }
