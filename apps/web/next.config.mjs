@@ -1,6 +1,23 @@
+/**
+ * THE LIVE SERVER'S BUILD (COSTUME_LEAN_BUILD=1, set only by the deploy runbook).
+ *
+ * The live VPS has 8 GB shared with other projects. On 21 December `next build`
+ * ran its type check in a worker that grew past 4 GB, and the kernel's OOM
+ * killer took the build and a neighbouring project's process with it. The type
+ * check and lint are not skipped: the release tree is type-checked on the Mac
+ * (`tsc --noEmit` in apps/web) and built by the e2e suite before it is merged,
+ * so on the server they would repeat a check that has already passed, at a
+ * cost the server cannot pay. Fewer build workers keeps page generation small
+ * for the same reason. Without the variable, every build checks as before.
+ */
+const leanBuild = process.env['COSTUME_LEAN_BUILD'] === '1';
+
 /** @type {import('next').NextConfig} */
 export default {
   reactStrictMode: true,
+  typescript: { ignoreBuildErrors: leanBuild },
+  eslint: { ignoreDuringBuilds: leanBuild },
+  ...(leanBuild ? { experimental: { cpus: 2 } } : {}),
   // No remote images: the prototype's Unsplash thumbnails are gone on purpose.
   images: { remotePatterns: [] },
   /**
