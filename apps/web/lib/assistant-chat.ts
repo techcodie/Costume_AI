@@ -14,6 +14,17 @@ import {
   type AssistantReplyKind,
 } from './assistant-contract';
 
+/**
+ * What the corner's launcher says under "Ask Costume AI": where its answers come from, and nothing else.
+ *
+ * It said "Online · replies instantly" while the helper was in use. That was false whenever the AI service was off
+ * or at its limit — on 22 December 2026 the live site's free plan refused every question — and the launcher cannot
+ * know either until somebody asks. So it promises neither speed nor being online.
+ */
+export function launcherLine(assisting: boolean): string {
+  return assisting ? 'Answers from our library' : 'Answers from the app’s guides';
+}
+
 /** A megabyte as his file counts one (`max*1048576`). */
 const MB = 1024 * 1024;
 

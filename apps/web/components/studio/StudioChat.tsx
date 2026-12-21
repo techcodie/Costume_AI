@@ -28,7 +28,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { HELPER_ASK_EVENT } from '../../lib/actions';
 import { useFeatures } from '../../lib/features';
 import { intentOf } from '../../lib/ask';
-import { ATTACH_ACCEPT, fileReadLine, fillBot, formatBytes, pageMark, safeHref, withType } from '../../lib/assistant-chat';
+import { ATTACH_ACCEPT, fileReadLine, fillBot, formatBytes, launcherLine, pageMark, safeHref, withType } from '../../lib/assistant-chat';
 import type { AssistantMessages } from '../../lib/assistant-contract';
 import { mediaLine, sourceMark } from '../../lib/assistant-media';
 import type { CareContacts } from '../../lib/care';
@@ -347,7 +347,7 @@ export function StudioChat({ page, pageName, me, care }: {
       <button type="button" className="sv-clau" data-copen="" aria-expanded={open} disabled={!settled} onClick={() => (open ? close() : setOpen(true))} data-testid="ai-helper-toggle">
         <span className="sv-pulse" />
         <span className="sv-av"><StudioIcon n="spark" s={18} sw={1.8} /></span>
-        <span><b>Ask Costume AI</b><small>{on === null ? 'Online · replies instantly' : 'Answers from our library'}</small></span>
+        <span><b>Ask Costume AI</b><small data-testid="ai-helper-launcher-line">{launcherLine(on !== null)}</small></span>
       </button>
     </div>
   );
