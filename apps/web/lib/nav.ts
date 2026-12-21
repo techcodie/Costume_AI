@@ -644,6 +644,13 @@ export const MAIN_PATH = [
   'scene', 'characters', 'sizes', 'costume', 'budget', 'vendors', 'breakdown',
 ] as const;
 
+/**
+ * What the next-step bar calls a page of the path, where its side-menu name alone reads as part of the page it is on:
+ * Scene Studio has a Characters view of its own, so "Next · Characters" at its foot looked like a link to itself (the
+ * picture tour, 21 December 2026). The bar names the page as its own head line does.
+ */
+export const PATH_LABEL: Readonly<Record<string, string>> = { characters: 'Characters · Cast roster' };
+
 export function nextOnPath(key: string): NavItem | undefined {
   const at = (MAIN_PATH as readonly string[]).indexOf(key);
   if (at < 0) return undefined;

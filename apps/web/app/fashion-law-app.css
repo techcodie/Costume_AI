@@ -61,3 +61,11 @@
    and "Ownership and contracts" ran under the book's pages edge, cut mid-word, at every width (the no-break sweep,
    20 December 2026). On a book the tag wraps to a second line; everywhere else it stays his one line. */
 .fl-car .fl-bk .fl-ptag { white-space: normal; max-width: 100%; line-height: 1.2; }
+
+/*
+ * THE LIBRARY'S NAME, ONCE. Inside the frame the page's head line already says "Fashion law library", and his brand
+ * said it again a line below (sir, 20 December: a page names itself once, at its top). His brand stays in his file and
+ * in his own window; inside the frame it is not drawn, and his tabs start where it stood.
+ */
+.fl-root[data-frame] .fl-top .fl-brand { display: none; }
+.fl-root[data-frame] .fl-top .fl-tabs { margin-left: 0; }

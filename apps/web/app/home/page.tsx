@@ -17,6 +17,10 @@ import { hrefFor } from '../../lib/entities';
 import { NeedsYou } from '../../components/NeedsYou';
 import { PanelBoundary } from '../../components/PanelBoundary';
 
+/* Home and Your account light "Who uses Costume AI" in the side menu (lib/nav.ts ROLE_ITEMS), and the breadcrumb named
+   that page as their section, which neither is part of (the picture tour, 21 December 2026). Their section is Home. */
+const HOME_SECTION = { name: 'Home', href: '/home' };
+
 export const dynamic = 'force-dynamic';
 
 interface Me { displayName: string | null; email: string; persona: string | null; role?: string; answers: Record<string, string | string[]>; verified: boolean }
@@ -38,10 +42,10 @@ function guestHref(persona: string | null, href: string): string | undefined {
 
 export default async function Home(): Promise<React.ReactElement> {
   const session = await readSession();
-  if (session === null) return <PageShell active="roles" title="Your home" crumb="Not signed in"><NoSession /></PageShell>;
+  if (session === null) return <PageShell active="roles" section={HOME_SECTION} title="Your home" crumb="Not signed in"><NoSession /></PageShell>;
   const [me, roles] = await Promise.all([apiFetch<Me>(session, '/v1/me').catch(() => null), readRoles()]);
   if (me === null || !me.ok) {
-    return <PageShell active="roles" title="Your home" crumb="Could not be read"><p className="prj__note" role="alert" data-testid="home-unread">Who you are could not be read. Refresh to try again.</p></PageShell>;
+    return <PageShell active="roles" section={HOME_SECTION} title="Your home" crumb="Could not be read"><p className="prj__note" role="alert" data-testid="home-unread">Who you are could not be read. Refresh to try again.</p></PageShell>;
   }
   const def = ROLES.find((r) => r.key === (me.body.persona ?? 'designer')) ?? ROLES.find((r) => r.key === 'designer');
   const first = (me.body.displayName ?? me.body.email).split(/\s+/)[0] ?? '';
@@ -56,7 +60,7 @@ export default async function Home(): Promise<React.ReactElement> {
   const questions = roles?.find((r) => r.key === def?.key)?.questions ?? null;
   const answered = (questions ?? []).filter((q) => me.body.answers[q.key] !== undefined);
   return (
-    <PageShell active="roles" title={<>Hello, <em>{first}</em></>} crumb={def?.label ?? 'Your home'}>
+    <PageShell active="roles" section={HOME_SECTION} title={<>Hello, <em>{first}</em></>} crumb={def?.label ?? 'Your home'}>
       {/* Update 5, Prompt 15d: what is waiting for you, at the top of Home. */}
       <PanelBoundary testid="needs-failed"><NeedsYou /></PanelBoundary>
       <div className="rol" data-testid="home" data-persona={me.body.persona ?? ''}>
