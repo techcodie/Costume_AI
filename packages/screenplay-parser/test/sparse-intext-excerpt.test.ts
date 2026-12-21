@@ -154,6 +154,8 @@ describe('what the sparse reading must not reach', () => {
     expect(r.scenes).toHaveLength(8);
     expect(r.scenes.filter((s) => s.intExt === 'INT')).toHaveLength(2);
     expect(codes(r)).not.toContain('sparse_intext_reading');
+    // Both INT. lines recur, so the custom style read them: nothing unread.
+    expect(codes(r)).not.toContain('mixed_header_styles');
   });
 
   it('and the bare headings still block it when the relative gate rejects their reading', async () => {
@@ -193,5 +195,25 @@ describe('what the sparse reading must not reach', () => {
     expect(r.profile.style).toBe('custom');
     expect(r.scenes).toHaveLength(6);
     expect(codes(r)).not.toContain('sparse_intext_reading');
+    // Not read, but not in silence: both EXT. lines are counted and named by
+    // line, and the warning points at the first of them.
+    const mixed = r.warnings.filter((w) => w.code === 'mixed_header_styles');
+    expect(mixed).toHaveLength(1);
+    expect(mixed[0]?.message).toMatch(/^2 lines read like an INT\.\/EXT\. or SCENE n heading \(lines \d+, \d+\)/);
+    const unread = r.lines.filter((l) => /^EXT\. /.test(l.text));
+    expect(unread).toHaveLength(2);
+    expect(mixed[0]?.lineIndex).toBe(unread[0]?.index ?? -1);
+  });
+
+  it('an INT./EXT. line before the first heading read is front matter, not a missed heading', async () => {
+    // Content before the first heading belongs to no scene, so nothing there
+    // is folded into a scene before it. The same line typed onto a heading
+    // printed once (above) is counted.
+    const x3 = await readFile(path.join(SYNTHETIC, 'x3-bare-sluglines-recurring', 'script.txt'), 'utf8');
+    const r = await parseScreenplay(`LOCATIONS\n\nINT. HARBOUR OFFICE - NIGHT\n\n${x3}`);
+    expect(r.profile.candidateCounts.intext).toBe(1);
+    expect(r.profile.style).toBe('custom');
+    expect(r.scenes).toHaveLength(8);
+    expect(codes(r)).not.toContain('mixed_header_styles');
   });
 });

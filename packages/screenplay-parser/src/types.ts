@@ -843,8 +843,10 @@ export type ParseWarningCode =
   /**
    * Headings in two conventions where the reading follows one. Raised for a
    * Final Draft file that declares its headings as Scene Heading paragraphs
-   * and types others as Action: those start no scene. Counted and named by
-   * line, never by text.
+   * and types others as Action, and for a document read in the custom style
+   * that also prints INT./EXT. or SCENE n headings the custom style did not
+   * read. Either way those lines start no scene. Counted and named by line,
+   * never by text.
    */
   | 'mixed_header_styles'
   /**

@@ -336,6 +336,47 @@ function warnHeadingsTypedAsAction(
 }
 
 /**
+ * Say so when a document read in the custom style also prints headings the
+ * custom style cannot read.
+ *
+ * // A script may type INT./EXT. on some headings and drop it on the rest
+ * // (`EXT. TRAM DEPOT - DAY` beside `TRAM DEPOT - DAY`). Read in the custom
+ * // style, a heading is a bare line that recurs or shares the form of one
+ * // that does; slug.intext.v1 does not run, so an INT./EXT. heading printed
+ * // once starts no scene and its scene is folded into the one before.
+ *
+ * Not changed here — reading two conventions at once is a different rule —
+ * but no longer silent: the lines slug.intext.v1 or slug.scenekeyword.v1
+ * would take, and no boundary did, are counted and named by line.
+ */
+function warnHeadingsUnreadUnderCustom(
+  lines: ClassifiedLine[],
+  base: Omit<RuleContext, 'line' | 'index'>,
+  boundaries: ReadonlyMap<number, unknown>,
+  warn: (w: ParseWarning) => void,
+): void {
+  // As for a Final Draft file: only a line after the first heading read is
+  // folded into a scene, and front matter before it belongs to none.
+  const firstRead = Math.min(...boundaries.keys());
+  const unread = headingsReadByText(lines, base, (line, i) =>
+    i > firstRead && !boundaries.has(i) && (line.type === 'action' || line.type === 'unknown'));
+  const first = unread[0];
+  if (first === undefined) return;
+  const n = unread.length;
+  warn({
+    code: 'mixed_header_styles',
+    message:
+      `${n} line${n === 1 ? ' reads' : 's read'} like an INT./EXT. or SCENE n heading (${nameLines(unread)}), ` +
+      'but this document\'s headings are bare locations and it was read in that style, which does not ' +
+      `read ${n === 1 ? 'that line' : 'those lines'}: ${n === 1 ? 'it starts' : 'they start'} no scene and ` +
+      `${n === 1 ? 'its scene is' : 'their scenes are'} part of the scene before.`,
+    lineIndex: first.index,
+    page: first.page,
+    severity: 'warn',
+  });
+}
+
+/**
  * The lines among `offered` that a rule reading a heading by its TEXT would
  * take: slug.intext.v1 (`INT. …`) or slug.scenekeyword.v1 (`SCENE 12 …`).
  * A non-splitter (`INTERCUT WITH: INT. …`) is never one.
@@ -752,6 +793,16 @@ export async function parseScreenplay(
       marginNumbers,
       bodyRightEdge,
     );
+    if (profiled.style === 'custom') {
+      warnHeadingsUnreadUnderCustom(doc.lines, {
+        lines: doc.lines,
+        margins: margins?.profile ?? null,
+        textCounts,
+        shapeCounts,
+        ...(marginNumbers ? { marginNumbers } : {}),
+        ...(bodyRightEdge === undefined ? {} : { bodyRightEdge }),
+      }, boundaries, warn);
+    }
     scenes =
       boundaries.size === 0
         ? wholeDocumentScene(
