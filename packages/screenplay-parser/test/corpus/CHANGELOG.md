@@ -14,6 +14,23 @@ Fixture *additions* are not listed — only changes to an existing expectation.
 
 ---
 
+## 2026-12-21 — one PDF fixture ADDED for Indic text in drawn order
+
+Listed by the same decision as the entries below: every fixture added gets an
+entry. The expectation was written by hand from the generator's rows
+(`test/tools/make-pdf-fixtures-dec21.ts`) before the parser was run on it, and
+it passed as written. **No existing file under `expected/` changed.**
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `pdf-devanagari-drawn-order` | `pdf:indic-drawn-order` | 3 English `INT./EXT.` scenes with Devanagari cues and speech, one page, set in an embedded Devanagari face. Casts सर्गेई, रुक्मिणी / हवलदार सिंह, द्रागुतिन, रुक्मिणी / द्रागुतिन, सर्गेई. Unreordered, the text layer holds each pre-base sign before its consonant and the reph after its syllable, and three of the four cues are different names under the corpus's own comparison |
+
+**The pin.** `RECORDED` moved from `58270803…` to `e7882717…` with NO version
+bump; the set without the fixture still hashes to `58270803…` in the same tree,
+the reordering and the pdfjs patch included.
+
+---
+
 ## 2026-12-21 — one text fixture ADDED for a new recogniser
 
 Listed by the same decision as the 2026-12-19 entries: every fixture added

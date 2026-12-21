@@ -227,8 +227,14 @@ describe('parser behaviour is pinned to its version', () => {
      * for refuse:inline-speech (CHANGELOG.md, 2026-12-21). The set without it
      * still hashed to bd19ed6d…, the value this replaces, with the rule in the
      * tree. The rule changes other inputs and lands in 0.7.0, unreleased.
+     *
+     * UPDATED AGAIN 2026-12-21, SAME REASON: pdf-devanagari-drawn-order joined
+     * the baseline for pdf:indic-drawn-order (CHANGELOG.md, 2026-12-21). The
+     * set without it still hashed to 58270803…, the value this replaces, with
+     * the reordering and the pdfjs patch in the tree: neither changes the parse
+     * of a baseline fixture. Both land in 0.7.0, unreleased.
      */
-    const RECORDED = '58270803621fdedca321ff2b30ba3c0c2ad3510b30ea146df553c4939765aaa8';
+    const RECORDED = 'e788271750fb0e1e00b11dbaeebc4f616ddcd1d00f81a17c0d4f6ed28ba6f095';
     expect(
       hash,
       `PARSER OUTPUT CHANGED.\n\n`

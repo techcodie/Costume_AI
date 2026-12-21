@@ -243,6 +243,11 @@ const DEC21_MUTATIONS: Mutation[] = [
     label: 'refuse a document with no screenplay heading whose speech is mostly inline after the name',
     expectation: 'a content plan is read as a screenplay: its shot lines become scenes and its timestamps cast',
   },
+  {
+    id: 'pdf:indic-drawn-order',
+    label: 'put Indic PDF text drawn in glyph order (pre-base sign first, reph last) back in Unicode order',
+    expectation: 'a Devanagari cue extracted as drawn is a different person from the same name typed',
+  },
 ];
 
 const GATE_MUTATIONS: Mutation[] = [

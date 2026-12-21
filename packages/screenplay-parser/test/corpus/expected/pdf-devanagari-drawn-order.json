@@ -1,0 +1,11 @@
+{
+  "notes": "Devanagari cues and speech under English headings, rendered by test/tools/make-pdf-fixtures-dec21.ts with an embedded Devanagari face. Written 2026-12-21. THE TRAP: pdfkit, like many PDF producers, writes an Indic line's text layer in the order the glyphs are DRAWN, not the order Unicode stores them. The pre-base vowel sign is drawn left of its consonant cluster, so the text layer holds it first (the cue रुक्मिणी reads रुिक्मणी, द्रागुतिन reads द्रागुितन), and the reph is drawn above the end of its syllable, so it comes after it (सर्गेई reads सगेर्ई). Read as drawn, every cue is a different person from the same name typed in a Final Draft or text file of the same script. pdf:indic-drawn-order puts the text back in Unicode order. Casts by hand from the generator's rows: scene 1 सर्गेई, रुक्मिणी; scene 2 हवलदार सिंह, द्रागुतिन, रुक्मिणी; scene 3 द्रागुतिन, सर्गेई. Invented, in the corpus vocabulary (the corpus's रुक्मिणी and हवलदार सिंह, and SERGEI and DRAGUTIN in Devanagari). The corpus compares names with marks stripped, under which हवलदार सिंह reads the same either way; the other three do not. EIGHTHS: not asserted; one short page, and the subject is names.",
+  "sourceFormat": "pdf",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "scenes": [
+    {"displayNumber": null, "slug": "INT. WAR ROOM - NIGHT", "intExt": "INT", "location": "WAR ROOM", "locationParts": ["WAR ROOM"], "subLocation": null, "timeOfDay": "NIGHT", "timeOfDayRaw": "NIGHT", "timeOfDayInherited": false, "omitted": false, "characters": ["सर्गेई", "रुक्मिणी"]},
+    {"displayNumber": null, "slug": "EXT. TRAM DEPOT - DAY", "intExt": "EXT", "location": "TRAM DEPOT", "locationParts": ["TRAM DEPOT"], "subLocation": null, "timeOfDay": "DAY", "timeOfDayRaw": "DAY", "timeOfDayInherited": false, "omitted": false, "characters": ["हवलदार सिंह", "द्रागुतिन", "रुक्मिणी"]},
+    {"displayNumber": null, "slug": "INT. HARBOUR OFFICE - EVENING", "intExt": "INT", "location": "HARBOUR OFFICE", "locationParts": ["HARBOUR OFFICE"], "subLocation": null, "timeOfDay": "EVENING", "timeOfDayRaw": "EVENING", "timeOfDayInherited": false, "omitted": false, "characters": ["द्रागुतिन", "सर्गेई"]}
+  ]
+}
