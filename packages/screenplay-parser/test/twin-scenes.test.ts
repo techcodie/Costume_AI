@@ -107,7 +107,8 @@ describe('twin scenes have their own fingerprints', () => {
     expect(scripts).toBeGreaterThanOrEqual(54);
     expect(firsts).toBeGreaterThanOrEqual(336);
     expect(repeats).toBeGreaterThanOrEqual(1);
-  });
+    // Every corpus script, parsed in one test: the default 5s timed out under load, and each fixture adds to it.
+  }, 120_000);
 
   it('two OMITTED placeholders — the twin a shooting script actually has — are two scenes, not one', async () => {
     // text-omitted.txt prints 47 OMITTED and 48 OMITTED: the same slug and no body, so the same content. Matched by
