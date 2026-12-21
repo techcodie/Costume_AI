@@ -253,8 +253,14 @@ describe('parser behaviour is pinned to its version', () => {
      * the baseline (fdx-undeclared-no-headings, for custom:needs-separation).
      * The set without it still hashed to 994f6b20…, the value this replaces,
      * with the change in the tree.
+     *
+     * UPDATED A THIRD TIME ON 2026-12-21, SAME REASON: two text fixtures join
+     * the baseline (text-sparse-intext-excerpt for gate:density-sparse-intext,
+     * text-custom-sparse-intext for gate:relative-timed-custom). The set
+     * without them still hashed to 13f9823f…, the value this replaces, with
+     * both gate changes in the tree.
      */
-    const RECORDED = '13f9823f6b0dddecc0b2e8737f340e3398fe6003c4318e42f163424fbedc3bbe';
+    const RECORDED = '5ef787b1f147d5ae328981ed034e5410cd4441338447901acb2570a50c05d422';
     expect(
       hash,
       `PARSER OUTPUT CHANGED.\n\n`

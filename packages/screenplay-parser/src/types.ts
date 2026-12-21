@@ -830,6 +830,22 @@ export type ParseWarningCode =
    * screenplay: zero scenes, no cast. See not-a-screenplay.ts.
    */
   | 'stage_play_script'
+  /**
+   * The INT./EXT. headings found are far fewer than the page count suggests,
+   * so the density gate rejected the reading — and no other heading format
+   * could take the document, so it stands rather than the whole document
+   * becoming one scene. A long-take excerpt is the real case: each scene runs
+   * for pages. Said every time, because the reading was NOT confirmed by its
+   * count and a missed heading would look exactly like a long scene. The
+   * gate's rejection stays in the profile, and the confidence is low.
+   */
+  | 'sparse_intext_reading'
+  /**
+   * Headings in two conventions where the reading follows one. Raised for a
+   * Final Draft file that declares its headings as Scene Heading paragraphs
+   * and types others as Action: those start no scene. Counted and named by
+   * line, never by text.
+   */
   | 'mixed_header_styles'
   /**
    * The same `displayNumber` appeared on two scenes. Scene numbers are locked

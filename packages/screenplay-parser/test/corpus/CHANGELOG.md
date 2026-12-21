@@ -14,6 +14,40 @@ Fixture *additions* are not listed — only changes to an existing expectation.
 
 ---
 
+## 2026-12-21 — text-sparse-intext-excerpt and text-custom-sparse-intext ADDED
+
+NEW FIXTURES, not edits to an existing expectation. **No existing file under
+`expected/` changed.** Each expectation was written by hand from the fixture's
+construction before the parser was run on it.
+
+| Fixture | Guards (mutation id) | What it contains, by hand count |
+|---|---|---|
+| `text-sparse-intext-excerpt` | `gate:density-sparse-intext` | 8 measured pages, 2 scenes: `INT. CUSTOMS HOUSE - LONG CORRIDOR - NIGHT` on page 1 and `EXT. TRAM DEPOT - DAWN` on page 5. VESNA then ALEXEI speak in both. Nothing recurs. mustWarn `sparse_intext_reading` |
+| `text-custom-sparse-intext` | `gate:relative-timed-custom` | 8 measured pages, 8 scenes, custom style: `INT. CUSTOMS HOUSE - NIGHT` and `VESNA'S APARTMENT - KITCHEN - NIGHT` printed twice each, four places visited once as bare `LOCATION - TIME`. Casts in the expectation |
+
+The first fixture was written on 2026-12-19 with the sparse reading and never
+merged; review found that reading's guard tested "every style was rejected"
+where its premise is "no other reading could take the document", and that a
+seven-scene custom script with two INT./EXT. headings came back as two scenes
+at full confidence with no warning. It now also requires the new
+`sparse_intext_reading` warning, which says the count was not confirmed.
+
+The second pins the other half of that review: once custom:timed-peer read a
+custom-style script's once-visited `PLACE - TIME` headings, the relative gate
+compared that reading with the script's two INT. lines and rejected it as a
+rule over-matching (8 >= 2 x 3). The script came back as one scene. A custom
+candidate in the timed form is a heading by the format's own definition, and
+is no longer counted against intext.
+
+`gate:density` itself stays UNGUARDED (allowlisted): neither fixture shows the
+gate rejecting a reading that should be rejected.
+
+**The pin.** `RECORDED` moved from `13f9823f…` to `5ef787b1…` with NO version
+bump; the set without the two new fixtures still hashes to `13f9823f…` with
+both gate changes in the tree.
+
+---
+
 ## 2026-12-21 — fdx-undeclared-no-headings ADDED, for the review of fdx:undeclared-headings
 
 NEW FIXTURE, not an edit to an existing expectation. **No existing file under

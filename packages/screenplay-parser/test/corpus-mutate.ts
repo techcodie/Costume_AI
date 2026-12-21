@@ -263,6 +263,16 @@ const DEC19_MUTATIONS: Mutation[] = [
     label: 'slug.custom.v1 timed peer: a line carrying a label colon (SUPER: PLACE - NIGHT) is not a LOCATION - TIME heading',
     expectation: 'an on-screen card ending in a time of day becomes a heading, inventing a scene that splits the real one',
   },
+  {
+    id: 'gate:density-sparse-intext',
+    label: 'profiling gate: an intext reading rejected only for being sparse stands when no style can take the document',
+    expectation: 'a measured long-take excerpt with two INT./EXT. headings comes back as one scene with no heading',
+  },
+  {
+    id: 'gate:relative-timed-custom',
+    label: 'profiling gate: a custom candidate in the PLACE - TIME form is not counted against intext',
+    expectation: 'a custom-style script that types INT. on one recurring place loses its style to two INT. lines and becomes one scene',
+  },
 ];
 
 const GATE_MUTATIONS: Mutation[] = [
