@@ -211,11 +211,13 @@ export const HOOK_COUNTRIES: readonly HookCountry[] = [
 
 /** His sixteen film hubs on the industries globe (his `IND`): a pill per hub, its card, and how far its label sits off the point. */
 export interface FilmHub { id: string; name: string; city: string; code: string; lon: number; lat: number; colour: string; region: string; about: string; crafts: readonly string[]; dx: number; dy: number }
+/* A hub's pill prints its name in white on its colour. His Nollywood green (#0f8f57) was 4.1:1 under white; it is his
+   hue darkened only as far as 4.5:1 (#0e8651, the picture tour's recheck, 21 December). Every other hub passes as he drew it. */
 export const FILM_HUBS: readonly FilmHub[] = [
   { id: "hol", name: "Hollywood", city: "Los Angeles", code: "US", lon: -118.2, lat: 34, colour: "#8c2c63", region: "USA", about: "The US film and television capital, from studio features to streaming.", crafts: ["Sci-fi and fantasy", "Continuity and supervision", "Large crews"], dx: 0, dy: 0 },
   { id: "bol", name: "Bollywood", city: "Mumbai", code: "IN", lon: 72.9, lat: 19.1, colour: "#c2410c", region: "India", about: "Hindi cinema on a huge scale, rich in period dress and bridal craft.", crafts: ["Period and bridal", "Zardozi and chikankari", "Dance costumes"], dx: -6, dy: -30 },
   { id: "sou", name: "South India", city: "Hyderabad", code: "IN", lon: 78.5, lat: 17.4, colour: "#0b6b60", region: "India", about: "Telugu, Tamil, Kannada and Malayalam cinema, each with its own dress traditions.", crafts: ["Silk and kasavu", "Temple jewellery", "Folk dress"], dx: 44, dy: 24 },
-  { id: "nol", name: "Nollywood", city: "Lagos", code: "NG", lon: 3.4, lat: 6.5, colour: "#0f8f57", region: "Nigeria", about: "One of the world’s most prolific film industries, quick in turnaround.", crafts: ["Ankara and aso-oke", "Fast turnaround", "Contemporary drama"], dx: 0, dy: 0 },
+  { id: "nol", name: "Nollywood", city: "Lagos", code: "NG", lon: 3.4, lat: 6.5, colour: "#0e8651", region: "Nigeria", about: "One of the world’s most prolific film industries, quick in turnaround.", crafts: ["Ankara and aso-oke", "Fast turnaround", "Contemporary drama"], dx: 0, dy: 0 },
   { id: "kor", name: "K-cinema", city: "Seoul", code: "KR", lon: 127, lat: 37.5, colour: "#1f3b73", region: "South Korea", about: "Film and drama with a strong, modern visual identity.", crafts: ["Hanbok and period", "Contemporary styling", "Detailed props"], dx: -14, dy: -24 },
   { id: "jpn", name: "Tokyo", city: "Tokyo", code: "JP", lon: 139.7, lat: 35.7, colour: "#b3123f", region: "Japan", about: "Live action, anime and period drama.", crafts: ["Kimono and layers", "Period armour", "Anime adaptation"], dx: 38, dy: 26 },
   { id: "chn", name: "Shanghai", city: "Shanghai", code: "CN", lon: 121.5, lat: 31.2, colour: "#a16207", region: "China", about: "Historical epics and fast-growing contemporary production.", crafts: ["Hanfu and dynasties", "Crowd scenes", "Embroidery"], dx: -34, dy: 14 },
