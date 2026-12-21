@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { NO_PHONE, cardFigures, phoneLine, whatsappHref } from '../lib/pc-card';
+import { NO_PHONE, cardFigures, listCount, phoneLine, whatsappHref } from '../lib/pc-card';
 
 describe('phoneLine', () => {
   it('shows the number as typed', () => {
@@ -43,7 +43,7 @@ describe('whatsappHref', () => {
 });
 
 describe('cardFigures', () => {
-  const base = { actors: [] as string[], sceneCount: 12, costumeCount: 1, measured: 2 };
+  const base = { actors: [] as string[], sceneCount: 12, costumeCount: 1, measured: 2, leftBehind: false };
   it('counts scenes, costumes and measurements, singular for one', () => {
     expect(cardFigures(base, 21)).toBe('12 scenes · 1 costume · 2/21 measured');
     expect(cardFigures({ ...base, sceneCount: 1, costumeCount: 0 }, 21)).toBe('1 scene · 0 costumes · 2/21 measured');
@@ -51,5 +51,22 @@ describe('cardFigures', () => {
   it('names who plays them first, as his 4 December card does', () => {
     expect(cardFigures({ ...base, actors: ['Anika Rao'] }, 21)).toBe('Anika Rao · 12 scenes · 1 costume · 2/21 measured');
     expect(cardFigures({ ...base, actors: ['A', 'B'] }, 21)).toBe('A, B · 12 scenes · 1 costume · 2/21 measured');
+  });
+  it('says a name only an earlier reading printed in place of the scene count that reading left', () => {
+    const left = cardFigures({ ...base, leftBehind: true }, 21);
+    expect(left).toBe('only in an earlier reading · 1 costume · 2/21 measured');
+    expect(left).not.toMatch(/\bscenes?\b/);
+  });
+});
+
+describe('listCount', () => {
+  const row = (projectId: string, leftBehind: boolean) => ({ projectId, leftBehind });
+  it('counts the characters, and the names only an earlier reading printed apart from them', () => {
+    expect(listCount([row('p1', false), row('p1', false), row('p2', false)])).toBe('3 characters · 2 productions');
+    expect(listCount([row('p1', false), row('p1', true), row('p1', true)])).toBe('1 character · 1 production · 2 only in an earlier reading');
+  });
+  it('says nothing extra when no name was left behind, and counts zero honestly', () => {
+    expect(listCount([])).toBe('0 characters · 0 productions');
+    expect(listCount([row('p1', true)])).toBe('0 characters · 1 production · 1 only in an earlier reading');
   });
 });

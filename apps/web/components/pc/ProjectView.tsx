@@ -140,7 +140,8 @@ export function ProjectView({ p, details, stars, members, characters, measureTot
         </div>
         <div className="pc-stats" data-testid="pc-project-stats">
           <div><b data-testid="pc-stat-scenes">{scenes}</b><span>{p.scenes === null && Number.isFinite(planned) ? 'scenes, estimated' : 'scenes'}</span></div>
-          <div><b data-testid="pc-stat-characters">{characters === null ? '–' : chars.length}</b><span>characters</span></div>
+          {/* The production's people: a name only an earlier reading printed is not one (its card below says so). */}
+          <div><b data-testid="pc-stat-characters">{characters === null ? '–' : chars.filter((c) => !c.leftBehind).length}</b><span>characters</span></div>
           <div><b data-testid="pc-stat-team">{teamSize}</b><span>team members</span></div>
           <div><b data-testid="pc-stat-target">{target === null ? '–' : inrMinor(target)}</b><span>wardrobe target</span></div>
         </div>

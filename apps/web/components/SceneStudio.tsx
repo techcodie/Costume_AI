@@ -1761,8 +1761,9 @@ export function SceneStudio({
           {/* WHAT QUALIFIES THE BOUNDARIES STAYS ABOVE THEM: the warnings, and —
               when any of them is more than a note — how the file was read. When
               nothing is wrong, "how it was read" is one quiet line and sits in
-              About this breakdown, so the frames come straight after the tabs. */}
-          <WarningStrip warnings={script.warnings} />
+              About this breakdown, so the frames come straight after the tabs.
+              A reading with no scenes opens the list: there it is the page. */}
+          <WarningStrip warnings={script.warnings} startOpen={scenes.length === 0} />
 
           {readClear ? null : profileStrip}
 

@@ -147,7 +147,7 @@ export default async function DesignerOverview(
     { href: '/characters', title: 'Characters', sub: counts === null ? 'Profiles with measurements & looks' : `${plural(counts.characters, 'character profile')} with measurements & looks`, testid: 'characters', icon: 'performing-arts', tone: 'ochre' },
     { href: '/content', title: 'Content Types', sub: 'Film, series, commercial and more', testid: 'content', icon: 'card-index-dividers', tone: 'blue' },
     { href: '/content-studio', title: 'Content Studio', sub: counts === null ? 'Your scripts, preview as e-book' : `${plural(counts.scripts, 'script')} · preview as e-book`, testid: 'content-studio', icon: 'artist-palette', tone: 'navy' },
-    { href: '/measurements', title: 'Sizes & Measurements', sub: counts === null ? 'Master size DB · families & analytics' : `Master size DB · ${plural(counts.characters, 'character')} · families & analytics`, testid: 'sizes', icon: 'straight-ruler', tone: 'gold' },
+    { href: '/measurements', title: 'Sizes & Measurements', sub: counts === null ? 'Master size DB · families & analytics' : `Master size DB · ${plural(counts.charactersCurrent, 'character')} · families & analytics`, testid: 'sizes', icon: 'straight-ruler', tone: 'gold' },
     { href: '/moodboards', title: 'Moodboards', sub: counts === null ? 'Pinterest & your own pictures' : `${plural(counts.moodboards, 'board')} · Pinterest & your own pictures`, testid: 'moodboards', icon: 'pushpin', tone: 'ochre' },
     {
       href: '/houses', title: 'Production Houses', testid: 'houses', icon: 'classical-building', tone: 'teal',

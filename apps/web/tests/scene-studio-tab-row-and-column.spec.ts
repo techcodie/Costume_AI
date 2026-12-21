@@ -88,9 +88,15 @@ test('the tab row: the design’s eight, in its order, each opening its page for
   const org = await signedIn(context, 'sst-row');
   const { scriptId } = await seedWarnedScript(org);
   await withSql(async (sql) => {
+    /* Three characters with a cue in the script's first scene — the parser's own link — and a fourth that only an
+       earlier reading named: a row with no scene, as a re-read leaves it. The figure counts the script's three. */
+    const [scene] = await sql<{ id: string }[]>`select id from scenes where script_id = ${scriptId}::uuid and scene_index = 0`;
     for (const [normalized, name] of [['VESNA', 'Vesna'], ['DRAGUTIN MILOSAVLJEVIC', 'Dragutin Milosavljevic'], ['ALEXEI', 'Alexei']] as const) {
-      await sql`insert into characters (org_id, project_id, normalized, canonical_name) values (${org.orgId}, ${org.projectId}, ${normalized}, ${name})`;
+      const [row] = await sql<{ id: string }[]>`insert into characters (org_id, project_id, normalized, canonical_name) values (${org.orgId}, ${org.projectId}, ${normalized}, ${name}) returning id`;
+      await sql`insert into scene_characters (org_id, scene_id, character_id, cue, speaking, physically_present, extensions, line_count, first_line_index, joint_cues, source)
+                values (${org.orgId}, ${scene?.id ?? ''}::uuid, ${row?.id ?? ''}::uuid, ${normalized}, true, true, ${sql.array([] as string[])}, 1, 0, ${sql.array([] as string[])}::text[], 'parser')`;
     }
+    await sql`insert into characters (org_id, project_id, normalized, canonical_name) values (${org.orgId}, ${org.projectId}, 'NADIA', 'Nadia')`;
   });
   await openStudio(page);
 
@@ -115,7 +121,7 @@ test('the tab row: the design’s eight, in its order, each opening its page for
     await expect(tab(page, key), `the ${key} tab`).toHaveAttribute('href', href);
   }
 
-  // Three characters written above: the figure beside Characters and Sizes, and nowhere else.
+  // The three the script names, not the fourth row: the figure beside Characters and Sizes, and nowhere else.
   await expect(tab(page, 'characters').getByTestId('sstudio-tab-count')).toHaveText('3');
   await expect(tab(page, 'sizes').getByTestId('sstudio-tab-count')).toHaveText('3');
   for (const key of ['cost', 'budget', 'tailors', 'moodboard', 'flow', 'report']) {

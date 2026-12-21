@@ -15,6 +15,7 @@ import type { FastifyInstance } from 'fastify';
 import type { OrgRouteWrapper } from '../app.js';
 import { UUID, attachImage, readFields, unknownFields } from '../library.js';
 import type { Storage } from '../storage.js';
+import { leftBehind } from '../cast/in-script.js';
 
 const STATUSES = ['development', 'pre_production', 'shooting', 'post', 'wrapped'] as const;
 const iso = (v: unknown): string | null => (v === null || v === undefined ? null : v instanceof Date ? v.toISOString() : String(v));
@@ -84,9 +85,9 @@ export function registerSections(app: FastifyInstance, orgRoute: OrgRouteWrapper
       select p.id, p.title, p.status, p.director, p.content_type, ct.label as content_label, p.cover_storage_key,
              h.name as house_name,
              (select max(s.scene_count) from scripts s where s.project_id = p.id) as scenes,
-             -- The production's characters, as its roster lists them (GET /v1/projects/:id/characters reads the same rows).
-             -- Preview36's project cards draw "Characters · scenes"; one count here, not one request per card.
-             (select count(*)::int from characters c where c.project_id = p.id) as characters,
+             -- The production's characters, as its roster counts them: every row but a name only an earlier reading
+             -- printed (cast/in-script.ts). Preview36's project cards draw "Characters · scenes"; one count here.
+             (select count(*)::int from characters c where c.project_id = p.id and not ${leftBehind(tx)}) as characters,
              (select count(*)::int from scripts s where s.project_id = p.id) as scripts,
              (select array_agg(s.id::text order by s.id) from scripts s where s.project_id = p.id) as script_ids,
              -- 0148: the scenes the team estimated before a script — an estimate, never the parser's count.

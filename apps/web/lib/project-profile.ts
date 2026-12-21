@@ -179,6 +179,8 @@ export interface RosterCharacter {
   speakingSceneCount: number;
   costumeCount: number;
   hasMeasurements: boolean;
+  /** A name only an earlier reading printed (apps/api/src/cast/in-script.ts): its scene counts are that reading's. */
+  leftBehind: boolean;
 }
 
 export async function loadCharacters(session: Session, projectId: string): Promise<Loaded<RosterCharacter[]>> {
