@@ -830,6 +830,15 @@ export type ParseWarningCode =
    * screenplay: zero scenes, no cast. See not-a-screenplay.ts.
    */
   | 'stage_play_script'
+  /**
+   * The file was read as Fountain or Final Draft, which mark their own scene
+   * headings, and no line in it is one: zero scenes, nothing guessed. Said so,
+   * because an empty result with no word reads as a confident empty
+   * breakdown. The usual cause is a text file sniffed as Fountain for a
+   * handle or a hashtag at the start of a line; the message names that when
+   * it is the reason. See parse.ts, the declared branch.
+   */
+  | 'declared_format_no_scene_heading'
   | 'mixed_header_styles'
   /**
    * The same `displayNumber` appeared on two scenes. Scene numbers are locked

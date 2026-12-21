@@ -574,6 +574,35 @@ export async function parseScreenplay(
       declaredRuleId: format === 'fdx' ? 'declared.fdx' : 'declared.fountain',
       warn,
     });
+    /*
+     * A DECLARED FORMAT WITH NO SCENE IN IT SAYS SO.
+     *
+     * Fountain's scene heading is a line starting INT, EXT, EST, INT./EXT,
+     * INT/EXT or I/E, or one forced with a leading "." (fountain.io, Scene
+     * Headings); Final Draft marks its own with a Scene Heading paragraph.
+     * A file with none has no scenes, and the empty result is the right one:
+     * nothing here invents a boundary.
+     *
+     * What was wrong was the silence. sniffFormat calls a text file Fountain
+     * when any line starts with one of Fountain's marks, and a creator's plan
+     * full of `@handles` and `#hashtags` qualifies, so it came back as
+     * "Fountain · 0 scenes" with no warning: an empty breakdown that reads as
+     * a confident one. The undeclared path says what it looked for and did
+     * not find (no_header_style_detected, below); this path now says so too,
+     * in a code of its own, because that one's advice (choose a heading
+     * format) does not apply to a format that marks its own headings.
+     */
+    if (scenes.length === 0) {
+      const sniffed = options.format === undefined && format === 'fountain';
+      warn({
+        code: 'declared_format_no_scene_heading',
+        message:
+          `Read as ${format === 'fdx' ? 'Final Draft' : 'Fountain'}` +
+          `${sniffed ? ', because a line begins with one of Fountain\'s marks (@, #, ., >, ~ or =)' : ''}` +
+          ', but no line in it is a scene heading, so no line was read as the start of a scene.',
+        severity: 'warn',
+      });
+    }
   } else if (profiled.style === 'none') {
     /*
      * ── NOTHING FIRED IS NOT ONE SCENE. IT IS NO SCENES. ──

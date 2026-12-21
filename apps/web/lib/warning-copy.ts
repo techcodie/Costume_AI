@@ -43,6 +43,12 @@ export const WARNING_COPY: Record<ParseWarningCode, WarningCopy> = {
     'We were less sure about where some scenes begin. This script did not give us enough ' +
     'clean page geometry to measure against, so we fell back on the text alone. The ' +
     'breakdown below is real — check the boundaries before you schedule from it.',
+  // The parser's declared branch (parse.ts): a Fountain or Final Draft read with no scene heading in it.
+  declared_format_no_scene_heading: () =>
+    'This file was read as a screenplay-software file (Fountain or Final Draft), and none of its lines ' +
+    'is a scene heading, so no scenes were taken from it. Nothing was guessed. A screenplay’s scene ' +
+    'headings begin INT. or EXT.; a content plan, a treatment or notes has none, so there is no breakdown ' +
+    'to make from it.',
   no_header_style_detected: () =>
     'We could not tell which heading convention this script uses, so scene boundaries are a ' +
     'best effort. Pick the format below if you know it.',
