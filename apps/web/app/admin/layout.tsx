@@ -6,6 +6,8 @@
  * platform administrator and refuses everyone else with one sentence, which is
  * what they read. A person who is not signed in gets the sign-in panel.
  */
+/* The studio's stylesheets (../studio-sheets.ts), first, so this segment's own sheets follow them as before. */
+import '../studio-sheets';
 import type { ReactNode } from 'react';
 
 import { CmsShell, type CmsMe } from '../../components/cms/CmsShell';
