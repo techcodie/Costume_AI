@@ -311,23 +311,21 @@ function warnHeadingsTypedAsAction(
   base: Omit<RuleContext, 'line' | 'index'>,
   warn: (w: ParseWarning) => void,
 ): void {
-  const typedAsAction: ClassifiedLine[] = [];
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
-    if (!line || line.declaredType !== 'action') continue;
-    if (matchNonSplitter(line.text) !== null) continue;
-    const ctx: RuleContext = { ...base, line, index: i };
-    if (slugIntextV1.test(ctx) !== null || slugSceneKeywordV1.test(ctx) !== null) typedAsAction.push(line);
-  }
+  // Content before the first heading belongs to no scene, so only a line
+  // AFTER the first declared heading is folded into a scene before it. A
+  // locations index in the front matter — every line a slugline, typed as
+  // Action — is not a heading the reading missed.
+  const firstDeclared = lines.findIndex((line) => line.declaredType === 'slugline');
+  const typedAsAction = headingsReadByText(lines, base, (line, i) =>
+    firstDeclared >= 0 && i > firstDeclared && line.declaredType === 'action');
   const first = typedAsAction[0];
   if (first === undefined) return;
   const n = typedAsAction.length;
-  const named = typedAsAction.slice(0, 10).map((l) => l.index).join(', ');
   warn({
     code: 'mixed_header_styles',
     message:
       `${n} paragraph${n === 1 ? ' is' : 's are'} typed as Action but read${n === 1 ? 's' : ''} like a scene heading ` +
-      `(line${n === 1 ? '' : 's'} ${named}${n > 10 ? ', …' : ''}). This Final Draft file declares its other ` +
+      `(${nameLines(typedAsAction)}). This Final Draft file declares its other ` +
       `headings as Scene Heading paragraphs and is read on its declared types, so ${n === 1 ? 'that line starts' : 'those lines start'} ` +
       `no scene and ${n === 1 ? 'its scene is' : 'their scenes are'} part of the scene before. If ${n === 1 ? 'it is a heading' : 'they are headings'}, ` +
       'set them to Scene Heading in Final Draft and upload the file again.',
@@ -335,6 +333,34 @@ function warnHeadingsTypedAsAction(
     page: first.page,
     severity: 'warn',
   });
+}
+
+/**
+ * The lines among `offered` that a rule reading a heading by its TEXT would
+ * take: slug.intext.v1 (`INT. …`) or slug.scenekeyword.v1 (`SCENE 12 …`).
+ * A non-splitter (`INTERCUT WITH: INT. …`) is never one.
+ */
+function headingsReadByText(
+  lines: ClassifiedLine[],
+  base: Omit<RuleContext, 'line' | 'index'>,
+  offered: (line: ClassifiedLine, index: number) => boolean,
+): ClassifiedLine[] {
+  const found: ClassifiedLine[] = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (!line || line.type === 'page_furniture' || line.type === 'title_page') continue;
+    if (!offered(line, i)) continue;
+    if (matchNonSplitter(line.text) !== null) continue;
+    const ctx: RuleContext = { ...base, line, index: i };
+    if (slugIntextV1.test(ctx) !== null || slugSceneKeywordV1.test(ctx) !== null) found.push(line);
+  }
+  return found;
+}
+
+/** `line 12`, `lines 12, 40, …`: by index, never by text, the first ten. */
+function nameLines(lines: readonly ClassifiedLine[]): string {
+  const shown = lines.slice(0, 10).map((l) => l.index).join(', ');
+  return `line${lines.length === 1 ? '' : 's'} ${shown}${lines.length > 10 ? ', …' : ''}`;
 }
 
 const RE_INTEXT = /^(INT\.?\/EXT|EXT\.?\/INT|I\.?\/E|INT|EXT|EST)[.\s/]/i;

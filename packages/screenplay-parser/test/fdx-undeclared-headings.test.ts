@@ -95,6 +95,33 @@ describe('an fdx with no Scene Heading paragraph', () => {
     expect(mixed).toHaveLength(1);
     expect(mixed[0]?.message).toMatch(/^1 paragraph is typed as Action/);
   });
+
+  it('does not count a locations index before the first declared heading: front matter belongs to no scene', async () => {
+    // Found on the synthetic zb-front-matter: a LOCATIONS page lists every
+    // place as a slugline, typed as Action, before the first Scene Heading.
+    // Nothing there is folded into a scene before it, so the warning's claim
+    // would be false. The same lines AFTER a declared heading are counted,
+    // which is what shows the rule reads them as headings at all.
+    const INDEX = [
+      ['Action', 'LOCATIONS'],
+      ['Action', 'INT. TRAM DEPOT OFFICE'],
+      ['Action', 'EXT. TRUCK DEPOT'],
+    ] as const;
+    const SCENE = [
+      ['Scene Heading', 'INT. TRAM DEPOT OFFICE - NIGHT'],
+      ['Action', 'VESNA counts the tickets.'],
+      ['Character', 'VESNA'],
+      ['Dialogue', 'One short.'],
+    ] as const;
+    const before = await parseScreenplay(fdx([...INDEX, ...SCENE]), { format: 'fdx' });
+    expect(before.scenes).toHaveLength(1);
+    expect(before.warnings.map((w) => w.code)).not.toContain('mixed_header_styles');
+
+    const after = await parseScreenplay(fdx([...SCENE, ...INDEX]), { format: 'fdx' });
+    const mixed = after.warnings.filter((w) => w.code === 'mixed_header_styles');
+    expect(mixed).toHaveLength(1);
+    expect(mixed[0]?.message).toMatch(/^2 paragraphs are typed as Action/);
+  });
 });
 
 /**
