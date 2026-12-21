@@ -141,6 +141,27 @@ describe('what is sent, when not everything can be', () => {
     expect(p.sent.purposes).toEqual({ sent: 1, of: 3 });
   });
 
+  it('the earlier turns cannot crowd out a page the question itself names', () => {
+    // Ten pages share five words with the helper's last answer and none with the question; Inventory shares one
+    // with the question. Scored together, the ten outranked it and took every slot (the browser journey found it).
+    const rails = Array.from({ length: 10 }, (_, i) => ({ name: `Rail ${i + 1}`, href: `/rail-${i + 1}`, purpose: 'Fittings, rails, boxes, labels and sizes.' }));
+    const guide: AskGuide = { ...GUIDE, page: null, pages: [...rails, ...GUIDE.pages] };
+    const turns: AskTurn[] = [{ from: 'person', text: 'How do I use this page?' }, { from: 'helper', text: 'Fittings, rails, boxes, labels and sizes are kept here.' }];
+    const p = renderAskPrompt('Where do I find the garments?', turns, guide);
+    expect(p.system).toContain('- Inventory — /inventory — Every garment the department holds, by rail and box.');
+    expect(p.sent.purposes.sent).toBe(ASK_PURPOSE_PAGES);
+  });
+
+  it('two pages at one path: only the one with a purpose says it, and no line ends in a bare dash', () => {
+    const guide: AskGuide = { ...GUIDE, page: null, pages: [
+      { name: 'Scene Studio', href: '/scene', purpose: 'Upload a script and check every scene.' },
+      { name: 'Scene tab', href: '/scene', purpose: '' },
+    ] };
+    const p = renderAskPrompt('How do I check a scene?', [], guide);
+    expect(p.system).toContain('- Scene Studio — /scene — Upload a script and check every scene.\n- Scene tab — /scene\n');
+    expect(p.system.split('\n').filter((l) => l.trimEnd().endsWith('—'))).toEqual([]);
+  });
+
   it('is the same prompt every time for the same question', () => {
     const a = renderAskPrompt('Where do I find the garments we hold?', [{ from: 'person', text: 'And the budget?' }], GUIDE);
     const b = renderAskPrompt('Where do I find the garments we hold?', [{ from: 'person', text: 'And the budget?' }], GUIDE);

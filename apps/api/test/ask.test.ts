@@ -113,6 +113,15 @@ describe('the helper answers from the guides', () => {
     expect((r.json() as Reply).goTo?.href).toMatch(/inventory/);
   });
 
+  it('after a first answer, a question naming another page still reaches it (the earlier turns do not crowd it out)', async () => {
+    const first = await ask({ message: 'How do I use this page?', page: 'gigs' });
+    expect(first.statusCode, first.body).toBe(200);
+    const history = [{ from: 'person', text: 'How do I use this page?' }, { from: 'helper', text: (first.json() as Reply).answer.slice(0, 1_000) }];
+    const r = await ask({ message: 'How do I raise a purchase order?', page: 'gigs', history });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json()).toMatchObject({ covered: true, goTo: { href: '/shop' } });
+  });
+
   it('records every reply as spend of kind ask', async () => {
     const before = await askSpend();
     await ask({ message: 'How do I use this page?', page: 'transcription' });

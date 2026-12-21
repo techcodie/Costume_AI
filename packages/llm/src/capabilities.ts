@@ -52,7 +52,7 @@ export const RESEARCH_ANSWER: Capability = {
  * D13: the helper on Claude Haiku 5.5. `low`: the effort page's suggestion for chat on Haiku 5.5.
  *
  * `maxOutputTokens` 2,000 covers a reply of at most 2,000 characters (MAX_ANSWER_CHARS) with thinking in front of it:
- * on Groq, gpt-oss-120b used 144 to 511 completion tokens, reasoning included, for five helper questions on 22
+ * on Groq, gpt-oss-120b used 144 to 511 completion tokens, reasoning included, for seven helper questions on 22
  * December 2026. A free plan reserves the whole allowance against its minute, so a smaller one would leave more room
  * there; but a reasoning pass cut short is `max_tokens`, refused, and the 2,000 fits inside ASK_REQUEST_TOKENS.
  */
@@ -351,21 +351,24 @@ export function askWords(text: string): Set<string> {
 interface Asked { question: ReadonlySet<string>; earlier: ReadonlySet<string> }
 
 /**
- * Items ordered by the words they share with the question: two for each word
- * of the question itself, one for each word only the earlier turns used. Equal
- * scores keep the order they were given in (the sort is stable), which is the
- * app's own page order, and what is new's newest-first.
+ * Items ordered by the words they share with the question. The question's own
+ * words decide; the words of the earlier turns only order items the question
+ * leaves level, so a long earlier turn — the helper's last answer, say — can
+ * never push out a page the question itself names. Items still level keep the
+ * order they were given in (the sort is stable): the app's own page order, and
+ * what is new's newest first.
  */
-function rankByWords<T>(items: readonly T[], text: (item: T) => string, asked: Asked): { item: T; score: number }[] {
+function rankByWords<T>(items: readonly T[], text: (item: T) => string, asked: Asked): { item: T; own: number; earlier: number }[] {
   return items
     .map((item) => {
       const words = askWords(text(item));
-      let score = 0;
-      for (const w of asked.question) if (words.has(w)) score += 2;
-      for (const w of asked.earlier) if (words.has(w)) score += 1;
-      return { item, score };
+      let own = 0;
+      let earlier = 0;
+      for (const w of asked.question) if (words.has(w)) own += 1;
+      for (const w of asked.earlier) if (words.has(w)) earlier += 1;
+      return { item, own, earlier };
     })
-    .sort((a, b) => b.score - a.score);
+    .sort((a, b) => b.own - a.own || b.earlier - a.earlier);
 }
 
 /** One line of docs/whats-new.md, with the month heading it sits under. */
@@ -455,17 +458,19 @@ export function renderAskPrompt(message: string, history: readonly AskTurn[], gu
   const asked: Asked = { question: questionWords, earlier: earlierWords };
 
   // 3. What the pages nearest the question are for.
-  const ownHref = guide.page?.href ?? null;
-  const others = guide.pages.filter((p) => p.href !== ownHref && p.purpose.trim() !== '');
-  const withPurpose = new Set<string>();
-  for (const { item, score } of rankByWords(others, (p) => `${p.name} ${p.href} ${p.purpose}`, asked)) {
-    if (score === 0 || withPurpose.size >= ASK_PURPOSE_PAGES) break;
+  // The page they are on is already sent whole; it is known by its name AND its path, since a path can be shared.
+  const here = guide.page;
+  const others = guide.pages.filter((p) => !(here !== null && p.href === here.href && p.name === here.name) && p.purpose.trim() !== '');
+  // By the page itself, not its path: two pages can share a path (a tab of another page), and only one has the purpose.
+  const withPurpose = new Set<AskGuide['pages'][number]>();
+  for (const { item, own, earlier } of rankByWords(others, (p) => `${p.name} ${p.href} ${p.purpose}`, asked)) {
+    if ((own === 0 && earlier === 0) || withPurpose.size >= ASK_PURPOSE_PAGES) break;
     const extra = cost(`- ${item.name} — ${item.href} — ${item.purpose}`) - cost(`- ${item.name} — ${item.href}`);
     if (extra > room) continue;
-    withPurpose.add(item.href);
+    withPurpose.add(item);
     room -= extra;
   }
-  const pageList = guide.pages.map((p) => (withPurpose.has(p.href) ? `- ${p.name} — ${p.href} — ${p.purpose}` : `- ${p.name} — ${p.href}`));
+  const pageList = guide.pages.map((p) => (withPurpose.has(p) ? `- ${p.name} — ${p.href} — ${p.purpose}` : `- ${p.name} — ${p.href}`));
 
   // 4. What is new: the nearest lines, then the newest, while they fit; shown in the file's own order.
   let newsRoom = Math.min(ASK_WHATS_NEW_TOKENS, Math.max(0, room));
