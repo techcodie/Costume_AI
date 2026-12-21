@@ -33,12 +33,15 @@
  * named, and the flagged total is reported apart from the rest so nobody adds
  * them up by accident.
  */
-import type { BreakdownScene } from '../breakdown/types.js';
+import type { BreakdownScene, HeadingCorrection } from '../breakdown/types.js';
 import type { SceneDto } from '../scene-dto.js';
 
 export interface SceneShootTime {
   key: string;
+  /** The heading as the script prints it. */
   slug: string;
+  /** A person's correction beside it (✎ Edit scene); null when none. */
+  headingCorrection: HeadingCorrection | null;
   /** Eighths from the parser. Null on an ADDED scene, which is not in the document. */
   eighths: number | null;
   /** `measured` | `estimated` — carried through, never flattened away. */
@@ -141,6 +144,7 @@ export function shootTimeFor(input: {
       return {
         key: scene.id,
         slug: scene.slug,
+        headingCorrection: scene.headingCorrection ?? null,
         eighths: null,
         eighthsSource: scene.eighthsSource,
         days: null,
@@ -152,6 +156,7 @@ export function shootTimeFor(input: {
       return {
         key: scene.id,
         slug: scene.slug,
+        headingCorrection: scene.headingCorrection ?? null,
         eighths: scene.eighths,
         eighthsSource: scene.eighthsSource,
         days: null,
@@ -162,6 +167,7 @@ export function shootTimeFor(input: {
     return {
       key: scene.id,
       slug: scene.slug,
+      headingCorrection: scene.headingCorrection ?? null,
       eighths: scene.eighths,
       eighthsSource: scene.eighthsSource,
       days: round(scene.eighths / eighthsPerDay),

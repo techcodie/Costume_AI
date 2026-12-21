@@ -100,6 +100,9 @@
   .sv-cup .sv-wa-ch { flex-wrap: wrap; }
   .sv-cup .sv-wa-bd { padding: 12px 10px; }
   .sv-ggp .sv-gg-hb { flex-wrap: wrap; }
+  /* The tabs and the two buttons take a row of their own under the title and Close, rather than squeezing beside them. */
+  .sv-ggp .sv-sp-head { flex-wrap: wrap; }
+  .sv-ggp .sv-sp-head > .sv-gg-hb { flex: 1 1 100%; order: 3; }
   .sv-ggp .sv-ld-gr { grid-template-columns: minmax(0, 1fr); }
   .sv-ggp .sv-ld-f2 { grid-template-columns: minmax(0, 1fr); }
   .sv-ggp .sv-pf-bk { grid-template-columns: minmax(0, 1fr); }
@@ -110,3 +113,27 @@
    so a third tag beside the duration was cut mid-word, "Quick cha" (the UI sweep, 9 December 2026). They wrap. */
 .sv-tc-bd .sv-tc-tg { align-items: flex-start; }
 .sv-tc-bd .sv-gg-sk { flex-wrap: wrap; row-gap: 5px; overflow: visible; }
+
+/* ── LONG NAMES (the no-break sweep, 20 December 2026) ──
+   A tailor's card is his avatar beside a block of words, and that block would not shrink below its longest word: a
+   workshop named with no space in it pushed the card, its grid column and the page past the window's right edge, and
+   the page's frame cut the name. The block shrinks, and its name breaks where it must. */
+.sv-tnp .sv-tn-tc .sv-tn-tb { min-width: 0; }
+.sv-tnp .sv-tn-tb h3, .sv-tnp .sv-tn-tb small { overflow-wrap: anywhere; }
+/* His Community head keeps the logo, the title, the tabs, the counts and Close on one line, which ran past the window at
+   1024 (the tabs) and at 1440 (the counts) on Discussion and the Designer directory. Each wraps only where it does
+   not fit; at a width where it fits, the line is his exactly. */
+.sv-cup .sv-sp-head, .sv-cup .sv-cu-hd, .sv-cup .sv-cu-on { flex-wrap: wrap; }
+.sv-cup .sv-cu-hd { row-gap: 8px; }
+/* His tabs group may shrink to nothing (flex: 1, min-width: 0), so it never wraps under the title: at 1024 it stayed
+   beside it, about 300px wide, and its three one-line tabs ran 37px past the window (the no-break sweep, 21 December
+   2026). Above a phone's width (where the group scrolls sideways) the tabs wrap inside their pill where they do not
+   fit. A 22px corner is still a full pill on one row of tabs, and a rounded box on two. */
+@media (min-width: 761px) {
+  .sv-cup .sv-cu-tabs { flex-wrap: wrap; max-width: 100%; border-radius: 22px; }
+}
+/* His Freelance gigs head holds the three tabs, Offer your services and Post a requirement on one line beside the title,
+   and none of it wraps: at 1024 the buttons ran past the window, at 390 the tabs did. The group wraps, and the tabs
+   wrap inside it, only where they do not fit. */
+.sv-ggp .sv-gg-hb { flex-wrap: wrap; row-gap: 6px; }
+.sv-ggp .sv-gg-hb .sv-gg-big { flex-wrap: wrap; max-width: 100%; }

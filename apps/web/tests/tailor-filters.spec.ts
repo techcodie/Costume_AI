@@ -127,7 +127,10 @@ test('Tailor Requests has preview36’s head and three tabs; the Gallery asks wh
   const w = await workshopIn(context, 'trq-gallery');
   await page.goto('/tailor-requests?tab=requests');
   await expect(page.getByTestId('tailor-requests')).toHaveAttribute('data-phase', 'ready');
-  await expect(page.getByTestId('trq-head').getByRole('heading', { level: 2 })).toHaveText('Tailor requests');
+  // The head keeps its line; its title is left out because the page's head line already says Tailor Requests (named once).
+  await expect(page.getByTestId('trq-head')).toContainText('Requests your team has sent to tailors');
+  await expect(page.getByTestId('trq-head').getByRole('heading')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: /^Tailor Requests$/i })).toHaveCount(1);
   await expect(page.getByRole('tablist', { name: 'Views' }).getByRole('tab')).toHaveText([/^Requests/, 'Gallery', 'Orders board']);
 
   await page.getByTestId('trq-tab-gallery').click();

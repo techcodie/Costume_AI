@@ -125,6 +125,11 @@ select.hb-in{padding:6px 4px}
 .hb-chart text{font-family:'JetBrains Mono';font-size:13px;fill:#7a7590}
 .hb-row>select.hb-in{width:auto}
 .hb-kpi .hb-in.hb-n{text-align:left}
+/* Before a currency is fixed the tile holds a currency picker beside the box. Both are set in the text face: at the
+   figure's 22px the picker cut "INR" to "IN" and the box cut "Set the cap" short in a tile 170px wide. */
+.hb-kpi .hb-row>.hb-cur{font:600 13px Inter;width:auto;flex:none;padding:2px 4px}
+.hb-kpi .hb-row>.hb-in:not(.hb-cur){flex:1;min-width:0}
+.hb-kpi .hb-row>.hb-in::placeholder{font:400 14px Inter}
 @media(max-width:1100px){
 .hb-bgrid{grid-template-columns:1fr}
 .hb-side{position:static}

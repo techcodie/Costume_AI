@@ -8,6 +8,7 @@
  * production back (routes/tailor-desk.ts, POST /v1/tailor/uploads).
  */
 import { sha256 } from './api';
+import type { HeadingCorrection } from './heading-correction';
 
 export const DESK = '/api/tailor-desk';
 
@@ -49,7 +50,8 @@ export interface Proposal {
 
 export interface Production { id: string; title: string }
 export interface ProductionBreakdown {
-  scenes: { key: string; number: string; slug: string; characterIds: string[] }[];
+  /** `slug` is the script's heading; `headingCorrection` a person's correction beside it (✎ Edit scene). */
+  scenes: { key: string; number: string; slug: string; headingCorrection?: HeadingCorrection | null; characterIds: string[] }[];
   characters: { id: string; name: string; performer: string | null }[];
 }
 

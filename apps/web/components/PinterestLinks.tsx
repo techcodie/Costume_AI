@@ -11,6 +11,9 @@
  * Two places use it: Moodboards › Pinterest (the person's own links, `board` null) and a board on the Pinterest mood
  * board page (that board's links, for the whole team).
  */
+/* 0227 · reference pictures: the consent form, the watermark, saving turned off, Pinterest shown by Pinterest. Loaded with these. */
+import '../app/reference-pictures.css';
+
 import { useCallback, useEffect, useState } from 'react';
 
 import { PinterestEmbed, type PinterestKind } from './PinterestEmbed';

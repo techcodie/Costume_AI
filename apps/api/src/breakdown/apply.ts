@@ -15,6 +15,7 @@ import { createHash } from 'node:crypto';
 
 import { parseHeading } from '@costume/screenplay-parser';
 
+import { attachHeadingCorrections } from './heading-correction.js';
 import type {
   AddOperation, ApproveOperation, BreakdownFields, BreakdownResult, BreakdownScene,
   Conflict, Constituent, MergeableScene, MergeOperation, Operation, SceneRef,
@@ -140,6 +141,7 @@ const UNMERGED: BreakdownFields = {
   mergedBySeq: null,
   pageContiguous: null,
   metadataInvalidated: false,
+  headingCorrection: null,
 };
 
 /**
@@ -373,6 +375,13 @@ function mergeScenes<S extends MergeableScene>(
     mergedBySeq: seq,
     pageContiguous,
     metadataInvalidated: parts.some((p) => p.metadata !== null),
+    /*
+     * A merged scene is a different scene, keyed `m:`. A correction made to a
+     * constituent names that constituent's `p:` key, so it stops resolving and
+     * is LISTED as unresolved (orphans.ts) rather than riding through `...first`
+     * onto a scene nobody corrected. Undoing the merge brings it back.
+     */
+    headingCorrection: null,
   } as BreakdownScene<S>;
 }
 
@@ -427,6 +436,12 @@ export function applyOperations<S extends MergeableScene>(
   let applied = 0;
 
   for (const op of live) {
+    /*
+     * A HEADING CORRECTION NAMES A BREAKDOWN SCENE BY ITS DERIVED KEY, so it is
+     * resolved against the FINAL list — after every merge and add — below,
+     * exactly as story day resolves its keys. It changes no scene's shape.
+     */
+    if (op.body.kind === 'correct_heading') continue;
     const result =
       op.body.kind === 'merge' ? applyMerge(entries, op.seq, op.body)
         : op.body.kind === 'add' ? applyAdd(entries, op, op.body)
@@ -520,10 +535,14 @@ export function applyOperations<S extends MergeableScene>(
    * still in the `scene_index` column for anything that wants what the parse
    * said, and this is the breakdown's own order after edits.
    */
+  const corrected = attachHeadingCorrections(
+    entries.map((e, i) => ({ ...e.scene, index: i })),
+    live,
+  );
   return {
-    scenes: entries.map((e, i) => ({ ...e.scene, index: i })),
+    scenes: corrected.scenes,
     conflicts,
-    applied,
+    applied: applied + corrected.applied,
   };
 }
 

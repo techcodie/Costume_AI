@@ -37,7 +37,7 @@ function Proposals({ rows }: { rows: Proposal[] }): React.ReactElement {
     <>
       <div className={cx('bento')} style={{ marginBottom: 14 }}>
         <div className={cx('c3')}><Kpi l="Sent" v={fmt(rows.length)} d="all time" k="#8b6cf0" ico="send" testId="kpi-sent" /></div>
-        <div className={cx('c3')}><Kpi l="Accepted" v={fmt(of('Accepted'))} d={`${pct(of('Accepted'), rows.length)}% of sent`} k="#1f9a7b" ico="check" testId="kpi-accepted" /></div>
+        <div className={cx('c3')}><Kpi l="Accepted" v={fmt(of('Accepted'))} d={rows.length === 0 ? 'none sent yet' : `${pct(of('Accepted'), rows.length)}% of sent`} k="#1f9a7b" ico="check" testId="kpi-accepted" /></div>
         <div className={cx('c3')}><Kpi l="Viewed" v={fmt(of('Viewed'))} d="not yet answered" k="#d98a1d" ico="eye" testId="kpi-viewed" /></div>
         <div className={cx('c3')}><Kpi l="Declined" v={fmt(of('Declined'))} d="" k="#c33" ico="x" testId="kpi-declined" /></div>
       </div>

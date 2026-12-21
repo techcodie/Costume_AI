@@ -21,6 +21,7 @@
 import { NoSession } from '../../../components/StatePanels';
 import { PageShell } from '../../../components/PageShell';
 import { CostumeFlow } from '../../../components/CostumeFlow';
+import { FlowContinuity } from '../../../components/FlowContinuity';
 import { DraftNav } from '../../../components/DraftNav';
 import type { Draft } from '../../../components/DraftPicker';
 import { SceneStudioTabs } from '../../../components/SceneStudioTabs';
@@ -170,6 +171,9 @@ export default async function CostumeFlowPage(
             scriptId={chosen.id}
             headingsTimed={costumes?.headingsTimed ?? null}
           />
+          {/* Sir's open questions, at the foot of the flow: the workspace's
+              panel, the same read and the same split. */}
+          <div className="no-print"><FlowContinuity scriptId={chosen.id} /></div>
         </>
       )}
     </PageShell>

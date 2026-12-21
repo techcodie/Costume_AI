@@ -310,3 +310,114 @@ describe('a picture that failed tells the studio a fixed sentence, never the pla
     expect(await imageSpend(), 'a failed picture was charged').toBe(before);
   });
 });
+
+/*
+ * POINTS A PERSON CHANGED (sir, 20 December; 0239): "the user changes that point and then the image is generated".
+ * Each note line is a point with a key; a changed point is sent by its key, built into the prompt through the same
+ * fixed words, and recorded on the board's picture by identity. Every refusal comes before anything is spent.
+ */
+describe('points a person changes before the picture is drawn', () => {
+  interface Point { key: string; pictureId: string; source: string; sourceId: string; suggested: string; text: string }
+  const post = (payload: Record<string, unknown>) => app.inject({
+    method: 'POST', url: `/v1/moodboards/${boardId}/generations?projectId=${projectId}`, headers: h('designer'), payload,
+  });
+  const points = async (): Promise<{ prompt: string; lines: Point[]; frame: { before: string; after: string }; pointMax: number }> => {
+    const r = await app.inject({ method: 'GET', url: `/v1/moodboards/${boardId}/generations/prompt?projectId=${projectId}&framing=whole`, headers: h('designer') });
+    expect(r.statusCode, r.body).toBe(200);
+    return r.json() as { prompt: string; lines: Point[]; frame: { before: string; after: string }; pointMax: number };
+  };
+
+  it('the points come with their keys, the suggestion, and the fixed words around them — which make the prompt exactly', async () => {
+    const read = await points();
+    const [pinRow] = await owner<{ id: string }[]>`select id from moodboard_image_annotations where moodboard_image_id = ${pictures.first}::uuid`;
+    expect(read.lines.map((l) => l.key)).toEqual([
+      `note:${pictures.first}`, `pin:${pinRow?.id ?? ''}`, `note:${pictures.second}`, `change:${pictures.second}`,
+    ]);
+    for (const l of read.lines) expect(l.suggested).toBe(l.text);
+    expect(read.prompt).toBe([read.frame.before, ...read.lines.map((l) => `- ${l.text}`), read.frame.after].join('\n'));
+    expect(read.frame.after).toContain('no person');
+    expect(read.pointMax).toBe(500);
+  });
+
+  it('a changed point is drawn from, kept on the receipt, and recorded by identity; the fixed words stay', async () => {
+    const read = await points();
+    const change = read.lines.find((l) => l.source === 'change');
+    expect(change, 'the board has no change note').toBeDefined();
+    const before = await imageSpend();
+    const words = 'Mandarin collar, five covered buttons';
+    const r = await post({ framing: 'whole', points: [{ key: change?.key ?? '', text: words }] });
+    expect(r.statusCode, r.body).toBe(201);
+    const kept = r.json() as Generated & { generation: { pointsChanged: number } };
+    expect(kept.generation.pointsChanged).toBe(1);
+    expect(kept.generation.prompt).toContain(`\n- ${words}\n`);
+    expect(kept.generation.prompt).not.toContain(change?.suggested ?? '<none>');
+    expect(kept.generation.prompt.startsWith(read.frame.before)).toBe(true);
+    expect(kept.generation.prompt.endsWith(read.frame.after)).toBe(true);
+    const [row] = await owner<{ points_changed: unknown; notes_used: unknown; prompt: string }[]>`
+      select mg.points_changed, mg.notes_used, g.prompt from moodboard_generations mg join image_generations g on g.id = mg.generation_id
+      where mg.generation_id = ${kept.generation.generationId}::uuid`;
+    expect(row?.points_changed).toEqual([{ pictureId: change?.pictureId, source: 'change', sourceId: change?.sourceId }]);
+    expect(row?.notes_used).toHaveLength(4);
+    expect(row?.prompt).toBe(kept.generation.prompt);
+    expect(await imageSpend()).toBe(before + 1);
+    // The board list says it too.
+    const list = await app.inject({ method: 'GET', url: `/v1/projects/${projectId}/moodboards`, headers: h('designer') });
+    const board = (list.json() as { moodboards: { id: string; generated: { generationId: string; pointsChanged: number }[] }[] }).moodboards.find((b) => b.id === boardId);
+    expect(board?.generated.find((g) => g.generationId === kept.generation.generationId)?.pointsChanged).toBe(1);
+  });
+
+  it('a click with no changed point records none', async () => {
+    const r = await post({ framing: 'cloth' });
+    expect(r.statusCode, r.body).toBe(201);
+    const kept = r.json() as Generated & { generation: { pointsChanged: number } };
+    expect(kept.generation.pointsChanged).toBe(0);
+    const [row] = await owner<{ points_changed: unknown }[]>`select points_changed from moodboard_generations where generation_id = ${kept.generation.generationId}::uuid`;
+    expect(row?.points_changed).toEqual([]);
+  });
+
+  it('every bad set of points is refused in plain words, naming the point by its key, before anything is spent', async () => {
+    const read = await points();
+    const key = read.lines[0]?.key ?? '';
+    const before = await imageSpend();
+    const kept = async (): Promise<number> => (await owner<{ n: number }[]>`
+      select count(*)::int as n from moodboard_generations where moodboard_id = ${boardId}::uuid`)[0]?.n ?? -1;
+    const keptBefore = await kept();
+    expect(keptBefore, 'the count read nothing').toBeGreaterThan(0);
+
+    const empty = await post({ framing: 'whole', points: [{ key, text: ' \n ' }] });
+    expect(empty.statusCode).toBe(400);
+    expect(empty.json()).toEqual({ error: 'point_empty', message: 'A point is empty. Write what you want in it, or put back the suggested words.', point: key });
+
+    const long = await post({ framing: 'whole', points: [{ key, text: 'x'.repeat(501) }] });
+    expect(long.statusCode).toBe(400);
+    expect(long.json()).toEqual({ error: 'point_too_long', message: 'A point can hold at most 500 characters; this one has 501. Shorten it.', point: key });
+
+    const gone = await post({ framing: 'whole', points: [{ key: 'note:00000000-0000-4000-8000-000000000999', text: 'A different note' }] });
+    expect(gone.statusCode).toBe(409);
+    expect(gone.json()).toMatchObject({ error: 'point_not_on_board', point: 'note:00000000-0000-4000-8000-000000000999' });
+
+    const twice = await post({ framing: 'whole', points: [{ key, text: 'one' }, { key, text: 'two' }] });
+    expect(twice.statusCode).toBe(400);
+    expect(twice.json()).toMatchObject({ error: 'point_repeated', point: key });
+
+    const shape = await post({ framing: 'whole', points: 'a whole prompt from the browser' });
+    expect(shape.statusCode).toBe(400);
+    expect(shape.json()).toEqual({ error: 'points_malformed', message: 'points must be a list of { key, text }.' });
+
+    const many = await post({ framing: 'whole', points: Array.from({ length: 201 }, (_, i) => ({ key: `note:${i}`, text: 'x' })) });
+    expect(many.statusCode).toBe(400);
+    expect(many.json()).toMatchObject({ error: 'too_many_points' });
+
+    expect(await imageSpend()).toBe(before);
+    expect(await kept()).toBe(keptBefore);
+  });
+
+  it('a viewer cannot change points either: refused before the points are read', async () => {
+    const read = await points();
+    const r = await app.inject({
+      method: 'POST', url: `/v1/moodboards/${boardId}/generations?projectId=${projectId}`, headers: h('viewer'),
+      payload: { framing: 'whole', points: [{ key: read.lines[0]?.key ?? '', text: 'A viewer\'s words' }] },
+    });
+    expect(r.statusCode).toBe(403);
+  });
+});

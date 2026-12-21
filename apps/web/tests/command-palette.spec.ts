@@ -32,7 +32,8 @@ test.describe('the command palette', () => {
     const scenes = await (await page.request.get(`/api/scripts/${scriptId}/scenes?limit=200`)).json() as {
       scenes: { id: string; fingerprint: string; displayNumber: string | null }[];
     };
-    const panel = page.getByTestId('scene-panel');
+    // The selected scene opens in its workspace; it carries the scene's id as the reading view did.
+    const panel = page.getByTestId('scene-workspace');
     /*
      * WAIT FOR THE SCENE THE STUDIO OPENED ON BEFORE READING IT.
      *
@@ -62,7 +63,7 @@ test.describe('the command palette', () => {
     await page.keyboard.press('Enter');
 
     await expect(page).toHaveURL(new RegExp(`scene=${target?.id ?? ''}`));
-    await expect(page.getByTestId('scene-panel')).toHaveAttribute('data-scene-id', target?.id ?? '');
+    await expect(page.getByTestId('scene-workspace')).toHaveAttribute('data-scene-id', target?.id ?? '');
   });
 
   /* The teacher's top bar has his own Search (tests/chrome.spec.ts); the palette is ⌘K's. */

@@ -187,6 +187,7 @@ export function DesignRequestWorkspace({ initial }: { initial: DesignRequest }):
             <h4 className="merch-customizer__group-title">Requested changes</h4>
             <textarea
               className="field__input moodboards__detail-note"
+              aria-label="Requested changes"
               data-testid="design-request-changes"
               value={changes}
               maxLength={4000}
@@ -213,6 +214,7 @@ export function DesignRequestWorkspace({ initial }: { initial: DesignRequest }):
             ) : null}
             <select
               className="field__input"
+              aria-label="Target"
               data-testid="design-request-target-kind"
               value={targetKind}
               onChange={(e) => setTargetKind(e.target.value as DesignRequestTargetKind)}
@@ -224,6 +226,7 @@ export function DesignRequestWorkspace({ initial }: { initial: DesignRequest }):
             {targetKind === 'merchandise' ? (
               <select
                 className="field__input"
+                aria-label="Target product"
                 data-testid="design-request-target-product"
                 value={targetProductId}
                 onChange={(e) => setTargetProductId(e.target.value)}

@@ -256,7 +256,8 @@ test.describe('scene frames hold on data that breaks layouts', () => {
 
   async function open(page: Page, width: number, height = 900): Promise<void> {
     await page.setViewportSize({ width, height });
-    await page.goto(`/scene?script=${seeded.scriptId}`);
+    // The scene's reading view, "Full script & breakdown" (sir's ss-14): the panel these tests read.
+    await page.goto(`/scene?script=${seeded.scriptId}&view=script`);
     await pageReady(page);
     await expectBreakdown(page);
     // Every scene the parser counted, and the strip agrees with the count.
@@ -700,6 +701,7 @@ test.describe('scene frames hold on data that breaks layouts', () => {
     await expect(page.getByTestId('no-scenes')).toContainText('No scenes were found in this script');
     await expect(page.getByTestId('scene-strip')).toHaveCount(0);
     await expect(page.getByTestId('scene-panel')).toHaveCount(0);
+    await expect(page.getByTestId('scene-workspace')).toHaveCount(0);
     // Nothing to find in, so no find box.
     await expect(page.getByTestId('scene-find')).toHaveCount(0);
   });

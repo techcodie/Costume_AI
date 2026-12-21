@@ -23,6 +23,10 @@ import {
   NO_HEADING, castCircles, chipLead, frameChip, frameLabel, frameTone, lengthText, scriptOf, spokenLabel, unreadFact,
 } from '../lib/scene-frame';
 import { breakdownKeyOf } from '../lib/scene-keys';
+// ── heading corrections (✎ Edit scene) ──
+import { chipCorrection } from '../lib/scene-frame';
+import { scriptTimeWords, shownHeading, shownIntExt, shownLocation, shownTime } from '../lib/heading-correction';
+import { CorrectedMark } from './CorrectedMark';
 
 /**
  * The three type treatments the prototype used in its hover overlay, reused.
@@ -50,7 +54,7 @@ const ELEMENT_CLASS: Record<BodyElement['type'], string> = {
 };
 
 export function ScenePanel({
-  scene, previous, hasSceneNumbers, onSelectText, tagBar, storyDayBar, highlight = null, nav,
+  scene, previous, hasSceneNumbers, onSelectText, tagBar, storyDayBar, highlight = null, nav, editScene,
 }: {
   scene: Scene;
   /** The scene before this one in document order — what an inherited time came FROM. */
@@ -95,13 +99,21 @@ export function ScenePanel({
     next: Scene | null;
     onPick: (scene: Scene) => void;
   };
+  /** ✎ Edit scene: the heading-correction control, supplied by the studio, which owns the log. */
+  editScene?: React.ReactNode;
 }): React.ReactElement {
   const length = lengthText(scene);
   /* The same label, chip, tone and circles the scene's frame on the strip shows. */
   const label = frameLabel(scene, hasSceneNumbers);
   const chip = frameChip(scene);
   const circles = castCircles(scene);
-  const heading = scene.slug.trim() === '' ? null : scene.slug;
+  /* A person's correction to the heading, where there is one: drawn with its mark, never in place of the script's silently. */
+  const shown = shownHeading(scene);
+  const heading = shown.value.trim() === '' ? null : shown.value;
+  const fixedSide = shownIntExt(scene);
+  const fixedPlace = shownLocation(scene);
+  const fixedTime = shownTime(scene);
+  const chipFix = chipCorrection(scene);
   /* A heading fact the parser did not read: said as not read, never as absent from the script. */
   const unread = unreadFact(scene);
   const kind = SCENE_KIND_LABEL[scene.sceneKind];
@@ -149,11 +161,12 @@ export function ScenePanel({
           from assistive technology rather than read twice. There is no video:
           none has been attached to any scene, and an empty player would be a
           placeholder that looks like a feature. */}
-      <div className="panel-scene__plate" data-tone={frameTone(scene.timeOfDay)} aria-hidden="true" data-testid="panel-plate">
+      <div className="panel-scene__plate" data-tone={frameTone(fixedTime.value)} aria-hidden="true" data-testid="panel-plate">
         <span className="panel-scene__plate-chips">
           {chip !== null ? (
             <span className="panel-scene__plate-chip">
               {[chipLead(chip), chip.time].filter((x) => x !== null && x !== '').join(' · ')}{chip.inherited ? ' ↩' : ''}
+              {chipFix !== null ? ' ✎' : ''}
             </span>
           ) : null}
           {scene.origin === 'added' ? <span className="panel-scene__plate-chip is-added">ADDED</span> : null}
@@ -193,6 +206,7 @@ export function ScenePanel({
           <h2 className="panel-scene__slug" data-testid="panel-slug" data-script={scriptOf(scene.slug) ?? undefined}>
             {heading ?? <span className="scene-frame__missing">{NO_HEADING}</span>}
           </h2>
+          {shown.corrected ? <CorrectedMark script={shown.script} full testId="panel-slug-corrected" /> : null}
         </div>
         <div className="panel-scene__flags">
           {scene.omitted ? <span className="flag flag--omitted">OMITTED</span> : null}
@@ -245,6 +259,8 @@ export function ScenePanel({
           </div>
         ) : null}
       </header>
+
+      {editScene}
 
       {/* An intercut's characters are NOT all at the heading's location. Spelled
           out rather than abbreviated, because it is a scheduling fact: the AD
@@ -313,19 +329,28 @@ export function ScenePanel({
           <Block title="Heading">
             {/* Said, not dashed — and said as NOT READ: a null is what the parser
                 did not read, which is not the same as what the heading prints. */}
-            <Row label="Int / Ext" value={scene.intExt ?? <span className="panel-scene__absent">{unread}</span>} />
+            <Row
+              label="Int / Ext"
+              value={fixedSide.value === null ? <span className="panel-scene__absent">{unread}</span> : (
+                <span data-testid="panel-int-ext">
+                  {fixedSide.value}
+                  {fixedSide.corrected ? <> <CorrectedMark script={fixedSide.script} full testId="panel-int-ext-corrected" /></> : null}
+                </span>
+              )}
+            />
             {/* EVERY segment. Grouping every scene at STATE HOSPITAL is how a
                 breakdown is scheduled, and only the first is on the card. */}
             <Row
               label="Location"
               value={
-                scene.locationParts.length === 0 ? <span className="panel-scene__absent">{unread}</span> : (
+                fixedPlace.parts.length === 0 ? <span className="panel-scene__absent">{unread}</span> : (
                   <span data-testid="panel-location">
-                    {scene.locationParts.map((part, i) => (
+                    {fixedPlace.parts.map((part, i) => (
                       <span key={part + i}>
                         {i > 0 ? <span className="sep"> › </span> : null}{part}
                       </span>
                     ))}
+                    {fixedPlace.corrected ? <> <CorrectedMark script={fixedPlace.script} full testId="panel-location-corrected" /></> : null}
                   </span>
                 )
               }
@@ -339,17 +364,18 @@ export function ScenePanel({
                       one: "not resolved", then what it printed. With no time
                       read at all it says the time was not read — not that the
                       heading has none, which the parser cannot know. */}
-                  {scene.timeOfDay ?? (
+                  {fixedTime.value ?? (
                     <span className="panel-scene__absent" data-testid="panel-time-absent">
                       {scene.timeOfDayRaw === null ? unread : 'not resolved'}
                     </span>
                   )}
-                  {scene.timeOfDayRaw !== null &&
+                  {!fixedTime.corrected && scene.timeOfDayRaw !== null &&
                    scene.timeOfDayRaw.toUpperCase() !== (scene.timeOfDay ?? '').toUpperCase() ? (
                     <>
                       {' '}<span className="asprinted">as printed: {scene.timeOfDayRaw}</span>
                     </>
                   ) : null}
+                  {fixedTime.corrected ? <> <CorrectedMark script={scriptTimeWords(scene)} full testId="panel-time-corrected" /></> : null}
                 </span>
               }
             />
@@ -362,7 +388,7 @@ export function ScenePanel({
             {/* Inherited, and FROM WHAT. An inherited value is only as good as
                 the chain behind it, and one bad link propagates silently — so
                 naming the source is what makes it checkable. */}
-            {scene.timeOfDayInherited ? (
+            {scene.timeOfDayInherited && !fixedTime.corrected ? (
               <p className="panel-scene__note" data-testid="panel-inherited">
                 ↩ Carried from the previous scene
                 {previous !== null ? (

@@ -6,7 +6,9 @@
  * per-character sheet must not describe the same garment two different ways,
  * and the only way to guarantee that is one function.
  */
+import type { HeadingCorrection } from './heading-correction';
 import { MODEL_GARMENTS, MODEL_NOTE } from './model-marks';
+import { headingFractionWords } from './breakdown-sheet-words';
 
 export interface SpecifiedAttribute {
   kind: 'colour' | 'material' | 'pattern' | 'era' | 'condition' | 'fit';
@@ -86,6 +88,12 @@ export interface ExportScene {
   timeOfDayRaw: string | null;
   timeOfDay: string | null;
   timeOfDayInherited: boolean;
+  /**
+   * A person's correction to the heading, or null — beside the fields above,
+   * which stay what the script says. Absent on a version frozen before
+   * corrections existed, read as null. See lib/heading-correction.
+   */
+  headingCorrection?: HeadingCorrection | null;
   printedPageStart: string | null;
   pageStart: number;
   /** Whether the page number is the production's or our physical index. */
@@ -192,14 +200,13 @@ export function storyDayLabel(
 export function HeadingFraction(
   { timed }: { timed: BreakdownExport['headingsTimed'] },
 ): React.ReactElement {
-  const gap = timed.printed - timed.resolved;
+  // The words are lib/breakdown-sheet-words.ts's, so the approval PDF says the same sentence.
+  const words = headingFractionWords(timed);
   return (
     <span className="bd__fraction" data-testid="bd-heading-fraction">
-      {' · '}{timed.printed} of {timed.scenes} headings printed a time
-      {gap > 0 ? (
-        <span data-testid="bd-heading-unresolved">
-          {', '}{timed.resolved} of those pin to a definite time of day
-        </span>
+      {words.printed}
+      {words.unresolved !== null ? (
+        <span data-testid="bd-heading-unresolved">{words.unresolved}</span>
       ) : null}
     </span>
   );

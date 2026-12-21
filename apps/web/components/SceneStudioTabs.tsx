@@ -6,8 +6,12 @@
  * design/README.md), one became the printable scene sheet, and these are views
  * of the same breakdown read four ways:
  *
- *   Contact sheet       every scene, one card each, and the scene itself
- *   Character scripts   one person's scenes and lines
+ *   Scenes              every scene, one card each, and the scene itself
+ *   Characters          one person's scenes and lines
+ *
+ * The first two are named in sir's words (his 10 December file: "Scenes",
+ * "Characters"); they were "Contact sheet" and "Character scripts". The keys,
+ * paths and test ids are unchanged.
  *   Costume flow        every person × every scene, with their costumes
  *   Costume workspace   the wardrobe: costumes, garments and their cost
  *   Look studio         sir's 10 December fifth view: a look per character, scene by scene
@@ -24,8 +28,8 @@
 export type SceneStudioView = 'sheet' | 'scripts' | 'flow' | 'costume' | 'looks';
 
 const VIEWS: { key: SceneStudioView; label: string; mark: string; path: string }[] = [
-  { key: 'sheet', label: 'Contact sheet', mark: '▦', path: '/scene' },
-  { key: 'scripts', label: 'Character scripts', mark: '¶', path: '/scene/character' },
+  { key: 'sheet', label: 'Scenes', mark: '▦', path: '/scene' },
+  { key: 'scripts', label: 'Characters', mark: '¶', path: '/scene/character' },
   { key: 'flow', label: 'Costume flow', mark: '▥', path: '/scene/flow' },
   /* The Costume Workspace left the sidebar (Update 2, Prompt 2b) and became
      Scene Studio's fourth view, so nothing became unreachable. */

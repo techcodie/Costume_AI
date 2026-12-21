@@ -75,7 +75,7 @@ export function ProjectsGrid({ projects, targets, currentId }: {
                 : <span className="pc-mono pc-mut" style={{ fontSize: 11 }} data-testid="project-card-status">
                     {p.status === null ? 'No status yet' : PROJECT_STATUS_LABEL[p.status] ?? p.status}</span>}
             </div>
-            <h3>{p.title}</h3>
+            <h3 className="pc-pc-title" title={p.title}>{p.title}</h3>
             <div className="pc-mut" style={{ fontSize: 12.5 }}>{p.houseName ?? 'No production house yet'}</div>
             <div className="pc-mono pc-mut" style={{ fontSize: 12, marginTop: 'auto' }} data-testid="project-card-figures">
               {scenesText(p)} · {p.characters} character{p.characters === 1 ? '' : 's'}{target === null ? '' : ` · ${target}`}

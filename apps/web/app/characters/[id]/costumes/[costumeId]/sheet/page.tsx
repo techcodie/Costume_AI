@@ -7,6 +7,7 @@ import { apiFetch, readSession } from '../../../../../../lib/proxy';
 import { ConnectedLayout } from '../../../../../../components/ConnectedPanel';
 import { NextStep } from '../../../../../../components/NextStep';
 import { EntityTrail } from '../../../../../../components/EntityTrail';
+import { HeadingWithMark } from '../../../../../../components/CorrectedMark';
 import { RecordElsewhere } from '../../../../../../components/RecordElsewhere';
 import { findElsewhere } from '../../../../../../lib/elsewhere';
 import { SamplePrintNote, isDemoOrg, type CurrentOrg } from '../../../../../../components/SamplePrintNote';
@@ -370,7 +371,7 @@ export default async function CostumeSheetPage(
           <dd data-testid="sheet-production">{who.projectTitle}</dd>
           <dt>Scene</dt>
           <dd data-testid="sheet-scene">
-            {look.sceneId === null ? 'Any scene' : scene === null ? LOST_SCENE_LABEL : scene.slug}
+            {look.sceneId === null ? 'Any scene' : scene === null ? LOST_SCENE_LABEL : <HeadingWithMark scene={scene} empty="" />}
           </dd>
           <dt>Appears</dt>
           <dd data-testid="sheet-appearances">

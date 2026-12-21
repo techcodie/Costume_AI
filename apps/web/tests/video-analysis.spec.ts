@@ -396,6 +396,8 @@ test('a transcript from Video transcription is brought in, and nothing is writte
   // A transcript written in Video transcription, saved for the team.
   await page.goto('/transcription');
   await pageReady(page);
+  // The boxes stay disabled until the desk has read its folders; keys typed before that are dropped.
+  await expect(page.getByTestId('vtr-link')).toBeEnabled();
   await page.getByTestId('vtr-link').pressSequentially('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
   await page.getByTestId('vtr-title').pressSequentially('Hem check');
   await page.getByTestId('vtr-add').click();

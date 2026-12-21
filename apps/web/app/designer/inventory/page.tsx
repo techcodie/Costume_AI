@@ -9,6 +9,13 @@
  * page (/designer/inventory/master). A studio that has any of it is told so
  * here in one line, so none of it is left without a way in.
  */
+/* Sir's 7 December Operations: his Billing & Expenses and Inventory apps (copied, scripts/studio-css.mts, obl-/oin-
+   prefixes), then our glue. Loaded by these two pages only, all three in this order on both, so the glue always
+   follows the rules it adjusts, whichever of the two is opened first. */
+import '../../studio-obl.css';
+import '../../studio-oin.css';
+import '../../studio-s7-ops.css';
+
 import Link from 'next/link';
 
 import { PageShell } from '../../../components/PageShell';
@@ -33,11 +40,11 @@ export default async function Page(): Promise<React.ReactElement> {
   if (read === null || !read.ok) return <PageShell active="inventory" title={TITLE} crumb="Could not be read"><ApiUnreachable what="the inventory" /></PageShell>;
   const workshopItems = held !== null && held.ok ? held.body.count : null;
   return (
-    <PageShell active="inventory" title={TITLE} crumb="Operations" bare keepCrumbs>
+    <PageShell active="inventory" title={TITLE} crumb="Operations" bare keepCrumbs named={TITLE}>
       <div className="sv-abp sv-sup sv-lbp sv-x2 sv-bill-pg sv-own" data-testid="s7-inventory-page">
         <div className="sv-sp-head">
           <span className="sv-sp-logo"><StudioIcon n="box" s={26} sw={1.6} /></span>
-          <h1 className="sv-sp-title">Inventory</h1>
+          <h1 className="sv-sp-title">{TITLE}</h1>
           <span className="s7o-sub">Add, organise and track every product in one workspace</span>
           <GroupClose slug="operations" className="sv-x sv-sp-x" testid="s7-inventory-close" />
         </div>

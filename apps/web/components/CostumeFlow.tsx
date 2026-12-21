@@ -338,7 +338,7 @@ export function CostumeFlow({
                 <td
                   key={column.sceneId}
                   className={`costume-flow__light is-${column.light}${bandAt[at]?.starts === true ? ' is-start' : ''}`}
-                  title={column.timeOfDay ?? LIGHT_WORD[column.light]}
+                  title={column.timeShown ?? LIGHT_WORD[column.light]}
                 />
               ))}
             </tr>
@@ -516,7 +516,7 @@ function HoverCard({ hover, row, column, cell: at }: {
       </div>
       <div className="costume-flow__card-meta">
         {column.day !== null ? <span>{column.day.day} · {column.day.provenance}</span> : <span>no story day</span>}
-        {column.timeOfDay !== null ? <span>{column.timeOfDay}</span> : null}
+        {column.timeShown !== null ? <span>{column.timeShown}</span> : null}
         <span>{at.lines} line{at.lines === 1 ? '' : 's'}</span>
       </div>
       {at.voiceOnly ? (

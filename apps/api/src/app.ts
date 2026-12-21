@@ -98,6 +98,7 @@ import { registerMou } from './routes/mou.js';
 import { registerScriptShelf } from './routes/script-shelf.js';
 import { registerSizeUniverse } from './routes/size-universe.js';
 import { registerAsk } from './routes/ask.js';
+import { registerSpeech } from './routes/speech.js';
 import { registerImageGenerations } from './routes/image-generations.js';
 import { registerHairstyles } from './routes/hairstyles.js';
 import { registerLookStudio } from './routes/look-studio.js';
@@ -1172,6 +1173,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerSizeUniverse(app, orgRoute);
   // Update 5, Prompt 10: the Costume AI helper, answering from the app's guides.
   registerAsk(app, orgRoute);
+  // Sir's 20 December point: answers read aloud in a natural voice, behind aiVoice (0240).
+  registerSpeech(app, orgRoute);
   // Sir's 7 December Video Analysis (0183): saved analyses, the model's three runs, and transcripts to import.
   registerVideoAnalyses(app, orgRoute, storage);
   registerVideoAnalysisCuration(app, orgRoute, storage);

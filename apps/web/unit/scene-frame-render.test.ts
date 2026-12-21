@@ -458,13 +458,16 @@ describe('the studio, rendered with a breakdown', () => {
     expect(count(html, 'data-testid="generator"')).toBe(1);
   });
 
-  it('puts the frames first: the strip straight after the tabs, the quiet profile and the upload box under the draft details', () => {
+  it('puts the frames first, then sir\'s order: the scene, its budget, its checks, and the draft details last', () => {
     const html = studio([
       scene({ id: 'scene-a', index: 0, displayNumber: '1' }),
       scene({ id: 'scene-b', index: 1, displayNumber: '2', slug: 'EXT. HARBOUR WALL - DAY', location: 'HARBOUR WALL' }),
     ]);
     const at = (id: string): number => html.indexOf(`data-testid="${id}"`);
-    const order = ['scene-count', 'location-count', 'scene-find', 'scene-strip', 'scene-panel', 'to-costume', 'about-breakdown', 'profile-strip', 'generator'];
+    const order = [
+      'scene-count', 'location-count', 'scene-find', 'scene-strip', 'scene-workspace', 'sstudio-budget', 'to-costume',
+      'scene-checks', 'about-breakdown', 'profile-strip', 'generator',
+    ];
     expect(count(html, 'data-testid="profile-strip"')).toBe(1);
     expect(count(html, 'data-testid="generator"')).toBe(1);
     for (const id of order) expect(at(id), `${id} is on the page`).toBeGreaterThanOrEqual(0);
@@ -472,8 +475,9 @@ describe('the studio, rendered with a breakdown', () => {
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
     expect(html).toMatch(/data-testid="scene-count"[^>]*>2 scenes</);
     expect(html).toMatch(/data-testid="location-count"[^>]*>2 locations</);
-    // The first scene is open, and its frame is the current one.
-    expect(html).toContain('data-testid="scene-panel" data-scene-id="scene-a"');
+    // The first scene is open in its workspace, and its frame is the current one. Its reading view is one click away.
+    expect(html).toContain('data-testid="scene-workspace" data-scene-id="scene-a"');
+    expect(html).not.toContain('data-testid="scene-panel"');
     expect(count(html, 'aria-current="true"')).toBe(1);
     // Sir's column between the frames, and his key to it in the strip's head.
     expect(count(html, 'data-testid="gap-add"')).toBe(2);
@@ -481,6 +485,19 @@ describe('the studio, rendered with a breakdown', () => {
     expect(html).toContain('aria-label="Merge scene 1 and scene 2"');
     expect(html).toContain('data-testid="gap-hint"');
     expect(at('gap-hint')).toBeLessThan(at('scene-strip'));
+  });
+
+  it('opens on the reading view, "Full script & breakdown", when asked for it, with the way back and Approve', () => {
+    const html = renderToStaticMarkup(createElement(SceneStudio, {
+      initialScript: script(1), initialScenes: [scene({ id: 'scene-a', index: 0, displayNumber: '1' })], initialDrafts: [],
+      initialView: 'script',
+    }));
+    expect(html).toContain('data-testid="scene-panel" data-scene-id="scene-a"');
+    expect(html).not.toContain('data-testid="scene-workspace"');
+    expect(html).toContain('data-testid="ws-back"');
+    expect(count(html, 'data-testid="ws-approve"')).toBe(1);
+    // The story-day question is drawn by whichever view is open, never twice.
+    expect(count(html, 'data-testid="story-day-bar"')).toBeLessThanOrEqual(1);
   });
 
   it('offers sir\'s Undo and Redo, both closed until this page has written something, and saying so', () => {
@@ -497,7 +514,7 @@ describe('the studio, rendered with a breakdown', () => {
       scene({ id: 'scene-a', index: 0, displayNumber: '1A', origin: 'added' }),
       scene({ id: 'scene-b', index: 1, displayNumber: '2' }),
     ]);
-    expect(html).toContain('data-testid="scene-panel" data-scene-id="scene-a"');
+    expect(html).toContain('data-testid="scene-workspace" data-scene-id="scene-a"');
     expect(html).toMatch(/data-testid="add-start" disabled="" title="[^"]*after a scene the parser found[^"]*"/);
     // After a parsed scene it opens.
     const parsed = studio([scene({ id: 'scene-a', index: 0, displayNumber: '1' })]);

@@ -80,16 +80,15 @@ test.describe('scene studio and the costume workspace are separate', () => {
   });
 
   /**
-   * THE SEAM. `analyse` belongs to neither workspace: it is a per-scene
-   * operation in what it touches and a spend decision in what it costs, and the
-   * boundary is the one place both are true.
+   * THE MODEL STEP, IN SIR'S SLOT. His file (10 December) puts "✦ Run AI
+   * analysis" in the head, between Upload and Share. What a model writes here
+   * is the scenes' moods and costume briefs — not the breakdown, which is the
+   * parser's — so the button in his slot says that, and says it is a model's.
    *
-   * So it sits LAST on Scene Studio — parse, separate and correct the scenes,
-   * THEN ask for the costume design — with the cost on screen before the button
-   * can be pressed, and on success it hands the user to the costume workspace,
-   * which is where the metadata it just produced is read.
+   * What it will cover and what it will cost are still beside the button
+   * before it can be pressed: the reason the gate exists at all.
    */
-  test('the analyse gate is the last thing on Scene Studio', async ({ page, context }) => {
+  test('the model step sits in the head, named for what a model writes, with its cost beside it', async ({ page, context }) => {
     const org = await seedOrg('split-seam');
     await useSession(context, org);
 
@@ -98,35 +97,20 @@ test.describe('scene studio and the costume workspace are separate', () => {
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);
 
-    const gate = page.getByTestId('analyze-bar');
-    await expect(gate).toBeVisible();
+    // In the head's slot, and only there: one model step on the page.
+    const slot = page.getByTestId('ss-model-slot');
+    await expect(slot.getByTestId('analyze-bar')).toBeVisible();
+    await expect(page.getByTestId('analyze-bar')).toHaveCount(1);
+    await expect(page.getByTestId('ss-hero').getByTestId('analyze-bar')).toHaveCount(1);
 
-    // LAST: nothing from the breakdown review comes after it in the document.
-    const afterGate = await page.evaluate(() => {
-      const bar = document.querySelector('[data-testid="analyze-bar"]');
-      if (bar === null) return ['no gate'];
-      const rest: string[] = [];
-      let node: Element | null = bar;
-      while (node !== null) {
-        let sibling = node.nextElementSibling;
-        while (sibling !== null) {
-          rest.push(...[...sibling.querySelectorAll('[data-testid]')]
-            .map((e) => e.getAttribute('data-testid') ?? ''));
-          sibling = sibling.nextElementSibling;
-        }
-        node = node.parentElement;
-        if (node?.getAttribute('data-testid') === 'scene-studio') break;
-      }
-      return rest;
-    });
-    // The strip and the panel are the review surfaces; the gate comes after
-    // both, because the flow is "finish separating, THEN generate".
-    expect(afterGate).not.toContain('scene-strip');
-    expect(afterGate).not.toContain('scene-card');
+    // Named for what it writes, and marked as a model's — never "analysis" of the script.
+    const run = page.getByTestId('analyze-run');
+    await expect(run).toHaveText('✦ Write moods and costume briefs (model)');
+    await expect(run).not.toContainText(/\bAI\b/);
 
-    // THE COST IS ON SCREEN BEFORE THE BUTTON CAN BE PRESSED. Unchanged by the
-    // split, and the reason the gate exists at all.
+    // THE COST IS ON SCREEN BEFORE THE BUTTON CAN BE PRESSED.
     await expect(page.getByTestId('analyze-cost')).toBeVisible();
+    await expect(page.getByTestId('analyze-cost')).toContainText(/\d+ scenes? · /);
   });
 
   // The Costume Workspace left the sidebar for Scene Studio's fourth tab

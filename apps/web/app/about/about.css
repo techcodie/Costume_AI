@@ -10,14 +10,16 @@
  */
 
 /* An overlay no longer: a block that bleeds to the sides and foot of the frame's main area, as his overlay covered it.
-   Not the top: the plan's banner and the announcement sit above it there. */
+   Not the top: the plan's banner and the announcement sit above it there. The bleed is the main area's own side
+   padding, 28px (his later `.sv-main{padding:20px 28px 0}`): at 30px the page stood 2px past the window's right edge
+   on every About page, at every width (the no-break sweep, 20 December 2026). */
 .sv-root .sv-abp {
   position: relative;
   inset: auto;
   z-index: auto;
   overflow: visible;
   overflow-x: clip;
-  margin: 0 -30px -100px;
+  margin: 0 -28px -100px;
   animation: none;
 }
 
@@ -68,6 +70,26 @@
   .sv-abp .sv-qbn-tr { transition: none; }
 }
 
+/* ===== The first screen paints at once ===== */
+
+/* About us' hero blocks waited at opacity 0 for the page's script to mark them in view, so on a slow phone the
+   heading was the last thing on the page to appear. They are drawn from the first frame and rise his same 26px, on
+   his same delays, by transform alone; under less motion they do not move. */
+.sv-abp .sv-ab-hero .sv-rv { opacity: 1; transform: none; transition: none; animation: about-rise .7s ease both; }
+.sv-abp .sv-ab-hero .sv-rv.sv-d1 { animation-delay: .08s; }
+.sv-abp .sv-ab-hero .sv-rv.sv-d2 { animation-delay: .16s; }
+.sv-abp .sv-ab-hero .sv-rv.sv-d3 { animation-delay: .24s; }
+@keyframes about-rise { from { transform: translateY(26px); } }
+
+/* Home's ten flags bobbed by margin-top, which lays the heading out again on every frame. The same 5px by the
+   translate property is drawn by the compositor, and adds to his hover lift rather than replacing it. */
+.sv-abp .sv-hm-f { animation-name: about-hmbob; }
+@keyframes about-hmbob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -5px; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .sv-abp .sv-ab-hero .sv-rv, .sv-abp .sv-hm-f { animation: none; }
+}
+
 /*
  * ===== His "16 Ideas" banner (his own page in his file, drawn in a frame; here inline) =====
  * His stylesheet for it, with the overrides his file adds when it embeds it (a white stage, the
@@ -91,7 +113,7 @@
 .sv-abp .ibx-tag[aria-pressed=true] b { background: #fff; color: var(--c); }
 .sv-abp .ibx-tag[aria-pressed=true]::after { content: ""; position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--p, 0) * 100%); background: rgba(255, 255, 255, .7); }
 .sv-abp .ibx-tag:focus-visible, .sv-abp .ibx-btn:focus-visible, .sv-abp .ibx-ic:focus-visible, .sv-abp .ibx-tabs button:focus-visible, .sv-abp .ibx-seg button:focus-visible, .sv-abp .ibx-cue:focus-visible { outline: 2px solid #1b1b1b; outline-offset: 2px; }
-.sv-abp .ibx-hint { font: 500 11.5px/1.6 var(--sv-fm); color: #777; margin: 14px 0 0; letter-spacing: .02em; max-width: 560px; }
+.sv-abp .ibx-hint { font: 500 11.5px/1.6 var(--sv-fm); color: #6c6c6c; margin: 14px 0 0; letter-spacing: .02em; max-width: 560px; }
 .sv-abp .ibx-hint i { font-style: normal; color: #b3123f; }
 
 /* the stage */
@@ -124,7 +146,7 @@
 .sv-abp .ibx-chips { display: flex; flex-wrap: wrap; gap: 5px; }
 .sv-abp .ibx-chip { --h: #14285f; font: 600 10.5px var(--sv-fm); font-style: normal; padding: 3px 9px; border-radius: 6px; color: var(--h); background: color-mix(in srgb, var(--h) 12%, #fff); white-space: nowrap; }
 .sv-abp .ibx-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 8px; }
-.sv-abp .ibx-note { font: 500 10.5px var(--sv-fm); color: #7d7d7d; }
+.sv-abp .ibx-note { font: 500 10.5px var(--sv-fm); color: #6e6e6e; }
 .sv-abp .ibx-btn { border: 0; border-radius: 8px; background: var(--acc); color: #fff; font: 600 12px var(--sv-fb); padding: 9px 15px; cursor: pointer; white-space: nowrap; text-decoration: none; transition: transform .2s, box-shadow .2s; }
 .sv-abp .ibx-btn:hover { transform: translateY(-1px); box-shadow: 0 8px 16px color-mix(in srgb, var(--acc) 35%, transparent); color: #fff; }
 
@@ -141,7 +163,7 @@
 .sv-abp .ibx-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: #fff; border-radius: 10px; padding: 0 11px; height: 28px; font: 500 12px var(--sv-fb); box-shadow: 0 0 0 1px #e8e4d8; animation: ibx-rise .5s both; animation-delay: calc(var(--i, 0) * .09s); }
 .sv-abp .ibx-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sv-abp .ibx-row em, .sv-abp .ibx-tl em { font: 500 10.5px var(--sv-fm); font-style: normal; color: var(--acc); background: color-mix(in srgb, var(--acc) 12%, #fff); padding: 3px 8px; border-radius: 6px; white-space: nowrap; }
-.sv-abp .ibx .ibx-ok { color: #0f8a5f; background: #e1f4ea; }
+.sv-abp .ibx .ibx-ok { color: #0d7a54; background: #e1f4ea; }
 .sv-abp .ibx .ibx-fit { color: #9a6a12; background: #fbefd4; }
 .sv-abp .ibx .ibx-arch { color: #5b616b; background: #ececee; }
 .sv-abp .ibx .ibx-rev { color: #1d4ed8; background: #e2eaff; }
@@ -276,6 +298,15 @@
   .sv-abp .ibx-foot { flex-wrap: wrap; }
   .sv-abp .sv-qt { padding-left: 16px; padding-right: 16px; }
 }
+/* Those breaks are the window's, and the side menu takes about 340px of it. At a 1024 laptop the stage is near 300px
+   wide, the 150px tile left each idea's rows under 80px, and a row read "…" with its "ready" tag cut at the edge (the
+   no-break sweep, 21 December 2026). So the stage measures itself: under 420px the tile, a picture only, gives its
+   width to the words, as on a phone. */
+.sv-abp .ibx-stage { container-type: inline-size; }
+@container (max-width: 420px) {
+  .sv-abp .ibx-vis, .sv-abp .ibx-imp { grid-template-columns: minmax(0, 1fr); }
+  .sv-abp .ibx-slot { display: none; }
+}
 
 /*
  * ===== His 7 December Demo Studio (/about/demo) =====
@@ -361,3 +392,39 @@
    screen could be reached; and the bleed margins above would push it 30px past each side and 100px below the frame.
    Its nav then sticks at the top: AboutNav measures no bars while the page covers them. */
 .sv-abp:has([data-w-edit]) { position: fixed; inset: 0; z-index: 2147483000; margin: 0; overflow-x: hidden; overflow-y: auto; }
+
+/* The dots picture's canvas is sized by its script once it is on screen; until then it was the browser's default
+   300px and stood 4px past a phone's edge. It fills its box from the start (the script's own size replaces this). */
+.sv-abp .sv-hm-dcv canvas { width: 100%; height: 100%; }
+
+/* His mood-board picture pins three notes on the garment at fixed spots, one line each; on a narrow card "Gold trim
+   on cuffs" ran past the card, which clips. A note wraps inside the room its spot leaves (the furthest sits at 34%). */
+.sv-abp .sv-mb-c .sv-rm { white-space: normal; max-width: 64%; }
+
+/* His About accordion is `.sv-ac`, and so is a row of his activity list, whose rule in his file is unscoped
+   (`.sv-ac{display:flex;align-items:center;…}`, with `.sv-ac span{flex:1}`). The row's flex reached the accordion: an
+   open item's body stood beside its head instead of under it, in whatever width the head left (under 100px at a 1024
+   laptop, where a line of it ran 20px past the card: the no-break sweep, 21 December 2026), and the round icon
+   stretched as the row's flexible text. The accordion is a block, its body under its head, as his open and close
+   (grid rows from 0fr to 1fr) draws it, and the icon keeps the 32px circle his own rule gives it. */
+.sv-abp .sv-ac { display: block; }
+.sv-abp .sv-ac > button .sv-ai { flex: none; }
+
+/* About us, the story slider: each slide sets its big number beside its words, and at a 1024 laptop the words' column
+   can be narrower than one word of his 24px capitals: the first slide's heading ran 11px under the slider's clipped
+   edge (the no-break sweep, 21 December 2026). A heading word wider than its column breaks there; every other line
+   is his. */
+.sv-abp .sv-ab-jr h3 { overflow-wrap: break-word; }
+
+/*
+ * THE SCENES → CHARACTERS → LOOKS ROW, BY ITS OWN WIDTH. His phone rule shrinks it
+ * below a 560px screen, but the card is as narrow beside the side menu on a laptop:
+ * at 1024 wide "Looks" ran 63px past the screen (the no-break sweep, 21 December).
+ * So the row is measured, not the screen, with his own phone values.
+ */
+.sv-abp .sv-vzx-fl { container-type: inline-size; }
+@container (max-width: 440px) {
+  .sv-abp .sv-vzx-fl div { min-width: 0; padding: 10px 6px; }
+  .sv-abp .sv-vzx-fl b { font-size: 17px; }
+  .sv-abp .sv-vzx-fl i { font-size: 16px; }
+}

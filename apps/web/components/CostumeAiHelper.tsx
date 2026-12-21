@@ -10,9 +10,10 @@
  * (`lib/use-ask.ts`), answered by `POST /v1/ask` from the app's own guides only,
  * each answer labelled with the model that wrote it.
  *
- * VOICE is the browser's own: its speech recogniser for the microphone (with
- * the note saying where the sound goes) and `speechSynthesis` in en-IN for the
- * speaker. Neither is offered where the browser lacks it.
+ * VOICE: the browser's speech recogniser for the microphone (with the note
+ * saying where the sound goes), and the app's one Speaker for reading answers
+ * aloud (lib/useReadAloud.ts, lib/speaker.ts) — the most natural voice the
+ * browser has, and a line beside the button saying whose voice it is.
  *
  * THE NUDGE: the first time a person opens a section, a tip for seven seconds.
  * Sections already shown are kept per person (`ask.seen`), so it is shown once
@@ -24,9 +25,12 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { HELPER_ASK_EVENT } from '../lib/actions';
+import { useFeatures } from '../lib/features';
 import { VOICE_NOTE, heard, hearingProblem, recognitionCtor, type Recognition } from '../lib/speech';
 import { useAskTurns } from '../lib/use-ask';
 import { usePreference } from '../lib/use-knowledge';
+import { useReadAloud } from '../lib/useReadAloud';
+import { BROWSER_VOICE_NOTE, VOICE_BY_OPENAI } from '../lib/voice';
 import { AskTurnView } from './AskConversation';
 import { FluentIcon } from './FluentIcon';
 
@@ -68,18 +72,18 @@ export function CostumeAiHelper({ page, pageName, section, nudgeable, firstName,
   const seen = usePreference<string[]>(SEEN_PREFERENCE, []);
   const decided = useRef(false);
 
+  /* The natural voice (feature.aiVoice, off to start), for the signed-in person this is drawn for. */
+  const features = useFeatures();
+  const serverVoice = features.aiVoice === true;
+  const reader = useReadAloud(serverVoice);
   const { turns, ask } = useAskTurns(page, (text) => {
-    if (!aloudRef.current || !('speechSynthesis' in window)) return;
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'en-IN';
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(u);
+    if (aloudRef.current) reader.speak(text);
   });
 
   useEffect(() => {
     setCanListen(recognitionCtor() !== null);
     setCanSpeak('speechSynthesis' in window);
-    return () => { rec.current?.stop(); if ('speechSynthesis' in window) window.speechSynthesis.cancel(); };
+    return () => { rec.current?.stop(); };
   }, []);
 
   // Decide the nudge once, when both preferences have been read.
@@ -153,7 +157,7 @@ export function CostumeAiHelper({ page, pageName, section, nudgeable, firstName,
             <h2 id="caih-title" className="caih__title">✦ Costume AI <span data-testid="ai-helper-on">· You&rsquo;re on: {pageName}</span></h2>
             <button type="button" className={`caih__icon${aloud ? ' is-on' : ''}`} aria-pressed={aloud} disabled={!canSpeak}
               aria-label={canSpeak ? 'Read answers aloud' : 'Reading aloud is not available in this browser'}
-              onClick={() => { setAloud(!aloud); if (aloud && canSpeak) window.speechSynthesis.cancel(); }} data-testid="ai-helper-aloud">🔊</button>
+              onClick={() => { const next = !aloud; setAloud(next); if (next) reader.unlock(); else reader.stop(); }} data-testid="ai-helper-aloud">🔊</button>
             <button type="button" className="caih__icon" aria-label="Close Costume AI" onClick={() => setOpen(false)} data-testid="ai-helper-close">×</button>
           </header>
           <ol className="caih__body ask__turns" aria-live="polite">
@@ -176,7 +180,10 @@ export function CostumeAiHelper({ page, pageName, section, nudgeable, firstName,
           <p className="know__hint caih__note">
             {canListen ? VOICE_NOTE : 'Voice typing is not available in this browser.'}
             {voiceProblem === null ? null : <> <span role="alert">{voiceProblem}</span></>}
+            {/* Why the voice reading answers changed or stopped: a live region from the start, empty until needed. */}
+            <span role="status" data-testid="ai-helper-voice-note">{reader.note === null ? null : ` ${reader.note}`}</span>
           </p>
+          {aloud ? <p className="know__hint caih__note" data-testid="ai-helper-voice" data-voice={serverVoice ? 'openai' : 'browser'}>{serverVoice ? VOICE_BY_OPENAI : BROWSER_VOICE_NOTE}</p> : null}
           <label className="caih__nudges">
             <input type="checkbox" checked={nudges.value !== false} disabled={nudges.state !== 'ready'}
               onChange={(e) => { void nudges.save(e.target.checked); }} data-testid="ai-helper-nudges" />

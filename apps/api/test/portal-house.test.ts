@@ -200,7 +200,8 @@ describe('the house a production linked reads it', () => {
     // displayNumber and bodyElements (23 Nov 2026): what the page sets the text from. This
     // scene was written with no classified lines and no printed number, so both say so.
     // "(position)" became "(our count)": see the scenes test above.
-    expect(b.scene).toEqual({ key: KEY(0), label: '#1 (our count)', heading: 'INT. WAR ROOM - NIGHT', body: 'Maps on the table.', displayNumber: null, bodyElements: [] });
+    // headingCorrection (21 Dec 2026): nobody corrected this heading, so it says none.
+    expect(b.scene).toEqual({ key: KEY(0), label: '#1 (our count)', heading: 'INT. WAR ROOM - NIGHT', body: 'Maps on the table.', displayNumber: null, bodyElements: [], headingCorrection: null });
     expect(b.characters).toHaveLength(2);
     const byId = new Map(b.characters.map((c) => [c.id, c]));
     expect(byId.get(ids.vesna)?.looks.map((l) => l.costumeId)).toEqual([ids.gown]);

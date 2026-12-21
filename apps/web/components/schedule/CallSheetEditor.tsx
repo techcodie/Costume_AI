@@ -17,7 +17,9 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { formatEighths } from '../../lib/format';
-import { STATUS_LABEL, endText, longDate, timeText, type CallSheet, type CastRow } from '../../lib/schedule';
+import { scriptTimeWords, shownIntExt, shownTime } from '../../lib/heading-correction';
+import { STATUS_LABEL, callSheetCorrectable, endText, longDate, timeText, type CallSheet, type CastRow } from '../../lib/schedule';
+import { FactWithMark } from '../CorrectedMark';
 
 const OUTCOME: Record<'queued' | 'no_actor' | 'no_email', string> = {
   queued: 'Emailed', no_actor: 'Not sent — no actor linked', no_email: 'Not sent — no email for the actor',
@@ -111,7 +113,8 @@ export function CallSheetEditor({ sheet }: { sheet: CallSheet }): React.ReactEle
               {sheet.scenes.map((s) => (
                 <tr key={s.key} data-testid="call-sheet-scene" data-scene={s.key} data-resolved={s.resolved ? 'true' : 'false'}>
                   <td>{s.label}{s.resolved ? '' : <span className="pc-mut"> — a scene no longer in the current draft</span>}</td>
-                  <td>{s.intExt ?? '—'}</td><td>{s.timeOfDay ?? '—'}</td>
+                  <td><FactWithMark shown={shownIntExt(callSheetCorrectable(s))} empty="—" testId="call-sheet-int-ext-corrected" /></td>
+                  <td><FactWithMark shown={shownTime(callSheetCorrectable(s))} script={scriptTimeWords(callSheetCorrectable(s))} empty="—" testId="call-sheet-time-corrected" /></td>
                   <td>{formatEighths(s.eighths) ?? '—'}</td><td>{s.pageStart ?? '—'}</td>
                 </tr>
               ))}

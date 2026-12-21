@@ -35,7 +35,7 @@ export function KeptTeamTree({ projectId, title, houseName, counts }: {
     <>
       <div className="dhp__tree" data-testid="designer-hierarchy-tree">
         <span className="dhp__tree-row dhp__tree-row--house"><FluentIcon name="classical-building" size={14} /> {houseName ?? 'No production house set'}</span>
-        <span className="dhp__tree-row dhp__tree-row--project"><FluentIcon name="clapper-board" size={14} /> {title}</span>
+        <span className="dhp__tree-row dhp__tree-row--project"><FluentIcon name="clapper-board" size={14} /> <span className="dhp__tree-name" title={title}>{title}</span></span>
         {state === 'loading' ? <span className="dhp__tree-note" aria-live="polite">Reading the team…</span>
           : state === 'unavailable' ? <span className="dhp__tree-note" role="alert" data-testid="preview-refused">The production’s team could not be read.</span>
             : team.length === 0 ? (

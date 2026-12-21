@@ -9,6 +9,7 @@
  */
 import { useEffect, useId, useRef, useState } from 'react';
 
+import { withCorrectedText, shownHeading } from '../../lib/heading-correction';
 import type { DialogueLevel, SceneAnalysis, SrScene } from '../../lib/scene-research';
 import { SR_COLOUR, luminance, shadeHex } from '../../lib/scene-research-content';
 import { useSr } from './SrContext';
@@ -239,7 +240,7 @@ export function SceneFrame({ scene, analysis, heat }: { scene: SrScene; analysis
         );
       })}
       <text x="12" y="20" style={{ font: "500 11px 'JetBrains Mono'", fill: labelInk }}>
-        {scene.slug}{scene.input.light === null ? '' : ` · ${scene.input.light}`}{bg === null ? ' · set colour not set' : ''}
+        {withCorrectedText(shownHeading(scene))}{scene.input.light === null ? '' : ` · ${scene.input.light}`}{bg === null ? ' · set colour not set' : ''}
       </text>
     </svg>
   );

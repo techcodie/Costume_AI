@@ -58,7 +58,9 @@ DECLARE
   rid record;
   n int;
   free_text constant text := '(^|_)(name|title|label|caption|notes?|description|body|text|summary|comments?|message|content|bio|about|address|headline|subtitle|tagline|remarks|details?|question|answer|reason|brief|instructions?|idea|logline|synopsis|quote|purpose|feedback|review|lede|intro|heading|blurb|story|concept|novelty|request|reply|subject)$';
-  not_text constant text := '(_key|_id|email|url|href|sha|hash|path|mime|status|kind|type|role|state|lang|code|currency|unit|source)';
+  -- A size label must stay one of the row's own size_labels (0055's measurement_specifications_base_in_sizes), so it
+  -- is copied as it is: a suffixed one was refused on every copy, and the measurements witness page saw no big data.
+  not_text constant text := '(_key|_id|email|url|href|sha|hash|path|mime|status|kind|type|role|state|lang|code|currency|unit|source|size_label)';
   -- Text a copy must keep distinct, or a unique key refuses it: the copy's number, digits only, which every shape
   -- these columns are held to admits (a lower-case slug, an upper-case character name, a handle).
   distinct_text constant text := '^(slug|handle|normalized)$';

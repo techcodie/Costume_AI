@@ -8,10 +8,11 @@
 import { useState } from 'react';
 
 import { printsAnySceneNumber, sceneLabel } from '../../lib/entities';
+import { HeadingWithMark } from '../CorrectedMark';
 import { HB, PAL, inr, initials, monthLabel, pc, short } from '../../lib/hb';
 import {
   CATEGORIES, CATEGORY_LABEL, GARMENT_KINDS, HEADS, LEVER_HEADS, MISC_CATEGORIES, OVERRUN_STATUSES, PRICE_TIERS, STANDING_LABEL,
-  type Category, type Costume, type Garment, type Head, type MiscCategory, type OverrunStatus, type Workspace,
+  type Category, type Costume, type Garment, type Head, type MiscCategory, type OverrunStatus, type Workspace, wsPlaceText,
 } from '../../lib/budget-workspace';
 import { BarRow } from './HouseDirectory';
 import { NumIn, SelectIn, TextIn } from './HbInputs';
@@ -289,7 +290,8 @@ export function CostumesTab({ c }: { c: Ctx }): React.ReactElement {
       <div className="hb-card hb-sc"><table className="hb-tbl" data-testid="hb-costumes-by-scene">
         <thead><tr><th>Sc</th><th>Location</th><th>Characters</th><th>Costumes in scene</th><th style={{ width: 170 }}>Cost share</th></tr></thead>
         <tbody>{rows.map((r) => (
-          <tr key={r.sc.key} data-scene={r.sc.key}><td className="hb-mono"><b>{sceneLabel({ displayNumber: r.sc.displayNumber, index: r.sc.index }, printsAnySceneNumber(ws.scenes))}</b></td><td>{r.sc.slug ?? r.sc.location ?? '—'}</td>
+          <tr key={r.sc.key} data-scene={r.sc.key}><td className="hb-mono"><b>{sceneLabel({ displayNumber: r.sc.displayNumber, index: r.sc.index }, printsAnySceneNumber(ws.scenes))}</b></td>
+            <td>{r.sc.slug === null ? wsPlaceText(r.sc) : <HeadingWithMark scene={{ slug: r.sc.slug, headingCorrection: r.sc.headingCorrection }} empty="—" />}</td>
             <td>{[...new Set(r.l.map((x) => x.character))].map((n) => <span key={n} className="hb-chip">{n}</span>)}</td>
             <td style={{ fontSize: 11.5, color: 'var(--hb-mut)' }}>{r.l.length} · {r.l.slice(0, 3).map(costumeName).join(', ')}{r.l.length > 3 ? '…' : ''}</td>
             <td><div className="hb-row"><div className="hb-bar hb-sp"><i style={{ width: `${(r.v / mx) * 100}%` }} /></div><span className="hb-mono" style={{ minWidth: 60, textAlign: 'right' }}>{s(r.v)}</span></div></td></tr>
@@ -300,7 +302,7 @@ export function CostumesTab({ c }: { c: Ctx }): React.ReactElement {
   if (view === 'loc') {
     const locs = new Map<string, { loc: string; sc: string[]; ch: Set<string>; v: number; g: Map<string, number> }>();
     for (const sc of ws.scenes) {
-      const name = sc.location ?? sc.slug ?? 'Location not read';
+      const name = wsPlaceText(sc);
       const o = locs.get(name) ?? { loc: name, sc: [], ch: new Set<string>(), v: 0, g: new Map<string, number>() };
       o.sc.push(sceneLabel({ displayNumber: sc.displayNumber, index: sc.index }, printsAnySceneNumber(ws.scenes)));
       for (const x of ws.costumes.filter((y) => y.sceneKeys.includes(sc.key))) { o.ch.add(x.character); o.v += share(x); o.g.set(costumeName(x), (o.g.get(costumeName(x)) ?? 0) + share(x)); }

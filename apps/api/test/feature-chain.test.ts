@@ -62,7 +62,7 @@ describe('the table', () => {
   });
 
   it('every switch has routes and a name a person reads', () => {
-    expect(FEATURE_KEYS).toHaveLength(8);
+    expect(FEATURE_KEYS).toHaveLength(9);
     for (const key of FEATURE_KEYS) {
       expect(FEATURE_ROUTES[key].length, key).toBeGreaterThan(0);
       expect(FEATURE_NAMES[key].trim().length, key).toBeGreaterThan(0);

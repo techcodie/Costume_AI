@@ -109,13 +109,13 @@ export function MadeToMeasureStudio(): React.ReactElement {
 function Board({ clients, onOpen, onAdd }: { clients: Client[]; onOpen: (id: string) => void; onAdd: () => void }): React.ReactElement {
   return (
     <>
+      {/* The bar and the board say what to do and what is here, not the page's name: the head line above says Made to
+          Measure, and a page names itself once (the client, 20 December). */}
       <div className="mtm__bar">
-        <b><W s="made-to-measure.bar">Made to measure</W></b>
         <span><W s="made-to-measure.bar">Pick a client to take measurements, or add a new one.</W></span>
         <button data-w-view type="button" className="mtm__btn is-pri" onClick={onAdd} data-testid="mtm-add"><W s="made-to-measure.bar">+ Add client</W></button>
       </div>
-      <section className="mtm__panel" aria-labelledby="mtm-board-title" data-testid="mtm-board">
-        <h2 className="mtm__panel-title" id="mtm-board-title"><W s="made-to-measure.board">Made to Measure Board</W></h2>
+      <section className="mtm__panel" data-testid="mtm-board">
         <p className="mtm__sub"><W s="made-to-measure.board">Client profiles with measurements, references, timeline and budget.</W></p>
         <ul className="mtm__cards">
           {clients.map((c, i) => {
@@ -131,7 +131,7 @@ function Board({ clients, onOpen, onAdd }: { clients: Client[]; onOpen: (id: str
                     <span className="mtm__go" aria-hidden="true">→</span>
                   </span>
                   <span className="mtm__bd">
-                    <span className="mtm__pc-name">{c.name}</span>
+                    <span className="mtm__pc-name" title={c.name}>{c.name}</span>
                     <span className="mtm__tag">{tag}</span>
                     <span className="mtm__nt">{c.note ?? 'No notes yet.'}</span>
                     {cardRows(p, c.refCount).map((r, j) => (

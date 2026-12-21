@@ -30,6 +30,7 @@
  * this feature forbids. It is not built and should not be.
  */
 import { Why } from './Why';
+import { HeadingWithMark } from './CorrectedMark';
 import { Fragment, useMemo, useState } from 'react';
 
 import type { BudgetResponse, CostumeView, LookEstimate } from '../lib/api';
@@ -893,7 +894,7 @@ export function BudgetPanel({
                               disabled={busy}
                               onClick={() => { setSplitting(null); onSplit(view, s.key); }}
                             >
-                              {s.displayNumber ?? '—'} {s.slug}
+                              {s.displayNumber ?? '—'} <HeadingWithMark scene={s} empty="" />
                             </button>
                           </li>
                         ))}

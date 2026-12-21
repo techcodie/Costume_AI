@@ -454,9 +454,9 @@ export function ImageWorkspace({ orgId, initialPrompt, startPicture = null, look
       {briefs.error === null ? null : <p className="prj__note" role="alert" data-testid="iws-save-error">Not saved: {briefs.error}</p>}
       <KeptImports orgId={orgId} collection={IMAGE_BRIEFS} onMoved={briefs.reload} />
       {lookFor === null ? null : <ImageWorkspaceLook target={lookFor} chosen={look} onChoose={setLook} />}
-      {/* preview36's u-head: the title and its line, the plan's image credits left at the right (`.iw-cred`). */}
+      {/* preview36's u-head: its line, the plan's image credits left at the right (`.iw-cred`). No title: the page's head
+          line already says Image workspace (named once, the client, 20 December). */}
       <SectionHead
-        title="Image workspace"
         line="Pick or upload a reference, drop markers, describe what you want — or just dictate it — and generate."
         aside={(
           <div className="iws__cred" data-testid="iws-credits">

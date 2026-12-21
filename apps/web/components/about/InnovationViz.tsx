@@ -351,7 +351,7 @@ function ContentTypes(): React.ReactElement {
   const run = (again: boolean): React.ReactElement[] => PC_TYPES.map((t) => <span key={`${again ? 'b' : 'a'}-${t.key}`} aria-hidden={again ? true : undefined}><b>{t.icon}</b>{t.label}</span>);
   return (
     <div className="sv-vz">
-      <div className="sv-ct-m"><div>{run(false)}{run(true)}</div></div>
+      <div className="sv-ct-m" role="marquee" aria-label="Content types"><div>{run(false)}{run(true)}</div></div>
       <div className="sv-in-chain" style={{ marginTop: 18 }}>
         {['Register as Production House', 'Create project', 'Add the team', 'Looks to review'].map((t, i) => (
           <span key={t} className={i < k ? 'sv-on' : i === k ? 'sv-cur' : undefined}><b>{i + 1}</b>{t}</span>

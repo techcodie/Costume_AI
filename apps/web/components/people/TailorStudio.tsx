@@ -97,7 +97,8 @@ export function TailorStudio({ pill, compose }: {
   return (
     <div className="sv-tn-body" data-testid="s7-tailor" data-pill={pill} data-hydrated={hydrated ? 'true' : 'false'}>
       <div className="sv-tn-bar">
-        <div><h2>Tailor Requests</h2><p>Find tailors, see catalogues and send them designs, measurements and orders.</p></div>
+        {/* No heading: the page's head line above already says Tailor Requests, and a page names itself once (the client, 20 December). */}
+        <div><p>Find tailors, see catalogues and send them designs, measurements and orders.</p></div>
         <div className="sv-tn-pills">
           {PILLS.map((p) => (
             <button key={p.k} type="button" className={pill === p.k ? 'sv-on' : undefined} aria-pressed={pill === p.k} onClick={() => go(p.k)} data-testid="s7-tailor-pill" data-pill={p.k}>

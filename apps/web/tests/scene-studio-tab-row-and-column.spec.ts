@@ -150,7 +150,8 @@ test('Budget Overview: what was paid on the plan against the production’s cost
   await expect(bullet).toContainText('30% of the allocation');
   await expect(bullet).toHaveAttribute('data-state', 'within');
   await expect(page.getByTestId('sstudio-budget-open')).toHaveAttribute('href', `/budget/plan?script=${encodeURIComponent(scriptId)}`);
-  // Never per scene, and no model's advice dressed as the plan.
+  // The overview sits under the scene now (sir, 10 December); the column carries no money, and no model's advice.
+  await expect(page.getByTestId('sstudio-side').getByTestId('sstudio-budget')).toHaveCount(0);
   await expect(page.getByTestId('sstudio-side')).not.toContainText(/scene\s*\d/i);
   await expect(page.getByTestId('sstudio-side')).not.toContainText('AI Recommendations');
 
@@ -187,11 +188,11 @@ test('Budget Overview: paid over the allocation says so, and by how much', async
 
 test('Budget Overview: no script, no plan and no allocation each say so — none is a zero', async ({ page, context }) => {
   const org = await signedIn(context, 'sst-empty');
-  // A fresh production: nothing uploaded.
+  // A fresh production: nothing uploaded, so no scene and no overview under one — not an overview of zeros.
   await openStudio(page);
   const card = page.getByTestId('sstudio-budget');
-  await expect(card).toHaveAttribute('data-state', 'no-script');
-  await expect(card).toContainText('A budget plan starts from a script.');
+  await expect(page.getByTestId('empty')).toBeVisible();
+  await expect(card).toHaveCount(0);
   await expect(page.getByTestId('sstudio-budget-bullet')).toHaveCount(0);
   // The row still opens every page; with no script there is none to carry.
   await expect(page.getByTestId('sstudio-tabs')).toHaveAttribute('data-script', '');
@@ -294,16 +295,17 @@ test('the column sits beside the studio only where the studio keeps its width; a
   const row = page.getByTestId('sstudio-tabs');
   const boxes = async () => {
     await expect(side).toBeVisible();
-    await expect(page.getByTestId('sstudio-budget')).not.toHaveAttribute('data-state', 'loading');
-    const [a, b, r, budget, quick] = await Promise.all([
+    await expect(page.getByTestId('approval-card')).toBeVisible();
+    await expect(page.getByTestId('sstudio-quick')).toBeVisible();
+    const [a, b, r, approval, quick] = await Promise.all([
       studio.boundingBox(), side.boundingBox(), row.boundingBox(),
-      page.getByTestId('sstudio-budget').boundingBox(), page.getByTestId('sstudio-quick').boundingBox(),
+      page.getByTestId('approval-card').boundingBox(), page.getByTestId('sstudio-quick').boundingBox(),
     ]);
-    if (a === null || b === null || r === null || budget === null || quick === null) throw new Error('a part of the page has no box');
-    return { studio: a, side: b, row: r, budget, quick };
+    if (a === null || b === null || r === null || approval === null || quick === null) throw new Error('a part of the page has no box');
+    return { studio: a, side: b, row: r, approval, quick };
   };
-  /** Quick Actions under Budget Overview, as the design's column stacks them. */
-  const stacked = (at: Awaited<ReturnType<typeof boxes>>): boolean => at.quick.y >= at.budget.y + at.budget.height;
+  /** Quick Actions under the director's approval, as the design's column stacks its cards. */
+  const stacked = (at: Awaited<ReturnType<typeof boxes>>): boolean => at.quick.y >= at.approval.y + at.approval.height;
 
   /*
    * A breakdown the current parser made, by uploading — the page a person sees
@@ -330,7 +332,7 @@ test('the column sits beside the studio only where the studio keeps its width; a
   at = await boxes();
   expect(at.side.y, 'at 1600px the column is under the studio').toBeGreaterThanOrEqual(at.studio.y + at.studio.height);
   expect(stacked(at), 'at 1600px the two cards share a row').toBe(false);
-  expect(at.quick.x, 'at 1600px Quick Actions sit to the right of Budget Overview').toBeGreaterThanOrEqual(at.budget.x + at.budget.width);
+  expect(at.quick.x, 'at 1600px Quick Actions sit to the right of the approval card').toBeGreaterThanOrEqual(at.approval.x + at.approval.width);
 
   // 320px: under the studio, the tab row wraps inside the window, and the page never scrolls sideways.
   await page.setViewportSize({ width: 320, height: 800 });

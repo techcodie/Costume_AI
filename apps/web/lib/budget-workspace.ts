@@ -3,6 +3,7 @@
  * (apps/api/src/budget/workspace.ts). Types only: the page computes no money —
  * every figure it draws is one of these.
  */
+import { headingLabel, placeLabel, type HeadingCorrection } from './heading-correction';
 
 export type Category = 'material' | 'tailoring' | 'sourcing' | 'overhead';
 export const CATEGORIES: readonly Category[] = ['material', 'tailoring', 'sourcing', 'overhead'];
@@ -83,6 +84,29 @@ export interface Totals {
   otherCurrency: { team: number; misc: number; garments: number; lines: number };
 }
 
+export interface WsScene {
+  key: string; displayNumber: string | null; index: number; slug: string | null; location: string | null;
+  headingCorrection?: HeadingCorrection | null;
+}
+
+/** A scene's heading as a chart label: the corrected one says so (`headingLabel`); the place where no heading was read. */
+export function wsHeadingText(sc: WsScene): string {
+  return sc.slug === null ? (wsPlace(sc) ?? '') : headingLabel({ slug: sc.slug, headingCorrection: sc.headingCorrection });
+}
+
+/** The place as one line (`placeLabel`): a scene with no heading read has no slug, which the helper reads as empty. */
+function wsPlace(sc: WsScene): string | null {
+  return placeLabel({ slug: sc.slug ?? '', location: sc.location, headingCorrection: sc.headingCorrection });
+}
+
+/**
+ * The place a scene's money is grouped under: the corrected place says so (`placeLabel`), so a corrected scene is
+ * neither counted under the script's place unmarked nor folded into a place nobody corrected; then the heading.
+ */
+export function wsPlaceText(sc: WsScene): string {
+  return wsPlace(sc) ?? (sc.slug === null || sc.slug === '' ? 'Location not read' : wsHeadingText(sc));
+}
+
 export interface Workspace {
   project: { id: string; title: string; status: string | null; contentLabel: string | null; house: { id: string; name: string } | null; archived: boolean };
   script: { id: string; filename: string | null } | null;
@@ -93,7 +117,8 @@ export interface Workspace {
   lock: { lockedAt: string; lockedBy: string | null } | null;
   settings: Settings;
   characters: { name: string; standing: string }[];
-  scenes: { key: string; displayNumber: string | null; index: number; slug: string | null; location: string | null }[];
+  /** `slug`/`location` are the script's; a person's correction rides beside them (✎ Edit scene). */
+  scenes: WsScene[];
   costumes: Costume[];
   garments: Garment[];
   team: TeamRow[];

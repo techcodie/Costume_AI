@@ -38,7 +38,7 @@ export default async function Budget({ searchParams }: { searchParams: Promise<{
     );
   }
   return (
-    <PageShell active="budget" title={title} crumb={chosen.title} bare keepCrumbs>
+    <PageShell active="budget" title={title} crumb={chosen.title} bare keepCrumbs named="Budgeting">
       <BudgetWorkspace key={chosen.id} projects={projects} projectId={chosen.id} />
     </PageShell>
   );

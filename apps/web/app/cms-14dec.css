@@ -107,6 +107,8 @@
 .cms-acq{display:inline-flex;gap:5px}
 .cms-acp .cms-rgc{display:inline-flex;transition:transform .18s;opacity:.55}
 .cms-acp .cms-rgc.cms-o{transform:rotate(90deg)}
+.cms-acp button.cms-rgc{background:none;border:0;padding:4px;margin:-4px;color:inherit;cursor:pointer;border-radius:6px;font:inherit}
+.cms-acp button.cms-rgc:focus-visible{outline:2px solid var(--cms-ac);outline-offset:1px;opacity:1}
 .cms-acb{background:#fbf9ff;border-top:1px solid #ece6fb;padding:12px 14px 10px}
 .cms-acg{grid-template-columns:repeat(auto-fill,minmax(235px,1fr))}
 .cms-ack .cms-acn{flex:1.2}

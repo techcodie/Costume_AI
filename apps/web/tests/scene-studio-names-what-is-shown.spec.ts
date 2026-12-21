@@ -31,7 +31,8 @@ test.describe('Scene Studio names what is on screen', () => {
   test.beforeEach(async ({ page, context }) => {
     const org = await seedOrg('scene-studio-names');
     await useSession(context, org);
-    await page.goto('/scene');
+    // The scene's reading view, "Full script & breakdown" (sir's ss-14), is what this spec reads.
+    await page.goto('/scene?view=script');
   });
 
   test('the header names the script as soon as it is uploaded, with no reload', async ({ page }) => {

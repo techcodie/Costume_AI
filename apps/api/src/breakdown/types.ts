@@ -123,12 +123,14 @@ export interface ApproveOperation {
 export type OperationKind =
   | 'merge' | 'undo' | 'add' | 'approve' | 'override' | 'choose_garment'
   | 'costume_split' | 'costume_join' | 'tag' | 'untag'
-  | StoryDayKind;
+  | StoryDayKind
+  | 'correct_heading';
 
 export const OPERATION_KINDS: readonly OperationKind[] =
   ['merge', 'undo', 'add', 'approve', 'override', 'costume_split', 'costume_join',
     'choose_garment', 'tag', 'untag',
-    'story_day_start', 'story_day_continue', 'story_day_examined'] as const;
+    'story_day_start', 'story_day_continue', 'story_day_examined',
+    'correct_heading'] as const;
 
 /**
  * THE THREE THINGS A PERSON CAN SAY ABOUT A STORY-DAY BOUNDARY.
@@ -160,9 +162,10 @@ export type StoryDayKind = 'story_day_start' | 'story_day_continue' | 'story_day
  *
  * `breakdown_operations.created_by` is nullable and legitimately so — a `merge`
  * written by a backfill has no user — so the requirement is per-kind and lives
- * in a CHECK (`breakdown_operations_story_day_is_authored_and_keyed`, migrations
- * 0056 and 0057). That CHECK names its governed kinds BY HAND, in SQL, where
- * `KIND_GROUPS` cannot see it.
+ * in CHECKs (`breakdown_operations_story_day_is_authored_and_keyed`, migrations
+ * 0056 and 0057, and `breakdown_operations_heading_is_authored_and_keyed`,
+ * 0241). Those CHECKs name their governed kinds BY HAND, in SQL, where
+ * `KIND_GROUPS` cannot see them.
  *
  * Which is the gap this constant closes. A fourth story-day kind added to the
  * type and to `kind_valid` but not to the author CHECK would insert
@@ -171,7 +174,7 @@ export type StoryDayKind = 'story_day_start' | 'story_day_continue' | 'story_day
  * live constraint definition out of `pg_constraint` and holds it to this list.
  */
 export const AUTHORED_KINDS: readonly OperationKind[] =
-  ['story_day_start', 'story_day_continue', 'story_day_examined'] as const;
+  ['story_day_start', 'story_day_continue', 'story_day_examined', 'correct_heading'] as const;
 
 /**
  * Move a costume boundary: a new costume for this character starts HERE.
@@ -280,7 +283,62 @@ export interface StoryDayOperation {
   sceneKey: string;
 }
 
+/**
+ * ONE HEADING FACT A PERSON CORRECTED, beside the value it replaces.
+ *
+ * `script` is what the breakdown showed when the correction was written — the
+ * parser's reading, or null where it read nothing. Kept in the log so an audit
+ * can say what was overruled without replaying an old parse. What a screen
+ * shows as "the script says" is read from the CURRENT scene at replay instead,
+ * because that is the truth now; the two only differ if a newer parser reads
+ * the same heading differently.
+ */
+export interface HeadingFieldCorrection {
+  script: string | null;
+  corrected: string;
+}
+
+/**
+ * A PERSON'S CORRECTION TO A SCENE'S HEADING FACTS: INT/EXT, place, time.
+ *
+ * ── A LOGGED CORRECTION, NEVER A REWRITE OF THE PARSE ──
+ *
+ * The scene row keeps what the parser read. This entry is applied beside it at
+ * replay (`headingCorrection` on the breakdown scene), so every derivation —
+ * story day, costume spans, location counts — still reads the script, and a
+ * screen that does not draw the correction shows the script's value unmarked,
+ * which is true. A screen that draws it draws the "corrected" mark with it.
+ *
+ * ── WHAT IS NOT HERE, ON PURPOSE ──
+ *
+ * Scene boundaries, numbers and cast are the parser's and are not correctable
+ * here: `add` and `merge` already exist for boundaries, and a typed cast is a
+ * second source of truth that disagrees with the script. Story day has its own
+ * three corrections and is not duplicated.
+ *
+ * ── ADDRESSED BY DERIVED KEY, like story day ──
+ *
+ * `p:`/`m:`/`a:`, never a row id, so a re-parse that keeps the scene keeps the
+ * correction and one that changes it orphans it VISIBLY (`orphans.ts`). The
+ * database refuses anything else (migration 0241).
+ *
+ * LAST ENTRY PER SCENE WINS, and it states the WHOLE correction: a field absent
+ * here is "as the script says". So an entry with no fields is a person putting
+ * the script's heading back, and undoing the newest entry restores the one
+ * before it.
+ */
+export interface CorrectHeadingOperation {
+  kind: 'correct_heading';
+  /** The breakdown scene, by DERIVED key: `p:` parsed, `m:` merged, `a:` added. */
+  sceneKey: string;
+  intExt?: HeadingFieldCorrection;
+  /** The whole place, every segment joined with " - " as a heading prints it. */
+  location?: HeadingFieldCorrection;
+  timeOfDay?: HeadingFieldCorrection;
+}
+
 export type OperationBody =
+  | CorrectHeadingOperation
   | TagOperation
   | UntagOperation
   | StoryDayOperation
@@ -502,6 +560,38 @@ export interface BreakdownFields {
    * of them means the model needs re-running.
    */
   metadataInvalidated: boolean;
+  /**
+   * A person's correction to this scene's heading facts, or null.
+   *
+   * The scene's own `intExt` / `location` / `timeOfDay` stay what the parser
+   * read; this sits beside them. A field is present here only while it DIFFERS
+   * from the script, so a correction a newer parse has made true carries no
+   * mark. See {@link CorrectHeadingOperation}.
+   */
+  headingCorrection: HeadingCorrection | null;
+}
+
+/** One corrected heading fact as a screen draws it: the value, and what the script says. */
+export interface CorrectedField {
+  /** What the script says NOW — the current parse — or null where it says nothing. */
+  script: string | null;
+  corrected: string;
+}
+
+/** The correction attached to a breakdown scene, ready to draw. */
+export interface HeadingCorrection {
+  /** The log entry that holds it. Undo names this. */
+  seq: number;
+  createdBy: string | null;
+  createdAt: string;
+  intExt: CorrectedField | null;
+  /** The whole place. `parts` is it split the way the parser splits a heading. */
+  location: (CorrectedField & { parts: string[] }) | null;
+  timeOfDay: CorrectedField | null;
+  /** The heading with the corrections in it, for every place that prints a heading. */
+  heading: string;
+  /** The heading exactly as the script prints it: the scene's `slug`. */
+  scriptHeading: string;
 }
 
 export type BreakdownScene<S extends MergeableScene> = S & BreakdownFields;

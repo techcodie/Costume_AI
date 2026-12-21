@@ -24,6 +24,8 @@ import { numbersOf } from '../../lib/body-view';
 import type { ExportScene } from '../../lib/breakdown-export';
 import { loadCharacterPage } from '../../lib/character-page';
 import { hrefFor, printsAnySceneNumber, sceneLabel } from '../../lib/entities';
+import { headingLabel, shownIntExt, shownTime } from '../../lib/heading-correction';
+import { HeadingWithMark } from '../CorrectedMark';
 import { apiFetch, readSession } from '../../lib/proxy';
 
 function Kept({ title, children }: { title: string; children: React.ReactNode }): React.ReactElement {
@@ -64,10 +66,14 @@ export async function KeptIdentity({ id }: { id: string }): Promise<React.ReactE
             return (
               <>
                 <p className="tprof__muted" data-testid="identity-types">
-                  {tally((s) => s.intExt).map(([k, n]) => `${k} ${n}`).join(' · ')} — {tally((s) => s.timeOfDay).map(([k, n]) => `${k} ${n}`).join(' · ')}
+                  {/* Counted as the frames show them: a heading a person corrected counts as corrected, and says so. */}
+                  {tally((s) => shownIntExt(s).value).map(([k, n]) => `${k} ${n}`).join(' · ')} — {tally((s) => shownTime(s).value).map(([k, n]) => `${k} ${n}`).join(' · ')}
+                  {mine.some((s) => (s.headingCorrection ?? null) !== null)
+                    ? ` (${mine.filter((s) => (s.headingCorrection ?? null) !== null).length} corrected by hand)`
+                    : ''}
                 </p>
                 <ul data-testid="identity-scene-list">
-                  {mine.map((s) => <li key={s.key} data-scene={s.key}><Link href={hrefFor('scene', s.key)}>{sceneLabel(s, printsAnySceneNumber(breakdown.value.scenes))}</Link> {s.slug}</li>)}
+                  {mine.map((s) => <li key={s.key} data-scene={s.key}><Link href={hrefFor('scene', s.key)}>{sceneLabel(s, printsAnySceneNumber(breakdown.value.scenes))}</Link> <HeadingWithMark scene={s} empty="" /></li>)}
                 </ul>
               </>
             );
@@ -124,7 +130,7 @@ export async function KeptPalettes({ id }: { id: string }): Promise<React.ReactE
     <Kept title="Film, scene and personal palettes">
       <Palettes characterId={character.id} scenes={breakdown.kind !== 'ready' ? [] : breakdown.value.scenes
         .filter((s) => character.appearances.some((a) => a.sceneId === s.id))
-        .map((s) => ({ key: s.key, label: `${sceneLabel(s, printsAnySceneNumber(breakdown.value.scenes))} ${s.slug}` }))} />
+        .map((s) => ({ key: s.key, label: `${sceneLabel(s, printsAnySceneNumber(breakdown.value.scenes))} ${headingLabel(s)}` }))} />
     </Kept>
   );
 }
@@ -153,7 +159,7 @@ async function coStarsOf(session: Session, name: string, scenes: ExportScene[]):
     if (!s.cast.some((c) => c.name === name)) continue;
     for (const c of s.cast) {
       if (c.name === name) continue;
-      shared.set(c.name, [...(shared.get(c.name) ?? []), { key: s.key, label: `${sceneLabel(s, numbered)} ${s.slug}` }]);
+      shared.set(c.name, [...(shared.get(c.name) ?? []), { key: s.key, label: `${sceneLabel(s, numbered)} ${headingLabel(s)}` }]);
     }
   }
   let ids = new Map<string, string>();

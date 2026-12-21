@@ -26,9 +26,12 @@
  */
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 
 import { GarmentGrid } from './GarmentGrid';
+import { PromptPoints } from './PromptPoints';
+import { garmentPointNotes, readGarmentPoints, type GarmentPointsPreview } from '../lib/garment-points';
+import { anyPointProblem, changedByHand, changedPointsLine, pointEdits, refusedPointOf } from '../lib/prompt-points';
 
 export interface GarmentImage {
   id: string;
@@ -44,6 +47,11 @@ export interface GarmentImage {
    * does not match what they read.
    */
   promptSource?: 'generated' | 'user_edited';
+  /**
+   * WHICH OF THE PROMPT'S POINTS A PERSON CHANGED before it was drawn (0239): `garment`, `script`, `chosen`,
+   * `state`. Empty when none was — or when the whole prompt was written by hand, which `promptSource` says.
+   */
+  pointsChanged?: string[];
   /**
    * HOW THE COLOUR GOT INTO THIS PICTURE.
    *
@@ -93,8 +101,22 @@ export interface GarmentImage {
 }
 
 
-/** The database's cap, restated so the field can stop you before the request. */
+/** The database's cap on a stored prompt. */
 export const PROMPT_MAX = 4000;
+
+/** A garment's points as the panel holds them: not read yet, being read, read, or refused. */
+export type PointsState =
+  | { kind: 'loading' }
+  | { kind: 'read'; preview: GarmentPointsPreview }
+  | { kind: 'error'; message: string };
+
+/** What a refused draw says about the points: which one, and whether the list is out of date. */
+export interface PointsAnswer { point: { key: string; message: string } | null; stale: boolean }
+
+/** The names of the changed points, as the points list labels them. */
+const POINT_NAMES: Record<string, string> = {
+  garment: 'the garment', script: 'what the script says', chosen: 'our choice', state: 'the condition',
+};
 
 /**
  * The server's cost fit. See apps/api/src/images/estimate.ts.
@@ -147,34 +169,43 @@ const UNKNOWN = 'cost UNKNOWN';
 const RENDERER_CHOSE = 'Colour, fabric, fit, styling and every detail beyond that';
 
 export function GarmentImageCard({
-  image, item, onGenerate, busy, generatedPrompt, onOpenEditor, quotes, proposal,
+  image, item, onGenerate, busy, points, onOpenEditor, quotes, proposal,
 }: {
   image: GarmentImage | null;
   item: string;
-  /** The prompt to send, or undefined to use the generated one. */
-  onGenerate: (prompt?: string) => void;
+  /**
+   * Draw it, with the points a person changed (by key; none to use the suggested points). Answers which point
+   * the API refused, if one was, so the field can say so.
+   */
+  onGenerate: (points: { key: string; text: string }[]) => Promise<PointsAnswer>;
   busy: boolean;
-  /** What the record would produce, shown so an edit starts from it. */
-  /** What the record would produce. Empty until fetched — see the panel. */
-  generatedPrompt: string;
-  /** Fired when the editor is opened, so the prompt can be fetched then. */
+  /** The prompt's points, read from the server when the editor opens. Undefined until asked for. */
+  points: PointsState | undefined;
+  /** Fired when the editor is opened, so the points can be fetched then. */
   onOpenEditor: () => void;
   /** The server's rendered quotes. Null renders UNKNOWN, never a literal. */
   quotes: Quotes | null;
-  /** What proposing costs, whether this request proposes, and whether the
-      prompt will carry an attribute block. */
   /** Whether generating this garment will propose attributes first. */
   proposal: { proposing: number };
 }): React.ReactElement {
   /*
-   * `null` means "not editing" and is NOT the same as an empty string.
-   * Collapsing the two would make an emptied box indistinguishable from an
-   * untouched one, and the request that follows would silently fall back to
-   * the generated text while the user believed they had cleared it.
+   * WHAT A PERSON TYPED, BY POINT KEY (sir, 20 December; 0239). A key that is absent is a point left as suggested,
+   * which is NOT the same as an empty one: an emptied point is refused rather than quietly sent as the suggestion.
    */
-  const [draft, setDraft] = useState<string | null>(null);
-  const edited = draft !== null && draft.trim() !== generatedPrompt.trim();
-  const tooLong = draft !== null && draft.length > PROMPT_MAX;
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [refused, setRefused] = useState<{ key: string; message: string } | null>(null);
+  const idBase = useId();
+  const read = points?.kind === 'read' ? points.preview : null;
+  const edits = read === null ? [] : pointEdits(read.points, drafts);
+  const blocked = read !== null && anyPointProblem(read.points, drafts, read.pointMax);
+  const setDraft = (key: string, text: string | null): void => {
+    if (refused?.key === key) setRefused(null);
+    setDrafts((now) => {
+      const next = { ...now };
+      if (text === null) delete next[key]; else next[key] = text;
+      return next;
+    });
+  };
 
   return (
     <div className="garment" data-testid="garment-image">
@@ -184,46 +215,49 @@ export function GarmentImageCard({
             className="panel__raw" data-testid="prompt-editor"
             onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open) onOpenEditor(); }}
           >
-            <summary>What we will ask for — edit it</summary>
+            <summary>What we will ask for — see and change the points</summary>
             {/*
-              THE TEXT THAT WILL BE SENT, AND STORED.
-              Not a preview of something else: whatever is in this box goes to
-              the provider and into the row, so the stored prompt stays true to
-              the image it produced.
+              THE POINTS THE PROMPT IS BUILT FROM. Read from the server, which builds them from the costume record and
+              puts them inside its own fixed words; a changed point is sent by its key and stored with the image.
             */}
-            <textarea
-              className="prompt-editor__field"
-              data-testid="prompt-field"
-              rows={6}
-              value={draft ?? generatedPrompt}
-              onChange={(e) => setDraft(e.target.value)}
-              aria-label={`Prompt for ${item}`}
-            />
-            <p className="generator__hint" data-testid="prompt-count">
-              {(draft ?? generatedPrompt).length} / {PROMPT_MAX} characters
-              {edited ? ' · edited' : ' · generated from the record'}
-            </p>
-            {tooLong ? (
-              <p className="sheet-bar__merge-error" role="alert" data-testid="prompt-too-long">
-                Too long by {(draft ?? '').length - PROMPT_MAX} characters. The cap is the
-                database&apos;s as well as this box&apos;s.
-              </p>
-            ) : null}
-            {edited ? (
-              <button
-                type="button" className="scene-card__action" data-testid="prompt-reset"
-                onClick={() => setDraft(null)}
-              >
-                back to the generated prompt
-              </button>
-            ) : null}
+            {points === undefined || points.kind === 'loading' ? (
+              <p className="generator__hint" role="status">Reading the points…</p>
+            ) : points.kind === 'error' ? (
+              <p className="sheet-bar__merge-error" role="alert">{points.message}</p>
+            ) : (
+              <>
+                <p className="generator__hint">
+                  Built from the costume record — no model wrote these points. Change any point, then generate.
+                </p>
+                <PromptPoints
+                  points={points.preview.points}
+                  drafts={drafts}
+                  pointMax={points.preview.pointMax}
+                  onChange={setDraft}
+                  disabled={busy}
+                  refused={refused}
+                  idBase={idBase}
+                  label={`The prompt’s points for ${item}`}
+                />
+                {garmentPointNotes(points.preview).map((line) => (
+                  <p key={line} className="generator__hint">{line}</p>
+                ))}
+                <p className="generator__hint" data-testid="prompt-count">
+                  {blocked ? 'A point above needs fixing before you generate.'
+                    : edits.length > 0 ? changedPointsLine(edits.length) : 'Uses the suggested points.'}
+                </p>
+              </>
+            )}
           </details>
           <button
             type="button"
             className="button button--ghost"
             data-testid="garment-generate"
-            disabled={busy || tooLong}
-            onClick={() => onGenerate(edited ? (draft ?? undefined) : undefined)}
+            disabled={busy || blocked}
+            onClick={() => {
+              setRefused(null);
+              void onGenerate(edits).then((answer) => { if (answer.point !== null) setRefused(answer.point); });
+            }}
           >
             {busy ? 'Generating…' : `Generate reference · ${
               proposal.proposing > 0 ? (quotes?.fresh ?? UNKNOWN) : (quotes?.decided ?? UNKNOWN)
@@ -260,10 +294,17 @@ export function GarmentImageCard({
             record is labelled as the record and this sits here.
           */}
           {image.promptSource === 'user_edited' ? (
-            <p className="garment__edited" data-testid="prompt-was-edited">
-              This prompt was <b>edited by hand</b>. The costume record above does not describe
-              this image — the text below does.
-            </p>
+            (image.pointsChanged ?? []).length > 0 ? (
+              <p className="garment__edited" data-testid="prompt-was-edited" data-points={(image.pointsChanged ?? []).join(' ')}>
+                <b>{changedByHand((image.pointsChanged ?? []).length)}</b>: {(image.pointsChanged ?? []).map((k) => POINT_NAMES[k] ?? k).join(', ')}.
+                The costume record above does not describe this image on {(image.pointsChanged ?? []).length === 1 ? 'that point' : 'those points'} — the text below does.
+              </p>
+            ) : (
+              <p className="garment__edited" data-testid="prompt-was-edited">
+                This prompt was <b>edited by hand</b>. The costume record above does not describe
+                this image — the text below does.
+              </p>
+            )
           ) : null}
           {/*
             ── WHICH OF THE TWO RENDERS THIS IS ──
@@ -397,7 +438,7 @@ export function GarmentImagePanel({
    * rebuilding the template here would be a second copy of the one thing this
    * feature must not have two of.
    */
-  const [prompts, setPrompts] = useState<Record<string, string>>({});
+  const [prompts, setPrompts] = useState<Record<string, PointsState>>({});
   /** The server's cost fit. Null until read, and null renders UNKNOWN. */
   const [quotes, setQuotes] = useState<Quotes | null>(null);
   /** Which garment's detail is open. Null is the grid alone. */
@@ -531,28 +572,18 @@ export function GarmentImagePanel({
     stateName === null ? item : `${item} ${stateName}`
   );
 
-  const loadPrompt = useCallback(async (item: string, stateName: string | null = null) => {
+  const loadPrompt = useCallback(async (item: string, stateName: string | null = null, again = false) => {
     const key = stateName === null ? item : `${item} ${stateName}`;
-    if (prompts[key] !== undefined) return;
-    const url = `/api/scripts/${scriptId}/images/prompt`
-      + `?costumeKey=${encodeURIComponent(costumeKey)}&item=${encodeURIComponent(item)}`
-      + (stateName === null ? '' : `&stateName=${encodeURIComponent(stateName)}`);
-    try {
-      const response = await fetch(url);
-      if (!response.ok) return;
-      const body = await response.json() as { prompt?: unknown };
-      if (typeof body.prompt === 'string') {
-        setPrompts((p) => ({ ...p, [key]: body.prompt as string }));
-      }
-    } catch {
-      // A failed read leaves the editor showing nothing to edit, which is
-      // honest — it must not fall back to a locally rebuilt template.
-    }
+    if (!again && prompts[key] !== undefined && prompts[key].kind !== 'error') return;
+    setPrompts((p) => ({ ...p, [key]: { kind: 'loading' } }));
+    // A failed read says so in the editor; it never falls back to a locally rebuilt template.
+    const read = await readGarmentPoints(scriptId, costumeKey, item, stateName);
+    setPrompts((p) => ({ ...p, [key]: read.ok ? { kind: 'read', preview: read.preview } : { kind: 'error', message: read.error } }));
   }, [scriptId, costumeKey, prompts]);
 
   const generate = useCallback(async (
-    item: string, prompt?: string, stateName: string | null = null,
-  ) => {
+    item: string, points: { key: string; text: string }[] = [], stateName: string | null = null,
+  ): Promise<PointsAnswer> => {
     setBusy(stateName === null ? item : `${item} ${stateName}`);
     setNotice(null);
     try {
@@ -560,10 +591,11 @@ export function GarmentImagePanel({
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         /*
-         * `prompt` is omitted entirely when it has not been edited, rather
-         * than sent as the generated text. Sending it back would record every
-         * image as user_edited and destroy the distinction the column exists
-         * for — the server decides provenance from whether a prompt arrived.
+         * `points` carries only the points a person changed, by key, and is
+         * omitted entirely when none was. Sending the suggested points back
+         * would record every image as user_edited and destroy the distinction
+         * the column exists for — the server decides provenance from whether a
+         * changed point arrived.
          *
          * `stateName` is omitted the same way, so a request for the garment
          * itself is byte-identical to what it was before states existed.
@@ -571,7 +603,7 @@ export function GarmentImagePanel({
         body: JSON.stringify({
           costumeKey,
           item,
-          ...(prompt === undefined ? {} : { prompt }),
+          ...(points.length === 0 ? {} : { points }),
           ...(stateName === null ? {} : { stateName }),
         }),
       });
@@ -583,18 +615,23 @@ export function GarmentImagePanel({
         setNotice(typeof body.message === 'string' ? body.message
           : typeof body.error === 'string' ? body.error
             : `refused (${response.status})`);
-        return;
+        // The points changed under the editor (a choice was proposed or cleared): read them again.
+        const stale = body.error === 'point_not_on_garment';
+        if (stale) void loadPrompt(item, stateName, true);
+        return { point: refusedPointOf(body), stale };
       }
       // `?? []` is correct HERE and nowhere else: a generation that lands
       // before the read comes back is a real image, and dropping it would
       // lose the thing the user just paid for.
       setImages((current) => [...(current ?? []), body as GarmentImage]);
+      return { point: null, stale: false };
     } catch (error) {
       setNotice(error instanceof Error ? error.message : String(error));
+      return { point: null, stale: false };
     } finally {
       setBusy(null);
     }
-  }, [scriptId, costumeKey]);
+  }, [scriptId, costumeKey, loadPrompt]);
 
   return (
     <section className="panel" data-testid="garment-images">
@@ -861,10 +898,10 @@ export function GarmentImagePanel({
                 proposing: entry.chosen === null || entry.chosen === undefined ? 1 : 0,
               }}
               busy={busy === entry.item}
-              generatedPrompt={prompts[promptKey(entry.item, null)] ?? ''}
+              points={prompts[promptKey(entry.item, null)]}
               quotes={quotes}
               onOpenEditor={() => { void loadPrompt(entry.item); }}
-              onGenerate={(prompt) => { void generate(entry.item, prompt); }}
+              onGenerate={(points) => generate(entry.item, points)}
             />
 
             {/*
@@ -920,12 +957,10 @@ export function GarmentImagePanel({
                         proposing: 0,
                       }}
                       busy={busy === `${entry.item} ${s.stateName}`}
-                      generatedPrompt={prompts[promptKey(entry.item, s.stateName)] ?? ''}
+                      points={prompts[promptKey(entry.item, s.stateName)]}
                       quotes={quotes}
                       onOpenEditor={() => { void loadPrompt(entry.item, s.stateName); }}
-                      onGenerate={(prompt) => {
-                        void generate(entry.item, prompt, s.stateName);
-                      }}
+                      onGenerate={(points) => generate(entry.item, points, s.stateName)}
                     />
                   </div>
                 ))}

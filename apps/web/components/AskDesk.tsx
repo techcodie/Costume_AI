@@ -8,16 +8,20 @@
  * it; a question the guides do not cover is offered the team instead.
  *
  * "Email our team" and "Schedule a call" are sent to the care team (Update 5,
- * Prompt 7: components/CareForms.tsx). Voice typing and reading answers aloud
- * are the browser's own (the Web Speech API), offered where the browser has
- * them. Nothing asked here is kept.
+ * Prompt 7: components/CareForms.tsx). Voice typing is the browser's own (the
+ * Web Speech API); reading answers aloud is the app's one Speaker
+ * (lib/useReadAloud.ts), with a line saying whose voice it is. Both are offered
+ * where the browser has them. Nothing asked here is kept.
  */
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 
 import { guideFor } from '../lib/ask';
+import { useFeatures } from '../lib/features';
 import { VOICE_NOTE, heard, hearingProblem, recognitionCtor, type Recognition } from '../lib/speech';
 import { useAskTurns } from '../lib/use-ask';
+import { useReadAloud } from '../lib/useReadAloud';
+import { BROWSER_VOICE_NOTE, VOICE_BY_OPENAI } from '../lib/voice';
 import { AskTurnView } from './AskConversation';
 
 export function AskDesk({ from, me }: {
@@ -36,18 +40,18 @@ export function AskDesk({ from, me }: {
   const aloudRef = useRef(aloud);
   aloudRef.current = aloud;
 
+  /* The natural voice (feature.aiVoice, off to start), for the signed-in person this is drawn for. */
+  const features = useFeatures();
+  const serverVoice = features.aiVoice === true;
+  const reader = useReadAloud(serverVoice);
   const { turns, ask } = useAskTurns(page?.key ?? null, (text) => {
-    if (!aloudRef.current || !('speechSynthesis' in window)) return;
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'en-IN';
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(u);
+    if (aloudRef.current) reader.speak(text);
   });
 
   useEffect(() => {
     setCanListen(recognitionCtor() !== null);
     setCanSpeak('speechSynthesis' in window);
-    return () => { rec.current?.stop(); if ('speechSynthesis' in window) window.speechSynthesis.cancel(); };
+    return () => { rec.current?.stop(); };
   }, []);
 
   const send = (said: string): void => { ask(said); setQuestion(''); };
@@ -118,11 +122,15 @@ export function AskDesk({ from, me }: {
           ? VOICE_NOTE
           : 'Voice typing is not available in this browser.'}
         {voiceProblem === null ? null : <> <span role="alert" data-testid="ask-voice-problem">{voiceProblem}</span></>}
+        {/* Why the voice reading answers changed or stopped: a live region from the start, empty until needed. */}
+        <span role="status" data-testid="ask-voice-fallback">{reader.note === null ? null : ` ${reader.note}`}</span>
       </p>
       <label className="ask__aloud">
-        <input type="checkbox" checked={aloud} disabled={!canSpeak} onChange={(e) => { setAloud(e.target.checked); if (!e.target.checked && canSpeak) window.speechSynthesis.cancel(); }} data-testid="ask-aloud" />
+        <input type="checkbox" checked={aloud} disabled={!canSpeak}
+          onChange={(e) => { setAloud(e.target.checked); if (e.target.checked) reader.unlock(); else reader.stop(); }} data-testid="ask-aloud" />
         Read answers aloud{canSpeak ? '' : ' (not available in this browser)'}
       </label>
+      {aloud ? <p className="know__hint" data-testid="ask-voice" data-voice={serverVoice ? 'openai' : 'browser'}>{serverVoice ? VOICE_BY_OPENAI : BROWSER_VOICE_NOTE}</p> : null}
     </div>
   );
 }

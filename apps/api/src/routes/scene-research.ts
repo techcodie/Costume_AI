@@ -30,7 +30,9 @@
 import type { FastifyInstance } from 'fastify';
 
 import { ARCHIVED_SENTENCE, type OrgRouteWrapper } from '../app.js';
+import { headingLabelOf } from '../breakdown/heading-correction.js';
 import { breakdownKeyOf } from '../breakdown/keys.js';
+import type { HeadingCorrection } from '../breakdown/types.js';
 import { deriveCostumes, type Costume } from '../budget/costumes.js';
 import { userBoundaries } from '../budget/service.js';
 import { UUID, attachImage, unknownFields } from '../library.js';
@@ -60,6 +62,9 @@ const DIALOGUE: readonly DialogueLevel[] = ['silent', 'light', 'medium', 'heavy'
 
 interface SrScene {
   key: string; label: string; slug: string; intExt: string | null; timeOfDay: string | null; eighths: number | null;
+  /** `slug`/`intExt`/`timeOfDay` are the script's; a person's correction rides beside them (✎ Edit scene), and the
+      time as printed says what a corrected time's mark reports the script said. */
+  headingCorrection: HeadingCorrection | null; timeOfDayRaw: string | null; timeOfDayInherited: boolean;
   characters: { id: string; name: string; speaking: boolean; lines: number }[];
   looks: { characterId: string; costumeId: string | null }[];
   dialogueLines: number;
@@ -185,8 +190,9 @@ export async function load(tx: OrgTx, query: unknown): Promise<Loaded | Failure>
   for (const span of spans) for (const sceneId of span.sceneRowIds) wearing.set(`${sceneId}|${span.character}`, span.changeKey);
 
   const inputs = await readInputs(tx, projectId);
+  // Counted on the heading the label SHOWS — a corrected one is a different line from the script's.
   const slugCount = new Map<string, number>();
-  for (const s of scenes) slugCount.set(s.slug, (slugCount.get(s.slug) ?? 0) + 1);
+  for (const s of scenes) slugCount.set(headingLabelOf(s), (slugCount.get(headingLabelOf(s)) ?? 0) + 1);
 
   const outScenes: SrScene[] = [];
   const engineScenes: EngineScene[] = [];
@@ -223,11 +229,13 @@ export async function load(tx: OrgTx, query: unknown): Promise<Loaded | Failure>
     const meta = s.metadata as { moodLabel?: unknown; moodTag?: unknown; moodDeclined?: unknown } | null;
     const label = typeof meta?.moodLabel === 'string' ? meta.moodLabel : typeof meta?.moodTag === 'string' ? meta.moodTag : null;
     const numbered = s.displayNumber !== null && s.displayNumber !== '' ? `Sc ${s.displayNumber} · ` : '';
-    const page = numbered === '' && (slugCount.get(s.slug) ?? 0) > 1 && s.pageStart !== null ? ` · page ${s.pageStart}` : '';
+    const page = numbered === '' && (slugCount.get(headingLabelOf(s)) ?? 0) > 1 && s.pageStart !== null ? ` · page ${s.pageStart}` : '';
     const input = inputs.get(key) ?? EMPTY_INPUT;
     const fromScript = s.origin === 'added' ? null : dialogueLevelOf(dialogueLines);
     outScenes.push({
-      key, label: `${numbered}${s.slug}${page}`, slug: s.slug, intExt: s.intExt, timeOfDay: s.timeOfDay,
+      // A corrected heading names the scene as corrected (`headingLabelOf`): the label is read where no mark is drawn.
+      key, label: `${numbered}${headingLabelOf(s)}${page}`, slug: s.slug, intExt: s.intExt, timeOfDay: s.timeOfDay,
+      headingCorrection: s.headingCorrection, timeOfDayRaw: s.timeOfDayRaw, timeOfDayInherited: s.timeOfDayInherited,
       eighths: s.eighths ?? null, characters: chars, looks, dialogueLines, dialogueFromScript: fromScript,
       mood: meta === null ? null : { label, declined: meta.moodDeclined === true },
       input,

@@ -58,13 +58,25 @@ import { CostumeDetail } from './CostumeDetail';
 import { PalettePanel } from './PalettePanel';
 import { StageBar } from './StageBar';
 import type { BudgetResponse, CostumeView, LookEstimate } from '../lib/api';
+import { postCostumeBoundary, readContinuity } from '../lib/costume-boundary';
+import type { ProductionFacts } from '../lib/production-numbers';
+import type { SizeRow } from '../lib/quick-size';
+import { CastSizes } from './CastSizes';
+import { ProductionNumbers } from './ProductionNumbers';
 
 /** Same three-state discipline as Scene Studio: a failed read is not "no data". */
 type ReadState = 'idle' | 'loaded' | 'failed';
 
-export function CostumeWorkspace({ scriptId }: {
+export function CostumeWorkspace({ scriptId, production, sizes }: {
   /** Null when the project has no script yet. The page says so; this does not. */
   scriptId: string | null;
+  /**
+   * Scenes and pages from the production summary, read on the server. Null
+   * when it could not be read (said as unknown); undefined draws no block.
+   */
+  production?: ProductionFacts | null;
+  /** The cast's quick sizes, read on the server. Null when unread; undefined draws no block. */
+  sizes?: readonly SizeRow[] | null;
 }): React.ReactElement {
   const [budget, setBudget] = useState<BudgetResponse | null>(null);
   const [budgetState, setBudgetState] = useState<ReadState>('idle');
@@ -168,20 +180,11 @@ export function CostumeWorkspace({ scriptId }: {
 
   /** §5. Re-read after a boundary operation, because answering one changes it. */
   const loadContinuity = useCallback(async (id: string) => {
-    try {
-      const response = await fetch(`/api/scripts/${id}/continuity`);
-      if (!response.ok) { setContinuityState('failed'); return; }
-      const body = await response.json() as {
-        questions?: ContinuityQuestion[]; costumesTotal?: number;
-      };
-      setContinuity({
-        questions: body.questions ?? [],
-        costumesTotal: body.costumesTotal ?? 0,
-      });
-      setContinuityState('loaded');
-    } catch {
-      setContinuityState('failed');
-    }
+    // The same read the costume flow's panel makes (lib/costume-boundary.ts).
+    const read = await readContinuity(id);
+    if (read === null) { setContinuityState('failed'); return; }
+    setContinuity(read);
+    setContinuityState('loaded');
   }, []);
 
   useEffect(() => {
@@ -196,15 +199,10 @@ export function CostumeWorkspace({ scriptId }: {
     setBusy(true);
     setNotice(null);
     try {
-      const response = await fetch(`/api/scripts/${scriptId}/operations`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ kind, character, sceneId }),
-      });
-      const out = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        setNotice(typeof out.message === 'string' ? out.message
-          : typeof out.error === 'string' ? out.error : `refused (${response.status})`);
+      // The same write the costume flow's panel makes (lib/costume-boundary.ts).
+      const refused = await postCostumeBoundary(scriptId, kind, character, sceneId);
+      if (refused !== null) {
+        setNotice(refused);
         return;
       }
       // Read back through loadBudget, which knows the difference between "no
@@ -310,8 +308,10 @@ export function CostumeWorkspace({ scriptId }: {
         </div>
       ) : null}
 
-      {/* Looks are the other place money leaves. Same meter, same figure. */}
-      <SpendMeter />
+      {/* Looks are the other place money leaves. Same meter, same figure.
+          Its slot keeps the meter's room while it is read (globals.css .workspace__slot), so the palette below does
+          not jump when it arrives. */}
+      <div className="workspace__slot workspace__slot--spend"><SpendMeter /></div>
 
       {budgetState === 'failed' ? (
         <section className="panel panel--error" data-testid="budget-unavailable">
@@ -387,7 +387,7 @@ export function CostumeWorkspace({ scriptId }: {
         wrong about this job.
       */}
       {scriptId !== null && openCostume === null ? (
-        <StageBar scriptId={scriptId} revision={stageRevision} />
+        <div className="workspace__slot workspace__slot--stages"><StageBar scriptId={scriptId} revision={stageRevision} /></div>
       ) : null}
 
       {/*
@@ -399,6 +399,19 @@ export function CostumeWorkspace({ scriptId }: {
       */}
       {scriptId !== null && openCostume === null ? (
         <PalettePanel scriptId={scriptId} onSaved={bumpStages} />
+      ) : null}
+
+      {/*
+        SIR'S PRODUCTION NUMBERS, under the palette as in his workspace. The
+        costume figures are the budget's own spans, so they move with a split
+        or a join the moment the budget is re-read.
+      */}
+      {scriptId !== null && openCostume === null && production !== undefined ? (
+        <ProductionNumbers
+          facts={production}
+          costumes={budgetState === 'loaded' && budget !== null ? budget.costumes
+            : budgetState === 'failed' ? null : 'reading'}
+        />
       ) : null}
 
       {/*
@@ -451,6 +464,11 @@ export function CostumeWorkspace({ scriptId }: {
       ) : null}
 
 
+
+      {/* Sir's sizes, at the foot of the workspace: one per character. */}
+      {scriptId !== null && openCostume === null && sizes !== undefined ? (
+        <CastSizes rows={sizes} />
+      ) : null}
 
       {ratesOpen ? (
         <RateCardForm

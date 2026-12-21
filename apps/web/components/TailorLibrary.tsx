@@ -117,10 +117,11 @@ export function TailorLibrary({ assigned }: {
     <div className="tlib pvr-tlib" data-testid="tailor-library">
       <div className="tlib__toolbar">
         <div className="tlib__heading">
-          <h2 className="tlib__title">
-            <W s="tailor-network.head">Tailor Network</W>{' '}
-            {phase === 'ready' ? <span className="tlib__count" data-testid="tlib-count">{shown.length}</span> : null}
-          </h2>
+          {/* No heading: the page's head line already says Tailor Network (named once, the client, 20 December). The
+              count stays, worded, since it says what the title does not. */}
+          {phase === 'ready' ? (
+            <p className="tlib__title"><span className="tlib__count" data-testid="tlib-count">{shown.length} tailor{shown.length === 1 ? '' : 's'}</span></p>
+          ) : null}
           <p className="tlib__lede">
             <W s="tailor-network.head">Click any tailor to open their full workspace — profile, clientele, patterns, inventory, budgeting &amp; shipping.</W>
           </p>
@@ -220,7 +221,7 @@ export function TailorLibrary({ assigned }: {
                         <span className="tlib__video" title="Workshop video linked" aria-label="Workshop video linked">▶</span>
                       )}
                       <div className="tlib__name">
-                        <b>{v.name}</b>
+                        <b title={v.name}>{v.name}</b>
                         {v.city === null ? null : <small><span aria-hidden="true">📍 </span>{v.city}</small>}
                       </div>
                     </div>

@@ -149,9 +149,11 @@ test.describe('moodboards', () => {
     await expect(page.getByTestId('moodboards-board')).toHaveCount(0);
     await expect(page.getByTestId('moodboards-empty')).toBeVisible();
     await expect(page.getByTestId('moodboards-empty')).toContainText('Create a board');
-    // preview36's "Moodboard Studio" head, its line counted from what is kept: nothing yet.
-    await expect(page.getByTestId('moodboards-head').getByRole('heading', { level: 2 })).toHaveText('Moodboard Studio');
+    // preview36's "Moodboard Studio" line, counted from what is kept: nothing yet. Its heading is not drawn: the
+    // head line names the page once (the client, 20 December 2026; page-tops.spec.ts holds every page to it).
     await expect(page.getByTestId('moodboards-head')).toContainText('0 pins across 0 boards.');
+    await expect(page.getByTestId('moodboards-head').getByRole('heading')).toHaveCount(0);
+    await expect(page.locator('main#main h1')).toHaveText('Moodboards');
   });
 
   test('creates a character board, uploads an image, and lists it with a real count', async (

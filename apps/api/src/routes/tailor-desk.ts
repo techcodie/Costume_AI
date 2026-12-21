@@ -720,7 +720,7 @@ export function registerTailorDesk(app: FastifyInstance, workshopRoute: Workshop
     if (!(await isMyProduction(tx, workshop.vendorId, id))) return reply.code(404).send({ error: 'production not found' });
     const b = await productionBreakdown(tx, id);
     return {
-      scenes: b.scenes.map((s) => ({ key: s.key, number: s.number, slug: s.slug, characterIds: s.characterIds })),
+      scenes: b.scenes.map((s) => ({ key: s.key, number: s.number, slug: s.slug, headingCorrection: s.headingCorrection, characterIds: s.characterIds })),
       characters: b.characters.map((c) => ({ id: c.id, name: c.name, performer: c.performer })),
     };
   }));

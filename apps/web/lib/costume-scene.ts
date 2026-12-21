@@ -24,6 +24,7 @@
  */
 import type { CharacterAppearance } from './api';
 import { sceneLabel } from './entities';
+import { headingLabel } from './heading-correction';
 
 export interface CostumeSceneOption {
   /** The scene key: the option's value and its React key. */
@@ -50,7 +51,8 @@ export function costumeSceneOptions(
     seen.add(a.sceneKey);
     options.push({
       key: a.sceneKey,
-      label: `${sceneLabel(a, a.scriptNumbersScenes)} · ${a.slug}${a.physicallyPresent ? '' : ' (voice only)'}`,
+      // A heading a person corrected is offered as corrected (`headingLabel`).
+      label: `${sceneLabel(a, a.scriptNumbersScenes)} · ${headingLabel(a)}${a.physicallyPresent ? '' : ' (voice only)'}`,
     });
   }
   if (current !== null && !seen.has(current)) {

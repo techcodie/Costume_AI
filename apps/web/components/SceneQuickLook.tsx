@@ -25,6 +25,7 @@ import { MOOD, type MoodTag } from '../lib/tokens';
 import type { Scene } from '../lib/api';
 import { splitCast } from '../lib/format';
 import { sceneLabel } from '../lib/entities';
+import { HeadingWithMark } from './CorrectedMark';
 
 /** One line of the scene, classified by the parser. */
 function BodyLine({ element }: { element: { type: string; text: string } }): React.ReactElement {
@@ -57,7 +58,7 @@ export function SceneQuickLook({ scene, scriptNumbersScenes }: { scene: Scene; s
         <span className="ql__number">
           {sceneLabel(scene, scriptNumbersScenes)}
         </span>
-        <span className="ql__slug">{scene.slug}</span>
+        <span className="ql__slug"><HeadingWithMark scene={scene} empty="" /></span>
         {scene.origin === 'added' ? (
           <span className="ql__added" data-testid="ql-added">ADDED — not in the script</span>
         ) : null}

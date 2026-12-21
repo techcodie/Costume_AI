@@ -130,6 +130,7 @@ import { closeHrefFor } from '../lib/studio-close';
 import { PageMain } from './PageMain';
 import { apiFetch, readSession } from '../lib/proxy';
 import { loadProjectRows } from '../lib/project-profile';
+import { textOfNode } from '../lib/node-text';
 
 interface StudentCounts { activeAssignments: number; unread: number }
 
@@ -204,7 +205,7 @@ async function loadChrome(withContext: boolean): Promise<{
 
 export async function PageShell({
   active, title, crumb, children, item, action, workspace = 'designer', section, menuCounts, bare = false, keepCrumbs = false,
-  studioOnly = false,
+  studioOnly = false, named,
 }: {
   /** The page key. Matched by `Sidebar` and `MenuBar` against `lib/nav.ts`,
    *  and by `lib/help.ts` for the page's help. */
@@ -231,6 +232,9 @@ export async function PageShell({
   /** The studio's own page under a key a guest may open (`projects` is also a production's page, which answers a guest
    *  with the way to its portal): a guest is told it is not open to them, as on any page outside `guestMayOpen`. */
   studioOnly?: boolean;
+  /** With `bare` and `keepCrumbs`: the name the page's own head shows, so the breadcrumb does not say it again
+   *  (PageCrumbs). Left out, every crumb shows: on a page that draws no title the crumb may be its only name. */
+  named?: string;
 }): Promise<React.ReactElement> {
   /* Update 5, Prompt 12: the care details, read beside the chrome's own reads (never a failed read shown as none). */
   const careRead: Promise<CareState> = readCareState();
@@ -392,6 +396,10 @@ export async function PageShell({
             item={last}
             workspaceRoot="/"
             aside={students && !studentAccount ? <CornerSwitch workspace={workspace} /> : undefined}
+            /* The one place a page is named is its title: a crumb that says it again is left out (the client, 20 December). */
+            title={bare
+              ? (named === undefined ? undefined : { routed: false, said: named, persona: me?.persona ?? null })
+              : { routed: true, said: textOfNode(title) || null, persona: me?.persona ?? null }}
           />}
           {/* Sir's 7 December head line on every page that does not draw its own: his icon tile, the title in his serif,
               "group · descriptor" in his mono, the page's actions, and ✕ Close to the group — in his classes (.sv-sup). */}
@@ -422,7 +430,8 @@ export async function PageShell({
             </section>
           ) : children}
           {/* Update 5, Prompt 15f: the main path's next page, drawn by the one next-step bar. */}
-          {next === undefined || next.href === undefined ? null : <NextStepBar href={next.href} label={next.name} stepKey={`path:${next.key}`} />}
+          {/* Not on a page shut to a guest: the next page on the studio's path is shut to them too. */}
+          {shut || next === undefined || next.href === undefined ? null : <NextStepBar href={next.href} label={next.name} stepKey={`path:${next.key}`} />}
         </PageMain>
       </StudioShell>
       <CommandPalette persona={persona} />

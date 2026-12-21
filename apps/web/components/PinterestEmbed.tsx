@@ -12,6 +12,9 @@
  *
  * Never covered by the reference watermark: Pinterest's rules forbid marking a pin.
  */
+/* 0227 · reference pictures: the consent form, the watermark, saving turned off, Pinterest shown by Pinterest. Loaded with these. */
+import '../app/reference-pictures.css';
+
 import { useEffect, useRef, useState } from 'react';
 
 export type PinterestKind = 'pin' | 'board' | 'profile';

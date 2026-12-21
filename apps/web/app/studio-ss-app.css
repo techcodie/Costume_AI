@@ -424,3 +424,257 @@
   .strip-print .scene-card { padding: 8px 8px 4px; transform: none; transition: none; box-shadow: 0 0 0 1px #d9d1ee; }
   .strip-print .scene-frame__read { display: none; }
 }
+
+/* ── ✎ EDIT SCENE: the "corrected" mark and the heading-correction form ──
+   The mark is drawn beside every heading fact a person corrected
+   (components/CorrectedMark.tsx). Unscoped on purpose: it appears on the
+   studio, the printed sheets and the character scripts alike. */
+.scene-mark { display: inline-flex; align-items: baseline; gap: 2px; padding: 0 6px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: .02em; line-height: 1.6; white-space: nowrap; vertical-align: middle; }
+.scene-mark--corrected { background: #fff4e0; color: #7a4a00; border: 1px solid #f0c987; }
+/* The script's words: written out where there is room, kept for paper everywhere. */
+.scene-mark .scene-mark__script { display: none; font-weight: 400; white-space: normal; }
+.scene-mark.is-full { white-space: normal; }
+.scene-mark.is-full .scene-mark__script { display: inline; }
+@media print {
+  .scene-mark .scene-mark__script { display: inline; }
+  .scene-mark--corrected { background: none; border-color: currentColor; }
+}
+
+.scene-edit__bar { margin: 10px 0; }
+.scene-edit { margin-top: 10px; padding: 16px; border-radius: 14px; border: 1px solid #d9cff5; background: #fdfbff; display: grid; gap: 12px; }
+.scene-edit__head { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.scene-edit__title { margin: 0; font-size: 20px; }
+.scene-edit__lede { margin: 4px 0 0; font-size: 12.5px; color: var(--ink-secondary, #555); max-width: 60ch; }
+.scene-edit__actions { display: flex; gap: 8px; }
+.scene-edit__error { margin: 0; padding: 8px 10px; border-radius: 8px; background: #fdecec; color: #8a1c1c; font-size: 13px; }
+.scene-edit__grid { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(200px, 3fr) minmax(140px, 1.3fr) minmax(140px, 1.3fr); gap: 12px; }
+.scene-edit__field { display: grid; gap: 4px; min-width: 0; }
+.scene-edit__field label, .scene-edit__label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-secondary, #555); }
+.scene-edit__field select, .scene-edit__field input { min-width: 0; width: 100%; box-sizing: border-box; padding: 7px 9px; border-radius: 8px; border: 1px solid #cfc6e6; font: inherit; background: #fff; }
+.scene-edit__field [aria-invalid="true"] { border-color: #c0392b; }
+.scene-edit__script { font-size: 11.5px; color: var(--ink-tertiary, #777); }
+.scene-edit__day { font-weight: 600; padding: 7px 0; }
+.scene-edit__note { margin: 0; font-size: 12px; color: var(--ink-tertiary, #777); }
+@media (max-width: 720px) {
+  .scene-edit__grid { grid-template-columns: 1fr 1fr; }
+  .scene-edit__field--wide { grid-column: 1 / -1; }
+}
+
+/*
+ * ── SIR'S SCENES SCREEN, 10 DECEMBER 2026 ──
+ *
+ * The model step in his "✦ Run AI analysis" slot, the selected scene's
+ * workspace (his `.mn2`: a 5fr player card beside a 7fr tabbed panel), the
+ * budget overview under it and the checks after that. His values where he has
+ * them (`.pt` tabs, `.k3` tiles, `.cch` chips, `.cc2` carousel, `.gr` garment
+ * rows, `.tile`, `.seg2`, `.rcw`); one column below 1100px, nothing wider than
+ * a 390px phone.
+ */
+.ss-scene {
+  --sstudio-c0: #5b4a9e; --sstudio-c1: #2d6e8e; --sstudio-c2: #c9b56a;
+  --sstudio-c3: #a33a52; --sstudio-c4: #7aa66c; --sstudio-c5: #b9aee0;
+}
+
+/* The model step: his dark button, and under it what it covers and costs. Empty, the slot takes no room. */
+.sstudio-ms__slot:empty { display: none; }
+.ss-scene .sstudio-ms__slot { min-width: 0; max-width: 100%; }
+.ss-scene .sstudio-ms { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: 420px; }
+.ss-scene .sstudio-ms__run { padding: 8px 14px; border-radius: 8px; font-size: 13px; white-space: normal; text-align: left; }
+.ss-scene .sstudio-ms__meta {
+  display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 2px 10px;
+  font: 500 10.5px/1.4 var(--ss-fm); color: var(--ss-mut);
+}
+.ss-scene .sstudio-ms__meta b { color: var(--ss-ink); font-weight: 600; }
+.ss-scene .sstudio-ms__fake { color: var(--ss-rd); font-weight: 600; }
+.ss-scene .sstudio-ms__model { overflow-wrap: anywhere; }
+.ss-scene .sstudio-ms__scope select {
+  border: 0; border-radius: 6px; padding: 2px 6px; background: var(--ss-soft); color: var(--ss-ac);
+  font: 500 10.5px var(--ss-fm); max-width: 100%;
+}
+.ss-scene .sstudio-ms__visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+.ss-scene .sstudio-ms .analyse-progress, .ss-scene .sstudio-ms .analyse-outcome { font: 500 11px/1.4 var(--ss-fm); color: var(--ss-ac); text-align: right; }
+@media (max-width: 760px) {
+  .ss-scene .sstudio-ms { align-items: flex-start; max-width: 100%; }
+  .ss-scene .sstudio-ms__meta { justify-content: flex-start; }
+  .ss-scene .sstudio-ms .analyse-progress, .ss-scene .sstudio-ms .analyse-outcome { text-align: left; }
+}
+
+/* The selected scene, in either view. */
+.ss-scene .sstudio-scene { scroll-margin-top: 16px; min-width: 0; }
+.ss-scene .sstudio-scene__back { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 18px 0 8px; }
+.ss-scene .sstudio-scene__what { flex: 1 1 auto; font: 500 10.5px var(--ss-fm); letter-spacing: .1em; text-transform: uppercase; color: var(--ss-ac); }
+
+/* His `.mn2`: the player card and the tabbed panel. */
+.ss-scene .sstudio-ws { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; align-items: start; margin: 18px 0 16px; }
+@media (max-width: 1100px) { .ss-scene .sstudio-ws { grid-template-columns: minmax(0, 1fr); } }
+.ss-scene .sstudio-ws__player, .ss-scene .sstudio-ws__panel { min-width: 0; }
+@media (max-width: 480px) {
+  .ss-scene .sstudio-ws__player, .ss-scene .sstudio-ws__panel, .ss-scene .sstudio-bo, .ss-scene .sstudio-ck { padding: 14px 12px; }
+}
+.ss-scene .sstudio-ws__title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .28em; font: 500 30px/1.1 var(--ss-fd); overflow-wrap: anywhere; }
+.ss-scene .sstudio-ws__ours { color: var(--ss-ac); }
+.ss-scene .sstudio-ws__dot { color: var(--ss-mut); }
+.ss-scene .sstudio-ws__flags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
+.ss-scene .sstudio-ws__flag {
+  display: inline-flex; align-items: center; gap: 4px; border-radius: 6px; padding: 2px 8px;
+  background: var(--ss-soft2); color: var(--ss-ac); font: 500 10.5px/1.5 var(--ss-fm);
+}
+.ss-scene .sstudio-ws__flag.is-ok { background: #e3f4ec; color: var(--ss-ok); }
+.ss-scene .sstudio-ws__flag.is-added { background: #fbe4ea; color: var(--ss-rd); }
+
+/* The frame, large: the same four bands the frames use. */
+.ss-scene .sstudio-ws__plate {
+  position: relative; display: flex; flex-direction: column; gap: 10px; min-height: 280px; padding: 14px;
+  border-radius: 12px; overflow: hidden; color: #fff; background: linear-gradient(160deg, #dcd6ec, #a69dc6);
+}
+.ss-scene .sstudio-ws__plate[data-tone="day"] { background: linear-gradient(160deg, #f3dc98, #dca83c); }
+.ss-scene .sstudio-ws__plate[data-tone="night"] { background: linear-gradient(160deg, #2b2f55, #6a559c); }
+.ss-scene .sstudio-ws__plate[data-tone="dusk"] { background: linear-gradient(160deg, #eaa68f, #bf5f7c); }
+.ss-scene .sstudio-ws__chips { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.ss-scene .sstudio-ws__chip { border-radius: 6px; padding: 2px 9px; background: rgba(36, 31, 77, .62); color: #fff; font: 500 11px/1.4 var(--ss-fm); }
+.ss-scene .sstudio-ws__big {
+  position: absolute; right: 12px; bottom: 0; max-width: calc(100% - 24px); overflow: hidden; white-space: nowrap;
+  font: 700 140px/1 var(--ss-fd); color: #fff; opacity: .22; pointer-events: none;
+}
+/* The opening lines sit on ink, so they read on every band (the day band is pale). */
+.ss-scene .sstudio-ws__opening {
+  position: relative; z-index: 1; display: flex; flex-direction: column; gap: 4px; margin: auto 0 0; padding: 10px 12px;
+  border-radius: 10px; background: rgba(36, 31, 77, .66); font: 14px/1.5 var(--ss-fb); overflow-wrap: anywhere;
+}
+.ss-scene .sstudio-ws__line.is-character { font: 600 11.5px/1.4 var(--ss-fm); letter-spacing: .04em; color: #e6dff6; }
+.ss-scene .sstudio-ws__cast { position: relative; z-index: 1; display: flex; align-items: center; }
+.ss-scene .sstudio-ws__nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 0; }
+.ss-scene .sstudio-ws__sp { flex: 1 1 0; }
+.ss-scene .sstudio-ws__player .story-day-bar { margin-top: 12px; }
+
+/* His `.pt` tabs, with the Look studio as his highlighted pill. */
+.ss-scene .sstudio-ws__tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.ss-scene .sstudio-ws__seg { display: flex; gap: 6px; max-width: 100%; padding: 4px; border-radius: 10px; background: var(--ss-soft); }
+.ss-scene .sstudio-ws__seg button { background: transparent; color: var(--ss-mut); padding: 8px 14px; border-radius: 8px; font-weight: 600; font-size: 13px; }
+.ss-scene .sstudio-ws__seg button.is-on { background: #fff; color: var(--ss-ink); box-shadow: 0 1px 6px #5b4a9e22; }
+.ss-scene .sstudio-ws__look {
+  display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; text-decoration: none;
+  background: linear-gradient(120deg, #efe7ff 0%, #ffe6ef 52%, #dff3ec 100%); color: var(--ss-ink); font-weight: 600; font-size: 13px;
+  box-shadow: inset 0 0 0 1px #fff, 0 0 0 1px #e4dcf6;
+}
+.ss-scene .sstudio-ws__look:focus-visible, .ss-scene .sstudio-ws__seg button:focus-visible { outline: 2px solid var(--ss-ac); outline-offset: 2px; }
+
+/* His `.k3` tiles. */
+.ss-scene .sstudio-ws__k3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 10px; }
+.ss-scene .sstudio-ws__k3 > div { min-width: 0; padding: 8px 11px; border-radius: 10px; background: linear-gradient(135deg, #f4edff, #fdeef6); }
+.ss-scene .sstudio-ws__k3 span { display: block; font: 500 9.5px var(--ss-fm); letter-spacing: .09em; text-transform: uppercase; color: var(--ss-mut); }
+.ss-scene .sstudio-ws__k3 b { display: block; font: 500 20px/1.2 var(--ss-fd); overflow-wrap: anywhere; }
+.ss-scene .sstudio-ws__rule { margin: 0 0 10px; font-size: 12px; line-height: 1.5; color: var(--ss-mut); }
+.ss-scene .sstudio-ws__note { margin: 6px 0; font-size: 12.5px; line-height: 1.5; color: var(--ss-mut); }
+.ss-scene .sstudio-ws__rule.is-error, .ss-scene .sstudio-ws__note.is-error, .ss-scene .sstudio-ws__mut.is-error { color: var(--ss-rd); }
+.ss-scene .sstudio-ws__mut { color: var(--ss-mut); }
+
+/* His `.cch` chips and `.cc2` carousel: one slide on screen, the rest a click or a chip away. */
+.ss-scene .sstudio-ws__who { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 8px; }
+.ss-scene .sstudio-ws__who::-webkit-scrollbar { display: none; }
+.ss-scene .sstudio-ws__who button {
+  flex: none; padding: 5px 12px; border-radius: 99px; background: #fff; color: var(--ss-ink);
+  box-shadow: 0 0 0 1px #e1d8f5; font: 600 11.5px var(--ss-fm); letter-spacing: .03em;
+}
+.ss-scene .sstudio-ws__who button.is-on { background: var(--ss-ac); color: #fff; box-shadow: none; }
+.ss-scene .sstudio-ws__track { display: flex; align-items: stretch; gap: 8px; }
+.ss-scene .sstudio-ws__arw { flex: none; width: 30px; min-height: 60px; padding: 0; font-size: 18px; }
+.ss-scene .sstudio-ws__count { margin: 6px 0 0; text-align: center; font: 500 11px var(--ss-fm); color: var(--ss-mut); }
+@media (max-width: 480px) {
+  .ss-scene .sstudio-ws__track { gap: 4px; }
+  .ss-scene .sstudio-ws__arw { width: 24px; }
+}
+.ss-scene .sstudio-ws__slide { flex: 1 1 auto; min-width: 0; padding: 12px 14px; border-radius: 12px; background: #fff; box-shadow: 0 0 0 1px #ece6f8; }
+.ss-scene .sstudio-ws__slide-head {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 10px;
+  font: 500 12px/1.4 var(--ss-fm); letter-spacing: .04em; overflow-wrap: anywhere;
+}
+.ss-scene .sstudio-ws__why { margin: 4px 0 6px; font-size: 12.5px; color: var(--ss-mut); }
+.ss-scene .sstudio-ws__model { margin: 4px 0; font-size: 11.5px; color: var(--ss-mut); font-style: italic; }
+.ss-scene .sstudio-ws__garments { list-style: none; margin: 0; padding: 0; }
+.ss-scene .sstudio-ws__garment {
+  display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 2px 10px; align-items: center;
+  padding: 8px 0; border-top: 1px solid #f1ecfb;
+}
+.ss-scene .sstudio-ws__garment:first-child { border-top: 0; }
+.ss-scene .sstudio-ws__sw { width: 28px; height: 28px; border-radius: 8px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .13); }
+.ss-scene .sstudio-ws__sw.is-none { background: repeating-linear-gradient(45deg, #f3effc, #f3effc 4px, #fff 4px, #fff 8px); }
+.ss-scene .sstudio-ws__item { font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; }
+.ss-scene .sstudio-ws__hex { font: 11px/1.3 var(--ss-fm); color: var(--ss-mut); text-align: right; }
+.ss-scene .sstudio-ws__words { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: 12px; color: var(--ss-mut); }
+.ss-scene .sstudio-ws__word small { font: 10px var(--ss-fm); color: var(--ss-mut); }
+.ss-scene .sstudio-ws__money { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--ss-soft); font-size: 12.5px; line-height: 1.5; }
+.ss-scene .sstudio-ws__money .sstudio-ws__rule { margin: 6px 0 0; }
+.ss-scene .sstudio-ws__example { color: var(--ss-rd); font: 600 10.5px var(--ss-fm); letter-spacing: .04em; }
+.ss-scene .sstudio-ws__lines { list-style: none; margin: 6px 0 0; padding: 0; }
+.ss-scene .sstudio-ws__lines li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; padding: 3px 0; border-top: 1px solid #e6dff6; }
+.ss-scene .sstudio-ws__lines li:first-child { border-top: 0; }
+.ss-scene .sstudio-ws__acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0 0; }
+.ss-scene .sstudio-ws__go { font-size: 12.5px; font-weight: 600; color: var(--ss-ac); text-underline-offset: 2px; }
+.ss-scene .sstudio-ws__scene-brief { margin: 12px 0 0; padding: 12px 14px; border-radius: 12px; background: var(--ss-soft); }
+.ss-scene .sstudio-ws__brief-text { margin: 6px 0; font-size: 13.5px; line-height: 1.6; overflow-wrap: anywhere; }
+
+/* Scene intelligence: his `.tile`s, the risk rules, the production palette. */
+.ss-scene .sstudio-ws__tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 8px; }
+.ss-scene .sstudio-ws__tile { min-width: 0; padding: 10px 13px; border-radius: 10px; background: var(--ss-soft); }
+.ss-scene .sstudio-ws__tile span { display: block; font: 500 10px var(--ss-fm); letter-spacing: .09em; text-transform: uppercase; color: var(--ss-mut); }
+.ss-scene .sstudio-ws__tile b { display: block; font-weight: 500; font-size: 15px; overflow-wrap: anywhere; }
+.ss-scene .sstudio-ws__tile b.is-quiet { color: var(--ss-mut); font-size: 13.5px; }
+.ss-scene .sstudio-ws__tile small { display: block; font-size: 11.5px; color: var(--ss-mut); overflow-wrap: anywhere; }
+.ss-scene .sstudio-ws__risk { margin: 12px 0 0; }
+.ss-scene .sstudio-ws__risk ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ss-scene .sstudio-ws__risk li { font-size: 12.5px; line-height: 1.5; }
+.ss-scene .sstudio-ws__hit { display: block; margin: 2px 0 0 12px; color: var(--ss-rd); overflow-wrap: anywhere; }
+.ss-scene .sstudio-ws__palette { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 0; }
+.ss-scene .sstudio-ws__palette small { flex-basis: 100%; }
+.ss-scene .sstudio-ws__pc { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 4px; border-radius: 99px; background: #fff; box-shadow: 0 0 0 1px #e1d8f5; font-size: 12px; }
+.ss-scene .sstudio-ws__pc i { width: 18px; height: 18px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, .13); }
+
+/* His budget overview: the donut and its legend, the plan's bullet beside them. */
+.ss-scene .sstudio-bo { display: flex; flex-direction: column; gap: 10px; margin: 0 0 16px; min-width: 0; }
+.ss-scene .sstudio-bo__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.ss-scene .sstudio-bo__head h2 { font-size: 30px; line-height: 1.1; }
+.ss-scene .sstudio-bo__modes { display: flex; flex-wrap: wrap; gap: 4px; }
+.ss-scene .sstudio-bo__modes button { background: var(--ss-soft); padding: 4px 11px; font-size: 12px; }
+.ss-scene .sstudio-bo__modes button.is-on { background: var(--ss-ac); color: #fff; }
+.ss-scene .sstudio-bo__grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 16px 28px; align-items: start; }
+@media (max-width: 900px) { .ss-scene .sstudio-bo__grid { grid-template-columns: minmax(0, 1fr); } }
+.ss-scene .sstudio-bo__chart { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 12px 20px; align-items: center; min-width: 0; }
+.ss-scene .sstudio-bo__chart > p { grid-column: 1 / -1; }
+@media (max-width: 480px) { .ss-scene .sstudio-bo__chart { grid-template-columns: minmax(0, 1fr); justify-items: center; } }
+.ss-scene .sstudio-bo__donut { position: relative; width: 170px; height: 170px; border-radius: 50%; }
+.ss-scene .sstudio-bo__hole {
+  position: absolute; inset: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  border-radius: 50%; background: var(--ss-card); text-align: center;
+}
+.ss-scene .sstudio-bo__hole b { font: 500 24px/1.1 var(--ss-fd); }
+.ss-scene .sstudio-bo__hole span { font: 500 10px var(--ss-fm); color: var(--ss-mut); }
+.ss-scene .sstudio-bo__legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; width: 100%; min-width: 0; }
+.ss-scene .sstudio-bo__legend li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 12.5px; }
+.ss-scene .sstudio-bo__legend li span { overflow-wrap: anywhere; }
+.ss-scene .sstudio-bo__legend li b { font: 500 12px var(--ss-fm); }
+.ss-scene .sstudio-bo__sw { width: 10px; height: 10px; border-radius: 2px; }
+.ss-scene .sstudio-bo__sw.is-c0 { background: var(--sstudio-c0); }
+.ss-scene .sstudio-bo__sw.is-c1 { background: var(--sstudio-c1); }
+.ss-scene .sstudio-bo__sw.is-c2 { background: var(--sstudio-c2); }
+.ss-scene .sstudio-bo__sw.is-c3 { background: var(--sstudio-c3); }
+.ss-scene .sstudio-bo__sw.is-c4 { background: var(--sstudio-c4); }
+.ss-scene .sstudio-bo__sw.is-c5 { background: var(--sstudio-c5); }
+.ss-scene .sstudio-bo__note { grid-column: 1 / -1; margin: 0; font: 500 11px/1.5 var(--ss-fm); color: var(--ss-mut); }
+.ss-scene .sstudio-bo__plan { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+
+/* His recommendations, as the checks: what this scene finds, and the counts across the script. */
+.ss-scene .sstudio-ck { margin: 0 0 16px; min-width: 0; }
+.ss-scene .sstudio-ck h2 { font-size: 30px; line-height: 1.1; }
+.ss-scene .sstudio-ck__sub { margin: 4px 0 10px; font: 500 11px/1.5 var(--ss-fm); color: var(--ss-mut); }
+.ss-scene .sstudio-ck__grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px 28px; }
+@media (max-width: 900px) { .ss-scene .sstudio-ck__grid { grid-template-columns: minmax(0, 1fr); } }
+.ss-scene .sstudio-ck__list, .ss-scene .sstudio-ck__counts { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ss-scene .sstudio-ck__list li { font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.ss-scene .sstudio-ck__list small { display: block; font: 11px/1.5 var(--ss-fm); color: var(--ss-mut); }
+.ss-scene .sstudio-ck__counts li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; font-size: 12.5px; }
+.ss-scene .sstudio-ck__counts b { font: 500 18px/1.1 var(--ss-fd); }
+.ss-scene .sstudio-ck__counts small { grid-column: 1 / -1; font-size: 11px; color: var(--ss-mut); }
+.ss-scene .sstudio-ck__none { margin: 6px 0 0; font-size: 12.5px; color: var(--ss-mut); }

@@ -72,7 +72,28 @@
   .sv-shp .sv-sh-hero, .sv-shp .sv-pd-w, .sv-shp .sv-sc-w, .sv-shp .sv-sh-who, .sv-shp .sv-sh-why, .sv-shp .sv-sh-steps, .sv-shp .sv-sh-cz, .sv-shp .sv-sh-cats { grid-template-columns: 1fr !important; }
   .sv-shs .sv-shs-body { padding: 10px 16px 120px; }
   .sv-shp .sv-sc-top { flex-wrap: wrap; }
+  /* His All · Instagram · Brands switch is one pill 15px wider than a phone: its buttons wrap inside it there. */
+  .sv-sc-seg { max-width: 100%; flex-wrap: wrap; border-radius: 22px; }
 }
+/* Below 1100px his hero's third column (.sv-sh-r) turns into a row. The sellers card in it has no width of its own:
+   every child is absolutely placed, so its content is 0 wide and the card collapses to nothing, its "Brands ·
+   Instagram" tags hanging past the window on a phone. It gets a share of the row here, as wide as his column draws
+   it on a laptop, and on a phone the row wraps so the card takes a line of its own under the "New this week" note. */
+@media (max-width: 1100px) {
+  .sv-shp .sv-sh-r > .sv-sh-card2 { flex: 1 1 200px; max-width: 320px; margin-inline: auto; }
+}
+@media (max-width: 760px) {
+  .sv-shp .sv-sh-r { flex-wrap: wrap; }
+}
+
+/* A listing's title breaks a word wider than the card instead of running under its edge; the seller's one-line name
+   wraps where nothing can hover to read its title (the no-break sweep, 20 December 2026). */
+.sv-mk-card .sv-mk-cb h4 { overflow-wrap: anywhere; }
+@media (hover: none) { .sv-sc-bi > b { white-space: normal; overflow-wrap: anywhere; } }
+/* The two featured listings above the grid carry a listing's title too: a long word breaks inside the feature's
+   picture instead of widening its column past the window. */
+.sv-mkp .sv-mk-three > article { min-width: 0; }
+.sv-mkp .sv-mk-three > article h3 { overflow-wrap: anywhere; }
 
 /* ── My Library ── */
 .sv-lb-more { margin: 14px 36px 0; font: 500 13px var(--sv-fb, inherit); color: #6b6659; }
@@ -85,6 +106,13 @@
   .sv-lbp .sv-lb-tb .sv-th { display: none; }
   .sv-lbp .sv-lb-tb .sv-tr { grid-template-columns: 1fr !important; gap: 4px; }
   .sv-lb-more { margin: 14px 16px 0; }
+  /* His search keeps a 280px floor beside Upload: 400px of row on a 358px page, Upload past the window's edge. */
+  .sv-lbp .sv-lb-act { flex-wrap: wrap; max-width: 100%; }
+  .sv-lbp .sv-lb-s { min-width: 0; flex: 1 1 200px; }
+}
+/* A folder's recent files end in "…" with the whole name on hover; where nothing can hover, they wrap instead. */
+@media (hover: none) {
+  .sv-lbp .sv-lb-f li { white-space: normal; overflow-wrap: anywhere; }
 }
 
 /* His colours that the components draw by class, so no component carries a hex of its own. */
@@ -191,3 +219,11 @@
   .sv-lbp .sv-lb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
   .sv-mbp .sv-mbb-g { grid-template-columns: minmax(0, 1fr) !important; }
 }
+
+/* A LONG LISTING TITLE STOPS. His feature tiles print the newest listing's title in display type over its picture, and
+   a long one ran out of the tile; his listing cards grew a dozen lines for one. Four lines on a tile, three on a card;
+   the whole title is on the listing's own page. */
+.sv-mkp .sv-mk-three > article h3 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; text-overflow: ellipsis; }
+.sv-mkp .sv-mk-cb h4 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; text-overflow: ellipsis; overflow-wrap: anywhere; }
+/* His seller-kind grey (#8a877c, 3.6:1 on white) darkened to pass 4.5:1, same hue. */
+.sv-mkp .sv-sc-ty { color: #716e65; }

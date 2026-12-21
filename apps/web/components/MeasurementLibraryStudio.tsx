@@ -410,8 +410,8 @@ function LibraryList({ people, projectTitle, chartFor, q, onQ, filter, onFilter,
                   : <span className="ml-sz is-off" data-testid="ml-card-size"><i>Size</i>—<small>{g === null && measuredCount(m, g)[0] > 0 ? 'set Women or Men' : 'to measure'}</small></span>}
               </div>
               <div className="ml-bd">
-                <h3>{p.name}</h3>
-                <p className="ml-pr">{sub}</p>
+                <h3 title={p.name}>{p.name}</h3>
+                <p className="ml-pr" title={sub}>{sub}</p>
                 <div className="ml-st">{stat('heightCm', 'Height')}{stat('chestCm', g === 'female' ? 'Bust' : 'Chest')}{stat('waistCm', 'Waist')}{stat('hipsCm', 'Hips')}</div>
                 <div className="ml-pg"><i style={{ width: `${of === 0 ? 0 : Math.round((done / of) * 100)}%` }} /></div>
                 <div className="ml-pgl">

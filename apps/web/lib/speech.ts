@@ -40,3 +40,6 @@ export const VOICE_NOTE = 'Voice typing is your browser’s own: Chrome and Edge
 
 /** The same, for the chat corner's Talk, which listens and also speaks: said in its bar while it is on. */
 export const TALK_NOTE = 'Talk listens and speaks with your browser’s own services, which may run on the browser maker’s servers: Chrome and Edge send the sound there to turn it into words.';
+
+/** Talk's listening, said on its own when the natural voice speaks the answers instead (lib/voice.ts talkVoiceNote). */
+export const TALK_LISTENS_NOTE = 'Talk listens with your browser’s own service: Chrome and Edge send the sound to their servers to turn it into words.';

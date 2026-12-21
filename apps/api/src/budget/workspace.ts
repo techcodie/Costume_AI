@@ -34,6 +34,7 @@
  */
 import type { OrgTx } from '../org-context.js';
 import { breakdownKeyOf } from '../breakdown/keys.js';
+import type { HeadingCorrection } from '../breakdown/types.js';
 import { CATEGORIES, invoicedOn, lineTotal, planViewWithBreakdown, type Category } from '../routes/budget-plan.js';
 
 export const PRICE_TIERS = ['economy', 'standard', 'premium'] as const;
@@ -154,8 +155,11 @@ export interface WsScene {
   key: string;
   displayNumber: string | null;
   index: number;
+  /** The heading and place as the script has them. */
   slug: string | null;
   location: string | null;
+  /** A person's correction beside them (✎ Edit scene); null when none. */
+  headingCorrection: HeadingCorrection | null;
 }
 
 export interface WsInputs {
@@ -678,7 +682,10 @@ export async function readWorkspace(tx: OrgTx, projectId: string): Promise<Works
       if (lock === null && view.plan.lockedAt !== null) lock = { lockedAt: view.plan.lockedAt, lockedBy: view.plan.lockedBy };
     }
     orphanLines = view.orphanLines.length;
-    scenes = breakdown.map((s) => ({ key: breakdownKeyOf(s), displayNumber: s.displayNumber, index: s.index, slug: s.slug, location: s.location }));
+    scenes = breakdown.map((s) => ({
+      key: breakdownKeyOf(s), displayNumber: s.displayNumber, index: s.index, slug: s.slug, location: s.location,
+      headingCorrection: s.headingCorrection,
+    }));
     const keyByRow = new Map(breakdown.map((s) => [s.id, breakdownKeyOf(s)]));
 
     const specRows = await tx<{ id: string; change_key: string | null; character_name: string | null; label: string | null; garment_id: string | null;

@@ -219,7 +219,9 @@ test('tech packs: a chosen design, assigned and sent; the flow moves forward; th
   await expect(page.getByTestId('tech-packs')).toHaveAttribute('data-hydrated', 'true');
   await expect(page.locator('[data-testid="tech-design"][aria-pressed="true"]')).toHaveCount(1);
   // preview36's head and Request Summary: its rows read what the form holds.
-  await expect(page.getByTestId('tech-head').getByRole('heading', { level: 2 })).toHaveText('Tech Pack Creator');
+  // The head keeps its line; its title repeated the page's head line, so it is left out (named once).
+  await expect(page.getByTestId('tech-head')).toContainText('send a Tech Pack request');
+  await expect(page.getByTestId('tech-head').getByRole('heading')).toHaveCount(0);
   await page.getByTestId('tech-title').fill('Lead greatcoat');
   await page.getByTestId('tech-quantity').fill('2');
   await expect(page.getByTestId('tech-summary-line').locator('dd')).toHaveText(['1', 'Lead greatcoat', '2 pieces', 'Not set']);

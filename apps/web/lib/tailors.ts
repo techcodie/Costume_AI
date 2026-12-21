@@ -1,4 +1,5 @@
 import { NO_NUMBER } from './format';
+import { headingLabel, type HeadingCorrection } from './heading-correction';
 
 /**
  * The Tailor Network on the web: the shapes the API returns, and the few
@@ -202,7 +203,8 @@ export interface Catalogue {
 export interface TailorBreakdown {
   script: { id: string; filename: string | null } | null;
   scriptCount: number;
-  scenes: { key: string; number: string; numberIsPrinted: boolean; slug: string; characterIds: string[] }[];
+  /** `slug` is the script's heading; `headingCorrection` a person's correction beside it (✎ Edit scene). */
+  scenes: { key: string; number: string; numberIsPrinted: boolean; slug: string; headingCorrection?: HeadingCorrection | null; characterIds: string[] }[];
   characters: { id: string; name: string; normalized: string; performer: string | null }[];
   costumes: { changeKey: string; characterId: string | null; characterName: string; label: string;
     sceneKeys: string[]; garments: string[]; described: boolean }[];
@@ -216,11 +218,12 @@ export interface TailorBreakdown {
  * `scriptNumbersScenes` is the WHOLE script's fact: `breakdownNumbersScenes`.
  */
 export function sceneLabel(
-  scene: { number: string; numberIsPrinted: boolean; slug: string },
+  scene: { number: string; numberIsPrinted: boolean; slug: string; headingCorrection?: HeadingCorrection | null },
   scriptNumbersScenes: boolean,
 ): string {
   const number = scene.numberIsPrinted || !scriptNumbersScenes ? scene.number : NO_NUMBER;
-  return `${number} · ${scene.slug}`;
+  // A heading a person corrected says so (`headingLabel`): a label has no room for the mark's words.
+  return `${number} · ${headingLabel(scene)}`;
 }
 
 /** Does the breakdown's script print a number for any scene? Its `scenes` are the whole newest script. */

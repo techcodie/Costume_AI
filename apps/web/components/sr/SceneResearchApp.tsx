@@ -9,12 +9,14 @@
  */
 import { useCallback, useState } from 'react';
 
+import { headingLabel, scriptTimeWords, shownTime } from '../../lib/heading-correction';
 import { unreadFact } from '../../lib/scene-frame';
 import { sceneOrigin, type SceneKey, type SceneResearch } from '../../lib/scene-research';
 import { SR_COLOUR, SR_TABS, type SrTab } from '../../lib/scene-research-content';
 import { DESIGN_MODULE, DESIGN_SUBS, type DesignSub } from '../../lib/design-mapping-content';
 import { DesignModule } from './SrDesign';
 import { SrProvider, useSr } from './SrContext';
+import { FactWithMark } from '../CorrectedMark';
 import { Unset, placeOf } from './SrParts';
 import { Overview } from './SrOverview';
 import { Frameworks } from './SrFrameworks';
@@ -38,7 +40,8 @@ function Rail(): React.ReactElement {
             onClick={() => go(tab, s.key)} onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(tab, s.key); } }}>
             <div className="sr-n">{s.label}</div>
             <div style={{ minWidth: 0 }}>
-              <div className="sr-t"><b>{placeOf(s.slug)}</b></div>
+              {/* The place from the heading the label names: a corrected one says so, as the label above it does. */}
+              <div className="sr-t"><b>{placeOf(headingLabel(s))}</b></div>
               <div className="sr-m">
                 <span className="sr-dot" style={e === undefined ? { boxShadow: `inset 0 0 0 1px ${SR_COLOUR.hollow}` } : { background: e.colour }} />
                 <span className="sr-mono" style={{ fontSize: 10, color: 'var(--sr-mut)' }}>{e?.label ?? 'emotion not set'}</span>
@@ -131,7 +134,7 @@ function Page({ mod, sub, onSub, onLeave }: {
               : <span className="sr-chip" style={{ background: e.colour, color: SR_COLOUR.white }}>{e.label}</span>}
             {it === undefined ? <span className="sr-chip"><Unset what="intent not set" /></span> : <span className="sr-chip">{it}</span>}
             <span className="sr-sp" />
-            <span className="sr-note">{scene.timeOfDay ?? `Time: ${unreadFact({ origin: sceneOrigin(scene.key) })}`}{scene.input.light === null ? '' : ` · ${scene.input.light}`}</span>
+            <span className="sr-note"><FactWithMark shown={shownTime(scene)} script={scriptTimeWords(scene)} empty={`Time: ${unreadFact({ origin: sceneOrigin(scene.key) })}`} testId="sr-time-corrected" />{scene.input.light === null ? '' : ` · ${scene.input.light}`}</span>
           </div>
           {mod === 'design' ? <DesignModule sub={sub} onSub={onSub} onLeave={onLeave} /> : <View />}
         </div>

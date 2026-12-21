@@ -113,6 +113,7 @@ export default async function BreakdownLinkPage({ params }: { params: Promise<{ 
         nav={nav}
         newerHref={null}
         decideAction={`/api/breakdown-links/${encodeURIComponent(token)}/decisions`}
+        pdfHref={`/api/breakdown-links/${encodeURIComponent(token)}/pdf`}
       />
       {/* Always: the route it reports to says whether this browser is the team's. */}
       <ReportLinkOpened action={`/api/breakdown-links/${encodeURIComponent(token)}/opened`} />

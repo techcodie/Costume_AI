@@ -10,7 +10,9 @@
  * read of the mood is shown as the model's.
  */
 import { SR_COLOUR, SR_PIXAR } from '../../lib/scene-research-content';
+import { anyCorrected, scriptTimeWords, shownHeading, shownIntExt, shownTime } from '../../lib/heading-correction';
 import { NO_HEADING, unreadFact } from '../../lib/scene-frame';
+import { CorrectedMark, FactWithMark } from '../CorrectedMark';
 import { sceneOrigin, type DialogueLevel, type EmotionKey, type IntentKey } from '../../lib/scene-research';
 import { useSr } from './SrContext';
 import { ColourField, SceneFrame, SelectField, Swatch, TextField, Unset, dialogueOf, dialogueWords, eighthsText } from './SrParts';
@@ -24,12 +26,19 @@ function ScriptFacts(): React.ReactElement {
   const rule = [...data.vocab.dialogueRule].sort((a, b) => a.minLines - b.minLines);
   return (
     <div className="sr-card" style={{ background: SR_COLOUR.white, marginBottom: 12 }} data-testid="sr-script-facts">
-      <div className="sr-cap" style={{ marginBottom: 6 }}>From the script — as the parser read it</div>
+      <div className="sr-cap" style={{ marginBottom: 6 }}>
+        {anyCorrected([scene]) ? 'From the script — as the parser read it, with a heading corrected by hand marked' : 'From the script — as the parser read it'}
+      </div>
       <div className="sr-grid sr-g3" style={{ gap: 8 }}>
         <div><div className="sr-cap">Scene</div><b data-testid="sr-fact-label">{scene.label}</b></div>
-        <div><div className="sr-cap">INT / EXT</div>{scene.intExt ?? <Unset what={unreadFact({ origin: sceneOrigin(scene.key) })} />}</div>
-        <div><div className="sr-cap">Time</div>{scene.timeOfDay ?? <Unset what={unreadFact({ origin: sceneOrigin(scene.key) })} />}</div>
-        <div style={{ gridColumn: 'span 2' }}><div className="sr-cap">Heading</div>{scene.slug === '' ? <Unset what={NO_HEADING} /> : scene.slug}</div>
+        <div><div className="sr-cap">INT / EXT</div>{shownIntExt(scene).value === null
+          ? <Unset what={unreadFact({ origin: sceneOrigin(scene.key) })} />
+          : <FactWithMark shown={shownIntExt(scene)} empty="" testId="sr-int-ext-corrected" />}</div>
+        <div><div className="sr-cap">Time</div>{shownTime(scene).value === null
+          ? <Unset what={unreadFact({ origin: sceneOrigin(scene.key) })} />
+          : <FactWithMark shown={shownTime(scene)} script={scriptTimeWords(scene)} empty="" testId="sr-fact-time-corrected" />}</div>
+        <div style={{ gridColumn: 'span 2' }}><div className="sr-cap">Heading</div>{shownHeading(scene).value === '' ? <Unset what={NO_HEADING} /> : shownHeading(scene).value}
+          {shownHeading(scene).corrected ? <> <CorrectedMark script={shownHeading(scene).script} full testId="sr-heading-corrected" /></> : null}</div>
         <div><div className="sr-cap">Length</div>{len ?? <Unset what="not measured" />}</div>
       </div>
       <div className="sr-cap" style={{ margin: '10px 0 4px' }}>In the scene</div>

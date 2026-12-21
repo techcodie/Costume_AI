@@ -109,7 +109,7 @@ export function ProfileStrip({
           </span>
           <span className="profile-strip__sep" />
           <span className="profile-strip__meta">
-            {format} · {sceneCount ?? '—'} scenes · {pageCount ?? '—'} pages
+            {format} · {sceneCount ?? '—'} {sceneCount === 1 ? 'scene' : 'scenes'} · {pageCount ?? '—'} {pageCount === 1 ? 'page' : 'pages'}
           </span>
           {noNumbers}
           <button
@@ -142,7 +142,7 @@ export function ProfileStrip({
         </span>
         <span className="profile-strip__sep" />
         <span className="profile-strip__meta">
-          {format} · {sceneCount ?? '—'} scenes · {pageCount ?? '—'} pages
+          {format} · {sceneCount ?? '—'} {sceneCount === 1 ? 'scene' : 'scenes'} · {pageCount ?? '—'} {pageCount === 1 ? 'page' : 'pages'}
         </span>
         {noNumbers}
         {foldable ? (

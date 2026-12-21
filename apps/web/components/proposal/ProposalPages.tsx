@@ -10,6 +10,9 @@
  * DOMParser is the browser's, and a page drawn on the server unrebuilt would
  * be a page drawn unchecked.
  */
+/* Sir's 7 December Send proposal: our glue for his frame and his stored pages, loaded wherever these are drawn. */
+import '../../app/studio-s7-proposal.css';
+
 import { useEffect, useState } from 'react';
 
 import { cleanPage, type PageImage } from '../../lib/proposal-page';

@@ -173,7 +173,9 @@ const READ_ONLY_ALLOWS = ['/v1/billing', '/v1/me', '/v1/auth', '/v1/admin', '/v1
   // Prompt 16: "Export everything" works on a read-only studio (D14), and a closing studio's owner can cancel the closure.
   '/v1/org/export', '/v1/org/closure', '/v1/announcement/dismiss',
   // 0233: withdrawing a director's link makes nothing new; it closes a way into the studio's breakdown.
-  '/v1/breakdown-approvals/:id/links/:linkId/withdraw'];
+  '/v1/breakdown-approvals/:id/links/:linkId/withdraw',
+  // Sir's 20 December point: an answer read aloud is part of asking for help (/v1/ask), and makes nothing in the studio.
+  '/v1/speech'];
 
 export function writeAllowedWhenReadOnly(routeUrl: string): boolean {
   return READ_ONLY_ALLOWS.some((p) => routeUrl === p || routeUrl.startsWith(`${p}/`));

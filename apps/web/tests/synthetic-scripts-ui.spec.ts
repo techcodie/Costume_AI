@@ -519,7 +519,8 @@ async function walkRow(page: Page, context: BrowserContext, row: SyntheticRow): 
   const org = await seedOrg(`syn-${row.id}-${row.ext}`.slice(0, 48));
   await useSession(context, org);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/scene');
+  // The scene's reading view, "Full script & breakdown" (sir's ss-14), is the panel this walk reads.
+  await page.goto('/scene?view=script');
   await expect(page.getByTestId('scene-studio')).toHaveAttribute('data-hydrated', 'true', { timeout: 30_000 });
   await expect(page.getByTestId('empty'), 'a fresh production starts empty').toBeVisible();
 
@@ -593,7 +594,7 @@ async function walkRow(page: Page, context: BrowserContext, row: SyntheticRow): 
       w.where = `@${width}px refused`;
       if (width !== 1440) {
         await page.setViewportSize({ width, height: width < 700 ? 844 : 900 });
-        await page.goto('/scene');
+        await page.goto('/scene?view=script');
         const again = await uploadThroughPicker(page, row.file, truth?.password ?? null);
         expect(again.posts[again.posts.length - 1]?.status, `@${width}px: the same file is refused the same way`).toBe(final.status);
         await expect(page.getByTestId('parse-error')).toHaveAttribute('data-code', code);
@@ -646,7 +647,7 @@ async function walkRow(page: Page, context: BrowserContext, row: SyntheticRow): 
     w.where = `@${width}px ${how}`;
     if (!afterUpload) {
       await page.setViewportSize({ width, height: width < 700 ? 844 : 900 });
-      await page.goto(`/scene?script=${encodeURIComponent(scriptId)}`);
+      await page.goto(`/scene?script=${encodeURIComponent(scriptId)}&view=script`);
       await expectBreakdown(page, 60_000);
     }
     if (width === 1440) {
@@ -656,7 +657,8 @@ async function walkRow(page: Page, context: BrowserContext, row: SyntheticRow): 
     }
 
     // The count, in every place the page says it.
-    await expect(page.getByTestId('scene-count'), `${w.where}: the sheet's count`).toHaveText(`${parser} scenes`);
+    const scenesWord = parser === 1 ? 'scene' : 'scenes';
+    await expect(page.getByTestId('scene-count'), `${w.where}: the sheet's count`).toHaveText(`${parser} ${scenesWord}`);
     await expect(page.getByTestId('scene-count-added')).toHaveCount(0);
     if (parser === 0) {
       // No scene, no strip: the sheet says so in its own panel instead (SceneStudio's `no-scenes`).
@@ -665,7 +667,7 @@ async function walkRow(page: Page, context: BrowserContext, row: SyntheticRow): 
     } else {
       await expect(page.getByTestId('scene-strip'), `${w.where}: the strip's total`).toHaveAttribute('data-total', String(parser));
     }
-    await expect(page.getByTestId('profile-strip'), `${w.where}: the format strip's count`).toContainText(`· ${parser} scenes ·`);
+    await expect(page.getByTestId('profile-strip'), `${w.where}: the format strip's count`).toContainText(`· ${parser} ${scenesWord} ·`);
     const stats = page.locator(`[data-testid="ss-stats"][data-script=${JSON.stringify(scriptId)}][data-state="read"]`);
     await expect(stats, `${w.where}: the head's figures are this draft's`).toBeAttached();
     // The head counts the scenes there are to shoot, so an OMITTED placeholder is not one of them

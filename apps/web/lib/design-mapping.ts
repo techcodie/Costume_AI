@@ -8,6 +8,7 @@
  * ("isolation") has no counterpart, so it picks nothing either. Ties go to the earlier scene.
  */
 import { DESIGN_RAY_COLOURS, type Genre, type GenreSegment } from './design-mapping-content';
+import { headingLabel } from './heading-correction';
 import { barLabel, type DesignData, type Hex, type MapCentre, type MapRay, type SceneResearch, type SrCostume, type SrScene } from './scene-research';
 
 /** His genre's segments, each with this production's name, note, share and colour where it rewrote them. */
@@ -128,7 +129,8 @@ export function mapDraft(centre: MapCentre, data: SceneResearch): Omit<MapRay, '
   return [
     ray(0, emo === undefined ? 'Mood' : `Mood: ${emo.label}`, uniq([emo?.colour, inp.setColour]),
       intent ?? (emo === undefined ? 'No emotion is set on the scene sheet yet.' : 'No intent is set on the scene sheet yet.'), 2),
-    ray(1, 'Location', uniq([inp.setColour]), [sc.slug, inp.light].filter((x) => x !== null && x !== '').join(' · '), 3),
+    // A corrected heading says so (`headingLabel`): a ray's text has no room for the mark.
+    ray(1, 'Location', uniq([inp.setColour]), [headingLabel(sc), inp.light].filter((x) => x !== null && x !== '').join(' · '), 3),
     ray(2, 'Light', [], `${inp.light === null || inp.light === '' ? 'No light is set on the scene sheet yet' : inp.light}. In low light separate by value, not hue.`, 2),
     ray(3, 'Costume jobs', worn, jobs.length > 0 ? `${jobs.map((j) => j.title).join('; ')}.` : 'No garment jobs are worked out for this scene yet.', 3),
   ];
@@ -156,7 +158,7 @@ export function mapCentreView(centre: MapCentre, data: SceneResearch, current: S
   const n = barLabel(sc);
   const worn = sc.looks.map((l) => data.costumes.find((c) => c.id === l.costumeId)?.attrs);
   return {
-    name: n === '' ? 'SCENE' : `SCENE ${n}`, sub: sc.slug, colour: sc.input.setColour, skin: null,
+    name: n === '' ? 'SCENE' : `SCENE ${n}`, sub: headingLabel(sc), colour: sc.input.setColour, skin: null,
     ring: uniq([sc.input.setColour, ...worn.flatMap((a) => [a?.colour, a?.accent])]).slice(0, 10),
   };
 }

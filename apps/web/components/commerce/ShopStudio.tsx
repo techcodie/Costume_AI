@@ -343,7 +343,7 @@ function Maker({ p, t, onShare }: { p: ShopProduct; t: CardPartTools; onShare: (
   return (
     <div className="sv-sc-br">
       <div className="sv-sc-bi">
-        <b data-part="seller">{p.brand}</b><span className="sv-sc-ty" data-part="stype">{p.channel === 'instagram' ? 'Instagram seller' : p.brandType}</span>
+        <b data-part="seller" title={p.brand}>{p.brand}</b><span className="sv-sc-ty" data-part="stype">{p.channel === 'instagram' ? 'Instagram seller' : p.brandType}</span>
         <div className="sv-sc-lk">
           {p.city === null ? null : <a href={mapsUrl(p.brand, p.city)} target="_blank" rel="noopener noreferrer" title="Open location in Google Maps" onClick={(e) => e.stopPropagation()} data-part="city">{t.icon('city', <PinMark />)}{p.city}</a>}
           {p.instagram === null ? null : <a href={instagramUrl(p.instagram)} target="_blank" rel="noopener noreferrer" title="Open Instagram page" onClick={(e) => e.stopPropagation()} data-part="handle">{t.icon('handle', <InstagramMark id={`sig-${p.id}`} />)}@{p.instagram}</a>}

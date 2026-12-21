@@ -22,7 +22,7 @@
  * it (studio-pc-app.css); the WhatsApp button sits above that.
  */
 import { hue } from '../../lib/pc';
-import { cardFigures, phoneLine, whatsappHref } from '../../lib/pc-card';
+import { STANDING_WORD, cardFigures, phoneLine, whatsappHref } from '../../lib/pc-card';
 import { CardLink } from './PcSwitch';
 import { hrefFor } from '../../lib/entities';
 
@@ -35,10 +35,8 @@ export interface PcCharacter {
 /** The budget plan's figures for one character, from GET /v1/budget/workspaces. */
 export interface PcPlan { plannedMinor: number; costumes: number; unpriced: number; standing: string }
 
-const STANDING: Record<string, string> = { principal: 'Lead', supporting: 'Supporting', incidental: 'Incidental', group: 'Added by hand' };
-
 export function standingLabel(plan: PcPlan | null | undefined): string | null {
-  return plan === null || plan === undefined ? null : STANDING[plan.standing] ?? null;
+  return plan === null || plan === undefined ? null : STANDING_WORD[plan.standing] ?? null;
 }
 
 export function Avatar({ name, photoUrl, large = false }: { name: string; photoUrl: string | null; large?: boolean }): React.ReactElement {

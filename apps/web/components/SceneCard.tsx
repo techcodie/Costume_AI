@@ -27,9 +27,11 @@
 import type { Scene } from '../lib/api';
 import { SCENE_KIND_LABEL, formatPages, splitCast } from '../lib/format';
 import {
-  NO_HEADING, approveRefusal, bandName, castCircles, chipLead, frameChip, frameLabel, frameTone, lengthText, readLines,
-  scriptOf, spokenLabel, type FrameLabel,
+  NO_HEADING, approveRefusal, bandName, castCircles, chipCorrection, chipLead, frameChip, frameLabel, frameTone, lengthText,
+  readLines, scriptOf, spokenLabel, type FrameLabel,
 } from '../lib/scene-frame';
+import { shownHeading, shownTime, withCorrectedText } from '../lib/heading-correction';
+import { CorrectedMark } from './CorrectedMark';
 
 /**
  * Names a caption can always show in full: two rows of names. Past that it
@@ -85,8 +87,11 @@ export function SceneCard({
   const cast = castCircles(scene);
   const kind = SCENE_KIND_LABEL[scene.sceneKind];
   const chip = frameChip(scene);
+  /* A person's correction to the heading, where there is one — marked wherever it is drawn. */
+  const chipFix = chipCorrection(scene);
+  const shown = shownHeading(scene);
   const read = readLines(scene.bodyElements);
-  const heading = scene.slug.trim() === '' ? null : scene.slug;
+  const heading = shown.value.trim() === '' ? null : shown.value;
   /* What the band button is called: the caption's label and heading, then
      whatever the band shows that the heading does not say — the name replaces
      the band's contents, so a screen reader hears what the eye reads. */
@@ -110,6 +115,7 @@ export function SceneCard({
                   {chip.inherited ? <span className="scene-card__inherited" title="Carried from the previous scene"> ↩</span> : null}
                 </span>
               ) : null}
+              {chipFix !== null ? <> <CorrectedMark script={chipFix.script} testId="frame-chip-corrected" /></> : null}
             </span>
           ) : null}
           {/* ADDED SCENES ARE NOT THE SCRIPT. A person's invented scene and a
@@ -194,7 +200,8 @@ export function SceneCard({
       data-approved={scene.approvedAt === null ? 'false' : 'true'}
       /* The heading's time of day as the parser resolved it, and the tone it gives the band. */
       data-tod={(scene.timeOfDay ?? '').toLowerCase()}
-      data-tone={frameTone(scene.timeOfDay)}
+      data-tone={frameTone(shownTime(scene).value)}
+      data-corrected={shown.corrected ? 'true' : 'false'}
       data-int-ext={(scene.intExt ?? '').toLowerCase()}
       {...(merge === undefined ? {} : {
         'data-checked': merge.checked ? 'true' : 'false',
@@ -231,11 +238,12 @@ export function SceneCard({
         <h3
           className="scene-card__slug"
           data-testid="scene-slug"
-          title={heading ?? undefined}
+          title={heading === null ? undefined : withCorrectedText(shown)}
           data-script={scriptOf(scene.slug) ?? undefined}
         >
           {heading ?? <span className="scene-frame__missing">{NO_HEADING}</span>}
         </h3>
+        {shown.corrected ? <CorrectedMark script={shown.script} testId="scene-slug-corrected" /> : null}
 
         <dl className="scene-card__facts">
           {pages !== null ? (

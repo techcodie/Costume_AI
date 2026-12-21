@@ -13,6 +13,10 @@ import { CostumeWorkspace } from '../../components/CostumeWorkspace';
 import { DraftNav } from '../../components/DraftNav';
 import { SceneStudioTabs } from '../../components/SceneStudioTabs';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
+import type { CastMember } from '../../components/CastPage';
+import type { ProductionSummary, Session } from '../../lib/api';
+import { productionFactsFrom, type ProductionFacts } from '../../lib/production-numbers';
+import { sizeRows, type SizeRow } from '../../lib/quick-size';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,6 +54,32 @@ async function currentDraft(wanted: string | undefined): Promise<{
   }
 }
 
+/**
+ * SIR'S PRODUCTION NUMBERS AND SIZES, read here and cut down to a few figures.
+ * Each read may fail on its own, and a failed one is null — said as unknown on
+ * the page, never as zero.
+ */
+async function figures(session: Session, scriptId: string): Promise<{
+  production: ProductionFacts | null; sizes: SizeRow[] | null;
+}> {
+  const q = `projectId=${session.projectId}`;
+  const [summary, cast, measured] = await Promise.all([
+    apiFetch<{ summary: ProductionSummary }>(session, `/v1/scripts/${scriptId}/summary?${q}`).catch(() => null),
+    apiFetch<{ cast: CastMember[] }>(session, `/v1/scripts/${scriptId}/cast?${q}`).catch(() => null),
+    /* `production`, not `projectId`: see routes/size-universe.ts. */
+    apiFetch<{ characters: { id: string; measured: boolean; chestCm: number | null }[] }>(
+      session, `/v1/size-universe/cast?production=${session.projectId}`,
+    ).catch(() => null),
+  ]);
+  return {
+    production: summary !== null && summary.ok && summary.body.summary !== undefined
+      ? productionFactsFrom(summary.body.summary) : null,
+    sizes: cast !== null && cast.ok && measured !== null && measured.ok
+      && Array.isArray(cast.body.cast) && Array.isArray(measured.body.characters)
+      ? sizeRows(cast.body.cast, measured.body.characters) : null,
+  };
+}
+
 export default async function Costume(
   { searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> },
 ): Promise<React.ReactElement> {
@@ -57,6 +87,7 @@ export default async function Costume(
   const params = await searchParams;
   const wanted = typeof params['script'] === 'string' ? params['script'] : undefined;
   const { id, filename, unreachable, drafts } = await currentDraft(wanted);
+  const numbers = session === null || id === null || unreachable ? null : await figures(session, id);
 
   return (
     <PageShell
@@ -80,7 +111,13 @@ export default async function Costume(
           the script, so the picker shows only when there is a draft to switch to. */}
       {drafts.length > 1 ? <DraftNav drafts={drafts as never} currentId={id} /> : null}
 
-      {session !== null && !unreachable ? <CostumeWorkspace scriptId={id} /> : null}
+      {session !== null && !unreachable ? (
+        <CostumeWorkspace
+          scriptId={id}
+          production={numbers === null ? undefined : numbers.production}
+          sizes={numbers === null ? undefined : numbers.sizes}
+        />
+      ) : null}
     </PageShell>
   );
 }

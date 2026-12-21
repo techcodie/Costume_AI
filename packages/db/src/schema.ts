@@ -9619,8 +9619,9 @@ export const referenceOnlyPictures = pgTable('reference_only_pictures', {
 
 /**
  * 0234 · a picture generated from a mood board's notes: the `image_generations` receipt (model, prompt, tokens, cost),
- * the board it was drawn for, its framing, and the notes it was built from by identity. Append-only for the app; its
- * bytes are marked reference-only by trigger. `moodboard_images` stays human-only.
+ * the board it was drawn for, its framing, and the notes it was built from by identity — and (0239) which of them a
+ * person changed before drawing. Append-only for the app; its bytes are marked reference-only by trigger.
+ * `moodboard_images` stays human-only.
  */
 export const moodboardGenerations = pgTable('moodboard_generations', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -9632,6 +9633,8 @@ export const moodboardGenerations = pgTable('moodboard_generations', {
   notesUsed: jsonb('notes_used').notNull(),
   notesOmitted: integer('notes_omitted').notNull(),
   notesRepeated: integer('notes_repeated').notNull(),
+  /** 0239 · the notes a person changed before this picture was drawn, by identity, as `notesUsed` names them. */
+  pointsChanged: jsonb('points_changed').notNull().default(sql`'[]'::jsonb`),
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
   createdAt,
 }, (t) => [
@@ -9642,6 +9645,10 @@ export const moodboardGenerations = pgTable('moodboard_generations', {
   check('moodboard_generations_notes_used_listed',
     sql`case when jsonb_typeof(${t.notesUsed}) = 'array' then jsonb_array_length(${t.notesUsed}) > 0 else false end`),
   check('moodboard_generations_counts_valid', sql`${t.notesOmitted} >= 0 and ${t.notesRepeated} >= 0`),
+  check('moodboard_generations_points_changed_used', sql`case when ${t.pointsChanged} is not null and jsonb_typeof(${t.pointsChanged}) = 'array'
+    then not jsonb_path_exists(${t.pointsChanged}, '$[*] ? (@.type() != "object" || !(exists(@.pictureId)) || !(exists(@.source)) || !(exists(@.sourceId)))')
+      and ${t.notesUsed} @> ${t.pointsChanged}
+    else false end`),
 ]);
 
 /** 0227 · the consent form: once per person and studio, per version of its words. Never edited or deleted by the app. */

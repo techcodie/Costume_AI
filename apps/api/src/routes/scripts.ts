@@ -28,7 +28,11 @@ import {
 } from '../images/provider.js';
 import { pictureType } from '../images/picture-type.js';
 import { swatchPng } from '../images/swatch.js';
-import { pathForGarment, pathForPlate, withoutColour } from '../images/render-path.js';
+import { pathForGarment, pathForPlate, withoutColour, type PathDecision } from '../images/render-path.js';
+import {
+  GARMENT_POINT_MAX, garmentPrompt, GarmentPointsRefused, readGarmentPointEdits,
+  type GarmentPointKey, type GarmentPromptInput,
+} from '../images/garment-points.js';
 import { findGarment, garmentsOf, promptSubject } from '../images/garments.js';
 import { deleteState, StateNameRejected, statesFor, writeState } from '../images/states-store.js';
 import { isStale, reparseScript, PARSER_VERSION } from '../reparse.js';
@@ -43,6 +47,10 @@ import { appendOperation, readLog } from '../breakdown/store.js';
 import { breakdownKeyOf, loadBreakdown, sceneColumns, toScene, type SceneRow } from '../scene-dto.js';
 import { breakdownExport } from '../breakdown/export-view.js';
 import { storyDayState } from '../breakdown/story-day.js';
+import {
+  correctionFields, readHeadingRequest, scriptHeadingValues, storedFields,
+} from '../breakdown/heading-correction.js';
+import { orphanedOperations } from '../breakdown/orphans.js';
 import { continuityQuestions } from '../budget/continuity.js';
 import { deriveCostumes } from '../budget/costumes.js';
 import { userBoundaries } from '../budget/service.js';
@@ -149,6 +157,51 @@ async function changeAnchor(
   const boundaries = await userBoundaries(tx, scriptId, breakdown.scenes, log);
   const span = deriveCostumes(breakdown.scenes, boundaries).find((c) => c.id === costumeKey);
   return span?.changeKey ?? null;
+}
+
+/**
+ * WHAT `promptFor` IS CALLED WITH FOR ONE GARMENT, read one way for both callers: the garment's chosen attributes
+ * under the costume's change, the project's palette, and the swatch-or-word decision the quote uses. Reads only.
+ *
+ * The draw route calls it after any proposal has been stored; the points preview calls it without one. So the points
+ * a person reads (0239) are the prompt's own points — and `proposesFirst` says when the draw will propose a choice
+ * first, which then arrives as one more point.
+ */
+async function garmentInputFor(tx: OrgTx, args: {
+  scriptId: string; projectId: string; anchor: string | null;
+  /** The unit drawn (`promptSubject`). */
+  item: string;
+  /** The entry as stored: what a choice row is keyed on. */
+  label: string;
+  state: string | null;
+}): Promise<{ input: GarmentPromptInput; decision: PathDecision; proposesFirst: boolean }> {
+  const choices = args.anchor === null ? null : await choicesFor(tx, { scriptId: args.scriptId, changeKey: args.anchor });
+  const chosen = choices?.get(aggregationKey(args.item))?.chosen ?? [];
+  const palette = await paletteFor(tx, { projectId: args.projectId });
+  // NO PALETTE IS A REAL STATE: every colour then resolves through the representative table.
+  const storedHex = (word: string): string | null =>
+    palette?.colours.find((c) => c.word.toLowerCase() === word.trim().toLowerCase())?.hex ?? null;
+  // READ, NEVER WRITTEN: nothing here turns `specified` into a choice row.
+  const decision = pathForGarment({ chosen, specified: specifiedAttributes(args.item), storedHex });
+  return {
+    input: {
+      item: args.item,
+      // On the swatch path a CHOSEN colour is carried by the picture, so it comes out of the words (see the route).
+      chosen: decision.path === 'swatch' && decision.colourFrom === 'chosen' ? withoutColour(chosen) : chosen,
+      fromSwatch: decision.path === 'swatch',
+      state: args.state,
+    },
+    decision,
+    proposesFirst: choices !== null && !choices.has(aggregationKey(args.label)),
+  };
+}
+
+/** A refused set of garment points, as the answer carries it: 409 when the garment's record moved under them. */
+function garmentPointsRefusal(error: GarmentPointsRefused): { status: 400 | 409; body: { error: string; message: string; point?: string } } {
+  return {
+    status: error.code === 'point_not_on_garment' ? 409 : 400,
+    body: { error: error.code, message: error.message, ...(error.key === null ? {} : { point: error.key }) },
+  };
 }
 
 /**
@@ -863,7 +916,8 @@ export function registerScripts(
      * Comparing against the raw string would 400 a garment that is on screen.
      */
     const promptGarments = garmentsOf(look?.items);
-    if (look === undefined || findGarment(promptGarments, query.item) === null) {
+    const promptGarment = findGarment(promptGarments, query.item);
+    if (look === undefined || promptGarment === null) {
       return reply.code(400).send({ error: 'no such garment in this costume' });
     }
 
@@ -883,11 +937,32 @@ export function registerScripts(
     const previewState = typeof query.stateName === 'string' && query.stateName.trim() !== ''
       ? query.stateName.trim().toLowerCase()
       : null;
+    /*
+     * ── THE POINTS (0239), READ AS THE DRAW READS THEM ──
+     *
+     * The garment's chosen attributes, the palette and the swatch decision, through the same helper the draw uses,
+     * so each point is what the prompt will say. This used to pass no chosen attributes at all, so a garment with a
+     * choice opened on a prompt without it. Still free: no proposal runs here — `proposesFirst` says one will.
+     */
+    const subject = promptGarment.unit ?? query.item;
+    // `projectId` is the script's own: resolveScriptInProject found the script in it, above.
+    const { input, proposesFirst } = await garmentInputFor(tx, {
+      scriptId, projectId,
+      anchor: await changeAnchor(tx, scriptId, query.costumeKey),
+      item: subject, label: promptGarment.label, state: previewState,
+    });
+    const built = garmentPrompt(input);
     return {
       item: query.item,
       stateName: previewState,
-      prompt: promptFor(query.item, [], false, previewState),
+      prompt: built.prompt,
       maxLength: 4000,
+      points: built.points.map((p) => ({ key: p.key, label: p.label, suggested: p.suggested })),
+      pointMax: GARMENT_POINT_MAX,
+      /** The colour is carried by an attached colour swatch, not named in the words. */
+      swatch: input.fromSwatch,
+      /** Drawing will first propose what the script does not say, which then arrives as one more point. */
+      proposesFirst,
     };
   }));
 
@@ -923,7 +998,7 @@ export function registerScripts(
 
     const body = (request.body ?? {}) as {
       costumeKey?: unknown; item?: unknown; prompt?: unknown; scope?: unknown;
-      stateName?: unknown;
+      stateName?: unknown; points?: unknown;
     };
     if (typeof body.costumeKey !== 'string' || body.costumeKey.trim() === '') {
       return reply.code(400).send({ error: 'costumeKey is required' });
@@ -999,6 +1074,36 @@ export function registerScripts(
         error: 'prompt too long',
         detail: `A prompt may be at most ${PROMPT_MAX} characters; this one is `
           + `${edited.length}. The generated prompt is about 440.`,
+      });
+    }
+
+    /*
+     * ── POINTS A PERSON CHANGED (sir, 20 December; 0239) ──
+     *
+     * Not free text: a person's words for some of the prompt's points (garment, script, chosen, state), put inside
+     * the same template by `garmentPrompt`, so the framing and the exclusions cannot be removed. Their shape is
+     * checked here, before anything is read or spent; that this garment has each point, before any proposal runs.
+     * The money path below is unchanged by them, as it is by an edited prompt.
+     */
+    let pointEdits: Partial<Record<GarmentPointKey, string>>;
+    try {
+      pointEdits = readGarmentPointEdits(body.points);
+    } catch (error) {
+      if (!(error instanceof GarmentPointsRefused)) throw error;
+      const refused = garmentPointsRefusal(error);
+      return reply.code(refused.status).send(refused.body);
+    }
+    const pointsSent = Object.keys(pointEdits).length > 0;
+    if (pointsSent && edited !== null) {
+      return reply.code(400).send({
+        error: 'points and a prompt',
+        message: 'Send changed points or a whole prompt, not both.',
+      });
+    }
+    if (pointsSent && scope === 'costume') {
+      return reply.code(400).send({
+        error: 'a costume plate has no points',
+        message: 'Points belong to one garment\'s picture. Send scope garment with the item.',
       });
     }
 
@@ -1210,6 +1315,24 @@ export function registerScripts(
       }))
       .filter((g) => !existingChoices.has(g.key));
 
+    /*
+     * A CHANGED POINT THIS GARMENT DOES NOT HAVE IS REFUSED BEFORE THE PROPOSAL SPENDS. The script point exists only
+     * where the item's own words name an attribute, the condition point only on a state picture, and the chosen
+     * point only where a choice row already exists — with none, the draw would propose one, so nobody was shown it.
+     */
+    if (scope === 'garment' && pointsSent) {
+      const early = findGarment(garments, typeof body.item === 'string' ? body.item : '');
+      const earlyItem = early === null ? '' : promptSubject(early);
+      const missing: GarmentPointKey | null = pointEdits.script !== undefined && specifiedAttributes(earlyItem).length === 0 ? 'script'
+        : pointEdits.state !== undefined && wantedState === null ? 'state'
+          : pointEdits.chosen !== undefined && wantChoice.length > 0 ? 'chosen' : null;
+      if (missing !== null) {
+        const refused = garmentPointsRefusal(new GarmentPointsRefused('point_not_on_garment',
+          'This garment’s details changed since its points were read. Open the points again to see them as they are now.', missing));
+        return reply.code(refused.status).send(refused.body);
+      }
+    }
+
     let proposal: Awaited<ReturnType<typeof proposeChoices>> | null = null;
     if (wantChoice.length > 0) {
       // No-op once seeded. Here rather than at org creation so an org made
@@ -1265,16 +1388,12 @@ export function registerScripts(
      * single colour to attach, and nothing afterwards could say which garment
      * a swatch was meant for.
      */
-    const palette = await paletteFor(tx, { projectId: script.project_id });
     /*
      * NO PALETTE IS A REAL STATE, not an error. A project that has not set one
      * still generates images; every colour then resolves through the
-     * representative table instead of through a designer's stored hex.
+     * representative table instead of through a designer's stored hex. Read in
+     * `garmentInputFor`, which the points preview reads through too.
      */
-    const storedHex = (word: string): string | null =>
-      palette?.colours.find(
-        (c) => c.word.toLowerCase() === word.trim().toLowerCase(),
-      )?.hex ?? null;
 
     /*
      * ── THE SUBJECT OF THE PROMPT IS THE UNIT ──
@@ -1295,14 +1414,11 @@ export function registerScripts(
       });
     }
     const item = chosenGarment === null ? asked : promptSubject(chosenGarment);
-    const decision = scope === 'costume'
-      ? pathForPlate()
-      : pathForGarment({
-        chosen: chosenFor(item),
-        // READ, NEVER WRITTEN. Nothing below turns this into a choice row.
-        specified: specifiedAttributes(item),
-        storedHex,
-      });
+    const garmentInput = scope === 'costume' ? null : await garmentInputFor(tx, {
+      scriptId, projectId: script.project_id, anchor: imageAnchor, item,
+      label: chosenGarment?.label ?? asked, state: wantedState,
+    });
+    const decision = garmentInput === null ? pathForPlate() : garmentInput.decision;
 
     /*
      * ON THE SWATCH PATH THE COLOUR COMES OUT OF THE TEXT.
@@ -1326,29 +1442,34 @@ export function registerScripts(
      * the swatch is drawn from the representative for that exact word. The
      * text and the image cannot disagree when one is derived from the other.
      */
-    const prompt = edited ?? (scope === 'costume'
-      ? wholeCostumePromptFor(garments.map((g) => ({
-        // ASKED FOR BY UNIT, chosen-for by ENTRY. The plate orders things that
-        // can be drawn; the choices belong to the record they came from.
-        item: promptSubject(g), layer: g.layer, chosen: chosenFor(g.label),
-      })))
-      : promptFor(
-        item,
-        decision.path === 'swatch' && decision.colourFrom === 'chosen'
-          ? withoutColour(chosenFor(item))
-          : chosenFor(item),
-        decision.path === 'swatch',
-        /*
-         * THE STATE, AND THE SWATCH IS UNAFFECTED BY IT.
-         *
-         * A bloodied navy coat is still navy. `chosen` belongs to the garment
-         * record and is shared across every state — which is why 0042
-         * deliberately left `garment_choices` alone — so the colour path is
-         * decided by the same call the quote uses, with or without a state.
-         */
-        wantedState,
-      ));
-    const promptSource = edited === null ? 'generated' : 'user_edited';
+    /*
+     * THE GARMENT'S PROMPT, FROM ITS POINTS AS THEY STAND (0239): `promptFor`
+     * with the input above — the state included, and the swatch unaffected by
+     * it: a bloodied navy coat is still navy, `chosen` belongs to the garment
+     * record and is shared across every state (0042), so the colour path is
+     * decided by the same call the quote uses — and a person's words for any
+     * point. With none it is `promptFor`'s own text, byte for byte.
+     */
+    let pointsChanged: GarmentPointKey[] = [];
+    let garmentText: string | null = null;
+    if (garmentInput !== null && edited === null) {
+      try {
+        const built = garmentPrompt(garmentInput.input, pointEdits);
+        garmentText = built.prompt;
+        pointsChanged = built.changed;
+      } catch (error) {
+        if (!(error instanceof GarmentPointsRefused)) throw error;
+        const refused = garmentPointsRefusal(error);
+        return reply.code(refused.status).send(refused.body);
+      }
+    }
+    const prompt = edited ?? garmentText ?? wholeCostumePromptFor(garments.map((g) => ({
+      // ASKED FOR BY UNIT, chosen-for by ENTRY. The plate orders things that
+      // can be drawn; the choices belong to the record they came from.
+      item: promptSubject(g), layer: g.layer, chosen: chosenFor(g.label),
+    })));
+    // A changed point is an edit by a person, as a typed prompt is; the record says which (costume_images.points_changed).
+    const promptSource = edited === null && pointsChanged.length === 0 ? 'generated' : 'user_edited';
 
     /*
      * THE SWATCH IS DRAWN HERE, FROM THE STORED WORD, AT REQUEST TIME.
@@ -1424,7 +1545,7 @@ export function registerScripts(
         org_id, project_id, script_id, costume_key, item, storage_key,
         width, height, provider, model, prompt, prompt_source, scope, garment_count, garments,
         input_tokens, output_tokens, cost_usd, created_by,
-        render_path, swatch_hex, swatch_source, state_name
+        render_path, swatch_hex, swatch_source, state_name, points_changed
       ) values (
         ${membership.orgId}::uuid, ${script.project_id}::uuid, ${scriptId}::uuid,
         ${body.costumeKey}, ${scope === 'costume' ? null : (body.item as string)}, ${storageKey},
@@ -1433,7 +1554,7 @@ export function registerScripts(
         ${image.inputTokens}, ${image.outputTokens}, ${image.costUsd},
         ${membership.userId}::uuid,
         ${swatch === null ? 'word' : 'swatch'}, ${swatch === null ? null : decision.hex},
-        ${swatch === null ? null : decision.hexFrom}, ${wantedState}
+        ${swatch === null ? null : decision.hexFrom}, ${wantedState}, ${tx.array(pointsChanged)}::text[]
       ) returning id, to_json(created_at)#>>'{}' as created_at`;
 
     return reply.code(201).send({
@@ -1468,6 +1589,9 @@ export function registerScripts(
        * sentence is only checkable if the request is shown beside the result.
        */
       prompt,
+      promptSource,
+      /** Which of the prompt's points a person changed (0239), in the prompt's order. */
+      pointsChanged,
       costUsd: image.costUsd,
       createdAt: row?.created_at ?? null,
     });
@@ -2084,11 +2208,11 @@ export function registerScripts(
       prompt_source: string; scope: string; garment_count: number | null;
       garments: string[] | null;
       render_path: string | null; swatch_hex: string | null;
-      state_name: string | null;
+      state_name: string | null; points_changed: string[];
       cost_usd: string | null; created_at: string;
     }[]>`
       select id, costume_key, item, prompt, prompt_source, scope, garment_count, garments,
-             render_path, swatch_hex, state_name,
+             render_path, swatch_hex, state_name, points_changed,
              cost_usd::text,
              to_json(created_at)#>>'{}' as created_at
       from costume_images where script_id = ${scriptId}::uuid
@@ -2115,6 +2239,8 @@ export function registerScripts(
          * leaving a user to infer it from a picture that does not match.
          */
         promptSource: r.prompt_source,
+        /** Which of the prompt's points a person changed before drawing (0239); empty for none. */
+        pointsChanged: r.points_changed,
         scope: r.scope,
         /**
          * HOW MANY GARMENTS THE PLATE WAS ASKED FOR. Null on a garment image.
@@ -2533,6 +2659,42 @@ export function registerScripts(
     const breakdown = await loadBreakdown(tx, scriptId);
     const log = await readLog(tx, scriptId);
     return { scriptId, ...storyDayState(breakdown.scenes, log) };
+  }));
+
+  /**
+   * GET /v1/scripts/:id/heading-corrections -> the corrections that do NOT resolve.
+   *
+   * A heading correction names its scene by derived key. A re-parse that
+   * rewrote the scene, or a merge that folded it into another, leaves the entry
+   * in the log pointing at nothing — and the replay skips it, as it must: a
+   * correction is never moved onto a scene somebody did not correct. This is
+   * where that skip is SHOWN rather than silent. Same collector and same
+   * resolver as the replay, so an entry is either drawn on its scene or listed
+   * here, never neither.
+   *
+   * Resolved corrections are not repeated here: they ride on each scene as
+   * `headingCorrection`, the one place a screen reads them from.
+   */
+  app.get('/v1/scripts/:id/heading-corrections', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const projectId = requireProjectId(request);
+    if (projectId === null) {
+      return reply.code(400).send({ error: 'projectId query parameter is required and must be a uuid' });
+    }
+    if ((await resolveScriptInProject(tx, scriptId, projectId)) === null) {
+      return reply.code(404).send({ error: 'script not found' });
+    }
+    const breakdown = await loadBreakdown(tx, scriptId);
+    const bySeq = new Map(breakdown.log.map((o) => [o.seq, o]));
+    const unresolved = orphanedOperations(breakdown.log, breakdown.scenes)
+      .filter((o) => o.kind === 'correct_heading')
+      .map((o) => {
+        const entry = bySeq.get(o.seq);
+        const fields = entry !== undefined && entry.body.kind === 'correct_heading' ? storedFields(entry.body) : {};
+        return { ...o, fields };
+      });
+    return { scriptId, unresolved };
   }));
 
   /**
@@ -3150,6 +3312,69 @@ export function registerScripts(
         throw new Error(`story-day target vanished between findIndex and read: ${sceneId}`);
       }
       body = { kind: input.kind, sceneKey: breakdownKeyOf(target) };
+    } else if (input.kind === 'correct_heading') {
+      /*
+       * A PERSON'S CORRECTION TO A SCENE'S HEADING FACTS: INT/EXT, place, time.
+       *
+       * Logged beside the parse, never written over it — see
+       * `CorrectHeadingOperation`. The request carries the WHOLE heading the
+       * person wants (the form sends all three boxes); only the fields that
+       * differ from the script are stored, each with the script's value, so
+       * the entry says what it overruled.
+       *
+       * Addressed by DERIVED key, translated here from the id on screen, like
+       * story day — and migration 0241 refuses anything else.
+       */
+      const { sceneId } = input as { sceneId?: unknown };
+      if (typeof sceneId !== 'string') {
+        return reply.code(400).send({ error: 'sceneId is required', message: 'Say which scene to correct.' });
+      }
+      const target = current.scenes.find((s) => s.id === sceneId);
+      if (target === undefined) {
+        return reply.code(400).send({
+          error: 'scene not in this breakdown',
+          message: 'That scene is not in this breakdown any more. Reload the page and try again.',
+          detail: sceneId,
+        });
+      }
+      if (target.origin === 'added') {
+        return reply.code(409).send({
+          error: 'not_in_script',
+          message:
+            'This scene was added by hand and is not in the script, so there is no script heading to '
+            + 'correct. Undo the add and add it again with the heading you want.',
+        });
+      }
+      if (target.omitted) {
+        return reply.code(409).send({
+          error: 'scene_omitted',
+          message: 'An omitted scene keeps only its number for the schedule. It has no heading to correct.',
+        });
+      }
+      const script = scriptHeadingValues(target);
+      const read = readHeadingRequest(input as { intExt?: unknown; location?: unknown; timeOfDay?: unknown }, script);
+      if (!read.ok) {
+        return reply.code(400).send({ error: 'invalid_heading', field: read.field, message: read.message });
+      }
+      const fields = correctionFields(read.values, script);
+      const now = target.headingCorrection;
+      const nowFields = now === null ? {} : {
+        ...(now.intExt === null ? {} : { intExt: now.intExt.corrected }),
+        ...(now.location === null ? {} : { location: now.location.corrected }),
+        ...(now.timeOfDay === null ? {} : { timeOfDay: now.timeOfDay.corrected }),
+      };
+      const askedFields = Object.fromEntries(
+        Object.entries(fields).map(([k, v]) => [k, v.corrected]),
+      );
+      if (JSON.stringify(askedFields) === JSON.stringify(nowFields)) {
+        return reply.code(409).send({
+          error: now === null ? 'nothing_to_correct' : 'nothing_changed',
+          message: now === null
+            ? 'These are the values the script already has, so there is nothing to correct.'
+            : 'This is already the heading on record for this scene. Nothing was changed.',
+        });
+      }
+      body = { kind: 'correct_heading', sceneKey: breakdownKeyOf(target), ...fields };
     } else if (input.kind === 'undo') {
       const undoes = input.undoes;
       if (typeof undoes !== 'number' || !Number.isInteger(undoes) || undoes < 1) {
@@ -3161,8 +3386,8 @@ export function registerScripts(
         error: 'unsupported operation kind',
         detail:
           'merge, undo, add, approve, tag, untag, choose_garment, costume_split, '
-          + 'costume_join, story_day_start, story_day_continue and '
-          + 'story_day_examined are implemented; override is declared but not built',
+          + 'costume_join, story_day_start, story_day_continue, story_day_examined and '
+          + 'correct_heading are implemented; override is declared but not built',
       });
     }
 
@@ -3810,6 +4035,8 @@ export function registerScripts(
             key: k,
             displayNumber: scene?.displayNumber ?? null,
             slug: scene?.slug ?? '',
+            // A person's correction, beside the script's heading (✎ Edit scene); the split control draws its mark.
+            headingCorrection: scene?.headingCorrection ?? null,
           };
         }),
         /**

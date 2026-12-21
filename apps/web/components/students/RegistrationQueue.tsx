@@ -41,7 +41,7 @@ export function RegistrationQueue(): React.ReactElement {
     <div className="stu" data-testid="streg-queue" data-filter={filter}>
       <div className="stu__head">
         <div>
-          <h2 className="stu__title">Student registrations</h2>
+          {/* No heading: the page's head line already says Student Registrations (named once, the client, 20 December). */}
           <p className="stu__lede">Approve a student’s enrolment, or decline it with a reason they can act on. Nothing is approved without you.</p>
         </div>
         <div className="streg__filters" role="group" aria-label="Show">

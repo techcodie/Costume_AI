@@ -74,8 +74,10 @@ export function ServerAudio({ fileId, name, className }: { fileId: string; name:
 export function ServerDocument({ fileId, fileName, fileType, title }: { fileId: string; fileName: string; fileType: string; title: string }): React.ReactElement {
   const kind = fileType.startsWith('image/') ? 'image' : fileType === 'application/pdf' ? 'pdf' : 'none';
   const { url, error } = useFileUrl(kind === 'none' ? '' : fileId);
-  if (kind === 'none') return <p className="bpv__file" data-testid="kept-file-named">{fileName}: no preview for this kind of file.</p>;
-  if (error !== null) return <p className="bpv__file" role="note" data-testid="kept-file-missing">{fileName}: {error}</p>;
+  // A file kept without a name read ": no preview…"; the name is said only when there is one.
+  const named = fileName.trim() === '' ? null : fileName;
+  if (kind === 'none') return <p className="bpv__file" data-testid="kept-file-named">{named === null ? 'No preview for this kind of file.' : `${named}: no preview for this kind of file.`}</p>;
+  if (error !== null) return <p className="bpv__file" role="note" data-testid="kept-file-missing">{named === null ? error : `${named}: ${error}`}</p>;
   if (url === null) return <p className="bpv__file" aria-live="polite">Reading the file…</p>;
   return kind === 'image'
     // eslint-disable-next-line @next/next/no-img-element -- a signed, short-lived URL to the studio's own file.

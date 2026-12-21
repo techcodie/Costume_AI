@@ -81,8 +81,17 @@ export const CLIP_EXCUSES: readonly { rule: string; why: string }[] = [
   { rule: 'ellipsis-with-title', why: 'ends in "…" on purpose and carries the whole text in its title, which a pointer shows' },
   { rule: 'visually-hidden', why: 'text for a screen reader only: a 1px box, clip or clip-path inset(50%) is how it is hidden' },
   { rule: 'aria-hidden', why: 'decoration hidden from assistive technology; a sighted reader loses nothing it needed' },
+  { rule: 'carousel', why: 'inside a carousel or a ticker the page marks as one (aria-roledescription="carousel", role="marquee"): it shows one part at a time and the rest is a press of Next, or the ticker, away' },
   { rule: 'native-control', why: 'an input, textarea or select scrolls its own text, and a caret shows where it is' },
   { rule: 'frame-root', why: 'the frame\'s root clips sideways on purpose (studio-app.css); cutOffAtRight names whatever crosses it' },
+];
+
+/**
+ * What the sweep's cut-off read may excuse (tests/cut-off.ts cutOffAtRightExcusingDecoration), counted the same way.
+ */
+export const CUT_EXCUSES: readonly { rule: string; why: string }[] = [
+  { rule: 'decoration', why: 'inside aria-hidden, or a picture with an empty alt: art that bleeds past the edge on purpose and carries nothing a reader needs' },
+  { rule: 'carousel', why: 'a slide of a carousel or a ticker the page marks as one, past the edge until it is shown' },
 ];
 
 /** The rule names, as `clippedText` takes them. */

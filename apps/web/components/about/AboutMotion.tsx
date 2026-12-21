@@ -109,7 +109,7 @@ export function Slider({ id, children, controlsStyle }: { id: string; children: 
   const go = (k: number): void => { setI(((k % n) + n) % n); setTick((x) => x + 1); };
   return (
     <>
-      <div className="sv-ab-sl" data-testid="about-slider" data-slider={id} data-index={i}
+      <div className="sv-ab-sl" role="region" aria-roledescription="carousel" aria-label="Slides" data-testid="about-slider" data-slider={id} data-index={i}
         onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>
         <div className="sv-ab-tr" style={{ transform: `translateX(${-i * 100}%)` }}>
           {slides.map((s, k) => <div key={k} className="sv-sl" aria-hidden={k !== i}>{s}</div>)}

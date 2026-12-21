@@ -170,7 +170,7 @@ export async function TailorProfileFrame({ id, tab, children }: {
                 <div key={st.label} className="tprof__stat" data-testid={`tprof-stat-${st.testid}`}>
                   <dt>{st.label}</dt>
                   <dd>{st.value}</dd>
-                  <small>{st.from}</small>
+                  <dd className="tprof__stat-from"><small>{st.from}</small></dd>
                 </div>
               ))}
             </dl>

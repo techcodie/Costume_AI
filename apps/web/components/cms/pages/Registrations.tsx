@@ -312,15 +312,18 @@ function AccPage({ which }: { which: 'rcd' | 'rph' }): React.ReactElement {
           const toggle = (): void => setOpenRows((o) => ({ ...o, [p.id]: !isOpen }));
           return (
             <div key={p.id} className={cx(isOpen ? 'acr o' : 'acr')} data-acc={p.id}>
-              <div className={cx('acp')} role="button" tabIndex={0} aria-expanded={isOpen} data-testid="acc-head"
-                onClick={(e) => { if ((e.target as HTMLElement).closest('button,a,select,input')) return; toggle(); }}
-                onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); toggle(); } }}>
+              {/* The row opens on a click anywhere outside its own buttons; the keyboard opens it with the chevron, a real
+                  button. The row itself is not a button, because it holds the mail, WhatsApp and status buttons and a
+                  button inside a button is announced as neither. */}
+              <div className={cx('acp')} data-testid="acc-row"
+                onClick={(e) => { if ((e.target as HTMLElement).closest('button,a,select,input')) return; toggle(); }}>
                 <Av n={p.name} />
                 <div className={cx('acn')}><b>{p.name}</b><small><Uid v={p.uidText} ru={p.ru} /><span>{[p.city, p.type, p.plan].filter((x) => x !== '').join(' · ')}</span></small></div>
                 <span className={cx(k.length > 0 ? 'acc-n' : 'acc-n z')} data-testid="acc-n">{fmt(k.length)} registered</span>
                 <span className={cx('acq')}><MailBtn ids={[p.acctId]} label={p.name} email={p.email} /><WaBtn name={p.name} phone={p.phone} /></span>
                 <AcctSeg id={p.acctId} name={p.name} status={p.status} changed={changed} />
-                <i className={cx(isOpen ? 'rgc o' : 'rgc')}><svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg></i>
+                <button type="button" className={cx(isOpen ? 'rgc o' : 'rgc')} aria-expanded={isOpen} data-testid="acc-head" onClick={toggle}
+                  aria-label={`${isOpen ? 'Hide' : 'Show'} who ${p.name} registered`}><svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg></button>
               </div>
               {isOpen ? (
                 <div className={cx('acb')}>

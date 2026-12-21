@@ -14,6 +14,7 @@ import { ScriptCrumb } from '../../components/ScriptCrumb';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 import { SceneListingFailed } from '../../lib/scene-listing';
 import { loadAllScenes } from '../../lib/scenes';
+import { heroFigures } from '../../lib/scene-hero';
 import type { Scene, Script } from '../../lib/api';
 
 export const dynamic = 'force-dynamic';
@@ -116,7 +117,11 @@ export default async function ScenePage(
   const sceneId = typeof rawScene === 'string' && rawScene !== '' ? rawScene : null;
   // Home's "Try a sample script". SceneStudio decides whether to honour it.
   const sample = params['sample'] === '1';
+  // Sir's second view of a scene, "Full script & breakdown" (his ss-14): `?view=script` opens on it.
+  const view = params['view'] === 'script' ? 'script' : 'workspace';
   const { script, scenes, drafts, unreachable } = await loadCurrent(requested);
+  /* Sir's figures, read ONCE: the head's ask box takes their names, the bar under the tabs their counts. */
+  const figures = session === null || unreachable ? null : await heroFigures(session, script?.id ?? null);
 
   return (
     <PageShell
@@ -127,6 +132,7 @@ export default async function ScenePage(
       crumb={<ScriptCrumb initial={script?.filename ?? null} none="no script loaded" />}
       bare={session !== null && !unreachable}
       keepCrumbs
+      named="Scene Studio"
     >
       {/*
         THE SHARED PANEL, not a copy. This page had its own inline version —
@@ -151,22 +157,30 @@ export default async function ScenePage(
             exactly like a project with no scenes in it.
           </p>
         </section>
-      ) : (
-        /* The teacher's head and figures (2 December 2026, components/ss/SceneHero.tsx), then preview36's tab
-           row and right column around the studio — both proposals for Ritik; the studio inside is unchanged. */
+      ) : figures === null ? null : (
+        /* Sir's Scenes screen, in his order (10 December 2026): the head (title, production, Upload, the model
+           step in his "Run AI analysis" slot, Share) and the ask box; then, inside the studio, the tabs, the
+           figures, the frames, the selected scene's workspace, the budget overview, the checks and the dock. */
         <div className="ss-root ss-own ss-scene">
-          <SceneHero scriptId={script?.id ?? null} filename={script?.filename ?? null} />
+          <SceneHero filename={script?.filename ?? null} figures={figures} />
           <div className="ss-wrap" style={{ paddingTop: 0 }}>
-            <SceneStudioFrame projectId={session.projectId} shown={script === null ? null : { id: script.id, filename: script.filename }}>
-              <SceneStudio
-                initialScript={script}
-                initialScenes={scenes}
-                initialDrafts={drafts}
-                initialCharacter={character}
-                initialSceneId={sceneId}
-                initialSample={sample}
-              />
-            </SceneStudioFrame>
+            <SceneStudioFrame
+              projectId={session.projectId}
+              shown={script === null ? null : { id: script.id, filename: script.filename }}
+              render={(dock) => (
+                <SceneStudio
+                  initialScript={script}
+                  initialScenes={scenes}
+                  initialDrafts={drafts}
+                  initialCharacter={character}
+                  initialSceneId={sceneId}
+                  initialSample={sample}
+                  initialView={view}
+                  initialFigures={figures}
+                  dock={dock}
+                />
+              )}
+            />
           </div>
         </div>
       )}

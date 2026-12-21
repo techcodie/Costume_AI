@@ -178,8 +178,9 @@ test.describe("sir's Look studio", () => {
     const { s } = await setUp(page, 'look-studio-panel');
     await page.goto(`/scene?script=${s.script}`);
     await pageReady(page);
-    const button = page.getByTestId('scene-panel').getByTestId('panel-look-studio');
-    await expect(button).toHaveText('✦ Scene intelligence & Look studio');
+    // Sir's third tab of the selected scene's workspace (10 December): "✦ Look studio".
+    const button = page.getByTestId('scene-workspace').getByTestId('panel-look-studio');
+    await expect(button).toHaveText('✦ Look studio');
     const href = await button.getAttribute('href') ?? '';
     const asked = new URL(href, 'http://x').searchParams;
     expect(asked.get('script')).toBe(s.script);

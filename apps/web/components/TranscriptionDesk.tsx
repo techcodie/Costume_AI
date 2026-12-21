@@ -95,10 +95,12 @@ export function TranscriptionDesk({ orgId, tab, transcriptId, media = 'video', i
   const what = media === 'audio' ? 'Recordings and transcripts' : 'Videos and transcripts';
   return (
     <div className="vtr" data-testid="transcription" data-media={media}>
+      {/* No title: each page's head line already says Video transcription or Audio transcriptions (named once, the client,
+          20 December); the line says what to do here, so it stays. */}
       {media === 'audio'
-        ? <SectionHead title="Audio transcriptions" testid="vtr-head"
+        ? <SectionHead testid="vtr-head"
             line="Upload a recording — a fitting, an interview, a voice note — then write or transcribe it; the transcript is filed in your folders and prints on your letterhead as a PDF." />
-        : <SectionHead title="Video transcription" testid="vtr-head"
+        : <SectionHead testid="vtr-head"
             line="Add a YouTube link or upload a video, then write or transcribe it — the transcript is filed in your folders and prints on your letterhead as a PDF." />}
       <RecordNote state={state} what={what} />
       {saveError}

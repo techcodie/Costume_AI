@@ -1,0 +1,58 @@
+/*
+ * READABLE GREYS IN THE TEACHER'S COPIED STYLESHEETS.
+ *
+ * app/studio.css, studio-hb.css and studio-sr.css are copied from his files and
+ * never edited by hand. A handful of his small grey labels fall short of the
+ * 4.5:1 contrast that body text needs (measured by axe on the picture tour of
+ * 21 December). Each is redrawn here in the SAME hue, darkened only as far as
+ * it takes to pass 4.5:1 on white and on his cream panels. Nothing else moves.
+ *
+ * `:root` in front of each selector lifts it one step above his rule, so the
+ * order the stylesheets load in cannot undo it.
+ */
+
+/* His violet-grey (#7a7590) for labels on Houses, Budget, Sizes and Scene Research. */
+:root .hb-root { --hb-mut: #6c6881; }
+:root .sr-root { --sr-mut: #6c6881; }
+
+/* His warm grey (#8a8576). */
+:root .sv-x2-mut,
+:root .sv-x2-hd small,
+:root .sv-hm-dw small,
+:root .sv-fq-rm em,
+:root .sv-imx-ch small,
+:root .sv-imx-ch2 em,
+:root .sv-imx-c h5,
+:root .sv-mbc-c span,
+:root .sv-mbc-c em,
+:root .sv-abp .sv-ab-foot { color: #706c5f; }
+
+/* His size chips fade their small print to .7; at 10px that is under 4.5:1. */
+:root .hb-chipb small { opacity: 1; }
+
+/* His lighter warm grey (#9a9585). */
+:root .sv-pc-t em,
+:root .sv-pc-f .sv-lb em { color: #706c5d; }
+
+/* His darker warm grey (#7a7566). */
+:root .sv-mbc-b p,
+:root .sv-mbc-new span,
+:root .sv-dm-pa { color: #716c5e; }
+
+/* His neutral greys (#888, #777). */
+:root .sv-pr-no,
+:root .sv-cu-emp,
+:root .sv-pr-emp,
+:root .sv-pr-tc small,
+:root .sv-cv-sc small,
+:root .sv-pr-fld > label { color: #6c6c6c; }
+
+/* His note footer (#8a8576); the Open button inherits it, and keeps his white-on-black hover. */
+:root .sv-npn-f { color: #706c5f; }
+
+/* His green badge on the About demo. */
+:root .sv-dm-br .sv-k4 { color: #0d7d4c; }
+
+/* The About demo's chosen tab writes its group colour on a 14% tint of itself; a
+   fifth black keeps every group's hue and passes 4.5:1 on that tint. */
+:root .sv-dm-t button.sv-on { color: color-mix(in srgb, var(--sv-c) 80%, #000); }

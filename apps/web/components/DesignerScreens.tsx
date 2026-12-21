@@ -235,8 +235,8 @@ export function DesignerClients(): React.ReactElement {
 
   return (
     <div className="pvr-clients" data-testid="designer-clients">
+      {/* No title: the page's head line already says Clients (named once, the client, 20 December). */}
       <TitleHead
-        title="Clients"
         line="Production house relationships and your personal clientele."
         aside={<button type="button" className="button button--primary button--sm" data-testid="clients-add" onClick={() => { setSub('personal'); setAdds((n) => n + 1); }}>+ Add Client</button>}
         testid="clients-head"

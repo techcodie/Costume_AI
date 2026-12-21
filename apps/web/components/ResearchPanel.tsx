@@ -126,7 +126,7 @@ const readingOf = (d: AttachedDocument): string => (d.textState === 'text'
   ? `read — ${d.passages} passage${d.passages === 1 ? '' : 's'}`
   : d.textState === 'no_text' ? 'no text to read (a picture or a scan)' : 'could not be read');
 
-export function ResearchPanel({ mode, persona, onClose, initialQuestion, request }: {
+export function ResearchPanel({ mode, persona, onClose, initialQuestion, request, named = false }: {
   /** `menu`: the panel under the Menu bar. `page`: the full-page form, /research. */
   mode: 'menu' | 'page';
   /** The account's role, so the tray offers only the pages this person can open (lib/role-nav.ts). */
@@ -144,6 +144,12 @@ export function ResearchPanel({ mode, persona, onClose, initialQuestion, request
    * for (lib/research-request.ts). Asked as the page opens.
    */
   request?: ResearchRequest;
+  /**
+   * The page's own head line already says Costume AI Research (/research), so the panel keeps its line and drops its
+   * heading: a page names itself once (the client, 20 December 2026). Under the Menu bar and inside Private AI
+   * Research the heading names the panel, and stays.
+   */
+  named?: boolean;
 }): React.ReactElement {
   const ids = useId();
   const word = useWordOf();
@@ -348,8 +354,8 @@ export function ResearchPanel({ mode, persona, onClose, initialQuestion, request
     <section className={`crp crp--${mode}`} aria-label={word('costume-ai-research.panel', 'Costume AI Research')} data-testid="research-panel" data-mode={mode}>
       <header className="crp__head">
         <div>
-          {/* The HTML's heading and line (preview36 `crRender`). */}
-          <h3 className="crp__title">✦ <W s="costume-ai-research.panel">Costume AI Research</W></h3>
+          {/* The HTML's heading and line (preview36 `crRender`); the heading is left out where the page already says it. */}
+          {named ? null : <h3 className="crp__title">✦ <W s="costume-ai-research.panel">Costume AI Research</W></h3>}
           <p className="crp__line"><W s="costume-ai-research.panel">Period accuracy, fabric science, fashion history, cultural sensitivity — from your knowledge base and glossary. Private to you.</W></p>
         </div>
         {mode === 'menu' ? (

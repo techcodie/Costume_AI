@@ -22,6 +22,7 @@
 import { Why } from './Why';
 import type { ProductionSummary } from '../lib/api';
 import { SpendMeter } from './SpendMeter';
+import { HeadingWithMark } from './CorrectedMark';
 
 /** A figure with no evidence behind it. Never rendered as a number. */
 function Unknown({ why }: { why: string }): React.ReactElement {
@@ -132,6 +133,15 @@ export function SummaryPage({ summary: s }: { summary: ProductionSummary }): Rea
           <span className="summary__conflict">
             {' '}{s.breakdown.conflicts} edit{s.breakdown.conflicts === 1 ? '' : 's'} could
             not be applied to this parse.
+          </span>
+        ) : null}
+        {/* A corrected heading sits beside the parse, so every count here reads the SCRIPT's heading. Said, with
+            the number, rather than leaving a corrected scene counted under the script's words unmarked. */}
+        {(s.breakdown.headingsCorrected ?? 0) > 0 ? (
+          <span data-testid="summary-headings-corrected">
+            {' '}{s.breakdown.headingsCorrected} scene heading{s.breakdown.headingsCorrected === 1 ? ' was' : 's were'} corrected
+            by hand; interior/exterior, time of day and sets below count {s.breakdown.headingsCorrected === 1 ? 'it' : 'them'} as
+            the script reads {s.breakdown.headingsCorrected === 1 ? 'it' : 'them'}.
           </span>
         ) : null}
       </p>
@@ -408,7 +418,7 @@ export function SummaryPage({ summary: s }: { summary: ProductionSummary }): Rea
                         data-testid="shoot-scene-row"
                         data-unreliable={scene.unreliable ? 'true' : 'false'}
                       >
-                        <td>{scene.slug}</td>
+                        <td><HeadingWithMark scene={scene} empty="" /></td>
                         <td>
                           {scene.eighths === null ? '—' : `${scene.eighths}/8`}
                           {scene.eighthsSource === null ? '' : ` ${scene.eighthsSource}`}

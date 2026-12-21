@@ -24,6 +24,8 @@ import type { PlanView } from '../lib/budget-plan';
 import type { RequestCard } from '../lib/tailor-requests';
 import { KeptFees, SwitchAndOpen } from './ProjectBannerDetails';
 import { hrefFor } from '../lib/entities';
+import { HeadingWithMark } from './CorrectedMark';
+import { correctionOf } from '../lib/heading-correction';
 
 function Unreadable({ what }: { what: string }): React.ReactElement {
   return <p className="prj__note" role="alert" data-testid="project-unreadable">{what} could not be read. Nothing here is guessed; reload to try again.</p>;
@@ -142,7 +144,7 @@ export async function ProjectScenes({ projectId, current }: { projectId: string;
                     {label.text}{label.ours ? <span className="visually-hidden"> (our count; the script prints no number)</span> : null}
                     {s.origin === 'added' ? <span className="prj__flag">added by your team</span> : null}
                   </td>
-                  <td>{s.slug}</td>
+                  <td><HeadingWithMark scene={s} empty="" /></td>
                   <td>{speaking}</td>
                 </tr>
               );
@@ -176,10 +178,18 @@ export async function ScriptLocations({ projectId }: { projectId: string }): Pro
     places.set(key, at);
   }
   const list = [...places.values()].sort((a, b) => b.scenes.length - a.scenes.length || a.name.localeCompare(b.name));
+  const corrected = read.scenes.filter((s) => correctionOf(s) !== null).length;
   return (
     <section className="prj__stack" data-testid="project-script-places">
       <h3 className="prj__h">From the script</h3>
       <p className="prj__muted">Every place a scene heading names in {read.scriptName}, grouped. A place named only inside a scene is not counted.</p>
+      {/* The script's places, said as such: a heading a person corrected is listed as the script prints it, and the
+          page says how many, rather than leaving a corrected scene under the script's place unmarked. */}
+      {corrected > 0 ? (
+        <p className="prj__muted" data-testid="project-script-places-corrected">
+          {corrected} scene heading{corrected === 1 ? ' was' : 's were'} corrected by hand; {corrected === 1 ? 'it is' : 'they are'} listed here as the script prints {corrected === 1 ? 'it' : 'them'}.
+        </p>
+      ) : null}
       {list.length === 0 ? <p className="prj__muted">No scene heading names a place.</p> : (
         <ul className="prj__grid">
           {list.map((p) => (

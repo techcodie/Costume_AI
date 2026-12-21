@@ -19,7 +19,7 @@ import { useRead } from '../api';
 import { Btn, Chip, Empty, Nm } from '../bits';
 import { CmsTable, type Col } from '../CmsTable';
 import { Donut, HBars, Kpi, LineChart } from '../charts';
-import { colAt, cx, fmt, pct, tS } from '../format';
+import { colAt, cx, fmt, pct, pctText, tS } from '../format';
 import { Icon } from '../icons';
 
 interface Analytics {
@@ -45,9 +45,9 @@ export function AnalyticsPage(): React.ReactElement {
       <div className={cx('c3')}><Kpi l="Daily active" v={fmt(a.dau)} d={`${pct(a.dau, a.users)}% of users`} k="#8b6cf0" ico="users" /></div>
       <div className={cx('c3')}><Kpi l="Weekly active" v={fmt(a.wau)} d={`${pct(a.wau, a.users)}% of users`} k="#1f9a7b" ico="users" /></div>
       <div className={cx('c3')}><Kpi l="Monthly active" v={fmt(a.mau)} d={`${pct(a.mau, a.users)}% of users`} k="#d98a1d" ico="users" /></div>
-      <div className={cx('c3')}><Kpi l="Stickiness (DAU/MAU)" v={`${pct(a.dau, a.mau)}%`} d="how often people return" k="#e0527a" ico="chart" /></div>
+      <div className={cx('c3')}><Kpi l="Stickiness (DAU/MAU)" v={pctText(a.dau, a.mau)} d="how often people return" k="#e0527a" ico="chart" /></div>
       <div className={cx('card c12')} data-card><h3>Who uses what<small>share of each role using a feature</small></h3>
-        <div className={cx('tw')} style={{ maxHeight: 520 }}>
+        <div className={cx('tw')} style={{ maxHeight: 520 }} role="region" aria-label="Who uses what" tabIndex={0}>
           <table className={cx('hm')}>
             <thead><tr><th style={{ textAlign: 'left' }}>Feature</th>{roles.map((r) => <th key={r}>{r.replace('Production house', 'Prod. house').replace('Costume designer', 'Designer')}</th>)}<th>All</th></tr></thead>
             <tbody>
@@ -125,8 +125,8 @@ export function GeoPage(): React.ReactElement {
       <div className={cx('bento')}>
         <div className={cx('c3')}><Kpi l="Logins" v={fmt(ev.length)} d="in this view" k="#8b6cf0" ico="key" sp={perDay.slice(-12)} /></div>
         <div className={cx('c3')}><Kpi l="Countries" v={fmt(new Set(all.map((e) => e.country).filter((c) => c !== 'Not given')).size)} d="logging in (all)" k="#1f9a7b" ico="globe" /></div>
-        <div className={cx('c3')}><Kpi l="From India" v={`${pct(india.length, all.length)}%`} d={`${new Set(india.map((e) => e.state).filter((s) => s !== 'Not given')).size} states`} k="#d98a1d" ico="pin" /></div>
-        <div className={cx('c3')}><Kpi l="Failed logins" v={`${pct(failed, ev.length)}%`} d={`${failed} attempts`} k="#c33" ico="alert" /></div>
+        <div className={cx('c3')}><Kpi l="From India" v={pctText(india.length, all.length)} d={`${new Set(india.map((e) => e.state).filter((s) => s !== 'Not given')).size} states`} k="#d98a1d" ico="pin" /></div>
+        <div className={cx('c3')}><Kpi l="Failed logins" v={pctText(failed, ev.length)} d={`${failed} attempts`} k="#c33" ico="alert" /></div>
         <div className={cx('card c7')} data-card><h3>{title}<small>{lvl === 'city' ? '' : 'click a row to drill down'}</small></h3>
           <div style={{ maxHeight: 430, overflow: 'auto' }}>
             {rows.length === 0 ? <Empty>No logins in this view.</Empty> : rows.map(([k, v], i) => (

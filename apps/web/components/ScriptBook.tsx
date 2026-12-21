@@ -376,12 +376,20 @@ export function ScriptBook(
      */
     return (
       <div className="book book--unpaginated" data-testid="book-unpaginated">
-        <p className="panel__detail panel__detail--warn">
-          This script has no page numbers on {pagination.elementsWithoutPage} of{' '}
-          {pagination.elementsTotal} lines, so it cannot be laid out as pages.
-          Re-parse the script and the book will show the parser&rsquo;s own
-          pagination. Nothing here is guessed.
-        </p>
+        {/* No lines at all is a different fact from lines without pages: "no page numbers on 0 of 0 lines" said both. */}
+        {pagination.elementsTotal === 0 ? (
+          <p className="panel__detail panel__detail--warn">
+            No scene of this script has a line under its heading, so there is no
+            page to lay out. Nothing here is guessed.
+          </p>
+        ) : (
+          <p className="panel__detail panel__detail--warn">
+            This script has no page numbers on {pagination.elementsWithoutPage} of{' '}
+            {pagination.elementsTotal} lines, so it cannot be laid out as pages.
+            Re-parse the script and the book will show the parser&rsquo;s own
+            pagination. Nothing here is guessed.
+          </p>
+        )}
       </div>
     );
   }

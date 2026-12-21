@@ -13,6 +13,7 @@
  * function every surface uses for that (lib/format.ts `sceneOriginLabel`).
  */
 import { sceneOriginLabel } from './format';
+import { headingLabel, type Correctable } from './heading-correction';
 
 export interface SpecSceneOption {
   /** The scene's id from the listing: its value and its React key. */
@@ -21,11 +22,13 @@ export interface SpecSceneOption {
   linkable: boolean;
 }
 
-export function specSceneOptions(scenes: readonly { id: string; slug: string }[]): SpecSceneOption[] {
+export function specSceneOptions(scenes: readonly (Correctable & { id: string })[]): SpecSceneOption[] {
   return scenes.map((sc) => {
     const origin = sceneOriginLabel(sc.id);
+    // A heading a person corrected is offered as corrected (`headingLabel`).
+    const heading = headingLabel(sc);
     return origin === null
-      ? { id: sc.id, label: sc.slug, linkable: true }
-      : { id: sc.id, label: `${sc.slug} (${origin}: cannot be linked yet)`, linkable: false };
+      ? { id: sc.id, label: heading, linkable: true }
+      : { id: sc.id, label: `${heading} (${origin}: cannot be linked yet)`, linkable: false };
   });
 }

@@ -17,7 +17,8 @@ import type { AssistantPicture } from '../lib/assistant-contract';
 import type { SourcePictures } from '../lib/assistant-media';
 import type { TalkState } from '../lib/assistant-talk';
 import type { ChatEntry } from '../lib/useAssistant';
-import { TALK_NOTE } from '../lib/speech';
+import { TALK_LISTENS_NOTE, TALK_NOTE } from '../lib/speech';
+import { OWN_FILE_NOT_SENT, VOICE_BY_OPENAI } from '../lib/voice';
 import { CANNOT_LISTEN, type Talk } from '../lib/useTalk';
 
 // This runner compiles TSX with the classic transform (the app's tsconfig leaves JSX to Next), so the components
@@ -64,9 +65,10 @@ const buttons = (html: string): { words: string; label: string | null }[] =>
   });
 
 const noop = (): void => undefined;
-function talkIn(state: TalkState, more: Partial<Pick<Talk, 'hearing' | 'note' | 'unsupported'>> = {}): Talk {
+function talkIn(state: TalkState, more: Partial<Pick<Talk, 'hearing' | 'note' | 'unsupported' | 'serverVoice'>> = {}): Talk {
   return {
     state, on: state.mode !== 'off', hearing: more.hearing ?? null, note: more.note ?? null, unsupported: more.unsupported ?? null,
+    serverVoice: more.serverVoice ?? false,
     start: noop, end: noop, hush: noop, resume: noop, say: () => false,
   };
 }
@@ -114,6 +116,18 @@ describe('the Talk bar', () => {
       // Beside the microphone, as on every page with one: where the browser's listening and voice may run.
       expect(one(html, 'assistant-talk-privacy').text, c.state.mode).toBe(TALK_NOTE);
     }
+  });
+
+  it('says the answers are spoken by OpenAI\'s AI voice while the natural voice is on, and that an own file never goes there', () => {
+    const html = draw(React.createElement(TalkBar, { talk: talkIn({ mode: 'listening', turn: 0, quiet: 0 }, { serverVoice: true }) }));
+    const note = one(html, 'assistant-talk-privacy');
+    expect(note.attrs['data-voice']).toBe('openai');
+    expect(note.text).toBe(`${TALK_LISTENS_NOTE} ${VOICE_BY_OPENAI} ${OWN_FILE_NOT_SENT}`);
+    expect(note.text).toMatch(/^Talk listens with your browser’s own service: .* Voice by OpenAI: an AI-generated voice, not a person\. /);
+    // Off, the browser's note, which does not name OpenAI.
+    const off = one(draw(React.createElement(TalkBar, { talk: talkIn({ mode: 'listening', turn: 0, quiet: 0 }) })), 'assistant-talk-privacy');
+    expect([off.attrs['data-voice'], off.text]).toEqual(['browser', TALK_NOTE]);
+    expect(off.text).not.toMatch(/OpenAI/);
   });
 
   it('shows the words being heard to the eye only, and a voice failure as a line of its own', () => {

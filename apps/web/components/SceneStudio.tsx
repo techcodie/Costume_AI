@@ -20,6 +20,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import { COPY } from '../lib/tokens';
 import {
@@ -47,6 +48,11 @@ import {
 import { ProfileStrip, WarningStrip } from './ProfileStrip';
 import { DraftPicker, type Draft } from './DraftPicker';
 import { ScenePanel } from './ScenePanel';
+// ── ✎ Edit scene: heading corrections (correct_heading) ──
+import { EditSceneControl } from './EditSceneForm';
+import { HeadingWithMark } from './CorrectedMark';
+import { UnresolvedHeadingCorrections } from './UnresolvedHeadingCorrections';
+import { storyDayAt } from '../lib/edit-scene';
 import { PropagationOffer, TagBar } from './TagBar';
 import { SpendMeter } from './SpendMeter';
 import { StaleBanner } from './StaleBanner';
@@ -54,9 +60,20 @@ import { SceneStrip } from './SceneStrip';
 import { SceneFind } from './SceneFind';
 import { PrintableContactSheet } from './SceneContactSheet';
 import {
-  NO_HEADING, addAfterRefusal, frameLabel, locationCount, mergeRefusal, missingRefs, neighbours, operationName,
+  NO_HEADING, addAfterRefusal, approveRefusal, frameLabel, locationCount, mergeRefusal, missingRefs, neighbours, operationName,
   readAddPreview, sceneMatches, spokenLabel, stepScene, type AddPreview,
 } from '../lib/scene-frame';
+import type { HeroFigures } from '../lib/scene-hero';
+import { sceneChecks, scriptCheckCounts, type CheckRule } from '../lib/scene-checks';
+import {
+  budgetBreakdown, continuityRisk, sceneCast, sceneMoney, type BudgetMode, type SceneCast,
+} from '../lib/scene-workspace';
+import { MODEL_STEP_SLOT } from './ss/SceneHeroControls';
+import { SceneFigures } from './ss/SceneFigures';
+import { SceneWorkspace, type CostumeOp } from './ss/SceneWorkspace';
+import { SceneBudgetOverview } from './ss/SceneBudgetOverview';
+import { SceneChecks } from './ss/SceneChecks';
+import { useWorkspaceData } from './ss/useWorkspaceData';
 
 type Phase = 'empty' | 'uploading' | 'parsing' | 'ready' | 'error';
 
@@ -84,6 +101,7 @@ type ReadState = 'idle' | 'loaded' | 'failed';
 
 export function SceneStudio({
   initialScript, initialScenes, initialDrafts, initialCharacter = null, initialSceneId = null, initialSample = false,
+  initialView = 'workspace', initialFigures = null, dock = null,
 }: {
   initialScript: Script | null;
   initialScenes: Scene[];
@@ -95,6 +113,12 @@ export function SceneStudio({
   /** `?sample=1` — upload the bundled sample script on arrival. Honoured only
    *  when the production has no script at all; see the effect below. */
   initialSample?: boolean;
+  /** `?view=script` — open the selected scene's second view, "Full script & breakdown". */
+  initialView?: 'workspace' | 'script';
+  /** Sir's figures as the server read them, drawn under the tabs. Null where the page has none to give. */
+  initialFigures?: HeroFigures | null;
+  /** The dock of sections (SceneStudioSections), placed where sir puts it: after the checks, before the details. */
+  dock?: React.ReactNode;
 }): React.ReactElement {
   const [phase, setPhase] = useState<Phase>(initialScript === null ? 'empty' : 'ready');
   const [script, setScript] = useState<Script | null>(initialScript);
@@ -423,6 +447,115 @@ export function SceneStudio({
     [scenes],
   );
 
+  /*
+   * ── THE SELECTED SCENE'S WORKSPACE, AND WHAT IT IS COMPUTED FROM ──
+   *
+   * Sir's main screen: the scene as a player card beside "Costume brief |
+   * Scene intelligence", then the budget overview and the checks. Its data is
+   * four reads the product already serves (ss/useWorkspaceData.ts), read again
+   * whenever the scenes are — every write reads them back — and after a
+   * costume split or join made here. The computing is lib/scene-workspace.ts
+   * and lib/scene-checks.ts, pure and tested.
+   *
+   * `view` is the scene's two views: the workspace, and "Full script &
+   * breakdown" (his ss-14) — the reading panel, unchanged. It is kept in the
+   * URL as `?view=script`, so the reading view can be sent and reloaded.
+   */
+  const [view, setView] = useState<'workspace' | 'script'>(initialView);
+  const chooseView = useCallback((next: 'workspace' | 'script') => {
+    setView(next);
+    const url = new URL(window.location.href);
+    if (next === 'script') url.searchParams.set('view', 'script');
+    else url.searchParams.delete('view');
+    window.history.replaceState(null, '', url.toString());
+    requestAnimationFrame(() => {
+      panelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }, []);
+  const [wsBump, setWsBump] = useState(0);
+  const [costumeBusy, setCostumeBusy] = useState(false);
+  const ws = useWorkspaceData(script?.id ?? null, scenes, wsBump);
+  const exportedScenes = ws.exported.state === 'loaded' ? ws.exported.body.scenes : null;
+  const exportById = useMemo(
+    () => new Map((exportedScenes ?? []).map((s) => [s.id, s] as const)),
+    [exportedScenes],
+  );
+  const costumeViews = useMemo(
+    () => new Map<string, CostumeView>(
+      ws.budget.state === 'loaded' ? ws.budget.body.costumes.map((c) => [c.id, c] as const) : [],
+    ),
+    [ws.budget],
+  );
+  const planView = ws.plan.state === 'loaded' ? ws.plan.body : null;
+  const scenesById = useMemo(() => new Map(scenes.map((s) => [s.id, s] as const)), [scenes]);
+  /** Who is on camera in a scene and the costume each wears there. Null until the export is read. */
+  const castOf = useCallback((sceneId: string): SceneCast | null => {
+    const scene = scenesById.get(sceneId);
+    if (exportedScenes === null || scene === undefined) return null;
+    return sceneCast(scene, exportById.get(sceneId), costumeViews, planView);
+  }, [scenesById, exportedScenes, exportById, costumeViews, planView]);
+  const selectedCast = useMemo(() => (selected === null ? null : castOf(selected.id)), [selected, castOf]);
+  const selectedRisk = useMemo(
+    () => (selected === null || selectedCast === null || exportedScenes === null ? [] : continuityRisk(selected.id, exportedScenes, selectedCast)),
+    [selected, selectedCast, exportedScenes],
+  );
+  const selectedMoney = useMemo(() => (selectedCast === null ? null : sceneMoney(selectedCast.slides)), [selectedCast]);
+  /*
+   * RULES THAT CANNOT RUN SAY SO. Money checks over a plan that never arrived
+   * would read as "everything is priced"; garment checks over costumes that
+   * were not read, as "every costume is described".
+   */
+  const checksWaiting = useMemo(() => {
+    const out: { rule: CheckRule; why: string }[] = [];
+    if (ws.plan.state !== 'loaded') {
+      out.push({ rule: 'not-priced', why: ws.plan.state === 'failed' ? 'the budget plan could not be read' : 'reading the budget plan…' });
+    }
+    return out;
+  }, [ws.plan.state]);
+  const selectedChecks = useMemo(() => {
+    if (selected === null || selectedCast === null) return null;
+    const skip = new Set(checksWaiting.map((w) => w.rule));
+    return sceneChecks(selected, selectedCast).filter((c) => !skip.has(c.rule));
+  }, [selected, selectedCast, checksWaiting]);
+  const checkCounts = useMemo(() => {
+    if (exportedScenes === null) return null;
+    return scriptCheckCounts(scenes, (id) => castOf(id) ?? { slides: [], voiceOnly: [] });
+  }, [exportedScenes, scenes, castOf]);
+  const breakdownFor = useCallback((mode: BudgetMode) => {
+    if (exportedScenes === null || ws.plan.state !== 'loaded') return null;
+    return budgetBreakdown(mode, ws.plan.body, exportedScenes, (id) => {
+      const scene = scenesById.get(id);
+      return scene === undefined ? 'a scene' : `Scene ${frameLabel(scene, showNumbers).text}`;
+    });
+  }, [exportedScenes, ws.plan, scenesById, showNumbers]);
+  /** What the approved scenes carry by the share rule — sir's "Allocated to approved scenes". */
+  const approvedShare = useMemo(() => {
+    if (exportedScenes === null || ws.plan.state !== 'loaded') return null;
+    let minor = 0;
+    let count = 0;
+    let unpriced = 0;
+    for (const scene of scenes) {
+      if (scene.approvedAt === null) continue;
+      count += 1;
+      const cast = castOf(scene.id);
+      if (cast === null) continue;
+      const m = sceneMoney(cast.slides);
+      minor += m.minor;
+      unpriced += m.unpriced;
+    }
+    return { scenes: count, minor, atLeast: unpriced > 0, currency: ws.plan.body.totals.currency };
+  }, [exportedScenes, ws.plan, scenes, castOf]);
+
+  /*
+   * HIS "✦ RUN AI ANALYSIS" SLOT. The model step is placed in the head's slot
+   * (ss/SceneHeroControls.tsx), between Upload and Share, once the studio is
+   * on screen. Found after mount: the head is drawn by the server, outside
+   * this component. Without a head (a page that renders the studio alone) it
+   * stays in the studio, at the top.
+   */
+  const [modelSlot, setModelSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => { setModelSlot(document.getElementById(MODEL_STEP_SLOT)); }, []);
+
   /**
    * WHICH SCENES CAN JOIN THE CURRENT SELECTION.
    *
@@ -732,13 +865,13 @@ export function SceneStudio({
 
   /**
    * Note what this page just wrote, by the seq the server gave it, so Undo can
-   * take it back. Only merges, added scenes and approvals: the tag and
+   * take it back. Only merges, added scenes, approvals and heading corrections: the tag and
    * story-day controls carry their own way back. A write that is not a redo
    * starts a new line of history, so nothing undone before it can be redone.
    */
   const remember = useCallback((out: unknown, body: Record<string, unknown>, redoing: boolean) => {
     const kind = body['kind'];
-    if (kind !== 'merge' && kind !== 'add' && kind !== 'approve') return;
+    if (kind !== 'merge' && kind !== 'add' && kind !== 'approve' && kind !== 'correct_heading') return;
     const operation = typeof out === 'object' && out !== null ? (out as { operation?: { seq?: unknown } }).operation : undefined;
     const seq = operation?.seq;
     if (typeof seq !== 'number') {
@@ -844,6 +977,35 @@ export function SceneStudio({
       setOpBusy(false);
     }
   }, [script, loadScript, remember]);
+
+  /**
+   * Sir's "Use costume N" and "+ New costume" from the scene's costume brief:
+   * the costume join and split the costume workspace already writes, at THIS
+   * scene, for this character. The refusal is the API's own words. Scenes do
+   * not change, so the workspace's reads are what is read again.
+   */
+  const costumeOp = useCallback(async (kind: CostumeOp, character: string, sceneId: string) => {
+    if (script === null) return;
+    setCostumeBusy(true);
+    try {
+      const response = await fetch(`/api/scripts/${script.id}/operations`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind, character, sceneId }),
+      });
+      const out = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setNotice(typeof out.message === 'string' ? out.message
+          : typeof out.error === 'string' ? out.error : `refused (${response.status})`);
+        return;
+      }
+      setWsBump((n) => n + 1);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : String(error));
+    } finally {
+      setCostumeBusy(false);
+    }
+  }, [script]);
 
   /** Undo: take back the newest thing this page wrote, by its seq. */
   const undo = useCallback(async () => {
@@ -1338,6 +1500,52 @@ export function SceneStudio({
     </section>
   );
 
+  /*
+   * THE MODEL STEP — sir's "✦ Run AI analysis", named for what it writes.
+   * What it will cover and what it will cost are beside the button before it
+   * can be pressed; the same element is drawn in the head's slot or, with no
+   * head, at the top of the studio (never both: it is one element).
+   */
+  /* The story-day question for the transition into the selected scene: in whichever view of it is drawn. */
+  const storyDayBar = (
+    <StoryDayCorrectionBar
+      state={storyDaySceneState}
+      busy={opBusy}
+      agreesWithRule={storyDayAgrees}
+      onSameNight={() => { void correctStoryDay('story_day_examined'); }}
+      onNewDay={() => { void correctStoryDay('story_day_start'); }}
+      onNotABoundary={() => { void correctStoryDay('story_day_continue'); }}
+    />
+  );
+
+  /* ✎ Edit scene: one control for the selected scene, in whichever of its two views is drawn. */
+  const editSceneControl = selected === null || script === null ? undefined : (
+    <EditSceneControl
+      key={selected.id}
+      scriptId={script.id}
+      scene={selected}
+      scenes={scenes}
+      hasSceneNumbers={showNumbers}
+      storyDay={storyDayAt(storyDay.days, selectedIndex)}
+      onSaved={async (out, payload) => { remember(out, payload, false); await loadScript(script.id); }}
+    />
+  );
+
+  const modelStep = (): React.ReactElement => (
+    <ModelStep
+      estimate={estimate}
+      scope={analyseScope}
+      onScope={setAnalyseScope}
+      busy={analysing}
+      progress={progress}
+      error={analyseError}
+      approved={approvedCount}
+      total={scenes.length}
+      outcome={lastRun}
+      onRun={() => { void analyse(analyseScope); }}
+    />
+  );
+
   return (
     /*
       `data-phase` EXISTS FOR THE TEST SUITE, and it earns its place.
@@ -1361,9 +1569,20 @@ export function SceneStudio({
       data-hydrated={hydrated ? 'true' : 'false'}
       data-phase={phase}
     >
-      {/* The three views of this draft. Only once there is a draft to view. */}
+      {/* The views of this draft. Only once there is a draft to view. */}
       {phase === 'ready' && script !== null ? (
         <SceneStudioTabs active="sheet" scriptId={script.id} character={narrowedTo?.key ?? null} />
+      ) : null}
+
+      {/* Sir's figures, under the tabs (his order). Mounted in every phase: they follow the script on screen by
+          listening for the studio's announcement, and one made while they were not mounted would be missed. */}
+      {initialFigures !== null ? (
+        <SceneFigures initial={initialFigures} filename={initialScript?.filename ?? null} />
+      ) : null}
+
+      {/* The model step: in the head's slot when there is one, else here. */}
+      {phase === 'ready' && script !== null ? (
+        modelSlot !== null ? createPortal(modelStep(), modelSlot) : modelStep()
       ) : null}
 
       {/* Before a breakdown exists, the upload box is the page. Once one is on
@@ -1477,7 +1696,7 @@ export function SceneStudio({
           {readClear ? null : profileStrip}
 
           <div className="sheet-bar">
-            <span className="sheet-bar__label">{COPY.contactSheet}</span>
+            <span className="sheet-bar__label">SCENES</span>
             {/* Read from the LOADED SCENES. The header strip's count comes
                 from the script row — two different sources that must always
                 agree. When they disagreed, the contact sheet was showing every
@@ -1487,7 +1706,7 @@ export function SceneStudio({
                 that the script does not support. The added ones are counted
                 separately, in the same breath. */}
             <span className="sheet-bar__count" data-testid="scene-count">
-              {scenes.length - addedCount} scenes
+              {scenes.length - addedCount} {scenes.length - addedCount === 1 ? 'scene' : 'scenes'}
               {addedCount > 0 ? (
                 <span className="sheet-bar__added" data-testid="scene-count-added">
                   {' '}+ {addedCount} added by you
@@ -1543,6 +1762,7 @@ export function SceneStudio({
                 in this draft: {storyDayOrphans.map((o) => `#${o.seq} ${o.says}`).join('; ')}
               </span>
             ) : null}
+            {script !== null ? <UnresolvedHeadingCorrections scriptId={script.id} reloadKey={scenes} /> : null}
             <span className="sheet-bar__rule" />
 
             {/* MERGE MODE. The board's only edit affordance today.
@@ -1673,7 +1893,7 @@ export function SceneStudio({
                 <span className="add-form__title" data-testid="add-anchor">
                   New scene after {spokenLabel(frameLabel(selected, showNumbers))}
                   {' · '}
-                  {selected.slug.trim() === '' ? NO_HEADING : selected.slug}
+                  <HeadingWithMark scene={selected} empty={NO_HEADING} />
                 </span>
                 {/* THE NUMBER IT WILL GET, before committing. This is the part
                     a user checks, and checking it afterwards means undoing. */}
@@ -1831,120 +2051,152 @@ export function SceneStudio({
             />
           ) : null}
 
-          <div ref={panelRef}>
-            {selected !== null ? (
-              <ScenePanel
+          {/*
+            THE SELECTED SCENE, IN ITS TWO VIEWS (sir's ss-05 and ss-14). The
+            workspace — the player card beside "Costume brief | Scene
+            intelligence | ✦ Look studio" — is the default; "Full script &
+            breakdown" is the reading panel, unchanged, with its tags and
+            selections. One is drawn at a time, so the story-day question (which
+            both carry) is never on the page twice.
+          */}
+          <div ref={panelRef} className="sstudio-scene" data-view={view}>
+            {selected === null ? null : view === 'workspace' ? (
+              <SceneWorkspace
                 scene={selected}
-                previous={previous}
-                nav={{ ...panelNav, onPick: (scene: Scene) => setSelectedId(scene.id) }}
                 hasSceneNumbers={showNumbers}
-                highlight={narrowedTo?.key ?? null}
-                onSelectText={setSelection}
-                storyDayBar={(
-                  <StoryDayCorrectionBar
-                    state={storyDaySceneState}
-                    busy={opBusy}
-                    agreesWithRule={storyDayAgrees}
-                    onSameNight={() => { void correctStoryDay('story_day_examined'); }}
-                    onNewDay={() => { void correctStoryDay('story_day_start'); }}
-                    onNotABoundary={() => { void correctStoryDay('story_day_continue'); }}
-                  />
-                )}
-                tagBar={(
-                  <>
-                    {/*
-                      AN UNREAD TAG LIST IS NOT AN EMPTY ONE. Without this, a
-                      scene that IS tagged renders as untagged, the user applies
-                      the tag again, and the append-only log gains a duplicate —
-                      a failed READ producing a WRITE.
-                    */}
-                    {tagsState === 'failed' ? (
-                      <p className="tags-unavailable" role="alert" data-testid="tags-unavailable">
-                        Tags could not be loaded, so this scene&apos;s tags are UNKNOWN — not
-                        none. Do not re-apply one from here: it would be recorded twice.
-                        Reload the page.
-                      </p>
-                    ) : null}
-                    <TagBar
-                      selection={selection}
-                      categories={categories}
-                      tags={tagsByScene[selected.id] ?? []}
-                      busy={tagBusy || opBusy}
-                      onTag={(c, t) => { void tagSelection(c, t); }}
-                      onUntag={(c, t) => { void untagSelection(c, t); }}
-                      onClearSelection={() => setSelection(null)}
-                    />
-                    <PropagationOffer
-                      offer={tagOffer}
-                      categoryLabel={categories.find((c) => c.key === tagOffer?.category)?.label}
-                      busy={tagBusy || opBusy}
-                      onAccept={() => { void acceptPropagation(); }}
-                      onDismiss={() => setTagOffer(null)}
-                    />
-                  </>
-                )}
+                nav={{ ...panelNav, onPick: (scene: Scene) => setSelectedId(scene.id) }}
+                busy={opBusy || analysing}
+                onApprove={() => { void runOperation({ kind: 'approve', sceneId: selected.id }); }}
+                onOpenScript={() => chooseView('script')}
+                editSlot={editSceneControl}
+                storyDayBar={storyDayBar}
+                exported={ws.exported.state === 'loaded'
+                  ? { state: 'loaded', body: exportById.get(selected.id) }
+                  : ws.exported}
+                cast={selectedCast}
+                moneyState={ws.plan.state}
+                sceneMoney={selectedMoney}
+                risk={selectedRisk}
+                palette={ws.palette}
+                costumeBusy={costumeBusy}
+                onCostume={(kind, character, sceneId) => { void costumeOp(kind, character, sceneId); }}
               />
-            ) : null}
+            ) : (
+              <>
+                <div className="sstudio-scene__back" data-testid="ws-script-bar">
+                  <button type="button" data-testid="ws-back" onClick={() => chooseView('workspace')}>
+                    <span aria-hidden="true">←</span> Back to the scene
+                  </button>
+                  <span className="sstudio-scene__what">Full script &amp; breakdown</span>
+                  {selected.approvedAt === null ? (
+                    <button
+                      type="button"
+                      className="ss-pri"
+                      data-testid="ws-approve"
+                      disabled={opBusy || analysing || approveRefusal(selected) !== null}
+                      title={approveRefusal(selected) ?? undefined}
+                      onClick={() => { void runOperation({ kind: 'approve', sceneId: selected.id }); }}
+                    >
+                      Approve
+                    </button>
+                  ) : (
+                    <span className="sstudio-ws__flag is-ok" data-testid="ws-approved"><span aria-hidden="true">✓</span> Approved</span>
+                  )}
+                </div>
+                <ScenePanel
+                  scene={selected}
+                  editScene={editSceneControl}
+                  previous={previous}
+                  nav={{ ...panelNav, onPick: (scene: Scene) => setSelectedId(scene.id) }}
+                  hasSceneNumbers={showNumbers}
+                  highlight={narrowedTo?.key ?? null}
+                  onSelectText={setSelection}
+                  storyDayBar={storyDayBar}
+                  tagBar={(
+                    <>
+                      {/*
+                        AN UNREAD TAG LIST IS NOT AN EMPTY ONE. Without this, a
+                        scene that IS tagged renders as untagged, the user applies
+                        the tag again, and the append-only log gains a duplicate —
+                        a failed READ producing a WRITE.
+                      */}
+                      {tagsState === 'failed' ? (
+                        <p className="tags-unavailable" role="alert" data-testid="tags-unavailable">
+                          Tags could not be loaded, so this scene&apos;s tags are UNKNOWN — not
+                          none. Do not re-apply one from here: it would be recorded twice.
+                          Reload the page.
+                        </p>
+                      ) : null}
+                      <TagBar
+                        selection={selection}
+                        categories={categories}
+                        tags={tagsByScene[selected.id] ?? []}
+                        busy={tagBusy || opBusy}
+                        onTag={(c, t) => { void tagSelection(c, t); }}
+                        onUntag={(c, t) => { void untagSelection(c, t); }}
+                        onClearSelection={() => setSelection(null)}
+                      />
+                      <PropagationOffer
+                        offer={tagOffer}
+                        categoryLabel={categories.find((c) => c.key === tagOffer?.category)?.label}
+                        busy={tagBusy || opBusy}
+                        onAccept={() => { void acceptPropagation(); }}
+                        onDismiss={() => setTagOffer(null)}
+                      />
+                    </>
+                  )}
+                />
+              </>
+            )}
           </div>
 
-          {/*
-            THE WARDROBE MOVED. It is /costume now — see CostumeWorkspace.tsx
-            for the line between the two pages and why it is also a provenance
-            line. A link rather than a duplicate panel: two renderings of one
-            budget would eventually disagree.
-          */}
-          <a className="workspace-link" href="/costume" data-testid="to-costume">
-            Costumes, rates and the budget →
-          </a>
+          {/* Sir's budget overview, under the scene at every width. */}
+          <SceneBudgetOverview
+            scriptId={script.id}
+            filename={script.filename}
+            plan={ws.plan}
+            breakdownFor={breakdownFor}
+            approved={approvedShare}
+          />
 
+          {/* His "✦ Recommendations", as plain rules with their texts beside what they found. */}
+          <SceneChecks
+            sceneName={selected === null ? 'this scene' : `Scene ${frameLabel(selected, showNumbers).text}`}
+            checks={selectedChecks}
+            counts={checkCounts}
+            waiting={checksWaiting}
+          />
+        </>
+      ) : null}
+
+      {/*
+        The dock: characters, costume flow, looks and the rest — after the
+        checks, in his order. OUTSIDE the ready branch, at a slot of its own,
+        so it is drawn with no script too and STAYS MOUNTED through an upload:
+        it follows the script on screen by listening for the studio's
+        announcement, and a dock unmounted while the new script is parsed
+        misses it and comes back on the draft the server first loaded.
+      */}
+      {dock}
+
+      {phase === 'ready' && script !== null ? (
+        <>
           {/*
-            ABOUT THIS BREAKDOWN: which draft this is, the other drafts, and what
-            has been generated from it. Moved below the scene so the frames come
-            first; nothing in it is folded or hidden. The header already names
-            the script on screen (ScriptCrumb), and whatever warned is above the
-            frames rather than here.
+            ABOUT THIS BREAKDOWN: which draft this is, the other drafts, what
+            has been generated from it, and what has been spent. Below the dock:
+            nothing in it is folded or hidden, and none of it is what a designer
+            opens the page for. The header already names the script on screen
+            (ScriptCrumb), and whatever warned is above the frames.
           */}
           <section className="ss-about" data-testid="about-breakdown" aria-labelledby="ss-about-title">
             <h2 className="ss-about-title" id="ss-about-title">About this breakdown</h2>
             {readClear ? profileStrip : null}
             <DraftPicker drafts={drafts} currentId={script.id} onPick={pickDraft} />
             <MetadataStrip scenes={scenes} />
+            {/* What has been spent on model calls, under what the calls wrote. */}
+            <SpendMeter />
             {generator}
           </section>
-
-          {/*
-            THE ANALYZE GATE — AND IT IS THE SEAM BETWEEN THE TWO WORKSPACES.
-            
-            It sits LAST on this page on purpose. The flow is: parse, separate
-            and correct the scenes, and only then ask for the costume design.
-            What it will cover and what it will cost are on screen before the
-            button can be pressed.
-            
-            It belongs to neither workspace and to the boundary between them.
-            It is a per-scene operation in what it TOUCHES, which argued for
-            Scene Studio, and a spend decision in what it COSTS, which argued
-            for the costume page. The seam is the one place both are true, and
-            putting it there resolves the tension instead of splitting it.
-            
-            So on success it does not stay here: the metadata it just produced
-            is what the costume workspace reads, and that is where the user now
-            has something to do.
-          */}
-          {/* What has been spent, beside the button that spends. */}
-          <SpendMeter />
-
-          <AnalyzeBar
-            estimate={estimate}
-            scope={analyseScope}
-            onScope={setAnalyseScope}
-            busy={analysing}
-            progress={progress}
-            error={analyseError}
-            approved={approvedCount}
-            total={scenes.length}
-            outcome={lastRun}
-            onRun={() => { void analyse(analyseScope); }}
-          />
         </>
       ) : null}
     </div>
@@ -2029,7 +2281,15 @@ function MetadataStrip({ scenes }: { scenes: Scene[] }): React.ReactElement | nu
 }
 
 /**
- * The analyze gate.
+ * The model step (it was "the analyze gate", last on the page; sir's file puts
+ * it in the head, as "✦ Run AI analysis").
+ *
+ * ── WHAT IT IS CALLED ──
+ *
+ * "Write moods and costume briefs (model)": the two things a language model
+ * writes here, and that a model writes them. Never "analysis" of the script —
+ * the scenes, their numbers and who speaks are the parser's, and a button that
+ * said otherwise would make the claim this product exists not to make.
  *
  * ── WHY THE COST IS ALWAYS SHOWN, EVEN AT A CENT ──
  *
@@ -2045,7 +2305,7 @@ function MetadataStrip({ scenes }: { scenes: Scene[] }): React.ReactElement | nu
  * all 112 briefs to pick up two is money nobody agreed to spend, so the narrow
  * scope is the default and the wide one has to be chosen.
  */
-function AnalyzeBar({
+function ModelStep({
   estimate, scope, onScope, busy, error, approved, total, onRun, progress, outcome,
 }: {
   estimate: AnalysisEstimate | null;
@@ -2066,67 +2326,52 @@ function AnalyzeBar({
   const nothingToDo = estimate.scenes === 0;
 
   return (
-    <div className="analyze-bar" data-testid="analyze-bar">
-      <div className="analyze-bar__state">
-        <span className="analyze-bar__generated" data-testid="analyze-generated">
-          {generated} of {estimate.totalScenes} analysed
-        </span>
-        {/* A director working 112 scenes needs to see what is left at a glance. */}
-        <span className="analyze-bar__approved" data-testid="analyze-approved">
-          {approved} of {total} approved
-        </span>
-      </div>
-
-      <div className="analyze-bar__scope">
-        <label>
-          <input
-            type="radio"
-            name="analyse-scope"
-            checked={scope === 'missing'}
-            onChange={() => onScope('missing')}
-            data-testid="scope-missing"
-          />
-          {' '}not yet analysed ({estimate.missingScenes})
-        </label>
-        <label>
-          <input
-            type="radio"
-            name="analyse-scope"
-            checked={scope === 'all'}
-            onChange={() => onScope('all')}
-            data-testid="scope-all"
-          />
-          {' '}everything again ({estimate.totalScenes})
-        </label>
-      </div>
-
-      <div className="analyze-bar__cost" data-testid="analyze-cost">
-        <b>{estimate.scenes}</b> scene{estimate.scenes === 1 ? '' : 's'}
-        {' · '}
-        {estimate.isFake ? (
-          /* A fake run spends nothing AND produces nothing worth reading.
-             $0.0000 alone would read as "the model is free". */
-          <span className="analyze-bar__fake" data-testid="analyze-fake">
-            FAKE provider — no spend, and nothing written by a model
-          </span>
-        ) : estimate.costUsd === null ? (
-          <span title="No price on file for this model">cost UNKNOWN</span>
-        ) : (
-          <>est. <b>${estimate.costUsd.toFixed(4)}</b></>
-        )}
-        <span className="analyze-bar__model"> {estimate.provider}/{estimate.model}</span>
-      </div>
-
+    <div className="sstudio-ms" data-testid="analyze-bar">
       <button
         type="button"
-        className="button button--sm"
+        className="ss-pri sstudio-ms__run"
         data-testid="analyze-run"
         disabled={busy || nothingToDo}
-        title={nothingToDo ? 'Every scene in this breakdown already has metadata' : undefined}
+        title={nothingToDo ? 'Every scene in this breakdown already has a mood and a brief' : undefined}
         onClick={onRun}
       >
-        {busy ? 'Analysing…' : 'Analyze'}
+        {busy ? 'Writing…' : <><span aria-hidden="true">✦ </span>Write moods and costume briefs (model)</>}
       </button>
+
+      <div className="sstudio-ms__meta">
+        {/* What it covers and what it costs, before the button can be pressed. */}
+        <span className="sstudio-ms__cost" data-testid="analyze-cost">
+          <b>{estimate.scenes}</b> scene{estimate.scenes === 1 ? '' : 's'}
+          {' · '}
+          {estimate.isFake ? (
+            /* A fake run spends nothing AND produces nothing worth reading.
+               $0.0000 alone would read as "the model is free". */
+            <span className="sstudio-ms__fake" data-testid="analyze-fake">
+              FAKE provider — no spend, and nothing written by a model
+            </span>
+          ) : estimate.costUsd === null ? (
+            <span title="No price on file for this model">cost UNKNOWN</span>
+          ) : (
+            <>est. <b>${estimate.costUsd.toFixed(4)}</b></>
+          )}
+          <span className="sstudio-ms__model"> · {estimate.provider}/{estimate.model}</span>
+        </span>
+        <label className="sstudio-ms__scope">
+          <span className="sstudio-ms__visually-hidden">Which scenes</span>
+          <select
+            value={scope}
+            data-testid="analyze-scope"
+            onChange={(e) => onScope(e.target.value === 'all' ? 'all' : 'missing')}
+          >
+            <option value="missing">not written yet ({estimate.missingScenes})</option>
+            <option value="all">every scene again ({estimate.totalScenes})</option>
+          </select>
+        </label>
+        <span className="sstudio-ms__state" data-testid="analyze-generated">{generated} of {estimate.totalScenes} written</span>
+        {/* A director working 112 scenes needs to see what is left at a glance. */}
+        <span className="sstudio-ms__state" data-testid="analyze-approved">{approved} of {total} approved</span>
+      </div>
+
       {/*
         THE COUNT, WITH ITS DENOMINATOR, through the shared formatter — "42 of
         112 scenes", never a bare 42 and never a percentage. A percentage
@@ -2153,17 +2398,11 @@ function AnalyzeBar({
       )}
 
       {/*
-        THE RUN FINISHED, AND IT SAYS SO WHERE IT WAS STARTED.
-
-        Shown only while nothing is running, so it cannot be confused with the
-        live counter above. `role="status"` rather than `alert` — a completed
-        run is not a problem, and an assertive announcement over a screen the
-        designer is already reading is worse than a polite one.
-
-        The scenes themselves are the real result and they are already on this
-        page, refreshed by `loadScript`. This line exists so that a run over a
-        draft where every mood was declined — which writes nothing visible —
-        is still distinguishable from a button that did nothing.
+        THE RUN FINISHED, AND IT SAYS SO WHERE IT WAS STARTED. Shown only while
+        nothing is running, so it cannot be confused with the live counter.
+        `role="status"`: a completed run is not a problem. A run over a draft
+        where every mood was declined writes nothing visible, and this line is
+        what tells it apart from a button that did nothing.
       */}
       {outcome !== null && progress === null && !busy ? (
         <span className="analyse-outcome" data-testid="analyse-outcome" role="status">

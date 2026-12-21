@@ -103,7 +103,9 @@ test('Articles & knowledge: the open book, and the seven tabs with what each hol
   await signedIn(page, context, 'p36-know');
   await page.goto('/designer/articles');
   await pageReady(page);
-  await expect(page.getByTestId('articles-head').getByRole('heading', { level: 2 })).toHaveText('Articles & knowledge');
+  // On its own page the head line says Articles & knowledge, so the head keeps only its line (named once).
+  await expect(page.getByTestId('articles-head')).toContainText('Write down how things are done');
+  await expect(page.getByTestId('articles-head').getByRole('heading')).toHaveCount(0);
   await expect(page.getByTestId('articles-tab-kb')).toHaveAttribute('aria-current', 'page');
   // A fresh org: nothing kept yet, each read as 0. The glossary counts the product's own terms.
   for (const k of ['kb', 'links', 'ecom', 'brands', 'videos', 'refs']) {
@@ -128,7 +130,8 @@ test('Articles & knowledge: the open book, and the seven tabs with what each hol
   // The same head and tabs on the tabs that are their own pages.
   await page.getByTestId('articles-tab-brands').click();
   await expect(page.getByTestId('articles-tab-brands')).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByTestId('articles-head')).toBeVisible();
+  // There the page is Favourite Brands, and the head's title names the group it is a tab of.
+  await expect(page.getByTestId('articles-head').getByRole('heading', { level: 2 })).toHaveText('Articles & knowledge');
 });
 
 test('Clients: the head, the two sub-tabs counted, a house as preview36\'s card, and "+ Add Client" opening the form', async ({ page, context }) => {
@@ -140,7 +143,9 @@ test('Clients: the head, the two sub-tabs counted, a house as preview36\'s card,
   });
   await page.goto('/designer/clients');
   await pageReady(page);
-  await expect(page.getByTestId('clients-head').getByRole('heading', { level: 2 })).toHaveText('Clients');
+  // The head keeps its line and "+ Add Client"; its title repeated the page's head line, so it is left out (named once).
+  await expect(page.getByTestId('clients-head')).toContainText('Production house relationships');
+  await expect(page.getByTestId('clients-head').getByRole('heading')).toHaveCount(0);
   await expect(page.getByTestId('clients-sub-houses')).toHaveText('🎬 Production Houses 1');
   await expect(page.getByTestId('clients-sub-personal')).toHaveText('🔒 Personal Clients 0');
   const card = page.locator(`[data-testid="clients-house"][data-house="${houseId}"]`);
@@ -179,7 +184,9 @@ test('Image workspace: preview36\'s head, with the plan\'s generations left in i
   await page.goto('/image-workspace');
   await pageReady(page);
   const head = page.getByTestId('iws-head');
-  await expect(head.getByRole('heading', { level: 2 })).toHaveText('Image workspace');
+  // The head keeps its line and the credits; its title repeated the page's head line, so it is left out (named once).
+  await expect(head).toContainText('drop markers, describe what you want');
+  await expect(head.getByRole('heading')).toHaveCount(0);
   await expect(head.getByTestId('iws-credits')).toBeVisible();
   // "Your briefs" follows "Generated", under the library and the work, as preview36 has only the two columns.
   await expect(page.getByTestId('iws-generated')).toBeVisible();
@@ -195,7 +202,10 @@ test('Content Types: the board opens first, as preview36 draws it, with its head
   await signedIn(page, context, 'p36-content');
   await page.goto('/content');
   await pageReady(page);
-  await expect(page.getByTestId('content-head').getByRole('heading', { level: 2 })).toHaveText('Content types · Inspiration board');
+  // The head keeps its line; its title repeated the head line and the lit tab, so it is left out (named once).
+  await expect(page.getByTestId('content-head')).toContainText('Bookmark videos and links');
+  await expect(page.getByTestId('content-head').getByRole('heading')).toHaveCount(0);
+  await expect(page.locator('main#main h1')).toHaveText('Content types');
   await expect(page.getByTestId('content-tab-inspiration')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('inspiration-empty')).toBeVisible();
   await page.getByTestId('inspiration-link').pressSequentially('https://instagram.com/p/angarkha-cut');

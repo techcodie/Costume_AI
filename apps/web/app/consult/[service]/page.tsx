@@ -63,5 +63,8 @@ export default async function ConsultService({ params }: { params: Promise<{ ser
       }
     }
   })();
-  return <PageShell active="consult-us" title={title} crumb={label} item={label} bare keepCrumbs>{page}</PageShell>;
+  /* The name the service's own head draws, so the breadcrumb does not say it again. Ask us more heads its page
+     "Book a consulting call", which is not its menu name, so its crumb stays. */
+  const named = def.key === 'ask' ? undefined : def.key === 'merchandise' ? label : def.label;
+  return <PageShell active="consult-us" title={title} crumb={label} item={label} bare keepCrumbs named={named}>{page}</PageShell>;
 }

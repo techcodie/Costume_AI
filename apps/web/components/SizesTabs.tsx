@@ -66,12 +66,15 @@ export function SizesHeader({ active, counts, actions = null }: {
   return (
     <div className="sizes-head">
       <div className="sizes-head__row">
-        {/* preview36's section head: "Sizes & Measurements" with its library pill, and one line under it. */}
+        {/* preview36's section head: its library pill, and one line. Not its "Sizes & Measurements" heading: the head
+            line above names the page, and the heading said it a second time (the client, 20 December 2026). */}
         <div className="sizes-head__text">
-          <h2 className="sizes-head__title">Sizes &amp; Measurements <span className="sizes-head__chip">Production library</span></h2>
-          <p className="sizes-head__lead">
-            Character measurements, families of actors and size analytics — every figure from what
-            your team measured.
+          <p className="sizes-head__lead" data-testid="sizes-head-lead">
+            <span className="sizes-head__chip">Production library</span>
+            <span>
+              Character measurements, families of actors and size analytics — every figure from what
+              your team measured.
+            </span>
           </p>
         </div>
         {actions === null ? null : <div className="sizes-head__actions">{actions}</div>}

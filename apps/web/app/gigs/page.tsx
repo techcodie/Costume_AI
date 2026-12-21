@@ -78,7 +78,7 @@ export default async function Gigs({ searchParams }: { searchParams: Promise<Que
   const tab: GigTab = q.tab === 'services' ? 'talent' : q.tab === 'mine' ? 'mine' : 'jobs';
   return (
     <WordsProvider page="freelance-gigs" words={words.words} edit={words.mode === 'edit'} refused={words.mode === 'refused' ? words.reason : null} contents>
-    <PageShell active="gigs" title={title} crumb="Costume crew, on demand" bare keepCrumbs>
+    <PageShell active="gigs" title={title} crumb="Costume crew, on demand" bare keepCrumbs named="Freelance gigs">
       <PageCards page="fl" design={await pageCardDesign('fl')}>
         <GigsStudio initialTab={tab} startPosting={q.post === '1'} startOffering={q.offer === '1'} me={{ name: who.name === '' ? who.email : who.name }} />
       </PageCards>

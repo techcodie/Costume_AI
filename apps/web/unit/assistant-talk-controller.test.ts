@@ -49,8 +49,9 @@ class FakeRecognition {
 }
 
 interface FakeVoice { name: string; lang: string; voiceURI: string; localService: boolean; default: boolean }
+/** Edge's natural Indian English voice: Talk's choice (lib/voice.ts), over the device's robotic one. */
 const NEERJA = 'Microsoft Neerja Online (Natural) - English (India)';
-/** The device's own Indian English voice: Talk's choice, over the more natural ones that run on a server. */
+/** The device's own Indian English voice: chosen only for an answer that quotes the visitor's own file. */
 const HEERA = 'Microsoft Heera - English (India)';
 const VOICES: FakeVoice[] = [
   { name: 'Google US English', lang: 'en-US', voiceURI: 'Google US English', localService: false, default: true },
@@ -168,14 +169,14 @@ describe('the loop, as a browser runs it', () => {
     expect(listening()).toBe(0);
   });
 
-  it('says the answer in the most natural Indian English voice on the device, listening all the while, then listens on', async () => {
+  it('says the answer in the most natural Indian English voice the browser has, listening all the while, then listens on', async () => {
     const { ctl, asks } = make();
     ctl.start();
     mic().hears('what is an angarkha', true);
     asked(asks, 0).opts.onSettled({ kind: 'reply', entryId: 'e1', spoken: 'An angarkha is a long coat tied at the side.' });
     expect(ctl.state).toEqual({ mode: 'speaking', turn: 1, text: 'An angarkha is a long coat tied at the side.', deaf: false });
     await vi.advanceTimersByTimeAsync(0);
-    expect(synth.spoken.map((u) => [u.text, u.voice?.name, u.lang])).toEqual([['An angarkha is a long coat tied at the side.', HEERA, 'en-IN']]);
+    expect(synth.spoken.map((u) => [u.text, u.voice?.name, u.lang])).toEqual([['An angarkha is a long coat tied at the side.', NEERJA, 'en-IN']]);
     const open = mic();
     synth.finish();
     expect(ctl.state).toEqual({ mode: 'listening', turn: 1, quiet: 0 });
@@ -208,12 +209,26 @@ describe('the loop, as a browser runs it', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(synth.spoken.length).toBeGreaterThan(1);
     expect(synth.spoken.map((u) => u.text).join(' ')).toBe(long);
-    expect(new Set(synth.spoken.map((u) => u.voice?.name))).toEqual(new Set([HEERA]));
+    expect(new Set(synth.spoken.map((u) => u.voice?.name))).toEqual(new Set([NEERJA]));
     const [first] = synth.spoken;
     first?.onend?.({});
     expect(ctl.state.mode).toBe('speaking');
     synth.finish();
     expect(ctl.state.mode).toBe('listening');
+  });
+
+  it('an answer that quotes the visitor\'s own file is said on the device only; the next answer is back in the natural voice', async () => {
+    const { ctl, asks } = make();
+    ctl.start();
+    mic().hears('what does my file say', true);
+    asked(asks, 0).opts.onSettled({ kind: 'reply', entryId: 'e1', spoken: 'Your file says the hem is hand rolled.', ownFile: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(synth.spoken.map((u) => u.voice?.name)).toEqual([HEERA]);
+    synth.finish();
+    mic().hears('what about silk', true);
+    asked(asks, 1).opts.onSettled({ kind: 'reply', entryId: 'e2', spoken: 'Silk is hand washed.', ownFile: false });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(synth.spoken.map((u) => u.voice?.name)).toEqual([HEERA, NEERJA]);
   });
 });
 

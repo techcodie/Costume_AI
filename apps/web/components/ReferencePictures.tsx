@@ -22,6 +22,9 @@
  * Pinterest's embeds are never covered: Pinterest's rules forbid marking a pin. A page that shows embeds beside
  * pictures uses `mark="pictures"` and puts <ReferenceMark/> over each picture instead of one mark over the page.
  */
+/* 0227 · reference pictures: the consent form, the watermark, saving turned off, Pinterest shown by Pinterest. Loaded with these. */
+import '../app/reference-pictures.css';
+
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
 /** The date the consent form's words were written. Keep in step with apps/api/src/routes/reference-pictures.ts. */

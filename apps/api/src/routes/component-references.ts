@@ -32,6 +32,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { ARCHIVED_SENTENCE, type OrgRouteWrapper } from '../app.js';
 import { recordActivity } from '../activity.js';
+import { headingLabelOf } from '../breakdown/heading-correction.js';
 import { breakdownKeyOf } from '../breakdown/keys.js';
 import { BOARD_CATEGORY, COMPONENT_SUBJECTS, isComponentType, subjectBySlug } from '../component-taxonomy.js';
 import { UUID, attachImage, readFields, unknownFields, type Field } from '../library.js';
@@ -103,8 +104,9 @@ async function scenesOf(tx: OrgTx, projectId: string): Promise<{
     order by created_at desc, id desc limit 1`;
   if (script === undefined) return { script: null, scenes: [], unkeyed: 0 };
   const { scenes } = await loadBreakdown(tx, script.id);
+  // Counted on the heading the label SHOWS: a corrected one is named corrected (`headingLabelOf`), a different line.
   const slugCount = new Map<string, number>();
-  for (const s of scenes) slugCount.set(s.slug, (slugCount.get(s.slug) ?? 0) + 1);
+  for (const s of scenes) slugCount.set(headingLabelOf(s), (slugCount.get(headingLabelOf(s)) ?? 0) + 1);
   const out: { key: string; label: string }[] = [];
   let unkeyed = 0;
   for (const s of scenes) {
@@ -114,8 +116,8 @@ async function scenesOf(tx: OrgTx, projectId: string): Promise<{
     // The production's own number where the script prints one; otherwise the slug, and — since a slug
     // repeats whenever the story returns to a place — the page it starts on when it does. Never a position.
     const numbered = s.displayNumber !== null && s.displayNumber !== undefined && s.displayNumber !== '' ? `Sc ${s.displayNumber} · ` : '';
-    const page = numbered === '' && (slugCount.get(s.slug) ?? 0) > 1 && s.pageStart !== null && s.pageStart !== undefined ? ` · page ${s.pageStart}` : '';
-    out.push({ key, label: `${numbered}${s.slug}${page}`.slice(0, 200) });
+    const page = numbered === '' && (slugCount.get(headingLabelOf(s)) ?? 0) > 1 && s.pageStart !== null && s.pageStart !== undefined ? ` · page ${s.pageStart}` : '';
+    out.push({ key, label: `${numbered}${headingLabelOf(s)}${page}`.slice(0, 200) });
   }
   return { script, scenes: out, unkeyed };
 }

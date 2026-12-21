@@ -20,6 +20,9 @@ import { createHash } from 'node:crypto';
 import { specifiedAttributes, type SpecifiedAttribute } from './attributes.js';
 import { attributeBlock } from './attribute-block.js';
 
+/** A person's own words for some of a garment prompt's points, by point (garment-points.ts). */
+export interface GarmentPointWords { garment?: string; script?: string; chosen?: string; state?: string }
+
 export const IMAGE_MODEL = 'gpt-image-2';
 export const IMAGE_SIZE = '1024x1024';
 /**
@@ -128,6 +131,18 @@ export function promptFor(
    * `docs/condition-state.md` §10.
    */
   state: string | null = null,
+  /**
+   * 0239 · A PERSON'S OWN WORDS FOR SOME OF THE PROMPT'S POINTS (garment-points.ts), already checked.
+   *
+   * `garment` replaces the subject — the words after "A single" and at the head of each attribute line. `script`,
+   * `chosen` and `state` replace that attribute line with a sentence saying the costume department asked for it
+   * (attribute-block.ts `personal`), so a person's words are never filed as the script's or as our choice.
+   *
+   * Everything else — the product-shot framing, the exclusions, the scale sentence, the swatch sentence — is this
+   * template's and cannot be changed through here. `specified` still comes off the ORIGINAL item: the script said
+   * what it said, whatever a person calls the garment now. Empty is the record's own prompt, byte for byte.
+   */
+  points: GarmentPointWords = {},
 ): string {
   /*
    * THE ATTRIBUTE BLOCK, BUILT BY THE SHARED BUILDER.
@@ -140,8 +155,17 @@ export function promptFor(
    * chosen attributes produces the same prompt it produced before this existed.
    * That is what lets the field fill in without a flag day.
    */
+  const subject = (points.garment ?? item).trim();
+  const personal = {
+    ...(points.script === undefined ? {} : { script: points.script }),
+    ...(points.chosen === undefined ? {} : { chosen: points.chosen }),
+    ...(points.state === undefined ? {} : { state: points.state }),
+  };
   const block = attributeBlock([
-    { item: item.trim(), specified: specifiedAttributes(item), chosen, state },
+    {
+      item: subject, specified: specifiedAttributes(item), chosen, state,
+      ...(Object.keys(personal).length === 0 ? {} : { personal }),
+    },
   ]);
   const suffix = block === '' ? '' : `\n\n${block}`;
   /*
@@ -168,7 +192,7 @@ export function promptFor(
    * used the word. A guard written for one purpose catching a different, older
    * bug is the guard working.
    */
-  return `A single ${item.trim()}, photographed alone as a product shot for a costume `
+  return `A single ${subject}, photographed alone as a product shot for a costume `
     + 'department reference sheet. The garment lies completely flat on a seamless '
     + 'background of one continuous tone, no gradient and no surface detail, '
     + 'seen from directly overhead, filling the frame. '

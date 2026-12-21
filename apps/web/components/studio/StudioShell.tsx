@@ -25,7 +25,8 @@ import { signOut as endSession } from '../../lib/sign-out';
 import { useEvents } from '../../lib/use-events';
 import { Arr, BellPanel, LeadPanel, MixPanel, RegisterPanel, ResearchComposer, SearchPanel, SupportPanel } from './StudioPanels';
 import { ResearchIcon, StudioIcon } from './StudioIcon';
-import { STUDIO_CHAT_EVENT, StudioChat } from './StudioChat';
+import { STUDIO_CHAT_EVENT } from '../../lib/studio-chat-event';
+import { LazyStudioChat } from './LazyStudioChat';
 
 export interface StudioMe { name: string; roleLabel: string; plan: { name: string } | null }
 
@@ -550,7 +551,7 @@ export function StudioShell({
                 : up === 'lead' ? <LeadPanel onClose={closeUp} onPost={(href) => { closeUp(); router.push(href); }} />
                   : null}
         </div>
-        {chat === null ? null : <StudioChat page={chat.page} pageName={chat.pageName} me={chat.me} care={care} />}
+        {chat === null ? null : <LazyStudioChat page={chat.page} pageName={chat.pageName} me={chat.me} care={care} />}
       </div>
       <div className={`sv-toast${toast === null ? '' : ' sv-on'}`} role="status" aria-live="polite" data-testid="studio-toast">{toast}</div>
     </div>

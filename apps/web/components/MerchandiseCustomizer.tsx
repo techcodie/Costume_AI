@@ -2040,6 +2040,7 @@ export function MerchandiseCustomizer({
                     <>
                       <select
                         className="field__input"
+                        aria-label="Print on this part"
                         data-testid={`merchandise-region-print-select-${regionPrintTarget}`}
                         value={slot === undefined ? '' : slot.source.kind === 'moodboard' ? slot.source.id : `concept:${slot.source.id}`}
                         onChange={(e) => {
@@ -2128,6 +2129,7 @@ export function MerchandiseCustomizer({
             </p>
             <select
               className="field__input"
+              aria-label={`Print — ${VIEW_LABEL[view]}`}
               data-testid="merchandise-print-select"
               value={printSource === null ? '' : printSource.kind === 'moodboard' ? printSource.id : `concept:${printSource.id}`}
               onChange={(e) => {
@@ -2365,6 +2367,7 @@ export function MerchandiseCustomizer({
             </p>
             <select
               className="field__input"
+              aria-label="Sleeve length"
               data-testid="merchandise-sleeve-select"
               value={sleeve}
               onChange={(e) => setSleeve(e.target.value as (typeof SLEEVE_STYLES)[number])}

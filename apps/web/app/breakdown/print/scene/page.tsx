@@ -29,6 +29,8 @@ import { approx } from '../../../../lib/money';
 import type { BudgetResponse } from '../../../../lib/api';
 import { SamplePrintNote, isDemoOrg, type CurrentOrg } from '../../../../components/SamplePrintNote';
 import { ApiUnreachable, NoSessionPrint } from '../../../../components/StatePanels';
+import { CorrectedMark, HeadingWithMark } from '../../../../components/CorrectedMark';
+import { scriptTimeWords, shownHeading, shownTime } from '../../../../lib/heading-correction';
 import {
   GarmentList, eighthsLabel, storyDayLabel,
   type BreakdownExport, type ExportCostume, type ExportScene,
@@ -258,7 +260,7 @@ function SceneIndex({ data }: { data: BreakdownExport }): React.ReactElement {
               data-testid="scene-sheet-index-link"
               data-scene={s.key}
             >
-              <SceneIdentifier identifier={s.identifier} from={s.identifierFrom} numbered={numbersAnyScene(data.scenes)} /> · {s.slug}
+              <SceneIdentifier identifier={s.identifier} from={s.identifierFrom} numbered={numbersAnyScene(data.scenes)} /> · <HeadingWithMark scene={s} empty="" />
             </Link>
           </li>
         ))}
@@ -275,6 +277,8 @@ function Sheet(
 ): React.ReactElement {
   const day = storyDayLabel(scene.storyDay);
   const origin = sceneOriginLabel(scene.key);
+  const heading = shownHeading(scene);
+  const when = shownTime(scene);
 
   /*
    * A COSTUME'S VENDORS ARE FOUND THROUGH ITS CHANGE, by key. Assignments are
@@ -308,12 +312,22 @@ function Sheet(
         <dl className="print-sheet__meta">
           <dt>Scene</dt>
           <dd data-testid="scene-sheet-slug">
-            {scene.slug}
+            {/* A person's correction prints as the heading, marked, with the script's own heading beside it. */}
+            {heading.value}
+            {heading.corrected ? <> <CorrectedMark script={heading.script} full testId="scene-sheet-slug-corrected" /></> : null}
             {origin !== null ? <span className="bd__from" data-testid="scene-sheet-origin">({origin})</span> : null}
             {scene.omitted ? <span className="bd__from">OMITTED</span> : null}
           </dd>
 
-          {scene.timeOfDayRaw !== null ? (
+          {when.corrected ? (
+            <>
+              <dt>Time of day</dt>
+              <dd>
+                {when.value}
+                {' '}<CorrectedMark script={scriptTimeWords(scene)} full testId="scene-sheet-time-corrected" />
+              </dd>
+            </>
+          ) : scene.timeOfDayRaw !== null ? (
             <>
               <dt>Time of day</dt>
               <dd>

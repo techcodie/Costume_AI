@@ -4,7 +4,9 @@
  * shows what its change produced rather than what it hoped.
  */
 import { kindBadge, madeOn } from './board-generations';
+import { changedByHand, refusedPointOf } from './prompt-points';
 import { NO_NUMBER } from './format';
+import { scriptTimeWords, shownLocation, shownTime, withCorrectedText, type HeadingCorrection, type Shown } from './heading-correction';
 
 export const CATEGORIES = [
   ['outerwear', 'Outerwear'], ['top', 'Top / inner'], ['bottom', 'Bottom'],
@@ -23,7 +25,11 @@ export interface LsLook {
   wardrobe: LsGarment[];
 }
 /** One garment a costume's look lists (src/routes/look-studio.ts LsGarment). `item` is null when the entry names several. */
-export interface LsGarment { item: string | null; label: string; picture: { id: string; model: string; createdAt: string } | null }
+export interface LsGarment {
+  item: string | null; label: string;
+  /** Its newest picture, and which of that picture's prompt points a person changed (0239). */
+  picture: { id: string; model: string; createdAt: string; pointsChanged: string[] } | null;
+}
 export interface LsCast {
   characterId: string; name: string; speaking: boolean; lines: number; changeKey: string | null;
   /** The span's id (src/routes/look-studio.ts LsCast): what the costume's look and garment pictures are stored and drawn under. */
@@ -35,6 +41,11 @@ export interface LsScene {
   number: string | null;
   position: number;
   slug: string; intExt: string | null; location: string | null; timeOfDay: string | null;
+  /**
+   * `slug`/`intExt`/`location`/`timeOfDay` are the script's; a person's correction rides beside them (✎ Edit scene).
+   * Optional: an older payload has none, read as "not corrected".
+   */
+  headingCorrection?: HeadingCorrection | null; locationParts?: string[]; timeOfDayRaw?: string | null; timeOfDayInherited?: boolean;
   mood: { label: string | null; declined: boolean } | null;
   brief: { text: string | null; fake: boolean; model: string } | null;
   story: { happens: string | null; matters: string | null; light: string | null; emotion: string | null; intent: string | null };
@@ -105,6 +116,22 @@ export function timeWord(t: string | null): string | null {
   return t.charAt(0) + t.slice(1).toLowerCase();
 }
 
+/** The place as the page shows it: the one a person corrected (`shownLocation`), else `placeOf`. */
+export function placeShown(s: Pick<LsScene, 'location' | 'slug' | 'locationParts' | 'headingCorrection'>): Shown {
+  const fixed = shownLocation(s);
+  return fixed.corrected ? fixed : { value: placeOf(s), corrected: false, script: placeOf(s) };
+}
+/** The time as the page shows it (`timeWord`), the corrected one when a person corrected it; `script` is what the mark says. */
+export function timeShown(s: Pick<LsScene, 'slug' | 'timeOfDay' | 'timeOfDayRaw' | 'timeOfDayInherited' | 'headingCorrection'>): Shown {
+  const t = shownTime(s);
+  return { value: timeWord(t.value), corrected: t.corrected, script: t.corrected ? scriptTimeWords(s) : timeWord(t.script) };
+}
+/** A scene chip's small line, as plain text: a corrected place or time carries its mark in words. */
+export function chipLine(s: Pick<LsScene, 'location' | 'slug' | 'locationParts' | 'timeOfDay' | 'timeOfDayRaw' | 'timeOfDayInherited' | 'headingCorrection'>): string {
+  const time = timeShown(s);
+  return `${withCorrectedText(placeShown(s))}${time.value === null ? '' : ` · ${withCorrectedText(time)}`}`;
+}
+
 /** The prompts of one character in one scene, by look number. */
 export function promptsOf(data: LookStudioData, sceneKey: string, characterId: string): LsPrompt[] {
   return data.prompts
@@ -145,8 +172,8 @@ export async function lookCall(method: 'GET' | 'POST' | 'PATCH', path: string, s
  * A garment picture's caption, which is also its alt text: what kind of picture it is (a model drew it, or it is the
  * fake's sample), of what, and the day it was made — the same words for the eye and the ear.
  */
-export function garmentCaption(label: string, picture: { model: string; createdAt: string }): string {
-  return [kindBadge(picture), label, madeOn(picture.createdAt)].filter((s) => s !== '').join(' · ');
+export function garmentCaption(label: string, picture: { model: string; createdAt: string; pointsChanged: readonly string[] }): string {
+  return [kindBadge(picture), label, madeOn(picture.createdAt), changedByHand(picture.pointsChanged.length)].filter((s) => s !== '').join(' · ');
 }
 
 /** The garment button's words: drawing, a first picture, or another. */
@@ -176,18 +203,24 @@ export function garmentRefusal(status: number, body: unknown): string {
 
 /**
  * One garment drawn through the costume page's own route (POST /v1/scripts/:id/images), which checks the garment is
- * in the costume's look, builds the prompt and records the spend. The answer is ok, or the reason in plain words.
+ * in the costume's look, builds the prompt and records the spend. `points` are a person's words for some of the
+ * prompt's points (0239), by key; none is the record's own prompt. The answer is ok, or the reason in plain words —
+ * and, when the API refused one point, which, so the screen can mark it.
  */
-export async function drawGarment(scriptId: string, costumeKey: string, item: string): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function drawGarment(
+  scriptId: string, costumeKey: string, item: string, points: readonly { key: string; text: string }[] = [],
+): Promise<{ ok: true } | { ok: false; error: string; point: { key: string; message: string } | null; stale: boolean }> {
   try {
     const res = await fetch(`/api/scripts/${encodeURIComponent(scriptId)}/images`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ costumeKey, item }),
+      body: JSON.stringify(points.length === 0 ? { costumeKey, item } : { costumeKey, item, points }),
     });
     if (res.ok) return { ok: true };
-    return { ok: false, error: garmentRefusal(res.status, await res.json().catch(() => null)) };
+    const body: unknown = await res.json().catch(() => null);
+    const code = typeof body === 'object' && body !== null ? (body as Record<string, unknown>)['error'] : null;
+    return { ok: false, error: garmentRefusal(res.status, body), point: refusedPointOf(body), stale: code === 'point_not_on_garment' };
   } catch {
-    return { ok: false, error: GARMENT_NO_ANSWER };
+    return { ok: false, error: GARMENT_NO_ANSWER, point: null, stale: false };
   }
 }

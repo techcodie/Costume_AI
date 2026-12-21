@@ -67,6 +67,26 @@ describe('the big-data SQL and its seeder', () => {
     expect(CODE).toMatch(/c\.column_name ~ stored_key_re AND c\.is_nullable = 'NO'/);
   });
 
+  it('copies a size label as it is, because a CHECK holds it to the row\'s own size list (20 December sweep)', () => {
+    // The amplifier suffixes free text (`free_text`) unless the name also matches `not_text`. base_size_label matched
+    // `label`, so every copy's base size stopped being one of its size_labels and
+    // measurement_specifications_base_in_sizes refused all of them: the measurements witness page saw no big data.
+    const pattern = (name: string): RegExp => {
+      const m = new RegExp(`${name} constant text := '([^']+)'`).exec(CODE);
+      if (m === null || m[1] === undefined) throw new Error(`no ${name} pattern in big-data.sql`);
+      return new RegExp(m[1]);
+    };
+    const freeText = pattern('free_text');
+    const notText = pattern('not_text');
+    const suffixed = (col: string): boolean => freeText.test(col) && !notText.test(col);
+    expect(suffixed('base_size_label')).toBe(false);
+    expect(suffixed('size_label')).toBe(false);
+    // Non-vacuity: ordinary labels and names are still suffixed, so the long-text ladder still reaches the pages.
+    expect(suffixed('label')).toBe(true);
+    expect(suffixed('name')).toBe(true);
+    expect(suffixed('notes')).toBe(true);
+  });
+
   it('copies the witness pages\' tables, whose key columns once made it leave them alone (19 December review)', () => {
     // From the schema: every _key column of each table a witness page lists, and whether it may be NULL.
     const schema = readFileSync(path.join(HERE, '..', '..', '..', 'packages', 'db', 'src', 'schema.ts'), 'utf8');

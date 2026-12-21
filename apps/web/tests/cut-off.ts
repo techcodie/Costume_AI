@@ -55,6 +55,61 @@ export async function cutOffAtRight(page: Page, within = 'body'): Promise<string
 }
 
 /**
+ * THE SAME READ, WITH DECORATION EXCUSED AND COUNTED. Art that bleeds past the window's edge on purpose (the sky's
+ * clouds, a sign-in page's backdrop picture) is not content cut off: it carries nothing a reader needs. Decoration
+ * here is what the page itself declares as such: an element inside `aria-hidden="true"`, or a picture with an empty
+ * `alt` (or role presentation or none). Slides past the edge of a carousel or a ticker the page marks as one
+ * (`aria-roledescription="carousel"`, `role="marquee"`) are excused under `carousel`. Anything else that crosses the
+ * edge is still a finding. The excused count is
+ * returned, so an excuse that starts swallowing real breaks shows up as a number (tests/no-break-verdict.ts
+ * CUT_EXCUSES). Only the no-break sweep uses it; every other caller of cutOffAtRight keeps the strict read.
+ */
+export async function cutOffAtRightExcusingDecoration(page: Page, within = 'body'): Promise<{ lines: string[]; decoration: number; carousel: number }> {
+  return page.evaluate((selector) => {
+    const root = document.querySelector(selector);
+    if (root === null) return { lines: [`${selector} is not on the page`], decoration: 0, carousel: 0 };
+    const edge = document.documentElement.clientWidth;
+    const exempt = (el: Element): boolean => {
+      for (let p: Element | null = el; p !== null; p = p.parentElement) {
+        const s = getComputedStyle(p);
+        if (s.position === 'fixed') return true;
+        if (p !== el && (s.overflowX === 'auto' || s.overflowX === 'scroll') && p.scrollWidth > p.clientWidth + 1) return true;
+      }
+      return false;
+    };
+    const carousel = (el: Element): boolean => el.closest('[aria-roledescription="carousel"], [role="marquee"]') !== null;
+    const decorative = (el: Element): boolean => {
+      if (el.closest('[aria-hidden="true"]') !== null) return true;
+      const role = el.getAttribute('role');
+      return el.tagName === 'IMG' && (el.getAttribute('alt') === '' || role === 'presentation' || role === 'none');
+    };
+    const over = new Set<Element>();
+    let decoration = 0;
+    let slides = 0;
+    for (const el of Array.from(root.querySelectorAll('*'))) {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0 || r.right <= edge + 1 || r.left >= edge - 4 || r.right <= 0) continue;
+      if (getComputedStyle(el).visibility === 'hidden' || exempt(el)) continue;
+      if (decorative(el)) { decoration += 1; continue; }
+      if (carousel(el)) { slides += 1; continue; }
+      over.add(el);
+    }
+    const name = (el: Element): string => {
+      const id = el.getAttribute('data-testid');
+      const cls = (el.getAttribute('class') ?? '').split(/\s+/).filter((c) => c !== '').slice(0, 3).join('.');
+      return `${el.tagName.toLowerCase()}${id === null ? '' : `[${id}]`}${cls === '' ? '' : `.${cls}`}`;
+    };
+    const lines = [...over]
+      .filter((el) => el.parentElement === null || !over.has(el.parentElement))
+      .map((el) => {
+        const r = el.getBoundingClientRect();
+        return `${name(el)} +${Math.round(r.right - edge)}px at y=${Math.round(r.top + window.scrollY)}`;
+      });
+    return { lines, decoration, carousel: slides };
+  }, within);
+}
+
+/**
  * WHAT A PHONE SQUEEZES: text that has room for a word or two a line. His
  * layouts drawn for a 1500px stage keep their six columns at 390px, where a
  * sentence stands in a column 55px wide, a few letters a line: nothing is cut
@@ -95,7 +150,7 @@ export async function squeezedText(page: Page, within = 'body'): Promise<string[
  * The rules `clippedText` knows how to apply, by name. tests/no-break-verdict.ts CLIP_EXCUSES gives the reason for
  * each, and the unit test holds the two lists equal: a rule with no reason, or a reason with no rule, fails.
  */
-export const CLIP_RULES_IMPLEMENTED = ['ellipsis-with-title', 'visually-hidden', 'aria-hidden', 'native-control', 'frame-root'] as const;
+export const CLIP_RULES_IMPLEMENTED = ['ellipsis-with-title', 'visually-hidden', 'aria-hidden', 'carousel', 'native-control', 'frame-root'] as const;
 
 export interface Clipped {
   /** Elements with text of their own that were on the page and measured. Zero means nothing was looked at. */
@@ -163,6 +218,8 @@ export async function clippedText(page: Page, within = 'body', rules: readonly s
       const parent = text.parentElement;
       if (parent?.closest('input, textarea, select') != null && excuse('native-control')) return true;
       if (parent?.closest('[aria-hidden="true"]') != null && excuse('aria-hidden')) return true;
+      // A carousel or a ticker shows one part at a time and hides the rest on purpose; the page says which it is.
+      if (parent?.closest('[aria-roledescription="carousel"], [role="marquee"]') != null && excuse('carousel')) return true;
       if (visuallyHidden(parent) && excuse('visually-hidden')) return true;
       for (let p: Element | null = parent; p !== null; p = p === box ? null : p.parentElement) {
         const title = (p.getAttribute('title') ?? '').replace(/\s+/g, ' ').trim();

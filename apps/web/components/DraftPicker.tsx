@@ -92,7 +92,7 @@ export function DraftPicker({
       <span className="drafts__meta">
         {current === null ? null : (
           <>
-            {current.sceneCount ?? '—'} scenes · {current.pageCount ?? '—'} pages ·
+            {current.sceneCount ?? '—'} {current.sceneCount === 1 ? 'scene' : 'scenes'} · {current.pageCount ?? '—'} {current.pageCount === 1 ? 'page' : 'pages'} ·
             uploaded {when(current.uploadedAt, zone)}
           </>
         )}

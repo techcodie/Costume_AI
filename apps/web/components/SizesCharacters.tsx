@@ -362,7 +362,7 @@ export function SizesCharacters({ rows, castingKnown, projectTitle, counts, save
                 <div className="sizes-card__head">
                   <span className="sizes-card__avatar" aria-hidden="true">{initials(row.name)}</span>
                   <div className="sizes-card__who">
-                    <h3 className="sizes-card__name">{row.name}</h3>
+                    <h3 className="sizes-card__name" title={row.name}>{row.name}</h3>
                     <p className="sizes-card__meta">
                       {row.sceneCount} {row.sceneCount === 1 ? 'scene' : 'scenes'}
                       {' · '}
@@ -414,7 +414,7 @@ export function SizesCharacters({ rows, castingKnown, projectTitle, counts, save
                   </>
                 )}
 
-                <a className={`button sizes-card__action${m === null ? '' : ' button--ghost'}`} href={hrefFor('character', row.id)}>
+                <a className={`button sizes-card__action${m === null ? '' : ' button--ghost'}`} href={hrefFor('character', row.id)} title={m === null ? `Measure ${row.name}` : `Edit ${row.name}’s sizes`}>
                   {m === null ? `Measure ${row.name}` : `Edit ${row.name}’s sizes`}
                 </a>
               </li>

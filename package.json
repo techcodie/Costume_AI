@@ -47,7 +47,8 @@
   },
   "pnpm": {
     "patchedDependencies": {
-      "postgres@3.4.9": "patches/postgres@3.4.9.patch"
+      "postgres@3.4.9": "patches/postgres@3.4.9.patch",
+      "fontkit@2.0.4": "patches/fontkit@2.0.4.patch"
     }
   }
 }

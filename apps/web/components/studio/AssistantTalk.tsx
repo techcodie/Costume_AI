@@ -9,7 +9,9 @@
  * opacity only, and still under reduced motion (studio-assistant-media.css).
  *
  * While Talk is on the bar says, as every page with a microphone does (lib/speech.ts), that the browser's listening
- * and voice may run on its maker's servers.
+ * and voice may run on its maker's servers. While the natural voice is on (feature.aiVoice), it says instead that the
+ * answers are spoken by OpenAI's AI-generated voice, as OpenAI's usage policies ask (lib/voice.ts VOICE_BY_OPENAI),
+ * and that an answer quoting the visitor's own file never goes there.
  *
  * What a screen reader is told as it happens: why Talk cannot start, why it paused, and a voice that failed. Each is
  * a live region there from the start and empty until needed, because a screen reader announces what is put in a
@@ -18,8 +20,9 @@
  * pressed state and the voice itself say what Talk is doing, and the line is there to read.
  */
 import { talkLine } from '../../lib/assistant-talk';
-import { TALK_NOTE } from '../../lib/speech';
+import { TALK_LISTENS_NOTE, TALK_NOTE } from '../../lib/speech';
 import type { Talk } from '../../lib/useTalk';
+import { OWN_FILE_NOT_SENT, VOICE_BY_OPENAI } from '../../lib/voice';
 import { StudioIcon } from './StudioIcon';
 
 export function TalkToggle({ talk }: { talk: Talk }): React.ReactElement {
@@ -47,7 +50,9 @@ export function TalkBar({ talk }: { talk: Talk }): React.ReactElement {
             {s.mode === 'paused' ? <button type="button" onClick={talk.resume} data-testid="assistant-talk-resume">Listen again</button> : null}
             <button type="button" onClick={talk.end} data-testid="assistant-talk-end">End talk</button>
           </span>
-          <small className="sv-talk-privacy" data-testid="assistant-talk-privacy">{TALK_NOTE}</small>
+          <small className="sv-talk-privacy" data-testid="assistant-talk-privacy" data-voice={talk.serverVoice ? 'openai' : 'browser'}>
+            {talk.serverVoice ? `${TALK_LISTENS_NOTE} ${VOICE_BY_OPENAI} ${OWN_FILE_NOT_SENT}` : TALK_NOTE}
+          </small>
           {/* Why Talk paused, for the ear: the line above says it to the eye. */}
           <span className="visually-hidden" role="status" data-testid="assistant-talk-paused">{s.mode === 'paused' ? talkLine(s) : null}</span>
           <small className="sv-talk-note" role="status" data-testid="assistant-talk-note">{talk.note}</small>

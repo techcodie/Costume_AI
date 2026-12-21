@@ -11,9 +11,14 @@
  *
  * The count is a figure read from saved rows, passed already worded
  * ("11 items"); absent or null, no pill — never a 0 that was not read.
+ *
+ * WITHOUT A TITLE where the screen's name is the page's own (the client, 20
+ * December 2026: a page names itself once). The count, the line and the
+ * actions stay, because they say something the page's title does not.
  */
 export function TitleHead({ title, count, line, aside, testid, size = 'md' }: {
-  title: React.ReactNode;
+  /** Left out where it would repeat the page's own title: the count, line and actions are drawn alone. */
+  title?: React.ReactNode;
   count?: string | null;
   line?: React.ReactNode;
   aside?: React.ReactNode;
@@ -21,13 +26,17 @@ export function TitleHead({ title, count, line, aside, testid, size = 'md' }: {
   /** `lg` is the Tailor Network toolbar's 22px title; the workspace screens' is 20px. */
   size?: 'md' | 'lg';
 }): React.ReactElement {
+  const pill = count === undefined || count === null ? null
+    : <span className="pvt__pill" data-testid={testid === undefined ? undefined : `${testid}-count`}>{count}</span>;
   return (
     <div className={`pvt${size === 'lg' ? ' pvt--lg' : ''}`} data-testid={testid}>
       <div className="pvt__text">
-        <h2 className="pvt__title">
-          {title}
-          {count === undefined || count === null ? null : <span className="pvt__pill" data-testid={testid === undefined ? undefined : `${testid}-count`}>{count}</span>}
-        </h2>
+        {title === undefined ? pill : (
+          <h2 className="pvt__title">
+            {title}
+            {pill}
+          </h2>
+        )}
         {line === undefined ? null : <p className="pvt__line">{line}</p>}
       </div>
       {aside === undefined ? null : <div className="pvt__aside">{aside}</div>}

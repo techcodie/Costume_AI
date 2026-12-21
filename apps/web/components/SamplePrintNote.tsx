@@ -19,12 +19,17 @@
  * The text names no model and claims nothing was generated: the rows were
  * SEEDED, which is what happened.
  */
+/** The note's words, shared with the approval PDF (lib/approval-pdf.ts), which prints the same sentence. */
+export const SAMPLE_NOTE = {
+  strong: 'SAMPLE DATA',
+  rest: ' — this production was seeded for testing. Every figure on this sheet is demo data entered by a script, not a real production\u2019s.',
+} as const;
+
 export function SamplePrintNote({ demo }: { demo: boolean }): React.ReactElement | null {
   if (!demo) return null;
   return (
     <p className="print-sheet__sample" role="note" data-testid="print-sample-data">
-      <b>SAMPLE DATA</b> — this production was seeded for testing. Every figure on this sheet is
-      demo data entered by a script, not a real production&rsquo;s.
+      <b>{SAMPLE_NOTE.strong}</b>{SAMPLE_NOTE.rest}
     </p>
   );
 }

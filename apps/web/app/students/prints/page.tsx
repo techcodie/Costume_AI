@@ -15,7 +15,7 @@ export default async function Page(): Promise<React.ReactElement> {
         {/* preview36 calls this a marketplace (`renderPrints`, design 16578); the app keeps a student's prints private until one is shared with the class, and sells none. */}
         <header className="stu__head stu__head--page" data-testid="student-prints-head">
           <div>
-            <h2 className="stu__title">Prints</h2>
+            {/* No heading: the page's head line already says Prints (named once, the client, 20 December). */}
             <p className="stu__lede">Your prints, with technique and era — private to you until you share one with the class.</p>
           </div>
         </header>

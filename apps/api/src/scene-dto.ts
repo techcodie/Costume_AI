@@ -9,8 +9,9 @@
  */
 import type { OrgTx } from './org-context.js';
 import { applyOperations } from './breakdown/apply.js';
+import { correctionsByKey, logCorrectsHeadings } from './breakdown/heading-correction.js';
 import { readLog } from './breakdown/store.js';
-import type { BreakdownScene, Conflict, Operation } from './breakdown/types.js';
+import type { BreakdownScene, Conflict, HeadingCorrection, Operation } from './breakdown/types.js';
 
 /**
  * Everything the scene card renders, in one query.
@@ -303,4 +304,16 @@ export async function loadBreakdown(tx: OrgTx, scriptId: string): Promise<{
     operations: log.length,
     log,
   };
+}
+
+/**
+ * A script's heading corrections, by derived scene key — for a view that reads
+ * scene ROWS and not the breakdown, so it can still draw the mark every other
+ * screen draws. The replay itself (`loadBreakdown`), not a second one; and run
+ * only when the log holds a correction, so a script nobody corrected costs one
+ * log read.
+ */
+export async function headingCorrectionsOf(tx: OrgTx, scriptId: string): Promise<Map<string, HeadingCorrection>> {
+  if (!logCorrectsHeadings(await readLog(tx, scriptId))) return new Map();
+  return correctionsByKey((await loadBreakdown(tx, scriptId)).scenes);
 }

@@ -34,6 +34,7 @@ import type { OrgRouteWrapper } from '../app.js';
 import type { EventBus } from '../events.js';
 import { notifyUsers } from '../notify.js';
 import type { Membership, OrgTx } from '../org-context.js';
+import type { HeadingCorrection } from '../breakdown/types.js';
 import { loadBreakdown } from '../scene-dto.js';
 import { sketchOf } from '../look-sketch.js';
 import { recordActivity } from '../activity.js';
@@ -121,7 +122,12 @@ export interface SceneLayout {
 }
 
 /** The breakdown's scenes for a production, keyed by their derived identity, with the characters in each (by cue). */
-export async function scenesOf(tx: OrgTx, projectId: string): Promise<({ key: string; label: string; heading: string; body: string; cues: string[] } & { layout: SceneLayout })[]> {
+export async function scenesOf(tx: OrgTx, projectId: string): Promise<({
+  key: string; label: string; heading: string;
+  /** A person's correction to the heading, beside `heading` (the script's) and never over it (✎ Edit scene). */
+  headingCorrection: HeadingCorrection | null;
+  body: string; cues: string[];
+} & { layout: SceneLayout })[]> {
   const scriptId = await latestScript(tx, projectId);
   if (scriptId === null) return [];
   const breakdown = await loadBreakdown(tx, scriptId);
@@ -134,6 +140,7 @@ export async function scenesOf(tx: OrgTx, projectId: string): Promise<({ key: st
     // count would read as a printed number; our count, with the one mark "(our count)", in a script that prints none.
     label: s.displayNumber !== null && s.displayNumber !== '' ? s.displayNumber : numbered ? 'no number' : `#${i + 1} (our count)`,
     heading: s.slug ?? '',
+    headingCorrection: s.headingCorrection,
     body: typeof s.body === 'string' ? s.body : '',
     cues: (s.characters as { cue: string }[]).map((c) => c.cue.toUpperCase()),
     layout: {
@@ -352,7 +359,7 @@ export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper,
       select id, values, shared_at from cast_measurement_sets where user_id = ${membership.userId}::uuid and kind = 'project' and project_id = ${projectId}::uuid`;
     return {
       title: p?.title ?? '', plays: mine.map((r) => ({ id: r.character_id, name: r.name })),
-      scenes: scenes.map((s) => ({ key: s.key, label: s.label, heading: s.heading })),
+      scenes: scenes.map((s) => ({ key: s.key, label: s.label, heading: s.heading, headingCorrection: s.headingCorrection })),
       coStars, sizeChart: chart === undefined ? null : { id: chart.id, values: chart.values, sharedAt: chart.shared_at },
     };
   }));
@@ -378,7 +385,7 @@ export function registerPortals(app: FastifyInstance, orgRoute: OrgRouteWrapper,
     };
     return {
       // The text as the parser classified it, so the scene reads set as a screenplay (23 Nov 2026).
-      scene: { key: scene.key, label: scene.label, heading: scene.heading, body: scene.body, displayNumber: scene.layout.displayNumber, bodyElements: scene.layout.bodyElements },
+      scene: { key: scene.key, label: scene.label, heading: scene.heading, headingCorrection: scene.headingCorrection, body: scene.body, displayNumber: scene.layout.displayNumber, bodyElements: scene.layout.bodyElements },
       mine: costumes.filter((c) => mineIds.has(c.character_id)).map(look),
       coStars: costumes.filter((c) => !mineIds.has(c.character_id)).map((c) => ({ ...look(c), character: inScene.find((x) => x.id === c.character_id)?.name ?? '' })),
     };

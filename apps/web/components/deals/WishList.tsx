@@ -13,6 +13,9 @@
  * and its month, and each becomes one row of that production's budget. The API says how many it added; moving the
  * same item again adds nothing. An item that cannot be moved (no price, a day rate, sold) has no tick.
  */
+/* Sir's 7 December Leads, Wish list and MOU: his My Library frame, and what his file draws for them. Loaded with these. */
+import '../../app/studio-s7-deals.css';
+
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
@@ -98,8 +101,8 @@ export function WishList(): React.ReactElement {
       <div className="sv-x2-pg">
         <div className="sv-x2-hd">
           <div>
+            {/* The head line above is the page's one h1 and its one name; this block keeps the group and the sentence (named once, the client, 20 December). */}
             <small>Freelance gigs</small>
-            <h1>Wish list</h1>
             <p>Heart anything in the shop, marketplace or gigs. Your wish list gathers it with a running total.</p>
           </div>
         </div>

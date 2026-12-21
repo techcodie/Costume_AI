@@ -40,8 +40,10 @@ test('a transcript is written, stamped and pasted, filed, printed, and outlives 
   await page.goto('/transcription');
   await pageReady(page);
   await expect(page.getByTestId('vtr-no-videos')).toBeVisible();
-  // preview36's order: the section head, the add row, then the tabs with their counts.
-  await expect(page.getByTestId('vtr-head').getByRole('heading', { level: 2 })).toHaveText('Video transcription');
+  // preview36's order: the section head, the add row, then the tabs with their counts. The head keeps its line; its
+  // title repeated the page's head line, so it is left out (named once).
+  await expect(page.getByTestId('vtr-head')).toContainText('Add a YouTube link or upload a video');
+  await expect(page.getByTestId('vtr-head').getByRole('heading')).toHaveCount(0);
   // Both are waited on first: the order read below is one-shot.
   await expect(page.getByTestId('vtr-link')).toBeAttached();
   await expect(page.getByTestId('transcription-tab-videos')).toBeAttached();
@@ -53,7 +55,8 @@ test('a transcript is written, stamped and pasted, filed, printed, and outlives 
   await expect(page.getByTestId('transcription-tab-videos-count')).toHaveText('0');
   await expect(page.getByTestId('transcription-tab-transcripts-count')).toHaveText('0');
 
-  // A link that is not YouTube's is refused, in words.
+  // A link that is not YouTube's is refused, in words. The box is disabled until the desk is ready.
+  await expect(page.getByTestId('vtr-link')).toBeEnabled();
   await page.getByTestId('vtr-link').pressSequentially('https://example.com/clip');
   await page.getByTestId('vtr-add').click();
   await expect(page.getByTestId('vtr-problem')).toContainText('Paste a YouTube link');
@@ -193,6 +196,7 @@ test('preview36’s “Save transcript in folder”: a transcript started from t
   await expect(page.getByTestId('vtr-folder-pick')).toHaveValue('Transcripts');
   await page.getByTestId('vtr-folder-pick').fill('');
   await page.getByTestId('vtr-folder-pick').pressSequentially('Costume calls');
+  await expect(page.getByTestId('vtr-link')).toBeEnabled();
   await page.getByTestId('vtr-link').pressSequentially('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
   await page.getByTestId('vtr-title').pressSequentially('Look test');
   await page.getByTestId('vtr-add').click();
@@ -221,6 +225,8 @@ test('a YouTube link handed over from Costume AI Research waits in the add row, 
   // The audio page has no link field, so a link handed to it is not held anywhere.
   await page.goto(`/transcription/audio?link=${encodeURIComponent(link)}`);
   await pageReady(page);
-  await expect(page.getByTestId('vtr-head')).toContainText('Audio transcriptions');
+  // The audio page: its head line names it, and its section head says what it holds (its title was the same name again).
+  await expect(page.locator('main#main h1')).toHaveText('Audio transcriptions');
+  await expect(page.getByTestId('vtr-head')).toContainText('Upload a recording');
   await expect(page.getByTestId('vtr-link')).toHaveCount(0);
 });

@@ -20,6 +20,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { deskJson, type Note, type Production, type ProductionBreakdown, type TeamMember } from '../lib/desk';
+import { headingLabel } from '../lib/heading-correction';
 import { dayText } from '../lib/tailor-requests';
 import { useEditAutosave } from '../lib/use-edit-autosave';
 
@@ -136,7 +137,7 @@ function Editor({ note, productions, team, onChanged, onDeleted }: {
         <select className="phx__input" value={draft.sceneKey} disabled={locked || breakdown === null} aria-label="Scene" data-testid="desk-note-scene"
           onChange={(e) => change({ sceneKey: e.target.value, characterId: '' }, true)}>
           <option value="">Scene…</option>
-          {scenes.map((s) => <option key={s.key} value={s.key}>{s.number} — {s.slug}</option>)}
+          {scenes.map((s) => <option key={s.key} value={s.key}>{s.number} — {headingLabel(s)}</option>)}
         </select>
         <select className="phx__input" value={draft.characterId} disabled={locked || breakdown === null} aria-label="Character" data-testid="desk-note-character"
           onChange={(e) => change({ characterId: e.target.value }, true)}>

@@ -1,10 +1,12 @@
 /**
  * EVERY CHARACTER'S OWN SCRIPT.
  *
- * Pick a character and read every scene they speak in, in order, with their
- * lines marked — or only their speeches, each with the line that cues it.
- * What a costume director reads to plan one person's changes, and what an
- * actor is handed as their sides.
+ * It opens on sir's card grid (CharacterGrid): every speaking character with
+ * their scenes, costumes, planned money and a dot across the whole script.
+ * Pick one and read every scene they speak in, in order, with their lines
+ * marked — or only their speeches, each with the line that cues it. What a
+ * costume director reads to plan one person's changes, and what an actor is
+ * handed as their sides.
  *
  * ── NOTHING HERE IS INFERRED ──
  *
@@ -23,7 +25,7 @@
  */
 'use client';
 
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { cueIdentity } from '@costume/screenplay-parser/speech';
 
@@ -34,8 +36,14 @@ import {
   charactersOf, cueScript, runsOf, sceneLabel, scenesFor,
   type CharacterScene, type CostumeFacts, type ScriptCharacter, type ScriptLine,
 } from '../lib/character-script';
+import {
+  characterGrid, costumeTone, moneyWords, placesOf, placesSentence, type PlanFacts,
+} from '../lib/character-grid';
 import { hrefFor } from '../lib/entities';
+import { scriptTimeWords, shownHeading, shownTime, withCorrectedText } from '../lib/heading-correction';
+import { CorrectedMark, HeadingWithMark } from './CorrectedMark';
 import { printsSceneNumbers } from '../lib/scene-frame';
+import { CharacterGrid } from './CharacterGrid';
 
 /** The scene panel's type treatments, so a line reads the same on both screens. */
 const ELEMENT_CLASS: Record<BodyElement['type'], string> = {
@@ -180,7 +188,7 @@ function lengthOf(entries: readonly CharacterScene[]): {
 }
 
 export function CharacterScript({
-  scriptId, scenes, initialKey, profiles, costumes,
+  scriptId, scenes, initialKey, profiles, costumes, plan = null,
 }: {
   scriptId: string;
   scenes: Scene[];
@@ -198,8 +206,15 @@ export function CharacterScript({
    * showing a character with no changes.
    */
   costumes: CostumeFacts | null;
+  /**
+   * The budget plan, cut down to standings and money per costume. NULL WHEN
+   * IT COULD NOT BE READ — then the money says so, never "not priced".
+   */
+  plan?: PlanFacts | null;
 }): React.ReactElement {
   const characters = useMemo(() => charactersOf(scenes), [scenes]);
+  const grid = useMemo(() => characterGrid(scenes, costumes, plan), [scenes, costumes, plan]);
+  const mainRef = useRef<HTMLElement | null>(null);
   const numbered = printsSceneNumbers(scenes);
   /*
    * A LINK IS READ THE WAY A CUE IS. `?character=vesna` and `?character=VESNA
@@ -210,7 +225,6 @@ export function CharacterScript({
     initialKey === null ? null : cueIdentity(initialKey) ?? initialKey,
   );
   const [view, setView] = useState<View>('full');
-  const [query, setQuery] = useState('');
 
   const selected: ScriptCharacter | null = useMemo(
     () => (key === null ? null : characters.find((c) => c.key === key) ?? null),
@@ -231,14 +245,16 @@ export function CharacterScript({
    * THE CHOICE GOES IN THE URL, so it can be sent to somebody and survives a
    * reload. Replaced rather than pushed: switching characters ten times should
    * not take ten Back presses to leave the page — the same call Scene Studio
-   * makes for drafts.
+   * makes for drafts. Then the script below the grid is brought into view: with
+   * twenty-five cards above it, a click that changed nothing on screen would
+   * read as a click that did nothing.
    */
   const pick = useCallback((next: string) => {
     setKey(next);
     const url = new URL(window.location.href);
     url.searchParams.set('character', next);
     window.history.replaceState(null, '', url.toString());
-    window.scrollTo({ top: 0 });
+    window.requestAnimationFrame(() => mainRef.current?.scrollIntoView({ block: 'start' }));
   }, []);
 
   /*
@@ -256,11 +272,17 @@ export function CharacterScript({
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  const shown = useMemo(() => {
-    const q = query.trim().toUpperCase();
-    if (q === '') return characters;
-    return characters.filter((c) => c.name.toUpperCase().includes(q) || c.key.includes(q));
-  }, [characters, query]);
+  /*
+   * ARRIVING FOR SOMEBODY — a link from the costume flow, or a name sent by
+   * hand — lands on their script, not on the grid above it. Once, on arrival,
+   * and not over a `#scene-…` the link itself asked for.
+   */
+  const arrivedFor = useRef(initialKey !== null);
+  useEffect(() => {
+    if (!arrivedFor.current) return;
+    arrivedFor.current = false;
+    if (window.location.hash === '') mainRef.current?.scrollIntoView({ block: 'start' });
+  }, []);
 
   /*
    * THEIR COSTUME CHANGES AND STORY DAYS across the listed scenes. Counted from
@@ -291,55 +313,27 @@ export function CharacterScript({
   const voiceOnly = selected?.voiceOnlySceneIds.length ?? 0;
   const firstScene = entries[0]?.scene ?? null;
   const profileId = selected === null || profiles === null ? null : profiles[selected.key] ?? null;
+  /* The selected character's card: the same dots, standing and money the grid
+     drew, so the script below cannot say something different about them. */
+  const card = selected === null ? null : grid.cards.find((c) => c.key === selected.key) ?? null;
+  /* WHERE THEY ARE SEEN. A scene where every cue of theirs is a voice is not a
+     place they wear a costume in, so it is left out and the sentence says so. */
+  const places = useMemo(
+    () => placesOf(entries.filter((e) => !e.voiceOnly).map((e) => e.scene)),
+    [entries],
+  );
+  const appearance = useMemo(() => new Map((card?.dots ?? []).map((d) => [d.sceneId, d])), [card]);
+  const money = card === null ? null : moneyWords(card.money);
 
   return (
     <div className="sides" data-testid="character-script" data-view={view}>
-      <aside className="sides__rail no-print" aria-label="Characters">
-        <label className="sides__search">
-          <span className="sides__search-label">Find a character</span>
-          <input
-            type="search"
-            className="sides__search-input"
-            data-testid="sides-search"
-            value={query}
-            placeholder="Name"
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </label>
-        <p className="sides__rail-count" data-testid="sides-roster-count">
-          {characters.length} character{characters.length === 1 ? '' : 's'} with a cue in this draft
-        </p>
-        <ul className="sides__roster" data-testid="sides-roster">
-          {shown.map((c) => (
-            <li key={c.key}>
-              <button
-                type="button"
-                className={`sides__who${c.key === selected?.key ? ' is-selected' : ''}`}
-                data-testid="sides-who"
-                data-key={c.key}
-                /* The counts as data, so a test compares them with the
-                   parser's stored ones without reading prose. */
-                data-scenes={c.sceneIds.length}
-                data-lines={c.lines}
-                aria-pressed={c.key === selected?.key}
-                onClick={() => pick(c.key)}
-              >
-                <span className="sides__who-name">{c.name}</span>
-                <span className="sides__who-meta">
-                  {c.sceneIds.length} scene{c.sceneIds.length === 1 ? '' : 's'}
-                  {' · '}{c.lines} line{c.lines === 1 ? '' : 's'}
-                  {c.voiceOnlySceneIds.length === c.sceneIds.length ? ' · voice only' : ''}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        {shown.length === 0 && characters.length > 0 ? (
-          <p className="sides__rail-count" data-testid="sides-search-empty">No name matches “{query}”.</p>
-        ) : null}
-      </aside>
+      {/* SIR'S GRID, ABOVE THE SCRIPT. It replaces the roster rail: the same
+          people in the same order, with what a costume department plans by. */}
+      {characters.length > 0 ? (
+        <CharacterGrid model={grid} selectedKey={selected?.key ?? null} onPick={pick} />
+      ) : null}
 
-      <section className="sides__main">
+      <section className="sides__main" ref={mainRef}>
         {characters.length === 0 ? (
           <section className="panel panel--empty" data-testid="sides-no-cast">
             <div className="panel__eyebrow">NO CHARACTER CUES</div>
@@ -357,7 +351,7 @@ export function CharacterScript({
                 Nobody called {key} speaks in this draft
               </h2>
             ) : (
-              <h2 className="panel__headline">Pick a character to read their script</h2>
+              <h2 className="panel__headline">Pick a character above to read their script</h2>
             )}
             <p className="panel__detail">
               Every scene they speak in, in order, with their lines marked — or only their lines,
@@ -381,6 +375,12 @@ export function CharacterScript({
                   <dd data-testid="sides-line-count">{selected.lines}</dd>
                 </div>
                 <div>
+                  {/* Places as the headings print them, in scenes where they are
+                      seen — the sentence under the strip names them. */}
+                  <dt>Places</dt>
+                  <dd data-testid="sides-places" data-count={places.length}>{places.length}</dd>
+                </div>
+                <div>
                   {/* "Costumes", the costume flow's word for the same count: there,
                       "changes" means the ones that follow the first. */}
                   <dt>Costumes</dt>
@@ -400,6 +400,14 @@ export function CharacterScript({
                     )}
                   </dd>
                 </div>
+                {money !== null && card !== null && card.money.state !== 'none-needed' ? (
+                  <div>
+                    <dt>Planned</dt>
+                    <dd data-testid="sides-money" data-state={card.money.state} title={money.title}>
+                      {money.text}
+                    </dd>
+                  </div>
+                ) : null}
                 {days !== null && costumes !== null ? (
                   <div>
                     <dt>Story days</dt>
@@ -445,7 +453,7 @@ export function CharacterScript({
                   <div>
                     <dt>First scene</dt>
                     <dd>
-                      <SceneNumber scene={firstScene} numbered={numbered} /> {firstScene.slug}
+                      <SceneNumber scene={firstScene} numbered={numbered} /> <HeadingWithMark scene={firstScene} empty="" />
                     </dd>
                   </div>
                 ) : null}
@@ -456,6 +464,52 @@ export function CharacterScript({
                   </div>
                 ) : null}
               </dl>
+              {/*
+                EVERY SCENE OF THE SCRIPT, theirs filled in their costume's
+                colour — sir's "appearances across the film". The whole draft,
+                not only their scenes, so a gap reads as a gap. A picture for
+                the eye; the jump list below names the same scenes in words.
+              */}
+              <div className="sides__appear">
+                <div className="sides__appear-label">Appearances across the script</div>
+                <div
+                  className="sides__strip"
+                  role="img"
+                  aria-label={`A cue in ${entries.length} of ${scenes.length} scenes`}
+                  data-testid="sides-strip"
+                  data-length={scenes.length}
+                  /* The gaps close up as the script grows, so a long one still fits a phone. */
+                  style={{ '--strip-gap': scenes.length > 60 ? '0px' : scenes.length > 30 ? '1px' : '3px' } as React.CSSProperties}
+                >
+                  {scenes.map((scene) => {
+                    const dot = appearance.get(scene.id);
+                    const label = sceneLabel(scene, numbered);
+                    return (
+                      <span
+                        key={scene.id}
+                        className={`sides__cell${dot === undefined ? '' : ' is-in'}${dot?.voice === true ? ' is-voice' : ''}${dot?.starts === true ? ' is-new' : ''}`}
+                        data-testid="sides-strip-cell"
+                        data-scene={scene.id}
+                        data-in={dot === undefined ? 'false' : 'true'}
+                        data-costume={dot?.costumeKey ?? ''}
+                        data-tone={dot === undefined || dot.ordinal === null ? undefined : costumeTone(dot.ordinal)}
+                        title={`${label.text} ${withCorrectedText(shownHeading(scene))}${dot === undefined ? '' : dot.voice ? ' · heard, not seen' : dot.ordinal === null ? '' : ` · costume ${dot.ordinal}, our numbering`}`}
+                      >
+                        {dot !== undefined && scenes.length <= 40 ? label.text : null}
+                      </span>
+                    );
+                  })}
+                </div>
+                <p className="sides__places" data-testid="sides-places-sentence">
+                  {placesSentence(
+                    places,
+                    changes,
+                    card?.heardOnly === true,
+                    entries.filter((e) => e.voiceOnly).length,
+                  )}
+                </p>
+              </div>
+
               {/*
                 WHAT THIS LIST CANNOT CONTAIN, SAID WHERE THE LIST IS.
                 A scene where they appear and say nothing has no cue, and the
@@ -522,7 +576,7 @@ export function CharacterScript({
                       data-testid="sides-jump"
                       data-scene={scene.id}
                       href={`#scene-${scene.id}`}
-                      title={`${scene.slug} · ${dialogue} line${dialogue === 1 ? '' : 's'}`}
+                      title={`${withCorrectedText(shownHeading(scene))} · ${dialogue} line${dialogue === 1 ? '' : 's'}`}
                     >
                       {label.text}
                     </a>
@@ -559,7 +613,11 @@ export function CharacterScript({
                   >
                     <header className="sides__scene-head">
                       <SceneNumber scene={scene} numbered={numbered} />
-                      <h3 className="sides__slug">{scene.slug}</h3>
+                      <h3 className="sides__slug">{shownHeading(scene).value}</h3>
+                      {/* A person's correction to the heading: marked, the script's own heading beside it on paper. */}
+                      {shownHeading(scene).corrected ? (
+                        <CorrectedMark script={shownHeading(scene).script} testId="sides-slug-corrected" />
+                      ) : null}
                       {origin !== null ? <span className="sides__flag">{origin}</span> : null}
                       {/* WHERE THE COSTUME CHANGES — the thing a costume team
                           reads a part for. Our numbering, said as ours. */}
@@ -594,7 +652,12 @@ export function CharacterScript({
                           {eighths} {scene.eighthsSource === 'measured' ? 'meas.' : 'est.'}
                         </span>
                       ) : null}
-                      {time !== null ? <span>{time.text}</span> : null}
+                      {shownTime(scene).corrected ? (
+                        <span>
+                          {shownTime(scene).value}{' '}
+                          <CorrectedMark script={scriptTimeWords(scene)} testId="sides-time-corrected" />
+                        </span>
+                      ) : time !== null ? <span>{time.text}</span> : null}
                       {facts?.storyDay != null ? (
                         <span data-testid="sides-scene-day">
                           {facts.storyDay.day} <span className="sides__source">{facts.storyDay.provenance}</span>

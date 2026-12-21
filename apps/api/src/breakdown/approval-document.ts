@@ -119,6 +119,7 @@ export const SCENE_FIELD_SOURCE: Readonly<Record<keyof FrozenScene, 'parser' | '
   timeOfDayRaw: 'parser',
   timeOfDay: 'derived',
   timeOfDayInherited: 'derived',
+  headingCorrection: 'people',
   printedPageStart: 'parser',
   pageStart: 'parser',
   pageFrom: 'derived',
@@ -151,6 +152,8 @@ export interface DocumentProvenance {
   /** Scenes somebody added by hand (a:) or made by merging (m:). */
   addedByHand: number;
   mergedByHand: number;
+  /** Scenes whose heading a person corrected (INT/EXT, place or time). The script's own heading is printed beside each. */
+  headingsCorrected: number;
   storyDays: { observed: number; assumed: number; chosen: number; none: number };
   /** Elements a person tagged, and the scenes carrying at least one. */
   taggedElements: number;
@@ -185,6 +188,7 @@ export function documentProvenance(doc: Pick<FrozenBreakdown, 'scenes'>): Docume
     scenesWithCast: doc.scenes.filter((s) => s.cast.some((c) => c.speaking)).length,
     addedByHand: doc.scenes.filter((s) => s.key.startsWith('a:')).length,
     mergedByHand: doc.scenes.filter((s) => s.key.startsWith('m:')).length,
+    headingsCorrected: doc.scenes.filter((s) => (s.headingCorrection ?? null) !== null).length,
     storyDays: days,
     taggedElements: doc.scenes.reduce((n, s) => n + s.elements.reduce((m, g) => m + g.items.length, 0), 0),
     taggedScenes: doc.scenes.filter((s) => s.elements.some((g) => g.items.length > 0)).length,
@@ -270,7 +274,9 @@ function partsChanged(older: FrozenScene, newer: FrozenScene): ChangePart[] {
   // A position shifts whenever a scene is added above, so only a number the script PRINTS is compared.
   const printed = older.identifierFrom === 'printed' || newer.identifierFrom === 'printed';
   if (printed && (older.identifier !== newer.identifier || older.identifierFrom !== newer.identifierFrom)) parts.push('number');
-  if (!same([older.slug, older.intExt, older.location, older.timeOfDayRaw], [newer.slug, newer.intExt, newer.location, newer.timeOfDayRaw])) parts.push('heading');
+  // A person's correction to the heading is a change to the heading a director reads. Absent on an older version = none.
+  const corrected = (s: FrozenScene): string | null => s.headingCorrection?.heading ?? null;
+  if (!same([older.slug, older.intExt, older.location, older.timeOfDayRaw, corrected(older)], [newer.slug, newer.intExt, newer.location, newer.timeOfDayRaw, corrected(newer)])) parts.push('heading');
   if (!same([older.eighths, older.pageStart, older.printedPageStart], [newer.eighths, newer.pageStart, newer.printedPageStart])) parts.push('length');
   if (!same(older.cast, newer.cast)) parts.push('cast');
   if (!same(older.storyDay === null ? null : [older.storyDay.index, older.storyDay.provenance], newer.storyDay === null ? null : [newer.storyDay.index, newer.storyDay.provenance])) parts.push('story day');

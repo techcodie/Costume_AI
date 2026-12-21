@@ -105,6 +105,9 @@ a.pc-tcard { display: block; color: var(--pc-ink); }
 /* A phone number cut short is a number nobody can ring: on a narrow card (a phone, two cards a row) his one-line
    phone wraps instead of ending in "…". Where it fits, which is every desktop width, nothing changes. */
 .pc-cc.pc-pf .pc-pf-nm small { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+/* A character's name is the card's title: a long one (a name with no space in it, a double-barrelled surname) breaks
+   where it must instead of running under the card's edge (the no-break sweep, 20 December 2026). */
+.pc-cc.pc-pf .pc-pf-nm b { overflow-wrap: anywhere; }
 
 /* A PRODUCTION'S PAGE AT A PHONE'S WIDTH (the hand-over's screenshots, 4 December 2026). Three of his rules ran past
    the right edge, where the cover's `overflow: hidden` cut them off instead of letting the page scroll:
@@ -116,11 +119,22 @@ a.pc-tcard { display: block; color: var(--pc-ink); }
   .pc-two { grid-template-columns: minmax(0, 1fr); }
 }
 .pc-cvr .pc-stats { flex-wrap: wrap; row-gap: 12px; }
+/* The cover grows with its title at every width. At his fixed 130px a title of two lines rose over the kind-of-work and
+   status chips at the top, on a laptop as on a phone; 48px on top keeps the chips clear and a one-line title sits
+   where it always did. */
+.pc-cvr .pc-cov, .pc-cvr .pc-cov.pc-nop { height: auto; min-height: 130px; padding-top: 48px; }
+.pc-cvr .pc-cov:not(.pc-nop) { min-height: 250px; }
+.pc-cvr .pc-cov .pc-ptl { overflow-wrap: anywhere; }
+/* The same row in a page head (.pc-ph: Schedules, the call sheet) is centred and does not wrap, and its last figure's
+   caption is the next event's name: on a phone it ran 115px past the right edge, and the centring pushed the first
+   figure 9px past the left (the no-break sweep, 21 December 2026). The figures wrap, and a caption breaks a word
+   wider than the window. */
+.pc-ph .pc-stats { flex-wrap: wrap; row-gap: 12px; }
+.pc-ph .pc-stats > div { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 @media (max-width: 760px) {
   /* .pc-cvr in front of each: his `.pc-cov.pc-nop { height: 130px }` is two classes, and the height has to give. */
-  .pc-cvr .pc-cov, .pc-cvr .pc-cov.pc-nop { height: auto; min-height: 130px; padding-top: 48px; }
   .pc-cvr .pc-cov:not(.pc-nop) { min-height: 210px; }
-  .pc-cvr .pc-cov .pc-ptl { font-size: 34px; padding: 0 16px 14px; overflow-wrap: anywhere; }
+  .pc-cvr .pc-cov .pc-ptl { font-size: 34px; padding: 0 16px 14px; }
   .pc-cvr .pc-hse { padding: 12px 16px 0; }
   .pc-cvr .pc-stats { column-gap: 26px; padding: 10px 16px 16px; }
 }
@@ -141,3 +155,9 @@ a.pc-tcard { display: block; color: var(--pc-ink); }
   .pc-wiz .pc-card.pc-sum { grid-column: 1 / -1; }
 }
 
+
+/* ON A PHONE A FORM'S PAIRED FIELDS STACK. Two fields side by side at 390px left each about 140px, so a name or an
+   email was cut after a dozen letters (Consult us forms, Reply to). */
+@media (max-width: 700px) {
+  .pc-root .pc-f2 { grid-template-columns: minmax(0, 1fr); }
+}

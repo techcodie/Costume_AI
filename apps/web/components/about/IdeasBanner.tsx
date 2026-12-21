@@ -105,7 +105,7 @@ function Visual({ v }: { v: BannerVisual }): React.ReactElement {
       return (
         <div className="ibx-lines">
           {v.query === undefined ? null : <div className="ibx-qb"><span>⌕</span><span className="ibx-typed" style={css({ '--n': v.query.length })}>{v.query}</span></div>}
-          {v.rows.map((r, k) => <div key={r.text} className="ibx-row" style={css({ '--i': k + (v.query === undefined ? 1 : 4) })}><span>{r.text}</span><em className={r.tone === undefined ? undefined : `ibx-${r.tone}`}>{r.tag}</em></div>)}
+          {v.rows.map((r, k) => <div key={r.text} className="ibx-row" style={css({ '--i': k + (v.query === undefined ? 1 : 4) })}><span title={r.text}>{r.text}</span><em className={r.tone === undefined ? undefined : `ibx-${r.tone}`}>{r.tag}</em></div>)}
         </div>
       );
     case 'search':
@@ -115,7 +115,7 @@ function Visual({ v }: { v: BannerVisual }): React.ReactElement {
           <div className="ibx-scan">{v.sources.map((s, k) => <span key={s} className="ibx-sc" style={css({ '--d': `${(1.5 + k * 0.4).toFixed(2)}s` })}><b>{s}</b></span>)}</div>
           <div className="ibx-pg"><i /></div>
           {v.results.map((r, k) => (
-            <div key={r.text} className="ibx-row ibx-rs" style={css({ '--d': `${(3.3 + k * 0.25).toFixed(2)}s` })}><i className="ibx-dot" style={{ background: r.colour }} /><span>{r.text}</span><em className={`ibx-${r.tone}`}>{r.tag}</em></div>
+            <div key={r.text} className="ibx-row ibx-rs" style={css({ '--d': `${(3.3 + k * 0.25).toFixed(2)}s` })}><i className="ibx-dot" style={{ background: r.colour }} /><span title={r.text}>{r.text}</span><em className={`ibx-${r.tone}`}>{r.tag}</em></div>
           ))}
         </div>
       );

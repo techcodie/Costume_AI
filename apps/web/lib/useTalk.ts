@@ -5,26 +5,28 @@
  * answer, listen again, until the person ends it (components/studio/AssistantTalk.tsx draws it).
  *
  * The loop is lib/assistant-talk.ts's `talkStep`; this file is its hands. It listens with the browser's speech
- * recogniser (lib/speech.ts, en-IN, one utterance at a time and started again after each), and speaks with the
- * browser's own voice: the most natural one the device has, chosen by name and language (pickVoice), and kept for
- * the whole conversation once chosen. Nothing is recorded or kept, and no model writes what is said: the words are
- * the reply's (the contract's `spoken`), as the API sent them.
+ * recogniser (lib/speech.ts, en-IN, one utterance at a time and started again after each), and speaks through the
+ * app's one Speaker (lib/speaker.ts): OpenAI's voice when the platform has it switched on and the person is signed in,
+ * else the most natural voice the browser has, chosen by name and language and kept for the whole conversation. Nothing
+ * is recorded or kept, and no model writes what is said: the words are the reply's (the contract's `spoken`), as the
+ * API sent them.
+ *
+ * AN ANSWER THAT QUOTES A FILE THE VISITOR ATTACHED is said on the device only: never by the server's voice, and never
+ * by a browser voice that runs on its maker's servers. Its words go nowhere they were not already sent.
  *
  * While the answer is said the microphone stays open, so the person can say "stop" or ask something else (bargesIn);
  * the Stop button does the same and always works, including where the browser cannot listen while it speaks — there
  * the answer is said in full, and the microphone opens after it. Once the answer is over, a fresh microphone listens:
  * the one open during it may still be finishing our own last words, which must not come back as a question.
  *
- * What a browser does differently, and what is done about it:
- *   - Chrome stops a long utterance part way: the answer is said in pieces (speechChunks).
- *   - Chrome sometimes never says an utterance ended: a watchdog moves on once nothing is speaking or queued.
- *   - Voices load late: the first answer waits for them, 1.5 seconds at most.
- *   - iPhone speaks only after a tap: the Talk tap itself says an empty utterance.
+ * What a browser does differently is lib/speaker.ts's, apart from listening:
+ *   - iPhone speaks only after a tap: the Talk tap itself wakes the voice (Speaker.unlock).
  *   - Firefox cannot listen: Talk says so and does not start.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { bargesIn, hasDevanagari, isOwnLine, pickVoice, speechChunks, TALK_OFF, talkStep, type TalkEffect, type TalkEvent, type TalkState } from './assistant-talk';
+import { bargesIn, isOwnLine, TALK_OFF, talkStep, type TalkEffect, type TalkEvent, type TalkState } from './assistant-talk';
+import { Speaker, type SpeakerOptions } from './speaker';
 import { hearingProblem, recognitionCtor, type Recognition } from './speech';
 import type { AskOptions, AskSettled } from './useAssistant';
 
@@ -50,23 +52,6 @@ export function talkUnsupported(): string | null {
   return null;
 }
 
-/** The voices, waiting for them to load the first time, 1.5 seconds at most. */
-function voicesNow(): Promise<SpeechSynthesisVoice[]> {
-  const synth = window.speechSynthesis;
-  const now = synth.getVoices();
-  if (now.length > 0) return Promise.resolve(now);
-  return new Promise((resolve) => {
-    let t: ReturnType<typeof setTimeout> | null = null;
-    const done = (): void => {
-      synth.removeEventListener('voiceschanged', done);
-      if (t !== null) clearTimeout(t);
-      resolve(synth.getVoices());
-    };
-    t = setTimeout(done, 1500);
-    synth.addEventListener('voiceschanged', done);
-  });
-}
-
 /**
  * Everything the recogniser has heard of this utterance, and whether it is final. One utterance per recogniser
  * (`continuous` is off), so that is every result it holds: Chrome splits words still being heard into a settled
@@ -86,9 +71,10 @@ export class TalkController {
   private heard = false;
   private quickEnds = 0;
   private startedAt = 0;
-  private watchdog: ReturnType<typeof setInterval> | null = null;
-  /** The voice chosen for this conversation, by its voiceURI; kept so the voice never changes mid-conversation. */
-  private voiceUri: { uri: string; hindi: boolean } | null = null;
+  /** The voice: the server's or the browser's, one answer at a time, kept for the conversation. */
+  private readonly speaker: Speaker;
+  /** The turn whose answer quotes the visitor's own attached file: said on the device only. */
+  private ownFileTurn: number | null = null;
 
   private readonly onState: (s: TalkState) => void;
   private readonly onNote: (note: string | null) => void;
@@ -97,11 +83,16 @@ export class TalkController {
   /** The corner's ask as it is now: read at each question, so a new lane or page is used. */
   private readonly ask: () => Ask;
 
-  constructor(onState: (s: TalkState) => void, onNote: (note: string | null) => void, onHearing: (words: string | null) => void, ask: () => Ask) {
+  /** `voice`: whether the server's voice may be asked (read at each answer), and stand-ins for a test. */
+  constructor(
+    onState: (s: TalkState) => void, onNote: (note: string | null) => void, onHearing: (words: string | null) => void, ask: () => Ask,
+    voice: Omit<SpeakerOptions, 'onNote'> = { serverVoice: () => false },
+  ) {
     this.onState = onState;
     this.onNote = onNote;
     this.onHearing = onHearing;
     this.ask = ask;
+    this.speaker = new Speaker({ ...voice, onNote });
   }
 
   dispatch = (event: TalkEvent): void => {
@@ -118,9 +109,14 @@ export class TalkController {
     switch (fx.kind) {
       case 'listen': this.listen(); return;
       case 'deafen': this.deafen(); return;
-      case 'silence': this.silence(); return;
+      case 'silence': this.speaker.stop(); return;
       case 'ask': this.askNow(fx.turn, fx.question); return;
-      case 'say': void this.say(fx.turn, fx.text); return;
+      case 'say': {
+        const { turn } = fx;
+        // A late `spoke` for an earlier answer changes nothing (talkStep checks the turn).
+        this.speaker.say(fx.text, { deviceOnly: this.ownFileTurn === turn, onDone: () => this.dispatch({ type: 'spoke', turn }) });
+        return;
+      }
     }
   }
 
@@ -131,6 +127,7 @@ export class TalkController {
       onSettled: (s: AskSettled) => {
         // A reply with no words to say (none, or none left once markup is taken out) still says where the answer is.
         const say = s.kind === 'reply' ? (s.spoken !== null && s.spoken.trim() !== '' ? s.spoken : ON_SCREEN) : s.kind === 'failed' ? s.text : '';
+        this.ownFileTurn = s.kind === 'reply' && s.ownFile === true ? turn : null;
         this.dispatch({ type: 'settled', turn, say });
       },
     });
@@ -235,86 +232,9 @@ export class TalkController {
     }
   }
 
-  private silence(): void {
-    if (this.watchdog !== null) clearInterval(this.watchdog);
-    this.watchdog = null;
-    if (typeof window.speechSynthesis !== 'undefined') window.speechSynthesis.cancel();
-  }
-
-  /** The voice for this text: the one already chosen when it suits, else the best this device has. */
-  private async voiceFor(text: string): Promise<SpeechSynthesisVoice | null> {
-    const hindi = hasDevanagari(text);
-    const voices = await voicesNow();
-    const kept = this.voiceUri;
-    if (kept !== null && kept.hindi === hindi) {
-      const same = voices.find((v) => v.voiceURI === kept.uri);
-      if (same !== undefined) return same;
-    }
-    const best = pickVoice(voices, { hindi });
-    this.voiceUri = best === null ? null : { uri: best.voiceURI, hindi };
-    return best;
-  }
-
-  private async say(turn: number, text: string): Promise<void> {
-    const synth = window.speechSynthesis;
-    this.silence();
-    const voice = await this.voiceFor(text);
-    const now = this.state;
-    if (now.mode !== 'speaking' || now.turn !== turn) return;
-    const chunks = speechChunks(text);
-    if (chunks.length === 0) {
-      this.dispatch({ type: 'spoke', turn });
-      return;
-    }
-    const lang = voice?.lang ?? (hasDevanagari(text) ? 'hi-IN' : 'en-IN');
-    let done = false;
-    /* This answer's own watchdog: a late callback of this answer, after the next has begun, never touches the next's. */
-    let watchdog: ReturnType<typeof setInterval> | null = null;
-    const finish = (): void => {
-      if (done) return;
-      done = true;
-      if (watchdog !== null) clearInterval(watchdog);
-      if (this.watchdog === watchdog) this.watchdog = null;
-      this.dispatch({ type: 'spoke', turn });
-    };
-    const current = (): boolean => this.state.mode === 'speaking' && this.state.turn === turn;
-    chunks.forEach((chunk, i) => {
-      const u = new SpeechSynthesisUtterance(chunk);
-      if (voice !== null) u.voice = voice;
-      u.lang = lang;
-      if (i === chunks.length - 1) u.onend = finish;
-      u.onerror = (e) => {
-        // Cancelled by Stop or by a new answer: not a fault, and the loop has already moved on. Nor is anything an
-        // earlier answer's piece reports once another answer is being said.
-        if (e.error === 'interrupted' || e.error === 'canceled' || done || !current()) return;
-        this.onNote('This browser could not say the answer aloud. It is on the screen.');
-        // The pieces still queued are dropped with it: the loop is about to listen, and must not hear our own voice.
-        synth.cancel();
-        finish();
-      };
-      synth.speak(u);
-    });
-    // Chrome sometimes never fires the last `end`: once nothing is speaking or queued for a moment, it has finished.
-    let idle = 0;
-    watchdog = setInterval(() => {
-      if (synth.speaking || synth.pending) {
-        idle = 0;
-        return;
-      }
-      idle += 1;
-      if (idle >= 3) finish();
-    }, 400);
-    this.watchdog = watchdog;
-  }
-
   /** The Talk tap: inside the click, so iPhone lets the page speak from now on. */
   start(): void {
-    try {
-      window.speechSynthesis.cancel();
-      window.speechSynthesis.speak(new SpeechSynthesisUtterance(''));
-    } catch {
-      /* no voice here; talkUnsupported has said so */
-    }
+    this.speaker.unlock();
     this.quickEnds = 0;
     this.dispatch({ type: 'start' });
   }
@@ -322,7 +242,7 @@ export class TalkController {
   /** Torn down with the corner: nothing left listening or speaking. */
   dispose(): void {
     this.deafen();
-    this.silence();
+    this.speaker.stop();
     // Off, with the count of questions kept: a turn is never minted twice (lib/assistant-talk.ts).
     this.state = { mode: 'off', turn: this.state.turn };
   }
@@ -333,8 +253,10 @@ export interface Talk {
   on: boolean;
   /** The words heard so far of a question still being said; null when nothing is being heard. */
   hearing: string | null;
-  /** A line under the bar: the voice failed and the answer is on the screen. */
+  /** A line under the bar: the voice failed and the answer is on the screen, or the browser's voice read instead. */
   note: string | null;
+  /** The server's voice is in use for this person: the bar says whose voice it is. */
+  serverVoice: boolean;
   /** Why Talk cannot run in this browser, shown when the person taps Talk; null where it can. */
   unsupported: string | null;
   start: () => void;
@@ -346,7 +268,11 @@ export interface Talk {
   say: (question: string) => boolean;
 }
 
-export function useTalk(ask: Ask): Talk {
+/** `serverVoice`: the platform's switch is on and the person is signed in (the API refuses anybody else). */
+export function useTalk(ask: Ask, opts: { serverVoice?: boolean } = {}): Talk {
+  const serverVoice = opts.serverVoice === true;
+  const serverNow = useRef(serverVoice);
+  serverNow.current = serverVoice;
   const [state, setState] = useState<TalkState>(TALK_OFF);
   const [note, setNote] = useState<string | null>(null);
   const [hearing, setHearing] = useState<string | null>(null);
@@ -354,7 +280,7 @@ export function useTalk(ask: Ask): Talk {
   const askNow = useRef(ask);
   askNow.current = ask;
   const ctl = useRef<TalkController | null>(null);
-  if (ctl.current === null) ctl.current = new TalkController(setState, setNote, setHearing, () => askNow.current);
+  if (ctl.current === null) ctl.current = new TalkController(setState, setNote, setHearing, () => askNow.current, { serverVoice: () => serverNow.current });
 
   useEffect(() => () => ctl.current?.dispose(), []);
 
@@ -377,5 +303,5 @@ export function useTalk(ask: Ask): Talk {
     return true;
   }, []);
 
-  return { state, on: state.mode !== 'off', hearing: state.mode === 'listening' ? hearing : null, note, unsupported, start, end, hush, resume, say };
+  return { state, on: state.mode !== 'off', hearing: state.mode === 'listening' ? hearing : null, note, serverVoice, unsupported, start, end, hush, resume, say };
 }

@@ -44,6 +44,7 @@ import {
   drawBriefImage, drawFailure, ImageCapabilityMissing, ImageProviderUnavailable, ImageRefused, logNoPicture, noPictureSentence,
 } from '../images/provider.js';
 import { breakdownKeyOf } from '../breakdown/keys.js';
+import type { HeadingCorrection } from '../breakdown/types.js';
 import { UUID } from '../library.js';
 import type { OrgTx } from '../org-context.js';
 import { storageKeyFor, type Storage } from '../storage.js';
@@ -91,7 +92,8 @@ export interface LsGarment {
   item: string | null;
   /** The entry as the extraction wrote it ("purse or clutch"): read, never drawn. */
   label: string;
-  picture: { id: string; model: string; createdAt: string } | null;
+  /** Its newest picture, and which of that picture's prompt points a person changed (0239). */
+  picture: { id: string; model: string; createdAt: string; pointsChanged: string[] } | null;
 }
 export interface LsCast {
   characterId: string; name: string; speaking: boolean; lines: number; changeKey: string | null;
@@ -106,6 +108,8 @@ export interface LsScene {
   /** Where the scene sits in this draft, from 1. Ours, so the page marks it `#`. */
   position: number;
   slug: string; intExt: string | null; location: string | null; timeOfDay: string | null;
+  /** `slug`/`intExt`/`location`/`timeOfDay` are the script's; a person's correction rides beside them (✎ Edit scene). */
+  headingCorrection: HeadingCorrection | null; locationParts: string[]; timeOfDayRaw: string | null; timeOfDayInherited: boolean;
   mood: { label: string | null; declined: boolean } | null;
   /** The scene's costume brief as the analysis wrote it, and whether that analysis was the fake provider. */
   brief: { text: string | null; fake: boolean; model: string } | null;
@@ -222,7 +226,11 @@ function rowsOf(config: unknown): { rows: Record<Category, string | null>; colou
 const EMPTY_ROWS = (): Record<Category, string | null> => ({ outerwear: null, top: null, bottom: null, footwear: null, accessories: null, colour: null });
 
 /** A stored garment picture, as the wardrobe reads it. */
-export interface WardrobePicture { id: string; costume_key: string; item: string; model: string; created_at: string }
+export interface WardrobePicture {
+  id: string; costume_key: string; item: string; model: string; created_at: string;
+  /** 0239: which of the picture's prompt points a person changed; empty for none. */
+  points_changed: string[];
+}
 
 /**
  * Each costume's garments, from its current looks row, with the newest garment picture of each — found under the
@@ -254,7 +262,7 @@ export function wardrobeFrom(
       const found = newer(g.unit === null ? undefined : newest.get(pictureKey(look.costume_key, g.unit)), newest.get(pictureKey(look.costume_key, g.label)));
       list.push({
         item: g.unit, label: g.label,
-        picture: found === undefined ? null : { id: found.id, model: found.model, createdAt: found.created_at },
+        picture: found === undefined ? null : { id: found.id, model: found.model, createdAt: found.created_at, pointsChanged: found.points_changed },
       });
     }
     out.set(look.costume_key, list);
@@ -270,7 +278,7 @@ async function readWardrobe(tx: OrgTx, scriptId: string, costumeKeys: readonly s
     select costume_key, items from costume_looks
     where script_id = ${scriptId}::uuid and is_current and costume_key = any(${keys}::text[])`;
   const pictures = await tx<WardrobePicture[]>`
-    select distinct on (costume_key, item) id, costume_key, item, model, to_json(created_at)#>>'{}' as created_at
+    select distinct on (costume_key, item) id, costume_key, item, model, to_json(created_at)#>>'{}' as created_at, points_changed
     from costume_images
     where script_id = ${scriptId}::uuid and costume_key = any(${keys}::text[])
       and scope = 'garment' and state_name is null and item is not null
@@ -355,6 +363,7 @@ export async function readStudio(tx: OrgTx, loaded: Loaded, projectId: string): 
       key: sr.key,
       number: s.displayNumber !== null && s.displayNumber !== '' ? s.displayNumber : null,
       position, slug: sr.slug, intExt: sr.intExt, location: s.location ?? null, timeOfDay: sr.timeOfDay,
+      headingCorrection: sr.headingCorrection, locationParts: s.locationParts ?? [], timeOfDayRaw: sr.timeOfDayRaw, timeOfDayInherited: sr.timeOfDayInherited,
       mood: sr.mood,
       brief: meta === null ? null : {
         text: typeof meta.costumeBrief === 'string' && meta.costumeBrief.trim() !== '' ? meta.costumeBrief : null,

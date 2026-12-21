@@ -22,6 +22,7 @@
  * with a presigned URL. That is the whole point of presigning: a 25MB PDF must
  * not pass through a Node process.
  */
+import type { HeadingCorrection } from './heading-correction';
 import type { GeneratedPicture as GeneratedBoardPicture } from './board-generations';
 
 export interface Session {
@@ -211,6 +212,13 @@ export interface Scene {
    * having been generated: only one of the two means the model needs re-running.
    */
   metadataInvalidated: boolean;
+  /**
+   * A person's correction to this scene's heading facts, or null — kept BESIDE
+   * the fields above, which stay what the parser read. Read it through
+   * `lib/heading-correction`, which also says when to draw the "corrected"
+   * mark. Optional because an older payload does not carry it.
+   */
+  headingCorrection?: HeadingCorrection | null;
 }
 
 /** One scene that went into a merge. */
@@ -320,8 +328,8 @@ export interface CostumeView {
     spentUsd?: number;
     ceilingUsd?: number;
   };
-  /** Enough to label a split control without a second request. */
-  scenes: { key: string; displayNumber: string | null; slug: string }[];
+  /** Enough to label a split control without a second request. `slug` is the script's; a correction rides beside it. */
+  scenes: { key: string; displayNumber: string | null; slug: string; headingCorrection?: HeadingCorrection | null }[];
   /**
    * WHERE it is worn. Premises — what a production secures — not setups.
    *
@@ -653,7 +661,13 @@ export interface CharacterAppearance {
   scriptId: string;
   index: number;
   displayNumber: string | null;
+  /** The heading as the script prints it. */
   slug: string;
+  /**
+   * A person's correction to the heading, beside `slug` (✎ Edit scene), matched
+   * by `sceneKey`. Optional: an older payload has none, read as "not corrected".
+   */
+  headingCorrection?: HeadingCorrection | null;
   speaking: boolean;
   /** False when every appearance is (V.O.) — heard, not seen, needs no costume. */
   physicallyPresent: boolean;
@@ -1712,7 +1726,8 @@ export interface ShootTimeReport {
    * per scene" delivering only totals. See docs/reachability.md.
    */
   scenes: {
-    key: string; slug: string;
+    /** `slug` is the script's heading; a person's correction rides beside it (✎ Edit scene). */
+    key: string; slug: string; headingCorrection?: HeadingCorrection | null;
     eighths: number | null; eighthsSource: string | null;
     days: number | null; unreliable: boolean; reason: string | null;
   }[];
@@ -1736,6 +1751,8 @@ export interface ProductionSummary {
   breakdown: {
     source: 'parse' | 'edited';
     operations: number; merged: number; added: number; approved: number; conflicts: number;
+    /** Scenes whose heading a person corrected; the counts read the script's heading. Absent from an older payload. */
+    headingsCorrected?: number;
   };
   scenes: { total: number; omitted: number };
   cast: { speaking: number };

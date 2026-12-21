@@ -5,6 +5,7 @@
  * scenes to review — on the production's scenes. A scene whose tension or colours are not set leaves a
  * gap in a line rather than a point at zero.
  */
+import { headingLabel } from '../../lib/heading-correction';
 import { barLabel, type ShapeKey, type SrScene } from '../../lib/scene-research';
 import { SR_COLOUR, SR_PIXAR } from '../../lib/scene-research-content';
 import { useSr } from './SrContext';
@@ -155,7 +156,7 @@ export function Overview(): React.ReactElement {
               <div key={x.s.key} className="sr-chk sr-hv" role="button" tabIndex={0} style={{ cursor: 'pointer' }} data-testid="sr-review-scene" data-scene={x.s.key}
                 onClick={() => go('scene', x.s.key)} onKeyDown={(e) => { if (e.key === 'Enter') go('scene', x.s.key); }}>
                 <div className="sr-ic" style={{ background: 'var(--sr-och)' }}>!</div>
-                <div><b>Scene {x.s.label}</b> · {placeOf(x.s.slug)}<div className="sr-note">{x.warn.map((c) => c.title).join(' · ')}</div></div>
+                <div><b>Scene {x.s.label}</b> · {placeOf(headingLabel(x.s))}<div className="sr-note">{x.warn.map((c) => c.title).join(' · ')}</div></div>
                 <span className="sr-mono" style={{ color: 'var(--sr-pri)' }}>open →</span>
               </div>
             ))}

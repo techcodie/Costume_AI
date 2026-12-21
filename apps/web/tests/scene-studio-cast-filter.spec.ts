@@ -76,7 +76,8 @@ test.describe('Scene Studio, one character at a time', () => {
   test.beforeEach(async ({ page, context }) => {
     org = await seedOrg('cast-filter');
     await useSession(context, org);
-    await page.goto('/scene');
+    // The scene's reading view, "Full script & breakdown" (sir's ss-14), is what this spec reads.
+    await page.goto('/scene?view=script');
     await upload(page);
     await expectBreakdown(page);
     truth = await stored(org);

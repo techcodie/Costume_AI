@@ -130,7 +130,19 @@ const SILENTLY_DECLINED: Record<string, { shape: ReferenceShape; says: string }>
     shape: 'scene-key',
     says: 'confirms the night before this scene did not end',
   },
+  /*
+   * A HEADING CORRECTION is attached at replay only when its key resolves
+   * (`heading-correction.ts`, with `resolveSceneKeyIndex` below), so a scene a
+   * re-parse or a merge replaced would lose it in silence. Listed here, it is
+   * enumerated by the re-parse preview before and by Scene Studio after.
+   */
+  correct_heading: { shape: 'scene-key', says: 'corrects the heading of this scene' },
 };
+
+/** The story-day kinds, by name: `appliedStoryDays` must not read another scene-key kind as one. */
+const STORY_DAY_KINDS: ReadonlySet<string> = new Set<StoryDayKind>(
+  ['story_day_start', 'story_day_continue', 'story_day_examined'],
+);
 
 /**
  * KINDS THAT NAME A SCENE AND REPORT A CONFLICT WHEN IT IS GONE.
@@ -268,7 +280,12 @@ export function appliedStoryDays<S extends Resolvable>(
   const out: AppliedStoryDay[] = [];
   for (const op of log) {
     if (undone.has(op.seq)) continue;
-    if (SILENTLY_DECLINED[op.body.kind]?.shape !== 'scene-key') continue;
+    /*
+     * BY KIND, NOT BY SHAPE. This read "any scene-key kind", which was the same
+     * set while story day was the only one; `correct_heading` shares the shape
+     * and is not a story-day boundary.
+     */
+    if (!STORY_DAY_KINDS.has(op.body.kind)) continue;
     const { sceneKey, kind } = op.body as { sceneKey: string; kind: StoryDayKind };
     /*
      * ADDRESSED BY IDENTITY, converted to a position ONCE, against the very

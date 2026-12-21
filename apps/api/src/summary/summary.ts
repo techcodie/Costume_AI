@@ -54,6 +54,12 @@ export interface ProductionSummary {
     approved: number;
     /** Log entries that could not be applied. Reported, never dropped. */
     conflicts: number;
+    /**
+     * Scenes (omitted slots excluded) whose heading a person corrected (✎ Edit scene). Every count below reads the
+     * SCRIPT's heading — the correction sits beside the parse, not over it — so the page says how many it counted
+     * as the script reads them rather than letting a corrected scene vanish into a tally unmarked.
+     */
+    headingsCorrected: number;
   };
 
   scenes: {
@@ -313,6 +319,7 @@ export function summarise(input: {
       added,
       approved,
       conflicts: input.conflicts,
+      headingsCorrected: live.filter((s) => (s.headingCorrection ?? null) !== null).length,
     },
     scenes: { total: live.length, omitted },
     cast: { speaking },

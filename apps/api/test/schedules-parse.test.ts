@@ -24,6 +24,20 @@ describe('the label a scene is picked by', () => {
     // A blank printed number is no number: never "Sc  · ".
     expect(sceneLabel({ displayNumber: ' ', slug: 'EXT. PIER - DAY', pageStart: 2 }, false)).toBe('EXT. PIER - DAY');
   });
+  it('names a heading a person corrected by the corrected heading, and SAYS it is corrected', () => {
+    const headingCorrection = {
+      seq: 1, createdBy: null, createdAt: '2026-12-21T10:00:00.000Z',
+      intExt: null, location: { script: 'WAR ROOM', corrected: 'RADIO ROOM', parts: ['RADIO ROOM'] }, timeOfDay: null,
+      heading: 'INT. RADIO ROOM - NIGHT', scriptHeading: 'INT. WAR ROOM - NIGHT',
+    };
+    expect(sceneLabel({ displayNumber: '47A', slug: 'INT. WAR ROOM - NIGHT', pageStart: 12, headingCorrection }, false))
+      .toBe('Sc 47A · INT. RADIO ROOM - NIGHT (corrected)');
+    expect(sceneLabel({ displayNumber: null, slug: 'INT. WAR ROOM - NIGHT', pageStart: 3, headingCorrection }, true))
+      .toBe('INT. RADIO ROOM - NIGHT (corrected) · page 3');
+    // Not corrected — null or absent — is the script's heading, unmarked.
+    expect(sceneLabel({ displayNumber: null, slug: 'INT. WAR ROOM - NIGHT', pageStart: 3, headingCorrection: null }, false))
+      .toBe('INT. WAR ROOM - NIGHT');
+  });
   it('is never a label the column refuses, whatever the scene', () => {
     const slugs = ['', ' ', 'EXT. PIER - DAY', 'X'.repeat(400)];
     const numbers = [null, '', ' ', '1', '47A'];

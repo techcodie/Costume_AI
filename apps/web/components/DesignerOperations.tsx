@@ -151,8 +151,8 @@ export function BillingHead({ current, action }: {
   ];
   return (
     <>
+      {/* No title: every page this head opens is titled Billing in its head line already (named once, the client, 20 December). */}
       <SectionHead
-        title="Billing"
         line="Bills, purchase orders, vouchers, expenses and bank statements — each tagged to a project, scene and character."
         aside={action ?? <HeadSlot id={BILLING_ACTION_SLOT} />}
         testid="billing-head"
@@ -755,7 +755,7 @@ export function DesignerVendors(): React.ReactElement {
               <div className="pvr-vend__head">
                 <span className="pvr-vend__av"><Monogram name={v.name} size="fill" /></span>
                 <div className="pvr-vend__who">
-                  <h3 className="pvr-vend__name">{v.name}</h3>
+                  <h3 className="pvr-vend__name" title={v.name}>{v.name}</h3>
                   <small>{[v.city, v.foundedYear === null ? null : `since ${v.foundedYear}`].filter((x) => x !== null).join(' · ') || 'City not recorded'}</small>
                   <span className="pvr-vend__pill">{VENDOR_SIGN[v.kind] === undefined ? null : <span aria-hidden="true">{VENDOR_SIGN[v.kind]} </span>}{KIND_LABEL[v.kind] ?? v.kind}</span>
                 </div>

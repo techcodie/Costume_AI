@@ -30,6 +30,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import { numbersAnyScene, paperSceneText, sceneOriginLabel, utcDateTime } from '../../../../lib/format';
+import { shownLocation } from '../../../../lib/heading-correction';
+import { FactWithMark } from '../../../../components/CorrectedMark';
 import { apiFetch, readSession, unreadable } from '../../../../lib/proxy';
 import { SamplePrintNote, isDemoOrg, type CurrentOrg } from '../../../../components/SamplePrintNote';
 import {
@@ -243,6 +245,7 @@ export default async function CharacterPlotPrint(
           nothing — it means no span was derived, or nobody has asked for an outfit.
         </p>
       ) : (
+        <div className="table-scroll">
         <table className="bd__table" data-testid="bd-plot-table">
           <thead>
             <tr>
@@ -276,7 +279,7 @@ export default async function CharacterPlotPrint(
                       ) : null}
                       {' '}
                       <span className="bd__from">
-                        {s.location ?? '—'} · {eighthsLabel(s.eighths)}
+                        <FactWithMark shown={shownLocation(s)} empty="—" testId="bd-plot-location-corrected" /> · {eighthsLabel(s.eighths)}
                       </span>
                     </span>
                   ))}
@@ -366,6 +369,7 @@ export default async function CharacterPlotPrint(
             ))}
           </tbody>
         </table>
+        </div>
       )}
 
       <footer className="print-sheet__footer">

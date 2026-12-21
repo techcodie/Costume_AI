@@ -9,17 +9,24 @@ import { drawGarment, GARMENT_NO_ANSWER, garmentAction, garmentCaption, garmentR
 describe('a garment picture says what it is', () => {
   it('a model\'s picture is AI-generated, with the garment and the day it was made in India', () => {
     // 20:00 UTC on 18 December is 01:30 on 19 December in India.
-    expect(garmentCaption('long oilskin coat', { model: 'gpt-image-2', createdAt: '2026-12-18T20:00:00.000Z' }))
+    expect(garmentCaption('long oilskin coat', { model: 'gpt-image-2', createdAt: '2026-12-18T20:00:00.000Z', pointsChanged: [] }))
       .toBe('AI-generated · long oilskin coat · 19 Dec 2026');
   });
 
+  it('a picture drawn from points a person changed says how many (0239); one drawn from the record says nothing', () => {
+    expect(garmentCaption('long oilskin coat', { model: 'gpt-image-2', createdAt: '2026-12-18T20:00:00.000Z', pointsChanged: ['garment'] }))
+      .toBe('AI-generated · long oilskin coat · 19 Dec 2026 · 1 point changed by hand');
+    expect(garmentCaption('long oilskin coat', { model: 'fake-image', createdAt: '2026-12-18T20:00:00.000Z', pointsChanged: ['garment', 'chosen'] }))
+      .toBe('Sample picture · long oilskin coat · 19 Dec 2026 · 2 points changed by hand');
+  });
+
   it('the fake\'s picture is a sample, never AI-generated', () => {
-    expect(garmentCaption('grey rib knit', { model: 'fake-image', createdAt: '2026-12-19T06:00:00.000Z' }))
+    expect(garmentCaption('grey rib knit', { model: 'fake-image', createdAt: '2026-12-19T06:00:00.000Z', pointsChanged: [] }))
       .toBe('Sample picture · grey rib knit · 19 Dec 2026');
   });
 
   it('an unreadable date leaves the date out rather than printing a wrong one', () => {
-    expect(garmentCaption('rubber boots', { model: 'gpt-image-2', createdAt: 'not a date' })).toBe('AI-generated · rubber boots');
+    expect(garmentCaption('rubber boots', { model: 'gpt-image-2', createdAt: 'not a date', pointsChanged: [] })).toBe('AI-generated · rubber boots');
   });
 });
 
@@ -67,12 +74,40 @@ describe('when no answer comes back', () => {
     let asked = 0;
     globalThis.fetch = (() => { asked += 1; return Promise.reject(new TypeError('network connection was lost')); }) as typeof fetch;
     try {
-      expect(await drawGarment('s-1', 'c:VESNA:p:0001', 'oilskin coat')).toEqual({ ok: false, error: GARMENT_NO_ANSWER });
+      expect(await drawGarment('s-1', 'c:VESNA:p:0001', 'oilskin coat')).toEqual({ ok: false, error: GARMENT_NO_ANSWER, point: null, stale: false });
     } finally {
       globalThis.fetch = real;
     }
     expect(asked).toBe(1);
     expect(GARMENT_NO_ANSWER).not.toMatch(/nothing was (drawn|made)|did not reach/i);
     expect(GARMENT_NO_ANSWER).toContain('not known');
+  });
+});
+
+describe('changed points travel with the draw, by key, and a refused point comes back by key', () => {
+  it('sends no points for the record\'s own prompt, the changed ones when there are, and reads a refusal', async () => {
+    const real = globalThis.fetch;
+    const sent: unknown[] = [];
+    let answer: { status: number; body: unknown } = { status: 201, body: { id: 'img-1' } };
+    globalThis.fetch = ((_url: string, init?: { body?: string }) => {
+      sent.push(JSON.parse(init?.body ?? 'null'));
+      return Promise.resolve(new Response(JSON.stringify(answer.body), { status: answer.status, headers: { 'content-type': 'application/json' } }));
+    }) as typeof fetch;
+    try {
+      expect(await drawGarment('s-1', 'c:VESNA:p:0001', 'oilskin coat')).toEqual({ ok: true });
+      expect(await drawGarment('s-1', 'c:VESNA:p:0001', 'oilskin coat', [{ key: 'garment', text: 'ankle-length oilskin coat' }])).toEqual({ ok: true });
+      answer = { status: 409, body: { error: 'point_not_on_garment', message: 'This garment’s details changed since its points were read.', point: 'chosen' } };
+      expect(await drawGarment('s-1', 'c:VESNA:p:0001', 'oilskin coat', [{ key: 'chosen', text: 'colour: maroon' }])).toEqual({
+        ok: false, error: 'This garment’s details changed since its points were read.',
+        point: { key: 'chosen', message: 'This garment’s details changed since its points were read.' }, stale: true,
+      });
+    } finally {
+      globalThis.fetch = real;
+    }
+    expect(sent).toEqual([
+      { costumeKey: 'c:VESNA:p:0001', item: 'oilskin coat' },
+      { costumeKey: 'c:VESNA:p:0001', item: 'oilskin coat', points: [{ key: 'garment', text: 'ankle-length oilskin coat' }] },
+      { costumeKey: 'c:VESNA:p:0001', item: 'oilskin coat', points: [{ key: 'chosen', text: 'colour: maroon' }] },
+    ]);
   });
 });

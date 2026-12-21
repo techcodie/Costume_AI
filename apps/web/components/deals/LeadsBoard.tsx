@@ -12,6 +12,9 @@
  * (drag and drop alone is not something everyone can do). A lead that goes nowhere is marked lost and sits under the
  * board, where it can be reopened. Motion is a lift on transform only, and none under reduced motion.
  */
+/* Sir's 7 December Leads, Wish list and MOU: his My Library frame, and what his file draws for them. Loaded with these. */
+import '../../app/studio-s7-deals.css';
+
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -82,8 +85,8 @@ export function LeadsBoard(): React.ReactElement {
       <div className="sv-x2-pg">
         <div className="sv-x2-hd">
           <div>
+            {/* The head line above is the page's one h1 and its one name; this block keeps the group and the sentence (named once, the client, 20 December). */}
             <small>Freelance gigs</small>
-            <h1>Leads</h1>
             <p>Every enquiry and opportunity on one board, from first contact to a signed job.</p>
           </div>
           <div className="s7d-won" data-testid="leads-won-month" data-count={month?.count ?? ''}>

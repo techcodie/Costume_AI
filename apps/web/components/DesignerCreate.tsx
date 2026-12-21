@@ -614,8 +614,9 @@ export function TechPacks({ preselect }: { preselect: string | null }): React.Re
 
   return (
     <div className="dhome__stack" data-testid="tech-packs" data-hydrated={hydrated ? 'true' : 'false'}>
-      {/* preview36's head (`dw-techpack`). With nobody assigned, a sent pack reaches the studio's admins (preview36's "to Admin"). */}
-      <SectionHead title="Tech Pack Creator" testid="tech-head"
+      {/* preview36's head (`dw-techpack`). With nobody assigned, a sent pack reaches the studio's admins (preview36's "to Admin").
+          No title: the page's head line already says Tech Pack Creator (named once, the client, 20 December). */}
+      <SectionHead testid="tech-head"
         line="Select designs from your library, fill in specs, and send a Tech Pack request — to the person you assign, or to the studio's admins." />
       <div className="dcreate__split dcreate__split--wide">
         <div className="dhome__stack">
@@ -689,7 +690,7 @@ export function TechPacks({ preselect }: { preselect: string | null }): React.Re
                   return (
                     <li key={p.id} className="dhome__event" data-testid="tech-pack" data-pack={p.id} data-status={p.status}>
                       <span className="dhome__event-what">
-                        {p.title} <span className="tprof__pill" data-testid={`tech-pack-status-${p.id}`}>{PACK_STATUS[p.status]}</span>
+                        <span className="dstudio-pack__title" title={p.title}>{p.title}</span> <span className="tprof__pill" data-testid={`tech-pack-status-${p.id}`}>{PACK_STATUS[p.status]}</span>
                         {p.priority === 'standard' ? null : <span className="tprof__pill">{PACK_PRIORITY[p.priority]}</span>}
                         <br /><span className="tprof__muted">{p.items.length} design{p.items.length === 1 ? '' : 's'}{p.assignedName === null ? '' : ` · ${p.assignedName}`} · {addedBy(p.createdBy, p.createdAt)}</span>
                       </span>

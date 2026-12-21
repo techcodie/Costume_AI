@@ -50,8 +50,9 @@ export function ContentStudio({ currentProjectId }: { currentProjectId: string }
   const tone = (t: string | null): string => (t === 'feature' ? 'film' : t === 'series' || t === 'web_series' || t === 'ott' ? 'series' : t === 'music_video' ? 'song' : t === 'ad_film' ? 'serial' : 'plain');
   return (
     <div className="dhome__stack cstud" data-testid="content-studio">
-      {/* preview36's section head (its "AI Script Generation" pill is not copied: no script is written here, D1). */}
-      <SectionHead title="Content Studio" testid="content-studio-head"
+      {/* preview36's section head (its "AI Script Generation" pill is not copied: no script is written here, D1), without
+          its title: the head line above already says Content Studio (named once, the client, 20 December). */}
+      <SectionHead testid="content-studio-head"
         line="Your scripts, read as an e-book — then opened in Scene Studio, scene by scene." />
       {/* Where preview36 draws its Script Generator (parked, D1): the honest way a script comes in. */}
       <section className="cstud__box" data-testid="content-studio-add">
@@ -97,7 +98,7 @@ export function ScriptReader({ script, scenes, houseName, current }: { script: S
       <header className="cstud__letterhead">
         <span className="tprof__muted">{houseName ?? 'No production house set'}</span>
         <strong>{script.projectTitle}</strong>
-        <span className="tprof__muted" data-testid="script-reader-pages">{script.pageCount ?? '—'} pages, as the parser read them</span>
+        <span className="tprof__muted" data-testid="script-reader-pages">{script.pageCount ?? '—'} {script.pageCount === 1 ? 'page' : 'pages'}, as the parser read them</span>
       </header>
       <div className="tlib__actions no-print">
         <button type="button" className="button button--ghost button--sm" onClick={() => window.print()}>Download A4 PDF</button>
@@ -113,7 +114,7 @@ export function ScriptReader({ script, scenes, houseName, current }: { script: S
           <div className="book__cover">
             {houseName === null ? null : <span className="book__cover-house">{houseName}</span>}
             <strong className="book__cover-title">{script.projectTitle}</strong>
-            {script.pageCount === null ? null : <span className="book__cover-pages">{script.pageCount} pages, as the parser read them</span>}
+            {script.pageCount === null ? null : <span className="book__cover-pages">{script.pageCount} {script.pageCount === 1 ? 'page' : 'pages'}, as the parser read them</span>}
           </div>
         )}
       />

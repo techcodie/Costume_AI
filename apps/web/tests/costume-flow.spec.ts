@@ -356,7 +356,7 @@ test.describe('costume flow', () => {
     await expect(page.getByTestId('flow-card')).toBeVisible();
     await cell.click();
     await expect(page).toHaveURL(/\/scene\?/);
-    await expect(page.getByTestId('scene-panel')).toHaveAttribute('data-scene-id', sceneId);
+    await expect(page.getByTestId('scene-workspace')).toHaveAttribute('data-scene-id', sceneId);
     await expect(page.getByTestId('cast-filter')).toHaveAttribute('data-selected', key);
   });
 
